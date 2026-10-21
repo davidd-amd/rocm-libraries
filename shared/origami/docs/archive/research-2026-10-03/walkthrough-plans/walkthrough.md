@@ -147,12 +147,12 @@ asks [which work can be prepared once and which must remain dynamic](design-walk
 ## 7. Reproduce the example {#plans-reproduce}
 
 The complete C++17 source and assertions are in
-`research-2026-10-03/walkthrough-plans/example.cpp`, alongside editable Excalidraw
+`archive/research-2026-10-03/walkthrough-plans/example.cpp`, alongside editable Excalidraw
 and inline SVG diagrams. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).

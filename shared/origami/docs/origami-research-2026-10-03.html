@@ -380,8 +380,8 @@ candidate kernel configurations. The report is divergent on purpose: it
 keeps competing approaches side by side and does not rank technologies
 or propose a roadmap.</p>
 <p>All ideas are grounded in the project brief
-(<code>deep-research-brief-2026-10-03.md</code>). The brief separates
-four kinds of input: (A) the current implementation at commit
+(<code>archive/deep-research-brief-2026-10-03.md</code>). The brief
+separates four kinds of input: (A) the current implementation at commit
 <code>413bdefb94a</code>, (B) developer statements from the 2026-10-02
 meeting with transcript timestamps, (C) earlier design proposals, and
 (D) unknowns. Card fields cite these as, for example, "B: 14:46".</p>
@@ -413,9 +413,9 @@ qualifications. All 42 now have edited reading versions incorporating
 corrections, with doubtful details removed or explicitly limited.</li>
 <li>All ideas are retained. Full original arguments, numbers, citations,
 and checker notes remain in the <a
-href="research-2026-10-03/research-audit.html">historical audit</a>.
-That archive contains known errors and is not the corrected reading
-version.</li>
+href="archive/research-2026-10-03/research-audit.html">historical
+audit</a>. That archive contains known errors and is not the corrected
+reading version.</li>
 <li>Original authors marked 158 of 208 source entries as read and 50 as
 recalled. These are source-entry counts, not unique-source or
 full-text-verification counts.</li>
@@ -470,8 +470,8 @@ and gfx950, with default estimation-mode configurations. Origami was
 built from develop at <code>413bdefb94a</code> in a container. These are
 CPU model evaluations, not measured GPU latencies. The correction pass
 inspected the saved results without rerunning the container experiment.
-See the <a href="research-2026-10-03/README.md">script, logs, and
-reproduction instructions</a>.</p>
+See the <a href="archive/research-2026-10-03/README.md">script, logs,
+and reproduction instructions</a>.</p>
 <ul>
 <li>Candidates that differ only in WGM got bit-identical predicted
 latency in all reported estimation cases:
@@ -639,7 +639,7 @@ reasons, and binding-term reports</h4>
 <em>Proposed uses:</em> runtime-selection, graph-compile,
 regression-testing, offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-1">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Let a consumer request a defined cost kind
@@ -1017,12 +1017,12 @@ actually evaluated</a>.</p>
 <h6 class="pilot-step" id="outcomes-reproduce">7. Reproduce the
 example</h6>
 <p>The complete C++17 program and assertions are in
-<code>research-2026-10-03/walkthrough-outcomes/example.cpp</code>.
+<code>archive/research-2026-10-03/walkthrough-outcomes/example.cpp</code>.
 Displayed fragments are extracted from that source. The same directory
 contains editable Excalidraw and inline SVG diagrams. From the
 repository root:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p><a href="design-walkthroughs-2026-10-03.html">Return to the design
 reading guide</a>.</p>
 <h4 id="F1-costmodels-2">F1-costmodels-2: Consumer-selected evaluation
@@ -1031,7 +1031,7 @@ effort and reusable measured results</h4>
 <em>Proposed uses:</em> runtime-selection, offline-development,
 regression-testing, library-build</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-2">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Offer a choice between cheap estimation, a
@@ -1072,7 +1072,7 @@ to attribute model error</h4>
 <em>Proposed uses:</em> offline-development, regression-testing,
 runtime-selection</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-3">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Partition the model into intermediate
@@ -1110,7 +1110,7 @@ against selection quality</h4>
 <em>Proposed uses:</em> runtime-selection, library-build,
 offline-development, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-4">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Keep the analytical equations and fit a
@@ -1147,7 +1147,7 @@ search or provide a prior</h4>
 <em>Proposed uses:</em> graph-compile, library-build,
 offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-5">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Where a consumer already benchmarks
@@ -1185,7 +1185,7 @@ features for a learned selector</h4>
 <em>Proposed uses:</em> runtime-selection, regression-testing,
 offline-development, library-build</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-6">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Treat Origami's component estimates as
@@ -1224,7 +1224,7 @@ cautious learned steering</h4>
 <em>Proposed uses:</em> library-build, runtime-selection,
 regression-testing, offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F1-costmodels-7">Original
+href="archive/research-2026-10-03/research-audit.html#F1-costmodels-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Build a small candidate set whose best
@@ -1284,7 +1284,7 @@ dynamic inputs</h4>
 <em>Proposed uses:</em> runtime-selection, graph-compile, library-build,
 hardware-design, offline-development, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-1">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Express cost equations through an
@@ -1749,12 +1749,12 @@ the existing model concrete.</p>
 <h6 class="pilot-step" id="staging-reproduce">8. Reproduce the
 example</h6>
 <p>The complete C++17 program and reference checks are in
-<code>research-2026-10-03/walkthrough-staging/example.cpp</code>, with
-editable Excalidraw and inline SVG diagrams in the same directory. From
-the repository root:</p>
+<code>archive/research-2026-10-03/walkthrough-staging/example.cpp</code>,
+with editable Excalidraw and inline SVG diagrams in the same directory.
+From the repository root:</p>
 <div class="sourceCode" id="cb16"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p><a href="design-walkthroughs-2026-10-03.html">Return to the design
 reading guide</a>.</p>
 <h4 id="F2-staging-2">F2-staging-2: An explicit task graph with optional
@@ -1763,7 +1763,7 @@ staged evaluation</h4>
 <em>Proposed uses:</em> library-build, graph-compile, runtime-selection,
 offline-development, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-2">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Represent dependencies, sequential costs,
@@ -1802,7 +1802,7 @@ model transformations</h4>
 <em>Proposed uses:</em> offline-development, regression-testing,
 library-build</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-3">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Lift a small cost-expression language into
@@ -1842,7 +1842,7 @@ symbolic regions</h4>
 <em>Proposed uses:</em> library-build, graph-compile, runtime-selection,
 regression-testing, offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-4">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Sample which candidate wins across shape
@@ -1882,7 +1882,7 @@ or affine evaluation</h4>
 <em>Proposed uses:</em> regression-testing, offline-development,
 library-build, hardware-design</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-5">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Bound differences between candidate costs
@@ -1924,7 +1924,7 @@ a tree or region table</h4>
 <em>Proposed uses:</em> runtime-selection, graph-compile, library-build,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-6">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> For fixed model, profile, runtime options,
@@ -1964,7 +1964,7 @@ differentiating the model</h4>
 <em>Proposed uses:</em> offline-development, hardware-design,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F2-staging-7">Original
+href="archive/research-2026-10-03/research-audit.html#F2-staging-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Instrument semantically named max/min
@@ -2023,7 +2023,7 @@ resource bounds</h4>
 <em>Proposed uses:</em> runtime-selection, hardware-design,
 regression-testing, offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-1">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Return component costs, the limiting
@@ -2061,7 +2061,7 @@ costs with a fixed-point solve</h4>
 <em>Proposed uses:</em> runtime-selection, offline-development,
 hardware-design, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-2">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Couple memory duration to concurrency and
@@ -2101,7 +2101,7 @@ scheduling bounds for the K loop</h4>
 <em>Proposed uses:</em> runtime-selection, library-build, graph-compile,
 offline-development, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-3">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Represent loads, LDS traffic, matrix
@@ -2144,7 +2144,7 @@ with shared uncertainty sources</h4>
 <em>Proposed uses:</em> runtime-selection, offline-development,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-4">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Represent uncertain costs as first-order
@@ -2184,7 +2184,7 @@ fixed and reselected configurations</h4>
 <em>Proposed uses:</em> hardware-design, offline-development,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-5">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Perturb a hardware parameter and report
@@ -2495,12 +2495,12 @@ prepared once and which must remain dynamic</a>.</p>
 <h6 class="pilot-step" id="plans-reproduce">7. Reproduce the
 example</h6>
 <p>The complete C++17 source and assertions are in
-<code>research-2026-10-03/walkthrough-plans/example.cpp</code>,
+<code>archive/research-2026-10-03/walkthrough-plans/example.cpp</code>,
 alongside editable Excalidraw and inline SVG diagrams. From the
 repository root:</p>
 <div class="sourceCode" id="cb24"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p><a href="design-walkthroughs-2026-10-03.html">Return to the design
 reading guide</a>.</p>
 <h4 id="F3-criticalpath-6">F3-criticalpath-6: Comparable costs and data
@@ -2509,7 +2509,7 @@ movement for fused regions</h4>
 <em>Proposed uses:</em> graph-compile, offline-development,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-6">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Before modeling arbitrary fusion,
@@ -2548,7 +2548,7 @@ the decision is uncertain</h4>
 <em>Proposed uses:</em> runtime-selection, graph-compile,
 offline-development, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F3-criticalpath-7">Original
+href="archive/research-2026-10-03/research-audit.html#F3-criticalpath-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Attach empirically calibrated error bands
@@ -2603,7 +2603,8 @@ sets</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> offline-development, hardware-design,
 regression-testing, library-build</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-1">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Group coupled configuration choices and
@@ -2640,7 +2641,8 @@ assumptions</h4>
 <p><em>Underlying technique label from original run:</em> speculative |
 <em>Proposed uses:</em> runtime-selection, regression-testing,
 offline-development</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-2">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Use canonical statistical forms to
@@ -2676,7 +2678,8 @@ a near-best band is confidence</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> runtime-selection, library-build,
 offline-development, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-3">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Calibrate a nested set of candidates so
@@ -2712,7 +2715,8 @@ prior</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> graph-compile, library-build,
 offline-development, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-4">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Use Origami predictions and measured
@@ -2747,7 +2751,8 @@ ladder</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> runtime-selection, library-build,
 offline-development, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-5">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Treat estimation, Formocast, and hardware
@@ -2784,7 +2789,8 @@ shortlists</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> regression-testing, runtime-selection,
 graph-compile, library-build</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-6">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Evaluate a model change over an explicitly
@@ -2819,7 +2825,8 @@ coverage</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> regression-testing, offline-development,
 library-build</p>
-<p><a href="research-2026-10-03/research-audit.html#F4-uq-7">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F4-uq-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Combine representative workload samples
@@ -2875,7 +2882,8 @@ dispatch machinery</h4>
 <p><em>Underlying technique label from original run:</em> established |
 <em>Proposed uses:</em> library-build, runtime-selection,
 regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-1">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Separate the workload types a model
@@ -3461,7 +3469,7 @@ changed for this document.</p>
 <h6 class="pilot-step" id="attention-reproduce">7. Inspect and reproduce
 this pilot</h6>
 <p>Files live under
-<code>shared/origami/docs/research-2026-10-03/walkthrough-attention/</code>:</p>
+<code>shared/origami/docs/archive/research-2026-10-03/walkthrough-attention/</code>:</p>
 <ul>
 <li><code>ranking.hpp</code>: reusable ranking operation and lowest-cost
 policy.</li>
@@ -3477,12 +3485,12 @@ ownership, and boundary checks.</li>
 <p>From the repository root, using a C++17 compiler, without ROCm or a
 GPU:</p>
 <div class="sourceCode" id="cb34"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="va">pilot</span><span class="op">=</span>shared/origami/docs/research-2026-10-03/walkthrough-attention</span>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="va">pilot</span><span class="op">=</span>shared/origami/docs/archive/research-2026-10-03/walkthrough-attention</span>
 <span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/example.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-example</span>
 <span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-example</span></span>
 <span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/test.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-test</span>
 <span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-test</span></span>
-<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span></code></pre></div>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py</span></code></pre></div>
 <p>The renderer inserts the actual sample source into this explanation.
 It never executes the C++ program during a documentation rebuild. The
 fixture's printed output is checked separately against the document.</p>
@@ -3494,8 +3502,8 @@ subsequent examples: <strong>developer need → current flow → exact code
 limits and migration evidence</strong>. The prose must connect those
 steps, not leave readers to infer the argument from a diagram or a
 listing. The reusable requirements are recorded in <a
-href="visual-code-walkthrough-standard.md">the visual/code walkthrough
-standard</a>.</p>
+href="archive/visual-code-walkthrough-standard.md">the visual/code
+walkthrough standard</a>.</p>
 <p>For this example, the argument is specific: today's selection path
 shares both the ranking task and GEMM-shaped assumptions; the
 alternative shares the task while letting owners define candidates,
@@ -3514,7 +3522,8 @@ a selection preference.</p>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> runtime-selection, offline-development,
 hardware-design, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-2">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Write a model slice over an evaluation
@@ -3556,7 +3565,8 @@ validity and target behavior</h4>
 <p><em>Underlying technique label from original run:</em> established |
 <em>Proposed uses:</em> runtime-selection, library-build,
 regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-3">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Use LLVM's cost-query interface as an
@@ -3593,7 +3603,8 @@ models</h4>
 <p><em>Underlying technique label from original run:</em> speculative |
 <em>Proposed uses:</em> library-build, runtime-selection, graph-compile,
 offline-development, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-4">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Allow Python model authoring to emit C++
@@ -4472,16 +4483,16 @@ and a bounded reuse result, not an approved architecture.</p>
 inspect</h6>
 <p>The complete example, benchmark, saved raw CSV, environment metadata
 and source hashes live in
-<code>research-2026-10-03/walkthrough-binding/</code>. Rendering checks
-source and raw-data hashes and recomputes timing summaries; it never
-reruns measurements implicitly. To deliberately replace the saved
+<code>archive/research-2026-10-03/walkthrough-binding/</code>. Rendering
+checks source and raw-data hashes and recomputes timing summaries; it
+never reruns measurements implicitly. To deliberately replace the saved
 measurement and rebuild:</p>
 <div class="sourceCode" id="cb45"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/walkthrough-binding/benchmark_binding.py</span>
-<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span>
-<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_report.py</span>
-<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/walkthrough-binding/benchmark_binding.py</span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py</span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_report.py</span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p>The benchmark requires Linux CPU affinity, GCC, <code>taskset</code>
 and <code>size</code>; the examples need only a C++17 compiler.
 Rendering requires Pandoc. A rerun can change the interpretation, so
@@ -4495,7 +4506,8 @@ interchangeable evaluators</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> runtime-selection, offline-development,
 regression-testing, library-build</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-5">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Author a typed expression graph in Python
@@ -4536,7 +4548,8 @@ independently released models</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> runtime-selection, graph-compile, library-build,
 offline-development, regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-6">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> If independently released model binaries
@@ -4577,7 +4590,8 @@ semantics explicit</h4>
 <p><em>Underlying technique label from original run:</em> emerging |
 <em>Proposed uses:</em> library-build, offline-development,
 regression-testing</p>
-<p><a href="research-2026-10-03/research-audit.html#F5-cpp-7">Original
+<p><a
+href="archive/research-2026-10-03/research-audit.html#F5-cpp-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Derive bindings, documentation,
@@ -4636,7 +4650,7 @@ a model-analysis analogy</h4>
 <em>Proposed uses:</em> runtime-selection, offline-development,
 hardware-design, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-1">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-1">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Borrow shared-source uncertainty and
@@ -4676,7 +4690,7 @@ without replacing the analytical model</h4>
 <em>Proposed uses:</em> runtime-selection, offline-development,
 regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-2">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-2">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Keep the analytical model and add a
@@ -4717,7 +4731,7 @@ shape-by-candidate performance matrix</h4>
 <em>Proposed uses:</em> offline-development, library-build,
 runtime-selection, regression-testing</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-3">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-3">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Store measured log-latencies for a fixed
@@ -4757,7 +4771,7 @@ coordinates and consistency checks</h4>
 <em>Proposed uses:</em> offline-development, regression-testing,
 library-build, hardware-design</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-4">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-4">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Express workloads using exact discrete
@@ -4800,7 +4814,7 @@ and model-change analysis</h4>
 <em>Proposed uses:</em> library-build, regression-testing,
 runtime-selection, offline-development</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-5">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-5">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Map sampled workload points to predicted
@@ -4839,7 +4853,7 @@ and regression risk</h4>
 <em>Proposed uses:</em> runtime-selection, graph-compile,
 regression-testing, offline-development, library-build</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-6">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-6">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Choose a shortlist for complementary
@@ -4878,7 +4892,7 @@ explicit domains and expected sensitivities</h4>
 <em>Proposed uses:</em> regression-testing, offline-development,
 hardware-design</p>
 <p><a
-href="research-2026-10-03/research-audit.html#F6-crossfield-7">Original
+href="archive/research-2026-10-03/research-audit.html#F6-crossfield-7">Original
 card, sources, and verification history</a> (historical text contains
 known errors).</p>
 <p><strong>Proposal.</strong> Test relations between related model
@@ -4919,7 +4933,7 @@ claims.</p>
 synthesis was rewritten from the corrected reading versions, including
 their conditions and limits, rather than from truncated original
 mechanisms. The complete reviewed input is also saved as
-<code>research-2026-10-03/reviewed-synthesis-input.md</code>.</p>
+<code>archive/research-2026-10-03/reviewed-synthesis-input.md</code>.</p>
 <h3
 id="bottleneck-witnesses-for-attribution-correction-and-architecture-questions">Bottleneck
 witnesses for attribution, correction, and architecture questions</h3>
@@ -5251,8 +5265,9 @@ does not claim that every singly refuted assertion was excluded.</li>
 combination input omitted correction bodies and truncated original
 mechanisms. The present synthesis was edited from the corrected cards,
 not reused as verified output.</li>
-<li>Reading sources: <code>research-2026-10-03/reviewed-cards.md</code>
-and <code>research-2026-10-03/reviewed-synthesis.md</code>. All 42
+<li>Reading sources:
+<code>archive/research-2026-10-03/reviewed-cards.md</code> and
+<code>archive/research-2026-10-03/reviewed-synthesis.md</code>. All 42
 stable card IDs remain. Technique maturity labels come from the original
 run, not validated Origami use.</li>
 <li>Original JSON results remain unchanged. A manifest binds this
@@ -5262,8 +5277,8 @@ hashes.</li>
 errors. It is not a second set of current recommendations.</li>
 <li>Rebuild, verification, measurement scope, and environment
 limitations are documented in <a
-href="research-2026-10-03/README.md">the research README</a>. Rendering
-verification checks normalized text presence, local links, and
+href="archive/research-2026-10-03/README.md">the research README</a>.
+Rendering verification checks normalized text presence, local links, and
 reproducible output; it does not prove literal character identity or
 source truth.</li>
 </ul>

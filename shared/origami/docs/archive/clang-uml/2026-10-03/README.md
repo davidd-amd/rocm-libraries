@@ -5,7 +5,7 @@ exit code 0, empty analyzer diagnostics, no truncated output, and a 43,492-byte
 PlantUML document. The diagram contains 84 named type declarations, including 52
 under `origami::`. These are diagram entries, not a public-API inventory.
 
-Return to the [main report](../../design-analysis-2026-10-01.html#clang-uml).
+Return to the [main report](../../../design-analysis-2026-10-01.html#clang-uml).
 
 ## What changed
 
@@ -65,8 +65,8 @@ been rewritten to pretend the evidence was collected in this directory.
 Run from the repository root:
 
 ```sh
-python3 shared/origami/docs/clang-uml/2026-10-03/verify.py
-python3 shared/origami/docs/clang-uml/2026-10-03/render_focus.py
+python3 shared/origami/docs/archive/clang-uml/2026-10-03/verify.py
+python3 shared/origami/docs/archive/clang-uml/2026-10-03/render_focus.py
 ```
 
 The first command checks retained hashes, statuses, full-database coverage and

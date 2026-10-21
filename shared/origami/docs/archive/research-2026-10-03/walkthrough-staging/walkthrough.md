@@ -193,12 +193,12 @@ a runtime expression tape, or leaving most of the existing model concrete.
 ## 8. Reproduce the example {#staging-reproduce}
 
 The complete C++17 program and reference checks are in
-`research-2026-10-03/walkthrough-staging/example.cpp`, with editable Excalidraw
+`archive/research-2026-10-03/walkthrough-staging/example.cpp`, with editable Excalidraw
 and inline SVG diagrams in the same directory. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).

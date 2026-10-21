@@ -460,7 +460,7 @@ and counts added plus deleted lines.</p>
 frequency; the two heuristic files are included because they are
 relevant to calibration extensions. The deleted
 <code>src/origami/utils.cpp</code> also had 16 recurring touches, but is
-excluded from the current-file chart. All historical paths remain in <a href="churn/files.csv">files.csv</a>. Renamed paths are not combined, so
+excluded from the current-file chart. All historical paths remain in <a href="archive/churn/files.csv">files.csv</a>. Renamed paths are not combined, so
 current Python binding counts exclude its old
 <code>python/origami_module.cpp</code> spelling.</p>
 <p>The practical reading is specific: GEMM implementation changes are
@@ -697,7 +697,7 @@ representation, model code and bindings. The pairs remain visible in
 smaller commits, so large refactors alone do not explain them. Still,
 this is association. Inspecting the actual patches is necessary before
 recommending an abstraction.</p>
-<p>The full <a href="churn/cochanges.csv">cochanges.csv</a> includes
+<p>The full <a href="archive/churn/cochanges.csv">cochanges.csv</a> includes
 pairs with support of at least three commits, both directional
 fractions, their intersection-over-union fraction (Jaccard), and recent
 support. Low-support pairs are omitted to avoid presenting one
@@ -816,8 +816,8 @@ the eleven production paths.</td>
 </tbody>
 </table>
 <p>Use <code>git show &lt;commit&gt; -- shared/origami</code> to inspect
-a case, or consult the retained <a href="churn/commits.csv">commit
-inventory</a> and <a href="churn/evidence.json">per-commit file
+a case, or consult the retained <a href="archive/churn/commits.csv">commit
+inventory</a> and <a href="archive/churn/evidence.json">per-commit file
 evidence</a>.</p>
 <h3 id="a-hardware-addition-that-mostly-repeats-an-existing-model">A
 hardware addition that mostly repeats an existing model</h3>
@@ -993,7 +993,7 @@ exists, the hand-authored production diff can instead be:</p>
   include/origami/types.hpp        unchanged
   python/src/origami/bindings.cpp  unchanged
   ranking and prediction code     unchanged</code></pre>
-<p>An illustrative record, consistent with the small <a href="origami-calibration.schema.json">draft calibration schema</a>,
+<p>An illustrative record, consistent with the small <a href="archive/origami-calibration.schema.json">draft calibration schema</a>,
 is:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;id&quot;</span><span class="fu">:</span> <span class="st">&quot;tile-weight&quot;</span><span class="fu">,</span></span>
@@ -1121,13 +1121,13 @@ invariants, such as CU budgets, should remain explicit cross-cutting
 design changes when their semantics require it.</p>
 <h2 id="evidence-exclusions-and-reproducibility">Evidence, exclusions
 and reproducibility</h2>
-<p>The <a href="churn/analyze.py">analysis script</a> and <a href="churn/figures.py">figure generator</a> use the Python standard
-library and Git. They retain <a href="churn/evidence.json">JSON
-evidence</a>, <a href="churn/files.csv">per-file CSV</a>, <a href="churn/cochanges.csv">co-change CSV</a>, <a href="churn/commits.csv">commit CSV</a>, and the three standalone SVG
+<p>The <a href="archive/churn/analyze.py">analysis script</a> and <a href="archive/churn/figures.py">figure generator</a> use the Python standard
+library and Git. They retain <a href="archive/churn/evidence.json">JSON
+evidence</a>, <a href="archive/churn/files.csv">per-file CSV</a>, <a href="archive/churn/cochanges.csv">co-change CSV</a>, <a href="archive/churn/commits.csv">commit CSV</a>, and the three standalone SVG
 figures linked above. The HTML embeds the figures and styling for
 offline reading; links to source/data files require the repository
 checkout.</p>
-<p>The <a href="churn/verify.py">verification script</a> cross-checked
+<p>The <a href="archive/churn/verify.py">verification script</a> cross-checked
 every one of the 116 per-commit path and line records against a separate
 <code>git log --numstat</code> query. All matched. Recurring file
 frequencies, line totals, co-change denominators and breadth totals also
@@ -1204,10 +1204,10 @@ file age or size, and recent co-change may be influenced by model
 expansion. Tests and baseline updates are shown separately rather than
 classified as accidental coupling.</p>
 <p>From the repository root:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/analyze.py <span class="at">--ref</span> 413bdefb94ab43c65c944a345c7fdae123f53827 <span class="at">--as-of</span> 2026-10-02</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/figures.py</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/verify.py</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/churn-analysis-2026-10-02.md <span class="at">--standalone</span> <span class="at">--embed-resources</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--resource-path</span><span class="op">=</span>shared/origami/docs <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">-o</span> shared/origami/docs/churn-analysis-2026-10-02.html</span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/churn/analyze.py <span class="at">--ref</span> 413bdefb94ab43c65c944a345c7fdae123f53827 <span class="at">--as-of</span> 2026-10-02</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/churn/figures.py</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/churn/verify.py</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/churn-analysis-2026-10-02.md <span class="at">--standalone</span> <span class="at">--embed-resources</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--resource-path</span><span class="op">=</span>shared/origami/docs <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/archive/design-followup-style.html <span class="at">-o</span> shared/origami/docs/churn-analysis-2026-10-02.html</span></code></pre></div>
 <p>These commands inspect history and regenerate documentation evidence.
 They do not change runtime code, implement the extension architecture or
 measure GPU performance.</p>

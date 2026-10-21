@@ -250,7 +250,7 @@ discarded. No production header, binding, or model was changed for this document
 
 ## 7. Inspect and reproduce this pilot {#attention-reproduce}
 
-Files live under `shared/origami/docs/research-2026-10-03/walkthrough-attention/`:
+Files live under `shared/origami/docs/archive/research-2026-10-03/walkthrough-attention/`:
 
 - `ranking.hpp`: reusable ranking operation and lowest-cost policy.
 - `attention_fixture.hpp`: owner-defined types, invented-cost evaluator, and alternative policy.
@@ -261,12 +261,12 @@ Files live under `shared/origami/docs/research-2026-10-03/walkthrough-attention/
 From the repository root, using a C++17 compiler, without ROCm or a GPU:
 
 ```sh
-pilot=shared/origami/docs/research-2026-10-03/walkthrough-attention
+pilot=shared/origami/docs/archive/research-2026-10-03/walkthrough-attention
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 "$pilot/example.cpp" -o /tmp/origami-attention-example
 /tmp/origami-attention-example
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 "$pilot/test.cpp" -o /tmp/origami-attention-test
 /tmp/origami-attention-test
-python3 shared/origami/docs/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
 ```
 
 The renderer inserts the actual sample source into this explanation. It never
@@ -280,7 +280,7 @@ examples: **developer need → current flow → exact code → concrete limitati
 alternative code → demonstrated capability → limits and migration evidence**.
 The prose must connect those steps, not leave readers to infer the argument from
 a diagram or a listing. The reusable requirements are recorded in
-[the visual/code walkthrough standard](visual-code-walkthrough-standard.md).
+[the visual/code walkthrough standard](archive/visual-code-walkthrough-standard.md).
 
 For this example, the argument is specific: today's selection path shares both
 the ranking task and GEMM-shaped assumptions; the alternative shares the task

@@ -285,6 +285,7 @@
   <div class="layout">
     <nav aria-label="Report sections">
       <strong>Contents</strong>
+      <a href="index.html">Reading guide</a>
       <a href="design-followup-2026-10-02.html">Design follow-up and customization</a>
       <a href="design-examples-2026-10-02.html">45 before-and-after examples</a>
       <a href="#summary">Executive summary</a>
@@ -513,7 +514,7 @@
         <h2>Verified compiler-derived type view</h2>
         <p class="section-intro">The corrected Clang-UML collector produced a class diagram from all 22 replay-validated translation units. This adds compiler-derived structural evidence to the existing source analysis; it does not measure runtime behavior or ranking quality.</p>
         <figure>
-          <img class="uml-diagram" src="clang-uml/2026-10-03/config-relations.svg" alt="Compiler-derived outgoing relationships from config_t to tile dimensions, reduction and grid policies, prediction mode, target, and backend parameter types." />
+          <img class="uml-diagram" src="archive/clang-uml/2026-10-03/config-relations.svg" alt="Compiler-derived outgoing relationships from config_t to tile dimensions, reduction and grid policies, prediction mode, target, and backend parameter types." />
           <figcaption>A focused rendering of all nine outgoing <code>config_t</code> relationships in the captured PlantUML, covering eight types. Hollow diamonds denote aggregation as emitted by Clang-UML; the dashed arrow denotes a type dependency. Member labels are preserved. Scalar fields and methods are omitted; this is not a call graph or a claim about ownership lifetimes.</figcaption>
         </figure>
         <p><strong>Design implication.</strong> The generated view corroborates that <code>config_t</code> combines geometry, scheduling choices, prediction mode and backend representation. It supports separating those responsibilities, but does not select an extension mechanism or prove that splitting the record improves performance.</p>
@@ -522,7 +523,7 @@
           <p><strong>Why the first run failed.</strong> Clang-UML could not locate the compiler-provided <code>stddef.h</code>, and the collector discarded its diagnostics. The permanent SWC source fix queries the matching RTTI compiler's resource directory, passes it explicitly, and retains diagnostics in <code>stderr.raw</code>. It uses quiet mode and four worker threads; the compile database is not rewritten and no image rebuild was needed.</p>
         </div>
         <p>The October 3 rerun used the same pinned image and an isolated build of the unchanged tracked Origami source. Collection exited with code 0, empty diagnostics, no truncation, and matching diagram/output hashes. The 43,492-byte diagram contains one complete PlantUML document. Regression validation passed 172 unit/contract tests plus a separate real-image smoke test using standard-library headers; the other tools' three opt-in image smoke tests were not run.</p>
-        <p>Open the <a href="clang-uml/2026-10-03/origami-classes.puml">full generated PlantUML</a>, <a href="clang-uml/2026-10-03/receipt.json">collection receipt</a>, or <a href="clang-uml/2026-10-03/README.md">retained evidence and reproduction notes</a>. The <a href="clang-uml/2026-10-03/verify.py">local verifier</a> checks retained files against their recorded hashes without Docker. The earlier review committee did not review this tooling correction or new figure.</p>
+        <p>Open the <a href="archive/clang-uml/2026-10-03/origami-classes.puml">full generated PlantUML</a>, <a href="archive/clang-uml/2026-10-03/receipt.json">collection receipt</a>, or <a href="archive/clang-uml/2026-10-03/README.md">retained evidence and reproduction notes</a>. The <a href="archive/clang-uml/2026-10-03/verify.py">local verifier</a> checks retained files against their recorded hashes without Docker. The earlier review committee did not review this tooling correction or new figure.</p>
       </section>
 
       <section id="correctness">
@@ -871,7 +872,7 @@
         </div>
         <p>
           An editable version of the proposed stack is available as
-          <a href="origami-target-architecture.excalidraw">an Excalidraw file</a>.
+          <a href="archive/origami-target-architecture.excalidraw">an Excalidraw file</a>.
         </p>
       </section>
 

@@ -13,7 +13,8 @@ import render_walkthrough
 import render_design_series
 
 HERE = Path(__file__).parent
-OUT = HERE.parent / "origami-research-2026-10-03.md"
+DOCS = HERE.parents[1]
+OUT = DOCS / "origami-research-2026-10-03.md"
 
 FAMILY_TITLES = {
     "F1-costmodels": "Compiler cost models, query optimizers, autotuning, algorithm selection",
@@ -41,7 +42,7 @@ configurations. The report is divergent on purpose: it keeps competing
 approaches side by side and does not rank technologies or propose a roadmap.
 
 All ideas are grounded in the project brief
-(`deep-research-brief-2026-10-03.md`). The brief separates four kinds of input:
+(`archive/deep-research-brief-2026-10-03.md`). The brief separates four kinds of input:
 (A) the current implementation at commit `413bdefb94a`, (B) developer statements
 from the 2026-10-02 meeting with transcript timestamps, (C) earlier design
 proposals, and (D) unknowns. Card fields cite these as, for example,
@@ -70,7 +71,7 @@ used previously extracted text or abstracts rather than fresh full-text fetches.
   cards had qualifications. All 42 now have edited reading versions incorporating
   corrections, with doubtful details removed or explicitly limited.
 - All ideas are retained. Full original arguments, numbers, citations, and
-  checker notes remain in the [historical audit](research-2026-10-03/research-audit.html).
+  checker notes remain in the [historical audit](archive/research-2026-10-03/research-audit.html).
   That archive contains known errors and is not the corrected reading version.
 - Original authors marked 158 of 208 source entries as read and 50 as recalled.
   These are source-entry counts, not unique-source or full-text-verification counts.
@@ -117,7 +118,7 @@ The saved measurement used f16 and hardware descriptions for gfx942 and gfx950,
 with default estimation-mode configurations. Origami was built from develop at
 `413bdefb94a` in a container. These are CPU model evaluations, not measured GPU
 latencies. The correction pass inspected the saved results without rerunning the
-container experiment. See the [script, logs, and reproduction instructions](research-2026-10-03/README.md).
+container experiment. See the [script, logs, and reproduction instructions](archive/research-2026-10-03/README.md).
 
 - Candidates that differ only in WGM got bit-identical predicted latency in all
   reported estimation cases:
@@ -150,7 +151,7 @@ AUDIT_HEADER = """\
 This is the **historical, uncorrected research output**, retained for provenance.
 It contains known factual errors, misleading source attributions, and synthesis
 that did not receive the original corrections. Do not use an original claim in
-preference to the [corrected report](../origami-research-2026-10-03.html).
+preference to the [corrected report](../../origami-research-2026-10-03.html).
 
 All original card fields, source-check notes, cross-family material, and evidence
 summaries are retained here. Their labels and confidence votes are historical.
@@ -171,15 +172,15 @@ METHOD = """\
 - Original idea run: `wf_c4f24152-8e0`, 97 results. Its combination input omitted
   correction bodies and truncated original mechanisms. The present synthesis was
   edited from the corrected cards, not reused as verified output.
-- Reading sources: `research-2026-10-03/reviewed-cards.md` and
-  `research-2026-10-03/reviewed-synthesis.md`. All 42 stable card IDs remain.
+- Reading sources: `archive/research-2026-10-03/reviewed-cards.md` and
+  `archive/research-2026-10-03/reviewed-synthesis.md`. All 42 stable card IDs remain.
   Technique maturity labels come from the original run, not validated Origami use.
 - Original JSON results remain unchanged. A manifest binds this correction pass
   to their hashes and records the archived evidence hashes.
 - The historical audit preserves original content, including known errors.
   It is not a second set of current recommendations.
 - Rebuild, verification, measurement scope, and environment limitations are
-  documented in [the research README](research-2026-10-03/README.md).
+  documented in [the research README](archive/research-2026-10-03/README.md).
   Rendering verification checks normalized text presence, local links, and
   reproducible output; it does not prove literal character identity or source truth.
 """
@@ -377,7 +378,7 @@ def build_reviewed(research, cards, walkthrough, series):
                 f"*Underlying technique label from original run:* {original['maturity']} | "
                 f"*Proposed uses:* {', '.join(original['uses'])}", "",
                 f"[Original card, sources, and verification history]"
-                f"(research-2026-10-03/research-audit.html#{card_id}) "
+                f"(archive/research-2026-10-03/research-audit.html#{card_id}) "
                 "(historical text contains known errors).", "", reviewed["body"], ""])
             if card_id == "F5-cpp-1":
                 lines.extend([
@@ -406,12 +407,12 @@ def build_documents():
         digest.extend([f"## {card_id}: {card['title']}", "", card["body"], ""])
     documents = {
         OUT: build_reviewed(research, cards, walkthrough, series),
-        HERE.parent / "design-walkthrough-attention-2026-10-03.md": render_walkthrough.standalone(walkthrough),
-        HERE.parent / "design-walkthroughs-2026-10-03.md": (HERE / "design-reading-guide.md").read_text(),
+        DOCS / "design-walkthrough-attention-2026-10-03.md": render_walkthrough.standalone(walkthrough),
+        DOCS / "design-walkthroughs-2026-10-03.md": (HERE / "design-reading-guide.md").read_text(),
         HERE / "research-audit.md": build_audit(research, evidence),
         HERE / "reviewed-synthesis-input.md": "\n".join(digest),
     }
-    documents.update({HERE.parent / render_design_series.filename(topic): render_design_series.standalone(topic, body)
+    documents.update({DOCS / render_design_series.filename(topic): render_design_series.standalone(topic, body)
                       for topic, body in series.items()})
     return documents
 
@@ -435,7 +436,7 @@ def main():
             temporary_html = temporary_md.with_suffix(".html")
             subprocess.run([
                 "pandoc", "-f", "markdown-smart", str(temporary_md), "-s", "--toc", "--toc-depth=3",
-                "-H", str(OUT.parent / "design-followup-style.html"), "-o", str(temporary_html),
+                "-H", str(DOCS / "archive/design-followup-style.html"), "-o", str(temporary_html),
             ], check=True)
             html = destination.with_suffix(".html")
             if args.check:

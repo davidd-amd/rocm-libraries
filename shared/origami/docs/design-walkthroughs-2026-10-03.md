@@ -10,7 +10,7 @@ consequences of that choice: how an evaluator reports its result, which settings
 the result describes, which work can be reused or explained, and whether compiling
 known inputs offers anything beyond ordinary runtime preparation.
 
-Each discussion follows the [accepted minimum standard](visual-code-walkthrough-standard.md):
+Each discussion follows the [accepted minimum standard](archive/visual-code-walkthrough-standard.md):
 a developer need, a current-code diagram and source excerpts, an alternative with
 runnable C++17 code, demonstrated behavior, and migration limits. They are design
 experiments, not production patches or a selected architecture.
@@ -95,17 +95,17 @@ interfaces shown here.
 From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_walkthrough.py
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py
-python3 shared/origami/docs/research-2026-10-03/verify_report.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_walkthrough.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 The C++ checks require a C++17 compiler, not ROCm or GPU access. Rendering requires
 Pandoc. Current-code excerpts are pinned to `413bdefb94ab43c65c944a345c7fdae123f53827`;
 proposed listings come from the actual compiled examples. Editable diagrams and
-source narratives live in `research-2026-10-03/walkthrough-*`.
+source narratives live in `archive/research-2026-10-03/walkthrough-*`.
 
 [Return to the research report](origami-research-2026-10-03.html) or
 [the original design follow-up](design-followup-2026-10-02.html).

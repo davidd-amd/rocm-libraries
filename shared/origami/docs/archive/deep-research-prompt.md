@@ -6,7 +6,8 @@ Supply the developer-meeting transcript and a concise project brief with this
 prompt. A separate research session should not be assumed to have access to local
 paths or the originating conversation.
 
-- Meeting transcript: `/home/davdixon/projects/Origami pain points.md`
+- Meeting transcript: private background supplied separately; do not commit or
+  reproduce the transcript in reports or the research archive.
 - Existing design discussion: `shared/origami/docs/design-followup-2026-10-02.md`
 - Project brief: prepare from the transcript and source, distinguishing current
   behavior, developer aspirations, and proposed designs. The existing design

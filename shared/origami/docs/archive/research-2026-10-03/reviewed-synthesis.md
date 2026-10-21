@@ -76,7 +76,7 @@ still unknown.
 All eight combinations are speculative Origami designs. This synthesis was
 rewritten from the corrected reading versions, including their conditions and
 limits, rather than from truncated original mechanisms. The complete reviewed
-input is also saved as `research-2026-10-03/reviewed-synthesis-input.md`.
+input is also saved as `archive/research-2026-10-03/reviewed-synthesis-input.md`.
 
 ### Bottleneck witnesses for attribution, correction, and architecture questions
 

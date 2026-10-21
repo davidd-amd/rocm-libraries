@@ -1,83 +1,44 @@
-# Origami familiarization and design research
+# Origami design reading guide
 
-Collected on October 21, 2026. This directory preserves the October 1–3 analysis,
-research, design experiments, diagrams, executable examples and supporting evidence.
-The proposals are alternatives to evaluate, not an approved architecture or changes
-to Origami's production implementation.
+Start here for the edited reports. Open the [HTML reading guide](index.html) for
+browser navigation, or follow the Markdown links below in the repository.
 
-## Start here
+These documents describe the October 1–3, 2026 analysis and design experiments.
+They are ready to read, not an approved architecture or a claim about the latest
+implementation. Each report records its source version and evidence limits.
 
-- [Connected design walkthroughs](design-walkthroughs-2026-10-03.md)
-  ([HTML](design-walkthroughs-2026-10-03.html)): workload ownership, prediction
-  outcomes, plan identity, staged evaluation and compile-time/runtime input binding.
-- [Reviewed research report](origami-research-2026-10-03.md)
-  ([HTML](origami-research-2026-10-03.html)): 42 idea cards, corrected synthesis,
-  cross-family combinations, tensions, developer questions and research gaps.
-- [Design follow-up](design-followup-2026-10-02.md)
-  ([HTML](design-followup-2026-10-02.html)): library responsibilities, selection,
-  modern C++ pattern intent, extension ownership and specialization.
+## Recommended reading order
 
-The Markdown links support repository browsing. Open HTML files locally, or through
-a local artifact viewer, for the styled reports and inline diagrams. GitHub's file
-browser does not serve these HTML files as a published website.
+| Read | What you will learn | Formats |
+| --- | --- | --- |
+| 1. Library overview and findings | What Origami does today, a worked example, correctness risks, build evidence and compiler-derived type relationships | [Markdown](design-analysis-2026-10-01.md) · [HTML](design-analysis-2026-10-01.html) |
+| 2. Design boundaries and customization | The mental model, architectural anti-patterns, ownership, C++ patterns and whether `tag_invoke` fits | [Markdown](design-followup-2026-10-02.md) · [HTML](design-followup-2026-10-02.html) |
+| 3. Before-and-after examples | 45 concrete examples of the proposed changes and their limits | [Markdown](design-examples-2026-10-02.md) · [HTML](design-examples-2026-10-02.html) |
+| 4. Connected design walkthroughs | Five worked designs with diagrams, current-code excerpts and runnable alternatives | [Markdown](design-walkthroughs-2026-10-03.md) · [HTML](design-walkthroughs-2026-10-03.html) |
+| 5. Future-design research | 42 reviewed idea cards, competing approaches, developer questions and unresolved research gaps | [Markdown](origami-research-2026-10-03.md) · [HTML](origami-research-2026-10-03.html) |
+| 6. Churn and additive extension | Which files change together and what a one-file extension can—and cannot—promise | [Markdown](churn-analysis-2026-10-02.md) · [HTML](churn-analysis-2026-10-02.html) |
 
-## Earlier analysis and examples
+## Individual walkthroughs
 
-| Output | Contents |
-| --- | --- |
-| [Design analysis](design-analysis-2026-10-01.md) / [HTML](design-analysis-2026-10-01.html) | Existing code structure and design observations |
-| [Design examples](design-examples-2026-10-02.md) / [HTML](design-examples-2026-10-02.html) | Concrete examples and alternative designs |
-| [Design review](design-review-2026-10-02.md) / [HTML](design-review-2026-10-02.html) | Review of the design discussion |
-| [Churn analysis](churn-analysis-2026-10-02.md) / [HTML](churn-analysis-2026-10-02.html) | Change-history analysis with retained data and SVGs in `churn/` |
-| [Compiler-derived diagrams](clang-uml/2026-10-03/README.md) | PlantUML, focused diagrams, collection receipts and verification |
-| [API sketch](origami-api-sketch.hpp) and [implementation](origami-api-sketch.cpp) | Proposed C++ interface, not a production API |
-| [Calibration schema](origami-calibration.schema.json) and [example](origami-calibration.example.json) | Proposed calibration data format |
-| [Target architecture](origami-target-architecture.excalidraw) | Editable proposed architecture diagram |
+- **Workload ownership:** [Markdown](design-walkthrough-attention-2026-10-03.md) · [HTML](design-walkthrough-attention-2026-10-03.html)
+- **Prediction outcomes:** [Markdown](design-walkthrough-outcomes-2026-10-03.md) · [HTML](design-walkthrough-outcomes-2026-10-03.html)
+- **Plan identity:** [Markdown](design-walkthrough-plans-2026-10-03.md) · [HTML](design-walkthrough-plans-2026-10-03.html)
+- **Staged evaluation:** [Markdown](design-walkthrough-staging-2026-10-03.md) · [HTML](design-walkthrough-staging-2026-10-03.html)
+- **Compile-time and runtime input binding:** [Markdown](design-walkthrough-binding-2026-10-03.md) · [HTML](design-walkthrough-binding-2026-10-03.html)
 
-The `examples/` directory retains the current/proposed behavior examples. Each
-`research-2026-10-03/walkthrough-*` directory contains its narrative, runnable C++
-and editable Excalidraw/SVG diagrams. The input-binding directory also retains
-benchmark sources, raw measurements, environment details and source hashes.
+## Research archive
 
-## Research inputs and preserved history
+The [archive index](archive/README.md) contains prompts, review
+history, original research outputs, raw measurements, editable diagrams, example
+source, and reproduction tools. You do not need to read it before the reports.
+Reports link directly to relevant evidence when needed.
 
-- [Research prompt](deep-research-prompt.md) and [brief](deep-research-brief-2026-10-03.md)
-  describe the divergent investigation and its evidence categories.
-- [Walkthrough standard](visual-code-walkthrough-standard.md) records the accepted
-  minimum: need, current code, diagram, limitation, alternative, demonstrated
-  capability and migration limits.
-- [Documentation planning prompt](WAYFINDER_DOCS_PROMPT.md) is a copy of the
-  existing `shared/origami/WAYFINDER_DOCS_PROMPT.md`; its original remains in place.
-- [Research tooling and evidence guide](research-2026-10-03/README.md) describes
-  the corrected sources, renderers, validation and historical measurement records.
-- [Historical audit](research-2026-10-03/research-audit.md)
-  ([HTML](research-2026-10-03/research-audit.html)) preserves uncorrected research
-  and source-check notes. Read the reviewed report for current conclusions.
+Private meeting notes and transcripts are excluded from version control. They
+inform design questions, but are not included in the reports or archive. Original
+analysis evidence and benchmark inputs remain unchanged. Some archived research contains known
+errors and is explicitly labeled historical.
 
-Original JSON results, salvage notes and evidence logs remain intact. Python cache
-files are excluded from version control. Agent session state and unrelated project
-outputs are not part of this collection. The external meeting transcript is not
-copied here; the documents retain their existing references and meeting-derived
-discussion. Some historical receipts contain absolute paths from the original runs.
-
-## Reproduce checks
-
-From the repository root:
-
-```sh
-python3 shared/origami/docs/research-2026-10-03/verify_report.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
-python3 shared/origami/docs/research-2026-10-03/verify_walkthrough.py
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/churn/verify.py
-python3 shared/origami/docs/clang-uml/2026-10-03/verify.py
-```
-
-The research checks need Python, Pandoc and a C++17 compiler; historical-source
-checks also need the cited Git commits. These commands verify existing artifacts
-and run host-only examples, not GPU benchmarks. Rebuilding a report or deliberately
-replacing benchmark results is documented in the research tooling guide.
-
-The bundle includes an internal-tooling patch under `clang-uml/2026-10-03/` and
-meeting-derived material. Confirm that those materials may be published before
-pushing this collection to a public repository.
+Report filenames stay at their original locations so existing reading links remain
+valid. HTML files can be opened locally; GitHub's file browser does not publish
+them as a website. Nothing in this organization change reruns GPU measurements
+or approves the proposed designs.

@@ -55,7 +55,7 @@ feature. The unfiltered and recent views are shown alongside it.
 
 ## Which files change most often?
 
-![Figure 1. File-touch frequency for the ten leading paths that still exist at the selected version. Counts use the 110-commit recurring view.](churn/frequency.svg)
+![Figure 1. File-touch frequency for the ten leading paths that still exist at the selected version. Counts use the 110-commit recurring view.](archive/churn/frequency.svg)
 
 All paths below are relative to `shared/origami`. “180 days” means 2026-04-06
 through 2026-10-02 inclusive and contains 41 commits, without structural filtering.
@@ -79,7 +79,7 @@ through 2026-10-02 inclusive and contains 41 commits, without structural filteri
 The first ten rows are the leading current paths by recurring frequency; the two
 heuristic files are included because they are relevant to calibration extensions.
 The deleted `src/origami/utils.cpp` also had 16 recurring touches, but is excluded
-from the current-file chart. All historical paths remain in [files.csv](churn/files.csv).
+from the current-file chart. All historical paths remain in [files.csv](archive/churn/files.csv).
 Renamed paths are not combined, so current Python binding counts exclude its old
 `python/origami_module.cpp` spelling.
 
@@ -111,7 +111,7 @@ These are path-based categories, defined exactly in the analysis script.
 
 ## How broad is a typical change?
 
-![Figure 2. The distribution of Origami files per commit, including tests and build files. Recent breadth is higher in this sample; the chart does not establish its cause.](churn/breadth.svg)
+![Figure 2. The distribution of Origami files per commit, including tests and build files. Recent breadth is higher in this sample; the chart does not establish its cause.](archive/churn/breadth.svg)
 
 | History view | Commits | Median Origami paths | 90th percentile | Multiple Origami paths | Multiple production paths |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -137,7 +137,7 @@ boundaries worth inspecting; some commits also contain unrelated repository work
 
 ## Which files tend to change together?
 
-![Figure 3. Co-change counts among seven frequently changing production files. Each diagonal is the individual file frequency; other cells count commits touching both paths.](churn/cochanges.svg)
+![Figure 3. Co-change counts among seven frequently changing production files. Each diagonal is the individual file frequency; other cells count commits touching both paths.](archive/churn/cochanges.svg)
 
 The denominator matters. “B given A” is the fraction of commits touching A that
 also touch B. It differs from the reverse fraction. The final column checks whether
@@ -159,7 +159,7 @@ bindings. The pairs remain visible in smaller commits, so large refactors alone
 do not explain them. Still, this is association. Inspecting the actual patches is
 necessary before recommending an abstraction.
 
-The full [cochanges.csv](churn/cochanges.csv) includes pairs with support of at
+The full [cochanges.csv](archive/churn/cochanges.csv) includes pairs with support of at
 least three commits, both directional fractions, their intersection-over-union
 fraction (Jaccard), and recent support. Low-support pairs are omitted to avoid
 presenting one coincidence as a recurring pattern. Pairs involving old paths have
@@ -187,7 +187,7 @@ evidence and should not be removed to make a change appear narrower.
 | `b20a30d92ed` — broader kernel-parameter selection | 21 | 11 | 28 | Seven ranking baselines contribute to breadth; they do not explain the eleven production paths. |
 
 Use `git show <commit> -- shared/origami` to inspect a case, or consult the retained
-[commit inventory](churn/commits.csv) and [per-commit file evidence](churn/evidence.json).
+[commit inventory](archive/churn/commits.csv) and [per-commit file evidence](archive/churn/evidence.json).
 
 ### A hardware addition that mostly repeats an existing model
 
@@ -305,7 +305,7 @@ diff can instead be:
 ```
 
 An illustrative record, consistent with the small
-[draft calibration schema](origami-calibration.schema.json), is:
+[draft calibration schema](archive/origami-calibration.schema.json), is:
 
 ```json
 {
@@ -381,14 +381,14 @@ cross-cutting design changes when their semantics require it.
 
 ## Evidence, exclusions and reproducibility
 
-The [analysis script](churn/analyze.py) and [figure generator](churn/figures.py) use
-the Python standard library and Git. They retain [JSON evidence](churn/evidence.json),
-[per-file CSV](churn/files.csv), [co-change CSV](churn/cochanges.csv),
-[commit CSV](churn/commits.csv), and the three standalone SVG figures linked above.
+The [analysis script](archive/churn/analyze.py) and [figure generator](archive/churn/figures.py) use
+the Python standard library and Git. They retain [JSON evidence](archive/churn/evidence.json),
+[per-file CSV](archive/churn/files.csv), [co-change CSV](archive/churn/cochanges.csv),
+[commit CSV](archive/churn/commits.csv), and the three standalone SVG figures linked above.
 The HTML embeds the figures and styling for offline reading; links to source/data
 files require the repository checkout.
 
-The [verification script](churn/verify.py) cross-checked every one of the 116
+The [verification script](archive/churn/verify.py) cross-checked every one of the 116
 per-commit path and line records against a separate `git log --numstat` query.
 All matched. Recurring file frequencies, line totals, co-change denominators and
 breadth totals also reconciled. Document checks verified local links and anchors,
@@ -422,10 +422,10 @@ shown separately rather than classified as accidental coupling.
 From the repository root:
 
 ```sh
-python3 shared/origami/docs/churn/analyze.py --ref 413bdefb94ab43c65c944a345c7fdae123f53827 --as-of 2026-10-02
-python3 shared/origami/docs/churn/figures.py
-python3 shared/origami/docs/churn/verify.py
-pandoc shared/origami/docs/churn-analysis-2026-10-02.md --standalone --embed-resources --toc --toc-depth=2 --resource-path=shared/origami/docs --include-in-header=shared/origami/docs/design-followup-style.html -o shared/origami/docs/churn-analysis-2026-10-02.html
+python3 shared/origami/docs/archive/churn/analyze.py --ref 413bdefb94ab43c65c944a345c7fdae123f53827 --as-of 2026-10-02
+python3 shared/origami/docs/archive/churn/figures.py
+python3 shared/origami/docs/archive/churn/verify.py
+pandoc shared/origami/docs/churn-analysis-2026-10-02.md --standalone --embed-resources --toc --toc-depth=2 --resource-path=shared/origami/docs --include-in-header=shared/origami/docs/archive/design-followup-style.html -o shared/origami/docs/churn-analysis-2026-10-02.html
 ```
 
 These commands inspect history and regenerate documentation evidence. They do not

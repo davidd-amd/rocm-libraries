@@ -1,12 +1,12 @@
 # Corrected Origami research report
 
-Start with the [corrected report](../origami-research-2026-10-03.html).
+Start with the [corrected report](../../origami-research-2026-10-03.html).
 It retains all 42 ideas, but replaces their reading text and the cross-family
 synthesis rather than appending corrections to claims known to be wrong.
 This remains a divergent study, not a technology ranking or an approved design.
 
 For the expanded architectural discussion, start with the
-[connected reading guide](../design-walkthroughs-2026-10-03.html). Four walkthroughs
+[connected reading guide](../../design-walkthroughs-2026-10-03.html). Four walkthroughs
 cover workload ownership, prediction outcomes, plan identity, and staged evaluation.
 The three new examples are embedded at F1-costmodels-1, F3-criticalpath-5, and
 F2-staging-1 respectively; the attention example remains at F5-cpp-1. Each has a
@@ -14,7 +14,7 @@ standalone HTML page, pinned current-code excerpts, runnable C++17 code, and an
 editable diagram. The guide explicitly identifies interfaces that are not yet
 compatible across these independent examples.
 
-The [attention visual/code pilot](../design-walkthrough-attention-2026-10-03.html)
+The [attention visual/code pilot](../../design-walkthrough-attention-2026-10-03.html)
 is also embedded under F5-cpp-1. It pairs a diagram and pinned current-code excerpts
 with a runnable C++17 alternative. Its structure is the accepted minimum for
 subsequent walkthroughs, with stronger problem–solution prose required throughout;
@@ -84,16 +84,16 @@ audit without being presented as current recommendations.
 Run from the repository root with Python 3 and Pandoc (this pass uses 3.1.3):
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/render_report.py
-python3 shared/origami/docs/research-2026-10-03/verify_report.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 Check the pilot's editable diagram and compile/run its C++17 examples with:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_walkthrough.py
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_walkthrough.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
 ```
 
 This requires `g++` (or `--compiler` with another compatible compiler), not ROCm.
@@ -109,7 +109,7 @@ Its separate rebuild command preserves that document's original rendering option
 
 ```sh
 pandoc shared/origami/docs/design-followup-2026-10-02.md -s --toc --toc-depth=2 \
-  -H shared/origami/docs/design-followup-style.html \
+  -H shared/origami/docs/archive/design-followup-style.html \
   -o shared/origami/docs/design-followup-2026-10-02.html
 ```
 
@@ -126,7 +126,7 @@ The completed correction-pass checks are recorded in [validation.md](validation.
 To recheck the report's statements about the repository's saved rankings:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_report.py --check-baselines
+python3 shared/origami/docs/archive/research-2026-10-03/verify_report.py --check-baselines
 ```
 
 That option needs PyYAML and reads the seven architecture baseline files. It
@@ -165,7 +165,7 @@ checkout solely to run this recipe.
 ```sh
 python3 -m pip install './shared/origami/python[test]'
 PYTHONPATH="$PWD/shared/origami/python/tests${PYTHONPATH:+:$PYTHONPATH}" \
-  python3 shared/origami/docs/research-2026-10-03/evidence/wgm/measure-original.py ABC \
+  python3 shared/origami/docs/archive/research-2026-10-03/evidence/wgm/measure-original.py ABC \
   > /tmp/origami-wgm-rerun.txt
 ```
 

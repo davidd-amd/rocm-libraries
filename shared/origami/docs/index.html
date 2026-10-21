@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Origami design reading guide</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<h1 id="origami-design-reading-guide">Origami design reading guide</h1>
+<p>Start here for the edited reports. Open the <a href="index.html">HTML
+reading guide</a> for browser navigation, or follow the Markdown links
+below in the repository.</p>
+<p>These documents describe the October 1–3, 2026 analysis and design
+experiments. They are ready to read, not an approved architecture or a
+claim about the latest implementation. Each report records its source
+version and evidence limits.</p>
+<h2 id="recommended-reading-order">Recommended reading order</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Read</th>
+<th>What you will learn</th>
+<th>Formats</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1. Library overview and findings</td>
+<td>What Origami does today, a worked example, correctness risks, build
+evidence and compiler-derived type relationships</td>
+<td><a href="design-analysis-2026-10-01.md">Markdown</a> · <a
+href="design-analysis-2026-10-01.html">HTML</a></td>
+</tr>
+<tr class="even">
+<td>2. Design boundaries and customization</td>
+<td>The mental model, architectural anti-patterns, ownership, C++
+patterns and whether <code>tag_invoke</code> fits</td>
+<td><a href="design-followup-2026-10-02.md">Markdown</a> · <a
+href="design-followup-2026-10-02.html">HTML</a></td>
+</tr>
+<tr class="odd">
+<td>3. Before-and-after examples</td>
+<td>45 concrete examples of the proposed changes and their limits</td>
+<td><a href="design-examples-2026-10-02.md">Markdown</a> · <a
+href="design-examples-2026-10-02.html">HTML</a></td>
+</tr>
+<tr class="even">
+<td>4. Connected design walkthroughs</td>
+<td>Five worked designs with diagrams, current-code excerpts and
+runnable alternatives</td>
+<td><a href="design-walkthroughs-2026-10-03.md">Markdown</a> · <a
+href="design-walkthroughs-2026-10-03.html">HTML</a></td>
+</tr>
+<tr class="odd">
+<td>5. Future-design research</td>
+<td>42 reviewed idea cards, competing approaches, developer questions
+and unresolved research gaps</td>
+<td><a href="origami-research-2026-10-03.md">Markdown</a> · <a
+href="origami-research-2026-10-03.html">HTML</a></td>
+</tr>
+<tr class="even">
+<td>6. Churn and additive extension</td>
+<td>Which files change together and what a one-file extension can—and
+cannot—promise</td>
+<td><a href="churn-analysis-2026-10-02.md">Markdown</a> · <a
+href="churn-analysis-2026-10-02.html">HTML</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="individual-walkthroughs">Individual walkthroughs</h2>
+<ul>
+<li><strong>Workload ownership:</strong> <a
+href="design-walkthrough-attention-2026-10-03.md">Markdown</a> · <a
+href="design-walkthrough-attention-2026-10-03.html">HTML</a></li>
+<li><strong>Prediction outcomes:</strong> <a
+href="design-walkthrough-outcomes-2026-10-03.md">Markdown</a> · <a
+href="design-walkthrough-outcomes-2026-10-03.html">HTML</a></li>
+<li><strong>Plan identity:</strong> <a
+href="design-walkthrough-plans-2026-10-03.md">Markdown</a> · <a
+href="design-walkthrough-plans-2026-10-03.html">HTML</a></li>
+<li><strong>Staged evaluation:</strong> <a
+href="design-walkthrough-staging-2026-10-03.md">Markdown</a> · <a
+href="design-walkthrough-staging-2026-10-03.html">HTML</a></li>
+<li><strong>Compile-time and runtime input binding:</strong> <a
+href="design-walkthrough-binding-2026-10-03.md">Markdown</a> · <a
+href="design-walkthrough-binding-2026-10-03.html">HTML</a></li>
+</ul>
+<h2 id="research-archive">Research archive</h2>
+<p>The <a href="archive/README.md">archive index</a> contains prompts,
+review history, original research outputs, raw measurements, editable
+diagrams, example source, and reproduction tools. You do not need to
+read it before the reports. Reports link directly to relevant evidence
+when needed.</p>
+<p>Private meeting notes and transcripts are excluded from version
+control. They inform design questions, but are not included in the
+reports or archive. Original analysis evidence and benchmark inputs
+remain unchanged. Some archived research contains known errors and is
+explicitly labeled historical.</p>
+<p>Report filenames stay at their original locations so existing reading
+links remain valid. HTML files can be opened locally; GitHub’s file
+browser does not publish them as a website. Nothing in this organization
+change reruns GPU measurements or approves the proposed designs.</p>
+</body>
+</html>

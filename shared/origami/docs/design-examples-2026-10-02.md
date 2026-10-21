@@ -26,7 +26,7 @@ they are not GPU measurements.
 
 The [verification section](#verification) states which programs ran, what they
 checked, and the environment limitation on the full current-behavior probe.
-The earlier [committee review](design-review-2026-10-02.html) applies to the
+The earlier [committee review](archive/design-review-2026-10-02.html) applies to the
 underlying design proposal; it predates this expanded catalog.
 
 ## The mental model and its vocabulary
@@ -926,7 +926,7 @@ shared library, the types-only probe can be reproduced from the repository root:
 ```sh
 g++ -std=c++17 -DORIGAMI_TYPES_ONLY \
   -Ishared/origami/include -I/tmp/swc-origami-20261001/build/include \
-  shared/origami/docs/examples/current-behavior.cpp \
+  shared/origami/docs/archive/examples/current-behavior.cpp \
   -L/tmp/swc-origami-20261001/build \
   -Wl,-rpath,/tmp/swc-origami-20261001/build -lorigami \
   -o /tmp/origami-current-types
@@ -937,12 +937,12 @@ Replace temporary build paths with a local configured build as needed. To use th
 full probe, omit `-DORIGAMI_TYPES_ONLY` and supply the HIP development include path
 and platform definitions required by that build.
 
-The [proposed-behavior demonstrations](examples/proposed-behavior.py) are executable
+The [proposed-behavior demonstrations](archive/examples/proposed-behavior.py) are executable
 reference examples for selected after-contracts. They use invented costs and
 ordinary Python data, not Origami's runtime or a future Python binding. Run them
-with `python3 shared/origami/docs/examples/proposed-behavior.py`.
+with `python3 shared/origami/docs/archive/examples/proposed-behavior.py`.
 
-The [C++17 interface experiment](origami-api-sketch.cpp) remains compile-only.
+The [C++17 interface experiment](archive/origami-api-sketch.cpp) remains compile-only.
 Neither it nor the Python reference demonstrates a completed model implementation,
 backend compatibility, or GPU ranking quality.
 
@@ -967,7 +967,7 @@ mobile and print layouts were not visually reviewed.
 To regenerate this self-contained HTML file:
 
 ```sh
-pandoc shared/origami/docs/design-examples-2026-10-02.md --standalone --toc --toc-depth=2 --include-in-header=shared/origami/docs/design-followup-style.html --include-after-body=shared/origami/docs/design-examples-controls.html -o shared/origami/docs/design-examples-2026-10-02.html
+pandoc shared/origami/docs/design-examples-2026-10-02.md --standalone --toc --toc-depth=2 --include-in-header=shared/origami/docs/archive/design-followup-style.html --include-after-body=shared/origami/docs/archive/design-examples-controls.html -o shared/origami/docs/design-examples-2026-10-02.html
 ```
 
 [types]: ../include/origami/types.hpp

@@ -10,7 +10,7 @@ configurations. The report is divergent on purpose: it keeps competing
 approaches side by side and does not rank technologies or propose a roadmap.
 
 All ideas are grounded in the project brief
-(`deep-research-brief-2026-10-03.md`). The brief separates four kinds of input:
+(`archive/deep-research-brief-2026-10-03.md`). The brief separates four kinds of input:
 (A) the current implementation at commit `413bdefb94a`, (B) developer statements
 from the 2026-10-02 meeting with transcript timestamps, (C) earlier design
 proposals, and (D) unknowns. Card fields cite these as, for example,
@@ -39,7 +39,7 @@ used previously extracted text or abstracts rather than fresh full-text fetches.
   cards had qualifications. All 42 now have edited reading versions incorporating
   corrections, with doubtful details removed or explicitly limited.
 - All ideas are retained. Full original arguments, numbers, citations, and
-  checker notes remain in the [historical audit](research-2026-10-03/research-audit.html).
+  checker notes remain in the [historical audit](archive/research-2026-10-03/research-audit.html).
   That archive contains known errors and is not the corrected reading version.
 - Original authors marked 158 of 208 source entries as read and 50 as recalled.
   These are source-entry counts, not unique-source or full-text-verification counts.
@@ -84,7 +84,7 @@ The saved measurement used f16 and hardware descriptions for gfx942 and gfx950,
 with default estimation-mode configurations. Origami was built from develop at
 `413bdefb94a` in a container. These are CPU model evaluations, not measured GPU
 latencies. The correction pass inspected the saved results without rerunning the
-container experiment. See the [script, logs, and reproduction instructions](research-2026-10-03/README.md).
+container experiment. See the [script, logs, and reproduction instructions](archive/research-2026-10-03/README.md).
 
 - Candidates that differ only in WGM got bit-identical predicted latency in all
   reported estimation cases:
@@ -216,7 +216,7 @@ still unknown.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, graph-compile, regression-testing, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-1) (historical text contains known errors).
 
 **Proposal.** Let a consumer request a defined cost kind and receive either a
 comparable score or a structured outcome. Separate resource rejection, unsupported
@@ -554,13 +554,13 @@ statement to double as selection policy. The next walkthrough asks
 ###### 7. Reproduce the example {#outcomes-reproduce .pilot-step}
 
 The complete C++17 program and assertions are in
-`research-2026-10-03/walkthrough-outcomes/example.cpp`. Displayed fragments are
+`archive/research-2026-10-03/walkthrough-outcomes/example.cpp`. Displayed fragments are
 extracted from that source. The same directory contains editable Excalidraw and
 inline SVG diagrams. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).
@@ -570,7 +570,7 @@ python3 shared/origami/docs/research-2026-10-03/render_report.py --check
 
 *Underlying technique label from original run:* established | *Proposed uses:* runtime-selection, offline-development, regression-testing, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-2) (historical text contains known errors).
 
 **Proposal.** Offer a choice between cheap estimation, a more detailed model,
 and measured tuning, with reusable results keyed by the complete request and model
@@ -604,7 +604,7 @@ it a mandatory intermediate stage.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* offline-development, regression-testing, runtime-selection
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-3) (historical text contains known errors).
 
 **Proposal.** Partition the model into intermediate estimates and their cost
 composition. Replace one group at a time with measured or independently estimated
@@ -637,7 +637,7 @@ component error and selected-kernel regret, retaining cases where they disagree.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-4) (historical text contains known errors).
 
 **Proposal.** Keep the analytical equations and fit a bounded set of empirical
 coefficients to measured candidates. Compare direct black-box search, regression
@@ -670,7 +670,7 @@ fitting cost. Report which coefficients are identifiable from the data.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* graph-compile, library-build, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-5) (historical text contains known errors).
 
 **Proposal.** Where a consumer already benchmarks candidates, use Origami to
 propose a smaller pool or initialize an adaptive search. Retain a baseline
@@ -703,7 +703,7 @@ Include default fallback, failed compilation, model overhead, and held-out shape
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, regression-testing, offline-development, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-6) (historical text contains known errors).
 
 **Proposal.** Treat Origami's component estimates as candidate features and learn
 a re-ranker. Compare the result with a single best candidate, an exhaustive
@@ -736,7 +736,7 @@ overhead as well as held-out selection quality.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* library-build, runtime-selection, regression-testing, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F1-costmodels-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F1-costmodels-7) (historical text contains known errors).
 
 **Proposal.** Build a small candidate set whose best member stays near the measured
 oracle on a defined workload sample. Add a learned steering policy with an
@@ -783,7 +783,7 @@ observed regret and failures outside the sampled domain.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, graph-compile, library-build, hardware-design, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-1) (historical text contains known errors).
 
 **Proposal.** Express cost equations through an evaluation interface and choose
 which inputs are fixed for each consumer. A library build may fix architecture
@@ -1163,12 +1163,12 @@ a runtime expression tape, or leaving most of the existing model concrete.
 ###### 8. Reproduce the example {#staging-reproduce .pilot-step}
 
 The complete C++17 program and reference checks are in
-`research-2026-10-03/walkthrough-staging/example.cpp`, with editable Excalidraw
+`archive/research-2026-10-03/walkthrough-staging/example.cpp`, with editable Excalidraw
 and inline SVG diagrams in the same directory. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).
@@ -1178,7 +1178,7 @@ python3 shared/origami/docs/research-2026-10-03/render_report.py --check
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* library-build, graph-compile, runtime-selection, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-2) (historical text contains known errors).
 
 **Proposal.** Represent dependencies, sequential costs, and overlapping branches
 explicitly. Evaluate a runtime graph or specialize a fixed graph at build time.
@@ -1212,7 +1212,7 @@ time rather than reporting only steady-state execution.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* offline-development, regression-testing, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-3) (historical text contains known errors).
 
 **Proposal.** Lift a small cost-expression language into an e-graph. Apply sound
 rewrite rules to simplify fixed-input regions, compare model versions, or extract
@@ -1247,7 +1247,7 @@ reporting inconclusive cases rather than labeling them differences.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* library-build, graph-compile, runtime-selection, regression-testing, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-4) (historical text contains known errors).
 
 **Proposal.** Sample which candidate wins across shape space, measure boundary
 fragmentation, and reduce the candidate set at an explicit tolerated cost increase.
@@ -1280,7 +1280,7 @@ small subexpressions and state the certified domain separately from sampled resu
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* regression-testing, offline-development, library-build, hardware-design
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-5) (historical text contains known errors).
 
 **Proposal.** Bound differences between candidate costs over a specified input
 box. Sharing uncertainty symbols can retain dependencies; a sign-definite
@@ -1316,7 +1316,7 @@ candidate pairs. Keep fallback for uncertified regions; do not call sampling a p
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, graph-compile, library-build, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-6) (historical text contains known errors).
 
 **Proposal.** For fixed model, profile, runtime options, and candidate-set context,
 label sampled problems with Origami's selected candidate. Fit a small classifier
@@ -1350,7 +1350,7 @@ for fallback from measured errors rather than assuming derived features suffice.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* offline-development, hardware-design, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F2-staging-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F2-staging-7) (historical text contains known errors).
 
 **Proposal.** Instrument semantically named max/min decisions to record the
 winner, alternatives, and margins. Add local derivatives only for continuous
@@ -1395,7 +1395,7 @@ report instrumentation overhead and ambiguous physical interpretations.
 
 *Underlying technique label from original run:* established | *Proposed uses:* runtime-selection, hardware-design, regression-testing, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-1) (historical text contains known errors).
 
 **Proposal.** Return component costs, the limiting modeled resource, and the margin
 to alternatives at several levels: grid, workgroup, and loop iteration. Encode
@@ -1428,7 +1428,7 @@ missing detail or incorrect component estimates.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, offline-development, hardware-design, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-2) (historical text contains known errors).
 
 **Proposal.** Couple memory duration to concurrency and offered load. Use a
 Little's-law-style capacity limit and a load-dependent latency model, then solve
@@ -1463,7 +1463,7 @@ scope limitations; no new hardware ranking results are asserted here.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, library-build, graph-compile, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-3) (historical text contains known errors).
 
 **Proposal.** Represent loads, LDS traffic, matrix instructions, and dependencies
 as a timed event graph. Buffer tokens model permitted overlap. For a fully
@@ -1500,7 +1500,7 @@ not an automatically more accurate stage.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-4) (historical text contains known errors).
 
 **Proposal.** Represent uncertain costs as first-order canonical forms with shared
 sources across candidates. Propagate sums and approximate maxima, then estimate
@@ -1535,7 +1535,7 @@ hardware performance. Report computation cost alongside calibration error.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* hardware-design, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-5) (historical text contains known errors).
 
 **Proposal.** Perturb a hardware parameter and report two answers: how a fixed
 candidate changes and what happens after selecting again. Add graph changes only
@@ -1833,12 +1833,12 @@ asks [which work can be prepared once and which must remain dynamic](design-walk
 ###### 7. Reproduce the example {#plans-reproduce .pilot-step}
 
 The complete C++17 source and assertions are in
-`research-2026-10-03/walkthrough-plans/example.cpp`, alongside editable Excalidraw
+`archive/research-2026-10-03/walkthrough-plans/example.cpp`, alongside editable Excalidraw
 and inline SVG diagrams. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).
@@ -1848,7 +1848,7 @@ python3 shared/origami/docs/research-2026-10-03/render_report.py --check
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* graph-compile, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-6) (historical text contains known errors).
 
 **Proposal.** Before modeling arbitrary fusion, establish that costs compose
 across kernels and shapes. Compare fused and unfused work on one coherent scale,
@@ -1883,7 +1883,7 @@ unverified Orojenesis DOI/license lead.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, graph-compile, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F3-criticalpath-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F3-criticalpath-7) (historical text contains known errors).
 
 **Proposal.** Attach empirically calibrated error bands to cheap estimates and
 spend additional work on candidates that might alter the selection. Explore
@@ -1928,7 +1928,7 @@ context, plus the separately labeled SMARTS, PKA, and multifidelity leads.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* offline-development, hardware-design, regression-testing, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-1) (historical text contains known errors).
 
 **Proposal.** Group coupled configuration choices and compute a conditional-variance
 Shapley decomposition over an explicitly weighted feasible candidate list. Use a
@@ -1962,7 +1962,7 @@ grouped-factor leads.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, regression-testing, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-2) (historical text contains known errors).
 
 **Proposal.** Use canonical statistical forms to approximate pairwise cost
 differences, identify uncertain bottlenecks, and prioritize calibration. Share
@@ -1994,7 +1994,7 @@ and whether the probabilities improve decisions over a simple margin threshold.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-3) (historical text contains known errors).
 
 **Proposal.** Calibrate a nested set of candidates so the measured regret of its
 best member meets a specified risk target. Keep this set-level guarantee distinct
@@ -2028,7 +2028,7 @@ Kennedy–O'Hagan details.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* graph-compile, library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-4) (historical text contains known errors).
 
 **Proposal.** Use Origami predictions and measured residuals to initialize a
 ranking-and-selection procedure. Allocate additional measurements where their
@@ -2060,7 +2060,7 @@ knowledge-gradient references, including which numerical claims remained unverif
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-5) (historical text contains known errors).
 
 **Proposal.** Treat estimation, Formocast, and hardware measurement as candidate
 evaluation methods. Measure their information and cost, then decide whether an
@@ -2094,7 +2094,7 @@ The local dispatch and unit behavior are in `gemm.cpp:2621` and
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* regression-testing, runtime-selection, graph-compile, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-6) (historical text contains known errors).
 
 **Proposal.** Evaluate a model change over an explicitly weighted workload set,
 using both mean regret and conditional value at risk (CVaR). Select shortlists
@@ -2126,7 +2126,7 @@ The original audit retains the portfolio and SATzilla leads with their verificat
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* regression-testing, offline-development, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F4-uq-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F4-uq-7) (historical text contains known errors).
 
 **Proposal.** Combine representative workload samples with neighbours of tile,
 wave, and branch boundaries. Use covering arrays for selected categorical axes
@@ -2171,7 +2171,7 @@ evidence that the change is a performance regression.
 
 *Underlying technique label from original run:* established | *Proposed uses:* library-build, runtime-selection, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-1) (historical text contains known errors).
 
 **Proposal.** Separate the workload types a model understands from the operations
 the selection framework needs. Let independently owned models adapt their types
@@ -2639,7 +2639,7 @@ discarded. No production header, binding, or model was changed for this document
 
 ###### 7. Inspect and reproduce this pilot {#attention-reproduce .pilot-step}
 
-Files live under `shared/origami/docs/research-2026-10-03/walkthrough-attention/`:
+Files live under `shared/origami/docs/archive/research-2026-10-03/walkthrough-attention/`:
 
 - `ranking.hpp`: reusable ranking operation and lowest-cost policy.
 - `attention_fixture.hpp`: owner-defined types, invented-cost evaluator, and alternative policy.
@@ -2650,12 +2650,12 @@ Files live under `shared/origami/docs/research-2026-10-03/walkthrough-attention/
 From the repository root, using a C++17 compiler, without ROCm or a GPU:
 
 ```sh
-pilot=shared/origami/docs/research-2026-10-03/walkthrough-attention
+pilot=shared/origami/docs/archive/research-2026-10-03/walkthrough-attention
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 "$pilot/example.cpp" -o /tmp/origami-attention-example
 /tmp/origami-attention-example
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -O2 "$pilot/test.cpp" -o /tmp/origami-attention-test
 /tmp/origami-attention-test
-python3 shared/origami/docs/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
 ```
 
 The renderer inserts the actual sample source into this explanation. It never
@@ -2669,7 +2669,7 @@ examples: **developer need → current flow → exact code → concrete limitati
 alternative code → demonstrated capability → limits and migration evidence**.
 The prose must connect those steps, not leave readers to infer the argument from
 a diagram or a listing. The reusable requirements are recorded in
-[the visual/code walkthrough standard](visual-code-walkthrough-standard.md).
+[the visual/code walkthrough standard](archive/visual-code-walkthrough-standard.md).
 
 For this example, the argument is specific: today's selection path shares both
 the ranking task and GEMM-shaped assumptions; the alternative shares the task
@@ -2689,7 +2689,7 @@ a candidate has no estimate or distinguish that from a selection preference.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, offline-development, hardware-design, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-2) (historical text contains known errors).
 
 **Proposal.** Write a model slice over an evaluation interface and instantiate it
 for ordinary numbers, concrete branch recording, derivatives, graph construction,
@@ -2725,7 +2725,7 @@ different semantic obligations.
 
 *Underlying technique label from original run:* established | *Proposed uses:* runtime-selection, library-build, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-3) (historical text contains known errors).
 
 **Proposal.** Use LLVM's cost-query interface as an example of separating consumer
 queries, target behavior, and result validity. Select implementation machinery
@@ -2758,7 +2758,7 @@ then expose only queries whose cost semantics can be documented and tested.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* library-build, runtime-selection, graph-compile, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-4) (historical text contains known errors).
 
 **Proposal.** Allow Python model authoring to emit C++ at library build time.
 Specialize genuinely fixed hardware facts and precompute configuration-only
@@ -3340,16 +3340,16 @@ comparison method and a bounded reuse result, not an approved architecture.
 ###### 9. Reproduce and inspect {#binding-reproduce .pilot-step}
 
 The complete example, benchmark, saved raw CSV, environment metadata and source
-hashes live in `research-2026-10-03/walkthrough-binding/`. Rendering checks source
+hashes live in `archive/research-2026-10-03/walkthrough-binding/`. Rendering checks source
 and raw-data hashes and recomputes timing summaries; it never reruns measurements
 implicitly. To deliberately replace the saved measurement and rebuild:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/walkthrough-binding/benchmark_binding.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/verify_report.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/walkthrough-binding/benchmark_binding.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 The benchmark requires Linux CPU affinity, GCC, `taskset` and `size`; the examples
@@ -3365,7 +3365,7 @@ the narrative.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, offline-development, regression-testing, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-5) (historical text contains known errors).
 
 **Proposal.** Author a typed expression graph in Python and serialize a versioned
 operation set for batched C++ evaluation. Named roots may represent alternative
@@ -3401,7 +3401,7 @@ modulo and division. Reproduce engine measurements before making a performance c
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, graph-compile, library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-6) (historical text contains known errors).
 
 **Proposal.** If independently released model binaries become a requirement,
 define a small versioned interface with batched prediction, capability discovery,
@@ -3436,7 +3436,7 @@ isolation or distribution requirement and measuring the appropriate runtime.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* library-build, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F5-cpp-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F5-cpp-7) (historical text contains known errors).
 
 **Proposal.** Derive bindings, documentation, serialization, and selected
 validation metadata from one declared field inventory. Mark intentional omissions
@@ -3483,7 +3483,7 @@ library with schema-based generation before requiring a newer language standard.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, offline-development, hardware-design, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-1) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-1) (historical text contains known errors).
 
 **Proposal.** Borrow shared-source uncertainty and binding probabilities from
 statistical static timing analysis, starting with Monte Carlo of the unchanged
@@ -3517,7 +3517,7 @@ of interpreting every computed probability as confidence.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* runtime-selection, offline-development, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-2) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-2) (historical text contains known errors).
 
 **Proposal.** Keep the analytical model and add a separately versioned statistical
 correction using candidate-specific component features. Compare a simple scalar
@@ -3552,7 +3552,7 @@ the correction with the model and profile that produced its inputs.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* offline-development, library-build, runtime-selection, regression-testing
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-3) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-3) (historical text contains known errors).
 
 **Proposal.** Store measured log-latencies for a fixed candidate vocabulary and
 fit a low-rank residual around a comparably scaled Origami prediction. Mask
@@ -3588,7 +3588,7 @@ matrix reconstruction error.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* offline-development, regression-testing, library-build, hardware-design
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-4) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-4) (historical text contains known errors).
 
 **Proposal.** Express workloads using exact discrete regimes plus dimensionless
 continuous ratios: wave count/fill, K iterations, working set versus capacity,
@@ -3623,7 +3623,7 @@ Retain counterexamples as evidence of missing variables or invalid invariants.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* library-build, regression-testing, runtime-selection, offline-development
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-5) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-5) (historical text contains known errors).
 
 **Proposal.** Map sampled workload points to predicted and measured winners.
 Study how fragmented the regions are, reduce the candidate set under a specified
@@ -3655,7 +3655,7 @@ held-out regret, and sensitivity to sampling density and candidate enumeration.
 
 *Underlying technique label from original run:* speculative | *Proposed uses:* runtime-selection, graph-compile, regression-testing, offline-development, library-build
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-6) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-6) (historical text contains known errors).
 
 **Proposal.** Choose a shortlist for complementary uncertainty and workload
 coverage, combine a model prior with measurements, and use explicit tail-risk
@@ -3689,7 +3689,7 @@ and final selected-kernel regret; do not infer gains from diversity alone.
 
 *Underlying technique label from original run:* emerging | *Proposed uses:* regression-testing, offline-development, hardware-design
 
-[Original card, sources, and verification history](research-2026-10-03/research-audit.html#F6-crossfield-7) (historical text contains known errors).
+[Original card, sources, and verification history](archive/research-2026-10-03/research-audit.html#F6-crossfield-7) (historical text contains known errors).
 
 **Proposal.** Test relations between related model evaluations, including units,
 feasibility, bounded monotonicity, and expected sensitivity. Use the same justified
@@ -3726,7 +3726,7 @@ separate from these corrected claims.
 All eight combinations are speculative Origami designs. This synthesis was
 rewritten from the corrected reading versions, including their conditions and
 limits, rather than from truncated original mechanisms. The complete reviewed
-input is also saved as `research-2026-10-03/reviewed-synthesis-input.md`.
+input is also saved as `archive/research-2026-10-03/reviewed-synthesis-input.md`.
 
 ### Bottleneck witnesses for attribution, correction, and architecture questions
 
@@ -4016,14 +4016,14 @@ state than a fixed evaluation path.
 - Original idea run: `wf_c4f24152-8e0`, 97 results. Its combination input omitted
   correction bodies and truncated original mechanisms. The present synthesis was
   edited from the corrected cards, not reused as verified output.
-- Reading sources: `research-2026-10-03/reviewed-cards.md` and
-  `research-2026-10-03/reviewed-synthesis.md`. All 42 stable card IDs remain.
+- Reading sources: `archive/research-2026-10-03/reviewed-cards.md` and
+  `archive/research-2026-10-03/reviewed-synthesis.md`. All 42 stable card IDs remain.
   Technique maturity labels come from the original run, not validated Origami use.
 - Original JSON results remain unchanged. A manifest binds this correction pass
   to their hashes and records the archived evidence hashes.
 - The historical audit preserves original content, including known errors.
   It is not a second set of current recommendations.
 - Rebuild, verification, measurement scope, and environment limitations are
-  documented in [the research README](research-2026-10-03/README.md).
+  documented in [the research README](archive/research-2026-10-03/README.md).
   Rendering verification checks normalized text presence, local links, and
   reproducible output; it does not prove literal character identity or source truth.

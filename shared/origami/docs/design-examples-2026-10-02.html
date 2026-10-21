@@ -323,7 +323,7 @@ not GPU measurements.</p>
 <p>The <a href="#verification">verification section</a> states which
 programs ran, what they checked, and the environment limitation on the
 full current-behavior probe. The earlier <a
-href="design-review-2026-10-02.html">committee review</a> applies to the
+href="archive/design-review-2026-10-02.html">committee review</a> applies to the
 underlying design proposal; it predates this expanded catalog.</p>
 <h2 id="the-mental-model-and-its-vocabulary">The mental model and its
 vocabulary</h2>
@@ -564,7 +564,7 @@ Output: an actionable error before division or launch arithmetic.</code></pre>
 <p><strong>Implication:</strong> release builds need explicit validation
 rather than relying on assertions. The probe intentionally does not send
 invalid dimensions into ranking. Evidence: <a
-href="examples/current-behavior.cpp">probe</a>, <a
+href="archive/examples/current-behavior.cpp">probe</a>, <a
 href="../include/origami/types.hpp"><code>is_valid</code></a>, <a
 href="../src/origami/origami.cpp">ranking</a>.</p>
 </section>
@@ -580,7 +580,7 @@ After:  normalize({d_dtype:unspecified}) → invalid_input{field:&quot;d_dtype&q
 intermediates and invalid conversions in output-cost arithmetic. Reject
 it before modeling. A model that intentionally excludes output needs a
 named capability, not an invalid data type. Evidence: <a
-href="examples/current-behavior.cpp">probe</a>, <a
+href="archive/examples/current-behavior.cpp">probe</a>, <a
 href="../../../projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocroller/solution_selection.cpp">rocRoller
 adapter</a>, <a href="../src/origami/gemm.cpp">GEMM context</a>.</p>
 </section>
@@ -823,7 +823,7 @@ Output: a cache cannot reuse a prediction solely because config equality matched
 <p><strong>Implication:</strong> candidate identity, kernel value
 equality and prediction-cache identity need separate definitions. No
 current erroneous cache hit is claimed. Evidence: <a
-href="examples/current-behavior.cpp">probe</a> and <a
+href="archive/examples/current-behavior.cpp">probe</a> and <a
 href="../include/origami/types.hpp"><code>config_t</code>
 equality/hash</a>.</p>
 </section>
@@ -932,7 +932,7 @@ supplied values. Use optional fields or an explicit presence mask, not
 value comparison to infer intent. The current implementation copies all
 fields; it does not implement the hypothetical non-default convention.
 Evidence: <a href="../include/origami/heuristics.hpp">merge
-contract</a>, <a href="origami-calibration.schema.json">schema</a>.</p>
+contract</a>, <a href="archive/origami-calibration.schema.json">schema</a>.</p>
 </section>
 <section id="e33" class="example">
 <h3>33. Resolve equally specific calibration rules deliberately</h3>
@@ -1167,7 +1167,7 @@ changes.</p>
 <p>The existing <code>/tmp/origami-example</code> executable was rerun
 against the original isolated library and reproduced example 4’s rounded
 ranking. The new <a
-href="examples/current-behavior.cpp">current-behavior probe</a> was
+href="archive/examples/current-behavior.cpp">current-behavior probe</a> was
 compiled and run in <code>ORIGAMI_TYPES_ONLY</code> mode to observe
 default validity, <code>None</code> byte size, equality and hash
 behavior. Its full mode also contains ranking, merge, CU-budget,
@@ -1183,7 +1183,7 @@ the repository root:</p>
 <div class="sourceCode" id="cb45"><pre
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-DORIGAMI_TYPES_ONLY</span> <span class="dt">\</span></span>
 <span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-Ishared</span>/origami/include <span class="at">-I</span>/tmp/swc-origami-20261001/build/include <span class="dt">\</span></span>
-<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>  shared/origami/docs/examples/current-behavior.cpp <span class="dt">\</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>  shared/origami/docs/archive/examples/current-behavior.cpp <span class="dt">\</span></span>
 <span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">-L</span>/tmp/swc-origami-20261001/build <span class="dt">\</span></span>
 <span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">-Wl,-rpath,</span>/tmp/swc-origami-20261001/build <span class="at">-lorigami</span> <span class="dt">\</span></span>
 <span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">-o</span> /tmp/origami-current-types</span>
@@ -1192,12 +1192,12 @@ class="sourceCode sh"><code class="sourceCode bash"><span id="cb45-1"><a href="#
 needed. To use the full probe, omit <code>-DORIGAMI_TYPES_ONLY</code>
 and supply the HIP development include path and platform definitions
 required by that build.</p>
-<p>The <a href="examples/proposed-behavior.py">proposed-behavior
+<p>The <a href="archive/examples/proposed-behavior.py">proposed-behavior
 demonstrations</a> are executable reference examples for selected
 after-contracts. They use invented costs and ordinary Python data, not
 Origami’s runtime or a future Python binding. Run them with
-<code>python3 shared/origami/docs/examples/proposed-behavior.py</code>.</p>
-<p>The <a href="origami-api-sketch.cpp">C++17 interface experiment</a>
+<code>python3 shared/origami/docs/archive/examples/proposed-behavior.py</code>.</p>
+<p>The <a href="archive/origami-api-sketch.cpp">C++17 interface experiment</a>
 remains compile-only. Neither it nor the Python reference demonstrates a
 completed model implementation, backend compatibility, or GPU ranking
 quality.</p>
@@ -1217,7 +1217,7 @@ and filter layout were visually checked at 1400 × 1050; mobile and print
 layouts were not visually reviewed.</p>
 <p>To regenerate this self-contained HTML file:</p>
 <div class="sourceCode" id="cb47"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-examples-2026-10-02.md <span class="at">--standalone</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">--include-after-body</span><span class="op">=</span>shared/origami/docs/design-examples-controls.html <span class="at">-o</span> shared/origami/docs/design-examples-2026-10-02.html</span></code></pre></div>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-examples-2026-10-02.md <span class="at">--standalone</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/archive/design-followup-style.html <span class="at">--include-after-body</span><span class="op">=</span>shared/origami/docs/archive/design-examples-controls.html <span class="at">-o</span> shared/origami/docs/design-examples-2026-10-02.html</span></code></pre></div>
 <style>
 .example { border:1px solid #d5e0e5; border-left:4px solid #087f8c; border-radius:8px; padding:0 1.25rem .75rem; margin:1.4rem 0; }
 .example h3 { margin-top:1rem; }

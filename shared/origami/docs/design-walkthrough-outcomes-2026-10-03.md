@@ -307,13 +307,13 @@ statement to double as selection policy. The next walkthrough asks
 ## 7. Reproduce the example {#outcomes-reproduce}
 
 The complete C++17 program and assertions are in
-`research-2026-10-03/walkthrough-outcomes/example.cpp`. Displayed fragments are
+`archive/research-2026-10-03/walkthrough-outcomes/example.cpp`. Displayed fragments are
 extracted from that source. The same directory contains editable Excalidraw and
 inline SVG diagrams. From the repository root:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 [Return to the design reading guide](design-walkthroughs-2026-10-03.html).

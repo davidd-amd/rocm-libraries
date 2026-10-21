@@ -16,7 +16,7 @@ This document extends the [original analysis](design-analysis-2026-10-01.html).
 It contains an anti-pattern atlas, a customization inventory, a decision record for
 `tag_invoke`, and an additive migration proposal. The recommendations and attached
 interface sketches are proposals; they have not been integrated into Origami.
-The [committee review](design-review-2026-10-02.html) records independent review and
+The [committee review](archive/design-review-2026-10-02.html) records independent review and
 the resulting corrections.
 
 The library discussion now also covers multi-criterion ranking, expression
@@ -713,8 +713,8 @@ near-term typed, cycle-based path.
 
 ## A concrete C++17 interface experiment
 
-The attached [header](origami-api-sketch.hpp) and
-[compile-only use case](origami-api-sketch.cpp) make the proposed boundary reviewable.
+The attached [header](archive/origami-api-sketch.hpp) and
+[compile-only use case](archive/origami-api-sketch.cpp) make the proposed boundary reviewable.
 They declare an API in `origami_design`, separate from the shipped library. They
 have no predictor implementation and do not claim source or binary compatibility.
 
@@ -777,8 +777,8 @@ rather than public-field syntax, establishes which combinations are meaningful.
 
 ## Calibration as reproducible input
 
-The draft [JSON Schema](origami-calibration.schema.json) and
-[illustrative profile](origami-calibration.example.json) demonstrate sparse patches.
+The draft [JSON Schema](archive/origami-calibration.schema.json) and
+[illustrative profile](archive/origami-calibration.example.json) demonstrate sparse patches.
 They cover two coefficients as an initial format experiment, not the full current
 heuristics database. The example is explicitly marked illustrative and must not be
 loaded as production calibration.

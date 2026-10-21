@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 import render_report
 
 HERE = Path(__file__).resolve().parent
+DOCS = HERE.parents[1]
 CARD_ID = re.compile(r"F[1-6]-[a-z0-9]+-\d+")
 PUNCTUATION = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
                            "–": "--", "—": "---", "\u00a0": " "})
@@ -178,7 +179,7 @@ def check_counts(research, evidence):
 def check_baselines():
     import yaml
 
-    baseline_dir = HERE.parents[1] / "python/tests/baselines/rankings"
+    baseline_dir = DOCS.parent / "python/tests/baselines/rankings"
     counts = {}
     maximum = 0
     for path in sorted(baseline_dir.glob("*.yaml")):
@@ -210,7 +211,7 @@ def main():
     render_report.validate_manifest()
     research = json.loads((HERE / "divergent-v2-results.json").read_text())
     evidence = json.loads((HERE / "deep-research-results.json").read_text())
-    main_path = HERE.parent / "origami-research-2026-10-03.html"
+    main_path = DOCS / "origami-research-2026-10-03.html"
     audit_path = HERE / "research-audit.html"
     documents = {path: Document(path.read_text()) for path in (main_path, audit_path)}
     reviewed, audit = documents[main_path], documents[audit_path]
@@ -238,7 +239,7 @@ def main():
     for section in re.split(r"(?=^## )", synthesis, flags=re.MULTILINE):
         if section.strip():
             require(markdown_text(section) in reviewed.text, f"Missing corrected synthesis: {section.splitlines()[0]}")
-    pilot_path = HERE.parent / "design-walkthrough-attention-2026-10-03.html"
+    pilot_path = DOCS / "design-walkthrough-attention-2026-10-03.html"
     documents[pilot_path] = Document(pilot_path.read_text())
     pilot = render_report.render_walkthrough.build_walkthrough()
     require(markdown_text(pilot) in documents[pilot_path].text, "Missing standalone visual/code pilot text")
@@ -250,7 +251,7 @@ def main():
                     "A visual/code pilot listing differs from its source")
     snippet_count = len(snippets)
     for topic, body in render_report.render_design_series.build_series().items():
-        path = HERE.parent / render_report.render_design_series.filename(topic, "html")
+        path = DOCS / render_report.render_design_series.filename(topic, "html")
         documents[path] = Document(path.read_text())
         require(markdown_text(body) in documents[path].text, f"Missing standalone {topic} walkthrough")
         require(markdown_text(body) in reviewed.text, f"Missing embedded {topic} walkthrough")
@@ -260,7 +261,7 @@ def main():
                 require(snippet.rstrip() in {block.rstrip() for block in document.code_blocks},
                         f"A {topic} listing differs from its source")
         snippet_count += len(topic_snippets)
-    guide_path = HERE.parent / "design-walkthroughs-2026-10-03.html"
+    guide_path = DOCS / "design-walkthroughs-2026-10-03.html"
     documents[guide_path] = Document(guide_path.read_text())
     guide_body = (HERE / "design-reading-guide.md").read_text().split("---", 2)[2]
     require(markdown_text(guide_body) in documents[guide_path].text, "Missing reading guide text")

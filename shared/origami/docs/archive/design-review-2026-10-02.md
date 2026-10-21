@@ -4,7 +4,7 @@ date: "2026-10-02"
 lang: en
 ---
 
-Three independent subagents reviewed the [design follow-up](design-followup-2026-10-02.html)
+Three independent subagents reviewed the [design follow-up](../design-followup-2026-10-02.html)
 after the initial draft was complete. They reported three medium-severity contract
 gaps and six low-severity wording or reference issues. All nine were corrected,
 and each reviewer checked and closed their findings. No high-severity finding or
@@ -13,7 +13,7 @@ remaining material concern was reported within their review scopes.
 This is an agent review of a design proposal and interface experiment. It is not
 maintainer approval or evidence that the proposed runtime implementation works.
 
-Subsequent example work: the [45-case catalog](design-examples-2026-10-02.html)
+Subsequent example work: the [45-case catalog](../design-examples-2026-10-02.html)
 added a runnable probe that observed `data_type_to_bytes(None) == -0.125`.
 The original report and follow-up now describe the risk of invalid output-cost
 arithmetic, correcting the earlier inference about omitted output traffic. This
@@ -49,7 +49,7 @@ tile weight is dimensionless and tail overhead is cycles per tail sub-iteration.
 The primary agent compiled the updated caller with:
 
 ```sh
-g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only shared/origami/docs/origami-api-sketch.cpp
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsyntax-only shared/origami/docs/archive/origami-api-sketch.cpp
 ```
 
 The check passed. The API reviewer independently compiled the caller and repeated
@@ -78,8 +78,8 @@ for this documentation update.
 The Markdown files are the editable sources. From the repository root:
 
 ```sh
-pandoc shared/origami/docs/design-followup-2026-10-02.md --standalone --toc --toc-depth=2 --include-in-header=shared/origami/docs/design-followup-style.html -o shared/origami/docs/design-followup-2026-10-02.html
-pandoc shared/origami/docs/design-review-2026-10-02.md --standalone --include-in-header=shared/origami/docs/design-followup-style.html -o shared/origami/docs/design-review-2026-10-02.html
+pandoc shared/origami/docs/design-followup-2026-10-02.md --standalone --toc --toc-depth=2 --include-in-header=shared/origami/docs/archive/design-followup-style.html -o shared/origami/docs/design-followup-2026-10-02.html
+pandoc shared/origami/docs/archive/design-review-2026-10-02.md --standalone --include-in-header=shared/origami/docs/archive/design-followup-style.html -o shared/origami/docs/archive/design-review-2026-10-02.html
 ```
 
 The [C++ header](origami-api-sketch.hpp), [caller](origami-api-sketch.cpp),

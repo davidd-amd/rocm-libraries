@@ -1123,16 +1123,16 @@ and a bounded reuse result, not an approved architecture.</p>
 <h2 id="binding-reproduce">9. Reproduce and inspect</h2>
 <p>The complete example, benchmark, saved raw CSV, environment metadata
 and source hashes live in
-<code>research-2026-10-03/walkthrough-binding/</code>. Rendering checks
-source and raw-data hashes and recomputes timing summaries; it never
-reruns measurements implicitly. To deliberately replace the saved
+<code>archive/research-2026-10-03/walkthrough-binding/</code>. Rendering
+checks source and raw-data hashes and recomputes timing summaries; it
+never reruns measurements implicitly. To deliberately replace the saved
 measurement and rebuild:</p>
 <div class="sourceCode" id="cb11"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/walkthrough-binding/benchmark_binding.py</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_report.py</span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/walkthrough-binding/benchmark_binding.py</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_report.py</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p>The benchmark requires Linux CPU affinity, GCC, <code>taskset</code>
 and <code>size</code>; the examples need only a C++17 compiler.
 Rendering requires Pandoc. A rerun can change the interpretation, so

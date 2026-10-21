@@ -551,16 +551,16 @@ comparison method and a bounded reuse result, not an approved architecture.
 ## 9. Reproduce and inspect {#binding-reproduce}
 
 The complete example, benchmark, saved raw CSV, environment metadata and source
-hashes live in `research-2026-10-03/walkthrough-binding/`. Rendering checks source
+hashes live in `archive/research-2026-10-03/walkthrough-binding/`. Rendering checks source
 and raw-data hashes and recomputes timing summaries; it never reruns measurements
 implicitly. To deliberately replace the saved measurement and rebuild:
 
 ```sh
-python3 shared/origami/docs/research-2026-10-03/walkthrough-binding/benchmark_binding.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py
-python3 shared/origami/docs/research-2026-10-03/verify_design_series.py
-python3 shared/origami/docs/research-2026-10-03/verify_report.py
-python3 shared/origami/docs/research-2026-10-03/render_report.py --check
+python3 shared/origami/docs/archive/research-2026-10-03/walkthrough-binding/benchmark_binding.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_design_series.py
+python3 shared/origami/docs/archive/research-2026-10-03/verify_report.py
+python3 shared/origami/docs/archive/research-2026-10-03/render_report.py --check
 ```
 
 The benchmark requires Linux CPU affinity, GCC, `taskset` and `size`; the examples

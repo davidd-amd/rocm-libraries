@@ -262,7 +262,7 @@
 <p class="date">2026-10-02</p>
 </header>
 <p>Three independent subagents reviewed the <a
-href="design-followup-2026-10-02.html">design follow-up</a> after the
+href="../design-followup-2026-10-02.html">design follow-up</a> after the
 initial draft was complete. They reported three medium-severity contract
 gaps and six low-severity wording or reference issues. All nine were
 corrected, and each reviewer checked and closed their findings. No
@@ -272,7 +272,7 @@ their review scopes.</p>
 experiment. It is not maintainer approval or evidence that the proposed
 runtime implementation works.</p>
 <p>Subsequent example work: the <a
-href="design-examples-2026-10-02.html">45-case catalog</a> added a
+href="../design-examples-2026-10-02.html">45-case catalog</a> added a
 runnable probe that observed
 <code>data_type_to_bytes(None) == -0.125</code>. The original report and
 follow-up now describe the risk of invalid output-cost arithmetic,
@@ -416,7 +416,7 @@ explains that tile weight is dimensionless and tail overhead is cycles
 per tail sub-iteration.</p>
 <h2 id="verification-and-limits">Verification and limits</h2>
 <p>The primary agent compiled the updated caller with:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-fsyntax-only</span> shared/origami/docs/origami-api-sketch.cpp</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-fsyntax-only</span> shared/origami/docs/archive/origami-api-sketch.cpp</span></code></pre></div>
 <p>The check passed. The API reviewer independently compiled the caller
 and repeated the check after corrections. These checks establish syntax
 and type consistency; the declared API has no linked implementation.</p>
@@ -440,8 +440,8 @@ tests were performed for this documentation update.</p>
 <h2 id="regenerate-the-reports">Regenerate the reports</h2>
 <p>The Markdown files are the editable sources. From the repository
 root:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-followup-2026-10-02.md <span class="at">--standalone</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">-o</span> shared/origami/docs/design-followup-2026-10-02.html</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-review-2026-10-02.md <span class="at">--standalone</span> <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">-o</span> shared/origami/docs/design-review-2026-10-02.html</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-followup-2026-10-02.md <span class="at">--standalone</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/archive/design-followup-style.html <span class="at">-o</span> shared/origami/docs/design-followup-2026-10-02.html</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/archive/design-review-2026-10-02.md <span class="at">--standalone</span> <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/archive/design-followup-style.html <span class="at">-o</span> shared/origami/docs/archive/design-review-2026-10-02.html</span></code></pre></div>
 <p>The <a href="origami-api-sketch.hpp">C++ header</a>, <a
 href="origami-api-sketch.cpp">caller</a>, <a
 href="origami-calibration.schema.json">calibration schema</a>, and <a

@@ -7,7 +7,7 @@ lang: en
 This is the **historical, uncorrected research output**, retained for provenance.
 It contains known factual errors, misleading source attributions, and synthesis
 that did not receive the original corrections. Do not use an original claim in
-preference to the [corrected report](../origami-research-2026-10-03.html).
+preference to the [corrected report](../../origami-research-2026-10-03.html).
 
 All original card fields, source-check notes, cross-family material, and evidence
 summaries are retained here. Their labels and confidence votes are historical.

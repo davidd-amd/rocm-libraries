@@ -289,7 +289,7 @@ reports its result, which settings the result describes, which work can
 be reused or explained, and whether compiling known inputs offers
 anything beyond ordinary runtime preparation.</p>
 <p>Each discussion follows the <a
-href="visual-code-walkthrough-standard.md">accepted minimum
+href="archive/visual-code-walkthrough-standard.md">accepted minimum
 standard</a>: a developer need, a current-code diagram and source
 excerpts, an alternative with runnable C++17 code, demonstrated
 behavior, and migration limits. They are design experiments, not
@@ -489,16 +489,17 @@ Competing designs can meet the same explanatory standard without being
 forced into the interfaces shown here.</p>
 <h2 id="reproduce-and-inspect">Reproduce and inspect</h2>
 <p>From the repository root:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_walkthrough.py</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_report.py</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_walkthrough.py</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_design_series.py</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/verify_report.py</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
 <p>The C++ checks require a C++17 compiler, not ROCm or GPU access.
 Rendering requires Pandoc. Current-code excerpts are pinned to
 <code>413bdefb94ab43c65c944a345c7fdae123f53827</code>; proposed listings
 come from the actual compiled examples. Editable diagrams and source
-narratives live in <code>research-2026-10-03/walkthrough-*</code>.</p>
+narratives live in
+<code>archive/research-2026-10-03/walkthrough-*</code>.</p>
 <p><a href="origami-research-2026-10-03.html">Return to the research
 report</a> or <a href="design-followup-2026-10-02.html">the original
 design follow-up</a>.</p>

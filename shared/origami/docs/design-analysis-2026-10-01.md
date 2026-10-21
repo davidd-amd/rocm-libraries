@@ -151,7 +151,7 @@ replay-validated translation units on October 3. The 43,492-byte PlantUML docume
 contains 84 named type declarations, 52 under `origami::`. These include
 standard-library types and template instantiations, not just public API types.
 
-![Compiler-derived config_t relationships](clang-uml/2026-10-03/config-relations.svg)
+![Compiler-derived config_t relationships](archive/clang-uml/2026-10-03/config-relations.svg)
 
 This focused rendering preserves all nine outgoing `config_t` relationships in
 the captured PlantUML, covering eight types. Hollow diamonds denote aggregation as
@@ -179,10 +179,10 @@ tools' three opt-in image smoke tests were not run. These are tooling checks, no
 Origami runtime tests or GPU measurements. The earlier committee review does not
 cover this correction or the new figure.
 
-Retained artifacts: [full PlantUML](clang-uml/2026-10-03/origami-classes.puml),
-[collection receipt](clang-uml/2026-10-03/receipt.json),
-[reproduction notes](clang-uml/2026-10-03/README.md), and
-[local integrity verifier](clang-uml/2026-10-03/verify.py).
+Retained artifacts: [full PlantUML](archive/clang-uml/2026-10-03/origami-classes.puml),
+[collection receipt](archive/clang-uml/2026-10-03/receipt.json),
+[reproduction notes](archive/clang-uml/2026-10-03/README.md), and
+[local integrity verifier](archive/clang-uml/2026-10-03/verify.py).
 
 ## Correctness and contract findings
 
@@ -668,4 +668,4 @@ ran Origami's C++ or Python test suites.
 Raw analysis artifacts were retained under `/tmp/swc-origami-20261001/`. These paths
 are temporary and are not part of the repository.
 The successful Clang-UML rerun's diagram, logs, receipts, configuration and compile
-database are retained under `docs/clang-uml/2026-10-03/`.
+database are retained under `docs/archive/clang-uml/2026-10-03/`.

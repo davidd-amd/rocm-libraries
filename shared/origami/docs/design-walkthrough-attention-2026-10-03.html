@@ -827,7 +827,7 @@ evaluated or discarded. No production header, binding, or model was
 changed for this document.</p>
 <h2 id="attention-reproduce">7. Inspect and reproduce this pilot</h2>
 <p>Files live under
-<code>shared/origami/docs/research-2026-10-03/walkthrough-attention/</code>:</p>
+<code>shared/origami/docs/archive/research-2026-10-03/walkthrough-attention/</code>:</p>
 <ul>
 <li><code>ranking.hpp</code>: reusable ranking operation and lowest-cost
 policy.</li>
@@ -843,12 +843,12 @@ ownership, and boundary checks.</li>
 <p>From the repository root, using a C++17 compiler, without ROCm or a
 GPU:</p>
 <div class="sourceCode" id="cb10"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="va">pilot</span><span class="op">=</span>shared/origami/docs/research-2026-10-03/walkthrough-attention</span>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="va">pilot</span><span class="op">=</span>shared/origami/docs/archive/research-2026-10-03/walkthrough-attention</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/example.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-example</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-example</span></span>
 <span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/test.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-test</span>
 <span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-test</span></span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span></code></pre></div>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/archive/research-2026-10-03/render_report.py</span></code></pre></div>
 <p>The renderer inserts the actual sample source into this explanation.
 It never executes the C++ program during a documentation rebuild. The
 fixture's printed output is checked separately against the document.</p>
@@ -860,8 +860,8 @@ subsequent examples: <strong>developer need → current flow → exact code
 limits and migration evidence</strong>. The prose must connect those
 steps, not leave readers to infer the argument from a diagram or a
 listing. The reusable requirements are recorded in <a
-href="visual-code-walkthrough-standard.md">the visual/code walkthrough
-standard</a>.</p>
+href="archive/visual-code-walkthrough-standard.md">the visual/code
+walkthrough standard</a>.</p>
 <p>For this example, the argument is specific: today's selection path
 shares both the ranking task and GEMM-shaped assumptions; the
 alternative shares the task while letting owners define candidates,
