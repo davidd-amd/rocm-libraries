@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-03" />
+  <title>Origami visual/code pilot: attention without a GEMM-shaped boundary</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Origami visual/code pilot: attention without a
+GEMM-shaped boundary</h1>
+<p class="date">2026-10-03</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#attention-boundary" id="toc-attention-boundary">1. Keep
+ranking shared; let workload descriptions differ</a></li>
+<li><a href="#attention-current-code" id="toc-attention-current-code">2.
+Here is the code today</a></li>
+<li><a href="#attention-alternative" id="toc-attention-alternative">3.
+Alternative: share an operation, not a record</a></li>
+<li><a href="#attention-policy" id="toc-attention-policy">4. Change the
+policy, not the model</a></li>
+<li><a href="#attention-result" id="toc-attention-result">5. A concrete
+result—and exactly what it proves</a></li>
+<li><a href="#attention-migration" id="toc-attention-migration">6.
+Migration boundary: do not silently replace today's policy</a></li>
+<li><a href="#attention-reproduce" id="toc-attention-reproduce">7.
+Inspect and reproduce this pilot</a></li>
+<li><a href="#attention-review-format"
+id="toc-attention-review-format">8. The minimum standard for the next
+example</a></li>
+</ul>
+</nav>
+<p><strong>Worked design example · proposed alternative, not a
+production patch.</strong> This is the first of <a
+href="design-walkthroughs-2026-10-03.html">four connected design
+walkthroughs</a>.</p>
+<p>An attention developer and a GEMM developer both need to choose among
+candidate GPU kernels. They can share the machinery that collects costs
+and orders candidates without necessarily sharing the fields that
+describe those candidates. Today's Origami interface couples these two
+choices: it accepts a common set of records, and its ranker interprets
+some of their fields as GEMM tile geometry. GEMM means general
+matrix-matrix multiplication; a tile is a block of matrix work.</p>
+<p>The consequence appears when adding a workload, not when adding more
+candidates. An attention developer may need separately named query and
+key/value head counts. A reduction developer may have a block size but
+no matrix tile at all. Through the current interface, they must extend
+the shared representation or translate their concepts into the fields it
+already understands. Selecting a different cost model does not remove
+that requirement.</p>
+<p>This example tests a narrower alternative: <strong>let each workload
+define its candidates and cost evaluator, and let the common ranker
+operate on their results</strong>. It demonstrates reuse without a
+shared workload enumeration. It does not attempt to improve the
+attention equations or make selection faster.</p>
+<p>At <strong>37:52</strong> in the October 2 developer meeting, Ryan
+described <code>config_t</code> as “really just a GEMM config.” At
+<strong>39:41</strong>, he clarified that the attention implementation
+itself was fine; expressing its configuration through that interface was
+the issue. Keeping the existing interface also avoided breaking
+hipBLASLt. At <strong>44:15</strong>, he described a future in which the
+library that owns an algorithm also owns its heuristic. Those statements
+define the design problem: allow that ownership to grow without making
+every new workload a change to the shared selection code.</p>
+<h2 id="attention-boundary">1. Keep ranking shared; let workload
+descriptions differ</h2>
+<p>Follow an attention request down each column. On the left, it enters
+records defined by Origami, passes through a central model choice, and
+reaches a ranking policy that reads matrix-tile fields. On the right,
+the attention owner retains its own records and supplies the evaluator
+and policy. The shared code still collects results and invokes the
+ordering operation.</p>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 950" role="img" aria-labelledby="attention-flow-title attention-flow-desc">
+<title id="attention-flow-title">
+Current and proposed attention selection boundaries
+</title>
+<desc id="attention-flow-desc">Today, attention passes through shared
+GEMM-shaped records, central model dispatch, and a tile-specific ranking
+policy. The pilot keeps attention types and evaluation with their owner
+and supplies a policy to a generic typed ranker.</desc>
+<defs><marker id="attention-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker></defs>
+<rect width="1040" height="950" fill="white"/>
+<rect x="20" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<rect x="540" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="20" y="42" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="27" font-weight="bold"><tspan x="20" dy="0">One
+ranking operation; different workload vocabularies</tspan></text>
+<text x="40" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="40" dy="0">TODAY
+— observed code</tspan></text>
+<text x="560" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="560" dy="0">PROPOSED
+— isolated pilot</tspan></text>
+<rect x="60" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="60" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="285" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="415" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="260" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Caller:
+attention settings</tspan></text>
+<text x="260" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">problem_t
++ config_t</tspan><tspan x="260" dy="28.75">GEMM-shaped
+vocabulary</tspan></text>
+<text x="260" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Central
+model_t dispatch</tspan><tspan x="260" dy="28.75">capacity checks +
+evaluation</tspan></text>
+<text x="260" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Shared
+ranking policy</tspan><tspan x="260" dy="28.75">reads mt + GEMM
+intensity</tspan></text>
+<text x="260" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">prediction_result_t</tspan><tspan x="260" dy="28.75">contains
+config_t</tspan></text>
+<text x="780" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Caller:
+attention settings</tspan></text>
+<text x="780" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Owner-defined
+request</tspan><tspan x="780" dy="28.75">AttentionProblem /
+Config</tspan></text>
+<text x="780" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Bound
+evaluator</tspan><tspan x="780" dy="28.75">Config → optional
+cost</tspan></text>
+<text x="780" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Generic
+rank_candidates</tspan><tspan x="780" dy="28.75">caller-chosen
+ordering</tspan></text>
+<text x="780" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Ranking&lt;AttentionConfig&gt;</tspan><tspan x="780" dy="28.75">accepted
++ rejected</tspan></text>
+<path d="M 260 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 260 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 260 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 260 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 780 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 780 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 780 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<path d="M 780 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#attention-flow-arrow)"/>
+<text x="45" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="45" dy="0">Adding
+a workload reaches shared code.</tspan></text>
+<text x="560" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="560" dy="0">Add
+owner types without a central model enum.</tspan></text>
+<rect x="20" y="845" width="1000" height="85" rx="10" stroke="#868e96" fill="#F8F9FA" stroke-width="2"/>
+<text x="40" y="872" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="16" font-weight="bold"><tspan x="40" dy="0">Legend</tspan></text>
+<rect x="135" y="858" width="24" height="20" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<text x="170" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="170" dy="0">Caller
+/ workload owner</tspan></text>
+<rect x="465" y="858" width="24" height="20" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="500" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="500" dy="0">Origami
+library (current or proposed)</tspan></text>
+<text x="40" y="911" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="40" dy="0">Arrows
+show request/result flow, not compile-time dependencies.</tspan></text>
+</svg>
+<figcaption>
+The important change is who defines the candidate and interprets its
+fields—not the number of stages. Gray identifies caller/workload-owner
+code; teal identifies Origami library code, existing or proposed.
+</figcaption>
+</figure>
+<p>The model equations are deliberately outside this diagram. Changing
+which code owns an interface does not establish that the model behind it
+predicts accurately.</p>
+<h2 id="attention-current-code">2. Here is the code today</h2>
+<p><strong>Observed source, not pseudocode.</strong> The following
+excerpts are extracted during rendering from commit
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>. Local edits to
+the current implementation cannot silently change these historical
+examples.</p>
+<p>Start with the helper's signature, then its two branches. Choosing
+attention changes the checks and the function called; it does not change
+the argument types:</p>
+<p><code>src/origami/origami.cpp:632–656</code> — complete helper:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> compute_ranked_latency<span class="op">(</span><span class="at">const</span> <span class="dt">problem_t</span><span class="op">&amp;</span> problem<span class="op">,</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>                              <span class="at">const</span> <span class="dt">hardware_t</span><span class="op">&amp;</span> hardware<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>                              <span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">model_t</span> model<span class="op">,</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">bool</span> non_temporal_a_available <span class="op">=</span> <span class="kw">true</span><span class="op">,</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">bool</span> non_temporal_b_available <span class="op">=</span> <span class="kw">true</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>model <span class="op">==</span> <span class="dt">model_t</span><span class="op">::</span>attention<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>attention<span class="op">::</span>check_rf_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>      log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;Register File (RF) capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>attention<span class="op">::</span>check_lds_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>      log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;LDS capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> attention<span class="op">::</span>compute_total_latency<span class="op">(</span>problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">);</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(!</span>gemm<span class="op">::</span>check_lds_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">,</span> problem<span class="op">.</span>b_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;LDS capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> gemm<span class="op">::</span>compute_total_latency<span class="op">(</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>      problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">,</span> non_temporal_a_available<span class="op">,</span> non_temporal_b_available<span class="op">);</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Both branches accept the same <code>problem_t</code> and
+<code>config_t</code>. That lets the existing caller use one interface,
+but also makes the shared types the limit of what it can express
+directly. A new evaluator with its own request and configuration types
+cannot participate through this function without a conversion or
+interface change. <code>model_t</code> is a central enumeration in
+<code>include/origami/types.hpp:223</code>. The current request has
+<code>q_heads</code> (<code>types.hpp:700</code>) but no independently
+named <code>kv_heads</code> or <code>head_dimension</code> fields. An
+attention-specific type could name those quantities separately; adding
+an enum value alone cannot do that.</p>
+<p>That is only half the dependency. After evaluation,
+<code>rank_configs</code> itself defines this tie-breaking calculation;
+it is not inside the GEMM branch:</p>
+<p><code>src/origami/origami.cpp:711–721</code> — lambda inside
+<code>rank_configs</code>:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>  <span class="kw">auto</span> compute_arithmetic_intensity <span class="op">=</span> <span class="op">[](</span><span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">)</span> <span class="op">-&gt;</span> <span class="dt">double</span> <span class="op">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> MT_M <span class="op">=</span> config<span class="op">.</span>mt<span class="op">.</span>m<span class="op">;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> MT_N <span class="op">=</span> config<span class="op">.</span>mt<span class="op">.</span>n<span class="op">;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> MT_K <span class="op">=</span> config<span class="op">.</span>mt<span class="op">.</span>k<span class="op">;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> flops          <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span><span class="dv">2</span><span class="bu">ull</span> <span class="op">*</span> MT_M <span class="op">*</span> MT_N <span class="op">*</span> MT_K<span class="op">);</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> memory_traffic <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>MT_M <span class="op">*</span> MT_K <span class="op">+</span> MT_N <span class="op">*</span> MT_K <span class="op">+</span> MT_M <span class="op">*</span> MT_N<span class="op">);</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>memory_traffic <span class="op">==</span> <span class="fl">0.0</span><span class="op">)</span> <span class="cf">return</span> <span class="fl">0.0</span><span class="op">;</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> flops <span class="op">/</span> memory_traffic<span class="op">;</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>  <span class="op">};</span></span></code></pre></div>
+<p>The formula estimates GEMM arithmetic intensity: arithmetic work
+divided by an estimate of memory traffic. The subsequent near-best
+sorting uses it, followed by tile/occupancy preferences
+(<code>origami.cpp:760–835</code>). Thus, <strong>changing only the
+dispatch function does not make selection workload-independent</strong>.
+The public result also contains <code>config_t</code>, so input and
+output both retain that vocabulary.</p>
+<p>Suppose we add a reduction evaluator next. Even if we add a dispatch
+branch, the surrounding path still expects <code>config_t</code> and
+computes preferences from its matrix-tile fields. We have added a model,
+but we have not separated the shared ranking task from one workload's
+representation and selection preferences.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Requested extension</th>
+<th>Shared code or convention that must accommodate it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Independently meaningful attention parameters</td>
+<td>Shared request/configuration representation or an encoding
+convention</td>
+</tr>
+<tr class="even">
+<td>A new workload evaluator</td>
+<td>The central model choice, dispatch, and workload-specific acceptance
+checks</td>
+</tr>
+<tr class="odd">
+<td>Workload-specific near-best preferences</td>
+<td>The shared ranker's geometry-dependent policy</td>
+</tr>
+<tr class="even">
+<td>Preserve the original candidate type in the result</td>
+<td>The result representation, which currently contains
+<code>config_t</code></td>
+</tr>
+</tbody>
+</table>
+<p>This is the sense in which the design has trouble scaling to
+independently owned workloads: an owner cannot always confine an
+extension to its own model and types. The source identifies where
+coordination is needed; it does not measure the time that coordination
+costs or show a runtime slowdown.</p>
+<h2 id="attention-alternative">3. Alternative: share an operation, not a
+record</h2>
+<p><strong>Proposed, compiled C++17 example.</strong> Keep the operation
+common—evaluate these candidates, separate rejected results, then order
+the accepted results—but stop requiring the ranker to understand what a
+candidate means.</p>
+<p>The first change is at the input. The attention owner defines the
+fields its evaluator understands instead of placing them in a shared
+GEMM-oriented record. These small example types omit data types,
+masking, layout, device details, and kernel scheduling parameters; they
+illustrate ownership, not a complete attention API.</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> AttentionProblem <span class="op">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t query_length<span class="op">;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t kv_length<span class="op">;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t query_heads<span class="op">;</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t kv_heads<span class="op">;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t head_dimension<span class="op">;</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> AttentionConfig <span class="op">{</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t query_tile<span class="op">;</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t kv_tile<span class="op">;</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>The second change is at the output. <code>Scored&lt;Config&gt;</code>
+keeps the original configuration type, so the caller gets its own
+candidate back rather than a <code>config_t</code> it must decode. The
+common information is small: the candidate's cost and input position, or
+a reason that no usable cost was returned.</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> RelativeCost <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> value<span class="op">;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Config<span class="op">&gt;</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Scored <span class="op">{</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    Config config<span class="op">;</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    RelativeCost cost<span class="op">;</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t input_index<span class="op">;</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> Rejection <span class="op">{</span> unsupported<span class="op">,</span> invalid_score <span class="op">};</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Rejected <span class="op">{</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t input_index<span class="op">;</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    Rejection reason<span class="op">;</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Config<span class="op">&gt;</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Ranking <span class="op">{</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>Scored<span class="op">&lt;</span>Config<span class="op">&gt;&gt;</span> accepted<span class="op">;</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>vector<span class="op">&lt;</span>Rejected<span class="op">&gt;</span> rejected<span class="op">;</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p><code>RelativeCost</code> means a finite, nonnegative score for which
+lower is better. All scores in a call must use one coherent scale. This
+name does not convert cycles to microseconds or make different models
+comparable. Input positions identify candidates only within that
+call.</p>
+<p>The third change removes workload decisions from the loop.
+<code>Evaluate</code> supplies the meaning of a candidate;
+<code>Order</code> supplies the selection preference. The loop itself
+never reads a matrix dimension or attention field:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Config<span class="op">,</span> <span class="kw">class</span> Evaluate<span class="op">,</span> <span class="kw">class</span> Order<span class="op">&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>Ranking<span class="op">&lt;</span>Config<span class="op">&gt;</span> rank_candidates<span class="op">(</span><span class="at">const</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>Config<span class="op">&gt;&amp;</span> configs<span class="op">,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>                                Evaluate evaluate<span class="op">,</span> Order order<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">static_assert</span><span class="op">(</span><span class="bu">std::</span>is_same_v<span class="op">&lt;</span><span class="bu">std::</span>invoke_result_t<span class="op">&lt;</span>Evaluate<span class="op">&amp;,</span> <span class="at">const</span> Config<span class="op">&amp;&gt;,</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>                                 <span class="bu">std::</span>optional<span class="op">&lt;</span>RelativeCost<span class="op">&gt;&gt;);</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    Ranking<span class="op">&lt;</span>Config<span class="op">&gt;</span> result<span class="op">;</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span>accepted<span class="op">.</span>reserve<span class="op">(</span>configs<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    result<span class="op">.</span>rejected<span class="op">.</span>reserve<span class="op">(</span>configs<span class="op">.</span>size<span class="op">());</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="bu">std::</span>size_t index <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> index <span class="op">&lt;</span> configs<span class="op">.</span>size<span class="op">();</span> <span class="op">++</span>index<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="kw">auto</span> cost <span class="op">=</span> <span class="bu">std::</span>invoke<span class="op">(</span>evaluate<span class="op">,</span> configs<span class="op">[</span>index<span class="op">]);</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>cost<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>            result<span class="op">.</span>rejected<span class="op">.</span>push_back<span class="op">({</span>index<span class="op">,</span> Rejection<span class="op">::</span>unsupported<span class="op">});</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>cost<span class="op">-&gt;</span>value<span class="op">)</span> <span class="op">||</span> cost<span class="op">-&gt;</span>value <span class="op">&lt;</span> <span class="fl">0.0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>            result<span class="op">.</span>rejected<span class="op">.</span>push_back<span class="op">({</span>index<span class="op">,</span> Rejection<span class="op">::</span>invalid_score<span class="op">});</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>            result<span class="op">.</span>accepted<span class="op">.</span>push_back<span class="op">({</span>configs<span class="op">[</span>index<span class="op">],</span> <span class="op">*</span>cost<span class="op">,</span> index<span class="op">});</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>invoke<span class="op">(</span>order<span class="op">,</span> result<span class="op">.</span>accepted<span class="op">);</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> result<span class="op">;</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>There is no missing global model switch here. The caller provides an
+evaluator that already holds the relevant problem, hardware description,
+and calibration. It can also hold context derived from the <strong>whole
+candidate set</strong>. Today's GEMM path needs such context: it scans
+all candidates for cache hints before prediction
+(<code>origami.cpp:676–685</code>). A real adapter must carry that
+information into its evaluator rather than silently change the model's
+behavior.</p>
+<p>The example copies configuration values and invokes each evaluator
+once per candidate per call. It does not mutate the input vector. It is
+not optimized for large configurations; owning handles or indices could
+be evaluated later if copying is expensive. Evaluator and policy
+exceptions propagate to the caller.</p>
+<h2 id="attention-policy">4. Change the policy, not the model</h2>
+<p>Moving evaluation out of the ranker is not enough; the old ranker
+also owns GEMM-specific preferences. The proposed <code>Order</code>
+argument addresses that second dependency. One caller can ask for the
+lowest score, while another can apply a defined preference among nearly
+equal scores. Neither needs to change the evaluator.</p>
+<p>The lowest-cost policy delegates to the standard library.
+Invalid/non-finite scores have already been separated, and exact equal
+scores retain their input order:</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> LowestCost <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Config<span class="op">&gt;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> <span class="kw">operator</span><span class="op">()(</span><span class="bu">std::</span>vector<span class="op">&lt;</span>Scored<span class="op">&lt;</span>Config<span class="op">&gt;&gt;&amp;</span> rows<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>stable_sort<span class="op">(</span>rows<span class="op">.</span>begin<span class="op">(),</span> rows<span class="op">.</span>end<span class="op">(),</span> <span class="op">[](</span><span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> left<span class="op">,</span> <span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> right<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> left<span class="op">.</span>cost<span class="op">.</span>value <span class="op">&lt;</span> right<span class="op">.</span>cost<span class="op">.</span>value<span class="op">;</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        <span class="op">});</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>A second, <strong>illustrative attention-owner policy</strong> first
+sorts by cost, then prefers a larger query tile among candidates
+strictly less than 1% above the global best. If the best cost is zero,
+only zero-cost candidates enter the group. This is not a claim that
+larger query tiles are better on a GPU.</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> NearBestLargerQueryTile <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">void</span> <span class="kw">operator</span><span class="op">()(</span><span class="bu">std::</span>vector<span class="op">&lt;</span>design_pilot<span class="op">::</span>Scored<span class="op">&lt;</span>AttentionConfig<span class="op">&gt;&gt;&amp;</span> rows<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>        design_pilot<span class="op">::</span>LowestCost<span class="op">{}(</span>rows<span class="op">);</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(</span>rows<span class="op">.</span>empty<span class="op">())</span> <span class="cf">return</span><span class="op">;</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="dt">double</span> best <span class="op">=</span> rows<span class="op">.</span>front<span class="op">().</span>cost<span class="op">.</span>value<span class="op">;</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="kw">auto</span> end <span class="op">=</span> <span class="bu">std::</span>find_if<span class="op">(</span>rows<span class="op">.</span>begin<span class="op">(),</span> rows<span class="op">.</span>end<span class="op">(),</span> <span class="op">[</span>best<span class="op">](</span><span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> row<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> best <span class="op">==</span> <span class="fl">0.0</span> <span class="op">?</span> row<span class="op">.</span>cost<span class="op">.</span>value <span class="op">!=</span> <span class="fl">0.0</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>                               <span class="op">:</span> <span class="op">(</span>row<span class="op">.</span>cost<span class="op">.</span>value <span class="op">-</span> best<span class="op">)</span> <span class="op">/</span> best <span class="op">&gt;=</span> <span class="fl">0.01</span><span class="op">;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>        <span class="op">});</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>stable_sort<span class="op">(</span>rows<span class="op">.</span>begin<span class="op">(),</span> end<span class="op">,</span> <span class="op">[](</span><span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> left<span class="op">,</span> <span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> right<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> left<span class="op">.</span>config<span class="op">.</span>query_tile <span class="op">&gt;</span> right<span class="op">.</span>config<span class="op">.</span>query_tile<span class="op">;</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>        <span class="op">});</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>The code makes two separate decisions: first which candidates are
+close enough to consider, then which of those candidates to prefer. The
+first decision is anchored to the global best; the second uses an exact
+comparison of query-tile sizes. Pairwise “within 1%” is never used as an
+equality rule inside <code>std::sort</code>. No multidimensional sorting
+library is needed for this policy.</p>
+<p>This follows Iglberger's <strong>Strategy intent</strong>: vary
+<em>how</em> evaluation or ordering is done while keeping the operation
+defined. Callable values are the mechanism; inheritance, virtual
+dispatch, and a Command abstraction are not prerequisites. An owner can
+introduce new configuration and callable types without extending a
+central enum: those are the open sets in this source-level design. Cost
+and rejection results still have shared definitions that all
+participants must honor. Independent binary plugins would require
+additional compatibility rules.</p>
+<h2 id="attention-result">5. A concrete result—and exactly what it
+proves</h2>
+<p>To check that the responsibilities really are separate, keep the
+problem, candidates, and costs fixed and change only the policy. The
+executable uses a <strong>fixture evaluator</strong>: a small lookup
+table of invented costs for testing, not measurements or an attention
+formula. It supplies costs for three configurations and reports the
+fourth as unsupported.</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> AttentionProblem problem<span class="op">{</span><span class="dv">2048</span><span class="op">,</span> <span class="dv">2048</span><span class="op">,</span> <span class="dv">32</span><span class="op">,</span> <span class="dv">8</span><span class="op">,</span> <span class="dv">128</span><span class="op">};</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>AttentionConfig<span class="op">&gt;</span> candidates<span class="op">{{</span><span class="dv">64</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="dv">128</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="dv">256</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="dv">32</span><span class="op">,</span> <span class="dv">32</span><span class="op">}};</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> FixtureAttentionEvaluator evaluate<span class="op">{</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>        problem<span class="op">,</span> <span class="op">{{{</span><span class="dv">64</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="fl">100.0</span><span class="op">}},</span> <span class="op">{{</span><span class="dv">128</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="fl">100.5</span><span class="op">}},</span> <span class="op">{{</span><span class="dv">256</span><span class="op">,</span> <span class="dv">64</span><span class="op">},</span> <span class="op">{</span><span class="fl">103.0</span><span class="op">}}}};</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> cheapest <span class="op">=</span> rank_candidates<span class="op">(</span>candidates<span class="op">,</span> evaluate<span class="op">,</span> LowestCost<span class="op">{});</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> near_best <span class="op">=</span> rank_candidates<span class="op">(</span>candidates<span class="op">,</span> evaluate<span class="op">,</span> NearBestLargerQueryTile<span class="op">{});</span></span></code></pre></div>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Query tile / key-value tile</th>
+<th>Fixture relative cost</th>
+<th>Lowest-cost position</th>
+<th>Near-best position</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>64 / 64</td>
+<td>100.0</td>
+<td>1</td>
+<td>2</td>
+</tr>
+<tr class="even">
+<td>128 / 64</td>
+<td>100.5</td>
+<td>2</td>
+<td>1</td>
+</tr>
+<tr class="odd">
+<td>256 / 64</td>
+<td>103.0</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr class="even">
+<td>32 / 32</td>
+<td>Unsupported by fixture</td>
+<td>Rejected</td>
+<td>Rejected</td>
+</tr>
+</tbody>
+</table>
+<pre class="text"><code>lowest cost: 64@100 128@100.5 256@103 | rejected=1
+near-best larger query tile: 128@100.5 64@100 256@103 | rejected=1</code></pre>
+<p>The policies answer different questions. “Which has the lowest cost?”
+selects 64. “Which has the largest query tile within the allowed cost
+increase?” selects 128. Both retain the same costs. The 256 tile stays
+outside the near-best group despite being larger, which shows that the
+preference does not override its limit.</p>
+<p>The extension test addresses the original design problem more
+directly. It adds a <code>ReductionConfig</code> with no matrix or
+attention fields, supplies a separate evaluator, and ranks it without
+editing <code>ranking.hpp</code>. The attention evaluator cannot
+accidentally accept that configuration: it is not a valid C++
+invocation.</p>
+<p><strong>What the example establishes:</strong> the shared ranker no
+longer needs a new branch or field interpretation to accept that new
+workload. Its owner supplies the configuration and evaluator, and can
+supply a policy if lowest cost is not the desired rule. Candidate types
+survive from input to output, while shared ordering and rejection
+behavior can be tested without a GPU. That is the demonstrated
+payoff—not a predicted speedup.</p>
+<p><strong>What it does not unlock yet:</strong> a production attention
+model using the new fields, an unchanged hipBLASLt adapter, graph-fusion
+cost composition, stable binary plugins, or lower build/runtime cost.
+Templates instantiate the generic loop for each type combination and may
+increase code size. No expression-template layer is justified by this
+example: it moves ownership boundaries, not arithmetic evaluation or
+binding time.</p>
+<h2 id="attention-migration">6. Migration boundary: do not silently
+replace today's policy</h2>
+<p>The experiment answers whether ranking can be shared across different
+candidate types. It does not answer whether an existing caller can
+switch without observing a behavior change. In particular, the pilot is
+<strong>not a drop-in replacement</strong> for
+<code>rank_configs</code>:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Behavior</th>
+<th>Current public path</th>
+<th>Pilot</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Empty input</td>
+<td>Throws</td>
+<td>Returns empty accepted/rejected lists</td>
+</tr>
+<tr class="even">
+<td>Every candidate rejected</td>
+<td>Ranks the rejected list as a legacy fallback</td>
+<td>Returns no accepted candidates; caller decides what to do</td>
+</tr>
+<tr class="odd">
+<td>Selection preferences</td>
+<td>Existing near-best intensity/tile/occupancy sequence</td>
+<td>Explicit supplied policy; examples are alternatives, not parity
+implementations</td>
+</tr>
+<tr class="even">
+<td>Workload capability</td>
+<td>Current model checks and equations</td>
+<td>Fixture checks and table lookup only</td>
+</tr>
+</tbody>
+</table>
+<p>Keep the current entry point and its tests unchanged during a first
+integration. Add a typed experimental path alongside it. A later
+compatibility adapter would need to preserve the legacy error/fallback
+rules, configuration identity, candidate context, and the complete
+ordering sequence—not only the initial latency sort.</p>
+<p>Before moving a production caller, require:</p>
+<ol type="1">
+<li><strong>Behavior parity:</strong> identical full ordering and
+rejection/fallback behavior on the existing GEMM baselines, including
+empty and all-rejected cases.</li>
+<li><strong>Real attention support:</strong> owner-approved field
+meanings, capability checks, equations, and representative inputs. New
+field names alone are insufficient.</li>
+<li><strong>Cost of abstraction:</strong> measured selection time,
+allocations, object size, and build time against the current path. No
+benefit is assumed.</li>
+</ol>
+<p>The unchanged legacy path can remain while the attention path is
+evaluated or discarded. No production header, binding, or model was
+changed for this document.</p>
+<h2 id="attention-reproduce">7. Inspect and reproduce this pilot</h2>
+<p>Files live under
+<code>shared/origami/docs/research-2026-10-03/walkthrough-attention/</code>:</p>
+<ul>
+<li><code>ranking.hpp</code>: reusable ranking operation and lowest-cost
+policy.</li>
+<li><code>attention_fixture.hpp</code>: owner-defined types,
+invented-cost evaluator, and alternative policy.</li>
+<li><code>example.cpp</code>: the four-candidate example printed
+above.</li>
+<li><code>test.cpp</code>: extension, policy, ordering, rejection,
+ownership, and boundary checks.</li>
+<li><code>boundary.excalidraw</code>: editable diagram;
+<code>boundary.svg</code>: inline HTML rendition.</li>
+</ul>
+<p>From the repository root, using a C++17 compiler, without ROCm or a
+GPU:</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="va">pilot</span><span class="op">=</span>shared/origami/docs/research-2026-10-03/walkthrough-attention</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/example.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-example</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-example</span></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-Wall</span> <span class="at">-Wextra</span> <span class="at">-Werror</span> <span class="at">-pedantic</span> <span class="at">-O2</span> <span class="st">&quot;</span><span class="va">$pilot</span><span class="st">/test.cpp&quot;</span> <span class="at">-o</span> /tmp/origami-attention-test</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-attention-test</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span></code></pre></div>
+<p>The renderer inserts the actual sample source into this explanation.
+It never executes the C++ program during a documentation rebuild. The
+fixture's printed output is checked separately against the document.</p>
+<h2 id="attention-review-format">8. The minimum standard for the next
+example</h2>
+<p>This walkthrough establishes the minimum presentation standard for
+subsequent examples: <strong>developer need → current flow → exact code
+→ concrete limitation → alternative code → demonstrated capability →
+limits and migration evidence</strong>. The prose must connect those
+steps, not leave readers to infer the argument from a diagram or a
+listing. The reusable requirements are recorded in <a
+href="visual-code-walkthrough-standard.md">the visual/code walkthrough
+standard</a>.</p>
+<p>For this example, the argument is specific: today's selection path
+shares both the ranking task and GEMM-shaped assumptions; the
+alternative shares the task while letting owners define candidates,
+evaluation, and preference. The tests demonstrate that separation. A
+real attention adapter and compatibility evidence are still needed
+before adopting it.</p>
+<p>Accepting this explanation format does not select this architecture.
+The research remains divergent, and the same standard applies to
+competing designs.</p>
+<p>Continue with <a
+href="design-walkthrough-outcomes-2026-10-03.html">prediction
+outcomes</a>: an optional cost makes the evaluator replaceable, but does
+not yet explain why a candidate has no estimate or distinguish that from
+a selection preference.</p>
+</body>
+</html>

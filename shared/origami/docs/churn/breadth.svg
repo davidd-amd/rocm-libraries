@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 945 480" role="img" aria-labelledby="title desc">
+<title id="title">Distribution of change breadth</title><desc id="desc">Single-file changes are 34 of 110 recurring commits and 3 of 22 in the last 90 days.</desc>
+<rect width="945" height="480" fill="white"/>
+<g font-family="system-ui,sans-serif">
+<text x="25" y="30" font-size="23" fill="#172b3a" text-anchor="start">How many Origami files does one commit touch?</text>
+<text x="25" y="57" font-size="14" fill="#526170" text-anchor="start">Includes tests, baselines and build files; bar length is share of commits</text>
+<text x="145" y="118" font-size="17" fill="#172b3a" text-anchor="end">1 file</text>
+<rect x="165" y="90" width="401.82" height="23" fill="#087f8c"/>
+<text x="577.8181818181818" y="107" font-size="15" fill="#172b3a" text-anchor="start">34/110 (30.9%)</text>
+<rect x="165" y="120" width="177.27" height="23" fill="#b75516"/>
+<text x="353.27272727272725" y="137" font-size="15" fill="#172b3a" text-anchor="start">3/22 (13.6%)</text>
+<text x="145" y="196" font-size="17" fill="#172b3a" text-anchor="end">2–4 files</text>
+<rect x="165" y="168" width="413.64" height="23" fill="#087f8c"/>
+<text x="589.6363636363636" y="185" font-size="15" fill="#172b3a" text-anchor="start">35/110 (31.8%)</text>
+<rect x="165" y="198" width="472.73" height="23" fill="#b75516"/>
+<text x="648.7272727272727" y="215" font-size="15" fill="#172b3a" text-anchor="start">8/22 (36.4%)</text>
+<text x="145" y="274" font-size="17" fill="#172b3a" text-anchor="end">5–9 files</text>
+<rect x="165" y="246" width="366.36" height="23" fill="#087f8c"/>
+<text x="542.3636363636363" y="263" font-size="15" fill="#172b3a" text-anchor="start">31/110 (28.2%)</text>
+<rect x="165" y="276" width="472.73" height="23" fill="#b75516"/>
+<text x="648.7272727272727" y="293" font-size="15" fill="#172b3a" text-anchor="start">8/22 (36.4%)</text>
+<text x="145" y="352" font-size="17" fill="#172b3a" text-anchor="end">10+ files</text>
+<rect x="165" y="324" width="118.18" height="23" fill="#087f8c"/>
+<text x="294.1818181818182" y="341" font-size="15" fill="#172b3a" text-anchor="start">10/110 (9.1%)</text>
+<rect x="165" y="354" width="177.27" height="23" fill="#b75516"/>
+<text x="353.27272727272725" y="371" font-size="15" fill="#172b3a" text-anchor="start">3/22 (13.6%)</text>
+<text x="25" y="428" font-size="16" fill="#172b3a" text-anchor="start">Teal: recurring view (110 commits)     Orange: last 90 days (22 commits)</text>
+<text x="25" y="456" font-size="14" fill="#526170" text-anchor="start">Recent changes are broader in this sample; feature mix and sample size can explain differences.</text>
+</g></svg>

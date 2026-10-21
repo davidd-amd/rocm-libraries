@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Origami library design analysis</title>
+  <style>
+    :root {
+      --ink: #1e1e1e;
+      --muted: #636466;
+      --line: #d7dadd;
+      --panel: #f8f9fa;
+      --panel-strong: #e9ecef;
+      --teal: #00a3b8;
+      --teal-fill: #d4f4f9;
+      --orange: #e05a1c;
+      --orange-fill: #fff4e6;
+      --green: #2f9e44;
+      --green-fill: #d4edda;
+      --blue: #1565c0;
+      --blue-fill: #d6e9f8;
+      --red: #b42318;
+      --red-fill: #fee4e2;
+      --gold: #8a6d1d;
+      --gold-fill: #fff8d8;
+      --shadow: 0 8px 28px rgb(0 0 0 / 8%);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: #fff;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      line-height: 1.58;
+    }
+    a { color: #075985; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+    code {
+      padding: .08rem .3rem;
+      border-radius: 4px;
+      background: #eef1f3;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: .9em;
+    }
+    pre {
+      overflow-x: auto;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f5f7f8;
+    }
+    pre code { padding: 0; background: transparent; }
+
+    .hero {
+      padding: 4rem max(1.25rem, calc((100vw - 1180px) / 2));
+      color: #fff;
+      background:
+        radial-gradient(circle at 85% 20%, rgb(0 194 222 / 30%), transparent 35%),
+        linear-gradient(125deg, #111 0%, #262626 58%, #0d4f59 100%);
+    }
+    .eyebrow {
+      margin: 0 0 .6rem;
+      color: #8ee8f4;
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 {
+      max-width: 860px;
+      margin: 0;
+      font-size: clamp(2.25rem, 5vw, 4.4rem);
+      line-height: 1.03;
+      letter-spacing: -.045em;
+    }
+    .hero .lede {
+      max-width: 820px;
+      margin: 1.25rem 0 0;
+      color: #e3e6e8;
+      font-size: 1.18rem;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .65rem 1.4rem;
+      margin-top: 1.5rem;
+      color: #bdc4c8;
+      font-size: .9rem;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 235px minmax(0, 1fr);
+      gap: 2.5rem;
+      width: min(1180px, calc(100% - 2.5rem));
+      margin: 0 auto;
+      padding: 2.25rem 0 5rem;
+    }
+    nav {
+      position: sticky;
+      top: 1rem;
+      align-self: start;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgb(255 255 255 / 94%);
+      box-shadow: var(--shadow);
+    }
+    nav strong { display: block; margin-bottom: .6rem; }
+    nav a {
+      display: block;
+      padding: .28rem .35rem;
+      border-radius: 6px;
+      color: #343a40;
+      font-size: .88rem;
+      text-decoration: none;
+    }
+    nav a:hover { background: var(--teal-fill); color: #07505b; }
+
+    main { min-width: 0; }
+    section { scroll-margin-top: 1rem; margin-bottom: 4rem; }
+    h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      line-height: 1.15;
+      letter-spacing: -.025em;
+    }
+    h3 { margin: 2rem 0 .55rem; font-size: 1.22rem; line-height: 1.28; }
+    p { max-width: 78ch; }
+    .section-intro { color: #4d5154; font-size: 1.04rem; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1.5rem 0 2rem;
+    }
+    .stat {
+      min-height: 126px;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-top: 4px solid var(--teal);
+      border-radius: 10px;
+      background: var(--panel);
+    }
+    .stat .value { display: block; font-size: 2rem; font-weight: 800; line-height: 1.1; }
+    .stat .label { display: block; margin-top: .5rem; color: var(--muted); font-size: .88rem; }
+
+    .callout {
+      margin: 1.35rem 0;
+      padding: 1rem 1.1rem;
+      border-left: 5px solid var(--teal);
+      border-radius: 0 10px 10px 0;
+      background: var(--teal-fill);
+    }
+    .callout.warning { border-left-color: var(--orange); background: var(--orange-fill); }
+    .callout.danger { border-left-color: var(--red); background: var(--red-fill); }
+    .callout p:first-child { margin-top: 0; }
+    .callout p:last-child { margin-bottom: 0; }
+
+    figure {
+      margin: 1.7rem 0 2.25rem;
+      padding: 1rem;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+    figure svg { display: block; width: 100%; height: auto; }
+    .uml-diagram { display: block; width: 100%; max-width: 720px; height: auto; margin: auto; }
+    figcaption { margin-top: .8rem; color: var(--muted); font-size: .86rem; }
+    .svg-title { font: 700 22px Inter, sans-serif; fill: var(--ink); }
+    .svg-label { font: 650 15px Inter, sans-serif; fill: var(--ink); }
+    .svg-small { font: 13px Inter, sans-serif; fill: var(--muted); }
+    .svg-tiny { font: 12px Inter, sans-serif; fill: var(--muted); }
+    .node-amd { fill: var(--teal-fill); stroke: var(--teal); stroke-width: 2; }
+    .node-warn { fill: var(--orange-fill); stroke: var(--orange); stroke-width: 2; }
+    .node-data { fill: var(--green-fill); stroke: var(--green); stroke-width: 2; }
+    .node-ext { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+    .zone { fill: #f3f5f6; stroke: #868e96; stroke-width: 2; stroke-dasharray: 7 6; }
+    .arrow { fill: none; stroke: var(--muted); stroke-width: 2.2; marker-end: url(#arrow); }
+    .arrow-dashed { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 7 6; marker-end: url(#arrow); }
+
+    table { width: 100%; border-collapse: collapse; margin: 1rem 0 1.5rem; font-size: .92rem; }
+    th, td { padding: .7rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: var(--panel-strong); font-weight: 700; }
+    tr:hover td { background: #fbfcfc; }
+    .status { display: inline-block; padding: .12rem .5rem; border-radius: 999px; font-size: .78rem; font-weight: 750; }
+    .status.ok { color: #176329; background: var(--green-fill); }
+    .status.fail { color: #8a1c13; background: var(--red-fill); }
+    .status.note { color: #674d08; background: var(--gold-fill); }
+
+    .finding-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .finding {
+      padding: 1.1rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel);
+    }
+    .finding h3 { margin-top: 0; }
+    .finding .impact { margin-bottom: 0; color: #474b4e; }
+    .tag { display: inline-block; margin-bottom: .55rem; padding: .12rem .45rem; border-radius: 4px; color: #fff; background: var(--orange); font-size: .72rem; font-weight: 800; letter-spacing: .05em; }
+    .tag.design { background: var(--teal); }
+    .tag.integration { background: var(--blue); }
+
+    .bars { display: grid; gap: .7rem; margin-top: 1.25rem; }
+    .bar-row { display: grid; grid-template-columns: minmax(190px, 1.6fr) 4fr 52px; align-items: center; gap: .75rem; }
+    .bar-label { overflow: hidden; font-family: "SFMono-Regular", Consolas, monospace; font-size: .82rem; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-track { height: 18px; overflow: hidden; border-radius: 999px; background: #e9ecef; }
+    .bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), #00c2de); }
+    .bar-fill.high { background: linear-gradient(90deg, var(--orange), #f49b67); }
+    .bar-value { font-variant-numeric: tabular-nums; font-weight: 750; text-align: right; }
+
+    .roadmap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-top: 1.5rem; }
+    .phase { position: relative; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+    .phase::after { content: "→"; position: absolute; top: 46%; right: -.72rem; z-index: 2; color: var(--muted); font-size: 1.5rem; }
+    .phase:last-child::after { display: none; }
+    .phase .number { color: var(--teal); font-size: .78rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .phase h3 { margin: .35rem 0 .55rem; }
+    .phase ul { margin: 0; padding-left: 1.1rem; font-size: .88rem; }
+
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    .panel { padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+    .panel h3 { margin-top: 0; }
+    .compact li { margin-bottom: .35rem; }
+    .example-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 1rem; margin: 1.3rem 0; }
+    .example-kicker { margin: 0 0 .45rem; color: var(--teal); font-size: .75rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .example-grid dl { display: grid; grid-template-columns: 110px 1fr; gap: .4rem .8rem; margin: .7rem 0 0; }
+    .example-grid dt { color: var(--muted); font-size: .86rem; font-weight: 700; }
+    .example-grid dd { margin: 0; font-size: .9rem; }
+    .winner td { background: var(--green-fill); }
+
+    footer { padding: 2rem max(1.25rem, calc((100vw - 1180px) / 2)); color: #d7dcdf; background: #202124; font-size: .85rem; }
+    footer a { color: #8ee8f4; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      nav { position: static; columns: 2; }
+      nav strong { column-span: all; }
+      .stats, .roadmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .phase:nth-child(2)::after { display: none; }
+    }
+    @media (max-width: 620px) {
+      .hero { padding-top: 2.6rem; padding-bottom: 2.6rem; }
+      .stats, .finding-grid, .two-col, .example-grid, .roadmap { grid-template-columns: 1fr; }
+      .phase::after { display: none; }
+      .bar-row { grid-template-columns: 1fr 3fr 42px; }
+      nav { columns: 1; }
+    }
+    @media print {
+      body { font-size: 10pt; }
+      .hero { padding: 1.5rem; color: #000; background: #fff; border-bottom: 2px solid #000; }
+      .hero .lede, .hero .meta, .eyebrow { color: #333; }
+      .layout { display: block; width: 100%; padding: 1rem 0; }
+      nav { display: none; }
+      section { break-inside: auto; margin-bottom: 1.5rem; }
+      figure, .finding, .panel, .stat { break-inside: avoid; box-shadow: none; }
+      a { color: #000; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <p class="eyebrow">ROCm engineering analysis</p>
+    <h1>Origami library design analysis</h1>
+    <p class="lede">
+      A visual guide to Origami's current responsibilities, measured complexity,
+      correctness risks, integration constraints, and a safer path for evolving the
+      analytical kernel-selection library.
+    </p>
+    <div class="meta">
+      <span>Analysis date: 2026-10-01</span>
+      <span>Design questions updated: 2026-10-03</span>
+      <span>Clang-UML rerun verified: 2026-10-03</span>
+      <span>Source: <code>73b04523f32a</code></span>
+      <span>Scope: <code>shared/origami</code> and direct consumers</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav aria-label="Report sections">
+      <strong>Contents</strong>
+      <a href="design-followup-2026-10-02.html">Design follow-up and customization</a>
+      <a href="design-examples-2026-10-02.html">45 before-and-after examples</a>
+      <a href="#summary">Executive summary</a>
+      <a href="#design-questions">Future design: decisions and questions</a>
+      <a href="#today">How Origami works today</a>
+      <a href="#evidence">Analysis evidence</a>
+      <a href="#clang-uml">Verified compiler-derived type view</a>
+      <a href="#correctness">Correctness findings</a>
+      <a href="#complexity">Complexity and duplication</a>
+      <a href="#churn">Churn and additive extension</a>
+      <a href="#interfaces">Interfaces and consumers</a>
+      <a href="#build">Build and dependency shape</a>
+      <a href="#testing">Testing implications</a>
+      <a href="#target">Proposed architecture</a>
+      <a href="#roadmap">Prioritized roadmap</a>
+      <a href="#method">Method and limits</a>
+    </nav>
+
+    <main>
+      <section id="summary">
+        <h2>Executive summary</h2>
+        <p class="section-intro">
+          Origami predicts which graphics processor kernel configuration will perform
+          best for a matrix workload. It has a clear central operation, but the types
+          and functions around that operation now combine public input, backend data,
+          scheduling policy, analytical formulas, diagnostics, and compatibility state.
+        </p>
+
+        <div class="stats" aria-label="Key measurements">
+          <div class="stat"><span class="value">586</span><span class="label">C++ and Python functions measured by Lizard</span></div>
+          <div class="stat"><span class="value">27</span><span class="label">Functions above Lizard's default complexity threshold</span></div>
+          <div class="stat"><span class="value">67</span><span class="label">Explicitly exported Python names</span></div>
+          <div class="stat"><span class="value">22/22</span><span class="label">Compile commands successfully replay-validated</span></div>
+        </div>
+
+        <div class="callout danger">
+          <p><strong>Central conclusion.</strong> The immediate defects are repairable, but
+            the recurring risk comes from missing boundaries. Scheduling decisions can
+            call back into prediction, invalid public inputs reach arithmetic, and backend
+            metadata lives inside the same value type as model geometry.</p>
+        </div>
+
+        <div class="two-col">
+          <article class="panel">
+            <h3>What is strong</h3>
+            <ul class="compact">
+              <li>A direct ranking API with deterministic results.</li>
+              <li>Shared derived state collected in the GEMM context.</li>
+              <li>Broad unit and saved-ranking coverage.</li>
+              <li>Independent compilation checks for installed headers.</li>
+              <li>An emerging backend-parameter variant.</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h3>What constrains change</h3>
+            <ul class="compact">
+              <li>Public records mix configuration, identity, policy, and backend data.</li>
+              <li>Large functions combine multiple model stages.</li>
+              <li>Rejection is encoded as an extreme numeric latency.</li>
+              <li>C++ and Python interfaces are maintained separately.</li>
+              <li>HIP device discovery is part of the public analytical header layer.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="design-questions">
+        <h2>Future design: decisions and questions</h2>
+        <p class="section-intro">Design for choosing good kernels and reducing tuning. Evaluate that outcome separately from exact runtime prediction: a model can estimate cycle counts imperfectly and still choose the best candidate.</p>
+        <p><strong>Mental model:</strong> externally, Origami is a scoring function plus selection, like the planning part of a compiler or database optimizer. Internally, think of a parameterized critical-path cost model for GPU schedules. This is a conceptual model, not a claim that the implementation contains a general graph engine. Origami predicts costs; it does not compute matrix results like Blaze or Eigen.</p>
+        <div class="two-col">
+          <article class="panel">
+            <h3>Recommended direction</h3>
+            <ul class="compact">
+              <li>Separate prediction facts from the policy that chooses among candidates.</li>
+              <li>Keep typed workload descriptions and let algorithm owners supply schedule-specific models.</li>
+              <li>Keep the optimized GEMM path while testing whether an independent model-authoring interface is needed.</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h3>Questions to resolve before extending the API</h3>
+            <ul class="compact">
+              <li>Does each consumer need a winner, a tuning shortlist, or an explainable cost estimate?</li>
+              <li>Do custom models need ordinary callables, runtime graphs, or C++ customization-point dispatch?</li>
+              <li>Which inputs can be prepared once, and which must remain variable?</li>
+              <li>Which workloads must an extension preserve, even when it adds only one file?</li>
+            </ul>
+          </article>
+        </div>
+        <p>The <a href="design-followup-2026-10-02.html#future-design-decisions-and-open-questions">design decision agenda</a> pairs each question with a provisional recommendation and an experiment or acceptance criterion. These are proposals, not implemented capabilities; the earlier committee review does not cover this addition.</p>
+      </section>
+
+      <section id="today">
+        <h2>How Origami works today</h2>
+        <p class="section-intro">
+          Consider one matrix multiplication on a gfx942-like graphics processor. The
+          matrices use BF16 values, the result is 1,024 rows by 1,024 columns, and each
+          output value reduces across 4,096 input values. The caller offers three kernel
+          configurations that divide this work into different tile sizes.
+        </p>
+
+        <div class="example-grid">
+          <article class="panel">
+            <p class="example-kicker">Example input</p>
+            <h3>One workload and three candidates</h3>
+            <dl>
+              <dt>Operation</dt><dd><code>Aᵀ × B</code></dd>
+              <dt>Problem</dt><dd><code>M=1024, N=1024, K=4096</code>, batch 1</dd>
+              <dt>Data</dt><dd>BF16 inputs, output, and matrix instructions</dd>
+              <dt>Hardware</dt><dd>gfx942 test profile with 304 compute units</dd>
+              <dt>Common setup</dt><dd><code>MI=32×32×8</code>, occupancy 6, workgroup mapping 1, Stream-K off</dd>
+              <dt>Candidate tiles</dt><dd><code>256×256×32</code>, <code>128×128×64</code>, <code>64×64×64</code></dd>
+            </dl>
+          </article>
+          <article class="panel">
+            <p class="example-kicker">Example output</p>
+            <h3>Predicted ranking</h3>
+            <table aria-label="Predicted candidate ranking">
+              <thead><tr><th>Rank</th><th>Tile</th><th>Predicted cycles</th></tr></thead>
+              <tbody>
+                <tr class="winner"><td>1</td><td><code>64×64×64</code></td><td>314.081 M</td></tr>
+                <tr><td>2</td><td><code>128×128×64</code></td><td>627.645 M</td></tr>
+                <tr><td>3</td><td><code>256×256×32</code></td><td>1,266.900 M</td></tr>
+              </tbody>
+            </table>
+            <p style="font-size:.86rem;color:var(--muted);margin-bottom:0">
+              Origami returns the <code>64×64×64</code> configuration first. These are
+              analytical estimates from the current library and test hardware profile,
+              not measured GPU execution times.
+            </p>
+          </article>
+        </div>
+
+        <figure>
+          <svg viewBox="0 0 1200 330" role="img" aria-labelledby="flow-title flow-desc">
+            <title id="flow-title">The concrete example moving through Origami</title>
+            <desc id="flow-desc">A BF16 matrix problem and three candidate tiles move through validation, analytical prediction, and ranking. The 64 by 64 by 64 tile ranks first.</desc>
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/>
+              </marker>
+            </defs>
+            <text x="40" y="38" class="svg-title">What the library does with this input</text>
+
+            <rect x="35" y="85" width="215" height="105" rx="12" class="node-ext"/>
+            <text x="142" y="113" text-anchor="middle" class="svg-label">1 · Describe the work</text>
+            <text x="142" y="139" text-anchor="middle" class="svg-small">1024 × 1024 × 4096</text>
+            <text x="142" y="160" text-anchor="middle" class="svg-small">BF16 · Aᵀ × B · gfx942</text>
+            <text x="142" y="181" text-anchor="middle" class="svg-small">3 candidate tiles</text>
+
+            <rect x="300" y="85" width="210" height="105" rx="12" class="node-warn"/>
+            <text x="405" y="113" text-anchor="middle" class="svg-label">2 · Check candidates</text>
+            <text x="405" y="139" text-anchor="middle" class="svg-small">tile and instruction sizes</text>
+            <text x="405" y="160" text-anchor="middle" class="svg-small">local-memory capacity</text>
+            <text x="405" y="181" text-anchor="middle" class="svg-small">all 3 accepted</text>
+
+            <rect x="560" y="85" width="230" height="105" rx="12" class="node-amd"/>
+            <text x="675" y="113" text-anchor="middle" class="svg-label">3 · Predict each cost</text>
+            <text x="675" y="139" text-anchor="middle" class="svg-small">grid and occupancy</text>
+            <text x="675" y="160" text-anchor="middle" class="svg-small">compute and memory</text>
+            <text x="675" y="181" text-anchor="middle" class="svg-small">main loop and output</text>
+
+            <rect x="840" y="85" width="170" height="105" rx="12" class="node-amd"/>
+            <text x="925" y="113" text-anchor="middle" class="svg-label">4 · Sort</text>
+            <text x="925" y="139" text-anchor="middle" class="svg-small">lowest predicted</text>
+            <text x="925" y="160" text-anchor="middle" class="svg-small">cycle count first</text>
+            <text x="925" y="181" text-anchor="middle" class="svg-small">then tie-break</text>
+
+            <rect x="1055" y="85" width="115" height="105" rx="12" class="node-data"/>
+            <text x="1112" y="113" text-anchor="middle" class="svg-label">5 · Return</text>
+            <text x="1112" y="145" text-anchor="middle" class="svg-small">64×64×64</text>
+            <text x="1112" y="168" text-anchor="middle" class="svg-small">rank 1</text>
+
+            <path d="M250 137 H300" class="arrow"/>
+            <path d="M510 137 H560" class="arrow"/>
+            <path d="M790 137 H840" class="arrow"/>
+            <path d="M1010 137 H1055" class="arrow"/>
+
+            <rect x="145" y="245" width="910" height="52" rx="10" class="node-ext"/>
+            <text x="600" y="268" text-anchor="middle" class="svg-small">The output is an ordered copy of the candidate configurations plus one predicted latency for each.</text>
+            <text x="600" y="288" text-anchor="middle" class="svg-small">The caller normally uses the first configuration and maps its candidate identity back to a backend kernel.</text>
+          </svg>
+          <figcaption>
+            Figure 1. This exact example was compiled and run against the analyzed
+            library. It uses the same gfx942-style hardware profile and candidate setup
+            as Origami's C++ tests, with Stream-K disabled to keep the example focused.
+          </figcaption>
+        </figure>
+
+        <h3>Six capabilities in one component</h3>
+        <div class="finding-grid">
+          <div class="finding"><span class="tag design">MODEL</span><h3>Hardware profiles</h3><p>HIP properties become compute-unit, cache, clock, bandwidth, and matrix-instruction data.</p></div>
+          <div class="finding"><span class="tag design">MODEL</span><h3>Kernel representation</h3><p>Tile geometry shares a record with policy, identity, workspace, and backend parameters.</p></div>
+          <div class="finding"><span class="tag design">POLICY</span><h3>Launch selection</h3><p>Stream-K grid, reduction, hybrid mode, workgroup mapping, and stagger behavior are selected.</p></div>
+          <div class="finding"><span class="tag design">MODEL</span><h3>Prediction</h3><p>GEMM, attention, and Formocast estimate execution latency through different mechanisms.</p></div>
+          <div class="finding"><span class="tag integration">INTEGRATION</span><h3>Backend translation</h3><p>TensileLite and rocRoller translate their own solution records into Origami configurations.</p></div>
+          <div class="finding"><span class="tag integration">INTERFACE</span><h3>Python facade</h3><p>Low-level internals and high-level PyTorch selectors are exported from one package.</p></div>
+        </div>
+      </section>
+
+      <section id="evidence">
+        <h2>Analysis evidence</h2>
+        <p class="section-intro">
+          Source-only tools measured structure without compiling. Build-aware tools used
+          an isolated ROCm build and a replay-validated compilation database. Counts below
+          are evidence inventories, not equivalent measures of defects.
+        </p>
+
+        <table>
+          <thead><tr><th>Tool</th><th>Status</th><th>Observed result</th><th>Interpretation</th></tr></thead>
+          <tbody>
+            <tr><td>SWC build proof</td><td><span class="status ok">Usable</span></td><td>22 of 22 commands replayed</td><td>Real compiler context for all implementation and header-verification units</td></tr>
+            <tr><td>clang-tidy</td><td><span class="status ok">Usable</span></td><td>1,512 unique diagnostics; 0 errors</td><td>Broad fixed profile; many findings are mechanical</td></tr>
+            <tr><td>Clang static analyzer</td><td><span class="status ok">Usable</span></td><td>17 warnings</td><td>4 divide-by-zero paths, 1 undefined division, 12 dead stores</td></tr>
+            <tr><td>Include cleaner</td><td><span class="status ok">Usable</span></td><td>54 additions, 12 removals</td><td>Implementation relies heavily on transitive includes</td></tr>
+            <tr><td>Lizard</td><td><span class="status ok">Usable</span></td><td>586 functions; 27 warnings</td><td>Complexity is concentrated rather than evenly distributed</td></tr>
+            <tr><td>jscpd</td><td><span class="status note">Qualified</span></td><td>C++ duplication: 6.75%</td><td>Implementation overlap is useful; aggregate YAML result is noise</td></tr>
+            <tr><td>cppcheck</td><td><span class="status ok">Usable</span></td><td>0 error/warning-severity records</td><td>Style findings corroborate dead assignments and include gaps</td></tr>
+            <tr><td>CMake graph</td><td><span class="status ok">Usable</span></td><td>6 actual nodes, 7 edges</td><td>Public headers carry a HIP dependency</td></tr>
+            <tr><td>Clang UML</td><td><span class="status ok">Usable rerun · Oct 3</span></td><td>84 named diagram types; 52 under <code>origami::</code></td><td>Compiler-derived type relationships; the original failed run remains excluded</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="clang-uml">
+        <h2>Verified compiler-derived type view</h2>
+        <p class="section-intro">The corrected Clang-UML collector produced a class diagram from all 22 replay-validated translation units. This adds compiler-derived structural evidence to the existing source analysis; it does not measure runtime behavior or ranking quality.</p>
+        <figure>
+          <img class="uml-diagram" src="clang-uml/2026-10-03/config-relations.svg" alt="Compiler-derived outgoing relationships from config_t to tile dimensions, reduction and grid policies, prediction mode, target, and backend parameter types." />
+          <figcaption>A focused rendering of all nine outgoing <code>config_t</code> relationships in the captured PlantUML, covering eight types. Hollow diamonds denote aggregation as emitted by Clang-UML; the dashed arrow denotes a type dependency. Member labels are preserved. Scalar fields and methods are omitted; this is not a call graph or a claim about ownership lifetimes.</figcaption>
+        </figure>
+        <p><strong>Design implication.</strong> The generated view corroborates that <code>config_t</code> combines geometry, scheduling choices, prediction mode and backend representation. It supports separating those responsibilities, but does not select an extension mechanism or prove that splitting the record improves performance.</p>
+        <p>The full diagram also records <code>gemm::context_t</code> dependencies on the problem, hardware and configuration types, together with heuristic and derived scheduling state. These relationships support keeping validated inputs distinct from derived evaluation state. The 84 declarations include standard-library types and template instantiations; they are not an inventory of the public API.</p>
+        <div class="callout">
+          <p><strong>Why the first run failed.</strong> Clang-UML could not locate the compiler-provided <code>stddef.h</code>, and the collector discarded its diagnostics. The permanent SWC source fix queries the matching RTTI compiler's resource directory, passes it explicitly, and retains diagnostics in <code>stderr.raw</code>. It uses quiet mode and four worker threads; the compile database is not rewritten and no image rebuild was needed.</p>
+        </div>
+        <p>The October 3 rerun used the same pinned image and an isolated build of the unchanged tracked Origami source. Collection exited with code 0, empty diagnostics, no truncation, and matching diagram/output hashes. The 43,492-byte diagram contains one complete PlantUML document. Regression validation passed 172 unit/contract tests plus a separate real-image smoke test using standard-library headers; the other tools' three opt-in image smoke tests were not run.</p>
+        <p>Open the <a href="clang-uml/2026-10-03/origami-classes.puml">full generated PlantUML</a>, <a href="clang-uml/2026-10-03/receipt.json">collection receipt</a>, or <a href="clang-uml/2026-10-03/README.md">retained evidence and reproduction notes</a>. The <a href="clang-uml/2026-10-03/verify.py">local verifier</a> checks retained files against their recorded hashes without Docker. The earlier review committee did not review this tooling correction or new figure.</p>
+      </section>
+
+      <section id="correctness">
+        <h2>Correctness and contract findings</h2>
+        <div class="finding-grid">
+          <article class="finding">
+            <span class="tag">HIGH</span>
+            <h3>Analytical grid does not compare splits</h3>
+            <p>The loop predicts the same unchanged configuration, then overwrites the
+              best split on every iteration in
+              <a href="../src/origami/streamk.cpp#L286"><code>grid_analytical</code></a>.</p>
+            <p class="impact"><strong>Implication:</strong> the final allowed split wins,
+              not the split with the lowest predicted latency. The call structure can also
+              recurse when analytical grid selection is stored in the configuration.</p>
+          </article>
+
+          <article class="finding">
+            <span class="tag">HIGH</span>
+            <h3>Invalid values reach arithmetic</h3>
+            <p>Release builds do not validate zero dimensions, zero compute units, zero
+              tiles, or zero grids before Stream-K arithmetic.</p>
+            <p class="impact"><strong>Implication:</strong> malformed public input can
+              produce undefined behavior. Validation needs to happen once before launch
+              or latency calculation.</p>
+          </article>
+
+          <article class="finding">
+            <span class="tag">MEDIUM</span>
+            <h3>Batched GFLOPS omits batch</h3>
+            <p><a href="../src/origami/origami.cpp#L881"><code>compute_perf_gflops</code></a>
+              reads the batch count but calculates only <code>2*M*N*K</code>.</p>
+            <p class="impact"><strong>Implication:</strong> aggregate throughput is
+              underreported by the batch count.</p>
+          </article>
+
+          <article class="finding">
+            <span class="tag">MEDIUM</span>
+            <h3>Rejection looks like latency</h3>
+            <p>Rejected candidates receive the largest finite <code>double</code>. If all
+              candidates are rejected, those records become the fallback result.</p>
+            <p class="impact"><strong>Implication:</strong> callers cannot distinguish a
+              valid prediction from a recovery path or learn why a candidate failed.</p>
+          </article>
+
+          <article class="finding">
+            <span class="tag">MEDIUM</span>
+            <h3>Equality is not model equivalence</h3>
+            <p><code>config_t</code> equality omits occupancy, grid selection, and workspace
+              fields even though they can change launch behavior or latency.</p>
+            <p class="impact"><strong>Implication:</strong> equal configurations can
+              produce different results. Identity needs a deliberate definition.</p>
+          </article>
+
+          <article class="finding">
+            <span class="tag">MEDIUM</span>
+            <h3>Heuristic merge resets unrelated values</h3>
+            <p>The merge operation copies every field even though its documentation
+              describes sparse override behavior.</p>
+            <p class="impact"><strong>Implication:</strong> a specific rule can erase
+              settings from a broader rule. A patch type must record field presence.</p>
+          </article>
+        </div>
+
+        <h3>Attention-specific gaps</h3>
+        <div class="callout warning">
+          <p>The Python attention selector accepts <code>kv_heads</code> for grouped-query
+            and multi-query attention, but the C++ problem type cannot represent that
+            value. The attention model also multiplies a byte-valued L2 capacity by 1024
+            before a byte-valued cache-fit calculation.</p>
+          <p><strong>Implication:</strong> the public attention API describes a wider
+            workload domain than the model currently represents, while the cache model
+            may treat an unrealistically large working set as resident.</p>
+        </div>
+      </section>
+
+      <section id="churn">
+        <h2>Churn and additive extension</h2>
+        <p>The history analysis covers 116 non-merge commits under <code>shared/origami</code>. After six declared structural/mechanical exclusions, <strong>76 of 110 commits changed multiple Origami files</strong>; 58 changed multiple production files even after excluding tests, baselines and build files. Median change breadth was three Origami paths, with a 90th percentile of nine.</p>
+        <table><thead><tr><th>Frequently changed file</th><th>Recurring commits</th></tr></thead><tbody><tr><td><code>src/origami/gemm.cpp</code></td><td>36</td></tr><tr><td><code>include/origami/hardware.hpp</code></td><td>29</td></tr><tr><td><code>include/origami/types.hpp</code></td><td>22</td></tr><tr><td><code>python/src/origami/bindings.cpp</code></td><td>21</td></tr></tbody></table>
+        <p>Hardware header/implementation changed together 19 times; types/GEMM changed together 15 times. Co-change identifies boundaries to inspect, but does not prove that every edit was necessary.</p>
+        <p>The open-closed target is zero edits to established core code for another supported profile, policy or adapter. One new data file can be sufficient after discovery, validation and packaging are established. New workload semantics and shared invariants can still require core changes.</p>
+        <p>One heuristic change can affect many workloads. Even a one-file extension needs affected-workload predicates and before/after ranking checks; edit breadth does not measure behavioral reach. See the <a href="churn-analysis-2026-10-02.html#edit-breadth-is-not-behavioral-reach">regression implications and acceptance questions</a>.</p>
+        <p><a href="churn-analysis-2026-10-02.html">Read the full churn analysis, figures, commit examples and extension proposal</a>.</p>
+      </section>
+
+      <section id="complexity">
+        <h2>Complexity and duplication</h2>
+        <p class="section-intro">
+          Average function complexity is moderate, but a few functions carry most of
+          the decision structure. Those functions are the highest-value decomposition
+          targets because they combine distinct domain calculations.
+        </p>
+
+        <figure>
+          <h3 style="margin-top:.25rem">Cyclomatic-complexity hotspots</h3>
+          <div class="bars" role="img" aria-label="Bar chart of the highest Lizard cyclomatic complexity scores">
+            <div class="bar-row"><span class="bar-label">select_workgroup_mapping</span><span class="bar-track"><span class="bar-fill high" style="display:block;width:100%"></span></span><span class="bar-value">84</span></div>
+            <div class="bar-row"><span class="bar-label">estimate_cache_hit_rates</span><span class="bar-track"><span class="bar-fill high" style="display:block;width:83.3%"></span></span><span class="bar-value">70</span></div>
+            <div class="bar-row"><span class="bar-label">calculateStoreL1Request</span><span class="bar-track"><span class="bar-fill high" style="display:block;width:82.1%"></span></span><span class="bar-value">69</span></div>
+            <div class="bar-row"><span class="bar-label">compute_tile_latency</span><span class="bar-track"><span class="bar-fill high" style="display:block;width:75%"></span></span><span class="bar-value">63</span></div>
+            <div class="bar-row"><span class="bar-label">compute_epilogue_latency</span><span class="bar-track"><span class="bar-fill" style="display:block;width:63.1%"></span></span><span class="bar-value">53</span></div>
+            <div class="bar-row"><span class="bar-label">predict_workgroup_mapping</span><span class="bar-track"><span class="bar-fill" style="display:block;width:48.8%"></span></span><span class="bar-value">41</span></div>
+            <div class="bar-row"><span class="bar-label">select_staggerU</span><span class="bar-track"><span class="bar-fill" style="display:block;width:48.8%"></span></span><span class="bar-value">41</span></div>
+            <div class="bar-row"><span class="bar-label">compute_total_latency</span><span class="bar-track"><span class="bar-fill" style="display:block;width:41.7%"></span></span><span class="bar-value">35</span></div>
+          </div>
+          <figcaption>
+            Figure 2. Lizard CCN scores. The default warning threshold is 15. A high
+            score measures branching structure; it does not prove incorrect behavior.
+          </figcaption>
+        </figure>
+
+        <div class="two-col">
+          <article class="panel">
+            <h3>Where decomposition helps</h3>
+            <ul class="compact">
+              <li>Operand traffic and transaction rounding</li>
+              <li>Cache residency and hit-rate prediction</li>
+              <li>Compute and prefetch pipeline behavior</li>
+              <li>Epilogue store and reduction planning</li>
+              <li>Final latency composition and adjustments</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h3>Clone evidence</h3>
+            <p>C++ contains 151 clone groups over 6.75% of scanned lines. The useful
+              overlap is concentrated in GEMM/attention utilization, bandwidth, cache
+              formulas, Stream-K runtime estimates, and Formocast cache/store logic.</p>
+            <p>Extract only calculations whose units and semantics match. Shared-looking
+              code with different physical meaning should remain separate.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="interfaces">
+        <h2>Interfaces and consumer coupling</h2>
+        <p class="section-intro">
+          The C++ and Python interfaces expose far more than selection. That makes
+          internal model decomposition a compatibility event for external callers.
+        </p>
+
+        <figure>
+          <svg viewBox="0 0 1200 520" role="img" aria-labelledby="coupling-title coupling-desc">
+            <title id="coupling-title">Core public types and their responsibilities</title>
+            <desc id="coupling-desc">Three public types connect to multiple unrelated responsibilities, showing why changes spread through the system.</desc>
+            <defs>
+              <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker>
+            </defs>
+            <text x="36" y="38" class="svg-title">One public schema carries many responsibilities</text>
+
+            <rect x="450" y="92" width="300" height="80" rx="12" class="node-amd"/>
+            <text x="600" y="126" text-anchor="middle" class="svg-label">problem_t · config_t · hardware_t</text>
+            <text x="600" y="151" text-anchor="middle" class="svg-small">mutable public records</text>
+
+            <g>
+              <rect x="50" y="245" width="190" height="70" rx="10" class="node-ext"/><text x="145" y="276" text-anchor="middle" class="svg-label">User input</text><text x="145" y="298" text-anchor="middle" class="svg-small">C++ and Python</text>
+              <rect x="275" y="245" width="190" height="70" rx="10" class="node-warn"/><text x="370" y="276" text-anchor="middle" class="svg-label">Model state</text><text x="370" y="298" text-anchor="middle" class="svg-small">derived and raw fields</text>
+              <rect x="505" y="245" width="190" height="70" rx="10" class="node-warn"/><text x="600" y="276" text-anchor="middle" class="svg-label">Launch policy</text><text x="600" y="298" text-anchor="middle" class="svg-small">grid and reduction</text>
+              <rect x="735" y="245" width="190" height="70" rx="10" class="node-data"/><text x="830" y="276" text-anchor="middle" class="svg-label">Backend data</text><text x="830" y="298" text-anchor="middle" class="svg-small">Tensile parameters</text>
+              <rect x="960" y="245" width="190" height="70" rx="10" class="node-ext"/><text x="1055" y="276" text-anchor="middle" class="svg-label">Identity</text><text x="1055" y="298" text-anchor="middle" class="svg-small">caller index</text>
+            </g>
+
+            <g stroke="#636466" stroke-width="2" fill="none" marker-end="url(#arrow2)">
+              <path d="M520 172 C430 205 250 210 145 245"/><path d="M560 172 C510 208 425 212 370 245"/>
+              <path d="M600 172 V245"/><path d="M640 172 C690 208 775 212 830 245"/><path d="M680 172 C770 205 950 210 1055 245"/>
+            </g>
+
+            <rect x="180" y="390" width="840" height="72" rx="12" class="node-warn"/>
+            <text x="600" y="419" text-anchor="middle" class="svg-label">Change amplification</text>
+            <text x="600" y="443" text-anchor="middle" class="svg-small">C++ ABI · Python bindings · serialization · consumer adapters · saved ranking identities</text>
+            <path d="M600 315 V390" style="fill:none;stroke:#636466;stroke-width:2.2;marker-end:url(#arrow2)"/>
+          </svg>
+          <figcaption>
+            Figure 3. Fields with different lifetimes and meanings share the same records.
+            This is the main reason that model evolution propagates through consumers.
+          </figcaption>
+        </figure>
+
+        <div class="finding-grid">
+          <article class="finding"><span class="tag integration">PYTHON</span><h3>Binding drift</h3><p>The binding omits several current C++ fields, including Stream-K mode, target, index, output cache hints, and split-K mapping.</p><p class="impact"><strong>Implication:</strong> equivalent C++ and Python objects cannot always be constructed.</p></article>
+          <article class="finding"><span class="tag integration">TENSILELITE</span><h3>Positional identity</h3><p>Two vectors must remain aligned so a returned local index finds the original solution.</p><p class="impact"><strong>Implication:</strong> filtering or reordering either vector can select the wrong backend object.</p></article>
+          <article class="finding"><span class="tag integration">ROCROLLER</span><h3>Incomplete workload</h3><p>The adapter leaves C and D data types unset while the model uses D to estimate output cost. The new example probe observed that None converts to −0.125 bytes, correcting the earlier zero-cost inference.</p><p class="impact"><strong>Implication:</strong> rocRoller selection risks invalid output-cost arithmetic and conversions; downstream behavior still needs a consumer test.</p></article>
+          <article class="finding"><span class="tag design">DEAD SEMANTICS</span><h3>Fields without behavior</h3><p>Some exported fields are logged, compared, or bound but do not affect prediction.</p><p class="impact"><strong>Implication:</strong> callers cannot tell which inputs are meaningful or supported.</p></article>
+        </div>
+      </section>
+
+      <section id="build">
+        <h2>Build and dependency shape</h2>
+        <p class="section-intro">
+          The isolated build succeeded, including independent compilation of every
+          installed header. The target graph is small, but the direction of one edge
+          makes the analytical interface depend on HIP.
+        </p>
+
+        <figure>
+          <svg viewBox="0 0 1100 410" role="img" aria-labelledby="build-title build-desc">
+            <title id="build-title">Origami CMake dependency graph</title>
+            <desc id="build-desc">The shared Origami library depends on its public header interface, header verification, and HIP host; the public header interface itself depends on HIP host.</desc>
+            <defs><marker id="arrow3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker></defs>
+            <text x="35" y="38" class="svg-title">Configured target graph</text>
+
+            <rect x="60" y="100" width="260" height="80" rx="12" class="node-amd"/>
+            <text x="190" y="131" text-anchor="middle" class="svg-label">origami</text><text x="190" y="156" text-anchor="middle" class="svg-small">shared library · roc::origami</text>
+
+            <rect x="420" y="75" width="280" height="80" rx="12" class="node-amd"/>
+            <text x="560" y="106" text-anchor="middle" class="svg-label">origami-headers</text><text x="560" y="131" text-anchor="middle" class="svg-small">public interface target</text>
+
+            <rect x="420" y="205" width="280" height="80" rx="12" class="node-ext"/>
+            <text x="560" y="236" text-anchor="middle" class="svg-label">header verification</text><text x="560" y="261" text-anchor="middle" class="svg-small">object target · 12 generated TUs</text>
+
+            <rect x="810" y="115" width="230" height="80" rx="12" class="node-warn"/>
+            <text x="925" y="146" text-anchor="middle" class="svg-label">hip::host</text><text x="925" y="171" text-anchor="middle" class="svg-small">public and private dependency</text>
+
+            <rect x="810" y="270" width="230" height="64" rx="12" class="node-ext"/>
+            <text x="925" y="298" text-anchor="middle" class="svg-label">amdhip64 + builtins</text><text x="925" y="320" text-anchor="middle" class="svg-small">runtime dependencies</text>
+
+            <path d="M320 125 H420" class="arrow" style="marker-end:url(#arrow3)"/>
+            <path d="M320 158 C355 205 380 245 420 245" class="arrow" style="marker-end:url(#arrow3)"/>
+            <path d="M320 140 C560 350 730 180 810 160" class="arrow-dashed" style="marker-end:url(#arrow3)"/>
+            <path d="M700 115 C760 115 765 145 810 155" class="arrow" style="marker-end:url(#arrow3)"/>
+            <path d="M700 245 C760 245 770 180 810 170" class="arrow-dashed" style="marker-end:url(#arrow3)"/>
+            <path d="M925 195 V270" class="arrow" style="marker-end:url(#arrow3)"/>
+
+            <text x="720" y="92" class="svg-tiny">interface edge</text>
+            <text x="675" y="348" class="svg-small">The public header layer cannot be consumed without HIP.</text>
+          </svg>
+          <figcaption>
+            Figure 4. Simplified from the successful <code>cmake --graphviz</code>
+            result. Dashed arrows emphasize dependencies that cross the intended
+            analytical-core boundary.
+          </figcaption>
+        </figure>
+
+        <div class="callout">
+          <p><strong>Header pressure.</strong> <code>types.hpp</code> affects 14 files and
+            <code>hardware.hpp</code> affects 13. The compiler-aware include cleaner also
+            suggested 54 direct includes and 12 removals, showing that implementation
+            files currently rely on declarations pulled in transitively.</p>
+        </div>
+      </section>
+
+      <section id="testing">
+        <h2>Testing implications</h2>
+        <p>
+          Origami has substantial tests, but the evidence answers two different
+          questions. Unit tests exercise formulas and invariants. Saved ranking files
+          detect a change from previous model output. Neither establishes that a
+          selected candidate is close to the fastest measured kernel.
+        </p>
+
+        <div class="two-col">
+          <article class="panel">
+            <h3>Evidence available now</h3>
+            <ul class="compact">
+              <li>147 C++ test cases</li>
+              <li>103 Python test functions</li>
+              <li>Seven architecture ranking files</li>
+              <li>Approximately 200 representative problem shapes</li>
+              <li>Independent compilation of every installed header</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h3>Evidence still needed</h3>
+            <ul class="compact">
+              <li>Top-1 accuracy against measured kernels</li>
+              <li>Top-k recall and performance regret</li>
+              <li>Complete identity for every modeled parameter</li>
+              <li>Invalid-input and arithmetic-boundary tests</li>
+              <li>Direct Origami-to-hipBLASLt adapter tests</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="target">
+        <h2>Proposed architecture</h2>
+        <p class="section-intro">
+          The target keeps selection behavior intact while giving each stage one
+          responsibility. Inputs become valid once, launch alternatives become explicit,
+          and prediction no longer rediscovers scheduling policy.
+        </p>
+
+        <figure>
+          <svg viewBox="0 0 1200 620" role="img" aria-labelledby="target-title target-desc">
+            <title id="target-title">Current and proposed Origami architecture</title>
+            <desc id="target-desc">The current architecture has overlapping responsibilities around shared types. The proposed architecture uses a linear validated pipeline with backend adapters outside the analytical core.</desc>
+            <defs><marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker></defs>
+            <text x="34" y="38" class="svg-title">From shared mutable records to explicit stages</text>
+
+            <rect x="35" y="72" width="500" height="500" rx="14" class="zone"/>
+            <text x="58" y="108" class="svg-label">Current shape</text>
+            <rect x="165" y="135" width="240" height="70" rx="12" class="node-warn"/>
+            <text x="285" y="164" text-anchor="middle" class="svg-label">Shared public records</text><text x="285" y="187" text-anchor="middle" class="svg-small">problem · config · hardware</text>
+
+            <rect x="70" y="270" width="180" height="60" rx="10" class="node-amd"/><text x="160" y="306" text-anchor="middle" class="svg-label">Scheduling</text>
+            <rect x="320" y="270" width="180" height="60" rx="10" class="node-amd"/><text x="410" y="306" text-anchor="middle" class="svg-label">Prediction</text>
+            <rect x="70" y="405" width="180" height="60" rx="10" class="node-data"/><text x="160" y="441" text-anchor="middle" class="svg-label">Backend data</text>
+            <rect x="320" y="405" width="180" height="60" rx="10" class="node-ext"/><text x="410" y="441" text-anchor="middle" class="svg-label">Ranking/API</text>
+            <g fill="none" stroke="#636466" stroke-width="2" marker-end="url(#arrow4)">
+              <path d="M225 205 L175 270"/><path d="M345 205 L395 270"/><path d="M175 330 L175 405"/><path d="M395 330 L395 405"/><path d="M250 300 H320"/><path d="M250 435 H320"/>
+            </g>
+            <text x="285" y="515" text-anchor="middle" class="svg-small">Policy and prediction can call into each other.</text>
+
+            <rect x="665" y="72" width="500" height="500" rx="14" class="zone"/>
+            <text x="688" y="108" class="svg-label">Proposed shape</text>
+            <g>
+              <rect x="760" y="130" width="310" height="55" rx="10" class="node-amd"/><text x="915" y="163" text-anchor="middle" class="svg-label">Typed domain inputs</text>
+              <rect x="760" y="215" width="310" height="55" rx="10" class="node-amd"/><text x="915" y="248" text-anchor="middle" class="svg-label">Validation + normalization</text>
+              <rect x="760" y="300" width="310" height="55" rx="10" class="node-amd"/><text x="915" y="333" text-anchor="middle" class="svg-label">Launch-plan candidates</text>
+              <rect x="760" y="385" width="310" height="55" rx="10" class="node-amd"/><text x="915" y="418" text-anchor="middle" class="svg-label">Prediction engines</text>
+              <rect x="760" y="470" width="310" height="70" rx="10" class="node-amd"/><text x="915" y="499" text-anchor="middle" class="svg-label">Structured ranking results</text><text x="915" y="522" text-anchor="middle" class="svg-small">status · reason · breakdown · ID</text>
+            </g>
+            <g fill="none" stroke="#636466" stroke-width="2" marker-end="url(#arrow4)">
+              <path d="M915 185 V215"/><path d="M915 270 V300"/><path d="M915 355 V385"/><path d="M915 440 V470"/>
+            </g>
+            <rect x="1085" y="300" width="65" height="140" rx="10" class="node-data"/>
+            <text x="1118" y="324" text-anchor="middle" class="svg-tiny" transform="rotate(90 1118 324)">backend adapters</text>
+            <path d="M1085 370 H1070" class="arrow-dashed"/>
+          </svg>
+          <figcaption>
+            Figure 5. The proposal is a dependency model, not a requirement to ship six
+            separate libraries. The stages can begin as internal types and targets.
+          </figcaption>
+        </figure>
+
+        <div class="two-col">
+          <article class="panel">
+            <h3>Core stages</h3>
+            <ul class="compact">
+              <li><code>GemmProblem</code> and <code>AttentionProblem</code></li>
+              <li>Validated normalized hardware and kernel records</li>
+              <li>An explicit <code>LaunchPlan</code></li>
+              <li>Independent GEMM, attention, and simulation predictors</li>
+              <li>Results with status, rejection reason, and latency breakdown</li>
+            </ul>
+          </article>
+          <article class="panel">
+            <h3>Adapters outside the core</h3>
+            <ul class="compact">
+              <li>HIP device discovery</li>
+              <li>TensileLite parameter translation and Formocast</li>
+              <li>rocRoller candidate translation</li>
+              <li>Python bindings with schema-parity tests</li>
+              <li>Versioned hardware calibration profiles</li>
+            </ul>
+          </article>
+        </div>
+        <p>
+          An editable version of the proposed stack is available as
+          <a href="origami-target-architecture.excalidraw">an Excalidraw file</a>.
+        </p>
+      </section>
+
+      <section id="roadmap">
+        <h2>Prioritized roadmap</h2>
+        <p class="section-intro">
+          Sequence the work so behavior becomes safe and observable before large
+          structural changes. Each phase reduces the risk of the next.
+        </p>
+
+        <div class="roadmap">
+          <article class="phase">
+            <span class="number">Priority 0</span>
+            <h3>Correctness</h3>
+            <ul><li>Repair analytical grid</li><li>Validate inputs</li><li>Fix batch GFLOPS</li><li>Resolve attention units and heads</li><li>Complete rocRoller types</li></ul>
+          </article>
+          <article class="phase">
+            <span class="number">Priority 1</span>
+            <h3>Observability</h3>
+            <ul><li>Structured rejection</li><li>Latency breakdown</li><li>Complete candidate identity</li><li>Binding parity tests</li><li>Consumer integration tests</li></ul>
+          </article>
+          <article class="phase">
+            <span class="number">Priority 2</span>
+            <h3>Decomposition</h3>
+            <ul><li>Extract launch plans</li><li>Split cache/main-loop/epilogue</li><li>Share typed primitives</li><li>Separate HIP discovery</li><li>Isolate Formocast</li></ul>
+          </article>
+          <article class="phase">
+            <span class="number">Priority 3</span>
+            <h3>Compatibility</h3>
+            <ul><li>Define supported API</li><li>Reduce internal exports</li><li>Scope shared-library options</li><li>Unify versions</li><li>Complete wheel work</li></ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="method">
+        <h2>Method and limitations</h2>
+        <p>
+          Source-only analysis used the immutable <code>sw-craftsmanship:local</code>
+          image. Compiler-aware analysis used <code>sw-craftsmanship-rocm:local</code>,
+          built Origami with Clang 23, and replayed every compile command. The build
+          produced <code>liborigami.so.1.0</code> and verified each public header.
+        </p>
+        <p>
+          The build did not enable or execute the C++ or Python tests. No physical GPU
+          was available, so HIP used its documented default device-code architecture
+          during configuration. The original Clang UML attempt remains failed evidence;
+          the <a href="#clang-uml">October 3 corrected-collector rerun</a> supplies the
+          retained type diagram. The clone tool's aggregate Python result included generated YAML;
+          this report uses only its language-specific rows and concrete source pairs.
+        </p>
+        <p>
+          This report distinguishes current behavior from intended behavior. Static
+          diagnostics identify paths and structures worth review; they do not prove that
+          every reported path occurs in a supported workload. See the
+          <a href="design-analysis-2026-10-01.md">full Markdown analysis</a> for source
+          citations, exact image digests, and the complete written rationale.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    Origami design analysis · generated from repository source and SWC evidence ·
+    <a href="design-analysis-2026-10-01.md">Read the full Markdown report</a>
+  </footer>
+</body>
+</html>

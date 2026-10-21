@@ -1,0 +1,12 @@
+Looking in links: /opt/pipcache
+Processing ./.
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: origami
+  Building wheel for origami (pyproject.toml): started
+  Building wheel for origami (pyproject.toml): finished with status 'done'
+  Created wheel for origami: filename=origami-0.1.0-cp310-cp310-linux_x86_64.whl size=110942 sha256=59d7ad7e6083f6fbe564b2a51d1b45face019896200700e18bf57ed7a8b49d1c
+  Stored in directory: /tmp/pip-ephem-wheel-cache-1rs_3n_n/wheels/44/f5/26/333c8d5fa984a62dc425902ee1e21558eb30bfb88532359945
+Successfully built origami
+Installing collected packages: origami
+Successfully installed origami-0.1.0

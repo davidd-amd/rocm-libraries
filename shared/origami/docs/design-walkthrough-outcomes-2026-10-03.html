@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-03" />
+  <title>Prediction outcomes: preserve evidence before applying policy</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Prediction outcomes: preserve evidence before applying
+policy</h1>
+<p class="date">2026-10-03</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#outcomes-boundary" id="toc-outcomes-boundary">1. A missing
+estimate is not a slow estimate</a></li>
+<li><a href="#outcomes-current" id="toc-outcomes-current">2. Where
+today's result loses the distinction</a></li>
+<li><a href="#outcomes-alternative" id="toc-outcomes-alternative">3.
+Return evidence; record selection policy separately</a></li>
+<li><a href="#outcomes-policy" id="toc-outcomes-policy">4. Select
+without rewriting the evidence</a></li>
+<li><a href="#outcomes-result" id="toc-outcomes-result">5. Change a
+preference and keep the explanation</a></li>
+<li><a href="#outcomes-migration" id="toc-outcomes-migration">6.
+Migration and choices still open</a></li>
+<li><a href="#outcomes-reproduce" id="toc-outcomes-reproduce">7.
+Reproduce the example</a></li>
+</ul>
+</nav>
+<p><strong>Worked design example · proposed alternative, not a
+production patch.</strong> The <a
+href="design-walkthrough-attention-2026-10-03.html">attention
+walkthrough</a> lets a workload supply its own evaluator. Its optional
+cost answers whether a usable number was returned, but not why one was
+missing. A developer comparing candidates needs that distinction: did a
+capacity check fail, does the model not support the case, or did a
+selection preference exclude an interesting candidate?</p>
+<p>At <strong>9:04</strong> in the October 2 meeting, Ryan separated
+cost from cycles. At <strong>14:46</strong>, he discussed confidence and
+the cost of more detailed modeling. Those uses need more evidence than a
+selected candidate alone. This example preserves the model's outcome
+separately from the caller's selection decision. It does not establish
+uncertainty estimates or replace capacity modeling.</p>
+<h2 id="outcomes-boundary">1. A missing estimate is not a slow
+estimate</h2>
+<p>Suppose candidate 20 has a useful estimate but a caller's preference
+excludes it. A diagnostic tool still wants to inspect that estimate.
+Conversely, a capacity failure must not acquire a numerical cost because
+a caller relaxes a preference. The following separation makes both cases
+representable.</p>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 950" role="img" aria-labelledby="outcomes-flow-title outcomes-flow-desc">
+<title id="outcomes-flow-title">
+Separate an unavailable estimate from a selection decision
+</title>
+<desc id="outcomes-flow-desc">Current rejection causes share a maximum
+double sentinel. The proposal retains costs or failure reasons and
+records policy exclusion separately.</desc>
+<defs><marker id="outcomes-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker></defs>
+<rect width="1040" height="950" fill="white"/>
+<rect x="20" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<rect x="540" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="20" y="40" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="25" font-weight="bold"><tspan x="20" dy="0">Separate
+an unavailable estimate from a selection decision</tspan></text>
+<text x="40" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="40" dy="0">TODAY
+— observed code</tspan></text>
+<text x="560" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="560" dy="0">PROPOSED
+— worked example</tspan></text>
+<rect x="60" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="60" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="545" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="260" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Caller:
+compare candidates</tspan></text>
+<text x="260" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Capacity
+/ model / policy</tspan><tspan x="260" dy="28.75">checks inside
+evaluation</tspan></text>
+<text x="260" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">double
+latency</tspan><tspan x="260" dy="28.75">or maximum-value
+sentinel</tspan></text>
+<text x="260" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Ranker
+tests the sentinel</tspan><tspan x="260" dy="28.75">all-rejected
+fallback</tspan></text>
+<text x="260" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Candidate
+ordering</tspan><tspan x="260" dy="28.75">reason not in the
+score</tspan></text>
+<text x="780" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Caller:
+compare candidates</tspan></text>
+<text x="780" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Evaluator
+reports</tspan><tspan x="780" dy="28.75">cost or
+CannotEstimate</tspan></text>
+<text x="780" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Structured
+result</tspan><tspan x="780" dy="28.75">reason retained</tspan></text>
+<text x="780" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Caller
+policy decides</tspan><tspan x="780" dy="28.75">allow or
+exclude</tspan></text>
+<text x="780" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Selection
++ evidence</tspan><tspan x="780" dy="28.75">no fabricated
+cost</tspan></text>
+<path d="M 260 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 260 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 260 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 260 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 780 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 780 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 780 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<path d="M 780 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#outcomes-flow-arrow)"/>
+<text x="45" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="45" dy="0">Different
+causes converge on one number.</tspan></text>
+<text x="560" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="560" dy="0">Keep
+model evidence separate from preference.</tspan></text>
+<rect x="20" y="845" width="1000" height="85" rx="10" stroke="#868e96" fill="#F8F9FA" stroke-width="2"/>
+<text x="40" y="872" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="16" font-weight="bold"><tspan x="40" dy="0">Legend</tspan></text>
+<rect x="135" y="858" width="24" height="20" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<text x="170" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="170" dy="0">Caller
+/ workload owner</tspan></text>
+<rect x="465" y="858" width="24" height="20" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="500" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="500" dy="0">Origami
+library (current or proposed)</tspan></text>
+<text x="40" y="911" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="40" dy="0">Arrows
+show evaluation flow, not compile-time dependencies.</tspan></text>
+</svg>
+<figcaption>
+Different reasons currently converge on one numeric sentinel. The
+proposal retains model evidence separately from selection preference.
+Obtaining extra diagnostic evidence can require work that ordinary
+selection skips.
+</figcaption>
+</figure>
+<h2 id="outcomes-current">2. Where today's result loses the
+distinction</h2>
+<p>The excerpts below come from
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>. Resource-capacity
+checks return <code>kRejectedLatency</code>, defined at
+<code>origami.cpp:624</code> as the maximum representable
+<code>double</code>:</p>
+<p><code>src/origami/origami.cpp:632–656</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> compute_ranked_latency<span class="op">(</span><span class="at">const</span> <span class="dt">problem_t</span><span class="op">&amp;</span> problem<span class="op">,</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>                              <span class="at">const</span> <span class="dt">hardware_t</span><span class="op">&amp;</span> hardware<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>                              <span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">,</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">model_t</span> model<span class="op">,</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">bool</span> non_temporal_a_available <span class="op">=</span> <span class="kw">true</span><span class="op">,</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>                              <span class="dt">bool</span> non_temporal_b_available <span class="op">=</span> <span class="kw">true</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>model <span class="op">==</span> <span class="dt">model_t</span><span class="op">::</span>attention<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>attention<span class="op">::</span>check_rf_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>      log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;Register File (RF) capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span>attention<span class="op">::</span>check_lds_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>      log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;LDS capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> attention<span class="op">::</span>compute_total_latency<span class="op">(</span>problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">);</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(!</span>gemm<span class="op">::</span>check_lds_capacity<span class="op">(</span>hardware<span class="op">,</span> config<span class="op">.</span>mt<span class="op">,</span> problem<span class="op">.</span>a_dtype<span class="op">,</span> problem<span class="op">.</span>b_dtype<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    log_config_rejection<span class="op">(</span>config<span class="op">,</span> <span class="st">&quot;LDS capacity exceeded&quot;</span><span class="op">);</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> kRejectedLatency<span class="op">;</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> gemm<span class="op">::</span>compute_total_latency<span class="op">(</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>      problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">,</span> non_temporal_a_available<span class="op">,</span> non_temporal_b_available<span class="op">);</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Compare that with these branches inside GEMM evaluation. A matched
+rejection heuristic and a caller-forced tile preference also return the
+maximum <code>double</code>:</p>
+<p><code>src/origami/gemm.cpp:2604–2617</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Heuristic-driven kernel rejection (e.g. subtile kernels with small K).</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="co">// When a matching heuristic marks the config as rejected, report the maximum</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="co">// latency so rank_configs() drops the kernel from selection entirely.</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>get_heuristic_params<span class="op">(</span>problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">).</span>reject<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">std::</span>numeric_limits<span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;::</span>max<span class="op">();</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="co">// ANALYTICAL_GEMM_PICK: force a specific MT size for solution selection.</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>  <span class="op">{</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> pick <span class="op">=</span> runtime_options<span class="op">::</span>get<span class="op">().</span>gemm_pick<span class="op">;</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>pick<span class="op">.</span>m <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&amp;&amp;</span> <span class="op">(</span>config<span class="op">.</span>mt<span class="op">.</span>m <span class="op">!=</span> pick<span class="op">.</span>m <span class="op">||</span> config<span class="op">.</span>mt<span class="op">.</span>n <span class="op">!=</span> pick<span class="op">.</span>n <span class="op">||</span> config<span class="op">.</span>mt<span class="op">.</span>k <span class="op">!=</span> pick<span class="op">.</span>k<span class="op">))</span> <span class="op">{</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> <span class="bu">std::</span>numeric_limits<span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;::</span>max<span class="op">();</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span></code></pre></div>
+<p>The shared helper can log a reason, but that reason is not part of
+the numeric result consumed by ranking. The second excerpt also shows
+why “rejected” cannot uniformly mean “physically impossible to execute.”
+Preferring a particular tile and failing a capacity model are different
+judgments.</p>
+<p>The caller partitions results using the sentinel and applies its
+legacy all-rejected fallback:</p>
+<p><code>src/origami/origami.cpp:683–700</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> <span class="op">(</span><span class="kw">auto</span><span class="op">&amp;</span> config <span class="op">:</span> configs<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> latency <span class="op">=</span> compute_ranked_latency<span class="op">(</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>        problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">,</span> model<span class="op">,</span> non_temporal_a_available<span class="op">,</span> non_temporal_b_available<span class="op">);</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(</span>latency <span class="op">!=</span> kRejectedLatency<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>      valid_configs<span class="op">.</span>push_back<span class="op">({</span>latency<span class="op">,</span> <span class="bu">std::</span>cref<span class="op">(</span>config<span class="op">)});</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span> <span class="cf">else</span> <span class="op">{</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>      invalid_configs<span class="op">.</span>push_back<span class="op">({</span>latency<span class="op">,</span> <span class="bu">std::</span>cref<span class="op">(</span>config<span class="op">)});</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>  <span class="op">}</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Fallback: when the analytical model rejected every candidate, rank the</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  <span class="co">// invalid configs so the caller still gets a usable kernel rather than failing.</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> <span class="op">(</span>valid_configs<span class="op">.</span>empty<span class="op">())</span> <span class="op">{</span> valid_configs <span class="op">=</span> <span class="bu">std::</span>move<span class="op">(</span>invalid_configs<span class="op">);</span> <span class="op">}</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  <span class="bu">std::</span>stable_sort<span class="op">(</span>valid_configs<span class="op">.</span>begin<span class="op">(),</span> valid_configs<span class="op">.</span>end<span class="op">(),</span> <span class="op">[](</span><span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> a<span class="op">,</span> <span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> b<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> a<span class="op">.</span>latency <span class="op">&lt;</span> b<span class="op">.</span>latency<span class="op">;</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>  <span class="op">});</span></span></code></pre></div>
+<p>That fallback preserves a selection path for existing callers.
+However, after different reasons become the same number, a diagnostic
+tool cannot reconstruct them from the returned cost. Wrapping that
+<code>double</code> in a new type would not recover information already
+lost.</p>
+<h2 id="outcomes-alternative">3. Return evidence; record selection
+policy separately</h2>
+<p>The alternative refines the attention example's
+<code>optional&lt;RelativeCost&gt;</code>. It returns either an estimate
+or a named reason that this model cannot estimate the candidate. A
+separate field says whether the selection policy permits it:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Cycles <span class="op">{</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> value<span class="op">;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Estimate <span class="op">{</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    Cycles cost<span class="op">;</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> CannotEstimate <span class="op">{</span> capacity<span class="op">,</span> unsupported<span class="op">,</span> invalid_number <span class="op">};</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> Evaluation <span class="op">=</span> <span class="bu">std::</span>variant<span class="op">&lt;</span>Estimate<span class="op">,</span> CannotEstimate<span class="op">&gt;;</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="kw">enum</span> <span class="kw">class</span> SelectionRule <span class="op">{</span> allow<span class="op">,</span> exclude_by_policy <span class="op">};</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> CandidateReport <span class="op">{</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t id<span class="op">;</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    Evaluation evaluation<span class="op">;</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>    SelectionRule selection<span class="op">;</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p><code>CannotEstimate::capacity</code> means this model's capacity
+check failed; it is not a universal proof about every possible kernel
+implementation. <code>unsupported</code> is not a claim that a candidate
+is slow. Outcome kinds form a closed set with shared meanings, while
+evaluator implementations can remain open.</p>
+<p><code>Cycles</code> makes the intended unit explicit. This matters
+because current estimation uses cycles while the Formocast wrapper
+returns <code>perf.microSeconds</code> (<code>gemm.cpp:2785</code>).
+This example does not convert units. A production interface needs a
+declared cost kind and model context; types alone cannot make
+independently calibrated models comparable.</p>
+<p>This factory validates numeric input when creating an estimate:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>Evaluation estimate_cycles<span class="op">(</span><span class="dt">double</span> value<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>value<span class="op">)</span> <span class="op">||</span> value <span class="op">&lt;</span> <span class="fl">0.0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> CannotEstimate<span class="op">::</span>invalid_number<span class="op">;</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Estimate<span class="op">{</span>Cycles<span class="op">{</span>value<span class="op">}};</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>It is for a new evaluator that reports failures explicitly. It cannot
+blindly reinterpret old returns: a maximum-<code>double</code> sentinel
+is finite, and its cause has already been lost. A legacy adapter must
+recognize that sentinel and report an explicitly unknown legacy reason
+unless the original branch is instrumented.</p>
+<h2 id="outcomes-policy">4. Select without rewriting the evidence</h2>
+<p>The selection function considers only available estimates that policy
+allows. Changing the policy cannot create a missing estimate, and
+excluding a candidate does not overwrite a cost already obtained:</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;</span> choose_lowest<span class="op">(</span><span class="at">const</span> <span class="bu">std::</span>vector<span class="op">&lt;</span>CandidateReport<span class="op">&gt;&amp;</span> reports<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> CandidateReport<span class="op">*</span> best <span class="op">=</span> <span class="kw">nullptr</span><span class="op">;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="at">const</span> <span class="kw">auto</span><span class="op">&amp;</span> report <span class="op">:</span> reports<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="kw">auto</span><span class="op">*</span> estimate <span class="op">=</span> <span class="bu">std::</span>get_if<span class="op">&lt;</span>Estimate<span class="op">&gt;(&amp;</span>report<span class="op">.</span>evaluation<span class="op">);</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>estimate <span class="op">||</span> report<span class="op">.</span>selection <span class="op">!=</span> SelectionRule<span class="op">::</span>allow<span class="op">)</span> <span class="cf">continue</span><span class="op">;</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span>best <span class="op">||</span> estimate<span class="op">-&gt;</span>cost<span class="op">.</span>value <span class="op">&lt;</span> <span class="bu">std::</span>get<span class="op">&lt;</span>Estimate<span class="op">&gt;(</span>best<span class="op">-&gt;</span>evaluation<span class="op">).</span>cost<span class="op">.</span>value<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>            best <span class="op">=</span> <span class="op">&amp;</span>report<span class="op">;</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> best <span class="op">?</span> <span class="bu">std::</span>optional<span class="op">&lt;</span><span class="bu">std::</span>size_t<span class="op">&gt;{</span>best<span class="op">-&gt;</span>id<span class="op">}</span> <span class="op">:</span> <span class="bu">std::</span>nullopt<span class="op">;</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>This is a lowest-cost example, not Origami's full near-best ordering
+sequence. Numeric input in the example passes through
+<code>estimate_cycles</code>; a production interface would also prevent
+or validate direct construction of malformed estimates. Candidate IDs
+must be unambiguous within the request.</p>
+<p>In Iglberger's terms, a replaceable policy varies how selection is
+performed; the evaluator supplies evidence rather than that preference.
+The <code>std::variant</code> represents closed outcome alternatives,
+not a requirement that all model implementations belong to a central
+enumeration.</p>
+<h2 id="outcomes-result">5. Change a preference and keep the
+explanation</h2>
+<p>The executable supplies four <strong>invented diagnostic
+results</strong>, not measurements:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Candidate</th>
+<th>Model result</th>
+<th>Initial selection rule</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>10</td>
+<td>100 cycles</td>
+<td>Allow</td>
+</tr>
+<tr class="even">
+<td>20</td>
+<td>90 cycles</td>
+<td>Exclude by policy</td>
+</tr>
+<tr class="odd">
+<td>30</td>
+<td>Capacity check failed</td>
+<td>Allow, but no estimate</td>
+</tr>
+<tr class="even">
+<td>40</td>
+<td>Unsupported by the model</td>
+<td>Allow, but no estimate</td>
+</tr>
+</tbody>
+</table>
+<p>With the preference enabled, candidate 10 wins and 20's cost remains
+inspectable. Relaxing the preference selects 20 without rerunning the
+model. Candidates 30 and 40 remain unavailable and retain different
+explanations.</p>
+<pre class="text"><code>policy enabled: selected=10 excluded_cost=90
+policy disabled: selected=20
+all unavailable: no selection; capacity and unsupported remain distinct</code></pre>
+<p>Assertions also cover empty input, equal zero costs, and invalid
+numeric values. The demonstrated capability is an explainable change of
+selection rule over preserved results. It does not prove every legacy
+policy can move after evaluation without affecting behavior or overhead.
+Some current policies avoid expensive work; diagnostic requests may need
+to pay for evidence normal selection skips.</p>
+<h2 id="outcomes-migration">6. Migration and choices still open</h2>
+<p>Keep the existing numeric API and all-rejected fallback for existing
+consumers while adding diagnostic results alongside it. Instrument
+rejection branches before claiming their reasons are recoverable.
+Determine whether each branch means capacity failure, unsupported
+modeling, invalid input, or preference; do not infer its meaning solely
+from the shared sentinel.</p>
+<p>The new example returns no selection when no permitted estimate
+exists. It must not replace the legacy fallback without a compatibility
+adapter and tests. Whether the caller may still launch a candidate is a
+backend capability question, not answered by the absence of a model
+estimate.</p>
+<p>A larger result may need model/profile identity, validity domains,
+uncertainty, or component costs. Add each with defined semantics. A
+calibrated confidence interval is not a deterministic bound on true
+cost.</p>
+<p>The payoff is specific: a model can say what happened without forcing
+that statement to double as selection policy. The next walkthrough asks
+<a href="design-walkthrough-plans-2026-10-03.html">which plan was
+actually evaluated</a>.</p>
+<h2 id="outcomes-reproduce">7. Reproduce the example</h2>
+<p>The complete C++17 program and assertions are in
+<code>research-2026-10-03/walkthrough-outcomes/example.cpp</code>.
+Displayed fragments are extracted from that source. The same directory
+contains editable Excalidraw and inline SVG diagrams. From the
+repository root:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<p><a href="design-walkthroughs-2026-10-03.html">Return to the design
+reading guide</a>.</p>
+</body>
+</html>

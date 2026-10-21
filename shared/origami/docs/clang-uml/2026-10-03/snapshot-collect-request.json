@@ -1,0 +1,9 @@
+{
+  "tool": "clang-uml",
+  "component": "origami",
+  "build_input_receipt": "/tmp/swc-origami-clang-uml-20261003/snapshot-proof/build-input.json",
+  "output_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot-results",
+  "translation_units": [],
+  "timeout_seconds": 180,
+  "max_output_bytes": 8388608
+}

@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-02" />
+  <title>Origami by example: 45 before-and-after design cases</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Origami by example: 45 before-and-after design
+cases</h1>
+<p class="date">2026-10-02</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#the-mental-model-and-its-vocabulary"
+id="toc-the-mental-model-and-its-vocabulary">The mental model and its
+vocabulary</a></li>
+<li><a href="#a.-describe-the-work-and-preserve-identity"
+id="toc-a.-describe-the-work-and-preserve-identity">A. Describe the work
+and preserve identity</a></li>
+<li><a href="#b.-validate-inputs-and-make-units-explicit"
+id="toc-b.-validate-inputs-and-make-units-explicit">B. Validate inputs
+and make units explicit</a></li>
+<li><a href="#c.-make-plans-explicit-and-respect-capabilities"
+id="toc-c.-make-plans-explicit-and-respect-capabilities">C. Make plans
+explicit and respect capabilities</a></li>
+<li><a href="#d.-make-outcomes-inspectable"
+id="toc-d.-make-outcomes-inspectable">D. Make outcomes
+inspectable</a></li>
+<li><a href="#e.-define-ranking-and-cache-semantics"
+id="toc-e.-define-ranking-and-cache-semantics">E. Define ranking and
+cache semantics</a></li>
+<li><a href="#f.-make-calibration-and-runtime-settings-reproducible"
+id="toc-f.-make-calibration-and-runtime-settings-reproducible">F. Make
+calibration and runtime settings reproducible</a></li>
+<li><a href="#g.-accommodate-extension-without-losing-the-contract"
+id="toc-g.-accommodate-extension-without-losing-the-contract">G.
+Accommodate extension without losing the contract</a></li>
+<li><a href="#h.-test-and-maintain-the-right-abstractions"
+id="toc-h.-test-and-maintain-the-right-abstractions">H. Test and
+maintain the right abstractions</a></li>
+<li><a href="#which-examples-should-guide-implementation-first"
+id="toc-which-examples-should-guide-implementation-first">Which examples
+should guide implementation first?</a></li>
+<li><a href="#verification" id="toc-verification">Verification and
+reproduction</a></li>
+</ul>
+</nav>
+<p>Origami is a <strong>GPU kernel cost model and plan
+selector</strong>. The most useful mental model is the planning part of
+a database query optimizer: describe work, consider ways to execute it,
+estimate their costs, and choose a plan. This explains both what the
+library does today and how to give its growing customization points
+clear responsibilities.</p>
+<p>This catalog makes the <a
+href="design-followup-2026-10-02.html">design proposal</a> concrete. It
+contains 45 distinct scenarios, including useful behavior to preserve,
+current defects to repair, and extension contracts to define. Begin with
+examples <a href="#e01">1</a>, <a href="#e04">4</a>, <a
+href="#e13">13</a>, <a href="#e20">20</a>, <a href="#e25">25</a>, <a
+href="#e31">31</a>, and <a href="#e38">38</a> for a short tour.</p>
+<p><strong>How to read the examples.</strong> “Observed” means a
+current-library executable was run for this catalog. “Source” means the
+behavior follows from inspected source, without a new runtime
+reproduction. “Design risk” is a hypothetical use of the current
+interface, not a claimed production incident. Every
+<strong>after</strong> is a proposed contract, not an implemented
+Origami API. The snippets are pseudocode unless identified as a
+companion program. Invented cost values illustrate behavior; they are
+not GPU measurements.</p>
+<p>The <a href="#verification">verification section</a> states which
+programs ran, what they checked, and the environment limitation on the
+full current-behavior probe. The earlier <a
+href="design-review-2026-10-02.html">committee review</a> applies to the
+underlying design proposal; it predates this expanded catalog.</p>
+<h2 id="the-mental-model-and-its-vocabulary">The mental model and its
+vocabulary</h2>
+<p>General matrix-matrix multiplication, or GEMM, computes a matrix
+product. <code>M</code> and <code>N</code> describe the output
+dimensions; <code>K</code> is the dimension over which each output
+accumulates products. A kernel is a GPU function. A tile is a block of
+matrix work, and a workgroup is a group of GPU threads. A compute unit
+(CU) executes those groups.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Query-planner concept</th>
+<th>Origami concept</th>
+<th>Concrete example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Logical query</td>
+<td>Workload: what to compute</td>
+<td>BF16 matrix multiplication, <code>M=N=1024</code>,
+<code>K=4096</code>, batch 1</td>
+</tr>
+<tr class="even">
+<td>Available physical operators</td>
+<td>Candidate kernels supplied by a caller</td>
+<td>Tiles <code>256×256×32</code>, <code>128×128×64</code>,
+<code>64×64×64</code></td>
+</tr>
+<tr class="odd">
+<td>Physical execution plan</td>
+<td>Kernel plus launch decisions</td>
+<td>Candidate 17, grid 128, split 2, workspace reduction</td>
+</tr>
+<tr class="even">
+<td>Statistics and target costs</td>
+<td>Hardware description and calibration</td>
+<td>CU count, cache bytes, instruction cost, empirical coefficients</td>
+</tr>
+<tr class="odd">
+<td>Estimated query cost</td>
+<td>Predicted kernel latency</td>
+<td>A cycle count or a reason this plan cannot be modeled</td>
+</tr>
+<tr class="even">
+<td>Plan selection and explanation</td>
+<td>Ranking and diagnostics</td>
+<td>Selected candidate ID, exact plan, cost, model/profile revision</td>
+</tr>
+<tr class="odd">
+<td>Query executor</td>
+<td>The calling backend</td>
+<td>TensileLite or rocRoller retrieves and launches the actual
+kernel</td>
+</tr>
+</tbody>
+</table>
+<p>The analogy is bounded: Origami receives a candidate set rather than
+searching arbitrary programs. Some launch decisions are currently
+derived inside prediction; the proposal makes the plan explicit. The
+backend must be able to execute that plan before selection can commit to
+it.</p>
+<figure>
+<svg viewBox="0 0 1000 240" role="img" aria-labelledby="identity-title identity-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="identity-title">
+Origami’s role between backend descriptions and execution
+</title>
+<desc id="identity-desc">A backend supplies a workload and candidate
+kernels. Origami validates, plans, predicts and ranks. The backend
+executes the returned kernel and supported plan.</desc>
+<defs><marker id="identity-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526170"/></marker></defs>
+<rect x="15" y="48" width="230" height="112" rx="10" fill="#eef2f5" stroke="#526170"/>
+<rect x="285" y="25" width="430" height="158" rx="10" fill="#e1f4f5" stroke="#087f8c" stroke-width="2"/>
+<rect x="755" y="48" width="230" height="112" rx="10" fill="#eef2f5" stroke="#526170"/>
+<g fill="#172b3a" font-family="system-ui,sans-serif" text-anchor="middle"><text x="130" y="83" font-size="19">Backend
+supplies</text><text x="130" y="114" font-size="16">workload +
+candidates</text><text x="130" y="140" font-size="16">hardware +
+limits</text><text x="500" y="61" font-size="21">Origami</text><text x="500" y="98" font-size="18">Validate
+→ Plan → Predict → Rank</text><text x="500" y="137" font-size="16">ID +
+selected plan + estimated
+cost</text><text x="500" y="162" font-size="14">or structured rejection
+reasons</text><text x="870" y="83" font-size="19">Backend
+executes</text><text x="870" y="114" font-size="16">lookup selected
+ID</text><text x="870" y="140" font-size="16">launch supported
+plan</text></g>
+<g stroke="#526170" stroke-width="2" marker-end="url(#identity-arrow)"><path d="M245 104H281"/><path d="M715 104H751"/></g>
+<text x="500" y="221" text-anchor="middle" fill="#526170" font-family="system-ui,sans-serif" font-size="16">Proposed
+explicit boundaries; execution remains the backend’s
+responsibility.</text>
+</svg>
+<figcaption>
+Figure 1. The plan-selector mental model makes ownership visible. An
+accepted model prediction alone does not prove a kernel can execute.
+</figcaption>
+</figure>
+<p>For familiar C++ comparisons, <strong>standard algorithms describe
+the ranking step</strong>; <strong>LLVM cost models describe the
+estimation role</strong>; <strong>FFTW planning describes the choice of
+an execution approach</strong>. Blaze and Eigen are useful only as
+matrix-domain comparisons: their public abstractions compute matrix
+results, while Origami’s selection API returns choices and predictions.
+This is why the strongest analogy is a planner rather than a
+matrix-expression library.</p>
+<h2 id="a.-describe-the-work-and-preserve-identity">A. Describe the work
+and preserve identity</h2>
+<section id="e01" class="example">
+<h3>01. Select a kernel rather than evaluate an expression</h3>
+<p><strong>Input:</strong> matrices A and B, plus a backend’s candidate
+list. <strong>Before: conceptual misunderstanding</strong>, not a defect
+in the implementation.</p>
+<pre class="text"><code>Before mental model: Origami is like Blaze → expect C = origami(A * B).
+After mental model:  Origami is a planner → describe(A, B), rank(candidates).
+Output: selected kernel ID and predicted cost; backend computes C.</code></pre>
+<p><strong>Implication:</strong> kernel generation, memory ownership and
+execution belong to the backend. Prediction and selection have a
+smaller, testable responsibility. Evidence: the <a
+href="../include/origami/origami.hpp">selection interface</a>.</p>
+</section>
+<section id="e02" class="example">
+<h3>02. Give the workload a type that says what it means</h3>
+<p><strong>Input:</strong> a GEMM and an attention problem.
+<strong>Before: source.</strong> One <code>problem_t</code> stores
+matrix sizes and attention query heads.</p>
+<pre class="text"><code>Before: problem{size=(1024,1024,4096), q_heads=32}, model=gemm
+After:  gemm_problem{m=1024,n=1024,k=4096,batch=1,...}
+        attention_problem{query_heads=32,kv_heads=8,...}
+Output: a model receives the workload family it explicitly supports.</code></pre>
+<p><strong>Implication:</strong> an attention field cannot silently
+become irrelevant in a GEMM call. The complete attention contract still
+needs its own design. Evidence: <a
+href="../include/origami/types.hpp"><code>problem_t</code></a> and <a
+href="../src/origami/origami.cpp">attention dispatch</a>.</p>
+</section>
+<section id="e03" class="example">
+<h3>03. Separate a kernel fact from a caller’s choice</h3>
+<p><strong>Input:</strong> a <code>64×64×64</code> kernel; caller allows
+16 MiB workspace and wants analytical prediction. <strong>Before:
+source.</strong> These concerns share <code>config_t</code>.</p>
+<pre class="text"><code>Before: config{tile,occupancy,workspace_size,prediction_mode,grid_selection,index}
+After:  kernel{tile,occupancy,capabilities}
+        limits{workspace=16 MiB}; planner{max_split=2}; model=analytical
+Output: the same kernel description can be evaluated under different limits.</code></pre>
+<p><strong>Implication:</strong> changing an experiment’s budget need
+not change kernel identity. Keep facts such as required workspace
+distinct from the available budget. Evidence: <a
+href="../include/origami/types.hpp"><code>config_t</code></a>.</p>
+</section>
+<section id="e04" class="example">
+<h3>04. Preserve the existing useful selection result</h3>
+<p><strong>Input:</strong> BF16 <code>Aᵀ×B</code>,
+<code>M=N=1024</code>, <code>K=4096</code>, batch 1; gfx942-style test
+profile with 304 CUs, instruction shape <code>32×32×8</code>, occupancy
+6, Stream-K off. <strong>Before: observed</strong> by rerunning the
+existing worked-example executable.</p>
+<table>
+<colgroup>
+<col style="width: 30%" />
+<col style="width: 40%" />
+<col style="width: 30%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Candidate tile</th>
+<th style="text-align: right;">Before: predicted cycles, rounded</th>
+<th>After: proposed representation of that same result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>64×64×64</code></td>
+<td style="text-align: right;">314.081 million</td>
+<td><code>{id:12, cost:314.081M cycles, plan:…, status:scored}</code></td>
+</tr>
+<tr class="even">
+<td><code>128×128×64</code></td>
+<td style="text-align: right;">627.645 million</td>
+<td><code>{id:11, cost:627.645M cycles, plan:…, status:scored}</code></td>
+</tr>
+<tr class="odd">
+<td><code>256×256×32</code></td>
+<td style="text-align: right;">1,266.900 million</td>
+<td><code>{id:10, cost:1266.900M cycles, plan:…, status:scored}</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Implication:</strong> a boundary extraction should preserve
+this ordering under identical settings. IDs here are illustrative. No
+proposed implementation generated the after column; it shows the desired
+representation. These are model predictions, not measured GPU timings.
+<a href="design-analysis-2026-10-01.html#today">Full original
+input</a>.</p>
+</section>
+<section id="e05" class="example">
+<h3>05. Recover a backend object after filtering</h3>
+<p><strong>Input:</strong> backend solutions <code>[A,B,C]</code>; B is
+filtered out. <strong>Before: design risk.</strong> TensileLite
+maintains corresponding solution and configuration vectors.</p>
+<pre class="text"><code>Before risk: configs=[A,C], solutions=[A,B,C]; position 1 can mean C or B.
+After:       candidates=[{id:101,A},{id:303,C}]
+Output:      winner.id=303 → backend&#39;s ID map returns C.</code></pre>
+<p><strong>Implication:</strong> the ID survives reordering. The adapter
+owns uniqueness checks and object lifetimes; IDs alone do not make an
+incorrect map safe. This audit did not reproduce a wrong solution
+recovery. Evidence: <a
+href="../../../projects/hipblaslt/tensilelite/include/Tensile/PredictionLibrary.hpp">TensileLite
+integration</a>.</p>
+</section>
+<section id="e06" class="example">
+<h3>06. Return the launch choice along with the candidate</h3>
+<p><strong>Input:</strong> candidate 17 supports two launch plans.
+<strong>Before: source.</strong> Public prediction results return a
+copied configuration and cost, not a dedicated launch plan.</p>
+<pre class="text"><code>Before: {config:17, latency:95} → downstream code may derive launch choices again.
+After:  {id:17, plan:{split:2,grid:128,reduction:workspace}, cost:95 cycles}
+Output: the caller knows exactly which supported plan was scored.</code></pre>
+<p><strong>Implication:</strong> the chosen plan must also be supported
+by the backend launch path. The numbers are invented; no backend
+divergence is asserted. Evidence: <a
+href="../include/origami/types.hpp"><code>prediction_result_t</code></a>
+and <a href="../src/origami/gemm.cpp">GEMM context construction</a>.</p>
+</section>
+<h2 id="b.-validate-inputs-and-make-units-explicit">B. Validate inputs
+and make units explicit</h2>
+<section id="e07" class="example">
+<h3>07. Reject an incomplete default configuration at the boundary</h3>
+<p><strong>Input:</strong> <code>config_t{}</code>. <strong>Before:
+observed</strong> for <code>is_valid()</code>; the missing call in
+ranking is source evidence.</p>
+<pre class="text"><code>Before: config_t{}.is_valid() → false; rank_configs does not call this check.
+After:  normalize(config_t{}) → invalid_input{field:&quot;tile.m&quot;,value:0}
+Output: an actionable error before division or launch arithmetic.</code></pre>
+<p><strong>Implication:</strong> release builds need explicit validation
+rather than relying on assertions. The probe intentionally does not send
+invalid dimensions into ranking. Evidence: <a
+href="examples/current-behavior.cpp">probe</a>, <a
+href="../include/origami/types.hpp"><code>is_valid</code></a>, <a
+href="../src/origami/origami.cpp">ranking</a>.</p>
+</section>
+<section id="e08" class="example">
+<h3>08. Reject an unspecified type before it becomes negative bytes</h3>
+<p><strong>Input:</strong> output type left at <code>None</code>.
+<strong>Before: observed</strong> for type-to-byte conversion; backend
+omission and cost use are source evidence.</p>
+<pre class="text"><code>Before: data_type_to_bytes(None) → -0.125 bytes (invalid bits=-1, divided by 8).
+After:  normalize({d_dtype:unspecified}) → invalid_input{field:&quot;d_dtype&quot;}
+        normalize({d_dtype:bf16}) → output_element_bytes=2</code></pre>
+<p><strong>Implication:</strong> an omitted type can introduce negative
+intermediates and invalid conversions in output-cost arithmetic. Reject
+it before modeling. A model that intentionally excludes output needs a
+named capability, not an invalid data type. Evidence: <a
+href="examples/current-behavior.cpp">probe</a>, <a
+href="../../../projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocroller/solution_selection.cpp">rocRoller
+adapter</a>, <a href="../src/origami/gemm.cpp">GEMM context</a>.</p>
+</section>
+<section id="e09" class="example">
+<h3>09. Define zero-size work without dividing by zero</h3>
+<p><strong>Input:</strong> <code>M=0,N=128,K=64</code>. <strong>Before:
+source/design risk.</strong> Public entry points lack a complete domain
+check; the original analyzer identified zero-divisor paths.</p>
+<pre class="text"><code>Before: zero-size work can enter calculations that assume positive tile counts.
+After proposed GEMM policy: classify empty output → no_work; no kernel selected.
+Alternative model policy: unsupported{reason:&quot;empty workload&quot;}.</code></pre>
+<p><strong>Implication:</strong> choose one documented API policy.
+<code>K=0</code> is a separate question because an epilogue can still
+write output; do not equate it with <code>M=0</code>. Evidence: <a
+href="design-analysis-2026-10-01.html">original validation findings</a>,
+<a href="../src/origami/streamk.cpp">Stream-K arithmetic</a>.</p>
+</section>
+<section id="e10" class="example">
+<h3>10. Check multiplication before a size wraps</h3>
+<p><strong>Input:</strong> unsigned 64-bit dimensions with
+<code>M=2^63</code>, <code>N=4</code>. <strong>Before: design
+risk</strong>, not a reproduced library failure.</p>
+<pre class="text"><code>Before unchecked arithmetic: M*N in uint64 → 0 after wraparound.
+After: checked_product(M,N) → invalid_input{reason:&quot;element count overflow&quot;}
+Output: no workspace, grid or traffic estimate is derived from the wrapped value.</code></pre>
+<p><strong>Implication:</strong> validating that each dimension is
+positive is insufficient. Validate derived products and conversions too.
+The wraparound arithmetic is defined for unsigned 64-bit integers;
+source expressions use size-dependent types. Evidence: grid products in
+<a href="../src/origami/gemm.cpp">GEMM</a> and <a
+href="../src/origami/streamk.cpp">Stream-K</a>.</p>
+</section>
+<section id="e11" class="example">
+<h3>11. Preserve cache-capacity units</h3>
+<p><strong>Input:</strong> hardware L2 capacity <code>4,000,000</code>
+bytes. <strong>Before: source; suspected model defect.</strong>
+Attention multiplies the byte-valued capacity by 1024.</p>
+<pre class="text"><code>Before call argument: 4,000,000 * 1024 = 4,096,000,000 bytes.
+After: cache_fit(traffic_bytes, bytes{4,000,000})
+Output: the cache calculation receives the intended capacity unchanged.</code></pre>
+<p><strong>Implication:</strong> typed boundaries and unit tests catch a
+mismatch before ranking regressions are interpreted. The effect on
+actual ranking still needs evaluation. Evidence: <a
+href="../src/origami/hardware.cpp">hardware construction</a>, <a
+href="../src/origami/attention.cpp">attention cache calls</a>.</p>
+</section>
+<section id="e12" class="example">
+<h3>12. Normalize the CU budget once and retain its meaning</h3>
+<p><strong>Input:</strong> hardware has 304 CUs. <strong>Before: source;
+useful behavior to preserve.</strong></p>
+<pre class="text"><code>Before resolve_num_cus: requested 0 → 304; 80 → 80; 999 → 304.
+After normalized limits: {requested:80,effective:80,physical:304}
+Output: planner and predictor both use effective=80.</code></pre>
+<p><strong>Implication:</strong> make “0 means all” and over-budget
+clamping explicit. Keep the original request for explanation, and do not
+silently use all 304 CUs in a later stage. Evidence: <a
+href="../src/origami/hardware.cpp"><code>resolve_num_cus</code></a> and
+<a href="../src/origami/gemm.cpp">GEMM context</a>.</p>
+</section>
+<h2 id="c.-make-plans-explicit-and-respect-capabilities">C. Make plans
+explicit and respect capabilities</h2>
+<section id="e13" class="example">
+<h3>13. Actually compare proposed splits</h3>
+<p><strong>Input:</strong> splits 1 and 2 are possible; illustrative
+costs are 120 and 95 cycles. <strong>Before: source defect.</strong> The
+analytical loop passes the unchanged configuration to prediction and
+unconditionally replaces its best split.</p>
+<pre class="text"><code>Before: predict(config); predict(config); best_split=last_iteration.
+After:  predict(plan{split:1})→120; predict(plan{split:2})→95.
+Output: selected plan{split:2}, cost=95 cycles.</code></pre>
+<p><strong>Implication:</strong> prediction accepts a fixed plan and
+never calls plan search. Otherwise analytical grid selection can
+re-enter itself. The two after costs illustrate the contract. Evidence:
+<a
+href="../src/origami/streamk.cpp"><code>grid_analytical</code></a>.</p>
+</section>
+<section id="e14" class="example">
+<h3>14. Remove an over-budget plan before scoring it</h3>
+<p><strong>Input:</strong> workspace budget 4 MiB; split 1 needs 0,
+split 2 needs 8 MiB. <strong>Before: design risk.</strong> Workspace and
+policy concerns share the configuration and launch routines; this
+example does not claim that all current budget checks fail.</p>
+<pre class="text"><code>Before interface: config mixes workspace values with grid selection.
+After planning: split 1 → eligible; split 2 → resource_limit{8 MiB &gt; 4 MiB}.
+Output: score only split 1; retain split 2&#39;s rejection for explanation.</code></pre>
+<p><strong>Implication:</strong> a faster hypothetical cost cannot
+override an execution budget. Evidence: <a
+href="../include/origami/types.hpp">workspace fields</a> and <a
+href="../src/origami/streamk.cpp">launch selection</a>.</p>
+</section>
+<section id="e15" class="example">
+<h3>15. Keep a planner from inventing unsupported reduction</h3>
+<p><strong>Input:</strong> a kernel only supports unsplit execution.
+<strong>Before: design risk.</strong> Raw configuration fields can
+describe independently chosen scheduling options.</p>
+<pre class="text"><code>Before representable request: kernel_without_reduction + split=2.
+After: propose_plan(kernel,split=2) → unsupported{reason:&quot;reduction unavailable&quot;}
+Output: a valid split=1 plan can still be considered.</code></pre>
+<p><strong>Implication:</strong> capabilities constrain customization. A
+policy callback may propose a plan, but shared validation decides
+whether the backend can enact it. Evidence: <a
+href="../include/origami/types.hpp">Stream-K/reduction fields</a>.</p>
+</section>
+<section id="e16" class="example">
+<h3>16. Give plan search a visible limit</h3>
+<p><strong>Input:</strong> a latency-sensitive caller permits at most
+two split alternatives. <strong>Before: source.</strong> Analytical grid
+dispatch passes a fixed split limit of 10, further constrained by
+hardware.</p>
+<pre class="text"><code>Before caller choice: grid_selection=analytical; search limit is internal.
+After caller choice:  launch_options{maximum_split:2}
+Output: only feasible splits within the explicit limit are generated.</code></pre>
+<p><strong>Implication:</strong> search quality and selection overhead
+become an explicit trade-off. Do not claim that a search over two
+alternatives is globally optimal. Evidence: <a
+href="../src/origami/streamk.cpp"><code>select_grid_size</code></a>.</p>
+</section>
+<section id="e17" class="example">
+<h3>17. Represent key/value heads in attention</h3>
+<p><strong>Input:</strong> 32 query heads and 8 key/value heads.
+<strong>Before: source omission.</strong> The Python selector stores
+<code>kv_heads</code>, but the C++ problem cannot represent it.</p>
+<pre class="text"><code>Before: attention(q_heads=32,kv_heads=8) → C++ problem carries q_heads only.
+After:  attention_problem{query_heads:32,kv_heads:8,...}
+Output: a capable model uses both; an incapable model returns unsupported.</code></pre>
+<p><strong>Implication:</strong> accepting an argument must not imply
+support that the model lacks. The proposed type does not itself make
+grouped-query attention accurate. Evidence: <a
+href="../python/src/origami/selector.py">Python selector</a>, <a
+href="../include/origami/types.hpp"><code>problem_t</code></a>.</p>
+</section>
+<section id="e18" class="example">
+<h3>18. Check a simulator’s required backend information</h3>
+<p><strong>Input:</strong> Formocast selected for a candidate without
+TensileLite simulation data. <strong>Before: source structure/design
+risk.</strong> Predictor mode and backend parameters are independently
+representable.</p>
+<pre class="text"><code>Before: config{prediction_mode:simulation,backend:empty} can be constructed.
+After:  formocast.supports(candidate) → unsupported{missing:&quot;tensile parameters&quot;}
+Output: no simulation cost is claimed for an incompletely described kernel.</code></pre>
+<p><strong>Implication:</strong> model capability checks precede
+evaluation. This example does not claim a particular current exception
+or crash. Evidence: <a href="../src/origami/gemm.cpp">mode dispatch</a>
+and <a
+href="../include/origami/types.hpp"><code>backend_params_t</code></a>.</p>
+</section>
+<h2 id="d.-make-outcomes-inspectable">D. Make outcomes inspectable</h2>
+<section id="e19" class="example">
+<h3>19. Retain rejection information beside successful results</h3>
+<p><strong>Input:</strong> A is model-rejected, B has an illustrative
+cost of 100 cycles. <strong>Before: source.</strong> Rejected candidates
+are omitted when any candidate survives.</p>
+<pre class="text"><code>Before result: [B:100]
+After result:  ranked=[B:100]; rejected=[A:{resource_limit,&quot;local memory&quot;}]</code></pre>
+<p><strong>Implication:</strong> callers can explain why A disappeared
+without enabling debug logs. Keep rejection categories distinct; model
+rejection and backend executability are different questions. Evidence:
+<a href="../src/origami/origami.cpp"><code>rank_configs</code></a>.</p>
+</section>
+<section id="e20" class="example">
+<h3>20. Make “all rejected” different from “very slow”</h3>
+<p><strong>Input:</strong> every candidate is rejected by the model.
+<strong>Before: source.</strong> Ranking falls back to the rejected
+configurations with maximum-double latency.</p>
+<pre class="text"><code>Before: [A:DBL_MAX,B:DBL_MAX] → select_config still returns a configuration.
+After:  ranked=[]; rejected=[A:reason_A,B:reason_B]
+Output: consumer chooses a separately validated fallback, or reports no choice.</code></pre>
+<p><strong>Implication:</strong> the selection library must not disguise
+a lack of modeled results as a feasibility guarantee. A legacy wrapper
+can preserve the old fallback policy deliberately. Evidence: <a
+href="../src/origami/origami.cpp">fallback in ranking</a>.</p>
+</section>
+<section id="e21" class="example">
+<h3>21. Keep NaN out of sorting</h3>
+<p><strong>Input:</strong> a model or future callback produces
+<code>NaN</code>. <strong>Before: source/design risk.</strong> Ranking
+distinguishes rejection by equality to the maximum-double sentinel, not
+by a finite-score check.</p>
+<pre class="text"><code>Before classification: NaN != DBL_MAX → enters the scored collection.
+After: validate_score(NaN) → model_failure{reason:&quot;non-finite cost&quot;}
+Output: rank only finite, nonnegative scores.</code></pre>
+<p><strong>Implication:</strong> a sort comparator needs consistent
+ordering. This example does not assert a normal input currently produces
+NaN. Evidence: <a href="../src/origami/origami.cpp">ranking
+loop</a>.</p>
+</section>
+<section id="e22" class="example">
+<h3>22. Explain an empty candidate list</h3>
+<p><strong>Input:</strong> <code>candidates=[]</code>. <strong>Before:
+source.</strong> Ranking throws a runtime error.</p>
+<pre class="text"><code>Before: runtime_error(&quot;No configurations provided.&quot;)
+After:  invalid_input{field:&quot;candidates&quot;,reason:&quot;empty candidate list&quot;}
+Output: the C++ or Python facade can format the same structured error.</code></pre>
+<p><strong>Implication:</strong> exceptions can remain a convenience
+facade, while a structured core result supports programmatic handling.
+Keep this separate from a nonempty list whose candidates all fail
+prediction. Evidence: <a href="../src/origami/origami.cpp">ranking entry
+point</a>.</p>
+</section>
+<section id="e23" class="example">
+<h3>23. Decide what requesting zero results means</h3>
+<p><strong>Input:</strong> <code>topk=0</code>. <strong>Before:
+source.</strong> <code>select_topk_configs</code> still calls ranking: a
+nonempty input is evaluated before an empty result is returned; empty
+input throws.</p>
+<pre class="text"><code>Before: topk(valid_candidates,0) → rank everything → [].
+After proposed fast path: topk(any_candidates,0) → []; no prediction work.</code></pre>
+<p><strong>Implication:</strong> this is a deliberate contract change,
+including error precedence. Document whether zero results bypasses
+validation, and preserve the current rule in a compatibility wrapper if
+needed. Evidence: <a
+href="../src/origami/origami.cpp"><code>select_topk_configs</code></a>.</p>
+</section>
+<section id="e24" class="example">
+<h3>24. Explain a score without inventing additive costs</h3>
+<p><strong>Input:</strong> a caller asks why a 120-cycle candidate lost
+to a 95-cycle candidate. <strong>Before: source.</strong> The result
+holds latency and configuration; internal calculations and debug output
+carry more context.</p>
+<pre class="text"><code>Before: {latency:120,config:A}
+After:  {id:A,cost:120,trace:{compute:80,memory:110,
+                           composition:&quot;max(compute,memory)+10&quot;}}
+Output: total=120, not the incorrect sum 80+110+10=200.</code></pre>
+<p><strong>Implication:</strong> explanations must describe overlap,
+scaling and composition, not pretend every modeled stage adds linearly.
+Numbers and formula are illustrative. Evidence: <a
+href="../src/origami/gemm.cpp">GEMM cost composition</a>, <a
+href="../include/origami/types.hpp">result type</a>.</p>
+</section>
+<h2 id="e.-define-ranking-and-cache-semantics">E. Define ranking and
+cache semantics</h2>
+<section id="e25" class="example">
+<h3>25. Distinguish equality from prediction equivalence</h3>
+<p><strong>Input:</strong> copy a valid config; change occupancy from 6
+to 1, workspace and grid policy. <strong>Before: observed.</strong>
+Equality and hash still match.</p>
+<pre class="text"><code>Before: a==b → true; a.hash()==b.hash() → true.
+After:  same_kernel(a,b) may be true; prediction_key(a) != prediction_key(b).
+Output: a cache cannot reuse a prediction solely because config equality matched.</code></pre>
+<p><strong>Implication:</strong> candidate identity, kernel value
+equality and prediction-cache identity need separate definitions. No
+current erroneous cache hit is claimed. Evidence: <a
+href="examples/current-behavior.cpp">probe</a> and <a
+href="../include/origami/types.hpp"><code>config_t</code>
+equality/hash</a>.</p>
+</section>
+<section id="e26" class="example">
+<h3>26. Include candidate-set context in prediction caching</h3>
+<p><strong>Input:</strong> the same ordinary-load candidate A, first
+alone and then with a non-temporal-load alternative B. <strong>Before:
+source.</strong> For applicable shapes, the presence of B can cause A to
+be model-rejected.</p>
+<pre class="text"><code>Before risk: cache[A,problem,hardware] reused across {A} and {A,B}.
+After key:  (...,non_temporal_a_available,non_temporal_b_available,...)
+Output: changing the relevant availability flags changes the cached outcome key.</code></pre>
+<p><strong>Implication:</strong> the initial extraction must preserve
+this set-dependent behavior. Removing it is a separate model change.
+Evidence: <a href="../src/origami/origami.cpp">availability scan</a> and
+<a href="../src/origami/gemm.cpp">cache-hint rejection rules</a>.</p>
+</section>
+<section id="e27" class="example">
+<h3>27. Specify exactly how near-best candidates are ordered</h3>
+<p><strong>Input order:</strong> A=101, B=100, C=103 cycles;
+fraction=0.01. <strong>Before: source.</strong> Current ranking has
+internal near-best, arithmetic-intensity and occupancy rules; these
+costs alone do not determine its final output.</p>
+<pre class="text"><code>After experimental policy:
+  exact sort → [B:100,A:101,C:103]
+  anchored inclusive group c-100 &lt;= 0.01*100 → [B,A]
+  original input order inside group → [A:101,B:100,C:103]</code></pre>
+<p><strong>Implication:</strong> “ranked” need not mean strictly
+increasing cost under a preference policy. At fraction=0 only exact ties
+reorder; at best=0 only zero-cost candidates group. This proposed policy
+is intentionally not legacy-equivalent. Evidence: <a
+href="design-followup-2026-10-02.html">reviewed experimental
+contract</a>.</p>
+</section>
+<section id="e28" class="example">
+<h3>28. Rank candidates after choosing each candidate’s best plan</h3>
+<p><strong>Input:</strong> A has plans costing 120 and 95; B has a plan
+costing 100. <strong>Before: design limitation.</strong> The public
+input/result operates on configs, not an explicit collection of
+alternative plans per candidate.</p>
+<pre class="text"><code>Before naïve extension: ranking all three plans lists A twice.
+After: best_plan_by_id → [A/p2:95,B/p1:100] → rank candidates.
+Output: one winner per candidate, while retaining plan-level rejections.</code></pre>
+<p><strong>Implication:</strong> “top two candidates” and “top two
+plans” are distinct operations. Define tie order for equal-cost plans
+too. Evidence: <a href="design-followup-2026-10-02.html">proposed result
+contract</a>.</p>
+</section>
+<section id="e29" class="example">
+<h3>29. Count all batches when reporting throughput</h3>
+<p><strong>Input:</strong> <code>M=N=K=10</code>, batch 4, latency 1,000
+cycles at 1 GHz. <strong>Before: source-derived arithmetic.</strong> The
+current throughput helper omits batch.</p>
+<pre class="text"><code>Before: 2*10*10*10 / 0.000001 seconds = 2 GFLOP/s.
+After:  2*10*10*10*4 / 0.000001 seconds = 8 GFLOP/s.
+Output: aggregate throughput covers all four matrix multiplications.</code></pre>
+<p><strong>Implication:</strong> fixing the reporting calculation does
+not establish that predicted latency is accurate or change its value.
+The supplied latency is illustrative. Evidence: <a
+href="../src/origami/origami.cpp"><code>compute_perf_gflops</code></a>.</p>
+</section>
+<section id="e30" class="example">
+<h3>30. Avoid mixing incomparable model scores</h3>
+<p><strong>Input:</strong> A reports 100 “cycles”; B reports 90 with a
+different model or reference clock. <strong>Before: design
+risk.</strong> Predictor mode can vary across configurations, and public
+results carry no model revision or clock reference.</p>
+<pre class="text"><code>Before unsafe inference: 90 &lt; 100 → B is better.
+After: rank one compatible model/profile snapshot;
+       otherwise establish common units and calibration before comparison.
+Output: either comparable costs or a documented incompatibility.</code></pre>
+<p><strong>Implication:</strong> adding a unit label alone does not
+calibrate two models. The current model combination is not proven
+incorrect by this hypothetical case. Evidence: <a
+href="../include/origami/types.hpp">prediction mode and result
+fields</a>, <a href="../src/origami/gemm.cpp">simulation
+dispatch</a>.</p>
+</section>
+<h2 id="f.-make-calibration-and-runtime-settings-reproducible">F. Make
+calibration and runtime settings reproducible</h2>
+<section id="e31" class="example">
+<h3>31. Override one coefficient without resetting another</h3>
+<p><strong>Input:</strong> resolved tile weight=2; a more-specific rule
+supplies only tail overhead=10. <strong>Before: source-derived
+values.</strong> A default-constructed override has weight=1, and
+<code>merge_with</code> copies it along with the explicit tail
+value.</p>
+<pre class="text"><code>Before: merge({weight:2}, default_params_with_tail_10) → weight=1,tail=10.
+After:  apply_patch({weight:2},{tail:10}) → weight=2,tail=10.</code></pre>
+<p><strong>Implication:</strong> a patch must record field presence.
+Full resolved parameter records cannot express absence reliably.
+Evidence: <a href="../src/origami/heuristics.cpp">merge
+implementation</a> and <a
+href="../include/origami/heuristics.hpp">defaults</a>.</p>
+</section>
+<section id="e32" class="example">
+<h3>32. Make an explicit zero different from an omitted field</h3>
+<p><strong>Input:</strong> inherited tail overhead=700 cycles.
+<strong>Before: design constraint.</strong> A “copy only non-default
+values” convention cannot represent every intentional reset.</p>
+<pre class="text"><code>After sparse patch {}          → tail remains 700.
+After sparse patch {tail:0}    → tail becomes 0.
+After sparse patch {tail:700}  → tail explicitly becomes 700.</code></pre>
+<p><strong>Implication:</strong> zero and the model’s default are valid
+supplied values. Use optional fields or an explicit presence mask, not
+value comparison to infer intent. The current implementation copies all
+fields; it does not implement the hypothetical non-default convention.
+Evidence: <a href="../include/origami/heuristics.hpp">merge
+contract</a>, <a href="origami-calibration.schema.json">schema</a>.</p>
+</section>
+<section id="e33" class="example">
+<h3>33. Resolve equally specific calibration rules deliberately</h3>
+<p><strong>Input:</strong> two matching same-priority rules assign tile
+weight=1.2 and 1.4. <strong>Before: source.</strong> Current rule lookup
+sorts by specificity with no documented secondary precedence for
+ties.</p>
+<pre class="text"><code>After: conflicting same-priority assignments → profile_error{field:&quot;weight&quot;}.
+       disjoint fields at the same priority → both apply.
+       record rule IDs in (priority,UTF-8-bytewise-ID) order.</code></pre>
+<p><strong>Implication:</strong> conflict handling is part of model
+semantics. A JSON schema can validate the shape but needs a semantic
+resolver to enforce this rule. Evidence: <a
+href="../src/origami/heuristics.cpp">heuristic lookup</a>, <a
+href="design-followup-2026-10-02.html">calibration proposal</a>.</p>
+</section>
+<section id="e34" class="example">
+<h3>34. Preserve the exact profile used for a result</h3>
+<p><strong>Input:</strong> session S begins with calibration revision 7;
+revision 8 is published while S is scoring candidates. <strong>Before:
+design risk.</strong> Runtime settings and heuristic lookup are accessed
+through shared objects.</p>
+<pre class="text"><code>Before risk: A sees revision 7; B sees revision 8 → scores lack one context.
+After: session owns immutable revision 7; new sessions may use revision 8.
+Output: every S result records model revision and profile revision 7.</code></pre>
+<p><strong>Implication:</strong> callbacks must honor snapshot
+immutability too. Revision strings cannot prevent a callback from
+reading mutable external state. No current concurrent update or race is
+asserted. Evidence: <a href="../include/origami/types.hpp">shared
+options</a>, <a href="../src/origami/heuristics.cpp">database</a>.</p>
+</section>
+<section id="e35" class="example">
+<h3>35. Parse environment settings into explicit options</h3>
+<p><strong>Input:</strong>
+<code>ANALYTICAL_GEMM_HEURISTICS_VARIANCE=garbage</code>.
+<strong>Before: source.</strong> Parsing catches the error and returns
+the implementation default, 0.0.</p>
+<pre class="text"><code>Before: malformed text → silent default variance=0.0.
+After:  parse_options(env) → option_error{field:&quot;variance&quot;,value:&quot;garbage&quot;}
+        or legacy fallback with a retained warning and explicit resolved value.</code></pre>
+<p><strong>Implication:</strong> reproducible experiments need the
+resolved settings and parse outcome. Capture only recognized options;
+avoid dumping unrelated environment contents. Evidence: <a
+href="../src/origami/types.cpp"><code>read_heuristics_variance_from_env</code></a>.</p>
+</section>
+<section id="e36" class="example">
+<h3>36. Report when a forced tile filter matches nothing</h3>
+<p><strong>Input:</strong> force tile <code>128×128×64</code>, but only
+<code>64×64×64</code> is supplied. <strong>Before: source.</strong> The
+force-pick option participates in rejection; the all-rejected fallback
+can return candidates that did not match the requested tile.</p>
+<pre class="text"><code>Before: mismatch → max latency → all-rejected fallback may return the mismatch.
+After:  selection_filter{tile:128×128×64} → no_matching_candidate.
+Output: explicit failure or an explicitly recorded consumer override.</code></pre>
+<p><strong>Implication:</strong> a diagnostic force option should not
+silently look successful. Keep this selection filter distinct from
+performance calibration. Evidence: <a
+href="../include/origami/types.hpp">option field</a>, <a
+href="../src/origami/gemm.cpp">model rejection</a>, <a
+href="../src/origami/origami.cpp">fallback</a>.</p>
+</section>
+<h2 id="g.-accommodate-extension-without-losing-the-contract">G.
+Accommodate extension without losing the contract</h2>
+<section id="e37" class="example">
+<h3>37. Add a backend through a named adapter</h3>
+<p><strong>Input:</strong> a rocRoller kernel with known BF16 output.
+<strong>Before: source.</strong> The current adapter populates A/B and
+instruction types but leaves C/D unspecified.</p>
+<pre class="text"><code>Before: caller manually fills a general-purpose Origami record.
+After:  from_rocroller(kernel,problem) → candidate + complete workload
+        with d_dtype=bf16, supported launch choices, and stable candidate ID.</code></pre>
+<p><strong>Implication:</strong> field completeness is the adapter’s
+responsibility. The core can validate the resulting records without
+knowing rocRoller classes. Conversion tests must verify the backend’s
+actual output and epilogue semantics. Evidence: <a
+href="../../../projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocroller/solution_selection.cpp">rocRoller
+call site</a>.</p>
+</section>
+<section id="e38" class="example">
+<h3>38. Use tag_invoke only where generic adaptation earns its
+complexity</h3>
+<p><strong>Input:</strong> an independently owned external kernel type.
+<strong>Before: design choice</strong>, not an existing Origami
+<code>tag_invoke</code> implementation.</p>
+<div class="sourceCode" id="cb37"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="co">// First design: an explicit conversion is easy to find.</span></span>
+<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> candidate <span class="op">=</span> from_vendor_kernel<span class="op">(</span>external<span class="op">);</span></span>
+<span id="cb37-3"><a href="#cb37-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb37-4"><a href="#cb37-4" aria-hidden="true" tabindex="-1"></a><span class="co">// Possible later generic interface, still followed by core validation:</span></span>
+<span id="cb37-5"><a href="#cb37-5" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> candidate <span class="op">=</span> to_origami_candidate<span class="op">(</span>external<span class="op">);</span> <span class="co">// constrained CPO</span></span></code></pre></div>
+<p><strong>Implication:</strong> a customization-point object (CPO) can
+optionally dispatch through <code>tag_invoke</code>, but must return a
+known record and preserve validation. It does not solve Python bindings
+or binary plugin compatibility. Require multiple real generic users
+before adding the dispatch framework. <a
+href="design-followup-2026-10-02.html">Decision record</a>.</p>
+</section>
+<section id="e39" class="example">
+<h3>39. Keep Python and C++ requests semantically equivalent</h3>
+<p><strong>Input:</strong> a caller needs <code>stream_k=0</code> or
+<code>cache_hints_d=4</code>. <strong>Before: source.</strong> These C++
+fields are absent from the current Python binding.</p>
+<pre class="text"><code>Before: a C++ request can express settings that the bound Python type cannot.
+After:  Python supported_request → normalized C++ request → same field values.
+Output: round-trip tests verify each supported public field and enum.</code></pre>
+<p><strong>Implication:</strong> expose a coherent supported schema
+instead of assuming all internal fields belong in Python. Adding a C++
+field must trigger an explicit binding decision. Evidence: <a
+href="../python/src/origami/bindings.cpp">bindings</a> versus <a
+href="../include/origami/types.hpp">C++ fields</a>.</p>
+</section>
+<section id="e40" class="example">
+<h3>40. Run analytical use without device discovery</h3>
+<p><strong>Input:</strong> a CPU-only analysis tool has a saved hardware
+profile. <strong>Before: source.</strong> Public hardware headers
+include HIP, and the header target propagates
+<code>hip::host</code>.</p>
+<pre class="text"><code>Before build: include hardware.hpp → require HIP development headers.
+After build:  include profile.hpp → plain data; load a validated saved profile.
+              optional hip_adapter supplies device discovery.
+Output: analytical core can be built without the device-discovery dependency.</code></pre>
+<p><strong>Implication:</strong> prove this with a no-HIP build. The new
+full probe encountered this header dependency in the current
+environment; the types-only probe did not. Evidence: <a
+href="../include/origami/hardware.hpp">hardware header</a>, <a
+href="../CMakeLists.txt">build targets</a>.</p>
+</section>
+<section id="e41" class="example">
+<h3>41. Add an API without silently breaking binary callers</h3>
+<p><strong>Input:</strong> add structured status to an exported result
+type used by installed consumers. <strong>Before: design risk.</strong>
+Changing a C++ record’s layout can change the binary interface even if
+its name stays the same.</p>
+<pre class="text"><code>Before risky edit: append fields to prediction_result_t; reuse the old boundary.
+After: add a new result type and entry point; old wrapper translates deliberately.
+Output: migration can be tested with existing consumers before deprecation.</code></pre>
+<p><strong>Implication:</strong> new symbols alone do not prove
+compatibility; inspect signatures, layouts and packaging. A
+<code>std::function</code> callback is not a stable cross-toolchain
+plugin ABI. Evidence: <a href="../include/origami/types.hpp">public
+result</a>, <a href="design-followup-2026-10-02.html">migration
+proposal</a>.</p>
+</section>
+<section id="e42" class="example">
+<h3>42. Keep logging observational and callbacks bounded</h3>
+<p><strong>Input:</strong> an observer records a rejection and then
+throws. <strong>Before: proposed-extension risk.</strong> Origami has
+built-in logging, not the proposed public observer callback.</p>
+<pre class="text"><code>Before naïve callback design: observer failure aborts selection or changes state.
+After: isolate observer failure; prohibit mutation of predictor inputs/state.
+Output: selection remains the same; an optional observer-failure record is retained.</code></pre>
+<p><strong>Implication:</strong> specify synchronous lifetime and
+exception rules. Captured objects must live through the call;
+asynchronous execution needs a new ownership contract. Evidence: <a
+href="../src/origami/logger.cpp">logger</a>, <a
+href="design-followup-2026-10-02.html">reviewed callback rules</a>.</p>
+</section>
+<h2 id="h.-test-and-maintain-the-right-abstractions">H. Test and
+maintain the right abstractions</h2>
+<section id="e43" class="example">
+<h3>43. Evaluate ranking quality separately from compilation</h3>
+<p><strong>Input:</strong> two candidates with measured times 10 and 20
+microseconds; a model picks the 20-microsecond candidate.
+<strong>Before: testing limitation</strong>, not a claim about Origami’s
+observed accuracy.</p>
+<pre class="text"><code>Before evidence: model builds and predicts finite numbers.
+After evaluation: selected/best measured latency = 20/10 = 2.0.
+                 selection regret = (20-10)/10 = 100%.
+Output: held-out evaluation reports selection quality, not just formula execution.</code></pre>
+<p><strong>Implication:</strong> use actual measurements on supported
+hardware, separate calibration and evaluation workloads, and report the
+distribution of errors. These invented measurements illustrate a metric;
+they are not benchmark results. <a
+href="design-analysis-2026-10-01.html">Testing gaps</a>.</p>
+</section>
+<section id="e44" class="example">
+<h3>44. Share a mathematical primitive only when its meaning
+matches</h3>
+<p><strong>Input:</strong> GEMM and attention both estimate cache fit.
+<strong>Before: source/design risk.</strong> Similar cache-related code
+exists in both models, including the attention unit discrepancy.</p>
+<pre class="text"><code>Before: two helpers accept raw numeric capacities with implicit units.
+After:  shared byte/count primitives; each model keeps its own access assumptions.
+Output: common unit checks, while attention reuse differs from GEMM reuse.</code></pre>
+<p><strong>Implication:</strong> textual similarity is insufficient
+reason to share a predictor. Extract arithmetic with identical
+semantics, then keep workload-specific formulas separate. Evidence: <a
+href="../src/origami/gemm.cpp">GEMM</a>, <a
+href="../src/origami/attention.cpp">attention</a>, <a
+href="design-analysis-2026-10-01.html">duplication analysis</a>.</p>
+</section>
+<section id="e45" class="example">
+<h3>45. Give normal callers a smaller supported interface</h3>
+<p><strong>Input:</strong> an application wants one kernel choice; a
+researcher wants to experiment with a cache formula. <strong>Before:
+source.</strong> The public interface exposes selection operations
+alongside many model helpers.</p>
+<pre class="text"><code>Before: both users depend on the same broad collection of public model details.
+After:  application → supported selection API
+        researcher  → explicitly experimental modeling API
+Output: model internals can evolve under a stated compatibility policy.</code></pre>
+<p><strong>Implication:</strong> document actual support levels before
+removing anything. Public symbol counts alone do not tell which
+functions are unnecessary. Inventory real callers and provide
+migrations. Evidence: <a href="../include/origami/origami.hpp">public
+interface</a> and <a href="design-analysis-2026-10-01.html">original
+interface inventory</a>.</p>
+</section>
+<h2 id="which-examples-should-guide-implementation-first">Which examples
+should guide implementation first?</h2>
+<p>The <a href="churn-analysis-2026-10-02.html">churn analysis</a> adds
+historical evidence for these choices and shows how supported profile
+additions could become one-file extensions without hiding tests,
+discovery or packaging work.</p>
+<p>Start with <a href="#e13">13</a>, <a href="#e06">6</a>, and <a
+href="#e20">20</a>: fixed-plan prediction, a returned plan, and
+structured rejection. Together they establish what was evaluated and
+whether there was a usable modeled result. Add input and unit checks
+from <a href="#e07">7–12</a>, then repair sparse calibration from <a
+href="#e31">31–33</a>.</p>
+<p>Use <a href="#e04">4</a>, <a href="#e12">12</a>, <a
+href="#e26">26</a>, and the legacy policy described in <a
+href="#e27">27</a> to guard behavior that an extraction must preserve.
+Formula fixes and new ranking policies should have separately reviewed
+result changes. The customization decisions in <a href="#e37">37–42</a>
+become easier once those semantics are explicit.</p>
+<h2 id="verification">Verification and reproduction</h2>
+<p>The examples refer to source version
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>. The catalog adds
+documentation and isolated example programs, not production Origami
+changes.</p>
+<p>The existing <code>/tmp/origami-example</code> executable was rerun
+against the original isolated library and reproduced example 4’s rounded
+ranking. The new <a
+href="examples/current-behavior.cpp">current-behavior probe</a> was
+compiled and run in <code>ORIGAMI_TYPES_ONLY</code> mode to observe
+default validity, <code>None</code> byte size, equality and hash
+behavior. Its full mode also contains ranking, merge, CU-budget,
+throughput, all-rejected and top-k examples, but <strong>that mode was
+not compiled or run</strong>: the current environment’s
+<code>/opt/rocm/include</code> lacks <code>hip/hip_runtime.h</code>. Its
+expected behavior remains source-derived, as labeled above. The
+installed Clang invocation also lacked automatic standard-library header
+discovery; the types-only probe used GCC.</p>
+<p>Using an already configured Origami build for its generated export
+header and shared library, the types-only probe can be reproduced from
+the repository root:</p>
+<div class="sourceCode" id="cb45"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a><span class="ex">g++</span> <span class="at">-std</span><span class="op">=</span>c++17 <span class="at">-DORIGAMI_TYPES_ONLY</span> <span class="dt">\</span></span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-Ishared</span>/origami/include <span class="at">-I</span>/tmp/swc-origami-20261001/build/include <span class="dt">\</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>  shared/origami/docs/examples/current-behavior.cpp <span class="dt">\</span></span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">-L</span>/tmp/swc-origami-20261001/build <span class="dt">\</span></span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">-Wl,-rpath,</span>/tmp/swc-origami-20261001/build <span class="at">-lorigami</span> <span class="dt">\</span></span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">-o</span> /tmp/origami-current-types</span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a><span class="ex">/tmp/origami-current-types</span></span></code></pre></div>
+<p>Replace temporary build paths with a local configured build as
+needed. To use the full probe, omit <code>-DORIGAMI_TYPES_ONLY</code>
+and supply the HIP development include path and platform definitions
+required by that build.</p>
+<p>The <a href="examples/proposed-behavior.py">proposed-behavior
+demonstrations</a> are executable reference examples for selected
+after-contracts. They use invented costs and ordinary Python data, not
+Origami’s runtime or a future Python binding. Run them with
+<code>python3 shared/origami/docs/examples/proposed-behavior.py</code>.</p>
+<p>The <a href="origami-api-sketch.cpp">C++17 interface experiment</a>
+remains compile-only. Neither it nor the Python reference demonstrates a
+completed model implementation, backend compatibility, or GPU ranking
+quality.</p>
+<p>The types-only probe produced:</p>
+<pre class="text"><code>default_config_valid=false
+none_bytes=-0.125
+different_model_fields_equal=true
+different_model_fields_hash_equal=true</code></pre>
+<p>The proposed-behavior program ran successfully, checking the
+reference operations used in examples 10, 13, 20, 21, 27, 28, 29, 31,
+32, 33 and 43. The document check found 45 example cards, 45 unique
+numbered anchors, 123 valid links and no external asset dependencies.
+The HTML includes a local keyword filter; all examples remain readable
+when JavaScript is disabled. The browser check confirmed that searching
+for <code>tag_invoke</code> shows 1 of 45 examples. The title, contents
+and filter layout were visually checked at 1400 × 1050; mobile and print
+layouts were not visually reviewed.</p>
+<p>To regenerate this self-contained HTML file:</p>
+<div class="sourceCode" id="cb47"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/design-examples-2026-10-02.md <span class="at">--standalone</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">--include-after-body</span><span class="op">=</span>shared/origami/docs/design-examples-controls.html <span class="at">-o</span> shared/origami/docs/design-examples-2026-10-02.html</span></code></pre></div>
+<style>
+.example { border:1px solid #d5e0e5; border-left:4px solid #087f8c; border-radius:8px; padding:0 1.25rem .75rem; margin:1.4rem 0; }
+.example h3 { margin-top:1rem; }
+.example[hidden] { display:none; }
+.example-filter { padding:1rem; background:#eff7f8; border-radius:8px; margin:1.5rem 0; }
+.example-filter input { display:block; width:100%; max-width:40rem; font:inherit; padding:.5rem; margin:.5rem 0; border:1px solid #526170; border-radius:4px; }
+body { hyphens:none; }
+html { scroll-behavior:auto; }
+@media print { .example-filter { display:none; } .example[hidden] { display:block; } .example { break-inside:auto; } }
+</style>
+<script>
+(() => {
+  const examples = Array.from(document.querySelectorAll('.example'));
+  if (!examples.length) return;
+  const form = document.createElement('div');
+  form.className = 'example-filter';
+  const label = document.createElement('label');
+  label.htmlFor = 'example-search';
+  label.textContent = 'Find an example by topic, number, or identifier';
+  const search = document.createElement('input');
+  search.id = 'example-search';
+  search.type = 'search';
+  search.placeholder = 'Try: workspace, tag_invoke, Python, 13';
+  search.value = new URLSearchParams(location.search).get('q') || '';
+  const status = document.createElement('output');
+  status.setAttribute('aria-live', 'polite');
+  form.append(label, search, status);
+  const nav = document.querySelector('nav');
+  if (nav) nav.after(form); else examples[0].before(form);
+  function filter() {
+    const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const card of examples) {
+      const text = card.textContent.toLowerCase();
+      card.hidden = !terms.every(term => text.includes(term));
+      if (!card.hidden) shown++;
+    }
+    status.textContent = `${shown} of ${examples.length} examples shown. Mental model and verification remain visible.`;
+  }
+  function revealLinkedExample() {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target && target.closest('.example')?.hidden) {
+      search.value = '';
+      filter();
+      target.scrollIntoView();
+    }
+  }
+  search.addEventListener('input', filter);
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link) return;
+    const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    if (target && target.closest('.example')?.hidden) {
+      search.value = '';
+      filter();
+    }
+  });
+  window.addEventListener('hashchange', revealLinkedExample);
+  filter();
+  revealLinkedExample();
+})();
+</script>
+</body>
+</html>

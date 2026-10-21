@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-02" />
+  <title>Origami churn: where changes spread and how to contain them</title>
+  <style>
+html {
+color: #1a1a1a;
+background-color: #fdfdfd;
+}
+body {
+margin: 0 auto;
+max-width: 36em;
+padding-left: 50px;
+padding-right: 50px;
+padding-top: 50px;
+padding-bottom: 50px;
+hyphens: auto;
+overflow-wrap: break-word;
+text-rendering: optimizeLegibility;
+font-kerning: normal;
+}
+@media (max-width: 600px) {
+body {
+font-size: 0.9em;
+padding: 12px;
+}
+h1 {
+font-size: 1.8em;
+}
+}
+@media print {
+html {
+background-color: white;
+}
+body {
+background-color: transparent;
+color: black;
+font-size: 12pt;
+}
+p, h2, h3 {
+orphans: 3;
+widows: 3;
+}
+h2, h3, h4 {
+page-break-after: avoid;
+}
+}
+p {
+margin: 1em 0;
+}
+a {
+color: #1a1a1a;
+}
+a:visited {
+color: #1a1a1a;
+}
+img {
+max-width: 100%;
+}
+h1, h2, h3, h4, h5, h6 {
+margin-top: 1.4em;
+}
+h5, h6 {
+font-size: 1em;
+font-style: italic;
+}
+h6 {
+font-weight: normal;
+}
+ol, ul {
+padding-left: 1.7em;
+margin-top: 1em;
+}
+li > ol, li > ul {
+margin-top: 0;
+}
+blockquote {
+margin: 1em 0 1em 1.7em;
+padding-left: 1em;
+border-left: 2px solid #e6e6e6;
+color: #606060;
+}
+code {
+font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+font-size: 85%;
+margin: 0;
+hyphens: manual;
+}
+pre {
+margin: 1em 0;
+overflow: auto;
+}
+pre code {
+padding: 0;
+overflow: visible;
+overflow-wrap: normal;
+}
+.sourceCode {
+background-color: transparent;
+overflow: visible;
+}
+hr {
+background-color: #1a1a1a;
+border: none;
+height: 1px;
+margin: 1em 0;
+}
+table {
+margin: 1em 0;
+border-collapse: collapse;
+width: 100%;
+overflow-x: auto;
+display: block;
+font-variant-numeric: lining-nums tabular-nums;
+}
+table caption {
+margin-bottom: 0.75em;
+}
+tbody {
+margin-top: 0.5em;
+border-top: 1px solid #1a1a1a;
+border-bottom: 1px solid #1a1a1a;
+}
+th {
+border-top: 1px solid #1a1a1a;
+padding: 0.25em 0.5em 0.25em 0.5em;
+}
+td {
+padding: 0.125em 0.5em 0.25em 0.5em;
+}
+header {
+margin-bottom: 4em;
+text-align: center;
+}
+#TOC li {
+list-style: none;
+}
+#TOC ul {
+padding-left: 1.3em;
+}
+#TOC > ul {
+padding-left: 0;
+}
+#TOC a:not(:hover) {
+text-decoration: none;
+}
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+  <style>
+:root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+header { border-top:7px solid #087f8c; padding:1rem 0; }
+h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+h3 { margin-top:2rem; line-height:1.3; }
+a { color:#006577; text-underline-offset:3px; }
+p,li { max-width:90ch; }
+nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+nav ul { columns:2; padding-left:1.3rem; }
+nav li { padding:.2rem; break-inside:avoid; }
+table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+th { background:#e1f4f5; }
+tr:nth-child(even) { background:#f6f8fa; }
+code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+pre code { padding:0; overflow-wrap:normal; }
+figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+svg { display:block; width:100%; height:auto; }
+figcaption { color:var(--muted); font-size:.9rem; }
+@media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+@media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Origami churn: where changes spread and how to contain
+them</h1>
+<p class="date">2026-10-02</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#what-was-measured" id="toc-what-was-measured">What was
+measured</a></li>
+<li><a href="#which-files-change-most-often" id="toc-which-files-change-most-often">Which files change most
+often?</a></li>
+<li><a href="#how-broad-is-a-typical-change" id="toc-how-broad-is-a-typical-change">How broad is a typical
+change?</a></li>
+<li><a href="#which-files-tend-to-change-together" id="toc-which-files-tend-to-change-together">Which files tend to change
+together?</a></li>
+<li><a href="#what-actual-commits-show" id="toc-what-actual-commits-show">What actual commits show</a></li>
+<li><a href="#what-open-for-extension-closed-for-modification-should-mean-here" id="toc-what-open-for-extension-closed-for-modification-should-mean-here">What
+“open for extension, closed for modification” should mean here</a></li>
+<li><a href="#a-migration-tied-to-the-observed-churn" id="toc-a-migration-tied-to-the-observed-churn">A migration tied to the
+observed churn</a></li>
+<li><a href="#evidence-exclusions-and-reproducibility" id="toc-evidence-exclusions-and-reproducibility">Evidence, exclusions
+and reproducibility</a></li>
+</ul>
+</nav>
+<p>Origami’s history supports making hardware descriptions, calibration
+and model selection more modular. In the recurring-change view,
+<strong>76 of 110 commits changed multiple Origami files</strong>. Even
+after excluding tests, baselines and build files from the file count,
+<strong>58 of 110 changed multiple production files</strong>. The most
+frequently changed file is <code>src/origami/gemm.cpp</code>; hardware
+definitions, public types and Python bindings also change together
+repeatedly.</p>
+<p>The design objective is <strong>zero edits to established core code
+when adding another instance of an already supported extension</strong>.
+A single new calibration or hardware profile can meet that objective
+once discovery, validation and packaging support it. A new workload,
+instruction behavior or shared invariant can require core changes.
+Counting every feature as “one new file” would obscure those
+differences.</p>
+<p>This report extends the <a href="design-analysis-2026-10-01.html">original analysis</a>, <a href="design-followup-2026-10-02.html">design proposal</a>, and <a href="design-examples-2026-10-02.html">45 examples</a>. Measurements
+come from local Git history; the proposed extension architecture has not
+been implemented.</p>
+<h2 id="what-was-measured">What was measured</h2>
+<p>The analysis uses source version
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code> and an inclusive
+cutoff of 2026-10-02, using UTC committer dates. The checkout is not
+shallow. There are <strong>116 non-merge commits touching
+<code>shared/origami</code></strong>, spanning 2025-09-16 through
+2026-09-29, and <strong>61 tracked files at the selected source
+version</strong>. The untracked reports and example programs created in
+this conversation do not enter the measurements.</p>
+<p>Four measures answer different questions:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Measure</th>
+<th>Meaning</th>
+<th>What it does not establish</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>File frequency</td>
+<td>Number of selected commits touching a path, once per commit</td>
+<td>Number of defects, difficulty, or whether an edit was necessary</td>
+</tr>
+<tr class="even">
+<td>Line churn</td>
+<td>Added plus deleted text lines</td>
+<td>Semantic amount of change; formatting and saved-output files can
+dominate</td>
+</tr>
+<tr class="odd">
+<td>Change breadth</td>
+<td>Distinct Origami paths touched by one commit</td>
+<td>Minimum files needed for one feature; a commit may bundle multiple
+changes</td>
+</tr>
+<tr class="even">
+<td>Co-change</td>
+<td>Number of commits touching both files</td>
+<td>A required dependency or proof that one edit caused the other</td>
+</tr>
+</tbody>
+</table>
+<p>Commits are the observed change unit. Many subjects include
+pull-request numbers, but this is not a reconstructed issue or
+pull-request analysis. Work split across commits is counted separately;
+unrelated edits in a single commit stay together. Repository-wide file
+counts include the whole selected commit and are therefore context, not
+automatically Origami integration requirements.</p>
+<p>The <strong>recurring view</strong> excludes six explicitly
+identified structural/mechanical commits: standalone extraction, the
+major refactor/revert/reapply cycle, Python layout restructuring, and
+line-ending normalization. It retains all other changes, including
+substantive reversions and broad model changes. This filter reduces
+known noise but is not a classification of every remaining commit as a
+small feature. The unfiltered and recent views are shown alongside
+it.</p>
+<h2 id="which-files-change-most-often">Which files change most
+often?</h2>
+<figure>
+<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NDUgNTIwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+Cjx0aXRsZSBpZD0idGl0bGUiPk9yaWdhbWkgZmlsZS1jaGFuZ2UgZnJlcXVlbmN5PC90aXRsZT48ZGVzYyBpZD0iZGVzYyI+Z2VtbS5jcHAgbGVhZHMgd2l0aCAzNiBjb21taXRzOyBoYXJkd2FyZS5ocHAgMjk7IHR5cGVzLmhwcCwgaGFyZHdhcmUuY3BwIGFuZCB0ZXN0X29yaWdhbWkuY3BwIGVhY2ggMjIuPC9kZXNjPgo8cmVjdCB3aWR0aD0iOTQ1IiBoZWlnaHQ9IjUyMCIgZmlsbD0id2hpdGUiLz4KPGcgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIj4KPHRleHQgeD0iMjUiIHk9IjMwIiBmb250LXNpemU9IjIzIiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPk1vc3QgZnJlcXVlbnRseSBjaGFuZ2VkIGN1cnJlbnQgZmlsZXM8L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSI1NyIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzUyNjE3MCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4xMTAgY29tbWl0cyBhZnRlciBzaXggZGVjbGFyZWQgc3RydWN0dXJhbCBleGNsdXNpb25zOyBvbmUgdG91Y2ggcGVyIGNvbW1pdDwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSIxMTEiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPnNyYy9vcmlnYW1pL2dlbW0uY3BwPC90ZXh0Pgo8cmVjdCB4PSIzNzAiIHk9Ijk1IiB3aWR0aD0iNDY4IiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI4NDgiIHk9IjExMiIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4zNjwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSIxNDkiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPmluY2x1ZGUvb3JpZ2FtaS9oYXJkd2FyZS5ocHA8L3RleHQ+CjxyZWN0IHg9IjM3MCIgeT0iMTMzIiB3aWR0aD0iMzc3IiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI3NTciIHk9IjE1MCIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4yOTwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSIxODciIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPmluY2x1ZGUvb3JpZ2FtaS90eXBlcy5ocHA8L3RleHQ+CjxyZWN0IHg9IjM3MCIgeT0iMTcxIiB3aWR0aD0iMjg2IiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI2NjYiIHk9IjE4OCIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4yMjwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSIyMjUiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPnNyYy9vcmlnYW1pL2hhcmR3YXJlLmNwcDwvdGV4dD4KPHJlY3QgeD0iMzcwIiB5PSIyMDkiIHdpZHRoPSIyODYiIGhlaWdodD0iMjMiIHJ4PSIzIiBmaWxsPSIjMDg3ZjhjIi8+Cjx0ZXh0IHg9IjY2NiIgeT0iMjI2IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjIyPC90ZXh0Pgo8dGV4dCB4PSIzNTUiIHk9IjI2MyIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9ImVuZCI+dGVzdHMvdGVzdF9vcmlnYW1pLmNwcDwvdGV4dD4KPHJlY3QgeD0iMzcwIiB5PSIyNDciIHdpZHRoPSIyODYiIGhlaWdodD0iMjMiIHJ4PSIzIiBmaWxsPSIjMDg3ZjhjIi8+Cjx0ZXh0IHg9IjY2NiIgeT0iMjY0IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjIyPC90ZXh0Pgo8dGV4dCB4PSIzNTUiIHk9IjMwMSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9ImVuZCI+cHl0aG9uL3NyYy9vcmlnYW1pL2JpbmRpbmdzLmNwcDwvdGV4dD4KPHJlY3QgeD0iMzcwIiB5PSIyODUiIHdpZHRoPSIyNzMiIGhlaWdodD0iMjMiIHJ4PSIzIiBmaWxsPSIjMDg3ZjhjIi8+Cjx0ZXh0IHg9IjY1MyIgeT0iMzAyIiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjIxPC90ZXh0Pgo8dGV4dCB4PSIzNTUiIHk9IjMzOSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9ImVuZCI+c3JjL29yaWdhbWkvb3JpZ2FtaS5jcHA8L3RleHQ+CjxyZWN0IHg9IjM3MCIgeT0iMzIzIiB3aWR0aD0iMjQ3IiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI2MjciIHk9IjM0MCIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4xOTwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSIzNzciIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPkNNYWtlTGlzdHMudHh0PC90ZXh0Pgo8cmVjdCB4PSIzNzAiIHk9IjM2MSIgd2lkdGg9IjIyMSIgaGVpZ2h0PSIyMyIgcng9IjMiIGZpbGw9IiMwODdmOGMiLz4KPHRleHQgeD0iNjAxIiB5PSIzNzgiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJzdGFydCI+MTc8L3RleHQ+Cjx0ZXh0IHg9IjM1NSIgeT0iNDE1IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0iZW5kIj5pbmNsdWRlL29yaWdhbWkvZ2VtbS5ocHA8L3RleHQ+CjxyZWN0IHg9IjM3MCIgeT0iMzk5IiB3aWR0aD0iMTk1IiBoZWlnaHQ9IjIzIiByeD0iMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI1NzUiIHk9IjQxNiIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4xNTwvdGV4dD4KPHRleHQgeD0iMzU1IiB5PSI0NTMiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPnNyYy9vcmlnYW1pL3N0cmVhbWsuY3BwPC90ZXh0Pgo8cmVjdCB4PSIzNzAiIHk9IjQzNyIgd2lkdGg9IjE4MiIgaGVpZ2h0PSIyMyIgcng9IjMiIGZpbGw9IiMwODdmOGMiLz4KPHRleHQgeD0iNTYyIiB5PSI0NTQiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJzdGFydCI+MTQ8L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSI0OTgiIGZvbnQtc2l6ZT0iMTQiIGZpbGw9IiM1MjYxNzAiIHRleHQtYW5jaG9yPSJzdGFydCI+SGlzdG9yaWNhbCBuYW1lcyBhcmUgY291bnRlZCBzZXBhcmF0ZWx5OyBkZWxldGVkIHBhdGhzIGFyZSBvbWl0dGVkIGZyb20gdGhpcyBjaGFydC48L3RleHQ+CjwvZz48L3N2Zz4K" alt="Figure 1. File-touch frequency for the ten leading paths that still exist at the selected version. Counts use the 110-commit recurring view." />
+<figcaption aria-hidden="true">Figure 1. File-touch frequency for the
+ten leading paths that still exist at the selected version. Counts use
+the 110-commit recurring view.</figcaption>
+</figure>
+<p>All paths below are relative to <code>shared/origami</code>. “180
+days” means 2026-04-06 through 2026-10-02 inclusive and contains 41
+commits, without structural filtering. “Churn” uses the recurring view
+and counts added plus deleted lines.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Current path</th>
+<th style="text-align: right;">Recurring commits</th>
+<th style="text-align: right;">Last 180 days</th>
+<th style="text-align: right;">Line churn</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>src/origami/gemm.cpp</code></td>
+<td style="text-align: right;">36</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">6,439</td>
+</tr>
+<tr class="even">
+<td><code>include/origami/hardware.hpp</code></td>
+<td style="text-align: right;">29</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">1,190</td>
+</tr>
+<tr class="odd">
+<td><code>include/origami/types.hpp</code></td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">644</td>
+</tr>
+<tr class="even">
+<td><code>src/origami/hardware.cpp</code></td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">631</td>
+</tr>
+<tr class="odd">
+<td><code>tests/test_origami.cpp</code></td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">1,501</td>
+</tr>
+<tr class="even">
+<td><code>python/src/origami/bindings.cpp</code></td>
+<td style="text-align: right;">21</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">657</td>
+</tr>
+<tr class="odd">
+<td><code>src/origami/origami.cpp</code></td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">2,279</td>
+</tr>
+<tr class="even">
+<td><code>CMakeLists.txt</code></td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">427</td>
+</tr>
+<tr class="odd">
+<td><code>include/origami/gemm.hpp</code></td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">1,107</td>
+</tr>
+<tr class="even">
+<td><code>src/origami/streamk.cpp</code></td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">274</td>
+</tr>
+<tr class="odd">
+<td><code>include/origami/heuristics.hpp</code></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">745</td>
+</tr>
+<tr class="even">
+<td><code>src/origami/heuristics.cpp</code></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">886</td>
+</tr>
+</tbody>
+</table>
+<p>The first ten rows are the leading current paths by recurring
+frequency; the two heuristic files are included because they are
+relevant to calibration extensions. The deleted
+<code>src/origami/utils.cpp</code> also had 16 recurring touches, but is
+excluded from the current-file chart. All historical paths remain in <a href="churn/files.csv">files.csv</a>. Renamed paths are not combined, so
+current Python binding counts exclude its old
+<code>python/origami_module.cpp</code> spelling.</p>
+<p>The practical reading is specific: GEMM implementation changes are
+common, while hardware and public representations repeatedly require
+maintenance. This matches the source-level finding that public records
+and architecture switches carry multiple responsibilities. Churn alone
+is not a reason to split a file; the responsibilities that change
+independently determine useful boundaries.</p>
+<h3 id="why-line-churn-alone-would-mislead">Why line churn alone would
+mislead</h3>
+<p>In the recurring view, ranking-baseline files account for
+<strong>74,497 of 117,167 changed text lines: 63.6%</strong>. Only eight
+recurring commits touched those baseline paths. A large saved-output
+update can outweigh many small implementation changes.</p>
+<table>
+<colgroup>
+<col style="width: 27%" />
+<col style="width: 36%" />
+<col style="width: 36%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>File category</th>
+<th style="text-align: right;">Recurring changed lines</th>
+<th style="text-align: right;">Recurring commits touching the
+category</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Ranking baselines</td>
+<td style="text-align: right;">74,497</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr class="even">
+<td>C++ core headers/implementation</td>
+<td style="text-align: right;">24,875</td>
+<td style="text-align: right;">90</td>
+</tr>
+<tr class="odd">
+<td>Tests, excluding baselines</td>
+<td style="text-align: right;">15,037</td>
+<td style="text-align: right;">58</td>
+</tr>
+<tr class="even">
+<td>Python interface/binding implementation</td>
+<td style="text-align: right;">1,567</td>
+<td style="text-align: right;">25</td>
+</tr>
+<tr class="odd">
+<td>Build and packaging</td>
+<td style="text-align: right;">718</td>
+<td style="text-align: right;">19</td>
+</tr>
+<tr class="even">
+<td>Documentation and other files</td>
+<td style="text-align: right;">473</td>
+<td style="text-align: right;">15</td>
+</tr>
+</tbody>
+</table>
+<p>Category commit counts overlap because one commit can touch multiple
+categories. “Production files” in the breadth analysis below means C++
+core plus Python interface/bindings; it excludes tests, baselines,
+build/packaging and documentation. These are path-based categories,
+defined exactly in the analysis script.</p>
+<h2 id="how-broad-is-a-typical-change">How broad is a typical
+change?</h2>
+<figure>
+<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NDUgNDgwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+Cjx0aXRsZSBpZD0idGl0bGUiPkRpc3RyaWJ1dGlvbiBvZiBjaGFuZ2UgYnJlYWR0aDwvdGl0bGU+PGRlc2MgaWQ9ImRlc2MiPlNpbmdsZS1maWxlIGNoYW5nZXMgYXJlIDM0IG9mIDExMCByZWN1cnJpbmcgY29tbWl0cyBhbmQgMyBvZiAyMiBpbiB0aGUgbGFzdCA5MCBkYXlzLjwvZGVzYz4KPHJlY3Qgd2lkdGg9Ijk0NSIgaGVpZ2h0PSI0ODAiIGZpbGw9IndoaXRlIi8+CjxnIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksc2Fucy1zZXJpZiI+Cjx0ZXh0IHg9IjI1IiB5PSIzMCIgZm9udC1zaXplPSIyMyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij5Ib3cgbWFueSBPcmlnYW1pIGZpbGVzIGRvZXMgb25lIGNvbW1pdCB0b3VjaD88L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSI1NyIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzUyNjE3MCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5JbmNsdWRlcyB0ZXN0cywgYmFzZWxpbmVzIGFuZCBidWlsZCBmaWxlczsgYmFyIGxlbmd0aCBpcyBzaGFyZSBvZiBjb21taXRzPC90ZXh0Pgo8dGV4dCB4PSIxNDUiIHk9IjExOCIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9ImVuZCI+MSBmaWxlPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjkwIiB3aWR0aD0iNDAxLjgyIiBoZWlnaHQ9IjIzIiBmaWxsPSIjMDg3ZjhjIi8+Cjx0ZXh0IHg9IjU3Ny44MTgxODE4MTgxODE4IiB5PSIxMDciIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJzdGFydCI+MzQvMTEwICgzMC45JSk8L3RleHQ+CjxyZWN0IHg9IjE2NSIgeT0iMTIwIiB3aWR0aD0iMTc3LjI3IiBoZWlnaHQ9IjIzIiBmaWxsPSIjYjc1NTE2Ii8+Cjx0ZXh0IHg9IjM1My4yNzI3MjcyNzI3MjcyNSIgeT0iMTM3IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjMvMjIgKDEzLjYlKTwvdGV4dD4KPHRleHQgeD0iMTQ1IiB5PSIxOTYiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjLigJM0IGZpbGVzPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjE2OCIgd2lkdGg9IjQxMy42NCIgaGVpZ2h0PSIyMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI1ODkuNjM2MzYzNjM2MzYzNiIgeT0iMTg1IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjM1LzExMCAoMzEuOCUpPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjE5OCIgd2lkdGg9IjQ3Mi43MyIgaGVpZ2h0PSIyMyIgZmlsbD0iI2I3NTUxNiIvPgo8dGV4dCB4PSI2NDguNzI3MjcyNzI3MjcyNyIgeT0iMjE1IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjgvMjIgKDM2LjQlKTwvdGV4dD4KPHRleHQgeD0iMTQ1IiB5PSIyNzQiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjXigJM5IGZpbGVzPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjI0NiIgd2lkdGg9IjM2Ni4zNiIgaGVpZ2h0PSIyMyIgZmlsbD0iIzA4N2Y4YyIvPgo8dGV4dCB4PSI1NDIuMzYzNjM2MzYzNjM2MyIgeT0iMjYzIiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjMxLzExMCAoMjguMiUpPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjI3NiIgd2lkdGg9IjQ3Mi43MyIgaGVpZ2h0PSIyMyIgZmlsbD0iI2I3NTUxNiIvPgo8dGV4dCB4PSI2NDguNzI3MjcyNzI3MjcyNyIgeT0iMjkzIiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjgvMjIgKDM2LjQlKTwvdGV4dD4KPHRleHQgeD0iMTQ1IiB5PSIzNTIiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjEwKyBmaWxlczwvdGV4dD4KPHJlY3QgeD0iMTY1IiB5PSIzMjQiIHdpZHRoPSIxMTguMTgiIGhlaWdodD0iMjMiIGZpbGw9IiMwODdmOGMiLz4KPHRleHQgeD0iMjk0LjE4MTgxODE4MTgxODIiIHk9IjM0MSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4xMC8xMTAgKDkuMSUpPC90ZXh0Pgo8cmVjdCB4PSIxNjUiIHk9IjM1NCIgd2lkdGg9IjE3Ny4yNyIgaGVpZ2h0PSIyMyIgZmlsbD0iI2I3NTUxNiIvPgo8dGV4dCB4PSIzNTMuMjcyNzI3MjcyNzI3MjUiIHk9IjM3MSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4zLzIyICgxMy42JSk8L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSI0MjgiIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJzdGFydCI+VGVhbDogcmVjdXJyaW5nIHZpZXcgKDExMCBjb21taXRzKSAgICAgT3JhbmdlOiBsYXN0IDkwIGRheXMgKDIyIGNvbW1pdHMpPC90ZXh0Pgo8dGV4dCB4PSIyNSIgeT0iNDU2IiBmb250LXNpemU9IjE0IiBmaWxsPSIjNTI2MTcwIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPlJlY2VudCBjaGFuZ2VzIGFyZSBicm9hZGVyIGluIHRoaXMgc2FtcGxlOyBmZWF0dXJlIG1peCBhbmQgc2FtcGxlIHNpemUgY2FuIGV4cGxhaW4gZGlmZmVyZW5jZXMuPC90ZXh0Pgo8L2c+PC9zdmc+Cg==" alt="Figure 2. The distribution of Origami files per commit, including tests and build files. Recent breadth is higher in this sample; the chart does not establish its cause." />
+<figcaption aria-hidden="true">Figure 2. The distribution of Origami
+files per commit, including tests and build files. Recent breadth is
+higher in this sample; the chart does not establish its
+cause.</figcaption>
+</figure>
+<table>
+<colgroup>
+<col style="width: 13%" />
+<col style="width: 17%" />
+<col style="width: 17%" />
+<col style="width: 17%" />
+<col style="width: 17%" />
+<col style="width: 17%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>History view</th>
+<th style="text-align: right;">Commits</th>
+<th style="text-align: right;">Median Origami paths</th>
+<th style="text-align: right;">90th percentile</th>
+<th style="text-align: right;">Multiple Origami paths</th>
+<th style="text-align: right;">Multiple production paths</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>All current-directory history</td>
+<td style="text-align: right;">116</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">82 / 116 (70.7%)</td>
+<td style="text-align: right;">64 / 116 (55.2%)</td>
+</tr>
+<tr class="even">
+<td>Recurring, six exclusions</td>
+<td style="text-align: right;">110</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">76 / 110 (69.1%)</td>
+<td style="text-align: right;">58 / 110 (52.7%)</td>
+</tr>
+<tr class="odd">
+<td>Last 180 days</td>
+<td style="text-align: right;">41</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">33 / 41 (80.5%)</td>
+<td style="text-align: right;">26 / 41 (63.4%)</td>
+</tr>
+<tr class="even">
+<td>Last 90 days</td>
+<td style="text-align: right;">22</td>
+<td style="text-align: right;">4.5</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">19 / 22 (86.4%)</td>
+<td style="text-align: right;">13 / 22 (59.1%)</td>
+</tr>
+</tbody>
+</table>
+<p>The last 90 days run from 2026-07-05 through 2026-10-02 inclusive.
+The median production-file count is two in the recurring view and three
+in both recent views. The percentile uses the nearest-rank
+definition.</p>
+<p>These results answer the user’s practical question:
+<strong>multi-file changes are common, and tests do not explain all of
+the spread</strong>. They do not show that every edit is unnecessary, or
+that the architecture is getting worse. Recent windows contain a
+different mix of features and only 22 or 41 commits.</p>
+<p>In the recurring view, <strong>56 of 110 commits also touched paths
+outside Origami</strong>. Among those same selected commits,
+<code>ContractionSolution.cpp</code> changed 21 times,
+<code>ContractionSolution.hpp</code> 14, TensileLite’s serialization
+<code>PredictionLibrary.hpp</code> 10, and its runtime
+<code>PredictionLibrary.hpp</code> 8. Those associations identify
+consumer boundaries worth inspecting; some commits also contain
+unrelated repository work.</p>
+<h2 id="which-files-tend-to-change-together">Which files tend to change
+together?</h2>
+<figure>
+<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4NTAgNTA1IiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUgZGVzYyI+Cjx0aXRsZSBpZD0idGl0bGUiPk9yaWdhbWkgY28tY2hhbmdlIG1hdHJpeDwvdGl0bGU+PGRlc2MgaWQ9ImRlc2MiPmhhcmR3YXJlLmhwcCBhbmQgaGFyZHdhcmUuY3BwIGNoYW5nZWQgdG9nZXRoZXIgMTkgdGltZXM7IHR5cGVzLmhwcCBhbmQgZ2VtbS5jcHAgMTUgdGltZXM7IHR5cGVzLmhwcCBhbmQgYmluZGluZ3MuY3BwIDEwIHRpbWVzLjwvZGVzYz4KPHJlY3Qgd2lkdGg9Ijg1MCIgaGVpZ2h0PSI1MDUiIGZpbGw9IndoaXRlIi8+CjxnIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksc2Fucy1zZXJpZiI+Cjx0ZXh0IHg9IjI1IiB5PSIzMCIgZm9udC1zaXplPSIyMyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij5GaWxlcyB0aGF0IGNoYW5nZSB0b2dldGhlcjwvdGV4dD4KPHRleHQgeD0iMjUiIHk9IjU4IiBmb250LXNpemU9IjE0IiBmaWxsPSIjNTI2MTcwIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkNlbGwgPSBudW1iZXIgb2YgcmVjdXJyaW5nIGNvbW1pdHMgdG91Y2hpbmcgYm90aCBmaWxlczsgZGlhZ29uYWwgPSBlYWNoIGZpbGXigJlzIGZyZXF1ZW5jeTwvdGV4dD4KPHRleHQgeD0iMjUiIHk9Ijk3IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjEgIGhhcmR3YXJlLmhwcDwvdGV4dD4KPHRleHQgeD0iMzQwIiB5PSI5MyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTwvdGV4dD4KPHRleHQgeD0iMjUiIHk9IjEyMCIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij4yICBoYXJkd2FyZS5jcHA8L3RleHQ+Cjx0ZXh0IHg9IjQxMCIgeT0iOTMiIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjI8L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSIxNDMiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJzdGFydCI+MyAgdHlwZXMuaHBwPC90ZXh0Pgo8dGV4dCB4PSI0ODAiIHk9IjkzIiBmb250LXNpemU9IjE2IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4zPC90ZXh0Pgo8dGV4dCB4PSIyNSIgeT0iMTY2IiBmb250LXNpemU9IjE1IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjQgIGJpbmRpbmdzLmNwcDwvdGV4dD4KPHRleHQgeD0iNTUwIiB5PSI5MyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NDwvdGV4dD4KPHRleHQgeD0iMjUiIHk9IjE4OSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij41ICBnZW1tLmNwcDwvdGV4dD4KPHRleHQgeD0iNjIwIiB5PSI5MyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NTwvdGV4dD4KPHRleHQgeD0iMjUiIHk9IjIxMiIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij42ICBvcmlnYW1pLmNwcDwvdGV4dD4KPHRleHQgeD0iNjkwIiB5PSI5MyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NjwvdGV4dD4KPHRleHQgeD0iMjUiIHk9IjIzNSIgZm9udC1zaXplPSIxNSIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9InN0YXJ0Ij43ICBzdHJlYW1rLmNwcDwvdGV4dD4KPHRleHQgeD0iNzYwIiB5PSI5MyIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NzwvdGV4dD4KPHRleHQgeD0iMjk2IiB5PSIxMzciIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjE8L3RleHQ+CjxyZWN0IHg9IjMwNyIgeT0iMTA4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiNlOGVkZjAiIGZpbGwtb3BhY2l0eT0iMS4wMCIvPgo8dGV4dCB4PSIzNDAiIHk9IjEzNyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+Mjk8L3RleHQ+CjxyZWN0IHg9IjM3NyIgeT0iMTA4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC44OSIvPgo8dGV4dCB4PSI0MTAiIHk9IjEzNyIgZm9udC1zaXplPSIxNyIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTk8L3RleHQ+CjxyZWN0IHg9IjQ0NyIgeT0iMTA4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4zOCIvPgo8dGV4dCB4PSI0ODAiIHk9IjEzNyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NzwvdGV4dD4KPHJlY3QgeD0iNTE3IiB5PSIxMDgiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjU5Ii8+Cjx0ZXh0IHg9IjU1MCIgeT0iMTM3IiBmb250LXNpemU9IjE3IiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMjwvdGV4dD4KPHJlY3QgeD0iNTg3IiB5PSIxMDgiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjUxIi8+Cjx0ZXh0IHg9IjYyMCIgeT0iMTM3IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMDwvdGV4dD4KPHJlY3QgeD0iNjU3IiB5PSIxMDgiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjI5Ii8+Cjx0ZXh0IHg9IjY5MCIgeT0iMTM3IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj41PC90ZXh0Pgo8cmVjdCB4PSI3MjciIHk9IjEwOCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMjUiLz4KPHRleHQgeD0iNzYwIiB5PSIxMzciIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjQ8L3RleHQ+Cjx0ZXh0IHg9IjI5NiIgeT0iMTg1IiBmb250LXNpemU9IjE2IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0iZW5kIj4yPC90ZXh0Pgo8cmVjdCB4PSIzMDciIHk9IjE1NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuODkiLz4KPHRleHQgeD0iMzQwIiB5PSIxODUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiNmZmZmZmYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjE5PC90ZXh0Pgo8cmVjdCB4PSIzNzciIHk9IjE1NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjZThlZGYwIiBmaWxsLW9wYWNpdHk9IjEuMDAiLz4KPHRleHQgeD0iNDEwIiB5PSIxODUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjIyPC90ZXh0Pgo8cmVjdCB4PSI0NDciIHk9IjE1NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMzQiLz4KPHRleHQgeD0iNDgwIiB5PSIxODUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjY8L3RleHQ+CjxyZWN0IHg9IjUxNyIgeT0iMTU2IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC41NSIvPgo8dGV4dCB4PSI1NTAiIHk9IjE4NSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTE8L3RleHQ+CjxyZWN0IHg9IjU4NyIgeT0iMTU2IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC40MiIvPgo8dGV4dCB4PSI2MjAiIHk9IjE4NSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+ODwvdGV4dD4KPHJlY3QgeD0iNjU3IiB5PSIxNTYiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjI1Ii8+Cjx0ZXh0IHg9IjY5MCIgeT0iMTg1IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj40PC90ZXh0Pgo8cmVjdCB4PSI3MjciIHk9IjE1NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMjEiLz4KPHRleHQgeD0iNzYwIiB5PSIxODUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjM8L3RleHQ+Cjx0ZXh0IHg9IjI5NiIgeT0iMjMzIiBmb250LXNpemU9IjE2IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0iZW5kIj4zPC90ZXh0Pgo8cmVjdCB4PSIzMDciIHk9IjIwNCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMzgiLz4KPHRleHQgeD0iMzQwIiB5PSIyMzMiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjc8L3RleHQ+CjxyZWN0IHg9IjM3NyIgeT0iMjA0IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4zNCIvPgo8dGV4dCB4PSI0MTAiIHk9IjIzMyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NjwvdGV4dD4KPHJlY3QgeD0iNDQ3IiB5PSIyMDQiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iI2U4ZWRmMCIgZmlsbC1vcGFjaXR5PSIxLjAwIi8+Cjx0ZXh0IHg9IjQ4MCIgeT0iMjMzIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4yMjwvdGV4dD4KPHJlY3QgeD0iNTE3IiB5PSIyMDQiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjUxIi8+Cjx0ZXh0IHg9IjU1MCIgeT0iMjMzIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMDwvdGV4dD4KPHJlY3QgeD0iNTg3IiB5PSIyMDQiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjcyIi8+Cjx0ZXh0IHg9IjYyMCIgeT0iMjMzIiBmb250LXNpemU9IjE3IiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xNTwvdGV4dD4KPHJlY3QgeD0iNjU3IiB5PSIyMDQiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjU1Ii8+Cjx0ZXh0IHg9IjY5MCIgeT0iMjMzIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMTwvdGV4dD4KPHJlY3QgeD0iNzI3IiB5PSIyMDQiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjI5Ii8+Cjx0ZXh0IHg9Ijc2MCIgeT0iMjMzIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj41PC90ZXh0Pgo8dGV4dCB4PSIyOTYiIHk9IjI4MSIgZm9udC1zaXplPSIxNiIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9ImVuZCI+NDwvdGV4dD4KPHJlY3QgeD0iMzA3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjU5Ii8+Cjx0ZXh0IHg9IjM0MCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMjwvdGV4dD4KPHJlY3QgeD0iMzc3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjU1Ii8+Cjx0ZXh0IHg9IjQxMCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMTwvdGV4dD4KPHJlY3QgeD0iNDQ3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjUxIi8+Cjx0ZXh0IHg9IjQ4MCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMDwvdGV4dD4KPHJlY3QgeD0iNTE3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iI2U4ZWRmMCIgZmlsbC1vcGFjaXR5PSIxLjAwIi8+Cjx0ZXh0IHg9IjU1MCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4yMTwvdGV4dD4KPHJlY3QgeD0iNTg3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjU1Ii8+Cjx0ZXh0IHg9IjYyMCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xMTwvdGV4dD4KPHJlY3QgeD0iNjU3IiB5PSIyNTIiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjM4Ii8+Cjx0ZXh0IHg9IjY5MCIgeT0iMjgxIiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj43PC90ZXh0Pgo8cmVjdCB4PSI3MjciIHk9IjI1MiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMjUiLz4KPHRleHQgeD0iNzYwIiB5PSIyODEiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjQ8L3RleHQ+Cjx0ZXh0IHg9IjI5NiIgeT0iMzI5IiBmb250LXNpemU9IjE2IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0iZW5kIj41PC90ZXh0Pgo8cmVjdCB4PSIzMDciIHk9IjMwMCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuNTEiLz4KPHRleHQgeD0iMzQwIiB5PSIzMjkiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjEwPC90ZXh0Pgo8cmVjdCB4PSIzNzciIHk9IjMwMCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuNDIiLz4KPHRleHQgeD0iNDEwIiB5PSIzMjkiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjg8L3RleHQ+CjxyZWN0IHg9IjQ0NyIgeT0iMzAwIiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC43MiIvPgo8dGV4dCB4PSI0ODAiIHk9IjMyOSIgZm9udC1zaXplPSIxNyIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTU8L3RleHQ+CjxyZWN0IHg9IjUxNyIgeT0iMzAwIiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC41NSIvPgo8dGV4dCB4PSI1NTAiIHk9IjMyOSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTE8L3RleHQ+CjxyZWN0IHg9IjU4NyIgeT0iMzAwIiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiNlOGVkZjAiIGZpbGwtb3BhY2l0eT0iMS4wMCIvPgo8dGV4dCB4PSI2MjAiIHk9IjMyOSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MzY8L3RleHQ+CjxyZWN0IHg9IjY1NyIgeT0iMzAwIiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC41MSIvPgo8dGV4dCB4PSI2OTAiIHk9IjMyOSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTA8L3RleHQ+CjxyZWN0IHg9IjcyNyIgeT0iMzAwIiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC40NiIvPgo8dGV4dCB4PSI3NjAiIHk9IjMyOSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+OTwvdGV4dD4KPHRleHQgeD0iMjk2IiB5PSIzNzciIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjY8L3RleHQ+CjxyZWN0IHg9IjMwNyIgeT0iMzQ4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4yOSIvPgo8dGV4dCB4PSIzNDAiIHk9IjM3NyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NTwvdGV4dD4KPHJlY3QgeD0iMzc3IiB5PSIzNDgiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjI1Ii8+Cjx0ZXh0IHg9IjQxMCIgeT0iMzc3IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj40PC90ZXh0Pgo8cmVjdCB4PSI0NDciIHk9IjM0OCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuNTUiLz4KPHRleHQgeD0iNDgwIiB5PSIzNzciIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjExPC90ZXh0Pgo8cmVjdCB4PSI1MTciIHk9IjM0OCIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMzgiLz4KPHRleHQgeD0iNTUwIiB5PSIzNzciIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjc8L3RleHQ+CjxyZWN0IHg9IjU4NyIgeT0iMzQ4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC41MSIvPgo8dGV4dCB4PSI2MjAiIHk9IjM3NyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTA8L3RleHQ+CjxyZWN0IHg9IjY1NyIgeT0iMzQ4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiNlOGVkZjAiIGZpbGwtb3BhY2l0eT0iMS4wMCIvPgo8dGV4dCB4PSI2OTAiIHk9IjM3NyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTk8L3RleHQ+CjxyZWN0IHg9IjcyNyIgeT0iMzQ4IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4yNSIvPgo8dGV4dCB4PSI3NjAiIHk9IjM3NyIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NDwvdGV4dD4KPHRleHQgeD0iMjk2IiB5PSI0MjUiIGZvbnQtc2l6ZT0iMTYiIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJlbmQiPjc8L3RleHQ+CjxyZWN0IHg9IjMwNyIgeT0iMzk2IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4yNSIvPgo8dGV4dCB4PSIzNDAiIHk9IjQyNSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NDwvdGV4dD4KPHJlY3QgeD0iMzc3IiB5PSIzOTYiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjIxIi8+Cjx0ZXh0IHg9IjQxMCIgeT0iNDI1IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4zPC90ZXh0Pgo8cmVjdCB4PSI0NDciIHk9IjM5NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMjkiLz4KPHRleHQgeD0iNDgwIiB5PSI0MjUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjU8L3RleHQ+CjxyZWN0IHg9IjUxNyIgeT0iMzk2IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiMwODdmOGMiIGZpbGwtb3BhY2l0eT0iMC4yNSIvPgo8dGV4dCB4PSI1NTAiIHk9IjQyNSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NDwvdGV4dD4KPHJlY3QgeD0iNTg3IiB5PSIzOTYiIHdpZHRoPSI2NiIgaGVpZ2h0PSI0NCIgZmlsbD0iIzA4N2Y4YyIgZmlsbC1vcGFjaXR5PSIwLjQ2Ii8+Cjx0ZXh0IHg9IjYyMCIgeT0iNDI1IiBmb250LXNpemU9IjE3IiBmaWxsPSIjMTcyYjNhIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj45PC90ZXh0Pgo8cmVjdCB4PSI2NTciIHk9IjM5NiIgd2lkdGg9IjY2IiBoZWlnaHQ9IjQ0IiBmaWxsPSIjMDg3ZjhjIiBmaWxsLW9wYWNpdHk9IjAuMjUiLz4KPHRleHQgeD0iNjkwIiB5PSI0MjUiIGZvbnQtc2l6ZT0iMTciIGZpbGw9IiMxNzJiM2EiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjQ8L3RleHQ+CjxyZWN0IHg9IjcyNyIgeT0iMzk2IiB3aWR0aD0iNjYiIGhlaWdodD0iNDQiIGZpbGw9IiNlOGVkZjAiIGZpbGwtb3BhY2l0eT0iMS4wMCIvPgo8dGV4dCB4PSI3NjAiIHk9IjQyNSIgZm9udC1zaXplPSIxNyIgZmlsbD0iIzE3MmIzYSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MTQ8L3RleHQ+Cjx0ZXh0IHg9IjI1IiB5PSI0NzYiIGZvbnQtc2l6ZT0iMTUiIGZpbGw9IiM1MjYxNzAiIHRleHQtYW5jaG9yPSJzdGFydCI+Q28tY2hhbmdlIGlzIGFuIGFzc29jaWF0aW9uLCBub3QgcHJvb2YgdGhhdCBib3RoIGVkaXRzIHdlcmUgbmVjZXNzYXJ5LjwvdGV4dD4KPC9nPjwvc3ZnPgo=" alt="Figure 3. Co-change counts among seven frequently changing production files. Each diagonal is the individual file frequency; other cells count commits touching both paths." />
+<figcaption aria-hidden="true">Figure 3. Co-change counts among seven
+frequently changing production files. Each diagonal is the individual
+file frequency; other cells count commits touching both
+paths.</figcaption>
+</figure>
+<p>The denominator matters. “B given A” is the fraction of commits
+touching A that also touch B. It differs from the reverse fraction. The
+final column checks whether a pair still recurs after restricting to
+commits touching at most ten Origami paths; the base counts already
+exclude the six structural commits.</p>
+<table>
+<colgroup>
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 18%" />
+<col style="width: 18%" />
+<col style="width: 18%" />
+<col style="width: 18%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>File A</th>
+<th>File B</th>
+<th style="text-align: right;">Together</th>
+<th style="text-align: right;">B given A</th>
+<th style="text-align: right;">A given B</th>
+<th style="text-align: right;">Together in ≤10-path commits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>hardware.hpp</code></td>
+<td><code>hardware.cpp</code></td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">19/29 = 65.5%</td>
+<td style="text-align: right;">19/22 = 86.4%</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr class="even">
+<td><code>types.hpp</code></td>
+<td><code>gemm.cpp</code></td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">15/22 = 68.2%</td>
+<td style="text-align: right;">15/36 = 41.7%</td>
+<td style="text-align: right;">11</td>
+</tr>
+<tr class="odd">
+<td><code>gemm.hpp</code></td>
+<td><code>gemm.cpp</code></td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">13/15 = 86.7%</td>
+<td style="text-align: right;">13/36 = 36.1%</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr class="even">
+<td><code>hardware.hpp</code></td>
+<td><code>bindings.cpp</code></td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">12/29 = 41.4%</td>
+<td style="text-align: right;">12/21 = 57.1%</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr class="odd">
+<td><code>types.hpp</code></td>
+<td><code>bindings.cpp</code></td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10/22 = 45.5%</td>
+<td style="text-align: right;">10/21 = 47.6%</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr class="even">
+<td><code>gemm.cpp</code></td>
+<td><code>streamk.cpp</code></td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">9/36 = 25.0%</td>
+<td style="text-align: right;">9/14 = 64.3%</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table>
+<p>Header/implementation co-change can be normal C++. The more
+informative pattern is a domain addition spreading through hardware
+representation, model code and bindings. The pairs remain visible in
+smaller commits, so large refactors alone do not explain them. Still,
+this is association. Inspecting the actual patches is necessary before
+recommending an abstraction.</p>
+<p>The full <a href="churn/cochanges.csv">cochanges.csv</a> includes
+pairs with support of at least three commits, both directional
+fractions, their intersection-over-union fraction (Jaccard), and recent
+support. Low-support pairs are omitted to avoid presenting one
+coincidence as a recurring pattern. Pairs involving old paths have
+different exposure periods; no statistical significance or predictive
+model is claimed.</p>
+<h2 id="what-actual-commits-show">What actual commits show</h2>
+<p>These examples were selected to compare different kinds of change.
+They are illustrative case studies, not a random sample or an exhaustive
+feature taxonomy. The production column counts C++ core and Python
+interfaces only. Tests are useful evidence and should not be removed to
+make a change appear narrower.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 16%" />
+<col style="width: 22%" />
+<col style="width: 22%" />
+<col style="width: 22%" />
+<col style="width: 16%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Commit and change</th>
+<th style="text-align: right;">Origami paths</th>
+<th style="text-align: right;">Production paths</th>
+<th style="text-align: right;">Whole repository paths</th>
+<th>Design implication</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>e8699d273ed</code> — add gfx1200 support</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">7</td>
+<td>Architecture data crosses a header, implementation and Python
+binding. A supported-family hardware profile is a good
+additive-extension target.</td>
+</tr>
+<tr class="even">
+<td><code>053fdab089a</code> — add gfx1250 support</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">7</td>
+<td>Also changes GEMM conversion behavior. New hardware support is not
+always just a constants file.</td>
+</tr>
+<tr class="odd">
+<td><code>d943990b656</code> — add <code>cluster_dim</code></td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">8</td>
+<td>A new public field propagates into equality/hash/validation,
+binding, diagnostics, serialization and tests.</td>
+</tr>
+<tr class="even">
+<td><code>2fb6827e5d7</code> — add <code>problem.num_cus</code></td>
+<td style="text-align: right;">18</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">23</td>
+<td>A shared execution-budget invariant affects several models.
+Normalize the effective budget once, but expect work to implement the
+new semantic capability.</td>
+</tr>
+<tr class="odd">
+<td><code>700aae07183</code> — attention model</td>
+<td style="text-align: right;">28</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">28</td>
+<td>A new workload crosses types, models, interfaces and tests. A future
+model module needs a suitable workload contract before it can be
+additive.</td>
+</tr>
+<tr class="even">
+<td><code>2f98ea05f4f</code> — add TF32 kernel weights</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">7</td>
+<td>Origami already localizes some tuning changes, but they edit an
+existing compiled table and may accompany consumer changes.</td>
+</tr>
+<tr class="odd">
+<td><code>b23c0143e7f</code> — introduce subtile rejection</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">12</td>
+<td>A new rejection capability required representation and model
+changes.</td>
+</tr>
+<tr class="even">
+<td><code>0751e6fbcb7</code> — adjust that rejection rule</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td>Once the capability existed, a follow-up rule change was already
+local. This is the distinction the open-closed proposal should
+preserve.</td>
+</tr>
+<tr class="odd">
+<td><code>97bfcee1300</code> — replace a hybrid-mode table with a
+learned rule</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">6</td>
+<td>An algorithm change needs a policy implementation, not just data
+serialization.</td>
+</tr>
+<tr class="even">
+<td><code>b20a30d92ed</code> — broader kernel-parameter selection</td>
+<td style="text-align: right;">21</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">28</td>
+<td>Seven ranking baselines contribute to breadth; they do not explain
+the eleven production paths.</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>git show &lt;commit&gt; -- shared/origami</code> to inspect
+a case, or consult the retained <a href="churn/commits.csv">commit
+inventory</a> and <a href="churn/evidence.json">per-commit file
+evidence</a>.</p>
+<h3 id="a-hardware-addition-that-mostly-repeats-an-existing-model">A
+hardware addition that mostly repeats an existing model</h3>
+<p>In <code>e8699d273ed</code>, gfx1200 is added to the architecture
+enum, string conversions, constants and instruction map in
+<code>hardware.hpp</code>. <code>hardware.cpp</code> adds it to switches
+for CU interpretation, XCD count, cache capability and native TF32. The
+Python binding gets another enum value. The other four paths supply
+documentation and test/baseline coverage.</p>
+<p>That is repeated registration of one architecture identity across
+representations. Moving already-understood facts into a validated
+hardware profile would remove much of this repetition. It would not
+remove the need to validate instruction latencies or benchmark the model
+on that GPU.</p>
+<p>In contrast, <code>053fdab089a</code> also changes GEMM
+conversion-cost conditions when adding gfx1250. That behavioral change
+is evidence against promising that <em>every</em> new architecture can
+be enabled with one profile file.</p>
+<h3 id="a-new-field-is-not-automatically-a-new-extension">A new field is
+not automatically a new extension</h3>
+<p>In <code>d943990b656</code>, <code>cluster_dim</code> is added to
+<code>config_t</code>, equality, hashing and validation. Python gains a
+binding; the GEMM source change in that commit adds diagnostic logging.
+A consumer serialization path and tests also change.</p>
+<p>This demonstrates representation spread, but it does not show that
+each of those files gained a new independent algorithm. A single schema
+can generate repetitive bindings and value operations when their
+meanings are defined. The model’s use of a new field, and its
+compatibility consequences, still need human design. Replacing all typed
+fields with an unvalidated property dictionary would merely move those
+obligations into runtime code.</p>
+<h2 id="what-open-for-extension-closed-for-modification-should-mean-here">What
+“open for extension, closed for modification” should mean here</h2>
+<p>For Origami, the open-closed principle means <strong>adding another
+supported policy, profile or adapter without editing the established
+prediction and ranking core</strong>. It is relative to an extension
+category. The team first implements that category’s contract; subsequent
+additions use it.</p>
+<p>The planner mental model helps: a database can accept another
+statistics profile without rewriting its optimizer, but a new operator
+or query semantic may require new logic. Similarly, another calibration
+record and a new attention workload are different classes of Origami
+change.</p>
+<p>Count three things separately in future changes:</p>
+<ol type="1">
+<li>Existing core production files edited.</li>
+<li>New extension production files added, plus composition/build
+declarations.</li>
+<li>Tests, fixtures, baselines and documentation changed.</li>
+</ol>
+<p>The useful target is zero for the first count on routine extensions.
+A patch that edits one giant registry file is physically small but still
+modifies the central implementation. A patch that adds a model, its
+tests and a composition entry can honor the principle without being
+literally one file. Future profile files must count as production data
+in this accounting, and generated outputs must be reported separately
+rather than hidden from reviewers.</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Extension category</th>
+<th>Proposed addition after the enabling architecture exists</th>
+<th>Existing core edits expected?</th>
+<th>Can one hand-authored production file suffice?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>New calibration values for supported predicates and
+coefficients</td>
+<td><code>profiles/calibration/&lt;profile&gt;.json</code></td>
+<td>No</td>
+<td>Yes, with established discovery, schema, resolver and packaging.
+Tests/measurement evidence still count separately.</td>
+</tr>
+<tr class="even">
+<td>Another GPU using already modeled instruction/capability
+behavior</td>
+<td><code>profiles/hardware/&lt;architecture&gt;.json</code></td>
+<td>No</td>
+<td>Potentially. The new API needs a validated extensible architecture
+ID; a closed enum otherwise still needs edits.</td>
+</tr>
+<tr class="odd">
+<td>Backend conversion using existing workload/kernel contracts</td>
+<td>Adapter module owned with the backend</td>
+<td>No analytical-core edits</td>
+<td>Often one source module, but its build/composition declaration and
+tests may be separate files.</td>
+</tr>
+<tr class="even">
+<td>Another predictor for the same workload and fixed-plan contract</td>
+<td>Predictor implementation plus explicit selection/composition</td>
+<td>No ranking/planning-core edits</td>
+<td>Not guaranteed. A source file, build entry and tests are a
+reasonable extension unit.</td>
+</tr>
+<tr class="odd">
+<td>Another launch policy within existing plan semantics</td>
+<td>Planner-policy module plus composition entry</td>
+<td>No predictor edits</td>
+<td>Not guaranteed; capability and resource validation remain
+shared.</td>
+</tr>
+<tr class="even">
+<td>New workload, reduction semantics, or instruction behavior</td>
+<td>New versioned semantic capability and implementation</td>
+<td>Sometimes yes</td>
+<td>No defensible general promise. This changes what the core
+understands.</td>
+</tr>
+<tr class="odd">
+<td>Bug fix to a shared invariant</td>
+<td>Correct the established implementation</td>
+<td>Yes</td>
+<td>The principle must not prevent repairing incorrect behavior.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="edit-breadth-is-not-behavioral-reach">Edit breadth is not
+behavioral reach</h3>
+<p>A new calibration file can satisfy the zero-core-edit target and
+still change rankings across a workload family. Conversely, a mechanical
+interface change may touch many files without intentionally changing
+predictions. Report these two dimensions separately:</p>
+<ul>
+<li><strong>Edit breadth:</strong> core files modified, extensions
+added, build/composition changes, and test/baseline changes, as defined
+above.</li>
+<li><strong>Behavioral reach:</strong> affected workload and
+architecture predicates, model/profile revision, before/after selected
+candidates, and measured selection regret where GPU timings are
+available. Without those timings, ranking changes are evidence of
+changed behavior, not proof of improved performance.</li>
+</ul>
+<p>Each extension should carry regression coverage for agreed important
+workload groups and a broader declared sample. Report severe regressions
+separately from average improvement. The goal is fewer required core
+edits with explicit regression accountability, not a promise that one
+new file has only local effects. Historical churn measurements do not
+establish the size of that behavioral impact.</p>
+<p>Before accepting the one-file extension design, resolve these
+questions:</p>
+<ol type="1">
+<li>Who defines the workload groups that must not regress, and the
+allowed latency penalty within each group?</li>
+<li>How will overlapping profiles declare applicability and precedence
+so adding a file cannot silently replace a broader set of predictions
+than intended?</li>
+<li>What ranking comparisons and measured GPU results are required to
+accept a profile, and how is insufficient coverage reported?</li>
+<li>Can a caller identify and restore the previous model/profile version
+without changing core code?</li>
+</ol>
+<h3 id="concrete-target-adding-one-calibration-file">Concrete target:
+adding one calibration file</h3>
+<p>The one-profile-file promise applies to a new profile-aware API.
+Existing callers that select hardware through a closed enum do not
+automatically gain a way to name new architectures. Keep their supported
+mappings explicit; provide the extensible, validated profile-ID
+interface for new additions.</p>
+<p>Today, adding a supported kernel’s tuning values can require editing
+a table in <code>heuristics.cpp</code>. After the profile boundary
+exists, the hand-authored production diff can instead be:</p>
+<pre class="text"><code>+ profiles/calibration/gfx942-example.json
+  src/origami/heuristics.cpp       unchanged
+  include/origami/types.hpp        unchanged
+  python/src/origami/bindings.cpp  unchanged
+  ranking and prediction code     unchanged</code></pre>
+<p>An illustrative record, consistent with the small <a href="origami-calibration.schema.json">draft calibration schema</a>,
+is:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode json"><code class="sourceCode json"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;id&quot;</span><span class="fu">:</span> <span class="st">&quot;tile-weight&quot;</span><span class="fu">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;priority&quot;</span><span class="fu">:</span> <span class="dv">10</span><span class="fu">,</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;match&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;architecture&quot;</span><span class="fu">:</span> <span class="st">&quot;gfx942&quot;</span><span class="fu">,</span> <span class="dt">&quot;workload&quot;</span><span class="fu">:</span> <span class="st">&quot;gemm&quot;</span><span class="fu">},</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;patch&quot;</span><span class="fu">:</span> <span class="fu">{</span><span class="dt">&quot;weight_tile_total&quot;</span><span class="fu">:</span> <span class="fl">1.0</span><span class="fu">}</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div>
+<p>This is a rule fragment, not a complete profile document or a
+measured calibration. The complete file also needs schema version,
+profile/model IDs and revisions, and evidence appropriate to the profile
+format. Production measurement metadata requires extending the
+illustrative schema; its current <code>illustrative</code> marker must
+not be represented as fitted data.</p>
+<p>The stable resolver validates the file, applies sparse overrides in a
+defined order and records the chosen profile revision. Unknown
+coefficients and unsupported predicates are errors. Adding a <em>new
+kind</em> of predicate is a capability change, not a routine data
+addition disguised as one.</p>
+<h3 id="the-discovery-and-packaging-work-must-be-real">The discovery and
+packaging work must be real</h3>
+<p>A one-file extension is not complete if someone must quietly add its
+filename to a central registry, CMake list, Python enum and installation
+manifest afterward. That was exactly the pattern the hardware commit
+exposed.</p>
+<p>For data profiles, establish a bounded profile directory and a
+deterministic configure-time inventory generator. It validates every
+profile, rejects duplicate IDs, sorts by stable ID, and produces the
+runtime inventory plus installation inputs from the same discovered set.
+Generated files are build outputs, not extra hand-maintained registries.
+The workflow must rerun configuration when a file is added; if discovery
+uses CMake <code>CONFIGURE_DEPENDS</code>, test that behavior with the
+supported generators. Build and installed-package tests must agree on
+the set of profiles. This is proposed infrastructure, not something the
+current CMake file already does.</p>
+<p>Avoid unrestricted startup filesystem searches and silent plugin
+registration through static constructors. They make loading order,
+missing files and static library dead stripping harder to diagnose. For
+executable predictors and adapters, explicit composition is a reasonable
+small integration edit. A versioned binary plugin system is
+substantially more work and is not justified solely by a goal of
+reducing the file count.</p>
+<p><code>tag_invoke</code> does not change these conclusions. It can
+support a narrow generic C++ conversion, but does not supply profile
+discovery, installation, calibration semantics, Python support or stable
+binary boundaries. The earlier recommendation for named adapters, model
+objects and versioned data remains appropriate.</p>
+<h2 id="a-migration-tied-to-the-observed-churn">A migration tied to the
+observed churn</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Existing work required once</th>
+<th>Later change that becomes narrower</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1. Separate hardware facts from discovery and capability
+behavior</td>
+<td>Split the large hardware representation; define validated
+architecture/profile IDs and legacy enum mapping</td>
+<td>Another device in an already-supported family becomes a profile
+addition</td>
+<td>Replay equivalent profiles; test unknown IDs; verify installed
+discovery; compare existing predictions under identical facts</td>
+</tr>
+<tr class="even">
+<td>2. Make calibration a versioned input</td>
+<td>Implement sparse patches, deterministic conflicts, immutable
+resolution and profile inventory</td>
+<td>Another coefficient set avoids edits to <code>heuristics.cpp</code>,
+public types and bindings</td>
+<td>Generic schema/resolution tests discover the new file; baseline
+review and independent hardware evaluation remain required</td>
+</tr>
+<tr class="odd">
+<td>3. Establish a fixed-plan predictor contract</td>
+<td>Separate planning from prediction; make rejection and model
+capabilities explicit</td>
+<td>Another predictor or launch policy becomes an independent
+module</td>
+<td>A second implementation is composed without editing established
+predictor/ranker code; check plan validity and callback behavior</td>
+</tr>
+<tr class="even">
+<td>4. Own backend translation at the boundary</td>
+<td>Centralize each backend conversion and define a small supported
+Python schema</td>
+<td>Consumer changes stay in the appropriate adapter instead of
+spreading through core records</td>
+<td>Field-completeness, identity, Python parity and real consumer
+integration checks</td>
+</tr>
+<tr class="odd">
+<td>5. Track future extension breadth by category</td>
+<td>Reviewers label changes as profile, adapter, predictor, semantic
+capability or bug fix</td>
+<td>A fair before/after comparison becomes possible</td>
+<td>Report existing-core edits separately from new modules, tests,
+generated data and build composition</td>
+</tr>
+</tbody>
+</table>
+<p>Use the history as a baseline rather than a numerical target for
+every commit. The current median of three total Origami paths includes
+legitimate tests and documentation. The experiment to aim for is
+narrower: after the enabling work, add a second calibration profile with
+zero existing production-code edits, then add a second predictor with
+zero edits to established ranking and prediction implementations. If
+either needs hidden registry changes, the extension boundary is
+incomplete or the file-count promise should be revised.</p>
+<p>There is no need to prebuild every conceivable extension framework.
+Start with calibration and hardware profiles because the history
+supplies repeated examples. Use actual second implementations to
+establish the necessary predictor and adapter interfaces. New global
+invariants, such as CU budgets, should remain explicit cross-cutting
+design changes when their semantics require it.</p>
+<h2 id="evidence-exclusions-and-reproducibility">Evidence, exclusions
+and reproducibility</h2>
+<p>The <a href="churn/analyze.py">analysis script</a> and <a href="churn/figures.py">figure generator</a> use the Python standard
+library and Git. They retain <a href="churn/evidence.json">JSON
+evidence</a>, <a href="churn/files.csv">per-file CSV</a>, <a href="churn/cochanges.csv">co-change CSV</a>, <a href="churn/commits.csv">commit CSV</a>, and the three standalone SVG
+figures linked above. The HTML embeds the figures and styling for
+offline reading; links to source/data files require the repository
+checkout.</p>
+<p>The <a href="churn/verify.py">verification script</a> cross-checked
+every one of the 116 per-commit path and line records against a separate
+<code>git log --numstat</code> query. All matched. Recurring file
+frequencies, line totals, co-change denominators and breadth totals also
+reconciled. Document checks verified local links and anchors, three
+embedded chart assets, and valid SVG structure. These checks validate
+the reported measurements and artifacts, not a claim that the proposed
+architecture will improve measured engineering productivity.</p>
+<table>
+<colgroup>
+<col style="width: 23%" />
+<col style="width: 23%" />
+<col style="width: 30%" />
+<col style="width: 23%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Excluded from recurring view only</th>
+<th>UTC committer date</th>
+<th style="text-align: right;">Origami paths</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>f064f26117e</code></td>
+<td>2025-09-16</td>
+<td style="text-align: right;">18</td>
+<td>Extraction from TensileLite into <code>shared/origami</code></td>
+</tr>
+<tr class="even">
+<td><code>283f438877a</code></td>
+<td>2025-12-09</td>
+<td style="text-align: right;">34</td>
+<td>Major refactor</td>
+</tr>
+<tr class="odd">
+<td><code>b3055edfdf4</code></td>
+<td>2025-12-17</td>
+<td style="text-align: right;">34</td>
+<td>Revert of that refactor</td>
+</tr>
+<tr class="even">
+<td><code>92d85e8f214</code></td>
+<td>2025-12-18</td>
+<td style="text-align: right;">32</td>
+<td>Reapply refactor with fixes</td>
+</tr>
+<tr class="odd">
+<td><code>5712cdd6641</code></td>
+<td>2026-01-22</td>
+<td style="text-align: right;">16</td>
+<td>Python packaging/layout restructuring</td>
+</tr>
+<tr class="even">
+<td><code>85eb6366a3b</code></td>
+<td>2026-03-04</td>
+<td style="text-align: right;">9</td>
+<td>Line-ending normalization</td>
+</tr>
+</tbody>
+</table>
+<p>Git selection uses <code>--full-history --no-merges</code> at the
+fixed revision. Each selected commit is compared with its parent using
+rename detection disabled. Additions, deletions and both sides of moves
+are therefore path changes; no attempt is made to infer semantic file
+lineage. Pre-extraction TensileLite history is outside this window. That
+prevents claiming a complete lifetime history of the underlying
+algorithms. Binary entries do not contribute line counts;
+outside-Origami files are inventoried by name only.</p>
+<p>All added/deleted line counts are textual Git counts with whitespace
+changes included. Excluding six known structural commits does not remove
+every formatting change. Existing-file frequency is not normalized by
+file age or size, and recent co-change may be influenced by model
+expansion. Tests and baseline updates are shown separately rather than
+classified as accidental coupling.</p>
+<p>From the repository root:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/analyze.py <span class="at">--ref</span> 413bdefb94ab43c65c944a345c7fdae123f53827 <span class="at">--as-of</span> 2026-10-02</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/figures.py</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/churn/verify.py</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pandoc</span> shared/origami/docs/churn-analysis-2026-10-02.md <span class="at">--standalone</span> <span class="at">--embed-resources</span> <span class="at">--toc</span> <span class="at">--toc-depth</span><span class="op">=</span>2 <span class="at">--resource-path</span><span class="op">=</span>shared/origami/docs <span class="at">--include-in-header</span><span class="op">=</span>shared/origami/docs/design-followup-style.html <span class="at">-o</span> shared/origami/docs/churn-analysis-2026-10-02.html</span></code></pre></div>
+<p>These commands inspect history and regenerate documentation evidence.
+They do not change runtime code, implement the extension architecture or
+measure GPU performance.</p>
+</body>
+</html>

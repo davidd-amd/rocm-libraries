@@ -1,0 +1,802 @@
+{
+  "compiler": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "platform": "Linux-6.8.0-138-generic-x86_64-with-glibc2.39",
+  "cpu_affinity": 0,
+  "cpu_model": "AMD EPYC 7513 32-Core Processor",
+  "flags": [
+    "-std=c++17",
+    "-O3",
+    "-ffp-contract=off",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-pedantic"
+  ],
+  "batch_size": 256,
+  "repetitions": 8192,
+  "rounds": 9,
+  "warmups": 32,
+  "random_seed": 20261003,
+  "measured_utc": "2026-10-03T18:06:23Z",
+  "source_sha256": {
+    "bindings.hpp": "e09a0904d494aadd99d0c6f72cc357ce4770b4d908cc9f17a69ffb40037ed0f9",
+    "example.cpp": "b9de1e12c48064f054783d1e36035f8651d65dac53ff4459cc9c6d1363535dba",
+    "variant.cpp": "bb4a430269788e0062f3db45dea3dd347ce2557c90a285e2daefffc0742c32ab",
+    "benchmark.cpp": "83841310a22b66723446259a72e78b4aa5204d39f729444f20dbda5f780ba52f",
+    "benchmark_binding.py": "b8754a21a646fee5bf3fffcab81dcec31b639e9361869aa2700a90f7bab6f344"
+  },
+  "raw_sha256": "6f47fc1533f08954a2825f8ea48c8c99f72ecc04b2724240995e31a13659ed37",
+  "correctness": "binding_combinations=8 parity_requests=1296\nchanged hardware/config/problem: specialized requests fall back to runtime\nprepared phase=400 cached result=400\n",
+  "timings": [
+    {
+      "scenario": "varying_problem",
+      "variant": "RRR",
+      "median": 1.730031967163086,
+      "min": 1.7256226539611816,
+      "max": 1.755814552307129
+    },
+    {
+      "scenario": "varying_problem",
+      "variant": "RSR",
+      "median": 1.2838287353515625,
+      "min": 1.2801170349121094,
+      "max": 1.3120813369750977
+    },
+    {
+      "scenario": "varying_problem",
+      "variant": "SRR",
+      "median": 1.7358126640319824,
+      "min": 1.7241992950439453,
+      "max": 1.753770351409912
+    },
+    {
+      "scenario": "varying_problem",
+      "variant": "SSR",
+      "median": 1.1740241050720215,
+      "min": 1.1664423942565918,
+      "max": 1.176952838897705
+    },
+    {
+      "scenario": "varying_problem",
+      "variant": "prepared_runtime",
+      "median": 1.1701545715332031,
+      "min": 1.163466453552246,
+      "max": 1.185389518737793
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "RRR",
+      "median": 1.7381625175476074,
+      "min": 1.7297310829162598,
+      "max": 1.7495851516723633
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "RRS",
+      "median": 0.9140663146972656,
+      "min": 0.9075498580932617,
+      "max": 0.9197320938110352
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "RSR",
+      "median": 1.2849040031433105,
+      "min": 1.2781200408935547,
+      "max": 1.2948927879333496
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "RSS",
+      "median": 0.805025577545166,
+      "min": 0.7998476028442383,
+      "max": 0.8178386688232422
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "SRR",
+      "median": 1.728799819946289,
+      "min": 1.7180938720703125,
+      "max": 1.7376375198364258
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "SRS",
+      "median": 0.9148211479187012,
+      "min": 0.9084911346435547,
+      "max": 0.9193501472473145
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "SSR",
+      "median": 1.174631118774414,
+      "min": 1.1661467552185059,
+      "max": 1.186110496520996
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "SSS",
+      "median": 0.68798828125,
+      "min": 0.6833257675170898,
+      "max": 0.6959571838378906
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "prepared_runtime",
+      "median": 1.1807456016540527,
+      "min": 1.1641497611999512,
+      "max": 1.4317221641540527
+    },
+    {
+      "scenario": "fixed_problem",
+      "variant": "cached_runtime",
+      "median": 0.6879167556762695,
+      "min": 0.6845583915710449,
+      "max": 0.6952023506164551
+    }
+  ],
+  "builds": [
+    {
+      "variant": "RRR",
+      "seconds": [
+        0.2696699700318277,
+        0.26689399080350995,
+        0.2661810889840126
+      ],
+      "text_bytes": 321
+    },
+    {
+      "variant": "RRS",
+      "seconds": [
+        0.2647398146800697,
+        0.269922467879951,
+        0.30435418896377087
+      ],
+      "text_bytes": 257
+    },
+    {
+      "variant": "RSR",
+      "seconds": [
+        0.5053692762739956,
+        0.2788780410774052,
+        0.26626952178776264
+      ],
+      "text_bytes": 265
+    },
+    {
+      "variant": "RSS",
+      "seconds": [
+        0.27432123804464936,
+        0.30100279208272696,
+        0.2648651269264519
+      ],
+      "text_bytes": 241
+    },
+    {
+      "variant": "SRR",
+      "seconds": [
+        0.2647064430639148,
+        0.2677802541293204,
+        0.2602075468748808
+      ],
+      "text_bytes": 337
+    },
+    {
+      "variant": "SRS",
+      "seconds": [
+        0.2694390518590808,
+        0.271460210904479,
+        0.2706096130423248
+      ],
+      "text_bytes": 273
+    },
+    {
+      "variant": "SSR",
+      "seconds": [
+        0.27220336021855474,
+        0.2674850467592478,
+        0.2636256590485573
+      ],
+      "text_bytes": 257
+    },
+    {
+      "variant": "SSS",
+      "seconds": [
+        0.3157531931065023,
+        0.26577417412772775,
+        0.25874053593724966
+      ],
+      "text_bytes": 166
+    },
+    {
+      "variant": "prepared_runtime",
+      "seconds": [
+        0.2723102471791208,
+        0.26905074063688517,
+        0.26478403713554144
+      ],
+      "text_bytes": 377
+    },
+    {
+      "variant": "cached_runtime",
+      "seconds": [
+        0.2592550409026444,
+        0.25900285318493843,
+        0.2606210447847843
+      ],
+      "text_bytes": 158
+    }
+  ],
+  "commands": [
+    [
+      "g++",
+      "--version"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=7",
+      "-DVARIANT_NAME=batch_7",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-7.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=6",
+      "-DVARIANT_NAME=batch_6",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-6.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=4",
+      "-DVARIANT_NAME=batch_4",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-4.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=8",
+      "-DVARIANT_NAME=batch_8",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-8.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=2",
+      "-DVARIANT_NAME=batch_2",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-2.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=3",
+      "-DVARIANT_NAME=batch_3",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-3.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=1",
+      "-DVARIANT_NAME=batch_1",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-1.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=5",
+      "-DVARIANT_NAME=batch_5",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-5.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=9",
+      "-DVARIANT_NAME=batch_9",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-9.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=0",
+      "-DVARIANT_NAME=batch_0",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-0.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=1",
+      "-DVARIANT_NAME=batch_1",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-1.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=2",
+      "-DVARIANT_NAME=batch_2",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-2.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=6",
+      "-DVARIANT_NAME=batch_6",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-6.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=9",
+      "-DVARIANT_NAME=batch_9",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-9.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=3",
+      "-DVARIANT_NAME=batch_3",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-3.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=5",
+      "-DVARIANT_NAME=batch_5",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-5.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=7",
+      "-DVARIANT_NAME=batch_7",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-7.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=0",
+      "-DVARIANT_NAME=batch_0",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-0.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=4",
+      "-DVARIANT_NAME=batch_4",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-4.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=8",
+      "-DVARIANT_NAME=batch_8",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-8.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=6",
+      "-DVARIANT_NAME=batch_6",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-6.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=2",
+      "-DVARIANT_NAME=batch_2",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-2.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=7",
+      "-DVARIANT_NAME=batch_7",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-7.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=3",
+      "-DVARIANT_NAME=batch_3",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-3.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=4",
+      "-DVARIANT_NAME=batch_4",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-4.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=1",
+      "-DVARIANT_NAME=batch_1",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-1.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=5",
+      "-DVARIANT_NAME=batch_5",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-5.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=0",
+      "-DVARIANT_NAME=batch_0",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-0.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=8",
+      "-DVARIANT_NAME=batch_8",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-8.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "-DVARIANT_MASK=9",
+      "-DVARIANT_NAME=batch_9",
+      "-c",
+      "variant.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/variant-9.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-0.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-1.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-2.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-3.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-4.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-5.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-6.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-7.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-8.o"
+    ],
+    [
+      "size",
+      "/tmp/origami-binding-fezw79lh/variant-9.o"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "example.cpp",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/example"
+    ],
+    [
+      "/tmp/origami-binding-fezw79lh/example"
+    ],
+    [
+      "g++",
+      "-std=c++17",
+      "-O3",
+      "-ffp-contract=off",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-pedantic",
+      "benchmark.cpp",
+      "/tmp/origami-binding-fezw79lh/variant-0.o",
+      "/tmp/origami-binding-fezw79lh/variant-1.o",
+      "/tmp/origami-binding-fezw79lh/variant-2.o",
+      "/tmp/origami-binding-fezw79lh/variant-3.o",
+      "/tmp/origami-binding-fezw79lh/variant-4.o",
+      "/tmp/origami-binding-fezw79lh/variant-5.o",
+      "/tmp/origami-binding-fezw79lh/variant-6.o",
+      "/tmp/origami-binding-fezw79lh/variant-7.o",
+      "/tmp/origami-binding-fezw79lh/variant-8.o",
+      "/tmp/origami-binding-fezw79lh/variant-9.o",
+      "-o",
+      "/tmp/origami-binding-fezw79lh/benchmark"
+    ],
+    [
+      "taskset",
+      "-c",
+      "0",
+      "/tmp/origami-binding-fezw79lh/benchmark",
+      "8192",
+      "9"
+    ]
+  ]
+}

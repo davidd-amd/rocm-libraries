@@ -1,0 +1,22 @@
+digraph config_t {
+graph [rankdir=LR, bgcolor="white", pad="0.25", nodesep="0.28", ranksep="1.1", fontname="sans-serif"];
+node [shape=box, style="rounded,filled", fillcolor="#e1f4f5", color="#087f8c", fontname="sans-serif", fontsize=13, margin="0.15,0.1"];
+edge [color="#526170", fontcolor="#344556", fontname="sans-serif", fontsize=11];
+C_0002236669111211952287 [label="origami::target_t"];
+C_0002243299770376561859 [label="origami::grid_selection_t"];
+C_0003221213549413421105 [label="origami::config_t", fillcolor="#fff0dc"];
+C_0010055496250131008957 [label="origami::tensile_params_t"];
+C_0010937503697355599442 [label="std::variant<\n  std::monostate,\n  origami::tensile_params_t>"];
+C_0012044226445627307967 [label="origami::dim3_t"];
+C_0013913596728368104749 [label="origami::reduction_t"];
+C_0014704697952553093951 [label="origami::prediction_modes_t"];
+C_0003221213549413421105 -> C_0010055496250131008957 [style=dashed, arrowhead=vee];
+C_0003221213549413421105 -> C_0012044226445627307967 [dir=both, arrowtail=odiamond, arrowhead=none, label="+mt"];
+C_0003221213549413421105 -> C_0012044226445627307967 [dir=both, arrowtail=odiamond, arrowhead=none, label="+mi"];
+C_0003221213549413421105 -> C_0013913596728368104749 [dir=both, arrowtail=odiamond, arrowhead=none, label="+reduction_strategy"];
+C_0003221213549413421105 -> C_0014704697952553093951 [dir=both, arrowtail=odiamond, arrowhead=none, label="+prediction_mode"];
+C_0003221213549413421105 -> C_0002236669111211952287 [dir=both, arrowtail=odiamond, arrowhead=none, label="+target"];
+C_0003221213549413421105 -> C_0002243299770376561859 [dir=both, arrowtail=odiamond, arrowhead=none, label="+grid_selection"];
+C_0003221213549413421105 -> C_0012044226445627307967 [dir=both, arrowtail=odiamond, arrowhead=none, label="+cluster_dim"];
+C_0003221213549413421105 -> C_0010937503697355599442 [dir=both, arrowtail=odiamond, arrowhead=none, label="+backend"];
+}

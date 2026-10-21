@@ -1,0 +1,9 @@
+{
+  "compilation_database_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "diagrams": {
+    "class_diagram": {
+      "type": "class"
+    }
+  },
+  "output_directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/plantuml"
+}

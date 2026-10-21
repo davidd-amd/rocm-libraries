@@ -1,0 +1,6 @@
+{
+  "tool": "clang-uml",
+  "source_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami",
+  "translation_units": [],
+  "output_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot-build"
+}

@@ -1,0 +1,1175 @@
+@startuml
+class "std::string" as C_0004868114819844418214
+class C_0004868114819844418214 {
+__
+}
+class "std::basic_ofstream<char>" as C_0001159100064053159781
+class C_0001159100064053159781 {
+__
+}
+class "std::atomic<bool>" as C_0000030196052979713400
+class C_0000030196052979713400 {
+__
+}
+class "std::vector<std::string>" as C_0017562627866016277793
+class C_0017562627866016277793 {
+__
+}
+class "std::unordered_map<std::string,size_t>" as C_0004212684887485598138
+class C_0004212684887485598138 {
+__
+}
+class "std::vector<std::vector<std::string>>" as C_0010414744828727438561
+class C_0010414744828727438561 {
+__
+}
+class "std::basic_ostringstream<char>" as C_0017684908181975157758
+class C_0017684908181975157758 {
+__
+}
+class "std::variant<std::monostate,origami::tensile_params_t>" as C_0010937503697355599442
+class C_0010937503697355599442 {
+__
+}
+class "std::hash" as C_0015900121498491174714
+class C_0015900121498491174714 {
++operator()(const origami::matrix_instruction & k) const : std::size_t
+__
+}
+class "std::hash" as C_0007800945462650953281
+class C_0007800945462650953281 {
++operator()(const origami::config_t & config) const noexcept : std::size_t
+__
+}
+class "std::string_view<char>" as C_0005779716007311401989
+class C_0005779716007311401989 {
+__
+}
+class "std::optional<int>" as C_0013254016412352415120
+class C_0013254016412352415120 {
+__
+}
+class "std::tuple<double,double,double>" as C_0008097826833374244005
+class C_0008097826833374244005 {
+__
+}
+class "std::vector<origami::dim3_t>" as C_0011653509121605273921
+class C_0011653509121605273921 {
+__
+}
+class "std::optional<hardware_t::architecture_t>" as C_0016039944391396653635
+class C_0016039944391396653635 {
+__
+}
+class "std::optional<data_type_t>" as C_0014190240265330757787
+class C_0014190240265330757787 {
+__
+}
+class "std::optional<transpose_t>" as C_0014139893217472672158
+class C_0014139893217472672158 {
+__
+}
+class "std::optional<size_t>" as C_0009733732280083659519
+class C_0009733732280083659519 {
+__
+}
+class "std::optional<bool>" as C_0004660609711974639642
+class C_0004660609711974639642 {
+__
+}
+class "std::pair<origami::heuristic_key_t,origami::heuristic_params_t>" as C_0004739914261480533320
+class C_0004739914261480533320 {
+__
+}
+class "std::vector<std::pair<origami::heuristic_key_t,origami::heuristic_params_t>>" as C_0007837082916146316508
+class C_0007837082916146316508 {
+__
+}
+class "std::unordered_map<origami::hand_optimized_kernel_key_t,origami::heuristic_params_t,origami::hand_optimized_kernel_key_hash>" as C_0003123175577379425339
+class C_0003123175577379425339 {
+__
+}
+class "std::queue<int>" as C_0013148193969105672040
+class C_0013148193969105672040 {
+__
+}
+class "std::deque<int>" as C_0005806186069579407039
+class C_0005806186069579407039 {
+__
+}
+class "std::unordered_map<std::string,int64_t>" as C_0001184936260173463952
+class C_0001184936260173463952 {
+__
+}
+class "std::vector<std::unordered_map<std::string,int64_t>>" as C_0002807895528268734290
+class C_0002807895528268734290 {
+__
+}
+class "std::array<int,3>" as C_0003008222320783655765
+class C_0003008222320783655765 {
+__
+}
+class "std::array<int,4>" as C_0003243893355394035101
+class C_0003243893355394035101 {
+__
+}
+class "std::array<int,2>" as C_0013364202040137716423
+class C_0013364202040137716423 {
+__
+}
+class "std::pair<std::string,std::string>" as C_0005665558763445273993
+class C_0005665558763445273993 {
+__
+}
+class "std::vector<std::pair<std::string,std::string>>" as C_0011832707223999783021
+class C_0011832707223999783021 {
+__
+}
+enum "origami::LogLevel" as C_0016435982118796032651
+enum C_0016435982118796032651 {
+DEBUG
+INFO
+WARNING
+ERROR
+}
+enum "origami::LogFormat" as C_0003510203749885179598
+enum C_0003510203749885179598 {
+TEXT
+CSV
+}
+class "origami::Logger" as C_0016772482052473192023
+class C_0016772482052473192023 {
++Logger(const Logger &) = deleted : void
++Logger(Logger &&) = deleted : void
+-Logger() : void
+-~Logger() : void
+..
++operator=(const Logger &) = deleted : Logger &
++operator=(Logger &&) = deleted : Logger &
+..
+-begin_row() : void
+-end_row() : void
+{static} -escape_csv(const std::string & field) : std::string
++flush() : void
+-flush_csv_locked() : void
++format() const : LogFormat
+{static} +instance() : Logger &
++is_enabled() const : bool
+-level_to_string(LogLevel level) const : const char *
++log(LogLevel level, const std::string & message, const char * file, int line) : void
+-process_debug_message(const std::string & message) : void
+-record(const std::string & key, const std::string & value) : void
++update_from_env() : void
+__
+-column_index_ : std::unordered_map<std::string,size_t>
+-columns_ : std::vector<std::string>
+-enabled_ : std::atomic<bool>
+-file_path_ : std::string
+-format_ : LogFormat
+-header_written_ : bool
+-log_file_ : std::ofstream
+-mutex_ : std::mutex
+-rows_ : std::vector<std::vector<std::string>>
+}
+class "origami::LogStream" as C_0013612784797765404019
+class C_0013612784797765404019 {
++LogStream(LogLevel level, const char * file, int line) : void
++~LogStream() : void
+..
++operator<T>(const T & value) : LogStream &
+__
+-file_ : const char *
+-level_ : LogLevel
+-line_ : int
+-stream_ : std::ostringstream
+}
+enum "origami::data_type_t" as C_0008039542198097589827
+enum C_0008039542198097589827 {
+Float
+Double
+ComplexFloat
+ComplexDouble
+Half
+Int8x4
+Int32
+BFloat16
+Int8
+Int4
+Int64
+XFloat32
+Float8_fnuz
+BFloat8_fnuz
+Float8BFloat8_fnuz
+BFloat8Float8_fnuz
+Float8
+BFloat8
+Float8BFloat8
+BFloat8Float8
+Float6
+BFloat6
+Float4
+Count
+None
+}
+class "origami::matrix_instruction" as C_0011387165671795180411
+class C_0011387165671795180411 {
++matrix_instruction() : void
++matrix_instruction(size_t m, size_t n, size_t k, data_type_t mi_input_type) : void
++matrix_instruction(const matrix_instruction & other) : void
+..
++operator<(const matrix_instruction & other) const : bool
++operator==(const matrix_instruction & other) const : bool
+..
++hash() const : std::size_t
+__
++MI_K : size_t
++MI_M : size_t
++MI_N : size_t
++mi_input_type : data_type_t
+}
+enum "origami::grid_selection_t" as C_0002243299770376561859
+enum C_0002243299770376561859 {
+number_of_cus
+min_resources
+energy_aware
+reduction_cost_aware
+data_parallel
+analytical
+k_split_aware
+count
+none
+}
+enum "origami::reduction_t" as C_0013913596728368104749
+enum C_0013913596728368104749 {
+spinlock
+tree
+parallel
+atomic
+count
+none
+}
+enum "origami::hybrid_mode_t" as C_0015668162809743790064
+enum C_0015668162809743790064 {
+static_
+dynamic
+count
+none
+}
+enum "origami::prediction_modes_t" as C_0014704697952553093951
+enum C_0014704697952553093951 {
+estimation
+simulation
+count
+none
+}
+enum "origami::model_t" as C_0008045110814770591954
+enum C_0008045110814770591954 {
+gemm
+attention
+count
+none
+}
+enum "origami::target_t" as C_0002236669111211952287
+enum C_0002236669111211952287 {
+generic
+tensilelite
+rocroller
+triton
+composable_kernel
+count
+none
+}
+enum "origami::transpose_t" as C_0001754560252263997073
+enum C_0001754560252263997073 {
+T
+N
+Count
+}
+class "origami::dim3_t" as C_0012044226445627307967
+class C_0012044226445627307967 {
++operator!=(const dim3_t & o) constexpr const noexcept : bool
++operator==(const dim3_t & o) constexpr const noexcept : bool
+..
++mk() constexpr const noexcept : std::size_t
++mn() constexpr const noexcept : std::size_t
++mnk() constexpr const noexcept : std::size_t
++nk() constexpr const noexcept : std::size_t
+__
++k : std::size_t
++m : std::size_t
++n : std::size_t
+}
+class "origami::dim4_t" as C_0008940625971167236455
+class C_0008940625971167236455 {
++operator!=(const dim4_t & o) constexpr const noexcept : bool
++operator==(const dim4_t & o) constexpr const noexcept : bool
+..
++mn() constexpr const noexcept : std::size_t
++mnk() constexpr const noexcept : std::size_t
++total() constexpr const noexcept : std::size_t
+__
++b : std::size_t
++k : std::size_t
++m : std::size_t
++n : std::size_t
+}
+class "origami::runtime_options" as C_0017074985626407367331
+class C_0017074985626407367331 {
++runtime_options(bool debug, bool heuristics, double variance) : void
+-runtime_options() : void
+..
+{static} +get() : runtime_options &
+{static} +read_debug_from_env() : bool
+{static} +read_gemm_pick_from_env() : dim3_t
+{static} +read_heuristics_from_env() : bool
+{static} +read_heuristics_variance_from_env() : double
++update_from_env() : void
+__
++debug_enabled : bool
++gemm_pick : dim3_t
++heuristics_enabled : bool
++heuristics_variance : double
+}
+class "origami::tensile_params_t" as C_0010055496250131008957
+class C_0010055496250131008957 {
++operator==(const tensile_params_t & o) constexpr const noexcept : bool
+..
++hash() const : std::size_t
+__
++depth_u : std::size_t
++direct_to_lds_a : bool
++direct_to_lds_b : bool
++direct_to_vgpr_a : bool
++direct_to_vgpr_b : bool
++global_accumulation : int
++global_split_u : std::int16_t
++global_split_u_coalesced : bool
++global_split_u_wgm_round_robin : bool
++local_split_u : int
++math_clocks_unrolled_loop : int
++num_loads_coalesced_a : int
++num_loads_coalesced_b : int
++one_lds_buffer : bool
++prefetch_global_read : int
++source_swap : bool
++swizzle_a : bool
++swizzle_b : bool
++wave_group_m : int
++wave_group_n : int
++wave_num : std::size_t
++workgroup_mapping_xcc : int
++workgroup_mapping_xcc_group : int
+}
+class "origami::operand_traffic_t" as C_0017763486704927646606
+class C_0017763486704927646606 {
+__
++a_cl_share : double
++a_iter_bytes : double
++a_tile_bytes : double
++b_cl_share : double
++b_iter_bytes : double
++b_tile_bytes : double
++k_iters : double
+}
+class "origami::config_t" as C_0003221213549413421105
+class C_0003221213549413421105 {
++operator==(const config_t & o) const noexcept : bool
+..
++has_tensile_params() const noexcept : bool
++hash() const : std::size_t
++is_valid() const : bool
++tensile() : tensile_params_t &
++tensile() const : const tensile_params_t &
++validate() const : void
+__
++backend : backend_params_t
++cache_hints_a : int
++cache_hints_b : int
++cache_hints_d : int
++cluster_dim : dim3_t
++grid_selection : grid_selection_t
++grvw_a : std::size_t
++grvw_b : std::size_t
++gwvw_d : std::size_t
++hand_optimized_main_loop : bool
++index : std::size_t
++mi : dim3_t
++mt : dim3_t
++occupancy : int
++prediction_mode : prediction_modes_t
++reduction_strategy : reduction_t
++stream_k : int
++subtile : bool
++target : target_t
++vector_width_a : int
++vector_width_b : int
++workgroup_mapping : int
++workspace_size : std::size_t
++workspace_size_per_elem_c : std::size_t
+}
+class "origami::prediction_result_t" as C_0002526819759604120192
+class C_0002526819759604120192 {
+__
++config : config_t
++latency : double
+}
+class "origami::problem_t" as C_0002702702357064254186
+class C_0002702702357064254186 {
+__
++a_dtype : data_type_t
++a_mx_block_size : std::size_t
++a_transpose : transpose_t
++b_dtype : data_type_t
++b_mx_block_size : std::size_t
++b_transpose : transpose_t
++batch : std::size_t
++c_dtype : data_type_t
++d_dtype : data_type_t
++mi_dtype : data_type_t
++num_cus : std::size_t
++q_heads : std::size_t
++size : dim3_t
+}
+class "origami::workgroup_mapping_t" as C_0009670377008746410467
+class C_0009670377008746410467 {
+__
++wgm : int32_t
++wgmxcc : std::size_t
++wgmxccchunk : std::size_t
++wgmxccsplitk : std::size_t
+}
+class "origami::staggerU_t" as C_0001214414241133847064
+class C_0001214414241133847064 {
+__
++staggerU : std::size_t
++staggerUMapping : std::size_t
++staggerUStrideShift : std::size_t
+}
+class "origami::hardware_t" as C_0000119433294260253632
+class C_0000119433294260253632 {
++hardware_t(architecture_t arch, size_t N_CU, size_t lds_capacity, size_t rf_capacity, size_t NUM_XCD, double mem1_perf_ratio, double mem2_perf_ratio, double mem3_perf_ratio, size_t L2_capacity, double compute_clock_ghz, size_t parallel_mi_cu, std::tuple<double,double,double> mem_bw_per_wg_coefficients, std::optional<int> pci_chip_id = std::nullopt) : void
++hardware_t(architecture_t arch, size_t N_CU, size_t lds_capacity, size_t rf_capacity, const architecture_constants & constants, size_t num_xcds, size_t L2_capacity, double compute_clock_ghz, double memory_clock_ghz, std::optional<int> pci_chip_id = std::nullopt) : void
++hardware_t(hipDeviceProp_tR0600 properties, std::optional<int> pci_chip_id = std::nullopt) : void
++hardware_t(const hardware_t & other) : void
+..
+{static} +arch_enum_to_name(architecture_t a) constexpr noexcept : std::string_view
+{static} +arch_name_to_enum(std::string_view str) constexpr noexcept : architecture_t
+{static} +get_arch_constants(architecture_t arch, std::optional<int> pci_chip_id = std::nullopt) constexpr noexcept : architecture_constants
+{static} -get_before_first_colon(const std::string & input) : std::string
+{static} +get_default_cache_line_bytes(architecture_t arch) : size_t
+{static} +get_default_num_xcds(architecture_t arch) : size_t
+{static} +get_gfx950_arch_constants(std::optional<int> pci_chip_id = std::nullopt) constexpr noexcept : architecture_constants
+{static} +get_hardware_for_arch(architecture_t arch, size_t N_CU, size_t lds_capacity, size_t rf_capacity, size_t L2_capacity, int compute_clock_khz, std::optional<int> pci_chip_id = std::nullopt) : hardware_t
+{static} +get_hardware_for_device(int deviceId) : hardware_t
+{static} +get_hardware_for_device(int deviceId, const hipDeviceProp_tR0600 & prop, std::optional<int> pci_chip_id = std::nullopt) : hardware_t
+{static} +get_hardware_for_properties(hipDeviceProp_tR0600 properties, size_t num_xcds_override = 0, std::optional<int> pci_chip_id = std::nullopt) : hardware_t
+{static} +get_l1_capacity(architecture_t arch) constexpr noexcept : size_t
++get_mi_latency(size_t MI_M, size_t MI_N, size_t MI_K, data_type_t mi_input_type) const : size_t
++get_recommended_matrix_instruction(data_type_t mi_input_type) const : dim3_t
+{static} +get_simds_per_cu(architecture_t arch) constexpr noexcept : size_t
++get_valid_matrix_instructions(data_type_t mi_input_type) const : std::vector<dim3_t>
+{static} -gfx950_pci_chip_selects_id75a8(std::optional<int> pci_chip_id) constexpr noexcept : bool
++has_MALL() const : bool
++has_native_TF32() const : bool
+{static} +is_hardware_supported(hipDeviceProp_tR0600 properties) : bool
++print() const : void
++simds_per_cu() constexpr const noexcept : size_t
+__
++CU_per_L2 : size_t
+{static} +INSTRUCTION_MAP : const std::unordered_map<architecture_t,std::unordered_map<matrix_instruction,size_t>>
++L2_capacity : size_t
+{static} +NO_MALL_AVAILABLE : const double
++NUM_XCD : size_t
++N_CU : size_t
++arch : architecture_t
++compute_clock_ghz : double
++l1_capacity : size_t
++lds_capacity : size_t
++mem1_perf_ratio : double
++mem2_perf_ratio : double
++mem3_perf_ratio : double
++mem_bw_per_wg_coefficients : std::tuple<double,double,double>
++parallel_mi_cu : size_t
++pci_chip_id : std::optional<int>
++rf_capacity : size_t
+}
+enum "origami::hardware_t::architecture_t" as C_0015742066888513274480
+enum C_0015742066888513274480 {
+gfx90a
+gfx942
+gfx950
+gfx1200
+gfx1201
+gfx1100
+gfx1101
+gfx1150
+gfx1151
+gfx1152
+gfx1153
+gfx1250
+Count
+}
+class "origami::hardware_t::architecture_constants" as C_0007953971464320435452
+class C_0007953971464320435452 {
++architecture_constants(double mem1_perf_ratio, double mem2_perf_ratio, double mem3_perf_ratio, size_t parallel_mi_cu, std::tuple<double,double,double> mem_bw_per_wg_coefficients, double mem_clock_ratio, size_t simds_per_cu, size_t l1_capacity) constexpr : void
+__
++l1_capacity : size_t
++mem1_perf_ratio : double
++mem2_perf_ratio : double
++mem3_perf_ratio : double
++mem_bw_per_wg_coefficients : std::tuple<double,double,double>
++mem_clock_ratio : double
++parallel_mi_cu : size_t
++simds_per_cu : size_t
+}
+class "origami::heuristic_defaults_t" as C_0003039728174388608743
+class C_0003039728174388608743 {
+__
+{static} +BATCHED_FILL_ITER_TARGET : const double
+{static} +BATCHED_FILL_PENALTY : const double
+{static} +CACHE_LINE_BYTES : const size_t
+{static} +DEEPEN_K_MAX : const size_t
+{static} +DEEPEN_MAX_DIM : const size_t
+{static} +DEEPEN_MN_MAX : const size_t
+{static} +DEPTH_WASTE_RATIO_MAX : const double
+{static} +DRAM_SECTOR_BYTES : const size_t
+{static} +EPILOGUE_ACC_READ_PARALLELISM : const double
+{static} +EPILOGUE_BYTES_PER_VECTORIZED_STORE : const size_t
+{static} +EPILOGUE_CACHE_LINE_BYTES : const size_t
+{static} +EPILOGUE_CYCLES_PER_BOUNDS_CHECK : const double
+{static} +EPILOGUE_L_BARRIER : const double
+{static} +EPILOGUE_L_SMEM : const double
+{static} +EPILOGUE_OCC_SATURATION : const double
+{static} +EPILOGUE_SALU_OVERHEAD : const double
+{static} +EPILOGUE_SCALAR_STORE_PENALTY : const double
+{static} +EPILOGUE_WORKSPACE_BYTES_PER_ELEM : const size_t
+{static} +EXACT_ONE_ITER_K_MIN : const size_t
+{static} +KERNEL_LAUNCH_OVERHEAD : const double
+{static} +K_ITER_LOOP_OVERHEAD : const double
+{static} +K_SPLIT_LSU_MN_MAX : const size_t
+{static} +K_SPLIT_LSU_MTK_MAX : const size_t
+{static} +L1_HIT_RATE_CEILING_SKINNY : const double
+{static} +L2_AMP_CEILING_BATCHED : const double
+{static} +L2_AMP_CEILING_K_SPLIT : const double
+{static} +L2_AMP_CEILING_SKINNY : const double
+{static} +L2_COLD_FLOOR : const double
+{static} +L2_DEPTH_PENALTY : const double
+{static} +L2_DEPTH_SQ : const double
+{static} +L2_FIT_K_MIN : const size_t
+{static} +L2_POLLUTION_PENALTY : const double
+{static} +LDS_XFER_BYTES : const size_t
+{static} +MAIN_LOOP_EFFICIENCY : const double
+{static} +MAIN_MEMORY_LOAD_LATENCY : const double
+{static} +MALL_COLD_FLOOR : const double
+{static} +MALL_DEPTH_SQ : const double
+{static} +M_EDGE_PENALTY : const double
+{static} +NARROW_LOAD_ITER_PENALTY : const double
+{static} +OCCUPANCY_AMORT_CAP : const size_t
+{static} +OCCUPANCY_DECAY_BASE : const double
+{static} +OVERSIZE_WASTE_WEIGHT : const double
+{static} +POSTGSU_COMPUTE_BYTES : const size_t
+{static} +POSTGSU_KERNEL_LAUNCH_OVERHEAD : const double
+{static} +POSTGSU_THREADS_PER_WG : const size_t
+{static} +POSTGSU_WAVEFRONT_SIZE : const size_t
+{static} +SCALAR_STORE_EXPOSED_PENALTY : const double
+{static} +STORE_RATE_HIGH : const double
+{static} +SUBMI_GEMV_K_MIN : const size_t
+{static} +TAIL_LOOP_OVERHEAD : const double
+{static} +TAIL_OVERHEAD_COMPUTE_BOUND_ETP : const double
+{static} +TAIL_OVERHEAD_COMPUTE_BOUND_SCALE : const double
+{static} +TAIL_WASTE_PENALTY : const double
+{static} +TARGET_OCCUPANCY : const double
+{static} +TARGET_WG_SLOTS_PER_CU : const double
+{static} +TF32_ARITH_INTENSITY_THRESHOLD : const double
+{static} +TILE_FIXED_OVERHEAD : const double
+{static} +UNAMORTIZED_FILL_PENALTY : const double
+{static} +WAVEFRONT_SIZE : const size_t
+{static} +WEIGHT_TILE_TOTAL : const double
+}
+class "origami::streamk_hybrid_defaults_t" as C_0009189958494659551087
+class C_0009189958494659551087 {
+__
+{static} +MAX_OCCUPANCY_FOR_UNCONDITIONAL_DYNAMIC : const int
+{static} +MIN_TILES_FOR_DYNAMIC : const size_t
+{static} +TILES_PER_CU_THRESHOLD_HIGH_OCCUPANCY : const double
+}
+class "origami::heuristic_params_t" as C_0003806934907874807857
+class C_0003806934907874807857 {
++merge_with(const heuristic_params_t & other) : void
+__
++epilogue_acc_read_parallelism : double
++epilogue_bytes_per_vectorized_store : size_t
++epilogue_cache_line_bytes : size_t
++epilogue_cycles_per_bounds_check : double
++epilogue_l_barrier : double
++epilogue_l_smem : double
++epilogue_salu_overhead : double
++epilogue_scalar_store_penalty : double
++epilogue_workspace_bytes_per_elem : size_t
++l1_hit_rate_ceiling_skinny : double
++l2_amp_ceiling_batched : double
++l2_amp_ceiling_k_split : double
++l2_amp_ceiling_skinny : double
++l2_cold_floor : double
++l2_depth_penalty : double
++l2_depth_sq : double
++l2_pollution_penalty : double
++main_loop_efficiency : double
++main_memory_load_latency : double
++mall_cold_floor : double
++mall_depth_sq : double
++occupancy_decay_base : double
++postgsu_compute_bytes : size_t
++postgsu_kernel_launch_overhead : double
++postgsu_threads_per_wg : size_t
++postgsu_wavefront_size : size_t
++reject : bool
++tail_loop_overhead : double
++tile_fixed_overhead : double
++weight_tile_total : double
+}
+class "origami::heuristic_key_t" as C_0007024451548188173915
+class C_0007024451548188173915 {
++matches(const problem_t & problem, const hardware_t & hardware, const config_t & config) const : bool
++specificity() const : size_t
+__
++a_dtype : std::optional<data_type_t>
++a_transpose : std::optional<transpose_t>
++arch : std::optional<hardware_t::architecture_t>
++b_dtype : std::optional<data_type_t>
++b_transpose : std::optional<transpose_t>
++hand_optimized_main_loop : std::optional<bool>
++max_k : std::optional<size_t>
++max_m : std::optional<size_t>
++max_n : std::optional<size_t>
++mi_dtype : std::optional<data_type_t>
++min_k : std::optional<size_t>
++min_m : std::optional<size_t>
++min_n : std::optional<size_t>
++mt_k : std::optional<size_t>
++mt_m : std::optional<size_t>
++mt_n : std::optional<size_t>
++subtile : std::optional<bool>
+}
+class "origami::hand_optimized_kernel_key_t" as C_0002960930399967712071
+class C_0002960930399967712071 {
++operator==(const hand_optimized_kernel_key_t & other) const : bool
+..
++hash() const : std::size_t
++to_string() const : std::string
+__
++a_transpose : transpose_t
++arch : hardware_t::architecture_t
++b_transpose : transpose_t
++mi_dtype : data_type_t
++mt_k : size_t
++mt_m : size_t
++mt_n : size_t
+}
+class "origami::hand_optimized_kernel_key_hash" as C_0001637990586469455113
+class C_0001637990586469455113 {
++operator()(const hand_optimized_kernel_key_t & k) const : std::size_t
+__
+}
+class "origami::heuristics_database_t" as C_0013049838418465060770
+class C_0013049838418465060770 {
+-heuristics_database_t() : void
+..
++add_entry(const heuristic_key_t & key, const heuristic_params_t & params) : void
++add_hand_optimized_efficiency(hand_optimized_kernel_key_t key, double main_loop_efficiency) : void
+{static} +get_instance() : heuristics_database_t &
++has_hand_optimized_entry(hardware_t::architecture_t arch, data_type_t mi_dtype, transpose_t transA, transpose_t transB, size_t mt_m, size_t mt_n, size_t mt_k) const : bool
+-initialize_defaults() : void
++lookup(const problem_t & problem, const hardware_t & hardware, const config_t & config) const : heuristic_params_t
+__
+-default_params_ : heuristic_params_t
+-entries_ : std::vector<std::pair<heuristic_key_t,heuristic_params_t>>
+-hand_optimized_map_ : std::unordered_map<hand_optimized_kernel_key_t,heuristic_params_t,hand_optimized_kernel_key_hash>
+}
+class "origami::gemm::context_t" as C_0010625111351273626858
+class C_0010625111351273626858 {
++context_t() = default : void
++context_t(const problem_t & problem, const hardware_t & hardware, const config_t & config) : void
+..
++is_valid() const : bool
+__
++a_bytes : double
++active_cus : size_t
++b_bytes : double
++d_bytes : double
++debug : bool
++grid_m : size_t
++grid_n : size_t
++heuristic : heuristic_params_t
++k_iters : size_t
++k_per_split : size_t
++mem_bw_limited : double
++n_cu : size_t
++num_output_tiles : size_t
++num_timesteps : size_t
++num_wgs : size_t
++occupancy_factor : double
++output_tile_bytes : double
++real_occupancy : size_t
++reduction_strategy : reduction_t
++splitting_factor : size_t
++tile_elements : size_t
++tile_schedule : hybrid_mode_t
++traffic : operand_traffic_t
++wgm : workgroup_mapping_t
++write_mem_bw_limited : double
+}
+class "origami::simulator::L1CacheHitRate" as C_0000367239801835520258
+class C_0000367239801835520258 {
+__
++tile0HitRate : double
++tile1HitRate : double
+}
+class "origami::simulator::L2CacheHitRate" as C_0017065642695566279248
+class C_0017065642695566279248 {
+__
++tile0HitRate : double
++tile1HitRate : double
++totalHitRate : double
+}
+class "origami::simulator::L3CacheHitRate" as C_0011148888667460592108
+class C_0011148888667460592108 {
+__
++tile0HitRate : double
++tile1HitRate : double
++totalHitRate : double
+}
+class "origami::Formocast" as C_0018185458364815664165
+class C_0018185458364815664165 {
++analyzeBankConflictsFromVGPR(const std::vector<std::unordered_map<std::string,int64_t>> & vgprState, const std::string & vgprLocalReadAddrA, const std::string & vgprLocalReadAddrB, int LocalReadBytesA, int LocalReadBytesB) : BankConflictResult
++calculateGlobalSplitUOverhead(double M, double N, double K, double NumBatches, double GlobalSplitU, uint32_t gsuMethod, ProblemInfo problem, const HardwareConstants & hw_consts, uint32_t num_tiles, uint32_t CUOccupancy, uint32_t WGs_per_tile, uint32_t WGs_per_tile_XCD, double MT0, double MT1, uint32_t numWGs, double vgprCheck, double storeGSU) const : double
++calculateInitialCost(double num_tiles) const : double
++calculateLocalSplitUOverhead(double MT0, double MT1, double lsu, uint32_t svw, uint32_t numThreads, ProblemInfo problem, const HardwareConstants & hw_consts) const : double
++calculateMTMemoryAccessCosts(double M, double N, double K_AfterGSU, double MT0, double MT1, const HardwareConstants & hw, uint32_t WGs_per_tile_XCD_full, uint32_t WGs_per_tile_last, uint32_t WGs_per_tile_XCD_last, bool isSwizzleA, bool isSwizzleB, uint32_t bpeA, uint32_t bpeB, uint32_t depthU, uint32_t GRVWA, uint32_t GRVWB, bool DTVA, bool DTVB, uint32_t VWA, uint32_t VWB, bool transA, bool transB, int NLCA, int NLCB, uint32_t NumThreads, uint32_t NumWave0, uint32_t NumWave1, uint32_t XCC, uint32_t XCCG, uint32_t GlobalSplitU, int32_t WGM, double NumBatches, bool isGSUWGMRR, uint32_t N_WGs_total, uint32_t M_WGs_total, uint32_t N_WGs_per_tile, uint32_t M_WGs_per_tile, uint32_t num_tiles) const : MemoryAccessCosts
++calculateStorePerformance(double M, double N, double num_tiles, double NumBatches, double MT0, double MT1, uint32_t GWVWD, uint32_t bpeD, const HardwareConstants & hw_consts, uint32_t WGs_per_tile, uint32_t WGs_per_tile_XCD, double & store, double & store_edge) const : double
++computeL1CacheHitRate(const HardwareConstants & hw, double MT0, double MT1, uint32_t depthU, uint32_t bpeA, uint32_t bpeB, int NTA, int NTB, uint32_t GRVWA, uint32_t GRVWB, bool DTVA, bool DTVB, bool isSwizzleA, bool isSwizzleB, uint32_t VWA, uint32_t VWB, bool transA, bool transB, double lda, double ldb, int NLCA, int NLCB, uint32_t threadnum, uint32_t NumWave0, uint32_t NumWave1) const : L1CacheHitRate
++computeL2CacheHitRate(uint32_t M, uint32_t N, uint32_t K, const HardwareConstants & hw, uint32_t XCC, uint32_t XCCG, uint32_t gsu, int32_t wgm, uint32_t batches, uint32_t bpeA, uint32_t bpeB, int32_t NTA, int32_t NTB, bool isGSUWGMRR) const : L2CacheHitRate
++computeL3CacheHitRate(double M, double N, double K, const HardwareConstants & hw, uint32_t bpeA, uint32_t bpeB, int NTA, int NTB, int N_WGs_total, int M_WGs_total, int N_WGs_per_tile, int M_WGs_per_tile) const : L3CacheHitRate
++getGlobalReadQueueFullStallCycles(int currentCycle, std::deque<int> & fifo, int bpRead, int numWaves, bool isStall, bool isSgprOffset) const : int
++getHardwareConstants(const hardware_t::architecture_t arch) const : HardwareConstants
++getLocalReadCompletionCycle(int currentCycle, std::queue<int> & fifo, int numLR) const : int
++getLocalReadQueueFullStallCycles(int currentCycle, std::queue<int> & fifo, int bpRead, int numWaves, bool isStall, double bankConflict) const : int
++getLocalWriteQueueFullStallCycles(int currentCycle, int previousLW, int issueCycles, int bpWrite, int numWaves) const : int
++getLoop_time(MemoryAccessCosts & mem, double math, uint32_t loopCnt, double pgr, uint32_t num_tiles, bool large) const : double
++getMinTieBreakerInfo() const : MinTieBreakerInfo
++getTieBreakerInfo() const : TieBreakerInfo
++isBetter(ProblemInfo problem, TieBreakerInfo previousSolution) const : bool
++isBetter(TieBreakerInfo previousSolution, TieBreakerInfo currentSolution) const : bool
++isBetter(MinTieBreakerInfo previousSolution, MinTieBreakerInfo currentSolution) const : bool
++predictedPerformance() const : PredictedPerformance
++pushLocalReadWrite(int currentCycle, std::queue<int> & fifo, int bpr, double bankConflict, bool isLocalRead, int numPreviousLRs) : void
++resolveOccupancy(const HardwareConstants & hw, double perf, double prefetch, double mathCost, double storeCost, uint32_t num_tiles, uint32_t CUOccupancy, uint32_t loopCnt) const : double
++setHardware(hardware_t::architecture_t arch) : void
++setProblem(ProblemInfo p) : void
++setSolution(SizeMapping sm) : void
+__
++hw_consts : HardwareConstants
++perfInfo : TieBreakerInfo
++problem : ProblemInfo
++sizeMapping : SizeMapping
+}
+class "origami::Formocast::SizeMapping" as C_0016569476004856074461
+class C_0016569476004856074461 {
+__
++CUOccupancy : int
++DirectToLdsA : bool
++DirectToLdsB : bool
++DirectToVgprA : bool
++DirectToVgprB : bool
++LocalSplitU : int
++MathClocksUnrolledLoop : int
++NumLoadsCoalescedA : int
++NumLoadsCoalescedB : int
++PrefetchGlobalRead : int
++VectorWidthA : int
++VectorWidthB : int
++depthU : size_t
++globalAccumulation : int
++globalSplitU : int16_t
++globalSplitUCoalesced : bool
++globalSplitUWorkGroupMappingRoundRobin : bool
++grvwA : size_t
++grvwB : size_t
++gwvwC : size_t
++gwvwD : size_t
++macroTile : std::array<int,3>
++matrixInstruction : std::array<int,4>
++waveGroup : std::array<int,2>
++waveNum : size_t
++workGroupMapping : int
++workGroupMappingXCC : int
++workGroupMappingXCCGroup : int
+}
+class "origami::Formocast::L2CacheHitRate" as C_0014559388743658931316
+class C_0014559388743658931316 {
+__
++tile0HitRate : double
++tile1HitRate : double
++totalHitRate : double
+}
+class "origami::Formocast::L1CacheHitRate" as C_0018303627137485206773
+class C_0018303627137485206773 {
+__
+}
+class "origami::Formocast::L3CacheHitRate" as C_0015747133476313469415
+class C_0015747133476313469415 {
+__
+}
+class "origami::Formocast::BankConflictResult" as C_0012023723059272642405
+class C_0012023723059272642405 {
+__
++ratioA : double
++ratioB : double
+}
+class "origami::Formocast::CacheHitRates" as C_0016079576935757634301
+class C_0016079576935757634301 {
+__
++L1_hit : L1CacheHitRate
++L2_hit : L2CacheHitRate
++L3_hit : L3CacheHitRate
+}
+class "origami::Formocast::MemoryAccessCosts" as C_0006711546406264923762
+class C_0006711546406264923762 {
++operator==(const MemoryAccessCosts & rhs) const : bool
+__
++A_mem_l1_req : double
++B_mem_l1_req : double
++MT_A_L1_req : double
++MT_A_L2_req : double
++MT_A_L3_req : double
++MT_A_hbm_req : double
++MT_B_L1_req : double
++MT_B_L2_req : double
++MT_B_L3_req : double
++MT_B_hbm_req : double
++cache_hits : CacheHitRates
++l1_hit : double
++l2_hit : double
++l3_hit : double
++mem_hbm_req : double
++mem_l1_req : double
++mem_l2_req : double
++mem_l3_req : double
++mem_loop_hbm_req : double
++mem_loop_l1_req : double
++mem_loop_l2_req : double
++mem_loop_l3_req : double
++mem_overall : double
++tcc_ea0_coalscedA : double
++tcc_ea0_coalscedB : double
+}
+class "origami::Formocast::PredictedPerformance" as C_0001404041550752499872
+class C_0001404041550752499872 {
+__
++CUOccupancy : double
++GlobalSplitU : double
++LocalSplitU : double
++MT0 : double
++MT1 : double
++NumCUs : double
++PGR : double
++WorkGroupMapping : double
++depthU : double
++gsu : double
++hitRate : double
++init : double
++loop : double
++loopCnt : double
++lsu : double
++math_overall : double
++memCosts : MemoryAccessCosts
++mem_overall : double
++microSeconds : double
++num_tiles : double
++perf : double
++preloop : double
++store : double
++tail : double
+}
+class "origami::Formocast::HardwareConstants" as C_0006455397044744102104
+class C_0006455397044744102104 {
++print() const : void
+__
++L1BusWidthPerCU : double
++L1CacheCapacity : double
++L1CacheLineSize : double
++L1WriteBusWidthPerCU : double
++L2BusWidthPerCU : double
++L2CacheCapacity : double
++L2CacheLineSize : double
++L2ReadArbEff : double
++L2WriteArbEff : double
++L2WriteBusWidthPerCU : double
++L3BandWidth : double
++L3CacheCapacity : double
++LocalReadBaseLatencyB128 : uint32_t
++LocalReadBaseLatencyB32 : uint32_t
++LocalReadBaseLatencyB64 : uint32_t
++LocalReadConflictMultiplierB128 : uint32_t
++LocalReadConflictMultiplierB32 : uint32_t
++LocalReadConflictMultiplierB64 : uint32_t
++LocalWriteBaseLatencyB128 : uint32_t
++LocalWriteBaseLatencyB32 : uint32_t
++LocalWriteBaseLatencyB64 : uint32_t
++LocalWriteConflictMultiplierB128 : uint32_t
++LocalWriteConflictMultiplierB32 : uint32_t
++LocalWriteConflictMultiplierB64 : uint32_t
++NumCUs : double
++NumXCDs : uint32_t
++architecture : hardware_t::architecture_t
++boost_frequency : double
++flopsPerClk : double
++hbmBandWidth : double
++initialCost : double
++initialCostHit : double
++math_frequency : double
++maxBandWidthHBM : double
++mem_frequency : double
++wavefrontSize : double
+}
+class "origami::Formocast::TieBreakerInfo" as C_0012180673596984021506
+class C_0012180673596984021506 {
++operator==(const TieBreakerInfo & rhs) const : bool
+__
++du : uint32_t
++gsu : double
++loop : double
++lsu : double
++math : double
++memory : MemoryAccessCosts
++mt0 : double
++mt1 : double
++perf : double
++preloop : double
++store : double
++svw : int
++tail : double
+}
+class "origami::Formocast::MinTieBreakerInfo" as C_0002754945232766170543
+class C_0002754945232766170543 {
++operator==(const MinTieBreakerInfo & rhs) const : bool
+__
++du : uint32_t
++mt0 : double
++mt1 : double
++svw : int
+}
+class "origami::Formocast::ProblemInfo" as C_0010262756508065532660
+class C_0010262756508065532660 {
+__
++K : double
++M : double
++N : double
++NumBatches : double
++bpeA : uint32_t
++bpeB : uint32_t
++bpeCompute : uint32_t
++bpeD : uint32_t
++dataType : data_type_t
++swizzleTensorA : bool
++swizzleTensorB : bool
++transA : bool
++transB : bool
+}
+class "origami::Formocast::IntermediatePerformanceMetrics" as C_0001969171739234499446
+class C_0001969171739234499446 {
+__
++cache_hits : CacheHitRates
++compute_cycles : double
++local_split_overhead : double
++output_write_cost : double
++output_write_cost_edge : double
++prefetch_cost : double
++split_accumulation_overhead : double
++startup_cost : double
++tile0_l1_request : double
++tile0_l2_request : double
++tile0_l3_request : double
++tile0_mem_request : double
++tile1_l1_request : double
++tile1_l2_request : double
++tile1_l3_request : double
++tile1_mem_request : double
+}
+class "origami::CsvThreadState" as C_0011015928077192548921
+class C_0011015928077192548921 {
+__
++current_row : std::vector<std::pair<std::string,std::string>>
++row_in_progress : bool
+}
+class "cms_kernel_entry_t" as C_0010789117475486365863
+class C_0010789117475486365863 {
+__
++k : uint16_t
++m : uint16_t
++mi_dtype : origami::data_type_t
++n : uint16_t
++speedup_x100 : uint8_t
++trans_a : origami::transpose_t
++trans_b : origami::transpose_t
+}
+C_0017562627866016277793 ..> C_0004868114819844418214
+C_0004212684887485598138 ..> C_0004868114819844418214
+C_0010414744828727438561 ..> C_0017562627866016277793
+C_0010937503697355599442 ..> C_0010055496250131008957
+C_0015900121498491174714 ..> C_0011387165671795180411
+C_0007800945462650953281 ..> C_0003221213549413421105
+C_0011653509121605273921 ..> C_0012044226445627307967
+C_0016039944391396653635 ..> C_0015742066888513274480
+C_0014190240265330757787 ..> C_0008039542198097589827
+C_0014139893217472672158 ..> C_0001754560252263997073
+C_0004739914261480533320 ..> C_0007024451548188173915
+C_0004739914261480533320 ..> C_0003806934907874807857
+C_0007837082916146316508 ..> C_0004739914261480533320
+C_0003123175577379425339 ..> C_0002960930399967712071
+C_0003123175577379425339 ..> C_0003806934907874807857
+C_0003123175577379425339 ..> C_0001637990586469455113
+C_0001184936260173463952 ..> C_0004868114819844418214
+C_0002807895528268734290 ..> C_0001184936260173463952
+C_0005665558763445273993 ..> C_0004868114819844418214
+C_0011832707223999783021 ..> C_0005665558763445273993
+C_0016772482052473192023 ..> C_0016435982118796032651
+C_0016772482052473192023 o-- C_0004868114819844418214 : -file_path_
+C_0016772482052473192023 o-- C_0001159100064053159781 : -log_file_
+C_0016772482052473192023 o-- C_0000030196052979713400 : -enabled_
+C_0016772482052473192023 o-- C_0003510203749885179598 : -format_
+C_0016772482052473192023 o-- C_0017562627866016277793 : -columns_
+C_0016772482052473192023 o-- C_0004212684887485598138 : -column_index_
+C_0016772482052473192023 o-- C_0010414744828727438561 : -rows_
+C_0013612784797765404019 o-- C_0017684908181975157758 : -stream_
+C_0013612784797765404019 o-- C_0016435982118796032651 : -level_
+C_0011387165671795180411 o-- C_0008039542198097589827 : +mi_input_type
+C_0017074985626407367331 o-- C_0012044226445627307967 : +gemm_pick
+C_0003221213549413421105 ..> C_0010055496250131008957
+C_0003221213549413421105 o-- C_0012044226445627307967 : +mt
+C_0003221213549413421105 o-- C_0012044226445627307967 : +mi
+C_0003221213549413421105 o-- C_0013913596728368104749 : +reduction_strategy
+C_0003221213549413421105 o-- C_0014704697952553093951 : +prediction_mode
+C_0003221213549413421105 o-- C_0002236669111211952287 : +target
+C_0003221213549413421105 o-- C_0002243299770376561859 : +grid_selection
+C_0003221213549413421105 o-- C_0012044226445627307967 : +cluster_dim
+C_0003221213549413421105 o-- C_0010937503697355599442 : +backend
+C_0002526819759604120192 o-- C_0003221213549413421105 : +config
+C_0002702702357064254186 o-- C_0012044226445627307967 : +size
+C_0002702702357064254186 o-- C_0001754560252263997073 : +a_transpose
+C_0002702702357064254186 o-- C_0001754560252263997073 : +b_transpose
+C_0002702702357064254186 o-- C_0008039542198097589827 : +a_dtype
+C_0002702702357064254186 o-- C_0008039542198097589827 : +b_dtype
+C_0002702702357064254186 o-- C_0008039542198097589827 : +c_dtype
+C_0002702702357064254186 o-- C_0008039542198097589827 : +d_dtype
+C_0002702702357064254186 o-- C_0008039542198097589827 : +mi_dtype
+C_0000119433294260253632 ..> C_0005779716007311401989
+C_0000119433294260253632 ..> C_0007953971464320435452
+C_0000119433294260253632 ..> C_0008039542198097589827
+C_0000119433294260253632 ..> C_0011653509121605273921
+C_0000119433294260253632 ..> C_0012044226445627307967
+C_0000119433294260253632 ..> C_0004868114819844418214
+C_0000119433294260253632 o-- C_0015742066888513274480 : +arch
+C_0000119433294260253632 o-- C_0008097826833374244005 : +mem_bw_per_wg_coefficients
+C_0000119433294260253632 o-- C_0013254016412352415120 : +pci_chip_id
+C_0000119433294260253632 --> C_0015742066888513274480 : +INSTRUCTION_MAP
+C_0000119433294260253632 --> C_0011387165671795180411 : +INSTRUCTION_MAP
+C_0015742066888513274480 --+ C_0000119433294260253632
+C_0007953971464320435452 --+ C_0000119433294260253632
+C_0007953971464320435452 o-- C_0008097826833374244005 : +mem_bw_per_wg_coefficients
+C_0007024451548188173915 ..> C_0002702702357064254186
+C_0007024451548188173915 ..> C_0000119433294260253632
+C_0007024451548188173915 ..> C_0003221213549413421105
+C_0007024451548188173915 o-- C_0016039944391396653635 : +arch
+C_0007024451548188173915 o-- C_0014190240265330757787 : +a_dtype
+C_0007024451548188173915 o-- C_0014190240265330757787 : +b_dtype
+C_0007024451548188173915 o-- C_0014190240265330757787 : +mi_dtype
+C_0007024451548188173915 o-- C_0014139893217472672158 : +a_transpose
+C_0007024451548188173915 o-- C_0014139893217472672158 : +b_transpose
+C_0007024451548188173915 o-- C_0009733732280083659519 : +mt_m
+C_0007024451548188173915 o-- C_0009733732280083659519 : +mt_n
+C_0007024451548188173915 o-- C_0009733732280083659519 : +mt_k
+C_0007024451548188173915 o-- C_0004660609711974639642 : +hand_optimized_main_loop
+C_0007024451548188173915 o-- C_0004660609711974639642 : +subtile
+C_0007024451548188173915 o-- C_0009733732280083659519 : +min_m
+C_0007024451548188173915 o-- C_0009733732280083659519 : +max_m
+C_0007024451548188173915 o-- C_0009733732280083659519 : +min_n
+C_0007024451548188173915 o-- C_0009733732280083659519 : +max_n
+C_0007024451548188173915 o-- C_0009733732280083659519 : +min_k
+C_0007024451548188173915 o-- C_0009733732280083659519 : +max_k
+C_0002960930399967712071 ..> C_0004868114819844418214
+C_0002960930399967712071 o-- C_0015742066888513274480 : +arch
+C_0002960930399967712071 o-- C_0008039542198097589827 : +mi_dtype
+C_0002960930399967712071 o-- C_0001754560252263997073 : +a_transpose
+C_0002960930399967712071 o-- C_0001754560252263997073 : +b_transpose
+C_0001637990586469455113 ..> C_0002960930399967712071
+C_0013049838418465060770 ..> C_0002702702357064254186
+C_0013049838418465060770 ..> C_0000119433294260253632
+C_0013049838418465060770 ..> C_0003221213549413421105
+C_0013049838418465060770 ..> C_0007024451548188173915
+C_0013049838418465060770 ..> C_0002960930399967712071
+C_0013049838418465060770 ..> C_0015742066888513274480
+C_0013049838418465060770 ..> C_0008039542198097589827
+C_0013049838418465060770 ..> C_0001754560252263997073
+C_0013049838418465060770 o-- C_0007837082916146316508 : -entries_
+C_0013049838418465060770 o-- C_0003123175577379425339 : -hand_optimized_map_
+C_0013049838418465060770 o-- C_0003806934907874807857 : -default_params_
+C_0010625111351273626858 ..> C_0002702702357064254186
+C_0010625111351273626858 ..> C_0000119433294260253632
+C_0010625111351273626858 ..> C_0003221213549413421105
+C_0010625111351273626858 o-- C_0003806934907874807857 : +heuristic
+C_0010625111351273626858 o-- C_0013913596728368104749 : +reduction_strategy
+C_0010625111351273626858 o-- C_0015668162809743790064 : +tile_schedule
+C_0010625111351273626858 o-- C_0017763486704927646606 : +traffic
+C_0010625111351273626858 o-- C_0009670377008746410467 : +wgm
+C_0018185458364815664165 ..> C_0015742066888513274480
+C_0018185458364815664165 ..> C_0006711546406264923762
+C_0018185458364815664165 ..> C_0001404041550752499872
+C_0018185458364815664165 ..> C_0018303627137485206773
+C_0018185458364815664165 ..> C_0014559388743658931316
+C_0018185458364815664165 ..> C_0015747133476313469415
+C_0018185458364815664165 ..> C_0002754945232766170543
+C_0018185458364815664165 ..> C_0013148193969105672040
+C_0018185458364815664165 ..> C_0005806186069579407039
+C_0018185458364815664165 ..> C_0002807895528268734290
+C_0018185458364815664165 ..> C_0004868114819844418214
+C_0018185458364815664165 ..> C_0012023723059272642405
+C_0018185458364815664165 o-- C_0016569476004856074461 : +sizeMapping
+C_0018185458364815664165 o-- C_0010262756508065532660 : +problem
+C_0018185458364815664165 o-- C_0006455397044744102104 : +hw_consts
+C_0018185458364815664165 o-- C_0012180673596984021506 : +perfInfo
+C_0016569476004856074461 --+ C_0018185458364815664165
+C_0016569476004856074461 o-- C_0003008222320783655765 : +macroTile
+C_0016569476004856074461 o-- C_0003243893355394035101 : +matrixInstruction
+C_0016569476004856074461 o-- C_0013364202040137716423 : +waveGroup
+C_0014559388743658931316 --+ C_0018185458364815664165
+C_0018303627137485206773 --+ C_0018185458364815664165
+C_0014559388743658931316 <|-- C_0018303627137485206773
+C_0015747133476313469415 --+ C_0018185458364815664165
+C_0014559388743658931316 <|-- C_0015747133476313469415
+C_0012023723059272642405 --+ C_0018185458364815664165
+C_0016079576935757634301 --+ C_0018185458364815664165
+C_0016079576935757634301 o-- C_0018303627137485206773 : +L1_hit
+C_0016079576935757634301 o-- C_0014559388743658931316 : +L2_hit
+C_0016079576935757634301 o-- C_0015747133476313469415 : +L3_hit
+C_0006711546406264923762 --+ C_0018185458364815664165
+C_0006711546406264923762 o-- C_0016079576935757634301 : +cache_hits
+C_0001404041550752499872 --+ C_0018185458364815664165
+C_0001404041550752499872 o-- C_0006711546406264923762 : +memCosts
+C_0006455397044744102104 --+ C_0018185458364815664165
+C_0006455397044744102104 o-- C_0015742066888513274480 : +architecture
+C_0012180673596984021506 --+ C_0018185458364815664165
+C_0012180673596984021506 o-- C_0006711546406264923762 : +memory
+C_0002754945232766170543 --+ C_0018185458364815664165
+C_0010262756508065532660 --+ C_0018185458364815664165
+C_0010262756508065532660 o-- C_0008039542198097589827 : +dataType
+C_0001969171739234499446 --+ C_0018185458364815664165
+C_0001969171739234499446 o-- C_0016079576935757634301 : +cache_hits
+C_0011015928077192548921 o-- C_0011832707223999783021 : +current_row
+C_0010789117475486365863 o-- C_0008039542198097589827 : +mi_dtype
+C_0010789117475486365863 o-- C_0001754560252263997073 : +trans_a
+C_0010789117475486365863 o-- C_0001754560252263997073 : +trans_b
+
+'Generated with clang-uml, version 0.0.0-unknown
+'LLVM version AMD clang version 23.0.0git
+@enduml

@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-03" />
+  <title>Staged evaluation: prepare known values and share the formula</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Staged evaluation: prepare known values and share the
+formula</h1>
+<p class="date">2026-10-03</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#staging-boundary" id="toc-staging-boundary">1. Separate
+when values are known from how formulas are represented</a></li>
+<li><a href="#staging-current" id="toc-staging-current">2. What is
+already explicit in the current code</a></li>
+<li><a href="#staging-prepare" id="toc-staging-prepare">3. Prepare only
+what the caller actually knows</a></li>
+<li><a href="#staging-formula" id="toc-staging-formula">4. Write the
+phase formula once</a></li>
+<li><a href="#staging-result" id="toc-staging-result">5. A bounded
+experiment, not a full-model proof</a></li>
+<li><a href="#staging-templates" id="toc-staging-templates">6. Where
+expression templates and specialization fit</a></li>
+<li><a href="#staging-migration" id="toc-staging-migration">7. Migration
+and next evidence</a></li>
+<li><a href="#staging-reproduce" id="toc-staging-reproduce">8. Reproduce
+the example</a></li>
+</ul>
+</nav>
+<p><strong>Worked design example · proposed alternative, not a
+production patch.</strong> A caller may evaluate many problems using the
+same hardware facts and kernel configuration. A model developer may also
+want to see the expression that produced a cost. These are related but
+different needs: reuse known work, and interpret one formula in more
+than one way.</p>
+<p>The meeting's <strong>39:41</strong> discussion separates when
+hardware, configuration, and problem information become known. At
+<strong>45:38</strong>, Ryan describes cost equations using
+multiplication, modulo, addition, and maxima. This example tests a small
+part of that design space: prepare a few fixed values and evaluate one
+existing phase formula numerically or with an expression trace.</p>
+<p>It does not build a new model-authoring language, prove a faster
+binary, or convert all of Origami to templates. It deliberately starts
+below that level.</p>
+<h2 id="staging-boundary">1. Separate when values are known from how
+formulas are represented</h2>
+<p>There are two independent choices. A prepared value can hold reusable
+inputs without using templates at all. Separately, a formula can
+delegate its arithmetic operations to a numeric or explanatory
+evaluator. The diagram shows both; neither requires generating machine
+code at runtime.</p>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 950" role="img" aria-labelledby="staging-flow-title staging-flow-desc">
+<title id="staging-flow-title">
+Prepare known values; evaluate one formula in two ways
+</title>
+<desc id="staging-flow-desc">The current code evaluates a concrete
+numeric phase and caches intermediates per call. The proposal prepares
+known phase inputs and evaluates the same restricted formula numerically
+or with a concrete expression trace.</desc>
+<defs><marker id="staging-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466"/></marker></defs>
+<rect width="1040" height="950" fill="white"/>
+<rect x="20" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<rect x="540" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="20" y="40" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="25" font-weight="bold"><tspan x="20" dy="0">Prepare
+known values; evaluate one formula in two ways</tspan></text>
+<text x="40" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="40" dy="0">TODAY
+— observed code</tspan></text>
+<text x="560" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="560" dy="0">PROPOSED
+— worked example</tspan></text>
+<rect x="60" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="60" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="60" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<rect x="580" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<rect x="580" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="260" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">One
+prediction request</tspan></text>
+<text x="260" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Per-call
+context</tspan><tspan x="260" dy="28.75">already caches
+intermediates</tspan></text>
+<text x="260" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Concrete
+double arithmetic</tspan><tspan x="260" dy="28.75">fixed control
+flow</tspan></text>
+<text x="260" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Scalar
+phase cost</tspan><tspan x="260" dy="28.75">no expression
+returned</tspan></text>
+<text x="260" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Another
+request</tspan><tspan x="260" dy="28.75">new evaluation
+context</tspan></text>
+<text x="780" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Inputs
+known for reuse</tspan></text>
+<text x="780" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Prepare
+fixed phase terms</tspan><tspan x="780" dy="28.75">keep shape terms
+dynamic</tspan></text>
+<text x="780" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">One
+phase formula</tspan><tspan x="780" dy="28.75">Numeric or Explain
+algebra</tspan></text>
+<text x="780" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Cost
+/ expression trace</tspan><tspan x="780" dy="28.75">same arithmetic
+structure</tspan></text>
+<text x="780" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">More
+requests</tspan><tspan x="780" dy="28.75">reuse prepared
+values</tspan></text>
+<path d="M 260 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 260 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 260 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 260 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 780 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 780 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 780 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<path d="M 780 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#staging-flow-arrow)"/>
+<text x="45" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="45" dy="0">Current
+code already avoids some repetition.</tspan></text>
+<text x="560" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="560" dy="0">Preparation
+does not compile runtime types.</tspan></text>
+<rect x="20" y="845" width="1000" height="85" rx="10" stroke="#868e96" fill="#F8F9FA" stroke-width="2"/>
+<text x="40" y="872" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="16" font-weight="bold"><tspan x="40" dy="0">Legend</tspan></text>
+<rect x="135" y="858" width="24" height="20" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2"/>
+<text x="170" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="170" dy="0">Caller
+/ workload owner</tspan></text>
+<rect x="465" y="858" width="24" height="20" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2"/>
+<text x="500" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="500" dy="0">Origami
+library (current or proposed)</tspan></text>
+<text x="40" y="911" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="40" dy="0">Arrows
+show evaluation flow, not compile-time dependencies.</tspan></text>
+</svg>
+<figcaption>
+Current code already caches intermediate values inside a prediction
+context. The proposal tests reuse across calls and a second
+interpretation of one phase formula. It does not assume that every
+intermediate is independent of shape.
+</figcaption>
+</figure>
+<h2 id="staging-current">2. What is already explicit in the current
+code</h2>
+<p>These excerpts come from
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>. The compute cost
+for a matrix tile multiplies the number of matrix instructions by the
+latency supplied by the hardware description:</p>
+<p><code>src/origami/gemm.cpp:919–931</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">size_t</span> compute_mt_compute_latency<span class="op">(</span><span class="at">const</span> <span class="dt">problem_t</span><span class="op">&amp;</span> problem<span class="op">,</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>                                  <span class="at">const</span> <span class="dt">hardware_t</span><span class="op">&amp;</span> hardware<span class="op">,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>                                  <span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Compute the number of matrix instructions</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> N_MI <span class="op">=</span> compute_number_matrix_instructions<span class="op">(</span>config<span class="op">.</span>mt<span class="op">,</span> config<span class="op">.</span>mi<span class="op">);</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Latency of a single MT_MxMT_NxMT_k tile is the latency of one MI multiplied by</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="co">// number of MI per MT_MxMT_NxMT_k.</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> L_MI <span class="op">=</span> hardware<span class="op">.</span>get_mi_latency<span class="op">(</span>config<span class="op">.</span>mi<span class="op">.</span>m<span class="op">,</span> config<span class="op">.</span>mi<span class="op">.</span>n<span class="op">,</span> config<span class="op">.</span>mi<span class="op">.</span>k<span class="op">,</span> problem<span class="op">.</span>mi_dtype<span class="op">);</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> L_MT <span class="op">=</span> L_MI <span class="op">*</span> N_MI<span class="op">;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> L_MT<span class="op">;</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Once configuration, instruction data type, and the relevant hardware
+facts are fixed, this particular term can be prepared. That does not
+make the entire prediction independent of problem shape. Today's
+<code>context_t</code> already computes grid dimensions, launch
+parameters, traffic, and other intermediates once per evaluation
+(<code>gemm.cpp:51–113</code>). We are not proposing to fix an absence
+of local caching.</p>
+<p>The second excerpt combines memory and compute costs for the
+steady-state portion of the main loop. The prefetch setting
+<code>pgr</code> determines whether the terms add or overlap; the latter
+is modeled with a maximum:</p>
+<p><code>src/origami/gemm.cpp:2233–2240</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_mem_stream         <span class="op">=</span> L_mem <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">);</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_compute_stream     <span class="op">=</span> L_compute <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">);</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_compute_stream_eff <span class="op">=</span> L_compute_stream <span class="op">*</span> effective_tile_penalty<span class="op">;</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">double</span> L_main <span class="op">=</span> <span class="op">(</span>pgr <span class="op">&lt;=</span> <span class="dv">1</span><span class="op">)</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>      <span class="op">?</span> <span class="op">(</span>L_mem_stream <span class="op">+</span> L_compute_stream_eff<span class="op">)</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>      <span class="op">:</span> <span class="bu">std::</span>max<span class="op">(</span>L_mem_stream<span class="op">,</span> L_compute_stream_eff<span class="op">);</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  L_main <span class="op">*=</span> eff_scale<span class="op">;</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  L_main <span class="op">+=</span> L_cvt <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">)</span> <span class="op">*</span> effective_tile_penalty<span class="op">;</span></span></code></pre></div>
+<p>This is a real, bounded place to try another representation. The
+surrounding function also models prologue, drain, terminal, tail, and
+other effects. Replacing the whole model with this short expression
+would discard those costs.</p>
+<p>Two limitations are visible here. The reusable numeric calculation is
+embedded in per-call evaluation, and the formula directly produces a
+<code>double</code>. A separate explanation function could describe it,
+but would duplicate the formula unless both evaluations shared a
+source.</p>
+<h2 id="staging-prepare">3. Prepare only what the caller actually
+knows</h2>
+<p>The proposed preparation step accepts already resolved instruction
+cost/count, overlap mode, and conversion cost. These are example inputs,
+not a replacement for Origami's hardware lookup or launch planning:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> FixedInputs <span class="op">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> instruction_cycles<span class="op">;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t instruction_count<span class="op">;</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> overlap<span class="op">;</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> conversion_cycles<span class="op">;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> PreparedPhase <span class="op">{</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> compute_cycles<span class="op">;</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="dt">bool</span> overlap<span class="op">;</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> conversion_cycles<span class="op">;</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>PreparedPhase prepare<span class="op">(</span>FixedInputs fixed<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> compute <span class="op">=</span> fixed<span class="op">.</span>instruction_cycles <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>fixed<span class="op">.</span>instruction_count<span class="op">);</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>compute<span class="op">)</span> <span class="op">||</span> compute <span class="op">&lt;</span> <span class="fl">0.0</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>        <span class="op">||</span> <span class="op">!</span><span class="bu">std::</span>isfinite<span class="op">(</span>fixed<span class="op">.</span>conversion_cycles<span class="op">)</span> <span class="op">||</span> fixed<span class="op">.</span>conversion_cycles <span class="op">&lt;</span> <span class="fl">0.0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">&quot;invalid fixed phase costs&quot;</span><span class="op">);</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="op">{</span>compute<span class="op">,</span> fixed<span class="op">.</span>overlap<span class="op">,</span> fixed<span class="op">.</span>conversion_cycles<span class="op">};</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> DynamicInputs <span class="op">{</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> memory_cycles<span class="op">;</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>size_t main_iterations<span class="op">;</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> tile_penalty<span class="op">;</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> efficiency_scale<span class="op">;</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p><code>PreparedPhase</code> is a value the caller owns. Preparation
+computes the fixed compute term once; repeated evaluations can reuse
+that value. The example's public structs illustrate the split, not a
+sealed production validation API.</p>
+<p>Memory cost, iteration count, tile penalty, and efficiency scale
+remain dynamic. Keeping those arguments explicit prevents a
+hardware-only preparation step from silently freezing a shape-dependent
+term. A real adapter must establish the dependencies before deciding
+what can move into preparation.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Input or decision</th>
+<th>When this example treats it as known</th>
+<th>What can invalidate reuse</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Instruction count and latency</td>
+<td>Preparation</td>
+<td>Configuration, data type, hardware facts or calibration change</td>
+</tr>
+<tr class="even">
+<td>Overlap choice and conversion cost</td>
+<td>Preparation</td>
+<td>Model/backend schedule or coefficient changes</td>
+</tr>
+<tr class="odd">
+<td>Memory cost, main iterations, penalty and scale</td>
+<td>Evaluation</td>
+<td>Problem shape and launch/model context</td>
+</tr>
+<tr class="even">
+<td>Numeric versus explanatory evaluator type</td>
+<td>C++ compilation of its call site</td>
+<td>A newly supported evaluator implementation</td>
+</tr>
+</tbody>
+</table>
+<p>This is not a complete cache design. A retained value needs an
+ownership/lifetime policy; any shared cache also needs keys covering all
+relevant model and request context. The earlier <a
+href="design-walkthrough-plans-2026-10-03.html">plan discussion</a>
+explains why recording a tile alone is insufficient.</p>
+<h2 id="staging-formula">4. Write the phase formula once</h2>
+<p>The formula delegates constant construction, addition,
+multiplication, and maximum to an <code>Algebra</code> object. Here
+“algebra” means that small set of operations, not an assumption that
+floating-point rewrites obey all real-number identities:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Algebra<span class="op">&gt;</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="kw">auto</span> evaluate<span class="op">(</span><span class="at">const</span> PreparedPhase<span class="op">&amp;</span> fixed<span class="op">,</span> DynamicInputs dynamic<span class="op">,</span> Algebra algebra<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>dynamic<span class="op">.</span>memory_cycles<span class="op">)</span> <span class="op">||</span> dynamic<span class="op">.</span>memory_cycles <span class="op">&lt;</span> <span class="fl">0.0</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>        <span class="op">||</span> <span class="op">!</span><span class="bu">std::</span>isfinite<span class="op">(</span>dynamic<span class="op">.</span>tile_penalty<span class="op">)</span> <span class="op">||</span> dynamic<span class="op">.</span>tile_penalty <span class="op">&lt;</span> <span class="fl">0.0</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>        <span class="op">||</span> <span class="op">!</span><span class="bu">std::</span>isfinite<span class="op">(</span>dynamic<span class="op">.</span>efficiency_scale<span class="op">)</span> <span class="op">||</span> dynamic<span class="op">.</span>efficiency_scale <span class="op">&lt;</span> <span class="fl">0.0</span><span class="op">)</span> <span class="op">{</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">&quot;invalid dynamic phase inputs&quot;</span><span class="op">);</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> iterations <span class="op">=</span> algebra<span class="op">.</span>constant<span class="op">(</span><span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>dynamic<span class="op">.</span>main_iterations<span class="op">));</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> penalty <span class="op">=</span> algebra<span class="op">.</span>constant<span class="op">(</span>dynamic<span class="op">.</span>tile_penalty<span class="op">);</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> memory <span class="op">=</span> algebra<span class="op">.</span>multiply<span class="op">(</span>algebra<span class="op">.</span>constant<span class="op">(</span>dynamic<span class="op">.</span>memory_cycles<span class="op">),</span> iterations<span class="op">);</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="kw">auto</span> compute <span class="op">=</span> algebra<span class="op">.</span>multiply<span class="op">(</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>        algebra<span class="op">.</span>multiply<span class="op">(</span>algebra<span class="op">.</span>constant<span class="op">(</span>fixed<span class="op">.</span>compute_cycles<span class="op">),</span> iterations<span class="op">),</span> penalty<span class="op">);</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="kw">auto</span> main <span class="op">=</span> fixed<span class="op">.</span>overlap <span class="op">?</span> algebra<span class="op">.</span>maximum<span class="op">(</span>memory<span class="op">,</span> compute<span class="op">)</span> <span class="op">:</span> algebra<span class="op">.</span>add<span class="op">(</span>memory<span class="op">,</span> compute<span class="op">);</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    main <span class="op">=</span> algebra<span class="op">.</span>multiply<span class="op">(</span>main<span class="op">,</span> algebra<span class="op">.</span>constant<span class="op">(</span>dynamic<span class="op">.</span>efficiency_scale<span class="op">));</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> algebra<span class="op">.</span>add<span class="op">(</span>main<span class="op">,</span> algebra<span class="op">.</span>multiply<span class="op">(</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>        algebra<span class="op">.</span>multiply<span class="op">(</span>algebra<span class="op">.</span>constant<span class="op">(</span>fixed<span class="op">.</span>conversion_cycles<span class="op">),</span> iterations<span class="op">),</span> penalty<span class="op">));</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>The numeric interpretation is ordinary scalar arithmetic:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Numeric <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> constant<span class="op">(</span><span class="dt">double</span> value<span class="op">)</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> value<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> add<span class="op">(</span><span class="dt">double</span> left<span class="op">,</span> <span class="dt">double</span> right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> left <span class="op">+</span> right<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> multiply<span class="op">(</span><span class="dt">double</span> left<span class="op">,</span> <span class="dt">double</span> right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> left <span class="op">*</span> right<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> maximum<span class="op">(</span><span class="dt">double</span> left<span class="op">,</span> <span class="dt">double</span> right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span> <span class="cf">return</span> <span class="bu">std::</span>max<span class="op">(</span>left<span class="op">,</span> right<span class="op">);</span> <span class="op">}</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>The explanation interpretation performs the same operations while
+recording a string expression. Its concrete value makes parity with
+numeric evaluation testable:</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> TraceValue <span class="op">{</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> value<span class="op">;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>string expression<span class="op">;</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Explain <span class="op">{</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    TraceValue constant<span class="op">(</span><span class="dt">double</span> value<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>        <span class="bu">std::</span>ostringstream text<span class="op">;</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>        text <span class="op">&lt;&lt;</span> value<span class="op">;</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="op">{</span>value<span class="op">,</span> text<span class="op">.</span>str<span class="op">()};</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    TraceValue add<span class="op">(</span>TraceValue left<span class="op">,</span> TraceValue right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="op">{</span>left<span class="op">.</span>value <span class="op">+</span> right<span class="op">.</span>value<span class="op">,</span> <span class="st">&quot;(&quot;</span> <span class="op">+</span> left<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;+&quot;</span> <span class="op">+</span> right<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;)&quot;</span><span class="op">};</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a>    TraceValue multiply<span class="op">(</span>TraceValue left<span class="op">,</span> TraceValue right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="op">{</span>left<span class="op">.</span>value <span class="op">*</span> right<span class="op">.</span>value<span class="op">,</span> <span class="st">&quot;(&quot;</span> <span class="op">+</span> left<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;*&quot;</span> <span class="op">+</span> right<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;)&quot;</span><span class="op">};</span></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    TraceValue maximum<span class="op">(</span>TraceValue left<span class="op">,</span> TraceValue right<span class="op">)</span> <span class="at">const</span> <span class="op">{</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="op">{</span><span class="bu">std::</span>max<span class="op">(</span>left<span class="op">.</span>value<span class="op">,</span> right<span class="op">.</span>value<span class="op">),</span> <span class="st">&quot;max(&quot;</span> <span class="op">+</span> left<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;,&quot;</span> <span class="op">+</span> right<span class="op">.</span>expression <span class="op">+</span> <span class="st">&quot;)&quot;</span><span class="op">};</span></span>
+<span id="cb6-20"><a href="#cb6-20" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-21"><a href="#cb6-21" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>The important reuse is the formula, not just a common function name.
+Adding the explanation evaluator does not require copying the
+phase-composition code. This follows Iglberger's emphasis on the
+intended separation: the operation's interpretation can vary without
+requiring a public virtual hierarchy.</p>
+<p>This explanation records the concrete branch chosen by
+<code>fixed.overlap</code>. It is not a symbolic graph of every possible
+path. A graph-building or interval evaluator would need explicit
+treatment of uncertain branches, valid domains, rounding, and operations
+such as integer ceil/modulo. Derivatives of <code>max</code> at ties are
+another separate obligation.</p>
+<h2 id="staging-result">5. A bounded experiment, not a full-model
+proof</h2>
+<p>With invented inputs, compute costs 80 cycles per iteration, memory
+costs 100, and four main iterations are evaluated. Overlap gives 400
+phase cycles; adding the two streams gives 720. Keeping the prepared
+compute term but changing memory to 60 gives 320 under the overlapping
+model.</p>
+<pre class="text"><code>overlap=400 serial=720 changed_memory=320
+trace=((max((100*4),((80*4)*1))*1)+((0*4)*1))
+parity_cases=432; numeric and explanation follow the same phase formula</code></pre>
+<p>The test checks 432 combinations of memory cost, compute cost,
+iteration count, penalty, scale, overlap mode, and conversion cost. Both
+interpretations agree exactly with a direct reference expression on that
+bounded grid, including zero iterations. It also tests rejection of a
+negative dynamic input.</p>
+<p>The reference follows the arithmetic order of the extracted
+steady-state formula, using supplied terms. It does not invoke the full
+Origami model, validate those terms against hardware, or prove
+equivalence over every floating-point input. The trace is a debugging
+expression, not a serialization format or a sensitivity analysis.
+Extremely large valid inputs can still overflow intermediate arithmetic;
+a production result boundary must detect non-finite results.</p>
+<p>What is established is modest and useful: one prepared input can
+serve changing dynamic requests, and one phase formula serves numeric
+and explanatory evaluation.</p>
+<h2 id="staging-templates">6. Where expression templates and
+specialization fit</h2>
+<p>The follow-on <a
+href="design-walkthrough-binding-2026-10-03.html">input-binding
+walkthrough</a> compares all eight compile/runtime combinations for
+three reduced input groups, including runtime-prepared and cached-result
+baselines. It measures a small host phase and traces why real
+dependencies cannot be inferred from record names.</p>
+<p>This example does <strong>not</strong> need expression templates. It
+evaluates a small scalar formula immediately, rather than retaining an
+expression's structure in nested C++ types for later execution. It
+avoids copying that formula by supplying operations, not by inventing a
+full language.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Requirement</th>
+<th>Candidate mechanism</th>
+<th>What it does not imply</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Reuse known values across calls</td>
+<td>Prepared value or callable with captured state</td>
+<td>No new machine code or proven speedup</td>
+</tr>
+<tr class="even">
+<td>Numeric evaluation and a concrete trace</td>
+<td>The small operation interface shown here</td>
+<td>No arbitrary symbolic control flow</td>
+</tr>
+<tr class="odd">
+<td>Fixed formula structure with useful compile-time rewrites or fused
+evaluation</td>
+<td>Evaluate expression templates experimentally</td>
+<td>No automatic win over ordinary optimized C++</td>
+</tr>
+<tr class="even">
+<td>Formula structure supplied at runtime</td>
+<td>An explicit graph/tape and interpreter or code generator</td>
+<td>Ordinary templates cannot instantiate from runtime values</td>
+</tr>
+<tr class="odd">
+<td>Avoid repeated runtime dispatch for known combinations</td>
+<td>Instantiate concrete combinations at a factory/call site; consider
+type erasure outside</td>
+<td>No guaranteed inlining through an erased call; possible code-size
+growth</td>
+</tr>
+</tbody>
+</table>
+<p>In this program, C++ instantiates
+<code>evaluate&lt;Numeric&gt;</code> and
+<code>evaluate&lt;Explain&gt;</code> when compiling.
+<code>prepare</code> merely computes runtime data. Deferring preparation
+until a graph compiler knows the problem does not instantiate new C++
+types in an already compiled host library. Creating new machine code
+then requires a compiler or JIT, not an expression-template feature.</p>
+<p>Preparation, specialization, and a model language can therefore be
+evaluated separately. Measure preparation cost, number of reuses,
+selection latency, compilation time, and object size before claiming a
+better CPU binary. Improving a generated GPU kernel requires the kernel
+compiler to participate.</p>
+<h2 id="staging-migration">7. Migration and next evidence</h2>
+<p>Keep the current concrete formula as the reference while
+experimenting with one phase. Preserve arithmetic order and the source
+of every term; exercise both overlap choices and boundary cases. Extend
+testing beyond the bounded grid to representative model-generated terms
+before attempting integration.</p>
+<p>Only after parity and useful diagnostics are demonstrated should a
+second phase be considered. A whole-model port must also preserve
+shape-dependent ceil/modulo counts, launch choices, tail behavior,
+validity checks, and candidate-set context. An explanation interpreter
+must not silently become a different cost model.</p>
+<p>The new capability is reuse of values and formula structure with
+explicit limits. The evidence does not choose between a larger algebra
+interface, generated code, a runtime expression tape, or leaving most of
+the existing model concrete.</p>
+<h2 id="staging-reproduce">8. Reproduce the example</h2>
+<p>The complete C++17 program and reference checks are in
+<code>research-2026-10-03/walkthrough-staging/example.cpp</code>, with
+editable Excalidraw and inline SVG diagrams in the same directory. From
+the repository root:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<p><a href="design-walkthroughs-2026-10-03.html">Return to the design
+reading guide</a>.</p>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "source_commit": "413bdefb94ab43c65c944a345c7fdae123f53827",
+  "correction_date": "2026-10-03",
+  "scope": "Edited reading versions and synthesis; original research inputs and measurement evidence preserved. No new GPU measurements or comprehensive external-source verification.",
+  "preserved_files": {
+    "divergent-v2-results.json": "4c8e865046c6926bca7bd0f5065801a4c486e547234d9a91e078df5a1749bbbb",
+    "deep-research-results.json": "6979c001de25c81207031184d7ef89fa734cc14674e574a520fcbf304acc8f67",
+    "deep-research-evidence.md": "83b3c17ac2bff647950215cb53e891c726fe37e0ad1e071681b31e496dc63a71",
+    "origami-divergent-ideas-v2.js": "1080cf8da0be069b2f3fada8be33dab43bd9a812988c1559d64dfb8e609fbe2f",
+    "evidence/verify_render_original.py": "137aad13024032d4b0e832e0f43dc10225723446f93750745208730c3f522cb2",
+    "evidence/wgm/measure-original.py": "8de4af0cf35f3dfbc151857d9bf7b5090c05427235a5ab2c3c04c4257c80224f",
+    "evidence/wgm/build.log": "77a680bcfed30acee7aa927420e9d8e343c0b994112084faf312c0b03b0e453e",
+    "evidence/wgm/outA.txt": "29792b3b96685041dd2c7abfd47ff476dc4f5c66353ccf90334c6a5a8a6426ed",
+    "evidence/wgm/outB.txt": "74c4c55909b446f4a43877e6e4b0d764cd8dce3d8d04ac9fa8bdd10c24cbf24d",
+    "evidence/wgm/outC.txt": "b4a3fd2ad521f978207de7a9dbcf8b101de21b45edd8a3631a9ef8fa323fd9ce"
+  }
+}

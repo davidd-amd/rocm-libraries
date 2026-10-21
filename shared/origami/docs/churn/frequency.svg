@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 945 520" role="img" aria-labelledby="title desc">
+<title id="title">Origami file-change frequency</title><desc id="desc">gemm.cpp leads with 36 commits; hardware.hpp 29; types.hpp, hardware.cpp and test_origami.cpp each 22.</desc>
+<rect width="945" height="520" fill="white"/>
+<g font-family="system-ui,sans-serif">
+<text x="25" y="30" font-size="23" fill="#172b3a" text-anchor="start">Most frequently changed current files</text>
+<text x="25" y="57" font-size="14" fill="#526170" text-anchor="start">110 commits after six declared structural exclusions; one touch per commit</text>
+<text x="355" y="111" font-size="15" fill="#172b3a" text-anchor="end">src/origami/gemm.cpp</text>
+<rect x="370" y="95" width="468" height="23" rx="3" fill="#087f8c"/>
+<text x="848" y="112" font-size="15" fill="#172b3a" text-anchor="start">36</text>
+<text x="355" y="149" font-size="15" fill="#172b3a" text-anchor="end">include/origami/hardware.hpp</text>
+<rect x="370" y="133" width="377" height="23" rx="3" fill="#087f8c"/>
+<text x="757" y="150" font-size="15" fill="#172b3a" text-anchor="start">29</text>
+<text x="355" y="187" font-size="15" fill="#172b3a" text-anchor="end">include/origami/types.hpp</text>
+<rect x="370" y="171" width="286" height="23" rx="3" fill="#087f8c"/>
+<text x="666" y="188" font-size="15" fill="#172b3a" text-anchor="start">22</text>
+<text x="355" y="225" font-size="15" fill="#172b3a" text-anchor="end">src/origami/hardware.cpp</text>
+<rect x="370" y="209" width="286" height="23" rx="3" fill="#087f8c"/>
+<text x="666" y="226" font-size="15" fill="#172b3a" text-anchor="start">22</text>
+<text x="355" y="263" font-size="15" fill="#172b3a" text-anchor="end">tests/test_origami.cpp</text>
+<rect x="370" y="247" width="286" height="23" rx="3" fill="#087f8c"/>
+<text x="666" y="264" font-size="15" fill="#172b3a" text-anchor="start">22</text>
+<text x="355" y="301" font-size="15" fill="#172b3a" text-anchor="end">python/src/origami/bindings.cpp</text>
+<rect x="370" y="285" width="273" height="23" rx="3" fill="#087f8c"/>
+<text x="653" y="302" font-size="15" fill="#172b3a" text-anchor="start">21</text>
+<text x="355" y="339" font-size="15" fill="#172b3a" text-anchor="end">src/origami/origami.cpp</text>
+<rect x="370" y="323" width="247" height="23" rx="3" fill="#087f8c"/>
+<text x="627" y="340" font-size="15" fill="#172b3a" text-anchor="start">19</text>
+<text x="355" y="377" font-size="15" fill="#172b3a" text-anchor="end">CMakeLists.txt</text>
+<rect x="370" y="361" width="221" height="23" rx="3" fill="#087f8c"/>
+<text x="601" y="378" font-size="15" fill="#172b3a" text-anchor="start">17</text>
+<text x="355" y="415" font-size="15" fill="#172b3a" text-anchor="end">include/origami/gemm.hpp</text>
+<rect x="370" y="399" width="195" height="23" rx="3" fill="#087f8c"/>
+<text x="575" y="416" font-size="15" fill="#172b3a" text-anchor="start">15</text>
+<text x="355" y="453" font-size="15" fill="#172b3a" text-anchor="end">src/origami/streamk.cpp</text>
+<rect x="370" y="437" width="182" height="23" rx="3" fill="#087f8c"/>
+<text x="562" y="454" font-size="15" fill="#172b3a" text-anchor="start">14</text>
+<text x="25" y="498" font-size="14" fill="#526170" text-anchor="start">Historical names are counted separately; deleted paths are omitted from this chart.</text>
+</g></svg>

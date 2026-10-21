@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-03" />
+  <title>Origami design walkthroughs: a connected reading guide</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Origami design walkthroughs: a connected reading
+guide</h1>
+<p class="date">2026-10-03</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#read-these-as-one-design-discussion"
+id="toc-read-these-as-one-design-discussion">Read these as one design
+discussion</a></li>
+<li><a href="#how-the-proposals-fitand-where-they-do-not-yet-fit"
+id="toc-how-the-proposals-fitand-where-they-do-not-yet-fit">How the
+proposals fit—and where they do not yet fit</a></li>
+<li><a href="#evidence-versus-opportunity"
+id="toc-evidence-versus-opportunity">Evidence versus
+opportunity</a></li>
+<li><a href="#design-still-open-for-further-walkthroughs"
+id="toc-design-still-open-for-further-walkthroughs">Design still open
+for further walkthroughs</a></li>
+<li><a href="#reproduce-and-inspect"
+id="toc-reproduce-and-inspect">Reproduce and inspect</a></li>
+</ul>
+</nav>
+<p>The first attention example asked whether different workloads could
+share ranking without sharing a GEMM-shaped configuration. Four more
+examples now follow the consequences of that choice: how an evaluator
+reports its result, which settings the result describes, which work can
+be reused or explained, and whether compiling known inputs offers
+anything beyond ordinary runtime preparation.</p>
+<p>Each discussion follows the <a
+href="visual-code-walkthrough-standard.md">accepted minimum
+standard</a>: a developer need, a current-code diagram and source
+excerpts, an alternative with runnable C++17 code, demonstrated
+behavior, and migration limits. They are design experiments, not
+production patches or a selected architecture.</p>
+<h2 id="read-these-as-one-design-discussion">Read these as one design
+discussion</h2>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Order</th>
+<th>Question</th>
+<th>Current constraint</th>
+<th>What the example demonstrates</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1. <a href="design-walkthrough-attention-2026-10-03.html">Workload
+ownership</a></td>
+<td>Who defines the candidate, evaluator, and selection preference?</td>
+<td>The shared interface and ranking policy read GEMM-shaped
+fields.</td>
+<td>Attention and an unrelated reduction configuration reuse one ranker
+without a central model enum.</td>
+</tr>
+<tr class="even">
+<td>2. <a href="design-walkthrough-outcomes-2026-10-03.html">Prediction
+outcomes</a></td>
+<td>What does an estimate or rejection mean?</td>
+<td>Capacity failures and selection preferences can become the same
+numeric sentinel.</td>
+<td>Policy changes preserve costs and keep unavailable outcomes
+distinct.</td>
+</tr>
+<tr class="odd">
+<td>3. <a href="design-walkthrough-plans-2026-10-03.html">Plan
+identity</a></td>
+<td>Which settings did the model actually evaluate?</td>
+<td>GEMM estimation predicts mapping internally, while simulation
+consumes the supplied mapping.</td>
+<td>Fixed requests retain their settings; automatic preparation records
+a choice that evaluation does not remake.</td>
+</tr>
+<tr class="even">
+<td>4. <a href="design-walkthrough-staging-2026-10-03.html">Staged
+evaluation</a></td>
+<td>What is known early, and how can one formula serve several
+uses?</td>
+<td>Concrete phase arithmetic is evaluated inside the per-call model; a
+separate explanation risks duplicating it.</td>
+<td>A prepared phase serves changing inputs, and numeric/explanation
+interpreters agree on a bounded 432-case grid.</td>
+</tr>
+<tr class="odd">
+<td>5. <a href="design-walkthrough-binding-2026-10-03.html">Input
+binding</a></td>
+<td>Which inputs belong at C++ compile time, runtime setup, or per
+call?</td>
+<td>Real dependencies cross hardware/configuration/problem records;
+per-call caching alone does not express reuse across calls.</td>
+<td>Eight compile/runtime combinations, guarded fallback and runtime
+baselines; a bounded host benchmark finds preparation matches H/C
+specialization on changing problems.</td>
+</tr>
+</tbody>
+</table>
+<p>Follow this order for the design argument. The research report embeds
+the same discussions beside the relevant idea cards, whose family order
+is different.</p>
+<h2 id="how-the-proposals-fitand-where-they-do-not-yet-fit">How the
+proposals fit—and where they do not yet fit</h2>
+<p>One possible separation is: the workload owner describes candidates;
+a planner resolves choices that are actually known; an evaluator returns
+evidence about the resolved candidate; a policy selects from that
+evidence. Preparation and alternative formula interpretations belong
+inside evaluation where their dependencies permit.</p>
+<p>These responsibilities can be evaluated separately. A typed result
+does not require an expression language. Explicit planning does not
+require a new ranking algorithm. Preparing runtime values does not
+require templates, and choosing templates does not establish a faster
+binary.</p>
+<p>The examples are deliberately <strong>independent executable
+slices</strong>, not one assembled library. In particular, the attention
+example returns an optional relative cost; the outcomes example refines
+that into a reasoned cycle estimate. They would need one agreed result
+interface before composition. The plan example represents only three
+mapping choices, and the staging example models only a steady-state
+phase. Their types must not be combined as if they already describe a
+complete launch or end-to-end cost.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Responsibility to agree on</th>
+<th>Requirement before combining the examples</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Candidate and execution identity</td>
+<td>Preserve all backend-relevant fields; distinguish execution equality
+from cache reuse and ranking equivalence.</td>
+</tr>
+<tr class="even">
+<td>Result meaning</td>
+<td>Agree on units, validity, unsupported cases, policy exclusion, and
+legacy fallback behavior.</td>
+</tr>
+<tr class="odd">
+<td>Preparation</td>
+<td>Identify exactly which inputs are fixed, who owns their lifetime,
+and when model/profile changes invalidate reuse.</td>
+</tr>
+<tr class="even">
+<td>Selection</td>
+<td>Preserve existing ordering for legacy consumers, or explicitly
+expose a different policy.</td>
+</tr>
+<tr class="odd">
+<td>Extension ownership</td>
+<td>Keep new behavior independently implementable without implying every
+model supports every workload.</td>
+</tr>
+</tbody>
+</table>
+<p>In Iglberger's modern framing, these choices start with
+responsibilities and dependencies. Strategy describes replaceable
+behavior, not a mandatory class hierarchy. A plan or result is not a
+Command merely because it is stored for later use. A closed result
+vocabulary can coexist with open evaluator types.</p>
+<h2 id="evidence-versus-opportunity">Evidence versus opportunity</h2>
+<p>The examples exercise API behavior using invented costs and a bounded
+arithmetic reference. They do not measure GPU performance, prove
+full-model parity, or validate a more accurate predictor. The
+input-binding example additionally measures a synthetic host phase, not
+the full selector. Its runtime preparation and cached-result baselines
+keep caching benefits separate from template benefits. The saved WGM
+sweep remains historical CPU model evidence; it was not rerun for these
+discussions.</p>
+<p>Each page names an incremental adoption test. The common constraint
+is to leave existing callers intact until a compatibility adapter
+preserves their complete behavior, including rejection handling and
+near-best ordering. Architectural clarity is useful, but it is not
+evidence that a rewrite pays for itself.</p>
+<h2 id="design-still-open-for-further-walkthroughs">Design still open
+for further walkthroughs</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Area</th>
+<th>Question not settled by these examples</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Calibration and experiment state</td>
+<td>How are profiles, runtime options, and model versions supplied
+reproducibly without hidden process state?</td>
+</tr>
+<tr class="even">
+<td>Backend adapters</td>
+<td>Which conversions preserve the settings of an executable kernel, and
+who owns compatibility?</td>
+</tr>
+<tr class="odd">
+<td>Graph and fusion costs</td>
+<td>Which costs compose across kernels, and how are memory traffic,
+concurrency, and launch overhead represented?</td>
+</tr>
+<tr class="even">
+<td>Uncertainty and model detail</td>
+<td>How is uncertainty calibrated, and when does a more expensive model
+improve the actual selection?</td>
+</tr>
+<tr class="odd">
+<td>Distribution and bindings</td>
+<td>Which types remain open at source level, and what additional
+ownership/version rules do Python or binary plugins require?</td>
+</tr>
+</tbody>
+</table>
+<p>Those are useful next discussions, not an implementation roadmap.
+Competing designs can meet the same explanatory standard without being
+forced into the interfaces shown here.</p>
+<h2 id="reproduce-and-inspect">Reproduce and inspect</h2>
+<p>From the repository root:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_walkthrough.py</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_report.py</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<p>The C++ checks require a C++17 compiler, not ROCm or GPU access.
+Rendering requires Pandoc. Current-code excerpts are pinned to
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>; proposed listings
+come from the actual compiled examples. Editable diagrams and source
+narratives live in <code>research-2026-10-03/walkthrough-*</code>.</p>
+<p><a href="origami-research-2026-10-03.html">Return to the research
+report</a> or <a href="design-followup-2026-10-02.html">the original
+design follow-up</a>.</p>
+</body>
+</html>

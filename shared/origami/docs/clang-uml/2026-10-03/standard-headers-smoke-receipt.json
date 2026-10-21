@@ -1,0 +1,102 @@
+{
+  "artifacts": {
+    "diagram": {
+      "bytes": 550,
+      "path": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5/plantuml/class_diagram.puml",
+      "present": true,
+      "sha256": "sha256:512eaa65cb70d9aa923481b3e14e0ab28dc50ed4a1258353122c0a43f8e08f5d"
+    },
+    "primary_stream": "stdout",
+    "stderr": {
+      "bytes": 0,
+      "path": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/analysis/stderr.raw",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 550,
+      "format": "text",
+      "format_check": "none",
+      "path": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/analysis/stdout.raw",
+      "sha256": "sha256:512eaa65cb70d9aa923481b3e14e0ab28dc50ed4a1258353122c0a43f8e08f5d",
+      "valid": null
+    },
+    "truncated": {
+      "stderr": false,
+      "stdout": false
+    }
+  },
+  "build_input_receipt": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/proof/build-input.json",
+  "component": "fixture",
+  "execution": {
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--name",
+      "swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5",
+      "--pull=never",
+      "--network=none",
+      "--read-only",
+      "--tmpfs",
+      "/tmp:rw,nosuid,nodev,noexec,size=256m",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--user",
+      "1952373467:48640",
+      "--pids-limit",
+      "256",
+      "--cpus",
+      "4",
+      "--memory",
+      "4g",
+      "--memory-swap",
+      "4g",
+      "--mount",
+      "type=bind,src=/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/component,dst=/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/component,readonly",
+      "--mount",
+      "type=bind,src=/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build,dst=/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build",
+      "--workdir",
+      "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build",
+      "--env",
+      "HOME=/tmp",
+      "--env",
+      "LANG=C",
+      "--env",
+      "LC_ALL=C",
+      "sha256:3d7fe5952cf5f7f141306559a783d4210f11c341ee93dc11e3c4624b7f33cb2b",
+      "timeout",
+      "--kill-after=10s",
+      "900s",
+      "bash",
+      "-o",
+      "pipefail",
+      "-c",
+      "resource_dir=$(/opt/llvm-rtti/bin/clang -print-resource-dir) && test -r \"$resource_dir/include/stddef.h\" || { printf \"%s\\n\" \"clang-uml: matching compiler resource headers unavailable\" >&2; exit 1; }; /opt/build-analysis/bin/clang-uml -c \"$1\" -g plantuml -q -t 4 --add-compile-flag=\"-resource-dir=$resource_dir\" >&2 && test -s \"$2\" && cat \"$2\"",
+      "swc-clang-uml",
+      "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5/config.json",
+      "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5/plantuml/class_diagram.puml"
+    ],
+    "cleanup_verified": null,
+    "duration_ms": 1867,
+    "ended_at": "2026-10-03T13:19:32.450841Z",
+    "exit_code": 0,
+    "started_at": "2026-10-03T13:19:30.583899Z",
+    "timed_out": false
+  },
+  "lane": "build-analysis",
+  "manifest_schema": "build-analysis.v2",
+  "provenance": {
+    "build_dir": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build",
+    "compile_database": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/compile_commands.json",
+    "compile_database_sha256": "sha256:7dc1d3da9566df9871df89549fe0437a4d54f361fa2e72e3d431f685bcfc1171",
+    "config_file": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5/config.json",
+    "config_sha256": "sha256:341bb19ae7aa48fd6215a6ed5dea733272d0618d3ead9f2ccf5ea5116e1cfab2",
+    "diagram_path": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/build/swc-build-collect-2746429-bc6cde766b7d4899a731f4de69bd9ac5/plantuml/class_diagram.puml",
+    "image_ref": "sha256:3d7fe5952cf5f7f141306559a783d4210f11c341ee93dc11e3c4624b7f33cb2b",
+    "image_tag": "sw-craftsmanship-rocm:local",
+    "source_dir": "/tmp/swc-clang-uml-fix-smoke-20261003/test_real_clang_uml_prepare_an0/component"
+  },
+  "schema_version": "swc-build-collection-receipt.v1",
+  "selected_translation_units": [],
+  "tool": "clang-uml"
+}

@@ -1,0 +1,102 @@
+{
+  "artifacts": {
+    "diagram": {
+      "bytes": 43492,
+      "path": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/plantuml/class_diagram.puml",
+      "present": true,
+      "sha256": "sha256:c0460f9593df34762a9d0044abff4c4648af8f78920e4c10d5f646dc087bb3a1"
+    },
+    "primary_stream": "stdout",
+    "stderr": {
+      "bytes": 0,
+      "path": "/tmp/swc-origami-clang-uml-20261003/snapshot-results/stderr.raw",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stdout": {
+      "bytes": 43492,
+      "format": "text",
+      "format_check": "none",
+      "path": "/tmp/swc-origami-clang-uml-20261003/snapshot-results/stdout.raw",
+      "sha256": "sha256:c0460f9593df34762a9d0044abff4c4648af8f78920e4c10d5f646dc087bb3a1",
+      "valid": null
+    },
+    "truncated": {
+      "stderr": false,
+      "stdout": false
+    }
+  },
+  "build_input_receipt": "/tmp/swc-origami-clang-uml-20261003/snapshot-proof/build-input.json",
+  "component": "origami",
+  "execution": {
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--name",
+      "swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4",
+      "--pull=never",
+      "--network=none",
+      "--read-only",
+      "--tmpfs",
+      "/tmp:rw,nosuid,nodev,noexec,size=256m",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--user",
+      "1952373467:48640",
+      "--pids-limit",
+      "256",
+      "--cpus",
+      "4",
+      "--memory",
+      "4g",
+      "--memory-swap",
+      "4g",
+      "--mount",
+      "type=bind,src=/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami,dst=/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami,readonly",
+      "--mount",
+      "type=bind,src=/tmp/swc-origami-clang-uml-20261003/snapshot-build,dst=/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+      "--workdir",
+      "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+      "--env",
+      "HOME=/tmp",
+      "--env",
+      "LANG=C",
+      "--env",
+      "LC_ALL=C",
+      "sha256:3d7fe5952cf5f7f141306559a783d4210f11c341ee93dc11e3c4624b7f33cb2b",
+      "timeout",
+      "--kill-after=10s",
+      "180s",
+      "bash",
+      "-o",
+      "pipefail",
+      "-c",
+      "resource_dir=$(/opt/llvm-rtti/bin/clang -print-resource-dir) && test -r \"$resource_dir/include/stddef.h\" || { printf \"%s\\n\" \"clang-uml: matching compiler resource headers unavailable\" >&2; exit 1; }; /opt/build-analysis/bin/clang-uml -c \"$1\" -g plantuml -q -t 4 --add-compile-flag=\"-resource-dir=$resource_dir\" >&2 && test -s \"$2\" && cat \"$2\"",
+      "swc-clang-uml",
+      "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/config.json",
+      "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/plantuml/class_diagram.puml"
+    ],
+    "cleanup_verified": null,
+    "duration_ms": 6373,
+    "ended_at": "2026-10-03T13:22:58.511665Z",
+    "exit_code": 0,
+    "started_at": "2026-10-03T13:22:52.139050Z",
+    "timed_out": false
+  },
+  "lane": "build-analysis",
+  "manifest_schema": "build-analysis.v2",
+  "provenance": {
+    "build_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+    "compile_database": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/compile_commands.json",
+    "compile_database_sha256": "sha256:5d2119a3cd5cdc50b9c7843a1b690121309a1707e1773114a00d3f47c587b8d1",
+    "config_file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/config.json",
+    "config_sha256": "sha256:e0e6c4628219ac3bf3c311ec403327af42e2a9e19912d981e278c02a4c4fbcd3",
+    "diagram_path": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/swc-build-collect-2769923-ac43f6183fee46bc974ce016b2483dd4/plantuml/class_diagram.puml",
+    "image_ref": "sha256:3d7fe5952cf5f7f141306559a783d4210f11c341ee93dc11e3c4624b7f33cb2b",
+    "image_tag": "sw-craftsmanship-rocm:local",
+    "source_dir": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami"
+  },
+  "schema_version": "swc-build-collection-receipt.v1",
+  "selected_translation_units": [],
+  "tool": "clang-uml"
+}

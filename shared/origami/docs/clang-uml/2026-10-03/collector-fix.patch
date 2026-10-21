@@ -1,0 +1,236 @@
+diff --git a/plugins/sw-craftsmanship/CHANGELOG.md b/plugins/sw-craftsmanship/CHANGELOG.md
+index dc45c9206..8ddeb9857 100644
+--- a/plugins/sw-craftsmanship/CHANGELOG.md
++++ b/plugins/sw-craftsmanship/CHANGELOG.md
+@@ -15,6 +15,16 @@ fail by design, each with a documented escape hatch and a rollback path.
+ 
+ ## [Unreleased]
+ 
++### Fixed
++
++- The Clang-UML collector resolves built-in headers from its matching RTTI compiler
++  instead of relying on executable-relative lookup. This fixes `stddef.h not found`
++  failures on replay-validated compile databases without rewriting those databases
++  or rebuilding the image. Analyzer diagnostics are retained in bounded stderr,
++  diagram contents remain isolated on stdout, and missing-diagram errors identify
++  the exit code and diagnostic log. The real-image smoke test now includes standard
++  library headers; shell regression tests cover resource lookup and error capture.
++
+ ## [0.96.0] — 2026-08-22
+ 
+ ### Changed
+diff --git a/plugins/sw-craftsmanship/docker/build-analysis/BUILD.md b/plugins/sw-craftsmanship/docker/build-analysis/BUILD.md
+index 75bfe0568..2d0b2d6e7 100644
+--- a/plugins/sw-craftsmanship/docker/build-analysis/BUILD.md
++++ b/plugins/sw-craftsmanship/docker/build-analysis/BUILD.md
+@@ -128,10 +128,18 @@ it is the real compile-db smoke test).
+ 
+ ## Gotchas
+ 
+-- **Synthetic compile-db needs an absolute compiler + `-resource-dir`.** A bare
+-  `clang++` command makes libclang mis-resolve the resource dir → `stddef.h not
+-  found` (pulls system gcc headers without clang builtins). Emit
+-  `/opt/rocm/lib/llvm/bin/clang++ -std=c++17 -resource-dir $(… -print-resource-dir) …`.
++- **Clang-UML needs explicit resource-header lookup, even with a real compile-db.**
++  Its executable is installed outside the compiler prefix. A validated database
++  with an absolute compiler path can still fail in clang-uml with `stddef.h not
++  found`, although the normal compiler succeeds. The fixed collector queries
++  `/opt/llvm-rtti/bin/clang -print-resource-dir`, checks `include/stddef.h`, and
++  passes `--add-compile-flag="-resource-dir=<resolved directory>"` to clang-uml.
++  Use the RTTI installation that supplies its linked Clang libraries, not a
++  hard-coded version number or the host compiler. This requires no image rebuild
++  when that installation already contains the compiler and resource headers.
++  Quiet-mode diagnostics are retained in `stderr.raw`; stdout contains only the
++  diagram. The real-image smoke test includes standard-library headers to exercise
++  resource lookup, not just header-free user classes.
+ - clang-uml self-reports `0.0.0-unknown` (built without a git tag) — cosmetic.
+ - The tidy family silently falls back to default flags for a file absent from the
+   db; clang-uml hard-aborts instead → clang-uml is the compile-db smoke test.
+diff --git a/plugins/sw-craftsmanship/references/tools/registry.json b/plugins/sw-craftsmanship/references/tools/registry.json
+index b479be60c..16af684fd 100644
+--- a/plugins/sw-craftsmanship/references/tools/registry.json
++++ b/plugins/sw-craftsmanship/references/tools/registry.json
+@@ -1087,7 +1087,7 @@
+         "derived_writes": "build"
+       },
+       "build_collector": {
+-        "argv": ["bash", "-o", "pipefail", "-c", "/opt/build-analysis/bin/clang-uml -c \"$1\" -g plantuml >/dev/null 2>&1 && test -s \"$2\" && cat \"$2\"", "swc-clang-uml", "{config_path}", "{diagram_path}"],
++        "argv": ["bash", "-o", "pipefail", "-c", "resource_dir=$(/opt/llvm-rtti/bin/clang -print-resource-dir) && test -r \"$resource_dir/include/stddef.h\" || { printf \"%s\\n\" \"clang-uml: matching compiler resource headers unavailable\" >&2; exit 1; }; /opt/build-analysis/bin/clang-uml -c \"$1\" -g plantuml -q -t 4 --add-compile-flag=\"-resource-dir=$resource_dir\" >&2 && test -s \"$2\" && cat \"$2\"", "swc-clang-uml", "{config_path}", "{diagram_path}"],
+         "capture_stream": "stdout"
+       },
+       "contract": {
+diff --git a/plugins/sw-craftsmanship/skills/swc-clang-uml/SKILL.md b/plugins/sw-craftsmanship/skills/swc-clang-uml/SKILL.md
+index 4cd470a12..3ec985209 100644
+--- a/plugins/sw-craftsmanship/skills/swc-clang-uml/SKILL.md
++++ b/plugins/sw-craftsmanship/skills/swc-clang-uml/SKILL.md
+@@ -42,8 +42,15 @@ derived build, writes a fixed JSON-compatible YAML config there, and creates a f
+ PlantUML output directory beside it. The config names only the validated compilation
+ database directory, derived output directory, and one `class_diagram` of type `class`;
+ it has no caller filter or `generators` key. The fixed profile invokes absolute
+-`/opt/build-analysis/bin/clang-uml` with `-g plantuml`, verifies the expected
+-`class_diagram.puml` is nonempty, and emits it to bounded stdout. Source is mounted
++`/opt/llvm-rtti/bin/clang -print-resource-dir` to resolve the resource headers of the
++compiler installation that supplies clang-uml's linked Clang libraries. It requires
++readable `include/stddef.h` there, then invokes `/opt/build-analysis/bin/clang-uml`
++with `-g plantuml`, `-q`, four worker threads, and that explicit `-resource-dir`
++compile flag. The compile database is not rewritten. Quiet mode suppresses routine
++progress; analyzer diagnostics go to bounded `stderr.raw`, not `/dev/null`. The
++profile verifies the expected `class_diagram.puml` is nonempty and emits only its
++contents to bounded stdout. A missing diagram error includes the exit code and
++diagnostic-log path. Source is mounted
+ read-only; only the validated derived build is writable. Execution uses the receipt's
+ immutable image ID, no network, a read-only container, and bounded resources.
+ 
+diff --git a/plugins/sw-craftsmanship/tools/build_collect.py b/plugins/sw-craftsmanship/tools/build_collect.py
+index c4ae34195..9757688ad 100644
+--- a/plugins/sw-craftsmanship/tools/build_collect.py
++++ b/plugins/sw-craftsmanship/tools/build_collect.py
+@@ -78,7 +78,11 @@ def _tool(registry: Path, token: str) -> dict[str, Any]:
+         "-o",
+         "pipefail",
+         "-c",
+-        '/opt/build-analysis/bin/clang-uml -c "$1" -g plantuml >/dev/null 2>&1 && test -s "$2" && cat "$2"',
++        'resource_dir=$(/opt/llvm-rtti/bin/clang -print-resource-dir) && '
++        'test -r "$resource_dir/include/stddef.h" || '
++        '{ printf "%s\\n" "clang-uml: matching compiler resource headers unavailable" >&2; exit 1; }; '
++        '/opt/build-analysis/bin/clang-uml -c "$1" -g plantuml -q -t 4 '
++        '--add-compile-flag="-resource-dir=$resource_dir" >&2 && test -s "$2" && cat "$2"',
+         "swc-clang-uml",
+         "{config_path}",
+         "{diagram_path}",
+@@ -448,7 +452,10 @@ def collect(
+                 )
+             diagram = _derived_artifact(diagram_path)
+             if not diagram["present"]:
+-                raise BuildCollectionError("clang-uml diagram is missing")
++                raise BuildCollectionError(
++                    f"clang-uml diagram is missing (exit code {exit_code}; "
++                    f"diagnostics: {stderr_path})"
++                )
+             if diagram["sha256"] != artifacts["stdout"]["sha256"]:
+                 raise BuildCollectionError(
+                     "clang-uml captured output differs from diagram"
+diff --git a/plugins/sw-craftsmanship/tools/test_clang_uml_skill.py b/plugins/sw-craftsmanship/tools/test_clang_uml_skill.py
+index d478df19b..e78985609 100644
+--- a/plugins/sw-craftsmanship/tools/test_clang_uml_skill.py
++++ b/plugins/sw-craftsmanship/tools/test_clang_uml_skill.py
+@@ -5,6 +5,7 @@ import io
+ import json
+ import os
+ import re
++import shlex
+ import stat
+ import subprocess
+ import sys
+@@ -22,7 +23,13 @@ AGENT = ROOT / "agents/build-analysis.md"
+ REGISTRY = ROOT / "references/tools/registry.json"
+ EMITTER = ROOT / "manifest/swc-manifest-append.sh"
+ PLANTUML = b"@startuml\nclass Base\nclass Derived\nBase <|-- Derived\n@enduml\n"
+-PROFILE_COMMAND = '/opt/build-analysis/bin/clang-uml -c "$1" -g plantuml >/dev/null 2>&1 && test -s "$2" && cat "$2"'
++PROFILE_COMMAND = (
++    'resource_dir=$(/opt/llvm-rtti/bin/clang -print-resource-dir) && '
++    'test -r "$resource_dir/include/stddef.h" || '
++    '{ printf "%s\\n" "clang-uml: matching compiler resource headers unavailable" >&2; exit 1; }; '
++    '/opt/build-analysis/bin/clang-uml -c "$1" -g plantuml -q -t 4 '
++    '--add-compile-flag="-resource-dir=$resource_dir" >&2 && test -s "$2" && cat "$2"'
++)
+ PROFILE = [
+     "bash",
+     "-o",
+@@ -387,6 +394,84 @@ def test_nonempty_translation_unit_selection_is_rejected(tmp_path, monkeypatch):
+         )
+ 
+ 
++@pytest.mark.parametrize("failure", [None, "analyzer", "resource-query", "missing-header"])
++def test_shell_profile_resource_lookup_and_diagnostic_capture(tmp_path, failure):
++    """Exercise the actual shell profile, not a mocked container process."""
++    resource = tmp_path / "compiler resources"
++    (resource / "include").mkdir(parents=True)
++    if failure != "missing-header":
++        (resource / "include/stddef.h").write_text("/* test resource header */\n")
++    compiler = tmp_path / "compiler.py"
++    compiler.write_text(
++        "import sys\n"
++        "assert sys.argv[1:] == ['-print-resource-dir']\n"
++        + (
++            "print('resource query failed', file=sys.stderr)\nsys.exit(7)\n"
++            if failure == "resource-query"
++            else f"print({str(resource)!r})\n"
++        )
++    )
++    config, diagram = tmp_path / "config file.json", tmp_path / "diagram file.puml"
++    config.write_text("{}\n")
++    called = tmp_path / "analyzer-called"
++    analyzer = tmp_path / "analyzer.py"
++    analyzer.write_text(
++        "import sys\nfrom pathlib import Path\n"
++        f"assert sys.argv[1:] == {['-c', str(config), '-g', 'plantuml', '-q', '-t', '4', '--add-compile-flag=-resource-dir=' + str(resource)]!r}\n"
++        f"Path({str(called)!r}).touch()\n"
++        + (
++            # clang-uml can report errors on stdout; both streams must survive.
++            "print(\"fatal: 'stddef.h' file not found\")\n"
++            "print('parser diagnostic', file=sys.stderr)\nsys.exit(9)\n"
++            if failure == "analyzer"
++            else f"Path({str(diagram)!r}).write_bytes({PLANTUML!r})\n"
++        )
++    )
++    command = PROFILE_COMMAND.replace(
++        "/opt/llvm-rtti/bin/clang", shlex.join([sys.executable, str(compiler)])
++    ).replace(
++        "/opt/build-analysis/bin/clang-uml", shlex.join([sys.executable, str(analyzer)])
++    )
++    result = subprocess.run(
++        ["bash", "-o", "pipefail", "-c", command, "test", str(config), str(diagram)],
++        capture_output=True,
++        timeout=10,
++    )
++    if failure is None:
++        assert result.returncode == 0
++        assert result.stdout == PLANTUML and result.stderr == b""
++    elif failure == "analyzer":
++        assert result.returncode == 9 and result.stdout == b""
++        assert b"stddef.h" in result.stderr and b"parser diagnostic" in result.stderr
++    else:
++        assert result.returncode != 0 and result.stdout == b""
++        assert b"matching compiler resource headers unavailable" in result.stderr
++        assert not called.exists()
++
++
++def test_missing_diagram_error_points_to_retained_diagnostics(tmp_path, monkeypatch):
++    _, _, _, _, proof, _, obj = _fixture(tmp_path)
++    _trust_test_object(monkeypatch, obj)
++    diagnostic = b"fatal: 'stddef.h' file not found\n"
++
++    class FailedProcess(DiagramProcess):
++        def __init__(self, argv, **kwargs):
++            self.stdout = io.BytesIO()
++            self.stderr = io.BytesIO(diagnostic)
++
++        def wait(self, timeout=None):
++            return 9
++
++    monkeypatch.setattr(build_collect.subprocess, "Popen", FailedProcess)
++    output = tmp_path / "failed"
++    with pytest.raises(build_collect.BuildCollectionError) as error:
++        build_collect.collect(_request(proof, output))
++    assert "exit code 9" in str(error.value)
++    assert str(output / "stderr.raw") in str(error.value)
++    assert (output / "stderr.raw").read_bytes() == diagnostic
++    assert (output / "stdout.raw").read_bytes() == b""
++
++
+ @pytest.mark.skipif(
+     os.environ.get("SWC_RUN_REAL_IMAGE_SMOKE") != "1",
+     reason="set SWC_RUN_REAL_IMAGE_SMOKE=1",
+@@ -398,7 +483,10 @@ def test_real_clang_uml_prepare_and_collect_smoke(tmp_path):
+         "cmake_minimum_required(VERSION 3.16)\nproject(uml CXX)\nadd_library(model STATIC src/model.cpp)\n"
+     )
+     (source / "src/model.cpp").write_text(
+-        "class Base { public: virtual ~Base() = default; };\nclass Derived : public Base {};\nint use() { Derived d; return 0; }\n"
++        "#include <cstddef>\n#include <vector>\n"
++        "class Base { public: virtual ~Base() = default; };\n"
++        "class Derived : public Base { public: std::vector<std::size_t> values; };\n"
++        "int use() { Derived d; return 0; }\n"
+     )
+     runtime = ROOT / "tools/swc-runtime"
+     bin_dir = tmp_path / "bin"

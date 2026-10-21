@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "profile_id": "illustrative-gfx942-gemm",
+  "profile_revision": "1",
+  "model_id": "illustrative-gemm-model",
+  "model_revision": "1",
+  "evidence": {
+    "kind": "illustrative",
+    "description": "Invented format example, not fitted coefficients or GPU measurements. Do not use as production calibration."
+  },
+  "rules": [
+    {
+      "id": "tile-weight",
+      "priority": 10,
+      "match": {"architecture": "gfx942", "workload": "gemm"},
+      "patch": {"weight_tile_total": 1.0}
+    },
+    {
+      "id": "explicit-tail-reset",
+      "priority": 20,
+      "match": {"architecture": "gfx942", "workload": "gemm"},
+      "patch": {"tail_loop_overhead_cycles": 0.0}
+    }
+  ]
+}

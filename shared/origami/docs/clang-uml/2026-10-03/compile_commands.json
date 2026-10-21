@@ -1,0 +1,134 @@
+[
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/attention.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/attention.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/attention.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/attention.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/gemm.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/gemm.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/gemm.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/gemm.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/hardware.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/hardware.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/hardware.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/hardware.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/heuristics.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/heuristics.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/heuristics.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/heuristics.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/logger.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/logger.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/logger.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/logger.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/origami.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/origami.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/origami.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/origami.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/streamk.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/streamk.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/streamk.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/streamk.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/origami/types.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/types.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/origami/types.cpp",
+  "output": "CMakeFiles/origami.dir/src/origami/types.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/simulator/tensilelite/formocast_simulator.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/simulator/tensilelite/formocast_simulator.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/simulator/tensilelite/formocast_simulator.cpp",
+  "output": "CMakeFiles/origami.dir/src/simulator/tensilelite/formocast_simulator.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -Dorigami_EXPORTS -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -O2 -g -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -o CMakeFiles/origami.dir/src/simulator/tensilelite/formocast.cpp.o -c /tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/simulator/tensilelite/formocast.cpp",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/src/simulator/tensilelite/formocast.cpp",
+  "output": "CMakeFiles/origami.dir/src/simulator/tensilelite/formocast.cpp.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/attention.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/attention.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/attention.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/attention.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/gemm.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/gemm.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/gemm.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/gemm.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/hardware.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/hardware.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/hardware.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/hardware.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/heuristics.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/heuristics.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/heuristics.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/heuristics.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/logger.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/logger.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/logger.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/logger.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/math.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/math.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/math.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/math.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/origami.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/origami.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/origami.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/origami.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/streamk.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/streamk.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/streamk.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/streamk.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/types.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/types.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/types.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/types.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/origami_export.h.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/origami_export.h.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/origami_export.h.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/origami_export.h.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast.hpp.cxx.o"
+},
+{
+  "directory": "/tmp/swc-origami-clang-uml-20261003/snapshot-build",
+  "command": "/opt/rocm/lib/llvm/bin/clang++ -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/tmp/swc-origami-clang-uml-20261003/snapshot/shared/origami/include -I/tmp/swc-origami-clang-uml-20261003/snapshot-build/include -isystem /opt/rocm/include -x c++ -O2 -g -DNDEBUG -o CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast_simulator.hpp.cxx.o -c /tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast_simulator.hpp.cxx",
+  "file": "/tmp/swc-origami-clang-uml-20261003/snapshot-build/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast_simulator.hpp.cxx",
+  "output": "CMakeFiles/origami-headers_verify_interface_header_sets.dir/origami-headers_verify_interface_header_sets/origami/simulator/tensilelite/formocast_simulator.hpp.cxx.o"
+}
+]

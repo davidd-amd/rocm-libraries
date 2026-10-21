@@ -1,0 +1,4 @@
+origami 0.1.0 from /work/site/origami/__init__.py
+== SECTION C: all 200 problems x 4 transposes, full list wgm=[1,4,8], per-tile bit-identity ==
+-- gfx942 f16 rank_calls=800 tile_groups=2900600 groups_with_nonidentical_latency=0 rejected_groups(lat=DBL_MAX)=0 top3_same_tile_wgm_1_4_8=800/800 partial_wgm_groups=0 baseline_top5_mismatch=0/800 elapsed_s=24.5
+-- gfx950 f16 rank_calls=800 tile_groups=2349600 groups_with_nonidentical_latency=0 rejected_groups(lat=DBL_MAX)=0 top3_same_tile_wgm_1_4_8=800/800 partial_wgm_groups=0 baseline_top5_mismatch=0/800 elapsed_s=20.5

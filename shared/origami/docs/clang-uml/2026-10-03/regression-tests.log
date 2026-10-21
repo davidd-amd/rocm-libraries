@@ -1,0 +1,9 @@
+..............s......................................................... [ 40%]
+........................................................................ [ 81%]
+..s......s....s.................                                         [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tools/test_clang_uml_skill.py:475: set SWC_RUN_REAL_IMAGE_SMOKE=1
+SKIPPED [1] tools/test_clang_tidy_skill.py:305: set SWC_RUN_REAL_IMAGE_SMOKE=1 when the sanctioned image is available
+SKIPPED [1] tools/test_clang_check_skill.py:256: set SWC_RUN_REAL_IMAGE_SMOKE=1 when the sanctioned image is available
+SKIPPED [1] tools/test_clang_include_cleaner_skill.py:246: set SWC_RUN_REAL_IMAGE_SMOKE=1
+172 passed, 4 skipped in 4.23s

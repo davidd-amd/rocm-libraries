@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="dcterms.date" content="2026-10-03" />
+  <title>Input binding: compile-time specialization versus runtime reuse</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  :root { color-scheme: light; --ink:#172b3a; --muted:#526170; --line:#d5e0e5; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { max-width:1180px; margin:auto; padding:2rem; font:17px/1.65 system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { border-top:7px solid #087f8c; padding:1rem 0; }
+  h1 { font-size:clamp(2rem,4vw,3.2rem); line-height:1.15; }
+  h2 { border-top:1px solid var(--line); padding-top:1.7rem; margin-top:2.5rem; line-height:1.25; }
+  h3 { margin-top:2rem; line-height:1.3; }
+  h5.pilot-title { font-size:1.45rem; line-height:1.3; border-top:3px solid #087f8c; padding-top:1rem; margin-top:2rem; }
+  h6.pilot-step { font-size:1.1rem; line-height:1.3; margin:1.8rem 0 .8rem; }
+  a { color:#006577; text-underline-offset:3px; }
+  p,li { max-width:90ch; }
+  nav { background:#eff7f8; padding:1rem 1.5rem; border-radius:10px; }
+  nav ul { columns:2; padding-left:1.3rem; }
+  nav li { padding:.2rem; break-inside:avoid; }
+  table { border-collapse:collapse; width:100%; font-size:.94rem; margin:1.5rem 0; display:block; overflow-x:auto; }
+  th,td { border:1px solid var(--line); padding:.75rem; text-align:left; vertical-align:top; min-width:165px; }
+  th { background:#e1f4f5; }
+  tr:nth-child(even) { background:#f6f8fa; }
+  code { background:#eef2f5; padding:.1rem .22rem; border-radius:3px; font-size:.9em; overflow-wrap:anywhere; }
+  pre { background:#eef2f5; padding:1rem; overflow-x:auto; border-radius:8px; }
+  pre code { padding:0; overflow-wrap:normal; }
+  figure { margin:1.8rem 0; padding:1rem; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  figcaption { color:var(--muted); font-size:.9rem; }
+  @media(max-width:650px) { body { padding:1rem; } nav ul { columns:1; } figure { padding:.2rem; overflow-x:auto; } svg { min-width:700px; } }
+  @media print { body { max-width:none; font-size:10pt; padding:0; } nav { display:none; } a { color:inherit; } h2,h3 { break-after:avoid; } figure,tr { break-inside:avoid; } table { display:table; font-size:9pt; } th,td { min-width:0; } }
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Input binding: compile-time specialization versus
+runtime reuse</h1>
+<p class="date">2026-10-03</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#binding-boundary" id="toc-binding-boundary">1. Choose when
+each input becomes fixed</a></li>
+<li><a href="#binding-current" id="toc-binding-current">2. Current code:
+dependencies cross record boundaries</a></li>
+<li><a href="#binding-matrix" id="toc-binding-matrix">3. Eight
+combinations are a test matrix, not eight public APIs</a></li>
+<li><a href="#binding-safety" id="toc-binding-safety">4. A
+specialization must not silently accept different inputs</a></li>
+<li><a href="#binding-preparation" id="toc-binding-preparation">5. Give
+runtime preparation the same opportunity</a></li>
+<li><a href="#binding-measurement" id="toc-binding-measurement">6.
+Measure the residual work, then account for what was excluded</a></li>
+<li><a href="#binding-types" id="toc-binding-types">7. Where deferred
+instantiation and expression templates belong</a></li>
+<li><a href="#binding-migration" id="toc-binding-migration">8. What this
+unlocks, and the next adoption test</a></li>
+<li><a href="#binding-reproduce" id="toc-binding-reproduce">9. Reproduce
+and inspect</a></li>
+</ul>
+</nav>
+<p><strong>Worked design experiment · proposed alternative, not a
+production patch.</strong> Origami predicts the cost of candidate GPU
+kernels on the CPU. If a caller evaluates many candidates or requests,
+some inputs repeat while others change. The useful performance question
+is not “can these structs become templates?” It is “which work can we
+stop repeating, and when do we know enough to stop repeating it
+safely?”</p>
+<p>The meeting raises this distinction at <strong>39:41</strong>,
+separating hardware, configuration, and problem inputs. At
+<strong>42:02</strong>, the TorchInductor discussion describes inputs
+known during graph compilation. Those inputs can be available before a
+graph runs while still arriving at an already compiled C++ library as
+runtime data.</p>
+<p>This walkthrough compares compile-time bindings with ordinary runtime
+preparation and cached results. A small host benchmark finds that
+preparation matches the combined hardware/configuration specialization
+on its changing-problem fixture. That is evidence for testing reuse
+first—not evidence that templates never help, or that the full Origami
+selector has become faster. No production code changes.</p>
+<h2 id="binding-boundary">1. Choose when each input becomes fixed</h2>
+<p><strong>Binding</strong> means supplying an input and promising it
+remains unchanged for a particular evaluator or request. C++
+compile-time binding lets a compiler see a constant. Runtime binding
+stores a value for reuse without generating new machine code. Both can
+remove repeated work, but their costs and validity rules differ.</p>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 950" role="img" aria-labelledby="binding-flow-title binding-flow-desc">
+<title id="binding-flow-title">
+Bind stable inputs; keep changing inputs explicit
+</title>
+<desc id="binding-flow-desc">Current GEMM context caches values within
+an evaluation. The proposal checks which inputs remain stable, then
+reuses runtime preparation or an already compiled specialization.
+Changed inputs require preparation again or a generic fallback; runtime
+selection does not instantiate templates.</desc>
+<defs><marker id="binding-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#636466" /></marker></defs>
+<rect width="1040" height="950" fill="white" />
+<rect x="20" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5" />
+<rect x="540" y="80" width="480" height="740" rx="10" stroke="#868e96" fill="#E9ECEF" stroke-width="2" stroke-dasharray="8 5" />
+<text x="20" y="40" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="25" font-weight="bold"><tspan x="20" dy="0">Bind
+stable inputs; keep changing inputs explicit</tspan></text>
+<text x="40" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="40" dy="0">TODAY
+— observed code</tspan></text>
+<text x="560" y="122" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="22" font-weight="bold"><tspan x="560" dy="0">PROPOSED
+— worked example</tspan></text>
+<rect x="60" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2" />
+<rect x="60" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="60" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="60" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="60" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="580" y="155" width="400" height="80" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2" />
+<rect x="580" y="285" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="580" y="415" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="580" y="545" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<rect x="580" y="675" width="400" height="80" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<text x="260" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Hardware
++ config + problem</tspan></text>
+<text x="260" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Per-call
+context</tspan><tspan x="260" dy="28.75">caches within this
+evaluation</tspan></text>
+<text x="260" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Compute
+dependent terms</tspan><tspan x="260" dy="28.75">from all three input
+records</tspan></text>
+<text x="260" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Evaluate
+phase arithmetic</tspan><tspan x="260" dy="28.75">return a numeric
+cost</tspan></text>
+<text x="260" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="260" dy="0">Next
+prediction request</tspan><tspan x="260" dy="28.75">rebuild its
+context</tspan></text>
+<text x="780" y="203.625" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Owner
+declares stable inputs</tspan></text>
+<text x="780" y="319.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Check
+dependencies</tspan><tspan x="780" dy="28.75">and specialization
+compatibility</tspan></text>
+<text x="780" y="449.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Prepare
+runtime values</tspan><tspan x="780" dy="28.75">or select compiled
+variant</tspan></text>
+<text x="780" y="579.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Evaluate
+the same formula</tspan><tspan x="780" dy="28.75">with remaining dynamic
+inputs</tspan></text>
+<text x="780" y="709.25" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="23" font-weight="normal" text-anchor="middle"><tspan x="780" dy="0">Reuse
+while inputs match</tspan><tspan x="780" dy="28.75">otherwise prepare /
+fall back</tspan></text>
+<path d="M 260 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 260 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 260 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 260 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 780 237 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 780 367 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 780 497 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<path d="M 780 627 l 0 46" fill="none" stroke="#636466" stroke-width="2" marker-end="url(#binding-flow-arrow)" />
+<text x="45" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="45" dy="0">Per-call
+reuse is already present.</tspan></text>
+<text x="560" y="793" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="18" font-weight="normal"><tspan x="560" dy="0">Prepared
+values need no new C++ types.</tspan></text>
+<rect x="20" y="845" width="1000" height="85" rx="10" stroke="#868e96" fill="#F8F9FA" stroke-width="2" />
+<text x="40" y="872" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="16" font-weight="bold"><tspan x="40" dy="0">Legend</tspan></text>
+<rect x="135" y="858" width="24" height="20" rx="10" stroke="#636466" fill="#F8F9FA" stroke-width="2" />
+<text x="170" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="170" dy="0">Caller
+/ workload owner</tspan></text>
+<rect x="465" y="858" width="24" height="20" rx="10" stroke="#00A3B8" fill="#D4F4F9" stroke-width="2" />
+<text x="500" y="873" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="500" dy="0">Origami
+library (current or proposed)</tspan></text>
+<text x="40" y="911" fill="#1e1e1e" font-family="Arial, sans-serif" font-size="17" font-weight="normal"><tspan x="40" dy="0">Arrows
+show request flow. Compiled variants exist before runtime
+selection.</tspan></text>
+</svg>
+<figcaption>
+The current context already shares intermediates within one prediction.
+The proposal adds an explicit reuse boundary across predictions. Its
+compiled variants are optional alternatives to runtime preparation, not
+a prerequisite.
+</figcaption>
+</figure>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Earliest useful binding point</th>
+<th>Example</th>
+<th>Available mechanism</th>
+<th>What still changes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Library or consumer C++ compilation</td>
+<td>A selected model algorithm or instruction family</td>
+<td>Concrete types, <code>constexpr</code>, bounded template
+specialization</td>
+<td>Numerical profiles and requests not represented by those
+constants</td>
+</tr>
+<tr class="even">
+<td>Device/model setup at runtime</td>
+<td>A discovered hardware profile and calibration version</td>
+<td>An owned prepared value; optionally select an existing compiled
+variant</td>
+<td>Usable compute units, workload and candidate settings unless
+explicitly fixed</td>
+</tr>
+<tr class="odd">
+<td>Graph compilation or selection request</td>
+<td>Datatypes, known shape, candidate-set context</td>
+<td>Prepare common terms or cache a complete result when every
+dependency is fixed</td>
+<td>Candidate-dependent terms during a search; dynamic dimensions in
+later runs</td>
+</tr>
+<tr class="even">
+<td>Candidate evaluation</td>
+<td>Tile, launch decisions and remaining dimensions</td>
+<td>Evaluate the residual formula—the part that still depends on
+changing inputs</td>
+<td>Only explicitly declared dynamic inputs</td>
+</tr>
+</tbody>
+</table>
+<p>These are binding opportunities, not four mandatory object layers. A
+one-shot caller may need no preparation object. A graph compiler might
+retain one for many calls. An ahead-of-time consumer could instantiate a
+bounded specialization instead.</p>
+<h2 id="binding-current">2. Current code: dependencies cross record
+boundaries</h2>
+<p>The following excerpts are pinned to source version
+<code>413bdefb94ab43c65c944a345c7fdae123f53827</code>. General matrix
+multiplication (GEMM) uses a context that already computes reusable
+values once within an evaluation. Even the number of usable compute
+units combines hardware information with a per-problem cap; heuristics
+consult all three records:</p>
+<p><code>src/origami/gemm.cpp:51–66</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="dt">context_t</span><span class="op">::</span><span class="dt">context_t</span><span class="op">(</span><span class="at">const</span> <span class="dt">problem_t</span><span class="op">&amp;</span> problem<span class="op">,</span> <span class="at">const</span> <span class="dt">hardware_t</span><span class="op">&amp;</span> hardware<span class="op">,</span> <span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Effective usable CU count. Decided once here and consumed across the model</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="co">// (launch params, occupancy, cache/epilogue/reduction estimates). A non-zero</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="co">// problem.num_cus caps the count; 0 falls back to the full hardware count.</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  n_cu              <span class="op">=</span> resolve_num_cus<span class="op">(</span>problem<span class="op">.</span>num_cus<span class="op">,</span> hardware<span class="op">.</span>N_CU<span class="op">);</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> N_CU <span class="op">=</span> n_cu<span class="op">;</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> M     <span class="op">=</span> problem<span class="op">.</span>size<span class="op">.</span>m<span class="op">;</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> N     <span class="op">=</span> problem<span class="op">.</span>size<span class="op">.</span>n<span class="op">;</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> batch <span class="op">=</span> problem<span class="op">.</span>batch<span class="op">;</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> MT_M <span class="op">=</span> config<span class="op">.</span>mt<span class="op">.</span>m<span class="op">;</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> MT_N <span class="op">=</span> config<span class="op">.</span>mt<span class="op">.</span>n<span class="op">;</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Heuristic parameters</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>  heuristic <span class="op">=</span> get_heuristic_params<span class="op">(</span>problem<span class="op">,</span> hardware<span class="op">,</span> config<span class="op">);</span></span></code></pre></div>
+<p>Likewise, matrix-instruction count comes from the configuration, but
+instruction latency also needs the problem's instruction datatype:</p>
+<p><code>src/origami/gemm.cpp:919–931</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="dt">size_t</span> compute_mt_compute_latency<span class="op">(</span><span class="at">const</span> <span class="dt">problem_t</span><span class="op">&amp;</span> problem<span class="op">,</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>                                  <span class="at">const</span> <span class="dt">hardware_t</span><span class="op">&amp;</span> hardware<span class="op">,</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>                                  <span class="at">const</span> <span class="dt">config_t</span><span class="op">&amp;</span> config<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Compute the number of matrix instructions</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> N_MI <span class="op">=</span> compute_number_matrix_instructions<span class="op">(</span>config<span class="op">.</span>mt<span class="op">,</span> config<span class="op">.</span>mi<span class="op">);</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Latency of a single MT_MxMT_NxMT_k tile is the latency of one MI multiplied by</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="co">// number of MI per MT_MxMT_NxMT_k.</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> L_MI <span class="op">=</span> hardware<span class="op">.</span>get_mi_latency<span class="op">(</span>config<span class="op">.</span>mi<span class="op">.</span>m<span class="op">,</span> config<span class="op">.</span>mi<span class="op">.</span>n<span class="op">,</span> config<span class="op">.</span>mi<span class="op">.</span>k<span class="op">,</span> problem<span class="op">.</span>mi_dtype<span class="op">);</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>  <span class="dt">size_t</span> L_MT <span class="op">=</span> L_MI <span class="op">*</span> N_MI<span class="op">;</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>  <span class="cf">return</span> L_MT<span class="op">;</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Therefore “hardware and configuration are fixed” does
+<strong>not</strong> establish that this entire compute term is fixed.
+The datatype must be fixed too. Conversely, placing that datatype in
+<code>problem_t</code> does not force it to remain dynamic if the graph
+compiler already knows it.</p>
+<p>Iteration count, tail work and utilization have another dependency
+pattern:</p>
+<p><code>src/origami/gemm.cpp:2187–2211</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">long</span> effective_split <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">long</span><span class="op">&gt;(</span>splitting_factor<span class="op">)</span> <span class="op">*</span> lsu_par_gain<span class="op">;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">long</span> k_iters <span class="op">=</span> <span class="op">(</span>effective_split <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>      <span class="op">?</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">long</span><span class="op">&gt;(</span>math<span class="op">::</span>safe_ceil_div<span class="op">(</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>            <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>total_full_iters<span class="op">),</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">size_t</span><span class="op">&gt;(</span>effective_split<span class="op">)))</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>      <span class="op">:</span> total_full_iters<span class="op">;</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">long</span> num_main_iters <span class="op">=</span> <span class="bu">std::</span>max<span class="op">&lt;</span><span class="dt">long</span><span class="op">&gt;(</span>k_iters <span class="op">-</span> pgr<span class="op">,</span> <span class="dv">0</span><span class="op">);</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">long</span> num_ngll_iters <span class="op">=</span> <span class="op">(</span>k_iters <span class="op">&gt;</span> <span class="dv">0</span> <span class="op">&amp;&amp;</span> pgr <span class="op">&gt;</span> <span class="dv">1</span><span class="op">)</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>      <span class="op">?</span> <span class="bu">std::</span>min<span class="op">&lt;</span><span class="dt">long</span><span class="op">&gt;(</span>pgr <span class="op">-</span> <span class="dv">1</span><span class="op">,</span> k_iters <span class="op">-</span> <span class="dv">1</span><span class="op">)</span> <span class="op">:</span> <span class="dv">0</span><span class="op">;</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> tail_k <span class="op">=</span> K <span class="op">%</span> MT_K<span class="op">;</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Tail-iter shape, shared by L_tail and the PGR fill term below.  Both are</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>  <span class="co">// tail_k / MT_K; computing once keeps them in sync (zero when K % MT_K == 0).</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> tail_fraction  <span class="op">=</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>tail_k<span class="op">)</span> <span class="op">/</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>MT_K<span class="op">);</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">size_t</span> tail_sub_iters <span class="op">=</span> math<span class="op">::</span>safe_ceil_div<span class="op">(</span>tail_k<span class="op">,</span> config<span class="op">.</span>mi<span class="op">.</span>k<span class="op">);</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  <span class="co">// K-loop issue-efficiency scale.</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> eff_scale <span class="op">=</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>      <span class="op">(</span>splitting_factor <span class="op">&gt;</span> <span class="dv">4</span><span class="op">)</span> <span class="op">?</span> <span class="fl">1.0</span> <span class="op">:</span> heuristic<span class="op">.</span>main_loop_efficiency<span class="op">;</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>  <span class="co">// Edge / spatial waste penalty.  utilization is the ratio</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>  <span class="co">// of useful problem volume to launched volume; the kernel still pays for</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>  <span class="co">// the launched volume, so per-iter latency scales by 1/utilization.</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> utilization <span class="op">=</span> calculate_work_utilization<span class="op">(</span>problem<span class="op">,</span> config<span class="op">);</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> effective_tile_penalty <span class="op">=</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>      <span class="op">(</span>utilization <span class="op">&gt;</span> <span class="fl">1e-9</span><span class="op">)</span> <span class="op">?</span> <span class="op">(</span><span class="fl">1.0</span> <span class="op">/</span> utilization<span class="op">)</span> <span class="op">:</span> <span class="fl">1.0</span><span class="op">;</span></span></code></pre></div>
+<p>The steady-state phase combines the terms as follows:</p>
+<p><code>src/origami/gemm.cpp:2233–2240</code> — exact excerpt:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_mem_stream         <span class="op">=</span> L_mem <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">);</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_compute_stream     <span class="op">=</span> L_compute <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">);</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">const</span> <span class="dt">double</span> L_compute_stream_eff <span class="op">=</span> L_compute_stream <span class="op">*</span> effective_tile_penalty<span class="op">;</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">double</span> L_main <span class="op">=</span> <span class="op">(</span>pgr <span class="op">&lt;=</span> <span class="dv">1</span><span class="op">)</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>      <span class="op">?</span> <span class="op">(</span>L_mem_stream <span class="op">+</span> L_compute_stream_eff<span class="op">)</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>      <span class="op">:</span> <span class="bu">std::</span>max<span class="op">(</span>L_mem_stream<span class="op">,</span> L_compute_stream_eff<span class="op">);</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  L_main <span class="op">*=</span> eff_scale<span class="op">;</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>  L_main <span class="op">+=</span> L_cvt <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>num_main_iters<span class="op">)</span> <span class="op">*</span> effective_tile_penalty<span class="op">;</span></span></code></pre></div>
+<p>Repeated use of the same hardware does not make iteration counts,
+effective tile penalty, memory latency or workgroup mapping hardware
+constants. Moving those computations into hardware setup would change
+predictions when shapes or launch decisions change. The limitation is
+not that current code caches nothing; it is that this per-call context
+alone does not express which terms a caller may retain across calls.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Real term</th>
+<th>Dependencies to establish before reuse</th>
+<th>Plausible scope, not an established implementation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Instruction count</td>
+<td>Matrix tile and instruction dimensions</td>
+<td>Per candidate/configuration</td>
+</tr>
+<tr class="even">
+<td>Instruction latency</td>
+<td>Hardware latency profile, instruction dimensions, instruction
+datatype</td>
+<td>Device/model + instruction configuration + datatype</td>
+</tr>
+<tr class="odd">
+<td>Usable compute units</td>
+<td>Hardware count and problem cap</td>
+<td>Request or prepared context with an explicit cap</td>
+</tr>
+<tr class="even">
+<td>Iterations, tail and utilization</td>
+<td>Problem dimensions, tiles, split and schedule choices</td>
+<td>Resolved candidate for a given problem</td>
+</tr>
+<tr class="odd">
+<td>Heuristics and memory terms</td>
+<td>Model/profile plus their actual request/configuration/context
+dependencies</td>
+<td>Only after tracing each formula</td>
+</tr>
+<tr class="even">
+<td>Ranked result</td>
+<td>All evaluated candidates, policy and candidate-set context</td>
+<td>Complete selection request, not a hardware-only cache</td>
+</tr>
+</tbody>
+</table>
+<p>For the last row, <code>origami.cpp:676–685</code> computes
+cache-hint availability over the candidate set before evaluating
+candidates. A complete selection cache must not drop that context just
+because a lower-level phase does not consume it.</p>
+<h2 id="binding-matrix">3. Eight combinations are a test matrix, not
+eight public APIs</h2>
+<p>Let <strong>H/C/P</strong> stand for hardware, configuration and
+problem inputs. <strong>S</strong> means a particular value is compiled
+into this experiment; <strong>R</strong> means supplied at runtime. Each
+row specializes the <em>same formula</em>, rather than choosing a
+different model.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>H/C/P</th>
+<th>What stays dynamic</th>
+<th>Possible use, if dependencies permit</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RRR</td>
+<td>All inputs</td>
+<td>Generic library, calibration experiments, fallback</td>
+</tr>
+<tr class="even">
+<td>RRS</td>
+<td>Hardware and configuration</td>
+<td>A compiled fixed-problem study across hardware/configuration
+values</td>
+</tr>
+<tr class="odd">
+<td>RSR</td>
+<td>Hardware and problem</td>
+<td>A fixed kernel configuration tested against profiles and
+requests</td>
+</tr>
+<tr class="even">
+<td>RSS</td>
+<td>Hardware</td>
+<td>A fixed configuration/problem study across profiles</td>
+</tr>
+<tr class="odd">
+<td>SRR</td>
+<td>Configuration and problem</td>
+<td>A fixed hardware-profile implementation with a generic search</td>
+</tr>
+<tr class="even">
+<td>SRS</td>
+<td>Configuration</td>
+<td>A compiled hardware/problem fixture searching configurations</td>
+</tr>
+<tr class="odd">
+<td>SSR</td>
+<td>Problem</td>
+<td>A compiled hardware/configuration pair processing changing
+problems</td>
+</tr>
+<tr class="even">
+<td>SSS</td>
+<td>None in the modeled phase</td>
+<td>A fully fixed fixture; compare against a runtime cached result</td>
+</tr>
+</tbody>
+</table>
+<p>This matrix is deliberately exhaustive for <strong>three small
+reduced input groups</strong>. It is not a proposal to instantiate every
+full hardware × kernel × shape combination. The reduced
+<code>Hardware</code> holds an instruction latency; <code>Config</code>
+holds instruction count, overlap choice and conversion cost;
+<code>Problem</code> holds memory cost, iterations, penalty and scale.
+Some are already-derived terms that cross the real records above. Their
+names do not establish a production cache key.</p>
+<p>A practical interface would bind individual facts or
+dependency-checked groups, not freeze entire records indiscriminately.
+In C++17, policy types can return constant floating-point values without
+using floating-point non-type template arguments. The fixture uses that
+approach:</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Value<span class="op">&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Runtime <span class="op">{</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> Value read<span class="op">(</span>Value supplied<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> supplied<span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">bool</span> accepts<span class="op">(</span>Value<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> <span class="kw">true</span><span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> StaticHardware <span class="op">{</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> Hardware read<span class="op">(</span>Hardware<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> <span class="op">{</span><span class="fl">10.0</span><span class="op">};</span> <span class="op">}</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">bool</span> accepts<span class="op">(</span>Hardware supplied<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> supplied<span class="op">.</span>instruction_cycles <span class="op">==</span> <span class="fl">10.0</span><span class="op">;</span> <span class="op">}</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> StaticConfig <span class="op">{</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> Config read<span class="op">(</span>Config<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> <span class="op">{</span><span class="dv">8</span><span class="op">,</span> <span class="kw">true</span><span class="op">,</span> <span class="fl">0.0</span><span class="op">};</span> <span class="op">}</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">bool</span> accepts<span class="op">(</span>Config supplied<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> supplied<span class="op">.</span>instruction_count <span class="op">==</span> <span class="dv">8</span> <span class="op">&amp;&amp;</span> supplied<span class="op">.</span>overlap <span class="op">&amp;&amp;</span> supplied<span class="op">.</span>conversion_cycles <span class="op">==</span> <span class="fl">0.0</span><span class="op">;</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> StaticProblem <span class="op">{</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> Problem read<span class="op">(</span>Problem<span class="op">)</span> <span class="op">{</span> <span class="cf">return</span> <span class="op">{</span><span class="fl">100.0</span><span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="fl">1.0</span><span class="op">,</span> <span class="fl">1.0</span><span class="op">};</span> <span class="op">}</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">bool</span> accepts<span class="op">(</span>Problem supplied<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> supplied<span class="op">.</span>memory_cycles <span class="op">==</span> <span class="fl">100.0</span> <span class="op">&amp;&amp;</span> supplied<span class="op">.</span>main_iterations <span class="op">==</span> <span class="dv">4</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>               <span class="op">&amp;&amp;</span> supplied<span class="op">.</span>tile_penalty <span class="op">==</span> <span class="fl">1.0</span> <span class="op">&amp;&amp;</span> supplied<span class="op">.</span>efficiency_scale <span class="op">==</span> <span class="fl">1.0</span><span class="op">;</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span></code></pre></div>
+<p>The evaluator reads each input through its binding, then calls the
+same scalar phase formula. The bitmask is a test convenience for
+enumerating combinations, not a proposed end-user interface:</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> HardwareBinding<span class="op">,</span> <span class="kw">class</span> ConfigBinding<span class="op">,</span> <span class="kw">class</span> ProblemBinding<span class="op">&gt;</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Evaluator <span class="op">{</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">bool</span> accepts<span class="op">(</span><span class="at">const</span> Request<span class="op">&amp;</span> request<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> HardwareBinding<span class="op">::</span>accepts<span class="op">(</span>request<span class="op">.</span>hardware<span class="op">)</span> <span class="op">&amp;&amp;</span> ConfigBinding<span class="op">::</span>accepts<span class="op">(</span>request<span class="op">.</span>config<span class="op">)</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>               <span class="op">&amp;&amp;</span> ProblemBinding<span class="op">::</span>accepts<span class="op">(</span>request<span class="op">.</span>problem<span class="op">);</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">static</span> <span class="kw">constexpr</span> <span class="dt">double</span> evaluate<span class="op">(</span><span class="at">const</span> Request<span class="op">&amp;</span> request<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="kw">auto</span> hardware <span class="op">=</span> HardwareBinding<span class="op">::</span>read<span class="op">(</span>request<span class="op">.</span>hardware<span class="op">);</span></span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>        <span class="at">const</span> <span class="kw">auto</span> config <span class="op">=</span> ConfigBinding<span class="op">::</span>read<span class="op">(</span>request<span class="op">.</span>config<span class="op">);</span></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> phase<span class="op">(</span>hardware<span class="op">.</span>instruction_cycles <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>config<span class="op">.</span>instruction_count<span class="op">),</span></span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>                     config<span class="op">,</span> ProblemBinding<span class="op">::</span>read<span class="op">(</span>request<span class="op">.</span>problem<span class="op">));</span></span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-15"><a href="#cb6-15" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="dt">unsigned</span> Mask<span class="op">&gt;</span></span>
+<span id="cb6-16"><a href="#cb6-16" aria-hidden="true" tabindex="-1"></a><span class="kw">using</span> BindingMatrix <span class="op">=</span> Evaluator<span class="op">&lt;</span></span>
+<span id="cb6-17"><a href="#cb6-17" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>conditional_t<span class="op">&lt;(</span>Mask <span class="op">&amp;</span> <span class="dv">4</span><span class="op">)</span> <span class="op">!=</span> <span class="dv">0</span><span class="op">,</span> StaticHardware<span class="op">,</span> Runtime<span class="op">&lt;</span>Hardware<span class="op">&gt;&gt;,</span></span>
+<span id="cb6-18"><a href="#cb6-18" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>conditional_t<span class="op">&lt;(</span>Mask <span class="op">&amp;</span> <span class="dv">2</span><span class="op">)</span> <span class="op">!=</span> <span class="dv">0</span><span class="op">,</span> StaticConfig<span class="op">,</span> Runtime<span class="op">&lt;</span>Config<span class="op">&gt;&gt;,</span></span>
+<span id="cb6-19"><a href="#cb6-19" aria-hidden="true" tabindex="-1"></a>    <span class="bu">std::</span>conditional_t<span class="op">&lt;(</span>Mask <span class="op">&amp;</span> <span class="dv">1</span><span class="op">)</span> <span class="op">!=</span> <span class="dv">0</span><span class="op">,</span> StaticProblem<span class="op">,</span> Runtime<span class="op">&lt;</span>Problem<span class="op">&gt;&gt;&gt;;</span></span></code></pre></div>
+<p>The formula itself is ordinary <code>constexpr</code> C++; it does
+not build expression templates. Preserving its operation order keeps
+this comparison about binding inputs rather than also changing
+floating-point arithmetic:</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">constexpr</span> <span class="dt">double</span> phase<span class="op">(</span><span class="dt">double</span> compute_cycles<span class="op">,</span> Config config<span class="op">,</span> Problem problem<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> memory <span class="op">=</span> problem<span class="op">.</span>memory_cycles <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>problem<span class="op">.</span>main_iterations<span class="op">);</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> compute <span class="op">=</span> compute_cycles <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>problem<span class="op">.</span>main_iterations<span class="op">);</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> effective <span class="op">=</span> compute <span class="op">*</span> problem<span class="op">.</span>tile_penalty<span class="op">;</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> main <span class="op">=</span> config<span class="op">.</span>overlap <span class="op">?</span> <span class="bu">std::</span>max<span class="op">(</span>memory<span class="op">,</span> effective<span class="op">)</span> <span class="op">:</span> memory <span class="op">+</span> effective<span class="op">;</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    main <span class="op">*=</span> problem<span class="op">.</span>efficiency_scale<span class="op">;</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    main <span class="op">+=</span> config<span class="op">.</span>conversion_cycles <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>problem<span class="op">.</span>main_iterations<span class="op">)</span> <span class="op">*</span> problem<span class="op">.</span>tile_penalty<span class="op">;</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> main<span class="op">;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<h2 id="binding-safety">4. A specialization must not silently accept
+different inputs</h2>
+<p>A compiled profile is a promise, not a hint. If a profile says
+instruction latency is 10 but a caller supplies 20, ignoring the
+supplied value produces the wrong answer. This example checks
+compatibility and falls back to the runtime evaluator:</p>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">void</span> validate<span class="op">(</span><span class="at">const</span> Request<span class="op">&amp;</span> request<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> <span class="op">(</span><span class="dt">double</span> value <span class="op">:</span> <span class="op">{</span>request<span class="op">.</span>hardware<span class="op">.</span>instruction_cycles<span class="op">,</span> request<span class="op">.</span>config<span class="op">.</span>conversion_cycles<span class="op">,</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>                         request<span class="op">.</span>problem<span class="op">.</span>memory_cycles<span class="op">,</span> request<span class="op">.</span>problem<span class="op">.</span>tile_penalty<span class="op">,</span></span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>                         request<span class="op">.</span>problem<span class="op">.</span>efficiency_scale<span class="op">})</span> <span class="op">{</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>value<span class="op">)</span> <span class="op">||</span> value <span class="op">&lt;</span> <span class="fl">0.0</span><span class="op">)</span> <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">&quot;invalid phase input&quot;</span><span class="op">);</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="op">(!</span><span class="bu">std::</span>isfinite<span class="op">(</span>BindingMatrix<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;::</span>evaluate<span class="op">(</span>request<span class="op">)))</span> <span class="op">{</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">throw</span> <span class="bu">std::</span>invalid_argument<span class="op">(</span><span class="st">&quot;phase result overflows&quot;</span><span class="op">);</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a><span class="kw">template</span><span class="op">&lt;</span><span class="kw">class</span> Specialized<span class="op">&gt;</span></span>
+<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a><span class="dt">double</span> checked_evaluate<span class="op">(</span><span class="at">const</span> Request<span class="op">&amp;</span> request<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>    validate<span class="op">(</span>request<span class="op">);</span></span>
+<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> Specialized<span class="op">::</span>accepts<span class="op">(</span>request<span class="op">)</span> <span class="op">?</span> Specialized<span class="op">::</span>evaluate<span class="op">(</span>request<span class="op">)</span></span>
+<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>                                         <span class="op">:</span> BindingMatrix<span class="op">&lt;</span><span class="dv">0</span><span class="op">&gt;::</span>evaluate<span class="op">(</span>request<span class="op">);</span></span>
+<span id="cb8-17"><a href="#cb8-17" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Validation rejects negative or non-finite phase inputs and non-finite
+results. It deliberately evaluates the generic phase to detect overflow,
+so this checked entry point is <strong>not</strong> presented as a
+faster hot path. The benchmark below excludes validation and
+compatibility checks; it tests only what remains after inputs have been
+validated and an eligible binding chosen.</p>
+<p>Production code could check stable facts once when constructing an
+immutable prepared evaluator, then validate changing inputs at their
+boundary. That requires owned values or a reliable lifetime/version
+scheme. The example's public structs and unchecked methods are teaching
+aids, not a sealed validation interface. Exact equality is appropriate
+for these fixture constants; real profile identity also needs a
+model/calibration version and every compiled assumption. A device
+marketing name alone is not a sufficient compatibility check.</p>
+<h2 id="binding-preparation">5. Give runtime preparation the same
+opportunity</h2>
+<p>Suppose hardware latency and instruction count repeat, but problem
+terms change. A runtime object can multiply those stable values once and
+retain the result. It can also retain overlap and conversion information
+without encoding them in C++ types:</p>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">struct</span> Prepared <span class="op">{</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>    Hardware hardware<span class="op">;</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    Config config<span class="op">;</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    Problem cached_problem<span class="op">;</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> compute_cycles<span class="op">;</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    <span class="dt">double</span> cached_result<span class="op">;</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="op">};</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> Prepared prepare<span class="op">(</span><span class="at">const</span> Request<span class="op">&amp;</span> request<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>    validate<span class="op">(</span>request<span class="op">);</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">const</span> <span class="dt">double</span> compute <span class="op">=</span> request<span class="op">.</span>hardware<span class="op">.</span>instruction_cycles</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>                           <span class="op">*</span> <span class="kw">static_cast</span><span class="op">&lt;</span><span class="dt">double</span><span class="op">&gt;(</span>request<span class="op">.</span>config<span class="op">.</span>instruction_count<span class="op">);</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="op">{</span>request<span class="op">.</span>hardware<span class="op">,</span> request<span class="op">.</span>config<span class="op">,</span> request<span class="op">.</span>problem<span class="op">,</span> compute<span class="op">,</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>            phase<span class="op">(</span>compute<span class="op">,</span> request<span class="op">.</span>config<span class="op">,</span> request<span class="op">.</span>problem<span class="op">)};</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="kw">inline</span> <span class="dt">double</span> evaluate_prepared<span class="op">(</span><span class="at">const</span> Prepared<span class="op">&amp;</span> prepared<span class="op">,</span> Problem problem<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> phase<span class="op">(</span>prepared<span class="op">.</span>compute_cycles<span class="op">,</span> prepared<span class="op">.</span>config<span class="op">,</span> problem<span class="op">);</span></span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><code>evaluate_prepared</code> accepts a new problem, not a new
+hardware/configuration record. This makes the intended reuse explicit:
+changing either bound record requires another preparation. The object
+also retains one complete result for the case where <strong>all</strong>
+phase inputs stay fixed. Reading that result is valid only for the same
+problem and bound context; it cannot score a different candidate.</p>
+<p>The cached-result baseline matters. Once every dependency is known,
+both a compiler and ordinary runtime code can avoid evaluating a pure
+function again. Calling the first “compile-time optimization” while
+denying the second a cache would bias the comparison. During a real
+candidate search, a single cached scalar cannot replace different
+candidate costs; a per-candidate result set needs its own keys and
+storage.</p>
+<p>The C++ example checks all eight guarded variants and preparation
+over 1,296 requests. Changed hardware, overlap mode and memory cost
+exercise generic fallback. It also checks rejection of negative,
+infinite and NaN instruction latency:</p>
+<pre class="text"><code>binding_combinations=8 parity_requests=1296
+changed hardware/config/problem: specialized requests fall back to runtime
+prepared phase=400 cached result=400</code></pre>
+<p>These are bounded consistency checks against the same runtime
+formula, not an independent proof of the original GEMM model. No
+production estimator is invoked.</p>
+<h2 id="binding-measurement">6. Measure the residual work, then account
+for what was excluded</h2>
+<p>The saved run uses GCC 13.3.0 on an AMD EPYC 7513, pinned to one
+allowed logical CPU. Each batch contains 256 requests, repeated 8,192
+times per round; nine rounds randomize variant order after warmup. Each
+variant is compiled in a separate translation unit, without link-time
+optimization, so driver constants cannot silently turn the generic
+implementation into a static one. Optimization within each batch is
+allowed. Flags include <code>-O3 -ffp-contract=off</code>, without
+fast-math.</p>
+<p>The <strong>varying_problem</strong> fixture fixes H/C but changes
+memory cost, iteration count, penalty and scale. Only RRR, RSR, SRR, SSR
+and runtime preparation are eligible. The <strong>fixed_problem</strong>
+fixture fixes all inputs and admits all ten implementations. Every
+eligible batch checksum is compared with RRR before timing.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 21%" />
+<col style="width: 21%" />
+<col style="width: 28%" />
+<col style="width: 28%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Scenario</th>
+<th>Binding (H/C/P)</th>
+<th style="text-align: right;">Median ns/evaluation</th>
+<th style="text-align: right;">Min–max ns/evaluation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>varying_problem</td>
+<td>RRR</td>
+<td style="text-align: right;">1.730</td>
+<td style="text-align: right;">1.726–1.756</td>
+</tr>
+<tr class="even">
+<td>varying_problem</td>
+<td>RSR</td>
+<td style="text-align: right;">1.284</td>
+<td style="text-align: right;">1.280–1.312</td>
+</tr>
+<tr class="odd">
+<td>varying_problem</td>
+<td>SRR</td>
+<td style="text-align: right;">1.736</td>
+<td style="text-align: right;">1.724–1.754</td>
+</tr>
+<tr class="even">
+<td>varying_problem</td>
+<td>SSR</td>
+<td style="text-align: right;">1.174</td>
+<td style="text-align: right;">1.166–1.177</td>
+</tr>
+<tr class="odd">
+<td>varying_problem</td>
+<td>prepared_runtime</td>
+<td style="text-align: right;">1.170</td>
+<td style="text-align: right;">1.163–1.185</td>
+</tr>
+<tr class="even">
+<td>fixed_problem</td>
+<td>RRR</td>
+<td style="text-align: right;">1.738</td>
+<td style="text-align: right;">1.730–1.750</td>
+</tr>
+<tr class="odd">
+<td>fixed_problem</td>
+<td>RRS</td>
+<td style="text-align: right;">0.914</td>
+<td style="text-align: right;">0.908–0.920</td>
+</tr>
+<tr class="even">
+<td>fixed_problem</td>
+<td>RSR</td>
+<td style="text-align: right;">1.285</td>
+<td style="text-align: right;">1.278–1.295</td>
+</tr>
+<tr class="odd">
+<td>fixed_problem</td>
+<td>RSS</td>
+<td style="text-align: right;">0.805</td>
+<td style="text-align: right;">0.800–0.818</td>
+</tr>
+<tr class="even">
+<td>fixed_problem</td>
+<td>SRR</td>
+<td style="text-align: right;">1.729</td>
+<td style="text-align: right;">1.718–1.738</td>
+</tr>
+<tr class="odd">
+<td>fixed_problem</td>
+<td>SRS</td>
+<td style="text-align: right;">0.915</td>
+<td style="text-align: right;">0.908–0.919</td>
+</tr>
+<tr class="even">
+<td>fixed_problem</td>
+<td>SSR</td>
+<td style="text-align: right;">1.175</td>
+<td style="text-align: right;">1.166–1.186</td>
+</tr>
+<tr class="odd">
+<td>fixed_problem</td>
+<td>SSS</td>
+<td style="text-align: right;">0.688</td>
+<td style="text-align: right;">0.683–0.696</td>
+</tr>
+<tr class="even">
+<td>fixed_problem</td>
+<td>prepared_runtime</td>
+<td style="text-align: right;">1.181</td>
+<td style="text-align: right;">1.164–1.432</td>
+</tr>
+<tr class="odd">
+<td>fixed_problem</td>
+<td>cached_runtime</td>
+<td style="text-align: right;">0.688</td>
+<td style="text-align: right;">0.685–0.695</td>
+</tr>
+</tbody>
+</table>
+<table>
+<colgroup>
+<col style="width: 27%" />
+<col style="width: 36%" />
+<col style="width: 36%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Variant</th>
+<th style="text-align: right;">Object text bytes
+(<code>size</code>)</th>
+<th style="text-align: right;">Median compile seconds (3 runs)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RRR</td>
+<td style="text-align: right;">321</td>
+<td style="text-align: right;">0.267</td>
+</tr>
+<tr class="even">
+<td>RRS</td>
+<td style="text-align: right;">257</td>
+<td style="text-align: right;">0.270</td>
+</tr>
+<tr class="odd">
+<td>RSR</td>
+<td style="text-align: right;">265</td>
+<td style="text-align: right;">0.279</td>
+</tr>
+<tr class="even">
+<td>RSS</td>
+<td style="text-align: right;">241</td>
+<td style="text-align: right;">0.274</td>
+</tr>
+<tr class="odd">
+<td>SRR</td>
+<td style="text-align: right;">337</td>
+<td style="text-align: right;">0.265</td>
+</tr>
+<tr class="even">
+<td>SRS</td>
+<td style="text-align: right;">273</td>
+<td style="text-align: right;">0.271</td>
+</tr>
+<tr class="odd">
+<td>SSR</td>
+<td style="text-align: right;">257</td>
+<td style="text-align: right;">0.267</td>
+</tr>
+<tr class="even">
+<td>SSS</td>
+<td style="text-align: right;">166</td>
+<td style="text-align: right;">0.266</td>
+</tr>
+<tr class="odd">
+<td>prepared_runtime</td>
+<td style="text-align: right;">377</td>
+<td style="text-align: right;">0.269</td>
+</tr>
+<tr class="even">
+<td>cached_runtime</td>
+<td style="text-align: right;">158</td>
+<td style="text-align: right;">0.259</td>
+</tr>
+</tbody>
+</table>
+<p>For changing problems, compiling the hardware value alone offers no
+clear benefit in this run. The combined H/C specialization and runtime
+preparation have nearly the same median. With every input fixed, the
+fully static path and runtime cached result also have nearly the same
+median. Thus the experiment supports a narrower conclusion than “make
+everything a template”: avoid repeated work, then establish whether
+compile-time information removes anything beyond runtime reuse.</p>
+<p>There are important limits to those numbers:</p>
+<ul>
+<li>They time a synthetic steady-state phase and batch summation,
+<strong>not Origami selection latency</strong>, full GEMM estimation or
+GPU execution. The input cycles are invented model values; the
+nanoseconds are measured host execution time.</li>
+<li>Validation, binding checks, preparation, allocation and variant
+selection are outside the timed region. The result is a prevalidated
+hot-loop comparison, not total application cost. Small call/reduction
+overhead is included.</li>
+<li>Preparation reduces record loads as well as arithmetic. The fixture
+keeps H/C in every generic request, whereas a prepared evaluator shares
+them. A generic batch API with explicitly shared runtime H/C is another
+useful baseline.</li>
+<li>The machine is shared. Affinity is fixed, but clock frequency and
+competing workload are not controlled. Min–max values are observed
+spread, not confidence intervals; sub-nanosecond differences are not an
+architectural guarantee.</li>
+<li><code>size</code> reports an object's text category, which includes
+read-only data and related sections, not only instructions. The three
+shuffled compilation runs include compiler startup and header parsing.
+These tiny objects do not establish full-library compile time or final
+linked binary size.</li>
+</ul>
+<p>A smaller individual specialization can still increase the
+distributed binary when shipped <strong>alongside</strong> a generic
+fallback and other variants. Measure the actual selected set after
+linking. Do not multiply this fixture's percentages across the whole
+model: lookup, context construction, ranking, bindings and allocation
+may dominate the application.</p>
+<p>For runtime preparation, let <code>P</code> be preparation plus
+initial compatibility cost, <code>G</code> generic per-evaluation cost,
+and <code>E</code> prepared per-evaluation cost including remaining
+guards. Reuse pays only when <code>P + N*E &lt; N*G</code>. If
+<code>G &gt; E</code>, that means <code>N &gt; P/(G-E)</code>. This run
+does not measure <code>P</code> or complete <code>E</code>, so it does
+not establish a break-even reuse count. Add cache lookup, invalidation
+and memory cost when comparing an actual caching design.</p>
+<h2 id="binding-types">7. Where deferred instantiation and expression
+templates belong</h2>
+<p>The useful form of <strong>deferred type instantiation</strong> is to
+compose concrete model, hardware-semantics and policy types where they
+are all visible during C++ compilation. Instantiate that combination
+there, rather than hiding each part behind a separate runtime interface
+too early. This can expose constant choices and calls to optimization;
+it does not guarantee a smaller or faster binary.</p>
+<p>At runtime, a factory can choose among those already compiled
+combinations and return a callable with owned prepared state. A function
+pointer or type-erased value can keep that choice outside the candidate
+loop. It cannot instantiate a new C++ type from a shape discovered
+during graph compilation. New machine code then needs a just-in-time
+compiler or an external generated-code build, whose latency, deployment
+and cache invalidation costs must be justified separately.</p>
+<p>In Iglberger's intent-first framing, Strategy means replaceable
+evaluation behavior. Templates, callables and type erasure are possible
+implementations; inheritance is not the definition. An open set of
+owner-authored evaluator types can coexist with a deliberately closed
+set of shipped specializations. A prepared value is not a Command merely
+because someone retains it for later use.</p>
+<p>Expression templates retain formula structure in C++ types. They may
+be worth testing if that structure enables fusion,
+repeated-subexpression elimination or several interpretations of one
+formula. None is required for the binding matrix here: ordinary
+functions and constants already express it. A formula assembled from
+runtime data needs a runtime representation or code generator instead.
+The <a href="design-walkthrough-staging-2026-10-03.html">staging
+walkthrough</a> separately demonstrates sharing a formula between
+numeric and explanatory evaluation.</p>
+<p>Further experiments remain open: group candidates by shared
+instruction traits; batch runtime inputs to expose vectorization; retain
+a partially evaluated formula for dynamic shapes; generate a small
+frequently used specialization set; or use a JIT for repeatedly reused
+graphs. Each needs a generic comparator and a complete cost accounting.
+None is selected by this small benchmark.</p>
+<h2 id="binding-migration">8. What this unlocks, and the next adoption
+test</h2>
+<p>The proposed separation lets one model serve different consumers
+without eight hand-copied implementations: a fully runtime experimenter,
+a graph compiler retaining prepared terms, and a consumer building
+selected concrete combinations. It makes the remaining dynamic inputs
+visible and gives an explicit fallback when a compiled assumption no
+longer holds.</p>
+<p>The next production-facing experiment is one dependency-checked
+compute term, not a whole-model rewrite. Bind instruction dimensions,
+datatype and a versioned latency profile; retain shape, usable-unit cap
+and launch-dependent terms as runtime inputs. Compare generic
+evaluation, runtime preparation and a small specialization set on
+representative selection requests. Include preparation, dispatch and
+ranking; report selection identity as well as latency.</p>
+<p>Before adoption, exercise profile changes, candidate-set changes,
+dynamic shapes, split/tail boundaries, unsupported instructions,
+overflow and thread ownership. Preserve existing result handling and
+selection policy. GPU kernel performance and model accuracy require
+separate experiments. This walkthrough establishes a comparison method
+and a bounded reuse result, not an approved architecture.</p>
+<h2 id="binding-reproduce">9. Reproduce and inspect</h2>
+<p>The complete example, benchmark, saved raw CSV, environment metadata
+and source hashes live in
+<code>research-2026-10-03/walkthrough-binding/</code>. Rendering checks
+source and raw-data hashes and recomputes timing summaries; it never
+reruns measurements implicitly. To deliberately replace the saved
+measurement and rebuild:</p>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/walkthrough-binding/benchmark_binding.py</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_design_series.py</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/verify_report.py</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> shared/origami/docs/research-2026-10-03/render_report.py <span class="at">--check</span></span></code></pre></div>
+<p>The benchmark requires Linux CPU affinity, GCC, <code>taskset</code>
+and <code>size</code>; the examples need only a C++17 compiler.
+Rendering requires Pandoc. A rerun can change the interpretation, so
+review the prose against new results rather than treating saved numbers
+as expected performance. Editable Excalidraw and inline SVG accompany
+the narrative.</p>
+<p><a href="design-walkthroughs-2026-10-03.html">Return to the design
+reading guide</a>.</p>
+</body>
+</html>
