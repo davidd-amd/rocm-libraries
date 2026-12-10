@@ -1,0 +1,91 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-batch-transport.hpp"
+#include "app/k0-external-arguments.hpp"
+#include "grouped-scalar-test-model.hpp"
+
+#include <cassert>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+namespace app=tensilelite::app;
+using tensilelite::test::Machine;
+
+void ordinary(const c::KernelEntryBindings& entry) {
+    using c::ArgumentForm;
+    constexpr auto a=app::k0_launch_argument_layout.find("A");
+    constexpr auto offset_c=app::k0_launch_argument_layout.find("batchOffsetC");
+    static_assert(a.offset==32 && offset_c.offset==148);
+    const auto flat=app::k0_ordinary_routed_arguments(entry,ArgumentForm::Inline);
+    const auto pointers=app::k0_ordinary_routed_arguments(entry,ArgumentForm::PointerArray);
+    assert(flat.form==ArgumentForm::Inline && !flat.grouped && !flat.pointer_array_offsets);
+    assert(pointers.form==ArgumentForm::PointerArray && !pointers.grouped && pointers.pointer_array_offsets);
+    assert(flat.fields.a.first==28 && pointers.fields.a.first==28);
+    const auto& offsets=*pointers.pointer_array_offsets;
+    assert(offsets.argument_base.range.first==0 && offsets.c.offset==132);
+    assert(offsets.d.offset==124 && offsets.a.offset==140 && offsets.b.offset==148);
+
+    auto payload_a=a;
+    payload_a.offset=16;
+    const std::array loads{c::ArgumentLoad{payload_a,c::s(28,2)},c::ArgumentLoad{offsets.c,c::s(72,2)}};
+    c::KernelAssembly instructions;
+    instructions.sections.emplace_back(c::ReferenceInstructions{c::inline_arguments(loads,c::s(0,2),c::s(75)),{}});
+    Machine memory;
+    memory.memory.resize(172/4);
+    memory.memory[8]=0x400000;
+    memory.memory[9]=0x1;
+    memory.memory[37]=0x94;
+    memory.memory[38]=0x2;
+    memory.write(c::s(0,2),memory.base+16);
+    assert(memory.execute(instructions).empty());
+    assert(memory.read(c::s(28,2))==0x100400000ULL && memory.read(c::s(72,2))==0x200000094ULL);
+    assert(memory.read(c::s(75))==1);
+    assert((memory.loads==std::vector<std::pair<unsigned,unsigned>>{{32,8},{148,8}}));
+}
+
+void grouped(const c::KernelEntryBindings& entry) {
+    const auto regs=app::resolve_k0_grouped_registers(entry);
+    const auto select=c::emit_grouped_selection(entry,{124,228},regs.selection,app::k0_grouped_labels);
+    const auto packed=c::emit_grouped_arguments(select,app::k0_packed_record,regs.packed);
+    const auto external=c::emit_external_arguments(select,select.table_base,app::k0_external_record,
+        app::k0_external_registers(regs.packed.fields));
+    for (const auto* route:{&packed,&external}) {
+        const bool ext=route->form==c::ArgumentForm::External;
+        const unsigned prefix=ext ? 0 : 8, stride=ext ? 228 : 124, a_offset=ext ? 32 : 16;
+        Machine memory;
+        memory.memory.resize((prefix+2*stride)/4);
+        for (unsigned i=0;i<2;++i) {
+            const auto index=(prefix+i*stride)/4;
+            memory.memory[index]=i==0 ? 33 : 65;
+            memory.memory[index+1]=32;
+            memory.memory[index+2]=1;
+            memory.memory[index+a_offset/4]=0x810000+i*0x1000;
+            memory.memory[index+a_offset/4+1]=0x2;
+        }
+        memory.write(entry.argument_base.range,memory.base);
+        memory.write(entry.gemm_count,2);
+        memory.write(entry.arg_type.range,ext ? 0xbf02 : 0xbf01);
+        memory.write(entry.gsu.range,1);
+        memory.write(entry.workgroups.range.part(0),2);
+        assert(memory.execute(select.instructions)==(ext ? "label_LoadExternalStruct" : ""));
+        assert(memory.read(select.problem_index)==1 && memory.read(select.local_workgroup)==0);
+        (void)memory.execute(route->instructions);
+        memory.wait();
+        assert(route->grouped && !route->pointer_array_offsets && route->grouped->record_stride==stride);
+        assert(memory.read(route->grouped->record_base.range)==memory.base+prefix+stride);
+        assert(memory.read(route->fields.a)==0x200811000ULL);
+        assert(route->fields.a.first==28 && memory.read(route->fields.m)==65);
+        const auto a_load=std::pair{ext ? 260u : 148u,ext ? 8u : 64u};
+        assert(std::find(memory.loads.begin(),memory.loads.end(),a_load)!=memory.loads.end());
+    }
+}
+
+} // namespace
+
+int main() {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    ordinary(entry.bindings);
+    grouped(entry.bindings);
+}

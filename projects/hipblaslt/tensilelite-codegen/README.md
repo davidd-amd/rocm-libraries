@@ -35,6 +35,7 @@ cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
   -DTL_K0_SPAN_VALIDATOR="$issues/check-k0-span-map.py" \
   -DTL_K0_REFERENCE_ASSEMBLY="$prototype/gfx950-codegen/run/K0/kernel.s" \
   -DTL_K0_REQUEST_YAML="$snapshot/harness/f1-preservation/corpus/logic/gfx950/gfx950/GridBased/gfx950_Cijk_Alik_Bjlk_HSS_BH_Bias_AH_SAV.yaml" \
+  -DTL_K0_GENERATOR_REVISION="$(git rev-parse HEAD)" \
   -DTL_PROBE_REFERENCE_DIR="$prototype/gfx950-kernel-design/kernel-emission/regions/descriptor/native-results"
 cmake --build "$build" --parallel 4
 ctest --test-dir "$build" -R '^codegen-sibling-checkpoint$' --no-tests=error \

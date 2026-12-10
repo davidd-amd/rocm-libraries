@@ -517,6 +517,24 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED "k0-exact-map;k0-exact-composition;k0-exact-repeatability")
     endif()
 
+    add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
+    target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
+    add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
+    set_tests_properties(argument-route-audit-test PROPERTIES LABELS unit)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-audit.py"
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/argument-route-audit"
+            --interval 13 29 --interval 46 244 --interval 376 490 --interval 556 564
+            --interval 720 803 --interval 804 820 --interval 935 941 --interval 994 994
+            --interval 1594 1699)
+        set_property(TEST k0-exact-parity APPEND PROPERTY FIXTURES_SETUP k0-exact-audits)
+        set_tests_properties(argument-route-audit-probe PROPERTIES LABELS integration
+            FIXTURES_REQUIRED k0-exact-audits)
+    endif()
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
