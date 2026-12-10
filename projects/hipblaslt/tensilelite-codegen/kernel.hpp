@@ -154,19 +154,34 @@ inline Sequence load_argument(Slot slot,Reg destination,Reg kernarg) {
              {destination,kernarg,std::int64_t(slot.offset)});
     return out;
 }
-inline void argument_metadata(std::ostream& out,const auto& layout) {
+enum class DeclarationStyle { probe, tensile };
+
+inline void metadata_value(std::ostream& out, std::string_view key, const auto& value,
+                           std::size_t column=0) {
+    out << key << ':' << std::string(column>key.size()+1 ? column-key.size()-1:1,' ')
+        << value << '\n';
+}
+
+inline void argument_metadata(std::ostream& out,const auto& layout,
+                              DeclarationStyle style=DeclarationStyle::probe) {
     validate_argument_layout(layout);
-    out<<"    .args:\n";
-    for(const auto& slot:layout.slots) {
+    out << "    .args:\n";
+    const bool reference=style==DeclarationStyle::tensile;
+    const auto column=reference ? 26u:0u;
+    for (const auto& slot:layout.slots) {
         const auto type=slot.argument.type;
-        out<<"      - .name: '"<<slot.argument.name<<"'\n"
-           <<"        .size: "<<bytes(type)<<"\n"
-           <<"        .offset: "<<slot.offset<<"\n"
-           <<"        .value_kind: "<<(pointer(type)?"global_buffer":"by_value")<<"\n"
-           <<"        .value_type: "<<(type==Value::F16Pointer?"f16":type==Value::VoidPointer?"void":
-                                     type==Value::F32Pointer||type==Value::F32?"f32":
-                                     type==Value::U64?"u64":"u32")<<"\n";
-        if(pointer(type)) out<<"        .address_space: generic\n";
+        const auto name=slot.argument.name;
+        constexpr std::string_view letters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+        const bool plain=reference && letters.find(name.front())!=letters.npos && name.back()!=' ' &&
+            name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789 ")==name.npos;
+        metadata_value(out,"      - .name",plain ? std::string(name):"'" + std::string(name) + "'",column);
+        metadata_value(out,"        .size",bytes(type),column);
+        metadata_value(out,"        .offset",slot.offset,column);
+        metadata_value(out,"        .value_kind",pointer(type) ? "global_buffer":"by_value",column);
+        metadata_value(out,"        .value_type",type==Value::F16Pointer ? "f16":
+            type==Value::VoidPointer ? "void":type==Value::F32Pointer || type==Value::F32 ? "f32":
+            type==Value::U64 ? "u64":"u32",column);
+        if (pointer(type)) metadata_value(out,"        .address_space","generic",column);
     }
 }
 struct AddressTerm { Reg coordinate; Reg stride; };

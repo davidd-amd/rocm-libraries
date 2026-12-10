@@ -25,7 +25,7 @@ def inspect_launch(readobj, obj, symbol, kernarg_bytes, argument_count):
     sizes = re.findall(r"^    \.kernarg_segment_size: +(\d+)$", rendered, re.M)
     if sizes != [str(kernarg_bytes)]:
         raise ValueError(f"expected one {kernarg_bytes}-byte launch segment, found {sizes}")
-    args = re.search(r"^    \.args:\n(.*?)(?=^    \.)", rendered, re.M | re.S)
+    args = re.search(r"^(?:    |  - )\.args:\n(.*?)(?=^    \.)", rendered, re.M | re.S)
     fields = re.findall(r"^      - \.[a-z_]+:", args[1], re.M) if args else []
     if len(fields) != argument_count:
         raise ValueError(f"expected {argument_count} launch arguments, found {len(fields)}")
@@ -49,9 +49,9 @@ def main():
     args = parser.parse_args()
     if bool(args.assembler) != bool(args.assembly_request):
         parser.error("provide the assembler and the fixture's assembly request together")
-    launch = (args.readobj, args.launch_symbol, args.kernarg_bytes, args.launch_fields)
-    if any(launch) and (not args.assembler or not all(launch)):
-        parser.error("launch inspection requires an assembler, readobj, symbol, byte count and argument count")
+    launch = (args.readobj, args.kernarg_bytes, args.launch_fields)
+    if (args.launch_symbol or any(launch)) and (not args.assembler or not all(launch)):
+        parser.error("launch inspection requires an assembler, readobj, byte count and argument count")
 
     args.output.mkdir(parents=True, exist_ok=True)
     run = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))
@@ -72,7 +72,8 @@ def main():
         if hashlib.sha256(data).hexdigest() != span["sha256"]:
             raise ValueError(f"incorrect mapped interval: {span['region']}")
         (expected / f"{number}.s").write_bytes(data)
-        print(f"{number}.s: lines {span['first_line']}–{span['last_line']} ({span['region']})", flush=True)
+        print(f"{number}.s: lines {span['first_line']}–{span['last_line']} ({span['region']}), "
+              f"reference [{span['start_byte']}, {span['end_byte']}) SHA-256 {span['sha256']}", flush=True)
 
     subprocess.run([args.fixture.resolve(), actual], cwd=run, check=True)
     subprocess.run([args.comparator.resolve(), expected, actual], cwd=run, check=True)
@@ -91,7 +92,13 @@ def main():
         subprocess.run([args.assembler.resolve(), "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx950",
                         "-filetype=obj", "-o", obj, assembly], cwd=run, check=True)
         if args.readobj:
-            inspect_launch(args.readobj, obj, args.launch_symbol, args.kernarg_bytes, args.launch_fields)
+            symbols = re.findall(rb"^\.amdhsa_kernel (\w+)$", source, re.M)
+            if len(symbols) != 1:
+                raise ValueError(f"expected one assembly launch symbol, found {symbols}")
+            symbol = symbols[0].decode()
+            if args.launch_symbol and symbol != args.launch_symbol:
+                raise ValueError(f"expected launch symbol {args.launch_symbol}, found {symbol}")
+            inspect_launch(args.readobj, obj, symbol, args.kernarg_bytes, args.launch_fields)
 
 
 if __name__ == "__main__":

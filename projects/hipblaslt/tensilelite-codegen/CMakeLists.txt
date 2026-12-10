@@ -245,6 +245,30 @@ if(BUILD_TESTING)
     set_property(TEST k0-argument-reference APPEND PROPERTY FIXTURES_SETUP external-host-reference)
     set_tests_properties(external-arguments-probe PROPERTIES LABELS "${external_probe_labels}"
         FIXTURES_REQUIRED external-host-reference)
+
+    add_prototype_executable(descriptor-reference-test descriptor-reference-test.cpp)
+    add_test(NAME descriptor-reference-test COMMAND descriptor-reference-test)
+    set_tests_properties(descriptor-reference-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(descriptor-reference-fixture descriptor-reference-fixture.cpp)
+    set(descriptor_reference_args)
+    set(descriptor_reference_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND descriptor_reference_args --assembler "${TL_LLVM_MC}"
+            --assembly-request descriptor-reference --readobj "${TL_LLVM_READOBJ}"
+            --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND descriptor_reference_labels cpu-assembly)
+    endif()
+    add_test(NAME descriptor-reference-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-04b
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:descriptor-reference-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/descriptor-reference" ${descriptor_reference_args})
+    set_tests_properties(external-arguments-probe PROPERTIES FIXTURES_SETUP external-launch-declarations)
+    set_tests_properties(descriptor-reference-probe PROPERTIES
+        LABELS "${descriptor_reference_labels}" FIXTURES_REQUIRED external-launch-declarations)
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
