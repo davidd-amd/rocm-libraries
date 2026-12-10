@@ -428,6 +428,28 @@ if(BUILD_TESTING)
         --composition-window ordinary.s 3081 3394
         --output "${CMAKE_CURRENT_BINARY_DIR}/output-setup" ${output_setup_args})
     set_tests_properties(output-setup-probe PROPERTIES LABELS "${output_setup_labels}")
+    add_prototype_executable(beta-zero-output-test beta-zero-output-test.cpp)
+    target_link_libraries(beta-zero-output-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME beta-zero-output-test COMMAND beta-zero-output-test)
+    set_tests_properties(beta-zero-output-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(beta-zero-output-emission-fixture beta-zero-output-emission-fixture.cpp)
+    target_link_libraries(beta-zero-output-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(beta_zero_output_args)
+    set(beta_zero_output_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND beta_zero_output_args --assembler "${TL_LLVM_MC}" --assembly-request beta-zero-output
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol beta_zero_output_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND beta_zero_output_labels cpu-assembly)
+    endif()
+    add_test(NAME beta-zero-output-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-07b
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:beta-zero-output-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/beta-zero-output" ${beta_zero_output_args})
+    set_tests_properties(beta-zero-output-probe PROPERTIES LABELS "${beta_zero_output_labels}")
+
 
 endif()
 
