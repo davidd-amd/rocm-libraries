@@ -53,7 +53,12 @@ struct RoutedArgumentFields {
     Reg alpha, beta;
 };
 
-struct PointerArrayOffsets { Reg d, c, a, b; };
+struct PointerArrayOffsets {
+    // The ordinary route has already advanced past its launch header.
+    // Load each offset into scratch immediately before applying it.
+    RegisterName argument_base;
+    Slot d, c, a, b;
+};
 
 struct RoutedGroupedProblem {
     // The load path overwrites the index with index * record_stride. This

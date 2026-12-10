@@ -269,6 +269,29 @@ if(BUILD_TESTING)
     set_tests_properties(descriptor-reference-probe PROPERTIES
         LABELS "${descriptor_reference_labels}" FIXTURES_REQUIRED external-launch-declarations)
 
+    add_prototype_executable(batch-transport-test batch-transport-test.cpp)
+    target_link_libraries(batch-transport-test PRIVATE register-allocation)
+    add_test(NAME batch-transport-test COMMAND batch-transport-test)
+    set_tests_properties(batch-transport-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(batch-transport-emission-fixture batch-transport-emission-fixture.cpp)
+    target_link_libraries(batch-transport-emission-fixture PRIVATE register-allocation)
+    set(batch_transport_args)
+    set(batch_transport_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND batch_transport_args --assembler "${TL_LLVM_MC}" --assembly-request batch-transport
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol batch_transport_probe
+            --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND batch_transport_labels cpu-assembly)
+    endif()
+    add_test(NAME batch-transport-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-05
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:batch-transport-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport" ${batch_transport_args})
+    set_tests_properties(batch-transport-probe PROPERTIES LABELS "${batch_transport_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

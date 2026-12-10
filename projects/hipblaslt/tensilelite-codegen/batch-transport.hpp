@@ -1,0 +1,470 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "batch.hpp"
+#include "grouped-arguments.hpp"
+
+#include <utility>
+
+namespace tensilelite::codegen {
+
+struct BatchReadLabels { std::string_view strided, done; };
+struct BatchStoreLabels {
+    std::string_view route_check, regular_init, pointer_init, init_done;
+    std::string_view strided, pointer, done;
+};
+struct BatchTensorNames { std::string_view address, leading_stride, batch_stride; };
+
+struct BatchAddressInputs {
+    RegisterName arg_type, gsu, mapped_x, mapped_y, batch_index;
+    std::array<std::string_view,3> extent_aliases;
+    std::string_view reduction_guard_alias, skip_prepad;
+    std::array<BatchTensorNames,4> tensors; // A, B, C, D.
+    std::array<BatchReadLabels,2> read_labels;
+    std::array<BatchStoreLabels,2> store_labels; // C, D.
+    std::array<SymbolicInteger,2> unit_strides;
+    SymbolicInteger macro_tile_y, buffer_limit, buffer_oob, srd_control;
+    unsigned macro_tile_x, prepad, input_element_shift, scalar_offset_step;
+};
+
+struct BatchReadRegisters {
+    // Descriptor/limit are scalar ranges of four/two dwords. The lane
+    // offset is one VGPR and the scalar offset range holds three SGPRs.
+    RegisterName descriptor, shadow_limit, lane_offset, scalar_offsets;
+    Reg lane_tile, lane_unroll; // Single VGPR inputs from the tile setup.
+};
+
+struct BatchStoreRegisters {
+    RegisterName descriptor, element_shift; // Four SGPRs and one SGPR.
+};
+
+struct BatchAddressRegisters {
+    // Two SGPR pairs. The split pair is live at each TL-09 handoff, then
+    // becomes scratch. Prepad uses its low half. Store descriptors may
+    // reuse these read-phase registers after the read setup ends.
+    Reg split_offset, tile_offset;
+    Reg read_guard, vector_scratch;
+    Reg store_scratch, store_coordinate, store_guard;
+    std::array<BatchReadRegisters,2> reads;
+    std::array<BatchStoreRegisters,2> stores;
+};
+
+struct BatchAddresses {
+    // Compose these fragments at their separate points in the kernel.
+    KernelAssembly prepad, a_tile, a_descriptor_b_tile, b_descriptor_offsets, cd;
+    std::array<BatchReadRegisters,2> reads;
+    std::array<BatchStoreRegisters,2> stores;
+    Reg batch_index;
+    std::array<Reg,4> argument_addresses; // Original pair assignments; prepad may update A/B in place.
+};
+
+namespace batch_detail {
+
+struct StyledOperand {
+    Operand value;
+    ReferenceOperand format{};
+
+    StyledOperand(Operand value,ReferenceOperand format={})
+        : value(std::move(value)),format(std::move(format)) {}
+};
+
+inline StyledOperand operand(StyledOperand styled) { return styled; }
+inline StyledOperand operand(Reg value) { return {value}; }
+inline StyledOperand operand(std::int64_t value) { return {value}; }
+inline StyledOperand operand(std::string_view value) { return {std::string(value)}; }
+inline StyledOperand operand(SymbolicInteger value) { return {value.value,value}; }
+
+inline StyledOperand named(RegisterName value,unsigned offset=0,unsigned width=1,
+    bool explicit_zero=false,bool explicit_base_zero=false) {
+    const auto base=value.range.part(offset);
+    return {Reg{base.bank,base.first,width},SymbolicRegister{{value,offset},explicit_zero,explicit_base_zero}};
+}
+
+inline StyledOperand hex(std::int64_t value) { return {value,IntegerStyle::hexadecimal}; }
+inline StyledOperand brackets(Reg value,bool explicit_zero=false) { return {value,BracketRegister{explicit_zero}}; }
+
+struct Writer : entry_detail::Writer {
+    template<class... Args> void op(std::string comment,std::string_view opcode,Args... args) {
+        const std::array<StyledOperand,sizeof...(Args)> values{operand(args)...};
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            instruction(opcode,{values[I].value...},{values[I].format...},std::move(comment));
+        }(std::index_sequence_for<Args...>{});
+    }
+
+    template<class L,class R> void product(std::string_view comment,Reg pair,L lhs,R rhs) {
+        multiply_u64([&](std::string_view code,Reg dest,L left,R right) {
+            op(std::string(comment),code,dest,left,right);
+        },pair.part(0),pair.part(1),lhs,rhs,true);
+    }
+
+    template<class Dest>
+    void deferred_offset(RegisterName base,Slot slot,Reg scratch,Dest d0,Dest d1,char tensor) {
+        const auto comment=std::string("Load batchOffset")+tensor+" from kernel args";
+        assembly.sections.emplace_back(ReferenceInstructions{
+            load_argument(slot,scratch,base.range),
+            {{{{},named(base,0,2).format,IntegerStyle::hexadecimal},comment}}});
+        wait("Wait for Matrix Address and Batch Offset Loads");
+        op(std::string("Add batch offset to ")+tensor+" address (low)","s_add_u32",d0,d0,scratch.part(0));
+        op(std::string("Add batch offset to ")+tensor+" address (high)","s_addc_u32",d1,d1,scratch.part(1));
+    }
+};
+
+struct Tensor {
+    char letter;
+    RegisterName address, leading_stride, batch_stride, extent;
+    std::optional<Slot> pointer_offset;
+};
+
+inline void route_check(Writer& w,Reg scratch,RegisterName arg_type) {
+    w.op("mask ArgType domain (bits 8+ = TDM wave id)","s_and_b32",scratch,named(arg_type),hex(0xff));
+    w.op("ArgType == 3 for General Batched GEMM","s_cmp_eq_u32",scratch,3);
+}
+
+inline void prepad(Writer& w,RegisterName address,unsigned bytes) {
+    w.op("pre-pad to make room for possible pointer shift","s_sub_u32",
+        named(address,0,1,true),named(address,0,1,true),bytes);
+    w.op("pre-pad to make room for possible pointer shift","s_subb_u32",named(address,1),named(address,1),0);
+}
+
+inline void tile_offset(Writer& w,Reg tile,RegisterName group,unsigned macro_tile,const Tensor* a) {
+    w.product("WorkGroup[01] * MT",tile,named(group),macro_tile);
+    if (a) w.product("tlu=0, scaled tile-offset by stride",tile,tile.part(0),named(a->leading_stride));
+}
+
+inline void offsets(Writer& w,Reg slot,RegisterName batch,bool read) {
+    pointer_slot_index([&](std::string_view code,StyledOperand dest,auto lhs,auto rhs) {
+        w.op(read ? "Compute Offset into Pointer Array" : "Compute stride in bytes into Pointer Array",
+            code,dest,lhs,rhs);
+    },operand(slot.part(0)),named(batch),true);
+}
+
+inline void array_slot_address(Writer& w,Reg slot,RegisterName array) {
+    w.op("Offsetting to the location [Lower half of address]","s_add_u32",
+        slot.part(0),slot.part(0),named(array,0,1,true));
+    w.op("Offsetting to the location [Higher half of address]","s_addc_u32",
+        slot.part(1),named(array,1),0);
+}
+
+inline void read_limits(Writer& w,const BatchReadRegisters& r,const Tensor& tensor,
+    RegisterName k,SymbolicInteger unit_stride,Reg tile,Reg tmp,const BatchAddressInputs& in) {
+    const auto lo=tmp.part(0), hi=tmp.part(1);
+    const auto shadow=r.shadow_limit;
+    const auto shadow_lo=named(shadow,0,1,true), shadow_hi=named(shadow,1);
+    const auto reduce_stride=tensor.letter=='A' ? operand(unit_stride) : named(tensor.leading_stride);
+    const auto free_stride=tensor.letter=='A' ? named(tensor.leading_stride) : operand(unit_stride);
+    w.op("Init tensor size","s_mov_b64",named(shadow,0,2,false,true),1);
+    const auto term=[&](RegisterName extent,StyledOperand stride) {
+        w.op("(size-1)","s_sub_u32",lo,named(extent),1);
+        w.product("stride x (size-1)",tmp,stride,lo);
+        w.op("sum tensor size","s_add_u32",shadow_lo,shadow_lo,lo);
+        w.op("sum tensor size","s_addc_u32",shadow_hi,shadow_hi,hi);
+    };
+    if (tensor.letter=='A') {
+        term(k,reduce_stride);
+        term(tensor.extent,free_stride);
+    } else {
+        term(tensor.extent,free_stride);
+        term(k,reduce_stride);
+    }
+    w.op("sub tileStart","s_sub_u32",shadow_lo,shadow_lo,tile.part(0));
+    w.op("sub tileStart","s_subb_u32",shadow_hi,shadow_hi,tile.part(1));
+    w.op("Set limit to use bytes (multiple bpe)","s_lshl_b64",
+        named(shadow,0,2),named(shadow,0,2),in.input_element_shift);
+    w.op("extend limit for pre-pad","s_add_u32",shadow_lo,shadow_lo,in.prepad);
+    w.op("extend limit for pre-pad","s_addc_u32",shadow_hi,shadow_hi,0);
+    w.op("are we within 2^32?","s_cmp_eq_u32",shadow_hi,0);
+    w.op("Move shadow to real if we are within 2^32","s_cselect_b32",
+        named(r.descriptor,2),shadow_lo,in.buffer_limit);
+}
+
+inline void read_descriptor(Writer& w,const Tensor& tensor,const BatchReadRegisters& r,
+    const BatchReadLabels& labels,const BatchAddressInputs& in,const BatchAddressRegisters& regs,
+    Reg k,SymbolicInteger unit_stride,const std::optional<PointerArrayOffsets>& deferred) {
+    const auto tmp=regs.split_offset, tile=regs.tile_offset;
+    const auto lo=tmp.part(0), hi=tmp.part(1);
+    const auto base=r.descriptor;
+    const auto d0=named(base,0,1,true), d1=named(base,1);
+    if (tensor.letter=='B')
+        w.product("tlu=1, scaled unroll-offset by stride",tmp,lo,named(tensor.leading_stride));
+    w.op("accum GsuOffset term to tilestart","s_add_u32",tile.part(0),tile.part(0),lo);
+    w.op("accum GsuOffset term to tilestart","s_addc_u32",tile.part(1),tile.part(1),hi);
+    read_limits(w,r,tensor,{in.extent_aliases[2],k},unit_stride,tile,tmp,in);
+    const auto scale_tile=[&] {
+        w.op("tileStart (multiple bpe)","s_lshl_b64",tile,tile,in.input_element_shift);
+    };
+    if (deferred) {
+        route_check(w,regs.read_guard,in.arg_type);
+        w.branch("s_cbranch_scc0",labels.strided);
+        offsets(w,tmp,in.batch_index,true);
+        w.op("Don't dereference Pointer array if SizesSum == 0","s_cmp_eq_u32",
+            named({in.reduction_guard_alias,k}),hex(0));
+        w.branch("s_cbranch_scc1",labels.done);
+        array_slot_address(w,tmp,tensor.address);
+        w.op("Load the Matrix Address in the Pointer Array","s_load_dwordx2",named(base,0,2),tmp,0);
+        w.wait("Wait for pointer-array SRD load before reusing base SGPR");
+        w.deferred_offset(deferred->argument_base,*tensor.pointer_offset,tmp,d0,d1,tensor.letter);
+        prepad(w,base,in.prepad);
+        scale_tile();
+        w.op("SRD base = Address+ tileStart0","s_add_u32",d0,tile.part(0),d0);
+        w.op("SRD base = Address+ tileStart1","s_addc_u32",d1,tile.part(1),d1);
+        w.branch("s_branch",labels.done);
+        w.label(labels.strided,"Computing the Batch Matrix's base address for Strided Batched GEMM");
+    }
+    w.product("Stride*WG",tmp,named(tensor.batch_stride),named(in.batch_index));
+    w.op("accum wg term to tilestart","s_add_u32",tile.part(0),tile.part(0),lo);
+    w.op("accum wg term to tilestart","s_addc_u32",tile.part(1),tile.part(1),hi);
+    scale_tile();
+    w.op("SRD base = Address+ tileStart0","s_add_u32",d0,named(tensor.address,0,1,true),tile.part(0));
+    w.op("SRD base = Address+ tileStart1","s_addc_u32",d1,named(tensor.address,1),tile.part(1));
+    if (deferred) w.label(labels.done,"End Computing the Batch Matrix's base address for Strided Batched");
+    w.op("Set bits 127_96 in SRD","s_mov_b32",named(base,3),in.srd_control);
+}
+
+inline void final_read_offsets(Writer& w,const Tensor& tensor,const BatchReadRegisters& r,
+    Reg tmp,const BatchAddressInputs& in) {
+    const auto lane=named(r.lane_offset,0,1,true,true);
+    const auto address=named(r.lane_offset,0,1,true);
+    const auto other=tensor.letter=='A' ? r.lane_unroll : r.lane_tile;
+    const auto strided=tensor.letter=='A' ? r.lane_tile : r.lane_unroll;
+    w.block(std::string("global read addresses: final offsets ")+char(tensor.letter-'A'+'a'));
+    w.comment("=============================================================");
+    w.op("mul d1 lower","v_mul_lo_u32",tmp,named(tensor.leading_stride),brackets(strided));
+    w.op("accumulate K lower","v_add_co_u32",lane,std::string_view("vcc"),brackets(other),brackets(tmp,true));
+    w.op("add prepad for pointer shift","v_add_u32",lane,hex(1),lane);
+    w.op(" (multiple bpe)","v_lshlrev_b32",address,in.input_element_shift,address);
+    for (unsigned i=0;i<3;++i) {
+        const auto dst=named(r.scalar_offsets,i,1,true);
+        w.op(tensor.letter=='A' ? "compute offset diff (scaled tileDim)" : "compute offset diff (scaled unrollDim)",
+            "s_mul_i32",dst,named(tensor.leading_stride),in.scalar_offset_step*(i+1));
+        w.op(" (multiple bpe)","s_lshl_b32",dst,dst,in.input_element_shift);
+    }
+    w.comment("=============================================================");
+}
+
+inline void store_init(Writer& w,const Tensor& tensor,const BatchStoreRegisters& r,
+    const BatchStoreLabels& labels,const BatchAddressInputs& in,Reg scratch,bool pointer_route) {
+    const auto srd=named(r.descriptor,0,2,false,true);
+    const auto original=named(tensor.address,0,2,false,true);
+    const auto set_original=[&] { w.op("init SRD base address","s_mov_b64",srd,original); };
+    const auto suffix=[&](std::string_view prefix) { return std::string(prefix)+tensor.letter; };
+    if (pointer_route) {
+        w.op("Restore GSU","s_and_b32",scratch,named(in.gsu),hex(0x3fff));
+        w.op("GSU == 1 ?","s_cmp_eq_u32",scratch,1);
+        w.op("Handling General Batched GEMM SRD initialization","s_cbranch_scc1",labels.route_check);
+        set_original();
+        w.op("End of handling General Batched GEMM SRD initialization","s_branch",labels.init_done);
+        w.label(labels.route_check,suffix("Check if ArgType is for General Batched GEMM for "));
+        route_check(w,scratch,in.arg_type);
+        w.branch("s_cbranch_scc0",labels.regular_init);
+        w.op("General Batched GEMM, Srd initialized to 0","s_branch",labels.pointer_init);
+        w.label(labels.regular_init,suffix("Regular SRD initialization for non-General Batched GEMM for "));
+        set_original();
+        w.branch("s_branch",labels.init_done);
+        w.label(labels.pointer_init,"Handling General Batched GEMM SRD initialization");
+        w.op("init SRD to 0","s_mov_b64",srd,0);
+        w.label(labels.init_done,"End of handling General Batched GEMM SRD initialization");
+    } else {
+        set_original();
+    }
+    w.op("","s_mov_b32",named(r.descriptor,2),in.buffer_oob);
+    w.op("Set bits 127_96 in post-loop SRD","s_mov_b32",named(r.descriptor,3),in.srd_control);
+    w.blank();
+}
+
+inline void store_stride(Writer& w,const Tensor& tensor,const BatchStoreRegisters& r,
+    Reg scratch,StyledOperand coordinate,RegisterName stride,std::string coordinate_text) {
+    w.product(std::string("Scale")+tensor.letter+' '+coordinate_text+" by Stride",scratch,coordinate,named(stride));
+    w.op("scale by bpe","s_lshl_b64",scratch,scratch,named(r.element_shift));
+    const auto d0=named(r.descriptor,0,1,true), d1=named(r.descriptor,1);
+    w.op("add lo to SRD","s_add_u32",d0,d0,scratch.part(0));
+    w.op("add hi to SRD","s_addc_u32",d1,d1,scratch.part(1));
+}
+
+inline void store_batch(Writer& w,const Tensor& tensor,const BatchStoreRegisters& r,
+    const BatchStoreLabels& labels,const BatchAddressInputs& in,const BatchAddressRegisters& regs,
+    const std::optional<PointerArrayOffsets>& deferred) {
+    const auto scratch=regs.store_scratch;
+    w.op("Restore GSU","s_and_b32",scratch.part(1),named(in.gsu),hex(0xfff));
+    if (deferred) {
+        w.op("GSU == 1 ?","s_cmp_eq_u32",scratch.part(1),1);
+        w.branch("s_cbranch_scc0",labels.strided);
+        route_check(w,regs.store_guard,in.arg_type);
+        w.branch("s_cbranch_scc1",labels.pointer);
+        w.label(labels.strided,"Computing the Batch Matrix's base address for Strided Batched GEMM");
+    }
+    store_stride(w,tensor,r,scratch,named(in.batch_index),tensor.batch_stride,
+        "s["+std::string(in.batch_index.name)+"]");
+    if (!deferred) return;
+    w.branch("s_branch",labels.done);
+    w.label(labels.pointer,"Computing the Batch Matrix's base address for General Batched GEMM");
+    offsets(w,scratch,in.batch_index,false);
+    array_slot_address(w,scratch,tensor.address);
+    // The K0 instruction aliases the destination and slot base. The wait
+    // publishes the matrix pointer before the same pair is reused again.
+    w.op("Load the Matrix Address in the Pointer Array","s_load_dwordx2",scratch,scratch,0);
+    w.wait("Wait for the Matrix Address Load from the Pointer Array");
+    const auto d0=named(r.descriptor,0,1,true), d1=named(r.descriptor,1);
+    w.op("Offsetting within the Batch Matrix [Lower half of address]","s_add_u32",d0,d0,scratch.part(0));
+    w.op("Offsetting within the Batch Matrix [Higher half of address]","s_addc_u32",d1,d1,scratch.part(1));
+    w.assembly.sections.emplace_back(ReferenceInstructions{
+        load_argument(*tensor.pointer_offset,scratch,deferred->argument_base.range),
+        {{{{},named(deferred->argument_base,0,2).format,IntegerStyle::hexadecimal},
+            std::string("Load batchOffset")+tensor.letter+" from kernel args"}}});
+    w.wait("Wait for Matrix Address and Batch Offset Loads");
+    w.op("Add matrix address to SRD (low)","s_add_u32",d0,d0,scratch.part(0));
+    w.op("Add matrix address to SRD (high)","s_addc_u32",d1,d1,scratch.part(1));
+    w.label(labels.done,std::string("End of label GeneralBatchedGemmLoad")+tensor.letter);
+}
+
+inline void shape(Reg reg,Bank bank,unsigned width,unsigned alignment=1) {
+    reg.validate();
+    if (reg.bank!=bank || reg.width!=width || reg.first%alignment)
+        throw std::invalid_argument("batch transport register shape");
+}
+
+inline void no_overlap(const auto& writes,const auto& live) {
+    for (std::size_t i=0;i<writes.size();++i) {
+        grouped_detail::disjoint(writes[i],live);
+        grouped_detail::disjoint(writes[i],std::span(writes).first(i));
+    }
+}
+
+inline void validate(const RoutedArguments& arguments,const BatchAddressInputs& in,
+    const BatchAddressRegisters& r) {
+    const auto& f=arguments.fields;
+    const auto scalar=[](Reg value,unsigned width=1,unsigned align=1) { shape(value,Bank::Scalar,width,align); };
+    const auto vector=[](Reg value) { shape(value,Bank::Vector,1); };
+    const std::array live{in.arg_type.range,in.gsu.range,in.mapped_x.range,in.mapped_y.range,in.batch_index.range,
+        f.m,f.n,f.batch,f.k,f.alpha,f.beta};
+    for (const auto value:live) scalar(value);
+    no_overlap(live,std::array<Reg,0>{});
+    const std::array matrices{f.a,f.b,f.c,f.d,f.stride_a,f.stride_b,f.stride_c,f.stride_d};
+    for (std::size_t i=0;i<matrices.size();++i) scalar(matrices[i],2,i<4 ? 2 : 1);
+    no_overlap(matrices,live);
+    scalar(r.split_offset,2,2); scalar(r.tile_offset,2,2); scalar(r.read_guard);
+    scalar(r.store_scratch,2,2); scalar(r.store_coordinate); scalar(r.store_guard);
+    vector(r.vector_scratch);
+    for (const auto& value:r.reads) {
+        scalar(value.descriptor.range,4,4); scalar(value.shadow_limit.range,2,2);
+        scalar(value.scalar_offsets.range,3);
+        vector(value.lane_offset.range); vector(value.lane_tile); vector(value.lane_unroll);
+        grouped_detail::disjoint(r.vector_scratch,std::array{value.lane_tile,value.lane_unroll});
+    }
+    for (const auto& value:r.stores) {
+        scalar(value.descriptor.range,4,4); scalar(value.element_shift.range);
+    }
+    const std::array read_writes{r.split_offset,r.tile_offset,r.read_guard,r.vector_scratch,
+        r.reads[0].descriptor.range,r.reads[0].shadow_limit.range,r.reads[0].lane_offset.range,r.reads[0].scalar_offsets.range,
+        r.reads[1].descriptor.range,r.reads[1].shadow_limit.range,r.reads[1].lane_offset.range,r.reads[1].scalar_offsets.range};
+    const std::array store_writes{r.store_scratch,r.store_coordinate,r.store_guard,
+        r.stores[0].descriptor.range,r.stores[1].descriptor.range};
+    no_overlap(read_writes,live);
+    no_overlap(read_writes,matrices);
+    no_overlap(read_writes,std::array{r.stores[0].element_shift.range,r.stores[1].element_shift.range,
+        r.reads[0].lane_tile,r.reads[0].lane_unroll,r.reads[1].lane_tile,r.reads[1].lane_unroll});
+    no_overlap(store_writes,live);
+    no_overlap(store_writes,matrices);
+    no_overlap(store_writes,std::array{r.stores[0].element_shift.range,r.stores[1].element_shift.range,
+        r.reads[0].descriptor.range,r.reads[0].shadow_limit.range,r.reads[0].lane_offset.range,r.reads[0].scalar_offsets.range,
+        r.reads[1].descriptor.range,r.reads[1].shadow_limit.range,r.reads[1].lane_offset.range,r.reads[1].scalar_offsets.range});
+    const auto& deferred=arguments.pointer_array_offsets;
+    if (bool(deferred)!=(arguments.form==ArgumentForm::PointerArray))
+        throw std::invalid_argument("only the ordinary pointer-array route supplies byte offsets");
+    if (deferred) {
+        const auto base=deferred->argument_base.range;
+        scalar(base,2,2);
+        grouped_detail::disjoint(base,live);
+        grouped_detail::disjoint(base,matrices);
+        no_overlap(read_writes,std::array{base});
+        no_overlap(store_writes,std::array{base});
+        for (const auto slot:{deferred->a,deferred->b,deferred->c,deferred->d})
+            if (slot.argument.type!=Value::U64 || slot.offset%4)
+                throw std::invalid_argument("pointer-array byte offset slot");
+    }
+    if (!in.macro_tile_x || in.macro_tile_y.value<=0 || !in.scalar_offset_step ||
+        in.input_element_shift>3 || !in.prepad)
+        throw std::invalid_argument("batch transport geometry");
+}
+
+} // namespace batch_detail
+
+inline BatchAddresses emit_batch_addresses(const RoutedArguments& arguments,
+    const BatchAddressInputs& in,const BatchAddressRegisters& r) {
+    using namespace batch_detail;
+    validate(arguments,in,r);
+    const auto& f=arguments.fields;
+    const auto& deferred=arguments.pointer_array_offsets;
+    const std::array addresses{f.a,f.b,f.c,f.d};
+    const std::array strides{f.stride_a,f.stride_b,f.stride_c,f.stride_d};
+    const std::array extents{f.m,f.n,f.n,f.n};
+    const std::array slots=deferred ? std::array{deferred->a,deferred->b,deferred->c,deferred->d} : std::array<Slot,4>{};
+    const auto tensor=[&](unsigned i) {
+        const auto& names=in.tensors[i];
+        return Tensor{char('A'+i),{names.address,addresses[i]},{names.leading_stride,strides[i].part(0)},
+            {names.batch_stride,strides[i].part(1)},{in.extent_aliases[i ? 1 : 0],extents[i]},
+            deferred ? std::optional(slots[i]) : std::nullopt};
+    };
+    const auto a=tensor(0), b=tensor(1), c=tensor(2), d=tensor(3);
+    Writer padding, first, a_then_b, last, output;
+    if (deferred) {
+        route_check(padding,r.split_offset.part(0),in.arg_type);
+        padding.branch("s_cbranch_scc1",in.skip_prepad);
+    }
+    prepad(padding,a.address,in.prepad);
+    prepad(padding,b.address,in.prepad);
+    if (deferred) padding.label(in.skip_prepad,"Skip pre-padding of address for pointer array case");
+    padding.blank();
+
+    const auto lane_value=[](Reg lane) { return "v"+std::to_string(lane.first); };
+    const auto read_start=[](Writer& w,char tc) {
+        w.comment(std::string("global read addresses: addresses ")+tc);
+        w.comment("max read offset = size[n] * stride[n-1]");
+    };
+    first.comment("global read addresses: tile offset assignment a");
+    first.comment("graTileAssignmentA = "+lane_value(r.reads[0].lane_tile));
+    first.block("global read addresses: tile offset assignment b");
+    first.comment("graTileAssignmentB = "+lane_value(r.reads[1].lane_tile));
+    first.block("global read addresses: unroll assignment a");
+    first.comment(lane_value(r.reads[0].lane_unroll));
+    first.block("global read addresses: unroll assignment b");
+    first.comment(lane_value(r.reads[1].lane_unroll));
+    first.block("global read addresses: other free assignments");
+    first.comment("s["+std::string(in.batch_index.name)+"]");
+    for (const auto text:{"tile offsets a","tile offsets b","unroll offsets a","unroll offsets b"})
+        first.block("global read addresses: "+std::string(text));
+    first.blank();
+    read_start(first,'a');
+    tile_offset(first,r.tile_offset,in.mapped_x,in.macro_tile_x,&a);
+
+    read_descriptor(a_then_b,a,r.reads[0],in.read_labels[0],in,r,f.k,in.unit_strides[0],deferred);
+    a_then_b.blank();
+    read_start(a_then_b,'b');
+    tile_offset(a_then_b,r.tile_offset,in.mapped_y,unsigned(in.macro_tile_y.value),nullptr);
+
+    read_descriptor(last,b,r.reads[1],in.read_labels[1],in,r,f.k,in.unit_strides[1],deferred);
+    final_read_offsets(last,a,r.reads[0],r.vector_scratch,in);
+    final_read_offsets(last,b,r.reads[1],r.vector_scratch,in);
+    last.blank();
+
+    store_init(output,d,r.stores[1],in.store_labels[1],in,r.store_scratch.part(0),bool(deferred));
+    store_init(output,c,r.stores[0],in.store_labels[0],in,r.store_scratch.part(0),bool(deferred));
+    output.blank();
+    output.op("<- wg1*MT1","s_mul_i32",r.store_coordinate,in.macro_tile_y,named(in.mapped_y));
+    for (unsigned i=0;i<2;++i) {
+        const auto& t=i ? d : c;
+        output.op("Restore GSU","s_and_b32",r.store_scratch.part(1),named(in.gsu),hex(0xfff));
+        store_stride(output,t,r.stores[i],r.store_scratch,operand(r.store_coordinate),t.leading_stride,
+            "s"+std::to_string(r.store_coordinate.first));
+    }
+    output.blank();
+    store_batch(output,c,r.stores[0],in.store_labels[0],in,r,deferred);
+    store_batch(output,d,r.stores[1],in.store_labels[1],in,r,deferred);
+    output.blank();
+
+    return {std::move(padding.assembly),std::move(first.assembly),std::move(a_then_b.assembly),
+        std::move(last.assembly),std::move(output.assembly),r.reads,r.stores,in.batch_index.range,addresses};
+}
+
+} // namespace tensilelite::codegen

@@ -11,28 +11,31 @@ namespace tensilelite::test {
 
 namespace c=tensilelite::codegen;
 
-// Execute the scalar subset used by the grouped argument tests. Loads
-// queue their results until an explicit wait publishes them.
+// Execute the scalar and single-lane instructions used by the argument tests.
+// Loads queue their results until an explicit wait publishes them.
 struct Machine {
     static constexpr std::uint64_t base=0x1fffffff8;
-    std::array<std::optional<std::uint32_t>,128> scalars{}, pending{};
+    std::array<std::optional<std::uint32_t>,128> scalars{}, vectors{}, pending{};
     std::vector<std::uint32_t> memory;
     std::vector<std::pair<unsigned,unsigned>> loads;
-    bool scc=false;
+    bool scc=false, vcc=false;
 
     std::uint64_t read(c::Reg reg) const {
         assert(reg.width<=2);
         std::uint64_t value=0;
         for (unsigned i=0;i<reg.width;++i) {
-            assert(!pending.at(reg.first+i));
-            value|=std::uint64_t(scalars.at(reg.first+i).value())<<(i*32);
+            assert(reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i));
+            const auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
+            value|=std::uint64_t(bank.at(reg.first+i).value())<<(i*32);
         }
         return value;
     }
     void write(c::Reg reg,std::uint64_t value) {
+        assert(reg.width<=2);
         for (unsigned i=0;i<reg.width;++i) {
-            assert(!pending.at(reg.first+i));
-            scalars.at(reg.first+i)=static_cast<std::uint32_t>(value>>(i*32));
+            assert(reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i));
+            auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
+            bank.at(reg.first+i)=static_cast<std::uint32_t>(value>>(i*32));
         }
     }
     void wait() {
@@ -62,8 +65,9 @@ struct Machine {
             };
             const auto dest=[&] { return std::get<c::Reg>(args.at(0)); };
             const auto put=[&](std::uint64_t x) { write(dest(),x); };
-            if (op=="s_branch" || op=="s_cbranch_scc1") {
-                if (op=="s_cbranch_scc1" && !scc) continue;
+            if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0" || op=="s_cbranch_vccz") {
+                if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)
+                    || (op=="s_cbranch_vccz" && vcc)) continue;
                 const auto& target=std::get<std::string>(args.at(0));
                 const auto label=std::find_if(nodes.begin(),nodes.end(),[&](const auto& node) {
                     const auto* l=std::get_if<c::Label>(&node);
@@ -88,7 +92,20 @@ struct Machine {
             else if (op=="s_cmp_eq_u32" || op=="s_cmpk_eq_u32") scc=value(0)==value(1);
             else if (op=="s_cmp_lt_u32") scc=value(0)<value(1);
             else if (op=="s_lshr_b32") put(value(1)>>value(2));
-            else if (op=="s_mul_i32") put(value(1)*value(2));
+            else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="s_mul_hi_u32") put((value(1)*value(2))>>32);
+            else if (op=="s_lshl_b64" || op=="s_lshl_b32") put(value(1)<<value(2));
+            else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
+            else if (op=="v_add_co_u32") {
+                const auto sum=value(2)+value(3);
+                put(sum);
+                vcc=sum>>32;
+            } else if (op=="v_add_u32") put(value(1)+value(2));
+            else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
+            else if (op=="v_cmp_eq_f32") {
+                assert(std::get<std::string>(args[0])=="vcc" && std::get<std::string>(args[2])=="0.0");
+                vcc=(value(1)&0x7fffffffu)==0;
+            }
             else if (op=="s_and_b32") {
                 const auto bits=value(1)&value(2);
                 put(bits);
@@ -97,10 +114,10 @@ struct Machine {
                 const auto sum=(value(1)<<(op=="s_lshl2_add_u32" ? 2 : 0))+value(2)+(op=="s_addc_u32" && scc);
                 put(sum);
                 scc=sum>>32;
-            } else if (op=="s_sub_u32") {
-                const auto a=value(1), b=value(2);
+            } else if (op=="s_sub_u32" || op=="s_subb_u32") {
+                const auto a=value(1), b=value(2)+(op=="s_subb_u32" && scc);
                 put(a-b);
-                scc=a>=b;
+                scc=a<b;
             } else assert(false);
         }
         return {};

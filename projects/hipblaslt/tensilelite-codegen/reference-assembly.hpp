@@ -40,9 +40,13 @@ struct SymbolicRegister {
     RegisterOffset reference;
     // Some of the original range expressions omit the first +0.
     std::optional<bool> spell_zero_offset=std::nullopt;
+    bool explicit_base_zero=false;
 };
 
-using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle>;
+struct SymbolicInteger { std::string_view name; std::int64_t value; };
+struct BracketRegister { bool spell_zero_offset=false; };
+
+using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle, SymbolicInteger, BracketRegister>;
 
 struct ReferenceNodeStyle {
     std::vector<ReferenceOperand> operands;
@@ -66,7 +70,12 @@ struct ReferenceAlias {
     ReferenceAlias(std::string_view name, Assignment value)
         : name(name), assignment(std::in_place_type<Assignment>, value) {}
 };
-struct ReferenceLabel { std::string_view name, comment; };
+struct ReferenceLabel {
+    std::string_view name;
+    std::string comment;
+
+    ReferenceLabel(std::string_view name,std::string_view comment={}) : name(name),comment(comment) {}
+};
 enum class ReferenceCommentStyle { block, line };
 struct ReferenceComment {
     std::string text;
@@ -155,10 +164,24 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
                 throw std::invalid_argument("reference alias does not match the assigned register");
             reg->validate();
             line << (reg->bank==Bank::Scalar?'s':'v') << '[';
-            offset(line,ref,symbolic->spell_zero_offset.value_or(reg->width>1));
+            line << ref.base.name;
+            if (symbolic->explicit_base_zero) line << "+0";
+            if (ref.offset || symbolic->spell_zero_offset.value_or(reg->width>1)) line << '+' << ref.offset;
             if (reg->width>1)
-                line << ':' << ref.base.name << '+' << (ref.offset+reg->width-1);
+                line << ':' << ref.base.name << (symbolic->explicit_base_zero ? "+0" : "") << '+'
+                    << (ref.offset+reg->width-1);
             line << ']';
+        } else if (const auto* spelling=std::get_if<BracketRegister>(&format)) {
+            const auto* reg=std::get_if<Reg>(&operand);
+            if (!reg || reg->width!=1) throw std::invalid_argument("expected a single bracketed register");
+            reg->validate();
+            line << (reg->bank==Bank::Scalar?'s':'v') << '[' << reg->first
+                << (spelling->spell_zero_offset ? "+0" : "") << ']';
+        } else if (const auto* immediate=std::get_if<SymbolicInteger>(&format)) {
+            const auto* number=std::get_if<std::int64_t>(&operand);
+            if (!number || *number!=immediate->value || immediate->name.empty())
+                throw std::invalid_argument("reference symbol does not match the assigned integer");
+            line << immediate->name;
         } else if (const auto* base=std::get_if<IntegerStyle>(&format)) {
             const auto* value=std::get_if<std::int64_t>(&operand);
             if (!value) throw std::invalid_argument("reference integer style on a non-integer operand");

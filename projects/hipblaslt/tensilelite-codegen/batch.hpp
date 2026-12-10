@@ -4,6 +4,16 @@
 #pragma once
 #include "entry.hpp"
 namespace tensilelite::codegen {
+namespace batch_detail {
+inline constexpr std::int64_t pointer_array_entry_bytes=8;
+template<class Emit, class Register>
+void pointer_slot_index(const Emit& emit,Register displacement,Register batch,bool scale_first) {
+    if (scale_first)
+        emit("s_mul_i32",displacement,pointer_array_entry_bytes,batch);
+    else
+        emit("s_mul_i32",displacement,batch,pointer_array_entry_bytes);
+}
+}
 inline Sequence pointer_array_base(Reg base,Reg byte_offset,Reg batch,Reg scratch) {
     const std::array roles{base,byte_offset,batch,scratch};
     for(std::size_t i=0;i<roles.size();++i) {
@@ -15,7 +25,10 @@ inline Sequence pointer_array_base(Reg base,Reg byte_offset,Reg batch,Reg scratc
                 throw std::invalid_argument("pointer-array register overlap");
     }
     Sequence out;
-    out.emit("s_mul_i32",{scratch.part(0),batch,std::int64_t(8)});
+    const auto emit=[&](std::string_view opcode,auto dest,auto lhs,auto rhs) {
+        out.emit(opcode,{dest,lhs,rhs});
+    };
+    batch_detail::pointer_slot_index(emit,scratch.part(0),batch,false);
     out.emit("s_mov_b32",{scratch.part(1),std::int64_t(0)});
     out.emit("s_add_u32",{scratch.part(0),scratch.part(0),base.part(0)});
     out.emit("s_addc_u32",{scratch.part(1),scratch.part(1),base.part(1)});

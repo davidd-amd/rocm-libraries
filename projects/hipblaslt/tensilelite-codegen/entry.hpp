@@ -76,6 +76,14 @@ inline Sequence inline_arguments(std::span<const ArgumentLoad> bindings,Reg kern
     return out;
 }
 struct BatchTensor { Reg base,stride; unsigned element_bytes; };
+namespace batch_detail {
+template<class Emit, class Destination, class Left, class Right>
+void multiply_u64(const Emit& emit,Destination lo,Destination hi,Left lhs,Right rhs,bool high_first) {
+    if (high_first) emit("s_mul_hi_u32",hi,lhs,rhs);
+    emit("s_mul_i32",lo,lhs,rhs);
+    if (!high_first) emit("s_mul_hi_u32",hi,lhs,rhs);
+}
+}
 inline Sequence strided_batch_bases(const auto& bases,Reg batch,Reg scratch) {
     batch.validate(); scratch.validate();
     if(batch.bank!=Bank::Scalar || batch.width!=1 || scratch.bank!=Bank::Scalar || scratch.width!=2 || scratch.first%2)
@@ -97,8 +105,10 @@ inline Sequence strided_batch_bases(const auto& bases,Reg batch,Reg scratch) {
     Sequence out;
     for(const auto& item: bases) {
         const auto base=item.base, stride=item.stride;
-        out.emit("s_mul_i32",{scratch.part(0),batch,stride});
-        out.emit("s_mul_hi_u32",{scratch.part(1),batch,stride});
+        const auto emit=[&](std::string_view opcode,Reg dest,Reg lhs,Reg rhs) {
+            out.emit(opcode,{dest,lhs,rhs});
+        };
+        batch_detail::multiply_u64(emit,scratch.part(0),scratch.part(1),batch,stride,false);
         out.emit("s_lshl_b64",{scratch,scratch,std::int64_t(item.element_bytes==2?1:2)});
         out.emit("s_add_u32",{base.part(0),base.part(0),scratch.part(0)});
         out.emit("s_addc_u32",{base.part(1),base.part(1),scratch.part(1)});
