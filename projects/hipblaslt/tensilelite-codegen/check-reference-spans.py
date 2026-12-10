@@ -7,8 +7,29 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
+
+
+def inspect_launch(readobj, obj, symbol, kernarg_bytes, argument_count):
+    report = subprocess.check_output([readobj.resolve(), "--file-header", "--notes", "--symbols", obj])
+    obj.with_suffix(".readobj.txt").write_bytes(report)
+    rendered = report.decode()
+    if "EF_AMDGPU_MACH_AMDGCN_GFX950" not in rendered:
+        raise ValueError("probe object is not gfx950")
+    if not re.search(rf"^\s*Name: {re.escape(symbol)}\.kd \(\d+\)$", rendered, re.M):
+        raise ValueError(f"missing object symbol for {symbol}.kd")
+    if not re.search(rf"^    \.symbol: +{re.escape(symbol)}\.kd$", rendered, re.M):
+        raise ValueError(f"missing metadata symbol for {symbol}.kd")
+    sizes = re.findall(r"^    \.kernarg_segment_size: +(\d+)$", rendered, re.M)
+    if sizes != [str(kernarg_bytes)]:
+        raise ValueError(f"expected one {kernarg_bytes}-byte launch segment, found {sizes}")
+    args = re.search(r"^    \.args:\n(.*?)(?=^    \.)", rendered, re.M | re.S)
+    fields = re.findall(r"^      - \.[a-z_]+:", args[1], re.M) if args else []
+    if len(fields) != argument_count:
+        raise ValueError(f"expected {argument_count} launch arguments, found {len(fields)}")
+    print(f"{symbol}: gfx950 descriptor and {argument_count} fields in {kernarg_bytes}-byte launch segment")
 
 
 def main():
@@ -21,9 +42,16 @@ def main():
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--assembler", type=pathlib.Path)
     parser.add_argument("--assembly-request")
+    parser.add_argument("--readobj", type=pathlib.Path)
+    parser.add_argument("--launch-symbol")
+    parser.add_argument("--kernarg-bytes", type=int)
+    parser.add_argument("--launch-fields", type=int)
     args = parser.parse_args()
     if bool(args.assembler) != bool(args.assembly_request):
         parser.error("provide the assembler and the fixture's assembly request together")
+    launch = (args.readobj, args.launch_symbol, args.kernarg_bytes, args.launch_fields)
+    if any(launch) and (not args.assembler or not all(launch)):
+        parser.error("launch inspection requires an assembler, readobj, symbol, byte count and argument count")
 
     args.output.mkdir(parents=True, exist_ok=True)
     run = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))
@@ -59,8 +87,11 @@ def main():
             start = source.index(span, end)
             end = start + len(span)
             print(f"{number}.s: assembled probe byte interval [{start}, {end})")
+        obj = run / "probe.o"
         subprocess.run([args.assembler.resolve(), "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx950",
-                        "-filetype=obj", "-o", run / "probe.o", assembly], cwd=run, check=True)
+                        "-filetype=obj", "-o", obj, assembly], cwd=run, check=True)
+        if args.readobj:
+            inspect_launch(args.readobj, obj, args.launch_symbol, args.kernarg_bytes, args.launch_fields)
 
 
 if __name__ == "__main__":

@@ -221,6 +221,30 @@ if(BUILD_TESTING)
         --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" ${repeatability_tool_args})
     set_tests_properties(grouped-arguments-probe grouped-arguments-repeatability
         PROPERTIES LABELS "${grouped_probe_labels}")
+
+    add_prototype_executable(external-arguments-test external-arguments-test.cpp)
+    target_link_libraries(external-arguments-test PRIVATE register-allocation)
+    add_test(NAME external-arguments-test COMMAND external-arguments-test)
+    set_tests_properties(external-arguments-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(external-arguments-emission-fixture external-arguments-emission-fixture.cpp)
+    target_link_libraries(external-arguments-emission-fixture PRIVATE register-allocation)
+    set(external_assembly_args)
+    set(external_probe_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND external_assembly_args --assembler "${TL_LLVM_MC}" --assembly-request external-arguments
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol external_arguments_probe
+            --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND external_probe_labels cpu-assembly)
+    endif()
+    add_test(NAME external-arguments-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-04a
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:external-arguments-emission-fixture>" --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/external-arguments" ${external_assembly_args})
+    set_property(TEST k0-argument-reference APPEND PROPERTY FIXTURES_SETUP external-host-reference)
+    set_tests_properties(external-arguments-probe PROPERTIES LABELS "${external_probe_labels}"
+        FIXTURES_REQUIRED external-host-reference)
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

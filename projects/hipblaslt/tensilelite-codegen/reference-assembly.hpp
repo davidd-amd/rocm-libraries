@@ -67,7 +67,11 @@ struct ReferenceAlias {
         : name(name), assignment(std::in_place_type<Assignment>, value) {}
 };
 struct ReferenceLabel { std::string_view name, comment; };
-struct ReferenceComment { std::string text; };
+enum class ReferenceCommentStyle { block, line };
+struct ReferenceComment {
+    std::string text;
+    ReferenceCommentStyle style=ReferenceCommentStyle::block;
+};
 struct ReferenceBanner { std::string_view title; };
 struct ReferenceBlank {};
 struct ReferenceSrdUpperWord { std::uint32_t bits; };
@@ -237,7 +241,8 @@ inline void section(std::ostream& out,const ReferenceInstructions& value,const R
 }
 
 inline void section(std::ostream& out,const ReferenceComment& value,const ReferenceRenderStyle&) {
-    out << "/* " << value.text << " */\n";
+    if (value.style==ReferenceCommentStyle::line) out << "// " << value.text << '\n';
+    else out << "/* " << value.text << " */\n";
 }
 
 inline void section(std::ostream& out,const ReferenceBanner& value,const ReferenceRenderStyle&) {
