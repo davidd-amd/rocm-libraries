@@ -573,6 +573,23 @@ if(BUILD_TESTING)
         set_tests_properties(code-object-build-contract PROPERTIES LABELS "integration;cpu-assembly")
     endif()
 
+    option(TL_ENABLE_SOLUTION_RECORD_CONTRACT "Run the gfx950 library record contract" OFF)
+    if(TL_ENABLE_SOLUTION_RECORD_CONTRACT)
+        foreach(input IN ITEMS PYTHON EXPORT SHARD OBJECT)
+            set(TL_SOLUTION_RECORD_${input} "" CACHE FILEPATH "Pinned library record input: ${input}")
+            if(NOT EXISTS "${TL_SOLUTION_RECORD_${input}}")
+                message(FATAL_ERROR "Set TL_SOLUTION_RECORD_${input} for solution-library-record-contract")
+            endif()
+        endforeach()
+        add_test(NAME solution-library-record-contract COMMAND "${TL_SOLUTION_RECORD_PYTHON}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-solution-records.py"
+            --python-source "${CMAKE_CURRENT_SOURCE_DIR}/../tensilelite"
+            --export "${TL_SOLUTION_RECORD_EXPORT}" --shard "${TL_SOLUTION_RECORD_SHARD}"
+            --object "${TL_SOLUTION_RECORD_OBJECT}"
+            --receipt "${CMAKE_CURRENT_BINARY_DIR}/solution-library-record-contract/receipt.json")
+        set_tests_properties(solution-library-record-contract PROPERTIES LABELS integration)
+    endif()
+
     add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
     add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
