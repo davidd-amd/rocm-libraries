@@ -1,6 +1,6 @@
 # Standalone TensileLite code generator
 
-This project contains the checkpoint compute probes and their C++20 builders.
+This project contains the pinned gfx950 K0 generator and the C++20 compute probes.
 Configure it directly to build the `generator` CLI. The hipBLASLt build does
 not configure this project.
 
@@ -8,8 +8,14 @@ not configure this project.
 build=build/tensilelite-codegen
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build"
 cmake --build "$build" --parallel 4
+"$build/generator" --emit-k0 "$build/kernel.s"
 "$build/generator" --emit-compute-probe "$build/compute.s"
 ```
+
+The K0 command selects the captured solution 0 with a 64-lane wavefront and
+writes one GEMM assembly file. It requires a new output path. The original
+host still owns the separate output conversion used for split K. The tests
+assemble `kernel.o` as a validation artifact.
 
 ## Reproduce the CPU checkpoint
 
@@ -28,6 +34,7 @@ cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
   -DTL_K0_SPAN_MAP="$issues/k0-span-map.json" \
   -DTL_K0_SPAN_VALIDATOR="$issues/check-k0-span-map.py" \
   -DTL_K0_REFERENCE_ASSEMBLY="$prototype/gfx950-codegen/run/K0/kernel.s" \
+  -DTL_K0_REQUEST_YAML="$snapshot/harness/f1-preservation/corpus/logic/gfx950/gfx950/GridBased/gfx950_Cijk_Alik_Bjlk_HSS_BH_Bias_AH_SAV.yaml" \
   -DTL_PROBE_REFERENCE_DIR="$prototype/gfx950-kernel-design/kernel-emission/regions/descriptor/native-results"
 cmake --build "$build" --parallel 4
 ctest --test-dir "$build" -R '^codegen-sibling-checkpoint$' --no-tests=error \
@@ -39,6 +46,20 @@ all 18 generated gfx950 probe files under `$build/probes`. Use the documented
 compiler and fixture identities from the native handoff for acceptance.
 Configure with `-DTL_ENABLE_ASSEMBLY_CHECKS=OFF` for work without the assembler;
 this configuration does not register the checkpoint.
+
+## Verify the complete K0 generator
+
+With CPU assembly checks enabled:
+
+```sh
+ctest --test-dir "$build" -L integration -R '^k0-(composition|repeatability)$' \
+  --no-tests=error --output-on-failure
+```
+
+The composition check confirms the 53 ordered regions, the 33 launch fields,
+and a valid gfx950 object. Repeatability compares the artifact names and
+bytes across three calls in one process and three fresh CLI runs. Both tests
+save the source, objects, and reports in fresh subdirectories of the build.
 
 ## Check repeatability
 

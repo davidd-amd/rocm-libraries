@@ -108,11 +108,6 @@ if(BUILD_TESTING)
         set(TL_LLVM_MC "")
         set(TL_LLVM_READOBJ "")
     endif()
-    add_test(NAME reject-incomplete-k0 COMMAND "${CMAKE_COMMAND}"
-        "-DPROGRAM=$<TARGET_FILE:generator>" -DMODE=reject
-        "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/probes/reject-incomplete-k0"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
-    set_tests_properties(reject-incomplete-k0 PROPERTIES LABELS integration)
     foreach(mode IN ITEMS compute batched-compute)
         add_probe_check(${mode}-probe generator "${mode}")
     endforeach()
@@ -471,6 +466,35 @@ if(BUILD_TESTING)
         --comparator "$<TARGET_FILE:compare-artifacts>"
         --output "${CMAKE_CURRENT_BINARY_DIR}/beta-active-output" ${beta_active_output_args})
     set_tests_properties(beta-active-output-probe PROPERTIES LABELS "${beta_active_output_labels}")
+
+    add_prototype_executable(k0-composition-fixture k0-composition-fixture.cpp)
+    target_link_libraries(k0-composition-fixture PRIVATE compute-probe-builder register-allocation)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        set(TL_K0_REQUEST_YAML "" CACHE FILEPATH "Original TL-02 K0 library request")
+        set(TL_K0_GENERATOR_REVISION "" CACHE STRING "Product revision used to build the K0 generator")
+        if(NOT EXISTS "${TL_K0_REQUEST_YAML}")
+            message(FATAL_ERROR "K0 composition needs TL_K0_REQUEST_YAML")
+        endif()
+        set(k0_revision_arg)
+        if(TL_K0_GENERATOR_REVISION)
+            set(k0_revision_arg --generator-revision "${TL_K0_GENERATOR_REVISION}")
+        endif()
+        foreach(mode IN ITEMS composition repeatability)
+            add_test(NAME k0-${mode} COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-composition.py" "${mode}"
+                --generator "$<TARGET_FILE:generator>" --fixture "$<TARGET_FILE:k0-composition-fixture>"
+                --comparator "$<TARGET_FILE:compare-artifacts>"
+                --reference "${TL_K0_REFERENCE_ASSEMBLY}" --span-map "${TL_K0_SPAN_MAP}"
+                --request-yaml "${TL_K0_REQUEST_YAML}" ${k0_revision_arg}
+                --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
+                --compiler-version "${CMAKE_CXX_COMPILER_VERSION}"
+                --assembler "${TL_LLVM_MC}" --readobj "${TL_LLVM_READOBJ}"
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k0-${mode}")
+            set_tests_properties(k0-${mode} PROPERTIES LABELS "integration;cpu-assembly"
+                FIXTURES_REQUIRED k0-composition-map)
+        endforeach()
+        set_property(TEST k0-span-map APPEND PROPERTY FIXTURES_SETUP k0-composition-map)
+    endif()
 
 
 endif()
