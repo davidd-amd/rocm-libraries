@@ -192,13 +192,52 @@ inline void emit_group_tiles(entry_detail::Writer& w, const KernelEntryBindings&
     w.instruction("s_add_u32",{r.cumulative,r.cumulative,r.problem_tiles});
 }
 
+inline constexpr std::string_view historical_mask_comment="mask ArgType domain (bits 8+ = TDM wave id)";
+
 inline void route_external(entry_detail::Writer& w, Reg route, RegisterName arg_type,
-    std::string_view label) {
+    std::string_view label,std::string_view mask_comment=historical_mask_comment) {
     w.comment("Check if custom structure pointer is null");
     w.instruction("s_and_b32",{route,arg_type.range,0xffL},{{},entry_detail::named(arg_type),IntegerStyle::hexadecimal},
-        "mask ArgType domain (bits 8+ = TDM wave id)");
+        std::string(mask_comment));
     w.instruction("s_cmp_eq_u32",{route,2L},{},"ArgType == 2 ?");
     w.instruction("s_cbranch_scc1",{std::string(label)},{},"branch if ArgType == 2");
+}
+
+inline void begin_selection(entry_detail::Writer& w,const KernelEntryBindings& entry,
+    GroupedStrides strides,const GroupedSelectionRegisters& r,const GroupedLabels& l,
+    std::string_view mask_comment) {
+    const auto base=entry.argument_base;
+    const auto count=entry.gemm_count;
+    const auto table_bytes=std::int64_t(PackedRecordLayout::table_entry_bytes);
+    const auto set_base=[&] { w.instruction("s_mov_b64",{r.walk_base,base.range},
+        {{},entry_detail::named(base)}); };
+    w.label(l.entry);
+    w.blank();
+    route_external(w,r.route,entry.arg_type,l.external_valid,mask_comment);
+    w.instruction("s_mov_b32",{r.stride,std::int64_t(strides.packed)},{},"KernArgAddressOffset");
+    w.instruction("s_mul_i32",{r.walk_offset,count,table_bytes});
+    set_base();
+    w.branch("s_branch",l.external_valid_end);
+    w.label(l.external_valid);
+    w.instruction("s_mov_b32",{r.stride,std::int64_t(strides.external)});
+    w.instruction("s_mov_b32",{r.walk_offset,0L});
+    set_base();
+    w.label(l.external_valid_end);
+}
+
+inline GroupedSelection finish_selection(entry_detail::Writer& w,const KernelEntryBindings& entry,
+    GroupedStrides strides,const GroupedSelectionRegisters& r,const GroupedLabels& l,
+    std::string_view mask_comment) {
+    const auto base=entry.argument_base,workgroups=entry.workgroups;
+    const auto flat=workgroups.range.part(0),index=r.walk_base.part(1),prior=r.walk_base.part(0);
+    w.block("Grouped Gemm:: gemmIndex found");
+    w.label(l.found);
+    w.instruction("s_sub_u32",{index,r.position,1L});
+    w.instruction("s_sub_u32",{prior,r.cumulative,r.problem_tiles});
+    w.instruction("s_sub_u32",{flat,flat,prior},{entry_detail::named(workgroups),entry_detail::named(workgroups),{}});
+    route_external(w,r.route,entry.arg_type,l.load_external,mask_comment);
+    w.blank();
+    return {std::move(w.assembly),entry,strides,l,index,flat,r.prefetched_dimensions,base};
 }
 
 inline void binding(Reg actual,Reg expected) {
@@ -219,29 +258,14 @@ inline GroupedSelection emit_grouped_selection(const KernelEntryBindings& entry,
         throw std::invalid_argument("grouped scan requires power-of-two macro tiles");
     validate_selection(entry,r,strides,l);
     entry_detail::Writer w;
-    const auto base=entry.argument_base, workgroups=entry.workgroups;
-    const auto flat=workgroups.range.part(0), index=r.walk_base.part(1), prior=r.walk_base.part(0);
+    const auto workgroups=entry.workgroups;
+    const auto flat=workgroups.range.part(0),prior=r.walk_base.part(0);
     const auto count=entry.gemm_count;
-    const auto table_bytes=std::int64_t(PackedRecordLayout::table_entry_bytes);
-    const auto set_base=[&] { w.instruction("s_mov_b64",{r.walk_base,base.range},
-        {{},entry_detail::named(base)}); };
     const auto prefetch=[&] {
         w.instruction("s_load_dwordx4",{r.prefetched_dimensions,r.walk_base,r.walk_offset});
     };
 
-    w.label(l.entry);
-    w.blank();
-    route_external(w,r.route,entry.arg_type,l.external_valid);
-    w.instruction("s_mov_b32",{r.stride,std::int64_t(strides.packed)},{},"KernArgAddressOffset");
-    w.instruction("s_mul_i32",{r.walk_offset,count,table_bytes});
-    set_base();
-    w.branch("s_branch",l.external_valid_end);
-    w.label(l.external_valid);
-    w.instruction("s_mov_b32",{r.stride,std::int64_t(strides.external)});
-    w.instruction("s_mov_b32",{r.walk_offset,0L});
-    set_base();
-    w.label(l.external_valid_end);
-
+    begin_selection(w,entry,strides,r,l,historical_mask_comment);
     w.block("Grouped Gemm:: prefetch 1 arg load");
     w.instruction("s_mov_b32",{r.position,1L});
     w.instruction("s_mov_b32",{r.cumulative,0L});
@@ -264,14 +288,7 @@ inline GroupedSelection emit_grouped_selection(const KernelEntryBindings& entry,
     w.block("Grouped Gemm:: noLoadLoop");
     w.label(l.last);
     emit_group_tiles(w,entry,r,prior,tile);
-    w.block("Grouped Gemm:: gemmIndex found");
-    w.label(l.found);
-    w.instruction("s_sub_u32",{index,r.position,1L});
-    w.instruction("s_sub_u32",{prior,r.cumulative,r.problem_tiles});
-    w.instruction("s_sub_u32",{flat,flat,prior},{entry_detail::named(workgroups),entry_detail::named(workgroups),{}});
-    route_external(w,r.route,entry.arg_type,l.load_external);
-    w.blank();
-    return {std::move(w.assembly),entry,strides,l,index,flat,r.prefetched_dimensions,base};
+    return finish_selection(w,entry,strides,r,l,historical_mask_comment);
 }
 
 inline RoutedArguments emit_grouped_arguments(const GroupedSelection& selection,

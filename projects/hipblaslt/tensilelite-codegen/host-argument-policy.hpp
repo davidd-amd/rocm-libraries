@@ -4,12 +4,20 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace tensilelite::codegen {
 
 // Encoded in the upper two bits of the packed GEMM info word.
 enum class ArgumentForm { Inline=0, GroupedPacked=1, External=2, PointerArray=3 };
 enum class BatchStorage { Strided, PointerArray };
+enum class ArgumentTypeBits { tdm_wave_id, internal_flags };
+
+constexpr std::string_view argument_type_mask_comment(ArgumentTypeBits layout) {
+    return layout==ArgumentTypeBits::internal_flags
+        ? "mask ArgType domain (bits 8+ are internal flags)"
+        : "mask ArgType domain (bits 8+ = TDM wave id)";
+}
 
 struct SolutionBatchPredicates {
     bool grouped;

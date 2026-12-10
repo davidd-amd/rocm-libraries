@@ -18,13 +18,16 @@ struct XccRemapRegisters {
     Reg division; // Four consecutive VGPRs, aligned to a pair, for the f64 divides.
 };
 
+enum class UniformDivision { historical_f32, full_width_u32 };
+
 struct GridInputs {
     RegisterName flattened,tiles_x,tiles_y,packed_gsu; // One SGPR per binding.
+    UniformDivision arithmetic=UniformDivision::historical_f32;
 };
 struct GridDecodeRegisters {
     RegisterName raw_x,raw_y,batch; // Single SGPRs. raw_x aliases flattened; raw_y includes split.
     Reg scratch; // One SGPR for products and the quotient. Does not overlap masked_split_count.
-    Reg division; // Two consecutive VGPRs for the f32 divide.
+    Reg division; // Two consecutive VGPRs for uniform division.
 };
 
 struct OrdinaryGridExit { std::string_view route_join; };
@@ -91,10 +94,39 @@ inline void require_labels(std::initializer_list<std::string_view> names) {
 // a separate reconciliation because replacing either changes the accepted bytes.
 template<class Quotient,class Numerator,class Divisor>
 inline void grid_quotient(Writer& w,Quotient dst,Numerator numerator,Divisor divisor,Reg tmp,
-    std::optional<RegisterOffset> remainder=std::nullopt) {
+    std::optional<RegisterOffset> remainder=std::nullopt,
+    UniformDivision arithmetic=UniformDivision::historical_f32) {
     const auto q=tmp.part(0), t=tmp.part(1);
     const auto n=operand(numerator),d=operand(divisor);
     const auto comment=describe(dst)+" = "+describe(numerator)+" / "+describe(divisor);
+    if (arithmetic==UniformDivision::full_width_u32) {
+        // The product writer uses the LLVM unsigned division expansion. The
+        // scale leaves headroom for a 1-ulp reciprocal and the independent
+        // move supplies its wait state on gfx950.
+        constexpr std::string_view refine="refine 2^32 / divisor";
+        w.op(comment,"v_cvt_f32_u32",q,d);
+        w.op(comment,"v_rcp_iflag_f32",q,q);
+        w.op("2^32 - 512","v_mov_b32",t,hex(0x4f7ffffe));
+        w.op("2^32 / divisor","v_mul_f32",q,t,q);
+        w.op(comment,"v_cvt_u32_f32",q,q);
+        w.op(std::string(refine),"v_mul_lo_u32",t,q,d);
+        w.op(std::string(refine),"v_sub_u32",t,0,t);
+        w.op(std::string(refine),"v_mul_hi_u32",t,q,t);
+        w.op(std::string(refine),"v_add_u32",q,q,t);
+        w.op(comment,"v_mul_hi_u32",q,n,q);
+        w.op(comment,"v_mul_lo_u32",t,q,d);
+        w.op(remainder ? describe(*remainder)+" = "+describe(numerator)+" % "+describe(divisor) : comment,
+            "v_sub_u32",t,n,t);
+        for (unsigned correction=0;correction<2;++correction) {
+            w.op("remainder >= divisor?","v_cmpx_ge_u32",exec,t,d);
+            w.op("quotient + 1","v_add_u32",q,1,q);
+            w.op("remainder - divisor","v_sub_u32",t,t,d);
+            w.op("Reset exec","s_mov_b64",exec,-1);
+        }
+        w.op("quotient","v_readfirstlane_b32",operand(dst),q);
+        if (remainder) w.op("remainder","v_readfirstlane_b32",operand(*remainder),t);
+        return;
+    }
     w.op(comment,"v_cvt_f32_u32",q,d);
     w.op(comment,"v_rcp_iflag_f32",q,q);
     w.op(comment,"v_cvt_f32_u32",t,n);
@@ -262,7 +294,7 @@ inline RawGrid emit_grid_decode(const GridInputs& in,Reg masked_split_count,
     w.op("","s_mul_i32",t,tx,ty);
     w.op("Restore GSU","s_and_b32",masked_split_count,named(in.packed_gsu),hex(0xfff));
     w.op("","s_mul_i32",t,t,masked_split_count);
-    grid_quotient(w,t,in.flattened,t,r.division);
+    grid_quotient(w,t,in.flattened,t,r.division,std::nullopt,in.arithmetic);
     w.op("","s_mov_b32",batch,t);
     w.comment("idxWG01 = idxWG012 - wg2 * numWG0 * numWG1");
     w.op("","s_mul_i32",t,ty,tx);
@@ -270,7 +302,7 @@ inline RawGrid emit_grid_decode(const GridInputs& in,Reg masked_split_count,
     w.op("","s_mul_i32",t,t,masked_split_count);
     w.op("","s_sub_u32",x,named(in.flattened),t);
     w.comment("wg1 = idxWG01 * smallMagicNumber(1/numWG0)");
-    grid_quotient(w,t,r.raw_x,in.tiles_x,r.division);
+    grid_quotient(w,t,r.raw_x,in.tiles_x,r.division,std::nullopt,in.arithmetic);
     w.op("","s_mov_b32",y,t);
     w.comment("wg0 = idxWG01 - wg1 * numWG0");
     w.op("","s_mul_i32",t,y,tx);

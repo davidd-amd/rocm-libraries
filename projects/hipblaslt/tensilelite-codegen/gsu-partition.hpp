@@ -17,6 +17,7 @@ struct SplitArgument {
     RegisterName packed;
     SplitEncoding encoding;
     bool adaptive_non_temporal;
+    UniformDivision arithmetic=UniformDivision::historical_f32;
 };
 
 struct SplitCoordinateLabels { std::string_view single, round_robin, round_robin_end, done; };
@@ -180,7 +181,7 @@ inline KernelAssembly start_offset(unsigned i,const SplitCoordinates& split,cons
     w.op(count_comment_name(count)+" = "+describe(in.size_k)+" / "+std::to_string(in.depth_u),
         "s_lshr_b32",loops,named(in.size_k),std::countr_zero(in.depth_u));
     mask_count(w,excess,split.argument);
-    grid_quotient(w,count,count,rem,r.offset_division,rem);
+    grid_quotient(w,count,count,rem,r.offset_division,rem,split.argument.arithmetic);
     w.op("quotient*GSUSumIdx","s_mul_i32",hi,loops,index);
     w.op("quotient+1","s_add_u32",lo,1,loops);
     w.op("quotient*GSUSumIdx+remainder","s_add_u32",hi,hi,excess);
@@ -230,7 +231,7 @@ inline KernelAssembly full_count(const SplitCoordinates& split,const SplitLoopIn
     w.op("GSU == 1 ?","s_cmp_eq_u32",scratch,1);
     w.op("branch if GSU == 1","s_cbranch_scc1",in.labels.single_count);
     mask_count(w,excess,split.argument);
-    grid_quotient(w,count,count,rem,r.count_division,rem);
+    grid_quotient(w,count,count,rem,r.count_division,rem,split.argument.arithmetic);
     w.op("tmp<-numIterMyWg+1","s_add_u32",scratch,1,loops);
     w.op("gsuSumIdx < numIterPerWgRemainder","s_cmp_lt_u32",index,excess);
     w.op("numIterMyWg++ if needed","s_cmov_b32",loops,scratch);
@@ -260,7 +261,7 @@ inline KernelAssembly tail_count(const SplitCoordinates& split,const SplitLoopIn
     w.op(describe(n)+" = "+describe(in.size_k)+" / "+std::to_string(in.depth_u),
         "s_lshr_b32",n,named(in.size_k),std::countr_zero(in.depth_u));
     mask_count(w,d,split.argument);
-    grid_quotient(w,q,n,d,r.tail_division,rem);
+    grid_quotient(w,q,n,d,r.tail_division,rem,split.argument.arithmetic);
     w.op("GSU-1","s_sub_u32",n,d,1);
     w.op("quotient == 0","s_cmp_eq_u32",q,0);
     w.op("lastWg = (quotient==0) ? numIterPerWgRemainder : GSU-1","s_cselect_b32",q,excess,n);
@@ -290,10 +291,10 @@ inline SplitCoordinates emit_split_coordinates(const RawGrid& raw,const SplitCoo
     w.op("SCC = (GSUWGMRR == 1) ?","s_and_b32",scratch,named(in.argument.packed),hex(0x4000));
     w.op("branch if GSUWGMRR == 1","s_cbranch_scc1",l.round_robin);
     mask_count(w,scratch,in.argument);
-    grid_quotient(w,r.normalized_y,raw.y,scratch,r.division,index);
+    grid_quotient(w,r.normalized_y,raw.y,scratch,r.division,index,in.argument.arithmetic);
     w.branch("s_branch",l.round_robin_end);
     w.label(l.round_robin);
-    grid_quotient(w,index,raw.y,in.tiles_y,r.division,normalized);
+    grid_quotient(w,index,raw.y,in.tiles_y,r.division,normalized,in.argument.arithmetic);
     w.label(l.round_robin_end);
     for (auto shift:r.element_shifts) w.op("","s_mov_b32",named(shift),2);
     w.branch("s_branch",l.done);

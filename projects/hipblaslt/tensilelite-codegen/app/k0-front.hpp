@@ -5,6 +5,7 @@
 
 #include "k0-batch-transport.hpp"
 #include "k0-external-arguments.hpp"
+#include "k0-grouped-wave-search.hpp"
 #include "k0-reference-layout.hpp"
 #include "k0-source.hpp"
 #include "kernel-configurations.hpp"
@@ -68,11 +69,13 @@ inline void check_route_join(const codegen::KernelAssembly& aliases,const codege
 inline K0Front emit_reference_front(std::ostream& out,const K0ReferenceLayout& layout,
     std::vector<K0Region>* regions,const codegen::KernelConfiguration& config,
     const codegen::KernelDescriptor& descriptor,const auto& launch,const codegen::KernelEntry& entry,
-    const codegen::ReductionIndexInputs& index_inputs,const codegen::ReductionIndexRegisters& index_registers,
-    codegen::ArgumentForm ordinary_form) {
+    codegen::ReductionIndexInputs index_inputs,const codegen::ReductionIndexRegisters& index_registers,
+    codegen::ArgumentForm ordinary_form,std::optional<codegen::Reg> wave_scratch=std::nullopt) {
     using namespace codegen;
     using k0_front_detail::check_alias;
     const auto& e=entry.bindings;
+    if (wave_scratch) index_inputs.tile_count=StaticTileCount::scalar_pow2;
+    const auto grid_arithmetic=wave_scratch ? UniformDivision::full_width_u32 : UniformDivision::historical_f32;
     const auto ordinary_indices=emit_reduction_indices(index_inputs,index_registers,false);
     const auto grouped_indices=emit_reduction_indices(index_inputs,index_registers,true);
     const RegisterName x{"sgprWorkGroup0",e.workgroups.range.part(0)};
@@ -81,16 +84,18 @@ inline K0Front emit_reference_front(std::ostream& out,const K0ReferenceLayout& l
     const auto xcc=emit_xcc_remap({x,e.wgm,e.workgroup_count,"label_skip_WGMXCC","label_XCCG_nonzero"},
         {s(52),s(53),s(49),s(50),s(51),v(12,4)});
     const GridDecodeRegisters grid_regs{x,y,batch,s(16),v(12,2)};
-    const auto ordinary=emit_grid_decode({x,ordinary_indices.tile_count_x,ordinary_indices.tile_count_y,e.gsu},
+    const auto ordinary=emit_grid_decode({x,ordinary_indices.tile_count_x,ordinary_indices.tile_count_y,e.gsu,grid_arithmetic},
         s(17),grid_regs,OrdinaryGridExit{k0_grouped_labels.route_join});
-    const auto grouped=emit_grid_decode({x,grouped_indices.tile_count_x,grouped_indices.tile_count_y,e.gsu},
+    const auto grouped=emit_grid_decode({x,grouped_indices.tile_count_x,grouped_indices.tile_count_y,e.gsu,grid_arithmetic},
         s(17),grid_regs,GroupedGridExit{index_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
 
     auto route=k0_ordinary_routed_arguments(e,ordinary_form);
     const auto allocated=resolve_k0_grouped_registers(e);
     const auto& record=external_layout(config.arguments);
-    const auto selected=emit_grouped_selection(e,{k0_packed_record.record_bytes(),record.record_bytes},
-        allocated.selection,k0_grouped_labels,config.tile);
+    const GroupedStrides strides{k0_packed_record.record_bytes(),record.record_bytes};
+    const auto selected=wave_scratch
+        ? emit_k0_product_grouped_selection(e,strides,allocated.selection,*wave_scratch)
+        : emit_grouped_selection(e,strides,allocated.selection,k0_grouped_labels,config.tile);
     const auto packed=emit_grouped_arguments(selected,k0_packed_record,allocated.packed);
     const auto external=emit_external_arguments(selected,selected.table_base,record,
         k0_external_registers(allocated.packed.fields));
@@ -130,13 +135,16 @@ inline K0Front emit_reference_front(std::ostream& out,const K0ReferenceLayout& l
 }
 
 inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,std::vector<K0Region>* regions=nullptr,
-    const codegen::KernelConfiguration& config=ordinary_gfx950) {
+    const codegen::KernelConfiguration& config=ordinary_gfx950,
+    std::string_view symbol=k0_reference_symbol,std::optional<codegen::Reg> wave_scratch=std::nullopt) {
     auto entry_inputs=k0_entry_inputs;
     entry_inputs.lds_bytes=config.lds_bytes;
     const auto entry=codegen::emit_kernel_entry(entry_inputs,k0_entry_registers);
-    return emit_reference_front(out,layout,regions,config,configure_descriptor(k0_reference_descriptor,config),
+    auto descriptor=configure_descriptor(k0_reference_descriptor,config);
+    descriptor.symbol=symbol;
+    return emit_reference_front(out,layout,regions,config,descriptor,
         k0_launch_argument_layout,entry,configure_indices(k0_reduction_index_inputs(entry.bindings),config),
-        k0_reduction_index_registers(),codegen::ArgumentForm::PointerArray);
+        k0_reduction_index_registers(),codegen::ArgumentForm::PointerArray,wave_scratch);
 }
 
 } // namespace tensilelite::app

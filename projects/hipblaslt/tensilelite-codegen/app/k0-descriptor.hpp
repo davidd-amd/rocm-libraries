@@ -6,6 +6,8 @@
 #include "../descriptor.hpp"
 #include "k0-entry.hpp"
 
+#include <algorithm>
+
 namespace tensilelite::app {
 
 // Captured request identity for this CPU fixture. The renderer accepts a symbol from its caller.
@@ -29,5 +31,28 @@ inline constexpr codegen::KernelDescriptor k0_reference_descriptor{
     .preload=codegen::KernargPreload{k0_entry_inputs.preload.dwords,k0_entry_inputs.preload.dword_offset},
     .kernargs_version=3,
 };
+
+// The product adapter resolves the export name separately from the assembly
+// filename and code object group. Share the same descriptor with every
+// declaration; obtain the vector watermark from the grouped scratch binding.
+inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_name,codegen::Reg wave_scratch) {
+    const auto symbol_char=[](char ch) {
+        return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_' || ch=='.' || ch=='$';
+    };
+    if (export_name.empty() || !symbol_char(export_name.front()) ||
+        !std::all_of(export_name.begin(),export_name.end(),[&](char ch) {
+            return symbol_char(ch) || (ch>='0' && ch<='9');
+        }))
+        throw std::invalid_argument("invalid product K0 export");
+    wave_scratch.validate();
+    auto descriptor=k0_reference_descriptor;
+    if (wave_scratch.bank!=codegen::Bank::Vector || wave_scratch.first%4!=0
+        || wave_scratch.first<descriptor.registers.vector)
+        throw std::invalid_argument("product K0 grouped scratch must follow the live VGPR range");
+    descriptor.symbol=export_name;
+    descriptor.registers.vector=wave_scratch.first+wave_scratch.width;
+    descriptor.registers.accumulator_offset=(descriptor.registers.vector+3u)&~3u;
+    return descriptor;
+}
 
 } // namespace tensilelite::app

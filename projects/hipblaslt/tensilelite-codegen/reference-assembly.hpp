@@ -54,7 +54,8 @@ using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerS
 struct ReferenceMemoryOffset { unsigned bytes; bool offen=false; };
 enum class ReferenceSourceWord { low, high };
 struct ReferencePackedHighSelect { std::array<bool,3> lanes; };
-using ReferenceInstructionModifier = std::variant<ReferenceSourceWord, ReferencePackedHighSelect>;
+struct ReferenceDppRowShift { unsigned lanes; };
+using ReferenceInstructionModifier = std::variant<ReferenceSourceWord, ReferencePackedHighSelect, ReferenceDppRowShift>;
 
 struct ReferenceNodeStyle {
     std::vector<ReferenceOperand> operands;
@@ -230,8 +231,14 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
         using T=std::decay_t<decltype(modifier)>;
         if constexpr (std::is_same_v<T,ReferenceSourceWord>)
             line << " src0_sel:WORD_" << (modifier==ReferenceSourceWord::low ? 0 : 1);
-        else line << " op_sel_hi:[" << int(modifier.lanes[0]) << ',' << int(modifier.lanes[1])
-                  << ',' << int(modifier.lanes[2]) << ']';
+        else if constexpr (std::is_same_v<T,ReferencePackedHighSelect>)
+            line << " op_sel_hi:[" << int(modifier.lanes[0]) << ',' << int(modifier.lanes[1])
+                 << ',' << int(modifier.lanes[2]) << ']';
+        else {
+            if (instruction.opcode!="v_mov_b32" || modifier.lanes==0 || modifier.lanes>15)
+                throw std::invalid_argument("invalid DPP row shift");
+            line << " row_shr:" << modifier.lanes << " bound_ctrl:0";
+        }
     },*node_style.modifier);
     const auto text=line.str();
     out << text;

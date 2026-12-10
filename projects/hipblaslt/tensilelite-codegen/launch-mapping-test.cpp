@@ -5,6 +5,8 @@
 
 #include <bit>
 #include <cassert>
+#include <cstdio>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -72,7 +74,7 @@ struct Machine {
                 assert(exec);
                 put(value(1));
             } else if (op.starts_with("v_") && !exec) continue;
-            else if (op=="s_mov_b32") put(value(1));
+            else if (op=="s_mov_b32" || op=="v_mov_b32") put(value(1));
             else if (op=="s_cmov_b32") { if (scc) put(value(1)); }
             else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
             else if (op=="s_cmp_gt_i32") scc=signed_value(0)>signed_value(1);
@@ -93,6 +95,7 @@ struct Machine {
                 put(skip ? value(1) : value(1)-value(2));
             }
             else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="v_mul_hi_u32") put((std::uint64_t(value(1))*value(2))>>32);
             else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
             else if (op=="v_cmpx_eq_u32") exec=value(1)==value(2);
             else if (op=="v_cmpx_ge_u32") exec=value(1)>=value(2);
@@ -100,7 +103,12 @@ struct Machine {
             else if (op=="v_cvt_f32_u32") put_f32(static_cast<float>(value(1)));
             else if (op=="v_rcp_iflag_f32") put_f32(1.0f/f32(1));
             else if (op=="v_mul_f32") put_f32(f32(1)*f32(2));
-            else if (op=="v_cvt_u32_f32") put(static_cast<std::uint32_t>(f32(1)));
+            else if (op=="v_cvt_u32_f32") {
+                // AMDGPU float-to-unsigned conversion clamps overflow. The
+                // reciprocal neighbor for d=1 can round the product to 2^32.
+                const auto fp=f32(1);
+                put(fp>=0x1p32f ? std::numeric_limits<std::uint32_t>::max() : static_cast<std::uint32_t>(fp));
+            }
             else if (op=="v_cvt_f64_u32") put_f64(value(1));
             else if (op=="v_rcp_f64") put_f64(1.0/f64(1));
             else if (op=="v_mul_f64") put_f64(f64(1)*f64(2));
@@ -134,6 +142,28 @@ Tile grid_case(const c::RawGrid& decoded,unsigned index,unsigned split,unsigned 
     assert(m.stopped==should_stop && m.exec && m.reg(gsu.range)==(0x2220c000|split));
     assert(m.reg(s(49))==split);
     return {m.reg(decoded.x.range),m.reg(decoded.y.range),m.reg(decoded.batch.range)};
+}
+
+void product_division_cases() {
+    constexpr auto max=std::numeric_limits<std::uint32_t>::max();
+    constexpr std::array numerators{0u,1u,7u,8u,9u,0xfffffeu,0xffffffu,0x1000000u,0x1000001u,
+        0x7fffffffu,0x80000000u,0x80000001u,max-511,max-1,max};
+    constexpr std::array divisors{1u,2u,3u,7u,8u,9u,255u,256u,257u,0xfffffeu,0xffffffu,
+        0x1000000u,0x1000001u,0x7fffffffu,0x80000000u,0x80000001u,max-1,max};
+    const c::RegisterName remainder{"Remainder",s(36)};
+    c::launch_detail::Writer w;
+    c::launch_detail::grid_quotient(w,x,x,y,v(38,2),c::RegisterOffset{remainder,0},
+        c::UniformDivision::full_width_u32);
+    for (const auto d:divisors) for (const auto n:numerators) {
+        Machine m;
+        m.reg(x.range)=n;
+        m.reg(y.range)=d;
+        m.run(w.assembly);
+        if (!(m.exec && m.reg(x.range)==n/d && m.reg(remainder.range)==n%d))
+            std::fprintf(stderr,"n=%u d=%u got q=%u r=%u expected q=%u r=%u\n",
+                n,d,m.reg(x.range),m.reg(remainder.range),n/d,n%d);
+        assert(m.exec && m.reg(x.range)==n/d && m.reg(remainder.range)==n%d);
+    }
 }
 
 void grid_cases() {
@@ -234,6 +264,7 @@ void binding_cases() {
 
 int main() {
     grid_cases();
+    product_division_cases();
     wgm_cases();
     xcc_cases();
     binding_cases();

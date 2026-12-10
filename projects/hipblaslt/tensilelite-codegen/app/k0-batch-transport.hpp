@@ -6,6 +6,7 @@
 #include "../batch-transport.hpp"
 #include "../register-allocation.hpp"
 #include "k0-entry.hpp"
+#include "k0-source.hpp"
 
 namespace tensilelite::app {
 
@@ -37,9 +38,10 @@ inline codegen::RoutedArguments k0_ordinary_routed_arguments(
     return result;
 }
 
-inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBindings& entry) {
+inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBindings& entry,
+    K0SourceProfile profile=K0SourceProfile::historical) {
     using namespace codegen;
-    return {
+    BatchAddressInputs inputs{
         entry.arg_type,entry.gsu,{"sgprWorkGroup0",entry.workgroups.range.part(0)},
         {"sgprWorkGroup1",entry.workgroups.range.part(1)},
         {"sgprWorkGroup2",entry.workgroups.range.part(2)},
@@ -61,6 +63,11 @@ inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBin
         {"MT1",32},{"BufferLimit",0xffffffff},{"BufferOOB",0xfffff000},{"Srd127_96",0x20000},
         32,{2,2},1,8,
     };
+    if (profile==K0SourceProfile::product) {
+        inputs.store_init_split_encoding=SplitEncoding::Version3;
+        inputs.argument_type_bits=ArgumentTypeBits::internal_flags;
+    }
+    return inputs;
 }
 
 inline codegen::BatchAddressRegisters resolve_k0_batch_registers() {

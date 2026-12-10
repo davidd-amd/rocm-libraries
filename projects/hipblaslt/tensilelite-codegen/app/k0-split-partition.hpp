@@ -5,6 +5,7 @@
 
 #include "../gsu-partition.hpp"
 #include "k0-reduction.hpp"
+#include "k0-source.hpp"
 
 namespace tensilelite::app {
 
@@ -18,9 +19,12 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
     const codegen::RoutedArguments& route,const codegen::RawGrid& raw,
     codegen::RegisterName tiles_x,codegen::RegisterName tiles_y,
     const codegen::BatchAddressRegisters& batch_registers,codegen::AccumulatorRange accumulators,
-    const codegen::KernelConfiguration& config=ordinary_gfx950) {
+    const codegen::KernelConfiguration& config=ordinary_gfx950,
+    K0SourceProfile profile=K0SourceProfile::historical) {
     using namespace codegen;
-    const SplitCoordinateInputs coordinate_inputs{tiles_y,{entry.gsu,SplitEncoding::Version3,false},
+    const bool product=profile==K0SourceProfile::product;
+    const auto division=product ? UniformDivision::full_width_u32 : UniformDivision::historical_f32;
+    const SplitCoordinateInputs coordinate_inputs{tiles_y,{entry.gsu,SplitEncoding::Version3,false,division},
         {"label_GSU","label_GSUWGMRR","label_GSUWGMRR_End","label_GSU_End"}};
     const SplitCoordinateRegisters coordinate_registers{raw.y,{"sgprGSUSumIdx",s(6,2)},
         {batch_registers.stores[0].element_shift,batch_registers.stores[1].element_shift},s(16),v(12,2)};
@@ -29,7 +33,7 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
         {entry.wgm,tiles_x,tiles_y,"label_WGMPositive","label_WGM"},
         {coordinates.raw_x,coordinates.normalized_y.binding,s(16),s(17),s(18),s(19),s(20),v(12,4)});
 
-    auto batch_inputs=k0_batch_inputs(entry);
+    auto batch_inputs=k0_batch_inputs(entry,profile);
     batch_inputs.macro_tile_x=config.tile[0];
     batch_inputs.macro_tile_y.value=config.tile[1];
     batch_inputs.mapped_x=mapped.x;
@@ -49,7 +53,7 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
         "label_staggerInputEnd",{"label_Negative_2","label_Negative_4"},
         {"label_MultiplyDone_3","label_MultiplyDone_5"}};
     const StaggerInputs stagger_inputs{entry.stagger,tiles_x,loop.increments,batch.reads,
-        batch_inputs.buffer_limit,stagger_labels,2};
+        batch_inputs.buffer_limit,stagger_labels,2,product ? StaggerDecode::preserve_packed : StaggerDecode::historical_in_place};
     const StaggerRegisters stagger_registers{{"sgprStaggerUIter",s(47)},
         {{{"sgprWrapUA",s(60,2)},{"sgprWrapUB",s(62,2)}}},s(16,4),s(72,2)};
     auto partition=compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),

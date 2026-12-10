@@ -16,7 +16,7 @@ namespace a=tensilelite::app;
 
 struct LaneMachine {
     std::array<std::uint32_t,128> vector_regs{},scalar_regs{};
-    bool vcc=false;
+    bool vcc=false,scc=false;
     unsigned waits=0;
 
     std::uint32_t& reg(c::Reg r) {
@@ -56,7 +56,14 @@ struct LaneMachine {
                 else if (op=="v_mul_f32") put_float(float_value(1)*float_value(2));
                 else if (op=="v_cvt_u32_f32") put(static_cast<std::uint32_t>(float_value(1)));
                 else if (op=="v_cmp_ne_u32") vcc=value(1)!=value(2);
-                else if (op=="s_waitcnt") {
+                else if (op=="s_lshr_b32") put(value(1)>>value(2));
+                else if (op=="s_and_b32") put(value(1)&value(2));
+                else if (op=="s_cmp_gt_u32") scc=value(0)>value(1);
+                else if (op=="s_addc_u32") {
+                    const auto sum=std::uint64_t(value(1))+value(2)+scc;
+                    put(sum);
+                    scc=sum>>32;
+                } else if (op=="s_waitcnt") {
                     assert(std::get<std::string>(inst.operands[0])=="lgkmcnt(0)");
                     ++waits;
                 } else assert(op=="s_nop" && value(0)==0);
@@ -119,6 +126,23 @@ inline void check_reduction_indices() {
         m.reg(in.free_sizes.range.part(1))=65;
         m.execute(result.instructions);
         assert(m.reg(result.tile_count_x.range)==0 && m.reg(result.tile_count_y.range)==3);
+    }
+
+    in.tile_count=c::StaticTileCount::scalar_pow2;
+    for (const bool grouped:{false,true}) {
+        const auto product=c::emit_reduction_indices(in,registers,grouped);
+        for (const auto& [m_size,n_size,m_tiles,n_tiles]:std::array{
+                std::array{0u,1u,0u,1u},std::array{32u,33u,1u,2u},
+                std::array{64u,65u,2u,3u},std::array{0xffffffe0u,0xffffffffu,0x7ffffffu,0x8000000u}}) {
+            LaneMachine machine;
+            machine.reg(in.serial.range)=lane_expectations.back().serial;
+            machine.reg(in.free_sizes.range.part(0))=m_size;
+            machine.reg(in.free_sizes.range.part(1))=n_size;
+            machine.execute(product.instructions);
+            addresses(machine,product,lane_expectations.back());
+            assert(machine.reg(product.tile_count_x.range)==m_tiles && machine.reg(product.tile_count_y.range)==n_tiles);
+            assert(machine.waits==1);
+        }
     }
 
     auto bad=registers;

@@ -7,6 +7,8 @@
 
 namespace tensilelite::app {
 
+enum class K0SourceProfile { historical, product };
+
 struct K0Region {
     std::string_view owner,name;
     std::size_t begin,end; // Byte interval in the generated assembly.

@@ -17,6 +17,8 @@ struct LdsTensorLayout {
     unsigned global_read_width=1, wave_write_repeats=0;
 };
 
+enum class StaticTileCount { historical_f32, scalar_pow2 };
+
 struct ReductionIndexInputs {
     RegisterName serial, free_sizes;
     unsigned wave_size, mfma_n, waves_per_axis, waves_per_lsu, lsu_stride;
@@ -24,6 +26,7 @@ struct ReductionIndexInputs {
     std::array<LdsTensorLayout,2> layouts;
     std::array<RegisterPoolRange,2> grouped_vgpr_pool;
     RegisterPoolRange grouped_agpr_pool;
+    StaticTileCount tile_count=StaticTileCount::historical_f32;
 };
 
 struct ReductionIndexRegisters {
@@ -231,6 +234,23 @@ inline void write_offset(Writer& w,const ReductionIndexInputs& in,
 }
 
 inline void grid_count(Writer& w,const ReductionIndexInputs& in,const ReductionIndexRegisters& r) {
+    if (in.tile_count==StaticTileCount::scalar_pow2) {
+        // The local split stride scratch is dead before tile count emission.
+        // The product writer uses a carry so extent + tile - 1 cannot overflow.
+        for (unsigned i=0;i<2;++i) {
+            const auto dest=named(r.tile_count[i]), extent=named(in.free_sizes,i,1,true);
+            const auto tile=static_cast<unsigned>(in.macro_tile[i].value);
+            const auto extent_text="s["+std::string(in.free_sizes.name)+"+"+std::to_string(i)+"]";
+            const auto divisor=std::to_string(tile);
+            w.op("s["+std::string(r.tile_count[i].name)+"] = "+extent_text+" / "+divisor,
+                "s_lshr_b32",dest,extent,shift(tile));
+            w.op(reg_string(r.lsu_stride)+" = "+extent_text+" % "+divisor,
+                "s_and_b32",r.lsu_stride,tile-1,extent);
+            w.op("Check if remainder > 0","s_cmp_gt_u32",r.lsu_stride,0);
+            w.op("Increment if remainder > 0","s_addc_u32",dest,dest,0);
+        }
+        return;
+    }
     const auto quotient=r.divide[0], extent=r.divide[1], divisor=r.divide[2], product=r.divide[3];
     for (unsigned i=0;i<2;++i) {
         const auto dim=std::to_string(i);

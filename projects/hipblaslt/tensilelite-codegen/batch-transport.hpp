@@ -31,6 +31,8 @@ struct BatchAddressInputs {
     unsigned input_element_shift, scalar_offset_step;
     bool pointer_array_without_offsets=false;
     std::array<unsigned,2> tile_step{}, edge_margin{};
+    SplitEncoding store_init_split_encoding=SplitEncoding::Version2;
+    ArgumentTypeBits argument_type_bits=ArgumentTypeBits::tdm_wave_id;
 };
 
 struct BatchVectorReadCoordinates {
@@ -128,8 +130,8 @@ struct Tensor {
     std::optional<Slot> pointer_offset;
 };
 
-inline void route_check(Writer& w,Reg scratch,RegisterName arg_type) {
-    w.op("mask ArgType domain (bits 8+ = TDM wave id)","s_and_b32",scratch,named(arg_type),hex(0xff));
+inline void route_check(Writer& w,Reg scratch,const BatchAddressInputs& in) {
+    w.op(std::string(argument_type_mask_comment(in.argument_type_bits)),"s_and_b32",scratch,named(in.arg_type),hex(0xff));
     w.op("ArgType == 3 for General Batched GEMM","s_cmp_eq_u32",scratch,3);
 }
 
@@ -214,7 +216,7 @@ inline void read_descriptor(Writer& w,const Tensor& tensor,const BatchReadRegist
         w.op("tileStart (multiple bpe)","s_lshl_b64",tile,tile,in.input_element_shift);
     };
     if (pointer_route(in,deferred)) {
-        route_check(w,regs.read_guard,in.arg_type);
+        route_check(w,regs.read_guard,in);
         w.branch("s_cbranch_scc0",labels.strided);
         offsets(w,tmp,in.batch_index,true);
         w.op("Don't dereference Pointer array if SizesSum == 0","s_cmp_eq_u32",
@@ -296,13 +298,13 @@ inline void store_init(Writer& w,const Tensor& tensor,const BatchStoreRegisters&
     const auto set_original=[&] { w.op("init SRD base address","s_mov_b64",srd,original); };
     const auto suffix=[&](std::string_view prefix) { return std::string(prefix)+tensor.letter; };
     if (pointer_route) {
-        w.op("Restore GSU","s_and_b32",scratch,named(in.gsu),hex(0x3fff));
+        w.op("Restore GSU","s_and_b32",scratch,named(in.gsu),hex(split_count_mask(in.store_init_split_encoding)));
         w.op("GSU == 1 ?","s_cmp_eq_u32",scratch,1);
         w.op("Handling General Batched GEMM SRD initialization","s_cbranch_scc1",labels.route_check);
         set_original();
         w.op("End of handling General Batched GEMM SRD initialization","s_branch",labels.init_done);
         w.label(labels.route_check,suffix("Check if ArgType is for General Batched GEMM for "));
-        route_check(w,scratch,in.arg_type);
+        route_check(w,scratch,in);
         w.branch("s_cbranch_scc0",labels.regular_init);
         w.op("General Batched GEMM, Srd initialized to 0","s_branch",labels.pointer_init);
         w.label(labels.regular_init,suffix("Regular SRD initialization for non-General Batched GEMM for "));
@@ -336,7 +338,7 @@ inline void store_batch(Writer& w,const Tensor& tensor,const BatchStoreRegisters
     if (pointer_route(in,deferred)) {
         w.op("GSU == 1 ?","s_cmp_eq_u32",scratch.part(1),1);
         w.branch("s_cbranch_scc0",labels.strided);
-        route_check(w,regs.store_guard,in.arg_type);
+        route_check(w,regs.store_guard,in);
         w.branch("s_cbranch_scc1",labels.pointer);
         w.label(labels.strided,"Computing the Batch Matrix's base address for Strided Batched GEMM");
     }
@@ -482,7 +484,7 @@ inline BatchAddresses emit_batch_addresses(const RoutedArguments& arguments,
     const auto a=tensor(0), b=tensor(1), c=tensor(2), d=tensor(3);
     Writer padding, first, a_then_b, last, output;
     if (pointer_route(in,deferred)) {
-        route_check(padding,r.split_offset.part(0),in.arg_type);
+        route_check(padding,r.split_offset.part(0),in);
         padding.branch("s_cbranch_scc1",in.skip_prepad);
     }
     prepad(padding,a.address,read_prepad(in,a));

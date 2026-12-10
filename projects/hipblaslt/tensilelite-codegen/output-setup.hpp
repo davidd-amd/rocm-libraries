@@ -61,6 +61,7 @@ struct OutputSetupInputs {
     OutputSetupLabels labels;
     std::array<std::string_view,18> retired_read_aliases; // Last use is TL-07 reduction/tail.
     SplitEncoding split_encoding;
+    ArgumentTypeBits argument_type_bits=ArgumentTypeBits::tdm_wave_id;
 };
 
 struct OutputSetupRegisters {
@@ -192,7 +193,8 @@ inline void epilogue_arguments(Writer& w,const OutputSetupInputs& in,const Outpu
         w.op("branch if GSU != 1","s_cbranch_scc0",l.split_join);
     }
     w.comment("Check if custom structure pointer is null");
-    w.op("mask ArgType domain (bits 8+ = TDM wave id)","s_and_b32",scalar,named(in.argument_type),hex(0xff));
+    w.op(std::string(argument_type_mask_comment(in.argument_type_bits)),
+        "s_and_b32",scalar,named(in.argument_type),hex(0xff));
     w.op("ArgType == 2 ?","s_cmp_eq_u32",scalar,int(ArgumentForm::External));
     w.op("branch if ArgType == 2","s_cbranch_scc1",l.external);
     loads(in.loads.ordinary);

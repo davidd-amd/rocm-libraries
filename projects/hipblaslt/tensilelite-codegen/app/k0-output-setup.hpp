@@ -32,7 +32,7 @@ inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& en
          batch.tensors[1].address,"sgprStridesA","sgprStridesB",p.stagger.wrap_target.name,
          read[0].descriptor.name,read[1].descriptor.name,read[0].shadow_limit.name,read[1].shadow_limit.name,
          "sgprWrapUA","sgprWrapUB",p.loop.increments[0].name,p.loop.increments[1].name,
-         read[0].scalar_offsets.name,read[1].scalar_offsets.name},p.coordinates.argument.encoding};
+         read[0].scalar_offsets.name,read[1].scalar_offsets.name},p.coordinates.argument.encoding,batch.argument_type_bits};
     constexpr OutputSetupRegisters registers{{{v(0),v(1),v(2),v(3)},v(4),v(5),s(8)},
         {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
          {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},

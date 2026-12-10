@@ -198,6 +198,11 @@ if(BUILD_TESTING)
     add_test(NAME grouped-arguments-test COMMAND grouped-arguments-test)
     set_tests_properties(grouped-arguments-test PROPERTIES LABELS unit)
 
+    add_prototype_executable(grouped-wave-search-test grouped-wave-search-test.cpp)
+    target_link_libraries(grouped-wave-search-test PRIVATE register-allocation)
+    add_test(NAME grouped-wave-search-test COMMAND grouped-wave-search-test)
+    set_tests_properties(grouped-wave-search-test PROPERTIES LABELS unit)
+
     add_prototype_executable(grouped-arguments-fixture grouped-arguments-fixture.cpp)
     target_link_libraries(grouped-arguments-fixture PRIVATE register-allocation)
     set(grouped_assembly_args)

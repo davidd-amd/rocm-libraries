@@ -1,0 +1,209 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-grouped-wave-search.hpp"
+
+#include <array>
+#include <bit>
+#include <cassert>
+#include <map>
+#include <vector>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+namespace app=tensilelite::app;
+using U32=std::uint32_t;
+using U64=std::uint64_t;
+using Dimensions=std::array<U32,4>;
+constexpr auto lanes=c::GroupedWaveSearch::lanes;
+constexpr auto row_lanes=c::GroupedWaveSearch::row_lanes;
+constexpr U64 base=0x120000000ull;
+
+// Execute the emitted selection nodes for one complete wave. The fixture
+// reads mock records; device scheduling and hazards are outside its scope.
+struct Wave {
+    std::array<U32,128> scalar{};
+    std::array<std::array<U32,lanes>,128> vector{};
+    std::span<const Dimensions> records;
+    unsigned stride,table_bytes;
+    unsigned scalar_loads=0,vector_loads=0;
+    U64 vcc=0;
+    bool scc=false;
+
+    Dimensions load(U64 address,unsigned offset) const {
+        assert(address==base && offset>=table_bytes && (offset-table_bytes)%stride==0);
+        const auto index=(offset-table_bytes)/stride;
+        assert(index<records.size());
+        return records[index];
+    }
+
+    U64 read(c::Reg r,unsigned lane=0) const {
+        if (r.bank==c::Bank::Vector) return vector.at(r.first).at(lane);
+        assert(r.width<=2);
+        return scalar.at(r.first)|(r.width==2 ? U64(scalar.at(r.first+1))<<32 : 0);
+    }
+
+    void write(c::Reg r,U64 value,unsigned lane=0) {
+        if (r.bank==c::Bank::Vector) vector.at(r.first).at(lane)=static_cast<U32>(value);
+        else {
+            assert(r.width<=2);
+            scalar.at(r.first)=static_cast<U32>(value);
+            if (r.width==2) scalar.at(r.first+1)=static_cast<U32>(value>>32);
+        }
+    }
+
+    std::string run(const c::KernelAssembly& assembly) {
+        std::map<std::string_view,std::size_t> labels;
+        std::vector<std::pair<const c::Instruction*,const c::ReferenceNodeStyle*>> code;
+        for (const auto& section:assembly.sections) {
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+                assert(labels.emplace(label->name,code.size()).second);
+            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
+                const auto& nodes=body->sequence.nodes();
+                for (unsigned i=0;i<nodes.size();++i)
+                    code.emplace_back(&std::get<c::Instruction>(nodes[i]),&body->styles.at(i));
+            }
+        }
+
+        unsigned budget=1400;
+        for (std::size_t pc=0;pc<code.size();) {
+            if (!budget--) throw std::runtime_error("wave search failed to terminate");
+            const auto [ins,style]=code[pc++];
+            const auto& op=ins->opcode;
+            const auto reg=[&](unsigned i) { return std::get<c::Reg>(ins->operands.at(i)); };
+            const auto value=[&](unsigned i,unsigned lane=0)->U64 {
+                if (const auto* r=std::get_if<c::Reg>(&ins->operands.at(i))) return read(*r,lane);
+                if (const auto* imm=std::get_if<std::int64_t>(&ins->operands.at(i))) return static_cast<U32>(*imm);
+                assert(std::get<std::string>(ins->operands.at(i))=="vcc");
+                return vcc;
+            };
+            const auto put=[&](U64 bits,unsigned lane=0) { write(reg(0),bits,lane); };
+            if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0") {
+                if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)) continue;
+                const auto& target=std::get<std::string>(ins->operands[0]);
+                const auto where=labels.find(target);
+                if (where==labels.end()) return target;
+                pc=where->second;
+            } else if (op=="s_endpgm") return op;
+            else if (op=="s_waitcnt" || op=="s_nop") continue;
+            else if (op=="s_mov_b32" || op=="s_mov_b64") put(value(1));
+            else if (op=="s_cmp_eq_u32" || op=="s_cmpk_eq_u32" || op=="s_cmp_eq_i32") scc=value(0)==value(1);
+            else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
+            else if (op=="s_cmp_lt_u32") scc=value(0)<value(1);
+            else if (op=="s_and_b32" || op=="s_or_b32") {
+                const auto bits=op=="s_and_b32" ? value(1)&value(2) : value(1)|value(2);
+                put(bits);
+                scc=bits!=0;
+            } else if (op=="s_mul_i32") put(value(1)*value(2));
+            else if (op=="s_sub_u32") put(value(1)-value(2));
+            else if (op=="s_lshr_b32") put(value(1)>>value(2));
+            else if (op=="s_add_u32" || op=="s_addc_u32") {
+                const auto sum=value(1)+value(2)+(op=="s_addc_u32" && scc);
+                put(sum);
+                scc=sum>>32;
+            } else if (op=="s_ff1_i32_b32") {
+                const auto bits=static_cast<U32>(value(1));
+                put(bits ? static_cast<U32>(std::countr_zero(bits)) : 0xffffffffu);
+            } else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
+            else if (op=="s_load_dwordx4") {
+                const auto dimensions=load(value(1),value(2));
+                for (unsigned i=0;i<4;++i) write(reg(0).part(i),dimensions[i]);
+                ++scalar_loads;
+            } else if (op=="v_readlane_b32") put(value(1,static_cast<unsigned>(value(2))));
+            else if (op=="global_load_dwordx4") {
+                for (unsigned lane=0;lane<lanes;++lane) {
+                    const auto dimensions=load(value(2),value(1,lane));
+                    for (unsigned i=0;i<4;++i) write(reg(0).part(i),dimensions[i],lane);
+                }
+                ++vector_loads;
+            } else if (op=="v_cmp_gt_u32" || op=="v_cmp_lt_u32") {
+                U64 predicate=0;
+                for (unsigned lane=0;lane<lanes;++lane)
+                    predicate|=U64(op=="v_cmp_lt_u32" ? value(1,lane)<value(2,lane) : value(1,lane)>value(2,lane))<<lane;
+                if (const auto* mask=std::get_if<c::Reg>(&ins->operands[0])) write(*mask,predicate);
+                else { assert(std::get<std::string>(ins->operands[0])=="vcc"); vcc=predicate; }
+            } else if (op=="v_addc_co_u32") {
+                const auto carry=value(4);
+                U64 new_carry=0;
+                for (unsigned lane=0;lane<lanes;++lane) {
+                    const auto sum=value(2,lane)+value(3,lane)+((carry>>lane)&1);
+                    put(sum,lane);
+                    new_carry|=(sum>>32)<<lane;
+                }
+                vcc=new_carry;
+            } else for (unsigned lane=0;lane<lanes;++lane) {
+                if (op=="v_mov_b32") {
+                    if (style->modifier) {
+                        const auto shift=std::get<c::ReferenceDppRowShift>(*style->modifier).lanes;
+                        if (lane%row_lanes>=shift) put(value(1,lane-shift),lane);
+                    } else put(value(1,lane),lane);
+                } else if (op=="v_lshrrev_b32") put(value(2,lane)>>value(1,lane),lane);
+                else if (op=="v_and_b32") put(value(1,lane)&value(2,lane),lane);
+                else if (op=="v_mul_lo_u32") put(value(1,lane)*value(2,lane),lane);
+                else if (op=="v_add_u32") put(value(1,lane)+value(2,lane),lane);
+                else if (op=="v_cndmask_b32") put(value((value(3)>>lane)&1 ? 2 : 1,lane),lane);
+                else throw std::runtime_error("unmodeled grouped instruction: "+op);
+            }
+        }
+        return {};
+    }
+};
+
+void check(const c::GroupedSelection& selection,std::span<const Dimensions> records,bool external,
+    unsigned split,unsigned workload,std::optional<std::pair<unsigned,unsigned>> expected) {
+    const auto& entry=selection.entry;
+    Wave machine{{},{},records,external ? 228u : 124u,external ? 0u : 4u*static_cast<unsigned>(records.size())};
+    machine.write(entry.argument_base.range,base);
+    machine.write(entry.arg_type.range,0x7f00u|(external ? 2u : 1u));
+    machine.write(entry.gsu.range,0x3000u|split); // Internal bits must not change the real split count.
+    machine.write(entry.gemm_count,records.size());
+    machine.write(entry.workgroups.range.part(0),workload);
+    for (unsigned lane=0;lane<lanes;++lane) machine.write(entry.serial.range,192+lane,lane);
+    const auto result=machine.run(selection.instructions);
+    assert((records.size()==1)==(machine.scalar_loads==1));
+    assert((records.size()>1)==(machine.vector_loads>0));
+    if (!expected) {
+        assert(result=="s_endpgm");
+        return;
+    }
+    assert(result==(external ? "label_LoadExternalStruct" : ""));
+    assert(machine.read(selection.problem_index)==expected->first);
+    assert(machine.read(selection.local_workgroup)==expected->second);
+    for (unsigned i=0;i<4;++i)
+        assert(machine.read(selection.dimensions.part(i))==records[expected->first][i]);
+}
+
+} // namespace
+
+int main() {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    const auto scratch=app::allocate_k0_wave_search_scratch();
+    assert(scratch.first==28 && scratch.width==25);
+    const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
+    const auto selection=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch);
+    const auto selection_case=[&](const auto& records,bool ext,unsigned split,unsigned wg,unsigned gemm,unsigned local) {
+        check(selection,records,ext,split,wg,std::pair{gemm,local});
+    };
+
+    const std::array<Dimensions,1> one{Dimensions{33,17,2,19}};
+    const std::array<Dimensions,1> empty{Dimensions{0,32,1,19}};
+    for (const bool external:{false,true}) {
+        selection_case(one,external,2,7,0,7);
+        check(selection,one,external,2,8,std::nullopt);
+        check(selection,empty,external,1,0,std::nullopt);
+        std::array<Dimensions,321> records{};
+        for (unsigned i=0;i<records.size();++i) records[i]={32,32,1,1000+i};
+        for (unsigned wg:{0,15,16,31,32,47,48,63,64,319,320})
+            selection_case(records,external,1,wg,wg,0);
+        check(selection,records,external,1,321,std::nullopt);
+        records[63][0]=0;
+        records[64][1]=33;
+        records[64][2]=2;
+        selection_case(records,external,1,63,64,0);
+        selection_case(records,external,1,66,64,3);
+        selection_case(records,external,1,67,65,0);
+        selection_case(records,external,1,322,320,0);
+        check(selection,records,external,1,323,std::nullopt);
+    }
+}

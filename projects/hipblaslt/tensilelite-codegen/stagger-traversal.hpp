@@ -21,9 +21,10 @@ struct StaggerLabels {
     std::array<std::string_view,2> negative, multiply_done;
 };
 
+enum class StaggerDecode { historical_in_place, preserve_packed };
+
 struct StaggerInputs {
-    // Packed stagger is a single SGPR overwritten after decoding. Tiles X
-    // is a read-only single SGPR, as are MappedTile's X, Y and batch.
+    // Tiles X is read only, as are MappedTile's X, Y and batch.
     RegisterName packed, tiles_x;
     std::array<RegisterName,2> increments; // One read-only SGPR per tensor, in bytes.
     // Use the split's already adjusted A/B SRDs (four aligned SGPRs)
@@ -33,6 +34,7 @@ struct StaggerInputs {
     SymbolicInteger buffer_limit;
     StaggerLabels labels;
     unsigned prefetch_depth; // K0 uses two global prefetch stages.
+    StaggerDecode decode=StaggerDecode::historical_in_place;
 };
 
 struct StaggerRegisters {
@@ -103,8 +105,12 @@ inline void select_start(Writer& w,const MappedTile& tile,const SplitLoopCount& 
     w.op("","s_and_b32",shift,packed,hex(0x1f00));
     w.op("","s_lshr_b32",shift,shift,hex(8));
     w.op("","s_and_b32",mapping,packed,hex(0xe000));
-    w.op("","s_and_b32",packed,packed,hex(0xff));
-    w.op("init staggerU","s_mov_b32",value,packed);
+    if (in.decode==StaggerDecode::preserve_packed) {
+        w.op("init staggerU","s_and_b32",value,packed,hex(0xff));
+    } else {
+        w.op("","s_and_b32",packed,packed,hex(0xff));
+        w.op("init staggerU","s_mov_b32",value,packed);
+    }
     w.label(l.begin);
     w.op("shift by StaggerUStride","s_lshl_b32",mask,value,shift);
     w.op("loopCount >= current shift Count","s_cmp_ge_u32",named(count.original),mask);

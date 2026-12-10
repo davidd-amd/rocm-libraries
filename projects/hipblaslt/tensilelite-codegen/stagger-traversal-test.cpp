@@ -88,7 +88,7 @@ constexpr c::StaggerInputs inputs{
 const std::array bases{0x20000ull,0x40000ull};
 constexpr std::array<std::uint32_t,2> increments{64,2112};
 
-ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsigned packed,unsigned x,unsigned y) {
+ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsigned packed,unsigned x,unsigned y,bool preserves=false) {
     ScalarMachine m;
     m.at(tile.x.range)=x;
     m.at(tile.y.range)=y;
@@ -103,7 +103,7 @@ ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsign
     }
     m.run(traversal.initialize);
     assert(m.at(tile.batch.range)==3 && m.at(count.original.range)==steps && m.at(count.remaining.range)==steps);
-    assert(m.at(inputs.packed.range)==(packed&0xff));
+    assert(m.at(inputs.packed.range)==(preserves ? packed : packed&0xff));
     return m;
 }
 
@@ -160,6 +160,25 @@ void order_cases(const c::StaggerTraversal& traversal) {
     assert(prepare(traversal,8,0x2108,1,2).at(traversal.wrap_target.range)==6); // Partial Y band.
     auto first_wrap=prepare(traversal,4,0x8004,0,0);
     assert((full_steps(first_wrap,traversal)==std::vector<unsigned>{3,0,1,2}));
+}
+
+void product_stagger_cases() {
+    auto product_inputs=inputs;
+    product_inputs.decode=c::StaggerDecode::preserve_packed;
+    const auto traversal=c::emit_stagger_traversal(tile,count,product_inputs,registers);
+    auto m=prepare(traversal,8,0x2108,0,1,true);
+    assert(m.at(traversal.wrap_target.range)==4);
+    const auto expect=std::array{0x20080ull,0x41080ull};
+    for (unsigned i=0;i<2;++i) {
+        assert(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
+        m.pair(inputs.reads[i].descriptor.range,bases[i]);
+        m.pair(inputs.reads[i].shadow_limit.range,0x100000020ull);
+    }
+    // Simulate a second setup at the same tile using the same packed word.
+    m.run(traversal.initialize);
+    assert(m.at(inputs.packed.range)==0x2108 && m.at(traversal.wrap_target.range)==4);
+    for (unsigned i=0;i<2;++i)
+        assert(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
 }
 
 void descriptor_cases(const c::StaggerTraversal& traversal) {
@@ -220,5 +239,6 @@ int main() {
     const auto traversal=c::emit_stagger_traversal(tile,count,inputs,registers);
     order_cases(traversal);
     descriptor_cases(traversal);
+    product_stagger_cases();
     binding_cases();
 }
