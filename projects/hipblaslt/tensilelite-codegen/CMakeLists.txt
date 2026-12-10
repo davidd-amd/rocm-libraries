@@ -360,6 +360,31 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/stagger-traversal" ${stagger_probe_args})
     set_tests_properties(stagger-traversal-probe PROPERTIES LABELS "${stagger_probe_labels}")
 
+    add_prototype_executable(gsu-partition-test gsu-partition-test.cpp)
+    add_test(NAME gsu-partition-test COMMAND gsu-partition-test)
+    set_tests_properties(gsu-partition-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(gsu-partition-emission-fixture gsu-partition-emission-fixture.cpp)
+    target_link_libraries(gsu-partition-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(gsu_partition_args)
+    set(gsu_partition_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND gsu_partition_args --assembler "${TL_LLVM_MC}" --assembly-request gsu-partition
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol gsu_partition_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND gsu_partition_labels cpu-assembly)
+    endif()
+    add_test(NAME gsu-partition-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-09
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:gsu-partition-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --composition-request gsu-partition
+        --composition-window grid.s 1025 1193
+        --composition-window read-setup.s 1194 1544
+        --composition-window tail.s 2856 3080
+        --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-partition" ${gsu_partition_args})
+    set_tests_properties(gsu-partition-probe PROPERTIES LABELS "${gsu_partition_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

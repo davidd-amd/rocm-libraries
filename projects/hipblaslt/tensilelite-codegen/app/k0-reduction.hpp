@@ -18,6 +18,9 @@ struct K0Reduction {
     codegen::RegisterName tiles_x,tiles_y;
 };
 
+inline constexpr codegen::RegisterName k0_loop_counter{"sgprLoopCounterL",codegen::s(12)};
+inline constexpr codegen::RegisterName k0_original_loop_counter{"sgprOrigLoopCounter",codegen::s(13)};
+
 inline codegen::AccumulatorRange allocate_k0_reduction_accumulators() {
     using namespace codegen;
     const auto pins=reference_probe_register_pins(ComputeProbeMode::compute);
@@ -33,7 +36,8 @@ inline codegen::AccumulatorRange allocate_k0_reduction_accumulators() {
 
 inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
     const codegen::RoutedArguments& route,const codegen::BatchAddresses& batch,
-    codegen::AccumulatorRange accumulators) {
+    codegen::AccumulatorRange accumulators,codegen::RegisterName count=k0_loop_counter,
+    codegen::RegisterName original_count=k0_original_loop_counter) {
     using namespace codegen;
     const auto index_inputs=k0_reduction_index_inputs(entry);
     const auto index_registers=k0_reduction_index_registers();
@@ -45,8 +49,6 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
     constexpr std::array operands{
         ReductionOperandPairs{{"vgprValuA_X0_I0",v(6,2)},{"vgprValuB_X0_I0",v(10,2)},{"vgprValuB_X0_I0_D1",v(14,2)}},
         ReductionOperandPairs{{"vgprValuA_X1_I0",v(8,2)},{"vgprValuB_X1_I0",v(12,2)},{"vgprValuB_X1_I0_D1",v(16,2)}}};
-    // TL-09's split-local counters use these bindings in the full kernel.
-    constexpr RegisterName count{"sgprLoopCounterL",s(12)}, original_count{"sgprOrigLoopCounter",s(13)};
     constexpr ReductionPrefetchLabels prefetch_labels{"label_ShadowInitStart","label_PrefetchGlobalLastIterEnd",
         "label_NoBranch_0","label_skipPGR2_1","label_skipPGR2_2","label_openLoopL","label_toPGR1",
         "label_LoopEndL","label_LoopBeginL"};

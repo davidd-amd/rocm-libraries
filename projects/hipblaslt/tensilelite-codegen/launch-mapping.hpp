@@ -69,9 +69,13 @@ using batch_detail::operand;
 constexpr std::string_view exec="exec";
 
 inline auto operand(RegisterName value) { return named(value); }
+inline auto operand(RegisterOffset value) { return named(value.base,value.offset); }
 
 inline std::string describe(Reg reg) { return "s"+std::to_string(reg.first); }
 inline std::string describe(RegisterName reg) { return "s["+std::string(reg.name)+"]"; }
+inline std::string describe(RegisterOffset reg) {
+    return "s["+std::string(reg.base.name)+(reg.offset ? "+"+std::to_string(reg.offset) : "")+"]";
+}
 
 inline void single_scalars(const auto& values) {
     for (auto reg:values) shape(reg,Bank::Scalar,1);
@@ -85,8 +89,9 @@ inline void require_labels(std::initializer_list<std::string_view> names) {
 
 // Grid decode retains K0's f32 reciprocal and u24 correction. Wider arithmetic is
 // a separate reconciliation because replacing either changes the accepted bytes.
-template<class Divisor>
-inline void grid_quotient(Writer& w,Reg dst,RegisterName numerator,Divisor divisor,Reg tmp) {
+template<class Quotient,class Numerator,class Divisor>
+inline void grid_quotient(Writer& w,Quotient dst,Numerator numerator,Divisor divisor,Reg tmp,
+    std::optional<RegisterOffset> remainder=std::nullopt) {
     const auto q=tmp.part(0), t=tmp.part(1);
     const auto n=operand(numerator),d=operand(divisor);
     const auto comment=describe(dst)+" = "+describe(numerator)+" / "+describe(divisor);
@@ -99,11 +104,17 @@ inline void grid_quotient(Writer& w,Reg dst,RegisterName numerator,Divisor divis
     w.op(comment,"v_sub_u32",t,n,t);
     w.op(comment,"v_cmpx_eq_u32",exec,t,d);
     w.op(comment,"v_add_u32",q,1,q);
+    if (remainder) w.op(describe(*remainder)+" = "+describe(numerator)+" % "+describe(divisor),"v_mov_b32",t,0);
     w.op("Reset exec","s_mov_b64",exec,-1);
     w.op("overflow happened in remainder","v_cmpx_gt_u32",exec,t,d);
     w.op("quotient - 1","v_sub_u32",q,q,1);
+    if (remainder) {
+        w.op("re-calculate remainder","v_mul_u32_u24",t,q,d);
+        w.op("re-calculate remainder","v_sub_u32",t,n,t);
+    }
     w.op("Reset exec","s_mov_b64",exec,-1);
-    w.op("quotient","v_readfirstlane_b32",dst,q);
+    w.op("quotient","v_readfirstlane_b32",operand(dst),q);
+    if (remainder) w.op("remainder","v_readfirstlane_b32",operand(*remainder),t);
 }
 
 // XCC and WGM share the f64 reciprocal, fixup and optional remainder.

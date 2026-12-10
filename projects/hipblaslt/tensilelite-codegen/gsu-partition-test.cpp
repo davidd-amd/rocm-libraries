@@ -1,0 +1,313 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "gsu-partition.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cassert>
+#include <map>
+#include <numeric>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+using c::s;
+using c::v;
+
+// Adapted from the TL-08a launch mapping test. Execute one active lane
+// of the emitted split, mapping and stagger instructions. The fixture uses
+// small uniform operands; CPU reciprocals are sufficient for these cases.
+struct Machine {
+    std::array<std::uint32_t,c::kPrototypeRegisterBound> scalar{},vector{};
+    bool exec=true,scc=false;
+
+    auto& reg(c::Reg r) {
+        return (r.bank==c::Bank::Scalar ? scalar : vector).at(r.first);
+    }
+
+    std::uint64_t pair(c::Reg r) {
+        return reg(r.part(0))|(std::uint64_t(reg(r.part(1)))<<32);
+    }
+
+    void pair(c::Reg r,std::uint64_t n) {
+        reg(r.part(0))=n;
+        reg(r.part(1))=n>>32;
+    }
+
+    void run(const c::KernelAssembly& program) {
+        std::map<std::string_view,std::size_t> labels;
+        std::vector<const c::Instruction*> instructions;
+        for (const auto& section:program.sections) {
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+                assert(labels.emplace(label->name,instructions.size()).second);
+            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
+                for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::Instruction>(node));
+        }
+        unsigned budget=500;
+        for (std::size_t pc=0;pc<instructions.size();) {
+            if (budget--==0) throw std::runtime_error("split instruction sequence did not finish");
+            const auto& inst=*instructions[pc++];
+            const auto& op=inst.opcode;
+            const auto value=[&](unsigned i) -> std::uint32_t {
+                const auto& item=inst.operands.at(i);
+                if (const auto* r=std::get_if<c::Reg>(&item)) return reg(*r);
+                return static_cast<std::uint32_t>(std::get<std::int64_t>(item));
+            };
+            const auto put=[&](std::uint32_t n) { reg(std::get<c::Reg>(inst.operands[0]))=n; };
+            const auto signed_value=[&](unsigned i) { return std::bit_cast<std::int32_t>(value(i)); };
+            const auto f32=[&](unsigned i) { return std::bit_cast<float>(value(i)); };
+            const auto put_f32=[&](float n) { put(std::bit_cast<std::uint32_t>(n)); };
+            const auto f64=[&](unsigned i) {
+                const auto pair=std::get<c::Reg>(inst.operands.at(i));
+                assert(pair.width==2);
+                return std::bit_cast<double>(std::uint64_t(reg(pair.part(0)))|(std::uint64_t(reg(pair.part(1)))<<32));
+            };
+            const auto put_f64=[&](double n) {
+                const auto pair=std::get<c::Reg>(inst.operands[0]);
+                assert(pair.width==2);
+                const auto bits=std::bit_cast<std::uint64_t>(n);
+                reg(pair.part(0))=static_cast<std::uint32_t>(bits);
+                reg(pair.part(1))=static_cast<std::uint32_t>(bits>>32);
+            };
+            if (op=="s_branch" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1") {
+                if ((op=="s_cbranch_scc0" && scc) || (op=="s_cbranch_scc1" && !scc)) continue;
+                const auto& target=std::get<std::string>(inst.operands[0]);
+                pc=labels.at(target);
+            } else if (op=="s_mov_b64") {
+                if (const auto* dest=std::get_if<c::Reg>(&inst.operands[0])) {
+                    assert(value(1)==0);
+                    pair(*dest,0);
+                } else {
+                    assert(std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1);
+                    exec=true;
+                }
+            } else if (op=="v_readfirstlane_b32") {
+                assert(exec);
+                put(value(1));
+            } else if (op.starts_with("v_") && !exec) continue;
+            else if (op=="s_mov_b32") put(value(1));
+            else if (op=="s_cmov_b32") { if (scc) put(value(1)); }
+            else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
+            else if (op=="s_cmp_gt_i32") scc=signed_value(0)>signed_value(1);
+            else if (op=="s_cmp_ge_i32") scc=signed_value(0)>=signed_value(1);
+            else if (op=="s_cmp_lt_u32") scc=value(0)<value(1);
+            else if (op=="s_cmp_lg_u32") scc=value(0)!=value(1);
+            else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
+            else if (op=="s_cmp_gt_u32") scc=value(0)>value(1);
+            else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
+            else if (op=="s_sext_i32_i16") put(std::bit_cast<std::int16_t>(static_cast<std::uint16_t>(value(1))));
+            else if (op=="s_abs_i32") put(value(1)&0x80000000u ? 0u-value(1) : value(1));
+            else if (op=="s_lshr_b32") put(value(1)>>(value(2)&31));
+            else if (op=="s_lshl_b32") put(value(1)<<(value(2)&31));
+            else if (op=="s_and_b32") {
+                const auto bits=value(1)&value(2);
+                scc=bits!=0;
+                put(bits);
+            } else if (op=="s_mul_hi_u32") put((std::uint64_t(value(1))*value(2))>>32);
+            else if (op=="s_add_u32" || op=="s_addc_u32") {
+                const auto sum=std::uint64_t(value(1))+value(2)+(op=="s_addc_u32" && scc);
+                scc=sum>0xffffffffu;
+                put(sum);
+            } else if (op=="s_sub_u32" || op=="s_subb_u32") {
+                const auto a=value(1);
+                const auto b=std::uint64_t(value(2))+(op=="s_subb_u32" && scc);
+                scc=a<b;
+                put(a-b);
+            } else if (op=="v_add_u32") put(value(1)+value(2));
+            else if (op=="v_sub_u32") put(value(1)-value(2));
+            else if (op=="v_mov_b32") put(value(1));
+            else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
+            else if (op=="v_cmpx_eq_u32") exec=value(1)==value(2);
+            else if (op=="v_cmpx_ge_u32") exec=value(1)>=value(2);
+            else if (op=="v_cmpx_gt_u32") exec=value(1)>value(2);
+            else if (op=="v_cvt_f32_u32") put_f32(static_cast<float>(value(1)));
+            else if (op=="v_rcp_iflag_f32") put_f32(1.0f/f32(1));
+            else if (op=="v_mul_f32") put_f32(f32(1)*f32(2));
+            else if (op=="v_cvt_u32_f32") put(static_cast<std::uint32_t>(f32(1)));
+            else if (op=="v_cvt_f64_u32") put_f64(value(1));
+            else if (op=="v_rcp_f64") put_f64(1.0/f64(1));
+            else if (op=="v_mul_f64") put_f64(f64(1)*f64(2));
+            else if (op=="v_cvt_u32_f64") put(static_cast<std::uint32_t>(f64(1)));
+            else throw std::runtime_error("unmodeled split test instruction: "+op);
+        }
+    }
+};
+
+constexpr c::RegisterName x{"X",s(30)},y{"Y",s(31)},batch{"Batch",s(32)};
+constexpr c::RegisterName nx{"TilesX",s(33)},ny{"TilesY",s(34)},gsu{"PackedGSU",s(42)},wgm{"PackedWGM",s(35)};
+constexpr c::RegisterName size_k{"K",s(27)},stride_b{"StrideB",s(43)};
+constexpr c::SplitCoordinateInputs coord_inputs{ny,{gsu,c::SplitEncoding::Version3,false},
+    {"single","round_robin","round_robin_end","split_done"}};
+constexpr c::SplitCoordinateRegisters coord_regs{y,{"Index",s(6,2)},
+    {{{"CElementShift",s(36)},{"DElementShift",s(37)}}},s(38),v(40,2)};
+constexpr c::WorkgroupMapInputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
+constexpr c::WorkgroupMapRegisters map_regs{x,y,s(48),s(49),s(56),s(57),s(58),v(40,4)};
+constexpr c::SplitLoopInputs loop_inputs{size_k,stride_b,
+    {{{"offset_a_coalesced","offset_b_coalesced"}},{{"offset_a_done","offset_b_done"}},
+    "single_count","coalesced_tail","tail_done"},32,2};
+constexpr c::SplitLoopRegisters loop_regs{{{"Count",s(12)},{"OriginalCount",s(13)}},s(16,2),
+    {{{"IncrementA",s(40)},{"IncrementB",s(41)}}},v(44,2),v(46,2),v(48,2),s(86,3)};
+constexpr c::StaggerInputs stagger_inputs{
+    {"Packed",s(39)},nx,loop_regs.increments,
+    {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",v(4)},{"ScalarOffsetsA",s(50,3)},v(6),v(7)},
+      {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",v(5)},{"ScalarOffsetsB",s(53,3)},v(8),v(9)}}},
+    {"BufferLimit",0xffffffffu},{"choose","selected",{"map_y","map_z","map_xy","map_mask"},"mapped",
+        {"negative_a","negative_b"},{"multiply_done_a","multiply_done_b"}},2};
+constexpr c::StaggerRegisters stagger_regs{{"Target",s(47)},
+    {{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
+constexpr std::array bases{0x20000ull,0x40000ull};
+constexpr unsigned packed_prefix=0x22200000u, y_flag=0x4000u, k_flag=0x8000u;
+
+c::SplitPartition partition() {
+    auto coordinates=c::emit_split_coordinates({{},x,y,batch},coord_inputs,coord_regs);
+    auto mapped=c::emit_workgroup_mapping(coordinates.raw_x,coordinates.normalized_y,coordinates.batch,
+        map_inputs,map_regs);
+    auto loop=c::emit_split_loop(coordinates,loop_inputs,loop_regs);
+    return c::compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),stagger_inputs,stagger_regs);
+}
+
+struct CaseState {
+    Machine m;
+    unsigned normalized_y,split;
+    std::uint64_t start;
+};
+
+CaseState setup(const c::SplitPartition& p,unsigned k,unsigned packed,unsigned raw_x,unsigned raw_y,unsigned factor) {
+    Machine m;
+    m.reg(size_k.range)=k;
+    m.reg(stride_b.range)=33;
+    m.reg(x.range)=raw_x;
+    m.reg(y.range)=raw_y;
+    m.reg(batch.range)=7;
+    m.reg(nx.range)=2;
+    m.reg(ny.range)=3;
+    m.reg(wgm.range)=factor;
+    m.reg(gsu.range)=packed_prefix|packed;
+    m.pair(p.coordinates.index_pair.range,0xffffffff000000ffull);
+    m.run(p.coordinates.instructions);
+    const auto normalized=m.reg(p.coordinates.normalized_y.binding.range);
+    const auto split=m.reg(p.coordinates.index_pair.range.part(0));
+    if ((packed&0xfff)==1) assert(m.pair(p.coordinates.index_pair.range)==0);
+    for (const auto entry:coord_regs.element_shifts) assert(m.reg(entry.range)==2);
+    m.run(p.mapped.instructions);
+    assert(m.reg(p.mapped.batch.range)==7);
+    for (unsigned i=0;i<2;++i) {
+        m.run(p.loop.start_offsets[i]);
+        const auto start=m.pair(p.loop.start_offset_elements);
+        if (i==0) {
+            m.pair(stagger_inputs.reads[0].descriptor.range,bases[0]+start*2);
+        } else {
+            assert((m.pair(stagger_inputs.reads[0].descriptor.range)-bases[0])/2==start);
+            m.pair(stagger_inputs.reads[1].descriptor.range,bases[1]+start*66);
+        }
+    }
+    const auto start=m.pair(p.loop.start_offset_elements);
+    m.run(p.loop.read_increments);
+    m.run(p.loop.full_count);
+    assert(m.exec && m.reg(gsu.range)==(packed_prefix|packed));
+    assert(m.reg(p.loop.count.remaining.range)==m.reg(p.loop.count.original.range));
+    assert(m.reg(p.coordinates.index_pair.range.part(0))==split);
+    return {std::move(m),normalized,split,start};
+}
+
+void coordinate_cases(const c::SplitPartition& p) {
+    const auto check=[&](unsigned y_in,unsigned packed,unsigned split,unsigned normalized,unsigned mx,unsigned my,
+                         unsigned first,unsigned inc) {
+        auto c=setup(p,384,packed,0,y_in,2);
+        assert(c.split==split && c.normalized_y==normalized);
+        assert(c.m.reg(p.mapped.x.range)==mx && c.m.reg(p.mapped.y.range)==my);
+        assert(c.start==first*32);
+        assert(c.m.reg(p.loop.increments[0].range)==inc && c.m.reg(p.loop.increments[1].range)==inc*33);
+        assert(c.m.reg(p.loop.count.remaining.range)==((packed&0xfff)==1 ? 12:6));
+    };
+    check(1,1,0,1,1,0,0,64);
+    check(1,2,1,0,0,0,1,128);
+    check(1,2|y_flag,0,1,1,0,0,128);
+    check(1,2|k_flag,1,0,0,0,6,64);
+    check(1,2|y_flag|k_flag,0,1,1,0,0,64);
+    check(4,2,0,2,0,2,0,128);
+    check(5,2|y_flag|k_flag,1,2,0,2,6,64);
+}
+
+void partition_cases(const c::SplitPartition& p) {
+    const auto check=[&](unsigned k,unsigned flags,std::initializer_list<std::vector<unsigned>> expected,
+                         std::initializer_list<unsigned> tails) {
+        const auto split_count=static_cast<unsigned>(expected.size());
+        std::vector<unsigned> observed;
+        unsigned split=0;
+        for (const auto& want:expected) {
+            const auto raw_y=(flags&y_flag) ? split*3:split;
+            auto state=setup(p,k,flags|split_count,0,raw_y,1);
+            auto& m=state.m;
+            assert(state.split==split && state.normalized_y==0);
+            assert(state.start%32==0);
+            const auto full=m.reg(p.loop.count.remaining.range);
+            const auto inc=m.reg(p.loop.increments[0].range);
+            assert(inc%64==0 && m.reg(p.loop.increments[1].range)==33*inc);
+            std::vector<unsigned> steps;
+            for (unsigned step=0;step<full;++step)
+                steps.push_back(state.start/32+step*(inc/64));
+            assert(steps==want);
+            observed.insert(observed.end(),steps.begin(),steps.end());
+            m.run(p.loop.tail);
+            assert(m.exec && m.reg(p.loop.count.original.range)==full);
+            assert(m.reg(p.loop.count.remaining.range)==tails.begin()[split]);
+            ++split;
+        }
+        std::sort(observed.begin(),observed.end());
+        std::vector<unsigned> complete(k/32);
+        std::iota(complete.begin(),complete.end(),0);
+        assert(observed==complete);
+    };
+    check(65,0,{{0,1}}, {1});
+    check(137,0,{{0,3},{1},{2}}, {0,9,0});
+    check(137,k_flag|y_flag,{{0,1},{2},{3}}, {0,0,9});
+    for (unsigned flags : {0u,k_flag}) {
+        check(0,flags,{{},{},{},{}}, {0,0,0,0});
+        check(31,flags,{{},{},{},{}}, {31,0,0,0});
+        check(65,flags,{{0},{1},{},{}}, {0,0,1,0});
+    }
+    check(128,0,{{0,3},{1},{2}}, {0,0,0});
+}
+
+void check_stagger_handoff(const c::SplitPartition& p) {
+    auto state=setup(p,384,2,0,3,1);
+    auto& m=state.m;
+    assert(state.split==1 && state.normalized_y==1 && state.start==32);
+    assert(m.reg(p.loop.count.original.range)==6);
+    for (const auto& read:stagger_inputs.reads) m.pair(read.shadow_limit.range,0x100000020ull);
+    m.reg(stagger_inputs.packed.range)=0x2220;
+    auto wrong=m;
+    wrong.reg(p.loop.count.remaining.range)=wrong.reg(p.loop.count.original.range)=12;
+    wrong.run(p.stagger.initialize);
+    m.run(p.stagger.initialize);
+    assert(m.reg(p.stagger.wrap_target.range)==2 && wrong.reg(p.stagger.wrap_target.range)==6);
+    assert(m.pair(stagger_inputs.reads[0].descriptor.range)==0x20040);
+    assert(wrong.pair(stagger_inputs.reads[0].descriptor.range)==0x20240);
+
+    const auto global_step=[&] {
+        const auto a=(m.pair(stagger_inputs.reads[0].descriptor.range)-bases[0])/64;
+        const auto b=(m.pair(stagger_inputs.reads[1].descriptor.range)-bases[1])/2112;
+        assert(a==b);
+        return static_cast<unsigned>(a);
+    };
+    std::vector<unsigned> seen{global_step()};
+    m.run(p.stagger.first_advance);
+    seen.push_back(global_step());
+    for (;m.reg(p.loop.count.remaining.range)>2;--m.reg(p.loop.count.remaining.range)) {
+        m.run(p.stagger.scheduled_advance[0]);
+        seen.push_back(global_step());
+    }
+    assert((seen==std::vector<unsigned>{1,3,5,7,9,11}));
+}
+
+} // namespace
+
+int main() {
+    const auto p=partition();
+    coordinate_cases(p);
+    partition_cases(p);
+    check_stagger_handoff(p);
+}
