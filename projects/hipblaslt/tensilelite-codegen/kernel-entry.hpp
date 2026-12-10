@@ -6,6 +6,8 @@
 #include "host-argument-policy.hpp"
 #include "reference-assembly.hpp"
 
+#include <optional>
+
 namespace tensilelite::codegen {
 
 struct EntryPathLabels {
@@ -29,7 +31,8 @@ struct KernelEntryInputs {
     std::array<Slot,4> header;
     EntryPreload preload;
     KernelEntryLabels labels;
-    unsigned lds_bytes, store_priority;
+    unsigned lds_bytes;
+    std::optional<unsigned> store_priority;
     std::array<RegisterPoolRange,2> vgpr_pool;
     RegisterPoolRange agpr_pool;
 };
@@ -113,7 +116,7 @@ inline void validate(const KernelEntryInputs& in,const KernelEntryRegisters& reg
     const auto p=in.preload;
     if (p.dwords<header_words+2 || p.dwords>=header_words+reg.payload.width || p.dword_offset!=0
         || p.hardware_entry_offset!=0x100 || !p.reference_padding_nops || p.reference_padding_nops>64
-        || in.store_priority>3)
+        || (in.store_priority && *in.store_priority>3))
         throw std::invalid_argument("unsupported kernel entry preload configuration");
     scalar(reg.kernarg.range,2);
     scalar(reg.workgroups.range,3);
@@ -270,7 +273,8 @@ inline Writer common_path(const KernelEntryInputs& in,const KernelEntryRegisters
     out.instruction("s_and_b32",{r.gsu.range,r.packed_info,std::int64_t(0xffff)},
         {named(r.gsu),{},hex},"Restore GSUConfig and GSU");
     out.instruction("s_mov_b32",{r.arg_type.range,r.decoded_type},{named(r.arg_type),{}});
-    out.instruction("s_setprio",{std::int64_t(in.store_priority)},{},"optimization store");
+    if (in.store_priority)
+        out.instruction("s_setprio",{std::int64_t(*in.store_priority)},{},"optimization store");
     out.instruction("s_mov_b32",{std::string("m0"),std::int64_t(in.lds_bytes)},
         {{},hex},"LDS clamp at "+std::to_string(in.lds_bytes)+" bytes");
     out.instruction("v_mov_b32",{r.serial.range,r.incoming_serial},{named(r.serial),{}},"thread serial id");

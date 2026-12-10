@@ -522,6 +522,35 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED "k0-exact-map;k0-exact-composition;k0-exact-repeatability")
     endif()
 
+    set(TL_K1_REFERENCE_DIR "" CACHE PATH "Pinned grouped K1 capture directory for the TL-16 checks")
+    if(TL_ENABLE_ASSEMBLY_CHECKS AND TL_K1_REFERENCE_DIR)
+        foreach(input IN ITEMS capture.json kernel.s solution.yaml)
+            if(NOT EXISTS "${TL_K1_REFERENCE_DIR}/${input}")
+                message(FATAL_ERROR "TL_K1_REFERENCE_DIR is missing ${input}")
+            endif()
+        endforeach()
+        add_prototype_executable(k0-k1-repeatability-fixture k0-k1-repeatability-fixture.cpp)
+        target_link_libraries(k0-k1-repeatability-fixture PRIVATE compute-probe-builder register-allocation)
+        set(k1_args
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --generator-revision "${TL_K0_GENERATOR_REVISION}"
+            --k0-reference "${TL_K0_REFERENCE_ASSEMBLY}" --k1-reference-dir "${TL_K1_REFERENCE_DIR}"
+            --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
+            --compiler-version "${CMAKE_CXX_COMPILER_VERSION}"
+            --assembler "${TL_LLVM_MC}" --readobj "${TL_LLVM_READOBJ}")
+        add_test(NAME k1-exact-parity COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k1.py" parity ${k1_args}
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k1-exact-parity")
+        add_test(NAME k0-k1-repeatability COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k1.py" repeatability ${k1_args}
+            --fixture "$<TARGET_FILE:k0-k1-repeatability-fixture>"
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k0-k1-repeatability")
+        set_tests_properties(k1-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_SETUP k1-parity)
+        set_tests_properties(k0-k1-repeatability PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_REQUIRED "k0-exact-audits;k1-parity")
+    endif()
+
     add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
     add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)

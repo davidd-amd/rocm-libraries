@@ -15,10 +15,32 @@ namespace tensilelite::app {
 inline constexpr codegen::KernelConfiguration ordinary_gfx950{
     {32,32},{2,2},{1,1},{32,8,1},{},64,32,1,12672,0,{76,27,32,4},
     codegen::MatrixOrder::ba,codegen::LaunchAbi::ordinary_offsets,true,false};
+inline constexpr codegen::KernelConfiguration grouped_gfx950{
+    {16,16},{1,1},{4,8},{16,4,1},{},64,32,4,6528,1280,{70,44,48,4},
+    codegen::MatrixOrder::ab,codegen::LaunchAbi::grouped_external,false,true};
 static_assert(codegen::validate_configuration(ordinary_gfx950).empty());
+static_assert(codegen::validate_configuration(grouped_gfx950).empty());
+
+inline constexpr auto grouped_gfx950_launch=[] {
+    // K1 keeps the same launch fields and offsets up to activationType.
+    std::array<codegen::Argument,29> fields{};
+    std::copy_n(k0_launch_fields.begin(),fields.size(),fields.begin());
+    return codegen::make_packed_launch_argument_layout(fields);
+}();
+static_assert(grouped_gfx950_launch.payload_bytes==140 && grouped_gfx950_launch.segment_bytes==144);
+
+inline constexpr auto grouped_gfx950_external=[] {
+    auto layout=k0_external_record;
+    layout.record_bytes=196;
+    codegen::validate_external_record_layout(layout);
+    return layout;
+}();
 
 inline constexpr const codegen::ExternalRecordLayout& external_layout(codegen::LaunchAbi abi) {
-    if (abi==codegen::LaunchAbi::ordinary_offsets) return k0_external_record;
+    switch (abi) {
+    case codegen::LaunchAbi::ordinary_offsets: return k0_external_record;
+    case codegen::LaunchAbi::grouped_external: return grouped_gfx950_external;
+    }
     throw std::invalid_argument("unsupported argument layout");
 }
 

@@ -64,15 +64,17 @@ inline void validate(const MappedTile& tile,const SplitLoopCount& count,
     using launch_detail::single_scalars;
     using batch_detail::no_overlap;
     using batch_detail::shape;
-    const std::array live{tile.x.range,tile.y.range,tile.batch.range,count.remaining.range,
-        count.original.range,in.tiles_x.range,in.increments[0].range,in.increments[1].range,
-        in.reads[0].scalar_offsets.range,in.reads[1].scalar_offsets.range};
-    single_scalars(std::span(live).first<8>());
+    std::vector<Reg> live{tile.x.range,tile.y.range,tile.batch.range,count.remaining.range,
+        count.original.range,in.tiles_x.range,in.increments[0].range,in.increments[1].range};
+    single_scalars(live);
     single_scalars(std::array{in.packed.range,r.wrap_target.range});
     for (unsigned i=0;i<2;++i) {
         shape(in.reads[i].descriptor.range,Bank::Scalar,4,4);
         shape(in.reads[i].shadow_limit.range,Bank::Scalar,2,2);
-        shape(in.reads[i].scalar_offsets.range,Bank::Scalar,3);
+        if (!in.reads[i].vector_coordinates) {
+            shape(in.reads[i].scalar_offsets.range,Bank::Scalar,3);
+            live.push_back(in.reads[i].scalar_offsets.range);
+        }
         shape(r.wrap[i].range,Bank::Scalar,2,2);
     }
     no_overlap(live,std::array<Reg,0>{});

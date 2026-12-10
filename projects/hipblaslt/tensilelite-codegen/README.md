@@ -129,3 +129,9 @@ when assembly checks are enabled, assembles the emitted entry to verify the
 legacy branch and the firmware preload address. CMake looks for
 `llvm-objdump` next to `TL_LLVM_MC`; set `-DTL_LLVM_OBJDUMP=/path/to/llvm-objdump`
 if needed. The probe keeps its artifacts under `kernel-entry/` in the build.
+
+For the grouped gfx950 K1 reference, run `generator --emit-config k1 --output <new-file>`.
+The fixed K0 request also accepts `--emit-config k0 --output <new-file>`.
+Set `TL_K1_REFERENCE_DIR` to the planning snapshot's `sessions/TL-16-k1-reference`
+directory to register `k1-exact-parity` and `k0-k1-repeatability`. Run these
+with the existing CPU assembly checks enabled.

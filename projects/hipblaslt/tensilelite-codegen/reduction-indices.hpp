@@ -14,6 +14,7 @@ struct LdsTensorLayout {
     unsigned n_stride, k_stride, wave_divisor, wave_stride;
     unsigned write_columns, write_stride, pad_interval, pad_bytes, element_bytes, base_bytes;
     bool unroll_major;
+    unsigned global_read_width=1, wave_write_repeats=0;
 };
 
 struct ReductionIndexInputs {
@@ -76,9 +77,12 @@ inline void validate(const ReductionIndexInputs& in,const ReductionIndexRegister
     for (unsigned i=0;i<in.layouts.size();++i) {
         const auto& t=in.layouts[i];
         for (const auto value:{t.n_stride,t.k_stride,t.wave_divisor,t.wave_stride,t.write_columns,
-                t.pad_interval,t.pad_bytes,t.element_bytes})
+                t.pad_interval,t.pad_bytes,t.element_bytes,t.global_read_width})
             (void)shift(value);
-        if (!t.write_stride || t.base_bytes%t.element_bytes || (!t.unroll_major &&
+        if (!t.write_stride || t.base_bytes%t.element_bytes ||
+            (t.wave_write_repeats && (t.write_columns>in.wave_size ||
+                t.wave_write_repeats>std::numeric_limits<unsigned>::max()/in.wave_size)) ||
+            (!t.unroll_major &&
             in.lsu_stride>std::numeric_limits<unsigned>::max()/in.macro_tile[i].value))
             throw std::invalid_argument("LDS index tensor layout");
     }
@@ -129,6 +133,7 @@ inline void read_lane_assignment(Writer& w,const ReductionIndexInputs& in,
         "v_lshrrev_b32",lane,shift(in.mfma_n),lane);
     w.op("5. K offset: lrKOffset = kIdx * mStride("+ks+"); 6. offset in wave: lrOffset = bnOffset + lrKOffset",
         "v_lshl_add_u32",offset,lane,shift(t.k_stride),offset);
+    if (in.waves_per_axis==1) return;
     w.op("7. wave offset in N dimen: wtid = tid / dividedForWaveId("+std::to_string(t.wave_divisor)+")",
         "v_lshrrev_b32",wave,shift(t.wave_divisor),serial);
     w.op("7. wave offset in M dimen: wtid0 = wtid / num1DWaves("+axis+")",
@@ -174,10 +179,32 @@ inline void write_assignment(Writer& w,const ReductionIndexInputs& in,
     const auto remainder=i==0 ? unroll : column;
     w.comment("LVC"+tc+" = "+n);
     w.comment(reg_string(unroll)+" = "+tc+"-unroll = serial"+(i==0 ? "%" : "/")+"LVC"+tc);
-    w.op(std::to_string(quotient.first)+" = Serial / "+n,
-        "v_lshrrev_b32",quotient,shift(t.write_columns),named(in.serial));
-    w.op(std::to_string(remainder.first)+" = Serial % "+n,
-        "v_and_b32",remainder,t.write_columns-1,named(in.serial));
+    const auto serial=named(in.serial);
+    const auto temporary=r.unroll_copy[i];
+    const bool separated=t.wave_write_repeats!=0;
+    const auto source=separated ? std::to_string(temporary.first) : "Serial";
+    const auto lane=separated ? batch_detail::operand(temporary) : serial;
+    if (separated)
+        w.op(reg_string(temporary)+" = v["+std::string(in.serial.name)+"] % "+std::to_string(in.wave_size),
+            "v_and_b32",temporary,in.wave_size-1,serial);
+    w.op(std::to_string(quotient.first)+" = "+source+" / "+n,
+        "v_lshrrev_b32",quotient,shift(t.write_columns),lane);
+    w.op(std::to_string(remainder.first)+" = "+source+" % "+n,
+        "v_and_b32",remainder,t.write_columns-1,lane);
+    if (separated) {
+        const auto wave=r.lsu_stride;
+        const auto lanes=in.wave_size/t.write_columns;
+        w.op("WaveIdxWavefrontWidth","v_readfirstlane_b32",wave,serial);
+        w.op("WaveId","s_lshr_b32",wave,wave,hex(shift(in.wave_size)));
+        w.op("Each wave loads continuous lsp("+std::to_string(lanes)+")*nrp("+
+            std::to_string(t.wave_write_repeats)+") columns","s_mul_i32",wave,wave,lanes*t.wave_write_repeats);
+        w.op("Add back to column index","v_add_u32",quotient,wave,quotient);
+    }
+    if (t.global_read_width>1) {
+        w.comment(i==0 ? "unroll *= glvw" : "tile *= glvw");
+        w.op(reg_string(remainder)+" = "+reg_string(remainder)+" * "+std::to_string(t.global_read_width),
+            "v_lshlrev_b32",remainder,shift(t.global_read_width),remainder);
+    }
     w.op("copy for GlobalSplitU","v_mov_b32",r.unroll_copy[i],unroll);
 }
 

@@ -7,6 +7,8 @@
 #include "kernel-configuration.hpp"
 #include "register-allocation.hpp"
 
+#include <bit>
+
 namespace tensilelite::codegen {
 
 struct ReductionOperandPairs {
@@ -21,6 +23,10 @@ struct ReductionMainLoopRegisters {
     Reg split_scratch,edge_scratch; // One SGPR and one SGPR pair.
     MfmaShape mfma{};
     MatrixOrder matrix_order=MatrixOrder::ba;
+    ReductionReadLayout local_reads{};
+    std::array<unsigned,2> local_write_pitch{544,576}, tile{32,32};
+    unsigned depth_u=32,workgroup_threads=256,buffer_select_bit=0x2000;
+    bool emit_priority=true;
 };
 
 struct ReductionMainLoopLabels {
@@ -64,42 +70,26 @@ inline void mfma(Writer& w,const ReductionOperandPairs& p,AccumulatorRange acc,u
 }
 
 inline void local_read_operands(Writer& w,const ReductionOperandPairs& p,RegisterName read_a,RegisterName read_b,
-    unsigned buffer,unsigned lds_bank,bool tail_markers=false) {
-    if (buffer>1 || lds_bank>1) throw std::invalid_argument("K0 LDS pipeline buffer");
-    // X1 reads A at the second MFMA step and B at the second padded K group.
-    constexpr unsigned a_step=16,b_step=512,b_lane_bytes=64,b_padding_bytes=128;
-    const auto desc=[&](unsigned step,unsigned i) {
-        return "L -> Reg lro="+std::to_string(step*buffer)+
-            " swapByteOffset=0 ti=32 vIdx=0 eIdx=0 rIdx="+std::to_string(i)+
-            " oIdx=0 buffer="+std::to_string(buffer)+" iui=0 sync LDS"+std::to_string(lds_bank);
-    };
+    unsigned buffer,unsigned lds_bank,bool tail_markers=false,const ReductionReadLayout& layout={}) {
     if (tail_markers) w.block("local read a");
-    w.memory({2*a_step*buffer},desc(a_step,0),"ds_read_b64",range(p.a,0,2),named(read_a,0,1,true));
-    if (tail_markers) w.block("local read b");
-    for (unsigned i=0;i<4;++i) {
-        const auto high=i%2!=0;
-        w.memory({(2*b_step+b_padding_bytes)*buffer+i*b_lane_bytes},desc(b_step,i),
-            high ? "ds_read_u16_d16_hi" : "ds_read_u16",
-            named(high ? p.b_high : p.b,i/2,1,true),named(read_b,0,1,true));
-    }
+    packed_local_reads(w,p.a,p.b,p.b_high,read_a,read_b,layout,buffer,lds_bank,tail_markers ? "local read b" : "");
+}
+
+inline unsigned scheduled_writes(const ReductionMainLoopRegisters& r) {
+    return global_read_count(r.reads[0])+global_read_count(r.reads[1]);
 }
 
 inline void writes_and_loads(Writer& w,const ReductionMainLoopRegisters& r,bool prefetch) {
-    priority(w,3);
-    constexpr std::array<unsigned,2> bytes_per_write{544,576};
+    if (r.emit_priority) priority(w,3);
+    auto outstanding=scheduled_writes(r)-1;
     for (unsigned tensor=0;tensor<2;++tensor) {
-        for (unsigned i=0;i<4;++i) {
-            const auto index=std::to_string(i);
-            const auto bytes=i*bytes_per_write[tensor];
-            const auto layout=tensor==0 ? "(0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
-                : "(0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
-            const auto comment=std::string(tensor==0 ? "lwoA" : "lwoB")+"_0_0_"+index+"_0 = "+
-                layout+" = "+std::to_string(bytes)+" sync LDS"+(prefetch ? "1" : "0");
+        const auto& read=r.reads[tensor];
+        for (unsigned i=0;i<global_read_count(read);++i) {
             w.comment("sched write - iter 0 writesPerItem=1");
-            wait_count(w,"vmcnt",prefetch ? 7 : 7-(tensor*4+i),"wait for global read before writing to local");
-            w.memory({bytes},comment,i%2 ? "ds_write_b16_d16_hi" : "ds_write_b16",
-                named(r.write_address[tensor],0,1,true),named(r.staging[tensor],d16_staging_index(i),1,true));
-            if (prefetch) load_half(w,r.reads[tensor],r.staging[tensor],i);
+            wait_count(w,"vmcnt",outstanding,"wait for global read before writing to local");
+            input_lds_write(w,r.write_address[tensor],r.staging[tensor],tensor,i,r.local_write_pitch[tensor],prefetch ? 1 : 0,read);
+            if (prefetch) input_load(w,read,r.staging[tensor],i);
+            else if (outstanding) --outstanding;
         }
     }
 }
@@ -109,7 +99,7 @@ inline void swap_buffers(Writer& w,const ReductionMainLoopRegisters& r) {
         for (unsigned i=0;i<2;++i) {
             w.block("local "+std::string(access)+" swap offsets "+char('a'+i));
             const auto vgpr=named(addresses[i]);
-            w.op("swap Red Blk","v_xor_b32",vgpr,hex(0x2000),vgpr);
+            w.op("swap Red Blk","v_xor_b32",vgpr,hex(r.buffer_select_bit),vgpr);
         }
     };
     swap("write",r.write_address);
@@ -124,7 +114,7 @@ enum class IterationState { keep_prefetch, drain_pipeline };
 
 inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,AccumulatorRange acc,
     unsigned iteration,unsigned writes,unsigned reads,IterationState state=IterationState::keep_prefetch,
-    MfmaShape shape={}, MatrixOrder order=MatrixOrder::ba) {
+    MfmaShape shape={}, MatrixOrder order=MatrixOrder::ba,bool emit_priority=true) {
     auto text="wait for prior local read local write old=0, new="+std::to_string(writes+reads)+
         " newLW="+std::to_string(writes)+" newLR="+std::to_string(reads);
     if (iteration==0) text+=" for iteration == 0";
@@ -134,7 +124,7 @@ inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,Accumulat
     w.op("VALU packing writes to be consumed by matrix instruction","s_nop",1);
     mfma(w,p,acc,2,shape,order);
     const bool next_read=state==IterationState::keep_prefetch;
-    if (next_read) priority(w,0);
+    if (next_read && emit_priority) priority(w,0);
     w.comment("numPrefetchIter="+std::to_string(next_read ? iteration : 0));
     for (const auto tensor:{"A","B"}) {
         const auto t=std::string(tensor);
@@ -154,14 +144,14 @@ inline void schedule_iteration(Writer& w,unsigned iteration,std::string_view not
 inline void steady_iteration(Writer& w,const ReductionMainLoopRegisters& r,AccumulatorRange acc,bool prefetch) {
     writes_and_loads(w,r,prefetch);
     swap_buffers(w,r);
-    compute_iteration(w,r.operands[0],acc,0,8,5,IterationState::keep_prefetch,r.mfma,r.matrix_order);
+    const auto writes=scheduled_writes(r);
+    compute_iteration(w,r.operands[0],acc,0,writes,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
     w.blank();
     schedule_iteration(w,1);
     wait_count(w,"lgkmcnt",0,"3wait for local write");
-    w.assembly.sections.emplace_back(ReferenceComment{"Skip force waitcnt0",ReferenceCommentStyle::line});
-    w.op(prefetch ? "PGR, and wait until LW done to sync" : "noLoadLoop sync","s_barrier");
-    local_read_operands(w,r.operands[0],r.read_address[0],r.read_address[1],0,prefetch ? 1 : 0);
-    compute_iteration(w,r.operands[1],acc,1,8,5,IterationState::keep_prefetch,r.mfma,r.matrix_order);
+    lds_sync(w,prefetch ? "PGR, and wait until LW done to sync" : "noLoadLoop sync",r.workgroup_threads);
+    local_read_operands(w,r.operands[0],r.read_address[0],r.read_address[1],0,prefetch ? 1 : 0,false,r.local_reads);
+    compute_iteration(w,r.operands[1],acc,1,writes,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
 }
 
 inline void finish_main_loop(Writer& w,const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l) {
@@ -180,7 +170,7 @@ inline void finish_main_loop(Writer& w,const ReductionMainLoopRegisters& r,const
     schedule_iteration(w,0,
         " (reset local read pointers iteration)  (swap and reset local write pointers iteration)"
         "  (swap local read pointers iteration) ");
-    local_read_operands(w,r.operands[1],r.read_address[0],r.read_address[1],1,1);
+    local_read_operands(w,r.operands[1],r.read_address[0],r.read_address[1],1,1,false,r.local_reads);
     w.block("Global Read IncA");
     w.blank();
 }
@@ -202,9 +192,10 @@ inline void optimized_no_load_guard(Writer& w,const ReductionMainLoopRegisters& 
     const auto sgpr=[](Reg reg) {return "s"+std::to_string(reg.first);};
     const auto edge=[&](RegisterName size,RegisterName groups,RegisterName mapped,std::string_view axis,unsigned i) {
         const auto ordinal=std::to_string(i);
+        const auto tile=std::to_string(r.tile[i]);
         w.block("Edge/NonEdge store path check ("+std::string(axis)+
-            "): Size % 32 > 0 -> Edge store; else -> NonEdge store");
-        w.op(sgpr(rem)+" = s["+std::string(size.name)+"] % 32","s_and_b32",rem,31,named(size));
+            "): Size % "+tile+" > 0 -> Edge store; else -> NonEdge store");
+        w.op(sgpr(rem)+" = s["+std::string(size.name)+"] % "+tile,"s_and_b32",rem,r.tile[i]-1,named(size));
         w.op("","s_add_u32",last,hex(-1),named(groups));
         w.op("wg"+ordinal+" >= nwg"+ordinal+(i==0 ? "-1 ?" : "-1"),"s_cmp_ge_u32",named(mapped),last);
         w.op("set rem","s_cselect_b32",rem,rem,0);
@@ -214,28 +205,35 @@ inline void optimized_no_load_guard(Writer& w,const ReductionMainLoopRegisters& 
     edge(r.m,r.tile_count_x,r.mapped_x,"M",0);
     edge(r.n,r.tile_count_y,r.mapped_y,"N (isSize1)",1);
     w.blank();
-    w.op(sgpr(last)+" = s["+std::string(r.k.name)+"+0] % 32","s_and_b32",last,31,named(r.k,0,1,true));
+    w.op(sgpr(last)+" = s["+std::string(r.k.name)+"+0] % "+std::to_string(r.depth_u),
+        "s_and_b32",last,r.depth_u-1,named(r.k,0,1,true));
     w.op("numIterL == 0","s_cmp_eq_u32",last,0);
     w.op("skip if tail loop required","s_cbranch_scc0",l.opt_nll_end);
+}
+
+inline void drain_prefetched_loop(Writer& w,const ReductionMainLoopRegisters& r,AccumulatorRange acc) {
+    w.blank();
+    schedule_iteration(w,0," (last unrolled loop)");
+    local_read_operands(w,r.operands[1],r.read_address[0],r.read_address[1],1,0,false,r.local_reads);
+    if (r.emit_priority) priority(w,3);
+    compute_iteration(w,r.operands[0],acc,0,0,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
+    w.blank();
+    schedule_iteration(w,1," (last unrolled loop)");
+    compute_iteration(w,r.operands[1],acc,1,0,0,IterationState::drain_pipeline,r.mfma,r.matrix_order);
 }
 
 inline void optimized_no_load(Writer& w,const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l,
     AccumulatorRange acc) {
     optimized_no_load_guard(w,r,l);
-    w.blank();
-    schedule_iteration(w,0," (last unrolled loop)");
-    local_read_operands(w,r.operands[1],r.read_address[0],r.read_address[1],1,0);
-    priority(w,3);
-    compute_iteration(w,r.operands[0],acc,0,0,5,IterationState::keep_prefetch,r.mfma,r.matrix_order);
-    w.blank();
-    schedule_iteration(w,1," (last unrolled loop)");
-    compute_iteration(w,r.operands[1],acc,1,0,0,IterationState::drain_pipeline,r.mfma,r.matrix_order);
+    drain_prefetched_loop(w,r,acc);
     w.label(l.pgr1_end_opt_nll);
 }
 
 inline void validate_main_loop(const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l) {
     using batch_detail::shape;
     using batch_detail::no_overlap;
+    if (!std::has_single_bit(r.depth_u) || !std::has_single_bit(r.tile[0]) || !std::has_single_bit(r.tile[1]))
+        throw std::invalid_argument("reduction guards require power-of-two dimensions");
     const std::array scalar_live{r.loop_counter.range,r.gsu.range,r.alpha.range,r.beta.range,r.m.range,r.n.range,
         r.k.range,r.tile_count_x.range,r.tile_count_y.range,r.mapped_x.range,r.mapped_y.range};
     for (const auto reg:scalar_live) shape(reg,Bank::Scalar,1);
@@ -249,8 +247,10 @@ inline void validate_main_loop(const ReductionMainLoopRegisters& r,const Reducti
         shape(r.read_address[i].range,Bank::Vector,1);
         shape(r.staging[i].range,Bank::Vector,4);
         shape(r.reads[i].descriptor.range,Bank::Scalar,4,4);
-        shape(r.reads[i].lane_offset.range,Bank::Vector,1);
-        shape(r.reads[i].scalar_offsets.range,Bank::Scalar,3);
+        if (!r.reads[i].vector_coordinates) {
+            shape(r.reads[i].lane_offset.range,Bank::Vector,1);
+            shape(r.reads[i].scalar_offsets.range,Bank::Scalar,3);
+        } else (void)global_read_count(r.reads[i]);
         for (auto p:{r.operands[i].a,r.operands[i].b,r.operands[i].b_high}) shape(p.range,Bank::Vector,2);
     }
     no_overlap(std::array{r.write_address[0].range,r.write_address[1].range,r.read_address[0].range,

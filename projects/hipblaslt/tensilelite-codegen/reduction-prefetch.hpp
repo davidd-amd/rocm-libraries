@@ -25,6 +25,13 @@ struct ReductionPrefetchLayout {
     std::array<unsigned,2> local_write_pitch;
     std::array<unsigned,2> second_read_base;
     unsigned b_read_pitch, buffer_select_bit;
+    std::array<unsigned,2> step_elements{16,512};
+    unsigned macro_tile=32, workgroup_threads=256;
+    bool emit_priority=true;
+};
+
+struct ReductionInitialPrefetch {
+    KernelAssembly first_load, shadow_entry;
 };
 
 struct ReductionPrefetch {
@@ -40,45 +47,33 @@ inline void require_shape(Reg reg,Bank bank,unsigned width) {
         throw std::invalid_argument("reduction register shape");
 }
 
-inline void global_tile(Writer& w,const ReductionPrefetchRegisters& r) {
-    for (unsigned input=0;input<r.reads.size();++input)
-        for (unsigned element=0;element<4;++element)
-            load_half(w,r.reads[input],r.staging[input],element);
+inline void global_tile(Writer& w,const std::array<BatchReadRegisters,2>& reads,
+    const std::array<RegisterName,2>& staging) {
+    for (unsigned i=0;i<reads.size();++i) {
+        const auto& read=reads[i];
+        require_shape(staging[i].range,Bank::Vector,4);
+        require_shape(read.descriptor.range,Bank::Scalar,4);
+        if (!read.vector_coordinates) {
+            require_shape(read.lane_offset.range,Bank::Vector,1);
+            require_shape(read.scalar_offsets.range,Bank::Scalar,3);
+        }
+        for (unsigned j=0;j<global_read_count(read);++j) input_load(w,read,staging[i],j);
+    }
 }
 
 inline void local_write_tile(Writer& w,const ReductionPrefetchRegisters& r,const ReductionPrefetchLayout& layout) {
-    for (unsigned input=0;input<2;++input) {
-        const char tensor=input==0 ? 'A':'B';
-        w.block(input==0 ? "local write a":"local write b");
-        for (unsigned i=0;i<4;++i) {
-            const auto index=std::to_string(i);
-            const auto offset=i*layout.local_write_pitch[input];
-            const auto terms=input==0 ? "(0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
-                                      : "(0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
-            w.memory({offset},std::string("lwo")+tensor+"_0_0_"+index+"_0 = "+terms+
-                " = "+std::to_string(offset)+" sync LDS0",i%2 ? "ds_write_b16_d16_hi":"ds_write_b16",
-                named(r.local_write[input],0,1,true),named(r.staging[input],d16_staging_index(i),1,true));
-        }
+    for (unsigned i=0;i<r.reads.size();++i) {
+        w.block(i==0 ? "local write a":"local write b");
+        for (unsigned j=0;j<global_read_count(r.reads[i]);++j)
+            input_lds_write(w,r.local_write[i],r.staging[i],i,j,layout.local_write_pitch[i],0,r.reads[i]);
     }
 }
 
 inline void local_prefetch(Writer& w,const ReductionPrefetchRegisters& r,
     const ReductionPrefetchLayout& layout,unsigned phase) {
-    const auto note=[phase](unsigned lane) {
-        return "L -> Reg lro="+std::to_string(lane==0 ? phase*16:phase*512);
-    };
-    const auto comment=[phase,&note](unsigned input,unsigned lane) {
-        return note(input)+" swapByteOffset=0 ti=32 vIdx=0 eIdx=0 rIdx="+std::to_string(lane)+
-            " oIdx=0 buffer="+std::to_string(phase)+" iui=0 sync LDS0";
-    };
-    const auto base_a=phase ? layout.second_read_base[0]:0;
-    const auto base_b=phase ? layout.second_read_base[1]:0;
-    w.memory({base_a},comment(0,0),"ds_read_b64",range(r.a_values[phase],0,2),
-        named(r.local_read[0],0,1,true));
-    if (!phase) w.block("local read prefetch b");
-    for (unsigned i=0;i<4;++i)
-        w.memory({base_b+i*layout.b_read_pitch},comment(1,i),i%2 ? "ds_read_u16_d16_hi":"ds_read_u16",
-            named(i%2 ? r.b_high[phase]:r.b_values[phase],i/2,1,true),named(r.local_read[1],0,1,true));
+    const ReductionReadLayout read{layout.step_elements,layout.second_read_base,layout.b_read_pitch,layout.macro_tile};
+    packed_local_reads(w,r.a_values[phase],r.b_values[phase],r.b_high[phase],r.local_read[0],r.local_read[1],
+        read,phase,0,phase ? "" : "local read prefetch b");
 }
 
 inline void render_prefetch_pool_release(Writer& w,const ReductionPrefetchRegisters& r,
@@ -97,6 +92,28 @@ inline void render_prefetch_pool_release(Writer& w,const ReductionPrefetchRegist
 
 } // namespace reduction_detail
 
+inline ReductionInitialPrefetch emit_initial_reduction_prefetch(
+    const std::array<BatchReadRegisters,2>& reads,const std::array<RegisterName,2>& staging,
+    RegisterName full_steps,std::string_view shadow_label,bool emit_priority) {
+    using namespace reduction_detail;
+    require_shape(full_steps.range,Bank::Scalar,1);
+    if (shadow_label.empty()) throw std::invalid_argument("missing prefetch zero-count exit");
+    Writer first,shadow;
+    first.comment("local read addresses: init pointers a");
+    first.block("localReadInitPointers");
+    first.comment("local read addresses: init pointers b");
+    first.block("localReadInitPointers");
+    first.block("prefetch: global -> local");
+    first.op("at last iteration?","s_cmp_eq_u32",named(full_steps),0);
+    if (emit_priority) first.op("optimization store","s_setprio",0);
+    first.op("skip to ShadowInitStart iter b/c numIter==0","s_cbranch_scc1",shadow_label);
+    global_tile(first,reads,staging);
+    first.blank();
+    shadow.label(shadow_label);
+    shadow.op("alpha >= numSgprPreload, wait for kern args before","s_nop",1);
+    return {std::move(first.assembly),std::move(shadow.assembly)};
+}
+
 inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegisters& r,
     const ReductionPrefetchLabels& labels,const ReductionPrefetchLayout& layout,AccumulatorRange accum) {
     using namespace reduction_detail;
@@ -105,8 +122,10 @@ inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegister
     for (unsigned input=0;input<2;++input) {
         const auto& read=r.reads[input];
         require_shape(read.descriptor.range,Bank::Scalar,4);
-        require_shape(read.lane_offset.range,Bank::Vector,1);
-        require_shape(read.scalar_offsets.range,Bank::Scalar,3);
+        if (!read.vector_coordinates) {
+            require_shape(read.lane_offset.range,Bank::Vector,1);
+            require_shape(read.scalar_offsets.range,Bank::Scalar,3);
+        } else (void)global_read_count(read);
         require_shape(r.local_write[input].range,Bank::Vector,1);
         require_shape(r.local_read[input].range,Bank::Vector,1);
         require_shape(r.staging[input].range,Bank::Vector,4);
@@ -118,21 +137,8 @@ inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegister
     require_shape(r.branch_pc,Bank::Scalar,2);
     require_shape(r.branch_offset,Bank::Scalar,1);
 
-    Writer first,shadow,staged;
-    first.comment("local read addresses: init pointers a");
-    first.block("localReadInitPointers");
-    first.comment("local read addresses: init pointers b");
-    first.block("localReadInitPointers");
-    first.block("prefetch: global -> local");
-    first.op("at last iteration?","s_cmp_eq_u32",named(r.full_steps),0);
-    first.op("optimization store","s_setprio",0);
-    first.op("skip to ShadowInitStart iter b/c numIter==0","s_cbranch_scc1",labels.shadow_init);
-    global_tile(first,r);
-    first.blank();
-
-    shadow.label(labels.shadow_init);
-    shadow.op("alpha >= numSgprPreload, wait for kern args before","s_nop",1);
-
+    auto initial=emit_initial_reduction_prefetch(r.reads,r.staging,r.full_steps,labels.shadow_init,layout.emit_priority);
+    Writer staged;
     render_prefetch_pool_release(staged,r,accum);
     for (unsigned i=0;i<accum.width;++i)
         staged.op("initC","v_accvgpr_write","acc"+std::to_string(accum.first+i),0);
@@ -157,18 +163,17 @@ inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegister
     }
     staged.op("PGR=2 but only 1 loop","s_cmp_eq_u32",count,hex(1));
     staged.op("PGR=2 but only 1 loop","s_cbranch_scc1",labels.skip_second_load);
-    global_tile(staged,r);
+    global_tile(staged,r.reads,r.staging);
     staged.op("jump to PGR=2 label","s_branch",labels.after_second_load);
     staged.label(labels.skip_second_load);
     staged.label(labels.after_second_load);
     staged.op("0prefetch wait for local write","s_waitcnt","lgkmcnt(0)");
-    staged.assembly.sections.emplace_back(ReferenceComment{"Skip force waitcnt0",ReferenceCommentStyle::line});
-    staged.op("LW to PLR, sync","s_barrier");
+    lds_sync(staged,"LW to PLR, sync",layout.workgroup_threads);
     staged.block("local read prefetch a");
     local_prefetch(staged,r,layout,0);
     for (unsigned input=0;input<2;++input) {
         staged.block(input==0 ? "local read inc a":"local read inc b");
-        staged.comment(input==0 ? "N/A, lro->16":"N/A, lro->512");
+        staged.comment("N/A, lro->"+std::to_string(layout.step_elements[input]));
         staged.comment("localReadDoCntA 1 localReadDoCntMXSA 0 localReadDoCntB 1 localReadDoCntMXSB 0 localReadDoCntM 0");
     }
     staged.blank();
@@ -190,7 +195,7 @@ inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegister
     local_prefetch(staged,r,layout,1);
     staged.blank();
 
-    return {std::move(first.assembly),std::move(shadow.assembly),std::move(staged.assembly),accum};
+    return {std::move(initial.first_load),std::move(initial.shadow_entry),std::move(staged.assembly),accum};
 }
 
 } // namespace tensilelite::codegen

@@ -3,10 +3,13 @@
 
 #pragma once
 
+#include "kernel-configurations.hpp"
 #include "k0-descriptor.hpp"
 #include "../entry.hpp"
 #include "../reference-assembly.hpp"
 #include "../register-allocation.hpp"
+
+#include <span>
 
 namespace tensilelite::app {
 
@@ -43,6 +46,8 @@ inline constexpr Pin late_scalar[]={
     {"sgprSrdA",48,4,4},{"sgprSrdB",52,4,4},{"sgprShadowLimitA",56,2,2},
     {"sgprShadowLimitB",58,2,2},{"sgprStaggerUIter",47,1,1},{"sgprWrapUA",60,2,2},
     {"sgprWrapUB",62,2,2},{"sgprGlobalReadIncsA",64,1,1},{"sgprGlobalReadIncsB",65,1,1},
+};
+inline constexpr Pin scalar_offsets[]{
     {"sgprScalarGlobalReadOffsetA",66,3,1},{"sgprScalarGlobalReadOffsetB",69,3,1},
 };
 inline constexpr Pin early_vector[]={
@@ -51,7 +56,7 @@ inline constexpr Pin early_vector[]={
     {"vgprLocalReadAddrA",4,1,1},{"vgprLocalReadAddrB",5,1,1},{"vgprSerial",26,1,1},
 };
 
-inline c::RegisterAllocation reference_assignments() {
+inline c::RegisterAllocation reference_assignments(std::span<const Pin> vectors,bool scalar_read_offsets) {
     std::vector<c::RegisterRole> roles;
     auto put=[&](auto&& pins,c::RegisterBank bank) {
         for (const auto& pin : pins)
@@ -59,11 +64,13 @@ inline c::RegisterAllocation reference_assignments() {
     };
     put(early_scalar,c::RegisterBank::sgpr);
     put(late_scalar,c::RegisterBank::sgpr);
-    put(early_vector,c::RegisterBank::vgpr);
+    if (scalar_read_offsets) put(scalar_offsets,c::RegisterBank::sgpr);
+    put(vectors,c::RegisterBank::vgpr);
     return c::allocate_registers(roles,{102,128,16});
 }
 
-inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated) {
+inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated,std::span<const Pin> vectors,
+    std::string_view symbol,const c::KernelConfiguration& config) {
     using c::ReferenceAlias;
     using c::ReferenceBanner;
     using c::ReferenceBlank;
@@ -72,7 +79,7 @@ inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated) {
     using c::RegisterName;
     using c::RegisterOffset;
     c::KernelAssembly file{{
-        c::ReferenceLabel{k0_reference_symbol,{}},c::ReferenceLabel{"label_ASM_Start","Main body of the asm kernel"},
+        c::ReferenceLabel{symbol,{}},c::ReferenceLabel{"label_ASM_Start","Main body of the asm kernel"},
         ReferenceBlank{},ReferenceBanner{"VGPR Assignments for MX"},
         ReferenceAlias{"vgprMXSBase",ReferenceInteger{0}},
         ReferenceBlank{},ReferenceBanner{"VGPR Macro Assignments for MX"},
@@ -88,7 +95,7 @@ inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated) {
         const auto first=base.range.part(offset).first;
         return RegisterName{id,c::Reg{base.range.bank,first,width}};
     };
-    for (const auto& binding:early_vector) out.emplace_back(std::in_place_type<ReferenceAlias>, binding.name,allocated.reg(binding.name));
+    for (const auto& binding:vectors) out.emplace_back(std::in_place_type<ReferenceAlias>, binding.name,allocated.reg(binding.name));
     out.emplace_back(ReferenceBlank{});
     out.emplace_back(ReferenceBanner{"VGPR Macro Assignments"});
     const auto vgpr=name("vgprBase");
@@ -129,13 +136,12 @@ inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated) {
     out.emplace_back(std::in_place_type<ReferenceAlias>, "sgprStrideBL",RegisterOffset{name("sgprStridesB"),0});
     out.emplace_back(std::in_place_type<ReferenceAlias>, "sgprStrideBK",RegisterOffset{name("sgprStridesB"),1});
     out.emplace_back(ReferenceBlank{});
-    constexpr std::array<unsigned,3> macro_tile_with_depth{32,32,32};
-    out.emplace_back(std::in_place_type<ReferenceAlias>, "MT0",ReferenceInteger{macro_tile_with_depth[0]});
-    out.emplace_back(std::in_place_type<ReferenceAlias>, "MT1",ReferenceInteger{macro_tile_with_depth[1]});
-    out.emplace_back(std::in_place_type<ReferenceAlias>, "DepthU",ReferenceInteger{macro_tile_with_depth[2]});
+    out.emplace_back(std::in_place_type<ReferenceAlias>, "MT0",ReferenceInteger{config.tile[0]});
+    out.emplace_back(std::in_place_type<ReferenceAlias>, "MT1",ReferenceInteger{config.tile[1]});
+    out.emplace_back(std::in_place_type<ReferenceAlias>, "DepthU",ReferenceInteger{config.depth_u});
     out.emplace_back(ReferenceComment{"Number of elements to shift-left SRD"});
-    out.emplace_back(std::in_place_type<ReferenceAlias>, "SrdShiftLeftA",ReferenceInteger{1});
-    out.emplace_back(std::in_place_type<ReferenceAlias>, "SrdShiftLeftB",ReferenceInteger{1});
+    out.emplace_back(std::in_place_type<ReferenceAlias>, "SrdShiftLeftA",ReferenceInteger{config.global_read_width[0]});
+    out.emplace_back(std::in_place_type<ReferenceAlias>, "SrdShiftLeftB",ReferenceInteger{config.global_read_width[1]});
     out.emplace_back(ReferenceComment{"2GB limit - set offsets to -1 to exceed this and clamp"});
     out.emplace_back(std::in_place_type<ReferenceAlias>, "BufferLimit",ReferenceInteger{0xffffffff,c::IntegerStyle::hexadecimal});
     out.emplace_back(std::in_place_type<ReferenceAlias>, "BufferOOB",ReferenceInteger{0xfffff000,c::IntegerStyle::hexadecimal});
@@ -168,19 +174,25 @@ inline c::KernelAssembly alpha_guard(const c::RegisterAllocation& allocated) {
 
 } // namespace k0_reference_layout_detail
 
-inline K0ReferenceLayout k0_reference_layout() {
+inline K0ReferenceLayout reference_layout(std::string_view symbol,const codegen::KernelConfiguration& config,
+    std::span<const k0_reference_layout_detail::Pin> vectors) {
     using namespace k0_reference_layout_detail;
-    const auto allocation=reference_assignments();
+    const auto allocation=reference_assignments(vectors,config.scalar_global_read_offsets);
     c::KernelAssembly late;
-    for (const auto& binding:late_scalar)
-        late.sections.emplace_back(std::in_place_type<c::ReferenceAlias>, binding.name,allocation.reg(binding.name));
+    const auto append_aliases=[&](std::span<const Pin> pins) {
+        for (const auto& binding:pins)
+            late.sections.emplace_back(std::in_place_type<c::ReferenceAlias>, binding.name,allocation.reg(binding.name));
+    };
+    append_aliases(late_scalar);
+    if (config.scalar_global_read_offsets) append_aliases(scalar_offsets);
     c::Sequence end;
     end.label("label_KernelEnd");
     end.emit("s_endpgm");
     return {
-        {{c::ReferenceHeading{"gfx950",k0_reference_symbol}}},
-        {{c::ReferenceConfig{tensilelite::app::k0_reference_descriptor.registers,{4,1},{8,32},{1,1},{1,1},{false,false},true}}},
-        entry_aliases(allocation),
+        {{c::ReferenceHeading{"gfx950",symbol}}},
+        {{c::ReferenceConfig{config.registers,{4,1},{config.tile[0]/4,config.tile[1]},{1,1},
+            config.global_read_width,{false,false},config.scalar_global_read_offsets}}},
+        entry_aliases(allocation,vectors,symbol,config),
         std::move(late),
         alpha_guard(allocation),
         {{c::ReferenceBlank{},c::ReferenceBanner{"Begin setupNewTile"},c::ReferenceBlank{}}},
@@ -188,6 +200,10 @@ inline K0ReferenceLayout k0_reference_layout() {
         {{c::ReferenceInstructions{std::move(end),{{},{{},"Kernel End"}}},
           c::ReferenceLabel{"label_ASM_End","The end of the kernel"}}},
     };
+}
+
+inline K0ReferenceLayout k0_reference_layout(const codegen::KernelConfiguration& config=ordinary_gfx950) {
+    return reference_layout(k0_reference_symbol,config,k0_reference_layout_detail::early_vector);
 }
 
 } // namespace tensilelite::app

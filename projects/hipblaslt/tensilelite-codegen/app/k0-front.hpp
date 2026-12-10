@@ -65,16 +65,14 @@ inline void check_route_join(const codegen::KernelAssembly& aliases,const codege
 
 } // namespace k0_front_detail
 
-inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,std::vector<K0Region>* regions=nullptr,
-    const codegen::KernelConfiguration& config=ordinary_gfx950) {
+inline K0Front emit_reference_front(std::ostream& out,const K0ReferenceLayout& layout,
+    std::vector<K0Region>* regions,const codegen::KernelConfiguration& config,
+    const codegen::KernelDescriptor& descriptor,const auto& launch,const codegen::KernelEntry& entry,
+    const codegen::ReductionIndexInputs& index_inputs,const codegen::ReductionIndexRegisters& index_registers,
+    codegen::ArgumentForm ordinary_form) {
     using namespace codegen;
     using k0_front_detail::check_alias;
-    auto entry_inputs=k0_entry_inputs;
-    entry_inputs.lds_bytes=config.lds_bytes;
-    const auto entry=emit_kernel_entry(entry_inputs,k0_entry_registers);
     const auto& e=entry.bindings;
-    const auto index_inputs=configure_indices(k0_reduction_index_inputs(e),config);
-    const auto index_registers=k0_reduction_index_registers();
     const auto ordinary_indices=emit_reduction_indices(index_inputs,index_registers,false);
     const auto grouped_indices=emit_reduction_indices(index_inputs,index_registers,true);
     const RegisterName x{"sgprWorkGroup0",e.workgroups.range.part(0)};
@@ -88,7 +86,7 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
     const auto grouped=emit_grid_decode({x,grouped_indices.tile_count_x,grouped_indices.tile_count_y,e.gsu},
         s(17),grid_regs,GroupedGridExit{index_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
 
-    auto route=k0_ordinary_routed_arguments(e,ArgumentForm::PointerArray);
+    auto route=k0_ordinary_routed_arguments(e,ordinary_form);
     const auto allocated=resolve_k0_grouped_registers(e);
     const auto& record=external_layout(config.arguments);
     const auto selected=emit_grouped_selection(e,{k0_packed_record.record_bytes(),record.record_bytes},
@@ -103,13 +101,12 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
 
     K0Source source(out,regions);
     source.append("TL-14d","heading",layout.heading);
-    const auto descriptor=configure_descriptor(k0_reference_descriptor,config);
     source.write("TL-04b","launch_descriptor",[&](std::ostream& stream) {
-        emit_launch_descriptor(stream,descriptor,k0_launch_argument_layout);
+        emit_launch_descriptor(stream,descriptor,launch);
     });
     source.append("TL-14d","configuration",layout.config);
     source.write("TL-04b","kernel_metadata",[&](std::ostream& stream) {
-        emit_launch_metadata(stream,descriptor,k0_launch_argument_layout);
+        emit_launch_metadata(stream,descriptor,launch);
     });
     source.append("TL-14d","entry_aliases",layout.entry_aliases);
     source.write("TL-03a","entry_prologues", [&](std::ostream& stream) {
@@ -130,6 +127,16 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
     source.append("TL-03","argument_route_join",emit_grouped_route_join(selected.labels));
     source.append("TL-14d","route_join_aliases",layout.join_aliases);
     return {e,std::move(route),{{},ordinary.x,ordinary.y,ordinary.batch},ordinary_indices.tile_count_x,ordinary_indices.tile_count_y};
+}
+
+inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,std::vector<K0Region>* regions=nullptr,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
+    auto entry_inputs=k0_entry_inputs;
+    entry_inputs.lds_bytes=config.lds_bytes;
+    const auto entry=codegen::emit_kernel_entry(entry_inputs,k0_entry_registers);
+    return emit_reference_front(out,layout,regions,config,configure_descriptor(k0_reference_descriptor,config),
+        k0_launch_argument_layout,entry,configure_indices(k0_reduction_index_inputs(entry.bindings),config),
+        k0_reduction_index_registers(),codegen::ArgumentForm::PointerArray);
 }
 
 } // namespace tensilelite::app

@@ -59,7 +59,7 @@ inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBin
            "label_GeneralBatchedGemmLoadD","label_GeneralBatchedGemmLoadD_End"}}},
         {{{"constStrideAL",1},{"constStrideB1J",1}}},
         {"MT1",32},{"BufferLimit",0xffffffff},{"BufferOOB",0xfffff000},{"Srd127_96",0x20000},
-        32,2,1,8,
+        32,{2,2},1,8,
     };
 }
 

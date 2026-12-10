@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-generate.hpp"
+#include "app/k1-descriptor.hpp"
 #include "grouped-scalar-test-model.hpp"
+
+#include <iostream>
 
 namespace {
 namespace app=tensilelite::app;
@@ -58,26 +61,58 @@ void check_external_selection(const c::KernelConfiguration& config,unsigned seco
     assert((m.loads.at(4)==std::pair{second_record+32,8u}));
 }
 
+c::OutputStaging k1_staging(bool optimized) {
+    using c::s;
+    using c::v;
+    const c::OutputSetup setup{{},{0,4},{v(0),v(1),v(2),v(3)},
+        {{{"sgprSrdC",s(20,4)},{"sgprSrdD",s(16,4)}}},
+        {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
+         {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
+         {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
+    const auto& config=app::grouped_gfx950;
+    const c::OutputStagingInputs input{{"vgprSerial",v(27)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
+        {"sgprWorkGroup2",s(4)},{"sgprSizeI",s(24)},{"Srd127_96",0x20000},
+        optimized ? c::OutputStagingLabels{"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"}
+                  : c::OutputStagingLabels{"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},
+        config.tile,{0,static_cast<unsigned>(config.workgroup.threads())*4,config.epilogue_lds_base},false};
+    return c::emit_output_staging(setup,input,{v(14),v(15),v(16),v(17),v(9),s(8)},
+        optimized ? c::OutputStagingEntry::optimized : c::OutputStagingEntry::after_workspace_join);
+}
+
 } // namespace
 
 int main() {
-    const auto& config=k::describe(k::k0_request);
-    assert(config.workgroup.threads()==256 && config.wavefront==64);
-    check_tile_origin(config,96);
-    check_mfma(config,10,6);
-    check_external_selection(config,228,1);
-    const auto arguments=k::launch_arguments(config.arguments);
-    assert(arguments.slots.size()==33 && arguments.segment_bytes==176);
-    auto invalid=config;
+    const auto& k0=k::describe(k::k0_request);
+    const auto& k1=k::describe(k::k1_request);
+    assert(k0.workgroup.threads()==256 && k1.workgroup.threads()==64);
+    assert(k0.wavefront==64 && k1.wavefront==64);
+    check_tile_origin(k0,96);
+    check_tile_origin(k1,48);
+    check_mfma(k0,10,6);
+    check_mfma(k1,6,10);
+    check_external_selection(k0,228,1);
+    check_external_selection(k1,196,2);
+    const auto original=k::launch_arguments(k0.arguments), grouped=k::launch_arguments(k1.arguments);
+    assert(original.slots.size()==33 && original.segment_bytes==176);
+    assert(grouped.slots.size()==29 && grouped.segment_bytes==144);
+    assert(grouped.slots[8].offset==32 && grouped.slots.back().offset==136);
+    for (const auto& s:grouped.slots) assert(!s.argument.name.starts_with("batchOffset"));
+    const auto descriptor=app::k1_reference_descriptor;
+    assert(descriptor.max_workgroup_size==64 && descriptor.wavefront==64);
+    assert(descriptor.group_segment_bytes==6528 && descriptor.registers.scalar==70 && descriptor.registers.vector==44);
+    auto invalid=k1;
     invalid.mfma.k=32;
     assert(c::validate_configuration(invalid)=="MFMA shape");
-    invalid=config; invalid.workgroup.x=256;
+    invalid=k1; invalid.workgroup.x=256;
     assert(c::validate_configuration(invalid)=="workgroup");
-    invalid=config; invalid.tile[0]=16;
+    invalid=k1; invalid.tile[0]=32;
     assert(c::validate_configuration(invalid)=="macro tile or matrix wave group");
-    invalid=config; invalid.arguments=static_cast<c::LaunchAbi>(4);
+    invalid=k1; invalid.arguments=static_cast<c::LaunchAbi>(4);
     assert(c::validate_configuration(invalid)=="argument layout");
     assert(std::holds_alternative<k::generation_error>(k::generate({"bogus","gfx950",64})));
     assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx1100",64})));
     assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx950",32})));
+    const auto staging=k1_staging(false);
+    assert(staging.lds.base==1280 && staging.lds.bias==0 && staging.lds.scale==256);
+    std::cout<<"K0/K1 tile, workgroup, MFMA, stride and launch-layout checks passed\n";
 }

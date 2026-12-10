@@ -17,7 +17,7 @@ int main(int argc,char** argv) {
         std::string_view(argv[3])=="--output";
     const bool batched=request=="--emit-batched-compute-probe";
     if (!config_mode && request!="--emit-k0" && !batched && request!="--emit-compute-probe") {
-        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n       generator --emit-config k0 --output PATH\n";
+        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n       generator --emit-config k0|k1 --output PATH\n";
         return 2;
     }
     try {
