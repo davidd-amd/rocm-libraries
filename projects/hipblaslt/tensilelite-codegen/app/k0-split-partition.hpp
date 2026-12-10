@@ -17,7 +17,8 @@ struct K0SplitTraversal {
 inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindings& entry,
     const codegen::RoutedArguments& route,const codegen::RawGrid& raw,
     codegen::RegisterName tiles_x,codegen::RegisterName tiles_y,
-    const codegen::BatchAddressRegisters& batch_registers,codegen::AccumulatorRange accumulators) {
+    const codegen::BatchAddressRegisters& batch_registers,codegen::AccumulatorRange accumulators,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
     const SplitCoordinateInputs coordinate_inputs{tiles_y,{entry.gsu,SplitEncoding::Version3,false},
         {"label_GSU","label_GSUWGMRR","label_GSUWGMRR_End","label_GSU_End"}};
@@ -29,6 +30,8 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
         {coordinates.raw_x,coordinates.normalized_y.binding,s(16),s(17),s(18),s(19),s(20),v(12,4)});
 
     auto batch_inputs=k0_batch_inputs(entry);
+    batch_inputs.macro_tile_x=config.tile[0];
+    batch_inputs.macro_tile_y.value=config.tile[1];
     batch_inputs.mapped_x=mapped.x;
     batch_inputs.mapped_y=mapped.y;
     batch_inputs.batch_index=mapped.batch;
@@ -36,7 +39,7 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
     const SplitLoopInputs loop_inputs{{"sgprSizesSum",route.fields.k},
         {batch_inputs.tensors[1].leading_stride,route.fields.stride_b.part(0)},
         {{"label_GSUC_A","label_GSUC_B"},{"label_GSUC_A_End","label_GSUC_B_End"},
-            "label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},32,1u<<batch_inputs.input_element_shift};
+            "label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},config.depth_u,1u<<batch_inputs.input_element_shift};
     const SplitLoopRegisters loop_registers{{k0_loop_counter,k0_original_loop_counter},batch_registers.split_offset,
         {{{"sgprGlobalReadIncsA",s(64)},{"sgprGlobalReadIncsB",s(65)}}},v(12,2),v(6,2),v(14,2),s(72,3)};
     auto loop=emit_split_loop(coordinates,loop_inputs,loop_registers);
@@ -52,7 +55,7 @@ inline K0SplitTraversal emit_k0_split_traversal(const codegen::KernelEntryBindin
     auto partition=compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),
         stagger_inputs,stagger_registers);
     auto reduction=emit_k0_reduction(entry,route,batch,accumulators,
-        partition.loop.count.remaining,partition.loop.count.original);
+        partition.loop.count.remaining,partition.loop.count.original,config);
     return {std::move(partition),std::move(batch),std::move(reduction)};
 }
 

@@ -9,17 +9,18 @@
 
 namespace tensilelite::app {
 
-inline codegen::OrdinaryOutput emit_k0_body(K0Source& s,const K0Front& front,const K0ReferenceLayout& layout) {
+inline codegen::OrdinaryOutput emit_k0_body(K0Source& s,const K0Front& front,const K0ReferenceLayout& layout,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
     const auto& e=front.entry;
     const auto& route=front.route;
     const auto traversal=emit_k0_split_traversal(e,route,front.grid,front.tiles_x,front.tiles_y,
-        resolve_k0_batch_registers(),allocate_k0_reduction_accumulators());
+        resolve_k0_batch_registers(),allocate_k0_reduction_accumulators(),config);
     const auto& [partition,addresses,reduction]=traversal;
     const auto& [coordinates,mapped,loop,stagger]=partition;
     const auto& r=reduction.spans;
     const auto batch=k0_batch_inputs(e);
-    const auto output=emit_k0_output_setup(e,route,traversal,batch);
+    const auto output=emit_k0_output_setup(e,route,traversal,batch,config);
     auto ordinary=emit_k0_ordinary_output(route,traversal,output);
     const auto workspace=emit_k0_workspace(traversal,route,batch,front.tiles_x,front.tiles_y,
         k0_reduction_index_inputs(e).free_sizes,ordinary.setup.lanes);

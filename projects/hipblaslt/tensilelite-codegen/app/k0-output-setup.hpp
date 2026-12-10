@@ -17,7 +17,8 @@ struct K0OutputSetup {
 
 inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& entry,
     const codegen::RoutedArguments& route,const K0SplitTraversal& traversal,
-    const codegen::BatchAddressInputs& batch) {
+    const codegen::BatchAddressInputs& batch,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
     const auto& [p,addresses,reduction]=traversal;
     const RegisterName stride_c{batch.tensors[2].leading_stride,route.fields.stride_c.part(0)};
@@ -43,7 +44,9 @@ inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& en
 
     OutputStagingInputs stage{entry.serial,p.mapped.x,p.mapped.y,p.mapped.batch,
         {batch.extent_aliases[0],route.fields.m},batch.srd_control,
-        {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"}};
+        {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},config.tile,
+        {0,static_cast<unsigned>(config.workgroup.threads())*4,config.epilogue_lds_base},
+        config.workgroup.threads()>config.wavefront};
     constexpr OutputStagingRegisters staging{v(4),v(5),v(6),v(7),v(8),s(8)};
     auto ordinary_staging=emit_output_staging(ordinary,stage,staging,OutputStagingEntry::after_workspace_join);
     stage.labels={"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"};

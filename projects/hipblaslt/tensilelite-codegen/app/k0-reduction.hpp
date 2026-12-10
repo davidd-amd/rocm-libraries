@@ -4,6 +4,7 @@
 #pragma once
 
 #include "k0-batch-transport.hpp"
+#include "kernel-configurations.hpp"
 #include "../probe.hpp"
 #include "../reduction-indices.hpp"
 #include "../reduction-prefetch.hpp"
@@ -37,9 +38,10 @@ inline codegen::AccumulatorRange allocate_k0_reduction_accumulators() {
 inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
     const codegen::RoutedArguments& route,const codegen::BatchAddresses& batch,
     codegen::AccumulatorRange accumulators,codegen::RegisterName count=k0_loop_counter,
-    codegen::RegisterName original_count=k0_original_loop_counter) {
+    codegen::RegisterName original_count=k0_original_loop_counter,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
-    const auto index_inputs=k0_reduction_index_inputs(entry);
+    const auto index_inputs=configure_indices(k0_reduction_index_inputs(entry),config);
     const auto index_registers=k0_reduction_index_registers();
     auto ordinary=emit_reduction_indices(index_inputs,index_registers,false);
     auto grouped=emit_reduction_indices(index_inputs,index_registers,true);
@@ -62,7 +64,7 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
         {"sgprAlpha",fields.alpha},{"sgprBeta",fields.beta},{"sgprSizeI",fields.m},{"sgprSizeJ",fields.n},
         {"sgprSizesSum",fields.k},ordinary.tile_count_x,ordinary.tile_count_y,
         {"sgprWorkGroup0",entry.workgroups.range.part(0)},{"sgprWorkGroup1",entry.workgroups.range.part(1)},
-        s(8),s(72,2)};
+        s(8),s(72,2),config.mfma,config.operand_order};
     const ReductionTailBindings tail_regs{batch.reads,read,write,count,original_count,{"sgprSizeL",fields.k},
         entry.serial,v(6,4),v(10,4),v(14,4),s(8),s(72,2),s(74),v(18),v(19),v(20,2),accumulators};
     auto prefetch=emit_reduction_prefetch(prefetch_regs,prefetch_labels,{{544,576},{32,1152},64,0x2000},accumulators);

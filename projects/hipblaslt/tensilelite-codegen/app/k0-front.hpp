@@ -7,6 +7,7 @@
 #include "k0-external-arguments.hpp"
 #include "k0-reference-layout.hpp"
 #include "k0-source.hpp"
+#include "kernel-configurations.hpp"
 #include "../launch-mapping.hpp"
 #include "../reduction-indices.hpp"
 
@@ -64,12 +65,15 @@ inline void check_route_join(const codegen::KernelAssembly& aliases,const codege
 
 } // namespace k0_front_detail
 
-inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,std::vector<K0Region>* regions=nullptr) {
+inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,std::vector<K0Region>* regions=nullptr,
+    const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
     using k0_front_detail::check_alias;
-    const auto entry=emit_kernel_entry(k0_entry_inputs,k0_entry_registers);
+    auto entry_inputs=k0_entry_inputs;
+    entry_inputs.lds_bytes=config.lds_bytes;
+    const auto entry=emit_kernel_entry(entry_inputs,k0_entry_registers);
     const auto& e=entry.bindings;
-    const auto index_inputs=k0_reduction_index_inputs(e);
+    const auto index_inputs=configure_indices(k0_reduction_index_inputs(e),config);
     const auto index_registers=k0_reduction_index_registers();
     const auto ordinary_indices=emit_reduction_indices(index_inputs,index_registers,false);
     const auto grouped_indices=emit_reduction_indices(index_inputs,index_registers,true);
@@ -86,10 +90,11 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
 
     auto route=k0_ordinary_routed_arguments(e,ArgumentForm::PointerArray);
     const auto allocated=resolve_k0_grouped_registers(e);
-    const auto selected=emit_grouped_selection(e,{k0_packed_record.record_bytes(),k0_external_record.record_bytes},
-        allocated.selection,k0_grouped_labels);
+    const auto& record=external_layout(config.arguments);
+    const auto selected=emit_grouped_selection(e,{k0_packed_record.record_bytes(),record.record_bytes},
+        allocated.selection,k0_grouped_labels,config.tile);
     const auto packed=emit_grouped_arguments(selected,k0_packed_record,allocated.packed);
-    const auto external=emit_external_arguments(selected,selected.table_base,k0_external_record,
+    const auto external=emit_external_arguments(selected,selected.table_base,record,
         k0_external_registers(allocated.packed.fields));
     k0_front_detail::check_route_join(layout.entry_aliases,route.fields,packed.fields,external.fields);
     for (auto binding:{x,y,batch,e.argument_base,e.wgm,e.stagger,e.gsu,e.arg_type,e.serial,
@@ -98,12 +103,13 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
 
     K0Source source(out,regions);
     source.append("TL-14d","heading",layout.heading);
-    source.write("TL-04b","launch_descriptor",[](std::ostream& stream) {
-        emit_launch_descriptor(stream,k0_reference_descriptor,k0_launch_argument_layout);
+    const auto descriptor=configure_descriptor(k0_reference_descriptor,config);
+    source.write("TL-04b","launch_descriptor",[&](std::ostream& stream) {
+        emit_launch_descriptor(stream,descriptor,k0_launch_argument_layout);
     });
     source.append("TL-14d","configuration",layout.config);
-    source.write("TL-04b","kernel_metadata",[](std::ostream& stream) {
-        emit_launch_metadata(stream,k0_reference_descriptor,k0_launch_argument_layout);
+    source.write("TL-04b","kernel_metadata",[&](std::ostream& stream) {
+        emit_launch_metadata(stream,descriptor,k0_launch_argument_layout);
     });
     source.append("TL-14d","entry_aliases",layout.entry_aliases);
     source.write("TL-03a","entry_prologues", [&](std::ostream& stream) {

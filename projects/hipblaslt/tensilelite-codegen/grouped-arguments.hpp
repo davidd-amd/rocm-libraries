@@ -5,6 +5,8 @@
 
 #include "kernel-entry.hpp"
 
+#include <bit>
+
 #include <span>
 
 namespace tensilelite::codegen {
@@ -166,22 +168,22 @@ inline void validate_selection(const KernelEntryBindings& entry,
         throw std::invalid_argument("grouped route labels must be nonempty and distinct");
 }
 
-inline std::string scalar_comment(Reg dest, Reg source, std::string_view op) {
-    return "s"+std::to_string(dest.first)+" = s"+std::to_string(source.first)+std::string(op)+"32";
+inline std::string scalar_comment(Reg dest, Reg source, std::string_view op,unsigned tile) {
+    return "s"+std::to_string(dest.first)+" = s"+std::to_string(source.first)+std::string(op)+std::to_string(tile);
 }
 
 inline void emit_group_tiles(entry_detail::Writer& w, const KernelEntryBindings& entry,
-    const GroupedSelectionRegisters& r, Reg split) {
+    const GroupedSelectionRegisters& r, Reg split,std::array<unsigned,2> tile) {
     const auto m=r.prefetched_dimensions.part(0), n=r.prefetched_dimensions.part(1);
     w.wait({});
-    const auto ceil_tiles=[&](Reg tiles,Reg extent) {
-        w.instruction("s_lshr_b32",{tiles,extent,5L},{},scalar_comment(tiles,extent," / "));
+    const auto ceil_tiles=[&](Reg tiles,Reg extent,unsigned width) {
+        w.instruction("s_lshr_b32",{tiles,extent,std::int64_t(std::countr_zero(width))},{},scalar_comment(tiles,extent," / ",width));
         // AND sets SCC iff the remainder is nonzero. The add consumes it.
-        w.instruction("s_and_b32",{r.remainder,31L,extent},{},scalar_comment(r.remainder,extent," % "));
+        w.instruction("s_and_b32",{r.remainder,std::int64_t(width-1),extent},{},scalar_comment(r.remainder,extent," % ",width));
         w.instruction("s_addc_u32",{tiles,tiles,0L});
     };
-    ceil_tiles(r.problem_tiles,m);
-    ceil_tiles(r.tiles_n,n);
+    ceil_tiles(r.problem_tiles,m,tile[0]);
+    ceil_tiles(r.tiles_n,n,tile[1]);
     w.instruction("s_mul_i32",{r.problem_tiles,r.problem_tiles,r.tiles_n});
     w.instruction("s_mul_i32",{r.problem_tiles,r.problem_tiles,r.prefetched_dimensions.part(2)});
     w.instruction("s_and_b32",{split,entry.gsu.range,0xfffL},
@@ -210,8 +212,11 @@ inline void binding(Reg actual,Reg expected) {
 // launched index below the total workgroup count. Individual records may
 // be empty. The prefetch reads dimensions, not the table entries.
 inline GroupedSelection emit_grouped_selection(const KernelEntryBindings& entry,
-    GroupedStrides strides, const GroupedSelectionRegisters& r, const GroupedLabels& l) {
+    GroupedStrides strides, const GroupedSelectionRegisters& r, const GroupedLabels& l,
+    std::array<unsigned,2> tile={32,32}) {
     using namespace grouped_detail;
+    if (!std::has_single_bit(tile[0]) || !std::has_single_bit(tile[1]))
+        throw std::invalid_argument("grouped scan requires power-of-two macro tiles");
     validate_selection(entry,r,strides,l);
     entry_detail::Writer w;
     const auto base=entry.argument_base, workgroups=entry.workgroups;
@@ -247,7 +252,7 @@ inline GroupedSelection emit_grouped_selection(const KernelEntryBindings& entry,
     w.block("Grouped Gemm:: accumulate numTiles for each gemm");
     w.comment("Grouped Gemm:: loop start");
     w.label(l.loop);
-    emit_group_tiles(w,entry,r,r.tiles_n);
+    emit_group_tiles(w,entry,r,r.tiles_n,tile);
     w.instruction("s_cmp_lt_u32",{flat,r.cumulative},{entry_detail::named(workgroups),{}});
     w.branch("s_cbranch_scc1",l.found);
     w.instruction("s_add_u32",{r.walk_offset,r.walk_offset,r.stride});
@@ -258,7 +263,7 @@ inline GroupedSelection emit_grouped_selection(const KernelEntryBindings& entry,
 
     w.block("Grouped Gemm:: noLoadLoop");
     w.label(l.last);
-    emit_group_tiles(w,entry,r,prior);
+    emit_group_tiles(w,entry,r,prior,tile);
     w.block("Grouped Gemm:: gemmIndex found");
     w.label(l.found);
     w.instruction("s_sub_u32",{index,r.position,1L});

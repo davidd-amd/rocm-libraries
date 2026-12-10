@@ -26,6 +26,11 @@ target_link_libraries(generator PRIVATE compute-probe-builder register-allocatio
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_prototype_executable(kernel-configuration-test kernel-configuration-test.cpp)
+    target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME kernel-configuration-test COMMAND kernel-configuration-test)
+    set_tests_properties(kernel-configuration-test PROPERTIES LABELS unit)
+
     set(TL_K0_SPAN_MAP "" CACHE FILEPATH "Pinned K0 span map in the checkpoint fixture tree")
     set(TL_K0_SPAN_VALIDATOR "" CACHE FILEPATH "Checkpoint K0 span-map validator")
     set(TL_K0_REFERENCE_ASSEMBLY "" CACHE FILEPATH "Saved K0 assembly for the CPU argument reference check")

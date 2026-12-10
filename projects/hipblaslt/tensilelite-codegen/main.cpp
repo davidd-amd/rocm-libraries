@@ -13,19 +13,23 @@ int main(int argc,char** argv) {
     namespace codegen=tensilelite::codegen;
     namespace kernel=tensilelite::kernel;
     const auto request=argc==3 ? std::string_view(argv[1]) : std::string_view{};
+    const bool config_mode=argc==5 && std::string_view(argv[1])=="--emit-config" &&
+        std::string_view(argv[3])=="--output";
     const bool batched=request=="--emit-batched-compute-probe";
-    if (request!="--emit-k0" && !batched && request!="--emit-compute-probe") {
-        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n";
+    if (!config_mode && request!="--emit-k0" && !batched && request!="--emit-compute-probe") {
+        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n       generator --emit-config k0 --output PATH\n";
         return 2;
     }
     try {
-        const std::filesystem::path output=argv[2];
+        const std::filesystem::path output=argv[config_mode ? 4 : 2];
         if (std::filesystem::exists(std::filesystem::symlink_status(output))) {
             std::cerr<<"Refusing to overwrite an existing output.\n";
             return 2;
         }
-        if (request=="--emit-k0") {
-            const auto generated=kernel::generate(kernel::k0_request);
+        if (config_mode || request=="--emit-k0") {
+            auto selected=kernel::k0_request;
+            if (config_mode) selected.solution=argv[2];
+            const auto generated=kernel::generate(selected);
             if (const auto* error=std::get_if<kernel::generation_error>(&generated)) {
                 std::cerr<<error->message<<'\n';
                 return 1;

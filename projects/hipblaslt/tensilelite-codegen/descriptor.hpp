@@ -22,7 +22,7 @@ struct KernelDescriptor {
     unsigned group_segment_bytes=0,private_segment_bytes=0,max_workgroup_size=256;
     DeclarationStyle style=DeclarationStyle::probe;
     std::optional<KernargPreload> preload=std::nullopt;
-    unsigned kernargs_version=0;
+    unsigned kernargs_version=0,wavefront=64;
 };
 inline void validate_descriptor(const KernelDescriptor& descriptor,const auto& layout) {
     const auto symbol=descriptor.symbol;
@@ -50,6 +50,7 @@ inline void validate_descriptor(const KernelDescriptor& descriptor,const auto& l
        r.accumulator_count>kPrototypeRegisterBound ||
        r.accumulator_offset>kPrototypeRegisterBound-r.accumulator_count)
         throw std::invalid_argument("descriptor register resources");
+    if(descriptor.wavefront!=64) throw std::invalid_argument("prototype wavefront");
     if(!descriptor.max_workgroup_size || descriptor.max_workgroup_size>256)
         throw std::invalid_argument("prototype workgroup bound");
 }
@@ -105,7 +106,7 @@ inline void emit_launch_metadata(std::ostream& out,const KernelDescriptor& descr
     metadata_value(out,"    .sgpr_spill_count",0,column);
     metadata_value(out,"    .vgpr_count",usage.vector,column);
     metadata_value(out,"    .vgpr_spill_count",0,column);
-    metadata_value(out,"    .wavefront_size",64,column);
+    metadata_value(out,"    .wavefront_size",descriptor.wavefront,column);
     out << "...\n.end_amdgpu_metadata\n";
 }
 inline void emit_descriptor(std::ostream& out,const KernelDescriptor& descriptor,const auto& layout) {
