@@ -1,0 +1,232 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-batch-transport.hpp"
+#include "grouped-scalar-test-model.hpp"
+#include "gsu-partition.hpp"
+#include "workspace-test-model.hpp"
+
+namespace {
+
+namespace app=tensilelite::app;
+namespace c=tensilelite::codegen;
+using tensilelite::test::Machine;
+using tensilelite::test::WorkspaceExit;
+using tensilelite::test::WorkspaceMachine;
+using c::s;
+using c::v;
+
+void put_pointer(Machine& m,unsigned relative,std::uint64_t value) {
+    m.memory.at(relative/4)=value;
+    m.memory.at(relative/4+1)=value>>32;
+}
+
+std::vector<const c::Instruction*> instructions(const c::KernelAssembly& code) {
+    std::vector<const c::Instruction*> result;
+    for (const auto& section:code.sections)
+        if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
+            for (const auto& node:body->sequence.nodes())
+                if (const auto* inst=std::get_if<c::Instruction>(&node))
+                    result.push_back(inst);
+    return result;
+}
+
+bool waits_after_pointer_loads(const c::KernelAssembly& code) {
+    const auto ops=instructions(code);
+    unsigned checked=0;
+    for (std::size_t i=0;i<ops.size();++i) {
+        if (ops[i]->opcode!="s_load_dwordx2") continue;
+        if (i+1==ops.size() || ops[i+1]->opcode!="s_waitcnt"
+            || std::get<std::string>(ops[i+1]->operands.at(0))!="lgkmcnt(0)") return false;
+        ++checked;
+    }
+    return checked==4;
+}
+
+bool mutate_first_load_or_wait(c::KernelAssembly& code,bool remove_wait) {
+    const auto op=remove_wait ? "s_waitcnt" : "s_load_dwordx2";
+    for (auto& section:code.sections) {
+        auto* body=std::get_if<c::ReferenceInstructions>(&section);
+        if (!body) continue;
+        c::Sequence replacement;
+        bool changed=false;
+        for (const auto& node:body->sequence.nodes()) {
+            if (const auto* label=std::get_if<c::Label>(&node)) {
+                replacement.label(label->name);
+                continue;
+            }
+            const auto& inst=std::get<c::Instruction>(node);
+            const auto& args=inst.operands;
+            if (!changed && inst.opcode==op) {
+                changed=true;
+                if (!remove_wait) // Fold the C matrix offset into the array slot load.
+                    replacement.emit(op,{args.at(0),args.at(1),std::int64_t{16}});
+                continue;
+            }
+            switch (args.size()) {
+            case 1: replacement.emit(inst.opcode,{args[0]}); break;
+            case 2: replacement.emit(inst.opcode,{args[0],args[1]}); break;
+            case 3: replacement.emit(inst.opcode,{args[0],args[1],args[2]}); break;
+            default: assert(false);
+            }
+        }
+        if (!changed) continue;
+        *body=c::ReferenceInstructions{std::move(replacement),{}};
+        return true;
+    }
+    return false;
+}
+
+void batch_cases() {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    const auto inputs=app::k0_batch_inputs(entry.bindings);
+    const auto regs=app::resolve_k0_batch_registers();
+    const auto inline_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::Inline);
+    const auto array_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    assert(array_args.pointer_array_offsets->c.offset==0x84);
+    const auto strided=c::emit_batch_addresses(inline_args,inputs,regs);
+    const auto pointer=c::emit_batch_addresses(array_args,inputs,regs);
+    const auto c_base=s(regs.stores[0].descriptor.range.first,2);
+    const auto d_base=s(regs.stores[1].descriptor.range.first,2);
+
+    const auto state=[&](unsigned type,unsigned batch,std::uint64_t c_offset,unsigned count=1u) {
+        Machine m;
+        m.memory.resize(0x6000/4);
+        m.write(inputs.arg_type.range,0xab000000u|type);
+        m.write(inputs.gsu.range,0x2220c000u|count);
+        m.write(inputs.mapped_y.range,0);
+        m.write(inputs.batch_index.range,batch);
+        m.write(inline_args.fields.c,m.base+c_offset);
+        m.write(inline_args.fields.d,m.base+0x3000);
+        m.write(inline_args.fields.stride_c,(std::uint64_t(6)<<32)|64);
+        m.write(inline_args.fields.stride_d,(std::uint64_t(6)<<32)|64);
+        for (const auto store:regs.stores) m.write(store.element_shift.range,2);
+        m.write(array_args.pointer_array_offsets->argument_base.range,m.base+0x5000);
+        put_pointer(m,0x5000+0x84,16);
+        put_pointer(m,0x5000+0x7c,32);
+        return m;
+    };
+
+    auto inline_run=state(0,3,0x2000);
+    assert(inline_run.execute(strided.cd).empty() && inline_run.loads.empty());
+    assert(inline_run.read(c_base)==Machine::base+0x2048);
+
+    assert(waits_after_pointer_loads(pointer.cd));
+    auto removed_wait=pointer.cd;
+    assert(mutate_first_load_or_wait(removed_wait,true));
+    assert(!waits_after_pointer_loads(removed_wait));
+
+    for (const unsigned batch:{3u,0x20000000u,0x20000003u}) {
+        const unsigned low_slot=batch==0x20000000u ? 0 : 24;
+        auto m=state(3,batch,0x1000);
+        put_pointer(m,0x1000+low_slot,m.base+0x2000);
+        put_pointer(m,0x3000+low_slot,m.base+0x4000);
+        put_pointer(m,0x1000+low_slot+16,m.base+0x6000); // Decoy at the wrong slot.
+        const std::vector<std::pair<unsigned,unsigned>> reads{
+            {0x1000+low_slot,8},{0x5084,8},{0x3000+low_slot,8},{0x507c,8}};
+        auto mutated=m;
+        assert(m.execute(pointer.cd).empty() && m.loads==reads);
+        assert(m.read(c_base)==m.base+0x2010 && m.read(d_base)==m.base+0x4020);
+        if (batch==3) {
+            auto wrong_slot=pointer.cd;
+            assert(mutate_first_load_or_wait(wrong_slot,false));
+            assert(mutated.execute(wrong_slot).empty() && mutated.loads!=reads);
+            assert(mutated.loads.front().first==0x1028 && mutated.read(c_base)==m.base+0x6010);
+        }
+    }
+
+    // base=0x1fffffff8, so index 3 adds 24 with a carry into the high SGPR.
+    auto carry=state(3,3,0);
+    put_pointer(carry,0x18,carry.base+0x2000);
+    put_pointer(carry,0x3018,carry.base+0x4000);
+    assert(carry.execute(pointer.cd).empty());
+    assert(carry.loads.front().first==0x18 && carry.read(c_base)==carry.base+0x2010);
+
+    auto split_bypass=state(3,3,0x2000,2);
+    assert(split_bypass.execute(pointer.cd).empty() && split_bypass.loads.empty());
+    assert(split_bypass.read(c_base)==Machine::base+0x2048); // Synthetic ArgType 3 with split two.
+}
+
+constexpr c::RegisterName x{"X",s(2)},y{"Y",s(3)},z{"Batch",s(4)},gsu{"GSU",s(46)},tiles_y{"TilesY",s(15)};
+constexpr c::SplitCoordinateInputs coord_args{tiles_y,{gsu,c::SplitEncoding::Version3,false},
+    {"one_split","tile_round_robin","rr_end","coordinates_done"}};
+constexpr c::SplitCoordinateRegisters coord_regs{y,{"SplitIndex",s(6,2)},
+    {{{"CShift",s(8)},{"DShift",s(9)}}},s(16),v(12,2)};
+
+constexpr c::WorkspaceLayout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
+    {"CStrideN",s(44)},{"CStrideB",s(45)},4,"direct_address",{"retire_bpe","retire_c"}};
+constexpr c::WorkspaceStoreInputs inputs{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},tiles_y,
+    layout.stride_c_n,{"DStrideN",s(42)},{"OOB",0xfffff000},
+    {"direct_output","partial","partial_factor","normal","normal_end","edge_m","edge_n","partial_end","kernel_end"},
+    {"retire_scale","retire_scale_srd"}};
+constexpr c::WorkspaceStoreRegisters store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
+    s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Values",v(30,11)}};
+constexpr c::AccumulatorRange acc{8,4};
+
+void split_workspace_cases() {
+    const auto split=c::emit_split_coordinates({{},x,y,z},coord_args,coord_regs);
+    const c::WorkspacePartition bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
+    const auto slice=c::emit_workspace_address(bindings,layout,{s(72,2),s(74,2)});
+    const auto stores=c::emit_workspace_store(slice,acc,inputs,store_regs);
+    const auto coordinate=[&](unsigned count,unsigned flags,unsigned raw_y,unsigned logical_y) {
+        WorkspaceMachine m;
+        m.write(gsu.range,0x22200000u|flags|count);
+        m.write(y.range,raw_y);
+        m.write(z.range,1);
+        m.write(tiles_y.range,logical_y);
+        m.write(split.index_pair.range,0xdeadbeef000000ffull);
+        assert(m.run(split.instructions,acc)==WorkspaceExit::fallthrough);
+        assert(m.read(z.range)==1 && m.read(coord_regs.element_shifts[0].range)==2);
+        return m;
+    };
+
+    for (const auto& [flags,want_y,want_index]:std::array{
+            std::array{0u,0u,1u},std::array{0x4000u,1u,0u},std::array{0x8000u,0u,1u}}) {
+        auto m=coordinate(2,flags,1,3);
+        assert(m.read(split.normalized_y.binding.range)==want_y && m.read(split.index_pair.range.part(0))==want_index);
+    }
+    assert(coordinate(1,0,0,1).read(split.index_pair.range)==0);
+    const auto mock0=c::checked_workspace_tile({0,1024,256},1,0,0,128);
+    const auto mock1=c::checked_workspace_tile({0,1024,256},1,1,0,128);
+    assert(mock0.begin==1024 && mock0.end==1152 && mock1.begin==1280 && mock1.end==1408 && !mock0.overlaps(mock1));
+
+    // TL-10's CPU host record yields the following D base for batch 1.
+    const auto active_run=[&](unsigned count,unsigned raw_y,bool alias_split0) {
+        auto m=coordinate(count,0,raw_y,1);
+        m.write(s(16,2),0x502000);
+        m.write(s(18),0xfffff000);
+        m.write(s(19),0x20000);
+        m.write(s(20,2),0x805000);
+        for (const auto& [r,value]:std::array{
+                std::pair{s(24),64u},std::pair{s(25),32u},std::pair{s(26),2u},std::pair{s(14),2u},
+                std::pair{s(44),64u},std::pair{s(45),2048u},std::pair{s(42),64u}})
+            m.write(r,value);
+        if (alias_split0) m.write(split.index_pair.range.part(0),0);
+        assert(m.run(slice.instructions,acc)==WorkspaceExit::fallthrough && m.read(s(20,2))==0x805000);
+        const auto d=m.read(s(16,2));
+        const auto target=m.run(stores,acc,inputs.labels.split_one,inputs.labels.kernel_end);
+        assert(target==(count==1 ? WorkspaceExit::final_epilogue : WorkspaceExit::kernel_end));
+        if (count==1) assert(d==0x502000 && m.stores.empty());
+        return m;
+    };
+
+    const auto direct=active_run(1,0,false);
+    const auto p0=active_run(2,0,false),p1=active_run(2,1,false),aliased=active_run(2,1,true);
+    const auto a=c::checked_workspace_tile({0x500000,8192,16384},1,0,0,8192);
+    const auto b=c::checked_workspace_tile({0x500000,8192,16384},1,1,0,8192);
+    assert(a.begin==0x502000 && a.end==0x504000 && b.begin==0x506000 && b.end==0x508000 && !a.overlaps(b));
+    assert(direct.stores.empty() && p0.clipped==0 && p1.clipped==0 && p0.stores.size()==4 && p1.stores.size()==4);
+    for (unsigned i=0;i<4;++i) {
+        assert(p0.stores[i].first==0x502000+i*256 && p1.stores[i].first==0x506000+i*256);
+        assert(p0.stores[i].second==p0.accumulators[i] && p1.stores[i].second==p1.accumulators[i]);
+        assert(p0.stores[i].first+4<=a.end && p1.stores[i].first+4<=b.end);
+    }
+    assert(aliased.stores==p0.stores && aliased.stores.front().first<b.begin);
+}
+
+} // namespace
+
+int main() {
+    batch_cases();
+    split_workspace_cases();
+}

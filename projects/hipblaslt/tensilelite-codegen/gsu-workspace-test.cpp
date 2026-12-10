@@ -1,10 +1,9 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "workspace.hpp"
+#include "workspace-test-model.hpp"
 
 #include <cassert>
-#include <map>
 
 namespace {
 
@@ -12,97 +11,8 @@ namespace c=tensilelite::codegen;
 using c::s;
 using c::v;
 
-enum class Exit { fallthrough, final_epilogue, kernel_end };
-
-struct Machine {
-    std::array<std::uint32_t,c::kPrototypeRegisterBound> scalar{},vector{};
-    std::array<std::uint32_t,4> accumulators{0xc3a00000,0x44500000,0x3f800000,0xc0000000};
-    std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
-    unsigned clipped=0;
-    bool scc=false;
-
-    auto& word(c::Reg r) {
-        return (r.bank==c::Bank::Scalar ? scalar : vector).at(r.first);
-    }
-    std::uint64_t read(c::Reg r) {
-        if (r.width==1) return word(r);
-        assert(r.width==2);
-        return std::uint64_t(word(r))|(std::uint64_t(word(r.part(1)))<<32);
-    }
-    void write(c::Reg r,std::uint64_t n) {
-        word(r)=static_cast<std::uint32_t>(n);
-        if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(n>>32);
-        else assert(r.width==1);
-    }
-
-    Exit run(const c::KernelAssembly& assembly,c::AccumulatorRange agpr,
-        std::string_view direct={},std::string_view end={}) {
-        std::map<std::string_view,std::size_t> labels;
-        std::vector<const c::Instruction*> program;
-        for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                labels.emplace(label->name,program.size());
-            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
-                for (const auto& node:body->sequence.nodes()) program.push_back(&std::get<c::Instruction>(node));
-        }
-        for (std::size_t pc=0;pc<program.size();) {
-            const auto& inst=*program[pc++];
-            const auto& op=inst.opcode;
-            const auto reg=[&](unsigned i) { return std::get<c::Reg>(inst.operands.at(i)); };
-            const auto text=[&](unsigned i) { return std::get<std::string>(inst.operands.at(i)); };
-            const auto value=[&](unsigned i) -> std::uint64_t {
-                const auto& operand=inst.operands.at(i);
-                if (const auto* r=std::get_if<c::Reg>(&operand)) return read(*r);
-                return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
-            };
-            const auto put=[&](std::uint64_t n) { write(reg(0),n); };
-            if (op=="s_branch" || op=="s_cbranch_scc1") {
-                if (op=="s_cbranch_scc1" && !scc) continue;
-                const auto target=text(0);
-                if (target==direct && !direct.empty()) return Exit::final_epilogue;
-                pc=labels.at(target);
-            } else if (op=="s_getpc_b64") {
-                assert(pc+3<program.size());
-                assert(program[pc]->opcode=="s_add_i32" && std::get<std::string>(program[pc]->operands[1])==end);
-                assert(program[pc+1]->opcode=="s_add_u32" && program[pc+2]->opcode=="s_addc_u32");
-                assert(program[pc+3]->opcode=="s_setpc_b64");
-                return Exit::kernel_end;
-            } else if (op=="s_and_b32" || op=="s_and_b64") put(value(1)&value(2));
-            else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
-            else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
-            else if (op=="s_cmpk_gt_u32") scc=value(0)>value(1);
-            else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
-            else if (op=="s_mul_i32") put(value(1)*value(2));
-            else if (op=="s_mul_hi_u32") put((value(1)*value(2))>>32);
-            else if (op=="s_lshl_b64" || op=="s_lshl_b32") put(value(1)<<value(2));
-            else if (op=="s_sub_u32") put(value(1)-value(2));
-            else if (op=="s_add_u32" || op=="s_addc_u32") {
-                const auto sum=value(1)+value(2)+(op=="s_addc_u32" && scc);
-                put(sum);
-                scc=sum>>32;
-            } else if (op=="v_add_u32") put(value(1)+value(2));
-            else if (op=="v_add_co_u32") { assert(text(1)=="vcc"); put(value(2)+value(3)); }
-            else if (op=="v_add_lshl_u32") put((value(1)+value(2))<<value(3));
-            else if (op=="v_mov_b32") put(value(1));
-            else if (op=="v_cmp_lt_u32") put(value(1)<value(2));
-            else if (op=="v_cndmask_b32") put(value(value(3) ? 2 : 1));
-            else if (op=="v_accvgpr_read_b32") {
-                const auto from=text(1);
-                assert(from.starts_with("acc"));
-                put(accumulators.at(std::stoul(from.substr(3))-agpr.first));
-            } else if (op=="buffer_store_dword") {
-                const auto desc=reg(2);
-                const auto offset=value(1);
-                assert(desc.width==4 && value(3)==0);
-                if (offset>=word(desc.part(2))) ++clipped;
-                else stores.emplace_back(read(s(desc.first,2))+offset,value(0));
-            } else if (op=="s_waitcnt") assert(text(0)=="lgkmcnt(0)");
-            else if (op=="s_nop") assert(value(0)==0);
-            else throw std::runtime_error("unmodeled workspace instruction: "+op);
-        }
-        return Exit::fallthrough;
-    }
-};
+using Machine=tensilelite::test::WorkspaceMachine;
+using Exit=tensilelite::test::WorkspaceExit;
 
 constexpr c::WorkspacePartition partition{{"GSU",s(46)},{"SplitIndex",s(6,2)},
     {"MappedM",s(2)},{"MappedN",s(3)},{"Batch",s(4)}};
