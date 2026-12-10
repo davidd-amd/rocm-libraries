@@ -556,6 +556,23 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED "k0-exact-audits;k1-parity")
     endif()
 
+    option(TL_ENABLE_CODE_OBJECT_CONTRACT "Run the gfx950 product build contract" OFF)
+    if(TL_ENABLE_CODE_OBJECT_CONTRACT)
+        foreach(input IN ITEMS PYTHON CLANG READOBJ K0_SOURCE HELPER)
+            set(TL_CODE_OBJECT_${input} "" CACHE FILEPATH "Pinned gfx950 build contract input: ${input}")
+            if(NOT EXISTS "${TL_CODE_OBJECT_${input}}")
+                message(FATAL_ERROR "Set TL_CODE_OBJECT_${input} for code-object-build-contract")
+            endif()
+        endforeach()
+        add_test(NAME code-object-build-contract COMMAND "${TL_CODE_OBJECT_PYTHON}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-code-object-build.py"
+            --python-source "${CMAKE_CURRENT_SOURCE_DIR}/../tensilelite"
+            --source "${TL_CODE_OBJECT_K0_SOURCE}" --helper "${TL_CODE_OBJECT_HELPER}"
+            --clang "${TL_CODE_OBJECT_CLANG}" --readobj "${TL_CODE_OBJECT_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/code-object-build-contract")
+        set_tests_properties(code-object-build-contract PROPERTIES LABELS "integration;cpu-assembly")
+    endif()
+
     add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
     add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
