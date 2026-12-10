@@ -193,6 +193,34 @@ if(BUILD_TESTING)
         --fixture "$<TARGET_FILE:kernel-entry-fixture>" --comparator "$<TARGET_FILE:compare-artifacts>"
         --output "${CMAKE_CURRENT_BINARY_DIR}/kernel-entry" ${kernel_entry_tools})
     set_tests_properties(kernel-entry-probe PROPERTIES LABELS "${kernel_entry_labels}")
+
+    add_prototype_executable(grouped-arguments-test grouped-arguments-test.cpp)
+    add_test(NAME grouped-arguments-test COMMAND grouped-arguments-test)
+    set_tests_properties(grouped-arguments-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(grouped-arguments-fixture grouped-arguments-fixture.cpp)
+    target_link_libraries(grouped-arguments-fixture PRIVATE register-allocation)
+    set(grouped_assembly_args)
+    set(grouped_probe_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND grouped_assembly_args --assembler "${TL_LLVM_MC}" --assembly-request grouped-arguments)
+        list(APPEND grouped_probe_labels cpu-assembly)
+    endif()
+    add_test(NAME grouped-arguments-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-03
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:grouped-arguments-fixture>" --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/grouped-arguments" ${grouped_assembly_args})
+    add_test(NAME grouped-arguments-repeatability COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-probe-repeatability.py"
+        --generator "$<TARGET_FILE:grouped-arguments-fixture>" --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output-dir "${CMAKE_CURRENT_BINARY_DIR}/grouped-repeatability"
+        --scaffold-request grouped-arguments
+        --reference-revision 72b46468583fbf282b8b207e756133547aefc3ad
+        --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
+        --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" ${repeatability_tool_args})
+    set_tests_properties(grouped-arguments-probe grouped-arguments-repeatability
+        PROPERTIES LABELS "${grouped_probe_labels}")
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

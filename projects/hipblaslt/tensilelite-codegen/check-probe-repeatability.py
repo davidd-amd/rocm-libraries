@@ -175,13 +175,17 @@ def main():
     parser.add_argument("--generator", type=Path, required=True)
     parser.add_argument("--comparator", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--reference-hashes", type=Path, required=True)
+    parser.add_argument("--reference-hashes", type=Path)
     parser.add_argument("--reference-revision", required=True)
+    parser.add_argument("--scaffold-request", help="Compare a mapped fixture's complete probe across runs")
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--compiler-id", required=True)
     parser.add_argument("--compiler-version", required=True)
     parser.add_argument("--assembler", type=Path)
     options = parser.parse_args()
+    if bool(options.scaffold_request) == bool(options.reference_hashes):
+        parser.error("provide either --reference-hashes or --scaffold-request")
+    requests = (options.scaffold_request,) if options.scaffold_request else REQUESTS
     options.output_dir.mkdir(parents=True, exist_ok=True)
     evidence = Path(tempfile.mkdtemp(prefix="run-", dir=options.output_dir.resolve()))
     receipt = {
@@ -189,7 +193,7 @@ def main():
         "check": "probe-repeatability",
         "status": "failed",
         "reference": {"revision": options.reference_revision},
-        "requests": list(REQUESTS),
+        "requests": list(requests),
         "commands": [],
         "fresh_runs": [],
         "cache": "The standalone probe builder and assembler have no persistent cache.",
@@ -212,10 +216,13 @@ def main():
             },
             "assembler": identify(options.assembler) if options.assembler else None,
         }
-        receipt["reference"]["hash_manifest"] = identify(options.reference_hashes)
+        if options.reference_hashes:
+            receipt["reference"]["hash_manifest"] = identify(options.reference_hashes)
+        else:
+            receipt["reference"]["scaffold_baseline"] = "First fresh run; owned spans are verified separately."
         for index in range(3):
             round_dir = evidence / f"fresh-{index + 1}"
-            order = REQUESTS if index != 1 else REQUESTS[::-1]
+            order = requests if index != 1 else requests[::-1]
             round_record = {"directory": str(round_dir), "request_order": list(order)}
             receipt["fresh_runs"].append(round_record)
             try:
@@ -224,15 +231,17 @@ def main():
                 round_record["manifest"] = artifact_manifest(round_dir)
             if index == 0:
                 accepted = round_dir
-                check_pinned_hashes(options, round_record["manifest"], receipt)
+                if options.reference_hashes:
+                    check_pinned_hashes(options, round_record["manifest"], receipt)
             # Scan the entire tree, including the baseline, with the same comparator.
             # A newly added artifact, including a non-regular entry, is an error.
             check_run(run([options.comparator, accepted, round_dir], evidence, receipt))
 
-        check_negative_cases(options, evidence, accepted, receipt)
+        if options.reference_hashes:
+            check_negative_cases(options, evidence, accepted, receipt)
         receipt["status"] = "passed"
         print(
-            "Both probe requests match across three fresh runs. "
+            f"{', '.join(requests)}: artifacts match across three fresh runs. "
             f"Receipt: {evidence / 'receipt.json'}"
         )
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
