@@ -47,6 +47,7 @@ if(BUILD_TESTING)
     add_test(NAME k0-span-map COMMAND "${Python3_EXECUTABLE}"
         "${TL_K0_SPAN_VALIDATOR}" "${TL_K0_SPAN_MAP}")
     set_tests_properties(k0-span-map PROPERTIES LABELS integration)
+    add_subdirectory(logic-settings)
 
     foreach(test IN ITEMS argument-test compute-test output-test routing-test host-argument-test)
         set(source "${test}.cpp")

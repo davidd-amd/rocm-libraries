@@ -1,0 +1,25 @@
+{
+  "source_revision": "e5f73a02845b4d3458fb4cf7c590de2e0357948c",
+  "source_sha256": "227c5e1de449559157d23a57987307dd77f5711a3f21b6c16b3d48344896940e",
+  "solution_index": 0,
+  "solution_uid": "0uTnqMhRiMlj",
+  "global_defaults": {
+    "WorkGroup": [
+      16,
+      16,
+      1
+    ],
+    "WavefrontSize": -1,
+    "GlobalSplitU": 1
+  },
+  "resolved": {
+    "workgroup": [
+      32,
+      8,
+      1
+    ],
+    "wavefront_size": 64,
+    "global_split_u": 1
+  },
+  "threads": 256
+}
