@@ -168,3 +168,8 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/reference-renderer")
     set_tests_properties(reference-renderer-probe PROPERTIES LABELS integration)
 endif()
+
+option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
+if(TL_ENABLE_PYTHON_BINDING)
+    add_subdirectory(python)
+endif()
