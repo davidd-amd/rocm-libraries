@@ -3,6 +3,16 @@
 
 include(hipblaslt_codegen)
 
+option(TENSILELITE_ENABLE_NEW_CODEGEN "Use the native code generator for supported K0 requests" OFF)
+if(TENSILELITE_ENABLE_NEW_CODEGEN)
+    block(SCOPE_FOR VARIABLES)
+        set(BUILD_TESTING OFF)
+        set(TL_ENABLE_PYTHON_BINDING ON)
+        set(TL_ENABLE_PRODUCT_BINDING ON)
+        add_subdirectory(../tensilelite-codegen tensilelite-codegen EXCLUDE_FROM_ALL)
+    endblock()
+endif()
+
 set(TENSILELITE_BUILD_PARALLEL_LEVEL "" CACHE STRING "Number of CPU cores to use for building device libraries (will use nproc if unset).")
 set(TENSILELITE_KEEP_BUILD_TMP OFF CACHE STRING "Keep temporary build directory for device libraries (turning this ON  bloat the build size).")
 set(TENSILELITE_ASM_DEBUG "" CACHE STRING "Keep debug information for built code objects.")

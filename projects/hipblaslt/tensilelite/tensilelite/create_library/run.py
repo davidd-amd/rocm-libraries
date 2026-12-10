@@ -103,6 +103,7 @@ from ..Toolchain.Component import Assembler
 from ..Utilities.Decorators.Profile import profile
 from ..Utilities.Decorators.Timing import timing
 
+from . import product_codegen
 from .parse_arguments import parseArguments
 
 
@@ -442,10 +443,22 @@ def _assertCorrectBackendForKernel(kernel) -> None:
         )
 
 
-def _emitKernel(kernelWriterAssembly, splitGSU, kernel, compress=False) -> KernelCodeGenResult:
+def _emitKernel(kernelWriterAssembly, splitGSU, kernel, compress=False, no_comments=False) -> KernelCodeGenResult:
     """Run codegen on a single kernel after rocisa state has been set up."""
     _assertCorrectBackendForKernel(kernel)
     asmFilename = getKernelFileBase(splitGSU, kernel)
+    if (
+        kernel._state.get(product_codegen.KEY) is product_codegen.Admission.K0
+        and not splitGSU and tuple(kernel["ISA"]) == (9, 5, 0) and kernel["WavefrontSize"] == 64
+    ):
+        symbol = getKernelNameMin(kernel, splitGSU)
+        print1(f"[codegen] provider=native name={asmFilename}")
+        return product_codegen.generate(
+            KernelCodeGenResult, kernel, symbol, asmFilename,
+            kernelWriterAssembly.getHeaderFileString(kernel), no_comments,
+            memCompress if compress else None,
+        )
+    print2(f"[codegen] provider=incumbent name={asmFilename}")
     err, src = kernelWriterAssembly.getSourceFileString(kernel)
     if compress:
         src = memCompress(src)
@@ -471,7 +484,9 @@ def _emitKernel(kernelWriterAssembly, splitGSU, kernel, compress=False) -> Kerne
 def processKernelSource(kernelWriterAssembly, data, outOptions, splitGSU, kernel, compress = False) -> KernelCodeGenResult:
     """Generate source for a single kernel."""
     kernelWriterAssembly.setRocIsa(data, outOptions)
-    return _emitKernel(kernelWriterAssembly, splitGSU, hydrateSolution(kernel), compress)
+    return _emitKernel(
+        kernelWriterAssembly, splitGSU, hydrateSolution(kernel), compress, outOptions.outputNoComment
+    )
 
 
 def _processKernelSourceItem(compress, item) -> KernelCodeGenResult:
@@ -1395,6 +1410,7 @@ def generateLogicDataAndSolutions(logicFiles, args, assembler: Assembler, isaInf
     else:
         archs = args["Architecture"].split("_")  # workaround for cmake list in list issue
 
+    native_source = product_codegen.source(logicFiles, args, archs)
     solutions = []
     masterLibraries = {}
     nextSolIndex = 0
@@ -1519,14 +1535,29 @@ def generateLogicDataAndSolutions(logicFiles, args, assembler: Assembler, isaInf
         # entries) and BEFORE the codeObjectFile-assignment loop below (which
         # snapshots the dict key as the on-disk filename for each solution).
         renameFallbacksPerArch(masterLibraries)
+    def admit(sol):
+        if (
+            native_source is not None
+            and sol.srcName == native_source
+            and sol.libraryLogicIndex == 0
+            and encode_solution_uid(sol.solutionUid) == product_codegen.UID
+        ):
+            _setSolutionState(sol.originalSolution, product_codegen.KEY, product_codegen.Admission.K0)
+
+    # Check again after parsing so changing the file during a build never
+    # admits the first parsed solution of a modified logic file.
+    if native_source is not None and not product_codegen.matches_source(native_source):
+        native_source = None
     solIndex = []
     for _, masterLibrary in masterLibraries.items():
         for _, sol in masterLibrary.solutions.items():
+            admit(sol)
             solutions.append(sol.originalSolution)
             solIndex.append(sol.index)
         for name, lib in masterLibrary.lazyLibraries.items():
             for _, sol in lib.solutions.items():
                 _setSolutionState(sol.originalSolution, "codeObjectFile", name)
+                admit(sol)
                 solutions.append(sol.originalSolution)
                 solIndex.append(sol.index)
 
@@ -1773,6 +1804,7 @@ def main(argv: Optional[List[str]] = None) -> Optional[int]:
 
     arguments = parseArguments() if argv is None else parseArguments(argv)
     setVerbosity(arguments["PrintLevel"])
+    print1(f"[codegen] mode={'ON' if arguments.get('EnableNewCodegen') else 'OFF'}")
     outputPath = Path(ensurePath(os.path.abspath(arguments["OutputPath"])))
     cxxCompiler, _, offloadBundler, _ = validateToolchain(
         arguments["CxxCompiler"],
@@ -1801,7 +1833,9 @@ def main(argv: Optional[List[str]] = None) -> Optional[int]:
     isaInfoMap = makeIsaInfoMap(targetIsas, cxxCompiler)
     applyArchCapOverrides(isaInfoMap, archs)
 
-    assignGlobalParameters(arguments, isaInfoMap)
+    assignGlobalParameters(
+        {k: v for k, v in arguments.items() if k != "EnableNewCodegen"}, isaInfoMap
+    )
 
     # StinkyTofu selects its cost table by name, and two steppings share one ISA,
     # so the ISA-derived name would land on the base arch's table. Hand it the

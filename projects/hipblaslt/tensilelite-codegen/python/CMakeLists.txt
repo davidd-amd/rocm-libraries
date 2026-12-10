@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 
 find_package(Python 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
-find_package(nanobind CONFIG REQUIRED)
+if(NOT COMMAND nanobind_add_module)
+    find_package(nanobind CONFIG REQUIRED)
+endif()
 
 # Reuse the same builder object code that the standalone generator uses.
 set_target_properties(compute-probe-builder register-allocation PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -10,6 +12,19 @@ nanobind_add_module(_probe binding.cpp)
 target_include_directories(_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(_probe PRIVATE compute-probe-builder register-allocation)
 target_compile_options(_probe PRIVATE -Wall -Wextra -Werror)
+
+if(TL_ENABLE_PRODUCT_BINDING)
+    target_sources(_probe PRIVATE product-binding.cpp)
+    target_compile_definitions(_probe PRIVATE TL_ENABLE_PRODUCT_BINDING)
+    set(package_dir "${CMAKE_CURRENT_BINARY_DIR}/tensilelite_codegen_probe")
+    file(MAKE_DIRECTORY "${package_dir}")
+    set_target_properties(_probe PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "$<1:${package_dir}>"
+        RUNTIME_OUTPUT_DIRECTORY "$<1:${package_dir}>")
+    foreach(source __init__.py worker.py)
+        configure_file("tensilelite_codegen_probe/${source}" "${package_dir}/${source}" COPYONLY)
+    endforeach()
+endif()
 
 install(TARGETS _probe
     LIBRARY DESTINATION tensilelite_codegen_probe COMPONENT tl-python-probe

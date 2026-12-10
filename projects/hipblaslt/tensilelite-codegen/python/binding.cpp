@@ -75,7 +75,14 @@ nb::tuple generate_probe(std::string_view name, std::string_view target, int wav
 
 }
 
+#ifdef TL_ENABLE_PRODUCT_BINDING
+void bind_product(nanobind::module_&);
+#endif
+
 NB_MODULE(_probe, module)
 {
     module.def("generate_probe", &generate_probe);
+#ifdef TL_ENABLE_PRODUCT_BINDING
+    bind_product(module);
+#endif
 }

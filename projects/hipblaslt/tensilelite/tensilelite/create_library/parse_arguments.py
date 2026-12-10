@@ -214,9 +214,16 @@ def parseArguments(input: Optional[List[str]] = None) -> Dict[str, Any]:
         "in StreamK hybrid-assignment kernels"
     )
 
+    argParser.add_argument(
+        "--enable-new-codegen",
+        action="store_true",
+        help="Use the native provider for the captured gfx950 K0 request",
+    )
+
     args = argParser.parse_args(input)
 
     arguments = {}
+    arguments["EnableNewCodegen"] = args.enable_new_codegen
     arguments["RuntimeLanguage"] = args.RuntimeLanguage
     arguments["CodeObjectVersion"] = coVersionMap[args.CodeObjectVersion]
     arguments["Architecture"] = args.Architecture
