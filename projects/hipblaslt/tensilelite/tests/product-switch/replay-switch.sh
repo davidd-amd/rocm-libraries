@@ -53,14 +53,12 @@ printf '227c5e1de449559157d23a57987307dd77f5711a3f21b6c16b3d48344896940e  %s\n' 
 off=$!
 "$fixture/product-build.sh" on2 ON ON &
 on=$!
-"$fixture/product-build.sh" rollback2 OFF ON &
-rollback=$!
 failed=0
-for child in "$off" "$on" "$rollback"; do
+for child in "$off" "$on"; do
     wait "$child" || failed=1
 done
 test "$failed" -eq 0
-for run in off2 on2 rollback2; do
+for run in off2 on2; do
     [[ -f "$output/runs/$run/device-library/tensilelite-device-libraries.stamp" ]]
 done
 
@@ -82,12 +80,19 @@ test "$failed" -eq 0
 cmake=${TL_CMAKE:-/usr/bin/cmake}
 ctest=$(dirname "$cmake")/ctest
 mkdir "$output/reports"
-for run in off2 on2 rollback2; do
+for run in off2 on2; do
     case "$run" in
         off2) report=off ;;
         on2) report=on ;;
-        rollback2) report=rollback_off ;;
     esac
     "$ctest" --test-dir "$output/runs/$run" -R '^codegen-product-switch$' --no-tests=error \
         --output-on-failure --output-junit "$output/reports/$report.xml"
 done
+
+# Restore the incumbent in a new directory after verifying the native ON build.
+"$fixture/product-build.sh" rollback2 OFF ON
+test -f "$output/runs/rollback2/device-library/tensilelite-device-libraries.stamp"
+"$ctest" --test-dir "$output/runs/rollback2" -R '^codegen-product-switch$' --no-tests=error \
+    --output-on-failure --output-junit "$output/reports/rollback_off.xml"
+"$ctest" --test-dir "$output/runs/rollback2" -R '^codegen-rollback$' --no-tests=error \
+    --output-on-failure --output-junit "$output/reports/rollback.xml"

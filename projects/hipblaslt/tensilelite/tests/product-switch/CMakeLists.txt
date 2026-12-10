@@ -22,10 +22,15 @@ if(TL22_SWITCH_COMPARATOR)
     set(TL22_REPLAY_ROOT "${CMAKE_CURRENT_BINARY_DIR}" CACHE PATH "Completed product switch runs")
     set(TL22_SWITCH_MODE "all" CACHE STRING "Product switch evidence mode")
     enable_testing()
-    add_test(NAME codegen-product-switch COMMAND "${Python3_EXECUTABLE}"
+    set(switch_check "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/verify-switch.py"
-        --root "${TL22_REPLAY_ROOT}" --mode "${TL22_SWITCH_MODE}"
+        --root "${TL22_REPLAY_ROOT}"
         --comparator "${TL22_SWITCH_COMPARATOR}"
-        --worker-reference "${CMAKE_CURRENT_LIST_DIR}/incumbent-worker.json"
+        --worker-reference "${CMAKE_CURRENT_LIST_DIR}/incumbent-worker.json")
+    add_test(NAME codegen-product-switch COMMAND ${switch_check} --mode "${TL22_SWITCH_MODE}"
         --receipt "${CMAKE_CURRENT_BINARY_DIR}/receipt.json")
+    if(TL22_SWITCH_MODE STREQUAL "rollback_off")
+        add_test(NAME codegen-rollback COMMAND ${switch_check} --mode rollback
+            --receipt "${CMAKE_CURRENT_BINARY_DIR}/rollback-receipt.json")
+    endif()
 endif()

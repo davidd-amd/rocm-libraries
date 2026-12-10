@@ -61,6 +61,14 @@ The raw assembly, linked GEMM, conversion helper, and generated shard are
 checked against the incumbent. The reports' build directories each contain
 a `receipt.json` which identifies the tested outputs.
 
+After the ON checks pass, the script rebuilds with the flag explicitly OFF
+in `runs/rollback2`. It runs `codegen-rollback` there to check the OFF,
+ON, and restored providers and compare the outputs with the incumbent
+reference. The named check records `reports/rollback.xml` and
+`runs/rollback2/rollback-receipt.json`. The local replay can demonstrate
+the restore on this fixture; the release owner sets and accepts the
+production validation cycles separately.
+
 ## Reuse the native outputs
 
 Give the [split host fixture](../product-split/README.md) the ON build

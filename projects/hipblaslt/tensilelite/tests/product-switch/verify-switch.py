@@ -12,7 +12,7 @@ from shutil import copyfile
 import subprocess
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--mode", choices=("all", "off", "on", "rollback_off"), default="all")
+parser.add_argument("--mode", choices=("all", "off", "on", "rollback_off", "rollback"), default="all")
 parser.add_argument("--root", type=Path, required=True)
 parser.add_argument("--comparator", type=Path, required=True)
 parser.add_argument("--worker-reference", type=Path, required=True)
@@ -45,6 +45,7 @@ mode_inputs = {
     "off": ("off2",),
     "on": ("off2", "on2", "on-repeat", "default-comments2"),
     "rollback_off": ("off2", "rollback2"),
+    "rollback": ("off2", "on2", "rollback2"),
 }
 specs = (
     ("off2", "OFF", False, "source"),
@@ -89,7 +90,12 @@ for label in ("on2", "on-repeat", "rollback2"):
         subprocess.run([args.comparator, comparisons / "off2", comparisons / label], check=True)
 
 reference = json.loads(args.worker_reference.read_text())[0]["result"]
-worker_inputs = {"off": ("off",), "on": ("on", "near-miss", "error"), "rollback_off": ("off",)}
+worker_inputs = {
+    "off": ("off",),
+    "on": ("on", "near-miss", "error"),
+    "rollback_off": ("off",),
+    "rollback": ("off", "on"),
+}
 worker = {}
 for label, expected_provider in (
     ("off", "incumbent"),
