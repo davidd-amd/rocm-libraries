@@ -64,3 +64,22 @@ Use `"$build/compare-artifacts" EXPECTED_DIRECTORY ACTUAL_DIRECTORY` to check
 another pair of artifact trees. It returns 0 for identical trees, 1 with the
 first missing or added name or first changed byte for different trees, and 2 if
 it cannot read or compare the inputs. Byte offsets are zero based.
+
+## Compare reference assembly spans
+
+`render_reference_assembly` in `reference-assembly.hpp` writes the sections
+in the order supplied by its caller. The caller also supplies the backing
+register ranges for symbolic operands, immediate formats and comments.
+Keep borrowed names and comment strings alive through rendering. The function
+checks that each named operand refers to the same register as the instruction.
+
+```sh
+ctest --test-dir "$build" -L unit -R '^reference-renderer-test$' --no-tests=error --output-on-failure
+ctest --test-dir "$build" -L integration -R '^reference-renderer-probe$' --no-tests=error --output-on-failure
+```
+
+The first test renders synthetic instructions and changes the declaration
+order. The second constructs the eight TL-14d spans in a CPU fixture and
+compares them with the corresponding intervals in the saved K0 assembly.
+The fixture receives only its output directory. The comparison script reads
+the reference and retains both sets under `reference-renderer/` in the build.

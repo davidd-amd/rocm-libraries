@@ -1,0 +1,278 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+#include "resources.hpp"
+
+#include <array>
+#include <cstdint>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <variant>
+#include <vector>
+
+namespace tensilelite::codegen {
+
+enum class IntegerStyle { decimal, hexadecimal };
+
+struct ReferenceInteger {
+    std::int64_t value;
+    IntegerStyle style= IntegerStyle::decimal;
+};
+
+struct RegisterName {
+    std::string_view name;
+    Reg range;
+};
+
+struct RegisterOffset {
+    RegisterName base;
+    unsigned offset;
+};
+
+struct SymbolicRegister {
+    RegisterOffset reference;
+    bool spell_zero_offset=false;
+};
+
+using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle>;
+
+struct ReferenceNodeStyle {
+    std::vector<ReferenceOperand> operands;
+    std::string_view comment;
+};
+
+struct ReferenceInstructions {
+    Sequence sequence;
+    std::vector<ReferenceNodeStyle> styles;
+};
+
+struct ReferenceAlias {
+    std::string_view name;
+    std::variant<Reg, RegisterOffset, ReferenceInteger> assignment;
+
+    template<class Assignment>
+    ReferenceAlias(std::string_view name, Assignment value)
+        : name(name), assignment(std::in_place_type<Assignment>, value) {}
+};
+struct ReferenceLabel { std::string_view name, comment; };
+struct ReferenceComment { std::string_view text; };
+struct ReferenceBanner { std::string_view title; };
+struct ReferenceBlank {};
+struct ReferenceSrdUpperWord { std::uint32_t bits; };
+struct ReferenceDeclarations { std::string_view text; };
+
+struct ReferenceHeading {
+    std::string_view architecture, symbol;
+    unsigned text_alignment=8, descriptor_alignment=6;
+};
+
+struct ReferenceConfig {
+    ResourceUsage usage;
+    std::array<unsigned,2> thread_tile, subgroup, vector_width, global_read_width;
+    std::array<bool,2> direct_to_lds;
+    bool scalar_global_read_offsets;
+};
+
+using ReferenceSection = std::variant<ReferenceHeading, ReferenceConfig, ReferenceDeclarations,
+    ReferenceLabel, ReferenceAlias, ReferenceInstructions, ReferenceComment, ReferenceBanner,
+    ReferenceBlank, ReferenceSrdUpperWord>;
+struct KernelAssembly { std::vector<ReferenceSection> sections; };
+
+struct ReferenceRenderStyle {
+    unsigned instruction_comment_column=51;
+};
+
+namespace reference_detail {
+inline constexpr std::string_view divider = "/******************************************/\n";
+
+inline void named_banner_line(std::ostream& out, std::string_view text) {
+    out << "/* " << std::left << std::setw(38) << text << " */\n";
+}
+
+inline void banner(std::ostream& out, std::string_view title) {
+    out << divider;
+    named_banner_line(out,title);
+    out << divider;
+}
+
+inline const char* python_boolean(bool value) { return value ? "True" : "False"; }
+
+inline void integer(std::ostream& out, ReferenceInteger value) {
+    if (value.style == IntegerStyle::decimal) {
+        out << value.value;
+        return;
+    }
+    const auto bits=static_cast<std::uint64_t>(value.value);
+    if (value.value < 0) out << '-';
+    out << "0x" << std::hex << (value.value<0 ? std::uint64_t{0}-bits : bits) << std::dec;
+}
+
+inline void label(std::ostream& out,std::string_view name,std::string_view comment) {
+    out << name << ':';
+    if (!comment.empty()) out << "  /// " << comment;
+    out << '\n';
+}
+
+inline void offset(std::ostream& out, const RegisterOffset& value,bool force) {
+    value.base.range.part(value.offset);
+    out << value.base.name;
+    if (force || value.offset) out << '+' << value.offset;
+}
+
+inline void instruction(std::ostream& out,const Instruction& instruction,
+    const ReferenceNodeStyle& node_style, const ReferenceRenderStyle& style) {
+    if (!node_style.operands.empty() && node_style.operands.size()!=instruction.operands.size())
+        throw std::invalid_argument("reference style operand count");
+    std::ostringstream line;
+    line.imbue(std::locale::classic());
+    line << instruction.opcode;
+    for (std::size_t i=0;i<instruction.operands.size();++i) {
+        line << (i ? ", " : " ");
+        const auto& operand=instruction.operands[i];
+        const auto format=node_style.operands.empty() ? ReferenceOperand{} : node_style.operands[i];
+        if (const auto* symbolic=std::get_if<SymbolicRegister>(&format)) {
+            const auto* reg=std::get_if<Reg>(&operand);
+            const auto& ref=symbolic->reference;
+            const auto base=ref.base.range.part(ref.offset);
+            if (!reg || reg->bank!=base.bank || reg->first!=base.first ||
+                reg->width>ref.base.range.width-ref.offset)
+                throw std::invalid_argument("reference alias does not match the assigned register");
+            reg->validate();
+            line << (reg->bank==Bank::Scalar?'s':'v') << '[';
+            offset(line,ref,symbolic->spell_zero_offset || reg->width>1);
+            if (reg->width>1)
+                line << ':' << ref.base.name << '+' << (ref.offset+reg->width-1);
+            line << ']';
+        } else if (const auto* base=std::get_if<IntegerStyle>(&format)) {
+            const auto* value=std::get_if<std::int64_t>(&operand);
+            if (!value) throw std::invalid_argument("reference integer style on a non-integer operand");
+            integer(line,{*value,*base});
+        } else {
+            std::visit([&](const auto& item){ line << item; },operand);
+        }
+    }
+    const auto text=line.str();
+    out << text;
+    if (!node_style.comment.empty()) {
+        const auto padding=style.instruction_comment_column>text.size()
+            ? style.instruction_comment_column-text.size():1;
+        out << std::string(padding,' ') << "// " << node_style.comment;
+    }
+    out << '\n';
+}
+
+inline void section(std::ostream& out,const ReferenceHeading& value,const ReferenceRenderStyle&) {
+    out << '\n';
+    banner(out,"Begin Kernel");
+    out << ".amdgcn_target \"amdgcn-amd-amdhsa--" << value.architecture << "\"\n"
+        << ".text\n.protected " << value.symbol << "\n.globl " << value.symbol
+        << "\n.p2align " << value.text_alignment << "\n.type " << value.symbol
+        << ",@function\n.section .rodata,#alloc\n.p2align " << value.descriptor_alignment << '\n';
+}
+
+inline void section(std::ostream& out,const ReferenceConfig& value,const ReferenceRenderStyle&) {
+    out << ".text\n/* Num VGPR   =" << value.usage.vector << " */\n"
+        << "/* Num AccVGPR=" << value.usage.accumulator_count << " */\n"
+        << "/* Num SGPR   =" << value.usage.scalar << " */\n\n";
+    banner(out,"Optimizations and Config:");
+    out << "/* ThreadTile= " << value.thread_tile[0] << " x " << value.thread_tile[1] << " */\n"
+        << "/* SubGroup= " << value.subgroup[0] << " x " << value.subgroup[1] << " */\n"
+        << "/* VectorWidthA=" << value.vector_width[0] << " */\n"
+        << "/* VectorWidthB=" << value.vector_width[1] << " */\n"
+        << "/* GlobalReadVectorWidthA=" << value.global_read_width[0]
+            << ", GlobalReadVectorWidthB=" << value.global_read_width[1] << " */\n"
+        << "/* DirectToLdsA=" << python_boolean(value.direct_to_lds[0]) << " */\n"
+        << "/* DirectToLdsB=" << python_boolean(value.direct_to_lds[1]) << " */\n"
+        << "/* UseSgprForGRO=" << python_boolean(value.scalar_global_read_offsets) << " */\n";
+}
+
+inline void section(std::ostream& out,const ReferenceDeclarations& value,const ReferenceRenderStyle&) {
+    out << value.text;
+}
+
+inline void section(std::ostream& out,const ReferenceLabel& value,const ReferenceRenderStyle&) {
+    label(out,value.name,value.comment);
+}
+
+inline void section(std::ostream& out,const ReferenceAlias& value,const ReferenceRenderStyle&) {
+    out << ".set " << value.name << ", ";
+    std::visit([&](const auto& assignment) {
+        using T=std::decay_t<decltype(assignment)>;
+        if constexpr(std::is_same_v<T,Reg>) {
+            assignment.validate();
+            out << assignment.first;
+        } else if constexpr(std::is_same_v<T,RegisterOffset>) {
+            offset(out,assignment,true);
+        } else {
+            integer(out,assignment);
+        }
+    },value.assignment);
+    out << '\n';
+}
+
+inline void section(std::ostream& out,const ReferenceInstructions& value,const ReferenceRenderStyle& style) {
+    const auto& nodes=value.sequence.nodes();
+    if (!value.styles.empty() && value.styles.size()!=nodes.size())
+        throw std::invalid_argument("reference style instruction count");
+    const ReferenceNodeStyle default_style{};
+    for (std::size_t i=0;i<nodes.size();++i) {
+        const auto& node_style=value.styles.empty() ? default_style:value.styles[i];
+        if (const auto* item=std::get_if<Instruction>(&nodes[i]))
+            instruction(out,*item,node_style,style);
+        else
+            label(out,std::get<Label>(nodes[i]).name,node_style.comment);
+    }
+}
+
+inline void section(std::ostream& out,const ReferenceComment& value,const ReferenceRenderStyle&) {
+    out << "/* " << value.text << " */\n";
+}
+
+inline void section(std::ostream& out,const ReferenceBanner& value,const ReferenceRenderStyle&) {
+    banner(out,value.title);
+}
+
+inline void section(std::ostream& out,ReferenceBlank,const ReferenceRenderStyle&) {
+    out << '\n';
+}
+
+inline void section(std::ostream& out,const ReferenceSrdUpperWord& value,const ReferenceRenderStyle& style) {
+    struct Field { std::string_view name; unsigned width; };
+    constexpr Field fields[]={
+        {"dst_sel_x",3},{"dst_sel_y",3},{"dst_sel_z",3},{"dst_sel_w",3},
+        {"num_format",3},{"data_format",4},{"user_vm_enable",1},{"user_vm_mode",1},
+        {"index_stride",2},{"add_tid_enable",1},{"_unusedA",3},{"nv",1},{"_unusedB",2},{"type",2},
+    };
+    out << divider;
+    named_banner_line(out,"Bits 127:96 of SRD.");
+    std::ostringstream hex;
+    hex.imbue(std::locale::classic());
+    hex << "hex: ";
+    integer(hex,{value.bits,IntegerStyle::hexadecimal});
+    named_banner_line(out,hex.str());
+    unsigned offset=0;
+    for (const auto& field:fields) {
+        const auto mask=(std::uint32_t{1}<<field.width)-1;
+        const auto bits=(value.bits>>offset)&mask;
+        named_banner_line(out,std::string(field.name)+" ("+std::to_string(field.width)+"b): "+std::to_string(bits));
+        offset+=field.width;
+    }
+    out << divider;
+    section(out,ReferenceAlias{"Srd127_96",ReferenceInteger{value.bits,IntegerStyle::hexadecimal}},style);
+}
+}
+
+inline std::string render_reference_assembly(const KernelAssembly& kernel,const ReferenceRenderStyle& style={}) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    for (const auto& part:kernel.sections)
+        std::visit([&](const auto& item){ reference_detail::section(out,item,style); },part);
+    return out.str();
+}
+}

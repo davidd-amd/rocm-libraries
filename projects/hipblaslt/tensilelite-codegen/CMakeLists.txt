@@ -153,4 +153,18 @@ if(BUILD_TESTING)
         --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
         --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" ${repeatability_tool_args})
     set_tests_properties(probe-repeatability PROPERTIES LABELS integration)
+
+    add_prototype_executable(reference-renderer-test reference-renderer-test.cpp)
+    add_test(NAME reference-renderer-test COMMAND reference-renderer-test)
+    set_tests_properties(reference-renderer-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(reference-renderer-fixture reference-renderer-fixture.cpp)
+    target_link_libraries(reference-renderer-fixture PRIVATE register-allocation)
+    add_test(NAME reference-renderer-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-14d
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:reference-renderer-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/reference-renderer")
+    set_tests_properties(reference-renderer-probe PROPERTIES LABELS integration)
 endif()
