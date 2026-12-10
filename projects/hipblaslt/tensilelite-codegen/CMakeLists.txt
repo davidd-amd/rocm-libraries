@@ -292,6 +292,28 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport" ${batch_transport_args})
     set_tests_properties(batch-transport-probe PROPERTIES LABELS "${batch_transport_labels}")
 
+    add_prototype_executable(reduction-test reduction-test.cpp)
+    target_link_libraries(reduction-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME reduction-test COMMAND reduction-test)
+    set_tests_properties(reduction-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(reduction-emission-fixture reduction-emission-fixture.cpp)
+    target_link_libraries(reduction-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(reduction_probe_args)
+    set(reduction_probe_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND reduction_probe_args --assembler "${TL_LLVM_MC}" --assembly-request reduction
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol reduction_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND reduction_probe_labels cpu-assembly)
+    endif()
+    add_test(NAME reduction-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-07
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:reduction-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/reduction" ${reduction_probe_args})
+    set_tests_properties(reduction-probe PROPERTIES LABELS "${reduction_probe_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

@@ -1,0 +1,132 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "app/k0-entry.hpp"
+#include "reduction-indices.hpp"
+
+#include <cassert>
+
+namespace tensilelite::test {
+namespace index_check {
+
+namespace c=tensilelite::codegen;
+namespace a=tensilelite::app;
+
+struct LaneMachine {
+    std::array<std::uint32_t,128> vector_regs{},scalar_regs{};
+    bool vcc=false;
+    unsigned waits=0;
+
+    std::uint32_t& reg(c::Reg r) {
+        assert(r.width==1);
+        return (r.bank==c::Bank::Scalar ? scalar_regs : vector_regs).at(r.first);
+    }
+    void execute(const c::KernelAssembly& program) {
+        for (const auto& section:program.sections) {
+            const auto* stream=std::get_if<c::ReferenceInstructions>(&section);
+            if (!stream) continue;
+            for (const auto& node:stream->sequence.nodes()) {
+                const auto& inst=std::get<c::Instruction>(node);
+                const auto& op=inst.opcode;
+                const auto value=[&](unsigned i) {
+                    const auto& operand=inst.operands.at(i);
+                    if (const auto* r=std::get_if<c::Reg>(&operand)) return reg(*r);
+                    return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
+                };
+                const auto put=[&](std::uint32_t x) { reg(std::get<c::Reg>(inst.operands[0]))=x; };
+                const auto float_value=[&](unsigned i) { return std::bit_cast<float>(value(i)); };
+                const auto put_float=[&](float x) { put(std::bit_cast<std::uint32_t>(x)); };
+                if (op=="v_and_b32") put(value(1)&value(2));
+                else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
+                else if (op=="v_lshrrev_b32") put(value(2)>>value(1));
+                else if (op=="v_lshl_add_u32") put((value(1)<<value(2))+value(3));
+                else if (op=="v_add_u32") put(value(1)+value(2));
+                else if (op=="v_add_co_u32" || op=="v_addc_co_u32") {
+                    const auto sum=std::uint64_t(value(2))+value(3)+(op=="v_addc_co_u32" && vcc);
+                    put(sum);
+                    vcc=sum>>32;
+                } else if (op=="v_sub_u32") put(value(1)-value(2));
+                else if (op=="v_mul_lo_u32") put(value(1)*value(2));
+                else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
+                else if (op=="v_mov_b32" || op=="s_mov_b32" || op=="v_readfirstlane_b32") put(value(1));
+                else if (op=="v_cvt_f32_u32") put_float(static_cast<float>(value(1)));
+                else if (op=="v_rcp_iflag_f32") put_float(1.0f/float_value(1));
+                else if (op=="v_mul_f32") put_float(float_value(1)*float_value(2));
+                else if (op=="v_cvt_u32_f32") put(static_cast<std::uint32_t>(float_value(1)));
+                else if (op=="v_cmp_ne_u32") vcc=value(1)!=value(2);
+                else if (op=="s_waitcnt") {
+                    assert(std::get<std::string>(inst.operands[0])=="lgkmcnt(0)");
+                    ++waits;
+                } else assert(op=="s_nop" && value(0)==0);
+            }
+        }
+    }
+};
+
+struct LaneExpected { unsigned serial,read_a,read_b,write_a,write_b; };
+inline constexpr std::array lane_expectations{
+    LaneExpected{0,0,2176,0,2176}, LaneExpected{1,64,2178,2,2178},
+    LaneExpected{15,1016,2206,30,2206}, LaneExpected{16,8,2464,32,2208},
+    LaneExpected{31,1024,2494,62,2238}, LaneExpected{32,16,2752,64,2240},
+    LaneExpected{63,1040,3070,126,2302}, LaneExpected{64,1088,2176,136,2304},
+    LaneExpected{127,2128,3070,262,2430}, LaneExpected{128,0,2208,272,2464},
+    LaneExpected{255,2128,3102,534,2718},
+};
+
+inline void addresses(LaneMachine& m,const c::ReductionIndices& result,const LaneExpected& expect) {
+    assert(m.reg(result.read_a.range)==expect.read_a && m.reg(result.read_b.range)==expect.read_b);
+    assert(m.reg(result.write_a.range)==expect.write_a && m.reg(result.write_b.range)==expect.write_b);
+}
+
+} // namespace index_check
+
+inline void check_reduction_indices() {
+    using namespace index_check;
+    const auto entry=c::emit_kernel_entry(a::k0_entry_inputs,a::k0_entry_registers);
+    auto in=a::k0_reduction_index_inputs(entry.bindings);
+    auto registers=a::k0_reduction_index_registers();
+    // Independent noncanonical assignments ensure the emitter uses its
+    // typed register inputs for the scratch and returned addresses.
+    in.serial.range=c::v(44);
+    in.free_sizes.range=c::s(58,3);
+    registers.read[0].range=c::v(40);
+    registers.read[1].range=c::v(41);
+    registers.write[0].range=c::v(42);
+    registers.write[1].range=c::v(43);
+    registers.divide={c::v(45),c::v(46),c::v(47),c::v(48)};
+    registers.tile_count[0].range=c::s(61);
+    registers.tile_count[1].range=c::s(62);
+
+    for (const bool grouped:{false,true}) {
+        const auto result=c::emit_reduction_indices(in,registers,grouped);
+        for (const auto& expect:lane_expectations) {
+            LaneMachine m;
+            m.reg(in.serial.range)=expect.serial;
+            m.reg(in.free_sizes.range.part(0))=33;
+            m.reg(in.free_sizes.range.part(1))=64;
+            m.execute(result.instructions);
+            addresses(m,result,expect);
+            assert(m.reg(result.tile_count_x.range)==2 && m.reg(result.tile_count_y.range)==2);
+            assert(m.reg(result.lane_a_tile)==expect.serial/32 && m.reg(result.lane_a_unroll)==expect.serial%32);
+            assert(m.reg(result.lane_b_tile)==expect.serial%32 && m.reg(result.lane_b_unroll)==expect.serial/32);
+            assert(m.waits==1);
+        }
+
+        LaneMachine m;
+        m.reg(in.free_sizes.range.part(0))=0;
+        m.reg(in.free_sizes.range.part(1))=65;
+        m.execute(result.instructions);
+        assert(m.reg(result.tile_count_x.range)==0 && m.reg(result.tile_count_y.range)==3);
+    }
+
+    auto bad=registers;
+    bad.read[0].range=bad.lane_tile[0];
+    try {
+        (void)c::emit_reduction_indices(in,bad,false);
+        assert(false);
+    } catch (const std::invalid_argument&) {}
+}
+
+} // namespace tensilelite::test

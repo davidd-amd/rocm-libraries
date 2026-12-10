@@ -41,6 +41,9 @@ struct SymbolicRegister {
     // Some of the original range expressions omit the first +0.
     std::optional<bool> spell_zero_offset=std::nullopt;
     bool explicit_base_zero=false;
+    unsigned additional_zero_terms=0;
+    bool range_end_from_start=false;
+    std::optional<unsigned> extra_offset=std::nullopt;
 };
 
 struct SymbolicInteger { std::string_view name; std::int64_t value; };
@@ -48,9 +51,12 @@ struct BracketRegister { bool spell_zero_offset=false; };
 
 using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle, SymbolicInteger, BracketRegister>;
 
+struct ReferenceMemoryOffset { unsigned bytes; bool offen=false; };
+
 struct ReferenceNodeStyle {
     std::vector<ReferenceOperand> operands;
     std::string comment;
+    std::optional<ReferenceMemoryOffset> memory_offset;
 
     ReferenceNodeStyle()=default;
     ReferenceNodeStyle(std::vector<ReferenceOperand> formats,std::string_view text)
@@ -80,7 +86,10 @@ enum class ReferenceCommentStyle { block, line };
 struct ReferenceComment {
     std::string text;
     ReferenceCommentStyle style=ReferenceCommentStyle::block;
+    unsigned indentation=0;
 };
+struct ReferenceAlignment { unsigned bytes; };
+struct ReferenceAliasUndef { std::string_view name; };
 struct ReferenceBanner { std::string_view title; };
 struct ReferenceBlank {};
 struct ReferenceSrdUpperWord { std::uint32_t bits; };
@@ -100,7 +109,7 @@ struct ReferenceConfig {
 
 using ReferenceSection = std::variant<ReferenceHeading, ReferenceConfig, ReferenceDeclarations,
     ReferenceLabel, ReferenceAlias, ReferenceInstructions, ReferenceComment, ReferenceBanner,
-    ReferenceBlank, ReferenceSrdUpperWord>;
+    ReferenceBlank, ReferenceSrdUpperWord, ReferenceAlignment, ReferenceAliasUndef>;
 struct KernelAssembly { std::vector<ReferenceSection> sections; };
 
 struct ReferenceRenderStyle {
@@ -158,18 +167,36 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
         if (const auto* symbolic=std::get_if<SymbolicRegister>(&format)) {
             const auto* reg=std::get_if<Reg>(&operand);
             const auto& ref=symbolic->reference;
-            const auto base=ref.base.range.part(ref.offset);
+            ref.base.range.part(ref.offset);
+            const auto extra=symbolic->extra_offset.value_or(0);
+            if (extra>=ref.base.range.width-ref.offset || symbolic->additional_zero_terms>3)
+                throw std::invalid_argument("reference register expression");
+            const auto offset=ref.offset+extra;
+            const auto base=ref.base.range.part(offset);
             if (!reg || reg->bank!=base.bank || reg->first!=base.first ||
-                reg->width>ref.base.range.width-ref.offset)
+                reg->width>ref.base.range.width-offset ||
+                (symbolic->extra_offset && reg->width>1 && !symbolic->range_end_from_start))
                 throw std::invalid_argument("reference alias does not match the assigned register");
             reg->validate();
+            const auto expression=[&] {
+                line << ref.base.name;
+                if (symbolic->explicit_base_zero) line << "+0";
+                for (unsigned i=0;i<symbolic->additional_zero_terms;++i) line << "+0";
+                if (ref.offset || symbolic->spell_zero_offset.value_or(reg->width>1)) line << '+' << ref.offset;
+                if (symbolic->extra_offset) line << '+' << extra;
+            };
             line << (reg->bank==Bank::Scalar?'s':'v') << '[';
-            line << ref.base.name;
-            if (symbolic->explicit_base_zero) line << "+0";
-            if (ref.offset || symbolic->spell_zero_offset.value_or(reg->width>1)) line << '+' << ref.offset;
-            if (reg->width>1)
-                line << ':' << ref.base.name << (symbolic->explicit_base_zero ? "+0" : "") << '+'
-                    << (ref.offset+reg->width-1);
+            expression();
+            if (reg->width>1) {
+                line << ':';
+                if (symbolic->range_end_from_start) {
+                    expression();
+                    line << '+' << reg->width-1;
+                } else {
+                    line << ref.base.name << (symbolic->explicit_base_zero ? "+0" : "") << '+'
+                        << (offset+reg->width-1);
+                }
+            }
             line << ']';
         } else if (const auto* spelling=std::get_if<BracketRegister>(&format)) {
             const auto* reg=std::get_if<Reg>(&operand);
@@ -189,6 +216,11 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
         } else {
             std::visit([&](const auto& item){ line << item; },operand);
         }
+    }
+    if (node_style.memory_offset) {
+        const auto [offset,offen]=*node_style.memory_offset;
+        if (offen) line << " offen";
+        line << " offset:" << offset;
     }
     const auto text=line.str();
     out << text;
@@ -264,12 +296,22 @@ inline void section(std::ostream& out,const ReferenceInstructions& value,const R
 }
 
 inline void section(std::ostream& out,const ReferenceComment& value,const ReferenceRenderStyle&) {
+    out << std::string(value.indentation,' ');
     if (value.style==ReferenceCommentStyle::line) out << "// " << value.text << '\n';
     else out << "/* " << value.text << " */\n";
 }
 
 inline void section(std::ostream& out,const ReferenceBanner& value,const ReferenceRenderStyle&) {
     banner(out,value.title);
+}
+
+inline void section(std::ostream& out,ReferenceAlignment value,const ReferenceRenderStyle&) {
+    if (!value.bytes || (value.bytes & (value.bytes-1))) throw std::invalid_argument("reference alignment");
+    out << ".align " << value.bytes << '\n';
+}
+
+inline void section(std::ostream& out,ReferenceAliasUndef value,const ReferenceRenderStyle&) {
+    out << ".set " << value.name << ", UNDEF\n";
 }
 
 inline void section(std::ostream& out,ReferenceBlank,const ReferenceRenderStyle&) {
