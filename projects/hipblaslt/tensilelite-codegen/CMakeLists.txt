@@ -193,3 +193,8 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/kernel-entry" ${kernel_entry_tools})
     set_tests_properties(kernel-entry-probe PROPERTIES LABELS "${kernel_entry_labels}")
 endif()
+
+option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
+if(TL_ENABLE_PYTHON_BINDING)
+    add_subdirectory(python)
+endif()
