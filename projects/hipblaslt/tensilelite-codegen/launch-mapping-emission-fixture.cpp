@@ -1,0 +1,79 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-descriptor.hpp"
+#include "launch-mapping.hpp"
+#include "reduction-indices.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+namespace {
+
+namespace app=tensilelite::app;
+namespace c=tensilelite::codegen;
+
+void save(const std::filesystem::path& path,std::string_view contents) {
+    std::ofstream file(path,std::ios::binary);
+    file.exceptions(std::ios::failbit|std::ios::badbit);
+    file << contents;
+}
+
+} // namespace
+
+int main(int argc,char** argv) {
+    if (argc!=2 && (argc!=3 || std::string_view(argv[1])!="--emit-launch-mapping-probe")) return 2;
+    try {
+        using c::s;
+        using c::v;
+        const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+        const auto& e=entry.bindings;
+        const auto lds_inputs=app::k0_reduction_index_inputs(e);
+        const auto setup=c::emit_reduction_indices(lds_inputs,app::k0_reduction_index_registers(),false);
+        const c::RegisterName x{"sgprWorkGroup0",e.workgroups.range.part(0)};
+        const c::RegisterName y{"sgprWorkGroup1",e.workgroups.range.part(1)};
+        const c::RegisterName batch{"sgprWorkGroup2",e.workgroups.range.part(2)};
+        const c::GridInputs grid{x,setup.tile_count_x,setup.tile_count_y,e.gsu};
+        const c::GridDecodeRegisters regs{x,y,batch,s(16),v(12,2)};
+        auto xcc=c::emit_xcc_remap({x,e.wgm,e.workgroup_count,"label_skip_WGMXCC","label_XCCG_nonzero"},
+            {s(52),s(53),s(49),s(50),s(51),v(12,4)});
+        auto ordinary=c::emit_grid_decode(grid,s(17),regs,c::OrdinaryGridExit{"label_MultiGemmEnd"});
+        auto grouped=c::emit_grid_decode(grid,s(17),regs,c::GroupedGridExit{
+            lds_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
+        // The complete kernel normalizes the split grid Y before WGM in TL-09.
+        // This assembly fixture supplies the same register binding at that seam.
+        auto mapped=c::emit_workgroup_mapping(grouped.x,{grouped.y},grouped.batch,
+            {e.wgm,setup.tile_count_x,setup.tile_count_y,"label_WGMPositive","label_WGM"},
+            {x,y,s(16),s(17),s(18),s(19),s(20),v(12,4)});
+        const std::array fragments{&xcc,&ordinary.instructions,&grouped.instructions,&mapped.instructions};
+        if (argc==2) {
+            const std::filesystem::path out=argv[1];
+            if (!std::filesystem::create_directory(out)) throw std::runtime_error("output already exists");
+            for (std::size_t i=0;i<fragments.size();++i)
+                save(out/(std::to_string(i+1)+".s"),c::render_reference_assembly(*fragments[i]));
+            return 0;
+        }
+
+        c::KernelAssembly aliases;
+        for (const auto& role:{x,y,batch,e.wgm,e.gsu,setup.tile_count_x,setup.tile_count_y,lds_inputs.free_sizes})
+            aliases.sections.emplace_back(c::ReferenceAlias{role.name,role.range});
+        constexpr std::string_view symbol="launch_mapping_probe";
+        std::ostringstream source;
+        source << ".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n.globl " << symbol
+            << "\n.p2align 8\n.type " << symbol << ",@function\n" << symbol << ":\n"
+            << c::render_reference_assembly(aliases)
+            << c::render_reference_assembly(xcc)
+            << c::render_reference_assembly(ordinary.instructions)
+            << c::render_reference_assembly(grouped.instructions)
+            << "label_MultiGemmEnd:\n"
+            << c::render_reference_assembly(mapped.instructions)
+            << "s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
+        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
+        save(argv[2],source.str());
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

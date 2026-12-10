@@ -1,0 +1,240 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "launch-mapping.hpp"
+
+#include <bit>
+#include <cassert>
+#include <map>
+#include <set>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+using c::s;
+using c::v;
+
+// The mapping operands are uniform. Execute one active lane of the emitted
+// nodes, including SCC branches and the reciprocal corrections using EXEC.
+struct Machine {
+    std::array<std::uint32_t,c::kPrototypeRegisterBound> scalar{},vector{};
+    bool exec=true,scc=false,stopped=false;
+
+    auto& reg(c::Reg r) {
+        return (r.bank==c::Bank::Scalar ? scalar : vector).at(r.first);
+    }
+
+    void run(const c::KernelAssembly& program,std::string_view exit={},bool skip_first_scalar_subtract=false) {
+        std::map<std::string_view,std::size_t> labels;
+        std::vector<const c::Instruction*> instructions;
+        for (const auto& section:program.sections) {
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+                assert(labels.emplace(label->name,instructions.size()).second);
+            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
+                for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::Instruction>(node));
+        }
+        for (std::size_t pc=0;pc<instructions.size();) {
+            const auto& inst=*instructions[pc++];
+            const auto& op=inst.opcode;
+            const auto value=[&](unsigned i) -> std::uint32_t {
+                const auto& item=inst.operands.at(i);
+                if (const auto* r=std::get_if<c::Reg>(&item)) return reg(*r);
+                return static_cast<std::uint32_t>(std::get<std::int64_t>(item));
+            };
+            const auto put=[&](std::uint32_t n) { reg(std::get<c::Reg>(inst.operands[0]))=n; };
+            const auto signed_value=[&](unsigned i) { return std::bit_cast<std::int32_t>(value(i)); };
+            const auto f32=[&](unsigned i) { return std::bit_cast<float>(value(i)); };
+            const auto put_f32=[&](float n) { put(std::bit_cast<std::uint32_t>(n)); };
+            const auto f64=[&](unsigned i) {
+                const auto pair=std::get<c::Reg>(inst.operands.at(i));
+                assert(pair.width==2);
+                return std::bit_cast<double>(std::uint64_t(reg(pair.part(0)))|(std::uint64_t(reg(pair.part(1)))<<32));
+            };
+            const auto put_f64=[&](double n) {
+                const auto pair=std::get<c::Reg>(inst.operands[0]);
+                assert(pair.width==2);
+                const auto bits=std::bit_cast<std::uint64_t>(n);
+                reg(pair.part(0))=static_cast<std::uint32_t>(bits);
+                reg(pair.part(1))=static_cast<std::uint32_t>(bits>>32);
+            };
+            if (op=="s_branch" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1") {
+                if ((op=="s_cbranch_scc0" && scc) || (op=="s_cbranch_scc1" && !scc)) continue;
+                const auto& target=std::get<std::string>(inst.operands[0]);
+                if (target==exit && !exit.empty()) return;
+                pc=labels.at(target);
+            } else if (op=="s_endpgm") {
+                stopped=true;
+                return;
+            } else if (op=="s_mov_b64") {
+                assert(std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1);
+                exec=true;
+            } else if (op=="v_readfirstlane_b32") {
+                assert(exec);
+                put(value(1));
+            } else if (op.starts_with("v_") && !exec) continue;
+            else if (op=="s_mov_b32") put(value(1));
+            else if (op=="s_cmov_b32") { if (scc) put(value(1)); }
+            else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
+            else if (op=="s_cmp_gt_i32") scc=signed_value(0)>signed_value(1);
+            else if (op=="s_cmp_ge_i32") scc=signed_value(0)>=signed_value(1);
+            else if (op=="s_cmp_gt_u32") scc=value(0)>value(1);
+            else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
+            else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
+            else if (op=="s_sext_i32_i16") put(std::bit_cast<std::int16_t>(static_cast<std::uint16_t>(value(1))));
+            else if (op=="s_abs_i32") put(std::abs(signed_value(1)));
+            else if (op=="s_ff1_i32_b32") put(value(1)==0 ? ~0u : std::countr_zero(value(1)));
+            else if (op=="s_bfm_b32") put(((1u<<(value(1)&31))-1)<<(value(2)&31));
+            else if (op=="s_lshr_b32") put(value(1)>>(value(2)&31));
+            else if (op=="s_lshl_b32") put(value(1)<<(value(2)&31));
+            else if (op=="s_and_b32") put(value(1)&value(2));
+            else if (op=="s_add_u32" || op=="v_add_u32") put(value(1)+value(2));
+            else if (op=="s_sub_u32" || op=="v_sub_u32") {
+                const bool skip=op=="s_sub_u32" && std::exchange(skip_first_scalar_subtract,false);
+                put(skip ? value(1) : value(1)-value(2));
+            }
+            else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
+            else if (op=="v_cmpx_eq_u32") exec=value(1)==value(2);
+            else if (op=="v_cmpx_ge_u32") exec=value(1)>=value(2);
+            else if (op=="v_cmpx_gt_u32") exec=value(1)>value(2);
+            else if (op=="v_cvt_f32_u32") put_f32(static_cast<float>(value(1)));
+            else if (op=="v_rcp_iflag_f32") put_f32(1.0f/f32(1));
+            else if (op=="v_mul_f32") put_f32(f32(1)*f32(2));
+            else if (op=="v_cvt_u32_f32") put(static_cast<std::uint32_t>(f32(1)));
+            else if (op=="v_cvt_f64_u32") put_f64(value(1));
+            else if (op=="v_rcp_f64") put_f64(1.0/f64(1));
+            else if (op=="v_mul_f64") put_f64(f64(1)*f64(2));
+            else if (op=="v_cvt_u32_f64") put(static_cast<std::uint32_t>(f64(1)));
+            else throw std::runtime_error("unmodeled launch mapping instruction: "+op);
+        }
+    }
+};
+
+constexpr c::RegisterName x{"X",s(31)},y{"Y",s(32)},batch{"Batch",s(33)};
+constexpr c::RegisterName nx{"TilesX",s(44)},ny{"TilesY",s(45)},gsu{"PackedGSU",s(46)},wgm{"PackedWGM",s(47)};
+constexpr c::GridInputs grid{x,nx,ny,gsu};
+constexpr c::GridDecodeRegisters decode_regs{x,y,batch,s(48),v(40,2)};
+constexpr c::WorkgroupMapInputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
+constexpr c::WorkgroupMapRegisters map_regs{x,y,s(48),s(49),s(50),s(51),s(52),v(40,4)};
+
+struct Tile {
+    unsigned x,y,batch;
+    friend bool operator==(const Tile&,const Tile&)=default;
+};
+
+Tile grid_case(const c::RawGrid& decoded,unsigned index,unsigned split,unsigned problem_batches=2,
+    bool should_stop=false,bool skip_batch_adjustment=false) {
+    Machine m;
+    m.reg(x.range)=index;
+    m.reg(nx.range)=2; // M=33 at MT=32.
+    m.reg(ny.range)=3; // N=65 at MT=32.
+    m.reg(gsu.range)=0x2220c000|split; // Routing and stagger bits must not enter the divisor.
+    m.reg(s(62))=problem_batches;
+    m.run(decoded.instructions,"route_join",skip_batch_adjustment);
+    assert(m.stopped==should_stop && m.exec && m.reg(gsu.range)==(0x2220c000|split));
+    assert(m.reg(s(49))==split);
+    return {m.reg(decoded.x.range),m.reg(decoded.y.range),m.reg(decoded.batch.range)};
+}
+
+void grid_cases() {
+    const auto ordinary=c::emit_grid_decode(grid,s(49),decode_regs,c::OrdinaryGridExit{"route_join"});
+    const auto grouped=c::emit_grid_decode(grid,s(49),decode_regs,c::GroupedGridExit{
+        {"FreeSizes",s(60,3)},"stop","within_problem"});
+    for (const auto* decoded:{&ordinary,&grouped}) {
+        assert((grid_case(*decoded,7,2)==Tile{1,3,0}));
+        assert((grid_case(*decoded,11,2)==Tile{1,5,0}));
+        assert((grid_case(*decoded,12,2)==Tile{0,0,1}));
+        assert((grid_case(*decoded,7,1)==Tile{1,0,1}));
+    }
+    assert((grid_case(grouped,23,2)==Tile{1,5,1}));
+    assert((grid_case(grouped,24,2,2,true)==Tile{0,0,2}));
+
+    // Keep the flattened index in X across the batch boundary. The fixture
+    // must distinguish this emitted mutation from the correct second batch.
+    assert((grid_case(ordinary,12,2,2,false,true)!=Tile{0,0,1}));
+}
+
+Tile map_case(const c::MappedTile& mapped,unsigned x_in,unsigned normalized_y,int factor,unsigned tx,unsigned ty) {
+    Machine m;
+    m.reg(x.range)=x_in;
+    m.reg(y.range)=normalized_y;
+    m.reg(batch.range)=17;
+    m.reg(nx.range)=tx;
+    m.reg(ny.range)=ty;
+    m.reg(wgm.range)=0x03820000|std::uint16_t(factor);
+    m.run(mapped.instructions);
+    assert(m.exec && m.reg(batch.range)==17 && mapped.batch.range.first==batch.range.first);
+    return {m.reg(mapped.x.range),m.reg(mapped.y.range),m.reg(mapped.batch.range)};
+}
+
+void wgm_cases() {
+    const auto mapped=c::emit_workgroup_mapping(x,{y},batch,map_inputs,map_regs);
+    constexpr std::array identity{Tile{0,0,17},Tile{1,0,17},Tile{0,1,17},Tile{1,1,17},Tile{0,2,17},Tile{1,2,17}};
+    constexpr std::array positive{Tile{0,0,17},Tile{0,1,17},Tile{1,0,17},Tile{1,1,17},Tile{0,2,17},Tile{1,2,17}};
+    constexpr std::array negative{Tile{0,0,17},Tile{0,1,17},Tile{2,0,17},Tile{1,0,17},Tile{1,1,17},Tile{2,1,17}};
+    const auto check=[&](const auto& expected,int factor,unsigned tx,unsigned ty) {
+        std::set<std::pair<unsigned,unsigned>> seen;
+        for (unsigned i=0;i<expected.size();++i) {
+            const auto got=map_case(mapped,i%tx,i/tx,factor,tx,ty);
+            assert(got==expected[i] && got.x<tx && got.y<ty);
+            assert(seen.emplace(got.x,got.y).second);
+        }
+        assert(seen.size()==tx*ty);
+    };
+    check(identity,0,2,3);
+    check(identity,1,2,3);
+    check(identity,-1,2,3);
+    check(positive,2,2,3); // Final Y band is only one row.
+    check(negative,-2,3,2); // Final X band is only one column.
+    // Interleaved split-two raw Y=3 represents normalized Y=1, split=1.
+    assert((map_case(mapped,0,1,2,2,3)==Tile{1,0,17}));
+    assert((map_case(mapped,0,3,2,2,3)!=Tile{1,0,17}));
+}
+
+void xcc_cases() {
+    constexpr c::XccRemapInputs input{x,wgm,s(53),"xcc_skip","xcc_nonzero"};
+    constexpr c::XccRemapRegisters registers{s(48),s(49),s(50),s(51),s(52),v(40,4)};
+    const auto instructions=c::emit_xcc_remap(input,registers);
+    const auto check=[&](const auto& expected,unsigned width,unsigned cu_count) {
+        for (unsigned i=0;i<expected.size();++i) {
+            Machine m;
+            m.reg(x.range)=i;
+            m.reg(wgm.range)=(width<<16)|(cu_count<<22)|2;
+            m.reg(input.workgroup_count)=expected.size();
+            m.run(instructions);
+            assert(m.exec && m.reg(x.range)==expected[i]);
+        }
+    };
+    check(std::array{0u,1u,2u},1,0);
+    check(std::array{0u,5u,1u,6u,2u,7u,3u,8u,4u,9u,10u},2,0);
+    check(std::array{0u,2u,1u,3u,4u,6u,5u,7u,8u,9u},2,4);
+}
+
+void binding_cases() {
+    const auto rejects=[](auto&& emit) {
+        try {
+            emit();
+            assert(false);
+        } catch (const std::invalid_argument&) {}
+    };
+    rejects([] { (void)c::emit_grid_decode(grid,decode_regs.scratch,decode_regs,c::OrdinaryGridExit{"join"}); });
+    rejects([] {
+        auto r=map_regs;
+        r.mapped_y.range=s(50);
+        (void)c::emit_workgroup_mapping(x,{y},batch,map_inputs,r);
+    });
+    rejects([] {
+        auto r=map_regs;
+        r.factor=batch.range;
+        (void)c::emit_workgroup_mapping(x,{y},batch,map_inputs,r);
+    });
+}
+
+} // namespace
+
+int main() {
+    grid_cases();
+    wgm_cases();
+    xcc_cases();
+    binding_cases();
+}

@@ -314,6 +314,27 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/reduction" ${reduction_probe_args})
     set_tests_properties(reduction-probe PROPERTIES LABELS "${reduction_probe_labels}")
 
+    add_prototype_executable(launch-mapping-test launch-mapping-test.cpp)
+    add_test(NAME launch-mapping-test COMMAND launch-mapping-test)
+    set_tests_properties(launch-mapping-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(launch-mapping-emission-fixture launch-mapping-emission-fixture.cpp)
+    set(launch_mapping_args)
+    set(launch_mapping_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND launch_mapping_args --assembler "${TL_LLVM_MC}" --assembly-request launch-mapping
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol launch_mapping_probe
+            --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND launch_mapping_labels cpu-assembly)
+    endif()
+    add_test(NAME launch-mapping-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-08a
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:launch-mapping-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/launch-mapping" ${launch_mapping_args})
+    set_tests_properties(launch-mapping-probe PROPERTIES LABELS "${launch_mapping_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
