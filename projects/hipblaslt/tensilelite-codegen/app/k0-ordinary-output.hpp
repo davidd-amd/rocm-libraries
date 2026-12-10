@@ -4,7 +4,7 @@
 #pragma once
 
 #include "k0-output-setup.hpp"
-#include "../output-variants.hpp"
+#include "../ordinary-output.hpp"
 
 namespace tensilelite::app {
 
@@ -46,6 +46,38 @@ inline codegen::KernelAssembly emit_k0_beta_zero_output(const codegen::RoutedArg
     const K0SplitTraversal& traversal,const K0OutputSetup& output) {
     return codegen::emit_beta_zero_output(k0_output_variant_inputs(route,traversal,output),
         k0_beta_zero_registers,k0_beta_zero_labels,k0_beta_active_entry);
+}
+
+inline constexpr codegen::OutputRouteLabels k0_beta_active_labels{
+    k0_beta_active_entry,"label_GW_B1_FD0_GSU1","label_GW_B1_FD0_VW1_GSU1_NonEdge",
+    "label_GW_B1_FD0_VW1_GSU1_NonEdgeEnd","label_GW_B1_FD0_VW1_GSU1_Else","label_GW_B1_FD0_VW1_GSU1_Then",
+    k0_beta_zero_labels.output_end,
+    {{"label_Activation_None_Beta_1","label_Activation_Gelu_Beta_1","label_Activation_Relu_Beta_1",
+      "label_Activation_Sigmoid_Beta_1","label_Activation_Silu_Beta_1","label_Activation_Clamp_Beta_1"},
+      "label_Activation_End_Beta_1"},
+    {{"label_Activation_None_Beta","label_Activation_Gelu_Beta","label_Activation_Relu_Beta",
+      "label_Activation_Sigmoid_Beta","label_Activation_Silu_Beta","label_Activation_Clamp_Beta"},
+      "label_Activation_End_Beta"}};
+
+inline constexpr auto k0_beta_active_registers=[] {
+    using namespace codegen;
+    auto registers=k0_beta_zero_registers;
+    registers.normal={v(10,2),v(13),v(14),{v(9),v(9)},{v(7),v(7)}};
+    registers.edge={v(7,2),v(10),v(11),{v(13),v(16)},{v(12),v(15)}};
+    return registers;
+}();
+
+inline constexpr auto k0_beta_active_reads=[] {
+    using namespace codegen;
+    return OutputBetaReads{v(8),{v(12),v(15)},{v(9),v(14)}};
+}();
+
+inline codegen::OrdinaryOutput emit_k0_ordinary_output(const codegen::RoutedArguments& route,
+    const K0SplitTraversal& traversal,const K0OutputSetup& output) {
+    return codegen::emit_output(output.ordinary,output.ordinary_staging,
+        k0_output_variant_inputs(route,traversal,output),
+        {k0_beta_zero_registers,k0_beta_active_registers,k0_beta_active_reads},
+        {k0_beta_zero_labels,k0_beta_active_labels});
 }
 
 } // namespace tensilelite::app

@@ -45,6 +45,12 @@ struct OutputVariantRegisters {
     OutputVariantPathRegisters normal,edge;
 };
 
+struct OutputBetaReads {
+    Reg normal_offset; // One shared C offset; the C descriptor advances by row.
+    std::array<Reg,2> normal_values,edge_values; // C values for the two batch elements.
+    // Edge clips each C offset in the VGPR that will subsequently hold its D offset.
+};
+
 namespace output_variant_detail {
 
 using reduction_detail::Writer;
@@ -55,9 +61,10 @@ using reduction_detail::range;
 using batch_detail::shape;
 using batch_detail::no_overlap;
 
-inline void label_contract(const OutputRouteLabels& a,std::string_view other) {
+inline void label_contract(const OutputRouteLabels& a,std::optional<std::string_view> other=std::nullopt) {
     std::vector<std::string_view> labels{a.entry,a.factor_zero,a.normal,a.normal_end,a.edge_m,a.edge_n,
-        a.output_end,a.normal_activation.join,a.edge_activation.join,other};
+        a.output_end,a.normal_activation.join,a.edge_activation.join};
+    if (other) labels.push_back(*other);
     labels.insert(labels.end(),a.normal_activation.arms.begin(),a.normal_activation.arms.end());
     labels.insert(labels.end(),a.edge_activation.arms.begin(),a.edge_activation.arms.end());
     for (auto it=labels.begin();it!=labels.end();++it)
@@ -104,6 +111,19 @@ inline void validate(const OutputVariantInputs& in,const OutputVariantRegisters&
         r.edge.lds_offsets[1],r.edge.d_offsets[0],r.edge.d_offsets[1],r.oob,r.activation_tmp},lane);
     if (in.bias_lds!=0 || in.scale_lds!=1024 || in.buffer_oob.value!=0xfffff000 || in.buffer_oob.name.empty())
         throw std::invalid_argument("K0 output LDS placement or buffer OOB binding");
+}
+
+inline void validate_reads(const OutputVariantInputs& in,const OutputVariantRegisters& r,const OutputBetaReads& c) {
+    for (auto vgpr:{c.normal_offset,c.normal_values[0],c.normal_values[1],c.edge_values[0],c.edge_values[1]})
+        shape(vgpr,Bank::Vector,1);
+    const std::array lane{in.lanes.m,in.lanes.n,in.lanes.c_row,in.lanes.d_row};
+    no_overlap(std::array{c.normal_offset,c.normal_values[0],c.normal_values[1]},lane);
+    no_overlap(c.edge_values,lane);
+    no_overlap(std::array{c.normal_offset,c.normal_values[0],c.normal_values[1]},std::array{
+        r.normal.values,r.normal.bias,r.normal.scale,r.normal.lds_offsets[0],r.normal.d_offsets[0],r.activation_tmp});
+    no_overlap(c.edge_values,std::array{r.edge.values,r.edge.bias,r.edge.scale,r.edge.lds_offsets[0],
+        r.edge.lds_offsets[1],r.edge.d_offsets[0],r.edge.d_offsets[1],r.oob,r.activation_tmp});
+    no_overlap(std::array{in.descriptors[0].range,in.descriptors[1].range},std::array<Reg,0>{});
 }
 
 inline StyledOperand copy_name(const OutputVariantRegisters& r,Reg value) {
@@ -264,6 +284,51 @@ inline void zero_batches(Writer& w,const OutputVariantInputs& in,const OutputVar
     }
 }
 
+inline void active_batches(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
+    const OutputBetaReads& reads,Activation kind,bool edge) {
+    const auto& path=edge ? r.edge : r.normal;
+    const auto& old_c=edge ? reads.edge_values : reads.normal_values;
+    const auto srd_c=named(in.descriptors[0],0,4);
+    for (unsigned batch=0;batch<2;++batch) {
+        const auto first=batch*2;
+        batch_heading(w,edge,batch,true);
+        if (edge) w.op("","v_mov_b32",r.oob,in.buffer_oob);
+        for (unsigned i=0;i<2;++i) {
+            const auto element=first+i;
+            const auto address=edge ? path.d_offsets[i] : reads.normal_offset;
+            coordinate(w,element);
+            if (edge) {
+                edge_mask(w,in,r,element);
+                element_offset(w,address,in.lanes.c_row,in,r,true,true);
+            } else if (element==0) element_offset(w,address,in.lanes.c_row,in,r,false);
+            else row_increment(w,in.descriptors[0],in.stride_c_n,r.row_scratch);
+            w.memory({0,true},"load C","buffer_load_dword",old_c[i],address,srd_c,0);
+
+            const auto lds=path.lds_offsets[edge ? i : 0];
+            if (edge || element==0)
+                epilogue_address(w,lds,in,edge ? r.mask_m.part(0) : r.row_scratch);
+            if (i==0) epilogue_reads(w,lds,in,path,batch==0);
+            if (edge || element==1)
+                element_offset(w,path.d_offsets[edge ? i : 0],in.lanes.d_row,in,r,edge);
+        }
+        copy_and_scale(w,in,r,path,first,edge);
+        if (edge) w.op("wait for Beta, Bias LDS, ScaleAlphaVec","s_waitcnt",0);
+        w.block("apply mask, calc new C and issue writes");
+        if (!edge) {
+            w.blank();
+            w.op("vlcnt(1) = 2 - 1 (beta) vscnt(0) dscnt(0) = 2 - 1 (bias) - 1 (scaleAlphaVec) (interleaved)",
+                "s_waitcnt",std::string_view("lgkmcnt(0)"),std::string_view("vmcnt(1)"));
+        }
+        final_element(w,in,r,path,kind,0,first,edge,old_c[0]);
+        if (!edge) {
+            w.blank();
+            w.op("vlcnt(0) = 2 - 2 (beta) vscnt(1) (interleaved)","s_waitcnt",std::string_view("vmcnt(1)"));
+        }
+        final_element(w,in,r,path,kind,1,first+1,edge,old_c[1]);
+        w.op("1 wait state required when next inst writes vgprs held by previous dwordx4 store inst","s_nop",0);
+    }
+}
+
 template<class Batches>
 inline void activation_routes(Writer& w,RegisterName type,const OutputActivationLabels& l,
     std::string_view output_end,bool edge,const Batches& batches) {
@@ -305,6 +370,18 @@ inline KernelAssembly emit_beta_zero_output(const OutputVariantInputs& in,const 
     w.op("Branch if Beta is not zero","s_cbranch_scc0",beta_active_entry);
     w.blank();
     output_routes(w,in,r,labels,[&](Activation kind,bool edge) { zero_batches(w,in,r,kind,edge); });
+    return std::move(w.assembly);
+}
+
+inline KernelAssembly emit_beta_active_output(const OutputVariantInputs& in,const OutputVariantRegisters& r,
+    const OutputBetaReads& reads,const OutputRouteLabels& labels) {
+    using namespace output_variant_detail;
+    label_contract(labels);
+    validate(in,r);
+    validate_reads(in,r,reads);
+    Writer w;
+    output_routes(w,in,r,labels,[&](Activation kind,bool edge) { active_batches(w,in,r,reads,kind,edge); });
+    w.label(labels.output_end);
     return std::move(w.assembly);
 }
 
