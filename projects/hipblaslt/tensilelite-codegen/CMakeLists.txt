@@ -572,6 +572,26 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
+    add_prototype_executable(edge-tail-audit-test edge-tail-audit-test.cpp)
+    target_link_libraries(edge-tail-audit-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME edge-tail-audit-test COMMAND edge-tail-audit-test)
+    set_tests_properties(edge-tail-audit-test PROPERTIES LABELS unit)
+
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME edge-tail-audit-probe COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-audit.py"
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/edge-tail-audit"
+            --interval 935 941 --interval 942 993 --interval 1025 1080 --interval 1443 1471
+            --interval 1545 1564 --interval 1592 1593 --interval 1725 1825 --interval 1985 2132
+            --interval 2793 2855 --interval 2856 2889 --interval 2890 2893 --interval 2894 2943 --interval 2944 3080
+            --interval 3081 3152 --interval 3153 3319 --interval 3320 3394
+            --interval 3395 4765 --interval 4766 6362)
+        set_tests_properties(edge-tail-audit-probe PROPERTIES LABELS integration
+            FIXTURES_REQUIRED k0-exact-audits)
+    endif()
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

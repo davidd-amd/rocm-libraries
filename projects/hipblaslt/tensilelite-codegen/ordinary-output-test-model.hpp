@@ -17,17 +17,21 @@ struct LaneCase {
     unsigned activation=0;
     bool edge=false;
     float scale=2,bias=-4,c=6,alpha=0.5f;
+    float accumulator=3.0f;
+    unsigned serial=0;
 };
 
 struct LaneResult {
     std::vector<std::uint64_t> read_c;
     std::vector<std::uint64_t> c_offsets,d_offsets;
+    std::vector<std::pair<std::uint32_t,bool>> edge_offsets; // Address and predicate before clipping.
     std::vector<std::pair<std::uint64_t,float>> stores;
     std::string exit;
 };
 
 inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVariantInputs& bindings,
-    const LaneCase& test,std::string_view exit,std::string_view external_active={}) {
+    const LaneCase& test,std::string_view exit,std::string_view external_active={},
+    std::optional<c::Reg> serial={}) {
     std::array<std::uint32_t,c::kPrototypeRegisterBound> sgpr{},vgpr{};
     const auto word=[&](c::Reg r)->std::uint32_t& { return (r.bank==c::Bank::Scalar ? sgpr : vgpr).at(r.first); };
     const auto integer=[&](c::Reg r)->std::uint64_t {
@@ -53,6 +57,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     word(bindings.activation_alpha.range)=fbits(-0.5f);
     word(bindings.activation_beta.range)=fbits(0.75f);
     word(lane.m)=word(lane.n)=test.edge ? 32 : 0;
+    if (serial) word(*serial)=test.serial;
     word(c_desc)=0x100000;
     word(d_desc)=0x200000;
 
@@ -110,18 +115,27 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
         else if (op=="v_add_co_u32") { assert(text(1)=="vcc"); put(arg(2)+arg(3)); }
         else if (op=="v_add_u32") put(arg(1)+arg(2));
         else if (op=="v_sub_u32") put(arg(1)-arg(2));
+        else if (op=="v_and_b32") put(arg(1)&arg(2));
+        else if (op=="v_lshrrev_b32") put(arg(2)>>arg(1));
+        else if (op=="v_mul_lo_u32") put(arg(1)*arg(2));
         else if (op=="v_lshlrev_b32") put(arg(2)<<arg(1));
         else if (op=="v_add_lshl_u32") put((arg(1)+arg(2))<<arg(3));
         else if (op=="v_mov_b32") put(arg(1));
-        else if (op=="v_cmp_lt_u32") put(arg(1)<arg(2));
-        else if (op=="v_cndmask_b32") put(arg(arg(3) ? 2 : 1));
+        else if (op=="v_cmp_lt_u32" || op=="v_cmp_le_u32")
+            put(op=="v_cmp_lt_u32" ? arg(1)<arg(2) : arg(1)<=arg(2));
+        else if (op=="v_cndmask_b32") {
+            const bool predicate=arg(3)&1;
+            if (arg(1)==static_cast<std::uint32_t>(bindings.buffer_oob.value))
+                result.edge_offsets.emplace_back(static_cast<std::uint32_t>(arg(2)),predicate);
+            put(arg(predicate ? 2 : 1));
+        }
         else if (op=="v_accvgpr_read_b32") {
             const auto source=text(1);
             assert(source.starts_with("acc"));
             const auto first=bindings.accumulators.first;
             const auto index=std::stoul(source.substr(3));
             assert(index>=first && index<first+bindings.accumulators.width);
-            putf(3.0f);
+            putf(test.accumulator);
         } else if (op=="v_pk_mul_f32") {
             // K0 op_sel_hi broadcasts the low alpha word for both elements.
             assert(style && style->modifier);
@@ -133,7 +147,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
             }
         } else if (op=="ds_read_b32") {
             const auto lds=arg(1);
-            assert(lds==0); // Test lane is the first lane of its M tile.
+            assert(lds==4*test.serial); // Fixtures use serial 0 or 1 in the first wave.
             // Distinguish bias and scale using the typed trailing offset.
             // Both layout loads remain independent of the chosen beta route.
             assert(style && style->memory_offset);
