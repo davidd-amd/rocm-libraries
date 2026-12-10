@@ -335,6 +335,31 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/launch-mapping" ${launch_mapping_args})
     set_tests_properties(launch-mapping-probe PROPERTIES LABELS "${launch_mapping_labels}")
 
+    add_prototype_executable(stagger-traversal-test stagger-traversal-test.cpp)
+    target_link_libraries(stagger-traversal-test PRIVATE register-allocation)
+    add_test(NAME stagger-traversal-test COMMAND stagger-traversal-test)
+    set_tests_properties(stagger-traversal-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(stagger-traversal-emission-fixture stagger-traversal-emission-fixture.cpp)
+    target_link_libraries(stagger-traversal-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(stagger_probe_args)
+    set(stagger_probe_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND stagger_probe_args --assembler "${TL_LLVM_MC}" --assembly-request stagger-traversal
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol stagger_traversal_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND stagger_probe_labels cpu-assembly)
+    endif()
+    add_test(NAME stagger-traversal-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-08b
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:stagger-traversal-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --composition-request stagger-traversal
+        --composition-window prefetch.s 1545 1593
+        --composition-window tail.s 2890 3080
+        --output "${CMAKE_CURRENT_BINARY_DIR}/stagger-traversal" ${stagger_probe_args})
+    set_tests_properties(stagger-traversal-probe PROPERTIES LABELS "${stagger_probe_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

@@ -46,12 +46,17 @@ def main():
     parser.add_argument("--launch-symbol")
     parser.add_argument("--kernarg-bytes", type=int)
     parser.add_argument("--launch-fields", type=int)
+    parser.add_argument("--composition-request")
+    parser.add_argument("--composition-window", nargs=3, action="append", default=[],
+                        metavar=("FILE", "FIRST_LINE", "LAST_LINE"))
     args = parser.parse_args()
     if bool(args.assembler) != bool(args.assembly_request):
         parser.error("provide the assembler and the fixture's assembly request together")
     launch = (args.readobj, args.kernarg_bytes, args.launch_fields)
     if (args.launch_symbol or any(launch)) and (not args.assembler or not all(launch)):
         parser.error("launch inspection requires an assembler, readobj, byte count and argument count")
+    if bool(args.composition_request) != bool(args.composition_window):
+        parser.error("provide the composition request and its reference windows together")
 
     args.output.mkdir(parents=True, exist_ok=True)
     run = pathlib.Path(tempfile.mkdtemp(prefix="run-", dir=args.output.resolve()))
@@ -78,6 +83,23 @@ def main():
     subprocess.run([args.fixture.resolve(), actual], cwd=run, check=True)
     subprocess.run([args.comparator.resolve(), expected, actual], cwd=run, check=True)
     print(f"{len(owned)} exact {args.owner} reference spans passed")
+    if args.composition_request:
+        expected_composition, composition = run / "expected-composition", run / "composition"
+        expected_composition.mkdir()
+        for filename, first, last in args.composition_window:
+            start, = (item["start_byte"] for item in span_map["spans"] if item["first_line"] == int(first))
+            end, = (item["end_byte"] for item in span_map["spans"] if item["last_line"] == int(last))
+            (expected_composition / filename).write_bytes(reference[start:end])
+            print(f"{filename}: composed reference lines {first}–{last}, bytes [{start}, {end})")
+        subprocess.run([args.fixture.resolve(), f"--emit-{args.composition_request}-composition", composition],
+                       cwd=run, check=True)
+        comparator = [args.comparator.resolve(), expected_composition]
+        subprocess.run([*comparator, composition / "correct"], cwd=run, check=True)
+        negative = subprocess.run([*comparator, composition / "wrong"], cwd=run, capture_output=True, text=True)
+        if negative.returncode != 1 or not negative.stderr.startswith("changed artifact "):
+            raise ValueError(f"reordered composition must fail with a byte difference: {negative.stderr}")
+        print(f"{len(args.composition_window)} exact {args.owner} composition windows passed")
+        print(f"reordered composition rejected: {negative.stderr.strip()}")
     if args.assembler:
         assembly = run / "probe.s"
         subprocess.run([args.fixture.resolve(), f"--emit-{args.assembly_request}-probe", assembly], cwd=run, check=True)

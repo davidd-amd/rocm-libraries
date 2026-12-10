@@ -1,0 +1,224 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "stagger-traversal.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cassert>
+#include <map>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+using c::s;
+
+// Execute the scalar instructions emitted by the primitive. The literal
+// expectations below come from the historical K0 CPU preflight.
+struct ScalarMachine {
+    std::array<std::uint32_t,c::kPrototypeRegisterBound> words{};
+    bool scc=false;
+
+    auto& at(c::Reg reg) { return words.at(reg.first); }
+    std::uint64_t pair(c::Reg reg) {
+        return at(reg.part(0))|(std::uint64_t(at(reg.part(1)))<<32);
+    }
+    void pair(c::Reg reg,std::uint64_t value) {
+        at(reg.part(0))=static_cast<std::uint32_t>(value);
+        at(reg.part(1))=static_cast<std::uint32_t>(value>>32);
+    }
+
+    void run(const c::KernelAssembly& assembly) {
+        std::map<std::string_view,std::size_t> labels;
+        std::vector<const c::Instruction*> nodes;
+        for (const auto& section:assembly.sections) {
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+                assert(labels.emplace(label->name,nodes.size()).second);
+            if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
+                for (const auto& node:block->sequence.nodes()) nodes.push_back(&std::get<c::Instruction>(node));
+        }
+        unsigned budget=200;
+        for (std::size_t pc=0;pc<nodes.size();) {
+            if (budget--==0) throw std::runtime_error("stagger instruction sequence did not finish");
+            const auto& [op,operands]=*nodes[pc++];
+            const auto get=[&](unsigned i) {
+                if (const auto* reg=std::get_if<c::Reg>(&operands.at(i))) return at(*reg);
+                return static_cast<std::uint32_t>(std::get<std::int64_t>(operands.at(i)));
+            };
+            const auto put=[&](std::uint32_t n) { at(std::get<c::Reg>(operands[0]))=n; };
+            if (op=="s_branch" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1") {
+                if (op=="s_branch" || (op=="s_cbranch_scc1")==scc)
+                    pc=labels.at(std::get<std::string>(operands[0]));
+            } else if (op=="s_mov_b32") put(get(1));
+            else if (op=="s_and_b32") put(get(1)&get(2));
+            else if (op=="s_xor_b32") put(get(1)^get(2));
+            else if (op=="s_lshr_b32") put(get(1)>>(get(2)&31));
+            else if (op=="s_lshl_b32") put(get(1)<<(get(2)&31));
+            else if (op=="s_mul_i32") put(get(1)*get(2));
+            else if (op=="s_mul_hi_u32") put((std::uint64_t(get(1))*get(2))>>32);
+            else if (op=="s_abs_i32") put((get(1)&0x80000000u) ? 0u-get(1) : get(1));
+            else if (op=="s_cmp_eq_u32") scc=get(0)==get(1);
+            else if (op=="s_cmp_ge_u32") scc=get(0)>=get(1);
+            else if (op=="s_cmp_ge_i32") scc=std::bit_cast<std::int32_t>(get(0))>=std::bit_cast<std::int32_t>(get(1));
+            else if (op=="s_cselect_b32") put(get(scc ? 1 : 2));
+            else if (op=="s_add_u32" || op=="s_addc_u32") {
+                const auto sum=std::uint64_t(get(1))+get(2)+(op=="s_addc_u32" && scc);
+                scc=sum>0xffffffffu;
+                put(sum);
+            } else if (op=="s_sub_u32" || op=="s_subb_u32" || op=="s_sub_i32") {
+                const auto lhs=get(1);
+                const auto rhs=std::uint64_t(get(2))+(op=="s_subb_u32" && scc);
+                scc=lhs<rhs; // s_sub_i32's SCC is overwritten before it is read.
+                put(lhs-rhs);
+            } else throw std::runtime_error("unmodeled stagger instruction: "+op);
+        }
+    }
+};
+
+const c::MappedTile tile{{},{"X",s(30)},{"Y",s(31)},{"Batch",s(32)}};
+constexpr c::SplitLoopCount count{{"Count",s(45)},{"OriginalCount",s(46)}};
+constexpr c::StaggerRegisters registers{{"Target",s(47)},{{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
+constexpr c::StaggerInputs inputs{
+    {"Packed",s(39)},{"TilesX",s(33)},{{{"IncrementA",s(40)},{"IncrementB",s(41)}}},
+    {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",c::v(4)},{"ScalarOffsetsA",s(50,3)},c::v(6),c::v(7)},
+      {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",c::v(5)},{"ScalarOffsetsB",s(53,3)},c::v(8),c::v(9)}}},
+    {"BufferLimit",0xffffffffu},{"choose","selected",{"map_y","map_z","map_xy","map_mask"},"mapped",
+        {"negative_a","negative_b"},{"multiply_done_a","multiply_done_b"}},2};
+
+const std::array bases{0x20000ull,0x40000ull};
+constexpr std::array<std::uint32_t,2> increments{64,2112};
+
+ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsigned packed,unsigned x,unsigned y) {
+    ScalarMachine m;
+    m.at(tile.x.range)=x;
+    m.at(tile.y.range)=y;
+    m.at(tile.batch.range)=3;
+    m.at(inputs.tiles_x.range)=2;
+    m.at(inputs.packed.range)=packed;
+    m.at(count.remaining.range)=m.at(count.original.range)=steps;
+    for (unsigned i=0;i<2;++i) {
+        m.at(inputs.increments[i].range)=increments[i];
+        m.pair(inputs.reads[i].descriptor.range,bases[i]);
+        m.pair(inputs.reads[i].shadow_limit.range,0x100000020ull);
+    }
+    m.run(traversal.initialize);
+    assert(m.at(tile.batch.range)==3 && m.at(count.original.range)==steps && m.at(count.remaining.range)==steps);
+    assert(m.at(inputs.packed.range)==(packed&0xff));
+    return m;
+}
+
+std::vector<unsigned> full_steps(ScalarMachine& m,const c::StaggerTraversal& traversal) {
+    const auto steps=m.at(traversal.count.remaining.range);
+    if (steps==0) return {};
+    const auto take=[&](auto& order) {
+        const auto a=(m.pair(inputs.reads[0].descriptor.range)-bases[0])/increments[0];
+        const auto b=(m.pair(inputs.reads[1].descriptor.range)-bases[1])/increments[1];
+        assert(a==b && a<steps);
+        order.push_back(static_cast<unsigned>(a));
+    };
+    std::vector<unsigned> order;
+    take(order);
+    m.run(traversal.first_advance);
+    if (steps==1) return order;
+    take(order);
+    for (;m.at(traversal.count.remaining.range)>2;--m.at(traversal.count.remaining.range)) {
+        m.run(traversal.scheduled_advance[0]);
+        take(order);
+    }
+    m.run(traversal.scheduled_advance[1]); // Ordinary no-load loop: advance without a full-step read.
+    return order;
+}
+
+void order_cases(const c::StaggerTraversal& traversal) {
+    auto eight=prepare(traversal,8,0x2108,0,1);
+    assert(eight.at(traversal.wrap_target.range)==4);
+    assert(eight.pair(inputs.reads[0].descriptor.range)==0x20080);
+    assert(eight.pair(inputs.reads[1].descriptor.range)==0x41080);
+    assert(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[0].range))==-448);
+    assert(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[1].range))==-14784);
+    const std::vector<unsigned> expected{2,3,4,5,6,7,0,1};
+    auto got=full_steps(eight,traversal);
+    assert(got==expected);
+    std::sort(got.begin(),got.end());
+    assert(got!=expected);
+
+    auto zero=prepare(traversal,0,0x2108,0,1);
+    assert(zero.at(traversal.wrap_target.range)==2 && full_steps(zero,traversal).empty());
+    zero.run(traversal.tail_restore);
+    assert(zero.pair(inputs.reads[0].descriptor.range)==0x20000);
+    assert(zero.pair(inputs.reads[1].descriptor.range)==0x40000);
+    auto one=prepare(traversal,1,0x2108,0,2);
+    assert(full_steps(one,traversal)==std::vector<unsigned>{0});
+
+    auto short_split=prepare(traversal,6,0x2220,0,1);
+    assert(short_split.at(traversal.wrap_target.range)==2);
+    assert((full_steps(short_split,traversal)==std::vector<unsigned>{0,1,2,3,4,5}));
+    assert(prepare(traversal,12,0x2220,0,1).at(traversal.wrap_target.range)==6);
+    constexpr std::array targets{4u,4u,8u,8u,8u};
+    for (unsigned selector=0;selector<targets.size();++selector)
+        assert(prepare(traversal,8,(selector<<13)|0x0108,1,1).at(traversal.wrap_target.range)==targets[selector]);
+    assert(prepare(traversal,8,0x2108,1,2).at(traversal.wrap_target.range)==6); // Partial Y band.
+    auto first_wrap=prepare(traversal,4,0x8004,0,0);
+    assert((full_steps(first_wrap,traversal)==std::vector<unsigned>{3,0,1,2}));
+}
+
+void descriptor_cases(const c::StaggerTraversal& traversal) {
+    auto m=prepare(traversal,8,0x2108,0,1);
+    const auto a=inputs.reads[0];
+    m.pair(a.descriptor.range,0xfffffff0ull);
+    m.pair(a.shadow_limit.range,0x100000020ull);
+    m.run(traversal.first_advance);
+    assert(m.pair(a.descriptor.range)==0x100000030ull);
+    assert(m.pair(a.shadow_limit.range)==0xffffffe0 && m.at(a.descriptor.range.part(2))==0xffffffe0u);
+    m.at(count.remaining.range)=4;
+    m.run(traversal.scheduled_advance[1]);
+    assert(m.pair(a.descriptor.range)==0xfffffe70);
+    assert(m.pair(a.shadow_limit.range)==0x1000001a0ull && m.at(a.descriptor.range.part(2))==0xffffffffu);
+
+    for (const auto& [packed,expected]:std::array{
+        std::pair{0x2108u,std::array{384u,12672u}},std::pair{0u,std::array{512u,16896u}}}) {
+        auto tail=prepare(traversal,8,packed,0,1);
+        for (unsigned i=0;i<2;++i) tail.pair(inputs.reads[i].descriptor.range,bases[i]);
+        tail.run(traversal.tail_restore);
+        for (unsigned i=0;i<2;++i)
+            assert(tail.pair(inputs.reads[i].descriptor.range)-bases[i]==expected[i]);
+    }
+}
+
+void binding_cases() {
+    const auto rejects=[](auto&& test) {
+        try {
+            test();
+            assert(false);
+        } catch (const std::invalid_argument&) {}
+    };
+    rejects([] {
+        auto r=registers;
+        r.wrap[1].range=s(75,2);
+        (void)c::emit_stagger_traversal(tile,count,inputs,r);
+    });
+    rejects([] {
+        auto in=inputs;
+        in.packed.range=s(80);
+        (void)c::emit_stagger_traversal(tile,count,in,registers);
+    });
+    rejects([] {
+        auto r=registers;
+        r.loop_scratch=inputs.reads[1].shadow_limit.range;
+        (void)c::emit_stagger_traversal(tile,count,inputs,r);
+    });
+    rejects([] {
+        auto in=inputs;
+        in.prefetch_depth=1;
+        (void)c::emit_stagger_traversal(tile,count,in,registers);
+    });
+}
+
+} // namespace
+
+int main() {
+    const auto traversal=c::emit_stagger_traversal(tile,count,inputs,registers);
+    order_cases(traversal);
+    descriptor_cases(traversal);
+    binding_cases();
+}
