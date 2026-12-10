@@ -167,4 +167,29 @@ if(BUILD_TESTING)
         --comparator "$<TARGET_FILE:compare-artifacts>"
         --output "${CMAKE_CURRENT_BINARY_DIR}/reference-renderer")
     set_tests_properties(reference-renderer-probe PROPERTIES LABELS integration)
+
+    add_prototype_executable(kernel-entry-test kernel-entry-test.cpp)
+    add_test(NAME kernel-entry-test COMMAND kernel-entry-test)
+    set_tests_properties(kernel-entry-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(kernel-entry-fixture kernel-entry-fixture.cpp)
+    set(kernel_entry_tools)
+    set(kernel_entry_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        get_filename_component(mc_path "${TL_LLVM_MC}" REALPATH)
+        get_filename_component(mc_dir "${mc_path}" DIRECTORY)
+        find_program(TL_LLVM_OBJDUMP NAMES llvm-objdump HINTS "${mc_dir}" REQUIRED)
+        if(NOT EXISTS "${TL_LLVM_OBJDUMP}")
+            message(FATAL_ERROR "Kernel entry checks require an existing llvm-objdump path")
+        endif()
+        list(APPEND kernel_entry_tools --assembler "${TL_LLVM_MC}"
+            --readobj "${TL_LLVM_READOBJ}" --objdump "${TL_LLVM_OBJDUMP}")
+        list(APPEND kernel_entry_labels cpu-assembly)
+    endif()
+    add_test(NAME kernel-entry-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-kernel-entry.py"
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:kernel-entry-fixture>" --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/kernel-entry" ${kernel_entry_tools})
+    set_tests_properties(kernel-entry-probe PROPERTIES LABELS "${kernel_entry_labels}")
 endif()

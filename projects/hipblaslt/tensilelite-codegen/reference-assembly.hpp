@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -37,14 +38,19 @@ struct RegisterOffset {
 
 struct SymbolicRegister {
     RegisterOffset reference;
-    bool spell_zero_offset=false;
+    // Some of the original range expressions omit the first +0.
+    std::optional<bool> spell_zero_offset=std::nullopt;
 };
 
 using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle>;
 
 struct ReferenceNodeStyle {
     std::vector<ReferenceOperand> operands;
-    std::string_view comment;
+    std::string comment;
+
+    ReferenceNodeStyle()=default;
+    ReferenceNodeStyle(std::vector<ReferenceOperand> formats,std::string_view text)
+        : operands(std::move(formats)), comment(text) {}
 };
 
 struct ReferenceInstructions {
@@ -61,7 +67,7 @@ struct ReferenceAlias {
         : name(name), assignment(std::in_place_type<Assignment>, value) {}
 };
 struct ReferenceLabel { std::string_view name, comment; };
-struct ReferenceComment { std::string_view text; };
+struct ReferenceComment { std::string text; };
 struct ReferenceBanner { std::string_view title; };
 struct ReferenceBlank {};
 struct ReferenceSrdUpperWord { std::uint32_t bits; };
@@ -145,7 +151,7 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
                 throw std::invalid_argument("reference alias does not match the assigned register");
             reg->validate();
             line << (reg->bank==Bank::Scalar?'s':'v') << '[';
-            offset(line,ref,symbolic->spell_zero_offset || reg->width>1);
+            offset(line,ref,symbolic->spell_zero_offset.value_or(reg->width>1));
             if (reg->width>1)
                 line << ':' << ref.base.name << '+' << (ref.offset+reg->width-1);
             line << ']';

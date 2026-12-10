@@ -1,0 +1,181 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-entry.hpp"
+
+#include <cassert>
+#include <optional>
+
+namespace {
+
+namespace c=tensilelite::codegen;
+
+// Execute just the instructions in the entry fragments. A queued scalar
+// memory result cannot be read until a wait publishes it.
+struct EntryMachine {
+    static constexpr std::uint64_t address=0x1fffffff0;
+    std::array<std::uint32_t,26> memory;
+    std::array<std::optional<std::uint32_t>,128> regs{}, pending{};
+    std::uint32_t serial=0, lds=0, priority=0;
+    bool scc=false;
+
+    std::uint32_t read(c::Reg reg) const {
+        assert(reg.bank==c::Bank::Scalar && reg.width==1 && !pending.at(reg.first));
+        return regs.at(reg.first).value();
+    }
+    std::uint64_t read(const c::Operand& operand) const {
+        if (const auto* reg=std::get_if<c::Reg>(&operand)) {
+            if (reg->width==1) return read(*reg);
+            assert(reg->width==2);
+            return read(reg->part(0))|(std::uint64_t(read(reg->part(1)))<<32);
+        }
+        return std::get<std::int64_t>(operand);
+    }
+    void write(c::Reg range,std::uint64_t value) {
+        assert(range.bank==c::Bank::Scalar && range.width<=2);
+        for (unsigned i=0;i<range.width;++i) {
+            assert(!pending.at(range.first+i));
+            regs.at(range.first+i)=static_cast<std::uint32_t>(value>>(i*32));
+        }
+    }
+    void wait() {
+        for (unsigned i=0;i<pending.size();++i) if (pending[i]) {
+            regs[i]=pending[i];
+            pending[i].reset();
+        }
+    }
+
+    std::string execute(std::initializer_list<const c::KernelAssembly*> fragments) {
+        std::vector<c::Node> nodes;
+        for (const auto* fragment:fragments) for (const auto& section:fragment->sections) {
+            if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
+                nodes.insert(nodes.end(),block->sequence.nodes().begin(),block->sequence.nodes().end());
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) nodes.emplace_back(c::Label{std::string(label->name)});
+        }
+        for (std::size_t pc=0;pc<nodes.size();++pc) {
+            const auto* inst=std::get_if<c::Instruction>(&nodes[pc]);
+            if (!inst) continue;
+            const auto& op=inst->opcode;
+            const auto& args=inst->operands;
+            const auto value=[&](unsigned i) { return read(args.at(i)); };
+            const auto dest=[&] { return std::get<c::Reg>(args.at(0)); };
+            const auto put=[&](std::uint64_t val) { write(dest(),val); };
+            if (op=="s_branch" || (op=="s_cbranch_scc0" && !scc) || (op=="s_cbranch_scc1" && scc)) {
+                const auto& name=std::get<std::string>(args[0]);
+                const auto match=std::find_if(nodes.begin()+pc+1,nodes.end(),[&](const auto& node) {
+                    const auto* label=std::get_if<c::Label>(&node);
+                    return label && label->name==name;
+                });
+                if (match==nodes.end()) return name;
+                pc=match-nodes.begin();
+            } else if (op.starts_with("s_load_dword")) {
+                const auto addr=value(1)+value(2);
+                assert(addr>=address && (addr-address)%4==0);
+                for (unsigned i=0;i<dest().width;++i) {
+                    assert(!pending.at(dest().first+i));
+                    pending.at(dest().first+i)=memory.at((addr-address)/4+i);
+                }
+            } else if (op=="s_waitcnt") {
+                assert(std::get<std::string>(args[0])=="lgkmcnt(0)");
+                wait();
+            } else if (op=="s_add_u32" || op=="s_addc_u32") {
+                const auto sum=value(1)+value(2)+(op=="s_addc_u32" && scc);
+                put(sum);
+                scc=sum>>32;
+            } else if (op=="s_and_b32") put(value(1)&value(2));
+            else if (op=="s_lshr_b32") put(value(1)>>value(2));
+            else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
+            else if (op=="s_mov_b64") put(value(1));
+            else if (op=="s_mov_b32") {
+                if (const auto* target=std::get_if<std::string>(&args[0])) {
+                    assert(*target=="m0");
+                    lds=value(1);
+                } else put(value(1));
+            } else if (op=="s_setprio") priority=value(0);
+            else if (op=="v_mov_b32") {
+                assert(dest().bank==c::Bank::Vector && dest().first==51
+                    && std::get<c::Reg>(args[1]).first==0);
+                serial=137; // Mock hardware's initial v0 value.
+            } else if (op=="s_endpgm") return op;
+            else assert(op=="s_nop" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1");
+        }
+        return {};
+    }
+};
+
+void check_paths(const c::KernelEntry& entry,const c::KernelEntryInputs& in,const c::KernelEntryRegisters& r) {
+    constexpr std::uint64_t record_pointer=0xc0012345aa123456;
+    const auto& bindings=entry.bindings;
+    for (auto path:{c::EntryPath::legacy,c::EntryPath::preload})
+        for (unsigned kind=0;kind<4;++kind) {
+            const bool ordinary=kind==0 || kind==3;
+            EntryMachine m{};
+            for (unsigned i=0;i<m.memory.size();++i) m.memory[i]=0x1000+i;
+            m.memory[0]=(kind<<30)|513;
+            m.memory[1]=0xcafe00b9;
+            m.memory[2]=0x11223344;
+            m.memory[3]=654;
+            if (!ordinary) {
+                m.memory[4]=record_pointer&0xffffffff;
+                m.memory[5]=record_pointer>>32;
+            }
+            m.write(r.kernarg.range,m.address);
+            for (unsigned i=0;i<3;++i) m.write(r.incoming_workgroups.part(i),100+i);
+            if (path==c::EntryPath::preload) {
+                for (unsigned i=0;i<in.preload.dwords;++i) m.write(r.incoming_preload.part(i),m.memory[i]);
+                assert(m.execute({&entry.preload,&entry.common}).empty());
+            } else {
+                assert(m.execute({&entry.legacy,&entry.preload,&entry.common}).empty());
+            }
+            assert(m.read(c::Operand{bindings.argument_base.range})==(ordinary ? m.address+16 : record_pointer));
+            assert(m.read(bindings.gemm_count)==513 && m.read(bindings.decoded_type)==kind);
+            assert(m.read(bindings.arg_type.range)==kind && m.read(bindings.workgroup_count)==654);
+            assert(m.read(bindings.wgm.range)==0x11223344 && m.read(bindings.stagger.range)==0xcafe);
+            assert(m.read(bindings.gsu.range)==0xb9 && m.priority==3 && m.lds==0x4920 && m.serial==137);
+            for (unsigned i=0;i<3;++i) assert(m.read(bindings.workgroups.range.part(i))==100+i);
+            for (unsigned i=0;i<bindings.inline_payload.width;++i) {
+                const auto slot=bindings.inline_payload.part(i).first;
+                const bool queued=ordinary && path==c::EntryPath::preload && i>=7;
+                assert(m.pending[slot].has_value()==queued);
+                assert(m.regs[slot].has_value()==(ordinary && !queued));
+            }
+            const auto expected=ordinary ? path==c::EntryPath::preload ? c::EntryPayload::pending : c::EntryPayload::ready
+                                         : c::EntryPayload::absent;
+            assert(bindings.inline_state(path,static_cast<c::ArgumentForm>(kind))==expected);
+            assert(m.execute({&entry.dispatch})==(ordinary ? "" : in.labels.grouped));
+            if (ordinary) {
+                m.wait();
+                for (unsigned i=0;i<bindings.inline_payload.width;++i)
+                    assert(m.read(bindings.inline_payload.part(i))==m.memory[i+4]);
+            } else {
+                m.write(r.grouped_n.range,1);
+                assert(m.execute({&entry.grouped_early_stop}).empty());
+                m.write(r.grouped_n.range,0);
+                assert(m.execute({&entry.grouped_early_stop})=="s_endpgm");
+            }
+        }
+}
+
+} // namespace
+
+int main() {
+    auto in=tensilelite::app::k0_entry_inputs;
+    auto r=tensilelite::app::k0_entry_registers;
+    static_assert(tensilelite::app::k0_entry_inputs.preload.user_sgprs()==13);
+    in.lds_bytes=0x4920;
+    r.gemm_count=c::s(50);
+    r.decoded_type=c::s(51);
+    r.packed_info=c::s(52);
+    r.workgroup_count=c::s(53);
+    r.payload=c::s(60,22);
+    r.grouped_n.range=c::s(61);
+    r.serial.range=c::v(51);
+    check_paths(c::emit_kernel_entry(in,r),in,r);
+
+    r.packed_info=r.incoming_preload.part(1);
+    try {
+        (void)c::emit_kernel_entry(in,r);
+        assert(false);
+    } catch(const std::invalid_argument&) {
+    }
+}

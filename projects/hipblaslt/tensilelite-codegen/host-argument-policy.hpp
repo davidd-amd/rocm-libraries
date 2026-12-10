@@ -7,7 +7,8 @@
 
 namespace tensilelite::codegen {
 
-enum class ArgumentForm { Inline, GroupedPacked, External, PointerArray };
+// Encoded in the upper two bits of the packed GEMM info word.
+enum class ArgumentForm { Inline=0, GroupedPacked=1, External=2, PointerArray=3 };
 enum class BatchStorage { Strided, PointerArray };
 
 struct SolutionBatchPredicates {

@@ -70,8 +70,9 @@ it cannot read or compare the inputs. Byte offsets are zero based.
 `render_reference_assembly` in `reference-assembly.hpp` writes the sections
 in the order supplied by its caller. The caller also supplies the backing
 register ranges for symbolic operands, immediate formats and comments.
-Keep borrowed names and comment strings alive through rendering. The function
-checks that each named operand refers to the same register as the instruction.
+Keep borrowed names and label comments alive through rendering. Instruction
+comments and standalone comments own their text. The function checks that each
+named operand refers to the same register as the instruction.
 
 ```sh
 ctest --test-dir "$build" -L unit -R '^reference-renderer-test$' --no-tests=error --output-on-failure
@@ -83,3 +84,17 @@ order. The second constructs the eight TL-14d spans in a CPU fixture and
 compares them with the corresponding intervals in the saved K0 assembly.
 The fixture receives only its output directory. The comparison script reads
 the reference and retains both sets under `reference-renderer/` in the build.
+
+## Check K0 entry
+
+```sh
+ctest --test-dir "$build" -L unit -R '^kernel-entry-test$' --no-tests=error --output-on-failure
+ctest --test-dir "$build" -L integration -R '^kernel-entry-probe$' --no-tests=error --output-on-failure
+```
+
+The unit test models the legacy and preload paths for each of the four
+argument forms. The probe compares the three owned K0 assembly spans and,
+when assembly checks are enabled, assembles the emitted entry to verify the
+legacy branch and the firmware preload address. CMake looks for
+`llvm-objdump` next to `TL_LLVM_MC`; set `-DTL_LLVM_OBJDUMP=/path/to/llvm-objdump`
+if needed. The probe keeps its artifacts under `kernel-entry/` in the build.
