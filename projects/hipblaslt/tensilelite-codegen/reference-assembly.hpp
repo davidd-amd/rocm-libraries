@@ -52,11 +52,15 @@ struct BracketRegister { bool spell_zero_offset=false; };
 using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle, SymbolicInteger, BracketRegister>;
 
 struct ReferenceMemoryOffset { unsigned bytes; bool offen=false; };
+enum class ReferenceSourceWord { low, high };
+struct ReferencePackedHighSelect { std::array<bool,3> lanes; };
+using ReferenceInstructionModifier = std::variant<ReferenceSourceWord, ReferencePackedHighSelect>;
 
 struct ReferenceNodeStyle {
     std::vector<ReferenceOperand> operands;
     std::string comment;
     std::optional<ReferenceMemoryOffset> memory_offset;
+    std::optional<ReferenceInstructionModifier> modifier;
 
     ReferenceNodeStyle()=default;
     ReferenceNodeStyle(std::vector<ReferenceOperand> formats,std::string_view text)
@@ -222,6 +226,13 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
         if (offen) line << " offen";
         line << " offset:" << offset;
     }
+    if (node_style.modifier) std::visit([&](const auto& modifier) {
+        using T=std::decay_t<decltype(modifier)>;
+        if constexpr (std::is_same_v<T,ReferenceSourceWord>)
+            line << " src0_sel:WORD_" << (modifier==ReferenceSourceWord::low ? 0 : 1);
+        else line << " op_sel_hi:[" << int(modifier.lanes[0]) << ',' << int(modifier.lanes[1])
+                  << ',' << int(modifier.lanes[2]) << ']';
+    },*node_style.modifier);
     const auto text=line.str();
     out << text;
     if (!node_style.comment.empty()) {

@@ -406,6 +406,29 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-workspace" ${gsu_workspace_args})
     set_tests_properties(gsu-workspace-probe PROPERTIES LABELS "${gsu_workspace_labels}")
 
+    add_prototype_executable(output-setup-test output-setup-test.cpp)
+    add_test(NAME output-setup-test COMMAND output-setup-test)
+    set_tests_properties(output-setup-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(output-setup-emission-fixture output-setup-emission-fixture.cpp)
+    target_link_libraries(output-setup-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(output_setup_args)
+    set(output_setup_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND output_setup_args --assembler "${TL_LLVM_MC}" --assembly-request output-setup
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol output_setup_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND output_setup_labels cpu-assembly)
+    endif()
+    add_test(NAME output-setup-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-07a
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:output-setup-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --composition-request output-setup
+        --composition-window ordinary.s 3081 3394
+        --output "${CMAKE_CURRENT_BINARY_DIR}/output-setup" ${output_setup_args})
+    set_tests_properties(output-setup-probe PROPERTIES LABELS "${output_setup_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
