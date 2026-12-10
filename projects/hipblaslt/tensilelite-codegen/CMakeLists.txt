@@ -385,6 +385,27 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-partition" ${gsu_partition_args})
     set_tests_properties(gsu-partition-probe PROPERTIES LABELS "${gsu_partition_labels}")
 
+    add_prototype_executable(gsu-workspace-test gsu-workspace-test.cpp)
+    add_test(NAME gsu-workspace-test COMMAND gsu-workspace-test)
+    set_tests_properties(gsu-workspace-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(gsu-workspace-emission-fixture gsu-workspace-emission-fixture.cpp)
+    target_link_libraries(gsu-workspace-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    set(gsu_workspace_args)
+    set(gsu_workspace_labels integration)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND gsu_workspace_args --assembler "${TL_LLVM_MC}" --assembly-request gsu-workspace
+            --readobj "${TL_LLVM_READOBJ}" --launch-symbol gsu_workspace_probe --kernarg-bytes 176 --launch-fields 33)
+        list(APPEND gsu_workspace_labels cpu-assembly)
+    endif()
+    add_test(NAME gsu-workspace-probe COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-reference-spans.py" --owner TL-10
+        --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+        --fixture "$<TARGET_FILE:gsu-workspace-emission-fixture>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-workspace" ${gsu_workspace_args})
+    set_tests_properties(gsu-workspace-probe PROPERTIES LABELS "${gsu_workspace_labels}")
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
