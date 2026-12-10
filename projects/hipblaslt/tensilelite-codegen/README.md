@@ -39,3 +39,28 @@ all 18 generated gfx950 probe files under `$build/probes`. Use the documented
 compiler and fixture identities from the native handoff for acceptance.
 Configure with `-DTL_ENABLE_ASSEMBLY_CHECKS=OFF` for work without the assembler;
 this configuration does not register the checkpoint.
+
+## Check repeatability
+
+Run the in-memory test and fresh-process test after building with the settings
+above:
+
+```sh
+ctest --test-dir "$build" -L unit -R '^primitive-repeatability$' \
+  --no-tests=error --output-on-failure
+ctest --test-dir "$build" -L integration -R '^probe-repeatability$' \
+  --no-tests=error --output-on-failure
+```
+
+The integration test invokes both compute probe commands in three fresh runs,
+in different directories. It compares every relative artifact name and byte,
+including the emitted descriptor and metadata, object when enabled, and
+captured process streams. It also checks the first run against the pinned
+TL-20 hashes. Each attempt has a separate directory under
+`$build/repeatability` with a `receipt.json`, recorded command and tool
+identities, SHA-256 manifests, and copies of the four rejected mutations.
+
+Use `"$build/compare-artifacts" EXPECTED_DIRECTORY ACTUAL_DIRECTORY` to check
+another pair of artifact trees. It returns 0 for identical trees, 1 with the
+first missing or added name or first changed byte for different trees, and 2 if
+it cannot read or compare the inputs. Byte offsets are zero based.

@@ -132,4 +132,25 @@ if(BUILD_TESTING)
             LABELS "integration;cpu-assembly"
             FIXTURES_REQUIRED sibling-checkpoint-probes)
     endif()
+
+    add_prototype_executable(primitive-repeatability primitive-repeatability.cpp)
+    target_link_libraries(primitive-repeatability PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME primitive-repeatability COMMAND primitive-repeatability)
+    set_tests_properties(primitive-repeatability PROPERTIES LABELS unit)
+
+    add_prototype_executable(compare-artifacts compare-artifacts.cpp)
+    set(repeatability_tool_args)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        list(APPEND repeatability_tool_args --assembler "${TL_LLVM_MC}")
+    endif()
+    add_test(NAME probe-repeatability COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check-probe-repeatability.py"
+        --generator "$<TARGET_FILE:generator>"
+        --comparator "$<TARGET_FILE:compare-artifacts>"
+        --output-dir "${CMAKE_CURRENT_BINARY_DIR}/repeatability"
+        --reference-hashes "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/probe-sha256.txt"
+        --reference-revision 5fb6fbf98a49e5ddc303576d72d29034249c1a4a
+        --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
+        --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" ${repeatability_tool_args})
+    set_tests_properties(probe-repeatability PROPERTIES LABELS integration)
 endif()
