@@ -60,8 +60,8 @@ struct WorkspaceMachine {
                 return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
             };
             const auto put=[&](std::uint64_t n) { write(reg(0),n); };
-            if (op=="s_branch" || op=="s_cbranch_scc1") {
-                if (op=="s_cbranch_scc1" && !scc) continue;
+            if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0") {
+                if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)) continue;
                 const auto target=text(0);
                 if (target==direct && !direct.empty()) return WorkspaceExit::final_epilogue;
                 pc=labels.at(target);
@@ -86,6 +86,10 @@ struct WorkspaceMachine {
             } else if (op=="v_cvt_u32_f32") put(std::uint32_t(std::bit_cast<float>(std::uint32_t(value(1)))));
             else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
             else if (op=="v_sub_u32") put(value(1)-value(2));
+            else if (op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="v_lshrrev_b32") put(value(2)>>value(1));
+            else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
+            else if (op=="v_and_b32") put(value(1)&value(2));
             else if (op=="v_cmpx_eq_u32" || op=="v_cmpx_gt_u32") {
                 assert(text(0)=="exec");
                 exec=op=="v_cmpx_eq_u32" ? value(1)==value(2) : value(1)>value(2);
@@ -95,6 +99,14 @@ struct WorkspaceMachine {
                 put(bits);
                 scc=bits!=0;
             } else if (op=="s_and_b64") put(value(1)&value(2));
+            else if (op=="s_cmp_lt_u32") scc=value(0)<value(1);
+            else if (op=="s_cmp_lg_u32") scc=value(0)!=value(1);
+            else if (op=="s_cmp_gt_i32") scc=std::int32_t(value(0))>std::int32_t(value(1));
+            else if (op=="s_cmp_ge_i32") scc=std::int32_t(value(0))>=std::int32_t(value(1));
+            else if (op=="s_sext_i32_i16") put(std::uint32_t(std::int16_t(value(1))));
+            else if (op=="s_lshr_b32") put(value(1)>>value(2));
+            else if (op=="s_cmov_b32") { if (scc) put(value(1)); }
+            else if (op=="s_setprio") assert(value(0)==0);
             else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
             else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
             else if (op=="s_cmpk_gt_u32") scc=value(0)>value(1);
@@ -102,7 +114,11 @@ struct WorkspaceMachine {
             else if (op=="s_mul_i32") put(value(1)*value(2));
             else if (op=="s_mul_hi_u32") put((value(1)*value(2))>>32);
             else if (op=="s_lshl_b64" || op=="s_lshl_b32") put(value(1)<<value(2));
-            else if (op=="s_sub_u32") put(value(1)-value(2));
+            else if (op=="s_sub_u32" || op=="s_subb_u32") {
+                const auto a=value(1), b=value(2)+(op=="s_subb_u32" && scc);
+                put(a-b);
+                scc=a<b;
+            }
             else if (op=="s_add_u32" || op=="s_addc_u32") {
                 const auto sum=value(1)+value(2)+(op=="s_addc_u32" && scc);
                 put(sum);

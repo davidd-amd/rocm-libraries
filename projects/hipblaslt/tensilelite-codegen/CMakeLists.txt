@@ -592,6 +592,28 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
+    add_prototype_executable(combined-feature-audit-test combined-feature-audit-test.cpp)
+    target_link_libraries(combined-feature-audit-test PRIVATE register-allocation)
+    add_test(NAME combined-feature-audit-test COMMAND combined-feature-audit-test)
+    set_tests_properties(combined-feature-audit-test PROPERTIES LABELS unit)
+
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME combined-feature-audit-probe COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-audit.py"
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/combined-feature-audit"
+            --interval 1006 1014 --interval 1015 1019 --interval 1025 1080
+            --interval 1081 1193 --interval 1194 1222 --interval 1223 1257
+            --interval 1258 1312 --interval 1313 1347 --interval 1348 1428
+            --interval 1429 1442 --interval 1443 1471 --interval 1472 1544
+            --interval 1545 1564 --interval 1594 1699 --interval 1700 1724
+            --interval 2856 2889 --interval 2890 2893 --interval 3081 3152
+            --interval 3153 3319 --interval 3320 3394)
+        set_tests_properties(combined-feature-audit-probe PROPERTIES LABELS integration
+            FIXTURES_REQUIRED k0-exact-audits)
+    endif()
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
