@@ -1,0 +1,11 @@
+#!/bin/bash
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+id=()
+for arg in "$@"; do
+    case "$arg" in
+        hip|*/Kernels.cpp|Kernels.cpp) id=(-cuid=tl22-k0-helpers); break ;;
+    esac
+done
+exec "$ROCM_PATH/lib/llvm/bin/amdclang++" --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 "${id[@]}" "$@"

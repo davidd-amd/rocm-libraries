@@ -1,0 +1,189 @@
+[
+  {
+    "solution_index": 0,
+    "solution_uid": "0uTnqMhRiMlj",
+    "generated_symbol": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_IA0_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TPSN_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
+    "split_gsu": false,
+    "result": {
+      "err": 0,
+      "src": {
+        "worker_type": "str",
+        "bytes": 430802,
+        "sha256": "f0d63e7a6b907304faa84ecff085deaf67e92edc878c3925abd237865e3f294d"
+      },
+      "header": "extern const unsigned char Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_IA0_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TPSN_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1_coba[]; // code object byte array\n",
+      "name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT3vCjR3CU_zrOfyApV9jDL9YzA_rYBamO7Qtl1jtMCJvk=",
+      "targetObjFilename": "TensileLibrary_HH_SH_HA_Bias_SAV_Type_HS_HPA_Contraction_l_Alik_Bjlk_Cijk_Dijk_ID75a0_gfx950",
+      "isa": [
+        9,
+        5,
+        0
+      ],
+      "wavefrontSize": 64,
+      "cuoccupancy": 8,
+      "pgr": 2,
+      "mathclk": 452,
+      "customKernelDef": {
+        "name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_IA0_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TPSN_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
+        "args": [
+          {
+            "type": "uint32",
+            "semantic": "GemmInfo"
+          },
+          {
+            "type": "uint32",
+            "semantic": "InternalArgs"
+          },
+          {
+            "type": "uint32",
+            "semantic": "InternalArgs1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "NumWorkGroups"
+          },
+          {
+            "type": "uint32",
+            "semantic": "SizeFree0"
+          },
+          {
+            "type": "uint32",
+            "semantic": "SizeFree1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "SizeFree2"
+          },
+          {
+            "type": "uint32",
+            "semantic": "SizeSum"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressD"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressC"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressA"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressB"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideD0"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideD1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideC0"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideC1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideA0"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideA1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideB0"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideB1"
+          },
+          {
+            "type": "uint32",
+            "semantic": "Alpha"
+          },
+          {
+            "type": "uint32",
+            "semantic": "Beta"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressScaleAlphaVec"
+          },
+          {
+            "type": "address",
+            "semantic": "AddressBias"
+          },
+          {
+            "type": "uint32",
+            "semantic": "BiasType"
+          },
+          {
+            "type": "uint32",
+            "semantic": "StrideBias"
+          },
+          {
+            "type": "float32",
+            "semantic": "ActivationArg"
+          },
+          {
+            "type": "float32",
+            "semantic": "ActivationArg",
+            "index": 1
+          },
+          {
+            "type": "uint32",
+            "semantic": "ActivationTypeArg"
+          },
+          {
+            "type": "uint64",
+            "semantic": "BatchOffsetD"
+          },
+          {
+            "type": "uint64",
+            "semantic": "BatchOffsetC"
+          },
+          {
+            "type": "uint64",
+            "semantic": "BatchOffsetA"
+          },
+          {
+            "type": "uint64",
+            "semantic": "BatchOffsetB"
+          }
+        ],
+        "macrotile": [
+          32,
+          32,
+          32
+        ],
+        "threads": [
+          256,
+          1,
+          1
+        ],
+        "grid": [
+          "TilesXYBatchGSU",
+          "One",
+          "One"
+        ],
+        "workspaceType": "None",
+        "workspaceSizePerElemC": 0,
+        "workspaceSizePerElemBias": 0,
+        "generated": true
+      },
+      "ldsNumBytes": 12672,
+      "loopIters": 2,
+      "subtileUnitScaleVgpr": null,
+      "ldsOffsetBias": 0
+    }
+  }
+]
