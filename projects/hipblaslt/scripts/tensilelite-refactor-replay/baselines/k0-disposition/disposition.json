@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "status": "approved",
+  "capture_revision": "37648785dd30e784f7fc4d952ec9e40e407a48fd",
+  "product_assembly_sha256": "f0d63e7a6b907304faa84ecff085deaf67e92edc878c3925abd237865e3f294d",
+  "historical_assembly_sha256": "183261189721b564bd4c6d655f4b7a818454968b056211125d8583d76da6a4ea",
+  "comparison": "different",
+  "first_difference": {
+    "zero_based_byte": 485,
+    "historical_byte": "0x4b",
+    "product_byte": "0x49",
+    "historical_line": 7,
+    "historical_column": 301
+  },
+  "basis": "TL-22 uses a separate product profile for the independently captured incumbent bytes and preserves the historical TL-11c reference. See planning sessions/TL-22-reconciliation-preflight.",
+  "required_adjustments": [
+    {
+      "ticket": "TL-22-export-resources",
+      "categories": [
+        "export_symbol",
+        "allocated_vgpr_resources",
+        "comment_spelling"
+      ]
+    },
+    {
+      "ticket": "TL-22-launch-arithmetic",
+      "categories": [
+        "scalar_tile_count",
+        "full_width_divide",
+        "preserve_packed_stagger_input",
+        "gsu_v3_c_d_mask"
+      ]
+    },
+    {
+      "ticket": "TL-22-grouped-wave",
+      "categories": [
+        "grouped_wave_search_and_surplus_exit"
+      ]
+    }
+  ],
+  "reviewed_edit_blocks": {
+    "export_symbol": 5,
+    "allocated_vgpr_resources": 3,
+    "scalar_tile_count": 2,
+    "full_width_divide": 34,
+    "comment_spelling": 11,
+    "grouped_wave_search_and_surplus_exit": 3,
+    "preserve_packed_stagger_input": 1,
+    "gsu_v3_c_d_mask": 2
+  }
+}
