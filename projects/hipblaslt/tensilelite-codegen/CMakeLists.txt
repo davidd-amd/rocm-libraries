@@ -497,6 +497,26 @@ if(BUILD_TESTING)
     endif()
 
 
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        if(NOT EXISTS "${TL_K0_REQUEST_YAML}" OR NOT TL_K0_GENERATOR_REVISION)
+            message(FATAL_ERROR "K0 parity needs TL_K0_REQUEST_YAML and TL_K0_GENERATOR_REVISION")
+        endif()
+        add_test(NAME k0-exact-parity COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-exact-parity.py"
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --generator-revision "${TL_K0_GENERATOR_REVISION}"
+            --reference "${TL_K0_REFERENCE_ASSEMBLY}" --span-map "${TL_K0_SPAN_MAP}" --request-yaml "${TL_K0_REQUEST_YAML}"
+            --compiler "${CMAKE_CXX_COMPILER}" --compiler-id "${CMAKE_CXX_COMPILER_ID}"
+            --compiler-version "${CMAKE_CXX_COMPILER_VERSION}"
+            --assembler "${TL_LLVM_MC}" --readobj "${TL_LLVM_READOBJ}"
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity")
+        set_property(TEST k0-span-map APPEND PROPERTY FIXTURES_SETUP k0-exact-map)
+        set_property(TEST k0-composition APPEND PROPERTY FIXTURES_SETUP k0-exact-composition)
+        set_property(TEST k0-repeatability APPEND PROPERTY FIXTURES_SETUP k0-exact-repeatability)
+        set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_REQUIRED "k0-exact-map;k0-exact-composition;k0-exact-repeatability")
+    endif()
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

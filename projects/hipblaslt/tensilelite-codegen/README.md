@@ -61,6 +61,15 @@ and a valid gfx950 object. Repeatability compares the artifact names and
 bytes across three calls in one process and three fresh CLI runs. Both tests
 save the source, objects, and reports in fresh subdirectories of the build.
 
+The full parity check compares the generated `kernel.s` with the pinned K0
+file without normalization. It also checks that changed, missing and extra
+bytes fail at the expected offset. Supply `-DTL_K0_GENERATOR_REVISION` with
+the full local Git commit ID when configuring this check.
+
+```sh
+ctest --test-dir "$build" -L integration -R '^k0-exact-parity$' --no-tests=error --output-on-failure
+```
+
 ## Check repeatability
 
 Run the in-memory test and fresh-process test after building with the settings
