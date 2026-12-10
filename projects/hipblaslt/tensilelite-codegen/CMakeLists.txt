@@ -555,6 +555,23 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
+    add_prototype_executable(epilogue-audit-test epilogue-audit-test.cpp)
+    target_link_libraries(epilogue-audit-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME epilogue-audit-test COMMAND epilogue-audit-test)
+    set_tests_properties(epilogue-audit-test PROPERTIES LABELS unit)
+
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME epilogue-audit-probe COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-audit.py"
+            --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
+            --span-map "${TL_K0_SPAN_MAP}" --reference "${TL_K0_REFERENCE_ASSEMBLY}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/epilogue-audit"
+            --interval 2133 2792 --interval 3081 3152 --interval 3320 3394
+            --interval 3395 4765 --interval 4766 6362)
+        set_tests_properties(epilogue-audit-probe PROPERTIES LABELS integration
+            FIXTURES_REQUIRED k0-exact-audits)
+    endif()
+
 endif()
 
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)

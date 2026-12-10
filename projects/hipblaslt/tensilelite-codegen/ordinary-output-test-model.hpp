@@ -16,11 +16,12 @@ struct LaneCase {
     std::uint32_t beta_bits=0;
     unsigned activation=0;
     bool edge=false;
-    float scale=2,bias=-4,c=6;
+    float scale=2,bias=-4,c=6,alpha=0.5f;
 };
 
 struct LaneResult {
     std::vector<std::uint64_t> read_c;
+    std::vector<std::uint64_t> c_offsets,d_offsets;
     std::vector<std::pair<std::uint64_t,float>> stores;
     std::string exit;
 };
@@ -40,7 +41,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     const auto fbits=[](float x) { return std::bit_cast<std::uint32_t>(x); };
     const auto c_desc=bindings.descriptors[0].range,d_desc=bindings.descriptors[1].range;
     const auto& lane=bindings.lanes;
-    word(bindings.alpha_pair.range)=fbits(0.5f);
+    word(bindings.alpha_pair.range)=fbits(test.alpha);
     word(bindings.beta.range)=test.beta_bits;
     word(bindings.m.range)=test.edge ? 33 : 64;
     word(bindings.n.range)=test.edge ? 34 : 64;
@@ -141,6 +142,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
             putf(offset==bindings.bias_lds ? test.bias : test.scale);
         } else if (op=="buffer_load_dword") {
             assert(reg(2).first==c_desc.first);
+            result.c_offsets.push_back(arg(1));
             if (arg(1)==static_cast<std::uint32_t>(bindings.buffer_oob.value)) putf(0);
             else {
                 result.read_c.push_back(integer(c::s(c_desc.first,2))+arg(1));
@@ -148,6 +150,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
             }
         } else if (op=="buffer_store_dword") {
             assert(reg(2).first==d_desc.first);
+            result.d_offsets.push_back(arg(1));
             if (arg(1)!=static_cast<std::uint32_t>(bindings.buffer_oob.value))
                 result.stores.emplace_back(integer(c::s(d_desc.first,2))+arg(1),f(0));
         } else if (op=="v_mul_f32") putf(f(1)*f(2));
