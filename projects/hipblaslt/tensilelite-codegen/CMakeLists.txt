@@ -590,6 +590,25 @@ if(BUILD_TESTING)
         set_tests_properties(solution-library-record-contract PROPERTIES LABELS integration)
     endif()
 
+    option(TL_ENABLE_TUNING_JIT_CONTRACT "Exercise independent tuning and compilation on CPU" OFF)
+    if(TL_ENABLE_TUNING_JIT_CONTRACT)
+        foreach(input IN ITEMS PYTHON LOGIC HELPER CLANG READOBJ)
+            set(TL_TUNING_JIT_${input} "" CACHE FILEPATH "Pinned tuning and JIT input: ${input}")
+            if(NOT EXISTS "${TL_TUNING_JIT_${input}}")
+                message(FATAL_ERROR "Set TL_TUNING_JIT_${input} for tuning-jit-consumers")
+            endif()
+        endforeach()
+        set(TL_TUNING_JIT_GENERATOR "$<TARGET_FILE:generator>" CACHE STRING "Generator executable")
+        add_test(NAME tuning-jit-consumers COMMAND "${TL_TUNING_JIT_PYTHON}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-tuning-jit.py"
+            --python-source "${CMAKE_CURRENT_SOURCE_DIR}/../tensilelite"
+            --logic "${TL_TUNING_JIT_LOGIC}" --helper "${TL_TUNING_JIT_HELPER}"
+            --clang "${TL_TUNING_JIT_CLANG}" --readobj "${TL_TUNING_JIT_READOBJ}"
+            --generator "${TL_TUNING_JIT_GENERATOR}"
+            --receipt "${CMAKE_CURRENT_BINARY_DIR}/tuning-jit-consumers/receipt.json")
+        set_tests_properties(tuning-jit-consumers PROPERTIES LABELS "integration;cpu-assembly")
+    endif()
+
     add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
     add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
