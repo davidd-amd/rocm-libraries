@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-reduction.hpp"
+#include "mapped-probe.hpp"
 #include "probe.hpp"
-
-#include <iostream>
 
 namespace {
 void generate_probe(std::ostream& output) {
@@ -60,19 +59,5 @@ void generate_probe(std::ostream& output) {
 }
 
 int main(int argc,char** argv) {
-    if(argc==1) {
-        generate_probe(std::cout);
-    } else if(argc==2 && std::string_view(argv[1])=="--verify-repeatability") {
-        std::ostringstream first,repeat;
-        generate_probe(first);
-        generate_probe(repeat);
-        if(first.view()!=repeat.view()) {
-            std::cerr<<"TL-07 assembly changed between generations in the same process\n";
-            return 1;
-        }
-        std::cout<<first.view();
-    } else {
-        return 2;
-    }
-    return !std::cout.good();
+    return tensilelite::codegen::run_mapped_probe(argc,argv,generate_probe);
 }

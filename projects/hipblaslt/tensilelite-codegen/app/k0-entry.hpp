@@ -30,4 +30,6 @@ inline constexpr KernelEntryRegisters entry_registers{
     s(10),s(46),s(5),v(26),s(25)
 };
 
+inline constexpr std::array tile_counts{s(14),s(15)};
+
 }

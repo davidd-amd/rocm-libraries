@@ -5,6 +5,7 @@
 
 #include "../entry.hpp"
 #include "../reference-assembly.hpp"
+#include "k0-entry.hpp"
 
 namespace tensilelite::codegen::k0 {
 
@@ -59,8 +60,8 @@ inline std::vector<ReferenceSection> entry_assignments() {
             {"sgprOrigLoopCounter",s(13)},
             {"sgprSrdD",s(16,4)},
             {"sgprSrdC",s(20,4)},
-            {"sgprNumWorkGroups0",s(14)},
-            {"sgprNumWorkGroups1",s(15)},
+            {"sgprNumWorkGroups0",tile_counts[0]},
+            {"sgprNumWorkGroups1",tile_counts[1]},
             {"sgprSizesFree",s(24,3)},
             {"sgprSizesSum",s(27)},
             {"sgprAddressA",s(28,2)},

@@ -19,7 +19,7 @@ inline ReductionLdsSetup emit_lds_setup(const RoutedFields& fields,bool grouped)
         binding("vgprSerial"),v(6,10),s(16),
         {binding("vgprLocalReadAddrA"),binding("vgprLocalReadAddrB")},
         {binding("vgprLocalWriteAddrA"),binding("vgprLocalWriteAddrB")},
-        {fields.m,fields.n},{binding("sgprNumWorkGroups0"),binding("sgprNumWorkGroups1")}},
+        {fields.m,fields.n},tile_counts},
         lds_geometry,grouped?entry_inputs().ordinary_pool_setup:std::string{});
 }
 

@@ -53,7 +53,7 @@ inline ReductionPrograms emit_reduction(const RoutedArguments& ordinary,const Ro
         traversal.summation_size,
         {{{ordinary.fields.m,"sgprSizeI"},{ordinary.fields.n,"sgprSizeJ"}}},
         {{{entry.workgroups.part(0),"sgprWorkGroup0"},{entry.workgroups.part(1),"sgprWorkGroup1"}}},
-        {bind("sgprNumWorkGroups0"),bind("sgprNumWorkGroups1")},s(8),s(72),s(73)};
+        {{{tile_counts[0],"sgprNumWorkGroups0"},{tile_counts[1],"sgprNumWorkGroups1"}}},s(8),s(72),s(73)};
     constexpr std::string_view shadow="label_ShadowInitStart";
     auto transition=emit_ordinary_no_load(schedule);
     auto tail_regs=reduction_tail_registers(accumulators);
