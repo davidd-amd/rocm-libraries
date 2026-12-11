@@ -24,4 +24,12 @@ ctest --test-dir "$build" -R '^k0-(composition|repeatability)$' --no-tests=error
 
 `k0-composition` checks the region order, descriptor, argument metadata and assembled object. `k0-repeatability` compares assembly and validation artifacts across three fresh CLI processes and three generations in one process.
 
+Run the independent whole-file K0 gate with the same CPU build.
+
+```sh
+ctest --test-dir "$build" -R '^k0-exact-parity$' --no-tests=error --output-on-failure
+```
+
+CTest runs the span map, composition and repeatability prerequisites before exact parity. The exact check launches the CLI in a fresh directory and compares the complete `kernel.s` file with the pinned original. The report records the relative path, zero-based offset, and expected and actual byte or end of file for a difference.
+
 The developer probes use `--emit-compute-probe OUTPUT` and `--emit-batched-compute-probe OUTPUT`.

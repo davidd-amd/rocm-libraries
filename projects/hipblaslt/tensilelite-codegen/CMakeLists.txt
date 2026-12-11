@@ -107,6 +107,16 @@ if(BUILD_TESTING)
                 --report "${CMAKE_CURRENT_BINARY_DIR}/k0-${mode}-result.json")
             set_tests_properties(k0-${mode} PROPERTIES LABELS "integration;cpu-assembly")
         endforeach()
+        add_test(NAME k0-exact-parity COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_exact_parity.py"
+            --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
+            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity"
+            --report "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity-result.json")
+        set_tests_properties(k0-span-map k0-composition k0-repeatability PROPERTIES
+            FIXTURES_SETUP k0-parity-prerequisites)
+        set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_REQUIRED k0-parity-prerequisites)
     endif()
     foreach(mode IN ITEMS compute batched-compute)
         add_probe_check(${mode}-probe generator "${mode}")

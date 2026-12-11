@@ -8,6 +8,24 @@ class ArtifactMismatch(ValueError):
     """The candidate generation differs from the reference."""
 
 
+class ArtifactSetMismatch(ArtifactMismatch):
+    def __init__(self, missing, added):
+        self.missing = sorted(missing)
+        self.added = sorted(added)
+        super().__init__(f'missing {self.missing}, added {self.added}')
+
+
+class ArtifactByteMismatch(ArtifactMismatch):
+    def __init__(self, path, byte_offset, expected, actual):
+        self.path = path
+        self.byte_offset = byte_offset
+        self.expected = expected
+        self.actual = actual
+        expected_byte = f'0x{expected:02x}' if expected is not None else 'EOF'
+        actual_byte = f'0x{actual:02x}' if actual is not None else 'EOF'
+        super().__init__(f'{path} byte {byte_offset}: expected {expected_byte}, got {actual_byte}')
+
+
 def files(root):
     return {path.relative_to(root).as_posix(): path
             for path in root.rglob('*') if path.is_file()}
@@ -27,17 +45,13 @@ def first_byte_difference(expected, actual):
 def require_equal_bytes(expected, actual, name):
     difference = first_byte_difference(expected, actual)
     if difference is not None:
-        offset, left, right = difference
-        expected_byte = f'0x{left:02x}' if left is not None else 'EOF'
-        actual_byte = f'0x{right:02x}' if right is not None else 'EOF'
-        raise ArtifactMismatch(f'{name} byte {offset}: expected {expected_byte}, got {actual_byte}')
+        raise ArtifactByteMismatch(name, *difference)
 
 
 def compare_artifact_sets(reference: Path, candidate: Path):
     expected, actual = files(reference), files(candidate)
     if expected.keys() != actual.keys():
-        raise ArtifactMismatch(f'missing {sorted(expected.keys() - actual.keys())}, '
-                               f'added {sorted(actual.keys() - expected.keys())}')
+        raise ArtifactSetMismatch(expected.keys() - actual.keys(), actual.keys() - expected.keys())
     for name in sorted(expected):
         require_equal_bytes(expected[name].read_bytes(), actual[name].read_bytes(), name)
 

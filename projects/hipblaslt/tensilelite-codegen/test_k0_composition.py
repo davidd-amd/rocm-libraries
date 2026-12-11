@@ -167,6 +167,8 @@ def prepare_run(work, name, flag, program):
     emitted = files(artifacts)
     if emitted.keys() != {ASSEMBLY} or files(cwd) or not emitted[ASSEMBLY].stat().st_size:
         raise ValueError(f'{name}: expected only one nonempty {ASSEMBLY} CLI artifact')
+    if emitted[ASSEMBLY].is_symlink():
+        raise ValueError(f'{name}: expected a generated assembly file, found a symlink')
     return artifacts
 
 
