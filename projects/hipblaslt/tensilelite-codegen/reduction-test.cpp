@@ -75,6 +75,7 @@ void check_tail(const c::KernelAssembly& guard,const c::KernelAssembly& tail) {
 
 int main() {
     tensilelite::test::check_reduction_indices();
+    tensilelite::test::check_asymmetric_reduction_indices();
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto route=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
     const auto batch=c::emit_batch_addresses(route,app::k0_batch_inputs(entry.bindings),

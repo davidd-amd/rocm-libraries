@@ -4,7 +4,7 @@
 #pragma once
 
 #include "app/k0-entry.hpp"
-#include "reduction-indices.hpp"
+#include "app/kernel-configurations.hpp"
 
 #include <cassert>
 
@@ -87,7 +87,57 @@ inline void addresses(LaneMachine& m,const c::ReductionIndices& result,const Lan
     assert(m.reg(result.write_a.range)==expect.write_a && m.reg(result.write_b.range)==expect.write_b);
 }
 
+inline c::ReductionIndexInputs ordinary_32x16_indices(const c::KernelEntryBindings& entry) {
+    auto config=a::ordinary_gfx950;
+    config.tile={32,16};
+    config.wave_group={2,1};
+    config.workgroup={16,8,1};
+    assert(c::validate_configuration(config).empty());
+    auto input=a::configure_indices(a::k0_reduction_index_inputs(entry),config);
+    input.tile_count=c::StaticTileCount::scalar_pow2;
+    // B uses the captured 16-column LDS layout. A keeps its K0 layout.
+    input.layouts[1].k_stride=64;
+    input.layouts[1].write_columns=16;
+    input.layouts[1].write_stride=16;
+    return input;
+}
+
 } // namespace index_check
+
+inline void check_asymmetric_reduction_indices() {
+    using namespace index_check;
+    const auto entry=c::emit_kernel_entry(a::k0_entry_inputs,a::k0_entry_registers);
+    const auto input=ordinary_32x16_indices(entry.bindings);
+    const auto regs=a::k0_reduction_index_registers();
+    // Lanes 0 and 64 use different A waves but the same B read address.
+    constexpr std::array expected{
+        LaneExpected{0,0,2176,0,2176}, LaneExpected{16,8,2304,32,2208},
+        LaneExpected{63,1040,2622,126,2302}, LaneExpected{64,1088,2176,136,2304},
+        LaneExpected{127,2128,2622,262,2430},
+    };
+    for (const bool grouped:{false,true}) {
+        const auto result=c::emit_reduction_indices(input,regs,grouped);
+        for (const auto& expect:expected) {
+            LaneMachine machine;
+            machine.reg(input.serial.range)=expect.serial;
+            machine.reg(input.free_sizes.range.part(0))=33;
+            machine.reg(input.free_sizes.range.part(1))=17;
+            machine.execute(result.instructions);
+            addresses(machine,result,expect);
+            assert(machine.reg(result.tile_count_x.range)==2 && machine.reg(result.tile_count_y.range)==2);
+        }
+        // With two waves the old B term adds zero for every legal serial.
+        // Check emission as well so the test catches a redundant B wave calculation.
+        const auto text=c::render_reference_assembly(result.instructions);
+        const auto b=text.find("/* lr1J */");
+        const auto end=text.find("/* local read addresses: final offsets a */",b);
+        assert(b!=std::string::npos && end!=std::string::npos);
+        assert(text.find("v_lshl_add_u32 v6, v10, 9, v6")<b);
+        const auto b_assignment=std::string_view(text).substr(b,end-b);
+        assert(b_assignment.find("v_lshl_add_u32 v7, v8, 6, v7")!=std::string_view::npos);
+        assert(b_assignment.find("dividedForWaveId")==std::string_view::npos);
+    }
+}
 
 inline void check_reduction_indices() {
     using namespace index_check;

@@ -21,7 +21,9 @@ enum class StaticTileCount { historical_f32, scalar_pow2 };
 
 struct ReductionIndexInputs {
     RegisterName serial, free_sizes;
-    unsigned wave_size, mfma_n, waves_per_axis, waves_per_lsu, lsu_stride;
+    unsigned wave_size, mfma_n;
+    std::array<unsigned,2> waves_per_axis;
+    unsigned waves_per_lsu, lsu_stride;
     std::array<SymbolicInteger,2> macro_tile;
     std::array<LdsTensorLayout,2> layouts;
     std::array<RegisterPoolRange,2> grouped_vgpr_pool;
@@ -73,7 +75,7 @@ inline void validate(const ReductionIndexInputs& in,const ReductionIndexRegister
     const std::array scalars{r.tile_count[0].range,r.tile_count[1].range,r.lsu_stride};
     for (const auto reg:scalars) shape(reg,Bank::Scalar,1);
     no_overlap(scalars,std::array{in.free_sizes.range});
-    for (const auto value:{in.wave_size,in.mfma_n,in.waves_per_axis,in.waves_per_lsu})
+    for (const auto value:{in.wave_size,in.mfma_n,in.waves_per_axis[0],in.waves_per_axis[1],in.waves_per_lsu})
         (void)shift(value);
     if (in.mfma_n>in.wave_size || !in.lsu_stride)
         throw std::invalid_argument("LDS index geometry");
@@ -122,7 +124,6 @@ inline void read_lane_assignment(Writer& w,const ReductionIndexInputs& in,
     const auto ns=std::to_string(t.n_stride), ks=std::to_string(t.k_stride);
     const auto serial=named(in.serial);
     const auto n_scale="1. N offset: nOffset = nIdx * nStride("+ns+")";
-    const auto axis=std::to_string(in.waves_per_axis);
     w.comment(i==0 ? "lr0I" : "lr1J");
     w.op("0. thread id in wave: wtid = tid % wavelength("+std::to_string(in.wave_size)+")",
         "v_and_b32",lane,in.wave_size-1,serial);
@@ -136,11 +137,12 @@ inline void read_lane_assignment(Writer& w,const ReductionIndexInputs& in,
         "v_lshrrev_b32",lane,shift(in.mfma_n),lane);
     w.op("5. K offset: lrKOffset = kIdx * mStride("+ks+"); 6. offset in wave: lrOffset = bnOffset + lrKOffset",
         "v_lshl_add_u32",offset,lane,shift(t.k_stride),offset);
-    if (in.waves_per_axis==1) return;
+    const auto waves=in.waves_per_axis[i];
+    if (waves==1) return;
     w.op("7. wave offset in N dimen: wtid = tid / dividedForWaveId("+std::to_string(t.wave_divisor)+")",
         "v_lshrrev_b32",wave,shift(t.wave_divisor),serial);
-    w.op("7. wave offset in M dimen: wtid0 = wtid / num1DWaves("+axis+")",
-        "v_and_b32",wave,in.waves_per_axis-1,wave);
+    w.op("7. wave offset in M dimen: wtid0 = wtid / num1DWaves("+std::to_string(waves)+")",
+        "v_and_b32",wave,waves-1,wave);
     w.op("7. wave offset in M dimen: wOffset = wtid0 * W0Stride("+std::to_string(t.wave_stride)+
         "); 7. final local read offset: flrOffset = lrOffset + WOffset",
         "v_lshl_add_u32",offset,wave,shift(t.wave_stride),offset);
@@ -318,7 +320,7 @@ inline codegen::ReductionIndexInputs k0_reduction_index_inputs(const codegen::Ke
     const auto sizes=entry.inline_payload.part(0);
     return {
         entry.serial,{"sgprSizesFree",codegen::s(sizes.first,3)},
-        64,16,2,4,32,
+        64,16,{2,2},4,32,
         {{{"MT0",32},{"MT1",32}}},
         {{{32,4,64,512,32,32,128,8,2,0,true},
           {1,128,128,16,32,32,256,32,2,2176,false}}},

@@ -58,7 +58,7 @@ inline codegen::ReductionIndexInputs configure_indices(codegen::ReductionIndexIn
     inputs.wave_size=config.wavefront;
     inputs.mfma_n=config.mfma.n;
     for (unsigned i=0;i<2;++i) inputs.macro_tile[i].value=config.tile[i];
-    inputs.waves_per_axis=config.wave_group[0];
+    inputs.waves_per_axis=config.wave_group;
     inputs.waves_per_lsu=static_cast<unsigned>(config.workgroup.threads()/config.wavefront);
     return inputs;
 }
