@@ -82,7 +82,7 @@ struct ReferenceAlias {
         : name(name), assignment(std::in_place_type<Assignment>, value) {}
 };
 struct ReferenceLabel {
-    std::string_view name;
+    std::string name;
     std::string comment;
 
     ReferenceLabel(std::string_view name,std::string_view comment={}) : name(name),comment(comment) {}

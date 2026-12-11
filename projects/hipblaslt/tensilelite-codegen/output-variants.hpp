@@ -21,14 +21,9 @@ struct OutputVariantInputs {
     unsigned bias_lds,scale_lds; // The two staged FP32 planes.
 };
 
-struct OutputActivationLabels {
-    std::array<std::string_view,6> arms;
-    std::string_view join;
-};
-
 struct OutputRouteLabels {
     std::string_view entry,factor_zero,normal,normal_end,edge_m,edge_n,output_end;
-    OutputActivationLabels normal_activation,edge_activation;
+    std::string_view normal_activation_suffix,edge_activation_suffix;
 };
 
 struct OutputVariantPathRegisters {
@@ -62,14 +57,18 @@ using batch_detail::shape;
 using batch_detail::no_overlap;
 
 inline void label_contract(const OutputRouteLabels& a,std::optional<std::string_view> other=std::nullopt) {
-    std::vector<std::string_view> labels{a.entry,a.factor_zero,a.normal,a.normal_end,a.edge_m,a.edge_n,
-        a.output_end,a.normal_activation.join,a.edge_activation.join};
-    if (other) labels.push_back(*other);
-    labels.insert(labels.end(),a.normal_activation.arms.begin(),a.normal_activation.arms.end());
-    labels.insert(labels.end(),a.edge_activation.arms.begin(),a.edge_activation.arms.end());
-    for (auto it=labels.begin();it!=labels.end();++it)
-        if (it->empty() || std::find(labels.begin(),it,*it)!=it)
+    std::vector<std::string> labels;
+    const auto add=[&](std::string_view label) {
+        if (label.empty() || std::find(labels.begin(),labels.end(),label)!=labels.end())
             throw std::invalid_argument("output variant labels must be unique");
+        labels.emplace_back(label);
+    };
+    for (auto label:{a.entry,a.factor_zero,a.normal,a.normal_end,a.edge_m,a.edge_n,a.output_end}) add(label);
+    if (other) add(*other);
+    for (auto suffix:{a.normal_activation_suffix,a.edge_activation_suffix}) {
+        add(reference_activation_label("End",suffix));
+        for (const auto& spec:activation_specs) add(reference_activation_label(spec.label,suffix));
+    }
 }
 
 inline void validate(const OutputVariantInputs& in,const OutputVariantRegisters& r) {
@@ -330,17 +329,11 @@ inline void active_batches(Writer& w,const OutputVariantInputs& in,const OutputV
 }
 
 template<class Batches>
-inline void activation_routes(Writer& w,RegisterName type,const OutputActivationLabels& l,
+inline void activation_routes(Writer& w,RegisterName type,std::string_view suffix,
     std::string_view output_end,bool edge,const Batches& batches) {
     w.block(edge ? "edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2 perElementMaskS=0 elementsPerBatch=2" :
         "edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2");
-    emit_reference_activation_dispatch(w,type,l.arms);
-    for (unsigned i=0;i<output_activation_order.size();++i) {
-        w.label(l.arms[i]);
-        batches(output_activation_order[i],edge);
-        if (i+1<output_activation_order.size()) w.branch("s_branch",l.join);
-    }
-    w.label(l.join);
+    emit_reference_activation_routes(w,type,suffix,[&](Activation kind) { batches(kind,edge); });
     w.op("jump to end","s_branch",output_end);
 }
 
@@ -351,11 +344,11 @@ inline void output_routes(Writer& w,const OutputVariantInputs& in,const OutputVa
     w.label(labels.factor_zero);
     edge_dispatch(w,in,labels,r.tile_dispatch);
     w.label(labels.normal);
-    activation_routes(w,in.activation_type,labels.normal_activation,labels.output_end,false,batches);
+    activation_routes(w,in.activation_type,labels.normal_activation_suffix,labels.output_end,false,batches);
     w.label(labels.normal_end);
     w.label(labels.edge_m);
     w.label(labels.edge_n);
-    activation_routes(w,in.activation_type,labels.edge_activation,labels.output_end,true,batches);
+    activation_routes(w,in.activation_type,labels.edge_activation_suffix,labels.output_end,true,batches);
 }
 
 } // namespace output_variant_detail

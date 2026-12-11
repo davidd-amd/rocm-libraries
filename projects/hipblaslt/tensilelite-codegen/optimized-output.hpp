@@ -10,8 +10,7 @@ namespace tensilelite::codegen {
 
 struct OptimizedOutputLabels {
     std::array<std::string_view,3> stores;
-    std::array<std::string_view,6> activation;
-    std::string_view activation_end,store_end;
+    std::string_view activation_suffix,store_end;
 };
 
 struct OptimizedOutputInputs {
@@ -132,13 +131,8 @@ inline KernelAssembly emit_optimized_output_stores(const OutputSetup& setup,Outp
     Writer w;
     for (auto label:in.labels.stores) w.label(label);
     w.block("edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2");
-    emit_reference_activation_dispatch(w,setup.epilogue.activation_type,in.labels.activation);
-    for (unsigned i=0;i<output_activation_order.size();++i) {
-        w.label(in.labels.activation[i]);
-        store_variant(w,setup,lds,in,r,output_activation_order[i]);
-        if (i+1<output_activation_order.size()) w.branch("s_branch",in.labels.activation_end);
-    }
-    w.label(in.labels.activation_end);
+    emit_reference_activation_routes(w,setup.epilogue.activation_type,in.labels.activation_suffix,
+        [&](Activation kind) { store_variant(w,setup,lds,in,r,kind); });
     w.op("jump to end","s_branch",in.labels.store_end);
     w.label(in.labels.store_end);
     w.blank();

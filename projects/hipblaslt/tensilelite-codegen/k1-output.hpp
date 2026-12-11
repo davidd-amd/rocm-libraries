@@ -43,18 +43,13 @@ struct K1OutputRegisters {
     Reg activation_tmp,oob,tile_dispatch,mask_c;
 };
 
-struct K1ActivationArm {
-    std::array<std::string_view,6> activation;
-    std::string_view activation_end;
-};
 struct K1OutputLabels {
     std::string_view entry,factor_zero,aligned,unaligned,normal,normal_end,unaligned_else,unaligned_then;
-    std::array<K1ActivationArm,3> arms;
+    std::array<std::string_view,3> activation_suffixes;
 };
 struct K1OptimizedOutputLabels {
     std::array<std::string_view,3> entries;
-    K1ActivationArm arm;
-    std::string_view end;
+    std::string_view activation_suffix,end;
 };
 
 namespace k1_output_detail {
@@ -253,21 +248,16 @@ inline void scalar_batch(Writer& w,const K1OutputInputs& in,const K1OutputRegist
 }
 
 inline void activation_routes(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,
-    const K1ActivationArm& arm,RemapPath path,bool beta,bool optimized,std::string_view exit) {
+    std::string_view suffix,RemapPath path,bool beta,bool optimized,std::string_view exit) {
     const bool edge=path!=RemapPath::normal,scalar=path==RemapPath::unaligned_edge;
     w.block((edge ? std::string("edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2") :
         std::string("edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0"))
         +" perElementMaskS=0 elementsPerBatch="+(scalar ? "4":"1"));
-    emit_reference_activation_dispatch(w,in.activation_type,arm.activation);
-    for (unsigned i=0;i<output_activation_order.size();++i) {
-        w.label(arm.activation[i]);
-        const auto kind=output_activation_order[i];
+    emit_reference_activation_routes(w,in.activation_type,suffix,[&](Activation kind) {
         if (scalar) scalar_batch(w,in,r,beta ? r.beta_unaligned:r.unaligned,beta,kind);
         else vector_batch(w,in,r,beta ? (edge ? r.beta_aligned:r.beta_normal) : (edge ? r.aligned:r.normal),
             edge,beta,optimized,kind);
-        if (i+1<output_activation_order.size()) w.branch("s_branch",arm.activation_end);
-    }
-    w.label(arm.activation_end);
+    });
     w.op("jump to end","s_branch",exit);
 }
 
@@ -296,14 +286,14 @@ inline void beta_arms(Writer& w,const K1OutputInputs& in,const K1OutputRegisters
     w.label(labels.factor_zero);
     edge_dispatch(w,in,r,labels);
     w.label(labels.normal);
-    activation_routes(w,in,r,labels.arms[0],RemapPath::normal,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[0],RemapPath::normal,beta,false,end);
     w.label(labels.normal_end);
     w.label(labels.aligned);
-    activation_routes(w,in,r,labels.arms[1],RemapPath::aligned_edge,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[1],RemapPath::aligned_edge,beta,false,end);
     w.label(labels.unaligned);
     w.label(labels.unaligned_else);
     w.label(labels.unaligned_then);
-    activation_routes(w,in,r,labels.arms[2],RemapPath::unaligned_edge,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[2],RemapPath::unaligned_edge,beta,false,end);
 }
 } // namespace k1_output_detail
 
@@ -314,7 +304,7 @@ inline K1StoreRegions emit_k1_output(const K1OutputInputs& in,const K1OutputRegi
     using namespace k1_output_detail;
     Writer optimized,zero,active;
     for (auto label:opt.entries) optimized.label(label);
-    activation_routes(optimized,in,regs,opt.arm,RemapPath::normal,false,true,opt.end);
+    activation_routes(optimized,in,regs,opt.activation_suffix,RemapPath::normal,false,true,opt.end);
     optimized.label(opt.end);
     optimized.blank();
     optimized.op("Kernel End","s_endpgm");

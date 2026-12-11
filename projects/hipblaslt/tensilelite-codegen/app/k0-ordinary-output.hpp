@@ -28,11 +28,7 @@ inline codegen::OutputVariantInputs k0_output_variant_inputs(const codegen::Rout
 inline constexpr codegen::OutputRouteLabels k0_beta_zero_labels{
     "label_GW_B0_GSU1","label_GW_B0_FD0_GSU1","label_GW_B0_FD0_VW1_GSU1_NonEdge",
     "label_GW_B0_FD0_VW1_GSU1_NonEdgeEnd","label_GW_B0_FD0_VW1_GSU1_Else","label_GW_B0_FD0_VW1_GSU1_Then",
-    "label_GW_End_2",
-    {{"label_Activation_None_4","label_Activation_Gelu_4","label_Activation_Relu_4","label_Activation_Sigmoid_4",
-      "label_Activation_Silu_4","label_Activation_Clamp_4"},"label_Activation_End_4"},
-    {{"label_Activation_None_3","label_Activation_Gelu_3","label_Activation_Relu_3","label_Activation_Sigmoid_3",
-      "label_Activation_Silu_3","label_Activation_Clamp_3"},"label_Activation_End_3"}};
+    "label_GW_End_2","_4","_3"};
 inline constexpr std::string_view k0_beta_active_entry="label_GW_B1_GSU1";
 
 inline constexpr auto k0_beta_zero_registers=[] {
@@ -51,13 +47,7 @@ inline codegen::KernelAssembly emit_k0_beta_zero_output(const codegen::RoutedArg
 inline constexpr codegen::OutputRouteLabels k0_beta_active_labels{
     k0_beta_active_entry,"label_GW_B1_FD0_GSU1","label_GW_B1_FD0_VW1_GSU1_NonEdge",
     "label_GW_B1_FD0_VW1_GSU1_NonEdgeEnd","label_GW_B1_FD0_VW1_GSU1_Else","label_GW_B1_FD0_VW1_GSU1_Then",
-    k0_beta_zero_labels.output_end,
-    {{"label_Activation_None_Beta_1","label_Activation_Gelu_Beta_1","label_Activation_Relu_Beta_1",
-      "label_Activation_Sigmoid_Beta_1","label_Activation_Silu_Beta_1","label_Activation_Clamp_Beta_1"},
-      "label_Activation_End_Beta_1"},
-    {{"label_Activation_None_Beta","label_Activation_Gelu_Beta","label_Activation_Relu_Beta",
-      "label_Activation_Sigmoid_Beta","label_Activation_Silu_Beta","label_Activation_Clamp_Beta"},
-      "label_Activation_End_Beta"}};
+    k0_beta_zero_labels.output_end,"_Beta_1","_Beta"};
 
 inline constexpr auto k0_beta_active_registers=[] {
     using namespace codegen;

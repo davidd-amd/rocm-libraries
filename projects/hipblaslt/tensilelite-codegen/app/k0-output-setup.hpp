@@ -53,8 +53,7 @@ inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& en
     auto optimized_staging=emit_output_staging(optimized,stage,staging,OutputStagingEntry::optimized);
     const OptimizedOutputInputs opt{p.mapped.x,stride_d,
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
-         {"label_Activation_None","label_Activation_Gelu","label_Activation_Relu","label_Activation_Sigmoid",
-          "label_Activation_Silu","label_Activation_Clamp"},"label_Activation_End","label_GW_End"}};
+         "","label_GW_End"}};
     constexpr OptimizedOutputRegisters store{{"vgprValuC",v(0,26)},v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
     auto optimized_stores=emit_optimized_output_stores(optimized,optimized_staging.lds,opt,store);
     return {std::move(ordinary),std::move(optimized),std::move(ordinary_staging),

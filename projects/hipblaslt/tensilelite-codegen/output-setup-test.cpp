@@ -196,8 +196,7 @@ void check_optimized() {
     constexpr c::OptimizedOutputInputs store_args{
         {"sgprWorkGroup0",s(2)},{"sgprStrideD1J",s(42)},
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
-         {"label_Activation_None","label_Activation_Gelu","label_Activation_Relu","label_Activation_Sigmoid",
-          "label_Activation_Silu","label_Activation_Clamp"},"label_Activation_End","label_GW_End"}};
+         "","label_GW_End"}};
     constexpr c::OptimizedOutputRegisters store_regs{{"vgprValuC",v(0,26)},
         v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
 
