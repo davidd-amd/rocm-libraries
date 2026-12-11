@@ -79,7 +79,7 @@ def assemble_and_check(run, assembler, readobj, stem):
         raise ValueError(f'expected a gfx950 AMDGPU object with no relocations in {run}')
 
 
-def main():
+def main(check_composition=None):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('program', 'span-map', 'llvm-mc', 'llvm-readobj', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
@@ -102,6 +102,8 @@ def main():
         source = subprocess.check_output([program, '--verify-repeatability'], cwd=run)
         (run / f'{stem}.s').write_bytes(source)
         proof = verify_intervals(source, spans, owner)
+        if check_composition is not None:
+            composition = check_composition(source, options.span_map)
         assemble_and_check(run, assembler, readobj, stem)
         if repeat:
             compare_artifact_sets(first_run, run)
@@ -114,6 +116,8 @@ def main():
         'artifacts': {name: file_sha256(first_run / name)
                       for name in (f'{stem}.s', f'{stem}.o', f'{stem}.elf')},
     }
+    if check_composition is not None:
+        report['composition'] = composition
     report_text = json.dumps(report, indent=2) + '\n'
     (work / 'result.json').write_text(report_text)
     if options.report is not None:

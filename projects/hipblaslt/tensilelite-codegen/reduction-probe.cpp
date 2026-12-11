@@ -39,15 +39,8 @@ void generate_probe(std::ostream& output) {
         marker(index,"end");
     }
     marker(7,"begin");
-    cg::render_reference_program(output,reduction.transition.instructions,aliases);
-    cg::render_reference_aliases(output,reduction.transition.staging_aliases);
-    output<<'\n';
+    cg::render_reduction_tail_transition(output,reduction.transition,aliases);
     marker(7,"end");
-    for(const auto& alias:reduction.transition.staging_aliases) {
-        const auto existing=std::ranges::find(aliases,alias.name,&cg::ReferenceAlias::name);
-        if(existing!=aliases.end()) *existing=alias;
-        else aliases.push_back(alias);
-    }
     marker(8,"begin");
     cg::render_reference_program(output,reduction.tail.guard,aliases);
     marker(8,"end");

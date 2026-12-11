@@ -166,14 +166,20 @@ for program in sys.argv[1:]:
     endfunction()
     add_unit_test_group(reduction-test reduction-lds-test reduction-tail-test)
     add_unit_test_group(launch-mapping-test xcc-redistribution-test launch-grid-test launch-wgm-test)
+    add_unit_test_group(stagger-traversal-test stagger-start-test stagger-order-test stagger-tail-test)
 
     configure_file(test_mapped_probe.py test_mapped_probe.py COPYONLY)
+    configure_file(test_stagger_traversal.py test_stagger_traversal.py COPYONLY)
     function(add_mapped_region_probe stem owner region_count)
         set(target "${stem}-probe")
+        set(checker test_mapped_probe.py)
+        if(ARGC GREATER 3)
+            set(checker "${ARGV3}")
+        endif()
         add_prototype_executable(${target} "${target}.cpp")
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME ${target} COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_BINARY_DIR}/test_mapped_probe.py" --owner "${owner}"
+                "${CMAKE_CURRENT_BINARY_DIR}/${checker}" --owner "${owner}"
                 --region-count "${region_count}" --stem "${stem}"
                 --program "$<TARGET_FILE:${target}>" --span-map "${fixture_dir}/k0-span-map.json"
                 --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
@@ -186,6 +192,8 @@ for program in sys.argv[1:]:
     target_link_libraries(reduction-probe PRIVATE compute-probe-builder register-allocation)
     add_mapped_region_probe(launch-mapping TL-08a 4)
     target_link_libraries(launch-mapping-probe PRIVATE register-allocation)
+    add_mapped_region_probe(stagger-traversal TL-08b 5 test_stagger_traversal.py)
+    target_link_libraries(stagger-traversal-probe PRIVATE compute-probe-builder register-allocation)
     add_prototype_executable(reference-metadata-probe reference-metadata-probe.cpp)
     add_prototype_executable(hybrid-region-probe hybrid-region-probe.cpp)
     target_link_libraries(hybrid-region-probe PRIVATE register-allocation)

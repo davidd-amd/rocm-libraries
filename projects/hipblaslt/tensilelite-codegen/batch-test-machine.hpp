@@ -7,6 +7,7 @@
 
 #include <bit>
 #include <cassert>
+#include <limits>
 #include <map>
 
 struct Machine {
@@ -30,9 +31,12 @@ struct Machine {
             const auto& a=instruction.operands;
             const auto& op=instruction.opcode;
             if(stop_before_vector && op.starts_with("v_")) return;
-            if(op=="s_waitcnt") continue;
-            if(op=="s_cmp_eq_u32") {
-                carry=read(a.at(0))==read(a.at(1));
+            if(op=="s_waitcnt" || op=="s_setprio") continue;
+            if(op=="s_cmp_eq_u32" || op=="s_cmp_ge_u32" || op=="s_cmp_ge_i32") {
+                const auto left=read(a.at(0)),right=read(a.at(1));
+                if(op=="s_cmp_eq_u32") carry=left==right;
+                else if(op=="s_cmp_ge_u32") carry=left>=right;
+                else carry=std::bit_cast<std::int32_t>(left)>=std::bit_cast<std::int32_t>(right);
                 continue;
             }
             if(op=="v_cmp_eq_f32") {
@@ -58,8 +62,24 @@ struct Machine {
             else if(op=="s_mov_b64") {
                 if(const auto* reg=std::get_if<cg::Reg>(&a.at(1))) pair(dest,pair(*reg));
                 else pair(dest,std::get<std::int64_t>(a.at(1)));
-            } else if(op=="s_and_b32") {
-                regs.at(dest.first)=read(a.at(1))&read(a.at(2));
+            } else if(op=="s_and_b32" || op=="s_xor_b32") {
+                const auto left=read(a.at(1)),right=read(a.at(2));
+                regs.at(dest.first)=op=="s_and_b32"?(left&right):(left^right);
+                carry=regs.at(dest.first)!=0;
+            } else if(op=="s_lshl_b32" || op=="s_lshr_b32") {
+                const auto value=read(a.at(1)),shift=read(a.at(2))&31u;
+                regs.at(dest.first)=op=="s_lshl_b32"?value<<shift:value>>shift;
+                carry=regs.at(dest.first)!=0;
+            } else if(op=="s_sub_i32") {
+                const auto left=std::bit_cast<std::int32_t>(read(a.at(1)));
+                const auto right=std::bit_cast<std::int32_t>(read(a.at(2)));
+                const auto difference=std::int64_t(left)-right;
+                regs.at(dest.first)=std::uint32_t(difference);
+                carry=difference<std::numeric_limits<std::int32_t>::min() ||
+                      difference>std::numeric_limits<std::int32_t>::max();
+            } else if(op=="s_abs_i32") {
+                const auto value=std::bit_cast<std::int32_t>(read(a.at(1)));
+                regs.at(dest.first)=value<0?std::uint32_t(-std::int64_t(value)):std::uint32_t(value);
                 carry=regs.at(dest.first)!=0;
             } else if(op=="s_cselect_b32") {
                 regs.at(dest.first)=read(a.at(carry?1:2));

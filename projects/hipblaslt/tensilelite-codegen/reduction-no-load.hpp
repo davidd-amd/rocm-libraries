@@ -129,6 +129,18 @@ struct ReductionTailTransition {
     std::array<ReferenceAlias,4> staging_aliases;
 };
 
+inline void render_reduction_tail_transition(std::ostream& out,const ReductionTailTransition& transition,
+                                             std::vector<ReferenceAlias>& aliases) {
+    render_reference_program(out,transition.instructions,aliases);
+    render_reference_aliases(out,transition.staging_aliases);
+    out<<'\n';
+    for(const auto& alias:transition.staging_aliases) {
+        const auto existing=std::ranges::find(aliases,alias.name,&ReferenceAlias::name);
+        if(existing!=aliases.end()) *existing=alias;
+        else aliases.push_back(alias);
+    }
+}
+
 inline ReductionTailTransition emit_ordinary_no_load(const ReductionSchedule& schedule) {
     ReferenceProgram out;
     out.label("label_OptNLL_End");
