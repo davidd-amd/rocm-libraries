@@ -15,3 +15,13 @@ function(add_mapped_region_check name owner)
 endfunction()
 
 add_mapped_region_check(reference-renderer-probe TL-14d)
+
+add_prototype_executable(kernel-entry-test kernel-entry-test.cpp)
+add_test(NAME kernel-entry-test COMMAND kernel-entry-test)
+set_tests_properties(kernel-entry-test PROPERTIES LABELS unit)
+
+if(TL_ENABLE_ASSEMBLY_CHECKS)
+    set(entry_assembly_checks --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+        --alternate-label label_Preload_Offset_Start --alternate-offset 0x100)
+endif()
+add_mapped_region_check(kernel-entry-probe TL-03a ${entry_assembly_checks})
