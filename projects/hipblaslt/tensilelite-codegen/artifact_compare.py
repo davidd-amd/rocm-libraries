@@ -13,17 +13,24 @@ def files(root):
             for path in root.rglob('*') if path.is_file()}
 
 
-def require_equal_bytes(expected, actual, name):
+def first_byte_difference(expected, actual):
     if expected == actual:
-        return
+        return None
     for offset, (left, right) in enumerate(zip(expected, actual)):
         if left != right:
-            raise ArtifactMismatch(f'{name} byte {offset}: expected 0x{left:02x}, got 0x{right:02x}')
-    if len(expected) != len(actual):
-        offset = min(len(expected), len(actual))
-        left = f'0x{expected[offset]:02x}' if offset < len(expected) else 'EOF'
-        right = f'0x{actual[offset]:02x}' if offset < len(actual) else 'EOF'
-        raise ArtifactMismatch(f'{name} byte {offset}: expected {left}, got {right}')
+            return offset, left, right
+    offset = min(len(expected), len(actual))
+    return (offset, expected[offset] if offset < len(expected) else None,
+            actual[offset] if offset < len(actual) else None)
+
+
+def require_equal_bytes(expected, actual, name):
+    difference = first_byte_difference(expected, actual)
+    if difference is not None:
+        offset, left, right = difference
+        expected_byte = f'0x{left:02x}' if left is not None else 'EOF'
+        actual_byte = f'0x{right:02x}' if right is not None else 'EOF'
+        raise ArtifactMismatch(f'{name} byte {offset}: expected {expected_byte}, got {actual_byte}')
 
 
 def compare_artifact_sets(reference: Path, candidate: Path):

@@ -18,22 +18,22 @@ def generate(generator, assembler, directory, mode):
                     'probe.s', '-o', 'probe.o'], cwd=directory, check=True)
 
 
-def check_mutations(reference, work):
+def check_mutations(reference, work, stem='probe'):
     outcomes = {}
-    for change, expected in [('byte', 'probe.s byte 0'), ('missing', "missing ['probe.o']"),
+    for change, expected in [('byte', f'{stem}.s byte 0'), ('missing', f"missing ['{stem}.o']"),
                              ('added', "added ['extra.s']"), ('renamed', "added ['renamed.s']")]:
         candidate = work / change
         shutil.copytree(reference, candidate)
         if change == 'byte':
-            source = candidate / 'probe.s'
+            source = candidate / f'{stem}.s'
             content = source.read_bytes()
             source.write_bytes(bytes([content[0] ^ 1]) + content[1:])
         elif change == 'missing':
-            (candidate / 'probe.o').unlink()
+            (candidate / f'{stem}.o').unlink()
         elif change == 'added':
             (candidate / 'extra.s').write_bytes(b'extra')
         else:
-            (candidate / 'probe.s').rename(candidate / 'renamed.s')
+            (candidate / f'{stem}.s').rename(candidate / 'renamed.s')
         try:
             compare_artifact_sets(reference, candidate)
         except ArtifactMismatch as error:

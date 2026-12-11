@@ -12,18 +12,6 @@ function(run_checked)
     endif()
 endfunction()
 
-if(MODE STREQUAL "reject")
-    file(REMOVE "${assembly}")
-    execute_process(COMMAND "${PROGRAM}" --emit-k0 "${assembly}"
-        RESULT_VARIABLE status
-        OUTPUT_FILE "${OUTPUT_DIR}/stdout.txt"
-        ERROR_FILE "${OUTPUT_DIR}/stderr.txt")
-    if(NOT status STREQUAL "2" OR EXISTS "${assembly}")
-        message(FATAL_ERROR "Incomplete K0 must return 2 and leave no output file")
-    endif()
-    return()
-endif()
-
 set(assemblies "${assembly}")
 if(MODE STREQUAL "descriptor")
     set(assemblies "${OUTPUT_DIR}/descriptor-ordinary.s"

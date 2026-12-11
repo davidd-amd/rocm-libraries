@@ -2,24 +2,82 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-compute-probe-bindings.hpp"
+#include "generation.hpp"
 #include "probe.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <unistd.h>
+
+namespace {
+
+int write_new_k0(const std::filesystem::path& destination,std::string_view source) {
+    // Publish the closed file without replacing a path created by another process.
+    auto temporary=(destination.parent_path()/".tensilelite-XXXXXX").string();
+    const int fd=::mkstemp(temporary.data());
+    if(fd<0) {
+        std::cerr<<"Unable to create an output file.\n";
+        return 1;
+    }
+    auto* file=::fdopen(fd,"wb");
+    const bool wrote=file && std::fwrite(source.data(),1,source.size(),file)==source.size();
+    const int closed=file ? std::fclose(file) : ::close(fd);
+    std::error_code published,removed;
+    if(wrote && closed==0) std::filesystem::create_hard_link(temporary,destination,published);
+    std::filesystem::remove(temporary,removed);
+    if(published==std::errc::file_exists) {
+        std::cerr<<"Refusing to overwrite an existing output.\n";
+        return 2;
+    }
+    if(!wrote || closed!=0 || published) {
+        std::cerr<<"Unable to write output.\n";
+        return 1;
+    }
+    return 0;
+}
+
+int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) {
+    namespace kernel=tensilelite::kernel;
+    const auto result=kernel::generate(kernel::k0_request);
+    const auto* assembly=std::get_if<kernel::generated>(&result);
+    if(!assembly) {
+        std::cerr<<std::get<kernel::diagnostic>(result).message<<'\n';
+        return 1;
+    }
+    if(verify_repeatability) {
+        for(unsigned run=1;run<3;++run) {
+            const auto replay=kernel::generate(kernel::k0_request);
+            const auto* next=std::get_if<kernel::generated>(&replay);
+            if(!next || next->source.name!=assembly->source.name || next->source.text!=assembly->source.text) {
+                std::cerr<<"K0 assembly changed between generations in the same process.\n";
+                return 1;
+            }
+        }
+    }
+    return write_new_k0(destination,assembly->source.text);
+}
+
+}
 
 int main(int argc,char** argv) {
     namespace codegen=tensilelite::codegen;
     const auto& layout=tensilelite::app::k0_launch_argument_layout;
-    const bool batched=argc==3 && std::string_view(argv[1])=="--emit-batched-compute-probe";
-    if(argc!=3 || (!batched && std::string_view(argv[1])!="--emit-compute-probe")) {
-        std::cerr<<"Full K0 emission is incomplete: argument routing, grouped dispatch, XCC/workgroup mapping, runtime GSU and full-kernel parity checks remain.\n"
-                 <<"The available developer probe requires --emit-compute-probe PATH.\n";
+    const auto option=argc==3?std::string_view(argv[1]):std::string_view{};
+    const bool batched=option=="--emit-batched-compute-probe";
+    const bool check_k0=option=="--verify-k0-repeatability";
+    const bool full_k0=option=="--emit-k0" || check_k0;
+    if(!full_k0 && !batched && option!="--emit-compute-probe") {
+        std::cerr<<"Usage: generator --emit-k0 PATH\n"
+                 <<"Developer probes: --emit-compute-probe PATH or --emit-batched-compute-probe PATH\n";
         return 2;
     }
     if(std::filesystem::exists(argv[2])) {
         std::cerr<<"Refusing to overwrite an existing output.\n"; return 2;
     }
+    if(full_k0) return emit_k0(argv[2],check_k0);
     const auto mode=batched?codegen::ComputeProbeMode::batched:codegen::ComputeProbeMode::compute;
     const auto probe=codegen::build_compute_probe(
         mode,tensilelite::app::k0_compute_probe_argument_slots,

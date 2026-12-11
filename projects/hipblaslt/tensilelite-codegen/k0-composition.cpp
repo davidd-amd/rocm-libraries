@@ -1,19 +1,23 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "generation.hpp"
 #include "gsu-probe-body.hpp"
 
+#include "app/k0-entry-composition.hpp"
 #include "app/k0-gsu.hpp"
 #include "app/k0-output.hpp"
+#include "app/k0-preamble.hpp"
 #include "probe.hpp"
 
 namespace tensilelite::codegen {
 
 namespace {
-enum class ProbeOutput { workspace, setup, beta_zero, beta_active };
+enum class OutputStage { workspace, setup, beta_zero, beta_active, complete };
 
-void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
-    const bool direct_output=stage!=ProbeOutput::workspace;
+void write_k0(std::ostream& out,OutputStage stage) {
+    const bool complete=stage==OutputStage::complete;
+    const bool direct_output=stage!=OutputStage::workspace;
     const auto entry=emit_kernel_entry(k0::entry_inputs(),k0::entry_registers);
     const auto route=k0::emit_grouped_route(entry.bindings);
     const auto grouped=k0::emit_external_route(route.selected,route.packed_arguments);
@@ -34,15 +38,26 @@ void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
     const auto render=[&](const ReferenceProgram& program) {
         render_reference_program(out,program,aliases);
     };
+    const auto mark=[&](std::string_view labels) {
+        if(!complete) out<<labels;
+    };
     const auto span=[&](std::string_view owner,unsigned index,const ReferenceProgram& program) {
-        const auto marker=std::string(owner)+"_span_"+std::to_string(index);
-        out<<marker<<"_begin:\n";
-        render(program);
-        out<<marker<<"_end:\n";
+        if(complete) {
+            render(program);
+        } else {
+            const auto marker=std::string(owner)+"_span_"+std::to_string(index);
+            out<<marker<<"_begin:\n";
+            render(program);
+            out<<marker<<"_end:\n";
+        }
     };
 
-    out<<".text\n.set UNDEF, 0\n";
-    render_reference_aliases(out,aliases);
+    if(complete) {
+        k0::write_preamble(out,k0::kernel_symbol,entry,aliases);
+    } else {
+        out<<".text\n.set UNDEF, 0\n";
+        render_reference_aliases(out,aliases);
+    }
     span("tl08a",0,launch.xcc.instructions);
     render(entry.ordinary_dispatch);
     render(reduction.ordinary_lds);
@@ -54,10 +69,12 @@ void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
     render(entry.grouped_early_stop);
     span("tl08a",2,launch.grouped.instructions);
     render(grouped.join);
+    if(complete) k0::write_route_join_assignments(out);
     span("tl05",0,bases.programs[0]);
     render(k0::alpha_guard_reference(ordinary.fields.alpha,ordinary.fields.k,"label_AlphaNonZero",WavefrontSize::wave64));
+    if(complete) k0::write_tile_setup_begin(out);
 
-    out<<"tl09_setup_begin:\n";
+    mark("tl09_setup_begin:\n");
     span("tl09",0,split.coordinates.instructions);
     span("tl08a",3,split.tile.instructions);
     span("tl05",1,bases.programs[1]);
@@ -68,57 +85,56 @@ void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
     span("tl09",3,split.increments);
     span("tl09",4,split.counts.full_count);
     span("tl08b",0,stagger.initialization);
-    out<<"tl09_setup_end:\n";
+    mark("tl09_setup_end:\n");
 
-    out<<"tl08b_prefetch_begin:\n";
+    mark("tl08b_prefetch_begin:\n");
     render(reduction.first_prefetch);
     span("tl08b",1,stagger.first_prefetch_advance);
     render_reference_banner(out,"End setupNewTile");
     render(reduction.shadow_init);
-    out<<"tl08b_prefetch_end:\n";
-    out<<"tl10_address_begin:\n";
+    mark("tl08b_prefetch_end:\ntl10_address_begin:\n");
     span("tl05",4,bases.programs[4]);
     span("tl10",0,workspace.instructions);
-    out<<"tl10_address_end:\n";
+    mark("tl10_address_end:\n");
 
     render(reduction.main_prep);
     span("tl08b",2,stagger.first_scheduled_advance);
     render(reduction.main_schedule);
     span("tl08b",3,stagger.second_scheduled_advance);
-    if(direct_output) out<<"tl07a_optimized_begin:\n";
+    if(direct_output) mark("tl07a_optimized_begin:\n");
     render(reduction.optimized_no_load);
     if(direct_output) {
         const auto optimized=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
             ordinary.fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad);
         const auto epilogue_aliases=output_epilogue_aliases(optimized.epilogue);
         aliases.insert(aliases.end(),epilogue_aliases.begin(),epilogue_aliases.end());
-        out<<"tl07a_span_0_begin:\n";
+        mark("tl07a_span_0_begin:\n");
         render(optimized.arguments);
         render(optimized.store.instructions);
         render(optimized.scale_and_bias);
         render(k0::emit_optimized_output(optimized,split.tile,ordinary.fields));
-        out<<"tl07a_span_0_end:\n";
+        mark("tl07a_span_0_end:\n");
     }
     render_reduction_tail_transition(out,reduction.transition,aliases);
-    if(direct_output) out<<"tl07a_optimized_end:\ntl07a_ordinary_begin:\n";
+    if(direct_output) mark("tl07a_optimized_end:\ntl07a_ordinary_begin:\n");
 
-    out<<"tl09_tail_begin:\n";
+    mark("tl09_tail_begin:\n");
     span("tl09",5,split.counts.tail_count);
-    out<<"tl08b_tail_begin:\n";
+    mark("tl08b_tail_begin:\n");
     render(reduction.tail.guard);
     span("tl08b",4,stagger.tail_removal);
     render_tail_loads_and_macs(out,reduction.tail,aliases);
-    out<<"tl08b_tail_end:\ntl09_tail_end:\n";
+    mark("tl08b_tail_end:\ntl09_tail_end:\n");
     const auto render_ordinary_setup=[&](const OutputSetup& setup) {
-        out<<"tl07a_span_1_begin:\n";
+        mark("tl07a_span_1_begin:\n");
         render(setup.arguments);
         render(setup.store.instructions);
-        out<<"tl07a_span_1_end:\n";
+        mark("tl07a_span_1_end:\n");
         span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store));
         span("tl07a",2,setup.scale_and_bias);
-        out<<"tl07a_ordinary_end:\n";
+        mark("tl07a_ordinary_end:\n");
     };
-    if(stage==ProbeOutput::beta_active) {
+    if(complete || stage==OutputStage::beta_active) {
         const auto output=k0::emit_output(reduction.accumulators,descriptors,split.tile,ordinary.fields,
                                           entry.bindings);
         render_ordinary_setup(output.setup);
@@ -128,7 +144,7 @@ void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
         const auto setup=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
             ordinary.fields,entry.bindings,OutputSetupRoute::Ordinary);
         render_ordinary_setup(setup);
-        if(stage==ProbeOutput::beta_zero) {
+        if(stage==OutputStage::beta_zero) {
             span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,ordinary.fields));
             // The beta-active branch and shared output join are supplied by TL-07c.
             out<<k0::beta_active_label<<":\ns_endpgm\n"<<k0::ordinary_output_end<<":\n";
@@ -141,24 +157,49 @@ void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
         out<<"tl10_store_end:\n";
     }
     render(k0::end_kernel_reference());
-    if(stage==ProbeOutput::beta_active) out<<"tl07c_exit_end:\n";
+    if(stage==OutputStage::beta_active) out<<"tl07c_exit_end:\n";
 }
 }
 
 void write_gsu_probe(std::ostream& out) {
-    write_gsu_probe(out,ProbeOutput::workspace);
+    write_k0(out,OutputStage::workspace);
 }
 
 void write_output_setup_probe(std::ostream& out) {
-    write_gsu_probe(out,ProbeOutput::setup);
+    write_k0(out,OutputStage::setup);
 }
 
 void write_beta_zero_output_probe(std::ostream& out) {
-    write_gsu_probe(out,ProbeOutput::beta_zero);
+    write_k0(out,OutputStage::beta_zero);
 }
 
 void write_beta_active_output_probe(std::ostream& out) {
-    write_gsu_probe(out,ProbeOutput::beta_active);
+    write_k0(out,OutputStage::beta_active);
+}
+
+}
+
+namespace tensilelite::kernel {
+
+result<generated> generate(const request& selection) {
+    if(selection.processor!=k0_request.processor)
+        return diagnostic{error_code::unsupported_target,"K0 requires gfx950"};
+    if(selection.solution_index!=k0_request.solution_index)
+        return diagnostic{error_code::unsupported_solution,"Only K0 solution zero is supported"};
+
+    try {
+        std::ostringstream out;
+        out.exceptions(std::ios::badbit|std::ios::failbit);
+        codegen::write_k0(out,codegen::OutputStage::complete);
+        constexpr auto& layout=app::k0_launch_argument_layout;
+        const auto descriptor=codegen::k0::reference_declarations(codegen::k0::kernel_symbol).kernel;
+        return generated{{std::string(descriptor.symbol),
+            {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},
+            descriptor.registers,descriptor.group_segment_bytes,descriptor.private_segment_bytes,descriptor.max_workgroup_size},
+            {"kernel.s",std::move(out).str()}};
+    } catch(const std::exception& error) {
+        return diagnostic{error_code::generation_failed,error.what()};
+    }
 }
 
 }
