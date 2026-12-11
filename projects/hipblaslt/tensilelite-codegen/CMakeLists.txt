@@ -117,6 +117,7 @@ if(BUILD_TESTING)
         endif()
     endfunction()
     add_coverage_audit(batch-split-audit TL-12b)
+    add_coverage_audit(epilogue-audit TL-12c)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         foreach(mode IN ITEMS composition repeatability)
             add_test(NAME k0-${mode} COMMAND "${Python3_EXECUTABLE}" -B

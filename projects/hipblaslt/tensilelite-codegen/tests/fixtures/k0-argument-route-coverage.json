@@ -266,7 +266,7 @@
     {
       "id": "epilogue-variants",
       "owner": "TL-12c",
-      "unit_case": null,
+      "unit_case": "epilogue-variants",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": ["identity", "vector"], "bias": ["none", "fp32", "fp16"], "activation": ["none", "gelu", "relu", "sigmoid", "silu", "clamp"], "tile": ["full", "edge"], "tail": "present", "beta_bits": ["0x00000000", "0x80000000"], "combinations": [{"activation": "none", "scaling": "identity", "bias": "none"}, {"activation": "gelu", "scaling": "vector", "bias": "fp32"}, {"activation": "relu", "scaling": "identity", "bias": "fp16"}, {"activation": "sigmoid", "scaling": "identity", "bias": "none"}, {"activation": "silu", "scaling": "identity", "bias": "none"}, {"activation": "clamp", "scaling": "identity", "bias": "none"}]},
       "availability": {
         "kind": "host-selectable",
@@ -301,7 +301,7 @@
         {"line": 3429, "text": "s_cmpk_eq_u32 s[sgprActivationType], 13"},
         {"line": 4766, "text": "label_GW_B1_GSU1:"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "edge-tail",
