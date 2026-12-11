@@ -151,7 +151,8 @@ struct Wave {
 };
 
 void check(const c::GroupedSelection& selection,std::span<const Dimensions> records,bool external,
-    unsigned split,unsigned workload,std::optional<std::pair<unsigned,unsigned>> expected) {
+    unsigned split,unsigned workload,std::optional<std::pair<unsigned,unsigned>> expected,
+    std::optional<unsigned> expected_vector_loads=std::nullopt) {
     const auto& entry=selection.entry;
     Wave machine{{},{},records,external ? 228u : 124u,external ? 0u : 4u*static_cast<unsigned>(records.size())};
     machine.write(entry.argument_base.range,base);
@@ -163,6 +164,7 @@ void check(const c::GroupedSelection& selection,std::span<const Dimensions> reco
     const auto result=machine.run(selection.instructions);
     assert((records.size()==1)==(machine.scalar_loads==1));
     assert((records.size()>1)==(machine.vector_loads>0));
+    if (expected_vector_loads) assert(machine.vector_loads==*expected_vector_loads);
     if (!expected) {
         assert(result=="s_endpgm");
         return;
@@ -182,6 +184,7 @@ int main() {
     assert(scratch.first==28 && scratch.width==25);
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     const auto selection=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch);
+    const auto rectangle=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch,{32,16},4);
     const auto selection_case=[&](const auto& records,bool ext,unsigned split,unsigned wg,unsigned gemm,unsigned local) {
         check(selection,records,ext,split,wg,std::pair{gemm,local});
     };
@@ -205,5 +208,18 @@ int main() {
         selection_case(records,external,1,67,65,0);
         selection_case(records,external,1,322,320,0);
         check(selection,records,external,1,323,std::nullopt);
+
+        // The scalar fallback must ceil-divide N by 16 too.
+        check(rectangle,one,external,2,15,std::pair{0u,15u},0);
+        check(rectangle,one,external,2,16,std::nullopt,0);
+        std::array<Dimensions,257> four_chunks{};
+        for (unsigned i=0;i<four_chunks.size();++i) four_chunks[i]={32,16,1,2000+i};
+        // The first load stops at 256 records; choosing record 256 takes another load.
+        check(rectangle,four_chunks,external,1,255,std::pair{255u,0u},4);
+        check(rectangle,four_chunks,external,1,256,std::pair{256u,0u},5);
+        check(rectangle,four_chunks,external,1,257,std::nullopt,5);
+        four_chunks[63][0]=0;
+        four_chunks[64][1]=17;
+        check(rectangle,four_chunks,external,1,64,std::pair{64u,1u},4);
     }
 }

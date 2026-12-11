@@ -27,8 +27,10 @@ inline codegen::Reg allocate_k0_wave_search_scratch() {
 }
 
 inline codegen::GroupedSelection emit_k0_product_grouped_selection(const codegen::KernelEntryBindings& entry,
-    codegen::GroupedStrides strides,const codegen::GroupedSelectionRegisters& scalar,codegen::Reg scratch) {
-    return codegen::emit_grouped_wave_selection(entry,strides,scalar,k0_grouped_labels,{scratch},k0_wave_grouped_labels);
+    codegen::GroupedStrides strides,const codegen::GroupedSelectionRegisters& scalar,codegen::Reg scratch,
+    std::array<unsigned,2> macro_tile={32,32},unsigned active_chunks=codegen::GroupedWaveSearch::chunks) {
+    return codegen::emit_grouped_wave_selection(entry,strides,scalar,k0_grouped_labels,
+        {scratch,macro_tile,active_chunks},k0_wave_grouped_labels);
 }
 
 } // namespace tensilelite::app

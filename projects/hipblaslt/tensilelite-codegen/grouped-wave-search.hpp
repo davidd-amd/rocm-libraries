@@ -12,8 +12,9 @@ namespace tensilelite::codegen {
 struct GroupedWaveSearch {
     static constexpr unsigned lanes=64, rows=4, row_lanes=lanes/rows, chunks=5, dimension_words=4;
     static constexpr unsigned staged_words=chunks*dimension_words, scratch_words=staged_words+5;
-    Reg scratch; // 5 packed dimension blocks followed by lane id, offset, count, prefix and temporary.
+    Reg scratch; // 5 reserved dimension blocks followed by lane id, offset, count, prefix and temporary.
     std::array<unsigned,2> macro_tile{32,32};
+    unsigned active_chunks=chunks;
 };
 
 struct GroupedWaveLabels {
@@ -44,6 +45,8 @@ inline void validate(const KernelEntryBindings& entry,const GroupedSelectionRegi
         scalar.route,scalar.stride,scalar.walk_offset,scalar.cumulative,scalar.problem_tiles,scalar.tiles_n});
     for (auto tile:wave.macro_tile)
         if (!std::has_single_bit(tile)) throw std::invalid_argument("grouped wave tile must be a power of two");
+    if (!wave.active_chunks || wave.active_chunks>Shape::chunks)
+        throw std::invalid_argument("grouped wave chunk count exceeds scratch capacity or is zero");
     std::array<std::string_view,4+3*Shape::chunks> names{
         labels.one,labels.loop,labels.loads_done,labels.has_tile};
     std::copy(labels.last.begin(),labels.last.end(),names.begin()+4);
@@ -56,13 +59,16 @@ inline void validate(const KernelEntryBindings& entry,const GroupedSelectionRegi
 
 struct Scratch {
     Reg vectors, mask;
+    unsigned active_chunks;
     Reg lane() const { return vectors.part(Shape::staged_words); }
     Reg address() const { return vectors.part(Shape::staged_words+1); }
     Reg tiles() const { return vectors.part(Shape::staged_words+2); }
     Reg prefix() const { return vectors.part(Shape::staged_words+3); }
     Reg temporary() const { return vectors.part(Shape::staged_words+4); }
     Reg dimensions(unsigned chunk) const {
-        return v(vectors.part(chunk*Shape::dimension_words).first,Shape::dimension_words);
+        // Pack active dimension blocks just below the fixed temporary registers.
+        const auto block=Shape::chunks-active_chunks+chunk;
+        return v(vectors.part(block*Shape::dimension_words).first,Shape::dimension_words);
     }
 };
 
@@ -77,7 +83,7 @@ inline void locate_chunk_lane(Writer& w,const KernelEntryBindings& e,const Group
 inline void prefetch_chunks(Writer& w,const KernelEntryBindings& e,const GroupedSelectionRegisters& r,
     const Scratch& vg,const GroupedWaveLabels& l) {
     const auto addr=vg.address();
-    for (unsigned chunk=0;chunk<Shape::chunks;++chunk) {
+    for (unsigned chunk=0;chunk<vg.active_chunks;++chunk) {
         if (chunk) {
             w.op("","s_add_u32",r.problem_tiles,r.position,chunk*Shape::lanes);
             w.op("chunk "+std::to_string(chunk)+" past the last gemm?","s_cmp_ge_u32",r.problem_tiles,e.gemm_count);
@@ -147,7 +153,7 @@ inline void inclusive_prefix(Writer& w,const GroupedSelectionRegisters& r,const 
 inline void check_chunks(Writer& w,const KernelEntryBindings& e,const GroupedSelectionRegisters& r,
     const GroupedWaveSearch& config,const Scratch& vg,const GroupedWaveLabels& labels) {
     const auto flat=named(e.workgroups);
-    for (unsigned chunk=0;chunk<Shape::chunks;++chunk) {
+    for (unsigned chunk=0;chunk<vg.active_chunks;++chunk) {
         w.comment("chunk "+std::to_string(chunk));
         locate_chunk_lane(w,e,r,vg,chunk);
         count_tiles(w,e,r,vg,config.macro_tile,chunk);
@@ -165,7 +171,7 @@ inline void check_chunks(Writer& w,const KernelEntryBindings& e,const GroupedSel
 inline void select_hits(Writer& w,const GroupedSelectionRegisters& r,const Scratch& vg,
     const GroupedWaveLabels& labels,std::string_view found) {
     const auto high=r.problem_tiles,first=r.tiles_n;
-    for (unsigned chunk=0;chunk<Shape::chunks;++chunk) {
+    for (unsigned chunk=0;chunk<vg.active_chunks;++chunk) {
         w.label(labels.last[chunk]);
         w.op("past the last tile of every gemm: no work","s_endpgm");
         w.label(labels.hit[chunk]);
@@ -194,16 +200,13 @@ inline GroupedSelection emit_grouped_wave_selection(const KernelEntryBindings& e
     using namespace grouped_wave_detail;
     grouped_detail::validate_selection(entry,r,strides,labels);
     validate(entry,r,config,wave);
-    // This shared scalar fallback currently uses the 32-by-32 K0 tile.
-    if (config.macro_tile!=std::array{32u,32u})
-        throw std::invalid_argument("unsupported grouped wave fallback tile");
-    const Scratch vg{config.scratch,s(r.remainder.first,2)};
+    const Scratch vg{config.scratch,s(r.remainder.first,2),config.active_chunks};
     Writer w;
     grouped_detail::begin_selection(w,entry,strides,r,labels,product_mask_comment);
     w.op("if gemm_count is 1?","s_cmpk_eq_u32",entry.gemm_count,1);
     w.op("one gemm: the scalar path below","s_cbranch_scc1",wave.one);
     w.block("Grouped Gemm:: wave-parallel search, "+std::to_string(Shape::lanes)+" gemms per chunk, "+
-        std::to_string(Shape::chunks)+" chunks per load");
+        std::to_string(vg.active_chunks)+" chunks per load");
     w.wait({});
     w.op("lane id","v_and_b32",vg.lane(),Shape::lanes-1,named(entry.serial));
     w.op("first gemm of the load","s_mov_b32",r.position,0);
@@ -211,7 +214,7 @@ inline GroupedSelection emit_grouped_wave_selection(const KernelEntryBindings& e
     w.label(wave.loop);
     prefetch_chunks(w,entry,r,vg,wave);
     check_chunks(w,entry,r,config,vg,wave);
-    w.op("","s_add_u32",r.position,r.position,Shape::lanes*Shape::chunks);
+    w.op("","s_add_u32",r.position,r.position,Shape::lanes*vg.active_chunks);
     w.branch("s_branch",wave.loop);
     select_hits(w,r,vg,wave,labels.found);
 
