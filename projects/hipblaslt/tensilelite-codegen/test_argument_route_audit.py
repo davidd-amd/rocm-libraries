@@ -23,11 +23,22 @@ ROUTE_CASES = {
     'external-record': ('synthetic', 'external-record', 2, 'grouped'),
     'pointer-array': ('host-selectable', 'pointer-array', 3, 'pointer-array'),
 }
+FOLLOWUP_CASES = {
+    'TL-12b': {'strided-batch-addresses', 'pointer-array-c-d-addresses', 'split-workspace'},
+    'TL-12c': {'epilogue-variants'},
+    'TL-12d': {'edge-tail', 'grouped-zero-n-stop', 'zero-k-output'},
+    'TL-12e': {'pointer-array-zero-effective-k', 'pointer-array-alpha-zero-in-kernel',
+               'split-edge-interaction'},
+}
+FOLLOWUP_SPAN_OWNERS = {
+    'TL-12b': {'TL-05', 'TL-09', 'TL-10'},
+    'TL-12c': {'TL-07a', 'TL-07b', 'TL-07c'},
+}
 INPUT_FIELDS = {'route', 'arg_type', 'batch_kind', 'split_count', 'scaling',
                 'bias', 'activation', 'tile', 'tail'}
 
 
-def check_cases(matrix, request, reference, spans, tested):
+def check_cases(matrix, request, reference, spans, tested, owner='TL-12a'):
     expected_reference = {
         'solution_index': request['solution_index'], 'target': CPU,
         'writer_commit': request['source_commit'], 'logic_sha256': request['logic_sha256'],
@@ -39,6 +50,8 @@ def check_cases(matrix, request, reference, spans, tested):
     by_region = {span['region']: span for span in spans}
     cases, covered, mapped, audited = {}, set(), set(), set()
     for row in matrix['cases']:
+        if owner != 'TL-12a' and row['owner'] != owner:
+            continue
         name = row['id']
         if not name or name in cases or not row['owner'] or not row['expectation']:
             raise ValueError(f'invalid or duplicate case: {name!r}')
@@ -63,20 +76,30 @@ def check_cases(matrix, request, reference, spans, tested):
                     or not statement.strip() or statement not in lines[line - 1]):
                 raise ValueError(f'{name}: invalid reference anchor at line {line}: {statement!r}')
         status, unit = row['status'], row['unit_case']
-        if status == 'passed':
+        if status == 'passed' and row['owner'] == 'TL-12a':
             route = (kind, inputs['route'], inputs['arg_type'], inputs['batch_kind'])
             if (name != unit or unit not in tested or row['owner'] != 'TL-12a'
                     or route != ROUTE_CASES.get(unit) or inputs['split_count'] != 1):
                 raise ValueError(f'{name}: passing row must match the named direct test and host route')
             audited.add(unit)
             covered.update(regions)
-        elif status != 'pending' or (unit is not None and unit not in tested):
+        elif row['owner'] == owner and owner != 'TL-12a':
+            if status != 'passed' or unit != name or unit not in tested:
+                raise ValueError(f'{name}: expected a passing named {owner} case')
+            audited.add(unit)
+        elif status == 'passed' and row['owner'] in FOLLOWUP_CASES:
+            if unit != name or unit not in FOLLOWUP_CASES[row['owner']]:
+                raise ValueError(f'{name}: unknown follow-up unit case')
+        elif status != 'pending' or unit is not None:
             raise ValueError(f'{name}: invalid status or unit-test case')
         cases[name] = dict(row, assembly_spans='match')
     required = {span['region'] for span in spans if span['owner'] in ROUTE_OWNERS}
-    if audited != ROUTE_CASES.keys() or not required <= covered:
+    if owner == 'TL-12a' and (audited != ROUTE_CASES.keys() or not required <= covered):
         raise ValueError(f'missing direct route tests or complete argument spans: {sorted(required - covered)}')
-    return cases, [span for span in spans if span['region'] in mapped]
+    if owner != 'TL-12a' and audited != FOLLOWUP_CASES[owner]:
+        raise ValueError(f'missing audited {owner} matrix rows')
+    owners = FOLLOWUP_SPAN_OWNERS.get(owner, set())
+    return cases, [span for span in spans if span['region'] in mapped or span['owner'] in owners]
 
 
 def run_audit(args, work, report):
@@ -84,9 +107,9 @@ def run_audit(args, work, report):
     matrix = json.loads(matrix_bytes)
     reference, spans, request = read_reference(args.span_map)
     tested = subprocess.check_output([args.unit_test], text=True).splitlines()
-    if sorted(tested) != sorted(ROUTE_CASES):
+    if sorted(tested) != sorted(FOLLOWUP_CASES.get(args.owner, ROUTE_CASES)):
         raise ValueError(f'expected each direct argument test to run once, got {tested}')
-    cases, used_spans = check_cases(matrix, request, reference, spans, set(tested))
+    cases, used_spans = check_cases(matrix, request, reference, spans, set(tested), args.owner)
     artifacts = prepare_run(work, 'candidate', '--emit-k0', args.program)
     candidate = (artifacts / ASSEMBLY).read_bytes()
     results = []
@@ -108,6 +131,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('program', 'unit-test', 'matrix', 'span-map', 'llvm-mc', 'llvm-readobj', 'output', 'report'):
         parser.add_argument('--' + name, required=True, type=lambda arg: Path(arg).resolve())
+    parser.add_argument('--owner', choices=('TL-12a', *FOLLOWUP_CASES), default='TL-12a')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)

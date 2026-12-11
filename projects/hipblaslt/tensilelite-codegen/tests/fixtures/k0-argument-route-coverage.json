@@ -175,7 +175,7 @@
     {
       "id": "strided-batch-addresses",
       "owner": "TL-12b",
-      "unit_case": null,
+      "unit_case": "strided-batch-addresses",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
       "availability": {
         "kind": "host-selectable",
@@ -203,12 +203,12 @@
         {"line": 1655, "text": "s_mul_i32 s72, s[sgprWorkGroup2], s[sgprStrideCK]"},
         {"line": 1680, "text": "s_mul_hi_u32 s73, s[sgprWorkGroup2], s[sgprStrideDK]"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "pointer-array-c-d-addresses",
       "owner": "TL-12b",
-      "unit_case": null,
+      "unit_case": "pointer-array-c-d-addresses",
       "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
       "availability": {
         "kind": "host-selectable",
@@ -232,12 +232,12 @@
         {"line": 1690, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"},
         {"line": 1694, "text": "s_load_dwordx2 s[72:73], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x7c"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "split-workspace",
       "owner": "TL-12b",
-      "unit_case": null,
+      "unit_case": "split-workspace",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "vector", "bias": "fp32", "activation": "none", "tile": "full", "tail": "none", "split_mode": "interleaved"},
       "availability": {
         "kind": "host-selectable",
@@ -261,7 +261,7 @@
         {"line": 1705, "text": "s_mul_i32 s72, s[sgprSizesFree+0], s[sgprGSUSumIdx]"},
         {"line": 3158, "text": "s_cmp_eq_u32 s8, 1"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "epilogue-variants",
