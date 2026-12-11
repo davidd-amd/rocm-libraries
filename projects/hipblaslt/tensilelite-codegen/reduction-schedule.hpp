@@ -1,0 +1,99 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "reduction-prefetch.hpp"
+#include "register-allocation.hpp"
+
+namespace tensilelite::codegen {
+
+struct ReductionPack { BatchReadBinding a, b, b_high; };
+
+struct ReductionLocalGeometry {
+    std::array<unsigned,2> write_pitch, read_buffer_offset, read_buffer_elements;
+    unsigned b_half_read_pitch;
+};
+
+struct ReductionSchedule {
+    std::array<BatchReadBinding,2> staging, local_write, local_read;
+    std::array<ReductionPack,2> buffers;
+    AccumulatorRange accumulators;
+    ReductionLocalGeometry geometry;
+};
+
+inline void emit_reduction_write(ReferenceProgram& out,const ReductionSchedule& schedule,
+                                 unsigned tensor,unsigned access,unsigned lds_bank,std::string before={}) {
+    constexpr std::array staging_words{0u,2u,1u,3u};
+    const auto address=schedule.local_write.at(tensor).full(true);
+    const auto data=schedule.staging.at(tensor).word(staging_words.at(access));
+    const auto offset=schedule.geometry.write_pitch.at(tensor)*access;
+    const auto index=std::to_string(access);
+    const auto formula=tensor==0?"A_0_0_"+index+"_0 = (0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
+                                :"B_0_0_"+index+"_0 = (0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
+    out.emit(access%2?"ds_write_b16_d16_hi":"ds_write_b16",{address.value,data.value},{
+        .before=std::move(before),
+        .comment="// lwo"+formula+" = "+std::to_string(offset)+" sync LDS"+std::to_string(lds_bank),
+        .operands={address.display,data.display},
+        .instruction_modifier="offset:"+std::to_string(offset)});
+}
+
+inline void emit_reduction_reads(ReferenceProgram& out,const ReductionSchedule& schedule,
+                                 unsigned buffer,unsigned lds_bank,std::string before_a={},
+                                 std::string before_b={}) {
+    const auto& pack=schedule.buffers.at(buffer);
+    const auto emit=[&](std::string_view opcode,BatchReadOperand data,unsigned tensor,unsigned access,
+                        unsigned offset,unsigned lro,std::string before) {
+        const auto address=schedule.local_read[tensor].full(true);
+        out.emit(opcode,{data.value,address.value},{
+            .before=std::move(before),
+            .comment="// L -> Reg lro="+std::to_string(lro)+" swapByteOffset=0 ti=32 vIdx=0 eIdx=0 rIdx="
+                +std::to_string(access)+" oIdx=0 buffer="+std::to_string(buffer)+" iui=0 sync LDS"
+                +std::to_string(lds_bank),
+            .operands={data.display,address.display},
+            .instruction_modifier="offset:"+std::to_string(offset)});
+    };
+    const auto& g=schedule.geometry;
+    emit("ds_read_b64",pack.a.full(true,true),0,0,g.read_buffer_offset[0]*buffer,
+         g.read_buffer_elements[0]*buffer,std::move(before_a));
+    for(unsigned access=0;access<4;++access) {
+        const bool high=access%2;
+        const auto data=(high?pack.b_high:pack.b).word(access/2);
+        emit(high?"ds_read_u16_d16_hi":"ds_read_u16",data,1,access,
+             g.read_buffer_offset[1]*buffer+g.b_half_read_pitch*access,g.read_buffer_elements[1]*buffer,
+             access==0?std::move(before_b):std::string{});
+    }
+}
+
+inline void emit_reduction_dot(ReferenceProgram& out,BatchReadOperand a,BatchReadOperand b,
+                               AccumulatorRange accumulators) {
+    const auto [first,width]=accumulators;
+    if(width!=4 || first>kPrototypeRegisterBound-4 || first%4)
+        throw std::invalid_argument("MFMA accumulator range requires four aligned AGPRs");
+    const auto lo=std::to_string(first);
+    const auto hi=std::to_string(first+width-1);
+    const auto acc=BatchReadOperand{"acc["+lo+":"+hi+"]"};
+    emit_batch_read_instruction(out,"v_mfma_f32_16x16x16_f16",{acc,b,a,acc},
+                                "// left value = acc["+lo+"+0:"+hi+"+0]");
+}
+
+inline void emit_reduction_pack(ReferenceProgram& out,BatchReadBinding low,BatchReadBinding high,
+                                std::string before={}) {
+    for(unsigned word=0;word<2;++word)
+        emit_batch_read_instruction(out,"v_or_b32",{low.word(word),low.word(word),high.word(word)},
+                                    "// pack two half Vgpr to one Vgpr",word?std::string{}:std::move(before));
+}
+
+inline void emit_reduction_mfma(ReferenceProgram& out,const ReductionSchedule& schedule,
+                                unsigned buffer,
+                                std::string before="/* pack scheduling: packAIdx:0, packBIdx:2 */\n") {
+    const auto& pack=schedule.buffers.at(buffer);
+    emit_reduction_pack(out,pack.b,pack.b_high,std::move(before));
+    emit_batch_read_instruction(out,"s_nop",{1},"// VALU packing writes to be consumed by matrix instruction");
+    const auto source=[](const BatchReadBinding& binding) {
+        return BatchReadOperand{binding.reg,ReferenceRegister{std::string(binding.alias),0,true,{},true,2}};
+    };
+    emit_reduction_dot(out,source(pack.a),source(pack.b),schedule.accumulators);
+}
+
+}

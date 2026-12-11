@@ -16,6 +16,7 @@ struct ReferenceRegister {
     bool explicit_zero=false;
     std::optional<unsigned> offset_term{};
     bool relative_range=false;
+    unsigned repeated_zero_terms=0;
 };
 struct HexImmediate {};
 struct NumericBracket { bool explicit_zero=false; };
@@ -25,6 +26,7 @@ struct ReferenceFormat {
     std::string before{},comment{};
     std::size_t comment_column=51;
     std::vector<ReferenceOperand> operands{};
+    std::string instruction_modifier{};
 };
 
 struct ReferenceRelativeAlias { std::string name; unsigned offset; };
@@ -110,6 +112,7 @@ inline void render_reference_operand(std::ostream& out,const Operand& operand,co
         const auto lower_bound=[&] {
             out<<symbolic->name;
             if(symbolic->offset || symbolic->explicit_zero) out<<'+'<<symbolic->offset;
+            for(unsigned i=0;i<symbolic->repeated_zero_terms;++i) out<<"+0";
             if(symbolic->offset_term) out<<'+'<<*symbolic->offset_term;
         };
         out<<(reg.bank==Bank::Scalar?'s':'v')<<'[';
@@ -159,6 +162,8 @@ inline void render_reference_program(std::ostream& out,const ReferenceProgram& p
                 render_reference_operand(line,inst->operands[i],
                     i<format.operands.size()?format.operands[i]:ReferenceOperand{},aliases);
             }
+            if(!format.instruction_modifier.empty())
+                line<<' '<<format.instruction_modifier;
         } else {
             line<<std::get<Label>(nodes[index]).name<<':';
         }

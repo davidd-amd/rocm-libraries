@@ -152,6 +152,26 @@ if(BUILD_TESTING)
             --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport")
         set_tests_properties(batch-transport-probe PROPERTIES LABELS "integration;cpu-assembly")
     endif()
+    add_prototype_executable(reduction-lds-test reduction-lds-test.cpp)
+    add_prototype_executable(reduction-tail-test reduction-tail-test.cpp)
+    add_test(NAME reduction-test COMMAND "${Python3_EXECUTABLE}" -B -c
+        [[import subprocess, sys
+for program in sys.argv[1:]:
+    subprocess.run([program], check=True)]]
+        "$<TARGET_FILE:reduction-lds-test>" "$<TARGET_FILE:reduction-tail-test>")
+    set_tests_properties(reduction-test PROPERTIES LABELS unit)
+    configure_file(test_reduction.py test_reduction.py COPYONLY)
+    add_prototype_executable(reduction-probe reduction-probe.cpp)
+    target_link_libraries(reduction-probe PRIVATE compute-probe-builder register-allocation)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME reduction-probe COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_BINARY_DIR}/test_reduction.py"
+            --program "$<TARGET_FILE:reduction-probe>" --span-map "${fixture_dir}/k0-span-map.json"
+            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/reduction"
+            --report "${CMAKE_CURRENT_BINARY_DIR}/reduction-result.json")
+        set_tests_properties(reduction-probe PROPERTIES LABELS "integration;cpu-assembly")
+    endif()
     add_prototype_executable(reference-metadata-probe reference-metadata-probe.cpp)
     add_prototype_executable(hybrid-region-probe hybrid-region-probe.cpp)
     target_link_libraries(hybrid-region-probe PRIVATE register-allocation)

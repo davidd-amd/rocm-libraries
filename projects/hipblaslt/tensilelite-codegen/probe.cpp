@@ -168,6 +168,11 @@ std::span<const ProbeRegisterPin> reference_probe_register_pins(ComputeProbeMode
     return std::span(reference_pins).first(probe_role_count(mode));
 }
 
+AccumulatorRange reference_probe_accumulators(ComputeProbeMode mode) {
+    return allocate_probe_registers(mode,reference_probe_register_pins(mode),std::nullopt)
+        .accumulator(static_cast<std::size_t>(Role::accumulators));
+}
+
 ComputeProbe build_compute_probe(ComputeProbeMode mode, std::span<const ProbeArgumentSlot> argument_slots,
     std::span<const ProbeRegisterPin> fixed_registers, WavefrontSize wave_size,
     std::optional<BatchedProbeRegisters> batched_pins) {

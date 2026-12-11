@@ -54,6 +54,7 @@ struct ComputeProbe {
 };
 
 std::span<const ProbeRegisterPin> reference_probe_register_pins(ComputeProbeMode mode);
+AccumulatorRange reference_probe_accumulators(ComputeProbeMode mode);
 
 ComputeProbe build_compute_probe(
     ComputeProbeMode mode, std::span<const ProbeArgumentSlot> argument_slots,
