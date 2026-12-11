@@ -122,6 +122,19 @@ if(BUILD_TESTING)
     include(repeatability.cmake)
     include(entry-reference-tests.cmake)
     include(grouped-arguments.cmake)
+    add_prototype_executable(external-arguments-test external-arguments-test.cpp)
+    add_test(NAME external-arguments-test COMMAND external-arguments-test)
+    set_tests_properties(external-arguments-test PROPERTIES LABELS unit)
+    add_prototype_executable(external-arguments-probe external-arguments-probe.cpp)
+    target_link_libraries(external-arguments-probe PRIVATE register-allocation)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME external-arguments-probe COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_external_arguments.py"
+            "$<TARGET_FILE:external-arguments-probe>" "$<TARGET_FILE:external-record-fixture>"
+            "${TL_LLVM_MC}" "${TL_LLVM_READOBJ}" "${fixture_dir}/k0-span-map.json"
+            "${CMAKE_CURRENT_BINARY_DIR}/external-arguments")
+        set_tests_properties(external-arguments-probe PROPERTIES LABELS "integration;cpu-assembly")
+    endif()
     add_prototype_executable(reference-metadata-probe reference-metadata-probe.cpp)
     add_prototype_executable(hybrid-region-probe hybrid-region-probe.cpp)
     target_link_libraries(hybrid-region-probe PRIVATE register-allocation)

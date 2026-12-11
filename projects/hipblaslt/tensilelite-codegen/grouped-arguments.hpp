@@ -25,7 +25,7 @@ struct GroupedRouteNames {
 
 struct GroupedSelection {
     ReferenceProgram instructions;
-    Reg problem_index, local_workgroup, table_base, group_count;
+    Reg problem_index, local_workgroup, table_base, group_count, dimensions;
 };
 
 struct PackedRecordLayout {
@@ -128,7 +128,7 @@ inline GroupedSelection emit_grouped_selection(
     const ReferenceRegister kernarg{names.table_base}, wg{names.workgroup};
     const auto problem_index=r.table_cursor.part(1);
     const auto earlier_groups=r.table_cursor.part(0);
-    GroupedSelection result{{},problem_index,workgroup,table_base,header.group_count};
+    GroupedSelection result{{},problem_index,workgroup,table_base,header.group_count,r.dimensions};
     auto& p=result.instructions;
 
     const auto branch_external=[&](std::string label,std::string before) {

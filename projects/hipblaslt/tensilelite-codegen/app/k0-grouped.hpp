@@ -3,13 +3,25 @@
 
 #pragma once
 
-#include "../grouped-arguments.hpp"
+#include "../external-arguments.hpp"
 #include "../register-allocation.hpp"
 #include "k0-entry.hpp"
 
 namespace tensilelite::codegen::k0 {
 inline constexpr PackedRecordLayout grouped_layout{124,4,16,80};
-inline constexpr unsigned external_record_size=228;
+inline constexpr ExternalRecordLayout external_layout{228,{{
+    {{"M",Value::U32},0},{{"N",Value::U32},4},{{"BatchCount",Value::U32},8},{{"K",Value::U32},12},
+    {{"D",Value::F32Pointer},16},{{"C",Value::F32Pointer},24},
+    {{"A",Value::F16Pointer},32},{{"B",Value::F16Pointer},40},
+    {{"stridesD",Value::U64},48},{{"stridesC",Value::U64},56},
+    {{"stridesA",Value::U64},64},{{"stridesB",Value::U64},72},
+    {{"alpha",Value::F32},80},{{"beta",Value::F32},96},
+    {{"AddressScaleAlphaVec",Value::F32Pointer},144},{{"bias",Value::VoidPointer},152},
+    {{"biasType",Value::U32},160},{{"StrideBias",Value::U32},164},
+    {{"activationAlpha",Value::F32},184},{{"activationBeta",Value::F32},188},
+    {{"activationType",Value::U32},192},
+}}};
+static_assert((external_layout.validate(),true));
 
 inline GroupedRouteNames grouped_names() {
     const auto entry=entry_inputs();
@@ -57,8 +69,19 @@ inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry) {
     const auto names=grouped_names();
     const LaunchHeaderBindings header{entry.gemm_count,entry.argument_type,entry.split_config};
     auto selected=emit_grouped_selection(header,workgroup,entry.kernarg,scratch,grouped_layout,
-                                         external_record_size,names);
+                                         external_layout.stride,names);
     auto packed=emit_grouped_arguments(selected,grouped_layout,outputs,names);
     return {std::move(selected),std::move(packed)};
+}
+inline RoutedArguments emit_external_route(const GroupedSelection& selection,
+                                           const RoutedArguments& packed) {
+    const auto& fields=packed.fields;
+    return emit_external_arguments(selection,selection.table_base,external_layout,{
+        selection.table_base,selection.problem_index,
+        {fields.d,"sgprAddressD"},{fields.c,"sgprAddressC"},
+        {fields.a,"sgprAddressA"},{fields.b,"sgprAddressB"},
+        {s(fields.stride_d0.first,2),"sgprStridesD"},{s(fields.stride_c0.first,2),"sgprStridesC"},
+        {s(fields.stride_a0.first,2),"sgprStridesA"},{s(fields.stride_b0.first,2),"sgprStridesB"},
+        {fields.alpha,"sgprAlpha"},fields.beta},grouped_names());
 }
 }
