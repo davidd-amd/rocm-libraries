@@ -136,6 +136,22 @@ if(BUILD_TESTING)
         set_tests_properties(external-arguments-probe PROPERTIES LABELS "integration;cpu-assembly")
     endif()
     include(descriptor-reference-tests.cmake)
+    add_prototype_executable(batch-transport-test batch-transport-test.cpp)
+    target_link_libraries(batch-transport-test PRIVATE register-allocation)
+    add_test(NAME batch-transport-test COMMAND batch-transport-test)
+    set_tests_properties(batch-transport-test PROPERTIES LABELS unit)
+    configure_file(artifact_compare.py artifact_compare.py COPYONLY)
+    configure_file(test_batch_transport.py test_batch_transport.py COPYONLY)
+    add_prototype_executable(batch-transport-probe batch-transport-probe.cpp)
+    target_link_libraries(batch-transport-probe PRIVATE register-allocation)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME batch-transport-probe COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_BINARY_DIR}/test_batch_transport.py"
+            --program "$<TARGET_FILE:batch-transport-probe>" --span-map "${fixture_dir}/k0-span-map.json"
+            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport")
+        set_tests_properties(batch-transport-probe PROPERTIES LABELS "integration;cpu-assembly")
+    endif()
     add_prototype_executable(reference-metadata-probe reference-metadata-probe.cpp)
     add_prototype_executable(hybrid-region-probe hybrid-region-probe.cpp)
     target_link_libraries(hybrid-region-probe PRIVATE register-allocation)

@@ -6,6 +6,7 @@
 #include "kernel.hpp"
 
 #include <iomanip>
+#include <optional>
 #include <span>
 
 namespace tensilelite::codegen {
@@ -13,9 +14,13 @@ struct ReferenceRegister {
     std::string name;
     unsigned offset=0;
     bool explicit_zero=false;
+    std::optional<unsigned> offset_term{};
+    bool relative_range=false;
 };
 struct HexImmediate {};
-using ReferenceOperand=std::variant<std::monostate,ReferenceRegister,HexImmediate>;
+struct NumericBracket { bool explicit_zero=false; };
+struct ReferenceConstant { std::string name; };
+using ReferenceOperand=std::variant<std::monostate,ReferenceRegister,HexImmediate,NumericBracket,ReferenceConstant>;
 struct ReferenceFormat {
     std::string before{},comment{};
     std::size_t comment_column=51;
@@ -98,13 +103,38 @@ inline void render_reference_operand(std::ostream& out,const Operand& operand,co
         const auto reg=std::get<Reg>(operand);
         reg.validate();
         const auto base=resolve_reference_alias(aliases,symbolic->name);
-        if(reg.bank!=base.bank || reg.first!=base.first+symbolic->offset ||
-           symbolic->offset>=base.width || reg.width>base.width-symbolic->offset)
+        const auto index=std::uint64_t{symbolic->offset}+symbolic->offset_term.value_or(0);
+        if(reg.bank!=base.bank || index>=base.width || reg.first!=base.first+index ||
+           reg.width>base.width-index)
             throw std::invalid_argument("symbolic spelling does not match the physical register");
-        out<<(reg.bank==Bank::Scalar?'s':'v')<<'['<<symbolic->name;
-        if(symbolic->offset || symbolic->explicit_zero) out<<'+'<<symbolic->offset;
-        if(reg.width!=1) out<<':'<<symbolic->name<<'+'<<symbolic->offset+reg.width-1;
+        const auto lower_bound=[&] {
+            out<<symbolic->name;
+            if(symbolic->offset || symbolic->explicit_zero) out<<'+'<<symbolic->offset;
+            if(symbolic->offset_term) out<<'+'<<*symbolic->offset_term;
+        };
+        out<<(reg.bank==Bank::Scalar?'s':'v')<<'[';
+        lower_bound();
+        if(reg.width!=1) {
+            out<<':';
+            if(symbolic->relative_range) {
+                lower_bound();
+                out<<'+'<<reg.width-1;
+            } else out<<symbolic->name<<'+'<<index+reg.width-1;
+        }
         out<<']';
+    } else if(const auto numeric=std::get_if<NumericBracket>(&format)) {
+        const auto reg=std::get<Reg>(operand);
+        reg.validate();
+        if(reg.width!=1) throw std::invalid_argument("numeric brackets require a single register");
+        out<<(reg.bank==Bank::Scalar?'s':'v')<<'['<<reg.first;
+        if(numeric->explicit_zero) out<<"+0";
+        out<<']';
+    } else if(const auto constant=std::get_if<ReferenceConstant>(&format)) {
+        const auto assignment=std::ranges::find(aliases,constant->name,&ReferenceAlias::name);
+        const auto* value=assignment==aliases.end()?nullptr:std::get_if<std::int64_t>(&assignment->value);
+        if(!value || *value!=std::get<std::int64_t>(operand))
+            throw std::invalid_argument("symbolic spelling does not match the immediate");
+        out<<constant->name;
     } else if(std::holds_alternative<HexImmediate>(format)) {
         render_reference_number(out,std::get<std::int64_t>(operand),true);
     } else {
