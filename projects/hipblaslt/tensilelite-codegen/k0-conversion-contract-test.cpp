@@ -1,0 +1,120 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "app/k0-conversion-contract.hpp"
+
+#include <cassert>
+#include <cstring>
+
+namespace
+{
+namespace codegen = tensilelite::codegen;
+
+constexpr codegen::K0OutputRequest request{
+    33, 5, 2, 1, {0x1000, 48, 240}, {0x2000, 40, 200}, 0x8000, 0x3000, 0x4000,
+    33, 1.5f, -0.5f, 0.25f, -0.25f, 5, -16, 32,
+};
+
+void check_direct_output()
+{
+    auto direct = request;
+    direct.workspace = 0;
+    const auto dispatch = codegen::describe_k0_output_dispatch(direct);
+    assert(dispatch.accumulation == codegen::K0OutputDispatch::Accumulation::multiple_buffer);
+    assert(dispatch.epilogue == codegen::K0OutputDispatch::Epilogue::gemm);
+    assert(!dispatch.after_gemm);
+    assert(dispatch.gemm_d.address == 0x1000 && dispatch.gemm_c.address == 0x2000);
+    assert(dispatch.gemm_d.column_stride == 48 && dispatch.gemm_d.batch_stride == 240);
+    assert(dispatch.gemm_c.column_stride == 40 && dispatch.gemm_c.batch_stride == 200);
+}
+
+void check_split_output()
+{
+    auto split = request;
+    split.split_count = 2;
+    const auto dispatch = codegen::describe_k0_output_dispatch(split);
+    assert(dispatch.accumulation == codegen::K0OutputDispatch::Accumulation::multiple_buffer);
+    assert(dispatch.epilogue == codegen::K0OutputDispatch::Epilogue::conversion);
+    assert(dispatch.gemm_c.address == 0x8000 && dispatch.gemm_d.address == 0x8000);
+    assert(dispatch.gemm_c.column_stride == 33 && dispatch.gemm_d.column_stride == 33);
+    assert(dispatch.gemm_c.batch_stride == 165 && dispatch.gemm_d.batch_stride == 165);
+    const auto& convert = dispatch.after_gemm.value();
+    assert(convert.symbol == "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1");
+    assert(convert.work_group_size == 256 && convert.work_groups == 2);
+    assert(convert.bytes_per_split == 1320);
+
+    // Compare each little-endian argument word at its offset in the host buffer.
+    constexpr std::uint32_t expected[]{
+        0x1000, 0, 0x8000, 0, 0x2000, 0, 0x3000, 0, 0x4000, 0,
+        0x3fc00000, 0xbf000000, 0x3e800000, 0xbe800000, 5,
+        48, 240, 33, 165, 40, 200, 33, 33, 5, 2, 2, 0, 0,
+        0xfffffff0, 0xffffffff, 32, 0,
+    };
+    static_assert(sizeof(expected) == sizeof(codegen::K0ConversionArguments));
+    assert(std::memcmp(&convert.arguments, expected, sizeof(expected)) == 0);
+}
+
+void check_vector_width()
+{
+    auto split = request;
+    split.split_count = 2;
+    split.m = 32;
+    split.n = 32;
+    assert(codegen::describe_k0_output_dispatch(split).after_gemm->symbol.back() == '1');
+    split.n = 33;
+    assert(codegen::describe_k0_output_dispatch(split).after_gemm->symbol.back() == '4');
+    split.m = 34;
+    assert(codegen::describe_k0_output_dispatch(split).after_gemm->symbol.back() == '2');
+}
+
+void reject_missing_workspace()
+{
+    auto split = request;
+    split.split_count = 2;
+    split.workspace = 0;
+    try
+    {
+        (void) codegen::describe_k0_output_dispatch(split);
+        assert(false);
+    }
+    catch (const std::invalid_argument&)
+    {
+    }
+}
+
+void reject_workspace_overflow()
+{
+    auto split = request;
+    split.split_count = 2;
+    split.workspace = std::numeric_limits<std::uint64_t>::max() - 1;
+    try
+    {
+        (void) codegen::describe_k0_output_dispatch(split);
+        assert(false && "workspace byte range overflowed");
+    }
+    catch (const std::overflow_error&)
+    {
+    }
+
+    split = request;
+    split.split_count = 2;
+    split.m = split.n = 65536;
+    try
+    {
+        (void) codegen::describe_k0_output_dispatch(split);
+        assert(false && "workspace batch stride exceeded the argument width");
+    }
+    catch (const std::overflow_error&)
+    {
+    }
+}
+} // namespace
+
+int main()
+{
+    check_direct_output();
+    check_split_output();
+    check_vector_width();
+    reject_missing_workspace();
+    reject_workspace_overflow();
+}

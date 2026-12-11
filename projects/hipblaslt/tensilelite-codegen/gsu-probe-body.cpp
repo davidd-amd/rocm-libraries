@@ -4,6 +4,7 @@
 #include "gsu-probe-body.hpp"
 
 #include "app/k0-gsu.hpp"
+#include "app/k0-workspace.hpp"
 #include "probe.hpp"
 
 namespace tensilelite::codegen {
@@ -17,10 +18,13 @@ void write_gsu_probe(std::ostream& out) {
     const auto launch=k0::emit_launch_grid(entry.bindings,route.selected,ordinary.fields);
     constexpr BatchReadScratch read_scratch{s(16,2),s(18,2),s(20),v(12)};
     const auto split=k0::emit_split_partition(launch.ordinary,entry.bindings,ordinary.fields,read_scratch);
-    const auto bases=k0::emit_batch_addresses(ordinary,entry.bindings,read_scratch);
+    const auto bases=k0::emit_batch_addresses(ordinary,entry.bindings,read_scratch,
+        k0::OutputTileAddress{split.tile.y,split.tile.batch});
     const auto stagger=k0::emit_stagger_traversal(split.tile,bases,split.traversal,split.traversal.consumed_tail_steps);
     const auto reduction=k0::emit_reduction(ordinary,grouped,entry.bindings,bases,stagger.reduction,
         reference_probe_accumulators(ComputeProbeMode::batched));
+    const auto workspace=k0::emit_workspace_address(split,ordinary.fields,{{},bases.descriptors[2],bases.descriptors[3]});
+    const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators);
 
     auto aliases=k0::batch_read_aliases();
     const auto render=[&](const ReferenceProgram& program) {
@@ -68,7 +72,10 @@ void write_gsu_probe(std::ostream& out) {
     render_reference_banner(out,"End setupNewTile");
     render(reduction.shadow_init);
     out<<"tl08b_prefetch_end:\n";
+    out<<"tl10_address_begin:\n";
     span("tl05",4,bases.programs[4]);
+    span("tl10",0,workspace.instructions);
+    out<<"tl10_address_end:\n";
 
     render(reduction.main_prep);
     span("tl08b",2,stagger.first_scheduled_advance);
@@ -83,7 +90,11 @@ void write_gsu_probe(std::ostream& out) {
     render(reduction.tail.guard);
     span("tl08b",4,stagger.tail_removal);
     render_tail_loads_and_macs(out,reduction.tail,aliases);
-    out<<"tl08b_tail_end:\ntl09_tail_end:\ns_endpgm\n";
+    out<<"tl08b_tail_end:\ntl09_tail_end:\ntl10_store_begin:\n";
+    render(output.coordinates.instructions);
+    span("tl10",1,output.stores);
+    out<<"tl10_store_end:\n";
+    render(k0::end_kernel_reference());
 }
 
 }

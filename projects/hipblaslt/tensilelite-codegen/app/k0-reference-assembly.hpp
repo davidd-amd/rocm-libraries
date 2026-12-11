@@ -18,7 +18,7 @@ inline std::vector<ReferenceSection> entry_assignments() {
             {"vgprMXSBase",v(0)}
         }, {}},
         {"\n" + reference_banner("VGPR Macro Assignments for MX") + "\n" + reference_banner("VGPR Assignments") + "/* ValuC range: [0-0), serializedStore enabled */\n", {
-            {"vgprValuC",v(0)}
+            {"vgprValuC",v(0,11)}
         }, {}},
         {"/* ValuA/B   Xn=PLR buffer idx,  In=InnerUnroll idx */\n", {
             {"vgprBase",v(6,20)},

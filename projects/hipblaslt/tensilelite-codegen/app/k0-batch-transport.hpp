@@ -16,14 +16,16 @@ struct BatchAddresses {
 };
 
 inline BatchAddresses emit_batch_addresses(const RoutedArguments& args,const KernelEntryBindings& entry,
-                                          const BatchReadScratch& scratch) {
+                                          const BatchReadScratch& scratch,
+                                          std::optional<OutputTileAddress> output_tile={}) {
     auto prepad=emit_batch_address_prepad(args,entry.argument_type,scratch.split_and_address.part(0),{2,2},
         {"sgprArgType","sgprAddressA","sgprAddressB","label_Skip_Address_Prepad_For_Pointer_Array"});
     auto read=emit_batch_read_regions(args,scratch);
-    auto output=emit_k0_output_batch(args,entry);
+    const auto tile=output_tile.value_or(OutputTileAddress{entry.workgroups.part(1),entry.workgroups.part(2)});
+    auto output=emit_k0_output_batch(args,entry,tile);
     return {{std::move(prepad),std::move(read.start_a),std::move(read.finish_a_start_b),
              std::move(read.finish_b_and_offsets),std::move(output.instructions)},
             {read.descriptors[0],read.descriptors[1],output.c,output.d},
-            read.vector_offsets,read.scalar_offsets,entry.workgroups.part(2)};
+            read.vector_offsets,read.scalar_offsets,tile.batch};
 }
 }

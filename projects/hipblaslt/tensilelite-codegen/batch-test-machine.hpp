@@ -7,12 +7,15 @@
 
 #include <bit>
 #include <cassert>
+#include <charconv>
 #include <limits>
 #include <map>
 
 struct Machine {
     std::array<std::uint32_t,tensilelite::codegen::kPrototypeRegisterBound> regs{},vector_regs{};
+    std::array<std::uint32_t,tensilelite::codegen::kPrototypeRegisterBound> accumulator_regs{};
     std::map<std::uint64_t,std::uint64_t> memory;
+    std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
     bool carry=false;
     unsigned loads=0;
     bool alpha_is_zero=false;
@@ -32,7 +35,8 @@ struct Machine {
             return (r->bank==tensilelite::codegen::Bank::Scalar?regs:vector_regs).at(r->first);
         return std::uint32_t(std::get<std::int64_t>(x));
     }
-    void run(const tensilelite::codegen::Sequence& program,bool stop_before_vector=false) {
+    void run(const tensilelite::codegen::Sequence& program,bool stop_before_vector=false,
+             std::string_view stop_before_opcode={}) {
         namespace cg=tensilelite::codegen;
         const auto& nodes=program.nodes();
         for(auto cursor=nodes.begin();cursor!=nodes.end();++cursor) {
@@ -40,14 +44,17 @@ struct Machine {
             const auto& instruction=std::get<cg::Instruction>(*cursor);
             const auto& a=instruction.operands;
             const auto& op=instruction.opcode;
+            if(op==stop_before_opcode) return;
             if(stop_before_vector && op.starts_with("v_")) return;
-            if(op=="s_waitcnt" || op=="s_setprio") continue;
-            if(op.starts_with("s_cmp_")) {
+            if(op=="s_endpgm") return;
+            if(op=="s_waitcnt" || op=="s_setprio" || op=="s_nop") continue;
+            if(op.starts_with("s_cmp_") || op=="s_cmpk_gt_u32") {
                 const auto left=read(a.at(0)),right=read(a.at(1));
                 if(op=="s_cmp_eq_u32") carry=left==right;
                 else if(op=="s_cmp_lg_u32") carry=left!=right;
                 else if(op=="s_cmp_lt_u32") carry=left<right;
                 else if(op=="s_cmp_ge_u32") carry=left>=right;
+                else if(op=="s_cmpk_gt_u32") carry=left>(right&0xffffu);
                 else if(op=="s_cmp_ge_i32") carry=std::bit_cast<std::int32_t>(left)>=std::bit_cast<std::int32_t>(right);
                 else if(op=="s_cmp_gt_i32") carry=std::bit_cast<std::int32_t>(left)>std::bit_cast<std::int32_t>(right);
                 else throw std::logic_error("unsupported batch test scalar comparison");
@@ -55,6 +62,16 @@ struct Machine {
             }
             if(op.starts_with("v_")) {
                 run_vector_instruction(instruction);
+                continue;
+            }
+            if(op=="buffer_store_dword") {
+                // Model the workspace emitter's offen offset:0 form for lane zero.
+                if(exec_active) {
+                    const auto srd=std::get<cg::Reg>(a.at(2));
+                    const auto offset=std::uint64_t(read(a.at(1)))+read(a.at(3));
+                    if(offset+sizeof(std::uint32_t)<=read(srd.part(2)))
+                        stores.emplace_back(pair(srd)+offset,read(a.at(0)));
+                }
                 continue;
             }
             if(op=="s_mov_b64" && std::holds_alternative<std::string>(a.at(0))) {
@@ -85,6 +102,10 @@ struct Machine {
                 const auto left=read(a.at(1)),right=read(a.at(2));
                 regs.at(dest.first)=op=="s_and_b32"?(left&right):(left^right);
                 carry=regs.at(dest.first)!=0;
+            } else if(op=="s_and_b64") {
+                const auto masked=pair(std::get<cg::Reg>(a.at(1)))&pair(std::get<cg::Reg>(a.at(2)));
+                pair(dest,masked);
+                carry=masked!=0;
             } else if(op=="s_lshl_b32" || op=="s_lshr_b32") {
                 const auto value=read(a.at(1)),shift=read(a.at(2))&31u;
                 regs.at(dest.first)=op=="s_lshl_b32"?value<<shift:value>>shift;
@@ -155,12 +176,33 @@ private:
             return;
         }
         const auto dest=std::get<cg::Reg>(a.at(0));
+        if(op=="v_cmp_lt_u32") {
+            pair(dest,read(a.at(1))<read(a.at(2)));
+            return;
+        }
         const auto f32=[&](unsigned i) { return std::bit_cast<float>(read(a.at(i))); };
         const auto f64=[&](unsigned i) { return std::bit_cast<double>(pair(std::get<cg::Reg>(a.at(i)))); };
         auto& low=vector_regs.at(dest.first);
         if(op=="v_mov_b32") low=read(a.at(1));
         else if(op=="v_add_u32") low=read(a.at(1))+read(a.at(2));
-        else if(op=="v_sub_u32") low=read(a.at(1))-read(a.at(2));
+        else if(op=="v_add_co_u32") low=read(a.at(2))+read(a.at(3));
+        else if(op=="v_add_lshl_u32") low=(read(a.at(1))+read(a.at(2)))<<(read(a.at(3))&31u);
+        else if(op=="v_and_b32") low=read(a.at(1))&read(a.at(2));
+        else if(op=="v_lshrrev_b32") low=read(a.at(2))>>(read(a.at(1))&31u);
+        else if(op=="v_lshlrev_b32") low=read(a.at(2))<<(read(a.at(1))&31u);
+        else if(op=="v_cndmask_b32")
+            low=read(a.at((pair(std::get<cg::Reg>(a.at(3)))&1u)?2:1));
+        else if(op=="v_accvgpr_read_b32") {
+            const std::string_view operand=std::get<std::string>(a.at(1));
+            unsigned index=0;
+            if(!operand.starts_with("acc"))
+                throw std::logic_error("batch test expected an accumulator operand");
+            const auto end=operand.data()+operand.size();
+            const auto parsed=std::from_chars(operand.data()+3,end,index);
+            if(parsed.ec!=std::errc{} || parsed.ptr!=end)
+                throw std::logic_error("invalid batch test accumulator operand");
+            low=accumulator_regs.at(index);
+        } else if(op=="v_sub_u32") low=read(a.at(1))-read(a.at(2));
         else if(op=="v_mul_lo_u32") low=read(a.at(1))*read(a.at(2));
         else if(op=="v_mul_u32_u24") low=(read(a.at(1))&0xffffffu)*(read(a.at(2))&0xffffffu);
         else if(op=="v_cvt_f32_u32") low=std::bit_cast<std::uint32_t>(float(read(a.at(1))));
