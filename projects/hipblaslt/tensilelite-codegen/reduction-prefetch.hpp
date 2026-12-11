@@ -26,7 +26,8 @@ struct ReductionPrefetchLayout {
     std::array<unsigned,2> second_read_base;
     unsigned b_read_pitch, buffer_select_bit;
     std::array<unsigned,2> step_elements{16,512};
-    unsigned macro_tile=32, workgroup_threads=256;
+    std::array<unsigned,2> tile{32,32};
+    unsigned workgroup_threads=256;
     bool emit_priority=true;
 };
 
@@ -51,11 +52,10 @@ inline void global_tile(Writer& w,const std::array<BatchReadRegisters,2>& reads,
     const std::array<RegisterName,2>& staging) {
     for (unsigned i=0;i<reads.size();++i) {
         const auto& read=reads[i];
-        require_shape(staging[i].range,Bank::Vector,4);
+        require_shape(staging[i].range,Bank::Vector,staging_width(read));
         require_shape(read.descriptor.range,Bank::Scalar,4);
         if (!read.vector_coordinates) {
             require_shape(read.lane_offset.range,Bank::Vector,1);
-            require_shape(read.scalar_offsets.range,Bank::Scalar,3);
         }
         for (unsigned j=0;j<global_read_count(read);++j) input_load(w,read,staging[i],j);
     }
@@ -71,7 +71,7 @@ inline void local_write_tile(Writer& w,const ReductionPrefetchRegisters& r,const
 
 inline void local_prefetch(Writer& w,const ReductionPrefetchRegisters& r,
     const ReductionPrefetchLayout& layout,unsigned phase) {
-    const ReductionReadLayout read{layout.step_elements,layout.second_read_base,layout.b_read_pitch,layout.macro_tile};
+    const ReductionReadLayout read{layout.step_elements,layout.second_read_base,layout.b_read_pitch,layout.tile};
     packed_local_reads(w,r.a_values[phase],r.b_values[phase],r.b_high[phase],r.local_read[0],r.local_read[1],
         read,phase,0,phase ? "" : "local read prefetch b");
 }
@@ -124,11 +124,10 @@ inline ReductionPrefetch emit_reduction_prefetch(const ReductionPrefetchRegister
         require_shape(read.descriptor.range,Bank::Scalar,4);
         if (!read.vector_coordinates) {
             require_shape(read.lane_offset.range,Bank::Vector,1);
-            require_shape(read.scalar_offsets.range,Bank::Scalar,3);
-        } else (void)global_read_count(read);
+        }
         require_shape(r.local_write[input].range,Bank::Vector,1);
         require_shape(r.local_read[input].range,Bank::Vector,1);
-        require_shape(r.staging[input].range,Bank::Vector,4);
+        require_shape(r.staging[input].range,Bank::Vector,staging_width(read));
         require_shape(r.a_values[input].range,Bank::Vector,2);
         require_shape(r.b_values[input].range,Bank::Vector,2);
         require_shape(r.b_high[input].range,Bank::Vector,2);

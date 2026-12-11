@@ -238,7 +238,7 @@ inline KernelAssembly emit_packed_tail_setup(const ReductionTailBindings& b) {
         w.op("reset to Red","v_and_b32",address,hex(0xf00fff),address);
     }
     w.comment("Check out VGPR (numG2LA,numG2LB,numG2LMXSA,numG2LMXSB,numG2LMetadata) = (4,4,0,0,0)");
-    reduction_tail_detail::tail_staging(w,b);
+    reduction_tail_detail::tail_staging(w,{b.values_a,b.values_b});
     w.blank();
     return std::move(w.assembly);
 }

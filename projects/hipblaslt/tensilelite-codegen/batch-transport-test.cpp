@@ -178,6 +178,27 @@ int main() {
     bad=regs;
     bad.store_scratch=args.fields.c;
     rejects([&] { (void)c::emit_batch_addresses(args,in,bad); });
+    auto smaller_tile=app::ordinary_gfx950;
+    smaller_tile.tile[1]=16;
+    smaller_tile.workgroup.x=16;
+    smaller_tile.wave_group[1]=1;
+    const auto geometry=app::resolve_k0_reduction_geometry(smaller_tile);
+    auto alternate_in=in;
+    alternate_in.macro_tile_y.value=16;
+    alternate_in.scalar_offset_steps=geometry.scalar_steps;
+    const auto alternate_regs=app::resolve_k0_batch_registers(geometry);
+    const auto alternate=c::emit_batch_addresses(args,alternate_in,alternate_regs);
+    auto machine=inputs(args,alternate_in,alternate_regs,3);
+    run(machine,alternate,alternate_regs,args);
+    for (unsigned tensor=0;tensor<2;++tensor) {
+        const auto offsets=alternate.reads[tensor].scalar_offsets.range;
+        assert(offsets.first==(tensor==0 ? 66u : 73u) && offsets.width==(tensor==0 ? 7u : 3u));
+        for (unsigned i=0;i<offsets.width;++i)
+            assert(machine.read(offsets.part(i))==(tensor==0 ? 48u : 96u)*(i+1));
+    }
+    bad=alternate_regs;
+    bad.store_scratch=c::s(72,2);
+    rejects([&] { (void)c::emit_batch_addresses(args,alternate_in,bad); });
     auto missing=args;
     missing.pointer_array_offsets.reset();
     rejects([&] { (void)c::emit_batch_addresses(missing,in,regs); });

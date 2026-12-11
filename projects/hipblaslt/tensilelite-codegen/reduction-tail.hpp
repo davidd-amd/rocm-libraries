@@ -11,11 +11,16 @@ struct ReductionTailBindings {
     std::array<BatchReadRegisters,2> reads;
     std::array<RegisterName,2> local_read, local_write;
     RegisterName loop_counter, original_loop_counter, size_l, serial;
-    // Global reads stage in values_a/b. After the LDS write barrier the
-    // same allocations are renamed as the two MFMA operand pairs per input.
+    // Two MFMA operand pairs per input, live after tail staging is released.
     Reg values_a, values_b, packed_b_high;
     Reg lds_increment, mask, shift, lane_k, remaining_k, shifted;
     AccumulatorRange accumulator;
+};
+
+struct ReductionTailLayout {
+    ReductionReadLayout local_reads{};
+    std::array<unsigned,2> local_write_pitch{544,576};
+    unsigned buffer_select_bit=0x2000, b_pad_interval=256;
 };
 
 namespace reduction_tail_detail {
@@ -47,6 +52,12 @@ inline void validate_counters(const ReductionTailBindings& b) {
         throw std::invalid_argument("reduction loop counters overlap");
 }
 
+inline std::array<Reg,2> staging_ranges(const ReductionTailBindings& b) {
+    const auto a_width=reduction_detail::global_read_count(b.reads[0]);
+    const auto b_width=reduction_detail::global_read_count(b.reads[1]);
+    return {v(b.values_a.first,a_width),v(b.values_a.first+a_width,b_width)};
+}
+
 inline void validate(const ReductionTailBindings& b) {
     validate_counters(b);
     for (const auto reg:{b.values_a,b.values_b,b.packed_b_high})
@@ -69,19 +80,24 @@ inline void validate(const ReductionTailBindings& b) {
     for (const auto& read:b.reads) {
         batch_detail::shape(read.descriptor.range,Bank::Scalar,4,4);
         batch_detail::shape(read.lane_offset.range,Bank::Vector,1);
-        batch_detail::shape(read.scalar_offsets.range,Bank::Scalar,3);
+        if (read.vector_coordinates) throw std::invalid_argument("expected scalar tail offsets");
+        (void)reduction_detail::global_read_count(read);
         if (read.descriptor.name.empty() || read.lane_offset.name.empty() || read.scalar_offsets.name.empty())
             throw std::invalid_argument("reduction requires named buffer load operands");
     }
     const std::array<Reg,0> empty{};
-    batch_detail::no_overlap(std::array{b.values_a,b.values_b,b.local_write[0].range,b.local_write[1].range,
-        b.reads[0].lane_offset.range,b.reads[1].lane_offset.range},empty);
+    const auto staging=staging_ranges(b);
+    batch_detail::no_overlap(std::array{staging[0],staging[1],b.local_write[0].range,b.local_write[1].range,
+        b.reads[0].lane_offset.range,b.reads[1].lane_offset.range},
+        std::array{b.serial.range,b.local_read[0].range,b.local_read[1].range});
     batch_detail::no_overlap(std::array{b.values_a,b.values_b,b.packed_b_high,b.serial.range,
         b.local_read[0].range,b.local_read[1].range,b.lane_k,b.remaining_k,b.shifted},empty);
     batch_detail::no_overlap(std::array{b.reads[0].descriptor.range,b.reads[1].descriptor.range,
         b.reads[0].scalar_offsets.range,b.reads[1].scalar_offsets.range},empty);
     batch_detail::no_overlap(std::array{b.lds_increment,b.mask,b.shift},
         std::array{b.size_l.range,b.loop_counter.range,b.original_loop_counter.range});
+    batch_detail::no_overlap(std::array{b.lds_increment,b.mask,b.shift},
+        std::array{b.reads[0].scalar_offsets.range,b.reads[1].scalar_offsets.range});
 }
 
 inline ReductionOperandPairs mfma_operands(const ReductionTailBindings& b,unsigned buffer) {
@@ -92,9 +108,9 @@ inline ReductionOperandPairs mfma_operands(const ReductionTailBindings& b,unsign
     };
 }
 
-inline void tail_staging(Writer& w,const ReductionTailBindings& b) {
+inline void tail_staging(Writer& w,const std::array<Reg,2>& staging) {
     for (unsigned i=0;i<staging_bases.size();++i) {
-        const auto value=i==0 ? b.values_a : b.values_b;
+        const auto value=staging[i];
         w.assembly.sections.emplace_back(ReferenceAlias{staging_bases[i],value});
         w.assembly.sections.emplace_back(ReferenceAlias{staging_names[i],RegisterOffset{{staging_bases[i],value},0}});
     }
@@ -119,34 +135,16 @@ inline void lds_aliases(Writer& w,const ReductionTailBindings& b,bool release) {
 inline void tail_global_reads(Writer& w,RegisterName dest,const BatchReadRegisters& read,char tensor) {
     w.comment("Update M0 for DTLDS");
     w.block(std::string("Tail global read ")+tensor);
-    for (unsigned i=0;i<4;++i) {
-        const unsigned pair=i/2, half=(i%2)*2;
+    const auto count=dest.range.width;
+    for (unsigned i=0;i<count;++i) {
+        const unsigned pair=i/2, half=(i%2)*(count/2);
         auto staging=named(dest,pair,1,true);
         std::get<SymbolicRegister>(staging.format).extra_offset=half;
-        staging.value=dest.range.part(reduction_detail::d16_staging_index(i));
+        staging.value=dest.range.part(reduction_detail::d16_staging_index(i,count));
         const auto scalar_offset=i==0 ? batch_detail::operand(0) : named(read.scalar_offsets,i-1,1,true);
         w.memory(ReferenceMemoryOffset{0,true},"load one buffer value",
             half ? "buffer_load_short_d16_hi" : "buffer_load_short_d16",
             staging,named(read.lane_offset,0,1,true),named(read.descriptor,0,4),scalar_offset);
-    }
-}
-
-inline void tail_local_writes(Writer& w,RegisterName address,RegisterName data,bool side_a) {
-    const char tensor=side_a ? 'A' : 'B';
-    w.block(side_a ? "local write a" : "local write b");
-    const unsigned stride=side_a ? 544 : 576;
-    for (unsigned i=0;i<4;++i) {
-        const auto offset=i*stride;
-        const bool high=i%2!=0;
-        auto comment=std::string("lwo")+tensor+"_0_0_"+std::to_string(i)+"_0 = ";
-        if (side_a)
-            comment+="(0*LSCA)*(MT0I+PAD) + ("+std::to_string(i)+"*LSPA)";
-        else
-            comment+="(0*LSCB) + ("+std::to_string(i)+"*LSPB)(*MT1J+PAD)";
-        comment+=" = "+std::to_string(offset)+" sync LDS0";
-        w.memory(ReferenceMemoryOffset{offset},std::move(comment),
-            high ? "ds_write_b16_d16_hi" : "ds_write_b16",
-            named(address,0,1,true),named(data,reduction_detail::d16_staging_index(i),1,true));
     }
 }
 
@@ -183,7 +181,7 @@ inline void mask_tail_operands(Writer& w,const ReductionTailBindings& b,const Re
 
 } // namespace reduction_tail_detail
 
-inline KernelAssembly emit_reduction_no_load(const ReductionTailBindings& b) {
+inline KernelAssembly emit_reduction_no_load(const ReductionTailBindings& b,const ReductionTailLayout& layout={}) {
     using namespace reduction_tail_detail;
     validate(b);
     Writer w;
@@ -195,7 +193,8 @@ inline KernelAssembly emit_reduction_no_load(const ReductionTailBindings& b) {
         w.blank();
         reduction_detail::schedule_iteration(w,i," (last unrolled loop)");
         if (i==0) {
-            reduction_detail::local_read_operands(w,mfma_operands(b,1),b.local_read[0],b.local_read[1],1,0);
+            reduction_detail::local_read_operands(w,mfma_operands(b,1),b.local_read[0],b.local_read[1],
+                1,0,false,layout.local_reads);
             reduction_detail::priority(w,3);
         }
         const auto state=i==0 ? reduction_detail::IterationState::keep_prefetch
@@ -206,16 +205,20 @@ inline KernelAssembly emit_reduction_no_load(const ReductionTailBindings& b) {
     w.label("label_PrefetchGlobalLastIterEnd");
     w.block("Tail: add ValuA/B vgpr buffer ["+std::to_string(b.values_a.first)+"..."+
             std::to_string(b.packed_b_high.first+b.packed_b_high.width)+") to pool");
-    w.block("Tail: add address/G2L vgpr [18...26) to pool");
+    const auto staging=staging_ranges(b);
+    const auto main_staging_first=b.packed_b_high.first+b.packed_b_high.width;
+    w.block("Tail: add address/G2L vgpr ["+std::to_string(main_staging_first)+"..."+
+        std::to_string(main_staging_first+staging[0].width+staging[1].width)+") to pool");
     w.blank();
     w.assembly.sections.emplace_back(ReferenceBanner{"Tail Loop"});
     for (unsigned i=0;i<2;++i) {
         const auto address=named(b.local_write[i]);
         w.block(i==0 ? "local write reset offsets a":"local write reset offsets b");
-        w.op("reset to Red","v_and_b32",address,hex(0xf01fff),address);
+        w.op("reset to Red","v_and_b32",address,hex(0xf00000u|(layout.buffer_select_bit-1)),address);
     }
-    w.comment("Check out VGPR (numG2LA,numG2LB,numG2LMXSA,numG2LMXSB,numG2LMetadata) = (4,4,0,0,0)");
-    tail_staging(w,b);
+    w.comment("Check out VGPR (numG2LA,numG2LB,numG2LMXSA,numG2LMXSB,numG2LMetadata) = ("+
+        std::to_string(staging[0].width)+","+std::to_string(staging[1].width)+",0,0,0)");
+    tail_staging(w,staging);
     w.blank();
     return std::move(w.assembly);
 }
@@ -231,18 +234,23 @@ inline KernelAssembly emit_reduction_tail_guard(const ReductionTailBindings& b) 
     return std::move(w.assembly);
 }
 
-inline KernelAssembly emit_reduction_tail(const ReductionTailBindings& b) {
+inline KernelAssembly emit_reduction_tail(const ReductionTailBindings& b,const ReductionTailLayout& layout={}) {
     using namespace reduction_tail_detail;
     validate(b);
     Writer w;
-    const std::array staging{RegisterName{staging_names[0],b.values_a},RegisterName{staging_names[1],b.values_b}};
+    const auto ranges=staging_ranges(b);
+    const std::array staging{RegisterName{staging_names[0],ranges[0]},RegisterName{staging_names[1],ranges[1]}};
     tail_global_reads(w,staging[0],b.reads[0],'A');
     w.blank();
     tail_global_reads(w,staging[1],b.reads[1],'B');
     w.op("2wait for global read","s_waitcnt","vmcnt(0)");
     w.assembly.sections.emplace_back(ReferenceComment{"Skip force waitcnt0",ReferenceCommentStyle::line});
     w.op("","s_barrier");
-    for (unsigned i=0;i<2;++i) tail_local_writes(w,b.local_write[i],staging[i],i==0);
+    for (unsigned i=0;i<2;++i) {
+        w.block(i==0 ? "local write a" : "local write b");
+        for (unsigned j=0;j<staging[i].range.width;++j)
+            reduction_detail::input_lds_write(w,b.local_write[i],staging[i],i,j,layout.local_write_pitch[i],0,b.reads[i]);
+    }
     w.block("Recalc local read offsets");
     w.wait("5wait for local write");
     w.assembly.sections.emplace_back(ReferenceComment{"Skip force waitcnt0",ReferenceCommentStyle::line});
@@ -257,7 +265,7 @@ inline KernelAssembly emit_reduction_tail(const ReductionTailBindings& b) {
         w.block(i==0 ? "Tail: local read reset offsets a":"Tail: local read reset offsets b");
         w.block("localReadResetOffsets");
         w.comment("handled internally");
-        w.op("reset Red,Blk -> Red","v_and_b32",read_address,hex(0x1fff),read_address);
+        w.op("reset Red,Blk -> Red","v_and_b32",read_address,hex(layout.buffer_select_bit-1),read_address);
     }
     for (unsigned i=0;i<2;++i) {
         w.block(i==0 ? "Tail: local read init pointers a":"Tail: local read init pointers b");
@@ -267,13 +275,16 @@ inline KernelAssembly emit_reduction_tail(const ReductionTailBindings& b) {
     w.assembly.sections.emplace_back(ReferenceAlignment{16});
     w.label(tail_begin);
     const auto values=mfma_operands(b,0);
-    reduction_detail::local_read_operands(w,values,b.local_read[0],b.local_read[1],0,0,true);
+    reduction_detail::local_read_operands(w,values,b.local_read[0],b.local_read[1],0,0,true,layout.local_reads);
     for (unsigned i=0;i<2;++i) {
         const auto read_address=named(b.local_read[i],0,1,true);
         w.block(i==0 ? "local read inc a":"local read inc b");
-        if (i==1) w.comment("Adding additional 128 pad since cumulative inc has reached 256");
-        w.op("inc","s_mov_b32",b.lds_increment,i==0 ? 32:1152);
-        w.op(i==0 ? "lrA += 32 (bpeDS)":"lrB += 1024 ((MT+PAD)*bpeDS)",
+        const auto bytes=layout.local_reads.step_bytes[i],raw_bytes=2*layout.local_reads.step_elements[i];
+        if (i==1) w.comment("Adding additional "+std::to_string(bytes-raw_bytes)+
+            " pad since cumulative inc has reached "+std::to_string(layout.b_pad_interval));
+        w.op("inc","s_mov_b32",b.lds_increment,bytes);
+        w.op(i==0 ? "lrA += "+std::to_string(raw_bytes)+" (bpeDS)" :
+             "lrB += "+std::to_string(raw_bytes)+" ((MT+PAD)*bpeDS)",
              "v_add_co_u32",read_address,"vcc",b.lds_increment,read_address);
     }
     w.wait("4wait for local read");

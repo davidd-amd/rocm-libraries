@@ -6,6 +6,7 @@
 #include "../batch-transport.hpp"
 #include "../register-allocation.hpp"
 #include "k0-entry.hpp"
+#include "k0-reduction-geometry.hpp"
 #include "k0-source.hpp"
 
 namespace tensilelite::app {
@@ -61,7 +62,7 @@ inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBin
            "label_GeneralBatchedGemmLoadD","label_GeneralBatchedGemmLoadD_End"}}},
         {{{"constStrideAL",1},{"constStrideB1J",1}}},
         {"MT1",32},{"BufferLimit",0xffffffff},{"BufferOOB",0xfffff000},{"Srd127_96",0x20000},
-        32,{2,2},1,8,
+        32,{2,2},1,{8,8},
     };
     if (profile==K0SourceProfile::product) {
         inputs.store_init_split_encoding=SplitEncoding::Version3;
@@ -70,25 +71,28 @@ inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBin
     return inputs;
 }
 
-inline codegen::BatchAddressRegisters resolve_k0_batch_registers() {
+inline codegen::BatchAddressRegisters resolve_k0_batch_registers(
+    const K0ReductionGeometry& geometry=resolve_k0_reduction_geometry(ordinary_gfx950)) {
     using namespace codegen;
     constexpr auto sc=RegisterBank::sgpr, vg=RegisterBank::vgpr;
-    constexpr std::array roles{
+    const auto scratch=geometry.scalar_scratch().first;
+    const auto a_offsets=geometry.loads[0]-1,b_offsets=geometry.loads[1]-1;
+    const std::array roles{
         RegisterRole{"split_offset",sc,2,2,{0,4},16},
         RegisterRole{"tile_offset",sc,2,2,{1,4},18},
         RegisterRole{"read_guard",sc,1,1,{2,4},20},
         RegisterRole{"v_scratch",vg,1,1,{4,4},12},
-        RegisterRole{"store_scratch",sc,2,2,{5,5},72},
-        RegisterRole{"store_coordinate",sc,1,1,{5,5},74},
-        RegisterRole{"store_guard",sc,1,1,{5,5},75},
+        RegisterRole{"store_scratch",sc,2,2,{5,5},scratch},
+        RegisterRole{"store_coordinate",sc,1,1,{5,5},scratch+2},
+        RegisterRole{"store_guard",sc,1,1,{5,5},scratch+3},
         RegisterRole{"sgprSrdA",sc,4,4,{2,5},48},
         RegisterRole{"sgprSrdB",sc,4,4,{4,5},52},
         RegisterRole{"sgprShadowLimitA",sc,2,2,{2,5},56},
         RegisterRole{"sgprShadowLimitB",sc,2,2,{4,5},58},
         RegisterRole{"vgprGlobalReadOffsetA",vg,1,1,{4,5},0},
         RegisterRole{"vgprGlobalReadOffsetB",vg,1,1,{4,5},1},
-        RegisterRole{"sgprScalarGlobalReadOffsetA",sc,3,1,{4,5},66},
-        RegisterRole{"sgprScalarGlobalReadOffsetB",sc,3,1,{4,5},69},
+        RegisterRole{"sgprScalarGlobalReadOffsetA",sc,a_offsets,1,{4,5},66},
+        RegisterRole{"sgprScalarGlobalReadOffsetB",sc,b_offsets,1,{4,5},66+a_offsets},
         RegisterRole{"a_lane_tile",vg,1,1,{1,4},6},
         RegisterRole{"a_lane_unroll",vg,1,1,{1,4},7},
         RegisterRole{"b_lane_tile",vg,1,1,{1,4},8},

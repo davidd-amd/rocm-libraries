@@ -19,7 +19,7 @@ inline K1ReductionSchedule emit_k1_reduction_schedule(const K0Front& front,const
     constexpr auto& cfg=grouped_gfx950;
     constexpr auto threads=unsigned(cfg.workgroup.threads());
     constexpr bool priority=k1_entry_inputs.store_priority.has_value();
-    constexpr ReductionReadLayout local_reads{{16,256},{32,640},32,cfg.tile[0]};
+    constexpr ReductionReadLayout local_reads{{16,256},{32,640},32,cfg.tile};
     constexpr std::array<unsigned,2> write_pitch{544,0};
     constexpr unsigned buffer_select=0x1000;
     constexpr std::array staging{RegisterName{"vgprG2LA",v(18,4)},RegisterName{"vgprG2LB",v(22,4)}};
@@ -48,7 +48,7 @@ inline K1ReductionSchedule emit_k1_reduction_schedule(const K0Front& front,const
 
     auto prefetch=emit_reduction_prefetch(prefetch_regs,prefetch_labels,
         {write_pitch,local_reads.step_bytes,local_reads.b_lane_bytes,buffer_select,local_reads.step_elements,
-         local_reads.macro_tile,threads,priority},acc);
+         local_reads.tile,threads,priority},acc);
     auto loop=emit_reduction_main_loop(loop_regs,loop_labels,acc);
 
     reduction_detail::Writer no_load;

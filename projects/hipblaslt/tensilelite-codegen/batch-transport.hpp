@@ -28,7 +28,8 @@ struct BatchAddressInputs {
     SymbolicInteger macro_tile_y, buffer_limit, buffer_oob, srd_control;
     unsigned macro_tile_x;
     std::array<unsigned,2> prepad_bytes;
-    unsigned input_element_shift, scalar_offset_step;
+    unsigned input_element_shift;
+    std::array<unsigned,2> scalar_offset_steps;
     bool pointer_array_without_offsets=false;
     std::array<unsigned,2> tile_step{}, edge_margin{};
     SplitEncoding store_init_split_encoding=SplitEncoding::Version2;
@@ -41,7 +42,7 @@ struct BatchVectorReadCoordinates {
 
 struct BatchReadRegisters {
     // Descriptor/limit are scalar ranges of four/two dwords. The lane
-    // offset is one VGPR plus three scalar offsets for scalar addressing,
+    // offset is one VGPR plus one scalar offset for each additional read,
     // or a per-load VGPR range for vector addressing.
     RegisterName descriptor, shadow_limit, lane_offset, scalar_offsets;
     Reg lane_tile, lane_unroll; // Single VGPR inputs from the tile setup.
@@ -264,10 +265,10 @@ inline void final_read_offsets(Writer& w,const Tensor& tensor,const BatchReadReg
         w.op("add prepad for pointer shift","v_add_u32",lane,hex(read_prepad(in,tensor)>>in.input_element_shift),lane);
         w.op(" (multiple bpe)","v_lshlrev_b32",address,in.input_element_shift,address);
     }
-    if (!coordinates) for (unsigned i=0;i<3;++i) {
+    if (!coordinates) for (unsigned i=0;i<r.scalar_offsets.range.width;++i) {
         const auto dst=named(r.scalar_offsets,i,1,true);
         w.op(first ? "compute offset diff (scaled tileDim)" : "compute offset diff (scaled unrollDim)",
-            "s_mul_i32",dst,named(tensor.leading_stride),in.scalar_offset_step*(i+1));
+            "s_mul_i32",dst,named(tensor.leading_stride),in.scalar_offset_steps[first ? 0 : 1]*(i+1));
         w.op(" (multiple bpe)","s_lshl_b32",dst,dst,in.input_element_shift);
     }
     w.comment("=============================================================");
@@ -415,7 +416,10 @@ inline void validate(const RoutedArguments& arguments,const BatchAddressInputs& 
             read_writes.insert(read_writes.end(),{coordinates->tile,coordinates->unroll});
         } else {
             vector(value.lane_offset.range);
-            scalar(value.scalar_offsets.range,3);
+            const auto slots=value.scalar_offsets.range.width;
+            if ((slots!=3 && slots!=7) || !in.scalar_offset_steps[i])
+                throw std::invalid_argument("batch scalar read offsets");
+            scalar(value.scalar_offsets.range,slots);
             descriptor_live.push_back(value.scalar_offsets.range);
             if (in.edge_margin[i]) throw std::invalid_argument("batch edge margin needs vector-read coordinates");
         }
@@ -455,8 +459,7 @@ inline void validate(const RoutedArguments& arguments,const BatchAddressInputs& 
             if (slot.argument.type!=Value::U64 || slot.offset%4)
                 throw std::invalid_argument("pointer-array byte offset slot");
     }
-    if (!in.macro_tile_x || in.macro_tile_y.value<=0 || !in.scalar_offset_step ||
-        in.input_element_shift>3)
+    if (!in.macro_tile_x || in.macro_tile_y.value<=0 || in.input_element_shift>3)
         throw std::invalid_argument("batch transport geometry");
     const auto element_bytes=1u<<in.input_element_shift;
     for (const auto bytes:in.prepad_bytes)

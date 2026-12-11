@@ -21,7 +21,7 @@ std::vector<const c::Instruction*> instructions(const c::KernelAssembly& assembl
     return result;
 }
 
-unsigned first_prefetch_loads(const c::KernelAssembly& assembly,unsigned full_steps) {
+unsigned first_prefetch_loads(const c::KernelAssembly& assembly,unsigned full_steps,std::span<const unsigned> order) {
     bool zero=false;
     unsigned loads=0;
     for (const auto* instruction:instructions(assembly)) {
@@ -36,8 +36,7 @@ unsigned first_prefetch_loads(const c::KernelAssembly& assembly,unsigned full_st
             if (zero) return loads;
         } else if (op=="buffer_load_short_d16" || op=="buffer_load_short_d16_hi") {
             const auto dst=std::get<c::Reg>(args.at(0));
-            constexpr std::array order{18u,20u,19u,21u,22u,24u,23u,25u};
-            assert(dst.bank==c::Bank::Vector && dst.first==order.at(loads));
+            assert(loads<order.size() && dst.bank==c::Bank::Vector && dst.first==order[loads]);
             assert((loads%2==1)==(op=="buffer_load_short_d16_hi"));
             ++loads;
         } else {
@@ -71,6 +70,57 @@ void check_tail(const c::KernelAssembly& guard,const c::KernelAssembly& tail) {
     assert(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_mfma_f32_16x16x16_f16"; }));
 }
 
+void check_alternate_reduction() {
+    auto config=app::ordinary_gfx950;
+    config.tile[1]=16;
+    config.workgroup.x=16;
+    config.wave_group[1]=1;
+    config.lds_bytes=7424;
+    const auto geometry=app::resolve_k0_reduction_geometry(config);
+    auto regs=app::k0_entry_registers;
+    regs.serial.range=geometry.serial();
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,regs);
+    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    auto input=app::k0_batch_inputs(entry.bindings,app::K0SourceProfile::product);
+    input.macro_tile_y.value=16;
+    input.scalar_offset_steps=geometry.scalar_steps;
+    const auto bindings=app::resolve_k0_batch_registers(geometry);
+    const auto batch=c::emit_batch_addresses(route,input,bindings);
+    const auto reduction=app::emit_k0_reduction(
+        entry.bindings,route,batch,app::allocate_k0_reduction_accumulators(),
+        app::k0_loop_counter,app::k0_original_loop_counter,config);
+
+    constexpr std::array expected_staging{18u,22u,19u,23u,20u,24u,21u,25u,26u,28u,27u,29u};
+    assert(first_prefetch_loads(reduction.spans[2],0,expected_staging)==0);
+    for (const auto k:{32u,41u,73u})
+        assert(first_prefetch_loads(reduction.spans[2],k/32,expected_staging)==12);
+
+    for (unsigned span:{5u,6u}) {
+        const auto schedule=instructions(reduction.spans[span]);
+        unsigned writes=0;
+        for (unsigned i=0;i<schedule.size();++i) {
+            const auto op=schedule[i]->opcode;
+            if (!op.starts_with("ds_write_b16")) continue;
+            const auto& preceding=*schedule.at(i-1);
+            assert(preceding.opcode=="s_waitcnt");
+            const auto wait=span==5 ? 11 : 11-writes;
+            assert(std::get<std::string>(preceding.operands.at(0))=="vmcnt("+std::to_string(wait)+")");
+            assert(std::get<c::Reg>(schedule[i]->operands.at(1)).first==expected_staging.at(writes++));
+        }
+        assert(writes==12);
+        const auto rendered=c::render_reference_assembly(reduction.spans[span]);
+        assert(rendered.find("lgkmcnt(15)")!=std::string::npos);
+    }
+    check_tail(reduction.spans[8],reduction.spans[9]);
+    const auto tail=instructions(reduction.spans[9]);
+    constexpr std::array tail_staging{6u,10u,7u,11u,8u,12u,9u,13u,14u,16u,15u,17u};
+    unsigned tail_loads=0;
+    for (const auto* item:tail)
+        if (item->opcode.starts_with("buffer_load_short_d16"))
+            assert(std::get<c::Reg>(item->operands.at(0)).first==tail_staging.at(tail_loads++));
+    assert(tail_loads==12);
+}
+
 } // namespace
 
 int main() {
@@ -83,9 +133,11 @@ int main() {
     const auto reduction=app::emit_k0_reduction(entry.bindings,route,batch,app::allocate_k0_reduction_accumulators());
     assert(reduction.accumulators.first==0 && reduction.accumulators.width==4);
     assert(reduction.tiles_x.range.first==14 && reduction.tiles_y.range.first==15);
-    assert(first_prefetch_loads(reduction.spans[2],0)==0);
-    assert(first_prefetch_loads(reduction.spans[2],1)==8);
+    constexpr std::array staging{18u,20u,19u,21u,22u,24u,23u,25u};
+    assert(first_prefetch_loads(reduction.spans[2],0,staging)==0);
+    assert(first_prefetch_loads(reduction.spans[2],1,staging)==8);
     check_tail(reduction.spans[8],reduction.spans[9]);
+    check_alternate_reduction();
 
     // Deliberately use disjoint, noncanonical A and B operand registers.
     const c::ReductionOperandPairs operands{{"packed_a",c::v(22,2)},

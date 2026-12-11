@@ -41,13 +41,17 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
     codegen::RegisterName original_count=k0_original_loop_counter,
     const codegen::KernelConfiguration& config=ordinary_gfx950) {
     using namespace codegen;
-    const auto index_inputs=configure_indices(k0_reduction_index_inputs(entry),config);
+    const auto geometry=resolve_k0_reduction_geometry(config);
+    const auto index_inputs=configure_k0_indices(entry,config);
     const auto index_registers=k0_reduction_index_registers();
     auto ordinary=emit_reduction_indices(index_inputs,index_registers,false);
     auto grouped=emit_reduction_indices(index_inputs,index_registers,true);
     const std::array read{ordinary.read_a,ordinary.read_b};
     const std::array write{ordinary.write_a,ordinary.write_b};
-    constexpr std::array staging{RegisterName{"vgprG2LA",v(18,4)},RegisterName{"vgprG2LB",v(22,4)}};
+    const std::array staging{
+        RegisterName{"vgprG2LA",geometry.staging(0)},RegisterName{"vgprG2LB",geometry.staging(1)}};
+    const auto scratch=geometry.scalar_scratch();
+    const auto scratch_pair=s(scratch.first,2);
     constexpr std::array operands{
         ReductionOperandPairs{{"vgprValuA_X0_I0",v(6,2)},{"vgprValuB_X0_I0",v(10,2)},{"vgprValuB_X0_I0_D1",v(14,2)}},
         ReductionOperandPairs{{"vgprValuA_X1_I0",v(8,2)},{"vgprValuB_X1_I0",v(12,2)},{"vgprValuB_X1_I0_D1",v(16,2)}}};
@@ -58,20 +62,26 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
         prefetch_labels.one_step,"label_GSU_3","label_OptNLL_End","label_toPGR1end_OptNLL"};
     const ReductionPrefetchRegisters prefetch_regs{batch.reads,write,read,staging,
         {operands[0].a,operands[1].a},{operands[0].b,operands[1].b},{operands[0].b_high,operands[1].b_high},
-        count,s(72,2),s(74)};
+        count,scratch_pair,scratch.part(2)};
     const auto& fields=route.fields;
     const ReductionMainLoopRegisters loop_regs{batch.reads,write,read,staging,operands,count,entry.gsu,
         {"sgprAlpha",fields.alpha},{"sgprBeta",fields.beta},{"sgprSizeI",fields.m},{"sgprSizeJ",fields.n},
         {"sgprSizesSum",fields.k},ordinary.tile_count_x,ordinary.tile_count_y,
         {"sgprWorkGroup0",entry.workgroups.range.part(0)},{"sgprWorkGroup1",entry.workgroups.range.part(1)},
-        s(8),s(72,2),config.mfma,config.operand_order};
+        s(8),scratch_pair,config.mfma,config.operand_order,geometry.local_reads,
+        geometry.write_pitch,config.tile,config.depth_u,geometry.workgroup_threads,geometry.buffer_select_bit};
     const ReductionTailBindings tail_regs{batch.reads,read,write,count,original_count,{"sgprSizeL",fields.k},
-        entry.serial,v(6,4),v(10,4),v(14,4),s(8),s(72,2),s(74),v(18),v(19),v(20,2),accumulators};
-    auto prefetch=emit_reduction_prefetch(prefetch_regs,prefetch_labels,{{544,576},{32,1152},64,0x2000},accumulators);
+        entry.serial,v(6,4),v(10,4),v(14,4),s(8),scratch_pair,scratch.part(2),
+        v(18),v(19),v(20,2),accumulators};
+    const auto& reads=geometry.local_reads;
+    auto prefetch=emit_reduction_prefetch(prefetch_regs,prefetch_labels,
+        {geometry.write_pitch,reads.step_bytes,reads.b_lane_bytes,geometry.buffer_select_bit,
+            reads.step_elements,reads.tile,geometry.workgroup_threads},accumulators);
     auto loop=emit_reduction_main_loop(loop_regs,main_labels,accumulators);
-    auto no_load=emit_reduction_no_load(tail_regs);
+    const ReductionTailLayout tail_layout{reads,geometry.write_pitch,geometry.buffer_select_bit};
+    auto no_load=emit_reduction_no_load(tail_regs,tail_layout);
     auto tail_guard=emit_reduction_tail_guard(tail_regs);
-    auto tail=emit_reduction_tail(tail_regs);
+    auto tail=emit_reduction_tail(tail_regs,tail_layout);
 
     KernelAssembly aliases;
     const auto bind=[&](const RegisterName& item) {

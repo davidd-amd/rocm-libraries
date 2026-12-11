@@ -9,7 +9,8 @@ namespace tensilelite::codegen {
 
 struct ReductionReadLayout {
     std::array<unsigned,2> step_elements{16,512}, step_bytes{32,1152};
-    unsigned b_lane_bytes=64, macro_tile=32;
+    unsigned b_lane_bytes=64;
+    std::array<unsigned,2> tile{32,32};
 };
 
 } // namespace tensilelite::codegen
@@ -38,9 +39,27 @@ struct Writer : batch_detail::Writer {
     }
 };
 
-inline unsigned d16_staging_index(unsigned element) {
-    constexpr std::array<unsigned,4> order{0,2,1,3};
-    return order.at(element);
+inline unsigned d16_staging_index(unsigned element,unsigned count) {
+    return element/2+(element%2)*(count/2);
+}
+
+inline unsigned global_read_count(const BatchReadRegisters& reads) {
+    if (!reads.vector_coordinates) {
+        const auto offsets=reads.scalar_offsets.range;
+        offsets.validate();
+        if (offsets.bank!=Bank::Scalar || (offsets.width!=3 && offsets.width!=7))
+            throw std::invalid_argument("invalid scalar prefetch offsets");
+        return offsets.width+1;
+    }
+    const auto slots=reads.lane_offset.range.width;
+    reads.lane_offset.range.validate();
+    if (reads.lane_offset.range.bank!=Bank::Vector || (slots!=1 && slots!=2))
+        throw std::invalid_argument("invalid vector prefetch offsets");
+    return slots;
+}
+
+inline unsigned staging_width(const BatchReadRegisters& reads) {
+    return reads.vector_coordinates ? 4 : global_read_count(reads);
 }
 
 inline void load_half(Writer& w,const BatchReadRegisters& r,RegisterName staging,unsigned element) {
@@ -48,17 +67,8 @@ inline void load_half(Writer& w,const BatchReadRegisters& r,RegisterName staging
         : batch_detail::operand(std::int64_t{0});
     w.memory({0,true},"G -> Reg 0_0_"+std::to_string(element)+"_0",
         element%2 ? "buffer_load_short_d16_hi" : "buffer_load_short_d16",
-        named(staging,d16_staging_index(element),1,true),named(r.lane_offset,0,1,true),
+        named(staging,d16_staging_index(element,staging.range.width),1,true),named(r.lane_offset,0,1,true),
         named(r.descriptor,0,4),offset);
-}
-
-inline unsigned global_read_count(const BatchReadRegisters& reads) {
-    if (!reads.vector_coordinates) return 4;
-    const auto slots=reads.lane_offset.range.width;
-    reads.lane_offset.range.validate();
-    if (reads.lane_offset.range.bank!=Bank::Vector || (slots!=1 && slots!=2))
-        throw std::invalid_argument("invalid vector prefetch offsets");
-    return slots;
 }
 
 inline void input_load(Writer& w,const BatchReadRegisters& reads,RegisterName staging,unsigned i) {
@@ -87,7 +97,7 @@ inline void input_lds_write(Writer& w,RegisterName address,RegisterName staging,
             dst,range(staging,i*dwords,dwords));
     } else {
         w.memory({offset},comment,i%2 ? "ds_write_b16_d16_hi" : "ds_write_b16",
-            dst,named(staging,d16_staging_index(i),1,true));
+            dst,named(staging,d16_staging_index(i,staging.range.width),1,true));
     }
 }
 
@@ -108,7 +118,8 @@ inline void packed_local_reads(Writer& w,RegisterName a,RegisterName b,RegisterN
     if (buffer>1 || lds_bank>1) throw std::invalid_argument("LDS pipeline buffer");
     const auto desc=[&](unsigned tensor,unsigned i) {
         return "L -> Reg lro="+std::to_string(layout.step_elements[tensor]*buffer)+
-            " swapByteOffset=0 ti="+std::to_string(layout.macro_tile)+" vIdx=0 eIdx=0 rIdx="+std::to_string(i)+
+            " swapByteOffset=0 ti="+std::to_string(layout.tile[tensor])+
+            " vIdx=0 eIdx=0 rIdx="+std::to_string(i)+
             " oIdx=0 buffer="+std::to_string(buffer)+" iui=0 sync LDS"+std::to_string(lds_bank);
     };
     w.memory({layout.step_bytes[0]*buffer},desc(0,0),"ds_read_b64",range(a,0,2),named(read_a,0,1,true));

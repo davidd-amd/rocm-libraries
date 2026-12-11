@@ -118,7 +118,8 @@ inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,Accumulat
     auto text="wait for prior local read local write old=0, new="+std::to_string(writes+reads)+
         " newLW="+std::to_string(writes)+" newLR="+std::to_string(reads);
     if (iteration==0) text+=" for iteration == 0";
-    wait_count(w,"lgkmcnt",writes+reads,std::move(text));
+    // Preserve the writer's conservative four-bit wait limit for this schedule.
+    wait_count(w,"lgkmcnt",std::min(writes+reads,15u),std::move(text));
     w.comment("pack scheduling: packAIdx:0, packBIdx:2");
     pack_b(w,p);
     w.op("VALU packing writes to be consumed by matrix instruction","s_nop",1);
@@ -245,12 +246,13 @@ inline void validate_main_loop(const ReductionMainLoopRegisters& r,const Reducti
     for (unsigned i=0;i<2;++i) {
         shape(r.write_address[i].range,Bank::Vector,1);
         shape(r.read_address[i].range,Bank::Vector,1);
-        shape(r.staging[i].range,Bank::Vector,4);
+        shape(r.staging[i].range,Bank::Vector,staging_width(r.reads[i]));
         shape(r.reads[i].descriptor.range,Bank::Scalar,4,4);
         if (!r.reads[i].vector_coordinates) {
             shape(r.reads[i].lane_offset.range,Bank::Vector,1);
-            shape(r.reads[i].scalar_offsets.range,Bank::Scalar,3);
-        } else (void)global_read_count(r.reads[i]);
+            no_overlap(std::array{r.edge_scratch,r.split_scratch},
+                std::array{r.reads[i].scalar_offsets.range});
+        }
         for (auto p:{r.operands[i].a,r.operands[i].b,r.operands[i].b_high}) shape(p.range,Bank::Vector,2);
     }
     no_overlap(std::array{r.write_address[0].range,r.write_address[1].range,r.read_address[0].range,
