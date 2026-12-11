@@ -40,4 +40,13 @@ ctest --test-dir "$build" -R '^argument-route-audit-(test|probe)$' --no-tests=er
 
 The unit cases check offsets, bindings, selection and load operands with values in the test source. The integration test checks each matrix anchor, compares the complete mapped argument regions, and assembles the generated K0 kernel for gfx950. The matrix records host reachability separately from the assembly check. K0's host can select ArgTypes 0 and 3. The ArgType 1 and 2 cases exercise branches present in K0 using synthetic inputs. The 196-byte grouped host record needs its own grouped reference. [Coverage matrix](tests/fixtures/k0-argument-route-coverage.json)
 
+The same matrix also drives the batch and split, epilogue, edge and tail, and combined feature audits. Run their direct tests and assembly checks with:
+
+```sh
+ctest --test-dir "$build" -R '^(batch-split|epilogue|edge-tail|combined-feature)-audit-(test|probe)$' \
+    --no-tests=error --output-on-failure
+```
+
+The LLVM runner reads the same complete K0 assembly from `generator --emit-k0-stdout`. The generator reports failure with a nonzero status.
+
 The developer probes use `--emit-compute-probe OUTPUT` and `--emit-batched-compute-probe OUTPUT`.

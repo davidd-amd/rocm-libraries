@@ -176,7 +176,7 @@
       "id": "strided-batch-addresses",
       "owner": "TL-12b",
       "unit_case": "strided-batch-addresses",
-      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 3},
       "availability": {
         "kind": "host-selectable",
         "predicate": "The non-grouped universal host encodes ArgType 0 for strided batches and supplies the batch stride in the ordinary argument block.",
@@ -209,7 +209,7 @@
       "id": "pointer-array-c-d-addresses",
       "owner": "TL-12b",
       "unit_case": "pointer-array-c-d-addresses",
-      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
+      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 3, "wrapped_index": 536870912},
       "availability": {
         "kind": "host-selectable",
         "predicate": "The generated non-grouped launch packs ArgType 3 and the C/D byte offsets after the ordinary arguments.",
@@ -238,7 +238,7 @@
       "id": "split-workspace",
       "owner": "TL-12b",
       "unit_case": "split-workspace",
-      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "vector", "bias": "fp32", "activation": "none", "tile": "full", "tail": "none", "split_mode": "interleaved"},
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "vector", "bias": "fp32", "activation": "none", "tile": "full", "tail": "none", "split_mode": "interleaved", "mock_workspace_ranges": [[1024, 1152], [1280, 1408]]},
       "availability": {
         "kind": "host-selectable",
         "predicate": "K0 uses MultipleBuffer and accepts a resolved GSU override. With workspace supplied, the host passes workspace C/D bases and appends conversion after the GEMM.",
