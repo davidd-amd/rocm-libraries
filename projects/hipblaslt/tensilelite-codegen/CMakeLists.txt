@@ -140,6 +140,12 @@ if(BUILD_TESTING)
             FIXTURES_SETUP k0-parity-prerequisites)
         set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
             FIXTURES_REQUIRED k0-parity-prerequisites)
+        add_test(NAME k0-configuration-preparation COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_configuration.py"
+            --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/k0-configuration-preparation"
+            --report "${CMAKE_CURRENT_BINARY_DIR}/k0-configuration-preparation-result.json")
+        set_tests_properties(k0-configuration-preparation PROPERTIES LABELS integration)
         add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py"
             --program "$<TARGET_FILE:generator>" --unit-test "$<TARGET_FILE:argument-route-audit-test>"

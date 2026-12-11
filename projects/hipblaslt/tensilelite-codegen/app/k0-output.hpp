@@ -17,10 +17,11 @@ struct OutputPrograms {
 };
 
 inline ReferenceProgram emit_beta_active_output(const OutputSetup& setup,const MappedTile& tile,
-                                                const RoutedFields& fields) {
+                                                const RoutedFields& fields,
+                                                std::array<unsigned,2> macro_tile=store_coordinate_tile) {
     constexpr OrdinaryOutputTileLabels labels{beta_active_label,"label_GW_B1_FD0_GSU1",
         "label_GW_B1_FD0_VW1_GSU1_NonEdge","label_GW_B1_FD0_VW1_GSU1_Else","label_GW_B1_FD0_VW1_GSU1_Then"};
-    const auto inputs=output_variant_inputs(setup,tile,fields);
+    const auto inputs=output_variant_inputs(setup,tile,fields,macro_tile);
     const auto edge=output_edge_inputs(inputs,fields);
     const BatchReadBinding descriptor_c{setup.descriptor_c,"sgprSrdC"},beta{fields.beta,"sgprBeta"};
     const BatchReadBinding alpha_pair{s(fields.alpha.first,2),"sgprAlpha"};
@@ -35,7 +36,7 @@ inline ReferenceProgram emit_beta_active_output(const OutputSetup& setup,const M
         "_Beta",ordinary_output_end};
 
     ReferenceProgram out;
-    emit_ordinary_output_tile_dispatch(out,tile,fields,s(28,2),labels,{});
+    emit_ordinary_output_tile_dispatch(out,tile,fields,s(28,2),labels,{},macro_tile);
     emit_interior_output_variants(out,inputs,setup.accumulators,interior,"_Beta_1",ordinary_output_end,
                                   alpha_pair,interior_beta);
     emit_beta_active_edge(out,edge,setup.accumulators,edge_registers,edge_labels,
@@ -44,14 +45,16 @@ inline ReferenceProgram emit_beta_active_output(const OutputSetup& setup,const M
     return out;
 }
 
-inline OrdinaryOutput emit_output(const OutputSetup& setup,const MappedTile& tile,const RoutedFields& fields) {
-    return {emit_beta_zero_output(setup,tile,fields),emit_beta_active_output(setup,tile,fields)};
+inline OrdinaryOutput emit_output(const OutputSetup& setup,const MappedTile& tile,const RoutedFields& fields,
+                                  std::array<unsigned,2> macro_tile=store_coordinate_tile) {
+    return {emit_beta_zero_output(setup,tile,fields,macro_tile),emit_beta_active_output(setup,tile,fields,macro_tile)};
 }
 
 inline OutputPrograms emit_output(AccumulatorRange accumulators,const OutputBatchAddresses& descriptors,
-    const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry) {
-    auto setup=emit_output_setup(accumulators,descriptors,tile,fields,entry,OutputSetupRoute::Ordinary);
-    auto ordinary=emit_output(setup,tile,fields);
+    const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,
+    const kernel::configuration& config=app::k0_configuration) {
+    auto setup=emit_output_setup(accumulators,descriptors,tile,fields,entry,OutputSetupRoute::Ordinary,config);
+    auto ordinary=emit_output(setup,tile,fields,config.macro_tile);
     return {std::move(setup),std::move(ordinary)};
 }
 

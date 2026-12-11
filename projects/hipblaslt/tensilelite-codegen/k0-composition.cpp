@@ -15,22 +15,22 @@ namespace tensilelite::codegen {
 namespace {
 enum class OutputStage { workspace, setup, beta_zero, beta_active, complete };
 
-void write_k0(std::ostream& out,OutputStage stage) {
+void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& config=app::k0_configuration) {
     const bool complete=stage==OutputStage::complete;
     const bool direct_output=stage!=OutputStage::workspace;
-    const auto entry=emit_kernel_entry(k0::entry_inputs(),k0::entry_registers);
-    const auto route=k0::emit_grouped_route(entry.bindings);
+    const auto entry=emit_kernel_entry(k0::entry_inputs(config.launch_layout),k0::entry_registers);
+    const auto route=k0::emit_grouped_route(entry.bindings,config.macro_tile);
     const auto grouped=k0::emit_external_route(route.selected,route.packed_arguments);
     auto ordinary=route.packed_arguments;
     ordinary.route=ArgumentRoute::Ordinary;
     const auto launch=k0::emit_launch_grid(entry.bindings,route.selected,ordinary.fields);
     constexpr BatchReadScratch read_scratch{s(16,2),s(18,2),s(20),v(12)};
-    const auto split=k0::emit_split_partition(launch.ordinary,entry.bindings,ordinary.fields,read_scratch);
+    const auto split=k0::emit_split_partition(launch.ordinary,entry.bindings,ordinary.fields,read_scratch,config.depth_u);
     const auto bases=k0::emit_batch_addresses(ordinary,entry.bindings,read_scratch,
-        k0::OutputTileAddress{split.tile.y,split.tile.batch});
+        k0::OutputTileAddress{split.tile.y,split.tile.batch},config);
     const auto stagger=k0::emit_stagger_traversal(split.tile,bases,split.traversal,split.traversal.consumed_tail_steps);
     const auto reduction=k0::emit_reduction(ordinary,grouped,entry.bindings,bases,stagger.reduction,
-        reference_probe_accumulators(ComputeProbeMode::batched));
+        reference_probe_accumulators(ComputeProbeMode::batched),config);
     const OutputBatchAddresses descriptors{{},bases.descriptors[2],bases.descriptors[3]};
     const auto workspace=k0::emit_workspace_address(split,ordinary.fields,descriptors);
 
@@ -53,7 +53,7 @@ void write_k0(std::ostream& out,OutputStage stage) {
     };
 
     if(complete) {
-        k0::write_preamble(out,k0::kernel_symbol,entry,aliases);
+        k0::write_preamble(out,k0::kernel_symbol,entry,aliases,config);
     } else {
         out<<".text\n.set UNDEF, 0\n";
         render_reference_aliases(out,aliases);
@@ -105,14 +105,14 @@ void write_k0(std::ostream& out,OutputStage stage) {
     render(reduction.optimized_no_load);
     if(direct_output) {
         const auto optimized=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
-            ordinary.fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad);
+            ordinary.fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad,config);
         const auto epilogue_aliases=output_epilogue_aliases(optimized.epilogue);
         aliases.insert(aliases.end(),epilogue_aliases.begin(),epilogue_aliases.end());
         mark("tl07a_span_0_begin:\n");
         render(optimized.arguments);
         render(optimized.store.instructions);
         render(optimized.scale_and_bias);
-        render(k0::emit_optimized_output(optimized,split.tile,ordinary.fields));
+        render(k0::emit_optimized_output(optimized,split.tile,ordinary.fields,config.macro_tile));
         mark("tl07a_span_0_end:\n");
     }
     render_reduction_tail_transition(out,reduction.transition,aliases);
@@ -130,27 +130,27 @@ void write_k0(std::ostream& out,OutputStage stage) {
         render(setup.arguments);
         render(setup.store.instructions);
         mark("tl07a_span_1_end:\n");
-        span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store));
+        span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store,config.macro_tile));
         span("tl07a",2,setup.scale_and_bias);
         mark("tl07a_ordinary_end:\n");
     };
     if(complete || stage==OutputStage::beta_active) {
         const auto output=k0::emit_output(reduction.accumulators,descriptors,split.tile,ordinary.fields,
-                                          entry.bindings);
+                                          entry.bindings,config);
         render_ordinary_setup(output.setup);
         span("tl07b",0,output.ordinary.beta_zero);
         span("tl07c",0,output.ordinary.beta_active);
     } else if(direct_output) {
         const auto setup=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
-            ordinary.fields,entry.bindings,OutputSetupRoute::Ordinary);
+            ordinary.fields,entry.bindings,OutputSetupRoute::Ordinary,config);
         render_ordinary_setup(setup);
         if(stage==OutputStage::beta_zero) {
-            span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,ordinary.fields));
+            span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,ordinary.fields,config.macro_tile));
             // The beta-active branch and shared output join are supplied by TL-07c.
             out<<k0::beta_active_label<<":\ns_endpgm\n"<<k0::ordinary_output_end<<":\n";
         }
     } else {
-        const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators);
+        const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators,config.macro_tile);
         out<<"tl10_store_begin:\n";
         render(output.coordinates.instructions);
         span("tl10",1,output.stores);
@@ -187,12 +187,17 @@ result<generated> generate(const request& selection) {
     if(selection.solution_index!=k0_request.solution_index)
         return diagnostic{error_code::unsupported_solution,"Only K0 solution zero is supported"};
 
+    const auto& config=selection.options ? *selection.options : app::k0_configuration;
+    const auto invalid=app::invalid_k0_configuration_field(config);
+    if(!invalid.empty())
+        return diagnostic{error_code::invalid_configuration,"Unsupported K0 "+std::string(invalid)};
+
     try {
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);
-        codegen::write_k0(out,codegen::OutputStage::complete);
-        constexpr auto& layout=app::k0_launch_argument_layout;
-        const auto descriptor=codegen::k0::reference_declarations(codegen::k0::kernel_symbol).kernel;
+        codegen::write_k0(out,codegen::OutputStage::complete,config);
+        const auto layout=config.launch_layout;
+        const auto descriptor=codegen::k0::reference_declarations(codegen::k0::kernel_symbol,config).kernel;
         return generated{{std::string(descriptor.symbol),
             {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},
             descriptor.registers,descriptor.group_segment_bytes,descriptor.private_segment_bytes,descriptor.max_workgroup_size},

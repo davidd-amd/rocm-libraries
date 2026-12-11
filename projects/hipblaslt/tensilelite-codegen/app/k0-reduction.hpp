@@ -25,7 +25,8 @@ struct ReductionTraversal {
 
 inline ReductionPrograms emit_reduction(const RoutedArguments& ordinary,const RoutedArguments& grouped,
                                         const KernelEntryBindings& entry,const BatchAddresses& bases,
-                                        const ReductionTraversal& traversal,AccumulatorRange accumulators) {
+                                        const ReductionTraversal& traversal,AccumulatorRange accumulators,
+                                        const kernel::configuration& config=app::k0_configuration) {
     const auto aliases=batch_read_aliases();
     const auto bind=[&](std::string_view name,unsigned width=1) {
         auto reg=resolve_reference_alias(aliases,name);
@@ -33,8 +34,8 @@ inline ReductionPrograms emit_reduction(const RoutedArguments& ordinary,const Ro
         reg.width=width;
         return BatchReadBinding{reg,name};
     };
-    auto ordinary_lds=emit_lds_setup(ordinary.fields,false);
-    auto grouped_lds=emit_lds_setup(grouped.fields,true);
+    auto ordinary_lds=emit_lds_setup(ordinary.fields,false,config);
+    auto grouped_lds=emit_lds_setup(grouped.fields,true,config);
     const std::array tensors{
         PrefetchTensor{bind("vgprG2LA",4),{bases.read_vector_offsets[0],"vgprGlobalReadOffsetA"},
             {bases.descriptors[0],"sgprSrdA"},{bases.read_scalar_offsets[0],"sgprScalarGlobalReadOffsetA"}},

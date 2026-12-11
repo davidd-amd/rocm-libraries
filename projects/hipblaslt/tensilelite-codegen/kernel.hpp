@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <ostream>
 #include <sstream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -29,17 +30,26 @@ constexpr bool pointer(Value type) {
     return type == Value::F16Pointer || type == Value::F32Pointer || type == Value::VoidPointer;
 }
 struct Slot { Argument argument; unsigned offset; };
+
+struct layout_view {
+    std::span<const Slot> slots;
+    unsigned payload_bytes,segment_bytes,segment_alignment;
+};
+
 template<std::size_t N> struct Layout {
     std::array<Slot,N> slots;
     unsigned payload_bytes;
     unsigned segment_bytes;
     unsigned segment_alignment;
+    constexpr operator layout_view() const {
+        return {slots,payload_bytes,segment_bytes,segment_alignment};
+    }
     constexpr Slot find(std::string_view name) const {
         for (const auto& slot: slots) if (slot.argument.name == name) return slot;
         throw std::invalid_argument("unknown argument");
     }
 };
-template<std::size_t N> constexpr void validate_argument_layout(const Layout<N>& layout) {
+constexpr void validate_argument_layout(layout_view layout) {
     if(layout.segment_alignment<8 || (layout.segment_alignment&(layout.segment_alignment-1)) ||
        layout.segment_bytes%layout.segment_alignment || layout.payload_bytes>layout.segment_bytes)
         throw std::invalid_argument("kernel argument segment");

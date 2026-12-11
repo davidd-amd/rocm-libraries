@@ -32,6 +32,13 @@ ctest --test-dir "$build" -R '^k0-exact-parity$' --no-tests=error --output-on-fa
 
 CTest runs the span map, composition and repeatability prerequisites before exact parity. The exact check launches the CLI in a fresh directory and compares the complete `kernel.s` file with the pinned original. The report records the relative path, zero-based offset, and expected and actual byte or end of file for a difference.
 
+The application selects its typed K0 configuration through either file command. Run the preparation check to compare both outputs with the pinned bytes.
+
+```sh
+"$build/generator" --emit-config k0 --output "$out/configured-kernel.s"
+ctest --test-dir "$build" -R '^k0-configuration-preparation$' --no-tests=error --output-on-failure
+```
+
 Run the direct argument tests and the K0 coverage audit with the same CPU build.
 
 ```sh

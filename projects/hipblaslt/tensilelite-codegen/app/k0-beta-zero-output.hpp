@@ -16,12 +16,13 @@ struct OrdinaryOutputTileLabels {
 };
 
 inline void emit_ordinary_output_tile_dispatch(ReferenceProgram& out,const MappedTile& tile,
-    const RoutedFields& fields,Reg scratch,const OrdinaryOutputTileLabels& labels,std::string before="\n") {
+    const RoutedFields& fields,Reg scratch,const OrdinaryOutputTileLabels& labels,std::string before="\n",
+    std::array<unsigned,2> macro_tile=store_coordinate_tile) {
     const std::array axes{
         WorkspaceStoreAxis{{fields.m,"sgprSizeI"},{tile_counts[0],"sgprNumWorkGroups0"},
-            {tile.x,"sgprWorkGroup0"},store_coordinate_tile[0]},
+            {tile.x,"sgprWorkGroup0"},macro_tile[0]},
         WorkspaceStoreAxis{{fields.n,"sgprSizeJ"},{tile_counts[1],"sgprNumWorkGroups1"},
-            {tile.y,"sgprWorkGroup1"},store_coordinate_tile[1]}};
+            {tile.y,"sgprWorkGroup1"},macro_tile[1]}};
     out.label(std::string(labels.output),{.before=std::move(before)});
     out.label(std::string(labels.factor));
     emit_workspace_store_edge_check(out,axes[0],scratch,0,labels.edge_m);
@@ -35,10 +36,11 @@ inline OutputEdgeInputs output_edge_inputs(const OutputVariantInputs& output,con
 }
 
 inline ReferenceProgram emit_beta_zero_output(const OutputSetup& setup,const MappedTile& tile,
-                                                 const RoutedFields& fields) {
+                                                 const RoutedFields& fields,
+                                                 std::array<unsigned,2> macro_tile=store_coordinate_tile) {
     constexpr OrdinaryOutputTileLabels labels{"label_GW_B0_GSU1","label_GW_B0_FD0_GSU1",
         "label_GW_B0_FD0_VW1_GSU1_NonEdge","label_GW_B0_FD0_VW1_GSU1_Else","label_GW_B0_FD0_VW1_GSU1_Then"};
-    const auto inputs=output_variant_inputs(setup,tile,fields);
+    const auto inputs=output_variant_inputs(setup,tile,fields,macro_tile);
     const BatchReadBinding beta{fields.beta,"sgprBeta"},alpha{fields.alpha,"sgprAlpha"};
     const auto edge=output_edge_inputs(inputs,fields);
     const OutputEdgeRegisters edge_registers{setup.store.coordinates,setup.store.row_offsets,
@@ -49,7 +51,7 @@ inline ReferenceProgram emit_beta_zero_output(const OutputSetup& setup,const Map
     ReferenceProgram out;
     emit_batch_read_instruction(out,"s_cmpk_eq_u32",{beta.full(),0},"// Beta == 0");
     emit_batch_read_instruction(out,"s_cbranch_scc0",{beta_active_label},"// Branch if Beta is not zero");
-    emit_ordinary_output_tile_dispatch(out,tile,fields,s(28,2),labels);
+    emit_ordinary_output_tile_dispatch(out,tile,fields,s(28,2),labels,"\n",macro_tile);
     emit_interior_output_variants(out,inputs,setup.accumulators,interior_output_registers(setup.store),
         "_4",ordinary_output_end,BatchReadBinding{s(alpha.reg.first,2),alpha.alias});
     emit_beta_zero_edge(out,edge,setup.accumulators,edge_registers,edge_labels);

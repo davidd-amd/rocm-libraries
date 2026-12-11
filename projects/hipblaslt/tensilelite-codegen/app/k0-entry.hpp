@@ -3,16 +3,15 @@
 
 #pragma once
 
-#include "k0-launch-fields.hpp"
+#include "k0-configuration.hpp"
 #include "../kernel-entry.hpp"
 
 namespace tensilelite::codegen::k0 {
 
-inline KernelEntryInputs entry_inputs() {
-    constexpr auto& layout=app::k0_launch_argument_layout;
-    constexpr unsigned header_bytes=layout.slots[4].offset;
-    constexpr auto last_payload_slot=layout.slots[21];
-    constexpr unsigned payload_bytes=last_payload_slot.offset+bytes(last_payload_slot.argument.type)-header_bytes;
+inline KernelEntryInputs entry_inputs(layout_view layout=app::k0_configuration.launch_layout) {
+    const auto header_bytes=layout.slots[4].offset;
+    const auto last_payload_slot=layout.slots[21];
+    const auto payload_bytes=last_payload_slot.offset+bytes(last_payload_slot.argument.type)-header_bytes;
     return {{layout.slots[0].offset,layout.slots[1].offset,layout.slots[2].offset,layout.slots[3].offset},
             header_bytes,payload_bytes,11,0,0x100,0x104,12672,
             {"label_Bypass_ArgType3_to_ArgType0_Instance1","label_HBMArgs","label_LoadArgsEnd",

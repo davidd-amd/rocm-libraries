@@ -14,24 +14,27 @@ struct WorkspaceOutput {
     ReferenceProgram stores;
 };
 
-inline constexpr std::array store_coordinate_tile{32u,32u};
+inline constexpr auto store_coordinate_tile=app::k0_configuration.macro_tile;
 inline constexpr StoreCoordinateRegisters store_coordinate_registers{
     {v(0),v(1)},{v(2),v(3)},v(4),v(5),s(8)};
 
-inline StoreCoordinateInputs store_coordinate_inputs(const MappedTile& tile,const RoutedFields& fields) {
+inline StoreCoordinateInputs store_coordinate_inputs(const MappedTile& tile,const RoutedFields& fields,
+                                                      std::array<unsigned,2> macro_tile=store_coordinate_tile) {
     return {{entry_registers.serial,"vgprSerial"},
         {tile.x,"sgprWorkGroup0"},{tile.y,"sgprWorkGroup1"},
         {fields.stride_c0,output_batch_names.c.tile_stride},{fields.stride_d0,output_batch_names.d.tile_stride},
-        store_coordinate_tile};
+        macro_tile};
 }
 
-inline StoreCoordinates emit_store_coordinates(const MappedTile& tile,const RoutedFields& fields) {
-    return emit_mfma16x16_store_coordinates(store_coordinate_inputs(tile,fields),store_coordinate_registers);
+inline StoreCoordinates emit_store_coordinates(const MappedTile& tile,const RoutedFields& fields,
+                                               std::array<unsigned,2> macro_tile=store_coordinate_tile) {
+    return emit_mfma16x16_store_coordinates(store_coordinate_inputs(tile,fields,macro_tile),store_coordinate_registers);
 }
 
 inline ReferenceProgram emit_workspace_stores(const SplitPartition& partition,const RoutedFields& fields,
-    const WorkspaceSlice& slice,AccumulatorRange accumulators,const StoreCoordinates& coordinates) {
-    const auto in=store_coordinate_inputs(partition.tile,fields);
+    const WorkspaceSlice& slice,AccumulatorRange accumulators,const StoreCoordinates& coordinates,
+    std::array<unsigned,2> macro_tile=store_coordinate_tile) {
+    const auto in=store_coordinate_inputs(partition.tile,fields,macro_tile);
     const std::array axes{
         WorkspaceStoreAxis{{fields.m,"sgprSizeI"},{tile_counts[0],"sgprNumWorkGroups0"},in.tile_x,in.tile_size[0]},
         WorkspaceStoreAxis{{fields.n,"sgprSizeJ"},{tile_counts[1],"sgprNumWorkGroups1"},in.tile_y,in.tile_size[1]}};
@@ -45,9 +48,10 @@ inline ReferenceProgram emit_workspace_stores(const SplitPartition& partition,co
 }
 
 inline WorkspaceOutput emit_workspace_output(const SplitPartition& partition,const RoutedFields& fields,
-                                             const WorkspaceSlice& slice,AccumulatorRange accumulators) {
-    auto coordinates=emit_store_coordinates(partition.tile,fields);
-    auto stores=emit_workspace_stores(partition,fields,slice,accumulators,coordinates);
+                                             const WorkspaceSlice& slice,AccumulatorRange accumulators,
+                                             std::array<unsigned,2> macro_tile=store_coordinate_tile) {
+    auto coordinates=emit_store_coordinates(partition.tile,fields,macro_tile);
+    auto stores=emit_workspace_stores(partition,fields,slice,accumulators,coordinates,macro_tile);
     return {std::move(coordinates),std::move(stores)};
 }
 

@@ -36,7 +36,8 @@ struct GroupedRoute {
     RoutedArguments packed_arguments;
 };
 
-inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry) {
+inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry,
+                                      std::array<unsigned,2> macro_tile=app::k0_configuration.macro_tile) {
     const auto workgroup=entry.workgroups.part(0);
     const auto bank=RegisterBank::sgpr;
     constexpr LiveInterval route_live{0,1};
@@ -69,7 +70,7 @@ inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry) {
     const auto names=grouped_names();
     const LaunchHeaderBindings header{entry.gemm_count,entry.argument_type,entry.split_config};
     auto selected=emit_grouped_selection(header,workgroup,entry.kernarg,scratch,grouped_layout,
-                                         external_layout.stride,names);
+                                         external_layout.stride,names,macro_tile);
     auto packed=emit_grouped_arguments(selected,grouped_layout,outputs,names);
     return {std::move(selected),std::move(packed)};
 }

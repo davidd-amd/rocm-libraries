@@ -16,17 +16,18 @@ inline std::vector<ReferenceAlias> batch_read_aliases() {
     return aliases;
 }
 
-inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,const BatchReadScratch& scratch) {
+inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,const BatchReadScratch& scratch,
+                                                 const kernel::configuration& config=app::k0_configuration) {
     const auto& fields=routed.fields;
     const auto aliases=batch_read_aliases();
     const auto binding=[&](std::string_view name) {
         return BatchReadBinding{resolve_reference_alias(aliases,name),name};
     };
-    constexpr auto layout=app::k0_launch_argument_layout;
-    constexpr auto header_bytes=layout.slots[4].offset;
+    const auto layout=config.launch_layout;
+    const auto header_bytes=layout.slots[4].offset;
     constexpr auto a_index=31u,b_index=32u;
-    static_assert(layout.slots[a_index].argument.name=="batchOffsetA");
-    static_assert(layout.slots[b_index].argument.name=="batchOffsetB");
+    static_assert(app::k0_launch_argument_layout.slots[a_index].argument.name=="batchOffsetA");
+    static_assert(app::k0_launch_argument_layout.slots[b_index].argument.name=="batchOffsetB");
     auto a_offset=layout.slots[a_index],b_offset=layout.slots[b_index];
     a_offset.offset-=header_bytes;
     b_offset.offset-=header_bytes;
@@ -37,14 +38,14 @@ inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,c
         binding("sgprShadowLimitA"),binding("vgprGlobalReadOffsetA"),binding("sgprScalarGlobalReadOffsetA"),
         {{{{fields.k,"sgprSizeL"},{1,ReferenceConstant{"constStrideAL"}}},
           {{fields.m,"sgprSizeI"},{fields.stride_a0,ReferenceRegister{"sgprStrideA0I"}}}}},
-        v(6),v(7),a_offset,32,2,1,8};
+        v(6),v(7),a_offset,config.macro_tile[0],2,1,8};
     const BatchReadTensor b{
         "B",BatchReadOrientation::ScaleReduction,{fields.b,"sgprAddressB"},binding("sgprWorkGroup1"),
         {fields.stride_b0,"sgprStrideBL"},{fields.stride_b1,"sgprStrideBK"},binding("sgprSrdB"),
         binding("sgprShadowLimitB"),binding("vgprGlobalReadOffsetB"),binding("sgprScalarGlobalReadOffsetB"),
         {{{{fields.n,"sgprSizeJ"},{1,ReferenceConstant{"constStrideB1J"}}},
           {{fields.k,"sgprSizeL"},{fields.stride_b0,ReferenceRegister{"sgprStrideBL"}}}}},
-        v(8),v(9),b_offset,32,2,1,8};
+        v(8),v(9),b_offset,config.macro_tile[1],2,1,8};
     const BatchReadInputs inputs{
         {routed.record_base,"sgprKernArgAddress"},binding("sgprArgType"),binding("sgprWorkGroup2"),
         {fields.k,"sgprSizesSum"}};

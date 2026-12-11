@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <bit>
+
 #include "reference-assembly.hpp"
 
 #include <optional>
@@ -94,21 +96,22 @@ inline void validate_grouped_registers(Reg workgroup, Reg table_base, LaunchHead
 }
 
 inline void emit_grouped_tile_count(ReferenceProgram& p, const GroupedSelectionRegisters& r,
-                                    Reg gsu, Reg split_scratch, const std::string& gsu_name) {
+                                    Reg gsu, Reg split_scratch, const std::string& gsu_name,
+                                    std::array<unsigned,2> macro_tile) {
     using Number=std::int64_t;
     p.emit("s_waitcnt",{std::string("lgkmcnt(0)")});
-    const auto tiles_for=[&](Reg tiles,Reg dimension) {
+    const auto tiles_for=[&](Reg tiles,Reg dimension,unsigned tile_size) {
         const auto describe=[&](std::string_view symbol, Reg result) {
             std::ostringstream comment;
-            comment<<"// "<<result<<" = "<<dimension<<symbol<<"32";
+            comment<<"// "<<result<<" = "<<dimension<<symbol<<tile_size;
             return comment.str();
         };
-        p.emit("s_lshr_b32",{tiles,dimension,Number(5)},{.comment=describe(" / ",tiles)});
-        p.emit("s_and_b32",{r.remainder,Number(31),dimension},{.comment=describe(" % ",r.remainder)});
+        p.emit("s_lshr_b32",{tiles,dimension,Number(std::countr_zero(tile_size))},{.comment=describe(" / ",tiles)});
+        p.emit("s_and_b32",{r.remainder,Number(tile_size-1),dimension},{.comment=describe(" % ",r.remainder)});
         p.emit("s_addc_u32",{tiles,tiles,Number(0)});
     };
-    tiles_for(r.tiles_mn,r.dimensions.part(0));
-    tiles_for(r.tiles_n,r.dimensions.part(1));
+    tiles_for(r.tiles_mn,r.dimensions.part(0),macro_tile[0]);
+    tiles_for(r.tiles_n,r.dimensions.part(1),macro_tile[1]);
     p.emit("s_mul_i32",{r.tiles_mn,r.tiles_mn,r.tiles_n});
     p.emit("s_mul_i32",{r.tiles_mn,r.tiles_mn,r.dimensions.part(2)});
     p.emit("s_and_b32",{split_scratch,gsu,Number(0xfff)},
@@ -119,8 +122,11 @@ inline void emit_grouped_tile_count(ReferenceProgram& p, const GroupedSelectionR
 
 inline GroupedSelection emit_grouped_selection(
     LaunchHeaderBindings header, Reg workgroup, Reg table_base, const GroupedSelectionRegisters& r,
-    const PackedRecordLayout& packed, unsigned external_record_size, const GroupedRouteNames& names) {
+    const PackedRecordLayout& packed, unsigned external_record_size, const GroupedRouteNames& names,
+    std::array<unsigned,2> macro_tile={32,32}) {
     packed.validate();
+    if(!std::has_single_bit(macro_tile[0]) || !std::has_single_bit(macro_tile[1]))
+        throw std::invalid_argument("grouped macro tile dimensions must be powers of two");
     if(external_record_size<16 || external_record_size%4)
         throw std::invalid_argument("grouped external record size");
     validate_grouped_registers(workgroup,table_base,header,r);
@@ -162,7 +168,7 @@ inline GroupedSelection emit_grouped_selection(
 
     p.label(names.loop,{
         .before="\n/* Grouped Gemm:: accumulate numTiles for each gemm */\n/* Grouped Gemm:: loop start */\n"});
-    emit_grouped_tile_count(p,r,header.split_config,r.tiles_n,names.split_config);
+    emit_grouped_tile_count(p,r,header.split_config,r.tiles_n,names.split_config,macro_tile);
     p.emit("s_cmp_lt_u32",{workgroup,r.accumulated},{.operands={wg}});
     p.emit("s_cbranch_scc1",{names.found});
     p.emit("s_add_u32",{r.offset,r.offset,r.stride});
@@ -172,7 +178,7 @@ inline GroupedSelection emit_grouped_selection(
     p.emit("s_cbranch_scc1",{names.loop});
 
     p.label(names.single_group,{.before="\n/* Grouped Gemm:: noLoadLoop */\n"});
-    emit_grouped_tile_count(p,r,header.split_config,earlier_groups,names.split_config);
+    emit_grouped_tile_count(p,r,header.split_config,earlier_groups,names.split_config,macro_tile);
     p.label(names.found,{.before="\n/* Grouped Gemm:: gemmIndex found */\n"});
     p.emit("s_sub_u32",{problem_index,r.ordinal,Number(1)});
     p.emit("s_sub_u32",{earlier_groups,r.accumulated,r.tiles_mn});

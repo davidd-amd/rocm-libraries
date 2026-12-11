@@ -24,7 +24,7 @@ enum class OrdinaryEpilogueField : std::size_t {
     scale_alpha=22,bias,bias_type,bias_stride,activation_alpha,activation_beta,activation_type
 };
 
-inline constexpr auto ordinary_output_argument_fields=[] {
+inline constexpr auto output_argument_fields(layout_view layout) {
     using F=OrdinaryEpilogueField;
     constexpr std::array fields{
         std::pair{F::scale_alpha,"AddressScaleAlphaVec"},std::pair{F::bias,"bias"},
@@ -34,13 +34,15 @@ inline constexpr auto ordinary_output_argument_fields=[] {
     EpilogueArgumentFields result{};
     for(std::size_t i=0;i<fields.size();++i) {
         const auto [identity,expected_name]=fields[i];
-        const auto slot=app::k0_launch_argument_layout.slots[static_cast<std::size_t>(identity)];
+        const auto slot=layout.slots[static_cast<std::size_t>(identity)];
         if(slot.argument.name!=expected_name)
             throw std::invalid_argument("ordinary epilogue field identity changed");
         result[i]=slot;
     }
     return result;
-}();
+}
+
+inline constexpr auto ordinary_output_argument_fields=output_argument_fields(app::k0_configuration.launch_layout);
 
 inline constexpr auto external_output_argument_fields=[] {
     using F=ExternalField;
@@ -51,17 +53,19 @@ inline constexpr auto external_output_argument_fields=[] {
 }();
 
 inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputBatchAddresses& descriptors,
-    const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,OutputSetupRoute route) {
-    constexpr unsigned header_bytes=app::k0_launch_argument_layout.slots[4].offset;
-    constexpr unsigned workgroup_threads=256;
-    constexpr unsigned bias_lds_offset=0,scale_lds_offset=workgroup_threads*sizeof(std::uint32_t);
+    const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,OutputSetupRoute route,
+    const kernel::configuration& config=app::k0_configuration) {
+    const auto header_bytes=config.launch_layout.slots[4].offset;
+    const auto workgroup_threads=config.workgroup[0]*config.workgroup[1]*config.workgroup[2];
+    constexpr unsigned bias_lds_offset=0;
+    const unsigned scale_lds_offset=workgroup_threads*sizeof(std::uint32_t);
+    const auto argument_fields=output_argument_fields(config.launch_layout);
     constexpr unsigned descriptor_flags=0x20000;
-    const auto pending_argument_bytes=ordinary_output_argument_fields.back().offset+
-        bytes(ordinary_output_argument_fields.back().argument.type)-ordinary_output_argument_fields.front().offset;
+    const auto pending_argument_bytes=argument_fields.back().offset+bytes(argument_fields.back().argument.type)-argument_fields.front().offset;
     const OutputSetupInputs in{
         {{entry.kernarg,"sgprKernArgAddress"},{entry.argument_type,"sgprArgType"},{entry.split_config,"sgprGSU"},
-        ordinary_output_argument_fields,external_output_argument_fields,header_bytes,k0_gsu_encoding},
-        store_coordinate_inputs(tile,fields),
+        argument_fields,external_output_argument_fields,header_bytes,k0_gsu_encoding},
+        store_coordinate_inputs(tile,fields,config.macro_tile),
         {{tile.batch,"sgprWorkGroup2"},{fields.m,"sgprSizeI"},descriptor_flags,pending_argument_bytes,
         "Srd127_96",bias_lds_offset,scale_lds_offset,workgroup_threads}};
     constexpr OutputSetupRegisters registers{output_epilogue_registers,store_coordinate_registers,
@@ -73,6 +77,6 @@ inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputB
         "label_LoadExternalEpilogueStructEnd","","label_Load_Biasf32_0","label_Load_Biasf16_0",
         "label_Load_Bias_End",{}};
     return codegen::emit_output_setup(accumulators,descriptors,in,registers,
-        route==OutputSetupRoute::OptimizedNoLoad?optimized:ordinary,route,emit_store_coordinates(tile,fields));
+        route==OutputSetupRoute::OptimizedNoLoad?optimized:ordinary,route,emit_store_coordinates(tile,fields,config.macro_tile));
 }
 }

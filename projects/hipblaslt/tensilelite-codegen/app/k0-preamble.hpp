@@ -21,17 +21,21 @@ inline constexpr std::string_view kernel_symbol=
     "8_1_WGMXCC1";
 
 inline void write_preamble(std::ostream& out,std::string_view symbol,const KernelEntry& entry,
-                           std::span<const ReferenceAlias> aliases) {
-    constexpr auto& layout=app::k0_launch_argument_layout;
-    const auto metadata=reference_declarations(symbol);
+                           std::span<const ReferenceAlias> aliases,
+                           const kernel::configuration& config=app::k0_configuration) {
+    const auto layout=config.launch_layout;
+    const auto metadata=reference_declarations(symbol,config);
     validate_descriptor(metadata.kernel,layout);
 
     render_reference_header(out,{std::string(symbol),"amdgcn-amd-amdhsa--gfx950"});
     emit_descriptor_directives(out,metadata.kernel,layout,DescriptorStyle::Reference);
-    render_reference_config(out,reference_config);
+    auto banner=reference_config;
+    banner.subgroup_m=config.workgroup[1];
+    banner.subgroup_n=config.workgroup[0];
+    render_reference_config(out,banner);
     emit_reference_metadata(out,metadata,layout);
     out<<symbol<<":\n";
-    const auto sections=entry_assignments();
+    const auto sections=entry_assignments(config);
     render_reference_sections(out,sections);
     for(const auto* region:{&entry.ordinary,&entry.preload,&entry.common})
         render_reference_program(out,*region,aliases);

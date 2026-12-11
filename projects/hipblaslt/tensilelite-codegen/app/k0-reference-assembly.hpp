@@ -11,7 +11,7 @@ namespace tensilelite::codegen::k0 {
 
 inline constexpr ReferenceConfig reference_config{27,4,76,4,1,8,32,1,1,1,1,false,false,true};
 
-inline std::vector<ReferenceSection> entry_assignments() {
+inline std::vector<ReferenceSection> entry_assignments(const kernel::configuration& config=app::k0_configuration) {
     return {
         {"label_ASM_Start:  /// Main body of the asm kernel\n"
          "\n" + reference_banner("VGPR Assignments for MX"), {
@@ -99,9 +99,9 @@ inline std::vector<ReferenceSection> entry_assignments() {
             {"sgprStrideBK",ReferenceRelativeAlias{"sgprStridesB",1}}
         }, {}},
         {"\n", {
-            {"MT0",std::int64_t{32}},
-            {"MT1",std::int64_t{32}},
-            {"DepthU",std::int64_t{32}}
+            {"MT0",std::int64_t{config.macro_tile[0]}},
+            {"MT1",std::int64_t{config.macro_tile[1]}},
+            {"DepthU",std::int64_t{config.depth_u}}
         }, {}},
         {"/* Number of elements to shift-left SRD */\n", {
             {"SrdShiftLeftA",std::int64_t{1}},
