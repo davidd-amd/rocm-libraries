@@ -391,7 +391,7 @@
     {
       "id": "pointer-array-zero-effective-k",
       "owner": "TL-12e",
-      "unit_case": null,
+      "unit_case": "pointer-array-zero-effective-k",
       "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "batch_index": 3, "requested_k": [0, 32, 32], "requested_alpha": [1, 0, 1], "packed_k": [0, 0, 32]},
       "availability": {
         "kind": "host-selectable",
@@ -421,12 +421,12 @@
         {"line": 1378, "text": "s_load_dwordx2 s[sgprSrdB:sgprSrdB+1], s[16:17], 0"},
         {"line": 1664, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "pointer-array-alpha-zero-in-kernel",
       "owner": "TL-12e",
-      "unit_case": null,
+      "unit_case": "pointer-array-alpha-zero-in-kernel",
       "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "batch_index": 3, "packed_k": 32, "packed_alpha": 0},
       "availability": {
         "kind": "synthetic",
@@ -449,12 +449,12 @@
         {"line": 1374, "text": "s_cmp_eq_u32 s[sgprSizesSum], 0x0"},
         {"line": 1378, "text": "s_load_dwordx2 s[sgprSrdB:sgprSrdB+1], s[16:17], 0"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "split-edge-interaction",
       "owner": "TL-12e",
-      "unit_case": null,
+      "unit_case": "split-edge-interaction",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "identity", "bias": "none", "activation": "none", "tile": "edge", "tail": "none", "m": 33, "n": 32, "k": 160, "split_mode": "interleaved"},
       "availability": {
         "kind": "host-selectable",
@@ -483,7 +483,7 @@
         {"line": 3166, "text": "s_and_b32 s28, 31, s[sgprSizeI]"},
         {"line": 3171, "text": "s_cbranch_scc1 label_GW_B0_FD0_VW1_MB_Else"}
       ],
-      "status": "pending"
+      "status": "passed"
     }
   ]
 }
