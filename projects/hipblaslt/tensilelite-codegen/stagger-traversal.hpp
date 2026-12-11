@@ -74,7 +74,10 @@ inline void validate(const MappedTile& tile,const SplitLoopCount& count,
         shape(in.reads[i].descriptor.range,Bank::Scalar,4,4);
         shape(in.reads[i].shadow_limit.range,Bank::Scalar,2,2);
         if (!in.reads[i].vector_coordinates) {
-            shape(in.reads[i].scalar_offsets.range,Bank::Scalar,3);
+            const auto offsets=in.reads[i].scalar_offsets.range;
+            if (!scalar_read_offset_width(offsets.width))
+                throw std::invalid_argument("stagger scalar read offsets");
+            shape(offsets,Bank::Scalar,offsets.width);
             live.push_back(in.reads[i].scalar_offsets.range);
         }
         shape(r.wrap[i].range,Bank::Scalar,2,2);

@@ -40,6 +40,10 @@ struct BatchVectorReadCoordinates {
     Reg tile,unroll; // Tile VGPR range and one unroll VGPR.
 };
 
+inline constexpr bool scalar_read_offset_width(unsigned width) {
+    return width==3 || width==7;
+}
+
 struct BatchReadRegisters {
     // Descriptor/limit are scalar ranges of four/two dwords. The lane
     // offset is one VGPR plus one scalar offset for each additional read,
@@ -417,7 +421,7 @@ inline void validate(const RoutedArguments& arguments,const BatchAddressInputs& 
         } else {
             vector(value.lane_offset.range);
             const auto slots=value.scalar_offsets.range.width;
-            if ((slots!=3 && slots!=7) || !in.scalar_offset_steps[i])
+            if (!scalar_read_offset_width(slots) || !in.scalar_offset_steps[i])
                 throw std::invalid_argument("batch scalar read offsets");
             scalar(value.scalar_offsets.range,slots);
             descriptor_live.push_back(value.scalar_offsets.range);

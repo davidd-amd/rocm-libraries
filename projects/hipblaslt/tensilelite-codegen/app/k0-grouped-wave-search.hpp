@@ -18,11 +18,20 @@ inline constexpr codegen::GroupedWaveLabels k0_wave_grouped_labels{
      "label_GG_WaveSearch_Select3","label_GG_WaveSearch_Select4"},
 };
 
-inline codegen::Reg allocate_k0_wave_search_scratch() {
+inline codegen::Reg allocate_k0_wave_search_scratch(codegen::Reg serial=k0_entry_registers.serial.range) {
     using namespace codegen;
     constexpr auto bank=RegisterBank::vgpr;
-    constexpr std::array roles{RegisterRole{"grouped_wave_search",bank,GroupedWaveSearch::scratch_words,4,{0,1},28}};
-    constexpr std::array reserved{ReservedRange{bank,0,k0_entry_registers.serial.range.first+1,{0,1}}};
+    serial.validate();
+    if (serial.bank!=Bank::Vector || serial.width!=1)
+        throw std::invalid_argument("grouped search serial register");
+    const auto first=(serial.first+4)&~3u;
+    // The five search temporaries stay at v48:v52 in this writer schedule.
+    constexpr unsigned temp_first=48;
+    if (first>=temp_first || (temp_first-first)/GroupedWaveSearch::dimension_words>GroupedWaveSearch::chunks)
+        throw std::invalid_argument("unsupported grouped search register window");
+    const std::array roles{RegisterRole{"grouped_wave_search",bank,
+        temp_first+GroupedWaveSearch::temporary_words-first,GroupedWaveSearch::dimension_words,{0,1},first}};
+    const std::array reserved{ReservedRange{bank,0,serial.first+1,{0,1}}};
     return allocate_registers(roles,{0,128,0},{reserved,{},{}}).reg("grouped_wave_search");
 }
 

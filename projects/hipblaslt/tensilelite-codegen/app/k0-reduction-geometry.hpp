@@ -11,7 +11,7 @@ namespace tensilelite::app {
 struct K0ReductionGeometry {
     std::array<unsigned,2> loads,scalar_steps,write_pitch;
     codegen::ReductionReadLayout local_reads;
-    unsigned buffer_select_bit,workgroup_threads;
+    unsigned buffer_select_bit,workgroup_threads,lds_bytes;
 
     constexpr codegen::Reg scalar_scratch() const {
         // The read offsets follow the two increment SGPRs. Four aligned
@@ -51,7 +51,7 @@ inline K0ReductionGeometry resolve_k0_reduction_geometry(const codegen::KernelCo
         {padded(2*config.depth_u*step_a,128,8),padded(2*config.tile[1]*step_b,256,32)},
         {{config.mfma.k,b_step_elements},{2*config.mfma.k,padded(2*b_step_elements,256,32)},
          2*config.tile[1],config.tile},
-        std::bit_ceil(buffer_bytes),threads};
+        std::bit_ceil(buffer_bytes),threads,std::bit_ceil(buffer_bytes)+buffer_bytes};
 }
 
 inline codegen::ReductionIndexInputs configure_k0_indices(const codegen::KernelEntryBindings& entry,

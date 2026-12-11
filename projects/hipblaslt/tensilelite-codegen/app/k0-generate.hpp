@@ -4,6 +4,7 @@
 #pragma once
 
 #include "k0-body.hpp"
+#include "k0-product-profiles.hpp"
 #include "k1-body.hpp"
 
 namespace tensilelite::kernel {
@@ -15,11 +16,18 @@ struct request {
 inline constexpr request k0_request{"k0","gfx950",64};
 inline constexpr request k1_request{"k1","gfx950",64};
 
+inline constexpr const app::K0ProductProfile* replay_profile(std::string_view id) {
+    for (const auto& profile:app::k0_product_profiles)
+        if (profile.id==id) return &profile;
+    return nullptr;
+}
+
 inline constexpr const codegen::KernelConfiguration& describe(const request& in) {
     if (in.target!="gfx950") throw std::invalid_argument("unsupported target: expected gfx950");
     if (in.wavefront!=64) throw std::invalid_argument("unsupported wavefront: expected 64");
     if (in.solution==k0_request.solution) return app::ordinary_gfx950;
     if (in.solution==k1_request.solution) return app::grouped_gfx950;
+    if (const auto* profile=replay_profile(in.solution)) return profile->configuration;
     throw std::invalid_argument("unsupported request identifier: "+std::string(in.solution));
 }
 
@@ -70,7 +78,7 @@ template<class T> using result=std::variant<T,generation_error>;
 
 namespace detail {
 
-inline product_worker_facts k0_worker_facts(const codegen::KernelConfiguration& config) {
+inline product_worker_facts k0_worker_facts(const codegen::KernelConfiguration& config,unsigned math_clocks) {
     const std::array tile{config.tile[0],config.tile[1],config.depth_u};
     constexpr unsigned prefetch_global_read=2;
     // gfx950 wave64 ownership in the pinned writer's hardware_caps.hpp
@@ -82,55 +90,67 @@ inline product_worker_facts k0_worker_facts(const codegen::KernelConfiguration& 
         physical_vgprs/64);
     const auto occupancy=std::min({physical_vgprs/assigned_vgprs,physical_sgprs/config.registers.scalar,
         lds_bytes/rounded(config.lds_bytes,lds_granule),waves_per_simd});
-    // The pinned instruction pass reported 452 cycles for this exact
-    // schedule. A new schedule needs its own measured estimate.
-    return {occupancy,prefetch_global_read,452,config.depth_u/config.mfma.k,0,std::nullopt,tile,static_cast<unsigned>(config.workgroup.threads())};
+    return {occupancy,prefetch_global_read,math_clocks,config.depth_u/config.mfma.k,0,
+        std::nullopt,tile,static_cast<unsigned>(config.workgroup.threads())};
 }
 
-inline result<generated> generate(const request& in,std::optional<std::string_view> product_symbol) {
-    try {
-        auto config=describe(in);
-        std::ostringstream stream;
-        std::vector<app::K0Region> regions;
-        if (config.arguments==codegen::LaunchAbi::grouped_external) {
-            const auto layout=app::k1_reference_layout();
-            const auto front=app::emit_k1_front(stream,layout,&regions);
-            app::K0Source source(stream,&regions);
-            app::emit_k1_body(source,front,layout);
-            source.append("TL-14d","trailer",layout.trailer);
-            return generated{{std::string(app::k1_reference_symbol),k1_request.target,launch_arguments(config.arguments),
-                        config.registers,config.lds_bytes,config.wavefront},
-                {"kernel.s",std::move(stream).str()},std::move(regions),std::nullopt};
-        }
-
-        const auto profile=product_symbol ? app::K0SourceProfile::product : app::K0SourceProfile::historical;
-        const auto scratch=product_symbol ? std::optional{app::allocate_k0_wave_search_scratch()} : std::nullopt;
-        const auto symbol=product_symbol.value_or(app::k0_reference_symbol);
-        if (scratch) config.registers=app::k0_product_descriptor(symbol,*scratch).registers;
-        const auto layout=app::reference_layout(symbol,config,app::k0_reference_layout_detail::early_vector);
-        const auto front=app::emit_k0_front(stream,layout,&regions,config,symbol,scratch);
-        app::K0Source source(stream,&regions);
-        const auto ordinary=app::emit_k0_body(source,front,layout,config,profile);
-        source.append("TL-07b","beta_zero_output",ordinary.beta_zero);
-        source.append("TL-07c","beta_active_output",ordinary.beta_active);
-        source.append("TL-14d","trailer",layout.trailer);
-        return generated{{std::string(symbol),k0_request.target,launch_arguments(config.arguments),
-                    config.registers,config.lds_bytes,config.wavefront},
-            {"kernel.s",std::move(stream).str()},std::move(regions),
-            product_symbol ? std::optional{k0_worker_facts(config)} : std::nullopt};
-    } catch (const std::exception& error) {
-        return generation_error{error.what()};
-    }
+inline generated generate_ordinary(codegen::KernelConfiguration config,std::string_view symbol,
+    std::optional<unsigned> product_math_clocks) {
+    const auto geometry=app::resolve_k0_reduction_geometry(config);
+    if (config.lds_bytes!=geometry.lds_bytes)
+        throw std::invalid_argument("ordinary LDS allocation does not match reduction layout");
+    const auto profile=product_math_clocks ? app::K0SourceProfile::product : app::K0SourceProfile::historical;
+    const auto scratch=product_math_clocks
+        ? std::optional{app::allocate_k0_wave_search_scratch(geometry.serial())} : std::nullopt;
+    if (scratch)
+        config.registers=app::k0_product_descriptor(symbol,*scratch,geometry.serial().first+1,
+            geometry.scalar_scratch().first+geometry.scalar_scratch().width).registers;
+    const auto layout=app::k0_reference_layout(config,symbol);
+    std::ostringstream stream;
+    std::vector<app::K0Region> regions;
+    const auto front=app::emit_k0_front(stream,layout,&regions,config,symbol,scratch);
+    app::K0Source source(stream,&regions);
+    const auto ordinary=app::emit_k0_body(source,front,layout,config,profile);
+    source.append("TL-07b","beta_zero_output",ordinary.beta_zero);
+    source.append("TL-07c","beta_active_output",ordinary.beta_active);
+    source.append("TL-14d","trailer",layout.trailer);
+    return {{std::string(symbol),k0_request.target,launch_arguments(config.arguments),
+                config.registers,config.lds_bytes,config.wavefront},
+        {"kernel.s",std::move(stream).str()},std::move(regions),
+        product_math_clocks ? std::optional{k0_worker_facts(config,*product_math_clocks)} : std::nullopt};
 }
 
 } // namespace detail
 
 inline result<generated> generate(const request& in) {
-    return detail::generate(in,std::nullopt);
+    try {
+        const auto& config=describe(in);
+        if (const auto* profile=replay_profile(in.solution))
+            return detail::generate_ordinary(config,profile->replay_symbol,profile->math_clocks_unrolled_loop);
+        if (config.arguments==codegen::LaunchAbi::ordinary_offsets)
+            return detail::generate_ordinary(config,app::k0_reference_symbol,std::nullopt);
+        std::ostringstream stream;
+        std::vector<app::K0Region> regions;
+        const auto layout=app::k1_reference_layout();
+        const auto front=app::emit_k1_front(stream,layout,&regions);
+        app::K0Source source(stream,&regions);
+        app::emit_k1_body(source,front,layout);
+        source.append("TL-14d","trailer",layout.trailer);
+        return generated{{std::string(app::k1_reference_symbol),k1_request.target,launch_arguments(config.arguments),
+                    config.registers,config.lds_bytes,config.wavefront},
+            {"kernel.s",std::move(stream).str()},std::move(regions),std::nullopt};
+    } catch (const std::exception& error) {
+        return generation_error{error.what()};
+    }
 }
 
 inline result<generated> generate_product_k0(std::string_view symbol) {
-    return detail::generate(k0_request,symbol);
+    const auto& profile=app::product_k0_profile;
+    try {
+        return detail::generate_ordinary(profile.configuration,symbol,profile.math_clocks_unrolled_loop);
+    } catch (const std::exception& error) {
+        return generation_error{error.what()};
+    }
 }
 
 } // namespace tensilelite::kernel

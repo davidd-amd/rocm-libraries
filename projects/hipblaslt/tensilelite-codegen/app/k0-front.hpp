@@ -94,7 +94,8 @@ inline K0Front emit_reference_front(std::ostream& out,const K0ReferenceLayout& l
     const auto& record=external_layout(config.arguments);
     const GroupedStrides strides{k0_packed_record.record_bytes(),record.record_bytes};
     const auto selected=wave_scratch
-        ? emit_k0_product_grouped_selection(e,strides,allocated.selection,*wave_scratch)
+        ? emit_k0_product_grouped_selection(e,strides,allocated.selection,*wave_scratch,config.tile,
+            (wave_scratch->width-GroupedWaveSearch::temporary_words)/GroupedWaveSearch::dimension_words)
         : emit_grouped_selection(e,strides,allocated.selection,k0_grouped_labels,config.tile);
     const auto packed=emit_grouped_arguments(selected,k0_packed_record,allocated.packed);
     const auto external=emit_external_arguments(selected,selected.table_base,record,
@@ -139,11 +140,13 @@ inline K0Front emit_k0_front(std::ostream& out,const K0ReferenceLayout& layout,s
     std::string_view symbol=k0_reference_symbol,std::optional<codegen::Reg> wave_scratch=std::nullopt) {
     auto entry_inputs=k0_entry_inputs;
     entry_inputs.lds_bytes=config.lds_bytes;
-    const auto entry=codegen::emit_kernel_entry(entry_inputs,k0_entry_registers);
+    auto registers=k0_entry_registers;
+    registers.serial.range=resolve_k0_reduction_geometry(config).serial();
+    const auto entry=codegen::emit_kernel_entry(entry_inputs,registers);
     auto descriptor=configure_descriptor(k0_reference_descriptor,config);
     descriptor.symbol=symbol;
     return emit_reference_front(out,layout,regions,config,descriptor,
-        k0_launch_argument_layout,entry,configure_indices(k0_reduction_index_inputs(entry.bindings),config),
+        k0_launch_argument_layout,entry,configure_k0_indices(entry.bindings,config),
         k0_reduction_index_registers(),codegen::ArgumentForm::PointerArray,wave_scratch);
 }
 

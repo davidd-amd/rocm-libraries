@@ -112,6 +112,25 @@ int main() {
     assert(std::holds_alternative<k::generation_error>(k::generate({"bogus","gfx950",64})));
     assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx1100",64})));
     assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx950",32})));
+    auto narrow=k0;
+    narrow.tile[1]=16;
+    narrow.wave_group[1]=1;
+    narrow.workgroup.x=16;
+    narrow.lds_bytes=7424;
+    const auto replay=k::detail::generate_ordinary(narrow,"test_ordinary_narrow",456);
+    assert(replay.info.arguments.slots.data()==original.slots.data());
+    assert(replay.info.lds_bytes==7424 && replay.info.resources.scalar==80);
+    assert(replay.info.resources.vector==53 && replay.info.resources.accumulator_offset==56);
+    assert(replay.primary.source.find(".amdhsa_user_sgpr_kernarg_preload_length 11")!=std::string::npos);
+    assert(replay.worker && replay.worker->math_clocks_unrolled_loop==456 && replay.worker->threads==128);
+    narrow.lds_bytes=4096;
+    try {
+        (void)k::detail::generate_ordinary(narrow,"test_ordinary_narrow",456);
+        assert(false);
+    } catch (const std::invalid_argument& error) {
+        assert(std::string_view(error.what())=="ordinary LDS allocation does not match reduction layout");
+    }
+    assert(std::holds_alternative<k::generation_error>(k::generate_product_k0("0foo")));
     const auto staging=k1_staging(false);
     assert(staging.lds.base==1280 && staging.lds.bias==0 && staging.lds.scale==256);
     std::cout<<"K0/K1 tile, workgroup, MFMA, stride and launch-layout checks passed\n";

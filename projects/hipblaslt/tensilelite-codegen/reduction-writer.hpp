@@ -47,7 +47,7 @@ inline unsigned global_read_count(const BatchReadRegisters& reads) {
     if (!reads.vector_coordinates) {
         const auto offsets=reads.scalar_offsets.range;
         offsets.validate();
-        if (offsets.bank!=Bank::Scalar || (offsets.width!=3 && offsets.width!=7))
+        if (offsets.bank!=Bank::Scalar || !scalar_read_offset_width(offsets.width))
             throw std::invalid_argument("invalid scalar prefetch offsets");
         return offsets.width+1;
     }

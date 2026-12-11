@@ -35,7 +35,8 @@ inline constexpr codegen::KernelDescriptor k0_reference_descriptor{
 // The product adapter resolves the export name separately from the assembly
 // filename and code object group. Share the same descriptor with every
 // declaration; obtain the vector watermark from the grouped scratch binding.
-inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_name,codegen::Reg wave_scratch) {
+inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_name,codegen::Reg wave_scratch,
+    unsigned live_vgprs,unsigned live_sgprs) {
     const auto symbol_char=[](char ch) {
         return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_' || ch=='.' || ch=='$';
     };
@@ -47,9 +48,10 @@ inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_n
     wave_scratch.validate();
     auto descriptor=k0_reference_descriptor;
     if (wave_scratch.bank!=codegen::Bank::Vector || wave_scratch.first%4!=0
-        || wave_scratch.first<descriptor.registers.vector)
+        || wave_scratch.first<live_vgprs)
         throw std::invalid_argument("product K0 grouped scratch must follow the live VGPR range");
     descriptor.symbol=export_name;
+    descriptor.registers.scalar=live_sgprs;
     descriptor.registers.vector=wave_scratch.first+wave_scratch.width;
     descriptor.registers.accumulator_offset=(descriptor.registers.vector+3u)&~3u;
     return descriptor;

@@ -11,10 +11,12 @@ namespace tensilelite::codegen {
 
 struct GroupedWaveSearch {
     static constexpr unsigned lanes=64, rows=4, row_lanes=lanes/rows, chunks=5, dimension_words=4;
-    static constexpr unsigned staged_words=chunks*dimension_words, scratch_words=staged_words+5;
-    Reg scratch; // 5 reserved dimension blocks followed by lane id, offset, count, prefix and temporary.
+    static constexpr unsigned temporary_words=5;
+    Reg scratch; // Active dimension blocks followed by lane id, offset, count, prefix and temporary.
     std::array<unsigned,2> macro_tile{32,32};
     unsigned active_chunks=chunks;
+
+    static constexpr unsigned scratch_words(unsigned active) { return active*dimension_words+temporary_words; }
 };
 
 struct GroupedWaveLabels {
@@ -33,7 +35,9 @@ inline constexpr std::string_view product_mask_comment="mask ArgType domain (bit
 
 inline void validate(const KernelEntryBindings& entry,const GroupedSelectionRegisters& scalar,
     const GroupedWaveSearch& wave,const GroupedWaveLabels& labels) {
-    batch_detail::shape(wave.scratch,Bank::Vector,Shape::scratch_words,4);
+    if (!wave.active_chunks || wave.active_chunks>Shape::chunks)
+        throw std::invalid_argument("grouped wave chunk count exceeds scratch capacity or is zero");
+    batch_detail::shape(wave.scratch,Bank::Vector,Shape::scratch_words(wave.active_chunks),Shape::dimension_words);
     batch_detail::shape(entry.serial.range,Bank::Vector,1);
     grouped_detail::disjoint(wave.scratch,std::array{entry.serial.range});
     const auto remainder=scalar.remainder;
@@ -45,8 +49,6 @@ inline void validate(const KernelEntryBindings& entry,const GroupedSelectionRegi
         scalar.route,scalar.stride,scalar.walk_offset,scalar.cumulative,scalar.problem_tiles,scalar.tiles_n});
     for (auto tile:wave.macro_tile)
         if (!std::has_single_bit(tile)) throw std::invalid_argument("grouped wave tile must be a power of two");
-    if (!wave.active_chunks || wave.active_chunks>Shape::chunks)
-        throw std::invalid_argument("grouped wave chunk count exceeds scratch capacity or is zero");
     std::array<std::string_view,4+3*Shape::chunks> names{
         labels.one,labels.loop,labels.loads_done,labels.has_tile};
     std::copy(labels.last.begin(),labels.last.end(),names.begin()+4);
@@ -60,15 +62,14 @@ inline void validate(const KernelEntryBindings& entry,const GroupedSelectionRegi
 struct Scratch {
     Reg vectors, mask;
     unsigned active_chunks;
-    Reg lane() const { return vectors.part(Shape::staged_words); }
-    Reg address() const { return vectors.part(Shape::staged_words+1); }
-    Reg tiles() const { return vectors.part(Shape::staged_words+2); }
-    Reg prefix() const { return vectors.part(Shape::staged_words+3); }
-    Reg temporary() const { return vectors.part(Shape::staged_words+4); }
+    unsigned staged_words() const { return active_chunks*Shape::dimension_words; }
+    Reg lane() const { return vectors.part(staged_words()); }
+    Reg address() const { return vectors.part(staged_words()+1); }
+    Reg tiles() const { return vectors.part(staged_words()+2); }
+    Reg prefix() const { return vectors.part(staged_words()+3); }
+    Reg temporary() const { return vectors.part(staged_words()+4); }
     Reg dimensions(unsigned chunk) const {
-        // Pack active dimension blocks just below the fixed temporary registers.
-        const auto block=Shape::chunks-active_chunks+chunk;
-        return v(vectors.part(block*Shape::dimension_words).first,Shape::dimension_words);
+        return v(vectors.part(chunk*Shape::dimension_words).first,Shape::dimension_words);
     }
 };
 

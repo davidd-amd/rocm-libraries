@@ -184,7 +184,13 @@ int main() {
     assert(scratch.first==28 && scratch.width==25);
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     const auto selection=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch);
-    const auto rectangle=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch,{32,16},4);
+    auto narrow_registers=app::k0_entry_registers;
+    narrow_registers.serial.range=c::v(30);
+    const auto narrow_entry=c::emit_kernel_entry(app::k0_entry_inputs,narrow_registers);
+    const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range);
+    assert(rectangle_scratch.first==32 && rectangle_scratch.width==21);
+    const auto rectangle=app::emit_k0_product_grouped_selection(narrow_entry.bindings,{124,228},scalar,
+        rectangle_scratch,{32,16},4);
     const auto selection_case=[&](const auto& records,bool ext,unsigned split,unsigned wg,unsigned gemm,unsigned local) {
         check(selection,records,ext,split,wg,std::pair{gemm,local});
     };

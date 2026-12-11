@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "k0-reduction-geometry.hpp"
+
 #include "kernel-configurations.hpp"
 #include "k0-descriptor.hpp"
 #include "../entry.hpp"
@@ -56,7 +58,8 @@ inline constexpr Pin early_vector[]={
     {"vgprLocalReadAddrA",4,1,1},{"vgprLocalReadAddrB",5,1,1},{"vgprSerial",26,1,1},
 };
 
-inline c::RegisterAllocation reference_assignments(std::span<const Pin> vectors,bool scalar_read_offsets) {
+inline c::RegisterAllocation reference_assignments(std::span<const Pin> vectors,
+    std::span<const Pin> read_offsets) {
     std::vector<c::RegisterRole> roles;
     auto put=[&](auto&& pins,c::RegisterBank bank) {
         for (const auto& pin : pins)
@@ -64,13 +67,13 @@ inline c::RegisterAllocation reference_assignments(std::span<const Pin> vectors,
     };
     put(early_scalar,c::RegisterBank::sgpr);
     put(late_scalar,c::RegisterBank::sgpr);
-    if (scalar_read_offsets) put(scalar_offsets,c::RegisterBank::sgpr);
+    put(read_offsets,c::RegisterBank::sgpr);
     put(vectors,c::RegisterBank::vgpr);
     return c::allocate_registers(roles,{102,128,16});
 }
 
 inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated,std::span<const Pin> vectors,
-    std::string_view symbol,const c::KernelConfiguration& config) {
+    std::string_view symbol,const c::KernelConfiguration& config,std::array<unsigned,2> load_widths) {
     using c::ReferenceAlias;
     using c::ReferenceBanner;
     using c::ReferenceBlank;
@@ -102,8 +105,8 @@ inline c::KernelAssembly entry_aliases(const c::RegisterAllocation& allocated,st
     const auto valu_a=printed_base("vgprValuA_X0_I0_BASE",vgpr,0,4);
     const auto valu_b=printed_base("vgprValuB_X0_I0_BASE",vgpr,4,4);
     const auto pack_b=printed_base("vgprValuB_X0_I0_D0_PACK",vgpr,8,4);
-    const auto g2la=printed_base("vgprG2LA_BASE",vgpr,12,4);
-    const auto g2lb=printed_base("vgprG2LB_BASE",vgpr,16,4);
+    const auto g2la=printed_base("vgprG2LA_BASE",vgpr,12,load_widths[0]);
+    const auto g2lb=printed_base("vgprG2LB_BASE",vgpr,12+load_widths[0],load_widths[1]);
     out.emplace_back(std::in_place_type<ReferenceAlias>, "vgprValuA_X0_I0",RegisterOffset{valu_a,0});
     out.emplace_back(std::in_place_type<ReferenceAlias>, "vgprValuA_X1_I0",RegisterOffset{valu_a,2});
     out.emplace_back(std::in_place_type<ReferenceAlias>, "vgprValuB_X0_I0",RegisterOffset{valu_b,0});
@@ -175,16 +178,18 @@ inline c::KernelAssembly alpha_guard(const c::RegisterAllocation& allocated) {
 } // namespace k0_reference_layout_detail
 
 inline K0ReferenceLayout reference_layout(std::string_view symbol,const codegen::KernelConfiguration& config,
-    std::span<const k0_reference_layout_detail::Pin> vectors) {
+    std::span<const k0_reference_layout_detail::Pin> vectors,
+    std::span<const k0_reference_layout_detail::Pin> read_offsets={},
+    std::array<unsigned,2> load_widths={4,4}) {
     using namespace k0_reference_layout_detail;
-    const auto allocation=reference_assignments(vectors,config.scalar_global_read_offsets);
+    const auto allocation=reference_assignments(vectors,read_offsets);
     c::KernelAssembly late;
     const auto append_aliases=[&](std::span<const Pin> pins) {
         for (const auto& binding:pins)
             late.sections.emplace_back(std::in_place_type<c::ReferenceAlias>, binding.name,allocation.reg(binding.name));
     };
     append_aliases(late_scalar);
-    if (config.scalar_global_read_offsets) append_aliases(scalar_offsets);
+    append_aliases(read_offsets);
     c::Sequence end;
     end.label("label_KernelEnd");
     end.emit("s_endpgm");
@@ -192,7 +197,7 @@ inline K0ReferenceLayout reference_layout(std::string_view symbol,const codegen:
         {{c::ReferenceHeading{"gfx950",symbol}}},
         {{c::ReferenceConfig{config.registers,{4,1},{config.tile[0]/4,config.tile[1]},{1,1},
             config.global_read_width,{false,false},config.scalar_global_read_offsets}}},
-        entry_aliases(allocation,vectors,symbol,config),
+        entry_aliases(allocation,vectors,symbol,config,load_widths),
         std::move(late),
         alpha_guard(allocation),
         {{c::ReferenceBlank{},c::ReferenceBanner{"Begin setupNewTile"},c::ReferenceBlank{}}},
@@ -202,8 +207,18 @@ inline K0ReferenceLayout reference_layout(std::string_view symbol,const codegen:
     };
 }
 
-inline K0ReferenceLayout k0_reference_layout(const codegen::KernelConfiguration& config=ordinary_gfx950) {
-    return reference_layout(k0_reference_symbol,config,k0_reference_layout_detail::early_vector);
+inline K0ReferenceLayout k0_reference_layout(const codegen::KernelConfiguration& config=ordinary_gfx950,
+    std::string_view symbol=k0_reference_symbol) {
+    using namespace k0_reference_layout_detail;
+    const auto geometry=resolve_k0_reduction_geometry(config);
+    auto vectors=std::to_array(early_vector);
+    vectors.front().width=geometry.serial().first-vectors.front().first;
+    vectors.back().first=geometry.serial().first;
+    auto offsets=std::to_array(scalar_offsets);
+    offsets[0].width=geometry.loads[0]-1;
+    offsets[1].first=offsets[0].first+offsets[0].width;
+    offsets[1].width=geometry.loads[1]-1;
+    return reference_layout(symbol,config,vectors,offsets,geometry.loads);
 }
 
 } // namespace tensilelite::app
