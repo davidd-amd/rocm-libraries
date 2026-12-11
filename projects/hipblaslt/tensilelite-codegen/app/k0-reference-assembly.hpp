@@ -68,7 +68,7 @@ inline std::vector<ReferenceSection> entry_assignments() {
             {"sgprAddressB",s(30,2)},
             {"sgprStridesA",s(32,2)},
             {"sgprStridesB",s(34,2)},
-            {"sgprAlpha",s(36)},
+            {"sgprAlpha",s(36,2)},
             {"sgprBeta",s(37)},
             {"sgprAddressD",s(38,2)},
             {"sgprAddressC",s(40,2)},

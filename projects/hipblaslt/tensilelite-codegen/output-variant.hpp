@@ -102,7 +102,7 @@ struct OptimizedOutputLabels {
 };
 
 inline void validate_output_variant(const OutputVariantInputs& in,AccumulatorRange accumulators,
-                                    const OutputVariantRegisters& r) {
+    const OutputVariantRegisters& r,const std::optional<BatchReadBinding>& alpha_pair={}) {
     const std::array scalars{in.descriptor_d.reg,in.stride_d.reg,in.workgroup_m.reg,
         in.activation.type.reg,in.activation.alpha.reg,in.activation.beta.reg,r.row_delta};
     const std::array vectors{r.coordinate_m,r.row_offset_d,r.shared_address,r.bias_address,r.values,
@@ -123,6 +123,15 @@ inline void validate_output_variant(const OutputVariantInputs& in,AccumulatorRan
         throw std::invalid_argument("output variant requires descriptor quad and two value registers");
     validate(scalars,Bank::Scalar,in.descriptor_d.reg);
     validate(vectors,Bank::Vector,r.values);
+    if(alpha_pair) {
+        const auto alpha=alpha_pair->reg;
+        alpha.validate();
+        if(alpha.bank!=Bank::Scalar || alpha.width!=2 || alpha.first%2)
+            throw std::invalid_argument("packed alpha needs an aligned scalar pair");
+        for(const auto written:{in.descriptor_d.reg,r.row_delta})
+            if(alpha.first<written.first+written.width && written.first<alpha.first+alpha.width)
+                throw std::invalid_argument("packed alpha overlaps an output register");
+    }
     const auto alias=in.value_alias.reg;
     alias.validate();
     if(alias.bank!=Bank::Vector || r.values.first<alias.first || r.values.first+r.values.width>alias.first+alias.width)
@@ -132,22 +141,37 @@ inline void validate_output_variant(const OutputVariantInputs& in,AccumulatorRan
         throw std::invalid_argument("output variant tile width or accumulator range");
 }
 
+inline void emit_output_bias_address(ReferenceProgram& out,Reg bias_address,Reg coordinate_m,
+    Reg scalar_temp,unsigned tile_m,const BatchReadBinding& workgroup_m,std::string before={}) {
+    emit_batch_read_instruction(out,"s_mul_i32",{scalar_temp,tile_m,workgroup_m.full()},
+        "// wgp0 * MT0",std::move(before));
+    emit_batch_read_instruction(out,"v_sub_u32",{bias_address,coordinate_m,scalar_temp});
+    emit_batch_read_instruction(out,"v_lshlrev_b32",{bias_address,{2,HexImmediate{}},bias_address},
+        "// Bias address scaled by BPE");
+}
+
+inline void emit_output_bias_scale_lds_reads(ReferenceProgram& out,const OutputVariantInputs& in,
+    Reg bias_address,Reg bias,Reg scale,bool wait_for_writes,std::string before={}) {
+    if(wait_for_writes) {
+        emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt(0)"}},
+            "// Wait for LDS write",std::move(before));
+        before.clear();
+        out.emit("s_barrier",{},{.comment="// LDS write barrier"});
+    }
+    out.emit("ds_read_b32",{bias,bias_address},{.before=std::move(before),.comment="// load Bias",
+        .instruction_modifier="offset:"+std::to_string(in.bias_lds_offset)});
+    out.emit("ds_read_b32",{scale,bias_address},{.comment="// load scaleAlpha",
+        .instruction_modifier="offset:"+std::to_string(in.scale_lds_offset)});
+}
+
 inline void emit_output_bias_scale_reads(ReferenceProgram& out,const OutputVariantInputs& in,
     const OutputVariantRegisters& r,bool initialize,std::string before) {
     if(initialize) {
-        emit_batch_read_instruction(out,"s_mul_i32",{r.row_delta,in.tile_m,in.workgroup_m.full()},
-            "// wgp0 * MT0",std::move(before));
+        emit_output_bias_address(out,r.bias_address,r.coordinate_m,r.row_delta,in.tile_m,in.workgroup_m,
+            std::move(before));
         before.clear();
-        emit_batch_read_instruction(out,"v_sub_u32",{r.bias_address,r.coordinate_m,r.row_delta});
-        emit_batch_read_instruction(out,"v_lshlrev_b32",{r.bias_address,{2,HexImmediate{}},r.bias_address},
-            "// Bias address scaled by BPE");
-        emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt(0)"}},"// Wait for LDS write");
-        out.emit("s_barrier",{},{.comment="// LDS write barrier"});
     }
-    out.emit("ds_read_b32",{r.bias,r.bias_address},{.before=std::move(before),.comment="// load Bias",
-        .instruction_modifier="offset:"+std::to_string(in.bias_lds_offset)});
-    out.emit("ds_read_b32",{r.scale,r.bias_address},{.comment="// load scaleAlpha",
-        .instruction_modifier="offset:"+std::to_string(in.scale_lds_offset)});
+    emit_output_bias_scale_lds_reads(out,in,r.bias_address,r.bias,r.scale,initialize,std::move(before));
 }
 
 inline void emit_output_scale_and_bias(ReferenceProgram& out,const BatchReadOperand& value,Reg scale,Reg bias) {
@@ -164,8 +188,24 @@ inline void emit_output_next_row(ReferenceProgram& out,const BatchReadBinding& d
         "// incToNextRow(1): gra SRD += inc(upper)");
 }
 
+inline std::string output_alpha_batch_note(unsigned first) {
+    return "\n/* rC *= alpha batchElements=[(0, 0, "+std::to_string(first)+", 0), (0, 0, "+
+           std::to_string(first+1)+", 0)] */\n";
+}
+
+inline void emit_output_alpha_pair(ReferenceProgram& out,const BatchReadBinding& value_alias,
+    Reg values,const BatchReadBinding& alpha_pair,unsigned first) {
+    const auto alpha=alpha_pair.full();
+    const auto index=values.first-value_alias.reg.first;
+    const ReferenceRegister packed{std::string(value_alias.alias),index,false,{},true};
+    out.emit("v_pk_mul_f32",{values,alpha.value,values},{.before=output_alpha_batch_note(first),
+        .comment="// *= alpha (pk)",.operands={packed,alpha.display,packed},
+        .instruction_modifier="op_sel_hi:[0,1,1]"});
+}
+
 inline void emit_interior_output_batches(ReferenceProgram& out,const OutputVariantInputs& in,
-    AccumulatorRange accumulators,const OutputVariantRegisters& r,Activation activation) {
+    AccumulatorRange accumulators,const OutputVariantRegisters& r,Activation activation,
+    const std::optional<BatchReadBinding>& alpha_pair={}) {
     const auto element_note=[](unsigned element) {
         return "/* (d1,vc1,d0,vc0)=(0,"+std::to_string(element)+",0,0) */\n";
     };
@@ -182,6 +222,7 @@ inline void emit_interior_output_batches(ReferenceProgram& out,const OutputVaria
         }
         emit_workspace_store_value(out,in.value_alias,r.values.part(0),accumulators,first,std::move(before));
         emit_workspace_store_value(out,in.value_alias,r.values.part(1),accumulators,first+1);
+        if(alpha_pair) emit_output_alpha_pair(out,in.value_alias,r.values,*alpha_pair,first);
         emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt(0)"}},
             "// dscnt(0) = 2 - 1 (bias) - 1 (scaleAlphaVec) (interleaved)",
             "\n/* apply mask, calc new C and issue writes */\n\n");
@@ -199,25 +240,31 @@ inline void emit_interior_output_batches(ReferenceProgram& out,const OutputVaria
     }
 }
 
+inline void emit_interior_output_variants(ReferenceProgram& out,const OutputVariantInputs& in,
+    AccumulatorRange accumulators,const OutputVariantRegisters& r,std::string_view activation_suffix,
+    std::string_view output_end,const std::optional<BatchReadBinding>& alpha_pair={}) {
+    validate_output_variant(in,accumulators,r,alpha_pair);
+    emit_output_activation_dispatch(out,in.activation.type,activation_suffix,
+        "\n/* edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2 */\n");
+    const auto activation_end=output_activation_label("End",activation_suffix);
+    for(const auto& [activation,name]:output_activation_cases) {
+        out.label(output_activation_label(name,activation_suffix));
+        emit_interior_output_batches(out,in,accumulators,r,activation,alpha_pair);
+        if(activation!=output_activation_cases.back().kind) out.emit("s_branch",{activation_end});
+    }
+    out.label(activation_end);
+    emit_batch_read_instruction(out,"s_branch",{output_end},"// jump to end");
+}
+
 inline ReferenceProgram emit_optimized_output(const OutputVariantInputs& in,AccumulatorRange accumulators,
     const OutputVariantRegisters& r,const OptimizedOutputLabels& labels) {
-    validate_output_variant(in,accumulators,r);
     ReferenceProgram out;
     std::string release;
     for(const auto alias:labels.released_aliases) release+=".set "+std::string(alias)+", UNDEF\n";
     out.label(std::string(labels.partial_output),{.before=std::move(release)});
     out.label(std::string(labels.factor_output));
     out.label(std::string(labels.interior));
-    emit_output_activation_dispatch(out,in.activation.type,{},
-        "\n/* edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2 */\n");
-    const auto activation_end=output_activation_label("End");
-    for(const auto& [activation,name]:output_activation_cases) {
-        out.label(output_activation_label(name));
-        emit_interior_output_batches(out,in,accumulators,r,activation);
-        if(activation!=output_activation_cases.back().kind) out.emit("s_branch",{activation_end});
-    }
-    out.label(activation_end);
-    emit_batch_read_instruction(out,"s_branch",{labels.output_end},"// jump to end");
+    emit_interior_output_variants(out,in,accumulators,r,{},labels.output_end);
     out.label(std::string(labels.output_end));
     out.emit("s_endpgm",{},{.before="\n",.comment="// Kernel End"});
     return out;

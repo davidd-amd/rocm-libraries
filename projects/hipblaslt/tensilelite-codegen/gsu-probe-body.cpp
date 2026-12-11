@@ -3,14 +3,17 @@
 
 #include "gsu-probe-body.hpp"
 
+#include "app/k0-beta-zero-output.hpp"
 #include "app/k0-gsu.hpp"
-#include "app/k0-output-variant.hpp"
 #include "probe.hpp"
 
 namespace tensilelite::codegen {
 
 namespace {
-void write_gsu_probe(std::ostream& out,bool direct_output) {
+enum class ProbeOutput { workspace, setup, beta_zero };
+
+void write_gsu_probe(std::ostream& out,ProbeOutput stage) {
+    const bool direct_output=stage!=ProbeOutput::workspace;
     const auto entry=emit_kernel_entry(k0::entry_inputs(),k0::entry_registers);
     const auto route=k0::emit_grouped_route(entry.bindings);
     const auto grouped=k0::emit_external_route(route.selected,route.packed_arguments);
@@ -116,6 +119,11 @@ void write_gsu_probe(std::ostream& out,bool direct_output) {
         span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store));
         span("tl07a",2,setup.scale_and_bias);
         out<<"tl07a_ordinary_end:\n";
+        if(stage==ProbeOutput::beta_zero) {
+            span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,ordinary.fields));
+            // The beta-active branch and shared output join are supplied by TL-07c.
+            out<<k0::beta_active_label<<":\ns_endpgm\n"<<k0::ordinary_output_end<<":\n";
+        }
     } else {
         const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators);
         out<<"tl10_store_begin:\n";
@@ -128,11 +136,15 @@ void write_gsu_probe(std::ostream& out,bool direct_output) {
 }
 
 void write_gsu_probe(std::ostream& out) {
-    write_gsu_probe(out,false);
+    write_gsu_probe(out,ProbeOutput::workspace);
 }
 
 void write_output_setup_probe(std::ostream& out) {
-    write_gsu_probe(out,true);
+    write_gsu_probe(out,ProbeOutput::setup);
+}
+
+void write_beta_zero_output_probe(std::ostream& out) {
+    write_gsu_probe(out,ProbeOutput::beta_zero);
 }
 
 }

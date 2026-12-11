@@ -3,11 +3,12 @@
 
 #pragma once
 
-#include "kernel.hpp"
+#include "reference-assembly.hpp"
 
 #include <bit>
 #include <cassert>
 #include <charconv>
+#include <cmath>
 #include <limits>
 #include <map>
 
@@ -15,6 +16,7 @@ struct Machine {
     std::array<std::uint32_t,tensilelite::codegen::kPrototypeRegisterBound> regs{},vector_regs{};
     std::array<std::uint32_t,tensilelite::codegen::kPrototypeRegisterBound> accumulator_regs{};
     std::map<std::uint64_t,std::uint64_t> memory;
+    std::map<std::uint32_t,std::uint32_t> lds;
     std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
     bool carry=false;
     unsigned loads=0;
@@ -35,10 +37,16 @@ struct Machine {
             return (r->bank==tensilelite::codegen::Bank::Scalar?regs:vector_regs).at(r->first);
         return std::uint32_t(std::get<std::int64_t>(x));
     }
+    void run(const tensilelite::codegen::ReferenceProgram& program) {
+        run(program.instructions,false,{},program.formats);
+    }
     void run(const tensilelite::codegen::Sequence& program,bool stop_before_vector=false,
-             std::string_view stop_before_opcode={}) {
+             std::string_view stop_before_opcode={},
+             std::span<const tensilelite::codegen::ReferenceFormat> formats={}) {
         namespace cg=tensilelite::codegen;
         const auto& nodes=program.nodes();
+        if(!formats.empty() && formats.size()!=nodes.size())
+            throw std::logic_error("batch test instruction metadata count mismatch");
         for(auto cursor=nodes.begin();cursor!=nodes.end();++cursor) {
             if(std::holds_alternative<cg::Label>(*cursor)) continue;
             const auto& instruction=std::get<cg::Instruction>(*cursor);
@@ -47,10 +55,14 @@ struct Machine {
             if(op==stop_before_opcode) return;
             if(stop_before_vector && op.starts_with("v_")) return;
             if(op=="s_endpgm") return;
-            if(op=="s_waitcnt" || op=="s_setprio" || op=="s_nop") continue;
-            if(op.starts_with("s_cmp_") || op=="s_cmpk_gt_u32") {
+            if(op=="s_waitcnt" || op=="s_setprio" || op=="s_nop" || op=="s_barrier") continue;
+            const std::string_view modifier=formats.empty()?std::string_view{}:
+                formats[static_cast<std::size_t>(cursor-nodes.begin())].instruction_modifier;
+            if(op.starts_with("s_cmp_") || op.starts_with("s_cmpk_")) {
                 const auto left=read(a.at(0)),right=read(a.at(1));
                 if(op=="s_cmp_eq_u32") carry=left==right;
+                else if(op=="s_cmpk_eq_u32")
+                    carry=left==std::uint32_t(std::bit_cast<std::int16_t>(std::uint16_t(right)));
                 else if(op=="s_cmp_lg_u32") carry=left!=right;
                 else if(op=="s_cmp_lt_u32") carry=left<right;
                 else if(op=="s_cmp_ge_u32") carry=left>=right;
@@ -61,7 +73,12 @@ struct Machine {
                 continue;
             }
             if(op.starts_with("v_")) {
-                run_vector_instruction(instruction);
+                run_vector_instruction(instruction,modifier);
+                continue;
+            }
+            if(op=="ds_read_b32") {
+                if(exec_active)
+                    vector_regs.at(std::get<cg::Reg>(a.at(0)).first)=lds.at(read(a.at(1))+lds_offset(modifier));
                 continue;
             }
             if(op=="buffer_store_dword") {
@@ -147,13 +164,39 @@ struct Machine {
     }
 
 private:
+    static std::uint32_t lds_offset(std::string_view modifier) {
+        constexpr std::string_view prefix="offset:";
+        if(!modifier.starts_with(prefix)) throw std::logic_error("expected a test LDS byte offset");
+        return parse_u32(modifier.substr(prefix.size()),10);
+    }
+
+    static std::uint32_t parse_u32(std::string_view text,int base) {
+        std::uint32_t result{};
+        const auto end=text.data()+text.size();
+        const auto parsed=std::from_chars(text.data(),end,result,base);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end) throw std::logic_error("invalid test immediate");
+        return result;
+    }
+
+    float read_f32(const tensilelite::codegen::Operand& operand) const {
+        const auto* text=std::get_if<std::string>(&operand);
+        if(!text) return std::bit_cast<float>(read(operand));
+        if(text->starts_with("0x"))
+            return std::bit_cast<float>(parse_u32(std::string_view(*text).substr(2),16));
+        float result{};
+        const auto end=text->data()+text->size();
+        const auto parsed=std::from_chars(text->data(),end,result);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=end) throw std::logic_error("invalid test float immediate");
+        return result;
+    }
+
     static std::uint32_t truncate_to_u32(double value) {
         if(!(value>=0 && value<double(std::uint64_t{1}<<32)))
             throw std::logic_error("batch test float-to-integer conversion out of range");
         return static_cast<std::uint32_t>(value);
     }
 
-    void run_vector_instruction(const tensilelite::codegen::Instruction& instruction) {
+    void run_vector_instruction(const tensilelite::codegen::Instruction& instruction,std::string_view modifier) {
         namespace cg=tensilelite::codegen;
         const auto& op=instruction.opcode;
         const auto& a=instruction.operands;
@@ -180,7 +223,7 @@ private:
             pair(dest,read(a.at(1))<read(a.at(2)));
             return;
         }
-        const auto f32=[&](unsigned i) { return std::bit_cast<float>(read(a.at(i))); };
+        const auto f32=[&](unsigned i) { return read_f32(a.at(i)); };
         const auto f64=[&](unsigned i) { return std::bit_cast<double>(pair(std::get<cg::Reg>(a.at(i)))); };
         auto& low=vector_regs.at(dest.first);
         if(op=="v_mov_b32") low=read(a.at(1));
@@ -208,6 +251,20 @@ private:
         else if(op=="v_cvt_f32_u32") low=std::bit_cast<std::uint32_t>(float(read(a.at(1))));
         else if(op=="v_rcp_iflag_f32") low=std::bit_cast<std::uint32_t>(1.0f/f32(1));
         else if(op=="v_mul_f32") low=std::bit_cast<std::uint32_t>(f32(1)*f32(2));
+        else if(op=="v_add_f32") low=std::bit_cast<std::uint32_t>(f32(1)+f32(2));
+        else if(op=="v_min_f32") low=std::bit_cast<std::uint32_t>(std::fmin(f32(1),f32(2)));
+        else if(op=="v_max_f32") low=std::bit_cast<std::uint32_t>(std::fmax(f32(1),f32(2)));
+        else if(op=="v_exp_f32") low=std::bit_cast<std::uint32_t>(std::exp2(f32(1)));
+        else if(op=="v_rcp_f32") low=std::bit_cast<std::uint32_t>(1.0f/f32(1));
+        else if(op=="v_fma_f32") low=std::bit_cast<std::uint32_t>(std::fma(f32(1),f32(2),f32(3)));
+        else if(op=="v_pk_mul_f32") {
+            if(modifier!="op_sel_hi:[0,1,1]") throw std::logic_error("unsupported test packed multiply layout");
+            const auto source=std::get<cg::Reg>(a.at(2));
+            const auto alpha=f32(1);
+            const auto high=std::bit_cast<float>(vector_regs.at(source.part(1).first));
+            low=std::bit_cast<std::uint32_t>(alpha*f32(2));
+            vector_regs.at(dest.part(1).first)=std::bit_cast<std::uint32_t>(alpha*high);
+        }
         else if(op=="v_cvt_u32_f32") low=truncate_to_u32(f32(1));
         else if(op=="v_cvt_f64_u32") pair(dest,std::bit_cast<std::uint64_t>(double(read(a.at(1)))));
         else if(op=="v_rcp_f64") pair(dest,std::bit_cast<std::uint64_t>(1.0/f64(1)));

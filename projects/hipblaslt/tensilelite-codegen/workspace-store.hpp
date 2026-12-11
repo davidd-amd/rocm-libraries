@@ -120,17 +120,28 @@ inline void emit_workspace_buffer_store(ReferenceProgram& out,const BatchReadBin
         .comment="// store D",.operands={{},{},srd.display},.instruction_modifier="offen offset:0"});
 }
 
+inline void emit_output_bounds_mask(ReferenceProgram& out,const std::array<Reg,2>& coordinates,
+    const std::array<BatchReadBinding,2>& extents,const std::array<Reg,2>& masks,std::string before={}) {
+    emit_batch_read_instruction(out,"v_cmp_lt_u32",{masks[0],coordinates[0],extents[0].full()},
+        "// coord0 < size0",std::move(before));
+    emit_batch_read_instruction(out,"v_cmp_lt_u32",{masks[1],coordinates[1],extents[1].full()},
+        "// coord1 < size1");
+    emit_batch_read_instruction(out,"s_and_b64",{masks[1],masks[0],masks[1]},"// in0 && in1");
+}
+
+inline void emit_output_masked_offset(ReferenceProgram& out,Reg byte_offset,Reg row_offset,
+    Reg coordinate_m,Reg valid_lanes,Reg buffer_oob,unsigned element_shift,std::string_view tensor="D") {
+    emit_batch_read_instruction(out,"v_add_lshl_u32",{byte_offset,row_offset,coordinate_m,element_shift},
+        "// scaleToBpe: accumulate d0 lower and *= bpe into Cin addr (multiple bpe)");
+    emit_batch_read_instruction(out,"v_cndmask_b32",{byte_offset,buffer_oob,byte_offset,valid_lanes},
+        "// LD"+std::string(tensor)+" clip if OOB. offset");
+}
+
 inline void emit_workspace_store_masked_offset(ReferenceProgram& out,const WorkspaceStoreInputs& in,
     const WorkspaceStoreRegisters& r,Reg byte_offset,std::string before={}) {
-    emit_batch_read_instruction(out,"v_cmp_lt_u32",{r.masks[0],r.coordinates[0],in.axes[0].extent.full()},
-        "// coord0 < size0",std::move(before));
-    emit_batch_read_instruction(out,"v_cmp_lt_u32",{r.masks[1],r.coordinates[1],in.axes[1].extent.full()},
-        "// coord1 < size1");
-    emit_batch_read_instruction(out,"s_and_b64",{r.masks[1],r.masks[0],r.masks[1]},"// in0 && in1");
-    emit_batch_read_instruction(out,"v_add_lshl_u32",{byte_offset,r.row_offsets[1],r.coordinates[0],
-        std::countr_zero(in.element_bytes)},"// scaleToBpe: accumulate d0 lower and *= bpe into Cin addr (multiple bpe)");
-    emit_batch_read_instruction(out,"v_cndmask_b32",{byte_offset,r.edge_oob,byte_offset,r.masks[1]},
-        "// LDD clip if OOB. offset");
+    emit_output_bounds_mask(out,r.coordinates,{in.axes[0].extent,in.axes[1].extent},r.masks,std::move(before));
+    emit_output_masked_offset(out,byte_offset,r.row_offsets[1],r.coordinates[0],r.masks[1],
+                             r.edge_oob,std::countr_zero(in.element_bytes));
 }
 
 inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool include_allocation=true) {
