@@ -1,0 +1,501 @@
+{
+  "status": "Source-reviewed ownership and exact intervals; owner probe implementation remains in provider tickets",
+  "reference": "k0.s",
+  "bytes": 410345,
+  "sha256": "183261189721b564bd4c6d655f4b7a818454968b056211125d8583d76da6a4ea",
+  "owner_checks": {
+    "TL-03": "grouped-arguments-probe",
+    "TL-03a": "kernel-entry-probe",
+    "TL-04a": "external-arguments-probe",
+    "TL-04b": "descriptor-reference-probe",
+    "TL-05": "batch-transport-probe",
+    "TL-07": "reduction-probe",
+    "TL-07a": "output-setup-probe",
+    "TL-07b": "beta-zero-output-probe",
+    "TL-07c": "beta-active-output-probe",
+    "TL-08a": "launch-mapping-probe",
+    "TL-08b": "stagger-traversal-probe",
+    "TL-09": "gsu-partition-probe",
+    "TL-10": "gsu-workspace-probe",
+    "TL-14d": "reference-renderer-probe"
+  },
+  "spans": [
+    {
+      "start_byte": 0,
+      "end_byte": 3064,
+      "first_line": 1,
+      "last_line": 12,
+      "owner": "TL-14d",
+      "region": "File start, target and symbol directives",
+      "sha256": "cc142ba713ceef5b4fccf99412a007c6ab929cc7f833ebba78aae0ef7b0cae15"
+    },
+    {
+      "start_byte": 3064,
+      "end_byte": 4626,
+      "first_line": 13,
+      "last_line": 29,
+      "owner": "TL-04b",
+      "region": "Launch descriptor and preload declarations",
+      "sha256": "2801b6b1ebda1e4e806cdf80e0982a0cd0eb2308fb87f61fc13c22e2e6a103b5"
+    },
+    {
+      "start_byte": 4626,
+      "end_byte": 5051,
+      "first_line": 30,
+      "last_line": 45,
+      "owner": "TL-14d",
+      "region": "Section switch and configuration banner",
+      "sha256": "5db2413118ca6915fe332fb66594c565b9139f106833df7aedf312efee1902de"
+    },
+    {
+      "start_byte": 5051,
+      "end_byte": 13004,
+      "first_line": 46,
+      "last_line": 244,
+      "owner": "TL-04b",
+      "region": "Complete kernel metadata block",
+      "sha256": "b7532932c1dca9c03f859baca7c860753f48f58c195d8d45174c895072b872ed"
+    },
+    {
+      "start_byte": 13004,
+      "end_byte": 17862,
+      "first_line": 245,
+      "last_line": 375,
+      "owner": "TL-14d",
+      "region": "Entry label, symbolic register aliases and constants",
+      "sha256": "d59707609a0210283c02d267a00fc57ccccef8b830431d3a9ce5723d8083e363"
+    },
+    {
+      "start_byte": 17862,
+      "end_byte": 22460,
+      "first_line": 376,
+      "last_line": 490,
+      "owner": "TL-03a",
+      "region": "Preload and legacy prologues, common entry and LDS clamp",
+      "sha256": "f2de856424cca47eb24a9b1924847aaee92628148d128b4daff779ff15c476ab"
+    },
+    {
+      "start_byte": 22460,
+      "end_byte": 25812,
+      "first_line": 491,
+      "last_line": 555,
+      "owner": "TL-08a",
+      "region": "XCC redistribution",
+      "sha256": "64a80973a0d7f259fc914214767aebfeff13e17fd375e2e5135899e31a0ce1d3"
+    },
+    {
+      "start_byte": 25812,
+      "end_byte": 26080,
+      "first_line": 556,
+      "last_line": 564,
+      "owner": "TL-03a",
+      "region": "Ordinary entry dispatch and register-init boundary",
+      "sha256": "fb694c7c2b06cc8c599b6f1cb783a8f97bd27dcc7060ca28bf1684c2049cfa22"
+    },
+    {
+      "start_byte": 26080,
+      "end_byte": 34129,
+      "first_line": 565,
+      "last_line": 674,
+      "owner": "TL-07",
+      "region": "Ordinary LDS read/write index setup",
+      "sha256": "a42c97de1cfc6e217a101458470e71271dd39edbe5a01790b4041334fb7efae3"
+    },
+    {
+      "start_byte": 34129,
+      "end_byte": 37263,
+      "first_line": 675,
+      "last_line": 719,
+      "owner": "TL-08a",
+      "region": "Ordinary flattened grid decode",
+      "sha256": "015a31caf1f4f9a26cb663574c0a8e1b430897d43b1f0c79d9dc97775239db16"
+    },
+    {
+      "start_byte": 37263,
+      "end_byte": 40702,
+      "first_line": 720,
+      "last_line": 803,
+      "owner": "TL-03",
+      "region": "Grouped entry, packed record selection and load",
+      "sha256": "5bf3cc9579f37effa8e13715780b08be399c805853e46ef254d00ed0ab530e39"
+    },
+    {
+      "start_byte": 40702,
+      "end_byte": 41897,
+      "first_line": 804,
+      "last_line": 820,
+      "owner": "TL-04a",
+      "region": "External record selection and loads",
+      "sha256": "b34efd7405a796c27775b8f4eab507ba01c9e8dedf176bd350118424c84db487"
+    },
+    {
+      "start_byte": 41897,
+      "end_byte": 50059,
+      "first_line": 821,
+      "last_line": 934,
+      "owner": "TL-07",
+      "region": "Grouped LDS read/write index setup",
+      "sha256": "fee56dc30ca4c6427e1f499d047abc232fedc29de67f7c89e57729c42e2dbe10"
+    },
+    {
+      "start_byte": 50059,
+      "end_byte": 50221,
+      "first_line": 935,
+      "last_line": 941,
+      "owner": "TL-03a",
+      "region": "Grouped zero-output early stop",
+      "sha256": "96db015dc4f4c880a59fc21d68a7a298dcd391a773dc4393632d50ef0cc585c9"
+    },
+    {
+      "start_byte": 50221,
+      "end_byte": 53519,
+      "first_line": 942,
+      "last_line": 993,
+      "owner": "TL-08a",
+      "region": "Grouped flattened grid decode and workgroup bounds",
+      "sha256": "d090c617a37163d4684b3db76ce3fdbe711e596d4a10842bcf220a304ca289d4"
+    },
+    {
+      "start_byte": 53519,
+      "end_byte": 53539,
+      "first_line": 994,
+      "last_line": 994,
+      "owner": "TL-03",
+      "region": "Shared ordinary/grouped record route join label",
+      "sha256": "90df56f8f801f28d2d767307afdd5c54c6ddda9cf5660e35a8ed83663caa57fd"
+    },
+    {
+      "start_byte": 53539,
+      "end_byte": 53825,
+      "first_line": 995,
+      "last_line": 1005,
+      "owner": "TL-14d",
+      "region": "Register aliases established at the route join",
+      "sha256": "f7a2a8984bb077bc6d9a59779e2669ebe73d3c8e718f9d6938c9086ac308fa33"
+    },
+    {
+      "start_byte": 53825,
+      "end_byte": 54584,
+      "first_line": 1006,
+      "last_line": 1014,
+      "owner": "TL-05",
+      "region": "Argument-route guard and A/B address pre-padding",
+      "sha256": "ad41f304cb7f8b5410055f76d5e79cf01bb089adab4c7020a93da3ef82df88c3"
+    },
+    {
+      "start_byte": 54584,
+      "end_byte": 54903,
+      "first_line": 1015,
+      "last_line": 1019,
+      "owner": "TL-14d",
+      "region": "First renderer slice using the alpha-zero guard",
+      "sha256": "3ed32750b6a4a16e060708378bd0bdb07042d6dfab7e12111444a1ebec0bf108"
+    },
+    {
+      "start_byte": 54903,
+      "end_byte": 55040,
+      "first_line": 1020,
+      "last_line": 1024,
+      "owner": "TL-14d",
+      "region": "Tile setup opening separator and banner",
+      "sha256": "81b624d1468290aaf4d78af2a332bc8d832881abfb4a5765c206ab6f12e544cc"
+    },
+    {
+      "start_byte": 55040,
+      "end_byte": 59158,
+      "first_line": 1025,
+      "last_line": 1080,
+      "owner": "TL-09",
+      "region": "Split index and Y normalization",
+      "sha256": "6cd7f8f7cd1ecda7a67275d13597004214bf595b730fcdfc7c04a2af8b093355"
+    },
+    {
+      "start_byte": 59158,
+      "end_byte": 67739,
+      "first_line": 1081,
+      "last_line": 1193,
+      "owner": "TL-08a",
+      "region": "Workgroup mapping",
+      "sha256": "126b797b34355925a4349b066f85c56fc5913de5bf59281a115fcc011d3a0e9f"
+    },
+    {
+      "start_byte": 67739,
+      "end_byte": 68701,
+      "first_line": 1194,
+      "last_line": 1222,
+      "owner": "TL-05",
+      "region": "Global read setup and A tile-offset terms before adding split offset",
+      "sha256": "9b0e58532be6fcbabaf8b24a01ef7e196dd57cebd43d314a65d6f341b3b8cd42"
+    },
+    {
+      "start_byte": 68701,
+      "end_byte": 71643,
+      "first_line": 1223,
+      "last_line": 1257,
+      "owner": "TL-09",
+      "region": "Split offset for A in round-robin and coalesced modes",
+      "sha256": "5917f173a90ef3befaa0c0d736623505d37caf290ac177ecb314cee0db41f9b5"
+    },
+    {
+      "start_byte": 71643,
+      "end_byte": 76119,
+      "first_line": 1258,
+      "last_line": 1312,
+      "owner": "TL-05",
+      "region": "A descriptor limits and batched bases, then B tile-offset terms",
+      "sha256": "4bef772236a7f65ad844697c679d6d6345610d0661eb887fb1791684d12144a9"
+    },
+    {
+      "start_byte": 76119,
+      "end_byte": 79061,
+      "first_line": 1313,
+      "last_line": 1347,
+      "owner": "TL-09",
+      "region": "Split offset for B in round-robin and coalesced modes",
+      "sha256": "e83c18bb3a943027173897f7712bfbd24db1e2f5b13e5ca0c9862dac7a96a47c"
+    },
+    {
+      "start_byte": 79061,
+      "end_byte": 85779,
+      "first_line": 1348,
+      "last_line": 1428,
+      "owner": "TL-05",
+      "region": "B descriptor limits and batched bases, then final A/B read offsets",
+      "sha256": "2b6b912d7da819c225c8e8840439eb9f0546557c77e1b68e2ab3d0d328d6c3eb"
+    },
+    {
+      "start_byte": 85779,
+      "end_byte": 86705,
+      "first_line": 1429,
+      "last_line": 1442,
+      "owner": "TL-09",
+      "region": "A/B read increments derived from the split step stride",
+      "sha256": "02444eed3b18b643849fde3a0b11ec823c6792d86c6bb0d8138dd3ce28b3ada8"
+    },
+    {
+      "start_byte": 86705,
+      "end_byte": 89169,
+      "first_line": 1443,
+      "last_line": 1471,
+      "owner": "TL-09",
+      "region": "Split-local loop sizing",
+      "sha256": "b0bffc6b71c414f909f684f47be9e694afb6014c88878cf0369ca28eca1947b0"
+    },
+    {
+      "start_byte": 89169,
+      "end_byte": 93402,
+      "first_line": 1472,
+      "last_line": 1544,
+      "owner": "TL-08b",
+      "region": "Stagger start and read pointer adjustment",
+      "sha256": "18f23656757e14016c846fc8715369aa1228896f2aeb16b43ab21e8f4cb1ddde"
+    },
+    {
+      "start_byte": 93402,
+      "end_byte": 95032,
+      "first_line": 1545,
+      "last_line": 1564,
+      "owner": "TL-07",
+      "region": "Local-read initialization, first global prefetch and empty-loop branch",
+      "sha256": "0cf8e24df67f2a4bd1c766552b1992267c2084443ae6d2c253367db1d57a0f91"
+    },
+    {
+      "start_byte": 95032,
+      "end_byte": 96654,
+      "first_line": 1565,
+      "last_line": 1588,
+      "owner": "TL-08b",
+      "region": "Initial A/B read increments and wrap",
+      "sha256": "fad2e27af0c70d89bff17a3450e5c9fd992222bfad31a9559e3c291b6649be59"
+    },
+    {
+      "start_byte": 96654,
+      "end_byte": 96789,
+      "first_line": 1589,
+      "last_line": 1591,
+      "owner": "TL-14d",
+      "region": "Tile setup ending banner",
+      "sha256": "1e7e124f57a73756530bbd1d0d13668833069d20cad4a1c52a45099cc653f8d7"
+    },
+    {
+      "start_byte": 96789,
+      "end_byte": 96917,
+      "first_line": 1592,
+      "last_line": 1593,
+      "owner": "TL-07",
+      "region": "Shadow-init entry and argument-read delay",
+      "sha256": "a33e1cacbc398a8eb988386015c025997261a5763bc340aecfb3f8f5ed5dcf8b"
+    },
+    {
+      "start_byte": 96917,
+      "end_byte": 105311,
+      "first_line": 1594,
+      "last_line": 1699,
+      "owner": "TL-05",
+      "region": "C/D descriptor setup, split gate and pointer-array loads",
+      "sha256": "ee23fd435dd8a8fe2da908aab7b55654fc9030629ad25cc408057943813ea105"
+    },
+    {
+      "start_byte": 105311,
+      "end_byte": 106747,
+      "first_line": 1700,
+      "last_line": 1724,
+      "owner": "TL-10",
+      "region": "Workspace descriptor adjustment for split output",
+      "sha256": "cdaf662b407ac25cefd5bec6c087b9e076d1d397cf6e55a8d54823e2183bce34"
+    },
+    {
+      "start_byte": 106747,
+      "end_byte": 113925,
+      "first_line": 1725,
+      "last_line": 1825,
+      "owner": "TL-07",
+      "region": "Accumulator init, prefetch staging, LDS and main loop entry",
+      "sha256": "da12b48dbd6fb876f34f54cadda0b5edb6a9029f28d80a727b26722d4c30347c"
+    },
+    {
+      "start_byte": 113925,
+      "end_byte": 115416,
+      "first_line": 1826,
+      "last_line": 1846,
+      "owner": "TL-08b",
+      "region": "A/B advance and wrap in first scheduled loop",
+      "sha256": "d3d8cd99a33715a5704a8c697a078ef666e76c8cb211480408c128425fa48c87"
+    },
+    {
+      "start_byte": 115416,
+      "end_byte": 124233,
+      "first_line": 1847,
+      "last_line": 1961,
+      "owner": "TL-07",
+      "region": "First main-loop LDS and compute schedule",
+      "sha256": "59cc23005f7373d678d942f0772cffcc3c9d5c133b417fad140bea28ad6f1bd2"
+    },
+    {
+      "start_byte": 124233,
+      "end_byte": 125748,
+      "first_line": 1962,
+      "last_line": 1984,
+      "owner": "TL-08b",
+      "region": "A/B advance and wrap in second scheduled loop",
+      "sha256": "20af96e96dad815199cfe0b0aba88eb34822471c24bbb6c4676d05d7e4ba8076"
+    },
+    {
+      "start_byte": 125748,
+      "end_byte": 136497,
+      "first_line": 1985,
+      "last_line": 2132,
+      "owner": "TL-07",
+      "region": "Main loop completion, optimized no-load guard and reduction",
+      "sha256": "59567f9af66f25f94ab335109e2ca4400786548294098196ad5249c42a681243"
+    },
+    {
+      "start_byte": 136497,
+      "end_byte": 179078,
+      "first_line": 2133,
+      "last_line": 2792,
+      "owner": "TL-07a",
+      "region": "Optimized no-load output setup, activation variants and early kernel exit",
+      "sha256": "b8db0ac5c7c66f90828adbfd2251828ab203dcbd098015798ede67acf5ca00ab"
+    },
+    {
+      "start_byte": 179078,
+      "end_byte": 183002,
+      "first_line": 2793,
+      "last_line": 2855,
+      "owner": "TL-07",
+      "region": "Optimized no-load join, ordinary no-load reduction and tail setup",
+      "sha256": "cdec2759ad5c798d0811f3788cfda60e5bc1fc45b8ce14c65e8988831bbdf40c"
+    },
+    {
+      "start_byte": 183002,
+      "end_byte": 185404,
+      "first_line": 2856,
+      "last_line": 2889,
+      "owner": "TL-09",
+      "region": "Tail step count and split ownership for both split modes",
+      "sha256": "2d63145f9e72e34b1a8406ebad516c891c6efb4104f56b253d205beab6806cb7"
+    },
+    {
+      "start_byte": 185404,
+      "end_byte": 185665,
+      "first_line": 2890,
+      "last_line": 2893,
+      "owner": "TL-07",
+      "region": "Empty-tail guard and local-read counter initialization",
+      "sha256": "3c00ec356b7c634268858df172ebe828740dffb81b4d325a86d8b590e443cc4c"
+    },
+    {
+      "start_byte": 185665,
+      "end_byte": 188185,
+      "first_line": 2894,
+      "last_line": 2943,
+      "owner": "TL-08b",
+      "region": "A/B stagger removal before the reduction tail",
+      "sha256": "51898501ca996548d5d3846176f20851ebf1e02d85be2bd8e4455467b3d8cac2"
+    },
+    {
+      "start_byte": 188185,
+      "end_byte": 196418,
+      "first_line": 2944,
+      "last_line": 3080,
+      "owner": "TL-07",
+      "region": "Tail loads, LDS schedule, MFMA and cleanup",
+      "sha256": "1b267e10780b7dcc495fc86c40a3f8ff50af7a8ba1806d65328785a499f5c110"
+    },
+    {
+      "start_byte": 196418,
+      "end_byte": 199846,
+      "first_line": 3081,
+      "last_line": 3152,
+      "owner": "TL-07a",
+      "region": "Ordinary output block setup and accumulator and address mapping",
+      "sha256": "57586ac819cbd07aa78c6c2b417d2d65349bc3ac41eda9492bf64cdf9b215767"
+    },
+    {
+      "start_byte": 199846,
+      "end_byte": 209749,
+      "first_line": 3153,
+      "last_line": 3319,
+      "owner": "TL-10",
+      "region": "MultipleBuffer masks, stores and join into final output",
+      "sha256": "464389ac6ccb1e3d3a43c6c51e8834238c0850baa8d83429ad9d030e6563d651"
+    },
+    {
+      "start_byte": 209749,
+      "end_byte": 215043,
+      "first_line": 3320,
+      "last_line": 3394,
+      "owner": "TL-07a",
+      "region": "Output scale and bias staging before beta dispatch",
+      "sha256": "405f3ce3ff61af060621f172e7a7c10cae97faa2377ece4e57c95f898e976988"
+    },
+    {
+      "start_byte": 215043,
+      "end_byte": 302428,
+      "first_line": 3395,
+      "last_line": 4765,
+      "owner": "TL-07b",
+      "region": "Beta-zero dispatch, edge, activation and final-store variants",
+      "sha256": "b4442220fadd91f20618735a417e6ca8c7b5c4ae0e2e5fdd248daf794f505ae6"
+    },
+    {
+      "start_byte": 302428,
+      "end_byte": 410221,
+      "first_line": 4766,
+      "last_line": 6362,
+      "owner": "TL-07c",
+      "region": "Beta-active C loads, edge, activation and final-store variants",
+      "sha256": "03f8ca3b76c6e9a8987642170963eb0de06e1c49a0cea1fa3c3d9a4db5eecd35"
+    },
+    {
+      "start_byte": 410221,
+      "end_byte": 410345,
+      "first_line": 6363,
+      "last_line": 6365,
+      "owner": "TL-14d",
+      "region": "Kernel end and assembly trailer",
+      "sha256": "78560b94cd24f933572c27444fdd525cdf2fee9b34b63ee2498d1ef0f7fab518"
+    }
+  ]
+}

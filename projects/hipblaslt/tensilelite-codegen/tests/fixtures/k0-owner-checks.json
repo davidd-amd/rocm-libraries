@@ -1,0 +1,16 @@
+{
+  "TL-03": "grouped-arguments-probe",
+  "TL-03a": "kernel-entry-probe",
+  "TL-04a": "external-arguments-probe",
+  "TL-04b": "descriptor-reference-probe",
+  "TL-05": "batch-transport-probe",
+  "TL-07": "reduction-probe",
+  "TL-07a": "output-setup-probe",
+  "TL-07b": "beta-zero-output-probe",
+  "TL-07c": "beta-active-output-probe",
+  "TL-08a": "launch-mapping-probe",
+  "TL-08b": "stagger-traversal-probe",
+  "TL-09": "gsu-partition-probe",
+  "TL-10": "gsu-workspace-probe",
+  "TL-14d": "reference-renderer-probe"
+}

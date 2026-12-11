@@ -1,0 +1,122 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+cmake_minimum_required(VERSION 3.20)
+project(TensileLiteKernelEmission LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(CTest)
+option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
+
+function(add_prototype_executable name source)
+    add_executable(${name} ${source})
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+endfunction()
+
+add_library(register-allocation OBJECT register-allocation.cpp)
+target_compile_options(register-allocation PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+add_library(compute-probe-builder OBJECT probe.cpp)
+target_compile_options(compute-probe-builder PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+add_prototype_executable(generator main.cpp)
+target_link_libraries(generator PRIVATE compute-probe-builder register-allocation)
+
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(fixture_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    add_test(NAME k0-span-map COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-k0-span-map.py"
+        "${fixture_dir}/k0-span-map.json" "${fixture_dir}/k0-owner-checks.json")
+    set_tests_properties(k0-span-map PROPERTIES LABELS integration)
+
+    foreach(test IN ITEMS argument-test compute-test output-test routing-test host-argument-test)
+        set(source "${test}.cpp")
+        if(test STREQUAL "argument-test")
+            set(source test.cpp)
+        endif()
+        add_prototype_executable(${test} "${source}")
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES LABELS unit)
+    endforeach()
+
+    add_prototype_executable(probe-branch-test probe-branch-test.cpp)
+    target_link_libraries(probe-branch-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME probe-branch-test COMMAND probe-branch-test)
+    set_tests_properties(probe-branch-test PROPERTIES LABELS unit)
+
+    add_prototype_executable(register-allocation-test register-allocation-test.cpp)
+    target_link_libraries(register-allocation-test PRIVATE compute-probe-builder register-allocation)
+    add_test(NAME register-allocation-test COMMAND register-allocation-test)
+    set_tests_properties(register-allocation-test PROPERTIES LABELS unit)
+
+    set(TL_K0_REFERENCE_ASSEMBLY "${fixture_dir}/k0.s")
+    add_prototype_executable(external-record-fixture external-record-fixture.cpp)
+    add_test(NAME k0-argument-reference COMMAND external-record-fixture "${TL_K0_REFERENCE_ASSEMBLY}")
+    set_tests_properties(k0-argument-reference PROPERTIES LABELS integration)
+
+    foreach(probe IN ITEMS descriptor-test batch-test mfma activations fragments)
+        add_prototype_executable(${probe} "${probe}.cpp")
+    endforeach()
+
+    function(add_probe_check name target mode)
+        set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/probes/${name}")
+        set(probe_args
+            "-DPROGRAM=$<TARGET_FILE:${target}>"
+            "-DMODE=${mode}"
+            "-DOUTPUT_DIR=${output_dir}"
+            "-DFIXTURE_DIR=${fixture_dir}")
+        add_test(NAME ${name}-generate COMMAND "${CMAKE_COMMAND}"
+            ${probe_args} -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
+        set_tests_properties(${name}-generate PROPERTIES LABELS "integration;generation"
+            FIXTURES_SETUP ${name}-assembly-source)
+
+        add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}"
+            ${probe_args} -DASSEMBLE=ON "-DLLVM_MC=${TL_LLVM_MC}" "-DLLVM_READOBJ=${TL_LLVM_READOBJ}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
+        set_tests_properties(${name} PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_REQUIRED ${name}-assembly-source
+            FIXTURES_SETUP sibling-probe-objects
+            SKIP_REGULAR_EXPRESSION "CPU assembly disabled by configuration")
+    endfunction()
+
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        find_program(TL_LLVM_MC NAMES llvm-mc HINTS /opt/rocm/lib/llvm/bin REQUIRED)
+        find_program(TL_LLVM_READOBJ NAMES llvm-readobj HINTS /opt/rocm/lib/llvm/bin REQUIRED)
+        if(NOT EXISTS "${TL_LLVM_MC}" OR NOT EXISTS "${TL_LLVM_READOBJ}")
+            message(FATAL_ERROR "CPU assembly checks require existing llvm-mc and llvm-readobj paths")
+        endif()
+    else()
+        set(TL_LLVM_MC "")
+        set(TL_LLVM_READOBJ "")
+    endif()
+    add_test(NAME reject-incomplete-k0 COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:generator>" -DMODE=reject
+        "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/probes/reject-incomplete-k0"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
+    set_tests_properties(reject-incomplete-k0 PROPERTIES LABELS integration)
+    foreach(mode IN ITEMS compute batched-compute)
+        add_probe_check(${mode}-probe generator "${mode}")
+    endforeach()
+    add_probe_check(descriptor-probes descriptor-test descriptor)
+    add_probe_check(batch-probe batch-test batch)
+    foreach(probe IN ITEMS mfma activations fragments routing-test)
+        add_probe_check(${probe}-probe ${probe} stdout)
+    endforeach()
+
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            set(checkpoint_profile gcc)
+        elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            set(checkpoint_profile clang)
+        endif()
+        if(DEFINED checkpoint_profile)
+            add_test(NAME codegen-sibling-checkpoint COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-sibling-checkpoint.py"
+                "${checkpoint_profile}" "${CMAKE_CURRENT_BINARY_DIR}/probes")
+            set_tests_properties(codegen-sibling-checkpoint PROPERTIES LABELS "integration;cpu-assembly"
+                FIXTURES_REQUIRED sibling-probe-objects)
+        endif()
+    endif()
+endif()
