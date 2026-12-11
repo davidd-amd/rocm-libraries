@@ -57,6 +57,11 @@ int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) 
             }
         }
     }
+    if(destination.empty()) {
+        std::cout<<assembly->source.text;
+        std::cout.flush();
+        return std::cout ? 0 : 1;
+    }
     return write_new_k0(destination,assembly->source.text);
 }
 
@@ -64,6 +69,8 @@ int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) 
 
 int main(int argc,char** argv) {
     namespace codegen=tensilelite::codegen;
+    if(argc==2 && std::string_view(argv[1])=="--emit-k0-stdout")
+        return emit_k0({},false);
     const auto& layout=tensilelite::app::k0_launch_argument_layout;
     const auto option=argc==3?std::string_view(argv[1]):std::string_view{};
     const bool batched=option=="--emit-batched-compute-probe";
