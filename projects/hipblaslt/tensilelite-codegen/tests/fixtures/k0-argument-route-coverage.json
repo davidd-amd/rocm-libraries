@@ -306,7 +306,7 @@
     {
       "id": "edge-tail",
       "owner": "TL-12d",
-      "unit_case": null,
+      "unit_case": "edge-tail",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": ["full", "edge"], "tail": [31, 0, 1], "m": 33, "n": 32, "k": [31, 32, 33]},
       "availability": {
         "kind": "host-selectable",
@@ -333,12 +333,12 @@
         {"line": 3407, "text": "s_cbranch_scc1 label_GW_B0_FD0_VW1_GSU1_Else"},
         {"line": 4775, "text": "s_cbranch_scc1 label_GW_B1_FD0_VW1_GSU1_Else"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "grouped-zero-n-stop",
       "owner": "TL-12d",
-      "unit_case": null,
+      "unit_case": "grouped-zero-n-stop",
       "inputs": {"route": "grouped-packed", "arg_type": 1, "batch_kind": "grouped", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "none", "tail": "none", "n": 0},
       "availability": {
         "kind": "synthetic",
@@ -358,12 +358,12 @@
         {"line": 938, "text": "label_EarlyStop_if_N_is_0:"},
         {"line": 939, "text": "s_endpgm"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "zero-k-output",
       "owner": "TL-12d",
-      "unit_case": null,
+      "unit_case": "zero-k-output",
       "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "m": 32, "n": 32, "k": 0},
       "availability": {
         "kind": "host-selectable",
@@ -386,7 +386,7 @@
         {"line": 3395, "text": "s_cmpk_eq_u32 s[sgprBeta], 0"},
         {"line": 4766, "text": "label_GW_B1_GSU1:"}
       ],
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "pointer-array-zero-effective-k",
