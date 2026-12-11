@@ -16,17 +16,22 @@ struct OrdinaryOutputTileLabels {
 };
 
 inline void emit_ordinary_output_tile_dispatch(ReferenceProgram& out,const MappedTile& tile,
-    const RoutedFields& fields,Reg scratch,const OrdinaryOutputTileLabels& labels) {
+    const RoutedFields& fields,Reg scratch,const OrdinaryOutputTileLabels& labels,std::string before="\n") {
     const std::array axes{
         WorkspaceStoreAxis{{fields.m,"sgprSizeI"},{tile_counts[0],"sgprNumWorkGroups0"},
             {tile.x,"sgprWorkGroup0"},store_coordinate_tile[0]},
         WorkspaceStoreAxis{{fields.n,"sgprSizeJ"},{tile_counts[1],"sgprNumWorkGroups1"},
             {tile.y,"sgprWorkGroup1"},store_coordinate_tile[1]}};
-    out.label(std::string(labels.output),{.before="\n"});
+    out.label(std::string(labels.output),{.before=std::move(before)});
     out.label(std::string(labels.factor));
     emit_workspace_store_edge_check(out,axes[0],scratch,0,labels.edge_m);
     emit_workspace_store_edge_check(out,axes[1],scratch,1,labels.edge_n);
     out.label(std::string(labels.full_tile));
+}
+
+inline OutputEdgeInputs output_edge_inputs(const OutputVariantInputs& output,const RoutedFields& fields) {
+    return {output,{fields.alpha,"sgprAlpha"},{fields.stride_c0,"sgprStrideC1J"},
+        {{{fields.m,"sgprSizeI"},{fields.n,"sgprSizeJ"}}},{0xfffff000,ReferenceConstant{"BufferOOB"}}};
 }
 
 inline ReferenceProgram emit_beta_zero_output(const OutputSetup& setup,const MappedTile& tile,
@@ -35,8 +40,7 @@ inline ReferenceProgram emit_beta_zero_output(const OutputSetup& setup,const Map
         "label_GW_B0_FD0_VW1_GSU1_NonEdge","label_GW_B0_FD0_VW1_GSU1_Else","label_GW_B0_FD0_VW1_GSU1_Then"};
     const auto inputs=output_variant_inputs(setup,tile,fields);
     const BatchReadBinding beta{fields.beta,"sgprBeta"},alpha{fields.alpha,"sgprAlpha"};
-    const OutputEdgeInputs edge{inputs,alpha,{fields.stride_c0,"sgprStrideC1J"},
-        {{{fields.m,"sgprSizeI"},{fields.n,"sgprSizeJ"}}},{0xfffff000,ReferenceConstant{"BufferOOB"}}};
+    const auto edge=output_edge_inputs(inputs,fields);
     const OutputEdgeRegisters edge_registers{setup.store.coordinates,setup.store.row_offsets,
         {s(58,2),s(62,2)},v(6),v(7,2),v(9),v(10),v(4),{v(11),v(13)},{v(12),v(14)}};
     const OutputEdgeLabels edge_labels{"label_GW_B0_FD0_VW1_GSU1_NonEdgeEnd",labels.edge_m,labels.edge_n,

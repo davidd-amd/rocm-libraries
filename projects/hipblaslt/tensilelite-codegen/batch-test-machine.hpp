@@ -18,6 +18,8 @@ struct Machine {
     std::map<std::uint64_t,std::uint64_t> memory;
     std::map<std::uint32_t,std::uint32_t> lds;
     std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
+    std::vector<std::pair<std::uint64_t,std::uint32_t>> buffer_reads;
+    bool verify_buffer_waits=false;
     bool carry=false;
     unsigned loads=0;
     bool alpha_is_zero=false;
@@ -55,7 +57,11 @@ struct Machine {
             if(op==stop_before_opcode) return;
             if(stop_before_vector && op.starts_with("v_")) return;
             if(op=="s_endpgm") return;
-            if(op=="s_waitcnt" || op=="s_setprio" || op=="s_nop" || op=="s_barrier") continue;
+            if(op=="s_waitcnt") {
+                if(verify_buffer_waits) retire_buffer_operations(a);
+                continue;
+            }
+            if(op=="s_setprio" || op=="s_nop" || op=="s_barrier") continue;
             const std::string_view modifier=formats.empty()?std::string_view{}:
                 formats[static_cast<std::size_t>(cursor-nodes.begin())].instruction_modifier;
             if(op.starts_with("s_cmp_") || op.starts_with("s_cmpk_")) {
@@ -81,14 +87,8 @@ struct Machine {
                     vector_regs.at(std::get<cg::Reg>(a.at(0)).first)=lds.at(read(a.at(1))+lds_offset(modifier));
                 continue;
             }
-            if(op=="buffer_store_dword") {
-                // Model the workspace emitter's offen offset:0 form for lane zero.
-                if(exec_active) {
-                    const auto srd=std::get<cg::Reg>(a.at(2));
-                    const auto offset=std::uint64_t(read(a.at(1)))+read(a.at(3));
-                    if(offset+sizeof(std::uint32_t)<=read(srd.part(2)))
-                        stores.emplace_back(pair(srd)+offset,read(a.at(0)));
-                }
+            if(op=="buffer_store_dword" || op=="buffer_load_dword") {
+                if(exec_active) run_buffer_instruction(instruction);
                 continue;
             }
             if(op=="s_mov_b64" && std::holds_alternative<std::string>(a.at(0))) {
@@ -164,6 +164,51 @@ struct Machine {
     }
 
 private:
+    // The tested schedules count outstanding loads and stores together in VMEM waits.
+    std::vector<std::optional<unsigned>> pending_buffer_ops;
+
+    void run_buffer_instruction(const tensilelite::codegen::Instruction& instruction) {
+        namespace cg=tensilelite::codegen;
+        const auto& a=instruction.operands;
+        const auto srd=std::get<cg::Reg>(a.at(2));
+        const auto offset=std::uint64_t(read(a.at(1)))+read(a.at(3));
+        const auto address=pair(srd)+offset;
+        const auto in_range=offset+sizeof(std::uint32_t)<=read(srd.part(2));
+        if(instruction.opcode=="buffer_store_dword") {
+            if(in_range) stores.emplace_back(address,read(a.at(0)));
+            if(verify_buffer_waits) pending_buffer_ops.emplace_back(std::nullopt);
+            return;
+        }
+        const auto destination=std::get<cg::Reg>(a.at(0)).first;
+        const auto value=in_range?static_cast<std::uint32_t>(memory.at(address)):0u;
+        if(in_range) buffer_reads.emplace_back(address,value);
+        if(verify_buffer_waits) pending_buffer_ops.emplace_back(destination);
+        vector_regs.at(destination)=value;
+    }
+
+    void retire_buffer_operations(const std::vector<tensilelite::codegen::Operand>& operands) {
+        for(const auto& operand:operands) {
+            if(const auto value=std::get_if<std::int64_t>(&operand); value && *value==0) {
+                pending_buffer_ops.clear();
+                continue;
+            }
+            const auto text=std::get_if<std::string>(&operand);
+            if(!text) continue;
+            if(*text=="0") {
+                pending_buffer_ops.clear();
+                continue;
+            }
+            constexpr std::string_view prefix="vmcnt(";
+            const auto start=text->find(prefix);
+            if(start==std::string::npos) continue;
+            const auto digits=start+prefix.size();
+            const auto end=text->find(')',digits);
+            const auto outstanding=parse_u32(std::string_view(*text).substr(digits,end-digits),10);
+            if(outstanding<pending_buffer_ops.size())
+                pending_buffer_ops.erase(pending_buffer_ops.begin(),pending_buffer_ops.end()-outstanding);
+        }
+    }
+
     static std::uint32_t lds_offset(std::string_view modifier) {
         constexpr std::string_view prefix="offset:";
         if(!modifier.starts_with(prefix)) throw std::logic_error("expected a test LDS byte offset");
@@ -257,6 +302,12 @@ private:
         else if(op=="v_exp_f32") low=std::bit_cast<std::uint32_t>(std::exp2(f32(1)));
         else if(op=="v_rcp_f32") low=std::bit_cast<std::uint32_t>(1.0f/f32(1));
         else if(op=="v_fma_f32") low=std::bit_cast<std::uint32_t>(std::fma(f32(1),f32(2),f32(3)));
+        else if(op=="v_fmac_f32") {
+            const auto source=std::get<cg::Reg>(a.at(1)).first;
+            if(verify_buffer_waits && std::ranges::find(pending_buffer_ops,std::optional{source})!=pending_buffer_ops.end())
+                throw std::logic_error("batch test used a C load before its VMEM wait");
+            low=std::bit_cast<std::uint32_t>(std::fma(f32(1),f32(2),f32(0)));
+        }
         else if(op=="v_pk_mul_f32") {
             if(modifier!="op_sel_hi:[0,1,1]") throw std::logic_error("unsupported test packed multiply layout");
             const auto source=std::get<cg::Reg>(a.at(2));

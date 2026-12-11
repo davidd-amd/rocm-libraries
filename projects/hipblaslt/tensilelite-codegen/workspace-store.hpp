@@ -144,7 +144,8 @@ inline void emit_workspace_store_masked_offset(ReferenceProgram& out,const Works
                              r.edge_oob,std::countr_zero(in.element_bytes));
 }
 
-inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool include_allocation=true) {
+inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool include_allocation=true,
+                                                  bool beta=false) {
     std::string out;
     if(batch==0 && include_allocation) {
         out=edge?"\n/* edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2 perElementMaskS=0 elementsPerBatch=2 */\n"
@@ -156,7 +157,10 @@ inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool 
     const auto list="/*    (0,0,"+row0+",0:vw1); (0,0,"+row1+",0:vw1)";
     out+='\n';
     out+=reference_separator;
-    out+="/* Global Write "+std::string(edge?"Edge ":"")+"Batch #"+std::to_string(batch)+" (d1,d0,vc1,vc0) = */\n";
+    out+="/* Global Write ";
+    if(beta) out+="Beta ";
+    if(edge) out+="Edge ";
+    out+="Batch #"+std::to_string(batch)+" (d1,d0,vc1,vc0) = */\n";
     out+=list+std::string(42-list.size(),' ')+"*/\n";
     out+=reference_separator;
     out+="\n/* calc coords, apply mask, and issue loads (if necessary) */\n";
