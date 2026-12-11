@@ -1,0 +1,10 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <iosfwd>
+
+namespace tensilelite::codegen {
+void write_gsu_probe(std::ostream& out);
+}

@@ -7,24 +7,69 @@
 
 namespace tensilelite::codegen {
 
+inline Reg launch_division_scalar(const BatchReadOperand& operand) {
+    const auto* reg=std::get_if<Reg>(&operand.value);
+    if(!reg || reg->bank!=Bank::Scalar || reg->width!=1)
+        throw std::invalid_argument("launch divider requires scalar input and output registers");
+    reg->validate();
+    return *reg;
+}
+
+inline void emit_launch_divide_f32(ReferenceProgram& out,BatchReadOperand numerator,
+    BatchReadOperand denominator,Reg vector_quotient,Reg vector_remainder,BatchReadOperand quotient,
+    const std::string& note,std::optional<BatchReadOperand> remainder={},const std::string& remainder_note={}) {
+    const auto q=vector_quotient,r=vector_remainder;
+    for(const auto reg:{q,r}) {
+        reg.validate();
+        if(reg.bank!=Bank::Vector || reg.width!=1)
+            throw std::invalid_argument("FP32 launch divider needs two vector dwords");
+    }
+    (void)launch_division_scalar(numerator);
+    (void)launch_division_scalar(denominator);
+    const auto scalar_q=launch_division_scalar(quotient);
+    if(q.first==r.first || (remainder && launch_division_scalar(*remainder).first==scalar_q.first))
+        throw std::invalid_argument("overlapping launch divide registers");
+
+    using Op=BatchReadOperand;
+    const auto emit=[&](std::string_view opcode,std::initializer_list<Op> values) {
+        emit_batch_read_instruction(out,opcode,values,note);
+    };
+    const Op exec{"exec"};
+    emit("v_cvt_f32_u32",{q,denominator});
+    emit("v_rcp_iflag_f32",{q,q});
+    emit("v_cvt_f32_u32",{r,numerator});
+    emit("v_mul_f32",{q,q,r});
+    emit("v_cvt_u32_f32",{q,q});
+    emit("v_mul_u32_u24",{r,q,denominator});
+    emit("v_sub_u32",{r,numerator,r});
+    emit("v_cmpx_eq_u32",{exec,r,denominator});
+    emit("v_add_u32",{q,1,q});
+    if(remainder)
+        emit_batch_read_instruction(out,"v_mov_b32",{r,0},remainder_note);
+    emit_batch_read_instruction(out,"s_mov_b64",{exec,-1},"// Reset exec");
+    emit_batch_read_instruction(out,"v_cmpx_gt_u32",{exec,r,denominator},"// overflow happened in remainder");
+    emit_batch_read_instruction(out,"v_sub_u32",{q,q,1},"// quotient - 1");
+    if(remainder) {
+        emit_batch_read_instruction(out,"v_mul_u32_u24",{r,q,denominator},"// re-calculate remainder");
+        emit_batch_read_instruction(out,"v_sub_u32",{r,numerator,r},"// re-calculate remainder");
+    }
+    emit_batch_read_instruction(out,"s_mov_b64",{exec,-1},"// Reset exec");
+    emit_batch_read_instruction(out,"v_readfirstlane_b32",{quotient,q},"// quotient");
+    if(remainder)
+        emit_batch_read_instruction(out,"v_readfirstlane_b32",{*remainder,r},"// remainder");
+}
+
 inline void emit_launch_divide_f64(ReferenceProgram& program,const BatchReadOperand& numerator,
     const BatchReadOperand& denominator,const BatchReadOperand& quotient,
     std::optional<BatchReadOperand> remainder,Reg vector_scratch,const std::string& comment,std::string before={}) {
     vector_scratch.validate();
     if(vector_scratch.bank!=Bank::Vector || vector_scratch.width!=4 || vector_scratch.first%2)
         throw std::invalid_argument("launch divider requires two aligned vector register pairs");
-    const auto check_scalar=[](const BatchReadOperand& operand) {
-        const auto* reg=std::get_if<Reg>(&operand.value);
-        if(!reg || reg->bank!=Bank::Scalar || reg->width!=1)
-            throw std::invalid_argument("launch divider requires scalar input and output registers");
-        reg->validate();
-    };
-    for(const auto* operand:{&numerator,&denominator,&quotient}) check_scalar(*operand);
-    if(remainder) {
-        check_scalar(*remainder);
-        if(std::get<Reg>(remainder->value).first==std::get<Reg>(quotient.value).first)
-            throw std::invalid_argument("launch divider quotient aliases remainder");
-    }
+    (void)launch_division_scalar(numerator);
+    (void)launch_division_scalar(denominator);
+    const auto scalar_q=launch_division_scalar(quotient);
+    if(remainder && launch_division_scalar(*remainder).first==scalar_q.first)
+        throw std::invalid_argument("launch divider quotient aliases remainder");
     using Op=BatchReadOperand;
     const auto estimate=v(vector_scratch.first,2), dividend=v(vector_scratch.first+2,2);
     const auto q=estimate.part(0),product=estimate.part(1),r=dividend.part(0);

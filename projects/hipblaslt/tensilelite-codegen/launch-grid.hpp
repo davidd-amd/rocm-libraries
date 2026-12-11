@@ -3,13 +3,15 @@
 
 #pragma once
 
-#include "batch-transport-read.hpp"
+#include "launch-division.hpp"
+#include "gsu-encoding.hpp"
 #include "entry.hpp"
 
 namespace tensilelite::codegen {
 
 struct GridInputs {
     BatchReadBinding flattened,tiles_x,tiles_y,split_config;
+    GsuEncoding encoding=k0_gsu_encoding;
 };
 
 struct GridDecodeRegisters {
@@ -62,31 +64,6 @@ inline void validate_grid_decode(const GridInputs& in,const GridDecodeRegisters&
         throw std::invalid_argument("grid reciprocal vector roles overlap");
 }
 
-inline void emit_grid_reciprocal_quotient(ReferenceProgram& out,BatchReadOperand numerator,
-    BatchReadOperand denominator,Reg vector_quotient,Reg vector_remainder,Reg quotient,const std::string& note) {
-    using Op=BatchReadOperand;
-    const auto emit=[&](std::string_view opcode,std::initializer_list<Op> values,
-                        const std::string& comment) {
-        emit_batch_read_instruction(out,opcode,values,comment);
-    };
-    const auto q=vector_quotient,remainder=vector_remainder;
-    const Op exec{"exec"};
-    emit("v_cvt_f32_u32",{q,denominator},note);
-    emit("v_rcp_iflag_f32",{q,q},note);
-    emit("v_cvt_f32_u32",{remainder,numerator},note);
-    emit("v_mul_f32",{q,q,remainder},note);
-    emit("v_cvt_u32_f32",{q,q},note);
-    emit("v_mul_u32_u24",{remainder,q,denominator},note);
-    emit("v_sub_u32",{remainder,numerator,remainder},note);
-    emit("v_cmpx_eq_u32",{exec,remainder,denominator},note);
-    emit("v_add_u32",{q,1,q},note);
-    emit("s_mov_b64",{exec,-1},"// Reset exec");
-    emit("v_cmpx_gt_u32",{exec,remainder,denominator},"// overflow happened in remainder");
-    emit("v_sub_u32",{q,q,1},"// quotient - 1");
-    emit("s_mov_b64",{exec,-1},"// Reset exec");
-    emit("v_readfirstlane_b32",{quotient,q},"// quotient");
-}
-
 inline RawGrid emit_grid_decode(const GridInputs& in,const GridDecodeRegisters& r,const GridDecodeExit& exit) {
     validate_grid_decode(in,r,exit);
     using Op=BatchReadOperand;
@@ -106,9 +83,9 @@ inline RawGrid emit_grid_decode(const GridInputs& in,const GridDecodeRegisters& 
     emit("s_mul_i32",{temp,tiles_x,tiles_y},{},
         "/* remap wg from 1D(idxWG012) to 3D(wg2,wg1,wg0) */\n"
         "/* wg2 = idxWG012 * smallMagicNumber(1/(numWG0*numWG1)) */\n");
-    emit("s_and_b32",{split,in.split_config.full(),Op{0xfff,HexImmediate{}}},"// Restore GSU");
+    emit("s_and_b32",{split,in.split_config.full(),Op{in.encoding.count_mask,HexImmediate{}}},"// Restore GSU");
     emit("s_mul_i32",{temp,temp,split});
-    emit_grid_reciprocal_quotient(out,flat,temp,r.vector_quotient,r.vector_remainder,temp,note(temporary));
+    emit_launch_divide_f32(out,flat,temp,r.vector_quotient,r.vector_remainder,temp,note(temporary));
     emit("s_mov_b32",{batch,temp});
     emit("s_mul_i32",{temp,tiles_y,tiles_x},{},"/* idxWG01 = idxWG012 - wg2 * numWG0 * numWG1 */\n");
     emit("s_mul_i32",{temp,temp,batch});
@@ -116,7 +93,7 @@ inline RawGrid emit_grid_decode(const GridInputs& in,const GridDecodeRegisters& 
     emit("s_sub_u32",{flat,flat,temp});
     const auto inner_note=note("s["+std::string(in.tiles_x.alias)+"]");
     const auto first=out.formats.size();
-    emit_grid_reciprocal_quotient(out,flat,tiles_x,r.vector_quotient,r.vector_remainder,temp,inner_note);
+    emit_launch_divide_f32(out,flat,tiles_x,r.vector_quotient,r.vector_remainder,temp,inner_note);
     out.formats[first].before="/* wg1 = idxWG01 * smallMagicNumber(1/numWG0) */\n";
     emit("s_mov_b32",{raw_y,temp});
     emit("s_mul_i32",{temp,raw_y,tiles_x},{},"/* wg0 = idxWG01 - wg1 * numWG0 */\n");
