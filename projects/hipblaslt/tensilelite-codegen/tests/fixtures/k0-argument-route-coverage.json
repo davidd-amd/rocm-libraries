@@ -1,0 +1,489 @@
+{
+  "schema_version": 1,
+  "reference": {"solution_index": 0, "target": "gfx950", "writer_commit": "72b46468583fbf282b8b207e756133547aefc3ad", "logic_sha256": "91d05bb16d513e111e75fbca810ed7ea6f17a4a6a490be6d419e793425a0fa4d", "assembly_sha256": "183261189721b564bd4c6d655f4b7a818454968b056211125d8583d76da6a4ea"},
+  "cases": [
+    {
+      "id": "ordinary-inline",
+      "owner": "TL-12a",
+      "unit_case": "ordinary-inline",
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised"},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "A non-grouped universal launch with strided matrix storage matches K0 and encodes ArgType 0.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocblaslt_mat.cpp", "line": 134, "symbol": "rocblaslt_matmul"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2014, "symbol": "setStridedBatched / setBatchMode / setGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1800, "symbol": "StridedBatchedEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2689, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 200, "symbol": "ProblemType.FromOriginalState"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 421, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1834, "symbol": "GroupedGemmEqual::operator()"}
+        ]
+      },
+      "expectation": "The eight-byte matrix A pointer begins at byte 32 from the launch block, or 16 from the adjusted base. Legacy and preload entries advance the base by 16. The ordinary branch has no pointer-array offsets in use.",
+      "spans": [
+        "Complete kernel metadata block",
+        "Preload and legacy prologues, common entry and LDS clamp",
+        "Ordinary entry dispatch and register-init boundary"
+      ],
+      "anchors": [
+        {"line": 103, "text": ".size:            8"},
+        {"line": 104, "text": ".offset:          32"},
+        {"line": 396, "text": "s_cmp_eq_u32 s21, 0"},
+        {"line": 399, "text": "s_add_u32 s[sgprKernArgAddress], s[sgprKernArgAddress], 0x10"},
+        {"line": 403, "text": "s_load_dwordx16 s[24:39], s[sgprKernArgAddress:sgprKernArgAddress+1], 0"},
+        {"line": 458, "text": "s_cmp_eq_u32 s21, 0"},
+        {"line": 461, "text": "s_add_u32 s[sgprKernArgAddress], s[sgprKernArgAddress], 0x10"},
+        {"line": 558, "text": "s_cmp_eq_u32 s21, 0"}
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "grouped-packed",
+      "owner": "TL-12a",
+      "unit_case": "grouped-packed",
+      "inputs": {"route": "grouped-packed", "arg_type": 1, "batch_kind": "grouped", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "record_index": 1, "record_stride_bytes": 124},
+      "availability": {
+        "kind": "synthetic",
+        "predicate": "A grouped universal launch with no device argument pointer packs ArgType 1. K0 has GroupedGemm=false, so a grouped host request cannot select K0.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 200, "symbol": "ProblemType.FromOriginalState"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 421, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1834, "symbol": "GroupedGemmEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 3605, "symbol": "ContractionSolution::generateSingleCallGroupedGemm"}
+        ]
+      },
+      "expectation": "Select the second packed record from a two-problem workgroup table, subtract the prior problem workgroups, and expose that record’s named bindings. K0 adds four bytes per workgroup table entry and uses 124 bytes per packed record. The ordinary offset group is absent.",
+      "spans": [
+        "Grouped entry, packed record selection and load",
+        "Grouped zero-output early stop",
+        "Shared ordinary/grouped record route join label"
+      ],
+      "anchors": [
+        {"line": 720, "text": "label_MultiGemm:"},
+        {"line": 726, "text": "s_mov_b32 s15, 124"},
+        {"line": 785, "text": "s_sub_u32 s[sgprWorkGroup0], s[sgprWorkGroup0], s48"},
+        {"line": 793, "text": "s_lshl2_add_u32 s[sgprKernArgAddress], s20, s[sgprKernArgAddress]"},
+        {"line": 796, "text": "s_mul_i32 s49, s49, 124"},
+        {"line": 801, "text": "s_load_dwordx16 s[28:43], s[sgprKernArgAddress:sgprKernArgAddress+1], 16"},
+        {"line": 935, "text": "/* Early stop if N(SizeFreeJ) == 0 */"},
+        {"line": 994, "text": "label_MultiGemmEnd:"}
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "external-record",
+      "owner": "TL-12a",
+      "unit_case": "external-record",
+      "inputs": {"route": "external-record", "arg_type": 2, "batch_kind": "grouped", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "record_index": 1, "record_stride_bytes": 228},
+      "availability": {
+        "kind": "synthetic",
+        "predicate": "A grouped universal launch with a non-null device argument pointer packs ArgType 2 and requires device argument support. K0 is non-grouped. Its 228-byte ArgType 2 records are a synthetic use of existing assembly.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 200, "symbol": "ProblemType.FromOriginalState"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 421, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1834, "symbol": "GroupedGemmEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 3603, "symbol": "ContractionSolution::generateSingleCallGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 5185, "symbol": "ContractionSolution::solveGroupedGemmGPU"}
+        ]
+      },
+      "expectation": "Select index 1 and advance 228 bytes from the table base. The selected record’s A pointer is eight bytes at offset 32, so its address is 260 bytes from the table base. Return external bindings without ordinary batch offsets.",
+      "spans": [
+        "Grouped entry, packed record selection and load",
+        "External record selection and loads"
+      ],
+      "anchors": [
+        {"line": 724, "text": "s_cmp_eq_u32 s16, 2"},
+        {"line": 731, "text": "s_mov_b32 s15, 228"},
+        {"line": 789, "text": "s_cbranch_scc1 label_LoadExternalStruct"},
+        {"line": 806, "text": "s_mul_i32 s49, s49, 228"},
+        {"line": 811, "text": "s_load_dwordx2 s[sgprAddressA:sgprAddressA+1], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x20"}
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "pointer-array",
+      "owner": "TL-12a",
+      "unit_case": "pointer-array",
+      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 3},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "Public non-grouped matmul keeps StridedBatched=true for solution selection and carries POINTER_ARRAY separately. The universal launch encodes ArgType 3, and the host appends four offsets for generated non-grouped kernels.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocblaslt_mat.cpp", "line": 134, "symbol": "rocblaslt_matmul"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2014, "symbol": "setStridedBatched / setBatchMode / setGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1800, "symbol": "StridedBatchedEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2689, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 4743, "symbol": "pointer-array heuristic filter"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2750, "symbol": "ContractionSolution::generateSingleCall"}
+        ]
+      },
+      "expectation": "Use the ordinary entry with pointer-array bindings. The four launch-block offsets for A/B/C/D are 156/164/148/140. At batch index 3, the C offset load uses 0x84 from the base advanced by 16 and follows the selected C pointer load. The unit gets final C and D bases 0x2010 and 0x5014.",
+      "spans": [
+        "Complete kernel metadata block",
+        "Preload and legacy prologues, common entry and LDS clamp",
+        "Ordinary entry dispatch and register-init boundary",
+        "Argument-route guard and A/B address pre-padding",
+        "Global read setup and A tile-offset terms before adding split offset",
+        "A descriptor limits and batched bases, then B tile-offset terms",
+        "B descriptor limits and batched bases, then final A/B read offsets",
+        "C/D descriptor setup, split gate and pointer-array loads"
+      ],
+      "anchors": [
+        {"line": 220, "text": ".offset:          148"},
+        {"line": 225, "text": ".offset:          156"},
+        {"line": 230, "text": ".offset:          164"},
+        {"line": 394, "text": "s_cmp_eq_u32 s21, 3"},
+        {"line": 399, "text": "s_add_u32 s[sgprKernArgAddress], s[sgprKernArgAddress], 0x10"},
+        {"line": 556, "text": "s_cmp_eq_u32 s21, 3"},
+        {"line": 1007, "text": "s_cmp_eq_u32 s16, 3"},
+        {"line": 1194, "text": "/* global read addresses: tile offset assignment a */"},
+        {"line": 1288, "text": "s_load_dwordx2 s[16:17], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x8c"},
+        {"line": 1380, "text": "s_load_dwordx2 s[16:17], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x94"},
+        {"line": 1664, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"},
+        {"line": 1668, "text": "s_load_dwordx2 s[72:73], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x84"},
+        {"line": 1694, "text": "s_load_dwordx2 s[72:73], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x7c"}
+      ],
+      "status": "passed"
+    },
+    {
+      "id": "grouped-host-device-record",
+      "owner": "TL-12a",
+      "unit_case": null,
+      "inputs": {"route": "external-record", "arg_type": 2, "batch_kind": "grouped", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "record_index": 1, "record_stride_bytes": 196},
+      "availability": {
+        "kind": "synthetic",
+        "predicate": "The pinned grouped host packs DeviceUserArguments<float> at a 196-byte stride. A grouped request cannot select K0 and K0’s external route consumes 228-byte records.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 200, "symbol": "ProblemType.FromOriginalState"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 421, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1834, "symbol": "GroupedGemmEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionSolution.hpp", "line": 260, "symbol": "DeviceUserArguments"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 695, "symbol": "setDeviceUserArgs"}
+        ]
+      },
+      "expectation": "The K0 multiply by 228 proves the ABI difference. To claim compatibility, pin a host-selectable grouped kernel reference and verify that it reads the second A pointer at byte 228 from the table base (196 + 32). The existing host-only k0-argument-reference test reads that pointer but does not link this layout to a grouped kernel.",
+      "spans": [
+        "External record selection and loads"
+      ],
+      "anchors": [
+        {"line": 806, "text": "s_mul_i32 s49, s49, 228"},
+        {"line": 811, "text": "s_load_dwordx2 s[sgprAddressA:sgprAddressA+1], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x20"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "strided-batch-addresses",
+      "owner": "TL-12b",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The non-grouped universal host encodes ArgType 0 for strided batches and supplies the batch stride in the ordinary argument block.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocblaslt_mat.cpp", "line": 134, "symbol": "rocblaslt_matmul"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2014, "symbol": "setStridedBatched / setBatchMode / setGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1800, "symbol": "StridedBatchedEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2689, "symbol": "ContractionSolution::generateSingleCall"}
+        ]
+      },
+      "expectation": "Compute each batch matrix base from its batch stride and element size.",
+      "spans": [
+        "Argument-route guard and A/B address pre-padding",
+        "Global read setup and A tile-offset terms before adding split offset",
+        "A descriptor limits and batched bases, then B tile-offset terms",
+        "B descriptor limits and batched bases, then final A/B read offsets",
+        "C/D descriptor setup, split gate and pointer-array loads"
+      ],
+      "anchors": [
+        {"line": 1007, "text": "s_cmp_eq_u32 s16, 3"},
+        {"line": 1222, "text": "s_mul_i32 s18, s18, s[sgprStrideA0I]"},
+        {"line": 1299, "text": "s_mul_hi_u32 s17, s[sgprStrideAK], s[sgprWorkGroup2]"},
+        {"line": 1391, "text": "s_mul_hi_u32 s17, s[sgprStrideBK], s[sgprWorkGroup2]"},
+        {"line": 1655, "text": "s_mul_i32 s72, s[sgprWorkGroup2], s[sgprStrideCK]"},
+        {"line": 1680, "text": "s_mul_hi_u32 s73, s[sgprWorkGroup2], s[sgprStrideDK]"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "pointer-array-c-d-addresses",
+      "owner": "TL-12b",
+      "unit_case": null,
+      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "unexercised", "bias": "unexercised", "activation": "unexercised", "tile": "unexercised", "tail": "unexercised", "batch_index": 1},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The generated non-grouped launch packs ArgType 3 and the C/D byte offsets after the ordinary arguments.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocblaslt_mat.cpp", "line": 134, "symbol": "rocblaslt_matmul"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2014, "symbol": "setStridedBatched / setBatchMode / setGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1800, "symbol": "StridedBatchedEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2689, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2752, "symbol": "ContractionSolution::generateSingleCall"}
+        ]
+      },
+      "expectation": "Load the selected C and D pointers, wait for the loads, and add the matrix-relative offsets from the launch block.",
+      "spans": [
+        "C/D descriptor setup, split gate and pointer-array loads"
+      ],
+      "anchors": [
+        {"line": 1664, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"},
+        {"line": 1665, "text": "s_waitcnt lgkmcnt(0)"},
+        {"line": 1668, "text": "s_load_dwordx2 s[72:73], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x84"},
+        {"line": 1690, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"},
+        {"line": 1694, "text": "s_load_dwordx2 s[72:73], s[sgprKernArgAddress:sgprKernArgAddress+1], 0x7c"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "split-workspace",
+      "owner": "TL-12b",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "vector", "bias": "fp32", "activation": "none", "tile": "full", "tail": "none", "split_mode": "interleaved"},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "K0 uses MultipleBuffer and accepts a resolved GSU override. With workspace supplied, the host passes workspace C/D bases and appends conversion after the GEMM.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2321, "symbol": "ContractionSolution::calculateInternalArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2439, "symbol": "ContractionSolution::calculateInternalArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 1585, "symbol": "ContractionSolution::singleCallArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 4998, "symbol": "ContractionSolution::solve"}
+        ]
+      },
+      "expectation": "Split zero and split one write separate FP32 workspace planes. Follow the host conversion contract separately from this GEMM span.",
+      "spans": [
+        "Split index and Y normalization",
+        "Workspace descriptor adjustment for split output",
+        "MultipleBuffer masks, stores and join into final output"
+      ],
+      "anchors": [
+        {"line": 1027, "text": "s_and_b32 s16, s[sgprGSU], 0xfff"},
+        {"line": 1701, "text": "s_cmp_eq_u32 s72, 1"},
+        {"line": 1705, "text": "s_mul_i32 s72, s[sgprSizesFree+0], s[sgprGSUSumIdx]"},
+        {"line": 3158, "text": "s_cmp_eq_u32 s8, 1"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "epilogue-variants",
+      "owner": "TL-12c",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": ["identity", "vector"], "bias": ["none", "fp32", "fp16"], "activation": ["none", "gelu", "relu", "sigmoid", "silu", "clamp"], "tile": ["full", "edge"], "tail": "present", "beta_bits": ["0x00000000", "0x80000000"], "combinations": [{"activation": "none", "scaling": "identity", "bias": "none"}, {"activation": "gelu", "scaling": "vector", "bias": "fp32"}, {"activation": "relu", "scaling": "identity", "bias": "fp16"}, {"activation": "sigmoid", "scaling": "identity", "bias": "none"}, {"activation": "silu", "scaling": "identity", "bias": "none"}, {"activation": "clamp", "scaling": "identity", "bias": "none"}]},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The host packs the activation enum and optional scale and bias pointers. K0 has hipblaslt_all activation, FP32/FP16 bias and M-axis alpha-vector support. Empty scale and bias requests pass the allowance predicates.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 404, "symbol": "getTensileActivationType"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2134, "symbol": "setActivationType / setActivationEnum"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 1715, "symbol": "ContractionSolution::singleCallArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 1827, "symbol": "ContractionSolution::singleCallArgs"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 401, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 2344, "symbol": "UseBiasCheck::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 2567, "symbol": "UseScaleAlphaVecCheck::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 2600, "symbol": "BiasDataTypeWhiteList::operator()"}
+        ]
+      },
+      "expectation": "Check raw-bit beta dispatch, alpha-vector identity and scale, bias type and staging, and activation before the masked D store.",
+      "spans": [
+        "Optimized no-load output setup, activation variants and early kernel exit",
+        "Output scale and bias staging before beta dispatch",
+        "Beta-zero dispatch, edge, activation and final-store variants",
+        "Beta-active C loads, edge, activation and final-store variants"
+      ],
+      "anchors": [
+        {"line": 2263, "text": "s_cmpk_eq_u32 s[sgprActivationType], 0"},
+        {"line": 2273, "text": "s_cmpk_eq_u32 s[sgprActivationType], 13"},
+        {"line": 3324, "text": "s_cmp_eq_u64 s[sgprAddressScaleAlphaVec+0:sgprAddressScaleAlphaVec+0+1], 0"},
+        {"line": 3334, "text": "s_cmp_eq_u64 s[sgprAddressBias+0:sgprAddressBias+0+1], 0"},
+        {"line": 3338, "text": "s_cmpk_lg_u32 s[sgprBiasType], 0"},
+        {"line": 3365, "text": "s_cmpk_lg_u32 s[sgprBiasType], 4"},
+        {"line": 3395, "text": "s_cmpk_eq_u32 s[sgprBeta], 0"},
+        {"line": 3419, "text": "s_cmpk_eq_u32 s[sgprActivationType], 0"},
+        {"line": 3429, "text": "s_cmpk_eq_u32 s[sgprActivationType], 13"},
+        {"line": 4766, "text": "label_GW_B1_GSU1:"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "edge-tail",
+      "owner": "TL-12d",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": ["full", "edge"], "tail": [31, 0, 1], "m": 33, "n": 32, "k": [31, 32, 33]},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The host calculates the launch grid for the problem sizes. The pinned K0 solution uses 32-element tiles and DepthU 32, with unit minimum multiples for each free and summation dimension.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2597, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 84, "symbol": "Free0SizeMultiple::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 301, "symbol": "BoundSizeMultiple"}
+        ]
+      },
+      "expectation": "For K=31/32/33 check zero/one/one full steps and tails of 31/0/1. The last tile of M=33 allows row 32 and masks row 33.",
+      "spans": [
+        "Tail step count and split ownership for both split modes",
+        "Empty-tail guard and local-read counter initialization",
+        "Tail loads, LDS schedule, MFMA and cleanup",
+        "Beta-zero dispatch, edge, activation and final-store variants",
+        "Beta-active C loads, edge, activation and final-store variants"
+      ],
+      "anchors": [
+        {"line": 2857, "text": "s_and_b32 s[sgprLoopCounterL], 31, s[sgprSizesSum+0]"},
+        {"line": 2892, "text": "s_cbranch_scc1 label_SkipTailLoopL"},
+        {"line": 2944, "text": "/* Update M0 for DTLDS */"},
+        {"line": 3402, "text": "s_and_b32 s28, 31, s[sgprSizeI]"},
+        {"line": 3407, "text": "s_cbranch_scc1 label_GW_B0_FD0_VW1_GSU1_Else"},
+        {"line": 4775, "text": "s_cbranch_scc1 label_GW_B1_FD0_VW1_GSU1_Else"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "grouped-zero-n-stop",
+      "owner": "TL-12d",
+      "unit_case": null,
+      "inputs": {"route": "grouped-packed", "arg_type": 1, "batch_kind": "grouped", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "none", "tail": "none", "n": 0},
+      "availability": {
+        "kind": "synthetic",
+        "predicate": "K0 does not satisfy the host grouped predicate. If a synthetic grouped fixture enters with N=0, the assembly early-stop region is reachable.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 200, "symbol": "ProblemType.FromOriginalState"},
+          {"file": "projects/hipblaslt/tensilelite/Tensile/Contractions.py", "line": 421, "symbol": "ProblemType.predicates"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1834, "symbol": "GroupedGemmEqual::operator()"}
+        ]
+      },
+      "expectation": "The grouped N=0 guard reaches s_endpgm before matrix reads or stores.",
+      "spans": [
+        "Grouped zero-output early stop"
+      ],
+      "anchors": [
+        {"line": 936, "text": "s_cmp_eq_u32 s[sgprSizeJ], 0"},
+        {"line": 938, "text": "label_EarlyStop_if_N_is_0:"},
+        {"line": 939, "text": "s_endpgm"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "zero-k-output",
+      "owner": "TL-12d",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "m": 32, "n": 32, "k": 0},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The host sets the alpha restriction to zero for K=0 and preserves the nonzero output dimensions.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2023, "symbol": "setAlphaRestriction"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 4811, "symbol": "ContractionSolution::solve"}
+        ]
+      },
+      "expectation": "Skip reduction reads for K=0, then exercise beta and the output epilogue for the nonempty output.",
+      "spans": [
+        "Local-read initialization, first global prefetch and empty-loop branch",
+        "Empty-tail guard and local-read counter initialization",
+        "Beta-zero dispatch, edge, activation and final-store variants",
+        "Beta-active C loads, edge, activation and final-store variants"
+      ],
+      "anchors": [
+        {"line": 1555, "text": "s_cbranch_scc1 label_ShadowInitStart"},
+        {"line": 2892, "text": "s_cbranch_scc1 label_SkipTailLoopL"},
+        {"line": 3395, "text": "s_cmpk_eq_u32 s[sgprBeta], 0"},
+        {"line": 4766, "text": "label_GW_B1_GSU1:"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "pointer-array-zero-effective-k",
+      "owner": "TL-12e",
+      "unit_case": null,
+      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "batch_index": 3, "requested_k": [0, 32, 32], "requested_alpha": [1, 0, 1], "packed_k": [0, 0, 32]},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "An ordinary generated pointer-array launch still encodes ArgType 3. The host permits K=0 and rewrites a public alpha-zero request to K=0 before packing. Use valid C/D inputs and positive output sizes.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/rocblaslt_mat.cpp", "line": 134, "symbol": "rocblaslt_matmul"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2014, "symbol": "setStridedBatched / setBatchMode / setGroupedGemm"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 1800, "symbol": "StridedBatchedEqual::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2689, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 1883, "symbol": "ConstructTensileProblem"},
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 2023, "symbol": "setAlphaRestriction"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 4811, "symbol": "ContractionSolution::solve"}
+        ]
+      },
+      "expectation": "In the K=0 and alpha=0 requests the packed K is zero, so A/B skip both array dereferences. A nonzero-K/nonzero-alpha control reaches both loads. C/D use their independent guards.",
+      "spans": [
+        "First renderer slice using the alpha-zero guard",
+        "A descriptor limits and batched bases, then B tile-offset terms",
+        "B descriptor limits and batched bases, then final A/B read offsets",
+        "C/D descriptor setup, split gate and pointer-array loads"
+      ],
+      "anchors": [
+        {"line": 1018, "text": "s_mov_b32 s[sgprSizesSum+0], 0"},
+        {"line": 1282, "text": "s_cmp_eq_u32 s[sgprSizesSum], 0x0"},
+        {"line": 1286, "text": "s_load_dwordx2 s[sgprSrdA:sgprSrdA+1], s[16:17], 0"},
+        {"line": 1374, "text": "s_cmp_eq_u32 s[sgprSizesSum], 0x0"},
+        {"line": 1378, "text": "s_load_dwordx2 s[sgprSrdB:sgprSrdB+1], s[16:17], 0"},
+        {"line": 1664, "text": "s_load_dwordx2 s[72:73], s[72:73], 0"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "pointer-array-alpha-zero-in-kernel",
+      "owner": "TL-12e",
+      "unit_case": null,
+      "inputs": {"route": "pointer-array", "arg_type": 3, "batch_kind": "pointer-array", "split_count": 1, "scaling": "identity", "bias": "none", "activation": "none", "tile": "full", "tail": "empty", "batch_index": 3, "packed_k": 32, "packed_alpha": 0},
+      "availability": {
+        "kind": "synthetic",
+        "predicate": "This fixture forces alpha=0 and a positive K in the launch block. The public host constructor would rewrite that alpha-zero request to K=0.",
+        "source": [
+          {"file": "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/tensile_host.cpp", "line": 1883, "symbol": "ConstructTensileProblem"}
+        ]
+      },
+      "expectation": "The in-kernel alpha compare changes effective K from 32 to zero before the A/B pointer-array guards. Verify that neither load executes.",
+      "spans": [
+        "First renderer slice using the alpha-zero guard",
+        "A descriptor limits and batched bases, then B tile-offset terms",
+        "B descriptor limits and batched bases, then final A/B read offsets"
+      ],
+      "anchors": [
+        {"line": 1016, "text": "v_cmp_eq_f32 vcc, s[sgprAlpha], 0.0"},
+        {"line": 1018, "text": "s_mov_b32 s[sgprSizesSum+0], 0"},
+        {"line": 1282, "text": "s_cmp_eq_u32 s[sgprSizesSum], 0x0"},
+        {"line": 1286, "text": "s_load_dwordx2 s[sgprSrdA:sgprSrdA+1], s[16:17], 0"},
+        {"line": 1374, "text": "s_cmp_eq_u32 s[sgprSizesSum], 0x0"},
+        {"line": 1378, "text": "s_load_dwordx2 s[sgprSrdB:sgprSrdB+1], s[16:17], 0"}
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "split-edge-interaction",
+      "owner": "TL-12e",
+      "unit_case": null,
+      "inputs": {"route": "inline", "arg_type": 0, "batch_kind": "strided", "split_count": 2, "scaling": "identity", "bias": "none", "activation": "none", "tile": "edge", "tail": "none", "m": 33, "n": 32, "k": 160, "split_mode": "interleaved"},
+      "availability": {
+        "kind": "host-selectable",
+        "predicate": "The non-grouped host packs a GSU override with coalescing disabled and reduces the two MultipleBuffer workspace planes through conversion. K0 permits a partial output tile.",
+        "source": [
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2321, "symbol": "ContractionSolution::calculateInternalArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2439, "symbol": "ContractionSolution::calculateInternalArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 1585, "symbol": "ContractionSolution::singleCallArgs"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 4998, "symbol": "ContractionSolution::solve"},
+          {"file": "projects/hipblaslt/tensilelite/src/ContractionSolution.cpp", "line": 2597, "symbol": "ContractionSolution::generateSingleCall"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 84, "symbol": "Free0SizeMultiple::operator()"},
+          {"file": "projects/hipblaslt/tensilelite/include/Tensile/ContractionProblemPredicates.hpp", "line": 301, "symbol": "BoundSizeMultiple"}
+        ]
+      },
+      "expectation": "At K=160 the interleaved splits own steps 0,2,4 and 1,3. Verify separate workspace planes and row 32 enabled versus row 33 masked. Final conversion stores require separate evidence from this GEMM.",
+      "spans": [
+        "Split index and Y normalization",
+        "Split offset for A in round-robin and coalesced modes",
+        "Split-local loop sizing",
+        "MultipleBuffer masks, stores and join into final output"
+      ],
+      "anchors": [
+        {"line": 1027, "text": "s_and_b32 s16, s[sgprGSU], 0xfff"},
+        {"line": 1223, "text": "s_and_b32 s16, s[sgprGSU], 0x8000"},
+        {"line": 1445, "text": "s_and_b32 s16, s[sgprGSU], 0xfff"},
+        {"line": 3166, "text": "s_and_b32 s28, 31, s[sgprSizeI]"},
+        {"line": 3171, "text": "s_cbranch_scc1 label_GW_B0_FD0_VW1_MB_Else"}
+      ],
+      "status": "pending"
+    }
+  ]
+}

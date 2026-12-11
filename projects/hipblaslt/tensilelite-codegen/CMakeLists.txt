@@ -97,6 +97,9 @@ if(BUILD_TESTING)
     target_link_libraries(k0-generation-test PRIVATE k0-composition compute-probe-builder register-allocation)
     add_test(NAME k0-generation-api COMMAND k0-generation-test)
     set_tests_properties(k0-generation-api PROPERTIES LABELS unit)
+    add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
+    add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
+    set_tests_properties(argument-route-audit-test PROPERTIES LABELS unit)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         foreach(mode IN ITEMS composition repeatability)
             add_test(NAME k0-${mode} COMMAND "${Python3_EXECUTABLE}" -B
@@ -117,6 +120,14 @@ if(BUILD_TESTING)
             FIXTURES_SETUP k0-parity-prerequisites)
         set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
             FIXTURES_REQUIRED k0-parity-prerequisites)
+        add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py"
+            --program "$<TARGET_FILE:generator>" --unit-test "$<TARGET_FILE:argument-route-audit-test>"
+            --matrix "${fixture_dir}/k0-argument-route-coverage.json" --span-map "${fixture_dir}/k0-span-map.json"
+            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/argument-route-audit"
+            --report "${CMAKE_CURRENT_BINARY_DIR}/argument-route-audit-result.json")
+        set_tests_properties(argument-route-audit-probe PROPERTIES LABELS "integration;cpu-assembly")
     endif()
     foreach(mode IN ITEMS compute batched-compute)
         add_probe_check(${mode}-probe generator "${mode}")

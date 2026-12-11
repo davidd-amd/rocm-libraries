@@ -32,4 +32,12 @@ ctest --test-dir "$build" -R '^k0-exact-parity$' --no-tests=error --output-on-fa
 
 CTest runs the span map, composition and repeatability prerequisites before exact parity. The exact check launches the CLI in a fresh directory and compares the complete `kernel.s` file with the pinned original. The report records the relative path, zero-based offset, and expected and actual byte or end of file for a difference.
 
+Run the direct argument tests and the K0 coverage audit with the same CPU build.
+
+```sh
+ctest --test-dir "$build" -R '^argument-route-audit-(test|probe)$' --no-tests=error --output-on-failure
+```
+
+The unit cases check offsets, bindings, selection and load operands with values in the test source. The integration test checks each matrix anchor, compares the complete mapped argument regions, and assembles the generated K0 kernel for gfx950. The matrix records host reachability separately from the assembly check. K0's host can select ArgTypes 0 and 3. The ArgType 1 and 2 cases exercise branches present in K0 using synthetic inputs. The 196-byte grouped host record needs its own grouped reference. [Coverage matrix](tests/fixtures/k0-argument-route-coverage.json)
+
 The developer probes use `--emit-compute-probe OUTPUT` and `--emit-batched-compute-probe OUTPUT`.
