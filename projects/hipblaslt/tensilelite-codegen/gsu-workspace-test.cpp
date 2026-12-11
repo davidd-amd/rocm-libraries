@@ -138,10 +138,44 @@ void binding_cases() {
     });
 }
 
+void narrow_edge_cases() {
+    const auto slice=c::emit_workspace_address(partition,layout,{s(76,2),s(78,2)});
+    auto narrow=input;
+    narrow.tile={32,16};
+    const auto store=c::emit_workspace_store(slice,acc,narrow,store_regs);
+    const auto run=[&](unsigned n,unsigned tiles_n,unsigned wg_n,unsigned lane_n) {
+        Machine m;
+        m.word(partition.packed_gsu.range)=2;
+        m.word(partition.x.range)=1;
+        m.word(partition.y.range)=wg_n;
+        m.word(narrow.m.range)=64;
+        m.word(narrow.n.range)=n;
+        m.word(narrow.tiles_x.range)=2;
+        m.word(narrow.tiles_y.range)=tiles_n;
+        m.word(narrow.stride_c_n.range)=64;
+        m.word(narrow.stride_d_n.range)=64;
+        m.word(store_regs.lane.m)=32;
+        m.word(store_regs.lane.n)=lane_n;
+        m.write(s(16,2),0x500000); // Workspace tile base after descriptor adjustment.
+        m.word(s(18))=0xfffff000;
+        assert(m.run(store,acc,narrow.labels.split_one,narrow.labels.kernel_end)==Exit::kernel_end);
+        return m;
+    };
+    auto full=run(48,3,2,32);
+    auto before_edge=run(17,2,0,0);
+    auto edge=run(17,2,1,16);
+    // Nonedge stores advance the descriptor; the edge arm uses individual offsets.
+    assert(full.clipped==0 && full.stores.size()==4 && full.read(s(16,2))==0x500300);
+    assert(before_edge.clipped==0 && before_edge.stores.size()==4 && before_edge.read(s(16,2))==0x500300);
+    assert(edge.clipped==3 && edge.stores.size()==1 && edge.read(s(16,2))==0x500000);
+    assert((edge.stores[0]==std::pair<std::uint64_t,std::uint32_t>{0x500080,edge.accumulators[0]}));
+}
+
 } // namespace
 
 int main() {
     range_cases();
     emitted_cases();
     binding_cases();
+    narrow_edge_cases();
 }

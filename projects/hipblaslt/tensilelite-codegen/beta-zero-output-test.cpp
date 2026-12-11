@@ -25,4 +25,5 @@ int main() {
     }
     const auto absent=o::run_lane(zero,inputs,{0,0,false,1,0},end,active);
     o::check_stores(absent,false,1.5f);
+    o::check_narrow_tile(fixture,false);
 }

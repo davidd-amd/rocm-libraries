@@ -13,6 +13,7 @@ struct K0OutputSetup {
     codegen::OutputSetup ordinary,optimized;
     codegen::OutputStaging ordinary_staging,optimized_staging;
     codegen::KernelAssembly optimized_stores;
+    std::array<unsigned,2> tile;
 };
 
 inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& entry,
@@ -24,7 +25,7 @@ inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& en
     const RegisterName stride_c{batch.tensors[2].leading_stride,route.fields.stride_c.part(0)};
     const RegisterName stride_d{batch.tensors[3].leading_stride,route.fields.stride_d.part(0)};
     const auto& read=addresses.reads;
-    OutputSetupInputs inputs{{entry.serial,p.mapped.x,p.mapped.y,stride_c,stride_d},
+    OutputSetupInputs inputs{{entry.serial,p.mapped.x,p.mapped.y,stride_c,stride_d,config.tile},
         entry.argument_base,entry.arg_type,entry.gsu,{addresses.stores[0].descriptor,addresses.stores[1].descriptor},
         output_setup_loads(k0_launch_argument_layout,k0_external_record),
         {"label_Summation_End_7","label_LoadExternalEpilogueStruct_1","label_LoadExternalEpilogueStructEnd_1","label_GSU_4"},
@@ -57,7 +58,7 @@ inline K0OutputSetup emit_k0_output_setup(const codegen::KernelEntryBindings& en
     constexpr OptimizedOutputRegisters store{{"vgprValuC",v(0,26)},v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
     auto optimized_stores=emit_optimized_output_stores(optimized,optimized_staging.lds,opt,store);
     return {std::move(ordinary),std::move(optimized),std::move(ordinary_staging),
-        std::move(optimized_staging),std::move(optimized_stores)};
+        std::move(optimized_staging),std::move(optimized_stores),config.tile};
 }
 
 } // namespace tensilelite::app

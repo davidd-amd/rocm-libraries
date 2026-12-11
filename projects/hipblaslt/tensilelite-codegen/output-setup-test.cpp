@@ -44,9 +44,9 @@ constexpr c::OutputStagingRegisters staging_regs{v(4),v(5),v(6),v(7),v(8),s(8)};
 
 using namespace tensilelite::test::output_setup;
 
-Machine lane(unsigned serial,unsigned tile_x,unsigned tile_y) {
+Machine lane(unsigned serial,unsigned tile_x,unsigned tile_y,c::Reg serial_register=input.coordinates.serial.range) {
     Machine m;
-    m.reg(input.coordinates.serial.range)=serial;
+    m.reg(serial_register)=serial;
     m.reg(input.coordinates.mapped_x.range)=tile_x;
     m.reg(input.coordinates.mapped_y.range)=tile_y;
     m.reg(input.coordinates.stride_c.range)=64;
@@ -108,6 +108,22 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
     }
 }
 
+void check_narrow_coordinates(const c::OutputSetup& setup,c::OutputSetupEntry entry,c::Reg serial_register) {
+    const Program program(setup.instructions);
+    std::array<unsigned,512> coverage{};
+    for (unsigned serial=0;serial<128;++serial) {
+        auto m=lane(serial,1,2,serial_register);
+        if (entry==c::OutputSetupEntry::ordinary) m.reg(input.packed_gsu.range)=2;
+        else for (unsigned i=0;i<9;++i) m.memory.emplace(88+4*i,0);
+        m.run(program);
+        const auto [x,y,c_row,d_row]=coordinates(m,setup.lanes);
+        require(x>=32 && x<64 && y>=32 && y+3<48,"32x16 lane coordinates");
+        require(c_row==(y-32)*64 && d_row==(y-32)*80,"32x16 descriptor relative rows");
+        for (unsigned i=0;i<4;++i) ++coverage.at((y-32+i)*32+x-32);
+    }
+    for (unsigned count:coverage) require(count==1,"32x16 outputs cover the tile exactly once");
+}
+
 void check_arguments(const c::OutputSetup& setup,const Program& program) {
     constexpr U64 launch=0x123400001000ull, grouped_payload=0x123400002000ull, record0=0x123400003000ull;
     constexpr U64 selected=record0+2*228;
@@ -143,8 +159,9 @@ void check_arguments(const c::OutputSetup& setup,const Program& program) {
     }
 }
 
-void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,const Program& program) {
-    require(staging.lds.bias==0 && staging.lds.scale==1024,"staging LDS handoff");
+void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,const Program& program,
+    unsigned expected_scale=1024,c::Reg serial_register=staging_input.serial.range) {
+    require(staging.lds.bias==0 && staging.lds.scale==expected_scale,"staging LDS handoff");
     constexpr U64 bias_base=0x123400010000ull,scale_base=0x123400020000ull;
     // Tile X 1, batch 2, stride 96, serial 7: bias index 231, scale index 39.
     constexpr unsigned serial=7, b_index=231, a_index=39;
@@ -152,7 +169,7 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
     for (unsigned bias_type:{0,4}) {
         for (bool has_scale:{false,true}) {
             const bool half=bias_type==4;
-            auto m=lane(serial,1,2);
+            auto m=lane(serial,1,2,serial_register);
             m.reg(staging_input.batch.range)=2;
             m.reg(staging_input.size_m.range)=64;
             m.pair(extra.bias.range,bias_base);
@@ -168,16 +185,16 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
                 {Event::buffer,bias_address,half ? 2u : 4u},
                 {Event::buffer,(has_scale ? scale_base : 0)+4*a_index,4},
                 {Event::barrier,0,0},{Event::wait,1,0},
-                {Event::store,4*serial,4},{Event::wait,0,0},{Event::store,4*serial+1024,4}};
+                {Event::store,4*serial,4},{Event::wait,0,0},{Event::store,4*serial+expected_scale,4}};
             require(m.events==expected,"global read, barrier, wait and LDS store order");
             require(m.lds.at(4*serial)==f32(half ? -1.5f : 3.25f),"bias LDS value");
-            require(m.lds.at(4*serial+1024)==f32(has_scale ? 0.75f : 1.0f),"scale LDS value and fallback");
+            require(m.lds.at(4*serial+expected_scale)==f32(has_scale ? 0.75f : 1.0f),"scale LDS value and fallback");
             require(m.reg(extra.bias_srd.range.part(2))==288u*(half ? 2u : 4u),"bias descriptor byte bound");
             require(m.reg(extra.scale_srd.range.part(2))==(has_scale ? 256u : 0u),"scale descriptor byte bound");
         }
     }
     // Bias with no batch stride uses the M bound and no batch offset.
-    auto m=lane(serial,1,2);
+    auto m=lane(serial,1,2,serial_register);
     m.reg(staging_input.batch.range)=2;
     m.reg(staging_input.size_m.range)=64;
     m.pair(extra.bias.range,bias_base);
@@ -187,12 +204,17 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
     require(m.lds.at(4*serial)==f32(2.0f),"unstrided bias location");
 }
 
-void check_optimized() {
+void check_optimized(bool narrow) {
     auto optimized=input;
     optimized.labels={"label_Summation_End_OptNLL","label_LoadExternalEpilogueStruct",
         "label_LoadExternalEpilogueStructEnd","label_GSU_4"};
     auto staging_args=staging_input;
     staging_args.labels={"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"};
+    if (narrow) {
+        optimized.coordinates.tile[1]=staging_args.tile[1]=16;
+        optimized.coordinates.serial.range=staging_args.serial.range=v(30);
+        staging_args.lds.scale=512;
+    }
     constexpr c::OptimizedOutputInputs store_args{
         {"sgprWorkGroup0",s(2)},{"sgprStrideD1J",s(42)},
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
@@ -204,12 +226,16 @@ void check_optimized() {
     const auto staged=c::emit_output_staging(setup,staging_args,staging_regs,c::OutputStagingEntry::optimized);
     const auto stores=c::emit_optimized_output_stores(setup,staged.lds,store_args,store_regs);
     const Program setup_program(setup.instructions),staging_program(staged.instructions),store_program(stores);
+    if (narrow) {
+        check_narrow_coordinates(setup,c::OutputSetupEntry::optimized,optimized.coordinates.serial.range);
+        check_staging(setup,staged,staging_program,512,staging_args.serial.range);
+    }
 
     constexpr U64 payload=0x123400000000ull,bias=0x123400010000ull,scale=0x123400020000ull;
     constexpr U64 d=0x1234fffffe00ull; // Second D row advance carries into the upper SRD word.
     constexpr std::array<U64,4> addresses{d+252,d+572,d+892,d+1212};
     const auto initial=[&](unsigned serial,unsigned type,unsigned bias_type) {
-        auto m=lane(serial,1,2);
+        auto m=lane(serial,1,2,optimized.coordinates.serial.range);
         m.reg(staging_args.size_m.range)=64;
         m.pair(input.argument_base.range,payload);
         m.reg(input.argument_type.range)=0x99000000u;
@@ -236,7 +262,7 @@ void check_optimized() {
         stager.run(staging_program);
         auto m=initial(79,test.code,bias_type);
         m.run(setup_program);
-        require(coordinates(m,setup.lanes)==std::array<U32,4>{63,64,0,0},"optimized lane bindings");
+        require(coordinates(m,setup.lanes)==std::array<U32,4>{63,narrow ? 32u : 64u,0,0},"optimized lane bindings");
         m.lds=std::move(stager.lds);
         m.pair(setup.store_descriptors[1].range,d);
         m.accumulators={f32(1.5f),f32(2.0f),f32(2.5f),f32(3.0f)};
@@ -256,6 +282,20 @@ void check_optimized() {
     }
 }
 
+void check_narrow_ordinary() {
+    auto args=input;
+    args.coordinates.tile[1]=16;
+    args.coordinates.serial.range=v(30);
+    const auto setup=c::emit_output_setup({0,4},args,regs);
+    check_narrow_coordinates(setup,c::OutputSetupEntry::ordinary,args.coordinates.serial.range);
+    auto stage=staging_input;
+    stage.tile[1]=16;
+    stage.serial.range=v(30);
+    stage.lds.scale=512;
+    const auto staged=c::emit_output_staging(setup,stage,staging_regs,c::OutputStagingEntry::after_workspace_join);
+    check_staging(setup,staged,Program(staged.instructions),512,stage.serial.range);
+}
+
 } // namespace
 
 int main() try {
@@ -265,7 +305,9 @@ int main() try {
     check_arguments(setup,setup_program);
     const auto staging=c::emit_output_staging(setup,staging_input,staging_regs,c::OutputStagingEntry::after_workspace_join);
     check_staging(setup,staging,Program(staging.instructions));
-    check_optimized();
+    check_optimized(false);
+    check_optimized(true);
+    check_narrow_ordinary();
     std::cout<<"ordinary and optimized output setup, staging and store literals passed\n";
 } catch (const std::exception& error) {
     std::cerr<<error.what()<<'\n';

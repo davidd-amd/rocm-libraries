@@ -27,4 +27,5 @@ int main() {
     assert(negative_zero.read_c.size()==4 && positive_zero.read_c.empty());
     o::check_stores(negative_zero,false,1.5f);
     o::check_stores(positive_zero,false,1.5f);
+    o::check_narrow_tile(fixture,true);
 }

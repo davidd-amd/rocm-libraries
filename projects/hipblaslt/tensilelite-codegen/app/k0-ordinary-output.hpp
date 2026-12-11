@@ -22,7 +22,7 @@ inline codegen::OutputVariantInputs k0_output_variant_inputs(const codegen::Rout
         {"sgprSizeI",f.m},{"sgprSizeJ",f.n},tiles[0],tiles[1],mapped.x,mapped.y,
         {"sgprStrideC1J",f.stride_c.part(0)},{"sgprStrideD1J",f.stride_d.part(0)},
         {"sgprAlpha",alpha_pair},{"sgprBeta",f.beta},e.activation_type,e.activation_alpha,e.activation_beta,
-        {"BufferOOB",0xfffff000},lds.bias,lds.scale};
+        {"BufferOOB",0xfffff000},lds.bias,lds.scale,output.tile};
 }
 
 inline constexpr codegen::OutputRouteLabels k0_beta_zero_labels{

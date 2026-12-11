@@ -8,6 +8,8 @@
 #include "reduction-writer.hpp"
 #include "register-allocation.hpp"
 
+#include <bit>
+
 namespace tensilelite::codegen {
 
 struct OutputVariantInputs {
@@ -19,6 +21,7 @@ struct OutputVariantInputs {
     RegisterName activation_type,activation_alpha,activation_beta;
     SymbolicInteger buffer_oob;
     unsigned bias_lds,scale_lds; // The two staged FP32 planes.
+    std::array<unsigned,2> tile{32,32};
 };
 
 struct OutputRouteLabels {
@@ -108,7 +111,10 @@ inline void validate(const OutputVariantInputs& in,const OutputVariantRegisters&
         r.normal.d_offsets[0],r.activation_tmp},lane);
     no_overlap(std::array{r.edge.values,r.edge.bias,r.edge.scale,r.edge.lds_offsets[0],
         r.edge.lds_offsets[1],r.edge.d_offsets[0],r.edge.d_offsets[1],r.oob,r.activation_tmp},lane);
-    if (in.bias_lds!=0 || in.scale_lds!=1024 || in.buffer_oob.value!=0xfffff000 || in.buffer_oob.name.empty())
+    if (!std::has_single_bit(in.tile[0]) || !std::has_single_bit(in.tile[1]))
+        throw std::invalid_argument("output edge checks require power-of-two tiles");
+    if (in.bias_lds!=0 || in.scale_lds%4 || in.scale_lds/4<in.tile[0] ||
+        in.buffer_oob.value!=0xfffff000 || in.buffer_oob.name.empty())
         throw std::invalid_argument("K0 output LDS placement or buffer OOB binding");
 }
 
@@ -133,9 +139,11 @@ inline void edge_dispatch(Writer& w,const OutputVariantInputs& in,const OutputRo
     const auto rem=pair.part(0),last=pair.part(1);
     const auto check=[&](std::string_view axis,RegisterName size,RegisterName tiles,RegisterName group,
         std::string_view edge,unsigned n) {
+        const auto tile=std::to_string(in.tile[n]);
         w.block("Edge/NonEdge store path check ("+std::string(axis)+
-            "): Size % 32 > 0 -> Edge store; else -> NonEdge store");
-        w.op("s"+std::to_string(rem.first)+" = s["+std::string(size.name)+"] % 32","s_and_b32",rem,31,named(size));
+            "): Size % "+tile+" > 0 -> Edge store; else -> NonEdge store");
+        w.op("s"+std::to_string(rem.first)+" = s["+std::string(size.name)+"] % "+tile,
+            "s_and_b32",rem,in.tile[n]-1,named(size));
         w.op("","s_add_u32",last,hex(-1),named(tiles));
         w.op(n==0 ? "wg0 >= nwg0-1 ?" : "wg1 >= nwg1-1","s_cmp_ge_u32",named(group),last);
         w.op("set rem","s_cselect_b32",rem,rem,0);
@@ -181,7 +189,7 @@ inline void edge_mask(Writer& w,const OutputVariantInputs& in,const OutputVarian
 }
 
 inline void epilogue_address(Writer& w,Reg offset,const OutputVariantInputs& in,Reg scalar) {
-    w.op("wgp0 * MT0","s_mul_i32",scalar,32,named(in.mapped_x));
+    w.op("wgp0 * MT0","s_mul_i32",scalar,in.tile[0],named(in.mapped_x));
     w.op("","v_sub_u32",offset,in.lanes.m,scalar);
     w.op("Bias address scaled by BPE","v_lshlrev_b32",offset,hex(2),offset);
 }

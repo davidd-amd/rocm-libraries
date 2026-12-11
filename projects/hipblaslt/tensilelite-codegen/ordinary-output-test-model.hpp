@@ -12,6 +12,10 @@
 
 namespace tensilelite::test::ordinary_output {
 
+struct LaneGrid {
+    std::array<unsigned,2> size,tiles,mapped;
+};
+
 struct LaneCase {
     std::uint32_t beta_bits=0;
     unsigned activation=0;
@@ -19,6 +23,7 @@ struct LaneCase {
     float scale=2,bias=-4,c=6,alpha=0.5f;
     float accumulator=3.0f;
     unsigned serial=0;
+    std::optional<LaneGrid> grid={};
 };
 
 struct LaneResult {
@@ -47,10 +52,13 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     const auto& lane=bindings.lanes;
     word(bindings.alpha_pair.range)=fbits(test.alpha);
     word(bindings.beta.range)=test.beta_bits;
-    word(bindings.m.range)=test.edge ? 33 : 64;
-    word(bindings.n.range)=test.edge ? 34 : 64;
-    word(bindings.tiles_x.range)=word(bindings.tiles_y.range)=2;
-    word(bindings.mapped_x.range)=word(bindings.mapped_y.range)=test.edge ? 1 : 0;
+    const auto grid=test.grid.value_or(test.edge ? LaneGrid{{33,34},{2,2},{1,1}} : LaneGrid{{64,64},{2,2},{0,0}});
+    word(bindings.m.range)=grid.size[0];
+    word(bindings.n.range)=grid.size[1];
+    word(bindings.tiles_x.range)=grid.tiles[0];
+    word(bindings.tiles_y.range)=grid.tiles[1];
+    word(bindings.mapped_x.range)=grid.mapped[0];
+    word(bindings.mapped_y.range)=grid.mapped[1];
     word(bindings.stride_c_n.range)=64;
     word(bindings.stride_d_n.range)=80;
     word(bindings.activation_type.range)=test.activation;
@@ -190,6 +198,37 @@ inline void check_stores(const LaneResult& result,bool edge,float expected) {
         assert(result.stores[i].first==0x200000+320*i+(edge ? 128 : 0));
         assert(std::abs(result.stores[i].second-expected)<2e-6f);
     }
+}
+
+inline void check_narrow_tile(const Fixture& fixture,bool beta_active) {
+    auto entry=fixture.entry.bindings;
+    entry.serial.range=c::v(30);
+    const auto setup=app::emit_k0_output_setup(entry,fixture.route,fixture.traversal,fixture.batch,narrow_output_config);
+    const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,setup);
+    assert(inputs.bias_lds==0 && inputs.scale_lds==512);
+    const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,setup);
+    auto program=c::emit_output_lane_mapping(
+        {entry.serial,inputs.mapped_x,inputs.mapped_y,inputs.stride_c_n,inputs.stride_d_n,narrow_output_config.tile},
+        {inputs.lanes,c::v(4),c::v(5),c::s(8)});
+    program.sections.insert(program.sections.end(),output.beta_zero.sections.begin(),output.beta_zero.sections.end());
+    program.sections.insert(program.sections.end(),output.beta_active.sections.begin(),output.beta_active.sections.end());
+    const auto run=[&](LaneGrid grid) {
+        return run_lane(program,inputs,{.beta_bits=beta_active ? 0x3f000000u : 0u,.grid=grid},
+            app::k0_beta_active_labels.output_end,{},entry.serial.range);
+    };
+    const auto full=run({{64,48},{2,3},{1,2}});
+    const auto before_edge=run({{64,17},{2,2},{1,0}});
+    const auto m_edge=run({{48,48},{2,3},{1,2}});
+    const auto n_edge=run({{64,17},{2,2},{1,1}});
+    assert(full.edge_offsets.empty() && full.stores.size()==4);
+    assert(before_edge.edge_offsets.empty() && before_edge.stores.size()==4);
+    assert(!m_edge.edge_offsets.empty() && m_edge.stores.size()==4);
+    assert((n_edge.d_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
+    assert((n_edge.stores==std::vector<std::pair<std::uint64_t,float>>{{0x200080,beta_active ? 2.0f : -1.0f}}));
+    if (beta_active) {
+        assert((n_edge.c_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
+        assert((n_edge.read_c==std::vector<std::uint64_t>{0x100080}));
+    } else assert(n_edge.c_offsets.empty() && n_edge.read_c.empty());
 }
 
 } // namespace tensilelite::test::ordinary_output

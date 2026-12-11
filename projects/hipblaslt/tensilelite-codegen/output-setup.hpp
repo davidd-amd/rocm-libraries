@@ -32,6 +32,7 @@ constexpr OutputSetupLoads output_setup_loads(const Layout<N>& launch,const Exte
 struct OutputLaneInputs {
     RegisterName serial; // One VGPR.
     RegisterName mapped_x,mapped_y,stride_c,stride_d; // Read-only SGPRs. Strides are in elements.
+    std::array<unsigned,2> tile{32,32};
 };
 
 struct OutputLaneRegisters {
@@ -88,6 +89,9 @@ using batch_detail::no_overlap;
 using batch_detail::shape;
 
 inline void validate_lanes(const OutputLaneInputs& in,const OutputLaneRegisters& r) {
+    // The ordinary lane mapping below assigns two waves to M and one or two to N.
+    if (in.tile[0]!=32 || (in.tile[1]!=16 && in.tile[1]!=32))
+        throw std::invalid_argument("unsupported ordinary output lane tile");
     const auto& o=r.lanes;
     const std::array writes{o.m,o.n,o.c_row,o.d_row,r.wave,r.scratch};
     for (auto value:writes) shape(value,Bank::Vector,1);
@@ -152,9 +156,9 @@ inline void lane_mapping(Writer& w,const OutputLaneInputs& in,const OutputLaneRe
     w.op("wave coordination offset 0","v_mul_lo_u32",o.m,hex(16),o.m);
     w.op("v"+tmp_name+" = v["+std::string(in.serial.name)+"] % 16","v_and_b32",t,15,serial);
     w.op("coordination 0 = vwA * (wave_id0 + tid0)","v_add_lshl_u32",o.m,t,o.m,0);
-    w.op("wgp0 * MT0","s_mul_i32",k,32,named(in.mapped_x));
+    w.op("wgp0 * MT0","s_mul_i32",k,in.tile[0],named(in.mapped_x));
     w.op("coord 0 = (tid0/MI_m)*4 + waveG0*MIB_m + MT0*SG0","v_add_u32",o.m,k,o.m);
-    w.op("wgp1 * MT1","s_mul_i32",k,32,named(in.mapped_y));
+    w.op("wgp1 * MT1","s_mul_i32",k,in.tile[1],named(in.mapped_y));
     w.op("coord 1 = (tid0%MI_m) + waveG1*MIB_n + MT1*SG1","v_add_u32",o.n,k,o.n);
     if (ordinary) w.block("not-LocalSplitU: global write");
     w.blank();
@@ -228,7 +232,7 @@ inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputS
     w.op("optimization store","s_setprio",0);
     if (entry==OutputSetupEntry::ordinary)
         for (auto name:in.retired_read_aliases) w.assembly.sections.emplace_back(ReferenceAliasUndef{name});
-    else w.comment("endSummation: add vgpr [0...26) to pool");
+    else w.comment("endSummation: add vgpr [0..."+std::to_string(in.coordinates.serial.range.first)+") to pool");
     epilogue_arguments(w,in,r,entry);
     lane_mapping(w,in.coordinates,r.lane,entry);
     return {std::move(w.assembly),accumulators,r.lane.lanes,in.store_descriptors,r.epilogue};

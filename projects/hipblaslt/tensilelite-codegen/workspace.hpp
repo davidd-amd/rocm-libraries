@@ -56,6 +56,7 @@ struct WorkspaceStoreInputs {
     SymbolicInteger buffer_oob;
     WorkspaceStoreLabels labels;
     std::array<std::string_view,2> retired_scale_aliases;
+    std::array<unsigned,2> tile{32,32};
 };
 
 struct WorkspaceStoreRegisters {
@@ -162,6 +163,8 @@ inline void validate_store(const WorkspaceSlice& slice,const WorkspaceStoreInput
             throw std::invalid_argument("workspace accumulator copies must use the supplied alias");
     if (in.buffer_oob.value!=0xfffff000 || in.buffer_oob.name.empty())
         throw std::invalid_argument("K0 workspace buffer OOB sentinel");
+    if (!std::has_single_bit(in.tile[0]) || !std::has_single_bit(in.tile[1]))
+        throw std::invalid_argument("workspace edge checks require power-of-two tiles");
     const auto& l=in.labels;
     check_names({l.split_one,l.workspace,l.workspace_factor_zero,l.nonedge,l.nonedge_end,
         l.edge_m,l.edge_n,l.workspace_end,l.kernel_end});
@@ -172,10 +175,11 @@ inline void edge_guards(Writer& w,const WorkspacePartition& p,const WorkspaceSto
     const auto rem=pair.part(0),last=pair.part(1);
     const auto check=[&](std::string_view axis,RegisterName size,RegisterName tiles,
         RegisterName workgroup,std::string_view label,unsigned i) {
+        const auto tile=std::to_string(in.tile[i]);
         w.block("Edge/NonEdge store path check ("+std::string(axis)+
-            "): Size % 32 > 0 -> Edge store; else -> NonEdge store");
-        w.op("s"+std::to_string(rem.first)+" = s["+std::string(size.name)+"] % 32",
-            "s_and_b32",rem,31,named(size));
+            "): Size % "+tile+" > 0 -> Edge store; else -> NonEdge store");
+        w.op("s"+std::to_string(rem.first)+" = s["+std::string(size.name)+"] % "+tile,
+            "s_and_b32",rem,in.tile[i]-1,named(size));
         w.op("","s_add_u32",last,hex(-1),named(tiles));
         w.op(i==0 ? "wg0 >= nwg0-1 ?" : "wg1 >= nwg1-1","s_cmp_ge_u32",named(workgroup),last);
         w.op("set rem","s_cselect_b32",rem,rem,0);

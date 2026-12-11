@@ -16,6 +16,14 @@ namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
 namespace fs=std::filesystem;
 
+inline constexpr auto narrow_output_config=[] {
+    auto config=app::ordinary_gfx950;
+    config.tile={32,16};
+    config.wave_group={2,1};
+    config.workgroup={16,8,1};
+    return config;
+}();
+
 struct Fixture {
     c::KernelEntry entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     c::RoutedArguments route=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
