@@ -154,19 +154,45 @@ inline Sequence load_argument(Slot slot,Reg destination,Reg kernarg) {
              {destination,kernarg,std::int64_t(slot.offset)});
     return out;
 }
-inline void argument_metadata(std::ostream& out,const auto& layout) {
+enum class ArgumentMetadataStyle { Compact, Reference };
+
+inline void metadata_key(std::ostream& out,std::string_view key,std::size_t value_column=0) {
+    constexpr std::string_view spaces="                                ";
+    const auto padding=value_column>key.size()?value_column-key.size():1;
+    out<<key<<spaces.substr(0,padding);
+}
+
+inline void argument_metadata(std::ostream& out,const auto& layout,
+                              ArgumentMetadataStyle style=ArgumentMetadataStyle::Compact) {
     validate_argument_layout(layout);
+    const bool reference=style==ArgumentMetadataStyle::Reference;
+    if(reference) {
+        for(const auto& slot:layout.slots) {
+            const auto name=slot.argument.name;
+            const auto plain=[](char c) {
+                return (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_' || c==' ';
+            };
+            if(name.front()==' ' || name.back()==' ' || !std::ranges::all_of(name,plain))
+                throw std::invalid_argument("reference argument metadata name");
+        }
+    }
+    const auto property=[&](std::string_view key,const auto& value) {
+        metadata_key(out,key,reference?26:0);
+        out<<value<<'\n';
+    };
     out<<"    .args:\n";
     for(const auto& slot:layout.slots) {
         const auto type=slot.argument.type;
-        out<<"      - .name: '"<<slot.argument.name<<"'\n"
-           <<"        .size: "<<bytes(type)<<"\n"
-           <<"        .offset: "<<slot.offset<<"\n"
-           <<"        .value_kind: "<<(pointer(type)?"global_buffer":"by_value")<<"\n"
-           <<"        .value_type: "<<(type==Value::F16Pointer?"f16":type==Value::VoidPointer?"void":
-                                     type==Value::F32Pointer||type==Value::F32?"f32":
-                                     type==Value::U64?"u64":"u32")<<"\n";
-        if(pointer(type)) out<<"        .address_space: generic\n";
+        metadata_key(out,"      - .name:",reference?26:0);
+        if(reference) out<<slot.argument.name<<'\n';
+        else out<<'\''<<slot.argument.name<<"'\n";
+        property("        .size:",bytes(type));
+        property("        .offset:",slot.offset);
+        property("        .value_kind:",pointer(type)?"global_buffer":"by_value");
+        property("        .value_type:",type==Value::F16Pointer?"f16":type==Value::VoidPointer?"void":
+                                        type==Value::F32Pointer||type==Value::F32?"f32":
+                                        type==Value::U64?"u64":"u32");
+        if(pointer(type)) property("        .address_space:","generic");
     }
 }
 struct AddressTerm { Reg coordinate; Reg stride; };
