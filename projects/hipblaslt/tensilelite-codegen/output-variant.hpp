@@ -1,0 +1,226 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "epilogue.hpp"
+#include "workspace-store.hpp"
+
+namespace tensilelite::codegen {
+
+struct OutputActivationBindings { BatchReadBinding type,alpha,beta; };
+struct OutputActivationCase { Activation kind; std::string_view name; };
+inline constexpr std::array output_activation_cases{
+    OutputActivationCase{Activation::None,"None"}, OutputActivationCase{Activation::Gelu,"Gelu"},
+    OutputActivationCase{Activation::Relu,"Relu"}, OutputActivationCase{Activation::Sigmoid,"Sigmoid"},
+    OutputActivationCase{Activation::Silu,"Silu"}, OutputActivationCase{Activation::Clamp,"Clamp"}};
+
+inline std::string output_activation_label(std::string_view name,std::string_view suffix={}) {
+    return "label_Activation_"+std::string(name)+std::string(suffix);
+}
+
+inline void emit_output_activation_dispatch(ReferenceProgram& out,const BatchReadBinding& type,
+                                             std::string_view suffix,std::string before={}) {
+    for(const auto& [kind,name]:output_activation_cases) {
+        const auto id=static_cast<unsigned>(kind);
+        emit_batch_read_instruction(out,"s_cmpk_eq_u32",{type.full(),id},
+            "// activationType == "+std::to_string(id),std::move(before));
+        before.clear();
+        emit_batch_read_instruction(out,"s_cbranch_scc1",{BatchReadOperand{output_activation_label(name,suffix)}},
+            "// Branch if true");
+    }
+}
+
+inline std::span<const std::string_view> output_activation_comments(Activation activation) {
+    static constexpr std::array<std::string_view,12> gelu{
+        "// k1 * x","// 1 + (k1 * x * x)","// x * (1 + k1 * x * x)","//  (fused 2.302208)",
+        "// exp step 2","// 1 wait states","// e^2x + 1","// 1 / (e^2x + 1)","// 1 wait states",
+        "//  ( + 1 (fused))","// x * (1 + tanh(...))","// 0.5 * x * (1 + tanh(...))"};
+    static constexpr std::array<std::string_view,1> relu{"// x = max(0, x)"};
+    static constexpr std::array<std::string_view,7> logistic{
+        "//  (fused -1.442695)","// exp step 2","// 1 wait states","// 1 + exp(-x)",
+        "// 1 / (1 + exp(-x))","// 1 wait states","// x / (1 + exp(-x))"};
+    static constexpr std::array<std::string_view,2> clamp{"// min(x, beta)","// max(alpha, min(x, beta))"};
+    switch(activation) {
+    case Activation::None: return {};
+    case Activation::Gelu: return gelu;
+    case Activation::Relu: return relu;
+    case Activation::Sigmoid: return std::span(logistic).first(6);
+    case Activation::Silu: return logistic;
+    case Activation::Clamp: return clamp;
+    }
+    throw std::invalid_argument("unsupported output activation comments");
+}
+
+inline void emit_output_activation(ReferenceProgram& out,Activation activation,const BatchReadOperand& value,
+                                   Reg temp,const OutputActivationBindings& bindings) {
+    const auto reg=std::get<Reg>(value.value);
+    const auto body=activate(activation,reg,temp,bindings.alpha.reg,bindings.beta.reg);
+    const auto comments=output_activation_comments(activation);
+    if(body.nodes().size()!=comments.size()) throw std::logic_error("output activation instruction/comment count");
+    for(std::size_t i=0;i<body.nodes().size();++i) {
+        const auto& inst=std::get<Instruction>(body.nodes()[i]);
+        const auto operand=[&](std::size_t position) -> BatchReadOperand {
+            if(activation==Activation::Silu && i==0 && position==1)
+                return BatchReadOperand{"-1.4426950408889634"};
+            const auto& src=inst.operands.at(position);
+            if(const auto bound=std::get_if<Reg>(&src)) {
+                if(bound->bank==Bank::Vector && bound->first==reg.first) return value;
+                if(bound->bank==Bank::Scalar && bound->first==bindings.alpha.reg.first) return bindings.alpha.full();
+                if(bound->bank==Bank::Scalar && bound->first==bindings.beta.reg.first) return bindings.beta.full();
+                return *bound;
+            }
+            if(const auto immediate=std::get_if<std::int64_t>(&src)) return *immediate;
+            return BatchReadOperand{std::get<std::string>(src)};
+        };
+        const std::string comment(comments[i]);
+        switch(inst.operands.size()) {
+        case 1: emit_batch_read_instruction(out,inst.opcode,{operand(0)},comment); break;
+        case 2: emit_batch_read_instruction(out,inst.opcode,{operand(0),operand(1)},comment); break;
+        case 3: emit_batch_read_instruction(out,inst.opcode,{operand(0),operand(1),operand(2)},comment); break;
+        case 4: emit_batch_read_instruction(out,inst.opcode,{operand(0),operand(1),operand(2),operand(3)},comment); break;
+        default: throw std::logic_error("unexpected activation instruction arity");
+        }
+    }
+}
+
+struct OutputVariantInputs {
+    BatchReadBinding descriptor_d,stride_d,workgroup_m,value_alias;
+    OutputActivationBindings activation;
+    unsigned tile_m,bias_lds_offset,scale_lds_offset;
+};
+
+struct OutputVariantRegisters {
+    // Coordinate and D row offset from the output mapper. All other roles are scratch in this route.
+    Reg coordinate_m,row_offset_d,row_delta;
+    Reg shared_address,bias_address,values,bias,scale,activation_temp;
+};
+
+struct OptimizedOutputLabels {
+    std::string_view partial_output, factor_output, interior, output_end;
+    std::array<std::string_view,2> released_aliases;
+};
+
+inline void validate_output_variant(const OutputVariantInputs& in,AccumulatorRange accumulators,
+                                    const OutputVariantRegisters& r) {
+    const std::array scalars{in.descriptor_d.reg,in.stride_d.reg,in.workgroup_m.reg,
+        in.activation.type.reg,in.activation.alpha.reg,in.activation.beta.reg,r.row_delta};
+    const std::array vectors{r.coordinate_m,r.row_offset_d,r.shared_address,r.bias_address,r.values,
+        r.bias,r.scale,r.activation_temp};
+    const auto validate=[](std::span<const Reg> live,Bank bank,Reg multireg) {
+        for(std::size_t i=0;i<live.size();++i) {
+            const auto reg=live[i];
+            const auto width=reg.first==multireg.first?multireg.width:1;
+            reg.validate();
+            if(reg.bank!=bank || reg.width!=width)
+                throw std::invalid_argument("output variant register role has wrong shape");
+            for(std::size_t j=0;j<i;++j)
+                if(reg.first<live[j].first+live[j].width && live[j].first<reg.first+reg.width)
+                    throw std::invalid_argument("output variant register roles overlap");
+        }
+    };
+    if(in.descriptor_d.reg.width!=4 || in.descriptor_d.reg.first%4 || r.values.width!=2)
+        throw std::invalid_argument("output variant requires descriptor quad and two value registers");
+    validate(scalars,Bank::Scalar,in.descriptor_d.reg);
+    validate(vectors,Bank::Vector,r.values);
+    const auto alias=in.value_alias.reg;
+    alias.validate();
+    if(alias.bank!=Bank::Vector || r.values.first<alias.first || r.values.first+r.values.width>alias.first+alias.width)
+        throw std::invalid_argument("output variant value registers exceed their assembler alias");
+    if(!in.tile_m || accumulators.width==0 || accumulators.width%2 ||
+       accumulators.width>kPrototypeRegisterBound || accumulators.first>kPrototypeRegisterBound-accumulators.width)
+        throw std::invalid_argument("output variant tile width or accumulator range");
+}
+
+inline void emit_output_bias_scale_reads(ReferenceProgram& out,const OutputVariantInputs& in,
+    const OutputVariantRegisters& r,bool initialize,std::string before) {
+    if(initialize) {
+        emit_batch_read_instruction(out,"s_mul_i32",{r.row_delta,in.tile_m,in.workgroup_m.full()},
+            "// wgp0 * MT0",std::move(before));
+        before.clear();
+        emit_batch_read_instruction(out,"v_sub_u32",{r.bias_address,r.coordinate_m,r.row_delta});
+        emit_batch_read_instruction(out,"v_lshlrev_b32",{r.bias_address,{2,HexImmediate{}},r.bias_address},
+            "// Bias address scaled by BPE");
+        emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt(0)"}},"// Wait for LDS write");
+        out.emit("s_barrier",{},{.comment="// LDS write barrier"});
+    }
+    out.emit("ds_read_b32",{r.bias,r.bias_address},{.before=std::move(before),.comment="// load Bias",
+        .instruction_modifier="offset:"+std::to_string(in.bias_lds_offset)});
+    out.emit("ds_read_b32",{r.scale,r.bias_address},{.comment="// load scaleAlpha",
+        .instruction_modifier="offset:"+std::to_string(in.scale_lds_offset)});
+}
+
+inline void emit_output_scale_and_bias(ReferenceProgram& out,const BatchReadOperand& value,Reg scale,Reg bias) {
+    emit_batch_read_instruction(out,"v_mul_f32",{value,scale,value},"// *= ScaleAlphaVecVMul");
+    emit_batch_read_instruction(out,"v_add_f32",{value,bias,value},"// C += bias");
+}
+
+inline void emit_output_next_row(ReferenceProgram& out,const BatchReadBinding& descriptor_d,
+                                 const BatchReadBinding& stride_d,Reg row_delta) {
+    emit_batch_read_instruction(out,"s_lshl_b32",{row_delta,stride_d.full(),2},"// incToNextRow(1): Scale by BPE");
+    emit_batch_read_instruction(out,"s_add_u32",{descriptor_d.word(0),descriptor_d.word(0),row_delta},
+        "// incToNextRow(1): gra SRD += inc(lower)");
+    emit_batch_read_instruction(out,"s_addc_u32",{descriptor_d.word(1),descriptor_d.word(1),0},
+        "// incToNextRow(1): gra SRD += inc(upper)");
+}
+
+inline void emit_interior_output_batches(ReferenceProgram& out,const OutputVariantInputs& in,
+    AccumulatorRange accumulators,const OutputVariantRegisters& r,Activation activation) {
+    const auto element_note=[](unsigned element) {
+        return "/* (d1,vc1,d0,vc0)=(0,"+std::to_string(element)+",0,0) */\n";
+    };
+    for(unsigned batch=0;batch<accumulators.width/2;++batch) {
+        const auto first=batch*2;
+        auto before=workspace_store_batch_preamble(batch,false,false)+element_note(first);
+        emit_output_bias_scale_reads(out,in,r,batch==0,std::move(before));
+        before=element_note(first+1);
+        if(batch==0) {
+            emit_batch_read_instruction(out,"v_add_lshl_u32",{r.shared_address,r.row_offset_d,r.coordinate_m,2},
+                "// optSingleColVgpr scaleToBpe: sharedAddrVgpr <- cinRowPtr + coord0, scaled by BPE. BSHERE:coord0=0, coord0Vgpr=0 (multiple bpe)",
+                std::move(before));
+            before.clear();
+        }
+        emit_workspace_store_value(out,in.value_alias,r.values.part(0),accumulators,first,std::move(before));
+        emit_workspace_store_value(out,in.value_alias,r.values.part(1),accumulators,first+1);
+        emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt(0)"}},
+            "// dscnt(0) = 2 - 1 (bias) - 1 (scaleAlphaVec) (interleaved)",
+            "\n/* apply mask, calc new C and issue writes */\n\n");
+        for(unsigned i=0;i<2;++i) {
+            const auto value=r.values.part(i);
+            const BatchReadOperand shown{value,ReferenceRegister{std::string(in.value_alias.alias),
+                                                                 value.first-in.value_alias.reg.first}};
+            emit_output_scale_and_bias(out,shown,r.scale,r.bias);
+            emit_output_activation(out,activation,shown,r.activation_temp,in.activation);
+            if(first+i!=0) emit_output_next_row(out,in.descriptor_d,in.stride_d,r.row_delta);
+            emit_workspace_buffer_store(out,in.descriptor_d,value,r.shared_address);
+        }
+        emit_batch_read_instruction(out,"s_nop",{0},
+            "// 1 wait state required when next inst writes vgprs held by previous dwordx4 store inst");
+    }
+}
+
+inline ReferenceProgram emit_optimized_output(const OutputVariantInputs& in,AccumulatorRange accumulators,
+    const OutputVariantRegisters& r,const OptimizedOutputLabels& labels) {
+    validate_output_variant(in,accumulators,r);
+    ReferenceProgram out;
+    std::string release;
+    for(const auto alias:labels.released_aliases) release+=".set "+std::string(alias)+", UNDEF\n";
+    out.label(std::string(labels.partial_output),{.before=std::move(release)});
+    out.label(std::string(labels.factor_output));
+    out.label(std::string(labels.interior));
+    emit_output_activation_dispatch(out,in.activation.type,{},
+        "\n/* edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2 */\n");
+    const auto activation_end=output_activation_label("End");
+    for(const auto& [activation,name]:output_activation_cases) {
+        out.label(output_activation_label(name));
+        emit_interior_output_batches(out,in,accumulators,r,activation);
+        if(activation!=output_activation_cases.back().kind) out.emit("s_branch",{activation_end});
+    }
+    out.label(activation_end);
+    emit_batch_read_instruction(out,"s_branch",{labels.output_end},"// jump to end");
+    out.label(std::string(labels.output_end));
+    out.emit("s_endpgm",{},{.before="\n",.comment="// Kernel End"});
+    return out;
+}
+
+}

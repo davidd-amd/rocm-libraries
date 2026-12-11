@@ -133,9 +133,9 @@ inline void emit_workspace_store_masked_offset(ReferenceProgram& out,const Works
         "// LDD clip if OOB. offset");
 }
 
-inline std::string workspace_store_batch_preamble(unsigned batch,bool edge) {
+inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool include_allocation=true) {
     std::string out;
-    if(batch==0) {
+    if(batch==0 && include_allocation) {
         out=edge?"\n/* edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2 perElementMaskS=0 elementsPerBatch=2 */\n"
                 :"\n/* edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2 */\n";
     }

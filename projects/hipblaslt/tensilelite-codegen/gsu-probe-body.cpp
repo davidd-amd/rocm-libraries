@@ -4,12 +4,13 @@
 #include "gsu-probe-body.hpp"
 
 #include "app/k0-gsu.hpp"
-#include "app/k0-workspace.hpp"
+#include "app/k0-output-variant.hpp"
 #include "probe.hpp"
 
 namespace tensilelite::codegen {
 
-void write_gsu_probe(std::ostream& out) {
+namespace {
+void write_gsu_probe(std::ostream& out,bool direct_output) {
     const auto entry=emit_kernel_entry(k0::entry_inputs(),k0::entry_registers);
     const auto route=k0::emit_grouped_route(entry.bindings);
     const auto grouped=k0::emit_external_route(route.selected,route.packed_arguments);
@@ -23,8 +24,8 @@ void write_gsu_probe(std::ostream& out) {
     const auto stagger=k0::emit_stagger_traversal(split.tile,bases,split.traversal,split.traversal.consumed_tail_steps);
     const auto reduction=k0::emit_reduction(ordinary,grouped,entry.bindings,bases,stagger.reduction,
         reference_probe_accumulators(ComputeProbeMode::batched));
-    const auto workspace=k0::emit_workspace_address(split,ordinary.fields,{{},bases.descriptors[2],bases.descriptors[3]});
-    const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators);
+    const OutputBatchAddresses descriptors{{},bases.descriptors[2],bases.descriptors[3]};
+    const auto workspace=k0::emit_workspace_address(split,ordinary.fields,descriptors);
 
     auto aliases=k0::batch_read_aliases();
     const auto render=[&](const ReferenceProgram& program) {
@@ -81,8 +82,22 @@ void write_gsu_probe(std::ostream& out) {
     span("tl08b",2,stagger.first_scheduled_advance);
     render(reduction.main_schedule);
     span("tl08b",3,stagger.second_scheduled_advance);
+    if(direct_output) out<<"tl07a_optimized_begin:\n";
     render(reduction.optimized_no_load);
+    if(direct_output) {
+        const auto optimized=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
+            ordinary.fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad);
+        const auto epilogue_aliases=output_epilogue_aliases(optimized.epilogue);
+        aliases.insert(aliases.end(),epilogue_aliases.begin(),epilogue_aliases.end());
+        out<<"tl07a_span_0_begin:\n";
+        render(optimized.arguments);
+        render(optimized.store.instructions);
+        render(optimized.scale_and_bias);
+        render(k0::emit_optimized_output(optimized,split.tile,ordinary.fields));
+        out<<"tl07a_span_0_end:\n";
+    }
     render_reduction_tail_transition(out,reduction.transition,aliases);
+    if(direct_output) out<<"tl07a_optimized_end:\ntl07a_ordinary_begin:\n";
 
     out<<"tl09_tail_begin:\n";
     span("tl09",5,split.counts.tail_count);
@@ -90,11 +105,34 @@ void write_gsu_probe(std::ostream& out) {
     render(reduction.tail.guard);
     span("tl08b",4,stagger.tail_removal);
     render_tail_loads_and_macs(out,reduction.tail,aliases);
-    out<<"tl08b_tail_end:\ntl09_tail_end:\ntl10_store_begin:\n";
-    render(output.coordinates.instructions);
-    span("tl10",1,output.stores);
-    out<<"tl10_store_end:\n";
+    out<<"tl08b_tail_end:\ntl09_tail_end:\n";
+    if(direct_output) {
+        const auto setup=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
+            ordinary.fields,entry.bindings,OutputSetupRoute::Ordinary);
+        out<<"tl07a_span_1_begin:\n";
+        render(setup.arguments);
+        render(setup.store.instructions);
+        out<<"tl07a_span_1_end:\n";
+        span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store));
+        span("tl07a",2,setup.scale_and_bias);
+        out<<"tl07a_ordinary_end:\n";
+    } else {
+        const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators);
+        out<<"tl10_store_begin:\n";
+        render(output.coordinates.instructions);
+        span("tl10",1,output.stores);
+        out<<"tl10_store_end:\n";
+    }
     render(k0::end_kernel_reference());
+}
+}
+
+void write_gsu_probe(std::ostream& out) {
+    write_gsu_probe(out,false);
+}
+
+void write_output_setup_probe(std::ostream& out) {
+    write_gsu_probe(out,true);
 }
 
 }
