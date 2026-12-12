@@ -3,6 +3,7 @@
 
 #include "app/k0-compute-probe-bindings.hpp"
 #include "app/k0-configuration.hpp"
+#include "app/k1-configuration.hpp"
 #include "generation.hpp"
 #include "probe.hpp"
 
@@ -15,7 +16,7 @@
 
 namespace {
 
-int write_new_k0(const std::filesystem::path& destination,std::string_view source) {
+int write_new_kernel(const std::filesystem::path& destination,std::string_view source) {
     // Publish the closed file without replacing a path created by another process.
     auto temporary=(destination.parent_path()/".tensilelite-XXXXXX").string();
     const int fd=::mkstemp(temporary.data());
@@ -40,9 +41,10 @@ int write_new_k0(const std::filesystem::path& destination,std::string_view sourc
     return 0;
 }
 
-int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) {
+int emit_kernel(const tensilelite::kernel::request& request,const std::filesystem::path& destination,
+                bool verify_repeatability=false) {
     namespace kernel=tensilelite::kernel;
-    const auto result=kernel::generate(tensilelite::app::k0_request);
+    const auto result=kernel::generate(request);
     const auto* assembly=std::get_if<kernel::generated>(&result);
     if(!assembly) {
         std::cerr<<std::get<kernel::diagnostic>(result).message<<'\n';
@@ -50,10 +52,10 @@ int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) 
     }
     if(verify_repeatability) {
         for(unsigned run=1;run<3;++run) {
-            const auto replay=kernel::generate(tensilelite::app::k0_request);
+            const auto replay=kernel::generate(request);
             const auto* next=std::get_if<kernel::generated>(&replay);
             if(!next || next->source.name!=assembly->source.name || next->source.text!=assembly->source.text) {
-                std::cerr<<"K0 assembly changed between generations in the same process.\n";
+                std::cerr<<"Kernel assembly changed between generations in the same process.\n";
                 return 1;
             }
         }
@@ -63,25 +65,28 @@ int emit_k0(const std::filesystem::path& destination,bool verify_repeatability) 
         std::cout.flush();
         return std::cout ? 0 : 1;
     }
-    return write_new_k0(destination,assembly->source.text);
+    return write_new_kernel(destination,assembly->source.text);
 }
 
 }
 
 int main(int argc,char** argv) {
     namespace codegen=tensilelite::codegen;
+    namespace app=tensilelite::app;
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-stdout")
-        return emit_k0({},false);
+        return emit_kernel(app::k0_request,{});
+    if(argc==2 && std::string_view(argv[1])=="--emit-k1-stdout")
+        return emit_kernel(app::k1_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
         if(argc!=5 || std::string_view(argv[3])!="--output" || argv[4][0]=='\0') {
-            std::cerr<<"Usage: generator --emit-config k0 --output PATH\n";
+            std::cerr<<"Usage: generator --emit-config k0|k1 --output PATH\n";
             return 2;
         }
-        if(std::string_view(argv[2])!="k0") {
-            std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
-            return 2;
-        }
-        return emit_k0(argv[4],false);
+        const std::string_view config=argv[2];
+        if(config=="k0") return emit_kernel(app::k0_request,argv[4]);
+        if(config=="k1") return emit_kernel(app::k1_request,argv[4]);
+        std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
+        return 2;
     }
     const auto& layout=tensilelite::app::k0_launch_argument_layout;
     const auto option=argc==3?std::string_view(argv[1]):std::string_view{};
@@ -89,14 +94,14 @@ int main(int argc,char** argv) {
     const bool check_k0=option=="--verify-k0-repeatability";
     const bool full_k0=option=="--emit-k0" || check_k0;
     if(!full_k0 && !batched && option!="--emit-compute-probe") {
-        std::cerr<<"Usage: generator --emit-k0 PATH or --emit-config k0 --output PATH\n"
+        std::cerr<<"Usage: generator --emit-k0 PATH or --emit-config k0|k1 --output PATH\n"
                  <<"Developer probes: --emit-compute-probe PATH or --emit-batched-compute-probe PATH\n";
         return 2;
     }
     if(std::filesystem::exists(argv[2])) {
         std::cerr<<"Refusing to overwrite an existing output.\n"; return 2;
     }
-    if(full_k0) return emit_k0(argv[2],check_k0);
+    if(full_k0) return emit_kernel(app::k0_request,argv[2],check_k0);
     const auto mode=batched?codegen::ComputeProbeMode::batched:codegen::ComputeProbeMode::compute;
     const auto probe=codegen::build_compute_probe(
         mode,tensilelite::app::k0_compute_probe_argument_slots,

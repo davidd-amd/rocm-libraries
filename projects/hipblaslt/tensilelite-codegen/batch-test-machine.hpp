@@ -293,6 +293,7 @@ private:
         } else if(op=="v_sub_u32") low=read(a.at(1))-read(a.at(2));
         else if(op=="v_mul_lo_u32") low=read(a.at(1))*read(a.at(2));
         else if(op=="v_mul_u32_u24") low=(read(a.at(1))&0xffffffu)*(read(a.at(2))&0xffffffu);
+        else if(op=="v_mad_u32_u24") low=(read(a.at(1))&0xffffffu)*(read(a.at(2))&0xffffffu)+read(a.at(3));
         else if(op=="v_cvt_f32_u32") low=std::bit_cast<std::uint32_t>(float(read(a.at(1))));
         else if(op=="v_rcp_iflag_f32") low=std::bit_cast<std::uint32_t>(1.0f/f32(1));
         else if(op=="v_mul_f32") low=std::bit_cast<std::uint32_t>(f32(1)*f32(2));

@@ -14,6 +14,37 @@ struct ReductionMainInputs {
     unsigned lds_swap_bytes=0x2000;
     std::string_view prefetch_end="label_PrefetchGlobalLastIterEnd";
     std::string_view begin="label_LoopBeginL",end="label_LoopEndL",single="label_toPGR1";
+    unsigned workgroup_size=256;
+    bool store_priority=true;
+};
+
+struct ReductionTransfers {
+    std::variant<std::array<PrefetchTensor,2>,std::array<VectorPrefetchTensor,2>> tensors;
+
+    void validate() const {
+        if(const auto* vector=std::get_if<1>(&tensors))
+            for(const auto& tensor:*vector) tensor.validate();
+    }
+
+    unsigned accesses(unsigned side) const {
+        const auto* vector=std::get_if<1>(&tensors);
+        return vector ? vector->at(side).vector_offsets.reg.width : 4;
+    }
+
+    void load(ReferenceProgram& out,unsigned side,unsigned access) const {
+        if(const auto* vector=std::get_if<1>(&tensors))
+            emit_vector_prefetch_access(out,vector->at(side),access);
+        else
+            emit_prefetch_access(out,std::get<0>(tensors).at(side),access);
+    }
+
+    void write(ReferenceProgram& out,const ReductionSchedule& schedule,
+               unsigned side,unsigned access,unsigned bank,std::string before={}) const {
+        if(const auto* vector=std::get_if<1>(&tensors))
+            emit_vector_lds_write(out,vector->at(side),side,access,bank,std::move(before));
+        else
+            emit_reduction_write(out,schedule,side,access,bank,std::move(before));
+    }
 };
 
 inline void emit_reduction_swap(ReferenceProgram& program,const BatchReadBinding& address,
@@ -43,8 +74,9 @@ inline std::string reduction_iteration_result(unsigned iteration) {
 }
 
 inline ReferenceProgram emit_reduction_main_prep(const ReductionSchedule& schedule,
-    const std::array<PrefetchTensor,2>& tensors,const ReductionMainInputs& in) {
+    const ReductionTransfers& transfers,const ReductionMainInputs& in) {
     using Op=BatchReadOperand;
+    transfers.validate();
     if(schedule.accumulators.width!=4 || schedule.accumulators.first>kPrototypeRegisterBound-4)
         throw std::invalid_argument("main reduction expects four accumulators");
     validate_guard_scalar(in.loop_count.reg);
@@ -85,29 +117,31 @@ inline ReferenceProgram emit_reduction_main_prep(const ReductionSchedule& schedu
     emit("s_setpc_b64",{addr},"// branch to "+std::string(in.prefetch_end));
     out.label("label_NoBranch_0");
     emit("s_waitcnt",{Op{"vmcnt(0)"}},"// wait for global read");
-    for(unsigned tensor=0;tensor<tensors.size();++tensor)
-        for(unsigned access=0;access<4;++access)
-            emit_reduction_write(out,schedule,tensor,access,0,access==0?
+    for(unsigned tensor=0;tensor<2;++tensor)
+        for(unsigned access=0;access<transfers.accesses(tensor);++access)
+            transfers.write(out,schedule,tensor,access,0,access==0?
                 "\n/* local write "+std::string(1,char('a'+tensor))+" */\n":std::string{});
-    for(unsigned tensor=0;tensor<tensors.size();++tensor)
+    for(unsigned tensor=0;tensor<2;++tensor)
         emit_reduction_swap(out,schedule.local_write[tensor],in.lds_swap_bytes,
                             "\n/* local write swap "+std::string(1,char('a'+tensor))+" */\n");
     const Op one{1,HexImmediate{}},two{2,HexImmediate{}};
     emit("s_cmp_eq_u32",{loop,one},"// PGR=2 but only 1 loop");
     emit("s_cbranch_scc1",{Op{"label_skipPGR2_1"}},"// PGR=2 but only 1 loop");
-    for(const auto& tensor:tensors)
-        for(unsigned access=0;access<4;++access) emit_prefetch_access(out,tensor,access);
+    for(unsigned tensor=0;tensor<2;++tensor)
+        for(unsigned access=0;access<transfers.accesses(tensor);++access) transfers.load(out,tensor,access);
     emit("s_branch",{Op{"label_skipPGR2_2"}},"// jump to PGR=2 label");
     out.label("label_skipPGR2_1");
     out.label("label_skipPGR2_2");
     emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// 0prefetch wait for local write");
-    out.emit("s_barrier",{},{.before="// Skip force waitcnt0\n",.comment="// LW to PLR, sync"});
-    emit_reduction_reads(out,schedule,0,0,"\n/* local read prefetch a */\n","\n/* local read prefetch b */\n");
+    const bool wave_local=in.workgroup_size==64;
+    if(!wave_local) out.emit("s_barrier",{},{.before="// Skip force waitcnt0\n",.comment="// LW to PLR, sync"});
+    emit_reduction_reads(out,schedule,0,0,
+        std::string(wave_local?"// Skip barrier: NumThreads=64LW to PLR, sync\n":"")+"\n/* local read prefetch a */\n",
+        "\n/* local read prefetch b */\n");
     std::string init_reader;
-    constexpr std::array logical_read_steps{16u,512u};
-    for(unsigned tensor=0;tensor<tensors.size();++tensor)
+    for(unsigned tensor=0;tensor<2;++tensor)
         init_reader+="\n/* local read inc "+std::string(1,char('a'+tensor))+" */\n/* N/A, lro->"+
-            std::to_string(logical_read_steps[tensor])+
+            std::to_string(schedule.geometry.read_buffer_elements[tensor])+
             " */\n/* localReadDoCntA 1 localReadDoCntMXSA 0 localReadDoCntB 1 localReadDoCntMXSB 0 localReadDoCntM 0 */\n";
     out.label("label_openLoopL",{.before=init_reader+"\n"+reference_banner("Unrolled Loop(s) - Begin")});
     emit("s_cmp_eq_u32",{loop,one},"// LoopCounterL == 1 (PGR>=2, not Suppress: single-loop -> toPGR1)");
@@ -122,25 +156,27 @@ inline ReferenceProgram emit_reduction_main_prep(const ReductionSchedule& schedu
 }
 
 inline ReferenceProgram emit_reduction_main_schedule(const ReductionSchedule& schedule,
-    const std::array<PrefetchTensor,2>& tensors,const ReductionMainInputs& in) {
+    const ReductionTransfers& transfers,const ReductionMainInputs& in) {
+    transfers.validate();
     ReferenceProgram out;
     const auto priority=[&](unsigned level) {
-        out.emit("s_setprio",{std::int64_t(level)},{.comment="// store optimization"});
+        if(in.store_priority)
+            out.emit("s_setprio",{std::int64_t(level)},{.comment="// store optimization"});
     };
     priority(3);
-    constexpr unsigned accesses_per_tensor=4,local_reads=5;
-    const auto local_writes=accesses_per_tensor*tensors.size();
+    constexpr unsigned local_reads=5;
+    const auto local_writes=transfers.accesses(0)+transfers.accesses(1);
     const auto wait_global="vmcnt("+std::to_string(local_writes-1)+")";
-    for(unsigned tensor=0;tensor<tensors.size();++tensor) {
-        for(unsigned access=0;access<accesses_per_tensor;++access) {
+    for(unsigned tensor=0;tensor<2;++tensor) {
+        for(unsigned access=0;access<transfers.accesses(tensor);++access) {
             out.emit("s_waitcnt",{wait_global},{.before="/* sched write - iter 0 writesPerItem=1 */\n",
                 .comment="// wait for global read before writing to local"});
-            emit_reduction_write(out,schedule,tensor,access,1);
-            emit_prefetch_access(out,tensors[tensor],access);
+            transfers.write(out,schedule,tensor,access,1);
+            transfers.load(out,tensor,access);
         }
     }
     for(bool write:{true,false})
-        for(unsigned tensor=0;tensor<tensors.size();++tensor)
+        for(unsigned tensor=0;tensor<2;++tensor)
             emit_reduction_swap(out,write?schedule.local_write[tensor]:schedule.local_read[tensor],
                 in.lds_swap_bytes,"\n/* local "+std::string(write?"write":"read")+" swap offsets "+
                 std::string(1,char('a'+tensor))+" */\n");
@@ -157,9 +193,11 @@ inline ReferenceProgram emit_reduction_main_schedule(const ReductionSchedule& sc
     out.emit("s_waitcnt",{std::string("lgkmcnt(0)")},{
         .before=reduction_iteration_result(0)+reduction_iteration_note(1),
         .comment="// 3wait for local write"});
-    out.emit("s_barrier",{},{.before="// Skip force waitcnt0\n",
+    const bool wave_local=in.workgroup_size==64;
+    if(!wave_local) out.emit("s_barrier",{},{.before="// Skip force waitcnt0\n",
         .comment="// PGR, and wait until LW done to sync"});
-    emit_reduction_reads(out,schedule,0,1);
+    emit_reduction_reads(out,schedule,0,1,
+        wave_local?"// Skip barrier: NumThreads=64PGR, and wait until LW done to sync\n":"");
     out.emit("s_waitcnt",{wave_wait},{.comment=wave_comment});
     emit_reduction_mfma(out,schedule,1);
     priority(0);

@@ -77,8 +77,8 @@ inline ReductionPrograms emit_reduction(const RoutedArguments& ordinary,const Ro
     }
     return {std::move(ordinary_lds.instructions),std::move(grouped_lds.instructions),
         emit_first_prefetch(tensors,main.loop_count,shadow),emit_shadow_init(shadow,1),
-        emit_reduction_main_prep(schedule,tensors,main),emit_reduction_main_schedule(schedule,tensors,main),
-        emit_optimized_no_load(schedule,no_load),std::move(transition),
+        emit_reduction_main_prep(schedule,{tensors},main),emit_reduction_main_schedule(schedule,{tensors},main),
+        emit_optimized_no_load(schedule,no_load,{tensors},main),std::move(transition),
         emit_reduction_tail(tail_regs,tail_names),accumulators};
 }
 

@@ -19,6 +19,11 @@ struct OutputBatchInputs {
     unsigned tile_width;
     std::uint32_t buffer_oob,srd_flags;
     std::optional<OutputBatchPointerOffsets> pointer_offsets{};
+    bool pointer_array_bases=false;
+
+    constexpr bool has_pointer_arrays() const {
+        return pointer_array_bases || pointer_offsets.has_value();
+    }
 };
 
 struct OutputBatchRegisters {
@@ -126,7 +131,7 @@ inline void emit_output_batch_srd(ReferenceProgram& p,const OutputBatchInputs& i
     const std::string general=std::string(names.label_prefix)+"GeneralBatchedGemmSrdInitiation"+suffix;
     const std::string end=general+"_End";
 
-    if(in.pointer_offsets) {
+    if(in.has_pointer_arrays()) {
         output_batch_split(p,in,names,scratch,0x3fff,std::exchange(before,{}));
         p.emit("s_cmp_eq_u32",{scratch,std::int64_t(1)},{.comment="// GSU == 1 ?"});
         p.emit("s_cbranch_scc1",{check},{.comment="// "+handling});
@@ -142,7 +147,7 @@ inline void emit_output_batch_srd(ReferenceProgram& p,const OutputBatchInputs& i
     }
     p.emit("s_mov_b64",{srd,tensor.base},{.before=std::move(before),.comment="// init SRD base address",
                                          .operands={srd_pair,base_pair}});
-    if(in.pointer_offsets) {
+    if(in.has_pointer_arrays()) {
         p.emit("s_branch",{end});
         output_batch_label(p,general,"/// "+handling);
         p.emit("s_mov_b64",{srd,std::int64_t(0)},{.comment="// init SRD to 0",.operands={srd_pair}});
@@ -192,7 +197,7 @@ inline constexpr std::uint32_t pointer_array_slot_displacement(std::uint32_t bat
 
 inline void emit_output_pointer_array(ReferenceProgram& p,const OutputBatchInputs& in,
                                      const OutputBatchNames& names,const OutputTensorBatchAddress& tensor,
-                                     Reg scratch,Slot offset_slot) {
+                                     Reg scratch) {
     const auto low=scratch.part(0);
     const auto high=scratch.part(1);
     const auto base0=tensor.names.base.empty()?ReferenceOperand{}:
@@ -212,6 +217,8 @@ inline void emit_output_pointer_array(ReferenceProgram& p,const OutputBatchInput
     add_output_batch_displacement(p,tensor,scratch,"// Offsetting within the Batch Matrix [Lower half of address]",
                                   "// Offsetting within the Batch Matrix [Higher half of address]");
 
+    if(!in.pointer_offsets) return;
+    const auto& offset_slot=tensor.tensor=='C'?in.pointer_offsets->c:in.pointer_offsets->d;
     const auto load=load_argument(offset_slot,scratch,in.pointer_offsets->advanced_kernarg);
     const auto& op=std::get<Instruction>(load.nodes().front());
     p.emit(op.opcode,{op.operands[0],op.operands[1],op.operands[2]},
@@ -229,7 +236,7 @@ inline void emit_output_batch_offset(ReferenceProgram& p,const OutputBatchInputs
     const std::string strided=std::string(names.label_prefix)+"StridedBatchedGemmLoad"+suffix;
     const std::string general=std::string(names.label_prefix)+"GeneralBatchedGemmLoad"+suffix;
     const std::string end=general+"_End";
-    if(in.pointer_offsets) {
+    if(in.has_pointer_arrays()) {
         output_batch_split(p,in,names,r.scratch.part(1),0xfff,std::exchange(before,{}));
         p.emit("s_cmp_eq_u32",{r.scratch.part(1),std::int64_t(1)},{.comment="// GSU == 1 ?"});
         p.emit("s_cbranch_scc0",{strided});
@@ -239,11 +246,10 @@ inline void emit_output_batch_offset(ReferenceProgram& p,const OutputBatchInputs
     }
     scale_output_batch_displacement(p,tensor,r.scratch,in.batch_index,names.batch_index,
                                     tensor.batch_stride,tensor.names.batch_stride,std::move(before));
-    if(in.pointer_offsets) {
+    if(in.has_pointer_arrays()) {
         p.emit("s_branch",{end});
         output_batch_label(p,general,"/// Computing the Batch Matrix's base address for General Batched GEMM");
-        emit_output_pointer_array(p,in,names,tensor,r.scratch,
-                                  tensor.tensor=='C'?in.pointer_offsets->c:in.pointer_offsets->d);
+        emit_output_pointer_array(p,in,names,tensor,r.scratch);
         output_batch_label(p,end,"/// End of label GeneralBatchedGemmLoad"+suffix);
     }
 }

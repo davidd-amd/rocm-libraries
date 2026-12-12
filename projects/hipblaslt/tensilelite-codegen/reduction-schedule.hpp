@@ -13,14 +13,25 @@ struct ReductionPack { BatchReadBinding a, b, b_high; };
 struct ReductionLocalGeometry {
     std::array<unsigned,2> write_pitch, read_buffer_offset, read_buffer_elements;
     unsigned b_half_read_pitch;
+    unsigned tile_label=32;
 };
+
+enum class ReductionOperandOrder { BThenA, AThenB };
 
 struct ReductionSchedule {
     std::array<BatchReadBinding,2> staging, local_write, local_read;
     std::array<ReductionPack,2> buffers;
     AccumulatorRange accumulators;
     ReductionLocalGeometry geometry;
+    ReductionOperandOrder operand_order=ReductionOperandOrder::BThenA;
 };
+
+inline std::string reduction_write_comment(unsigned tensor,unsigned access,unsigned offset,unsigned lds_bank) {
+    const auto index=std::to_string(access);
+    const auto formula=tensor==0?"A_0_0_"+index+"_0 = (0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
+                                :"B_0_0_"+index+"_0 = (0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
+    return "// lwo"+formula+" = "+std::to_string(offset)+" sync LDS"+std::to_string(lds_bank);
+}
 
 inline void emit_reduction_write(ReferenceProgram& out,const ReductionSchedule& schedule,
                                  unsigned tensor,unsigned access,unsigned lds_bank,std::string before={}) {
@@ -28,14 +39,33 @@ inline void emit_reduction_write(ReferenceProgram& out,const ReductionSchedule& 
     const auto address=schedule.local_write.at(tensor).full(true);
     const auto data=schedule.staging.at(tensor).word(staging_words.at(access));
     const auto offset=schedule.geometry.write_pitch.at(tensor)*access;
-    const auto index=std::to_string(access);
-    const auto formula=tensor==0?"A_0_0_"+index+"_0 = (0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
-                                :"B_0_0_"+index+"_0 = (0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
     out.emit(access%2?"ds_write_b16_d16_hi":"ds_write_b16",{address.value,data.value},{
         .before=std::move(before),
-        .comment="// lwo"+formula+" = "+std::to_string(offset)+" sync LDS"+std::to_string(lds_bank),
+        .comment=reduction_write_comment(tensor,access,offset,lds_bank),
         .operands={address.display,data.display},
         .instruction_modifier="offset:"+std::to_string(offset)});
+}
+
+inline void emit_vector_lds_write(ReferenceProgram& out,const VectorPrefetchTensor& tensor,
+                                  unsigned side,unsigned access,unsigned bank,std::string before={}) {
+    const auto address=tensor.local_write.full(true);
+    const auto opcode=tensor.words_per_access==2 ? "ds_write_b64" : "ds_write_b128";
+    const auto source=tensor.staging_access(access);
+    const auto offset=tensor.lds_byte_stride*access;
+    out.emit(opcode,{address.value,source.value},{
+        .before=std::move(before),.comment=reduction_write_comment(side,access,offset,bank),
+        .operands={address.display,source.display},.instruction_modifier="offset:"+std::to_string(offset)});
+}
+
+inline void emit_vector_lds_writes(ReferenceProgram& out,const std::array<VectorPrefetchTensor,2>& tensors) {
+    for(unsigned side=0;side<tensors.size();++side) {
+        const auto& tensor = tensors[side];
+        tensor.validate();
+        for(unsigned access=0;access<tensor.vector_offsets.reg.width;++access) {
+            auto before = access == 0 ? "\n/* local write "+std::string(1,char('a'+side))+" */\n" : std::string{};
+            emit_vector_lds_write(out,tensor,side,access,0,std::move(before));
+        }
+    }
 }
 
 inline void emit_reduction_reads(ReferenceProgram& out,const ReductionSchedule& schedule,
@@ -47,7 +77,8 @@ inline void emit_reduction_reads(ReferenceProgram& out,const ReductionSchedule& 
         const auto address=schedule.local_read[tensor].full(true);
         out.emit(opcode,{data.value,address.value},{
             .before=std::move(before),
-            .comment="// L -> Reg lro="+std::to_string(lro)+" swapByteOffset=0 ti=32 vIdx=0 eIdx=0 rIdx="
+            .comment="// L -> Reg lro="+std::to_string(lro)+" swapByteOffset=0 ti="
+                +std::to_string(schedule.geometry.tile_label)+" vIdx=0 eIdx=0 rIdx="
                 +std::to_string(access)+" oIdx=0 buffer="+std::to_string(buffer)+" iui=0 sync LDS"
                 +std::to_string(lds_bank),
             .operands={data.display,address.display},
@@ -66,14 +97,16 @@ inline void emit_reduction_reads(ReferenceProgram& out,const ReductionSchedule& 
 }
 
 inline void emit_reduction_dot(ReferenceProgram& out,BatchReadOperand a,BatchReadOperand b,
-                               AccumulatorRange accumulators) {
+                               AccumulatorRange accumulators,
+                               ReductionOperandOrder order=ReductionOperandOrder::BThenA) {
     const auto [first,width]=accumulators;
     if(width!=4 || first>kPrototypeRegisterBound-4 || first%4)
         throw std::invalid_argument("MFMA accumulator range requires four aligned AGPRs");
     const auto lo=std::to_string(first);
     const auto hi=std::to_string(first+width-1);
     const auto acc=BatchReadOperand{"acc["+lo+":"+hi+"]"};
-    emit_batch_read_instruction(out,"v_mfma_f32_16x16x16_f16",{acc,b,a,acc},
+    if(order==ReductionOperandOrder::BThenA) std::swap(a,b);
+    emit_batch_read_instruction(out,"v_mfma_f32_16x16x16_f16",{acc,a,b,acc},
                                 "// left value = acc["+lo+"+0:"+hi+"+0]");
 }
 
@@ -93,7 +126,7 @@ inline void emit_reduction_mfma(ReferenceProgram& out,const ReductionSchedule& s
     const auto source=[](const BatchReadBinding& binding) {
         return BatchReadOperand{binding.reg,ReferenceRegister{std::string(binding.alias),0,true,{},true,2}};
     };
-    emit_reduction_dot(out,source(pack.a),source(pack.b),schedule.accumulators);
+    emit_reduction_dot(out,source(pack.a),source(pack.b),schedule.accumulators,schedule.operand_order);
 }
 
 }

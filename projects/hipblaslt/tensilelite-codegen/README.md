@@ -39,6 +39,16 @@ The application selects its typed K0 configuration through either file command. 
 ctest --test-dir "$build" -R '^k0-configuration-preparation$' --no-tests=error --output-on-failure
 ```
 
+Select K1 through the same application entry point. It uses a 16×16 macro tile, 64 work items
+and 196-byte grouped records. The independent whole-file test checks K1's pinned assembly, and
+the repeatability test compares each request's assembly and object across three fresh processes.
+The configuration test also interleaves both requests in one process.
+
+```sh
+"$build/generator" --emit-config k1 --output "$out/k1.s"
+ctest --test-dir "$build" -R '^(kernel-configuration-test|k1-exact-parity|k0-k1-repeatability)$' --no-tests=error --output-on-failure
+```
+
 Run the direct argument tests and the K0 coverage audit with the same CPU build.
 
 ```sh

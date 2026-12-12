@@ -13,20 +13,7 @@ inline constexpr kernel::configuration k0_configuration{
 inline constexpr kernel::request k0_request{kernel::target::gfx950,0,k0_configuration};
 
 constexpr std::string_view invalid_k0_configuration_field(const kernel::configuration& config) {
-    if(config.macro_tile!=k0_configuration.macro_tile) return "macro_tile";
-    if(config.depth_u!=k0_configuration.depth_u) return "depth_u";
-    if(config.workgroup!=k0_configuration.workgroup) return "workgroup";
-    if(config.mfma!=k0_configuration.mfma) return "mfma";
-    if(config.max_workgroup_size!=k0_configuration.max_workgroup_size) return "max_workgroup_size";
-    const auto layout=config.launch_layout, expected=k0_configuration.launch_layout;
-    const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
-        return left.offset==right.offset && left.argument.name==right.argument.name
-            && left.argument.type==right.argument.type;
-    };
-    if(layout.payload_bytes!=expected.payload_bytes || layout.segment_bytes!=expected.segment_bytes
-       || layout.segment_alignment!=expected.segment_alignment || !std::ranges::equal(layout.slots,expected.slots,same_slot))
-        return "launch_layout";
-    return {};
+    return kernel::invalid_configuration_field(config,k0_configuration);
 }
 
 static_assert(invalid_k0_configuration_field(k0_configuration).empty());

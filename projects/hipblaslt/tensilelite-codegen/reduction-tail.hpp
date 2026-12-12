@@ -5,6 +5,7 @@
 
 #include "reduction-schedule.hpp"
 
+#include <bit>
 #include <functional>
 #include <limits>
 
@@ -34,10 +35,18 @@ struct TailReductionNames {
     std::string begin_loop,end_loop,skip_loop,mask_done;
 };
 
+struct TailMacGeometry {
+    unsigned lds_bank_bytes=8192;
+    unsigned local_read_tile=32;
+    unsigned b_padding_interval=256;
+    bool a_first_mfma=false;
+};
+
 struct TailReductionPrograms {
     ReferenceProgram guard,loads,macs;
     std::vector<ReferenceAlias> register_assignments;
     std::vector<std::string> released_load_aliases,released_mac_aliases;
+    std::string cleanup;
 };
 
 inline ReferenceRegister tail_reference(const std::string& name,unsigned offset=0,bool range=false,
@@ -96,17 +105,18 @@ inline void emit_tail_local_write(ReferenceProgram& p,const TailTensorRegisters&
 }
 
 inline void emit_tail_reset_offsets(ReferenceProgram& p,const TailTensorRegisters& r,const TailTensorNames& n,
-                                    char side) {
+                                    char side,unsigned lds_bank_bytes) {
     const auto lr=tail_reference(n.local_read);
-    p.emit("v_and_b32",{r.local_read,std::int64_t(0x1fff),r.local_read},
+    p.emit("v_and_b32",{r.local_read,std::int64_t(lds_bank_bytes-1),r.local_read},
            {.before="\n/* Tail: local read reset offsets "+std::string(1,side)+" */\n\n"
                     "/* localReadResetOffsets */\n/* handled internally */\n",
             .comment="// reset Red,Blk -> Red",.operands={lr,HexImmediate{},lr}});
 }
 
-inline void emit_tail_local_reads(ReferenceProgram& p,const TailReductionRegisters& r,const TailReductionNames& n) {
-    const auto read_comment=[](unsigned i) {
-        return "// L -> Reg lro=0 swapByteOffset=0 ti=32 vIdx=0 eIdx=0 rIdx="+std::to_string(i)+
+inline void emit_tail_local_reads(ReferenceProgram& p,const TailReductionRegisters& r,const TailReductionNames& n,
+                                  unsigned tile) {
+    const auto read_comment=[tile](unsigned i) {
+        return "// L -> Reg lro=0 swapByteOffset=0 ti="+std::to_string(tile)+" vIdx=0 eIdx=0 rIdx="+std::to_string(i)+
                " oIdx=0 buffer=0 iui=0 sync LDS0";
     };
     const auto a_pair=Reg{r.a.values.bank,r.a.values.first,2};
@@ -125,10 +135,12 @@ inline void emit_tail_local_reads(ReferenceProgram& p,const TailReductionRegiste
 }
 
 inline void emit_tail_read_increment(ReferenceProgram& p,const TailTensorRegisters& r,
-                                     const TailTensorNames& n,Reg scratch,bool side_a) {
+                                     const TailTensorNames& n,Reg scratch,bool side_a,
+                                     unsigned padding_interval) {
     std::string before=side_a?"\n/* local read inc a */\n":"\n/* local read inc b */\n";
     if(r.read_padding)
-        before+="/* Adding additional "+std::to_string(r.read_padding)+" pad since cumulative inc has reached 256 */\n";
+        before+="/* Adding additional "+std::to_string(r.read_padding)+" pad since cumulative inc has reached "+
+                std::to_string(padding_interval)+" */\n";
     p.emit("s_mov_b32",{scratch,std::int64_t(r.read_increment+r.read_padding)},
            {.before=std::move(before),.comment="// inc"});
     const auto lr=tail_reference(n.local_read);
@@ -182,23 +194,28 @@ inline void emit_tail_masks(ReferenceProgram& p,const TailReductionRegisters& r,
     p.label(n.mask_done);
 }
 
-inline void emit_tail_mac_loop(ReferenceProgram& p,const TailReductionRegisters& r,const TailReductionNames& n) {
+inline void emit_tail_mac_loop(ReferenceProgram& p,const TailReductionRegisters& r,const TailReductionNames& n,
+                               TailMacGeometry geometry={}) {
+    if(!std::has_single_bit(geometry.lds_bank_bytes) || !geometry.local_read_tile || !geometry.b_padding_interval)
+        throw std::invalid_argument("invalid reduction tail geometry");
     using Num=std::int64_t;
-    emit_tail_reset_offsets(p,r.a,n.a,'a');
-    emit_tail_reset_offsets(p,r.b,n.b,'b');
+    emit_tail_reset_offsets(p,r.a,n.a,'a',geometry.lds_bank_bytes);
+    emit_tail_reset_offsets(p,r.b,n.b,'b',geometry.lds_bank_bytes);
     p.label(n.begin_loop,{.before="\n/* Tail: local read init pointers a */\n\n/* localReadInitPointers */\n"
                                   "\n/* Tail: local read init pointers b */\n\n/* localReadInitPointers */\n"
                                   "\n/* tail loop: macs */\n.align 16\n"});
-    emit_tail_local_reads(p,r,n);
-    emit_tail_read_increment(p,r.a,n.a,r.increment_scratch,true);
-    emit_tail_read_increment(p,r.b,n.b,r.increment_scratch,false);
+    emit_tail_local_reads(p,r,n,geometry.local_read_tile);
+    emit_tail_read_increment(p,r.a,n.a,r.increment_scratch,true,geometry.b_padding_interval);
+    emit_tail_read_increment(p,r.b,n.b,r.increment_scratch,false,geometry.b_padding_interval);
     p.emit("s_waitcnt",{std::string("lgkmcnt(0)")},{.comment="// 4wait for local read"});
     emit_reduction_pack(p,{r.b.values,n.b.values_x0},{r.b_high_halves,n.b_high_x0});
     emit_tail_masks(p,r,n);
     p.emit("s_nop",{Num(1)});
     const auto pair=[](Reg source) { return Reg{source.bank,source.first,2}; };
-    emit_reduction_dot(p,{pair(r.a.values),tail_mac_operand(n.a.values_x0,0,true,1)},
-                       {pair(r.b.values),tail_mac_operand(n.b.values_x0,0,true,1)},r.accumulators);
+    const BatchReadOperand a{pair(r.a.values),tail_mac_operand(n.a.values_x0,0,true,1)};
+    const BatchReadOperand b{pair(r.b.values),tail_mac_operand(n.b.values_x0,0,true,1)};
+    emit_reduction_dot(p,a,b,r.accumulators,
+                       geometry.a_first_mfma?ReductionOperandOrder::AThenB:ReductionOperandOrder::BThenA);
     const auto loop=ReferenceRegister{n.loop_count};
     const auto consumed=ReferenceRegister{n.local_increments};
     p.emit("s_sub_i32",{r.loop_count,r.loop_count,Num(16)},
@@ -243,21 +260,11 @@ inline void validate_reduction_tail(const TailReductionRegisters& r) {
         throw std::invalid_argument("tail MFMA accumulator range");
 }
 
-inline TailReductionPrograms emit_reduction_tail(const TailReductionRegisters& r,const TailReductionNames& n) {
+inline TailReductionPrograms prepare_tail_mac_stage(const TailReductionRegisters& r,const TailReductionNames& n,
+                                                    TailMacGeometry geometry={}) {
     validate_reduction_tail(r);
     TailReductionPrograms programs{};
     programs.guard=emit_reduction_tail_guard(r,n);
-    auto& loads=programs.loads;
-    emit_tail_global(loads,r.a,n.a,'A',"");
-    emit_tail_global(loads,r.b,n.b,'B',"\n");
-    loads.emit("s_waitcnt",{std::string("vmcnt(0)")},{.comment="// 2wait for global read"});
-    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n"});
-    emit_tail_local_write(loads,r.a,n.a,true);
-    emit_tail_local_write(loads,r.b,n.b,false);
-    loads.emit("s_waitcnt",{std::string("lgkmcnt(0)")},
-               {.before="\n/* Recalc local read offsets */\n",.comment="// 5wait for local write"});
-    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n",.comment="// Tail loop LW->LR, sync LDS0",
-                               .comment_column=51});
     programs.released_load_aliases={n.a.global_base,n.a.global_values,n.b.global_base,n.b.global_values};
     for(const auto& [reg,names]:std::array{std::pair{r.a.values,std::cref(n.a)},
                                          std::pair{r.b.values,std::cref(n.b)}}) {
@@ -270,7 +277,23 @@ inline TailReductionPrograms emit_reduction_tail(const TailReductionRegisters& r
         {n.b_high_x1,ReferenceRelativeAlias{n.b_high_base,2}}});
     for(const auto& assignment:programs.register_assignments)
         programs.released_mac_aliases.push_back(assignment.name);
-    emit_tail_mac_loop(programs.macs,r,n);
+    emit_tail_mac_loop(programs.macs,r,n,geometry);
+    return programs;
+}
+
+inline TailReductionPrograms emit_reduction_tail(const TailReductionRegisters& r,const TailReductionNames& n) {
+    auto programs=prepare_tail_mac_stage(r,n);
+    auto& loads=programs.loads;
+    emit_tail_global(loads,r.a,n.a,'A',"");
+    emit_tail_global(loads,r.b,n.b,'B',"\n");
+    loads.emit("s_waitcnt",{std::string("vmcnt(0)")},{.comment="// 2wait for global read"});
+    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n"});
+    emit_tail_local_write(loads,r.a,n.a,true);
+    emit_tail_local_write(loads,r.b,n.b,false);
+    loads.emit("s_waitcnt",{std::string("lgkmcnt(0)")},
+               {.before="\n/* Recalc local read offsets */\n",.comment="// 5wait for local write"});
+    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n",.comment="// Tail loop LW->LR, sync LDS0",
+                               .comment_column=51});
     return programs;
 }
 
@@ -288,7 +311,7 @@ inline void render_tail_loads_and_macs(std::ostream& out,const TailReductionProg
     render_reference_program(out,programs.macs,current);
     for(const auto& name:programs.released_mac_aliases)
         out<<".set "<<name<<", UNDEF\n";
-    out<<"\n/* Tail: add MISC Vgpr [0...6) to pool */\n";
+    out<<"\n/* Tail: add MISC Vgpr [0...6) to pool */\n"<<programs.cleanup;
 }
 
 }

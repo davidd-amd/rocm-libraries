@@ -44,13 +44,14 @@ inline constexpr auto output_argument_fields(layout_view layout) {
 
 inline constexpr auto ordinary_output_argument_fields=output_argument_fields(app::k0_configuration.launch_layout);
 
-inline constexpr auto external_output_argument_fields=[] {
+inline constexpr auto output_argument_fields(const ExternalRecordLayout& layout) {
     using F=ExternalField;
-    return EpilogueArgumentFields{external_layout.field(F::scale_alpha_vector),external_layout.field(F::bias),
-        external_layout.field(F::bias_type),external_layout.field(F::stride_bias),
-        external_layout.field(F::activation_alpha),external_layout.field(F::activation_beta),
-        external_layout.field(F::activation_type)};
-}();
+    return EpilogueArgumentFields{layout.field(F::scale_alpha_vector),layout.field(F::bias),
+        layout.field(F::bias_type),layout.field(F::stride_bias),layout.field(F::activation_alpha),
+        layout.field(F::activation_beta),layout.field(F::activation_type)};
+}
+
+inline constexpr auto external_output_argument_fields=output_argument_fields(external_layout);
 
 inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputBatchAddresses& descriptors,
     const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,OutputSetupRoute route,

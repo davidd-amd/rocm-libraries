@@ -6,6 +6,7 @@
 #include "grouped-arguments.hpp"
 
 #include <bit>
+#include <optional>
 
 namespace tensilelite::codegen {
 
@@ -42,10 +43,11 @@ struct BatchReadTensor {
     std::string_view matrix;
     BatchReadOrientation orientation;
     BatchReadBinding address, workgroup, leading_stride, batch_stride;
-    BatchReadBinding descriptor, shadow_limit, vector_offset, scalar_offsets;
+    BatchReadBinding descriptor, shadow_limit, vector_offset;
+    std::optional<BatchReadBinding> scalar_offsets;
     std::array<std::pair<BatchReadBinding,BatchReadOperand>,2> extents;
     Reg lane_tile, lane_unroll;
-    Slot matrix_byte_offset;
+    std::optional<Slot> matrix_byte_offset;
     unsigned tile_width, element_bytes, prepad_elements, per_read_elements;
 };
 
@@ -61,6 +63,19 @@ struct BatchReadPrograms {
     ReferenceProgram start_a, finish_a_start_b, finish_b_and_offsets;
     std::array<Reg,2> descriptors, vector_offsets, scalar_offsets;
 };
+
+inline std::string batch_read_lane_assignment_comments(const std::array<Reg,2>& tiles,
+    const std::array<Reg,2>& unrolls,std::string_view batch_index) {
+    std::ostringstream text;
+    for(unsigned i=0;i<tiles.size();++i)
+        text<<"/* global read addresses: tile offset assignment "<<char('a'+i)
+            <<" */\n/* graTileAssignment"<<char('A'+i)<<" = "<<tiles[i]<<" */\n\n";
+    for(unsigned i=0;i<unrolls.size();++i)
+        text<<"/* global read addresses: unroll assignment "<<char('a'+i)
+            <<" */\n/* "<<unrolls[i]<<" */\n\n";
+    text<<"/* global read addresses: other free assignments */\n/* s["<<batch_index<<"] */\n\n";
+    return text.str();
+}
 
 inline void emit_batch_read_instruction(ReferenceProgram& program,std::string_view opcode,
     std::initializer_list<BatchReadOperand> operands,std::string comment={},std::string before={}) {
@@ -145,14 +160,18 @@ inline void emit_batch_read_finish(ReferenceProgram& program,const BatchReadTens
     emit("s_addc_u32",{ah,tensor.address.word(1),0},"// Offsetting to the location [Higher half of address]");
     emit("s_load_dwordx2",{Op{{srd.reg.bank,srd.reg.first,2},ReferenceRegister{std::string(srd.alias)}},address,0},
         "// Load the Matrix Address in the Pointer Array");
-    emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// Wait for pointer-array SRD load before reusing base SGPR");
-    const auto load=load_argument(tensor.matrix_byte_offset,address,in.kernarg.reg);
-    const auto& offset_load=std::get<Instruction>(load.nodes().front());
-    emit(offset_load.opcode,{address,in.kernarg.full(),Op{std::get<std::int64_t>(offset_load.operands[2]),HexImmediate{}}},
-        "// Load batchOffset"+matrix+" from kernel args");
-    emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// Wait for Matrix Address and Batch Offset Loads");
-    emit("s_add_u32",{srd.word(0),srd.word(0),al},"// Add batch offset to "+matrix+" address (low)");
-    emit("s_addc_u32",{srd.word(1),srd.word(1),ah},"// Add batch offset to "+matrix+" address (high)");
+    if(tensor.matrix_byte_offset) {
+        emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// Wait for pointer-array SRD load before reusing base SGPR");
+        const auto load=load_argument(*tensor.matrix_byte_offset,address,in.kernarg.reg);
+        const auto& offset_load=std::get<Instruction>(load.nodes().front());
+        emit(offset_load.opcode,{address,in.kernarg.full(),Op{std::get<std::int64_t>(offset_load.operands[2]),HexImmediate{}}},
+            "// Load batchOffset"+matrix+" from kernel args");
+        emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// Wait for Matrix Address and Batch Offset Loads");
+        emit("s_add_u32",{srd.word(0),srd.word(0),al},"// Add batch offset to "+matrix+" address (low)");
+        emit("s_addc_u32",{srd.word(1),srd.word(1),ah},"// Add batch offset to "+matrix+" address (high)");
+    } else {
+        emit("s_waitcnt",{Op{"lgkmcnt(0)"}},"// Wait for the Matrix Address Load from the Pointer Array");
+    }
     emit("s_sub_u32",{srd.word(0),srd.word(0),prepad},"// pre-pad to make room for possible pointer shift");
     emit("s_subb_u32",{srd.word(1),srd.word(1),0},"// pre-pad to make room for possible pointer shift");
     emit("s_lshl_b64",{tile,tile,shift},"// tileStart (multiple bpe)");
@@ -182,22 +201,30 @@ inline void emit_batch_read_offsets(ReferenceProgram& program,const BatchReadTen
     const auto multiplied=scale_tile?tensor.lane_tile:tensor.lane_unroll;
     const auto other=scale_tile?tensor.lane_unroll:tensor.lane_tile;
     const auto stride=tensor.leading_stride.full();
-    const auto offset=tensor.vector_offset.combined_zero();
-    const auto shift=tensor.vector_offset.full(true);
     const int bpe_shift=std::countr_zero(tensor.element_bytes);
     before+="\n/* global read addresses: final offsets ";
     before+=suffix;
     before+=" */\n";
     before+=separator;
-    emit_batch_read_instruction(program,"v_mul_lo_u32",{scratch.vector_offset,stride,Op{multiplied,NumericBracket{}}},
-        "// mul d1 lower",std::move(before));
-    emit_batch_read_instruction(program,"v_add_co_u32",
-        {offset,Op{"vcc"},Op{other,NumericBracket{}},Op{scratch.vector_offset,NumericBracket{true}}},"// accumulate K lower");
-    emit_batch_read_instruction(program,"v_add_u32",{offset,Op{tensor.prepad_elements,HexImmediate{}},offset},
-        "// add prepad for pointer shift");
-    emit_batch_read_instruction(program,"v_lshlrev_b32",{shift,bpe_shift,shift},"//  (multiple bpe)");
-    for(unsigned word=0;word<tensor.scalar_offsets.reg.width;++word) {
-        const auto scalar=tensor.scalar_offsets.word(word);
+    const auto& destination=tensor.vector_offset;
+    if(multiplied.width!=1 && multiplied.width!=destination.reg.width)
+        throw std::invalid_argument("batch read offset count must match the lane offsets");
+    for(unsigned word=0;word<destination.reg.width;++word) {
+        const auto input=multiplied.part(multiplied.width==1?0:word);
+        const auto offset=Op{destination.reg.part(word),ReferenceRegister{std::string(destination.alias),word,true,0}};
+        const auto shift=destination.word(word);
+        emit_batch_read_instruction(program,"v_mul_lo_u32",{scratch.vector_offset,stride,Op{input,NumericBracket{}}},
+            "// mul d1 lower",std::move(before));
+        before.clear();
+        emit_batch_read_instruction(program,"v_add_co_u32",
+            {offset,Op{"vcc"},Op{other,NumericBracket{}},Op{scratch.vector_offset,NumericBracket{true}}},"// accumulate K lower");
+        emit_batch_read_instruction(program,"v_add_u32",{offset,Op{tensor.prepad_elements,HexImmediate{}},offset},
+            "// add prepad for pointer shift");
+        emit_batch_read_instruction(program,"v_lshlrev_b32",{shift,bpe_shift,shift},"//  (multiple bpe)");
+    }
+    const auto scalar_count=tensor.scalar_offsets?tensor.scalar_offsets->reg.width:0;
+    for(unsigned word=0;word<scalar_count;++word) {
+        const auto scalar=tensor.scalar_offsets->word(word);
         const std::int64_t elements=std::int64_t(tensor.per_read_elements)*(word+1);
         emit_batch_read_instruction(program,"s_mul_i32",{scalar,stride,elements},scale_tile
             ?"// compute offset diff (scaled tileDim)":"// compute offset diff (scaled unrollDim)");
@@ -209,12 +236,13 @@ inline BatchReadPrograms emit_batch_read_regions(const BatchReadTensor& a,const 
     const BatchReadInputs& inputs,const BatchReadScratch& scratch,std::string headline) {
     for(const auto* tensor:{&a,&b})
         if((tensor->element_bytes!=2 && tensor->element_bytes!=4) || !tensor->tile_width ||
-           !tensor->per_read_elements || tensor->descriptor.reg.width!=4 || tensor->shadow_limit.reg.width!=2)
+           !tensor->per_read_elements || !tensor->scalar_offsets ||
+           tensor->descriptor.reg.width!=4 || tensor->shadow_limit.reg.width!=2)
             throw std::invalid_argument("batch read tensor shape");
     if(scratch.split_and_address.width!=2 || scratch.tile_start.width!=2)
         throw std::invalid_argument("batch read scratch must have paired scalar registers");
     BatchReadPrograms result{{},{},{},{a.descriptor.reg,b.descriptor.reg},
-        {a.vector_offset.reg,b.vector_offset.reg},{a.scalar_offsets.reg,b.scalar_offsets.reg}};
+        {a.vector_offset.reg,b.vector_offset.reg},{a.scalar_offsets->reg,b.scalar_offsets->reg}};
     emit_batch_read_begin(result.start_a,a,scratch,std::move(headline));
     emit_batch_read_finish(result.finish_a_start_b,a,inputs,scratch);
     emit_batch_read_begin(result.finish_a_start_b,b,scratch,

@@ -22,8 +22,10 @@ add_library(compute-probe-builder OBJECT probe.cpp)
 target_compile_options(compute-probe-builder PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
 add_library(k0-composition OBJECT k0-composition.cpp)
 target_compile_options(k0-composition PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+add_library(kernel-generation OBJECT generation.cpp k1-composition.cpp)
+target_compile_options(kernel-generation PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
 add_prototype_executable(generator main.cpp)
-target_link_libraries(generator PRIVATE k0-composition compute-probe-builder register-allocation)
+target_link_libraries(generator PRIVATE kernel-generation k0-composition compute-probe-builder register-allocation)
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -94,9 +96,42 @@ if(BUILD_TESTING)
         set(TL_LLVM_READOBJ "")
     endif()
     add_prototype_executable(k0-generation-test k0-generation-test.cpp)
-    target_link_libraries(k0-generation-test PRIVATE k0-composition compute-probe-builder register-allocation)
+    target_link_libraries(k0-generation-test PRIVATE kernel-generation k0-composition compute-probe-builder register-allocation)
     add_test(NAME k0-generation-api COMMAND k0-generation-test)
     set_tests_properties(k0-generation-api PROPERTIES LABELS unit)
+    add_prototype_executable(kernel-configuration-test kernel-configuration-test.cpp)
+    target_link_libraries(kernel-configuration-test PRIVATE
+        kernel-generation k0-composition compute-probe-builder register-allocation)
+    add_test(NAME kernel-configuration-test COMMAND kernel-configuration-test)
+    add_prototype_executable(k1-edge-output-oracle k1-edge-output-oracle.cpp)
+    add_test(NAME k1-edge-output-oracle COMMAND k1-edge-output-oracle)
+    set_tests_properties(kernel-configuration-test k1-edge-output-oracle PROPERTIES LABELS unit)
+    add_prototype_executable(k1-regions-test k1-regions-test.cpp)
+    target_link_libraries(k1-regions-test PRIVATE register-allocation)
+    if(TL_ENABLE_ASSEMBLY_CHECKS)
+        add_test(NAME k1-region-parity COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_k1_regions.py"
+            --program "$<TARGET_FILE:k1-regions-test>" --fixture "${fixture_dir}/k1"
+            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/k1-regions"
+            --report "${CMAKE_CURRENT_BINARY_DIR}/k1-regions-result.json")
+        set_tests_properties(k1-region-parity PROPERTIES LABELS "integration;cpu-assembly")
+        foreach(check IN ITEMS k1-exact-parity k0-k1-repeatability)
+            if(check STREQUAL "k1-exact-parity")
+                set(mode exact)
+            else()
+                set(mode repeatability)
+            endif()
+            add_test(NAME ${check} COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_k1_exact_parity.py" --mode "${mode}"
+                --program "$<TARGET_FILE:generator>" --fixture "${fixture_dir}"
+                --configuration-test "$<TARGET_FILE:kernel-configuration-test>"
+                --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+                --output "${CMAKE_CURRENT_BINARY_DIR}/${check}"
+                --report "${CMAKE_CURRENT_BINARY_DIR}/${check}-result.json")
+            set_tests_properties(${check} PROPERTIES LABELS "integration;cpu-assembly")
+        endforeach()
+    endif()
     add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
     add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
     set_tests_properties(argument-route-audit-test PROPERTIES LABELS unit)

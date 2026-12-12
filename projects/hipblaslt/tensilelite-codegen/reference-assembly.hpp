@@ -18,7 +18,7 @@ struct ReferenceRegister {
     bool relative_range=false;
     unsigned repeated_zero_terms=0;
 };
-struct HexImmediate {};
+struct HexImmediate { bool unsigned_uppercase=false; };
 struct NumericBracket { bool explicit_zero=false; };
 struct ReferenceConstant { std::string name; };
 using ReferenceOperand=std::variant<std::monostate,ReferenceRegister,HexImmediate,NumericBracket,ReferenceConstant>;
@@ -138,8 +138,11 @@ inline void render_reference_operand(std::ostream& out,const Operand& operand,co
         if(!value || *value!=std::get<std::int64_t>(operand))
             throw std::invalid_argument("symbolic spelling does not match the immediate");
         out<<constant->name;
-    } else if(std::holds_alternative<HexImmediate>(format)) {
-        render_reference_number(out,std::get<std::int64_t>(operand),true);
+    } else if(const auto immediate=std::get_if<HexImmediate>(&format)) {
+        const auto value=std::get<std::int64_t>(operand);
+        if(immediate->unsigned_uppercase)
+            out<<"0x"<<std::uppercase<<std::hex<<static_cast<std::uint64_t>(value)<<std::dec<<std::nouppercase;
+        else render_reference_number(out,value,true);
     } else {
         std::visit([&](const auto& value){out<<value;},operand);
     }

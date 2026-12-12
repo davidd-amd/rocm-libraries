@@ -3,16 +3,12 @@
 
 #pragma once
 
-#include "../output-batch-addresses.hpp"
+#include "gfx950-gemm-output-batch.hpp"
 #include "k0-entry.hpp"
 
 namespace tensilelite::codegen::k0 {
 
-inline constexpr auto output_batch_names=OutputBatchNames{
-    {"sgprAddressC","sgprSrdC","sgprStrideC1J","sgprStrideCK","sgprGSULog2BpeC"},
-    {"sgprAddressD","sgprSrdD","sgprStrideD1J","sgprStrideDK","sgprGSULog2BpeD"},
-    "sgprArgType","sgprGSU","sgprWorkGroup1","sgprWorkGroup2","sgprKernArgAddress",
-    "MT1","BufferOOB","Srd127_96"};
+inline constexpr auto output_batch_names=gfx950_gemm_output_batch_names;
 
 inline constexpr auto output_batch_registers=OutputBatchRegisters{
     s(20,4),s(16,4),s(72,2),s(74),s(75),s(8),s(9)};

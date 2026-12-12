@@ -3,45 +3,23 @@
 
 #pragma once
 
-#include "../kernel.hpp"
+#include "gemm-launch-fields.hpp"
 
 namespace tensilelite::app {
 
-inline constexpr std::array<codegen::Argument, 33> k0_launch_fields{{
-    {"Gemm info", codegen::Value::U32},
-    {"kernel info0", codegen::Value::U32},
-    {"kernel info1", codegen::Value::U32},
-    {"numWG", codegen::Value::U32},
-    {"SizesFree0", codegen::Value::U32},
-    {"SizesFree1", codegen::Value::U32},
-    {"SizesFree2", codegen::Value::U32},
-    {"SizesSum0", codegen::Value::U32},
-    {"A", codegen::Value::F16Pointer},
-    {"B", codegen::Value::F16Pointer},
-    {"strideA0", codegen::Value::U32},
-    {"strideA1", codegen::Value::U32},
-    {"strideB0", codegen::Value::U32},
-    {"strideB1", codegen::Value::U32},
-    {"alpha", codegen::Value::F32},
-    {"beta", codegen::Value::F32},
-    {"D", codegen::Value::F32Pointer},
-    {"C", codegen::Value::F32Pointer},
-    {"strideD0", codegen::Value::U32},
-    {"strideD1", codegen::Value::U32},
-    {"strideC0", codegen::Value::U32},
-    {"strideC1", codegen::Value::U32},
-    {"AddressScaleAlphaVec", codegen::Value::F32Pointer},
-    {"bias", codegen::Value::VoidPointer},
-    {"biasType", codegen::Value::U32},
-    {"StrideBias", codegen::Value::U32},
-    {"activationAlpha", codegen::Value::F32},
-    {"activationBeta", codegen::Value::F32},
-    {"activationType", codegen::Value::U32},
+inline constexpr std::array<codegen::Argument,4> pointer_array_launch_fields{{
     {"batchOffsetD", codegen::Value::U64},
     {"batchOffsetC", codegen::Value::U64},
     {"batchOffsetA", codegen::Value::U64},
     {"batchOffsetB", codegen::Value::U64},
 }};
+
+inline constexpr auto k0_launch_fields=[] {
+    std::array<codegen::Argument,gemm_launch_fields.size()+pointer_array_launch_fields.size()> fields{};
+    auto next=std::copy(gemm_launch_fields.begin(),gemm_launch_fields.end(),fields.begin());
+    std::copy(pointer_array_launch_fields.begin(),pointer_array_launch_fields.end(),next);
+    return fields;
+}();
 
 inline constexpr codegen::Layout<k0_launch_fields.size()> k0_launch_argument_layout =
     codegen::make_packed_launch_argument_layout(k0_launch_fields);

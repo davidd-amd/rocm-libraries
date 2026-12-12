@@ -23,6 +23,7 @@ struct KernelEntryInputs {
     KernelEntryLabels labels;
     KernelEntryAliases aliases{};
     std::string ordinary_pool_setup{};
+    bool use_store_priority=true;
 };
 
 struct KernelEntryRegisters {
@@ -239,7 +240,8 @@ inline KernelEntry emit_kernel_entry(const KernelEntryInputs& in,const KernelEnt
     common.emit("s_and_b32",{r.gsu,r.packed,std::int64_t(0xffff)},
                 {.comment="// Restore GSUConfig and GSU",.operands={entry_alias(a.gsu),{},HexImmediate{}}});
     common.emit("s_mov_b32",{r.argument_type,r.decoded_type},{.operands={entry_alias(a.argument_type)}});
-    common.emit("s_setprio",{std::int64_t(3)},{.comment="// optimization store"});
+    if(in.use_store_priority)
+        common.emit("s_setprio",{std::int64_t(3)},{.comment="// optimization store"});
     common.emit("s_mov_b32",{std::string("m0"),std::int64_t(in.lds_bytes)},
                 {.comment="// LDS clamp at "+std::to_string(in.lds_bytes)+" bytes",.operands={{},HexImmediate{}}});
     common.emit("v_mov_b32",{r.serial,v(0)},{.comment="// thread serial id",.operands={entry_alias(a.serial)}});

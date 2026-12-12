@@ -34,6 +34,8 @@ struct OutputStagingInputs {
     unsigned descriptor_flags,pending_argument_bytes;
     std::string_view descriptor_flags_alias;
     unsigned bias_lds_offset,scale_lds_offset,workgroup_threads;
+    unsigned lds_address_base=0;
+    bool inter_wave_staging=true;
 };
 
 struct OutputSetupInputs {
@@ -51,6 +53,11 @@ struct OutputSetupRegisters {
 struct OutputSetupNames {
     std::string_view summation_end,external,external_end,skip_loads,bias_f32,bias_f16,bias_end;
     std::span<const std::string_view> released_reduction;
+};
+
+struct OutputArgumentStyle {
+    bool use_store_priority=true;
+    std::optional<unsigned> released_vgpr_end{};
 };
 
 struct OutputSetup {
@@ -100,14 +107,15 @@ inline void emit_output_argument_group(ReferenceProgram& out,BatchReadBinding ke
 }
 
 inline ReferenceProgram emit_output_arguments(const OutputSetupInputs& in,const OutputSetupRegisters& r,
-    const OutputSetupNames& names,OutputSetupRoute route) {
+    const OutputSetupNames& names,OutputSetupRoute route,OutputArgumentStyle style={}) {
     using Op=BatchReadOperand;
     const auto optimized=route==OutputSetupRoute::OptimizedNoLoad;
     const auto aliases=output_epilogue_aliases(r.epilogue);
     const std::span<const ReferenceAlias> argument_regs(aliases.data(),7);
     std::ostringstream declarations;
     if(optimized)
-        declarations<<"/* endSummation: add vgpr [0..."<<in.coordinates.serial.reg.first<<") to pool */\n";
+        declarations<<"/* endSummation: add vgpr [0..."
+                    <<style.released_vgpr_end.value_or(in.coordinates.serial.reg.first)<<") to pool */\n";
     else
         for(const auto alias:names.released_reduction) declarations<<".set "<<alias<<", UNDEF\n";
     declarations<<"/* load store sgprs */\n";
@@ -115,7 +123,8 @@ inline ReferenceProgram emit_output_arguments(const OutputSetupInputs& in,const 
     const auto& arg=in.arguments;
     ReferenceProgram out;
     out.label(std::string(names.summation_end),{.before=optimized?"/* Stores for OptNLL */\n":""});
-    emit_batch_read_instruction(out,"s_setprio",{0},"// optimization store");
+    if(style.use_store_priority)
+        emit_batch_read_instruction(out,"s_setprio",{0},"// optimization store");
     const auto scratch=r.scalar_scratch;
     std::string before=declarations.str();
     if(!optimized) {
@@ -192,7 +201,10 @@ inline void emit_output_lds_staging(ReferenceProgram& out,const OutputSetupInput
     emit("buffer_load_dword",{scale_data,scale_offset,scale.full(),0},"// Load ScaleAlphaVec");
     out.formats.back().instruction_modifier="offen offset:0";
     emit("v_lshlrev_b32",{serial_offset,word_shift,serial},"// Local address scaled by BPE");
-    out.emit("s_barrier",{},{.comment="// wait for all global loads."});
+    if(in.staging.lds_address_base)
+        emit("v_add_u32",{serial_offset,in.staging.lds_address_base,serial_offset},"// add lds offset");
+    if(in.staging.inter_wave_staging)
+        out.emit("s_barrier",{},{.comment="// wait for all global loads."});
     emit("s_waitcnt",{Op{"vmcnt(1)"}},"// wait for global load");
     if(bias_bytes==2) {
         emit("v_cvt_f32_f16",{bias_data,bias_data},"// convert to FP32");

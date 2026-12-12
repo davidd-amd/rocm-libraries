@@ -52,13 +52,8 @@ inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,c
 
     const std::array tensors{&a,&b};
     std::ostringstream headline;
-    for(const auto* tensor:tensors)
-        headline<<"/* global read addresses: tile offset assignment "<<char(tensor->matrix.front()+'a'-'A')
-                <<" */\n/* graTileAssignment"<<tensor->matrix<<" = "<<tensor->lane_tile<<" */\n\n";
-    for(const auto* tensor:tensors)
-        headline<<"/* global read addresses: unroll assignment "<<char(tensor->matrix.front()+'a'-'A')
-                <<" */\n/* "<<tensor->lane_unroll<<" */\n\n";
-    headline<<"/* global read addresses: other free assignments */\n/* s["<<inputs.batch_index.alias<<"] */\n\n";
+    headline<<batch_read_lane_assignment_comments({a.lane_tile,b.lane_tile},{a.lane_unroll,b.lane_unroll},
+                                                  inputs.batch_index.alias);
     for(const auto dimension:{"tile","unroll"})
         for(const auto* tensor:tensors)
             headline<<"/* global read addresses: "<<dimension<<" offsets "<<char(tensor->matrix.front()+'a'-'A')<<" */\n\n";

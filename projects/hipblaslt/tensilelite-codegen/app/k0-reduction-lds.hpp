@@ -10,7 +10,7 @@
 namespace tensilelite::codegen::k0 {
 
 inline constexpr ReductionLdsGeometry lds_geometry{
-    64,16,2,2,32,32,{{{32,4,64,512,32,128,8,0},{1,128,128,16,1024,256,32,2176}}}};
+    64,16,2,2,32,4,{32,32},{{{32,4,64,512,128,8,0,32},{1,128,128,16,256,32,2176,32}}}};
 
 inline ReductionLdsSetup emit_lds_setup(const RoutedFields& fields,bool grouped,
                                          const kernel::configuration& config=app::k0_configuration) {
@@ -18,8 +18,9 @@ inline ReductionLdsSetup emit_lds_setup(const RoutedFields& fields,bool grouped,
     const auto binding=[&](std::string_view name) { return resolve_reference_alias(aliases,name); };
     auto geometry=lds_geometry;
     geometry.matrix_n=config.mfma[1];
-    geometry.lane_assignment=config.workgroup[0];
-    geometry.macro_tile=config.macro_tile[0];
+    for(auto& tensor:geometry.tensor) tensor.write_lane_divisor=config.workgroup[0];
+    geometry.depth_u=config.depth_u;
+    geometry.macro_tile=config.macro_tile;
     return emit_reduction_lds_setup({
         binding("vgprSerial"),v(6,10),s(16),
         {binding("vgprLocalReadAddrA"),binding("vgprLocalReadAddrB")},

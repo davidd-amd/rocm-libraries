@@ -1,0 +1,31 @@
+{
+  "solution_index": 0,
+  "name": "Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HA_S_SAV_UserArgs_gef17Ra9BlNNHUiX4jt2z9I2C6xEXoV1l3YU0KkpW6s=",
+  "logic": "solution.yaml",
+  "logic_sha256": "acf44b3713f4fc77c6fec7fd7250ab87035884522abd0a4b1f0fc0fcfbab7cf7",
+  "assembly_sha256": "afc353a0552a6ad28d1e134c765f3773d9d513423ab5a17d0bbcf3b53d10e790",
+  "assembly_bytes": 536790,
+  "resolved": {
+    "MacroTile0": 16,
+    "MacroTile1": 16,
+    "MatrixInstruction": [
+      16,
+      16,
+      16,
+      1
+    ],
+    "WorkGroup": [
+      16,
+      4,
+      1
+    ],
+    "GlobalSplitU": 1,
+    "DepthU": 32,
+    "PrefetchLocalRead": 1
+  },
+  "assembly": "kernel.s",
+  "source_revision": "72b46468583fbf282b8b207e756133547aefc3ad",
+  "comparison": "Matched saved grouped K1 preflight assembly and assembled object hashes under recovered TL-02 CPU profile",
+  "trial_scope": "Prospective mixed S3+S4, changes macro tile and grouped external argument routing",
+  "object_sha256": "d649fc61a10857dfd256117be1802b2172c1db525dcdc5f99b05abba48421996"
+}

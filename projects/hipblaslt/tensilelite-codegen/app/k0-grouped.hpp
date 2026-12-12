@@ -37,7 +37,8 @@ struct GroupedRoute {
 };
 
 inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry,
-                                      std::array<unsigned,2> macro_tile=app::k0_configuration.macro_tile) {
+                                      std::array<unsigned,2> macro_tile=app::k0_configuration.macro_tile,
+                                      const ExternalRecordLayout& record=external_layout) {
     const auto workgroup=entry.workgroups.part(0);
     const auto bank=RegisterBank::sgpr;
     constexpr LiveInterval route_live{0,1};
@@ -70,14 +71,15 @@ inline GroupedRoute emit_grouped_route(const KernelEntryBindings& entry,
     const auto names=grouped_names();
     const LaunchHeaderBindings header{entry.gemm_count,entry.argument_type,entry.split_config};
     auto selected=emit_grouped_selection(header,workgroup,entry.kernarg,scratch,grouped_layout,
-                                         external_layout.stride,names,macro_tile);
+                                         record.stride,names,macro_tile);
     auto packed=emit_grouped_arguments(selected,grouped_layout,outputs,names);
     return {std::move(selected),std::move(packed)};
 }
 inline RoutedArguments emit_external_route(const GroupedSelection& selection,
-                                           const RoutedArguments& packed) {
+                                           const RoutedArguments& packed,
+                                           const ExternalRecordLayout& record=external_layout) {
     const auto& fields=packed.fields;
-    return emit_external_arguments(selection,selection.table_base,external_layout,{
+    return emit_external_arguments(selection,selection.table_base,record,{
         selection.table_base,selection.problem_index,
         {fields.d,"sgprAddressD"},{fields.c,"sgprAddressC"},
         {fields.a,"sgprAddressA"},{fields.b,"sgprAddressB"},

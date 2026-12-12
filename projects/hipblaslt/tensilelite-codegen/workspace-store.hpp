@@ -145,7 +145,7 @@ inline void emit_workspace_store_masked_offset(ReferenceProgram& out,const Works
 }
 
 inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool include_allocation=true,
-                                                  bool beta=false) {
+                                                  bool beta=false,unsigned vector_width=1) {
     std::string out;
     if(batch==0 && include_allocation) {
         out=edge?"\n/* edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2 perElementMaskS=0 elementsPerBatch=2 */\n"
@@ -154,7 +154,8 @@ inline std::string workspace_store_batch_preamble(unsigned batch,bool edge,bool 
     out+=edge?"/* optSingleColVgpr=0 optSharedColVgpr=0 optSGPRUsage=BufferLoad_Edge_Mask optSrdIncForRow=0 factorDim=0 */\n"
              :"/* optSingleColVgpr=1 optSharedColVgpr=0 optSGPRUsage=BufferLoad_Mask optSrdIncForRow=1 factorDim=0 */\n";
     const auto row0=std::to_string(batch*2), row1=std::to_string(batch*2+1);
-    const auto list="/*    (0,0,"+row0+",0:vw1); (0,0,"+row1+",0:vw1)";
+    const auto list=vector_width==1?"/*    (0,0,"+row0+",0:vw1); (0,0,"+row1+",0:vw1)":
+        "/*    (0,0,"+std::to_string(batch)+",0:vw"+std::to_string(vector_width)+")";
     out+='\n';
     out+=reference_separator;
     out+="/* Global Write ";
@@ -230,6 +231,16 @@ inline void emit_workspace_store_batches(ReferenceProgram& out,const WorkspaceSt
     }
 }
 
+inline void emit_workspace_long_branch(ReferenceProgram& out,Reg pc,Reg offset,std::string_view target,
+    std::string before={}) {
+    const auto low=pc.part(0),high=pc.part(1);
+    emit_batch_read_instruction(out,"s_getpc_b64",{pc},"// addr of next instr",std::move(before));
+    emit_batch_read_instruction(out,"s_add_i32",{offset,target,4},"// target branch offset");
+    emit_batch_read_instruction(out,"s_add_u32",{low,low,offset},"// add target branch offset");
+    emit_batch_read_instruction(out,"s_addc_u32",{high,high,0},"// add high and carry");
+    emit_batch_read_instruction(out,"s_setpc_b64",{pc},"// branch to "+std::string(target));
+}
+
 inline ReferenceProgram emit_workspace_store(const WorkspaceStoreInputs& in,AccumulatorRange accumulators,
     const WorkspaceStoreRegisters& r,const WorkspaceStoreLabels& labels) {
     validate_workspace_store(in,accumulators,r);
@@ -261,12 +272,7 @@ inline ReferenceProgram emit_workspace_store(const WorkspaceStoreInputs& in,Accu
     emit_workspace_store_batches(out,in,accumulators,r,true);
     emit("s_branch",{labels.partial_end},"// jump to end");
     out.label(std::string(labels.partial_end));
-    const auto pc_low=r.edge_scratch.part(0),pc_high=r.edge_scratch.part(1);
-    emit("s_getpc_b64",{r.edge_scratch},"// addr of next instr");
-    emit("s_add_i32",{r.jump_offset,labels.kernel_end,4},"// target branch offset");
-    emit("s_add_u32",{pc_low,pc_low,r.jump_offset},"// add target branch offset");
-    emit("s_addc_u32",{pc_high,pc_high,0},"// add high and carry");
-    emit("s_setpc_b64",{r.edge_scratch},"// branch to "+std::string(labels.kernel_end));
+    emit_workspace_long_branch(out,r.edge_scratch,r.jump_offset,labels.kernel_end);
     out.label(std::string(labels.final_output));
     return out;
 }

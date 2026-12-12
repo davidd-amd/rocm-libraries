@@ -23,6 +23,17 @@ struct StoreCoordinates {
     std::array<Reg,2> coordinates,row_offsets;
 };
 
+inline void emit_store_tile_origins(ReferenceProgram& out,const StoreCoordinateInputs& in,
+                                    const StoreCoordinateRegisters& r) {
+    const auto x=r.coordinates[0],y=r.coordinates[1];
+    emit_batch_read_instruction(out,"s_mul_i32",{r.tile_origin,in.tile_size[0],in.tile_x.full()},"// wgp0 * MT0");
+    emit_batch_read_instruction(out,"v_add_u32",{x,r.tile_origin,x},
+        "// coord 0 = (tid0/MI_m)*4 + waveG0*MIB_m + MT0*SG0");
+    emit_batch_read_instruction(out,"s_mul_i32",{r.tile_origin,in.tile_size[1],in.tile_y.full()},"// wgp1 * MT1");
+    emit_batch_read_instruction(out,"v_add_u32",{y,r.tile_origin,y},
+        "// coord 1 = (tid0%MI_m) + waveG1*MIB_n + MT1*SG1");
+}
+
 inline StoreCoordinates emit_mfma16x16_store_coordinates(const StoreCoordinateInputs& in,
                                                         const StoreCoordinateRegisters& r) {
     const std::array vector_regs{in.serial.reg,r.coordinates[0],r.coordinates[1],
@@ -70,10 +81,7 @@ inline StoreCoordinates emit_mfma16x16_store_coordinates(const StoreCoordinateIn
     emit("v_mul_lo_u32",{x,wave_extent,x},"// wave coordination offset 0");
     emit("v_and_b32",{temp,15,serial},"// v"+t+" = v["+std::string(in.serial.alias)+"] % 16");
     emit("v_add_lshl_u32",{x,temp,x,0},"// coordination 0 = vwA * (wave_id0 + tid0)");
-    emit("s_mul_i32",{r.tile_origin,in.tile_size[0],in.tile_x.full()},"// wgp0 * MT0");
-    emit("v_add_u32",{x,r.tile_origin,x},"// coord 0 = (tid0/MI_m)*4 + waveG0*MIB_m + MT0*SG0");
-    emit("s_mul_i32",{r.tile_origin,in.tile_size[1],in.tile_y.full()},"// wgp1 * MT1");
-    emit("v_add_u32",{y,r.tile_origin,y},"// coord 1 = (tid0%MI_m) + waveG1*MIB_n + MT1*SG1");
+    emit_store_tile_origins(out,in,r);
     out.trailer="\n/* not-LocalSplitU: global write */\n\n";
     return result;
 }

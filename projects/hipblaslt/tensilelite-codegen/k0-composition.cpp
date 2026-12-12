@@ -1,7 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "generation.hpp"
+#include "generation-implementation.hpp"
 #include "gsu-probe-body.hpp"
 
 #include "app/k0-entry-composition.hpp"
@@ -177,34 +177,9 @@ void write_beta_active_output_probe(std::ostream& out) {
     write_k0(out,OutputStage::beta_active);
 }
 
-}
-
-namespace tensilelite::kernel {
-
-result<generated> generate(const request& selection) {
-    if(selection.processor!=k0_request.processor)
-        return diagnostic{error_code::unsupported_target,"K0 requires gfx950"};
-    if(selection.solution_index!=k0_request.solution_index)
-        return diagnostic{error_code::unsupported_solution,"Only K0 solution zero is supported"};
-
-    const auto& config=selection.options ? *selection.options : app::k0_configuration;
-    const auto invalid=app::invalid_k0_configuration_field(config);
-    if(!invalid.empty())
-        return diagnostic{error_code::invalid_configuration,"Unsupported K0 "+std::string(invalid)};
-
-    try {
-        std::ostringstream out;
-        out.exceptions(std::ios::badbit|std::ios::failbit);
-        codegen::write_k0(out,codegen::OutputStage::complete,config);
-        const auto layout=config.launch_layout;
-        const auto descriptor=codegen::k0::reference_declarations(codegen::k0::kernel_symbol,config).kernel;
-        return generated{{std::string(descriptor.symbol),
-            {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},
-            descriptor.registers,descriptor.group_segment_bytes,descriptor.private_segment_bytes,descriptor.max_workgroup_size},
-            {"kernel.s",std::move(out).str()}};
-    } catch(const std::exception& error) {
-        return diagnostic{error_code::generation_failed,error.what()};
-    }
+KernelDescriptor write_k0_kernel(std::ostream& out,const kernel::configuration& config) {
+    write_k0(out,OutputStage::complete,config);
+    return k0::reference_declarations(k0::kernel_symbol,config).kernel;
 }
 
 }

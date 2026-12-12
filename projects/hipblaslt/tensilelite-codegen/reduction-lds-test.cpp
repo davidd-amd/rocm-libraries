@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-reduction-lds.hpp"
+#include "app/k1-launch-setup.hpp"
 
 #include <cassert>
 
 namespace codegen=tensilelite::codegen;
 
 namespace {
-std::array<std::uint32_t,4> addresses(const codegen::ReductionLdsSetup& setup,
+std::array<std::uint32_t,4> addresses(const codegen::ReductionLdsSetup& setup,unsigned wavefront,
                                      const codegen::ReductionLdsRegisters& r,std::uint32_t lane) {
     std::array<std::uint32_t,codegen::kPrototypeRegisterBound> vgpr{},sgpr{};
     const auto reg=[&](codegen::Reg role)->std::uint32_t& {
@@ -33,12 +34,18 @@ std::array<std::uint32_t,4> addresses(const codegen::ReductionLdsSetup& setup,
             continue;
         }
         const auto first=value(args[1]);
+        if(op.opcode=="v_readfirstlane_b32") {
+            result=first-first%wavefront;
+            continue;
+        }
         if(op.opcode=="v_mov_b32" || op.opcode=="s_mov_b32") {
             result=first;
             continue;
         }
         const auto second=value(args[2]);
         if(op.opcode=="v_and_b32") result=first&second;
+        else if(op.opcode=="s_lshr_b32") result=first>>second;
+        else if(op.opcode=="s_mul_i32") result=first*second;
         else if(op.opcode=="v_lshrrev_b32") result=second>>first;
         else if(op.opcode=="v_lshlrev_b32") result=second<<first;
         else if(op.opcode=="v_lshl_add_u32") result=(first<<second)+value(args[3]);
@@ -47,6 +54,29 @@ std::array<std::uint32_t,4> addresses(const codegen::ReductionLdsSetup& setup,
         else throw std::logic_error("unknown LDS address instruction in direct test");
     }
     throw std::logic_error("missing LDS workgroup-count boundary");
+}
+
+void check_single_wave_addresses() {
+    const auto& geometry=tensilelite::app::k1_lds_geometry;
+    codegen::RoutedFields fields{};
+    fields.m=codegen::s(24);
+    fields.n=codegen::s(25);
+    const auto registers=codegen::k1::launch_lds_registers(fields);
+    const auto setup=codegen::emit_reduction_lds_setup(registers,geometry);
+    const auto lds_a=[](unsigned elements) { return 2*elements+(2*elements/128)*8; };
+    const auto lds_b=[](unsigned elements) { return 1152+2*elements+(2*elements/128)*32; };
+    for(unsigned lane=0;lane<64;++lane) {
+        const std::array expected{
+            lds_a(32*(lane%16)+4*(lane/16)),lds_b((lane%16)+64*(lane/16)),
+            lds_a(32*(lane/8)+4*(lane%8)),lds_b(16*(lane/2)+8*(lane%2))};
+        assert(addresses(setup,geometry.wavefront,registers,lane)==expected);
+    }
+    auto invalid=geometry;
+    invalid.tensor[0].write_lane_divisor=3;
+    try {
+        (void)codegen::emit_reduction_lds_setup(registers,invalid);
+        assert(false && "unsupported non-power-of-two lane divisor accepted");
+    } catch(const std::invalid_argument&) {}
 }
 }
 
@@ -61,7 +91,7 @@ int main() {
         {16,2752,64,2240},{1040,3070,126,2302},{1088,2176,136,2304},{0,2208,272,2464},
         {2128,3102,534,2718}}};
     for(std::size_t i=0;i<lanes.size();++i)
-        assert(addresses(setup,registers,lanes[i])==expected[i]);
+        assert(addresses(setup,codegen::k0::lds_geometry.wavefront,registers,lanes[i])==expected[i]);
     auto invalid=registers;
     invalid.read_addresses[0]=invalid.vector_scratch.part(0);
     try {
@@ -69,4 +99,5 @@ int main() {
         assert(false && "LDS write would clobber scratch");
     } catch(const std::invalid_argument&) {
     }
+    check_single_wave_addresses();
 }

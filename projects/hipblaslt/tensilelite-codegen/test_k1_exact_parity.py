@@ -1,0 +1,90 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+"""Check the pinned K1 whole file and repeat independent K0 and K1 requests."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+from tempfile import mkdtemp
+
+from artifact_compare import compare_artifact_sets, require_equal_bytes, sha256
+from test_k0_exact_parity import source_checkout, stage, verify_mutations
+from test_k1_regions import K1_ASSEMBLY_SHA256
+
+
+def emit(args, output, name, reference):
+    output.mkdir(parents=True)
+    command = [args.program, '--emit-config', name, '--output', 'kernel.s']
+    subprocess.run(command, cwd=output, check=True)
+    assembly = (output / 'kernel.s').read_bytes()
+    require_equal_bytes(reference, assembly, name + '/kernel.s')
+    subprocess.run([args.llvm_mc, '-triple=amdgcn-amd-amdhsa', '-mcpu=gfx950',
+                    '-filetype=obj', 'kernel.s', '-o', 'kernel.o'], cwd=output, check=True)
+    elf = subprocess.check_output([args.llvm_readobj, '--file-headers', '--notes', '--relocations',
+                                   'kernel.o'], cwd=output)
+    expected = {'k0': (176, 256), 'k1': (144, 64)}[name]
+    for token in ('EF_AMDGPU_MACH_AMDGCN_GFX950', '.wavefront_size: 64', 'R_AMDGPU_REL64',
+                  f'.kernarg_segment_size: {expected[0]}', f'.max_flat_workgroup_size: {expected[1]}'):
+        if token.encode() not in elf:
+            raise ValueError(f'{name} assembled object lacks {token}')
+    (output / 'kernel.elf').write_bytes(elf)
+    if {path.name for path in output.iterdir()} != {'kernel.s', 'kernel.o', 'kernel.elf'}:
+        raise ValueError(f'{name} generated an unexpected artifact')
+    denied = subprocess.run(command, cwd=output, capture_output=True)
+    if denied.returncode != 2 or b'Refusing to overwrite' not in denied.stderr:
+        raise ValueError(f'{name} did not reject a second write to the same path')
+    require_equal_bytes(reference, (output / 'kernel.s').read_bytes(), name + ' overwrite guard')
+
+
+def run_checks(args):
+    k0 = (args.fixture / 'k0.s').read_bytes()
+    reference = args.fixture / 'k1' / 'kernel.s'
+    k1 = reference.read_bytes()
+    if len(k1) != 536790 or sha256(reference) != K1_ASSEMBLY_SHA256:
+        raise ValueError('K1 reference no longer matches its capture')
+    args.output.mkdir(parents=True, exist_ok=True)
+    work = Path(mkdtemp(prefix=args.mode + '-', dir=args.output))
+    result = {'checkout': source_checkout(), 'generator_sha256': sha256(args.program), 'cases': {},
+              'sample_directory': str(work / 'run-0')}
+    if args.mode == 'exact':
+        emit(args, work / 'run-0' / 'k1', 'k1', k1)
+        original = stage(work / 'original', k1)
+        result['mutations'] = verify_mutations(original, k1, (
+            ('k0-substitution', k0, (223, 0x47, 0x48)),
+            ('changed', bytes([k1[0] ^ 1]) + k1[1:], (0, k1[0], k1[0] ^ 1)),
+            ('truncated', k1[:-1], (len(k1) - 1, k1[-1], None)),
+            ('appended', k1 + b'\n', (len(k1), None, 0x0a)),
+        ), work / 'mutations')
+        names = ('k1',)
+    else:
+        subprocess.run([args.configuration_test], cwd=work, check=True)
+        cases = (('k0', k0), ('k1', k1))
+        for index in range(3):
+            run = work / f'run-{index}'
+            for name, source in cases:
+                emit(args, run / name, name, source)
+            if index:
+                compare_artifact_sets(work / 'run-0', run)
+        result['fresh_processes_per_request'] = 3
+        result['interleaved_in_process_generations_per_request'] = 3
+        names = tuple(name for name, _ in cases)
+    for name in names:
+        result['cases'][name] = {path.name: sha256(path) for path in sorted((work / 'run-0' / name).iterdir())}
+    result['passed'] = True
+    args.report.write_text(json.dumps(result, indent=2) + '\n')
+    if args.mode == 'repeatability' and result['checkout']:
+        print(f"TL_PRODUCT_CHECK TL-16 profile=standalone revision={result['checkout']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mode', choices=('exact', 'repeatability'), required=True)
+    for name in ('program', 'fixture', 'llvm-mc', 'llvm-readobj', 'output', 'report', 'configuration-test'):
+        parser.add_argument('--' + name, required=True, type=lambda arg: Path(arg).resolve())
+    run_checks(parser.parse_args())
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,22 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "../generation.hpp"
+#include "gemm-launch-fields.hpp"
+
+namespace tensilelite::app {
+
+inline constexpr auto k1_launch_argument_layout=
+    codegen::make_packed_launch_argument_layout(gemm_launch_fields);
+inline constexpr kernel::configuration k1_configuration{
+    {16,16},32,{16,4,1},{16,16,16},64,k1_launch_argument_layout};
+inline constexpr kernel::request k1_request{
+    kernel::target::gfx950,0,k1_configuration,kernel::configuration_id::k1};
+
+static_assert(k1_launch_argument_layout.slots.size()==29);
+static_assert(k1_launch_argument_layout.payload_bytes==140);
+static_assert(k1_launch_argument_layout.segment_bytes==144);
+
+}

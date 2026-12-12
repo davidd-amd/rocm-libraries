@@ -5,13 +5,21 @@
 
 #include "batch-transport-read.hpp"
 
+#include <optional>
+
 namespace tensilelite::codegen {
 
+struct WaveSeparatedLdsLoad {
+    unsigned columns_per_load, perpendicular_loads, vector_width;
+};
+
 struct LdsTensorGeometry {
-    unsigned n_stride,k_stride,wave_divisor,wave_stride,lsu_stride,padding_block,padding,base;
+    unsigned n_stride,k_stride,wave_divisor,wave_stride,padding_block,padding,base,write_lane_divisor;
+    std::optional<WaveSeparatedLdsLoad> wave_load{};
 };
 struct ReductionLdsGeometry {
-    unsigned wavefront,matrix_n,wave_groups,element_bytes,lane_assignment,macro_tile;
+    unsigned wavefront,matrix_n,wave_groups,element_bytes,depth_u,lsu_wave_divisor;
+    std::array<unsigned,2> macro_tile;
     std::array<LdsTensorGeometry,2> tensor;
 };
 struct ReductionLdsRegisters {
@@ -21,6 +29,7 @@ struct ReductionLdsRegisters {
 struct ReductionLdsSetup {
     ReferenceProgram instructions;
     std::array<Reg,2> read_addresses,write_addresses;
+    std::array<Reg,2> global_read_tiles,global_read_unrolls;
 };
 
 inline ReductionLdsSetup emit_reduction_lds_setup(const ReductionLdsRegisters& r,
@@ -51,7 +60,9 @@ inline ReductionLdsSetup emit_reduction_lds_setup(const ReductionLdsRegisters& r
                 throw std::invalid_argument("LDS setup live register overlap");
     }
 
-    ReductionLdsSetup result{{},r.read_addresses,r.write_addresses};
+    ReductionLdsSetup result{{},r.read_addresses,r.write_addresses,
+        {r.vector_scratch.part(0),r.vector_scratch.part(2)},
+        {r.vector_scratch.part(1),r.vector_scratch.part(3)}};
     auto& p=result.instructions;
     const auto emit=[&](std::string_view op,std::initializer_list<Op> values,std::string comment={},std::string before={}) {
         emit_batch_read_instruction(p,op,values,std::move(comment),std::move(before));
@@ -100,27 +111,29 @@ inline ReductionLdsSetup emit_reduction_lds_setup(const ReductionLdsRegisters& r
         emit("v_lshl_add_u32",{tile,thread,shift(t.k_stride),tile},
             "// 5. K offset: lrKOffset = kIdx * mStride("+number(t.k_stride)+
             "); 6. offset in wave: lrOffset = bnOffset + lrKOffset");
-        emit("v_lshrrev_b32",{wave,shift(t.wave_divisor),serial},
-            "// 7. wave offset in N dimen: wtid = tid / dividedForWaveId("+number(t.wave_divisor)+")");
-        emit("v_and_b32",{wave,g.wave_groups-1,wave},
-            "// 7. wave offset in M dimen: wtid0 = wtid / num1DWaves("+number(g.wave_groups)+")");
-        emit("v_lshl_add_u32",{tile,wave,shift(t.wave_stride),tile},
-            "// 7. wave offset in M dimen: wOffset = wtid0 * W0Stride("+number(t.wave_stride)+
-            "); 7. final local read offset: flrOffset = lrOffset + WOffset");
+        if(g.wave_groups>1) {
+            emit("v_lshrrev_b32",{wave,shift(t.wave_divisor),serial},
+                "// 7. wave offset in N dimen: wtid = tid / dividedForWaveId("+number(t.wave_divisor)+")");
+            emit("v_and_b32",{wave,g.wave_groups-1,wave},
+                "// 7. wave offset in M dimen: wtid0 = wtid / num1DWaves("+number(g.wave_groups)+")");
+            emit("v_lshl_add_u32",{tile,wave,shift(t.wave_stride),tile},
+                "// 7. wave offset in M dimen: wOffset = wtid0 * W0Stride("+number(t.wave_stride)+
+                "); 7. final local read offset: flrOffset = lrOffset + WOffset");
+        }
     }
     for(unsigned i=0;i<2;++i) {
         const auto& t=g.tensor[i];
         const auto name=suffixes[i];
         const auto address=op(r.read_addresses[i],"vgprLocalReadAddr"+name);
         const auto wave=split_waves[i],pad=read_pads[i];
-        const std::string note=i?"// LSU offset: stride = lsuStride("+number(g.lane_assignment)+
-            ")*(MT1("+number(g.macro_tile)+") + PAD1(0))":"// LSU offset: stride = lsuStride("+
-            number(g.lane_assignment)+") when umlds==True";
+        const std::string note=i?"// LSU offset: stride = lsuStride("+number(g.depth_u)+
+            ")*(MT1("+number(g.macro_tile[1])+") + PAD1(0))":"// LSU offset: stride = lsuStride("+
+            number(g.depth_u)+") when umlds==True";
         emit("v_lshrrev_b32",{wave,shift(g.wavefront),serial},
             "// "+number(wave.first)+" = Serial / "+number(g.wavefront),
             "\n/* local read addresses: final offsets "+std::string(1,i?'b':'a')+" */\n");
-        emit("v_lshrrev_b32",{wave,2,wave},"// LSU offset: Get LSU wave_id");
-        emit("s_mov_b32",{r.scalar_scratch,t.lsu_stride},note);
+        emit("v_lshrrev_b32",{wave,shift(g.lsu_wave_divisor),wave},"// LSU offset: Get LSU wave_id");
+        emit("s_mov_b32",{r.scalar_scratch,g.depth_u*(i?g.macro_tile[1]:1)},note);
         emit("v_mul_lo_u32",{wave,r.scalar_scratch,wave},"// LSU offset: lsuoffset = wave_id*lsuStride*(MT"+
             number(i)+"+PAD)");
         emit("v_add_u32",{address,wave,read_tiles[i]},"// Final Offset: offset = (lro"+number(i)+"+lsuoffset)*bpeDS");
@@ -134,26 +147,53 @@ inline ReductionLdsSetup emit_reduction_lds_setup(const ReductionLdsRegisters& r
         "//  += LdsOffsetB (lower)","\n/* local read addresses: declare addresses a */\n\n"
         "/* local read addresses: declare addresses b */\n");
 
-    const auto a_global=temp(0),a_unroll=temp(1),b_global=temp(2),b_unroll=temp(3),
+    const auto [a_global,b_global]=result.global_read_tiles;
+    const auto [a_unroll,b_unroll]=result.global_read_unrolls;
+    const auto
                a_copy=temp(4),b_copy=temp(5),pad=temp(6);
-    before="\n"+reference_banner("Local Write Addresses")+"/* LVCA = "+number(g.lane_assignment)+" */\n"
-        "/* "+fmt(a_unroll)+" = A-unroll = serial%LVCA */\n";
-    emit("v_lshrrev_b32",{a_global,shift(g.lane_assignment),serial},
-        "// "+number(a_global.first)+" = Serial / "+number(g.lane_assignment),std::move(before));
-    emit("v_and_b32",{a_unroll,g.lane_assignment-1,serial},
-        "// "+number(a_unroll.first)+" = Serial % "+number(g.lane_assignment));
-    emit("v_mov_b32",{a_copy,a_unroll},"// copy for GlobalSplitU");
-    emit("v_lshrrev_b32",{b_unroll,shift(g.lane_assignment),serial},
-        "// "+number(b_unroll.first)+" = Serial / "+number(g.lane_assignment),
-        "/* LVCB = "+number(g.lane_assignment)+" */\n/* "+fmt(b_unroll)+" = B-unroll = serial/LVCB */\n");
-    emit("v_and_b32",{b_global,g.lane_assignment-1,serial},
-        "// "+number(b_global.first)+" = Serial % "+number(g.lane_assignment));
-    emit("v_mov_b32",{b_copy,b_unroll},"// copy for GlobalSplitU");
+    for(unsigned i=0;i<2;++i) {
+        const auto& tensor=g.tensor[i];
+        const auto& load=tensor.wave_load;
+        const auto divisor=tensor.write_lane_divisor;
+        const auto quotient=i?b_unroll:a_global, remainder=i?b_global:a_unroll;
+        const auto unroll=i?b_unroll:a_unroll, copy=i?b_copy:a_copy;
+        const auto axis=suffixes[i];
+        before=i?std::string{}:"\n"+reference_banner("Local Write Addresses");
+        before+="/* LVC"+axis+" = "+number(divisor)+" */\n/* "+fmt(unroll)+" = "+axis+
+            "-unroll = serial"+(i?"/":"%")+"LVC"+axis+" */\n";
+        auto dividend=serial;
+        auto dividend_name=std::string("Serial");
+        if(load) {
+            emit("v_and_b32",{copy,g.wavefront-1,serial},
+                "// "+fmt(copy)+" = v[vgprSerial] % "+number(g.wavefront),std::move(before));
+            before.clear();
+            dividend=Op{copy};
+            dividend_name=number(copy.first);
+        }
+        emit("v_lshrrev_b32",{quotient,shift(divisor),dividend},
+            "// "+number(quotient.first)+" = "+dividend_name+" / "+number(divisor),std::move(before));
+        emit("v_and_b32",{remainder,divisor-1,dividend},
+            "// "+number(remainder.first)+" = "+dividend_name+" % "+number(divisor));
+        if(load) {
+            const auto wave=r.scalar_scratch;
+            emit("v_readfirstlane_b32",{wave,serial},"// WaveIdxWavefrontWidth");
+            emit("s_lshr_b32",{wave,wave,Op{static_cast<unsigned>(shift(g.wavefront)),HexImmediate{}}},"// WaveId");
+            emit("s_mul_i32",{wave,wave,load->columns_per_load*load->perpendicular_loads},
+                "// Each wave loads continuous lsp("+number(load->columns_per_load)+")*nrp("+
+                number(load->perpendicular_loads)+") columns");
+            emit("v_add_u32",{quotient,wave,quotient},"// Add back to column index");
+            if(load->vector_width!=1)
+                emit("v_lshlrev_b32",{remainder,shift(load->vector_width),remainder},
+                    "// "+fmt(remainder)+" = "+fmt(remainder)+" * "+number(load->vector_width),
+                    i?"/* tile *= glvw */\n":"/* unroll *= glvw */\n");
+        }
+        emit("v_mov_b32",{copy,unroll},"// copy for GlobalSplitU");
+    }
     before="/* lwaUnrollAssignmentA = "+fmt(a_copy)+" */\n/* lwaUnrollAssignmentB = "+fmt(b_copy)+" */\n\n";
     for(unsigned i=0;i<2;++i) {
         const auto& t=g.tensor[i];
         const auto address=op(r.write_addresses[i],"vgprLocalWriteAddr"+suffixes[i]);
-        emit("v_mul_u32_u24",{address,Op{g.macro_tile,HexImmediate{}},i?b_copy:a_global},
+        emit("v_mul_u32_u24",{address,Op{i?g.macro_tile[1]:g.depth_u,HexImmediate{}},i?b_copy:a_global},
             i?"// lwBL**(MTB + PAD)":"// lwAL**(DepthU_Compute + PAD)",
             std::move(before)+"/* local write addresses: first offset "+std::string(1,i?'b':'a')+" */\n");
         emit("v_add_u32",{address,i?b_global:a_copy,address},
@@ -174,7 +214,7 @@ inline ReductionLdsSetup emit_reduction_lds_setup(const ReductionLdsRegisters& r
     };
     const auto div_note="// "+fmt(quotient)+" = ceil("+fmt(numerator)+" / "+fmt(denominator)+")";
     for(unsigned i=0;i<2;++i) {
-        emit("v_mov_b32",{denominator,Op{g.macro_tile,ReferenceConstant{"MT"+number(i)}}},
+        emit("v_mov_b32",{denominator,Op{g.macro_tile[i],ReferenceConstant{"MT"+number(i)}}},
             "// set MT"+number(i)+" into sgpr");
         emit("v_mov_b32",{numerator,op(r.free_sizes[i],"sgprSizesFree",i,true)},
             "// set Free"+number(i)+" size");

@@ -10,6 +10,7 @@
 namespace tensilelite::kernel {
 
 enum class target { gfx950 };
+enum class configuration_id { k0, k1 };
 
 struct configuration {
     std::array<unsigned,2> macro_tile;
@@ -23,9 +24,30 @@ struct request {
     target processor;
     unsigned solution_index;
     std::optional<configuration> options = std::nullopt;
+    configuration_id id = configuration_id::k0;
 };
 
 inline constexpr request k0_request{target::gfx950,0};
+inline constexpr request k1_request{target::gfx950,0,std::nullopt,configuration_id::k1};
+
+constexpr std::string_view invalid_configuration_field(const configuration& actual,
+                                                        const configuration& expected) {
+    if(actual.macro_tile!=expected.macro_tile) return "macro_tile";
+    if(actual.depth_u!=expected.depth_u) return "depth_u";
+    if(actual.workgroup!=expected.workgroup) return "workgroup";
+    if(actual.mfma!=expected.mfma) return "mfma";
+    if(actual.max_workgroup_size!=expected.max_workgroup_size) return "max_workgroup_size";
+    const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
+    const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
+        return left.offset==right.offset && left.argument.name==right.argument.name
+            && left.argument.type==right.argument.type;
+    };
+    if(layout.payload_bytes!=expected_layout.payload_bytes || layout.segment_bytes!=expected_layout.segment_bytes
+       || layout.segment_alignment!=expected_layout.segment_alignment
+       || !std::ranges::equal(layout.slots,expected_layout.slots,same_slot))
+        return "launch_layout";
+    return {};
+}
 
 struct argument_layout {
     std::vector<codegen::Slot> slots;

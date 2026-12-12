@@ -205,9 +205,9 @@ inline void emit_output_bias_scale_lds_reads(ReferenceProgram& out,const OutputV
         before.clear();
         out.emit("s_barrier",{},{.comment="// LDS write barrier"});
     }
-    out.emit("ds_read_b32",{bias,bias_address},{.before=std::move(before),.comment="// load Bias",
+    out.emit("ds_read_b"+std::to_string(bias.width*32),{bias,bias_address},{.before=std::move(before),.comment="// load Bias",
         .instruction_modifier="offset:"+std::to_string(in.bias_lds_offset)});
-    out.emit("ds_read_b32",{scale,bias_address},{.comment="// load scaleAlpha",
+    out.emit("ds_read_b"+std::to_string(scale.width*32),{scale,bias_address},{.comment="// load scaleAlpha",
         .instruction_modifier="offset:"+std::to_string(in.scale_lds_offset)});
 }
 
@@ -224,16 +224,22 @@ inline void emit_output_bias_scale_reads(ReferenceProgram& out,const OutputVaria
 inline void emit_output_c_load(ReferenceProgram& out,const BatchReadBinding& descriptor_c,
     Reg destination,Reg byte_offset,std::string before={}) {
     const auto descriptor=descriptor_c.full();
-    out.emit("buffer_load_dword",{destination,byte_offset,descriptor.value,std::int64_t{0}},
+    const auto opcode=destination.width==1 ? std::string{"buffer_load_dword"} :
+        "buffer_load_dwordx"+std::to_string(destination.width);
+    out.emit(opcode,{destination,byte_offset,descriptor.value,std::int64_t{0}},
         {.before=std::move(before),.comment="// load C",.operands={{},{},descriptor.display},
          .instruction_modifier="offen offset:0"});
+}
+
+inline void emit_output_beta_fma(ReferenceProgram& out,const BatchReadOperand& value,const OutputBetaValue& beta) {
+    emit_batch_read_instruction(out,"v_fmac_f32",{value,beta.old_c,beta.beta.full()},
+        "// finalSum = sum*alpha + C*beta");
 }
 
 inline void emit_output_scale_and_bias(ReferenceProgram& out,const BatchReadOperand& value,Reg scale,Reg bias,
     const std::optional<OutputBetaValue>& beta={}) {
     emit_batch_read_instruction(out,"v_mul_f32",{value,scale,value},"// *= ScaleAlphaVecVMul");
-    if(beta) emit_batch_read_instruction(out,"v_fmac_f32",{value,beta->old_c,beta->beta.full()},
-        "// finalSum = sum*alpha + C*beta");
+    if(beta) emit_output_beta_fma(out,value,*beta);
     emit_batch_read_instruction(out,"v_add_f32",{value,bias,value},"// C += bias");
 }
 
@@ -277,13 +283,18 @@ inline std::string output_alpha_batch_note(unsigned first) {
 }
 
 inline void emit_output_alpha_pair(ReferenceProgram& out,const BatchReadBinding& value_alias,
-    Reg values,const BatchReadBinding& alpha_pair,unsigned first) {
+    Reg values,const BatchReadBinding& alpha_pair,std::string before) {
     const auto alpha=alpha_pair.full();
     const auto index=values.first-value_alias.reg.first;
     const ReferenceRegister packed{std::string(value_alias.alias),index,false,{},true};
-    out.emit("v_pk_mul_f32",{values,alpha.value,values},{.before=output_alpha_batch_note(first),
+    out.emit("v_pk_mul_f32",{values,alpha.value,values},{.before=std::move(before),
         .comment="// *= alpha (pk)",.operands={packed,alpha.display,packed},
         .instruction_modifier="op_sel_hi:[0,1,1]"});
+}
+
+inline void emit_output_alpha_pair(ReferenceProgram& out,const BatchReadBinding& value_alias,
+    Reg values,const BatchReadBinding& alpha_pair,unsigned first) {
+    emit_output_alpha_pair(out,value_alias,values,alpha_pair,output_alpha_batch_note(first));
 }
 
 inline void emit_interior_output_batches(ReferenceProgram& out,const OutputVariantInputs& in,
