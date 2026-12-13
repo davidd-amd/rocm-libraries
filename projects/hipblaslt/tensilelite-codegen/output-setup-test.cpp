@@ -7,8 +7,8 @@
 #include "output-setup-test-model.hpp"
 
 #include <bit>
+#include <catch2/catch_test_macros.hpp>
 #include <cmath>
-#include <iostream>
 #include <map>
 #include <tuple>
 
@@ -65,11 +65,16 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
         machine.reg(input.packed_gsu.range)=2;
         machine.run(program);
         auto [m,n,c_row,d_row]=coordinates(machine,setup.lanes);
-        require(m>=32 && m<64 && n>=64 && n+3<96,"out-of-tile lane mapping");
-        require(c_row==(n-64)*64 && d_row==(n-64)*80,"row product must leave tile Y to the descriptor");
+        UNSCOPED_INFO("out-of-tile lane mapping");
+        REQUIRE((m>=32 && m<64 && n>=64 && n+3<96));
+        UNSCOPED_INFO("row product must leave tile Y to the descriptor");
+        REQUIRE((c_row==(n-64)*64 && d_row==(n-64)*80));
         for (unsigned j=0;j<4;++j) ++coverage.at((n-64+j)*32+(m-32));
     }
-    for (unsigned count:coverage) require(count==1,"output coordinates must cover each element exactly once");
+    for (unsigned count:coverage) {
+        UNSCOPED_INFO("output coordinates must cover each element exactly once");
+        REQUIRE(count==1);
+    }
 
     constexpr std::array cases{
         std::tuple{79u,1u,2u,std::array<U32,4>{63,64,0,0}},
@@ -80,7 +85,8 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
         machine.reg(input.packed_gsu.range)=2;
         machine.run(program);
         const auto actual=coordinates(machine,setup.lanes);
-        require(actual==expected,"pinned lane binding");
+        UNSCOPED_INFO("pinned lane binding");
+        REQUIRE(actual==expected);
         const auto [m,n,c_row,d_row]=actual;
         std::array<U32,4> c_bytes{},d_bytes{};
         std::array<bool,4> visible{};
@@ -89,22 +95,30 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
             d_bytes[i]=4*(m+d_row+i*80);
             visible[i]=m<33 && n+i<34;
         }
-        if (serial==79)
-            require(d_bytes==std::array<U32,4>{252,572,892,1212},"descriptor relative D offsets");
-        if (serial==255)
-            require(d_bytes==std::array<U32,4>{9212,9532,9852,10172},"last lane D offsets");
+        if (serial==79) {
+            UNSCOPED_INFO("descriptor relative D offsets");
+            REQUIRE((d_bytes==std::array<U32,4>{252,572,892,1212}));
+        }
+        if (serial==255) {
+            UNSCOPED_INFO("last lane D offsets");
+            REQUIRE((d_bytes==std::array<U32,4>{9212,9532,9852,10172}));
+        }
         if (serial==0) {
-            require(c_bytes==std::array<U32,4>{128,384,640,896},"descriptor relative C offsets");
-            require(d_bytes==std::array<U32,4>{128,448,768,1088},"edge lane D offsets");
+            UNSCOPED_INFO("descriptor relative C offsets");
+            REQUIRE((c_bytes==std::array<U32,4>{128,384,640,896}));
+            UNSCOPED_INFO("edge lane D offsets");
+            REQUIRE((d_bytes==std::array<U32,4>{128,448,768,1088}));
             // Later store variants emit the actual EXEC mask. Setup supplies the coordinates.
-            require(visible==std::array{true,true,false,false},"edge clipping inputs");
+            UNSCOPED_INFO("edge clipping inputs");
+            REQUIRE((visible==std::array{true,true,false,false}));
         }
     }
-    require(setup.accumulators.first==0 && setup.accumulators.width==4,"accumulator handoff");
+    UNSCOPED_INFO("accumulator handoff");
+    REQUIRE((setup.accumulators.first==0 && setup.accumulators.width==4));
     for (unsigned i=0;i<2;++i) {
         const auto actual=setup.store_descriptors[i].range, expected=input.store_descriptors[i].range;
-        require(actual.bank==expected.bank && actual.first==expected.first && actual.width==expected.width,
-            "descriptor handoff");
+        UNSCOPED_INFO("descriptor handoff");
+        REQUIRE((actual.bank==expected.bank && actual.first==expected.first && actual.width==expected.width));
     }
 }
 
@@ -117,11 +131,16 @@ void check_narrow_coordinates(const c::OutputSetup& setup,c::OutputSetupEntry en
         else for (unsigned i=0;i<9;++i) m.memory.emplace(88+4*i,0);
         m.run(program);
         const auto [x,y,c_row,d_row]=coordinates(m,setup.lanes);
-        require(x>=32 && x<64 && y>=32 && y+3<48,"32x16 lane coordinates");
-        require(c_row==(y-32)*64 && d_row==(y-32)*80,"32x16 descriptor relative rows");
+        UNSCOPED_INFO("32x16 lane coordinates");
+        REQUIRE((x>=32 && x<64 && y>=32 && y+3<48));
+        UNSCOPED_INFO("32x16 descriptor relative rows");
+        REQUIRE((c_row==(y-32)*64 && d_row==(y-32)*80));
         for (unsigned i=0;i<4;++i) ++coverage.at((y-32+i)*32+x-32);
     }
-    for (unsigned count:coverage) require(count==1,"32x16 outputs cover the tile exactly once");
+    for (unsigned count:coverage) {
+        UNSCOPED_INFO("32x16 outputs cover the tile exactly once");
+        REQUIRE(count==1);
+    }
 }
 
 void check_arguments(const c::OutputSetup& setup,const Program& program) {
@@ -149,19 +168,22 @@ void check_arguments(const c::OutputSetup& setup,const Program& program) {
                       {Event::arguments,selected+184,8},{Event::arguments,selected+192,4}}
                 : type==1 ? std::vector<Entry>{{Event::arguments,grouped_payload+88,32},{Event::arguments,grouped_payload+120,4}}
                 : std::vector<Entry>{{Event::arguments,launch+104,32},{Event::arguments,launch+136,4}};
-            require(m.events==expected,"epilogue load byte ranges and selected base");
-            for (unsigned i=0;i<fields.size();++i)
-                require(m.reg(s(48+i))==(split==1 ? (0x91000000u|type<<16|i) : (0x7e010000u|i)),
-                    "epilogue scalar load results");
-            require(coordinates(m,setup.lanes)==std::array<U32,4>{63,64,0,0},
-                "both split arms supply the lane bindings");
+            UNSCOPED_INFO("epilogue load byte ranges and selected base");
+            REQUIRE(m.events==expected);
+            for (unsigned i=0;i<fields.size();++i) {
+                UNSCOPED_INFO("epilogue scalar load results");
+                REQUIRE(m.reg(s(48+i))==(split==1 ? (0x91000000u|type<<16|i) : (0x7e010000u|i)));
+            }
+            UNSCOPED_INFO("both split arms supply the lane bindings");
+            REQUIRE((coordinates(m,setup.lanes)==std::array<U32,4>{63,64,0,0}));
         }
     }
 }
 
 void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,const Program& program,
     unsigned expected_scale=1024,c::Reg serial_register=staging_input.serial.range) {
-    require(staging.lds.bias==0 && staging.lds.scale==expected_scale,"staging LDS handoff");
+    UNSCOPED_INFO("staging LDS handoff");
+    REQUIRE((staging.lds.bias==0 && staging.lds.scale==expected_scale));
     constexpr U64 bias_base=0x123400010000ull,scale_base=0x123400020000ull;
     // Tile X 1, batch 2, stride 96, serial 7: bias index 231, scale index 39.
     constexpr unsigned serial=7, b_index=231, a_index=39;
@@ -186,11 +208,16 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
                 {Event::buffer,(has_scale ? scale_base : 0)+4*a_index,4},
                 {Event::barrier,0,0},{Event::wait,1,0},
                 {Event::store,4*serial,4},{Event::wait,0,0},{Event::store,4*serial+expected_scale,4}};
-            require(m.events==expected,"global read, barrier, wait and LDS store order");
-            require(m.lds.at(4*serial)==f32(half ? -1.5f : 3.25f),"bias LDS value");
-            require(m.lds.at(4*serial+expected_scale)==f32(has_scale ? 0.75f : 1.0f),"scale LDS value and fallback");
-            require(m.reg(extra.bias_srd.range.part(2))==288u*(half ? 2u : 4u),"bias descriptor byte bound");
-            require(m.reg(extra.scale_srd.range.part(2))==(has_scale ? 256u : 0u),"scale descriptor byte bound");
+            UNSCOPED_INFO("global read, barrier, wait and LDS store order");
+            REQUIRE(m.events==expected);
+            UNSCOPED_INFO("bias LDS value");
+            REQUIRE(m.lds.at(4*serial)==f32(half ? -1.5f : 3.25f));
+            UNSCOPED_INFO("scale LDS value and fallback");
+            REQUIRE(m.lds.at(4*serial+expected_scale)==f32(has_scale ? 0.75f : 1.0f));
+            UNSCOPED_INFO("bias descriptor byte bound");
+            REQUIRE(m.reg(extra.bias_srd.range.part(2))==288u*(half ? 2u : 4u));
+            UNSCOPED_INFO("scale descriptor byte bound");
+            REQUIRE(m.reg(extra.scale_srd.range.part(2))==(has_scale ? 256u : 0u));
         }
     }
     // Bias with no batch stride uses the M bound and no batch offset.
@@ -200,8 +227,10 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
     m.pair(extra.bias.range,bias_base);
     m.memory.emplace(bias_base+4*a_index,f32(2.0f));
     m.run(program);
-    require(m.reg(extra.bias_srd.range.part(2))==256,"unstrided bias descriptor fallback");
-    require(m.lds.at(4*serial)==f32(2.0f),"unstrided bias location");
+    UNSCOPED_INFO("unstrided bias descriptor fallback");
+    REQUIRE(m.reg(extra.bias_srd.range.part(2))==256);
+    UNSCOPED_INFO("unstrided bias location");
+    REQUIRE(m.lds.at(4*serial)==f32(2.0f));
 }
 
 void check_optimized(bool narrow) {
@@ -262,23 +291,29 @@ void check_optimized(bool narrow) {
         stager.run(staging_program);
         auto m=initial(79,test.code,bias_type);
         m.run(setup_program);
-        require(coordinates(m,setup.lanes)==std::array<U32,4>{63,narrow ? 32u : 64u,0,0},"optimized lane bindings");
+        UNSCOPED_INFO("optimized lane bindings");
+        REQUIRE((coordinates(m,setup.lanes)==std::array<U32,4>{63,narrow ? 32u : 64u,0,0}));
         m.lds=std::move(stager.lds);
         m.pair(setup.store_descriptors[1].range,d);
         m.accumulators={f32(1.5f),f32(2.0f),f32(2.5f),f32(3.0f)};
         m.events.clear();
         m.run(store_program);
-        require(m.ended,"optimized output reaches kernel end");
-        require(m.d_stores.size()==4,"optimized arm writes four D words");
-        for (unsigned j=0;j<4;++j)
-            require(std::abs(std::bit_cast<float>(m.d_stores.at(addresses[j]))-test.expected[j])<2e-6f,
-                "optimized activation result");
+        UNSCOPED_INFO("optimized output reaches kernel end");
+        REQUIRE(m.ended);
+        UNSCOPED_INFO("optimized arm writes four D words");
+        REQUIRE(m.d_stores.size()==4);
+        for (unsigned j=0;j<4;++j) {
+            UNSCOPED_INFO("optimized activation result");
+            REQUIRE(std::abs(std::bit_cast<float>(m.d_stores.at(addresses[j]))-test.expected[j])<2e-6f);
+        }
         const std::vector<Entry> planned{
             {Event::barrier,0,0},{Event::copy,0,10},{Event::copy,1,11},
             {Event::output,addresses[0],10},{Event::output,addresses[1],11},
             {Event::copy,2,10},{Event::copy,3,11},{Event::output,addresses[2],10},{Event::output,addresses[3],11}};
-        require(m.events==planned,"optimized LDS barrier, accumulator copy and D store order");
-        require(m.pair(setup.store_descriptors[1].range)==d+960,"optimized D SRD advances by exactly three rows");
+        UNSCOPED_INFO("optimized LDS barrier, accumulator copy and D store order");
+        REQUIRE(m.events==planned);
+        UNSCOPED_INFO("optimized D SRD advances by exactly three rows");
+        REQUIRE(m.pair(setup.store_descriptors[1].range)==d+960);
     }
 }
 
@@ -298,18 +333,30 @@ void check_narrow_ordinary() {
 
 } // namespace
 
-int main() try {
+TEST_CASE("Ordinary output setup maps each lane and binds output descriptors") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
-    const Program setup_program(setup.instructions);
-    check_coordinates(setup,setup_program);
-    check_arguments(setup,setup_program);
+    check_coordinates(setup,Program(setup.instructions));
+}
+
+TEST_CASE("Output setup loads the epilogue fields for the selected argument route") {
+    const auto setup=c::emit_output_setup({0,4},input,regs);
+    check_arguments(setup,Program(setup.instructions));
+}
+
+TEST_CASE("Ordinary output stages bias and alpha vector scale in LDS") {
+    const auto setup=c::emit_output_setup({0,4},input,regs);
     const auto staging=c::emit_output_staging(setup,staging_input,staging_regs,c::OutputStagingEntry::after_workspace_join);
     check_staging(setup,staging,Program(staging.instructions));
+}
+
+TEST_CASE("Optimized output combines accumulator, scale, bias and activation before storing") {
     check_optimized(false);
+}
+
+TEST_CASE("Optimized output uses the 32x16 tile bindings and LDS layout") {
     check_optimized(true);
+}
+
+TEST_CASE("Ordinary output uses the 32x16 tile bindings and LDS layout") {
     check_narrow_ordinary();
-    std::cout<<"ordinary and optimized output setup, staging and store literals passed\n";
-} catch (const std::exception& error) {
-    std::cerr<<error.what()<<'\n';
-    return 1;
 }

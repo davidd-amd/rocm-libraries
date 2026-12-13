@@ -26,10 +26,22 @@ target_link_libraries(generator PRIVATE compute-probe-builder register-allocatio
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    add_prototype_executable(kernel-configuration-test kernel-configuration-test.cpp)
+    find_package(Catch2 3 CONFIG REQUIRED)
+
+    function(add_codegen_catch_test target source test label)
+        add_executable(${target} "${source}")
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -O1)
+        target_link_libraries(${target} PRIVATE Catch2::Catch2WithMain)
+        add_test(NAME ${test} COMMAND ${target})
+        set_tests_properties(${test} PROPERTIES LABELS "${label}")
+    endfunction()
+
+    function(add_codegen_unit_test name source)
+        add_codegen_catch_test(${name} "${source}" ${name} unit)
+    endfunction()
+
+    add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp)
     target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME kernel-configuration-test COMMAND kernel-configuration-test)
-    set_tests_properties(kernel-configuration-test PROPERTIES LABELS unit)
 
     set(TL_K0_SPAN_MAP "" CACHE FILEPATH "Pinned K0 span map in the checkpoint fixture tree")
     set(TL_K0_SPAN_VALIDATOR "" CACHE FILEPATH "Checkpoint K0 span-map validator")
@@ -59,26 +71,26 @@ if(BUILD_TESTING)
         if(test STREQUAL "argument-test")
             set(source test.cpp)
         endif()
-        add_prototype_executable(${test} "${source}")
-        add_test(NAME ${test} COMMAND ${test})
-        set_tests_properties(${test} PROPERTIES LABELS unit)
+        add_codegen_unit_test(${test} "${source}")
     endforeach()
 
-    add_prototype_executable(probe-branch-test probe-branch-test.cpp)
+    add_codegen_unit_test(probe-branch-test probe-branch-test.cpp)
     target_link_libraries(probe-branch-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME probe-branch-test COMMAND probe-branch-test)
-    set_tests_properties(probe-branch-test PROPERTIES LABELS unit)
 
-    add_prototype_executable(register-allocation-test register-allocation-test.cpp)
+    add_codegen_unit_test(register-allocation-test register-allocation-test.cpp)
     target_link_libraries(register-allocation-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME register-allocation-test COMMAND register-allocation-test)
-    set_tests_properties(register-allocation-test PROPERTIES LABELS unit)
 
-    add_prototype_executable(external-record-fixture external-record-fixture.cpp)
-    add_test(NAME k0-argument-reference COMMAND external-record-fixture "${TL_K0_REFERENCE_ASSEMBLY}")
-    set_tests_properties(k0-argument-reference PROPERTIES LABELS integration)
+    add_codegen_catch_test(external-record-fixture external-record-fixture.cpp k0-argument-reference integration)
+    target_compile_definitions(external-record-fixture PRIVATE
+        TL_K0_REFERENCE_ASSEMBLY_PATH="${TL_K0_REFERENCE_ASSEMBLY}")
 
-    foreach(probe IN ITEMS descriptor-test batch-test mfma activations fragments)
+    add_codegen_unit_test(descriptor-test descriptor-test.cpp)
+    add_codegen_unit_test(batch-test batch-test.cpp)
+    target_compile_definitions(batch-test PRIVATE
+        TL_BATCH_CASES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/batch-cases.txt")
+
+    foreach(probe IN ITEMS descriptor-emission-fixture batch-emission-fixture routing-emission-fixture
+                          mfma activations fragments)
         add_prototype_executable(${probe} "${probe}.cpp")
     endforeach()
 
@@ -88,7 +100,6 @@ if(BUILD_TESTING)
             "-DPROGRAM=$<TARGET_FILE:${target}>"
             "-DMODE=${mode}"
             "-DOUTPUT_DIR=${output_dir}"
-            "-DBATCH_CASES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/batch-cases.txt"
             "-DPROBE_REFERENCE_DIR=${TL_PROBE_REFERENCE_DIR}")
         add_test(NAME ${name}-generate COMMAND "${CMAKE_COMMAND}"
             ${probe_args} -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
@@ -116,11 +127,12 @@ if(BUILD_TESTING)
     foreach(mode IN ITEMS compute batched-compute)
         add_probe_check(${mode}-probe generator "${mode}")
     endforeach()
-    add_probe_check(descriptor-probes descriptor-test descriptor)
-    add_probe_check(batch-probe batch-test batch)
-    foreach(probe IN ITEMS mfma activations fragments routing-test)
+    add_probe_check(descriptor-probes descriptor-emission-fixture descriptor)
+    add_probe_check(batch-probe batch-emission-fixture batch)
+    foreach(probe IN ITEMS mfma activations fragments)
         add_probe_check(${probe}-probe ${probe} stdout)
     endforeach()
+    add_probe_check(routing-test-probe routing-emission-fixture stdout)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         get_property(probe_checks DIRECTORY PROPERTY TESTS)
@@ -134,10 +146,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED sibling-checkpoint-probes)
     endif()
 
-    add_prototype_executable(primitive-repeatability primitive-repeatability.cpp)
+    add_codegen_unit_test(primitive-repeatability primitive-repeatability.cpp)
     target_link_libraries(primitive-repeatability PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME primitive-repeatability COMMAND primitive-repeatability)
-    set_tests_properties(primitive-repeatability PROPERTIES LABELS unit)
 
     add_prototype_executable(compare-artifacts compare-artifacts.cpp)
     set(repeatability_tool_args)
@@ -155,9 +165,7 @@ if(BUILD_TESTING)
         --compiler-version "${CMAKE_CXX_COMPILER_VERSION}" ${repeatability_tool_args})
     set_tests_properties(probe-repeatability PROPERTIES LABELS integration)
 
-    add_prototype_executable(reference-renderer-test reference-renderer-test.cpp)
-    add_test(NAME reference-renderer-test COMMAND reference-renderer-test)
-    set_tests_properties(reference-renderer-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(reference-renderer-test reference-renderer-test.cpp)
 
     add_prototype_executable(reference-renderer-fixture reference-renderer-fixture.cpp)
     target_link_libraries(reference-renderer-fixture PRIVATE register-allocation)
@@ -169,9 +177,7 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/reference-renderer")
     set_tests_properties(reference-renderer-probe PROPERTIES LABELS integration)
 
-    add_prototype_executable(kernel-entry-test kernel-entry-test.cpp)
-    add_test(NAME kernel-entry-test COMMAND kernel-entry-test)
-    set_tests_properties(kernel-entry-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(kernel-entry-test kernel-entry-test.cpp)
 
     add_prototype_executable(kernel-entry-fixture kernel-entry-fixture.cpp)
     set(kernel_entry_tools)
@@ -194,14 +200,10 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/kernel-entry" ${kernel_entry_tools})
     set_tests_properties(kernel-entry-probe PROPERTIES LABELS "${kernel_entry_labels}")
 
-    add_prototype_executable(grouped-arguments-test grouped-arguments-test.cpp)
-    add_test(NAME grouped-arguments-test COMMAND grouped-arguments-test)
-    set_tests_properties(grouped-arguments-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(grouped-arguments-test grouped-arguments-test.cpp)
 
-    add_prototype_executable(grouped-wave-search-test grouped-wave-search-test.cpp)
+    add_codegen_unit_test(grouped-wave-search-test grouped-wave-search-test.cpp)
     target_link_libraries(grouped-wave-search-test PRIVATE register-allocation)
-    add_test(NAME grouped-wave-search-test COMMAND grouped-wave-search-test)
-    set_tests_properties(grouped-wave-search-test PROPERTIES LABELS unit)
 
     add_prototype_executable(grouped-arguments-fixture grouped-arguments-fixture.cpp)
     target_link_libraries(grouped-arguments-fixture PRIVATE register-allocation)
@@ -227,10 +229,8 @@ if(BUILD_TESTING)
     set_tests_properties(grouped-arguments-probe grouped-arguments-repeatability
         PROPERTIES LABELS "${grouped_probe_labels}")
 
-    add_prototype_executable(external-arguments-test external-arguments-test.cpp)
+    add_codegen_unit_test(external-arguments-test external-arguments-test.cpp)
     target_link_libraries(external-arguments-test PRIVATE register-allocation)
-    add_test(NAME external-arguments-test COMMAND external-arguments-test)
-    set_tests_properties(external-arguments-test PROPERTIES LABELS unit)
 
     add_prototype_executable(external-arguments-emission-fixture external-arguments-emission-fixture.cpp)
     target_link_libraries(external-arguments-emission-fixture PRIVATE register-allocation)
@@ -251,9 +251,7 @@ if(BUILD_TESTING)
     set_tests_properties(external-arguments-probe PROPERTIES LABELS "${external_probe_labels}"
         FIXTURES_REQUIRED external-host-reference)
 
-    add_prototype_executable(descriptor-reference-test descriptor-reference-test.cpp)
-    add_test(NAME descriptor-reference-test COMMAND descriptor-reference-test)
-    set_tests_properties(descriptor-reference-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(descriptor-reference-test descriptor-reference-test.cpp)
 
     add_prototype_executable(descriptor-reference-fixture descriptor-reference-fixture.cpp)
     set(descriptor_reference_args)
@@ -274,10 +272,8 @@ if(BUILD_TESTING)
     set_tests_properties(descriptor-reference-probe PROPERTIES
         LABELS "${descriptor_reference_labels}" FIXTURES_REQUIRED external-launch-declarations)
 
-    add_prototype_executable(batch-transport-test batch-transport-test.cpp)
+    add_codegen_unit_test(batch-transport-test batch-transport-test.cpp)
     target_link_libraries(batch-transport-test PRIVATE register-allocation)
-    add_test(NAME batch-transport-test COMMAND batch-transport-test)
-    set_tests_properties(batch-transport-test PROPERTIES LABELS unit)
 
     add_prototype_executable(batch-transport-emission-fixture batch-transport-emission-fixture.cpp)
     target_link_libraries(batch-transport-emission-fixture PRIVATE register-allocation)
@@ -297,10 +293,8 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport" ${batch_transport_args})
     set_tests_properties(batch-transport-probe PROPERTIES LABELS "${batch_transport_labels}")
 
-    add_prototype_executable(reduction-test reduction-test.cpp)
+    add_codegen_unit_test(reduction-test reduction-test.cpp)
     target_link_libraries(reduction-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME reduction-test COMMAND reduction-test)
-    set_tests_properties(reduction-test PROPERTIES LABELS unit)
 
     add_prototype_executable(reduction-emission-fixture reduction-emission-fixture.cpp)
     target_link_libraries(reduction-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -319,9 +313,7 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/reduction" ${reduction_probe_args})
     set_tests_properties(reduction-probe PROPERTIES LABELS "${reduction_probe_labels}")
 
-    add_prototype_executable(launch-mapping-test launch-mapping-test.cpp)
-    add_test(NAME launch-mapping-test COMMAND launch-mapping-test)
-    set_tests_properties(launch-mapping-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(launch-mapping-test launch-mapping-test.cpp)
 
     add_prototype_executable(launch-mapping-emission-fixture launch-mapping-emission-fixture.cpp)
     set(launch_mapping_args)
@@ -340,10 +332,8 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/launch-mapping" ${launch_mapping_args})
     set_tests_properties(launch-mapping-probe PROPERTIES LABELS "${launch_mapping_labels}")
 
-    add_prototype_executable(stagger-traversal-test stagger-traversal-test.cpp)
+    add_codegen_unit_test(stagger-traversal-test stagger-traversal-test.cpp)
     target_link_libraries(stagger-traversal-test PRIVATE register-allocation)
-    add_test(NAME stagger-traversal-test COMMAND stagger-traversal-test)
-    set_tests_properties(stagger-traversal-test PROPERTIES LABELS unit)
 
     add_prototype_executable(stagger-traversal-emission-fixture stagger-traversal-emission-fixture.cpp)
     target_link_libraries(stagger-traversal-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -365,9 +355,7 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/stagger-traversal" ${stagger_probe_args})
     set_tests_properties(stagger-traversal-probe PROPERTIES LABELS "${stagger_probe_labels}")
 
-    add_prototype_executable(gsu-partition-test gsu-partition-test.cpp)
-    add_test(NAME gsu-partition-test COMMAND gsu-partition-test)
-    set_tests_properties(gsu-partition-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(gsu-partition-test gsu-partition-test.cpp)
 
     add_prototype_executable(gsu-partition-emission-fixture gsu-partition-emission-fixture.cpp)
     target_link_libraries(gsu-partition-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -390,9 +378,7 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-partition" ${gsu_partition_args})
     set_tests_properties(gsu-partition-probe PROPERTIES LABELS "${gsu_partition_labels}")
 
-    add_prototype_executable(gsu-workspace-test gsu-workspace-test.cpp)
-    add_test(NAME gsu-workspace-test COMMAND gsu-workspace-test)
-    set_tests_properties(gsu-workspace-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(gsu-workspace-test gsu-workspace-test.cpp)
 
     add_prototype_executable(gsu-workspace-emission-fixture gsu-workspace-emission-fixture.cpp)
     target_link_libraries(gsu-workspace-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -411,9 +397,7 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-workspace" ${gsu_workspace_args})
     set_tests_properties(gsu-workspace-probe PROPERTIES LABELS "${gsu_workspace_labels}")
 
-    add_prototype_executable(output-setup-test output-setup-test.cpp)
-    add_test(NAME output-setup-test COMMAND output-setup-test)
-    set_tests_properties(output-setup-test PROPERTIES LABELS unit)
+    add_codegen_unit_test(output-setup-test output-setup-test.cpp)
 
     add_prototype_executable(output-setup-emission-fixture output-setup-emission-fixture.cpp)
     target_link_libraries(output-setup-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -433,10 +417,8 @@ if(BUILD_TESTING)
         --composition-window ordinary.s 3081 3394
         --output "${CMAKE_CURRENT_BINARY_DIR}/output-setup" ${output_setup_args})
     set_tests_properties(output-setup-probe PROPERTIES LABELS "${output_setup_labels}")
-    add_prototype_executable(beta-zero-output-test beta-zero-output-test.cpp)
+    add_codegen_unit_test(beta-zero-output-test beta-zero-output-test.cpp)
     target_link_libraries(beta-zero-output-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME beta-zero-output-test COMMAND beta-zero-output-test)
-    set_tests_properties(beta-zero-output-test PROPERTIES LABELS unit)
 
     add_prototype_executable(beta-zero-output-emission-fixture beta-zero-output-emission-fixture.cpp)
     target_link_libraries(beta-zero-output-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -455,10 +437,8 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/beta-zero-output" ${beta_zero_output_args})
     set_tests_properties(beta-zero-output-probe PROPERTIES LABELS "${beta_zero_output_labels}")
 
-    add_prototype_executable(beta-active-output-test beta-active-output-test.cpp)
+    add_codegen_unit_test(beta-active-output-test beta-active-output-test.cpp)
     target_link_libraries(beta-active-output-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME beta-active-output-test COMMAND beta-active-output-test)
-    set_tests_properties(beta-active-output-test PROPERTIES LABELS unit)
 
     add_prototype_executable(beta-active-output-emission-fixture beta-active-output-emission-fixture.cpp)
     target_link_libraries(beta-active-output-emission-fixture PRIVATE compute-probe-builder register-allocation)
@@ -609,10 +589,8 @@ if(BUILD_TESTING)
         set_tests_properties(tuning-jit-consumers PROPERTIES LABELS "integration;cpu-assembly")
     endif()
 
-    add_prototype_executable(argument-route-audit-test argument-route-audit-test.cpp)
+    add_codegen_unit_test(argument-route-audit-test argument-route-audit-test.cpp)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
-    add_test(NAME argument-route-audit-test COMMAND argument-route-audit-test)
-    set_tests_properties(argument-route-audit-test PROPERTIES LABELS unit)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-audit.py"
@@ -627,10 +605,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_prototype_executable(batch-split-audit-test batch-split-audit-test.cpp)
+    add_codegen_unit_test(batch-split-audit-test batch-split-audit-test.cpp)
     target_link_libraries(batch-split-audit-test PRIVATE register-allocation)
-    add_test(NAME batch-split-audit-test COMMAND batch-split-audit-test)
-    set_tests_properties(batch-split-audit-test PROPERTIES LABELS unit)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME batch-split-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -647,10 +623,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_prototype_executable(epilogue-audit-test epilogue-audit-test.cpp)
+    add_codegen_unit_test(epilogue-audit-test epilogue-audit-test.cpp)
     target_link_libraries(epilogue-audit-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME epilogue-audit-test COMMAND epilogue-audit-test)
-    set_tests_properties(epilogue-audit-test PROPERTIES LABELS unit)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME epilogue-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -664,10 +638,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_prototype_executable(edge-tail-audit-test edge-tail-audit-test.cpp)
+    add_codegen_unit_test(edge-tail-audit-test edge-tail-audit-test.cpp)
     target_link_libraries(edge-tail-audit-test PRIVATE compute-probe-builder register-allocation)
-    add_test(NAME edge-tail-audit-test COMMAND edge-tail-audit-test)
-    set_tests_properties(edge-tail-audit-test PROPERTIES LABELS unit)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME edge-tail-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -684,10 +656,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_prototype_executable(combined-feature-audit-test combined-feature-audit-test.cpp)
+    add_codegen_unit_test(combined-feature-audit-test combined-feature-audit-test.cpp)
     target_link_libraries(combined-feature-audit-test PRIVATE register-allocation)
-    add_test(NAME combined-feature-audit-test COMMAND combined-feature-audit-test)
-    set_tests_properties(combined-feature-audit-test PROPERTIES LABELS unit)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME combined-feature-audit-probe COMMAND "${Python3_EXECUTABLE}"

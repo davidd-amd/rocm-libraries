@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "routing.hpp"
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <random>
-#include <iostream>
 namespace {
 struct ScalarMachine {
     std::array<std::uint32_t,128> scalar{};
@@ -44,8 +43,7 @@ struct ScalarMachine {
     }
 };
 }
-int main() {
-    using tensilelite::codegen::decode_flat_workgroups;
+TEST_CASE("Scalar unsigned division matches CPU quotient and remainder") {
     using tensilelite::codegen::divide_u32;
     using tensilelite::codegen::s;
     const auto division=divide_u32({s(0),s(1),s(2),s(3),s(4),s(5),s(6)},"test");
@@ -53,7 +51,7 @@ int main() {
         for(const std::uint32_t denominator:{1u,2u,3u,0x7fffffffu,0x80000000u,0xffffffffu}) {
             ScalarMachine machine; machine.scalar[0]=numerator; machine.scalar[1]=denominator;
             machine.run(division);
-            assert(machine.scalar[2]==numerator/denominator && machine.scalar[3]==numerator%denominator);
+            CAPTURE(numerator, denominator);            REQUIRE(machine.scalar[2]==numerator/denominator);            REQUIRE(machine.scalar[3]==numerator%denominator);
         }
     std::mt19937 random(950);
     for(unsigned i=0;i<10000;++i) {
@@ -61,8 +59,13 @@ int main() {
         const std::uint32_t generated=random(),denominator=generated?generated:1;
         ScalarMachine machine; machine.scalar[0]=numerator; machine.scalar[1]=denominator;
         machine.run(division);
-        assert(machine.scalar[2]==numerator/denominator && machine.scalar[3]==numerator%denominator);
+        CAPTURE(numerator, denominator);        REQUIRE(machine.scalar[2]==numerator/denominator);        REQUIRE(machine.scalar[3]==numerator%denominator);
     }
+}
+
+TEST_CASE("Flat workgroup routing recovers row, column, and batch") {
+    using tensilelite::codegen::decode_flat_workgroups;
+    using tensilelite::codegen::s;
     const auto flat=decode_flat_workgroups({s(0),s(10),s(11),s(2),s(3),s(4),s(12),s(13),s(14),s(15),s(16),s(17),s(18)},"flat");
     for(unsigned m:{1,31,32,33,64,65}) for(unsigned n:{1,31,32,33,64,65})
         for(unsigned batch=0;batch<3;++batch) {
@@ -71,8 +74,10 @@ int main() {
                 ScalarMachine machine;
                 machine.scalar[0]=id+batch*groups_m*groups_n; machine.scalar[10]=m; machine.scalar[11]=n;
                 machine.run(flat);
-                assert(machine.scalar[2]==id%groups_m && machine.scalar[3]==id/groups_m && machine.scalar[4]==batch);
+                CAPTURE(m, n, id, batch);
+                REQUIRE(machine.scalar[2]==id%groups_m);
+                REQUIRE(machine.scalar[3]==id/groups_m);
+                REQUIRE(machine.scalar[4]==batch);
             }
         }
-    std::cout<<division;
 }

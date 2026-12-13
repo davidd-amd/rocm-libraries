@@ -4,7 +4,8 @@
 #include "app/k0-reduction.hpp"
 #include "reduction-indices-test.hpp"
 
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 namespace {
 
@@ -29,18 +30,20 @@ unsigned first_prefetch_loads(const c::KernelAssembly& assembly,unsigned full_st
         const auto& args=instruction->operands;
         if (op=="s_cmp_eq_u32") {
             const auto counter=std::get<c::Reg>(args.at(0));
-            assert(counter.bank==c::Bank::Scalar && counter.first==12);
+            REQUIRE((counter.bank==c::Bank::Scalar && counter.first==12));
             zero=full_steps==std::get<std::int64_t>(args.at(1));
         } else if (op=="s_cbranch_scc1") {
-            assert(std::get<std::string>(args.at(0))=="label_ShadowInitStart");
+            REQUIRE(std::get<std::string>(args.at(0))=="label_ShadowInitStart");
             if (zero) return loads;
         } else if (op=="buffer_load_short_d16" || op=="buffer_load_short_d16_hi") {
             const auto dst=std::get<c::Reg>(args.at(0));
-            assert(loads<order.size() && dst.bank==c::Bank::Vector && dst.first==order[loads]);
-            assert((loads%2==1)==(op=="buffer_load_short_d16_hi"));
+            REQUIRE(loads<order.size());
+            REQUIRE(dst.bank==c::Bank::Vector);
+            REQUIRE(dst.first==order[loads]);
+            REQUIRE((loads%2==1)==(op=="buffer_load_short_d16_hi"));
             ++loads;
         } else {
-            assert(op=="s_setprio");
+            REQUIRE(op=="s_setprio");
         }
     }
     return loads;
@@ -48,13 +51,15 @@ unsigned first_prefetch_loads(const c::KernelAssembly& assembly,unsigned full_st
 
 void check_tail(const c::KernelAssembly& guard,const c::KernelAssembly& tail) {
     const auto prefix=instructions(guard);
-    assert(prefix.size()==3 && prefix[0]->opcode=="s_cmp_eq_u32");
-    assert(std::get<c::Reg>(prefix[0]->operands.at(0)).first==12);
-    assert(std::get<std::int64_t>(prefix[0]->operands.at(1))==0);
-    assert(prefix[1]->opcode=="s_mov_b32" && std::get<c::Reg>(prefix[1]->operands.at(0)).first==13);
-    assert(std::get<std::int64_t>(prefix[1]->operands.at(1))==0);
-    assert(prefix[2]->opcode=="s_cbranch_scc1");
-    assert(std::get<std::string>(prefix[2]->operands.at(0))=="label_SkipTailLoopL");
+    REQUIRE(prefix.size()==3);
+    REQUIRE(prefix[0]->opcode=="s_cmp_eq_u32");
+    REQUIRE(std::get<c::Reg>(prefix[0]->operands.at(0)).first==12);
+    REQUIRE(std::get<std::int64_t>(prefix[0]->operands.at(1))==0);
+    REQUIRE(prefix[1]->opcode=="s_mov_b32");
+    REQUIRE(std::get<c::Reg>(prefix[1]->operands.at(0)).first==13);
+    REQUIRE(std::get<std::int64_t>(prefix[1]->operands.at(1))==0);
+    REQUIRE(prefix[2]->opcode=="s_cbranch_scc1");
+    REQUIRE(std::get<std::string>(prefix[2]->operands.at(0))=="label_SkipTailLoopL");
 
     // One MFMA consumes a 16-wide K step. A split-local partial K of 9
     // takes this path just once and then exits with a negative remainder.
@@ -65,9 +70,10 @@ void check_tail(const c::KernelAssembly& guard,const c::KernelAssembly& tail) {
             std::get_if<c::Reg>(&insn->operands[0]) &&
             std::get<c::Reg>(insn->operands[0]).first==12;
     });
-    assert(step!=body.end() && std::get<std::int64_t>((*step)->operands.at(2))==16);
-    assert(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_lshlrev_b64"; }));
-    assert(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_mfma_f32_16x16x16_f16"; }));
+    REQUIRE(step!=body.end());
+    REQUIRE(std::get<std::int64_t>((*step)->operands.at(2))==16);
+    REQUIRE(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_lshlrev_b64"; }));
+    REQUIRE(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_mfma_f32_16x16x16_f16"; }));
 }
 
 void check_alternate_reduction() {
@@ -91,60 +97,80 @@ void check_alternate_reduction() {
         app::k0_loop_counter,app::k0_original_loop_counter,config);
 
     constexpr std::array expected_staging{18u,22u,19u,23u,20u,24u,21u,25u,26u,28u,27u,29u};
-    assert(first_prefetch_loads(reduction.spans[2],0,expected_staging)==0);
-    for (const auto k:{32u,41u,73u})
-        assert(first_prefetch_loads(reduction.spans[2],k/32,expected_staging)==12);
+    REQUIRE(first_prefetch_loads(reduction.spans[2],0,expected_staging)==0);
+    for (const auto k:{32u,41u,73u}) {
+        CAPTURE(k);
+        REQUIRE(first_prefetch_loads(reduction.spans[2],k/32,expected_staging)==12);
+    }
 
     for (unsigned span:{5u,6u}) {
+        CAPTURE(span);
         const auto schedule=instructions(reduction.spans[span]);
         unsigned writes=0;
         for (unsigned i=0;i<schedule.size();++i) {
             const auto op=schedule[i]->opcode;
             if (!op.starts_with("ds_write_b16")) continue;
+            CAPTURE(i, writes);
+            REQUIRE(i>0);
             const auto& preceding=*schedule.at(i-1);
-            assert(preceding.opcode=="s_waitcnt");
+            REQUIRE(preceding.opcode=="s_waitcnt");
             const auto wait=span==5 ? 11 : 11-writes;
-            assert(std::get<std::string>(preceding.operands.at(0))=="vmcnt("+std::to_string(wait)+")");
-            assert(std::get<c::Reg>(schedule[i]->operands.at(1)).first==expected_staging.at(writes++));
+            REQUIRE(std::get<std::string>(preceding.operands.at(0))=="vmcnt("+std::to_string(wait)+")");
+            REQUIRE(std::get<c::Reg>(schedule[i]->operands.at(1)).first==expected_staging.at(writes));
+            ++writes;
         }
-        assert(writes==12);
+        REQUIRE(writes==12);
         const auto rendered=c::render_reference_assembly(reduction.spans[span]);
-        assert(rendered.find("lgkmcnt(15)")!=std::string::npos);
+        REQUIRE(rendered.find("lgkmcnt(15)")!=std::string::npos);
     }
     check_tail(reduction.spans[8],reduction.spans[9]);
     const auto tail=instructions(reduction.spans[9]);
     constexpr std::array tail_staging{6u,10u,7u,11u,8u,12u,9u,13u,14u,16u,15u,17u};
     unsigned tail_loads=0;
-    for (const auto* item:tail)
-        if (item->opcode.starts_with("buffer_load_short_d16"))
-            assert(std::get<c::Reg>(item->operands.at(0)).first==tail_staging.at(tail_loads++));
-    assert(tail_loads==12);
+    for (const auto* item:tail) {
+        if (item->opcode.starts_with("buffer_load_short_d16")) {
+            REQUIRE(std::get<c::Reg>(item->operands.at(0)).first==tail_staging.at(tail_loads));
+            ++tail_loads;
+        }
+    }
+    REQUIRE(tail_loads==12);
 }
 
 } // namespace
 
-int main() {
+TEST_CASE("Reduction indices honor caller registers and cover every LDS lane", "[reduction][lds]") {
     tensilelite::test::check_reduction_indices();
+}
+
+TEST_CASE("Asymmetric LDS tiles derive distinct A and B offsets", "[reduction][lds]") {
     tensilelite::test::check_asymmetric_reduction_indices();
+}
+
+TEST_CASE("Canonical reduction guards the first prefetch and split tail", "[reduction]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto route=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
     const auto batch=c::emit_batch_addresses(route,app::k0_batch_inputs(entry.bindings),
         app::resolve_k0_batch_registers());
     const auto reduction=app::emit_k0_reduction(entry.bindings,route,batch,app::allocate_k0_reduction_accumulators());
-    assert(reduction.accumulators.first==0 && reduction.accumulators.width==4);
-    assert(reduction.tiles_x.range.first==14 && reduction.tiles_y.range.first==15);
+    REQUIRE((reduction.accumulators.first==0 && reduction.accumulators.width==4));
+    REQUIRE((reduction.tiles_x.range.first==14 && reduction.tiles_y.range.first==15));
     constexpr std::array staging{18u,20u,19u,21u,22u,24u,23u,25u};
-    assert(first_prefetch_loads(reduction.spans[2],0,staging)==0);
-    assert(first_prefetch_loads(reduction.spans[2],1,staging)==8);
+    REQUIRE(first_prefetch_loads(reduction.spans[2],0,staging)==0);
+    REQUIRE(first_prefetch_loads(reduction.spans[2],1,staging)==8);
     check_tail(reduction.spans[8],reduction.spans[9]);
-    check_alternate_reduction();
+}
 
+TEST_CASE("Alternate reduction tiles use the expected prefetch and tail schedule", "[reduction]") {
+    check_alternate_reduction();
+}
+
+TEST_CASE("MFMA emission uses the supplied operand register pairs", "[reduction][mfma]") {
     // Deliberately use disjoint, noncanonical A and B operand registers.
     const c::ReductionOperandPairs operands{{"packed_a",c::v(22,2)},
         {"packed_b",c::v(34,2)},{"high_b",c::v(36,2)}};
     c::reduction_detail::Writer compute;
     c::reduction_detail::mfma(compute,operands,{4,4});
     const auto text=c::render_reference_assembly(compute.assembly);
-    assert(text.starts_with("v_mfma_f32_16x16x16_f16 acc[4:7], "
+    REQUIRE(text.starts_with("v_mfma_f32_16x16x16_f16 acc[4:7], "
         "v[packed_b+0+0+0:packed_b+0+0+0+1], v[packed_a+0+0+0:packed_a+0+0+0+1], acc[4:7]"));
 }

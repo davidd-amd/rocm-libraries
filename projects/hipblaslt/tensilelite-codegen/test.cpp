@@ -3,10 +3,9 @@
 
 #include "app/k0-launch-fields.hpp"
 #include "batch.hpp"
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 #include <limits>
 #include <random>
-#include <iostream>
 namespace {
 struct Machine {
     std::array<std::uint32_t,128> scalar{},vector{};
@@ -42,47 +41,59 @@ struct Machine {
     }
 };
 }
-int main() {
 
-    unsigned checks=0;
-    auto reject=[&](auto action) {
-        bool rejected=false; try { action(); } catch(const std::exception&) { rejected=true; }
-        assert(rejected); ++checks;
-    };
-    reject([] { (void)tensilelite::codegen::load_argument(tensilelite::app::k0_launch_argument_layout.find("A"),tensilelite::codegen::v(0,2),tensilelite::codegen::s(0,2)); });
-    reject([] { (void)tensilelite::codegen::load_argument(tensilelite::app::k0_launch_argument_layout.find("A"),tensilelite::codegen::s(16,2),tensilelite::codegen::s(1,2)); });
-    reject([] { (void)tensilelite::codegen::load_argument(tensilelite::app::k0_launch_argument_layout.find("A"),tensilelite::codegen::s(0,2),tensilelite::codegen::s(0,2)); });
-    reject([] { (void)tensilelite::codegen::Reg{tensilelite::codegen::Bank::Vector,std::numeric_limits<unsigned>::max(),2}.part(1); });
-    reject([] { (void)tensilelite::codegen::tensor_address(tensilelite::codegen::v(4,2),tensilelite::codegen::s(16,2),{{tensilelite::codegen::v(4),tensilelite::codegen::s(20)}},2,tensilelite::codegen::v(6,2)); });
-    reject([] { (void)tensilelite::codegen::tensor_address(tensilelite::codegen::v(4,2),tensilelite::codegen::s(16,2),{{tensilelite::codegen::v(6),tensilelite::codegen::s(20)}},2,tensilelite::codegen::v(6,2)); });
-    reject([] { (void)tensilelite::codegen::tensor_address(tensilelite::codegen::v(4,2),tensilelite::codegen::s(16,2),{{tensilelite::codegen::v(1),tensilelite::codegen::s(20)}},2,tensilelite::codegen::v(5,2)); });
-    reject([] { (void)tensilelite::codegen::tensor_address(tensilelite::codegen::v(4,2),tensilelite::codegen::s(16,2),{{tensilelite::codegen::v(1),tensilelite::codegen::s(20)},{tensilelite::codegen::v(7),tensilelite::codegen::s(21)}},2,tensilelite::codegen::v(6,2)); });
-    constexpr auto a=tensilelite::app::k0_launch_argument_layout.find("A");
-    static_assert(a.argument.type==tensilelite::codegen::Value::F16Pointer);
-    static_assert(tensilelite::codegen::bytes(a.argument.type)==8 && a.offset==32);
+namespace c = tensilelite::codegen;
+namespace app = tensilelite::app;
+
+TEST_CASE("Argument loads reject invalid scalar register bindings") {
+    constexpr auto slot=app::k0_launch_argument_layout.find("A");
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::v(0,2),c::s(0,2)), std::exception);
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::s(16,2),c::s(1,2)), std::exception);
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::s(0,2),c::s(0,2)), std::exception);
+    const c::Reg overflow{c::Bank::Vector,std::numeric_limits<unsigned>::max(),2};
+    REQUIRE_THROWS_AS(overflow.part(1), std::exception);
+}
+
+TEST_CASE("Tensor address instructions reject overlapping registers") {
+    const auto output=c::v(4,2);
+    const auto base=c::s(16,2);
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(4),c::s(20)}},2,c::v(6,2)),
+                      std::exception);
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(6),c::s(20)}},2,c::v(6,2)),
+                      std::exception);
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(1),c::s(20)}},2,c::v(5,2)),
+                      std::exception);
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(1),c::s(20)},{c::v(7),c::s(21)}},
+                                       2,c::v(6,2)), std::exception);
+}
+
+TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor") {
+    constexpr auto a=app::k0_launch_argument_layout.find("A");
+    static_assert(a.argument.type==c::Value::F16Pointer);
+    static_assert(c::bytes(a.argument.type)==8 && a.offset==32);
     static_assert([] {
-        tensilelite::codegen::validate_argument_load(tensilelite::app::k0_launch_argument_layout.find("A"),
-            tensilelite::codegen::s(24,2),tensilelite::codegen::s(0,2));
+        c::validate_argument_load(app::k0_launch_argument_layout.find("A"),
+            c::s(24,2),c::s(0,2));
         return true;
     }());
     std::ostringstream k0_load;
-    k0_load<<tensilelite::codegen::load_argument(a,tensilelite::codegen::s(24,2),tensilelite::codegen::s(0,2));
-    assert(k0_load.str()=="  s_load_dwordx2 s[24:25], s[0:1], 32\n");
+    k0_load<<c::load_argument(a,c::s(24,2),c::s(0,2));
+    REQUIRE(k0_load.str()=="  s_load_dwordx2 s[24:25], s[0:1], 32\n");
 
-    constexpr std::array<tensilelite::codegen::Argument,2> arguments{{
-        {"count",tensilelite::codegen::Value::U32}, {"data",tensilelite::codegen::Value::F32Pointer}
+    constexpr std::array<c::Argument,2> arguments{{
+        {"count",c::Value::U32}, {"data",c::Value::F32Pointer}
     }};
-    constexpr auto layout=tensilelite::codegen::make_packed_launch_argument_layout(arguments);
+    constexpr auto layout=c::make_packed_launch_argument_layout(arguments);
     static_assert(layout.find("data").offset==4 && layout.payload_bytes==12);
     static_assert(layout.segment_bytes==16 && layout.segment_alignment==8);
     auto short_layout=layout;
     short_layout.payload_bytes=11;
     std::ostringstream invalid_output;
-    reject([&] { tensilelite::codegen::argument_metadata(invalid_output,short_layout); });
-    assert(invalid_output.str().empty());
+    REQUIRE_THROWS_AS(c::argument_metadata(invalid_output,short_layout), std::exception);
+    REQUIRE(invalid_output.str().empty());
     std::ostringstream metadata;
-    tensilelite::codegen::argument_metadata(metadata,layout);
-    assert(metadata.str()==
+    c::argument_metadata(metadata,layout);
+    REQUIRE(metadata.str()==
         "    .args:\n"
         "      - .name: 'count'\n"
         "        .size: 4\n"
@@ -95,19 +106,20 @@ int main() {
         "        .value_kind: global_buffer\n"
         "        .value_type: f32\n"
         "        .address_space: generic\n");
-    reject([&] { (void)layout.find("A"); });
-    reject([] {
-        (void)tensilelite::codegen::make_packed_launch_argument_layout(std::array{tensilelite::codegen::Argument{"x",tensilelite::codegen::Value::U32},tensilelite::codegen::Argument{"x",tensilelite::codegen::Value::U64}});
-    });
+    REQUIRE_THROWS_AS(layout.find("A"), std::exception);
+    const std::array duplicate{c::Argument{"x",c::Value::U32},c::Argument{"x",c::Value::U64}};
+    REQUIRE_THROWS_AS(c::make_packed_launch_argument_layout(duplicate), std::exception);
 
     std::ostringstream descriptor;
-    tensilelite::codegen::emit_descriptor(descriptor,tensilelite::codegen::KernelDescriptor{"synthetic_probe",{5,1,4,0}},layout);
-    assert(descriptor.str().find("  .amdhsa_kernarg_size 16\n")!=std::string::npos);
-    assert(descriptor.str().find(metadata.str())!=std::string::npos);
+    c::emit_descriptor(descriptor,c::KernelDescriptor{"synthetic_probe",{5,1,4,0}},layout);
+    REQUIRE(descriptor.str().find("  .amdhsa_kernarg_size 16\n")!=std::string::npos);
+    REQUIRE(descriptor.str().find(metadata.str())!=std::string::npos);
+}
 
+TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch registers") {
     std::ostringstream batch;
-    batch<<tensilelite::codegen::pointer_array_base(tensilelite::codegen::s(0,2),tensilelite::codegen::s(2,2),tensilelite::codegen::s(4),tensilelite::codegen::s(6,2));
-    assert(batch.str()==
+    batch<<c::pointer_array_base(c::s(0,2),c::s(2,2),c::s(4),c::s(6,2));
+    REQUIRE(batch.str()==
         "  s_mul_i32 s6, s4, 8\n"
         "  s_mov_b32 s7, 0\n"
         "  s_add_u32 s6, s6, s0\n"
@@ -116,10 +128,15 @@ int main() {
         "  s_waitcnt lgkmcnt(0)\n"
         "  s_add_u32 s0, s0, s2\n"
         "  s_addc_u32 s1, s1, s3\n");
-    reject([] { (void)tensilelite::codegen::pointer_array_base(tensilelite::codegen::s(0,2),tensilelite::codegen::s(2,2),tensilelite::codegen::s(4),tensilelite::codegen::s(4,2)); });
+    REQUIRE_THROWS_AS(c::pointer_array_base(c::s(0,2),c::s(2,2),c::s(4),c::s(4,2)),
+                      std::exception);
+}
+
+TEST_CASE("Tensor address instructions match the CPU calculation") {
     std::mt19937 random(950);
     for(unsigned bytes:{2,4}) {
-        const auto program=tensilelite::codegen::tensor_address(tensilelite::codegen::v(4,2),tensilelite::codegen::s(16,2),{{tensilelite::codegen::v(1),tensilelite::codegen::s(20)},{tensilelite::codegen::v(2),tensilelite::codegen::s(21)}},bytes,tensilelite::codegen::v(6,2));
+        const auto program=c::tensor_address(c::v(4,2),c::s(16,2),
+            {{c::v(1),c::s(20)},{c::v(2),c::s(21)}},bytes,c::v(6,2));
         for(unsigned i=0;i<10000;++i) {
             Machine machine;
             const auto base=(std::uint64_t(random())<<32)|random();
@@ -129,10 +146,8 @@ int main() {
             machine.run(program);
             const auto actual=(std::uint64_t(machine.vector[5])<<32)|machine.vector[4];
             const auto expected=base+(std::uint64_t(x)*sx+std::uint64_t(y)*sy)*bytes;
-            assert(actual==expected); ++checks;
+            CAPTURE(bytes, i, base, x, y, sx, sy);
+            REQUIRE(actual==expected);
         }
     }
-    for(const auto& slot : tensilelite::app::k0_launch_argument_layout.slots)
-        std::cout<<slot.argument.name<<'\t'<<slot.offset<<'\t'<<tensilelite::codegen::bytes(slot.argument.type)<<'\n';
-    std::cerr<<"checks="<<checks<<'\n';
 }

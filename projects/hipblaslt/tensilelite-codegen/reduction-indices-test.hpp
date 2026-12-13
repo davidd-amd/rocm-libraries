@@ -6,7 +6,8 @@
 #include "app/k0-entry.hpp"
 #include "app/kernel-configurations.hpp"
 
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 namespace tensilelite::test {
 namespace index_check {
@@ -20,7 +21,7 @@ struct LaneMachine {
     unsigned waits=0;
 
     std::uint32_t& reg(c::Reg r) {
-        assert(r.width==1);
+        REQUIRE(r.width==1);
         return (r.bank==c::Bank::Scalar ? scalar_regs : vector_regs).at(r.first);
     }
     void execute(const c::KernelAssembly& program) {
@@ -64,9 +65,12 @@ struct LaneMachine {
                     put(sum);
                     scc=sum>>32;
                 } else if (op=="s_waitcnt") {
-                    assert(std::get<std::string>(inst.operands[0])=="lgkmcnt(0)");
+                    REQUIRE(std::get<std::string>(inst.operands[0])=="lgkmcnt(0)");
                     ++waits;
-                } else assert(op=="s_nop" && value(0)==0);
+                } else {
+                    REQUIRE(op=="s_nop");
+                    REQUIRE(value(0)==0);
+                }
             }
         }
     }
@@ -83,8 +87,10 @@ inline constexpr std::array lane_expectations{
 };
 
 inline void addresses(LaneMachine& m,const c::ReductionIndices& result,const LaneExpected& expect) {
-    assert(m.reg(result.read_a.range)==expect.read_a && m.reg(result.read_b.range)==expect.read_b);
-    assert(m.reg(result.write_a.range)==expect.write_a && m.reg(result.write_b.range)==expect.write_b);
+    REQUIRE(m.reg(result.read_a.range)==expect.read_a);
+    REQUIRE(m.reg(result.read_b.range)==expect.read_b);
+    REQUIRE(m.reg(result.write_a.range)==expect.write_a);
+    REQUIRE(m.reg(result.write_b.range)==expect.write_b);
 }
 
 inline c::ReductionIndexInputs ordinary_32x16_indices(const c::KernelEntryBindings& entry) {
@@ -92,7 +98,7 @@ inline c::ReductionIndexInputs ordinary_32x16_indices(const c::KernelEntryBindin
     config.tile={32,16};
     config.wave_group={2,1};
     config.workgroup={16,8,1};
-    assert(c::validate_configuration(config).empty());
+    REQUIRE(c::validate_configuration(config).empty());
     auto input=a::configure_indices(a::k0_reduction_index_inputs(entry),config);
     input.tile_count=c::StaticTileCount::scalar_pow2;
     // B uses the captured 16-column LDS layout. A keeps its K0 layout.
@@ -116,26 +122,30 @@ inline void check_asymmetric_reduction_indices() {
         LaneExpected{127,2128,2622,262,2430},
     };
     for (const bool grouped:{false,true}) {
+        CAPTURE(grouped);
         const auto result=c::emit_reduction_indices(input,regs,grouped);
         for (const auto& expect:expected) {
+            CAPTURE(expect.serial);
             LaneMachine machine;
             machine.reg(input.serial.range)=expect.serial;
             machine.reg(input.free_sizes.range.part(0))=33;
             machine.reg(input.free_sizes.range.part(1))=17;
             machine.execute(result.instructions);
             addresses(machine,result,expect);
-            assert(machine.reg(result.tile_count_x.range)==2 && machine.reg(result.tile_count_y.range)==2);
+            REQUIRE(machine.reg(result.tile_count_x.range)==2);
+            REQUIRE(machine.reg(result.tile_count_y.range)==2);
         }
         // With two waves the old B term adds zero for every legal serial.
         // Check emission as well so the test catches a redundant B wave calculation.
         const auto text=c::render_reference_assembly(result.instructions);
         const auto b=text.find("/* lr1J */");
         const auto end=text.find("/* local read addresses: final offsets a */",b);
-        assert(b!=std::string::npos && end!=std::string::npos);
-        assert(text.find("v_lshl_add_u32 v6, v10, 9, v6")<b);
+        REQUIRE(b!=std::string::npos);
+        REQUIRE(end!=std::string::npos);
+        REQUIRE(text.find("v_lshl_add_u32 v6, v10, 9, v6")<b);
         const auto b_assignment=std::string_view(text).substr(b,end-b);
-        assert(b_assignment.find("v_lshl_add_u32 v7, v8, 6, v7")!=std::string_view::npos);
-        assert(b_assignment.find("dividedForWaveId")==std::string_view::npos);
+        REQUIRE(b_assignment.find("v_lshl_add_u32 v7, v8, 6, v7")!=std::string_view::npos);
+        REQUIRE(b_assignment.find("dividedForWaveId")==std::string_view::npos);
     }
 }
 
@@ -157,50 +167,56 @@ inline void check_reduction_indices() {
     registers.tile_count[1].range=c::s(62);
 
     for (const bool grouped:{false,true}) {
+        CAPTURE(grouped);
         const auto result=c::emit_reduction_indices(in,registers,grouped);
         for (const auto& expect:lane_expectations) {
+            CAPTURE(expect.serial);
             LaneMachine m;
             m.reg(in.serial.range)=expect.serial;
             m.reg(in.free_sizes.range.part(0))=33;
             m.reg(in.free_sizes.range.part(1))=64;
             m.execute(result.instructions);
             addresses(m,result,expect);
-            assert(m.reg(result.tile_count_x.range)==2 && m.reg(result.tile_count_y.range)==2);
-            assert(m.reg(result.lane_a_tile)==expect.serial/32 && m.reg(result.lane_a_unroll)==expect.serial%32);
-            assert(m.reg(result.lane_b_tile)==expect.serial%32 && m.reg(result.lane_b_unroll)==expect.serial/32);
-            assert(m.waits==1);
+            REQUIRE(m.reg(result.tile_count_x.range)==2);
+            REQUIRE(m.reg(result.tile_count_y.range)==2);
+            REQUIRE(m.reg(result.lane_a_tile)==expect.serial/32);
+            REQUIRE(m.reg(result.lane_a_unroll)==expect.serial%32);
+            REQUIRE(m.reg(result.lane_b_tile)==expect.serial%32);
+            REQUIRE(m.reg(result.lane_b_unroll)==expect.serial/32);
+            REQUIRE(m.waits==1);
         }
 
         LaneMachine m;
         m.reg(in.free_sizes.range.part(0))=0;
         m.reg(in.free_sizes.range.part(1))=65;
         m.execute(result.instructions);
-        assert(m.reg(result.tile_count_x.range)==0 && m.reg(result.tile_count_y.range)==3);
+        REQUIRE(m.reg(result.tile_count_x.range)==0);
+        REQUIRE(m.reg(result.tile_count_y.range)==3);
     }
 
     in.tile_count=c::StaticTileCount::scalar_pow2;
     for (const bool grouped:{false,true}) {
+        CAPTURE(grouped);
         const auto product=c::emit_reduction_indices(in,registers,grouped);
         for (const auto& [m_size,n_size,m_tiles,n_tiles]:std::array{
                 std::array{0u,1u,0u,1u},std::array{32u,33u,1u,2u},
                 std::array{64u,65u,2u,3u},std::array{0xffffffe0u,0xffffffffu,0x7ffffffu,0x8000000u}}) {
+            CAPTURE(m_size, n_size);
             LaneMachine machine;
             machine.reg(in.serial.range)=lane_expectations.back().serial;
             machine.reg(in.free_sizes.range.part(0))=m_size;
             machine.reg(in.free_sizes.range.part(1))=n_size;
             machine.execute(product.instructions);
             addresses(machine,product,lane_expectations.back());
-            assert(machine.reg(product.tile_count_x.range)==m_tiles && machine.reg(product.tile_count_y.range)==n_tiles);
-            assert(machine.waits==1);
+            REQUIRE(machine.reg(product.tile_count_x.range)==m_tiles);
+            REQUIRE(machine.reg(product.tile_count_y.range)==n_tiles);
+            REQUIRE(machine.waits==1);
         }
     }
 
     auto bad=registers;
     bad.read[0].range=bad.lane_tile[0];
-    try {
-        (void)c::emit_reduction_indices(in,bad,false);
-        assert(false);
-    } catch (const std::invalid_argument&) {}
+    REQUIRE_THROWS_AS(c::emit_reduction_indices(in,bad,false), std::invalid_argument);
 }
 
 } // namespace tensilelite::test

@@ -1,0 +1,27 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "descriptor.hpp"
+
+namespace tensilelite::test {
+
+inline constexpr codegen::ResourceUsage descriptor_probe_usage{5,1,4,0};
+inline constexpr codegen::KernelDescriptor ordinary_descriptor_probe{
+    "descriptor_ordinary_probe", descriptor_probe_usage};
+inline constexpr codegen::KernelDescriptor alternate_descriptor_probe{
+    "descriptor_alternate_probe", descriptor_probe_usage, {true,false,false,0}, 256,64,64};
+inline constexpr std::array<codegen::Argument,2> descriptor_probe_arguments{
+    {{"count",codegen::Value::U32},{"data",codegen::Value::F32Pointer}}};
+inline constexpr auto alternate_descriptor_layout=
+    codegen::make_packed_launch_argument_layout(descriptor_probe_arguments);
+
+inline codegen::Sequence make_descriptor_probe_body() {
+    codegen::Sequence body;
+    body.emit("v_mov_b32",{codegen::v(0),std::int64_t(0)});
+    body.emit("s_endpgm");
+    return body;
+}
+
+} // namespace tensilelite::test

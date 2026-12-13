@@ -5,7 +5,8 @@
 
 #include <array>
 #include <bit>
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <vector>
 
@@ -32,22 +33,22 @@ struct Wave {
     bool scc=false;
 
     Dimensions load(U64 address,unsigned offset) const {
-        assert(address==base && offset>=table_bytes && (offset-table_bytes)%stride==0);
+        REQUIRE((address==base && offset>=table_bytes && (offset-table_bytes)%stride==0));
         const auto index=(offset-table_bytes)/stride;
-        assert(index<records.size());
+        REQUIRE(index<records.size());
         return records[index];
     }
 
     U64 read(c::Reg r,unsigned lane=0) const {
         if (r.bank==c::Bank::Vector) return vector.at(r.first).at(lane);
-        assert(r.width<=2);
+        REQUIRE(r.width<=2);
         return scalar.at(r.first)|(r.width==2 ? U64(scalar.at(r.first+1))<<32 : 0);
     }
 
     void write(c::Reg r,U64 value,unsigned lane=0) {
         if (r.bank==c::Bank::Vector) vector.at(r.first).at(lane)=static_cast<U32>(value);
         else {
-            assert(r.width<=2);
+            REQUIRE(r.width<=2);
             scalar.at(r.first)=static_cast<U32>(value);
             if (r.width==2) scalar.at(r.first+1)=static_cast<U32>(value>>32);
         }
@@ -57,8 +58,10 @@ struct Wave {
         std::map<std::string_view,std::size_t> labels;
         std::vector<std::pair<const c::Instruction*,const c::ReferenceNodeStyle*>> code;
         for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                assert(labels.emplace(label->name,code.size()).second);
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+                const auto inserted=labels.emplace(label->name,code.size()).second;
+                REQUIRE(inserted);
+            }
             if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
                 const auto& nodes=body->sequence.nodes();
                 for (unsigned i=0;i<nodes.size();++i)
@@ -68,14 +71,15 @@ struct Wave {
 
         unsigned budget=1400;
         for (std::size_t pc=0;pc<code.size();) {
-            if (!budget--) throw std::runtime_error("wave search failed to terminate");
+            if (budget==0) FAIL("Wave search failed to terminate");
+            --budget;
             const auto [ins,style]=code[pc++];
             const auto& op=ins->opcode;
             const auto reg=[&](unsigned i) { return std::get<c::Reg>(ins->operands.at(i)); };
             const auto value=[&](unsigned i,unsigned lane=0)->U64 {
                 if (const auto* r=std::get_if<c::Reg>(&ins->operands.at(i))) return read(*r,lane);
                 if (const auto* imm=std::get_if<std::int64_t>(&ins->operands.at(i))) return static_cast<U32>(*imm);
-                assert(std::get<std::string>(ins->operands.at(i))=="vcc");
+                REQUIRE(std::get<std::string>(ins->operands.at(i))=="vcc");
                 return vcc;
             };
             const auto put=[&](U64 bits,unsigned lane=0) { write(reg(0),bits,lane); };
@@ -122,7 +126,7 @@ struct Wave {
                 for (unsigned lane=0;lane<lanes;++lane)
                     predicate|=U64(op=="v_cmp_lt_u32" ? value(1,lane)<value(2,lane) : value(1,lane)>value(2,lane))<<lane;
                 if (const auto* mask=std::get_if<c::Reg>(&ins->operands[0])) write(*mask,predicate);
-                else { assert(std::get<std::string>(ins->operands[0])=="vcc"); vcc=predicate; }
+                else { REQUIRE(std::get<std::string>(ins->operands[0])=="vcc"); vcc=predicate; }
             } else if (op=="v_addc_co_u32") {
                 const auto carry=value(4);
                 U64 new_carry=0;
@@ -143,7 +147,7 @@ struct Wave {
                 else if (op=="v_mul_lo_u32") put(value(1,lane)*value(2,lane),lane);
                 else if (op=="v_add_u32") put(value(1,lane)+value(2,lane),lane);
                 else if (op=="v_cndmask_b32") put(value((value(3)>>lane)&1 ? 2 : 1,lane),lane);
-                else throw std::runtime_error("unmodeled grouped instruction: "+op);
+                else FAIL("Unmodeled grouped instruction: " << op);
             }
         }
         return {};
@@ -153,6 +157,8 @@ struct Wave {
 void check(const c::GroupedSelection& selection,std::span<const Dimensions> records,bool external,
     unsigned split,unsigned workload,std::optional<std::pair<unsigned,unsigned>> expected,
     std::optional<unsigned> expected_vector_loads=std::nullopt) {
+    const auto record_count=records.size();
+    CAPTURE(external, split, workload, record_count);
     const auto& entry=selection.entry;
     Wave machine{{},{},records,external ? 228u : 124u,external ? 0u : 4u*static_cast<unsigned>(records.size())};
     machine.write(entry.argument_base.range,base);
@@ -162,35 +168,30 @@ void check(const c::GroupedSelection& selection,std::span<const Dimensions> reco
     machine.write(entry.workgroups.range.part(0),workload);
     for (unsigned lane=0;lane<lanes;++lane) machine.write(entry.serial.range,192+lane,lane);
     const auto result=machine.run(selection.instructions);
-    assert((records.size()==1)==(machine.scalar_loads==1));
-    assert((records.size()>1)==(machine.vector_loads>0));
-    if (expected_vector_loads) assert(machine.vector_loads==*expected_vector_loads);
+    REQUIRE((records.size()==1)==(machine.scalar_loads==1));
+    REQUIRE((records.size()>1)==(machine.vector_loads>0));
+    if (expected_vector_loads) REQUIRE(machine.vector_loads==*expected_vector_loads);
     if (!expected) {
-        assert(result=="s_endpgm");
+        REQUIRE(result=="s_endpgm");
         return;
     }
-    assert(result==(external ? "label_LoadExternalStruct" : ""));
-    assert(machine.read(selection.problem_index)==expected->first);
-    assert(machine.read(selection.local_workgroup)==expected->second);
-    for (unsigned i=0;i<4;++i)
-        assert(machine.read(selection.dimensions.part(i))==records[expected->first][i]);
+    REQUIRE(result==(external ? "label_LoadExternalStruct" : ""));
+    REQUIRE(machine.read(selection.problem_index)==expected->first);
+    REQUIRE(machine.read(selection.local_workgroup)==expected->second);
+    for (unsigned i=0;i<4;++i) {
+        CAPTURE(i);
+        REQUIRE(machine.read(selection.dimensions.part(i))==records[expected->first][i]);
+    }
 }
 
 } // namespace
 
-int main() {
+TEST_CASE("Grouped wave search locates square tiles across packed and external records", "[grouped][wave-search]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto scratch=app::allocate_k0_wave_search_scratch();
-    assert(scratch.first==28 && scratch.width==25);
+    REQUIRE((scratch.first==28 && scratch.width==25));
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     const auto selection=app::emit_k0_product_grouped_selection(entry.bindings,{124,228},scalar,scratch);
-    auto narrow_registers=app::k0_entry_registers;
-    narrow_registers.serial.range=c::v(30);
-    const auto narrow_entry=c::emit_kernel_entry(app::k0_entry_inputs,narrow_registers);
-    const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range);
-    assert(rectangle_scratch.first==32 && rectangle_scratch.width==21);
-    const auto rectangle=app::emit_k0_product_grouped_selection(narrow_entry.bindings,{124,228},scalar,
-        rectangle_scratch,{32,16},4);
     const auto selection_case=[&](const auto& records,bool ext,unsigned split,unsigned wg,unsigned gemm,unsigned local) {
         check(selection,records,ext,split,wg,std::pair{gemm,local});
     };
@@ -214,7 +215,22 @@ int main() {
         selection_case(records,external,1,67,65,0);
         selection_case(records,external,1,322,320,0);
         check(selection,records,external,1,323,std::nullopt);
+    }
+}
 
+TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[grouped][wave-search]") {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
+    auto narrow_registers=app::k0_entry_registers;
+    narrow_registers.serial.range=c::v(30);
+    const auto narrow_entry=c::emit_kernel_entry(app::k0_entry_inputs,narrow_registers);
+    const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range);
+    REQUIRE(rectangle_scratch.first==32);
+    REQUIRE(rectangle_scratch.width==21);
+    const auto rectangle=app::emit_k0_product_grouped_selection(narrow_entry.bindings,{124,228},scalar,
+        rectangle_scratch,{32,16},4);
+    const std::array<Dimensions,1> one{Dimensions{33,17,2,19}};
+    for (const bool external:{false,true}) {
         // The scalar fallback must ceil-divide N by 16 too.
         check(rectangle,one,external,2,15,std::pair{0u,15u},0);
         check(rectangle,one,external,2,16,std::nullopt,0);

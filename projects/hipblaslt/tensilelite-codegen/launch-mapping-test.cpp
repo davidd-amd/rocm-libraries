@@ -4,8 +4,8 @@
 #include "launch-mapping.hpp"
 
 #include <bit>
-#include <cassert>
-#include <cstdio>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <limits>
 #include <map>
 #include <set>
@@ -30,8 +30,10 @@ struct Machine {
         std::map<std::string_view,std::size_t> labels;
         std::vector<const c::Instruction*> instructions;
         for (const auto& section:program.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                assert(labels.emplace(label->name,instructions.size()).second);
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+                const auto inserted=labels.emplace(label->name,instructions.size()).second;
+                REQUIRE(inserted);
+            }
             if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
                 for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::Instruction>(node));
         }
@@ -49,12 +51,12 @@ struct Machine {
             const auto put_f32=[&](float n) { put(std::bit_cast<std::uint32_t>(n)); };
             const auto f64=[&](unsigned i) {
                 const auto pair=std::get<c::Reg>(inst.operands.at(i));
-                assert(pair.width==2);
+                REQUIRE(pair.width==2);
                 return std::bit_cast<double>(std::uint64_t(reg(pair.part(0)))|(std::uint64_t(reg(pair.part(1)))<<32));
             };
             const auto put_f64=[&](double n) {
                 const auto pair=std::get<c::Reg>(inst.operands[0]);
-                assert(pair.width==2);
+                REQUIRE(pair.width==2);
                 const auto bits=std::bit_cast<std::uint64_t>(n);
                 reg(pair.part(0))=static_cast<std::uint32_t>(bits);
                 reg(pair.part(1))=static_cast<std::uint32_t>(bits>>32);
@@ -68,10 +70,10 @@ struct Machine {
                 stopped=true;
                 return;
             } else if (op=="s_mov_b64") {
-                assert(std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1);
+                REQUIRE((std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1));
                 exec=true;
             } else if (op=="v_readfirstlane_b32") {
-                assert(exec);
+                REQUIRE(exec);
                 put(value(1));
             } else if (op.starts_with("v_") && !exec) continue;
             else if (op=="s_mov_b32" || op=="v_mov_b32") put(value(1));
@@ -139,8 +141,8 @@ Tile grid_case(const c::RawGrid& decoded,unsigned index,unsigned split,unsigned 
     m.reg(gsu.range)=0x2220c000|split; // Routing and stagger bits must not enter the divisor.
     m.reg(s(62))=problem_batches;
     m.run(decoded.instructions,"route_join",skip_batch_adjustment);
-    assert(m.stopped==should_stop && m.exec && m.reg(gsu.range)==(0x2220c000|split));
-    assert(m.reg(s(49))==split);
+    REQUIRE((m.stopped==should_stop && m.exec && m.reg(gsu.range)==(0x2220c000|split)));
+    REQUIRE(m.reg(s(49))==split);
     return {m.reg(decoded.x.range),m.reg(decoded.y.range),m.reg(decoded.batch.range)};
 }
 
@@ -159,10 +161,10 @@ void product_division_cases() {
         m.reg(x.range)=n;
         m.reg(y.range)=d;
         m.run(w.assembly);
-        if (!(m.exec && m.reg(x.range)==n/d && m.reg(remainder.range)==n%d))
-            std::fprintf(stderr,"n=%u d=%u got q=%u r=%u expected q=%u r=%u\n",
-                n,d,m.reg(x.range),m.reg(remainder.range),n/d,n%d);
-        assert(m.exec && m.reg(x.range)==n/d && m.reg(remainder.range)==n%d);
+        CAPTURE(n, d);
+        REQUIRE(m.exec);
+        REQUIRE(m.reg(x.range)==n/d);
+        REQUIRE(m.reg(remainder.range)==n%d);
     }
 }
 
@@ -171,17 +173,17 @@ void grid_cases() {
     const auto grouped=c::emit_grid_decode(grid,s(49),decode_regs,c::GroupedGridExit{
         {"FreeSizes",s(60,3)},"stop","within_problem"});
     for (const auto* decoded:{&ordinary,&grouped}) {
-        assert((grid_case(*decoded,7,2)==Tile{1,3,0}));
-        assert((grid_case(*decoded,11,2)==Tile{1,5,0}));
-        assert((grid_case(*decoded,12,2)==Tile{0,0,1}));
-        assert((grid_case(*decoded,7,1)==Tile{1,0,1}));
+        REQUIRE((grid_case(*decoded,7,2)==Tile{1,3,0}));
+        REQUIRE((grid_case(*decoded,11,2)==Tile{1,5,0}));
+        REQUIRE((grid_case(*decoded,12,2)==Tile{0,0,1}));
+        REQUIRE((grid_case(*decoded,7,1)==Tile{1,0,1}));
     }
-    assert((grid_case(grouped,23,2)==Tile{1,5,1}));
-    assert((grid_case(grouped,24,2,2,true)==Tile{0,0,2}));
+    REQUIRE((grid_case(grouped,23,2)==Tile{1,5,1}));
+    REQUIRE((grid_case(grouped,24,2,2,true)==Tile{0,0,2}));
 
     // Keep the flattened index in X across the batch boundary. The fixture
     // must distinguish this emitted mutation from the correct second batch.
-    assert((grid_case(ordinary,12,2,2,false,true)!=Tile{0,0,1}));
+    REQUIRE((grid_case(ordinary,12,2,2,false,true)!=Tile{0,0,1}));
 }
 
 Tile map_case(const c::MappedTile& mapped,unsigned x_in,unsigned normalized_y,int factor,unsigned tx,unsigned ty) {
@@ -193,7 +195,7 @@ Tile map_case(const c::MappedTile& mapped,unsigned x_in,unsigned normalized_y,in
     m.reg(ny.range)=ty;
     m.reg(wgm.range)=0x03820000|std::uint16_t(factor);
     m.run(mapped.instructions);
-    assert(m.exec && m.reg(batch.range)==17 && mapped.batch.range.first==batch.range.first);
+    REQUIRE((m.exec && m.reg(batch.range)==17 && mapped.batch.range.first==batch.range.first));
     return {m.reg(mapped.x.range),m.reg(mapped.y.range),m.reg(mapped.batch.range)};
 }
 
@@ -203,13 +205,16 @@ void wgm_cases() {
     constexpr std::array positive{Tile{0,0,17},Tile{0,1,17},Tile{1,0,17},Tile{1,1,17},Tile{0,2,17},Tile{1,2,17}};
     constexpr std::array negative{Tile{0,0,17},Tile{0,1,17},Tile{2,0,17},Tile{1,0,17},Tile{1,1,17},Tile{2,1,17}};
     const auto check=[&](const auto& expected,int factor,unsigned tx,unsigned ty) {
+        CAPTURE(factor, tx, ty);
         std::set<std::pair<unsigned,unsigned>> seen;
         for (unsigned i=0;i<expected.size();++i) {
+            CAPTURE(i);
             const auto got=map_case(mapped,i%tx,i/tx,factor,tx,ty);
-            assert(got==expected[i] && got.x<tx && got.y<ty);
-            assert(seen.emplace(got.x,got.y).second);
+            REQUIRE((got==expected[i] && got.x<tx && got.y<ty));
+            const auto inserted=seen.emplace(got.x,got.y).second;
+            REQUIRE(inserted);
         }
-        assert(seen.size()==tx*ty);
+        REQUIRE(seen.size()==tx*ty);
     };
     check(identity,0,2,3);
     check(identity,1,2,3);
@@ -217,8 +222,8 @@ void wgm_cases() {
     check(positive,2,2,3); // Final Y band is only one row.
     check(negative,-2,3,2); // Final X band is only one column.
     // Interleaved split-two raw Y=3 represents normalized Y=1, split=1.
-    assert((map_case(mapped,0,1,2,2,3)==Tile{1,0,17}));
-    assert((map_case(mapped,0,3,2,2,3)!=Tile{1,0,17}));
+    REQUIRE((map_case(mapped,0,1,2,2,3)==Tile{1,0,17}));
+    REQUIRE((map_case(mapped,0,3,2,2,3)!=Tile{1,0,17}));
 }
 
 void xcc_cases() {
@@ -226,13 +231,15 @@ void xcc_cases() {
     constexpr c::XccRemapRegisters registers{s(48),s(49),s(50),s(51),s(52),v(40,4)};
     const auto instructions=c::emit_xcc_remap(input,registers);
     const auto check=[&](const auto& expected,unsigned width,unsigned cu_count) {
+        CAPTURE(width, cu_count);
         for (unsigned i=0;i<expected.size();++i) {
+            CAPTURE(i);
             Machine m;
             m.reg(x.range)=i;
             m.reg(wgm.range)=(width<<16)|(cu_count<<22)|2;
             m.reg(input.workgroup_count)=expected.size();
             m.run(instructions);
-            assert(m.exec && m.reg(x.range)==expected[i]);
+            REQUIRE((m.exec && m.reg(x.range)==expected[i]));
         }
     };
     check(std::array{0u,1u,2u},1,0);
@@ -242,10 +249,7 @@ void xcc_cases() {
 
 void binding_cases() {
     const auto rejects=[](auto&& emit) {
-        try {
-            emit();
-            assert(false);
-        } catch (const std::invalid_argument&) {}
+        REQUIRE_THROWS_AS(emit(), std::invalid_argument);
     };
     rejects([] { (void)c::emit_grid_decode(grid,decode_regs.scratch,decode_regs,c::OrdinaryGridExit{"join"}); });
     rejects([] {
@@ -262,10 +266,22 @@ void binding_cases() {
 
 } // namespace
 
-int main() {
+TEST_CASE("Grid decode separates tile, split, and batch coordinates", "[launch-mapping]") {
     grid_cases();
+}
+
+TEST_CASE("Grid division returns exact quotients and remainders across u32", "[launch-mapping]") {
     product_division_cases();
+}
+
+TEST_CASE("Signed workgroup mapping preserves the grid in partial bands", "[launch-mapping]") {
     wgm_cases();
+}
+
+TEST_CASE("XCC remapping respects cluster width and CU count", "[launch-mapping]") {
     xcc_cases();
+}
+
+TEST_CASE("Launch mapping rejects incompatible register bindings", "[launch-mapping]") {
     binding_cases();
 }

@@ -5,8 +5,9 @@
 
 #include "ordinary-output-fixture.hpp"
 
+#include <catch2/catch_test_macros.hpp>
+
 #include <bit>
-#include <cassert>
 #include <cmath>
 #include <map>
 
@@ -45,7 +46,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     const auto write=[&](c::Reg r,std::uint64_t bits) {
         word(r)=static_cast<std::uint32_t>(bits);
         if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(bits>>32);
-        else assert(r.width==1);
+        else REQUIRE(r.width==1);
     };
     const auto fbits=[](float x) { return std::bit_cast<std::uint32_t>(x); };
     const auto c_desc=bindings.descriptors[0].range,d_desc=bindings.descriptors[1].range;
@@ -120,7 +121,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
             put(sum);
             scc=sum>>32;
         } else if (op=="s_lshl_b32") put(arg(1)<<arg(2));
-        else if (op=="v_add_co_u32") { assert(text(1)=="vcc"); put(arg(2)+arg(3)); }
+        else if (op=="v_add_co_u32") { REQUIRE(text(1)=="vcc"); put(arg(2)+arg(3)); }
         else if (op=="v_add_u32") put(arg(1)+arg(2));
         else if (op=="v_sub_u32") put(arg(1)-arg(2));
         else if (op=="v_and_b32") put(arg(1)&arg(2));
@@ -139,31 +140,31 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
         }
         else if (op=="v_accvgpr_read_b32") {
             const auto source=text(1);
-            assert(source.starts_with("acc"));
+            REQUIRE(source.starts_with("acc"));
             const auto first=bindings.accumulators.first;
             const auto index=std::stoul(source.substr(3));
-            assert(index>=first && index<first+bindings.accumulators.width);
+            REQUIRE((index>=first && index<first+bindings.accumulators.width));
             putf(test.accumulator);
         } else if (op=="v_pk_mul_f32") {
             // K0 op_sel_hi broadcasts the low alpha word for both elements.
-            assert(style && style->modifier);
+            REQUIRE((style && style->modifier));
             const auto& packed=std::get<c::ReferencePackedHighSelect>(*style->modifier);
-            assert((packed.lanes==std::array{false,true,true}));
+            REQUIRE((packed.lanes==std::array{false,true,true}));
             for (unsigned lane_index=0;lane_index<2;++lane_index) {
                 const auto value=std::bit_cast<float>(word(reg(2).part(lane_index)));
                 word(reg(0).part(lane_index))=fbits(f(1)*value);
             }
         } else if (op=="ds_read_b32") {
             const auto lds=arg(1);
-            assert(lds==4*test.serial); // Fixtures use serial 0 or 1 in the first wave.
+            REQUIRE(lds==4*test.serial); // Fixtures use serial 0 or 1 in the first wave.
             // Distinguish bias and scale using the typed trailing offset.
             // Both layout loads remain independent of the chosen beta route.
-            assert(style && style->memory_offset);
+            REQUIRE((style && style->memory_offset));
             const auto offset=style->memory_offset->bytes;
-            assert(offset==bindings.bias_lds || offset==bindings.scale_lds);
+            REQUIRE((offset==bindings.bias_lds || offset==bindings.scale_lds));
             putf(offset==bindings.bias_lds ? test.bias : test.scale);
         } else if (op=="buffer_load_dword") {
-            assert(reg(2).first==c_desc.first);
+            REQUIRE(reg(2).first==c_desc.first);
             result.c_offsets.push_back(arg(1));
             if (arg(1)==static_cast<std::uint32_t>(bindings.buffer_oob.value)) putf(0);
             else {
@@ -171,7 +172,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
                 putf(test.c);
             }
         } else if (op=="buffer_store_dword") {
-            assert(reg(2).first==d_desc.first);
+            REQUIRE(reg(2).first==d_desc.first);
             result.d_offsets.push_back(arg(1));
             if (arg(1)!=static_cast<std::uint32_t>(bindings.buffer_oob.value))
                 result.stores.emplace_back(integer(c::s(d_desc.first,2))+arg(1),f(0));
@@ -193,10 +194,10 @@ inline constexpr std::array activation_codes{0u,3u,5u,6u,11u,13u};
 inline constexpr std::array activation_values{-1.0f,-0.158808f,0.0f,0.2689414f,-0.2689414f,-0.5f};
 
 inline void check_stores(const LaneResult& result,bool edge,float expected) {
-    assert(result.stores.size()==(edge ? 2u : 4u));
+    REQUIRE(result.stores.size()==(edge ? 2u : 4u));
     for (unsigned i=0;i<result.stores.size();++i) {
-        assert(result.stores[i].first==0x200000+320*i+(edge ? 128 : 0));
-        assert(std::abs(result.stores[i].second-expected)<2e-6f);
+        REQUIRE(result.stores[i].first==0x200000+320*i+(edge ? 128 : 0));
+        REQUIRE(std::abs(result.stores[i].second-expected)<2e-6f);
     }
 }
 
@@ -205,7 +206,7 @@ inline void check_narrow_tile(const Fixture& fixture,bool beta_active) {
     entry.serial.range=c::v(30);
     const auto setup=app::emit_k0_output_setup(entry,fixture.route,fixture.traversal,fixture.batch,narrow_output_config);
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,setup);
-    assert(inputs.bias_lds==0 && inputs.scale_lds==512);
+    REQUIRE((inputs.bias_lds==0 && inputs.scale_lds==512));
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,setup);
     auto program=c::emit_output_lane_mapping(
         {entry.serial,inputs.mapped_x,inputs.mapped_y,inputs.stride_c_n,inputs.stride_d_n,narrow_output_config.tile},
@@ -220,15 +221,15 @@ inline void check_narrow_tile(const Fixture& fixture,bool beta_active) {
     const auto before_edge=run({{64,17},{2,2},{1,0}});
     const auto m_edge=run({{48,48},{2,3},{1,2}});
     const auto n_edge=run({{64,17},{2,2},{1,1}});
-    assert(full.edge_offsets.empty() && full.stores.size()==4);
-    assert(before_edge.edge_offsets.empty() && before_edge.stores.size()==4);
-    assert(!m_edge.edge_offsets.empty() && m_edge.stores.size()==4);
-    assert((n_edge.d_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
-    assert((n_edge.stores==std::vector<std::pair<std::uint64_t,float>>{{0x200080,beta_active ? 2.0f : -1.0f}}));
+    REQUIRE((full.edge_offsets.empty() && full.stores.size()==4));
+    REQUIRE((before_edge.edge_offsets.empty() && before_edge.stores.size()==4));
+    REQUIRE((!m_edge.edge_offsets.empty() && m_edge.stores.size()==4));
+    REQUIRE((n_edge.d_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
+    REQUIRE((n_edge.stores==std::vector<std::pair<std::uint64_t,float>>{{0x200080,beta_active ? 2.0f : -1.0f}}));
     if (beta_active) {
-        assert((n_edge.c_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
-        assert((n_edge.read_c==std::vector<std::uint64_t>{0x100080}));
-    } else assert(n_edge.c_offsets.empty() && n_edge.read_c.empty());
+        REQUIRE((n_edge.c_offsets==std::vector<std::uint64_t>{128,0xfffff000,0xfffff000,0xfffff000}));
+        REQUIRE((n_edge.read_c==std::vector<std::uint64_t>{0x100080}));
+    } else REQUIRE((n_edge.c_offsets.empty() && n_edge.read_c.empty()));
 }
 
 } // namespace tensilelite::test::ordinary_output

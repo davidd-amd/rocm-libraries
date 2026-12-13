@@ -5,8 +5,9 @@
 
 #include "reference-assembly.hpp"
 
+#include <catch2/catch_test_macros.hpp>
+
 #include <bit>
-#include <cassert>
 #include <map>
 
 namespace tensilelite::test::edge_tail {
@@ -22,7 +23,7 @@ struct Program {
     Program(std::initializer_list<const c::KernelAssembly*> fragments) {
         for (const auto* fragment:fragments) for (const auto& section:fragment->sections) {
             if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                assert(labels.emplace(label->name,instructions.size()).second);
+                REQUIRE(labels.emplace(label->name,instructions.size()).second);
             if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
                 const auto& nodes=body->sequence.nodes();
                 for (unsigned i=0;i<nodes.size();++i)
@@ -43,13 +44,13 @@ struct Machine {
 
     U32& reg(c::Reg r) { return (r.bank==c::Bank::Scalar ? scalars : vectors).at(r.first); }
     U64 read(c::Reg r) {
-        assert(r.width<=2);
+        REQUIRE(r.width<=2);
         return reg(r)|(r.width==2 ? U64(reg(r.part(1)))<<32 : 0);
     }
     void write(c::Reg r,U64 value) {
         reg(r)=static_cast<U32>(value);
         if (r.width==2) reg(r.part(1))=static_cast<U32>(value>>32);
-        else assert(r.width==1);
+        else REQUIRE(r.width==1);
     }
 
     std::string run(const Program& program,std::string_view stop={}) {
@@ -79,7 +80,7 @@ struct Machine {
             } else if (op=="s_endpgm") return op;
             else if (op=="s_getpc_b64") put(4*pc);
             else if (op=="s_setpc_b64") {
-                assert(bits(0)%4==0);
+                REQUIRE(bits(0)%4==0);
                 pc=bits(0)/4;
             } else if (op=="s_add_i32") {
                 // Resolve the assembler's label displacement in synthetic
@@ -106,7 +107,7 @@ struct Machine {
                 put(sum);
                 scc=sum>>32;
             } else if (op=="v_add_co_u32") {
-                assert(text(1)=="vcc"); // The carry is unused by this fixture.
+                REQUIRE(text(1)=="vcc"); // The carry is unused by this fixture.
                 put(word(2)+word(3));
             } else if (op=="v_sub_u32" || op=="s_sub_u32" || op=="s_sub_i32") {
                 put(word(1)-word(2)); // No following instruction consumes SCC here.
@@ -117,21 +118,21 @@ struct Machine {
             else if (op=="v_cndmask_b32") put(bits(bits(3)&1 ? 2 : 1));
             else if (op=="buffer_load_short_d16" || op=="buffer_load_short_d16_hi") {
                 const auto descriptor=reg_at(2);
-                assert(descriptor.width==4 && descriptor.bank==c::Bank::Scalar);
+                REQUIRE((descriptor.width==4 && descriptor.bank==c::Bank::Scalar));
                 const auto tensor=std::find(descriptors.begin(),descriptors.end(),descriptor.first);
-                assert(tensor!=descriptors.end());
+                REQUIRE(tensor!=descriptors.end());
                 ++loads.at(tensor-descriptors.begin());
             } else if (op=="ds_read_b64") {
-                assert(style->memory_offset.value().bytes==0);
+                REQUIRE(style->memory_offset.value().bytes==0);
                 put(0xa004a003a002a001ull);
             } else if (op=="ds_read_u16" || op=="ds_read_u16_d16_hi") {
                 const auto offset=style->memory_offset.value().bytes;
-                assert(offset%64==0 && offset<=192);
+                REQUIRE((offset%64==0 && offset<=192));
                 const auto data=0xb001u+offset/64;
                 put(op=="ds_read_u16_d16_hi" ? data<<16 : data);
             } else if (op=="v_mfma_f32_16x16x16_f16") mfma.push_back({bits(2),bits(1)});
             else if (op=="v_accvgpr_write") {
-                assert(text(0).starts_with("acc"));
+                REQUIRE(text(0).starts_with("acc"));
                 accumulators.at(std::stoul(text(0).substr(3)))=word(1);
             } else if (op!="s_setprio" && op!="s_waitcnt" && op!="s_barrier" && op!="s_nop"
                 && op!="ds_write_b16" && op!="ds_write_b16_d16_hi")
@@ -149,7 +150,7 @@ c::KernelAssembly mutate(c::KernelAssembly assembly,Edit edit) {
             const auto& ins=std::get<c::Instruction>(node);
             c::Sequence replacement;
             if (edit(ins,replacement)) {
-                assert(replacement.nodes().size()==1);
+                REQUIRE(replacement.nodes().size()==1);
                 sequence.append(replacement);
                 ++edits;
             } else {
@@ -166,7 +167,7 @@ c::KernelAssembly mutate(c::KernelAssembly assembly,Edit edit) {
         }
         body->sequence=std::move(sequence);
     }
-    assert(edits>0);
+    REQUIRE(edits>0);
     return assembly;
 }
 

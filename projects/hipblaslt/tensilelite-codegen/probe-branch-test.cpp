@@ -4,7 +4,7 @@
 #include "app/k0-compute-probe-bindings.hpp"
 #include "probe.hpp"
 
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 #include <sstream>
 
 namespace codegen=tensilelite::codegen;
@@ -77,16 +77,9 @@ DecodedFormCheck check_decoded_form(std::span<const codegen::Node> nodes) {
     return DecodedFormCheck::valid;
 }
 
-void expect_invalid(auto&& action) {
-    try {
-        action();
-        assert(false);
-    } catch(const std::invalid_argument&) {
-    }
-}
 }
 
-int main() {
+TEST_CASE("Batched probe guards decode the argument form and restrict the split count") {
     using codegen::s;
     using codegen::WavefrontSize;
     constexpr auto roles=codegen::BatchedProbeRegisters{s(84),s(85)};
@@ -94,43 +87,53 @@ int main() {
     static_assert((codegen::validate_guard_scalar(roles.split_count_scratch),true));
 
     const auto guard=codegen::emit_batched_argument_guard(s(10),s(11),roles,"allowed","stop");
-    assert(guard.decoded_argument_form.first==84);
-    assert(assembly(guard.instructions)==
+    REQUIRE(guard.decoded_argument_form.first==84);
+    REQUIRE(assembly(guard.instructions)==
            "  s_lshr_b32 s84, s10, 30\n  s_cmp_eq_u32 s84, 0\n  s_cbranch_scc1 allowed\n"
            "  s_cmp_eq_u32 s84, 3\n  s_cbranch_scc0 stop\nallowed:\n"
            "  s_and_b32 s85, s11, 4095\n  s_cmp_eq_u32 s85, 1\n  s_cbranch_scc0 stop\n");
-    expect_invalid([&]{ codegen::emit_batched_argument_guard(s(10),s(11),{s(84),s(84)},"go","end"); });
-    expect_invalid([&]{ codegen::emit_batched_argument_guard(s(10),s(84),roles,"go","end"); });
-    expect_invalid([&]{ codegen::emit_batched_argument_guard(s(10),s(11),{s(84,2),s(85)},"go","end"); });
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(11),{s(84),s(84)},"go","end"), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(84),roles,"go","end"), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(11),{s(84,2),s(85)},"go","end"), std::invalid_argument);
 
-    assert(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",WavefrontSize::wave64))==
+}
+
+TEST_CASE("Alpha guards use the condition register for the requested wavefront") {
+    using codegen::s;
+    using codegen::WavefrontSize;
+    REQUIRE(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",WavefrontSize::wave64))==
            "  v_cmp_eq_f32 vcc, s12, 0.0\n  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n");
-    assert(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",WavefrontSize::wave32))==
+    REQUIRE(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",WavefrontSize::wave32))==
            "  v_cmp_eq_f32 vcc_lo, s12, 0.0\n  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n");
-    expect_invalid([]{ codegen::emit_alpha_zero_guard(codegen::v(12),s(13),"end",WavefrontSize::wave64); });
-    expect_invalid([]{ codegen::emit_alpha_zero_guard(s(12),s(128),"end",WavefrontSize::wave64); });
-    expect_invalid([]{ codegen::emit_alpha_zero_guard(s(12),s(13),"end",static_cast<WavefrontSize>(16)); });
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(codegen::v(12),s(13),"end",WavefrontSize::wave64), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(s(12),s(128),"end",WavefrontSize::wave64), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(s(12),s(13),"end",static_cast<WavefrontSize>(16)), std::invalid_argument);
 
+}
+
+TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded form until its use") {
+    using codegen::s;
+    using codegen::WavefrontSize;
+    constexpr auto roles=codegen::BatchedProbeRegisters{s(84),s(85)};
     constexpr auto slots=tensilelite::app::k0_compute_probe_argument_slots;
     constexpr auto batched=codegen::ComputeProbeMode::batched;
     const auto build_batched=[&](codegen::BatchedProbeRegisters pins) {
         return codegen::build_compute_probe(
             batched,slots,codegen::reference_probe_register_pins(batched),WavefrontSize::wave64,pins);
     };
-    expect_invalid([&]{ build_batched({s(79),s(85)}); });
-    expect_invalid([&]{ build_batched({s(84),s(52)}); });
-    expect_invalid([&]{ build_batched({s(84),s(102)}); });
-    assert(build_batched({s(100),s(101)}).usage.scalar==102);
+    REQUIRE_THROWS_AS(build_batched({s(79),s(85)}), std::invalid_argument);
+    REQUIRE_THROWS_AS(build_batched({s(84),s(52)}), std::invalid_argument);
+    REQUIRE_THROWS_AS(build_batched({s(84),s(102)}), std::invalid_argument);
+    REQUIRE(build_batched({s(100),s(101)}).usage.scalar==102);
     auto repeated_role=slots;
     repeated_role.front().role=repeated_role.back().role;
-    expect_invalid([&]{
-        codegen::build_compute_probe(
-            batched,repeated_role,codegen::reference_probe_register_pins(batched),WavefrontSize::wave64,roles);
-    });
+    REQUIRE_THROWS_AS(codegen::build_compute_probe(
+            batched,repeated_role,codegen::reference_probe_register_pins(batched),WavefrontSize::wave64,roles), std::invalid_argument);
     const auto probe=build_batched(roles);
     const auto& nodes=probe.body.nodes();
-    assert(check_decoded_form(nodes)==DecodedFormCheck::valid);
-    assert(probe.symbol=="native_mfma_batched_probe_not_k0" && probe.usage.scalar==86);
+    REQUIRE(check_decoded_form(nodes)==DecodedFormCheck::valid);
+    REQUIRE(probe.symbol=="native_mfma_batched_probe_not_k0");
+    REQUIRE(probe.usage.scalar==86);
 
     auto wrong_read=nodes;
     const auto read=std::find_if(wrong_read.begin(),wrong_read.end(),[](const auto& node) {
@@ -138,19 +141,24 @@ int main() {
         return instruction && instruction->opcode=="s_cbranch_scc0"
                && std::get<std::string>(instruction->operands.front())=="batch_strided";
     });
-    assert(read!=wrong_read.end() && read!=wrong_read.begin());
+    REQUIRE(read!=wrong_read.end());
+    REQUIRE(read!=wrong_read.begin());
     const auto read_index=std::distance(wrong_read.begin(),read)-1;
     std::get<codegen::Instruction>(wrong_read[read_index]).operands.front()=s(80);
-    assert(check_decoded_form(wrong_read)==DecodedFormCheck::wrong_read);
+    REQUIRE(check_decoded_form(wrong_read)==DecodedFormCheck::wrong_read);
 
     auto clobbered=nodes;
     clobbered.insert(clobbered.begin()+read_index,codegen::Instruction{"s_mov_b32",{s(84),std::int64_t(0)}});
-    assert(check_decoded_form(clobbered)==DecodedFormCheck::clobbered);
+    REQUIRE(check_decoded_form(clobbered)==DecodedFormCheck::clobbered);
     clobbered[read_index]=codegen::Instruction{"s_mov_b64",{s(83,2),std::int64_t(0)}};
-    assert(check_decoded_form(clobbered)==DecodedFormCheck::clobbered);
+    REQUIRE(check_decoded_form(clobbered)==DecodedFormCheck::clobbered);
     clobbered[read_index]=codegen::Instruction{"unclassified",{}};
-    assert(check_decoded_form(clobbered)==DecodedFormCheck::unknown_effect);
+    REQUIRE(check_decoded_form(clobbered)==DecodedFormCheck::unknown_effect);
 
+}
+
+TEST_CASE("Ordinary probe loads use the supplied launch slots") {
+    using codegen::WavefrontSize;
     constexpr auto swapped_loads=[] {
         auto fields=tensilelite::app::k0_launch_fields;
         std::swap(fields[4],fields[5]);
@@ -161,6 +169,6 @@ int main() {
     constexpr auto compute=codegen::ComputeProbeMode::compute;
     const auto ordinary=codegen::build_compute_probe(
         compute,swapped_loads,codegen::reference_probe_register_pins(compute),WavefrontSize::wave64);
-    assert(std::string_view(assembly(ordinary.body)).starts_with(
+    REQUIRE(std::string_view(assembly(ordinary.body)).starts_with(
         "  s_load_dword s20, s[0:1], 20\n  s_load_dword s21, s[0:1], 16\n"));
 }

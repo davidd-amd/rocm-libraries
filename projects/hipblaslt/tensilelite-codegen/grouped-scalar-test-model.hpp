@@ -5,7 +5,7 @@
 
 #include "reference-assembly.hpp"
 
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 
 namespace tensilelite::test {
 
@@ -21,19 +21,19 @@ struct Machine {
     bool scc=false, vcc=false;
 
     std::uint64_t read(c::Reg reg) const {
-        assert(reg.width<=2);
+        REQUIRE(reg.width<=2);
         std::uint64_t value=0;
         for (unsigned i=0;i<reg.width;++i) {
-            assert(reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i));
+            REQUIRE((reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i)));
             const auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
             value|=std::uint64_t(bank.at(reg.first+i).value())<<(i*32);
         }
         return value;
     }
     void write(c::Reg reg,std::uint64_t value) {
-        assert(reg.width<=2);
+        REQUIRE(reg.width<=2);
         for (unsigned i=0;i<reg.width;++i) {
-            assert(reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i));
+            REQUIRE((reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i)));
             auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
             bank.at(reg.first+i)=static_cast<std::uint32_t>(value>>(i*32));
         }
@@ -54,7 +54,8 @@ struct Machine {
         }
         unsigned budget=500;
         for (std::size_t pc=0;pc<nodes.size();++pc) {
-            assert(budget--);
+            REQUIRE(budget > 0);
+            --budget;
             const auto* inst=std::get_if<c::Instruction>(&nodes[pc]);
             if (!inst) continue;
             const auto& op=inst->opcode;
@@ -77,16 +78,16 @@ struct Machine {
                 pc=label-nodes.begin();
             } else if (op.starts_with("s_load_dword")) {
                 const auto address=value(1)+value(2);
-                assert(address>=base && (address-base)%4==0);
+                REQUIRE((address>=base && (address-base)%4==0));
                 const auto byte=address-base;
                 const auto width=dest().width;
                 loads.emplace_back(byte,width*4);
                 for (unsigned i=0;i<width;++i) {
-                    assert(!pending.at(dest().first+i));
+                    REQUIRE(!pending.at(dest().first+i));
                     pending.at(dest().first+i)=memory.at(byte/4+i);
                 }
             } else if (op=="s_waitcnt") {
-                assert(std::get<std::string>(args.at(0))=="lgkmcnt(0)");
+                REQUIRE(std::get<std::string>(args.at(0))=="lgkmcnt(0)");
                 wait();
             } else if (op=="s_mov_b32" || op=="s_mov_b64") put(value(1));
             else if (op=="s_cmp_eq_u32" || op=="s_cmpk_eq_u32") scc=value(0)==value(1);
@@ -103,7 +104,7 @@ struct Machine {
             } else if (op=="v_add_u32") put(value(1)+value(2));
             else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
             else if (op=="v_cmp_eq_f32") {
-                assert(std::get<std::string>(args[0])=="vcc" && std::get<std::string>(args[2])=="0.0");
+                REQUIRE((std::get<std::string>(args[0])=="vcc" && std::get<std::string>(args[2])=="0.0"));
                 vcc=(value(1)&0x7fffffffu)==0;
             }
             else if (op=="s_and_b32") {
@@ -118,7 +119,7 @@ struct Machine {
                 const auto a=value(1), b=value(2)+(op=="s_subb_u32" && scc);
                 put(a-b);
                 scc=a<b;
-            } else assert(false);
+            } else FAIL("Unmodeled scalar argument instruction: " << op);
         }
         return {};
     }

@@ -3,10 +3,10 @@
 
 #include "descriptor.hpp"
 
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 #include <sstream>
 
-int main() {
+TEST_CASE("Descriptors render reference layout and reject invalid preload before writing") {
     namespace c=tensilelite::codegen;
     constexpr auto layout=c::make_packed_launch_argument_layout(std::array{
         c::Argument{"half ptr",c::Value::F16Pointer},
@@ -26,7 +26,7 @@ int main() {
 
     std::ostringstream descriptor, args, metadata;
     c::emit_launch_descriptor(descriptor,reference,layout);
-    assert(descriptor.str()==R"asm(.amdhsa_kernel test_launch
+    REQUIRE(descriptor.str()==R"asm(.amdhsa_kernel test_launch
   .amdhsa_user_sgpr_kernarg_segment_ptr 1
   .amdhsa_accum_offset 12 // accvgpr offset
   .amdhsa_next_free_vgpr 16 // vgprs
@@ -46,7 +46,7 @@ int main() {
 )asm");
 
     c::argument_metadata(args,layout,c::DeclarationStyle::tensile);
-    assert(args.str()==R"yaml(    .args:
+    REQUIRE(args.str()==R"yaml(    .args:
       - .name:            half ptr
         .size:            8
         .offset:          0
@@ -65,8 +65,8 @@ int main() {
         .value_type:      f32
 )yaml");
     c::emit_launch_metadata(metadata,reference,layout);
-    assert(metadata.str().find("    .kernarg_segment_size:       24\n")!=std::string::npos);
-    assert(metadata.str().find("    KernArgsVersion: 3\n")!=std::string::npos);
+    REQUIRE(metadata.str().find("    .kernarg_segment_size:       24\n")!=std::string::npos);
+    REQUIRE(metadata.str().find("    KernArgsVersion: 3\n")!=std::string::npos);
 
     auto compact=reference;
     compact.style=c::DeclarationStyle::probe;
@@ -74,20 +74,17 @@ int main() {
     compact.kernargs_version=0;
     std::ostringstream alternate;
     c::emit_descriptor(alternate,compact,layout);
-    assert(alternate.str().find("  .amdhsa_kernarg_size 24\n")!=std::string::npos);
-    assert(alternate.str().find("      - .name: 'half ptr'\n")!=std::string::npos);
-    assert(alternate.str().find("preload")==std::string::npos);
+    REQUIRE(alternate.str().find("  .amdhsa_kernarg_size 24\n")!=std::string::npos);
+    REQUIRE(alternate.str().find("      - .name: 'half ptr'\n")!=std::string::npos);
+    REQUIRE(alternate.str().find("preload")==std::string::npos);
 
     const auto reject=[&](auto invalid, const auto& launch) {
         std::ostringstream out;
-        try {
-            c::emit_launch_descriptor(out,invalid,launch);
-            assert(false && "accepted invalid preload");
-        } catch (const std::invalid_argument&) {
-            assert(out.str().empty());
-        }
+        REQUIRE_THROWS_AS(c::emit_launch_descriptor(out,invalid,launch), std::invalid_argument);
+        REQUIRE(out.str().empty());
     };
     for (auto invalid:{c::KernargPreload{0,0},c::KernargPreload{2,5},c::KernargPreload{1,7}}) {
+        CAPTURE(invalid.dwords, invalid.dword_offset);
         auto bad=reference;
         bad.preload=invalid;
         reject(bad,layout);

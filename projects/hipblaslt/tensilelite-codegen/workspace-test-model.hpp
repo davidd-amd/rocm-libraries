@@ -5,8 +5,9 @@
 
 #include "workspace.hpp"
 
+#include <catch2/catch_test_macros.hpp>
+
 #include <bit>
-#include <cassert>
 #include <map>
 
 namespace tensilelite::test {
@@ -28,13 +29,13 @@ struct WorkspaceMachine {
     }
     std::uint64_t read(c::Reg r) {
         if (r.width==1) return word(r);
-        assert(r.width==2);
+        REQUIRE(r.width==2);
         return std::uint64_t(word(r))|(std::uint64_t(word(r.part(1)))<<32);
     }
     void write(c::Reg r,std::uint64_t n) {
         word(r)=static_cast<std::uint32_t>(n);
         if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(n>>32);
-        else assert(r.width==1);
+        else REQUIRE(r.width==1);
     }
 
     WorkspaceExit run(const c::KernelAssembly& assembly,c::AccumulatorRange agpr,
@@ -49,7 +50,7 @@ struct WorkspaceMachine {
         }
         unsigned budget=500;
         for (std::size_t pc=0;pc<program.size();) {
-            assert(budget--);
+            REQUIRE(budget--);
             const auto& inst=*program[pc++];
             const auto& op=inst.opcode;
             const auto reg=[&](unsigned i) { return std::get<c::Reg>(inst.operands.at(i)); };
@@ -66,14 +67,14 @@ struct WorkspaceMachine {
                 if (target==direct && !direct.empty()) return WorkspaceExit::final_epilogue;
                 pc=labels.at(target);
             } else if (op=="s_getpc_b64") {
-                assert(pc+3<program.size());
-                assert(program[pc]->opcode=="s_add_i32" && std::get<std::string>(program[pc]->operands[1])==end);
-                assert(program[pc+1]->opcode=="s_add_u32" && program[pc+2]->opcode=="s_addc_u32");
-                assert(program[pc+3]->opcode=="s_setpc_b64");
+                REQUIRE(pc+3<program.size());
+                REQUIRE((program[pc]->opcode=="s_add_i32" && std::get<std::string>(program[pc]->operands[1])==end));
+                REQUIRE((program[pc+1]->opcode=="s_add_u32" && program[pc+2]->opcode=="s_addc_u32"));
+                REQUIRE(program[pc+3]->opcode=="s_setpc_b64");
                 return WorkspaceExit::kernel_end;
             } else if (op=="s_mov_b64") {
                 if (std::holds_alternative<c::Reg>(inst.operands[0])) put(value(1));
-                else { assert(text(0)=="exec" && value(1)==0xffffffffu); exec=true; }
+                else { REQUIRE((text(0)=="exec" && value(1)==0xffffffffu)); exec=true; }
             } else if (op=="s_mov_b32") put(value(1));
             else if (op.starts_with("v_") && !exec) continue;
             // The split quotient uses single-lane FP32 reciprocals for small uniform inputs.
@@ -91,7 +92,7 @@ struct WorkspaceMachine {
             else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
             else if (op=="v_and_b32") put(value(1)&value(2));
             else if (op=="v_cmpx_eq_u32" || op=="v_cmpx_gt_u32") {
-                assert(text(0)=="exec");
+                REQUIRE(text(0)=="exec");
                 exec=op=="v_cmpx_eq_u32" ? value(1)==value(2) : value(1)>value(2);
             } else if (op=="v_readfirstlane_b32") put(value(1));
             else if (op=="s_and_b32") {
@@ -106,7 +107,7 @@ struct WorkspaceMachine {
             else if (op=="s_sext_i32_i16") put(std::uint32_t(std::int16_t(value(1))));
             else if (op=="s_lshr_b32") put(value(1)>>value(2));
             else if (op=="s_cmov_b32") { if (scc) put(value(1)); }
-            else if (op=="s_setprio") assert(value(0)==0);
+            else if (op=="s_setprio") REQUIRE(value(0)==0);
             else if (op=="s_cmp_eq_u32") scc=value(0)==value(1);
             else if (op=="s_cmp_ge_u32") scc=value(0)>=value(1);
             else if (op=="s_cmpk_gt_u32") scc=value(0)>value(1);
@@ -124,23 +125,23 @@ struct WorkspaceMachine {
                 put(sum);
                 scc=sum>>32;
             } else if (op=="v_add_u32") put(value(1)+value(2));
-            else if (op=="v_add_co_u32") { assert(text(1)=="vcc"); put(value(2)+value(3)); }
+            else if (op=="v_add_co_u32") { REQUIRE(text(1)=="vcc"); put(value(2)+value(3)); }
             else if (op=="v_add_lshl_u32") put((value(1)+value(2))<<value(3));
             else if (op=="v_mov_b32") put(value(1));
             else if (op=="v_cmp_lt_u32") put(value(1)<value(2));
             else if (op=="v_cndmask_b32") put(value(value(3) ? 2 : 1));
             else if (op=="v_accvgpr_read_b32") {
                 const auto from=text(1);
-                assert(from.starts_with("acc"));
+                REQUIRE(from.starts_with("acc"));
                 put(accumulators.at(std::stoul(from.substr(3))-agpr.first));
             } else if (op=="buffer_store_dword") {
                 const auto desc=reg(2);
                 const auto offset=value(1);
-                assert(desc.width==4 && value(3)==0);
+                REQUIRE((desc.width==4 && value(3)==0));
                 if (offset>=word(desc.part(2))) ++clipped;
                 else stores.emplace_back(read(s(desc.first,2))+offset,value(0));
-            } else if (op=="s_waitcnt") assert(text(0)=="lgkmcnt(0)");
-            else if (op=="s_nop") assert(value(0)==0);
+            } else if (op=="s_waitcnt") REQUIRE(text(0)=="lgkmcnt(0)");
+            else if (op=="s_nop") REQUIRE(value(0)==0);
             else throw std::runtime_error("unmodeled workspace instruction: "+op);
         }
         return WorkspaceExit::fallthrough;

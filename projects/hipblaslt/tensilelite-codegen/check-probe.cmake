@@ -69,11 +69,7 @@ if(MODE STREQUAL "compute" OR MODE STREQUAL "batched-compute")
 elseif(MODE STREQUAL "descriptor")
     run_checked("${PROGRAM}" "${OUTPUT_DIR}")
 else()
-    set(arguments)
-    if(MODE STREQUAL "batch")
-        list(APPEND arguments "${BATCH_CASES}")
-    endif()
-    execute_process(COMMAND "${PROGRAM}" ${arguments}
+    execute_process(COMMAND "${PROGRAM}"
         RESULT_VARIABLE status
         OUTPUT_FILE "${assembly}"
         ERROR_FILE "${OUTPUT_DIR}/stderr.txt")

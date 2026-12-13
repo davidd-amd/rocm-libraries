@@ -6,6 +6,8 @@
 #include "gsu-partition.hpp"
 #include "workspace-test-model.hpp"
 
+#include <catch2/catch_test_macros.hpp>
+
 namespace {
 
 namespace app=tensilelite::app;
@@ -67,7 +69,7 @@ bool mutate_first_load_or_wait(c::KernelAssembly& code,bool remove_wait) {
             case 1: replacement.emit(inst.opcode,{args[0]}); break;
             case 2: replacement.emit(inst.opcode,{args[0],args[1]}); break;
             case 3: replacement.emit(inst.opcode,{args[0],args[1],args[2]}); break;
-            default: assert(false);
+            default: FAIL("unexpected node type");
             }
         }
         if (!changed) continue;
@@ -77,13 +79,13 @@ bool mutate_first_load_or_wait(c::KernelAssembly& code,bool remove_wait) {
     return false;
 }
 
-void batch_cases() {
+TEST_CASE("Batch transport loads the selected pointers and waits for scalar reads") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto inputs=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
     const auto inline_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::Inline);
     const auto array_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
-    assert(array_args.pointer_array_offsets->c.offset==0x84);
+    REQUIRE(array_args.pointer_array_offsets->c.offset==0x84);
     const auto strided=c::emit_batch_addresses(inline_args,inputs,regs);
     const auto pointer=c::emit_batch_addresses(array_args,inputs,regs);
     const auto c_base=s(regs.stores[0].descriptor.range.first,2);
@@ -108,13 +110,13 @@ void batch_cases() {
     };
 
     auto inline_run=state(0,3,0x2000);
-    assert(inline_run.execute(strided.cd).empty() && inline_run.loads.empty());
-    assert(inline_run.read(c_base)==Machine::base+0x2048);
+    REQUIRE((inline_run.execute(strided.cd).empty() && inline_run.loads.empty()));
+    REQUIRE(inline_run.read(c_base)==Machine::base+0x2048);
 
-    assert(waits_after_pointer_loads(pointer.cd));
+    REQUIRE(waits_after_pointer_loads(pointer.cd));
     auto removed_wait=pointer.cd;
-    assert(mutate_first_load_or_wait(removed_wait,true));
-    assert(!waits_after_pointer_loads(removed_wait));
+    REQUIRE(mutate_first_load_or_wait(removed_wait,true));
+    REQUIRE(!waits_after_pointer_loads(removed_wait));
 
     for (const unsigned batch:{3u,0x20000000u,0x20000003u}) {
         const unsigned low_slot=batch==0x20000000u ? 0 : 24;
@@ -125,13 +127,13 @@ void batch_cases() {
         const std::vector<std::pair<unsigned,unsigned>> reads{
             {0x1000+low_slot,8},{0x5084,8},{0x3000+low_slot,8},{0x507c,8}};
         auto mutated=m;
-        assert(m.execute(pointer.cd).empty() && m.loads==reads);
-        assert(m.read(c_base)==m.base+0x2010 && m.read(d_base)==m.base+0x4020);
+        REQUIRE((m.execute(pointer.cd).empty() && m.loads==reads));
+        REQUIRE((m.read(c_base)==m.base+0x2010 && m.read(d_base)==m.base+0x4020));
         if (batch==3) {
             auto wrong_slot=pointer.cd;
-            assert(mutate_first_load_or_wait(wrong_slot,false));
-            assert(mutated.execute(wrong_slot).empty() && mutated.loads!=reads);
-            assert(mutated.loads.front().first==0x1028 && mutated.read(c_base)==m.base+0x6010);
+            REQUIRE(mutate_first_load_or_wait(wrong_slot,false));
+            REQUIRE((mutated.execute(wrong_slot).empty() && mutated.loads!=reads));
+            REQUIRE((mutated.loads.front().first==0x1028 && mutated.read(c_base)==m.base+0x6010));
         }
     }
 
@@ -139,12 +141,12 @@ void batch_cases() {
     auto carry=state(3,3,0);
     put_pointer(carry,0x18,carry.base+0x2000);
     put_pointer(carry,0x3018,carry.base+0x4000);
-    assert(carry.execute(pointer.cd).empty());
-    assert(carry.loads.front().first==0x18 && carry.read(c_base)==carry.base+0x2010);
+    REQUIRE(carry.execute(pointer.cd).empty());
+    REQUIRE((carry.loads.front().first==0x18 && carry.read(c_base)==carry.base+0x2010));
 
     auto split_bypass=state(3,3,0x2000,2);
-    assert(split_bypass.execute(pointer.cd).empty() && split_bypass.loads.empty());
-    assert(split_bypass.read(c_base)==Machine::base+0x2048); // Synthetic ArgType 3 with split two.
+    REQUIRE((split_bypass.execute(pointer.cd).empty() && split_bypass.loads.empty()));
+    REQUIRE(split_bypass.read(c_base)==Machine::base+0x2048); // Synthetic ArgType 3 with split two.
 }
 
 constexpr c::RegisterName x{"X",s(2)},y{"Y",s(3)},z{"Batch",s(4)},gsu{"GSU",s(46)},tiles_y{"TilesY",s(15)};
@@ -163,7 +165,7 @@ constexpr c::WorkspaceStoreRegisters store_regs{{v(30),v(31),v(32),v(33)},s(8),s
     s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Values",v(30,11)}};
 constexpr c::AccumulatorRange acc{8,4};
 
-void split_workspace_cases() {
+TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
     const auto split=c::emit_split_coordinates({{},x,y,z},coord_args,coord_regs);
     const c::WorkspacePartition bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
     const auto slice=c::emit_workspace_address(bindings,layout,{s(72,2),s(74,2)});
@@ -175,20 +177,20 @@ void split_workspace_cases() {
         m.write(z.range,1);
         m.write(tiles_y.range,logical_y);
         m.write(split.index_pair.range,0xdeadbeef000000ffull);
-        assert(m.run(split.instructions,acc)==WorkspaceExit::fallthrough);
-        assert(m.read(z.range)==1 && m.read(coord_regs.element_shifts[0].range)==2);
+        REQUIRE(m.run(split.instructions,acc)==WorkspaceExit::fallthrough);
+        REQUIRE((m.read(z.range)==1 && m.read(coord_regs.element_shifts[0].range)==2));
         return m;
     };
 
     for (const auto& [flags,want_y,want_index]:std::array{
             std::array{0u,0u,1u},std::array{0x4000u,1u,0u},std::array{0x8000u,0u,1u}}) {
         auto m=coordinate(2,flags,1,3);
-        assert(m.read(split.normalized_y.binding.range)==want_y && m.read(split.index_pair.range.part(0))==want_index);
+        REQUIRE((m.read(split.normalized_y.binding.range)==want_y && m.read(split.index_pair.range.part(0))==want_index));
     }
-    assert(coordinate(1,0,0,1).read(split.index_pair.range)==0);
+    REQUIRE(coordinate(1,0,0,1).read(split.index_pair.range)==0);
     const auto mock0=c::checked_workspace_tile({0,1024,256},1,0,0,128);
     const auto mock1=c::checked_workspace_tile({0,1024,256},1,1,0,128);
-    assert(mock0.begin==1024 && mock0.end==1152 && mock1.begin==1280 && mock1.end==1408 && !mock0.overlaps(mock1));
+    REQUIRE((mock0.begin==1024 && mock0.end==1152 && mock1.begin==1280 && mock1.end==1408 && !mock0.overlaps(mock1)));
 
     // TL-10's CPU host record yields the following D base for batch 1.
     const auto active_run=[&](unsigned count,unsigned raw_y,bool alias_split0) {
@@ -202,11 +204,11 @@ void split_workspace_cases() {
                 std::pair{s(44),64u},std::pair{s(45),2048u},std::pair{s(42),64u}})
             m.write(r,value);
         if (alias_split0) m.write(split.index_pair.range.part(0),0);
-        assert(m.run(slice.instructions,acc)==WorkspaceExit::fallthrough && m.read(s(20,2))==0x805000);
+        REQUIRE((m.run(slice.instructions,acc)==WorkspaceExit::fallthrough && m.read(s(20,2))==0x805000));
         const auto d=m.read(s(16,2));
         const auto target=m.run(stores,acc,inputs.labels.split_one,inputs.labels.kernel_end);
-        assert(target==(count==1 ? WorkspaceExit::final_epilogue : WorkspaceExit::kernel_end));
-        if (count==1) assert(d==0x502000 && m.stores.empty());
+        REQUIRE(target==(count==1 ? WorkspaceExit::final_epilogue : WorkspaceExit::kernel_end));
+        if (count==1) REQUIRE((d==0x502000 && m.stores.empty()));
         return m;
     };
 
@@ -214,19 +216,14 @@ void split_workspace_cases() {
     const auto p0=active_run(2,0,false),p1=active_run(2,1,false),aliased=active_run(2,1,true);
     const auto a=c::checked_workspace_tile({0x500000,8192,16384},1,0,0,8192);
     const auto b=c::checked_workspace_tile({0x500000,8192,16384},1,1,0,8192);
-    assert(a.begin==0x502000 && a.end==0x504000 && b.begin==0x506000 && b.end==0x508000 && !a.overlaps(b));
-    assert(direct.stores.empty() && p0.clipped==0 && p1.clipped==0 && p0.stores.size()==4 && p1.stores.size()==4);
+    REQUIRE((a.begin==0x502000 && a.end==0x504000 && b.begin==0x506000 && b.end==0x508000 && !a.overlaps(b)));
+    REQUIRE((direct.stores.empty() && p0.clipped==0 && p1.clipped==0 && p0.stores.size()==4 && p1.stores.size()==4));
     for (unsigned i=0;i<4;++i) {
-        assert(p0.stores[i].first==0x502000+i*256 && p1.stores[i].first==0x506000+i*256);
-        assert(p0.stores[i].second==p0.accumulators[i] && p1.stores[i].second==p1.accumulators[i]);
-        assert(p0.stores[i].first+4<=a.end && p1.stores[i].first+4<=b.end);
+        REQUIRE((p0.stores[i].first==0x502000+i*256 && p1.stores[i].first==0x506000+i*256));
+        REQUIRE((p0.stores[i].second==p0.accumulators[i] && p1.stores[i].second==p1.accumulators[i]));
+        REQUIRE((p0.stores[i].first+4<=a.end && p1.stores[i].first+4<=b.end));
     }
-    assert(aliased.stores==p0.stores && aliased.stores.front().first<b.begin);
+    REQUIRE((aliased.stores==p0.stores && aliased.stores.front().first<b.begin));
 }
 
 } // namespace
-
-int main() {
-    batch_cases();
-    split_workspace_cases();
-}

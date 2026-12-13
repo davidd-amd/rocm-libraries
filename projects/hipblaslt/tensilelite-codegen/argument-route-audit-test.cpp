@@ -5,7 +5,7 @@
 #include "app/k0-external-arguments.hpp"
 #include "grouped-scalar-test-model.hpp"
 
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
 
 namespace {
 
@@ -20,12 +20,12 @@ void ordinary(const c::KernelEntryBindings& entry) {
     static_assert(a.offset==32 && offset_c.offset==148);
     const auto flat=app::k0_ordinary_routed_arguments(entry,ArgumentForm::Inline);
     const auto pointers=app::k0_ordinary_routed_arguments(entry,ArgumentForm::PointerArray);
-    assert(flat.form==ArgumentForm::Inline && !flat.grouped && !flat.pointer_array_offsets);
-    assert(pointers.form==ArgumentForm::PointerArray && !pointers.grouped && pointers.pointer_array_offsets);
-    assert(flat.fields.a.first==28 && pointers.fields.a.first==28);
+    REQUIRE((flat.form==ArgumentForm::Inline && !flat.grouped && !flat.pointer_array_offsets));
+    REQUIRE((pointers.form==ArgumentForm::PointerArray && !pointers.grouped && pointers.pointer_array_offsets));
+    REQUIRE((flat.fields.a.first==28 && pointers.fields.a.first==28));
     const auto& offsets=*pointers.pointer_array_offsets;
-    assert(offsets.argument_base.range.first==0 && offsets.c.offset==132);
-    assert(offsets.d.offset==124 && offsets.a.offset==140 && offsets.b.offset==148);
+    REQUIRE((offsets.argument_base.range.first==0 && offsets.c.offset==132));
+    REQUIRE((offsets.d.offset==124 && offsets.a.offset==140 && offsets.b.offset==148));
 
     auto payload_a=a;
     payload_a.offset=16;
@@ -39,10 +39,10 @@ void ordinary(const c::KernelEntryBindings& entry) {
     memory.memory[37]=0x94;
     memory.memory[38]=0x2;
     memory.write(c::s(0,2),memory.base+16);
-    assert(memory.execute(instructions).empty());
-    assert(memory.read(c::s(28,2))==0x100400000ULL && memory.read(c::s(72,2))==0x200000094ULL);
-    assert(memory.read(c::s(75))==1);
-    assert((memory.loads==std::vector<std::pair<unsigned,unsigned>>{{32,8},{148,8}}));
+    REQUIRE(memory.execute(instructions).empty());
+    REQUIRE((memory.read(c::s(28,2))==0x100400000ULL && memory.read(c::s(72,2))==0x200000094ULL));
+    REQUIRE(memory.read(c::s(75))==1);
+    REQUIRE((memory.loads==std::vector<std::pair<unsigned,unsigned>>{{32,8},{148,8}}));
 }
 
 void grouped(const c::KernelEntryBindings& entry) {
@@ -69,23 +69,27 @@ void grouped(const c::KernelEntryBindings& entry) {
         memory.write(entry.arg_type.range,ext ? 0xbf02 : 0xbf01);
         memory.write(entry.gsu.range,1);
         memory.write(entry.workgroups.range.part(0),2);
-        assert(memory.execute(select.instructions)==(ext ? "label_LoadExternalStruct" : ""));
-        assert(memory.read(select.problem_index)==1 && memory.read(select.local_workgroup)==0);
+        REQUIRE(memory.execute(select.instructions)==(ext ? "label_LoadExternalStruct" : ""));
+        REQUIRE((memory.read(select.problem_index)==1 && memory.read(select.local_workgroup)==0));
         (void)memory.execute(route->instructions);
         memory.wait();
-        assert(route->grouped && !route->pointer_array_offsets && route->grouped->record_stride==stride);
-        assert(memory.read(route->grouped->record_base.range)==memory.base+prefix+stride);
-        assert(memory.read(route->fields.a)==0x200811000ULL);
-        assert(route->fields.a.first==28 && memory.read(route->fields.m)==65);
+        REQUIRE((route->grouped && !route->pointer_array_offsets && route->grouped->record_stride==stride));
+        REQUIRE(memory.read(route->grouped->record_base.range)==memory.base+prefix+stride);
+        REQUIRE(memory.read(route->fields.a)==0x200811000ULL);
+        REQUIRE((route->fields.a.first==28 && memory.read(route->fields.m)==65));
         const auto a_load=std::pair{ext ? 260u : 148u,ext ? 8u : 64u};
-        assert(std::find(memory.loads.begin(),memory.loads.end(),a_load)!=memory.loads.end());
+        REQUIRE(std::find(memory.loads.begin(),memory.loads.end(),a_load)!=memory.loads.end());
     }
 }
 
 } // namespace
 
-int main() {
+TEST_CASE("Ordinary argument routes retain inline fields and pointer array offsets") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     ordinary(entry.bindings);
+}
+
+TEST_CASE("Grouped argument routes select the correct packed or external record") {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     grouped(entry.bindings);
 }

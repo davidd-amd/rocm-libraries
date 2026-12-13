@@ -7,10 +7,8 @@
 #include "probe.hpp"
 
 #include <array>
-#include <iostream>
+#include <catch2/catch_test_macros.hpp>
 #include <sstream>
-#include <stdexcept>
-#include <string_view>
 
 namespace {
 
@@ -18,12 +16,6 @@ namespace app = tensilelite::app;
 namespace codegen = tensilelite::codegen;
 using codegen::ComputeProbeMode;
 using codegen::WavefrontSize;
-
-void require(bool condition, std::string_view failure)
-{
-    if(!condition)
-        throw std::runtime_error(std::string(failure));
-}
 
 std::string render(const codegen::Sequence& sequence)
 {
@@ -55,82 +47,70 @@ codegen::ArtifactSet build_artifacts(ComputeProbeMode mode)
 void require_literals(const codegen::ArtifactSet& artifacts, ComputeProbeMode mode)
 {
     const bool batched = mode == ComputeProbeMode::batched;
-    require(artifacts.at("load-a.s") == "  s_load_dwordx2 s[24:25], s[0:1], 32\n",
-            "A pointer load differs from the K0 slot");
-    require(artifacts.at("alpha-guard.s")
-                == (batched ? "  v_cmp_eq_f32 vcc_lo, s12, 0.0\n"
-                            : "  v_cmp_eq_f32 vcc, s12, 0.0\n")
-                       + std::string("  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n"),
-            "Wrong alpha guard or wave condition");
-    require(artifacts.at("pack.s") == "  v_lshlrev_b32 v19, 16, v19\n"
+    CAPTURE(batched);
+    REQUIRE(artifacts.at("load-a.s") == "  s_load_dwordx2 s[24:25], s[0:1], 32\n");
+    REQUIRE(artifacts.at("alpha-guard.s")
+            == (batched ? "  v_cmp_eq_f32 vcc_lo, s12, 0.0\n"
+                        : "  v_cmp_eq_f32 vcc, s12, 0.0\n")
+                   + std::string("  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n"));
+    REQUIRE(artifacts.at("pack.s") == "  v_lshlrev_b32 v19, 16, v19\n"
                                       "  v_or_b32 v14, v18, v19\n"
                                       "  v_lshlrev_b32 v21, 16, v21\n"
-                                      "  v_or_b32 v15, v20, v21\n",
-            "Wrong half packing sequence");
+                                      "  v_or_b32 v15, v20, v21\n");
     const auto& probe = artifacts.at("probe.s");
-    require(probe.find(batched ? "native_mfma_batched_probe_not_k0:"
-                               : "native_mfma_normal_probe_not_k0:") != std::string::npos
-                && probe.find("    .wavefront_size: 64\n") != std::string::npos
-                && probe.find("    .kernarg_segment_size: 176\n") != std::string::npos,
-            "Unexpected probe identity or metadata");
+    REQUIRE(probe.find(batched ? "native_mfma_batched_probe_not_k0:"
+                               : "native_mfma_normal_probe_not_k0:") != std::string::npos);
+    REQUIRE(probe.find("    .wavefront_size: 64\n") != std::string::npos);
+    REQUIRE(probe.find("    .kernarg_segment_size: 176\n") != std::string::npos);
 }
 
-void require_comparator_rejects_mutations()
+}
+
+TEST_CASE("Artifact comparator reports the first changed byte or file")
 {
     using Kind = codegen::ArtifactDifferenceKind;
     using Difference = codegen::ArtifactDifference;
     const codegen::ArtifactSet expected{{"first.s", ""}, {"nested/probe.o", {"\0\xff", 2}}};
     auto candidate = expected;
     candidate.at("nested/probe.o")[1] = '\x7f';
-    require(codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, 0x7f},
-            "Changed binary byte was not detected");
+    // Changed binary byte was not detected.
+    REQUIRE((codegen::first_artifact_difference(expected, candidate)
+                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, 0x7f}));
     candidate.at("nested/probe.o").resize(1);
-    require(codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, {}},
-            "Unexpected end of file was not detected");
-    require(codegen::first_artifact_difference(candidate, expected)
-                == Difference{Kind::changed, "nested/probe.o", 1, {}, 0xff},
-            "Trailing binary byte was not detected");
+    // Unexpected end of file was not detected.
+    REQUIRE((codegen::first_artifact_difference(expected, candidate)
+                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, {}}));
+    // Trailing binary byte was not detected.
+    REQUIRE((codegen::first_artifact_difference(candidate, expected)
+                == Difference{Kind::changed, "nested/probe.o", 1, {}, 0xff}));
     candidate = expected;
     candidate.erase("first.s");
-    require(codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::missing, "first.s", 0, {}, {}},
-            "Missing empty artifact was not detected");
-    require(codegen::first_artifact_difference(candidate, expected)
-                == Difference{Kind::added, "first.s", 0, {}, {}},
-            "Added empty artifact was not detected");
+    // Missing empty artifact was not detected.
+    REQUIRE((codegen::first_artifact_difference(expected, candidate)
+                == Difference{Kind::missing, "first.s", 0, {}, {}}));
+    // Added empty artifact was not detected.
+    REQUIRE((codegen::first_artifact_difference(candidate, expected)
+                == Difference{Kind::added, "first.s", 0, {}, {}}));
     candidate.emplace("renamed.s", "");
-    require(codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::missing, "first.s", 0, {}, {}},
-            "Renamed artifact was not detected at the first differing name");
+    // Renamed artifact was not detected at the first differing name.
+    REQUIRE((codegen::first_artifact_difference(expected, candidate)
+                == Difference{Kind::missing, "first.s", 0, {}, {}}));
 }
 
-}
-
-int main()
+TEST_CASE("Compute probe primitives stay identical across interleaved requests")
 {
-    try
-    {
-        constexpr std::array modes{ComputeProbeMode::compute, ComputeProbeMode::batched};
-        const std::array references{build_artifacts(modes[0]), build_artifacts(modes[1])};
+    constexpr std::array modes{ComputeProbeMode::compute, ComputeProbeMode::batched};
+    const std::array references{build_artifacts(modes[0]), build_artifacts(modes[1])};
+    for(std::size_t i = 0; i < modes.size(); ++i)
+        require_literals(references[i], modes[i]);
+    REQUIRE(references[0].at("probe.s") != references[1].at("probe.s"));
+    for(unsigned round = 0; round < 3; ++round)
         for(std::size_t i = 0; i < modes.size(); ++i)
-            require_literals(references[i], modes[i]);
-        require(references[0].at("probe.s") != references[1].at("probe.s"),
-                "Interleaved requests must produce distinct probes");
-        for(unsigned round = 0; round < 3; ++round)
-            for(std::size_t i = 0; i < modes.size(); ++i)
-                if(const auto diff
-                   = codegen::first_artifact_difference(references[i], build_artifacts(modes[i])))
-                    throw std::runtime_error(std::string(i == 0 ? "Ordinary" : "Batched")
-                                             + " probe changed in memory: " + diff->name
-                                             + " at byte " + std::to_string(diff->offset));
-        require_comparator_rejects_mutations();
-        std::cout << "Three interleaved repetitions of both requests match in memory.\n";
-    }
-    catch(const std::exception& error)
-    {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
+        {
+            CAPTURE(round, modes[i]);
+            const auto diff = codegen::first_artifact_difference(references[i], build_artifacts(modes[i]));
+            if(diff)
+                FAIL("Probe changed in memory: " << diff->name << " at byte " << diff->offset);
+            REQUIRE_FALSE(diff.has_value());
+        }
 }

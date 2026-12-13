@@ -5,7 +5,8 @@
 
 #include <algorithm>
 #include <bit>
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <numeric>
 
@@ -39,8 +40,10 @@ struct Machine {
         std::map<std::string_view,std::size_t> labels;
         std::vector<const c::Instruction*> instructions;
         for (const auto& section:program.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                assert(labels.emplace(label->name,instructions.size()).second);
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+                const auto inserted=labels.emplace(label->name,instructions.size()).second;
+                REQUIRE(inserted);
+            }
             if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
                 for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::Instruction>(node));
         }
@@ -60,12 +63,12 @@ struct Machine {
             const auto put_f32=[&](float n) { put(std::bit_cast<std::uint32_t>(n)); };
             const auto f64=[&](unsigned i) {
                 const auto pair=std::get<c::Reg>(inst.operands.at(i));
-                assert(pair.width==2);
+                REQUIRE(pair.width==2);
                 return std::bit_cast<double>(std::uint64_t(reg(pair.part(0)))|(std::uint64_t(reg(pair.part(1)))<<32));
             };
             const auto put_f64=[&](double n) {
                 const auto pair=std::get<c::Reg>(inst.operands[0]);
-                assert(pair.width==2);
+                REQUIRE(pair.width==2);
                 const auto bits=std::bit_cast<std::uint64_t>(n);
                 reg(pair.part(0))=static_cast<std::uint32_t>(bits);
                 reg(pair.part(1))=static_cast<std::uint32_t>(bits>>32);
@@ -76,14 +79,14 @@ struct Machine {
                 pc=labels.at(target);
             } else if (op=="s_mov_b64") {
                 if (const auto* dest=std::get_if<c::Reg>(&inst.operands[0])) {
-                    assert(value(1)==0);
+                    REQUIRE(value(1)==0);
                     pair(*dest,0);
                 } else {
-                    assert(std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1);
+                    REQUIRE((std::get<std::string>(inst.operands[0])=="exec" && signed_value(1)==-1));
                     exec=true;
                 }
             } else if (op=="v_readfirstlane_b32") {
-                assert(exec);
+                REQUIRE(exec);
                 put(value(1));
             } else if (op.starts_with("v_") && !exec) continue;
             else if (op=="s_mov_b32") put(value(1));
@@ -189,38 +192,39 @@ CaseState setup(const c::SplitPartition& p,unsigned k,unsigned packed,unsigned r
     m.run(p.coordinates.instructions);
     const auto normalized=m.reg(p.coordinates.normalized_y.binding.range);
     const auto split=m.reg(p.coordinates.index_pair.range.part(0));
-    if ((packed&0xfff)==1) assert(m.pair(p.coordinates.index_pair.range)==0);
-    for (const auto entry:coord_regs.element_shifts) assert(m.reg(entry.range)==2);
+    if ((packed&0xfff)==1) REQUIRE(m.pair(p.coordinates.index_pair.range)==0);
+    for (const auto entry:coord_regs.element_shifts) REQUIRE(m.reg(entry.range)==2);
     m.run(p.mapped.instructions);
-    assert(m.reg(p.mapped.batch.range)==7);
+    REQUIRE(m.reg(p.mapped.batch.range)==7);
     for (unsigned i=0;i<2;++i) {
         m.run(p.loop.start_offsets[i]);
         const auto start=m.pair(p.loop.start_offset_elements);
         if (i==0) {
             m.pair(stagger_inputs.reads[0].descriptor.range,bases[0]+start*2);
         } else {
-            assert((m.pair(stagger_inputs.reads[0].descriptor.range)-bases[0])/2==start);
+            REQUIRE((m.pair(stagger_inputs.reads[0].descriptor.range)-bases[0])/2==start);
             m.pair(stagger_inputs.reads[1].descriptor.range,bases[1]+start*66);
         }
     }
     const auto start=m.pair(p.loop.start_offset_elements);
     m.run(p.loop.read_increments);
     m.run(p.loop.full_count);
-    assert(m.exec && m.reg(gsu.range)==(packed_prefix|packed));
-    assert(m.reg(p.loop.count.remaining.range)==m.reg(p.loop.count.original.range));
-    assert(m.reg(p.coordinates.index_pair.range.part(0))==split);
+    REQUIRE((m.exec && m.reg(gsu.range)==(packed_prefix|packed)));
+    REQUIRE(m.reg(p.loop.count.remaining.range)==m.reg(p.loop.count.original.range));
+    REQUIRE(m.reg(p.coordinates.index_pair.range.part(0))==split);
     return {std::move(m),normalized,split,start};
 }
 
 void coordinate_cases(const c::SplitPartition& p) {
     const auto check=[&](unsigned y_in,unsigned packed,unsigned split,unsigned normalized,unsigned mx,unsigned my,
                          unsigned first,unsigned inc) {
+        CAPTURE(y_in, packed);
         auto c=setup(p,384,packed,0,y_in,2);
-        assert(c.split==split && c.normalized_y==normalized);
-        assert(c.m.reg(p.mapped.x.range)==mx && c.m.reg(p.mapped.y.range)==my);
-        assert(c.start==first*32);
-        assert(c.m.reg(p.loop.increments[0].range)==inc && c.m.reg(p.loop.increments[1].range)==inc*33);
-        assert(c.m.reg(p.loop.count.remaining.range)==((packed&0xfff)==1 ? 12:6));
+        REQUIRE((c.split==split && c.normalized_y==normalized));
+        REQUIRE((c.m.reg(p.mapped.x.range)==mx && c.m.reg(p.mapped.y.range)==my));
+        REQUIRE(c.start==first*32);
+        REQUIRE((c.m.reg(p.loop.increments[0].range)==inc && c.m.reg(p.loop.increments[1].range)==inc*33));
+        REQUIRE(c.m.reg(p.loop.count.remaining.range)==((packed&0xfff)==1 ? 12:6));
     };
     check(1,1,0,1,1,0,0,64);
     check(1,2,1,0,0,0,1,128);
@@ -235,31 +239,33 @@ void partition_cases(const c::SplitPartition& p) {
     const auto check=[&](unsigned k,unsigned flags,std::initializer_list<std::vector<unsigned>> expected,
                          std::initializer_list<unsigned> tails) {
         const auto split_count=static_cast<unsigned>(expected.size());
+        CAPTURE(k, flags, split_count);
         std::vector<unsigned> observed;
         unsigned split=0;
         for (const auto& want:expected) {
+            CAPTURE(split);
             const auto raw_y=(flags&y_flag) ? split*3:split;
             auto state=setup(p,k,flags|split_count,0,raw_y,1);
             auto& m=state.m;
-            assert(state.split==split && state.normalized_y==0);
-            assert(state.start%32==0);
+            REQUIRE((state.split==split && state.normalized_y==0));
+            REQUIRE(state.start%32==0);
             const auto full=m.reg(p.loop.count.remaining.range);
             const auto inc=m.reg(p.loop.increments[0].range);
-            assert(inc%64==0 && m.reg(p.loop.increments[1].range)==33*inc);
+            REQUIRE((inc%64==0 && m.reg(p.loop.increments[1].range)==33*inc));
             std::vector<unsigned> steps;
             for (unsigned step=0;step<full;++step)
                 steps.push_back(state.start/32+step*(inc/64));
-            assert(steps==want);
+            REQUIRE(steps==want);
             observed.insert(observed.end(),steps.begin(),steps.end());
             m.run(p.loop.tail);
-            assert(m.exec && m.reg(p.loop.count.original.range)==full);
-            assert(m.reg(p.loop.count.remaining.range)==tails.begin()[split]);
+            REQUIRE((m.exec && m.reg(p.loop.count.original.range)==full));
+            REQUIRE(m.reg(p.loop.count.remaining.range)==tails.begin()[split]);
             ++split;
         }
         std::sort(observed.begin(),observed.end());
         std::vector<unsigned> complete(k/32);
         std::iota(complete.begin(),complete.end(),0);
-        assert(observed==complete);
+        REQUIRE(observed==complete);
     };
     check(65,0,{{0,1}}, {1});
     check(137,0,{{0,3},{1},{2}}, {0,9,0});
@@ -275,22 +281,22 @@ void partition_cases(const c::SplitPartition& p) {
 void check_stagger_handoff(const c::SplitPartition& p) {
     auto state=setup(p,384,2,0,3,1);
     auto& m=state.m;
-    assert(state.split==1 && state.normalized_y==1 && state.start==32);
-    assert(m.reg(p.loop.count.original.range)==6);
+    REQUIRE((state.split==1 && state.normalized_y==1 && state.start==32));
+    REQUIRE(m.reg(p.loop.count.original.range)==6);
     for (const auto& read:stagger_inputs.reads) m.pair(read.shadow_limit.range,0x100000020ull);
     m.reg(stagger_inputs.packed.range)=0x2220;
     auto wrong=m;
     wrong.reg(p.loop.count.remaining.range)=wrong.reg(p.loop.count.original.range)=12;
     wrong.run(p.stagger.initialize);
     m.run(p.stagger.initialize);
-    assert(m.reg(p.stagger.wrap_target.range)==2 && wrong.reg(p.stagger.wrap_target.range)==6);
-    assert(m.pair(stagger_inputs.reads[0].descriptor.range)==0x20040);
-    assert(wrong.pair(stagger_inputs.reads[0].descriptor.range)==0x20240);
+    REQUIRE((m.reg(p.stagger.wrap_target.range)==2 && wrong.reg(p.stagger.wrap_target.range)==6));
+    REQUIRE(m.pair(stagger_inputs.reads[0].descriptor.range)==0x20040);
+    REQUIRE(wrong.pair(stagger_inputs.reads[0].descriptor.range)==0x20240);
 
     const auto global_step=[&] {
         const auto a=(m.pair(stagger_inputs.reads[0].descriptor.range)-bases[0])/64;
         const auto b=(m.pair(stagger_inputs.reads[1].descriptor.range)-bases[1])/2112;
-        assert(a==b);
+        REQUIRE(a==b);
         return static_cast<unsigned>(a);
     };
     std::vector<unsigned> seen{global_step()};
@@ -300,14 +306,19 @@ void check_stagger_handoff(const c::SplitPartition& p) {
         m.run(p.stagger.scheduled_advance[0]);
         seen.push_back(global_step());
     }
-    assert((seen==std::vector<unsigned>{1,3,5,7,9,11}));
+    REQUIRE((seen==std::vector<unsigned>{1,3,5,7,9,11}));
 }
 
 } // namespace
 
-int main() {
-    const auto p=partition();
-    coordinate_cases(p);
-    partition_cases(p);
-    check_stagger_handoff(p);
+TEST_CASE("Split coordinates normalize Y before workgroup mapping", "[gsu][partition]") {
+    coordinate_cases(partition());
+}
+
+TEST_CASE("Split partitions cover full reduction steps and assign partial tails", "[gsu][partition]") {
+    partition_cases(partition());
+}
+
+TEST_CASE("Stagger traversal uses the split-local reduction count", "[gsu][partition]") {
+    check_stagger_handoff(partition());
 }

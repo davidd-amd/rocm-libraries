@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "batch.hpp"
-#include <cassert>
+
+#include <catch2/catch_test_macros.hpp>
+
 #include <fstream>
-#include <iostream>
 #include <map>
+
+namespace {
 struct Machine {
     std::array<std::uint32_t,128> regs{};
     std::map<std::uint64_t,std::uint64_t> memory;
@@ -38,17 +41,20 @@ struct Machine {
         }
     }
 };
-int main(int argc,char** argv) {
+}
+
+TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
     using tensilelite::codegen::BatchTensor;
     using tensilelite::codegen::pointer_array_base;
     using tensilelite::codegen::s;
     using tensilelite::codegen::strided_batch_bases;
-    using tensilelite::codegen::v;
-    if(argc!=2) return 2;
-    std::ifstream fixture(argv[1]); assert(fixture);
+    CAPTURE(TL_BATCH_CASES_PATH);
+    std::ifstream fixture(TL_BATCH_CASES_PATH);
+    REQUIRE(fixture.is_open());
     std::uint64_t general,enabled,base,stride,batch,bytes,offset,matrix,expected;
     unsigned checks=0;
     while(fixture>>general>>enabled>>base>>stride>>batch>>bytes>>offset>>matrix>>expected) {
+        CAPTURE(checks, general, enabled, batch);
         Machine machine;
         machine.pair(s(0,2),base); machine.pair(s(2,2),offset);
         machine.regs[4]=batch; machine.regs[5]=stride;
@@ -61,18 +67,23 @@ int main(int argc,char** argv) {
             const std::array tensors{BatchTensor{s(0,2),s(5),unsigned(bytes)}};
             machine.run(strided_batch_bases(tensors,s(4),s(6,2)));
         }
-        assert(machine.pair(s(0,2))==expected);
-        assert(machine.loads==(general && enabled?1u:0u));
-        assert(machine.pair(s(2,2))==offset && machine.regs[4]==batch && machine.regs[5]==stride);
+        REQUIRE(machine.pair(s(0,2))==expected);
+        REQUIRE(machine.loads==(general && enabled?1u:0u));
+        REQUIRE(machine.pair(s(2,2))==offset);
+        REQUIRE(machine.regs[4]==batch);
+        REQUIRE(machine.regs[5]==stride);
         ++checks;
     }
-    assert(fixture.eof() && checks==192);
-    unsigned rejections=0;
+    REQUIRE(fixture.eof());
+    REQUIRE(checks==192);
+}
+
+TEST_CASE("Batch pointer loads reject invalid scratch registers", "[batch]") {
+    using tensilelite::codegen::pointer_array_base;
+    using tensilelite::codegen::s;
+    using tensilelite::codegen::v;
     for(const auto bad:{s(0,2),s(2,2),s(4,2),s(7,2),v(6,2),s(6)}) {
-        try { (void)pointer_array_base(s(0,2),s(2,2),s(4),bad); }
-        catch(const std::invalid_argument&) { ++rejections; }
+        CAPTURE(bad.first, bad.width);
+        REQUIRE_THROWS_AS((void)pointer_array_base(s(0,2),s(2,2),s(4),bad), std::invalid_argument);
     }
-    assert(rejections==6);
-    std::cerr<<"batch_fixture_checks="<<checks<<" alias_shape_rejections="<<rejections<<'\n';
-    std::cout<<pointer_array_base(s(0,2),s(2,2),s(4),s(6,2));
 }

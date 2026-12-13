@@ -6,6 +6,8 @@
 #include "grouped-scalar-test-model.hpp"
 #include "workspace-test-model.hpp"
 
+#include <catch2/catch_test_macros.hpp>
+
 #include <bit>
 #include <map>
 
@@ -28,7 +30,7 @@ void copy_node(c::Sequence& target,const c::Node& node) {
     case 2: target.emit(op.opcode,{a[0],a[1]}); break;
     case 3: target.emit(op.opcode,{a[0],a[1],a[2]}); break;
     case 4: target.emit(op.opcode,{a[0],a[1],a[2],a[3]}); break;
-    default: assert(false);
+    default: FAIL("unexpected node type");
     }
 }
 
@@ -41,7 +43,7 @@ c::KernelAssembly dereference_before_zero_guard(c::KernelAssembly code) {
             if (body->styles[i].comment!="Don't dereference Pointer array if SizesSum == 0") continue;
             constexpr std::array order{"s_cmp_eq_u32","s_cbranch_scc1","s_add_u32","s_addc_u32","s_load_dwordx2","s_waitcnt"};
             for (unsigned j=0;j<order.size();++j)
-                assert(std::get<c::Instruction>(nodes.at(i+j)).opcode==order[j]);
+                REQUIRE(std::get<c::Instruction>(nodes.at(i+j)).opcode==order[j]);
             c::Sequence mutant;
             for (unsigned j=0;j<i;++j) copy_node(mutant,nodes[j]);
             // Move slot address, pointer load and its wait before the guard.
@@ -88,8 +90,8 @@ void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
         pair(0x1018,m.base+0x2000); pair(0x3018,m.base+0x4000);
         pair(0x5018,m.base+0x6000); pair(0x7018,m.base+0x8000);
         pair(0x907c,0x20); pair(0x9084,0x10); pair(0x908c,0x30); pair(0x9094,0x40);
-        assert(m.execute(batch.prepad).empty() && m.execute(alpha_guard).empty());
-        assert(m.execute(batch.a_tile).empty() && m.loads.empty());
+        REQUIRE((m.execute(batch.prepad).empty() && m.execute(alpha_guard).empty()));
+        REQUIRE((m.execute(batch.a_tile).empty() && m.loads.empty()));
         return m;
     };
 
@@ -97,16 +99,16 @@ void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
                          const c::KernelAssembly& b, const std::vector<Pair>& a_events,
                          const std::vector<Pair>& b_events) {
         auto m=prepare(k,alpha);
-        assert(m.read(f.k)==effective);
+        REQUIRE(m.read(f.k)==effective);
         m.write(regs.split_offset,0);
-        assert(m.execute(a).empty() && m.loads==a_events);
+        REQUIRE((m.execute(a).empty() && m.loads==a_events));
         m.loads.clear(); m.write(regs.split_offset,0);
-        assert(m.execute(b).empty() && m.loads==b_events);
+        REQUIRE((m.execute(b).empty() && m.loads==b_events));
         m.loads.clear();
-        assert(m.execute(batch.cd).empty());
-        assert((m.loads==std::vector<Pair>{{0x5018,8},{0x9084,8},{0x7018,8},{0x907c,8}}));
-        assert(m.read(s(batch.stores[0].descriptor.range.first,2))==m.base+0x6010);
-        assert(m.read(s(batch.stores[1].descriptor.range.first,2))==m.base+0x8020);
+        REQUIRE(m.execute(batch.cd).empty());
+        REQUIRE((m.loads==std::vector<Pair>{{0x5018,8},{0x9084,8},{0x7018,8},{0x907c,8}}));
+        REQUIRE(m.read(s(batch.stores[0].descriptor.range.first,2))==m.base+0x6010);
+        REQUIRE(m.read(s(batch.stores[1].descriptor.range.first,2))==m.base+0x8020);
     };
 
     check(0,0x3f800000,0,batch.a_descriptor_b_tile,batch.b_descriptor_offsets,{},{});
@@ -157,8 +159,8 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
     const auto& p=traversal.partition;
     const auto ordinary=app::emit_k0_output_setup(entry,route,traversal,batch_in).ordinary;
     const auto workspace=app::emit_k0_workspace(traversal,route,batch_in,tiles_x,tiles_y,free,ordinary.lanes);
-    assert(workspace.slice.partition.index_pair.range.first==p.coordinates.index_pair.range.first
-           && ordinary.accumulators.first==traversal.reduction.accumulators.first);
+    REQUIRE((workspace.slice.partition.index_pair.range.first==p.coordinates.index_pair.range.first
+           && ordinary.accumulators.first==traversal.reduction.accumulators.first));
 
     const std::array<std::vector<unsigned>,2> expected_steps{{{0,2,4},{1,3}}};
     const std::array<std::uint64_t,2> expected_base{0x501080,0x503180};
@@ -173,19 +175,19 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
                 std::pair{f.stride_b.part(0),32u},std::pair{f.stride_c.part(0),33u},
                 std::pair{f.stride_d.part(0),33u},std::pair{f.stride_c.part(1),1056u},
                 std::pair{f.stride_d.part(1),1056u}}) m.write(r,n);
-        const auto exec=[&](const c::KernelAssembly& part) { assert(m.run(part,accumulators)==WorkspaceExit::fallthrough); };
+        const auto exec=[&](const c::KernelAssembly& part) { REQUIRE(m.run(part,accumulators)==WorkspaceExit::fallthrough); };
         exec(p.coordinates.instructions); exec(p.mapped.instructions);
-        assert(m.read(p.coordinates.index_pair.range.part(0))==index && m.read(p.mapped.y.range)==0
-               && m.read(p.mapped.x.range)==1 && m.read(p.mapped.batch.range)==batch);
+        REQUIRE((m.read(p.coordinates.index_pair.range.part(0))==index && m.read(p.mapped.y.range)==0
+               && m.read(p.mapped.x.range)==1 && m.read(p.mapped.batch.range)==batch));
         exec(p.loop.start_offsets[0]); exec(p.loop.start_offsets[1]);
         const auto start=m.read(p.loop.start_offset_elements);
         exec(p.loop.read_increments); exec(p.loop.full_count);
         const auto inc=m.read(p.loop.increments[0].range);
         const auto count=m.read(p.loop.count.original.range);
-        assert(inc==128 && count==expected_steps[index].size());
+        REQUIRE((inc==128 && count==expected_steps[index].size()));
         std::vector<unsigned> steps;
         for (unsigned i=0;i<count;++i) steps.push_back(start/32+i*inc/64);
-        assert(steps==expected_steps[index]);
+        REQUIRE(steps==expected_steps[index]);
 
         // Seed read SRDs after the already checked start offsets. The disabled
         // stagger initialization must preserve these pointer bases.
@@ -194,9 +196,9 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
             m.write(read.shadow_limit.range,0x100000);
         }
         exec(p.stagger.initialize);
-        assert(m.read(p.stagger.wrap_target.range)==2);
+        REQUIRE(m.read(p.stagger.wrap_target.range)==2);
         for (const auto& read:traversal.addresses.reads)
-            assert(m.read(s(read.descriptor.range.first,2))==0x123000);
+            REQUIRE(m.read(s(read.descriptor.range.first,2))==0x123000);
 
         // Follow the emitted strided C/D fragment with the same split and tile
         // bindings. The separate scalar model represents its pending loads.
@@ -205,50 +207,54 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
                 f.stride_c,f.stride_d,batch_regs.stores[0].element_shift.range,batch_regs.stores[1].element_shift.range})
             addresses.write(r,m.read(r));
         addresses.write(f.c,W); addresses.write(f.d,W);
-        assert(addresses.execute(traversal.addresses.cd).empty() && addresses.loads.empty());
+        REQUIRE((addresses.execute(traversal.addresses.cd).empty() && addresses.loads.empty()));
         for (const auto& store:traversal.addresses.stores)
             for (unsigned i=0;i<4;++i) {
                 const auto r=store.descriptor.range.part(i);
                 m.write(r,addresses.read(r));
             }
-        assert(m.read(s(16,2))==0x501080);
+        REQUIRE(m.read(s(16,2))==0x501080);
         exec(workspace.slice.instructions);
-        assert(m.read(s(16,2))==expected_base[index]);
+        REQUIRE(m.read(s(16,2))==expected_base[index]);
 
         exec(p.loop.tail);
-        assert(m.read(p.loop.count.remaining.range)==0);
+        REQUIRE(m.read(p.loop.count.remaining.range)==0);
         exec(ordinary.instructions);
-        assert(m.read(ordinary.lanes.m)==32+serial && m.read(ordinary.lanes.n)==0);
+        REQUIRE((m.read(ordinary.lanes.m)==32+serial && m.read(ordinary.lanes.n)==0));
         if (permit_oob) m.write(f.m,34); // Mutate only the workspace M predicate, not the split layout.
         const auto value=std::bit_cast<std::uint32_t>(index ? 5.0f : 3.0f);
         m.accumulators.fill(value);
-        assert(m.run(workspace.stores,accumulators,"label_GSU_5","label_KernelEnd")==WorkspaceExit::kernel_end);
+        REQUIRE(m.run(workspace.stores,accumulators,"label_GSU_5","label_KernelEnd")==WorkspaceExit::kernel_end);
         return m;
     };
 
     std::map<std::uint64_t,std::uint32_t> partials;
     for (unsigned index=0;index<2;++index) {
         const auto valid=run(index,0,false),invalid=run(index,1,false),unmasked=run(index,1,true);
-        assert(valid.stores.size()==4 && valid.clipped==0 && invalid.stores.empty() && invalid.clipped==4);
-        assert(unmasked.stores.size()==4 && unmasked.stores.front().first==expected_base[index]+132);
+        REQUIRE((valid.stores.size()==4 && valid.clipped==0 && invalid.stores.empty() && invalid.clipped==4));
+        REQUIRE((unmasked.stores.size()==4 && unmasked.stores.front().first==expected_base[index]+132));
         for (unsigned j=0;j<4;++j) {
-            assert(valid.stores[j].first==expected_base[index]+128+132*j);
-            assert(partials.emplace(valid.stores[j]).second);
+            REQUIRE(valid.stores[j].first==expected_base[index]+128+132*j);
+            REQUIRE(partials.emplace(valid.stores[j]).second);
         }
     }
     const auto a=c::checked_workspace_tile({W,4224,8448},batch,0,0,4224);
     const auto b=c::checked_workspace_tile({W,4224,8448},batch,1,0,4224);
-    assert(a.begin==0x501080 && a.end==0x502100 && b.begin==0x503180 && b.end==0x504200 && !a.overlaps(b));
+    REQUIRE((a.begin==0x501080 && a.end==0x502100 && b.begin==0x503180 && b.end==0x504200 && !a.overlaps(b)));
     const auto final=convert(partials,33);
     const auto wrong=convert(partials,34);
-    assert(final.size()==2112 && final.at(0x401500)==34.0f && !final.contains(0x401504));
-    assert(wrong.contains(0x401504)); // A final row-extent mutation admits the first invalid row.
+    REQUIRE((final.size()==2112 && final.at(0x401500)==34.0f && !final.contains(0x401504)));
+    REQUIRE(wrong.contains(0x401504)); // A final row-extent mutation admits the first invalid row.
 }
 
 } // namespace
 
-int main() {
+TEST_CASE("Pointer array loads respect the effective K zero guard") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     guarded_pointer_routes(entry.bindings);
+}
+
+TEST_CASE("Uneven splits traverse K independently and clip partial and final output") {
+    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     uneven_split_edge(entry.bindings);
 }

@@ -5,7 +5,8 @@
 
 #include <algorithm>
 #include <bit>
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 #include <map>
 
 namespace {
@@ -32,8 +33,10 @@ struct ScalarMachine {
         std::map<std::string_view,std::size_t> labels;
         std::vector<const c::Instruction*> nodes;
         for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                assert(labels.emplace(label->name,nodes.size()).second);
+            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+                const auto inserted=labels.emplace(label->name,nodes.size()).second;
+                REQUIRE(inserted);
+            }
             if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
                 for (const auto& node:block->sequence.nodes()) nodes.push_back(&std::get<c::Instruction>(node));
         }
@@ -102,8 +105,8 @@ ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsign
         m.pair(inputs.reads[i].shadow_limit.range,0x100000020ull);
     }
     m.run(traversal.initialize);
-    assert(m.at(tile.batch.range)==3 && m.at(count.original.range)==steps && m.at(count.remaining.range)==steps);
-    assert(m.at(inputs.packed.range)==(preserves ? packed : packed&0xff));
+    REQUIRE((m.at(tile.batch.range)==3 && m.at(count.original.range)==steps && m.at(count.remaining.range)==steps));
+    REQUIRE(m.at(inputs.packed.range)==(preserves ? packed : packed&0xff));
     return m;
 }
 
@@ -113,7 +116,7 @@ std::vector<unsigned> full_steps(ScalarMachine& m,const c::StaggerTraversal& tra
     const auto take=[&](auto& order) {
         const auto a=(m.pair(inputs.reads[0].descriptor.range)-bases[0])/increments[0];
         const auto b=(m.pair(inputs.reads[1].descriptor.range)-bases[1])/increments[1];
-        assert(a==b && a<steps);
+        REQUIRE((a==b && a<steps));
         order.push_back(static_cast<unsigned>(a));
     };
     std::vector<unsigned> order;
@@ -131,35 +134,37 @@ std::vector<unsigned> full_steps(ScalarMachine& m,const c::StaggerTraversal& tra
 
 void order_cases(const c::StaggerTraversal& traversal) {
     auto eight=prepare(traversal,8,0x2108,0,1);
-    assert(eight.at(traversal.wrap_target.range)==4);
-    assert(eight.pair(inputs.reads[0].descriptor.range)==0x20080);
-    assert(eight.pair(inputs.reads[1].descriptor.range)==0x41080);
-    assert(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[0].range))==-448);
-    assert(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[1].range))==-14784);
+    REQUIRE(eight.at(traversal.wrap_target.range)==4);
+    REQUIRE(eight.pair(inputs.reads[0].descriptor.range)==0x20080);
+    REQUIRE(eight.pair(inputs.reads[1].descriptor.range)==0x41080);
+    REQUIRE(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[0].range))==-448);
+    REQUIRE(std::bit_cast<std::int64_t>(eight.pair(registers.wrap[1].range))==-14784);
     const std::vector<unsigned> expected{2,3,4,5,6,7,0,1};
     auto got=full_steps(eight,traversal);
-    assert(got==expected);
+    REQUIRE(got==expected);
     std::sort(got.begin(),got.end());
-    assert(got!=expected);
+    REQUIRE(got!=expected);
 
     auto zero=prepare(traversal,0,0x2108,0,1);
-    assert(zero.at(traversal.wrap_target.range)==2 && full_steps(zero,traversal).empty());
+    REQUIRE((zero.at(traversal.wrap_target.range)==2 && full_steps(zero,traversal).empty()));
     zero.run(traversal.tail_restore);
-    assert(zero.pair(inputs.reads[0].descriptor.range)==0x20000);
-    assert(zero.pair(inputs.reads[1].descriptor.range)==0x40000);
+    REQUIRE(zero.pair(inputs.reads[0].descriptor.range)==0x20000);
+    REQUIRE(zero.pair(inputs.reads[1].descriptor.range)==0x40000);
     auto one=prepare(traversal,1,0x2108,0,2);
-    assert(full_steps(one,traversal)==std::vector<unsigned>{0});
+    REQUIRE(full_steps(one,traversal)==std::vector<unsigned>{0});
 
     auto short_split=prepare(traversal,6,0x2220,0,1);
-    assert(short_split.at(traversal.wrap_target.range)==2);
-    assert((full_steps(short_split,traversal)==std::vector<unsigned>{0,1,2,3,4,5}));
-    assert(prepare(traversal,12,0x2220,0,1).at(traversal.wrap_target.range)==6);
+    REQUIRE(short_split.at(traversal.wrap_target.range)==2);
+    REQUIRE((full_steps(short_split,traversal)==std::vector<unsigned>{0,1,2,3,4,5}));
+    REQUIRE(prepare(traversal,12,0x2220,0,1).at(traversal.wrap_target.range)==6);
     constexpr std::array targets{4u,4u,8u,8u,8u};
-    for (unsigned selector=0;selector<targets.size();++selector)
-        assert(prepare(traversal,8,(selector<<13)|0x0108,1,1).at(traversal.wrap_target.range)==targets[selector]);
-    assert(prepare(traversal,8,0x2108,1,2).at(traversal.wrap_target.range)==6); // Partial Y band.
+    for (unsigned selector=0;selector<targets.size();++selector) {
+        CAPTURE(selector);
+        REQUIRE(prepare(traversal,8,(selector<<13)|0x0108,1,1).at(traversal.wrap_target.range)==targets[selector]);
+    }
+    REQUIRE(prepare(traversal,8,0x2108,1,2).at(traversal.wrap_target.range)==6); // Partial Y band.
     auto first_wrap=prepare(traversal,4,0x8004,0,0);
-    assert((full_steps(first_wrap,traversal)==std::vector<unsigned>{3,0,1,2}));
+    REQUIRE((full_steps(first_wrap,traversal)==std::vector<unsigned>{3,0,1,2}));
 }
 
 void product_stagger_cases() {
@@ -167,18 +172,18 @@ void product_stagger_cases() {
     product_inputs.decode=c::StaggerDecode::preserve_packed;
     const auto traversal=c::emit_stagger_traversal(tile,count,product_inputs,registers);
     auto m=prepare(traversal,8,0x2108,0,1,true);
-    assert(m.at(traversal.wrap_target.range)==4);
+    REQUIRE(m.at(traversal.wrap_target.range)==4);
     const auto expect=std::array{0x20080ull,0x41080ull};
     for (unsigned i=0;i<2;++i) {
-        assert(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
+        REQUIRE(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
         m.pair(inputs.reads[i].descriptor.range,bases[i]);
         m.pair(inputs.reads[i].shadow_limit.range,0x100000020ull);
     }
     // Simulate a second setup at the same tile using the same packed word.
     m.run(traversal.initialize);
-    assert(m.at(inputs.packed.range)==0x2108 && m.at(traversal.wrap_target.range)==4);
+    REQUIRE((m.at(inputs.packed.range)==0x2108 && m.at(traversal.wrap_target.range)==4));
     for (unsigned i=0;i<2;++i)
-        assert(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
+        REQUIRE(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
 }
 
 void descriptor_cases(const c::StaggerTraversal& traversal) {
@@ -187,29 +192,27 @@ void descriptor_cases(const c::StaggerTraversal& traversal) {
     m.pair(a.descriptor.range,0xfffffff0ull);
     m.pair(a.shadow_limit.range,0x100000020ull);
     m.run(traversal.first_advance);
-    assert(m.pair(a.descriptor.range)==0x100000030ull);
-    assert(m.pair(a.shadow_limit.range)==0xffffffe0 && m.at(a.descriptor.range.part(2))==0xffffffe0u);
+    REQUIRE(m.pair(a.descriptor.range)==0x100000030ull);
+    REQUIRE((m.pair(a.shadow_limit.range)==0xffffffe0 && m.at(a.descriptor.range.part(2))==0xffffffe0u));
     m.at(count.remaining.range)=4;
     m.run(traversal.scheduled_advance[1]);
-    assert(m.pair(a.descriptor.range)==0xfffffe70);
-    assert(m.pair(a.shadow_limit.range)==0x1000001a0ull && m.at(a.descriptor.range.part(2))==0xffffffffu);
+    REQUIRE(m.pair(a.descriptor.range)==0xfffffe70);
+    REQUIRE((m.pair(a.shadow_limit.range)==0x1000001a0ull && m.at(a.descriptor.range.part(2))==0xffffffffu));
 
     for (const auto& [packed,expected]:std::array{
         std::pair{0x2108u,std::array{384u,12672u}},std::pair{0u,std::array{512u,16896u}}}) {
+        CAPTURE(packed);
         auto tail=prepare(traversal,8,packed,0,1);
         for (unsigned i=0;i<2;++i) tail.pair(inputs.reads[i].descriptor.range,bases[i]);
         tail.run(traversal.tail_restore);
         for (unsigned i=0;i<2;++i)
-            assert(tail.pair(inputs.reads[i].descriptor.range)-bases[i]==expected[i]);
+            REQUIRE(tail.pair(inputs.reads[i].descriptor.range)-bases[i]==expected[i]);
     }
 }
 
 void binding_cases() {
     const auto rejects=[](auto&& test) {
-        try {
-            test();
-            assert(false);
-        } catch (const std::invalid_argument&) {}
+        REQUIRE_THROWS_AS(test(), std::invalid_argument);
     };
     rejects([] {
         auto r=registers;
@@ -235,10 +238,18 @@ void binding_cases() {
 
 } // namespace
 
-int main() {
-    const auto traversal=c::emit_stagger_traversal(tile,count,inputs,registers);
-    order_cases(traversal);
-    descriptor_cases(traversal);
+TEST_CASE("Staggered reduction visits each full step in wrap order", "[stagger]") {
+    order_cases(c::emit_stagger_traversal(tile,count,inputs,registers));
+}
+
+TEST_CASE("Staggered descriptor updates preserve limits and restore tail addresses", "[stagger]") {
+    descriptor_cases(c::emit_stagger_traversal(tile,count,inputs,registers));
+}
+
+TEST_CASE("Product stagger setup preserves the packed input across repeated setup", "[stagger]") {
     product_stagger_cases();
+}
+
+TEST_CASE("Stagger traversal rejects overlapping registers and unsupported depths", "[stagger]") {
     binding_cases();
 }

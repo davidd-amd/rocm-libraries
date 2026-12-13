@@ -5,7 +5,12 @@
 #include "probe.hpp"
 #include "register-allocation.hpp"
 
-#include <cassert>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
+
+#include <array>
+#include <stdexcept>
 
 namespace codegen = tensilelite::codegen;
 
@@ -18,34 +23,71 @@ constexpr codegen::RegisterLimits limits{102,128,128};
 void require_rejection(const auto& run, std::initializer_list<std::string_view> fragments) {
     try {
         run();
-        assert(false);
+        FAIL("Expected register allocation to reject the request");
     } catch (const std::invalid_argument& error) {
         const std::string_view message=error.what();
-        for (const auto fragment:fragments)
-            assert(message.find(fragment)!=std::string_view::npos);
+        CAPTURE(message);
+        for (const auto fragment:fragments) {
+            CAPTURE(fragment);
+            REQUIRE(message.find(fragment)!=std::string_view::npos);
+        }
     }
 }
 
-void lifetime_checks() {
-    constexpr RegisterRole decoded{"decoded_argument_form",RegisterBank::sgpr,1,1,{10,30},80};
-    static_assert((codegen::validate_register_request(decoded,limits),true));
-    for (const unsigned start:{29u,30u,31u}) {
-        const std::array roles{decoded,RegisterRole{"temporary",RegisterBank::sgpr,1,1,{start,start+4},80}};
-        if (start<31) {
-            require_rejection([&]{ allocate_registers(roles,limits); },
-                {"decoded_argument_form","temporary","s80",start==29?"29":"30"});
-        } else {
-            const auto result=allocate_registers(roles,limits);
-            assert(result.reg("decoded_argument_form").first==80 && result.reg("temporary").first==80);
-            const auto usage=result.usage();
-            assert(usage.scalar==81 && usage.vector==0 && usage.accumulator_count==0);
+}
+
+SCENARIO("A scalar register can be reused only after its last read", "[register-allocation][liveness]") {
+    GIVEN("a value in s80 is live through instruction 30") {
+        constexpr RegisterRole decoded_argument{
+            "decoded_argument_form", RegisterBank::sgpr, 1, 1, {10, 30}, 80};
+
+        WHEN("another value requests s80 at instruction 29") {
+            constexpr std::array roles{
+                decoded_argument, RegisterRole{"temporary", RegisterBank::sgpr, 1, 1, {29, 33}, 80}};
+
+            THEN("the allocator reports an overlap at instructions 29 and 30") {
+                REQUIRE_THROWS_MATCHES(
+                    allocate_registers(roles, limits), std::invalid_argument,
+                    Catch::Matchers::Message(
+                        "temporary conflicts with decoded_argument_form at s80 during points 29–30"));
+            }
+        }
+
+        WHEN("another value requests s80 at instruction 30") {
+            constexpr std::array roles{
+                decoded_argument, RegisterRole{"temporary", RegisterBank::sgpr, 1, 1, {30, 34}, 80}};
+
+            THEN("the allocator rejects the overlap at instruction 30") {
+                REQUIRE_THROWS_MATCHES(
+                    allocate_registers(roles, limits), std::invalid_argument,
+                    Catch::Matchers::Message(
+                        "temporary conflicts with decoded_argument_form at s80 during points 30–30"));
+            }
+        }
+
+        WHEN("another value requests s80 at instruction 31") {
+            constexpr std::array roles{
+                decoded_argument, RegisterRole{"temporary", RegisterBank::sgpr, 1, 1, {31, 35}, 80}};
+            const auto result = allocate_registers(roles, limits);
+
+            THEN("both values can share s80") {
+                CHECK(result.reg("decoded_argument_form").first == 80);
+                CHECK(result.reg("temporary").first == 80);
+                CHECK(result.usage().scalar == 81);
+                CHECK(result.usage().vector == 0);
+                CHECK(result.usage().accumulator_count == 0);
+            }
         }
     }
+}
 
-    constexpr std::array pair_overlap{decoded,RegisterRole{"pair",RegisterBank::sgpr,2,2,{30,34},80}};
+TEST_CASE("Register allocation respects occupied and reserved ranges") {
+    constexpr RegisterRole decoded_argument{"decoded_argument_form", RegisterBank::sgpr, 1, 1, {10, 30}, 80};
+    static_assert((codegen::validate_register_request(decoded_argument, limits), true));
+    constexpr std::array pair_overlap{decoded_argument,RegisterRole{"pair",RegisterBank::sgpr,2,2,{30,34},80}};
     require_rejection([&]{ allocate_registers(pair_overlap,limits); },{"decoded_argument_form","pair","s80"});
     constexpr std::array reserved{codegen::ReservedRange{RegisterBank::sgpr,80,2,{25,27}}};
-    require_rejection([&]{ allocate_registers(std::span(&decoded,1),limits,{reserved,{},{}}); },
+    require_rejection([&]{ allocate_registers(std::span(&decoded_argument,1),limits,{reserved,{},{}}); },
                       {"decoded_argument_form","reserved","s80","25"});
 
     constexpr std::array placements{
@@ -53,11 +95,12 @@ void lifetime_checks() {
         RegisterRole{"fixed",RegisterBank::sgpr,1,1,{0,4},2}};
     constexpr std::array clobber{codegen::ReservedRange{RegisterBank::sgpr,0,1,{5,5}}};
     const auto result=allocate_registers(placements,limits,{clobber,{},{}});
-    assert(result.reg("scratch").first==4 && result.reg("fixed").first==2);
-    assert(allocate_registers(placements,limits,{clobber,{},{}}).reg("scratch").first==4);
+    REQUIRE(result.reg("scratch").first==4);
+    REQUIRE(result.reg("fixed").first==2);
+    REQUIRE(allocate_registers(placements,limits,{clobber,{},{}}).reg("scratch").first==4);
 }
 
-void constraint_checks() {
+TEST_CASE("Register allocation honors aliases and join constraints") {
     constexpr std::array roles{
         RegisterRole{"first",RegisterBank::vgpr,4,4,{1,10},std::nullopt},
         RegisterRole{"high_pair",RegisterBank::vgpr,2,2,{1,10},10},
@@ -66,8 +109,10 @@ void constraint_checks() {
     constexpr std::array aliases{codegen::RelativeAlias{"high_pair","first",2}};
     constexpr std::array joins{codegen::JoinBinding{"incoming","joined"}};
     const auto result=allocate_registers(roles,limits,{{},aliases,joins});
-    assert(result.reg("first").first==8 && result.reg("high_pair").first==10);
-    assert(result.reg("incoming").first==12 && result.reg("joined").first==12);
+    REQUIRE(result.reg("first").first==8);
+    REQUIRE(result.reg("high_pair").first==10);
+    REQUIRE(result.reg("incoming").first==12);
+    REQUIRE(result.reg("joined").first==12);
 
     auto conflicting=roles;
     conflicting.back().fixed_first=13;
@@ -81,18 +126,30 @@ void constraint_checks() {
     constexpr std::array inconsistent{codegen::RelativeAlias{"high_pair","first",2},
                                       codegen::RelativeAlias{"high_pair","first",0}};
     require_rejection([&]{ allocate_registers(roles,limits,{{},inconsistent,{}}); },{"inconsistent alias/join"});
-
-    for (const auto invalid:std::array{
-         RegisterRole{"alignment",RegisterBank::sgpr,2,2,{0,3},3},
-         RegisterRole{"bounds",RegisterBank::sgpr,2,1,{0,3},101},
-         RegisterRole{"zero width",RegisterBank::sgpr,0,1,{0,3},0},
-         RegisterRole{"backwards interval",RegisterBank::sgpr,1,1,{3,0},0},
-         RegisterRole{"unknown bank",static_cast<RegisterBank>(17),1,1,{0,1},0}})
-        require_rejection([&]{ allocate_registers(std::span(&invalid,1),limits); },
-                          {invalid.bank==static_cast<RegisterBank>(17)?"unknown register bank":invalid.name});
 }
 
-void probe_checks() {
+TEST_CASE("Register allocation rejects invalid register requests", "[register-allocation][validation]") {
+    using Catch::Generators::table;
+    const auto& [role, diagnostic] = GENERATE(table<RegisterRole, const char*>({
+        {RegisterRole{"alignment", RegisterBank::sgpr, 2, 2, {0, 3}, 3},
+         "misaligned or out-of-bounds pin: alignment"},
+        {RegisterRole{"bounds", RegisterBank::sgpr, 2, 1, {0, 3}, 101},
+         "misaligned or out-of-bounds pin: bounds"},
+        {RegisterRole{"zero width", RegisterBank::sgpr, 0, 1, {0, 3}, 0},
+         "invalid register role: zero width"},
+        {RegisterRole{"backwards interval", RegisterBank::sgpr, 1, 1, {3, 0}, 0},
+         "invalid register role: backwards interval"},
+        {RegisterRole{"unknown bank", static_cast<RegisterBank>(17), 1, 1, {0, 1}, 0},
+         "unknown register bank"},
+    }));
+    CAPTURE(role.name);
+
+    REQUIRE_THROWS_MATCHES(
+        allocate_registers(std::span(&role, 1), limits), std::invalid_argument,
+        Catch::Matchers::Message(diagnostic));
+}
+
+TEST_CASE("Probe register bindings drive assembly and declared resources") {
     constexpr auto mode=codegen::ComputeProbeMode::batched;
     constexpr auto wave=codegen::WavefrontSize::wave64;
     constexpr auto slots=tensilelite::app::k0_compute_probe_argument_slots;
@@ -102,7 +159,7 @@ void probe_checks() {
     std::ostringstream reference_assembly,reordered_assembly;
     reference_assembly<<codegen::build_compute_probe(mode,slots,reference,wave).body;
     reordered_assembly<<codegen::build_compute_probe(mode,reordered,reference,wave).body;
-    assert(reference_assembly.str()==reordered_assembly.str());
+    REQUIRE(reference_assembly.str()==reordered_assembly.str());
 
     auto pins=std::vector(reference.begin(),reference.end());
     using Role=codegen::ProbeRegisterRole;
@@ -118,17 +175,20 @@ void probe_checks() {
     std::ostringstream text;
     text<<probe.body;
     const auto assembly=text.str();
-    assert(assembly.find("s_lshr_b32 s84, s52, 30\n")!=std::string::npos);
+    REQUIRE(assembly.find("s_lshr_b32 s84, s52, 30\n")!=std::string::npos);
     const auto last_read=assembly.find("s_cmp_eq_u32 s84, 3\n  s_cbranch_scc0 batch_strided");
     const auto reuse=assembly.find("s_mov_b32 s84, 0");
-    assert(last_read!=std::string::npos && reuse!=std::string::npos && last_read<reuse);
-    assert(assembly.find("v_accvgpr_write_b32 acc4, 0")!=std::string::npos);
-    assert(assembly.find("v_accvgpr_read_b32 v24, acc4")!=std::string::npos);
-    assert(probe.usage.accumulator_count==8 && probe.usage.accumulator_offset==32);
+    REQUIRE(last_read!=std::string::npos);
+    REQUIRE(reuse!=std::string::npos);
+    REQUIRE(last_read<reuse);
+    REQUIRE(assembly.find("v_accvgpr_write_b32 acc4, 0")!=std::string::npos);
+    REQUIRE(assembly.find("v_accvgpr_read_b32 v24, acc4")!=std::string::npos);
+    REQUIRE(probe.usage.accumulator_count==8);
+    REQUIRE(probe.usage.accumulator_offset==32);
     std::ostringstream kernel;
     codegen::declarations(kernel,probe.symbol,probe.body,tensilelite::app::k0_launch_argument_layout,probe.usage);
-    assert(kernel.str().find(".agpr_count: 8\n")!=std::string::npos);
-    assert(kernel.str().find(".amdhsa_next_free_vgpr 40\n")!=std::string::npos);
+    REQUIRE(kernel.str().find(".agpr_count: 8\n")!=std::string::npos);
+    REQUIRE(kernel.str().find(".amdhsa_next_free_vgpr 40\n")!=std::string::npos);
 
     pin(Role::split_count_scratch,84);
     require_rejection([&]{ codegen::build_compute_probe(mode,slots,pins,wave); },
@@ -143,12 +203,6 @@ void probe_checks() {
     std::ostringstream first_text,next_text;
     first_text<<first.body;
     next_text<<next.body;
-    assert(first_text.str()==next_text.str() && first.usage.scalar<probe.usage.scalar);
-}
-}
-
-int main() {
-    lifetime_checks();
-    constraint_checks();
-    probe_checks();
+    REQUIRE(first_text.str()==next_text.str());
+    REQUIRE(first.usage.scalar<probe.usage.scalar);
 }

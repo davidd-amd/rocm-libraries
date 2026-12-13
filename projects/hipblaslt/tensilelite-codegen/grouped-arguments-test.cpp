@@ -4,7 +4,8 @@
 #include "app/k0-grouped-arguments.hpp"
 #include "grouped-scalar-test-model.hpp"
 
-#include <cassert>
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 namespace {
 
@@ -58,37 +59,40 @@ Machine workload(unsigned prefix,unsigned stride,unsigned global,std::initialize
 
 void check_packed(const c::GroupedSelection& selection,const c::RoutedArguments& routed, Machine m,
     unsigned index,unsigned local,unsigned record_byte,unsigned width) {
-    assert(m.execute(selection.instructions).empty());
-    assert(m.read(selection.problem_index)==index && m.read(selection.local_workgroup)==local);
-    assert(m.read(selection.table_base.range)==m.base);
-    assert(m.execute(routed.instructions)=="loaded");
-    assert(routed.form==c::ArgumentForm::GroupedPacked && !routed.pointer_array_offsets);
-    assert(routed.grouped->record_stride==124);
-    assert(m.read(routed.grouped->record_displacement)==index*124);
-    assert(m.read(routed.grouped->record_base.range)==m.base+record_byte);
-    assert(m.read(routed.grouped->local_workgroup)==local);
-    assert((m.loads.at(m.loads.size()-2)==std::pair{record_byte+16,64u}));
-    assert((m.loads.back()==std::pair{record_byte+80,8u}));
+    CAPTURE(index, local, record_byte, width);
+    const auto selection_exit=m.execute(selection.instructions);
+    REQUIRE(selection_exit.empty());
+    REQUIRE((m.read(selection.problem_index)==index && m.read(selection.local_workgroup)==local));
+    REQUIRE(m.read(selection.table_base.range)==m.base);
+    const auto routed_exit=m.execute(routed.instructions);
+    REQUIRE(routed_exit=="loaded");
+    REQUIRE((routed.form==c::ArgumentForm::GroupedPacked && !routed.pointer_array_offsets));
+    REQUIRE(routed.grouped.has_value());
+    REQUIRE(routed.grouped->record_stride==124);
+    REQUIRE(m.read(routed.grouped->record_displacement)==index*124);
+    REQUIRE(m.read(routed.grouped->record_base.range)==m.base+record_byte);
+    REQUIRE(m.read(routed.grouped->local_workgroup)==local);
+    REQUIRE((m.loads.at(m.loads.size()-2)==std::pair{record_byte+16,64u}));
+    REQUIRE((m.loads.back()==std::pair{record_byte+80,8u}));
     const auto& f=routed.fields;
-    assert(m.pending[f.a.first] && m.pending[f.stride_c.first]);
+    REQUIRE((m.pending[f.a.first] && m.pending[f.stride_c.first]));
     m.wait();
     const auto marker=index*0x100;
-    assert(m.read(f.m)==width && m.read(f.n)==23 && m.read(f.batch)==1 && m.read(f.k)==marker+3);
+    REQUIRE((m.read(f.m)==width && m.read(f.n)==23 && m.read(f.batch)==1 && m.read(f.k)==marker+3));
     const auto pair=[&](unsigned dword) { return (std::uint64_t(marker+dword+1)<<32)|(marker+dword); };
-    assert(m.read(f.a)==pair(4) && m.read(f.b)==pair(6) && m.read(f.d)==pair(14) && m.read(f.c)==pair(16));
-    assert(m.read(f.stride_a)==pair(8) && m.read(f.stride_b)==pair(10));
-    assert(m.read(f.stride_d)==pair(18) && m.read(f.stride_c)==pair(20));
-    assert(m.read(f.alpha)==marker+12 && m.read(f.beta)==marker+13);
+    REQUIRE((m.read(f.a)==pair(4) && m.read(f.b)==pair(6) && m.read(f.d)==pair(14) && m.read(f.c)==pair(16)));
+    REQUIRE((m.read(f.stride_a)==pair(8) && m.read(f.stride_b)==pair(10)));
+    REQUIRE((m.read(f.stride_d)==pair(18) && m.read(f.stride_c)==pair(20)));
+    REQUIRE((m.read(f.alpha)==marker+12 && m.read(f.beta)==marker+13));
 }
 
 template<class F> void rejects(F call) {
-    try { call(); assert(false); }
-    catch (const std::invalid_argument&) {}
+    REQUIRE_THROWS_AS(call(), std::invalid_argument);
 }
 
 } // namespace
 
-int main() {
+TEST_CASE("Packed grouped arguments select and load the matching solution", "[grouped][arguments]") {
     // Keep independent argument geometry and register inputs, and use a
     // caller-owned layout whose last field is irrelevant to this emission.
     auto layout=tensilelite::app::k0_packed_record;
@@ -101,13 +105,22 @@ int main() {
     check_packed(selection,routed,workload(12,124,2,{33,0,65},1),2,0,260,65);
     check_packed(selection,routed,workload(8,124,0,{0,65},1),1,0,132,65);
     check_packed(selection,routed,workload(4,124,2,{65},1),0,2,4,65);
+}
 
+TEST_CASE("Grouped selection branches to the external record loader", "[grouped][arguments]") {
+    const auto selection=c::emit_grouped_selection(entry,{124,228},registers,labels);
     auto external=workload(0,228,4,{33,65},2,2);
-    assert(external.execute(selection.instructions)=="external_load");
-    assert(external.read(selection.problem_index)==1 && external.read(selection.local_workgroup)==0);
-    assert(external.read(selection.dimensions.part(0))==65);
-    assert((external.loads==std::vector<std::pair<unsigned,unsigned>>{{0,16},{228,16}}));
+    const auto selection_exit=external.execute(selection.instructions);
+    REQUIRE(selection_exit=="external_load");
+    REQUIRE((external.read(selection.problem_index)==1 && external.read(selection.local_workgroup)==0));
+    REQUIRE(external.read(selection.dimensions.part(0))==65);
+    REQUIRE((external.loads==std::vector<std::pair<unsigned,unsigned>>{{0,16},{228,16}}));
+}
 
+TEST_CASE("Grouped arguments reject conflicting bindings and invalid layouts", "[grouped][arguments]") {
+    const auto selection=c::emit_grouped_selection(entry,{124,228},registers,labels);
+    auto layout=tensilelite::app::k0_packed_record;
+    layout.fields.slots.back().argument.name="mock_activation_type";
     auto bad_registers=registers;
     bad_registers.route=entry.arg_type.range;
     rejects([&] { (void)c::emit_grouped_selection(entry,{124,228},bad_registers,labels); });

@@ -19,9 +19,10 @@ assemble `kernel.o` as a validation artifact.
 
 ## Reproduce the CPU checkpoint
 
-Use CMake and CTest 3.28 or newer for the checkpoint commands below. Enable
-tests and point CMake at the pinned planning fixtures. Use separate
-build directories for GCC 14 and Clang 20. Set `compiler`, `llvm_mc` and
+Use CMake and CTest 3.28 or newer and an installed Catch2 3 package for the
+checkpoint commands below. Enable tests and point CMake at the pinned planning
+fixtures. Set `catch2_dir` to the directory containing `Catch2Config.cmake`.
+Use separate build directories for GCC 14 and Clang 20. Set `compiler`, `llvm_mc` and
 `llvm_readobj` to the absolute paths of the pinned compiler and LLVM 20.1.2
 executables. Set `snapshot` to the absolute path of the planning checkout.
 
@@ -30,6 +31,7 @@ prototype="$snapshot/reports/tensilelite-rearchitecture/prototypes"
 issues="$snapshot/issues/tensilelite-kernel-emission"
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
   -DCMAKE_CXX_COMPILER="$compiler" -DBUILD_TESTING=ON \
+  -DCatch2_DIR="$catch2_dir" \
   -DTL_LLVM_MC="$llvm_mc" -DTL_LLVM_READOBJ="$llvm_readobj" \
   -DTL_K0_SPAN_MAP="$issues/k0-span-map.json" \
   -DTL_K0_SPAN_VALIDATOR="$issues/check-k0-span-map.py" \
@@ -42,11 +44,22 @@ ctest --test-dir "$build" -R '^codegen-sibling-checkpoint$' --no-tests=error \
   --output-on-failure --output-junit "$build/ctest.xml"
 ```
 
-The selected checkpoint runs the 26 native tests and verifies the hashes of
-all 18 generated gfx950 probe files under `$build/probes`. Use the documented
+The selected checkpoint runs the native checks and verifies the hashes of all
+18 generated gfx950 probe files under `$build/probes`. Use the documented
 compiler and fixture identities from the native handoff for acceptance.
 Configure with `-DTL_ENABLE_ASSEMBLY_CHECKS=OFF` for work without the assembler;
 this configuration does not register the checkpoint.
+
+Run the C++ unit suites with:
+
+```sh
+ctest --test-dir "$build" -L unit --no-tests=error --output-on-failure
+"$build/register-allocation-test" --list-tests
+```
+
+CTest keeps the suite names and the `unit` label. Catch2 names and reports each
+case inside a suite; pass a case name or tag to the executable to run it
+directly. A generator build with `BUILD_TESTING=OFF` does not require Catch2.
 
 ## Verify the complete K0 generator
 

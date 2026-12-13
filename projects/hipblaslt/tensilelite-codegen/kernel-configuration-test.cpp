@@ -5,7 +5,8 @@
 #include "app/k1-descriptor.hpp"
 #include "grouped-scalar-test-model.hpp"
 
-#include <iostream>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 namespace {
 namespace app=tensilelite::app;
@@ -18,7 +19,7 @@ void check_tile_origin(const c::KernelConfiguration& config,unsigned expected) {
     tensilelite::test::Machine m;
     m.write(c::s(2),3);
     m.execute(writer.assembly);
-    assert(m.read(c::s(18,2))==expected);
+    REQUIRE(m.read(c::s(18,2))==expected);
 }
 
 void check_mfma(const c::KernelConfiguration& config,unsigned first,unsigned second) {
@@ -27,9 +28,9 @@ void check_mfma(const c::KernelConfiguration& config,unsigned first,unsigned sec
     c::reduction_detail::mfma(writer,data,{0,4},2,config.mfma,config.operand_order);
     const auto& instruction=std::get<c::Instruction>(
         std::get<c::ReferenceInstructions>(writer.assembly.sections.at(0)).sequence.nodes().at(0));
-    assert(instruction.opcode=="v_mfma_f32_16x16x16_f16");
-    assert(std::get<c::Reg>(instruction.operands.at(1)).first==first);
-    assert(std::get<c::Reg>(instruction.operands.at(2)).first==second);
+    REQUIRE(instruction.opcode=="v_mfma_f32_16x16x16_f16");
+    REQUIRE(std::get<c::Reg>(instruction.operands.at(1)).first==first);
+    REQUIRE(std::get<c::Reg>(instruction.operands.at(2)).first==second);
 }
 
 void check_external_selection(const c::KernelConfiguration& config,unsigned second_record,unsigned global) {
@@ -51,14 +52,15 @@ void check_external_selection(const c::KernelConfiguration& config,unsigned seco
     m.write(entry.bindings.arg_type.range,2);
     m.write(entry.bindings.gsu.range,1);
     m.write(entry.bindings.workgroups.range.part(0),global);
-    assert(m.execute(selection.instructions)==selection.labels.load_external);
-    assert(m.read(selection.problem_index)==1 && m.read(selection.local_workgroup)==0);
-    assert(m.execute(external.instructions).empty());
+    REQUIRE(m.execute(selection.instructions)==selection.labels.load_external);
+    REQUIRE(m.read(selection.problem_index)==1);
+    REQUIRE(m.read(selection.local_workgroup)==0);
+    REQUIRE(m.execute(external.instructions).empty());
     m.wait();
-    assert(m.read(external.grouped->record_base.range)==m.base+second_record);
-    assert(m.read(external.fields.a)==0x120000);
-    assert((m.loads.at(1)==std::pair{second_record,16u}));
-    assert((m.loads.at(4)==std::pair{second_record+32,8u}));
+    REQUIRE(m.read(external.grouped->record_base.range)==m.base+second_record);
+    REQUIRE(m.read(external.fields.a)==0x120000);
+    REQUIRE((m.loads.at(1)==std::pair{second_record,16u}));
+    REQUIRE((m.loads.at(4)==std::pair{second_record+32,8u}));
 }
 
 c::OutputStaging k1_staging(bool optimized) {
@@ -81,11 +83,13 @@ c::OutputStaging k1_staging(bool optimized) {
 
 } // namespace
 
-int main() {
+TEST_CASE("K0 and K1 configurations drive launch, routing, and MFMA") {
     const auto& k0=k::describe(k::k0_request);
     const auto& k1=k::describe(k::k1_request);
-    assert(k0.workgroup.threads()==256 && k1.workgroup.threads()==64);
-    assert(k0.wavefront==64 && k1.wavefront==64);
+    REQUIRE(k0.workgroup.threads()==256);
+    REQUIRE(k1.workgroup.threads()==64);
+    REQUIRE(k0.wavefront==64);
+    REQUIRE(k1.wavefront==64);
     check_tile_origin(k0,96);
     check_tile_origin(k1,48);
     check_mfma(k0,10,6);
@@ -93,45 +97,63 @@ int main() {
     check_external_selection(k0,228,1);
     check_external_selection(k1,196,2);
     const auto original=k::launch_arguments(k0.arguments), grouped=k::launch_arguments(k1.arguments);
-    assert(original.slots.size()==33 && original.segment_bytes==176);
-    assert(grouped.slots.size()==29 && grouped.segment_bytes==144);
-    assert(grouped.slots[8].offset==32 && grouped.slots.back().offset==136);
-    for (const auto& s:grouped.slots) assert(!s.argument.name.starts_with("batchOffset"));
+    REQUIRE(original.slots.size()==33);
+    REQUIRE(original.segment_bytes==176);
+    REQUIRE(grouped.slots.size()==29);
+    REQUIRE(grouped.segment_bytes==144);
+    REQUIRE(grouped.slots[8].offset==32);
+    REQUIRE(grouped.slots.back().offset==136);
+    for (const auto& s:grouped.slots) REQUIRE(!s.argument.name.starts_with("batchOffset"));
     const auto descriptor=app::k1_reference_descriptor;
-    assert(descriptor.max_workgroup_size==64 && descriptor.wavefront==64);
-    assert(descriptor.group_segment_bytes==6528 && descriptor.registers.scalar==70 && descriptor.registers.vector==44);
-    auto invalid=k1;
+    REQUIRE(descriptor.max_workgroup_size==64);
+    REQUIRE(descriptor.wavefront==64);
+    REQUIRE(descriptor.group_segment_bytes==6528);
+    REQUIRE(descriptor.registers.scalar==70);
+    REQUIRE(descriptor.registers.vector==44);
+}
+
+TEST_CASE("Unsupported kernel profiles and malformed configurations report their cause") {
+    auto invalid=k::describe(k::k1_request);
     invalid.mfma.k=32;
-    assert(c::validate_configuration(invalid)=="MFMA shape");
-    invalid=k1; invalid.workgroup.x=256;
-    assert(c::validate_configuration(invalid)=="workgroup");
-    invalid=k1; invalid.tile[0]=32;
-    assert(c::validate_configuration(invalid)=="macro tile or matrix wave group");
-    invalid=k1; invalid.arguments=static_cast<c::LaunchAbi>(4);
-    assert(c::validate_configuration(invalid)=="argument layout");
-    assert(std::holds_alternative<k::generation_error>(k::generate({"bogus","gfx950",64})));
-    assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx1100",64})));
-    assert(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx950",32})));
-    auto narrow=k0;
+    REQUIRE(c::validate_configuration(invalid)=="MFMA shape");
+    invalid=k::describe(k::k1_request); invalid.workgroup.x=256;
+    REQUIRE(c::validate_configuration(invalid)=="workgroup");
+    invalid=k::describe(k::k1_request); invalid.tile[0]=32;
+    REQUIRE(c::validate_configuration(invalid)=="macro tile or matrix wave group");
+    invalid=k::describe(k::k1_request); invalid.arguments=static_cast<c::LaunchAbi>(4);
+    REQUIRE(c::validate_configuration(invalid)=="argument layout");
+    REQUIRE(std::holds_alternative<k::generation_error>(k::generate({"bogus","gfx950",64})));
+    REQUIRE(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx1100",64})));
+    REQUIRE(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx950",32})));
+    REQUIRE(std::holds_alternative<k::generation_error>(k::generate_product_k0("0foo")));
+}
+
+TEST_CASE("Narrow K0 replay retains its launch ABI and checks the LDS allocation") {
+    auto narrow=k::describe(k::k0_request);
+    const auto original=k::launch_arguments(narrow.arguments);
     narrow.tile[1]=16;
     narrow.wave_group[1]=1;
     narrow.workgroup.x=16;
     narrow.lds_bytes=7424;
     const auto replay=k::detail::generate_ordinary(narrow,"test_ordinary_narrow",456);
-    assert(replay.info.arguments.slots.data()==original.slots.data());
-    assert(replay.info.lds_bytes==7424 && replay.info.resources.scalar==80);
-    assert(replay.info.resources.vector==53 && replay.info.resources.accumulator_offset==56);
-    assert(replay.primary.source.find(".amdhsa_user_sgpr_kernarg_preload_length 11")!=std::string::npos);
-    assert(replay.worker && replay.worker->math_clocks_unrolled_loop==456 && replay.worker->threads==128);
+    REQUIRE(replay.info.arguments.slots.data()==original.slots.data());
+    REQUIRE(replay.info.lds_bytes==7424);
+    REQUIRE(replay.info.resources.scalar==80);
+    REQUIRE(replay.info.resources.vector==53);
+    REQUIRE(replay.info.resources.accumulator_offset==56);
+    REQUIRE(replay.primary.source.find(".amdhsa_user_sgpr_kernarg_preload_length 11")!=std::string::npos);
+    REQUIRE(replay.worker);
+    REQUIRE(replay.worker->math_clocks_unrolled_loop==456);
+    REQUIRE(replay.worker->threads==128);
     narrow.lds_bytes=4096;
-    try {
-        (void)k::detail::generate_ordinary(narrow,"test_ordinary_narrow",456);
-        assert(false);
-    } catch (const std::invalid_argument& error) {
-        assert(std::string_view(error.what())=="ordinary LDS allocation does not match reduction layout");
-    }
-    assert(std::holds_alternative<k::generation_error>(k::generate_product_k0("0foo")));
+    REQUIRE_THROWS_MATCHES(k::detail::generate_ordinary(narrow,"test_ordinary_narrow",456),
+                           std::invalid_argument,
+                           Catch::Matchers::Message("ordinary LDS allocation does not match reduction layout"));
+}
+
+TEST_CASE("K1 staging uses the configured LDS offsets") {
     const auto staging=k1_staging(false);
-    assert(staging.lds.base==1280 && staging.lds.bias==0 && staging.lds.scale==256);
-    std::cout<<"K0/K1 tile, workgroup, MFMA, stride and launch-layout checks passed\n";
+    REQUIRE(staging.lds.base==1280);
+    REQUIRE(staging.lds.bias==0);
+    REQUIRE(staging.lds.scale==256);
 }
