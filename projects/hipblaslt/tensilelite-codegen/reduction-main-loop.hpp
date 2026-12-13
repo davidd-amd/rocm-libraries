@@ -28,7 +28,7 @@ struct ReductionTransfers {
 
     unsigned accesses(unsigned side) const {
         const auto* vector=std::get_if<1>(&tensors);
-        return vector ? vector->at(side).vector_offsets.reg.width : 4;
+        return vector ? vector->at(side).vector_offsets.reg.width : std::get<0>(tensors).at(side).staging.reg.width;
     }
 
     void load(ReferenceProgram& out,unsigned side,unsigned access) const {
@@ -46,6 +46,11 @@ struct ReductionTransfers {
             emit_reduction_write(out,schedule,side,access,bank,std::move(before));
     }
 };
+
+inline std::string reduction_lds_wait(unsigned pending) {
+    constexpr unsigned gfx950_max_lgkmcnt=15;
+    return "lgkmcnt("+std::to_string(std::min(pending,gfx950_max_lgkmcnt))+")";
+}
 
 inline void emit_reduction_swap(ReferenceProgram& program,const BatchReadBinding& address,
                                 unsigned swap_bytes,std::string before) {
@@ -181,7 +186,7 @@ inline ReferenceProgram emit_reduction_main_schedule(const ReductionSchedule& sc
                 in.lds_swap_bytes,"\n/* local "+std::string(write?"write":"read")+" swap offsets "+
                 std::string(1,char('a'+tensor))+" */\n");
     const auto local_pending=std::to_string(local_writes+local_reads);
-    const auto wave_wait="lgkmcnt("+local_pending+")";
+    const auto wave_wait=reduction_lds_wait(local_writes+local_reads);
     const auto wave_comment="// wait for prior local read local write old=0, new="+local_pending+
         " newLW="+std::to_string(local_writes)+" newLR="+std::to_string(local_reads);
     out.emit("s_waitcnt",{wave_wait},{

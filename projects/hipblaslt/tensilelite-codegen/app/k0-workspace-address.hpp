@@ -10,7 +10,7 @@
 namespace tensilelite::codegen::k0 {
 
 inline WorkspaceSlice emit_workspace_address(const SplitPartition& partition,const RoutedFields& fields,
-                                              const OutputBatchAddresses& descriptors) {
+    const OutputBatchAddresses& descriptors,WorkspaceAddressRegisters registers={s(72,2),s(74,2)}) {
     constexpr std::string_view sizes_alias="sgprSizesFree";
     constexpr unsigned workspace_log2_element_bytes=2;
     const WorkspaceAddressInputs inputs{partition.packed_gsu,
@@ -22,6 +22,6 @@ inline WorkspaceSlice emit_workspace_address(const SplitPartition& partition,con
           {fields.stride_c1,output_batch_names.c.batch_stride}}},
         workspace_log2_element_bytes,k0_gsu_encoding,output_batch_names.d.srd,"label_GSU_2",
         {output_batch_names.c.log2_bytes,output_batch_names.c.base}};
-    return codegen::emit_workspace_address(descriptors,inputs,{s(72,2),s(74,2)});
+    return codegen::emit_workspace_address(descriptors,inputs,registers);
 }
 }

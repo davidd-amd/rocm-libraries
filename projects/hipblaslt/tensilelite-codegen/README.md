@@ -49,6 +49,16 @@ The configuration test also interleaves both requests in one process.
 ctest --test-dir "$build" -R '^(kernel-configuration-test|k1-exact-parity|k0-k1-repeatability)$' --no-tests=error --output-on-failure
 ```
 
+The ordinary 16×16 control keeps K0's 176-byte launch layout and uses a 64-work-item group.
+The launch and reduction builders share the tensor staging registers and the layout that
+allocates 6,400 LDS bytes. The whole-file test compares three fresh generations with the
+original writer's control assembly and checks their gfx950 objects.
+
+```sh
+"$build/generator" --emit-config k0-16x16 --output "$out/k0-16x16.s"
+ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)$' --no-tests=error --output-on-failure
+```
+
 Run the direct argument tests and the K0 coverage audit with the same CPU build.
 
 ```sh

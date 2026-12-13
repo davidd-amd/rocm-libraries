@@ -19,8 +19,9 @@ inline constexpr StoreCoordinateRegisters store_coordinate_registers{
     {v(0),v(1)},{v(2),v(3)},v(4),v(5),s(8)};
 
 inline StoreCoordinateInputs store_coordinate_inputs(const MappedTile& tile,const RoutedFields& fields,
-                                                      std::array<unsigned,2> macro_tile=store_coordinate_tile) {
-    return {{entry_registers.serial,"vgprSerial"},
+                                                      std::array<unsigned,2> macro_tile=store_coordinate_tile,
+                                                      Reg serial=entry_registers.serial) {
+    return {{serial,"vgprSerial"},
         {tile.x,"sgprWorkGroup0"},{tile.y,"sgprWorkGroup1"},
         {fields.stride_c0,output_batch_names.c.tile_stride},{fields.stride_d0,output_batch_names.d.tile_stride},
         macro_tile};

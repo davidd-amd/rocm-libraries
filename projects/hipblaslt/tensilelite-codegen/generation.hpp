@@ -10,7 +10,7 @@
 namespace tensilelite::kernel {
 
 enum class target { gfx950 };
-enum class configuration_id { k0, k1 };
+enum class configuration_id { k0, k1, k0_16x16 };
 
 struct configuration {
     std::array<unsigned,2> macro_tile;
@@ -29,6 +29,7 @@ struct request {
 
 inline constexpr request k0_request{target::gfx950,0};
 inline constexpr request k1_request{target::gfx950,0,std::nullopt,configuration_id::k1};
+inline constexpr request k0_16x16_request{target::gfx950,0,std::nullopt,configuration_id::k0_16x16};
 
 constexpr std::string_view invalid_configuration_field(const configuration& actual,
                                                         const configuration& expected) {

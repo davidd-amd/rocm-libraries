@@ -28,12 +28,13 @@ inline constexpr auto output_batch_pointer_offsets(Reg kernarg,layout_view layou
 struct OutputTileAddress { Reg y,batch; };
 
 inline OutputBatchAddresses emit_k0_output_batch(const RoutedArguments& args,const KernelEntryBindings& entry,
-                                                OutputTileAddress workgroup,const kernel::configuration& config=app::k0_configuration) {
+    OutputTileAddress workgroup,const kernel::configuration& config=app::k0_configuration,
+    const OutputBatchRegisters& registers=output_batch_registers) {
     OutputBatchInputs inputs{entry.argument_type,entry.split_config,workgroup.y,workgroup.batch,
                              config.macro_tile[1],0xfffff000,0x20000};
     if(args.route==ArgumentRoute::Ordinary)
         inputs.pointer_offsets=output_batch_pointer_offsets(entry.kernarg,config.launch_layout);
-    return emit_batch_output_addresses(args,inputs,output_batch_registers,output_batch_names);
+    return emit_batch_output_addresses(args,inputs,registers,output_batch_names);
 }
 
 inline OutputBatchAddresses emit_k0_output_batch(const RoutedArguments& args,const KernelEntryBindings& entry) {

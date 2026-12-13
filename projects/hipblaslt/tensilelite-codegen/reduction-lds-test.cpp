@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "app/control-launch.hpp"
 #include "app/k0-reduction-lds.hpp"
 #include "app/k1-launch-setup.hpp"
 
@@ -56,7 +57,7 @@ std::array<std::uint32_t,4> addresses(const codegen::ReductionLdsSetup& setup,un
     throw std::logic_error("missing LDS workgroup-count boundary");
 }
 
-void check_single_wave_addresses() {
+void check_wave_separated_addresses() {
     const auto& geometry=tensilelite::app::k1_lds_geometry;
     codegen::RoutedFields fields{};
     fields.m=codegen::s(24);
@@ -77,6 +78,33 @@ void check_single_wave_addresses() {
         (void)codegen::emit_reduction_lds_setup(registers,invalid);
         assert(false && "unsupported non-power-of-two lane divisor accepted");
     } catch(const std::invalid_argument&) {}
+}
+
+void check_ordinary_16x16_addresses() {
+    constexpr auto layout=codegen::control::lds_layout;
+    static_assert(layout.tensor_stride_bytes==1152);
+    static_assert(layout.bank_bytes==4096);
+    static_assert(layout.allocated_bytes==6400);
+    static_assert(codegen::control::entry_registers.serial.first==34);
+    static_assert(codegen::control::entry_aliases.staging_words_a==8);
+    static_assert(codegen::control::entry_aliases.staging_words_b==8);
+    static_assert(codegen::control::scalar_offsets[0].first==66 && codegen::control::scalar_offsets[0].width==7);
+    static_assert(codegen::control::scalar_offsets[1].first==73 && codegen::control::scalar_offsets[1].width==7);
+
+    constexpr auto geometry=codegen::k0::ordinary_lds_geometry(tensilelite::app::k0_16x16_configuration,layout);
+    codegen::RoutedFields fields{};
+    fields.m=codegen::s(24);
+    fields.n=codegen::s(25);
+    const auto registers=codegen::control::launch_lds_registers(fields);
+    const auto setup=codegen::emit_reduction_lds_setup(registers,geometry);
+    const auto lds_a=[](unsigned bytes) { return bytes+(bytes/128)*8; };
+    const auto lds_b=[](unsigned bytes) { return 1152+bytes+(bytes/256)*32; };
+    for(unsigned lane=0;lane<64;++lane) {
+        const std::array expected{
+            lds_a(64*(lane%16)+8*(lane/16)),lds_b(2*(lane%16)+128*(lane/16)),
+            lds_a(2*lane),lds_b(2*lane)};
+        assert(addresses(setup,64,registers,lane)==expected);
+    }
 }
 }
 
@@ -99,5 +127,6 @@ int main() {
         assert(false && "LDS write would clobber scratch");
     } catch(const std::invalid_argument&) {
     }
-    check_single_wave_addresses();
+    check_wave_separated_addresses();
+    check_ordinary_16x16_addresses();
 }

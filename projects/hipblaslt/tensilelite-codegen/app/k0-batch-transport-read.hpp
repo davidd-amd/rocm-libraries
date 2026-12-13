@@ -16,10 +16,14 @@ inline std::vector<ReferenceAlias> batch_read_aliases() {
     return aliases;
 }
 
+struct BatchReadLanes {
+    std::array<Reg,2> tiles,unrolls;
+    std::array<unsigned,2> scalar_step;
+};
+
 inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,const BatchReadScratch& scratch,
-                                                 const kernel::configuration& config=app::k0_configuration) {
+    const kernel::configuration& config,std::span<const ReferenceAlias> aliases,const BatchReadLanes& lanes) {
     const auto& fields=routed.fields;
-    const auto aliases=batch_read_aliases();
     const auto binding=[&](std::string_view name) {
         return BatchReadBinding{resolve_reference_alias(aliases,name),name};
     };
@@ -38,14 +42,14 @@ inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,c
         binding("sgprShadowLimitA"),binding("vgprGlobalReadOffsetA"),binding("sgprScalarGlobalReadOffsetA"),
         {{{{fields.k,"sgprSizeL"},{1,ReferenceConstant{"constStrideAL"}}},
           {{fields.m,"sgprSizeI"},{fields.stride_a0,ReferenceRegister{"sgprStrideA0I"}}}}},
-        v(6),v(7),a_offset,config.macro_tile[0],2,1,8};
+        lanes.tiles[0],lanes.unrolls[0],a_offset,config.macro_tile[0],2,1,lanes.scalar_step[0]};
     const BatchReadTensor b{
         "B",BatchReadOrientation::ScaleReduction,{fields.b,"sgprAddressB"},binding("sgprWorkGroup1"),
         {fields.stride_b0,"sgprStrideBL"},{fields.stride_b1,"sgprStrideBK"},binding("sgprSrdB"),
         binding("sgprShadowLimitB"),binding("vgprGlobalReadOffsetB"),binding("sgprScalarGlobalReadOffsetB"),
         {{{{fields.n,"sgprSizeJ"},{1,ReferenceConstant{"constStrideB1J"}}},
           {{fields.k,"sgprSizeL"},{fields.stride_b0,ReferenceRegister{"sgprStrideBL"}}}}},
-        v(8),v(9),b_offset,config.macro_tile[1],2,1,8};
+        lanes.tiles[1],lanes.unrolls[1],b_offset,config.macro_tile[1],2,1,lanes.scalar_step[1]};
     const BatchReadInputs inputs{
         {routed.record_base,"sgprKernArgAddress"},binding("sgprArgType"),binding("sgprWorkGroup2"),
         {fields.k,"sgprSizesSum"}};
@@ -59,6 +63,11 @@ inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,c
             headline<<"/* global read addresses: "<<dimension<<" offsets "<<char(tensor->matrix.front()+'a'-'A')<<" */\n\n";
     headline<<"/* global read addresses: addresses a */\n/* max read offset = size[n] * stride[n-1] */\n";
     return codegen::emit_batch_read_regions(a,b,inputs,scratch,headline.str());
+}
+
+inline BatchReadPrograms emit_batch_read_regions(const RoutedArguments& routed,const BatchReadScratch& scratch,
+                                                 const kernel::configuration& config=app::k0_configuration) {
+    return emit_batch_read_regions(routed,scratch,config,batch_read_aliases(),{{v(6),v(8)},{v(7),v(9)},{8,8}});
 }
 
 }

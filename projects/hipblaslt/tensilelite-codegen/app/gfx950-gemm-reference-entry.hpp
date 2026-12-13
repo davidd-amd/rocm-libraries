@@ -11,6 +11,7 @@ namespace tensilelite::codegen {
 struct Gfx950GemmEntryRegisters {
     Reg local_write_a,local_write_b,global_read_a,global_read_b,local_read_a,local_read_b,serial;
     unsigned srd_shift_a,srd_shift_b;
+    unsigned staging_words_a=4, staging_words_b=4;
 };
 
 inline std::vector<ReferenceAlias> gfx950_gemm_tile_aliases() {
@@ -22,6 +23,7 @@ inline std::vector<ReferenceAlias> gfx950_gemm_tile_aliases() {
 
 inline std::vector<ReferenceSection> gfx950_gemm_entry_assignments(
     const kernel::configuration& config,const Gfx950GemmEntryRegisters& registers) {
+    constexpr unsigned compute_buffer_words=12;
     return {
         {"label_ASM_Start:  /// Main body of the asm kernel\n"
          "\n" + reference_banner("VGPR Assignments for MX"), {
@@ -31,7 +33,7 @@ inline std::vector<ReferenceSection> gfx950_gemm_entry_assignments(
             {"vgprValuC",v(0,12)}
         }, {}},
         {"/* ValuA/B   Xn=PLR buffer idx,  In=InnerUnroll idx */\n", {
-            {"vgprBase",v(6,20)},
+            {"vgprBase",v(6,compute_buffer_words+registers.staging_words_a+registers.staging_words_b)},
             {"vgprLocalWriteAddrA",registers.local_write_a},
             {"vgprLocalWriteAddrB",registers.local_write_b},
             {"vgprGlobalReadOffsetA",registers.global_read_a},
@@ -44,8 +46,8 @@ inline std::vector<ReferenceSection> gfx950_gemm_entry_assignments(
             {"vgprValuA_X0_I0_BASE",ReferenceRelativeAlias{"vgprBase",0}},
             {"vgprValuB_X0_I0_BASE",ReferenceRelativeAlias{"vgprBase",4}},
             {"vgprValuB_X0_I0_D0_PACK",ReferenceRelativeAlias{"vgprBase",8}},
-            {"vgprG2LA_BASE",ReferenceRelativeAlias{"vgprBase",12}},
-            {"vgprG2LB_BASE",ReferenceRelativeAlias{"vgprBase",16}},
+            {"vgprG2LA_BASE",ReferenceRelativeAlias{"vgprBase",compute_buffer_words}},
+            {"vgprG2LB_BASE",ReferenceRelativeAlias{"vgprBase",compute_buffer_words+registers.staging_words_a}},
             {"vgprValuA_X0_I0",ReferenceRelativeAlias{"vgprValuA_X0_I0_BASE",0}},
             {"vgprValuA_X1_I0",ReferenceRelativeAlias{"vgprValuA_X0_I0_BASE",2}},
             {"vgprValuB_X0_I0",ReferenceRelativeAlias{"vgprValuB_X0_I0_BASE",0}},

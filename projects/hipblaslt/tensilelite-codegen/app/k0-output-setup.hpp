@@ -55,7 +55,7 @@ inline constexpr auto external_output_argument_fields=output_argument_fields(ext
 
 inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputBatchAddresses& descriptors,
     const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,OutputSetupRoute route,
-    const kernel::configuration& config=app::k0_configuration) {
+    const kernel::configuration& config=app::k0_configuration,Reg serial=entry_registers.serial) {
     const auto header_bytes=config.launch_layout.slots[4].offset;
     const auto workgroup_threads=config.workgroup[0]*config.workgroup[1]*config.workgroup[2];
     constexpr unsigned bias_lds_offset=0;
@@ -66,7 +66,7 @@ inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputB
     const OutputSetupInputs in{
         {{entry.kernarg,"sgprKernArgAddress"},{entry.argument_type,"sgprArgType"},{entry.split_config,"sgprGSU"},
         argument_fields,external_output_argument_fields,header_bytes,k0_gsu_encoding},
-        store_coordinate_inputs(tile,fields,config.macro_tile),
+        store_coordinate_inputs(tile,fields,config.macro_tile,serial),
         {{tile.batch,"sgprWorkGroup2"},{fields.m,"sgprSizeI"},descriptor_flags,pending_argument_bytes,
         "Srd127_96",bias_lds_offset,scale_lds_offset,workgroup_threads}};
     constexpr OutputSetupRegisters registers{output_epilogue_registers,store_coordinate_registers,
@@ -78,6 +78,6 @@ inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputB
         "label_LoadExternalEpilogueStructEnd","","label_Load_Biasf32_0","label_Load_Biasf16_0",
         "label_Load_Bias_End",{}};
     return codegen::emit_output_setup(accumulators,descriptors,in,registers,
-        route==OutputSetupRoute::OptimizedNoLoad?optimized:ordinary,route,emit_store_coordinates(tile,fields,config.macro_tile));
+        route==OutputSetupRoute::OptimizedNoLoad?optimized:ordinary,route,emit_mfma16x16_store_coordinates(in.coordinates,registers.store));
 }
 }

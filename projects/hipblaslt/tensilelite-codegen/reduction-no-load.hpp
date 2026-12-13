@@ -41,7 +41,7 @@ inline void emit_reduction_priority(ReferenceProgram& out,unsigned priority,std:
 inline void emit_reduction_memory_wait(ReferenceProgram& out,unsigned writes,unsigned reads,
                                        bool first_iteration,std::string before={}) {
     const auto total=std::to_string(writes+reads);
-    emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{"lgkmcnt("+total+")"}},
+    emit_batch_read_instruction(out,"s_waitcnt",{BatchReadOperand{reduction_lds_wait(writes+reads)}},
         "// wait for prior local read local write old=0, new="+total+" newLW="+std::to_string(writes)
             +" newLR="+std::to_string(reads)+(first_iteration?" for iteration == 0":""),std::move(before));
 }

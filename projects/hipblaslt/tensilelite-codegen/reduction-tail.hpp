@@ -14,6 +14,7 @@ namespace tensilelite::codegen {
 struct TailTensorRegisters {
     Reg global_values,global_offset,srd,scalar_offsets,local_write,local_read,values;
     unsigned write_pitch,read_pitch,read_increment,read_padding;
+    unsigned write_padding_interval=0,write_padding_bytes=0;
 };
 
 struct TailReductionRegisters {
@@ -40,6 +41,7 @@ struct TailMacGeometry {
     unsigned local_read_tile=32;
     unsigned b_padding_interval=256;
     bool a_first_mfma=false;
+    bool single_wave=false;
 };
 
 struct TailReductionPrograms {
@@ -74,13 +76,14 @@ inline ReferenceProgram emit_reduction_tail_guard(const TailReductionRegisters& 
 inline void emit_tail_global(ReferenceProgram& p,const TailTensorRegisters& r,const TailTensorNames& n,
                              char side,std::string before) {
     before+="/* Update M0 for DTLDS */\n\n/* Tail global read "+std::string(1,side)+" */\n";
-    for(unsigned i=0;i<4;++i) {
-        const auto half=(i%2)*2;
+    for(unsigned i=0;i<r.global_values.width;++i) {
+        const auto word=scalar_prefetch_word(i,r.global_values.width);
+        const auto half=word-i/2;
         const Operand scalar=i?Operand{r.scalar_offsets.part(i-1)}:Operand{std::int64_t(0)};
         const ReferenceOperand scalar_format=i?ReferenceOperand{tail_reference(n.scalar_offsets,i-1)}
                                              :ReferenceOperand{};
         p.emit(half?"buffer_load_short_d16_hi":"buffer_load_short_d16",
-               {r.global_values.part(i/2+half),r.global_offset,r.srd,scalar},
+               {r.global_values.part(word),r.global_offset,r.srd,scalar},
                {.before=i?"":before,.comment="// load one buffer value",
                 .operands={ReferenceRegister{n.global_values,i/2,true,half},
                            tail_reference(n.global_offset),ReferenceRegister{n.srd},scalar_format},
@@ -90,17 +93,12 @@ inline void emit_tail_global(ReferenceProgram& p,const TailTensorRegisters& r,co
 
 inline void emit_tail_local_write(ReferenceProgram& p,const TailTensorRegisters& r,const TailTensorNames& n,
                                   bool side_a) {
-    for(unsigned i=0;i<4;++i) {
-        const auto offset=i*r.write_pitch;
-        const auto index=std::to_string(i);
-        const auto source=side_a?"(0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
-                                :"(0*LSCB) + ("+index+"*LSPB)(*MT1J+PAD)";
-        const auto comment=std::string(side_a?"// lwoA_0_0_":"// lwoB_0_0_")+index+"_0 = "+
-                           source+" = "+std::to_string(offset)+" sync LDS0";
-        p.emit(i%2?"ds_write_b16_d16_hi":"ds_write_b16",{r.local_write,r.global_values.part(i/2+(i%2)*2)},
-               {.before=i?"":side_a?"\n/* local write a */\n":"\n/* local write b */\n",
-                .comment=comment,.operands={tail_reference(n.local_write),tail_reference(n.global_values,i/2+(i%2)*2)},
-                .instruction_modifier="offset:"+std::to_string(offset)});
+    const BatchReadBinding local_write{r.local_write,n.local_write};
+    const BatchReadBinding staging{r.global_values,n.global_values};
+    for(unsigned i=0;i<r.global_values.width;++i) {
+        const auto offset=scalar_lds_write_offset(i,r.write_pitch,r.write_padding_interval,r.write_padding_bytes);
+        const auto before=i?"":side_a?"\n/* local write a */\n":"\n/* local write b */\n";
+        emit_scalar_lds_write(p,local_write,staging,side_a?0:1,i,offset,0,before);
     }
 }
 
@@ -236,15 +234,19 @@ inline void validate_reduction_tail(const TailReductionRegisters& r) {
             throw std::invalid_argument("tail reduction register shape");
     };
     for(const auto& tensor:{r.a,r.b}) {
-        shape(tensor.global_values,Bank::Vector,4);
+        const auto staging_words=tensor.global_values.width;
+        shape(tensor.global_values,Bank::Vector,staging_words);
+        scalar_prefetch_word(0,staging_words);
+        scalar_lds_write_offset(staging_words-1,tensor.write_pitch,tensor.write_padding_interval,
+                                tensor.write_padding_bytes);
         shape(tensor.srd,Bank::Scalar,4);
-        shape(tensor.scalar_offsets,Bank::Scalar,3);
+        shape(tensor.scalar_offsets,Bank::Scalar,staging_words-1);
         shape(tensor.values,Bank::Vector,4);
         for(const auto reg:{tensor.global_offset,tensor.local_write,tensor.local_read})
             shape(reg,Bank::Vector,1);
         constexpr unsigned max_lds_displacement=65535;
         if(tensor.srd.first%4 || tensor.values.first%2 ||
-           tensor.write_pitch>max_lds_displacement/3 || tensor.read_pitch>max_lds_displacement/3 ||
+           tensor.read_pitch>max_lds_displacement/3 ||
            tensor.read_increment>std::numeric_limits<unsigned>::max()-tensor.read_padding)
             throw std::invalid_argument("tail buffer or LDS alignment and displacement");
     }
@@ -281,19 +283,25 @@ inline TailReductionPrograms prepare_tail_mac_stage(const TailReductionRegisters
     return programs;
 }
 
-inline TailReductionPrograms emit_reduction_tail(const TailReductionRegisters& r,const TailReductionNames& n) {
-    auto programs=prepare_tail_mac_stage(r,n);
+inline TailReductionPrograms emit_reduction_tail(const TailReductionRegisters& r,const TailReductionNames& n,
+                                                  TailMacGeometry geometry={}) {
+    auto programs=prepare_tail_mac_stage(r,n,geometry);
     auto& loads=programs.loads;
     emit_tail_global(loads,r.a,n.a,'A',"");
     emit_tail_global(loads,r.b,n.b,'B',"\n");
     loads.emit("s_waitcnt",{std::string("vmcnt(0)")},{.comment="// 2wait for global read"});
-    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n"});
+    if(!geometry.single_wave)
+        loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n"});
+    const auto first_write=loads.formats.size();
     emit_tail_local_write(loads,r.a,n.a,true);
+    if(geometry.single_wave)
+        loads.formats.at(first_write).before.insert(0,"// Skip barrier: NumThreads=64\n");
     emit_tail_local_write(loads,r.b,n.b,false);
     loads.emit("s_waitcnt",{std::string("lgkmcnt(0)")},
                {.before="\n/* Recalc local read offsets */\n",.comment="// 5wait for local write"});
-    loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n",.comment="// Tail loop LW->LR, sync LDS0",
-                               .comment_column=51});
+    if(geometry.single_wave) loads.trailer="// Skip barrier: NumThreads=64Tail loop LW->LR, sync LDS0\n";
+    else loads.emit("s_barrier",{}, {.before="// Skip force waitcnt0\n",.comment="// Tail loop LW->LR, sync LDS0",
+                                   .comment_column=51});
     return programs;
 }
 

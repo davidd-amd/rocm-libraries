@@ -14,6 +14,7 @@ struct ReductionLocalGeometry {
     std::array<unsigned,2> write_pitch, read_buffer_offset, read_buffer_elements;
     unsigned b_half_read_pitch;
     unsigned tile_label=32;
+    std::array<unsigned,2> write_padding_interval{},write_padding_bytes{};
 };
 
 enum class ReductionOperandOrder { BThenA, AThenB };
@@ -33,17 +34,36 @@ inline std::string reduction_write_comment(unsigned tensor,unsigned access,unsig
     return "// lwo"+formula+" = "+std::to_string(offset)+" sync LDS"+std::to_string(lds_bank);
 }
 
-inline void emit_reduction_write(ReferenceProgram& out,const ReductionSchedule& schedule,
-                                 unsigned tensor,unsigned access,unsigned lds_bank,std::string before={}) {
-    constexpr std::array staging_words{0u,2u,1u,3u};
-    const auto address=schedule.local_write.at(tensor).full(true);
-    const auto data=schedule.staging.at(tensor).word(staging_words.at(access));
-    const auto offset=schedule.geometry.write_pitch.at(tensor)*access;
+inline unsigned scalar_lds_write_offset(unsigned access,unsigned pitch,unsigned padding_interval,
+                                        unsigned padding_bytes) {
+    constexpr unsigned max_displacement=65535;
+    auto offset=std::uint64_t{access}*pitch;
+    if(offset>max_displacement || bool(padding_interval)!=bool(padding_bytes))
+        throw std::invalid_argument("scalar reduction LDS displacement or padding");
+    if(padding_interval) offset+=(offset/padding_interval)*padding_bytes;
+    if(offset>max_displacement)
+        throw std::invalid_argument("scalar reduction LDS displacement");
+    return unsigned(offset);
+}
+
+inline void emit_scalar_lds_write(ReferenceProgram& out,BatchReadBinding local_write,BatchReadBinding staging,
+                                  unsigned tensor,unsigned access,unsigned offset,unsigned lds_bank,std::string before) {
+    const auto address=local_write.full(true);
+    const auto data=staging.word(scalar_prefetch_word(access,staging.reg.width));
     out.emit(access%2?"ds_write_b16_d16_hi":"ds_write_b16",{address.value,data.value},{
         .before=std::move(before),
         .comment=reduction_write_comment(tensor,access,offset,lds_bank),
         .operands={address.display,data.display},
         .instruction_modifier="offset:"+std::to_string(offset)});
+}
+
+inline void emit_reduction_write(ReferenceProgram& out,const ReductionSchedule& schedule,
+                                 unsigned tensor,unsigned access,unsigned lds_bank,std::string before={}) {
+    const auto& geometry=schedule.geometry;
+    const auto offset=scalar_lds_write_offset(access,geometry.write_pitch.at(tensor),
+        geometry.write_padding_interval.at(tensor),geometry.write_padding_bytes.at(tensor));
+    emit_scalar_lds_write(out,schedule.local_write.at(tensor),schedule.staging.at(tensor),
+        tensor,access,offset,lds_bank,std::move(before));
 }
 
 inline void emit_vector_lds_write(ReferenceProgram& out,const VectorPrefetchTensor& tensor,

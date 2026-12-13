@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-compute-probe-bindings.hpp"
+#include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
 #include "app/k1-configuration.hpp"
 #include "generation.hpp"
@@ -77,14 +78,17 @@ int main(int argc,char** argv) {
         return emit_kernel(app::k0_request,{});
     if(argc==2 && std::string_view(argv[1])=="--emit-k1-stdout")
         return emit_kernel(app::k1_request,{});
+    if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
+        return emit_kernel(app::k0_16x16_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
         if(argc!=5 || std::string_view(argv[3])!="--output" || argv[4][0]=='\0') {
-            std::cerr<<"Usage: generator --emit-config k0|k1 --output PATH\n";
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 --output PATH\n";
             return 2;
         }
         const std::string_view config=argv[2];
         if(config=="k0") return emit_kernel(app::k0_request,argv[4]);
         if(config=="k1") return emit_kernel(app::k1_request,argv[4]);
+        if(config=="k0-16x16") return emit_kernel(app::k0_16x16_request,argv[4]);
         std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
         return 2;
     }
@@ -94,7 +98,7 @@ int main(int argc,char** argv) {
     const bool check_k0=option=="--verify-k0-repeatability";
     const bool full_k0=option=="--emit-k0" || check_k0;
     if(!full_k0 && !batched && option!="--emit-compute-probe") {
-        std::cerr<<"Usage: generator --emit-k0 PATH or --emit-config k0|k1 --output PATH\n"
+        std::cerr<<"Usage: generator --emit-k0 PATH or --emit-config k0|k1|k0-16x16 --output PATH\n"
                  <<"Developer probes: --emit-compute-probe PATH or --emit-batched-compute-probe PATH\n";
         return 2;
     }

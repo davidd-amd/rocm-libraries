@@ -37,11 +37,9 @@ struct SplitPartition {
     BatchReadBinding packed_gsu;
 };
 
-inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntryBindings& entry,
-                                            const RoutedFields& fields,const BatchReadScratch& read_scratch,
-                                            unsigned depth_u=split_depth_u) {
-    auto coordinates=normalize_split_y(grid,entry);
-    auto mapped=map_workgroup(grid,coordinates.normalized_y,entry);
+inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTile mapped,
+    const KernelEntryBindings& entry,const RoutedFields& fields,const BatchReadScratch& read_scratch,
+    unsigned depth_u,SplitCountScratch count_scratch) {
     const BatchReadBinding packed{entry.split_config,"sgprGSU"},k{fields.k,"sgprSizesSum"};
     const BatchReadBinding loop{s(12),"sgprLoopCounterL"},saved{s(13),"sgprOrigLoopCounter"};
     const BatchReadBinding index{Reg{Bank::Scalar,coordinates.split_index.first,2},split_index_pair.alias};
@@ -53,11 +51,20 @@ inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntry
                                                read_scratch.split_and_address);
     auto counts=emit_split_counts({k,packed,index,loop,saved},
         {depth_u,k0_gsu_encoding,"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},
-        {s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)});
+        count_scratch);
     const ReductionTraversal traversal{{counts.loop_count,loop.alias},{counts.loop_count,loop.alias},
                                        {counts.original_loop_count,saved.alias},k};
     return {std::move(coordinates),std::move(mapped),std::move(offsets),std::move(increments),
             std::move(counts),traversal,packed};
+}
+
+inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntryBindings& entry,
+                                            const RoutedFields& fields,const BatchReadScratch& read_scratch,
+                                            unsigned depth_u=split_depth_u) {
+    auto coordinates=normalize_split_y(grid,entry);
+    auto mapped=map_workgroup(grid,coordinates.normalized_y,entry);
+    return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,depth_u,
+        {s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)});
 }
 
 }

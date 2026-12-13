@@ -12,9 +12,15 @@ struct PrefetchTensor {
     BatchReadBinding staging, vector_offset, descriptor, scalar_offsets;
 };
 
+inline unsigned scalar_prefetch_word(unsigned access,unsigned staging_words) {
+    if((staging_words!=4 && staging_words!=8) || access>=staging_words)
+        throw std::invalid_argument("unsupported scalar reduction access");
+    return access/2+(access%2)*(staging_words/2);
+}
+
 inline void emit_prefetch_access(ReferenceProgram& program,const PrefetchTensor& tensor,unsigned access) {
-    constexpr std::array staging_words{0u,2u,1u,3u};
-    constexpr std::array widths{4u,1u,4u,3u};
+    const auto destination_word=scalar_prefetch_word(access,tensor.staging.reg.width);
+    const std::array widths{tensor.staging.reg.width,1u,4u,tensor.staging.reg.width-1};
     const std::array registers{tensor.staging.reg,tensor.vector_offset.reg,
                                tensor.descriptor.reg,tensor.scalar_offsets.reg};
     for(std::size_t i=0;i<registers.size();++i) {
@@ -23,10 +29,10 @@ inline void emit_prefetch_access(ReferenceProgram& program,const PrefetchTensor&
         if(reg.width!=widths[i] || reg.bank!=(i<2?Bank::Vector:Bank::Scalar))
             throw std::invalid_argument("prefetch register shape");
     }
-    if(access>=staging_words.size() || tensor.descriptor.reg.first%4)
+    if(tensor.descriptor.reg.first%4)
         throw std::invalid_argument("prefetch lane or descriptor alignment");
 
-    const auto destination=tensor.staging.word(staging_words[access]);
+    const auto destination=tensor.staging.word(destination_word);
     const auto vector_offset=tensor.vector_offset.full(true);
     const auto descriptor=tensor.descriptor.full();
     const auto scalar_offset=access?tensor.scalar_offsets.word(access-1):BatchReadOperand{0};
@@ -55,7 +61,7 @@ inline ReferenceProgram emit_first_prefetch(const std::array<PrefetchTensor,2>& 
     ReferenceProgram out;
     emit_first_prefetch_guard(out,loop_count,shadow_start,true);
     for(const auto& tensor:tensors)
-        for(unsigned access=0;access<4;++access) emit_prefetch_access(out,tensor,access);
+        for(unsigned access=0;access<tensor.staging.reg.width;++access) emit_prefetch_access(out,tensor,access);
     out.trailer="\n";
     return out;
 }

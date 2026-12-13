@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
 #include "app/k1-configuration.hpp"
 
@@ -18,9 +19,17 @@ int main() {
     assert(k1.info.registers.scalar==70 && k1.info.registers.vector==44 && k1.info.group_segment_bytes==6528);
     assert(k1.source.text.find("v_mfma_f32_16x16x16_f16")!=std::string::npos);
 
+    const auto control=std::get<kernel::generated>(kernel::generate(app::k0_16x16_request));
+    assert(control.info.symbol!=k0.info.symbol && control.info.symbol!=k1.info.symbol);
+    assert(control.info.max_workgroup_size==64 && control.info.group_segment_bytes==6400);
+    assert(control.info.registers.scalar==84 && control.info.registers.vector==35);
+    assert(control.info.registers.accumulator_offset==40 && control.info.registers.accumulator_count==4);
+    assert(control.info.arguments.slots.size()==33 && control.info.arguments.segment_bytes==176);
+
     for(unsigned run=1;run<3;++run) {
         assert(std::get<kernel::generated>(kernel::generate(kernel::k0_request)).source.text==k0.source.text);
         assert(std::get<kernel::generated>(kernel::generate(kernel::k1_request)).source.text==k1.source.text);
+        assert(std::get<kernel::generated>(kernel::generate(kernel::k0_16x16_request)).source.text==control.source.text);
     }
 
     auto invalid=app::k1_request;

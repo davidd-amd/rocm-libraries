@@ -52,8 +52,8 @@ inline OrdinaryOutput emit_output(const OutputSetup& setup,const MappedTile& til
 
 inline OutputPrograms emit_output(AccumulatorRange accumulators,const OutputBatchAddresses& descriptors,
     const MappedTile& tile,const RoutedFields& fields,const KernelEntryBindings& entry,
-    const kernel::configuration& config=app::k0_configuration) {
-    auto setup=emit_output_setup(accumulators,descriptors,tile,fields,entry,OutputSetupRoute::Ordinary,config);
+    const kernel::configuration& config=app::k0_configuration,Reg serial=entry_registers.serial) {
+    auto setup=emit_output_setup(accumulators,descriptors,tile,fields,entry,OutputSetupRoute::Ordinary,config,serial);
     auto ordinary=emit_output(setup,tile,fields,config.macro_tile);
     return {std::move(setup),std::move(ordinary)};
 }
