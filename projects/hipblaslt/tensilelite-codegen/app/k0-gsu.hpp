@@ -39,7 +39,7 @@ struct SplitPartition {
 
 inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTile mapped,
     const KernelEntryBindings& entry,const RoutedFields& fields,const BatchReadScratch& read_scratch,
-    unsigned depth_u,SplitCountScratch count_scratch) {
+    unsigned depth_u,SplitCountScratch count_scratch,TileCountLowering lower_full_tile_count) {
     const BatchReadBinding packed{entry.split_config,"sgprGSU"},k{fields.k,"sgprSizesSum"};
     const BatchReadBinding loop{s(12),"sgprLoopCounterL"},saved{s(13),"sgprOrigLoopCounter"};
     const BatchReadBinding index{Reg{Bank::Scalar,coordinates.split_index.first,2},split_index_pair.alias};
@@ -50,7 +50,7 @@ inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTi
     auto increments=emit_split_read_increments({packed,depth_u,k0_gsu_encoding,read_increments},
                                                read_scratch.split_and_address);
     auto counts=emit_split_counts({k,packed,index,loop,saved},
-        {depth_u,k0_gsu_encoding,"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},
+        {depth_u,k0_gsu_encoding,"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End",lower_full_tile_count},
         count_scratch);
     const ReductionTraversal traversal{{counts.loop_count,loop.alias},{counts.loop_count,loop.alias},
                                        {counts.original_loop_count,saved.alias},k};
@@ -62,10 +62,12 @@ inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntry
                                             const RoutedFields& fields,const BatchReadScratch& read_scratch,
                                             unsigned depth_u=split_depth_u,
                                             SplitCountScratch count_scratch={
-                                                s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)}) {
+                                                s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)},
+                                            TileCountLowering lower_full_tile_count=nullptr) {
     auto coordinates=normalize_split_y(grid,entry);
     auto mapped=map_workgroup(grid,coordinates.normalized_y,entry);
-    return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,depth_u,count_scratch);
+    return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,
+                                depth_u,count_scratch,lower_full_tile_count);
 }
 
 }

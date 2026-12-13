@@ -60,6 +60,26 @@ control assembly and checks their gfx950 objects.
 ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)$' --no-tests=error --output-on-failure
 ```
 
+## Standalone LLVM code generation
+
+Build with the LLVM 20.1.2 AMDGPU development headers and shared library. The
+generator calls LLVM in-process to lower the full reduction tile count for
+ordinary K0 and the ordinary 16×16 control. It builds IR for unsigned division
+by DepthU and binds the input and result scalar registers. The shared composer
+writes the selected instruction with K0's original aliases and formatting.
+
+```sh
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_CODEGEN=ON
+cmake --build "$build"
+"$build/generator" --emit-k0-stdout > kernel.s
+ctest --test-dir "$build" --no-tests=error --output-on-failure
+```
+
+For a nonstandard LLVM installation, set `TL_LLVM_INCLUDE_DIR` to the directory
+holding `llvm-c` and `TL_LLVM_LIBRARY` to the full path of the shared library.
+An LLVM build reports a generation error if it cannot lower the tile count to
+the expected scalar instruction for the requested registers.
+
 ## gfx1100 WMMA GEMM
 
 The gfx1100 writer adapter uses the pinned TensileLite writer and its rocisa register pools.

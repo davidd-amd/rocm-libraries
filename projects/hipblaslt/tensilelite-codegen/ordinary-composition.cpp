@@ -17,7 +17,7 @@ enum class OutputStage { workspace, setup, beta_zero, beta_active, complete };
 
 KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
                                 const kernel::configuration& config=app::k0_configuration,
-                                std::string_view symbol=k0::kernel_symbol) {
+                                std::string_view symbol=k0::kernel_symbol,TileCountLowering lower_full_tile_count=nullptr) {
     const bool complete=stage==OutputStage::complete;
     const bool direct_output=stage!=OutputStage::workspace;
     const auto bindings=ordinary::launch_bindings(config);
@@ -28,7 +28,8 @@ KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
     const auto& args=launch.ordinary;
     const auto& fields=args.fields;
     auto& aliases=launch.aliases;
-    const auto pre_main=ordinary::emit_pre_main(launch.grid.ordinary,entry.bindings,args,aliases,config,bindings);
+    const auto pre_main=ordinary::emit_pre_main(launch.grid.ordinary,entry.bindings,args,aliases,config,
+                                                bindings,lower_full_tile_count);
     const auto& [split,bases,stagger,descriptors,workspace]=pre_main;
     const auto metadata=ordinary::reference_declarations(symbol,config,bindings);
     const AccumulatorRange accumulators{0,metadata.kernel.registers.accumulator_count};
@@ -180,9 +181,9 @@ void write_beta_active_output_probe(std::ostream& out) {
 }
 
 KernelDescriptor write_ordinary_kernel(std::ostream& out,const kernel::configuration& config,
-                                       std::string& symbol) {
+                                       std::string& symbol,TileCountLowering lower_full_tile_count) {
     symbol=ordinary::kernel_symbol(config);
-    return write_ordinary(out,OutputStage::complete,config,symbol);
+    return write_ordinary(out,OutputStage::complete,config,symbol,lower_full_tile_count);
 }
 
 }

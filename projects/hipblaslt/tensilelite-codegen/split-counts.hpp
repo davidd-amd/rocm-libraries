@@ -5,6 +5,7 @@
 
 #include "gsu-encoding.hpp"
 #include "launch-division.hpp"
+#include "tile-count.hpp"
 
 #include <bit>
 
@@ -23,6 +24,7 @@ struct SplitCountInputs {
     unsigned depth_u;
     GsuEncoding encoding;
     std::string_view full_done,coalesced_tail,tail_done;
+    TileCountLowering lower_full_tile_count = nullptr;
 };
 
 struct SplitCountPrograms {
@@ -103,7 +105,10 @@ inline SplitCountPrograms emit_split_counts(const SplitCountBindings& bindings,c
                              std::string comment={},std::string before={}) {
         emit_batch_read_instruction(full,opcode,operands,std::move(comment),std::move(before));
     };
-    emit_full("s_lshr_b32",{loop_count,effective_k,shift},"// "+loop_text+" = "+k_text+"+0] / "+depth,
+    const auto lowered=in.lower_full_tile_count?
+        in.lower_full_tile_count(in.depth_u,bindings.loop_count.reg.first,bindings.effective_k.reg.first):
+        TileCountInstruction{"s_lshr_b32",static_cast<unsigned>(std::countr_zero(in.depth_u))};
+    emit_full(lowered.opcode,{loop_count,effective_k,Op{lowered.shift}},"// "+loop_text+" = "+k_text+"+0] / "+depth,
               "/* declare loop num iterations */\n");
     emit_full("s_and_b32",{full_scratch,packed,mask},"// Restore GSU");
     emit_full("s_cmp_eq_u32",{full_scratch,1},"// GSU == 1 ?");

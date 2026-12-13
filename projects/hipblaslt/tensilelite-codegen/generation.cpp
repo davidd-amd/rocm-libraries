@@ -6,6 +6,10 @@
 #include "app/k0-configuration.hpp"
 #include "app/k1-configuration.hpp"
 
+#ifdef TL_ENABLE_LLVM_CODEGEN
+#include "llvm-tile-count.hpp"
+#endif
+
 #include <sstream>
 
 namespace tensilelite::kernel {
@@ -46,8 +50,12 @@ result<generated> generate(const request& selection) {
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);
         std::string symbol;
+        codegen::TileCountLowering lower_full_tile_count=nullptr;
+#ifdef TL_ENABLE_LLVM_CODEGEN
+        lower_full_tile_count=codegen::lower_llvm_tile_count;
+#endif
         const auto descriptor=grouped?codegen::write_k1_kernel(out,config)
-                                     :codegen::write_ordinary_kernel(out,config,symbol);
+                                     :codegen::write_ordinary_kernel(out,config,symbol,lower_full_tile_count);
         const auto layout=config.launch_layout;
         return generated{{std::string(descriptor.symbol),
             {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},

@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
+option(TL_ENABLE_LLVM_CODEGEN "Lower ordinary GEMM tile counts with LLVM 20.1.2" OFF)
 
 function(add_prototype_executable name source)
     add_executable(${name} ${source})
@@ -30,8 +31,25 @@ target_compile_options(kernel-generation PRIVATE -Wall -Wextra -Werror -O1 -UNDE
 add_prototype_executable(generator main.cpp)
 target_link_libraries(generator PRIVATE kernel-generation ordinary-composition compute-probe-builder register-allocation)
 
+if(TL_ENABLE_LLVM_CODEGEN)
+    find_path(TL_LLVM_INCLUDE_DIR llvm-c/TargetMachine.h HINTS /usr/lib/llvm-20/include REQUIRED)
+    find_library(TL_LLVM_LIBRARY NAMES LLVM-20 LLVM HINTS /usr/lib/llvm-20/lib REQUIRED)
+    add_library(llvm-tile-count STATIC llvm-tile-count.cpp)
+    target_include_directories(llvm-tile-count SYSTEM PRIVATE "${TL_LLVM_INCLUDE_DIR}")
+    target_compile_options(llvm-tile-count PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+    target_link_libraries(llvm-tile-count PRIVATE "${TL_LLVM_LIBRARY}")
+    target_compile_definitions(kernel-generation PRIVATE TL_ENABLE_LLVM_CODEGEN)
+    target_link_libraries(kernel-generation PUBLIC llvm-tile-count)
+endif()
+
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(TL_ENABLE_LLVM_CODEGEN)
+        add_prototype_executable(llvm-tile-count-test llvm-tile-count-test.cpp)
+        target_link_libraries(llvm-tile-count-test PRIVATE llvm-tile-count)
+        add_test(NAME llvm-tile-count COMMAND llvm-tile-count-test)
+        set_tests_properties(llvm-tile-count PROPERTIES LABELS unit)
+    endif()
     set(fixture_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     add_test(NAME k0-span-map COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-k0-span-map.py"
