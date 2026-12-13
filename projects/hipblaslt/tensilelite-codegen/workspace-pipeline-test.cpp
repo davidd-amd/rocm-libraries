@@ -8,6 +8,36 @@
 namespace {
 namespace cg=tensilelite::codegen;
 
+void check_single_wave_coordinates() {
+    constexpr cg::StoreCoordinateInputs inputs{
+        {cg::v(10),"vgprSerial"},{cg::s(2),"sgprWorkGroup0"},{cg::s(3),"sgprWorkGroup1"},
+        {cg::s(44),"sgprStrideC1J"},{cg::s(42),"sgprStrideD1J"},{16,16}};
+    constexpr auto registers=cg::k0::store_coordinate_registers;
+    const auto coordinates=cg::emit_mfma16x16_store_coordinates(inputs,registers);
+    std::array<bool,16*16> covered{};
+    for(unsigned lane=0;lane<64;++lane) {
+        Machine machine;
+        machine.vector_regs[inputs.serial.reg.first]=lane;
+        machine.regs[inputs.tile_x.reg.first]=2;
+        machine.regs[inputs.tile_y.reg.first]=3;
+        machine.regs[inputs.stride_c.reg.first]=43;
+        machine.regs[inputs.stride_d.reg.first]=79;
+        machine.run(coordinates.instructions.instructions);
+        const auto column=lane%16;
+        const auto row=4*(lane/16);
+        assert(machine.vector_regs[coordinates.coordinates[0].first]==32+column);
+        assert(machine.vector_regs[coordinates.coordinates[1].first]==48+row);
+        assert(machine.vector_regs[coordinates.row_offsets[0].first]==43*row);
+        assert(machine.vector_regs[coordinates.row_offsets[1].first]==79*row);
+        for(unsigned result=0;result<4;++result) {
+            const auto element=(row+result)*16+column;
+            assert(!covered[element]);
+            covered[element]=true;
+        }
+    }
+    assert(std::ranges::all_of(covered,[](bool written) { return written; }));
+}
+
 void check_workspace_pipeline(unsigned split_count) {
     constexpr unsigned m=65,n=35,batches=2,extent=32,tiles_x=3,tiles_y=2;
     constexpr std::uint64_t base=0xfffffff0;
@@ -89,6 +119,7 @@ void check_workspace_pipeline(unsigned split_count) {
 }
 
 int main() {
+    check_single_wave_coordinates();
     check_workspace_pipeline(1);
     check_workspace_pipeline(2);
 }
