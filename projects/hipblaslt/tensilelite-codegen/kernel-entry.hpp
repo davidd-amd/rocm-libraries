@@ -76,14 +76,22 @@ struct writer {
     void label(std::string_view name,std::string_view comment={}) {
         assembly.sections.emplace_back(reference_label{name,comment});
     }
-    void instruction(std::string_view opcode,std::initializer_list<instruction_operand> operands={},
-        std::initializer_list<reference_operand> format={},std::string comment={}) {
+    void append_instruction(assembly_instruction instruction,reference_node_style style) {
         auto& sections=assembly.sections;
         if (sections.empty() || !std::holds_alternative<reference_instructions>(sections.back()))
             sections.emplace_back(reference_instructions{});
         auto& block=std::get<reference_instructions>(sections.back());
-        block.sequence.emit(opcode,operands);
-        block.styles.push_back({format,comment});
+        block.styles.push_back(std::move(style));
+        try {
+            block.sequence.emit(std::move(instruction));
+        } catch (...) {
+            block.styles.pop_back();
+            throw;
+        }
+    }
+    void instruction(std::string_view opcode,std::initializer_list<instruction_operand> operands={},
+        std::initializer_list<reference_operand> format={},std::string comment={}) {
+        append_instruction({std::string(opcode),operands},{format,comment});
     }
     void branch(std::string_view opcode,std::string_view target) {
         instruction(opcode,{std::string(target)});

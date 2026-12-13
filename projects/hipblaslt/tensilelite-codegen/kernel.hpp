@@ -112,8 +112,11 @@ using node=std::variant<assembly_instruction,assembly_label>;
 class instruction_sequence {
     std::vector<node> nodes_;
 public:
+    void emit(assembly_instruction instruction) {
+        nodes_.emplace_back(std::move(instruction));
+    }
     void emit(std::string_view opcode,std::initializer_list<instruction_operand> operands={}) {
-        nodes_.emplace_back(assembly_instruction{std::string(opcode),operands});
+        emit(assembly_instruction{std::string(opcode),operands});
     }
     void label(std::string name) { nodes_.emplace_back(assembly_label{std::move(name)}); }
     void append(const instruction_sequence& other) {

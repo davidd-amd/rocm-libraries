@@ -62,18 +62,33 @@ inline unsigned staging_width(const batch_read_registers& reads) {
     return reads.vector_coordinates ? 4 : global_read_count(reads);
 }
 
-inline void load_half(writer& w,const batch_read_registers& r,register_name staging,unsigned element) {
-    const auto offset=element ? named(r.scalar_offsets,element-1,1,true)
+struct half_load_bindings {
+    register_name staging, lane_offset, descriptor, scalar_offsets;
+};
+
+struct half_load {
+    assembly_instruction instruction;
+    reference_node_style style;
+};
+
+inline half_load make_half_load(const half_load_bindings& bindings,unsigned element) {
+    const auto staging_index=d16_staging_index(element,bindings.staging.range.width);
+    const auto destination=named(bindings.staging,staging_index,1,true);
+    const auto lane=named(bindings.lane_offset,0,1,true);
+    const auto descriptor=named(bindings.descriptor,0,4);
+    const auto offset=element ? named(bindings.scalar_offsets,element-1,1,true)
         : batch_detail::operand(std::int64_t{0});
-    w.memory({0,true},"G -> Reg 0_0_"+std::to_string(element)+"_0",
-        element%2 ? "buffer_load_short_d16_hi" : "buffer_load_short_d16",
-        named(staging,d16_staging_index(element,staging.range.width),1,true),named(r.lane_offset,0,1,true),
-        named(r.descriptor,0,4),offset);
+    reference_node_style style{{destination.format,lane.format,descriptor.format,offset.format},
+        "G -> Reg 0_0_"+std::to_string(element)+"_0"};
+    style.memory_offset=reference_memory_offset{0,true};
+    return {{element%2 ? "buffer_load_short_d16_hi" : "buffer_load_short_d16",
+        {destination.value,lane.value,descriptor.value,offset.value}},std::move(style)};
 }
 
 inline void input_load(writer& w,const batch_read_registers& reads,register_name staging,unsigned i) {
     if (!reads.vector_coordinates) {
-        load_half(w,reads,staging,i);
+        auto load=reduction_detail::make_half_load({staging,reads.lane_offset,reads.descriptor,reads.scalar_offsets},i);
+        w.append_instruction(std::move(load.instruction),std::move(load.style));
         return;
     }
     const unsigned dwords=4/global_read_count(reads);

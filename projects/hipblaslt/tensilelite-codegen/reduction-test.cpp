@@ -3,6 +3,7 @@
 
 #include "app/k0-reduction.hpp"
 #include "reduction-indices-test.hpp"
+#include "reduction-writer.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -137,6 +138,72 @@ void check_alternate_reduction() {
 }
 
 } // namespace
+
+SCENARIO("Scalar reduction loads use the supplied staging and address registers", "[reduction][half-load]") {
+    GIVEN("Register bindings for a scalar prefetch of four elements") {
+        // Use fixture register numbers so the recipe must honor the supplied allocation.
+        constexpr unsigned staging_start_vgpr=40;
+        constexpr unsigned staging_vgpr_count=4;
+        constexpr unsigned lane_offset_vgpr=11;
+        constexpr unsigned descriptor_start_sgpr=28;
+        constexpr unsigned buffer_descriptor_sgpr_count=4;
+        constexpr unsigned scalar_offsets_start_sgpr=54;
+        // Element zero uses an immediate offset; each remaining element has a scalar offset register.
+        constexpr unsigned scalar_offset_sgpr_count=staging_vgpr_count-1;
+
+        const c::reduction_detail::half_load_bindings bindings{
+            {"staging",c::v(staging_start_vgpr,staging_vgpr_count)},
+            {"lane_offset",c::v(lane_offset_vgpr)},
+            {"descriptor",c::s(descriptor_start_sgpr,buffer_descriptor_sgpr_count)},
+            {"scalar_offsets",c::s(scalar_offsets_start_sgpr,scalar_offset_sgpr_count)},
+        };
+        enum buffer_load_operand_slot : unsigned {
+            destination_slot, lane_offset_slot, descriptor_slot, scalar_offset_slot, buffer_load_operand_count,
+        };
+        const auto check_register=[](const c::instruction_operand& operand,c::register_operand expected) {
+            const auto* actual=std::get_if<c::register_operand>(&operand);
+            REQUIRE(actual!=nullptr);
+            CHECK(actual->bank==expected.bank);
+            CHECK(actual->first==expected.first);
+            CHECK(actual->width==expected.width);
+        };
+        const auto check_buffer_address=[&](const auto& load) {
+            const auto& operands=load.instruction.operands;
+            REQUIRE(operands.size()==buffer_load_operand_count);
+            check_register(operands[lane_offset_slot],bindings.lane_offset.range);
+            check_register(operands[descriptor_slot],bindings.descriptor.range);
+            REQUIRE(load.style.memory_offset.has_value());
+            CHECK(load.style.memory_offset->offen);
+            CHECK(load.style.memory_offset->bytes==0);
+        };
+
+        WHEN("The first element is loaded") {
+            constexpr unsigned first_element_index=0;
+            const auto load=c::reduction_detail::make_half_load(bindings,first_element_index);
+            THEN("The low half load writes the first staging register and uses an immediate zero scalar offset") {
+                CHECK(load.instruction.opcode=="buffer_load_short_d16");
+                check_buffer_address(load);
+                check_register(load.instruction.operands[destination_slot],c::v(staging_start_vgpr));
+                const auto* offset=std::get_if<std::int64_t>(&load.instruction.operands[scalar_offset_slot]);
+                REQUIRE(offset!=nullptr);
+                CHECK(*offset==0);
+            }
+        }
+
+        WHEN("The second element is loaded") {
+            constexpr unsigned second_element_index=1;
+            const auto load=c::reduction_detail::make_half_load(bindings,second_element_index);
+            THEN("The high half load writes the start of the upper staging pair and uses the first scalar offset register") {
+                constexpr unsigned upper_staging_pair_start_slot=2;
+                constexpr auto expected_destination=c::v(staging_start_vgpr+upper_staging_pair_start_slot);
+                CHECK(load.instruction.opcode=="buffer_load_short_d16_hi");
+                check_buffer_address(load);
+                check_register(load.instruction.operands[destination_slot],expected_destination);
+                check_register(load.instruction.operands[scalar_offset_slot],c::s(scalar_offsets_start_sgpr));
+            }
+        }
+    }
+}
 
 TEST_CASE("Reduction indices honor caller registers and cover every LDS lane", "[reduction][lds]") {
     tensilelite::test::check_reduction_indices();
