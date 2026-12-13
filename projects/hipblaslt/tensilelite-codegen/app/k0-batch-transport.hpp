@@ -18,7 +18,7 @@ inline codegen::routed_arguments k0_ordinary_routed_arguments(
         throw std::invalid_argument("expected an ordinary launch argument form");
     const auto payload=entry.inline_payload;
     entry_detail::scalar(payload,22);
-    const auto pair=[&](unsigned offset) { return s(payload.part(offset).first,2); };
+    const auto pair=[&](unsigned offset) { return make_scalar_register_operand(register_index{payload.part(offset).first},register_count{2}); };
     routed_arguments result{{},form,
         {payload.part(0),payload.part(1),payload.part(2),payload.part(3),
             pair(4),pair(6),pair(16),pair(14),pair(8),pair(10),pair(20),pair(18),

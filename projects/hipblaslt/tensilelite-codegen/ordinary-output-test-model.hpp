@@ -168,14 +168,14 @@ inline lane_result run_lane(const c::kernel_assembly& program,const c::output_va
             result.c_offsets.push_back(arg(1));
             if (arg(1)==static_cast<std::uint32_t>(bindings.buffer_oob.value)) putf(0);
             else {
-                result.read_c.push_back(integer(c::s(c_desc.first,2))+arg(1));
+                result.read_c.push_back(integer(c::make_scalar_register_operand(c::register_index{c_desc.first},c::register_count{2}))+arg(1));
                 putf(test.c);
             }
         } else if (op=="buffer_store_dword") {
             REQUIRE(reg(2).first==d_desc.first);
             result.d_offsets.push_back(arg(1));
             if (arg(1)!=static_cast<std::uint32_t>(bindings.buffer_oob.value))
-                result.stores.emplace_back(integer(c::s(d_desc.first,2))+arg(1),f(0));
+                result.stores.emplace_back(integer(c::make_scalar_register_operand(c::register_index{d_desc.first},c::register_count{2}))+arg(1),f(0));
         } else if (op=="v_mul_f32") putf(f(1)*f(2));
         else if (op=="v_add_f32") putf(f(1)+f(2));
         else if (op=="v_exp_f32") putf(std::exp2(f(1)));
@@ -203,14 +203,14 @@ inline void check_stores(const lane_result& result,bool edge,float expected) {
 
 inline void check_narrow_tile(const fixture& fixture,bool beta_active) {
     auto entry=fixture.entry.bindings;
-    entry.serial.range=c::v(30);
+    entry.serial.range=c::make_vector_register_operand(c::register_index{30});
     const auto setup=app::emit_k0_output_setup(entry,fixture.route,fixture.traversal,fixture.batch,narrow_output_config);
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,setup);
     REQUIRE((inputs.bias_lds==0 && inputs.scale_lds==512));
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,setup);
     auto program=c::emit_output_lane_mapping(
         {entry.serial,inputs.mapped_x,inputs.mapped_y,inputs.stride_c_n,inputs.stride_d_n,narrow_output_config.tile},
-        {inputs.lanes,c::v(4),c::v(5),c::s(8)});
+        {inputs.lanes,c::make_vector_register_operand(c::register_index{4}),c::make_vector_register_operand(c::register_index{5}),c::make_scalar_register_operand(c::register_index{8})});
     program.sections.insert(program.sections.end(),output.beta_zero.sections.begin(),output.beta_zero.sections.end());
     program.sections.insert(program.sections.end(),output.beta_active.sections.begin(),output.beta_active.sections.end());
     const auto run=[&](lane_grid grid) {

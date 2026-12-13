@@ -141,7 +141,7 @@ TEST_CASE("External arguments load the selected record and reject invalid bindin
     const auto regs=app::resolve_k0_grouped_registers(entry.bindings);
     const auto selection=c::emit_grouped_selection(entry.bindings,{124,228},regs.selection,app::k0_grouped_labels);
     auto destinations=app::k0_external_registers(regs.packed.fields);
-    destinations.a={"test_A",c::s(70,2)};
+    destinations.a={"test_A",c::make_scalar_register_operand(c::register_index{70},c::register_count{2})};
     const auto layout=app::k0_external_record;
     SECTION("Selected workgroups load fields from their own record") {
         const auto wired=c::emit_external_arguments(selection,selection.table_base,layout,destinations);

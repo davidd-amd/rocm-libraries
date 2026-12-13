@@ -124,7 +124,7 @@ inline void validate(const output_setup_inputs& in,const output_setup_registers&
     const std::array live{in.argument_base.range,in.argument_type.range,in.packed_gsu.range,
         in.store_descriptors[0].range,in.store_descriptors[1].range,in.coordinates.mapped_x.range,
         in.coordinates.mapped_y.range,in.coordinates.stride_c.range,in.coordinates.stride_d.range};
-    const std::array writes{s(epilogue[0].range.first,9),r.epilogue.scale_srd.range,r.epilogue.bias_srd.range,r.lane.scalar};
+    const std::array writes{make_scalar_register_operand(register_index{epilogue[0].range.first},register_count{9}),r.epilogue.scale_srd.range,r.epilogue.bias_srd.range,r.lane.scalar};
     no_overlap(writes,live);
     const auto& l=in.labels;
     const std::array labels{l.summation_end,l.external,l.epilogue_done,l.split_join};
@@ -181,7 +181,7 @@ inline void epilogue_arguments(writer& w,const output_setup_inputs& in,const out
         for (auto range:reads) {
             if (range.offset%4 || range.bytes>(r.epilogue.activation_type.range.first+1-first)*4)
                 throw std::invalid_argument("epilogue load destination or byte offset");
-            w.op(std::to_string(range.offset),arg_widths(range.bytes),s(first,range.bytes/4),
+            w.op(std::to_string(range.offset),arg_widths(range.bytes),make_scalar_register_operand(register_index{first},register_count{range.bytes/4}),
                 named(in.argument_base,0,2),range.offset);
             first+=range.bytes/4;
         }

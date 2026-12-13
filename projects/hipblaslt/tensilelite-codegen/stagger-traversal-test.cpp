@@ -12,7 +12,9 @@
 namespace {
 
 namespace c=tensilelite::codegen;
-using c::s;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
 
 // Execute the scalar instructions emitted by the primitive. The literal
 // expectations below come from the historical K0 CPU preflight.
@@ -78,13 +80,13 @@ struct scalar_machine {
     }
 };
 
-const c::mapped_tile tile{{},{"X",s(30)},{"Y",s(31)},{"Batch",s(32)}};
-constexpr c::split_loop_count count{{"Count",s(45)},{"OriginalCount",s(46)}};
-constexpr c::stagger_registers registers{{"Target",s(47)},{{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
+const c::mapped_tile tile{{},{"X",make_scalar_register_operand(register_index{30})},{"Y",make_scalar_register_operand(register_index{31})},{"Batch",make_scalar_register_operand(register_index{32})}};
+constexpr c::split_loop_count count{{"Count",make_scalar_register_operand(register_index{45})},{"OriginalCount",make_scalar_register_operand(register_index{46})}};
+constexpr c::stagger_registers registers{{"Target",make_scalar_register_operand(register_index{47})},{{{"WrapA",make_scalar_register_operand(register_index{74},register_count{2})},{"WrapB",make_scalar_register_operand(register_index{76},register_count{2})}}},make_scalar_register_operand(register_index{80},register_count{4}),make_scalar_register_operand(register_index{84},register_count{2})};
 constexpr c::stagger_inputs inputs{
-    {"Packed",s(39)},{"TilesX",s(33)},{{{"IncrementA",s(40)},{"IncrementB",s(41)}}},
-    {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",c::v(4)},{"ScalarOffsetsA",s(50,3)},c::v(6),c::v(7)},
-      {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",c::v(5)},{"ScalarOffsetsB",s(53,3)},c::v(8),c::v(9)}}},
+    {"Packed",make_scalar_register_operand(register_index{39})},{"TilesX",make_scalar_register_operand(register_index{33})},{{{"IncrementA",make_scalar_register_operand(register_index{40})},{"IncrementB",make_scalar_register_operand(register_index{41})}}},
+    {{{{"SrdA",make_scalar_register_operand(register_index{60},register_count{4})},{"LimitA",make_scalar_register_operand(register_index{64},register_count{2})},{"OffsetA",c::make_vector_register_operand(c::register_index{4})},{"ScalarOffsetsA",make_scalar_register_operand(register_index{50},register_count{3})},c::make_vector_register_operand(c::register_index{6}),c::make_vector_register_operand(c::register_index{7})},
+      {{"SrdB",make_scalar_register_operand(register_index{68},register_count{4})},{"LimitB",make_scalar_register_operand(register_index{66},register_count{2})},{"OffsetB",c::make_vector_register_operand(c::register_index{5})},{"ScalarOffsetsB",make_scalar_register_operand(register_index{53},register_count{3})},c::make_vector_register_operand(c::register_index{8}),c::make_vector_register_operand(c::register_index{9})}}},
     {"BufferLimit",0xffffffffu},{"choose","selected",{"map_y","map_z","map_xy","map_mask"},"mapped",
         {"negative_a","negative_b"},{"multiply_done_a","multiply_done_b"}},2};
 
@@ -216,12 +218,12 @@ void binding_cases() {
     };
     rejects([] {
         auto r=registers;
-        r.wrap[1].range=s(75,2);
+        r.wrap[1].range=make_scalar_register_operand(register_index{75},register_count{2});
         (void)c::emit_stagger_traversal(tile,count,inputs,r);
     });
     rejects([] {
         auto in=inputs;
-        in.packed.range=s(80);
+        in.packed.range=make_scalar_register_operand(register_index{80});
         (void)c::emit_stagger_traversal(tile,count,in,registers);
     });
     rejects([] {

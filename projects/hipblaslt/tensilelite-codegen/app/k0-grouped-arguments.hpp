@@ -59,7 +59,7 @@ inline k0_grouped_registers resolve_k0_grouped_registers(const codegen::kernel_e
     const auto allocated=allocate_registers(roles,{96,0,0},{reserved,{},{}});
     const auto reg=[&](std::string_view name) { return allocated.reg(name); };
     const auto dims=reg("dimensions"), main=reg("packed_main");
-    const auto pair=[&](unsigned offset) { return s(main.part(offset).first,2); };
+    const auto pair=[&](unsigned offset) { return make_scalar_register_operand(register_index{main.part(offset).first},register_count{2}); };
     return {
         {reg("walk_base"),dims,reg("position"),reg("route"),reg("record_stride"),
             reg("walk_offset"),reg("cumulative"),reg("problem_tiles"),reg("tiles_n"),reg("remainder")},

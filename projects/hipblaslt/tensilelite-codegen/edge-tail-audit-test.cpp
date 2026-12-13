@@ -121,7 +121,7 @@ void check_output(const o::fixture& fixture,const t::instruction_machine& zero_k
     const auto in=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto serial=fixture.entry.bindings.serial;
     const auto lane=c::emit_output_lane_mapping({serial,in.mapped_x,in.mapped_y,in.stride_c_n,in.stride_d_n},
-        {in.lanes,c::v(4),c::v(5),c::s(8)},c::output_setup_entry::ordinary);
+        {in.lanes,c::make_vector_register_operand(c::register_index{4}),c::make_vector_register_operand(c::register_index{5}),c::make_scalar_register_operand(c::register_index{8})},c::output_setup_entry::ordinary);
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
     const auto end=app::k0_beta_active_labels.output_end;
     auto program=lane;

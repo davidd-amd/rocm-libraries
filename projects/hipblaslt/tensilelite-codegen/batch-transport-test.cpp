@@ -57,7 +57,7 @@ instruction_machine inputs(const c::routed_arguments& args,const c::batch_addres
     return m;
 }
 
-c::register_operand low_pair(c::register_name srd) { return c::s(srd.range.first,2); }
+c::register_operand low_pair(c::register_name srd) { return c::make_scalar_register_operand(c::register_index{srd.range.first},c::register_count{2}); }
 
 void run(instruction_machine& m,const c::batch_addresses& result,const c::batch_address_registers& r,
     const c::routed_arguments& arguments,unsigned split_a=0,unsigned split_b=0) {
@@ -108,7 +108,7 @@ void pointer_cases(const c::routed_arguments& args,const c::batch_address_inputs
         c::instruction_sequence downstream;
         downstream.emit("s_cmp_eq_u32",{args.fields.beta,0L});
         downstream.emit("s_cbranch_scc1",{std::string("skip_matrix_c")});
-        downstream.emit("s_load_dword",{c::s(76),low_pair(result.stores[0].descriptor),0L});
+        downstream.emit("s_load_dword",{c::make_scalar_register_operand(c::register_index{76}),low_pair(result.stores[0].descriptor),0L});
         downstream.emit("s_waitcnt",{std::string("lgkmcnt(0)")});
         downstream.label("skip_matrix_c");
         const c::kernel_assembly later{{c::reference_instructions{std::move(downstream),{}}}};
@@ -218,7 +218,7 @@ TEST_CASE("Alternate tile geometry uses its own batch scalar offsets", "[batch][
             REQUIRE(machine.read(offsets.part(i))==(tensor==0 ? 48u : 96u)*(i+1));
     }
     auto bad=alternate_regs;
-    bad.store_scratch=c::s(72,2);
+    bad.store_scratch=c::make_scalar_register_operand(c::register_index{72},c::register_count{2});
     rejects([&] { (void)c::emit_batch_addresses(args,alternate_in,bad); });
 }
 

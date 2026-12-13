@@ -14,20 +14,22 @@ TEST_CASE("Output emission validates register roles and reports its declared eff
     using tensilelite::codegen::output_tile;
     using tensilelite::codegen::make_packed_launch_argument_layout;
     using tensilelite::codegen::resources;
-    using tensilelite::codegen::s;
-    using tensilelite::codegen::v;
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
+    using tensilelite::codegen::make_vector_register_operand;
     using tensilelite::codegen::validate_output;
-    const output_inputs inputs{v(0),v(1),s(3),s(20),s(21),s(34,2),s(32,2),s(37),s(36),
-                              s(30),s(31),s(38,2),s(40,2),s(42),s(43),s(4),s(46),s(44),s(45),s(69)};
-    const output_registers output{v(6),v(5),v(7),v(8,2),v(10,2),v(24),v(25),v(26),v(27),v(28),s(70,2),s(72,2),s(74),0};
+    const output_inputs inputs{make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{1}),make_scalar_register_operand(register_index{3}),make_scalar_register_operand(register_index{20}),make_scalar_register_operand(register_index{21}),make_scalar_register_operand(register_index{34},register_count{2}),make_scalar_register_operand(register_index{32},register_count{2}),make_scalar_register_operand(register_index{37}),make_scalar_register_operand(register_index{36}),
+                              make_scalar_register_operand(register_index{30}),make_scalar_register_operand(register_index{31}),make_scalar_register_operand(register_index{38},register_count{2}),make_scalar_register_operand(register_index{40},register_count{2}),make_scalar_register_operand(register_index{42}),make_scalar_register_operand(register_index{43}),make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{46}),make_scalar_register_operand(register_index{44}),make_scalar_register_operand(register_index{45}),make_scalar_register_operand(register_index{69})};
+    const output_registers output{make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{5}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{8},register_count{2}),make_vector_register_operand(register_index{10},register_count{2}),make_vector_register_operand(register_index{24}),make_vector_register_operand(register_index{25}),make_vector_register_operand(register_index{26}),make_vector_register_operand(register_index{27}),make_vector_register_operand(register_index{28}),make_scalar_register_operand(register_index{70},register_count{2}),make_scalar_register_operand(register_index{72},register_count{2}),make_scalar_register_operand(register_index{74}),0};
     REQUIRE_NOTHROW(validate_output(inputs,output));
-    auto bad=output; bad.exec_inner=s(44,2);
+    auto bad=output; bad.exec_inner=make_scalar_register_operand(register_index{44},register_count{2});
     REQUIRE_THROWS_AS(validate_output(inputs,bad), std::invalid_argument);
-    bad=output; bad.address_scratch=v(0,2);
+    bad=output; bad.address_scratch=make_vector_register_operand(register_index{0},register_count{2});
     REQUIRE_THROWS_AS(validate_output(inputs,bad), std::invalid_argument);
-    bad=output; bad.old_c=v(24);
+    bad=output; bad.old_c=make_vector_register_operand(register_index{24});
     REQUIRE_THROWS_AS(validate_output(inputs,bad), std::invalid_argument);
-    bad=output; bad.column=v(6,2);
+    bad=output; bad.column=make_vector_register_operand(register_index{6},register_count{2});
     REQUIRE_THROWS_AS(validate_output(inputs,bad), std::invalid_argument);
     const auto program=output_tile(inputs,output,"output");
     const auto usage=resources(program,0,4);
@@ -55,10 +57,12 @@ TEST_CASE("Output emission validates register roles and reports its declared eff
 
 TEST_CASE("Strided batch bases reject overlapping scalar registers") {
     using tensilelite::codegen::batch_tensor;
-    using tensilelite::codegen::s;
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
     using tensilelite::codegen::strided_batch_bases;
-    const std::array valid_batch{batch_tensor{s(24,2),s(48),2},batch_tensor{s(32,2),s(50),4}};
-    REQUIRE_NOTHROW((void)strided_batch_bases(valid_batch,s(4),s(64,2)));
-    const std::array invalid_batch{batch_tensor{s(24,2),s(25),2}};
-    REQUIRE_THROWS_AS((void)strided_batch_bases(invalid_batch,s(4),s(64,2)), std::invalid_argument);
+    const std::array valid_batch{batch_tensor{make_scalar_register_operand(register_index{24},register_count{2}),make_scalar_register_operand(register_index{48}),2},batch_tensor{make_scalar_register_operand(register_index{32},register_count{2}),make_scalar_register_operand(register_index{50}),4}};
+    REQUIRE_NOTHROW((void)strided_batch_bases(valid_batch,make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{64},register_count{2})));
+    const std::array invalid_batch{batch_tensor{make_scalar_register_operand(register_index{24},register_count{2}),make_scalar_register_operand(register_index{25}),2}};
+    REQUIRE_THROWS_AS((void)strided_batch_bases(invalid_batch,make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{64},register_count{2})), std::invalid_argument);
 }

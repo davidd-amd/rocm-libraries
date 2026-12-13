@@ -319,7 +319,7 @@ namespace tensilelite::app {
 inline codegen::reduction_index_inputs k0_reduction_index_inputs(const codegen::kernel_entry_bindings& entry) {
     const auto sizes=entry.inline_payload.part(0);
     return {
-        entry.serial,{"sgprSizesFree",codegen::s(sizes.first,3)},
+        entry.serial,{"sgprSizesFree",codegen::make_scalar_register_operand(codegen::register_index{sizes.first},codegen::register_count{3})},
         64,16,{2,2},4,32,
         {{{"MT0",32},{"MT1",32}}},
         {{{32,4,64,512,32,32,128,8,2,0,true},
@@ -331,10 +331,10 @@ inline codegen::reduction_index_inputs k0_reduction_index_inputs(const codegen::
 inline codegen::reduction_index_registers k0_reduction_index_registers() {
     using namespace codegen;
     return {
-        {{{"vgprLocalReadAddrA",v(4)},{"vgprLocalReadAddrB",v(5)}}},
-        {{{"vgprLocalWriteAddrA",v(2)},{"vgprLocalWriteAddrB",v(3)}}},
-        {{{"sgprNumWorkGroups0",s(14)},{"sgprNumWorkGroups1",s(15)}}},
-        {v(6),v(8)},{v(7),v(9)},{v(10),v(11)},{v(12),v(13),v(14),v(15)},s(16),
+        {{{"vgprLocalReadAddrA",make_vector_register_operand(register_index{4})},{"vgprLocalReadAddrB",make_vector_register_operand(register_index{5})}}},
+        {{{"vgprLocalWriteAddrA",make_vector_register_operand(register_index{2})},{"vgprLocalWriteAddrB",make_vector_register_operand(register_index{3})}}},
+        {{{"sgprNumWorkGroups0",make_scalar_register_operand(register_index{14})},{"sgprNumWorkGroups1",make_scalar_register_operand(register_index{15})}}},
+        {make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{8})},{make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{9})},{make_vector_register_operand(register_index{10}),make_vector_register_operand(register_index{11})},{make_vector_register_operand(register_index{12}),make_vector_register_operand(register_index{13}),make_vector_register_operand(register_index{14}),make_vector_register_operand(register_index{15})},make_scalar_register_operand(register_index{16}),
     };
 }
 

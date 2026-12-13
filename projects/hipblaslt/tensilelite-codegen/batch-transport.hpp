@@ -97,7 +97,8 @@ inline styled_operand operand(symbolic_integer value) { return {value.value,valu
 inline styled_operand named(register_name value,unsigned offset=0,unsigned width=1,
     bool explicit_zero=false,bool explicit_base_zero=false) {
     const auto base=value.range.part(offset);
-    return {register_operand{base.bank,base.first,width},symbolic_register{{value,offset},explicit_zero,explicit_base_zero}};
+    return {register_operand{.bank=base.bank,.first=base.first,.width=width},
+            symbolic_register{{value,offset},explicit_zero,explicit_base_zero}};
 }
 
 inline styled_operand hex(std::int64_t value) { return {value,integer_style::hexadecimal}; }

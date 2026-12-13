@@ -13,8 +13,10 @@
 namespace {
 
 namespace c=tensilelite::codegen;
-using c::s;
-using c::v;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
+using c::make_vector_register_operand;
 
 // Adapted from the TL-08a launch mapping test. Execute one active lane
 // of the emitted split, mapping and stagger instructions. The fixture uses
@@ -138,28 +140,28 @@ struct instruction_machine {
     }
 };
 
-constexpr c::register_name x{"X",s(30)},y{"Y",s(31)},batch{"Batch",s(32)};
-constexpr c::register_name nx{"TilesX",s(33)},ny{"TilesY",s(34)},gsu{"PackedGSU",s(42)},wgm{"PackedWGM",s(35)};
-constexpr c::register_name size_k{"K",s(27)},stride_b{"StrideB",s(43)};
+constexpr c::register_name x{"X",make_scalar_register_operand(register_index{30})},y{"Y",make_scalar_register_operand(register_index{31})},batch{"Batch",make_scalar_register_operand(register_index{32})};
+constexpr c::register_name nx{"TilesX",make_scalar_register_operand(register_index{33})},ny{"TilesY",make_scalar_register_operand(register_index{34})},gsu{"PackedGSU",make_scalar_register_operand(register_index{42})},wgm{"PackedWGM",make_scalar_register_operand(register_index{35})};
+constexpr c::register_name size_k{"K",make_scalar_register_operand(register_index{27})},stride_b{"StrideB",make_scalar_register_operand(register_index{43})};
 constexpr c::split_coordinate_inputs coord_inputs{ny,{gsu,c::split_argument_encoding::version3,false},
     {"single","round_robin","round_robin_end","split_done"}};
-constexpr c::split_coordinate_registers coord_regs{y,{"Index",s(6,2)},
-    {{{"CElementShift",s(36)},{"DElementShift",s(37)}}},s(38),v(40,2)};
+constexpr c::split_coordinate_registers coord_regs{y,{"Index",make_scalar_register_operand(register_index{6},register_count{2})},
+    {{{"CElementShift",make_scalar_register_operand(register_index{36})},{"DElementShift",make_scalar_register_operand(register_index{37})}}},make_scalar_register_operand(register_index{38}),make_vector_register_operand(register_index{40},register_count{2})};
 constexpr c::workgroup_map_inputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
-constexpr c::workgroup_map_registers map_regs{x,y,s(48),s(49),s(56),s(57),s(58),v(40,4)};
+constexpr c::workgroup_map_registers map_regs{x,y,make_scalar_register_operand(register_index{48}),make_scalar_register_operand(register_index{49}),make_scalar_register_operand(register_index{56}),make_scalar_register_operand(register_index{57}),make_scalar_register_operand(register_index{58}),make_vector_register_operand(register_index{40},register_count{4})};
 constexpr c::split_loop_inputs loop_inputs{size_k,stride_b,
     {{{"offset_a_coalesced","offset_b_coalesced"}},{{"offset_a_done","offset_b_done"}},
     "single_count","coalesced_tail","tail_done"},32,2};
-constexpr c::split_loop_registers loop_regs{{{"Count",s(12)},{"OriginalCount",s(13)}},s(16,2),
-    {{{"IncrementA",s(40)},{"IncrementB",s(41)}}},v(44,2),v(46,2),v(48,2),s(86,3)};
+constexpr c::split_loop_registers loop_regs{{{"Count",make_scalar_register_operand(register_index{12})},{"OriginalCount",make_scalar_register_operand(register_index{13})}},make_scalar_register_operand(register_index{16},register_count{2}),
+    {{{"IncrementA",make_scalar_register_operand(register_index{40})},{"IncrementB",make_scalar_register_operand(register_index{41})}}},make_vector_register_operand(register_index{44},register_count{2}),make_vector_register_operand(register_index{46},register_count{2}),make_vector_register_operand(register_index{48},register_count{2}),make_scalar_register_operand(register_index{86},register_count{3})};
 constexpr c::stagger_inputs stagger_inputs{
-    {"Packed",s(39)},nx,loop_regs.increments,
-    {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",v(4)},{"ScalarOffsetsA",s(50,3)},v(6),v(7)},
-      {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",v(5)},{"ScalarOffsetsB",s(53,3)},v(8),v(9)}}},
+    {"Packed",make_scalar_register_operand(register_index{39})},nx,loop_regs.increments,
+    {{{{"SrdA",make_scalar_register_operand(register_index{60},register_count{4})},{"LimitA",make_scalar_register_operand(register_index{64},register_count{2})},{"OffsetA",make_vector_register_operand(register_index{4})},{"ScalarOffsetsA",make_scalar_register_operand(register_index{50},register_count{3})},make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{7})},
+      {{"SrdB",make_scalar_register_operand(register_index{68},register_count{4})},{"LimitB",make_scalar_register_operand(register_index{66},register_count{2})},{"OffsetB",make_vector_register_operand(register_index{5})},{"ScalarOffsetsB",make_scalar_register_operand(register_index{53},register_count{3})},make_vector_register_operand(register_index{8}),make_vector_register_operand(register_index{9})}}},
     {"BufferLimit",0xffffffffu},{"choose","selected",{"map_y","map_z","map_xy","map_mask"},"mapped",
         {"negative_a","negative_b"},{"multiply_done_a","multiply_done_b"}},2};
-constexpr c::stagger_registers stagger_regs{{"Target",s(47)},
-    {{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
+constexpr c::stagger_registers stagger_regs{{"Target",make_scalar_register_operand(register_index{47})},
+    {{{"WrapA",make_scalar_register_operand(register_index{74},register_count{2})},{"WrapB",make_scalar_register_operand(register_index{76},register_count{2})}}},make_scalar_register_operand(register_index{80},register_count{4}),make_scalar_register_operand(register_index{84},register_count{2})};
 constexpr std::array bases{0x20000ull,0x40000ull};
 constexpr unsigned packed_prefix=0x22200000u, y_flag=0x4000u, k_flag=0x8000u;
 

@@ -22,8 +22,8 @@ TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
         c::reference_declarations{".amdhsa_kernel example\n.end_amdhsa_kernel\n"},
         c::reference_declarations{".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"},
         c::reference_label{"example", "Entry"},
-        c::reference_alias{"sgprMask", c::s(4)},
-        move_immediate(c::s(4), "sgprMask", c::integer_style::hexadecimal, "Mask"),
+        c::reference_alias{"sgprMask", c::make_scalar_register_operand(c::register_index{4})},
+        move_immediate(c::make_scalar_register_operand(c::register_index{4}), "sgprMask", c::integer_style::hexadecimal, "Mask"),
     }};
     const c::reference_render_style style{32};
     REQUIRE(c::render_reference_assembly(model, style) ==
@@ -35,8 +35,8 @@ TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
 
     // Change the order and pass a different spelling, register, format and comment.
     std::swap(model.sections[0], model.sections[1]);
-    model.sections[3].emplace<c::reference_alias>("sgprLimit", c::s(7));
-    model.sections[4] = move_immediate(c::s(7), "sgprLimit", c::integer_style::decimal, "Limit");
+    model.sections[3].emplace<c::reference_alias>("sgprLimit", c::make_scalar_register_operand(c::register_index{7}));
+    model.sections[4] = move_immediate(c::make_scalar_register_operand(c::register_index{7}), "sgprLimit", c::integer_style::decimal, "Limit");
     REQUIRE(c::render_reference_assembly(model, style) ==
            ".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"
            ".amdhsa_kernel example\n.end_amdhsa_kernel\n"
@@ -46,6 +46,6 @@ TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
 
     // A symbolic operand is permitted only when it names the numeric register.
     auto& node = std::get<c::reference_instructions>(model.sections.back()).styles[0];
-    node.operands[0] = c::symbolic_register{{{"sgprLimit", c::s(8)}, 0}};
+    node.operands[0] = c::symbolic_register{{{"sgprLimit", c::make_scalar_register_operand(c::register_index{8})}, 0}};
     REQUIRE_THROWS_AS((void)c::render_reference_assembly(model), std::invalid_argument);
 }

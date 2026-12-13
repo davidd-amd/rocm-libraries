@@ -11,6 +11,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <type_traits>
 
 namespace codegen = tensilelite::codegen;
 
@@ -34,6 +35,51 @@ void require_rejection(const auto& run, std::initializer_list<std::string_view> 
     }
 }
 
+}
+
+TEST_CASE("Register operands preserve trivial value properties", "[register_operand]") {
+    using codegen::make_scalar_register_operand;
+    using codegen::make_vector_register_operand;
+    using codegen::register_count;
+    using codegen::register_index;
+    using codegen::register_operand;
+
+    STATIC_REQUIRE(std::is_trivial_v<register_index>);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<register_index>);
+    STATIC_REQUIRE(std::is_standard_layout_v<register_index>);
+    STATIC_REQUIRE(sizeof(register_index) == sizeof(unsigned));
+    STATIC_REQUIRE(alignof(register_index) == alignof(unsigned));
+
+    STATIC_REQUIRE(std::is_trivial_v<register_count>);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<register_count>);
+    STATIC_REQUIRE(std::is_standard_layout_v<register_count>);
+    STATIC_REQUIRE(sizeof(register_count) == sizeof(unsigned));
+    STATIC_REQUIRE(alignof(register_count) == alignof(unsigned));
+
+    STATIC_REQUIRE(std::is_trivially_copyable_v<register_operand>);
+    STATIC_REQUIRE(std::is_standard_layout_v<register_operand>);
+    STATIC_REQUIRE(register_operand{}.width == 1);
+
+    using scalar_factory = decltype(&make_scalar_register_operand);
+    using vector_factory = decltype(&make_vector_register_operand);
+    STATIC_REQUIRE_FALSE(std::is_invocable_v<scalar_factory, unsigned, unsigned>);
+    STATIC_REQUIRE_FALSE(std::is_invocable_v<vector_factory, unsigned, unsigned>);
+    STATIC_REQUIRE_FALSE(std::is_invocable_v<scalar_factory, register_count, register_index>);
+    STATIC_REQUIRE_FALSE(std::is_invocable_v<vector_factory, register_count, register_index>);
+
+    SECTION("A scalar operand defaults to one register") {
+        const auto operand = make_scalar_register_operand(register_index{28});
+        CHECK(operand.bank == codegen::operand_bank::scalar);
+        CHECK(operand.first == 28);
+        CHECK(operand.width == 1);
+    }
+
+    SECTION("A vector operand uses the supplied range") {
+        const auto operand = make_vector_register_operand(register_index{40}, register_count{4});
+        CHECK(operand.bank == codegen::operand_bank::vector);
+        CHECK(operand.first == 40);
+        CHECK(operand.width == 4);
+    }
 }
 
 SCENARIO("A scalar register can be reused only after its last read", "[register-allocation][liveness]") {

@@ -34,7 +34,7 @@ inline k0_front emit_k1_front(std::ostream& out,const k0_reference_layout_data& 
     using namespace codegen;
     constexpr auto& config=grouped_gfx950;
     auto registers=k0_entry_registers;
-    registers.serial.range=v(27);
+    registers.serial.range=make_vector_register_operand(register_index{27});
     const auto entry=emit_kernel_entry(k1_entry_inputs,registers);
     auto indices=configure_indices(k0_reduction_index_inputs(entry.bindings),config);
     // Front local write assignment takes one wave's read coordinates.
@@ -42,9 +42,9 @@ inline k0_front emit_k1_front(std::ostream& out,const k0_reference_layout_data& 
     indices.layouts={{{32,4,64,512,8,32,128,8,2,0,true,config.global_read_width[0],2},
         {1,64,128,16,2,16,128,32,2,1152,false,config.global_read_width[1],1}}};
     auto lanes=k0_reduction_index_registers();
-    lanes.read[0].range=v(26);
-    lanes.write[0].range=v(3);
-    lanes.write[1].range=v(4);
+    lanes.read[0].range=make_vector_register_operand(register_index{26});
+    lanes.write[0].range=make_vector_register_operand(register_index{3});
+    lanes.write[1].range=make_vector_register_operand(register_index{4});
     return emit_reference_front(out,layout,regions,config,k1_reference_descriptor,
         grouped_gfx950_launch,entry,indices,lanes,argument_form::inline_arguments);
 }

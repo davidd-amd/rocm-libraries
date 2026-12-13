@@ -26,23 +26,23 @@ inline constexpr codegen::kernel_entry_inputs k0_entry_inputs{
 };
 
 inline constexpr codegen::kernel_entry_registers k0_entry_registers{
-    .kernarg={"sgprKernArgAddress",codegen::s(0,2)},
-    .workgroups={"sgprWorkGroup0",codegen::s(2,3)},
-    .wgm={"sgprWGM",codegen::s(11)},
-    .stagger={"sgprStaggerU",codegen::s(10)},
-    .gsu={"sgprGSU",codegen::s(46)},
-    .arg_type={"sgprArgType",codegen::s(5)},
-    .serial={"vgprSerial",codegen::v(26)},
-    .grouped_n={"sgprSizeJ",codegen::s(25)},
+    .kernarg={"sgprKernArgAddress",codegen::make_scalar_register_operand(codegen::register_index{0},codegen::register_count{2})},
+    .workgroups={"sgprWorkGroup0",codegen::make_scalar_register_operand(codegen::register_index{2},codegen::register_count{3})},
+    .wgm={"sgprWGM",codegen::make_scalar_register_operand(codegen::register_index{11})},
+    .stagger={"sgprStaggerU",codegen::make_scalar_register_operand(codegen::register_index{10})},
+    .gsu={"sgprGSU",codegen::make_scalar_register_operand(codegen::register_index{46})},
+    .arg_type={"sgprArgType",codegen::make_scalar_register_operand(codegen::register_index{5})},
+    .serial={"vgprSerial",codegen::make_vector_register_operand(codegen::register_index{26})},
+    .grouped_n={"sgprSizeJ",codegen::make_scalar_register_operand(codegen::register_index{25})},
     // This scratch range is released before binding the C buffer descriptor.
-    .gemm_count=codegen::s(20),
-    .decoded_type=codegen::s(21),
-    .packed_info=codegen::s(22),
-    .workgroup_count=codegen::s(23),
-    .incoming_preload=codegen::s(2,k0_entry_inputs.preload.dwords),
-    .incoming_workgroups=codegen::s(k0_entry_inputs.preload.user_sgprs(),3),
-    .payload=codegen::s(24,22),
-    .incoming_serial=codegen::v(0),
+    .gemm_count=codegen::make_scalar_register_operand(codegen::register_index{20}),
+    .decoded_type=codegen::make_scalar_register_operand(codegen::register_index{21}),
+    .packed_info=codegen::make_scalar_register_operand(codegen::register_index{22}),
+    .workgroup_count=codegen::make_scalar_register_operand(codegen::register_index{23}),
+    .incoming_preload=codegen::make_scalar_register_operand(codegen::register_index{2},codegen::register_count{k0_entry_inputs.preload.dwords}),
+    .incoming_workgroups=codegen::make_scalar_register_operand(codegen::register_index{k0_entry_inputs.preload.user_sgprs()},codegen::register_count{3}),
+    .payload=codegen::make_scalar_register_operand(codegen::register_index{24},codegen::register_count{22}),
+    .incoming_serial=codegen::make_vector_register_operand(codegen::register_index{0}),
 };
 
 } // namespace tensilelite::app

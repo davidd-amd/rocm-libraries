@@ -51,7 +51,9 @@ int main(int argc,char** argv) {
     if (argc!=2 && request!="--emit-stagger-traversal-probe" && request!="--emit-stagger-traversal-composition")
         return 2;
     try {
-        using c::s;
+        using c::make_scalar_register_operand;
+        using c::register_index;
+        using c::register_count;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
         const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
@@ -61,16 +63,16 @@ int main(int argc,char** argv) {
         const c::mapped_tile mapped{{},
             {"sgprWorkGroup0",e.workgroups.range.part(0)},{"sgprWorkGroup1",e.workgroups.range.part(1)},
             {"sgprWorkGroup2",batch.batch_index}};
-        const c::split_loop_count count{{"sgprLoopCounterL",s(12)},{"sgprOrigLoopCounter",s(13)}};
+        const c::split_loop_count count{{"sgprLoopCounterL",make_scalar_register_operand(register_index{12})},{"sgprOrigLoopCounter",make_scalar_register_operand(register_index{13})}};
         const c::stagger_labels labels{"label_beginStaggerUIter","label_endStaggerUIter",
             {"label_StaggerUMapping","label_StaggerUMapping_1","label_StaggerUMapping_2","label_StaggerUMapping_3"},
             "label_staggerInputEnd",{"label_Negative_2","label_Negative_4"},
             {"label_MultiplyDone_3","label_MultiplyDone_5"}};
         const c::stagger_inputs in{e.stagger,app::k0_reduction_index_registers().tile_count[0],
-            {{{"sgprGlobalReadIncsA",s(64)},{"sgprGlobalReadIncsB",s(65)}}},batch.reads,
+            {{{"sgprGlobalReadIncsA",make_scalar_register_operand(register_index{64})},{"sgprGlobalReadIncsB",make_scalar_register_operand(register_index{65})}}},batch.reads,
             batch_inputs.buffer_limit,labels,2};
-        const c::stagger_registers regs{{"sgprStaggerUIter",s(47)},
-            {{{"sgprWrapUA",s(60,2)},{"sgprWrapUB",s(62,2)}}},s(16,4),s(72,2)};
+        const c::stagger_registers regs{{"sgprStaggerUIter",make_scalar_register_operand(register_index{47})},
+            {{{"sgprWrapUA",make_scalar_register_operand(register_index{60},register_count{2})},{"sgprWrapUB",make_scalar_register_operand(register_index{62},register_count{2})}}},make_scalar_register_operand(register_index{16},register_count{4}),make_scalar_register_operand(register_index{72},register_count{2})};
         const auto result=c::emit_stagger_traversal(mapped,count,in,regs);
         if (request=="--emit-stagger-traversal-composition") {
             const auto reduction=app::emit_k0_reduction(e,route,batch,app::allocate_k0_reduction_accumulators());

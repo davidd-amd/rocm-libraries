@@ -19,8 +19,8 @@ struct k0_reduction {
     codegen::register_name tiles_x,tiles_y;
 };
 
-inline constexpr codegen::register_name k0_loop_counter{"sgprLoopCounterL",codegen::s(12)};
-inline constexpr codegen::register_name k0_original_loop_counter{"sgprOrigLoopCounter",codegen::s(13)};
+inline constexpr codegen::register_name k0_loop_counter{"sgprLoopCounterL",codegen::make_scalar_register_operand(codegen::register_index{12})};
+inline constexpr codegen::register_name k0_original_loop_counter{"sgprOrigLoopCounter",codegen::make_scalar_register_operand(codegen::register_index{13})};
 
 inline codegen::accumulator_range allocate_k0_reduction_accumulators() {
     using namespace codegen;
@@ -51,10 +51,10 @@ inline k0_reduction emit_k0_reduction(const codegen::kernel_entry_bindings& entr
     const std::array staging{
         register_name{"vgprG2LA",geometry.staging(0)},register_name{"vgprG2LB",geometry.staging(1)}};
     const auto scratch=geometry.scalar_scratch();
-    const auto scratch_pair=s(scratch.first,2);
+    const auto scratch_pair=make_scalar_register_operand(register_index{scratch.first},register_count{2});
     constexpr std::array operands{
-        reduction_operand_pairs{{"vgprValuA_X0_I0",v(6,2)},{"vgprValuB_X0_I0",v(10,2)},{"vgprValuB_X0_I0_D1",v(14,2)}},
-        reduction_operand_pairs{{"vgprValuA_X1_I0",v(8,2)},{"vgprValuB_X1_I0",v(12,2)},{"vgprValuB_X1_I0_D1",v(16,2)}}};
+        reduction_operand_pairs{{"vgprValuA_X0_I0",make_vector_register_operand(register_index{6},register_count{2})},{"vgprValuB_X0_I0",make_vector_register_operand(register_index{10},register_count{2})},{"vgprValuB_X0_I0_D1",make_vector_register_operand(register_index{14},register_count{2})}},
+        reduction_operand_pairs{{"vgprValuA_X1_I0",make_vector_register_operand(register_index{8},register_count{2})},{"vgprValuB_X1_I0",make_vector_register_operand(register_index{12},register_count{2})},{"vgprValuB_X1_I0_D1",make_vector_register_operand(register_index{16},register_count{2})}}};
     constexpr reduction_prefetch_labels prefetch_labels{"label_ShadowInitStart","label_PrefetchGlobalLastIterEnd",
         "label_NoBranch_0","label_skipPGR2_1","label_skipPGR2_2","label_openLoopL","label_toPGR1",
         "label_LoopEndL","label_LoopBeginL"};
@@ -68,11 +68,11 @@ inline k0_reduction emit_k0_reduction(const codegen::kernel_entry_bindings& entr
         {"sgprAlpha",fields.alpha},{"sgprBeta",fields.beta},{"sgprSizeI",fields.m},{"sgprSizeJ",fields.n},
         {"sgprSizesSum",fields.k},ordinary.tile_count_x,ordinary.tile_count_y,
         {"sgprWorkGroup0",entry.workgroups.range.part(0)},{"sgprWorkGroup1",entry.workgroups.range.part(1)},
-        s(8),scratch_pair,config.mfma,config.operand_order,geometry.local_reads,
+        make_scalar_register_operand(register_index{8}),scratch_pair,config.mfma,config.operand_order,geometry.local_reads,
         geometry.write_pitch,config.tile,config.depth_u,geometry.workgroup_threads,geometry.buffer_select_bit};
     const reduction_tail_bindings tail_regs{batch.reads,read,write,count,original_count,{"sgprSizeL",fields.k},
-        entry.serial,v(6,4),v(10,4),v(14,4),s(8),scratch_pair,scratch.part(2),
-        v(18),v(19),v(20,2),accumulators};
+        entry.serial,make_vector_register_operand(register_index{6},register_count{4}),make_vector_register_operand(register_index{10},register_count{4}),make_vector_register_operand(register_index{14},register_count{4}),make_scalar_register_operand(register_index{8}),scratch_pair,scratch.part(2),
+        make_vector_register_operand(register_index{18}),make_vector_register_operand(register_index{19}),make_vector_register_operand(register_index{20},register_count{2}),accumulators};
     const auto& reads=geometry.local_reads;
     auto prefetch=emit_reduction_prefetch(prefetch_regs,prefetch_labels,
         {geometry.write_pitch,reads.step_bytes,reads.b_lane_bytes,geometry.buffer_select_bit,

@@ -26,8 +26,10 @@ std::string render(const codegen::instruction_sequence& sequence)
 
 codegen::artifact_set build_artifacts(compute_probe_mode mode)
 {
-    using codegen::s;
-    using codegen::v;
+    using codegen::make_scalar_register_operand;
+    using codegen::register_index;
+    using codegen::register_count;
+    using codegen::make_vector_register_operand;
     const bool batched = mode == compute_probe_mode::batched;
     const auto wave = batched ? wavefront_size::wave32 : wavefront_size::wave64;
 
@@ -39,9 +41,9 @@ codegen::artifact_set build_artifacts(compute_probe_mode mode)
 
     return {{"probe.s", text.str()},
             {"load-a.s", render(codegen::load_argument(app::k0_launch_argument_layout.find("A"),
-                                                      s(24, 2), s(0, 2)))},
-            {"alpha-guard.s", render(codegen::emit_alpha_zero_guard(s(12), s(13), "keep_k", wave))},
-            {"pack.s", render(codegen::pack_half_quad(v(14, 2), v(18, 4)))}};
+                                                      make_scalar_register_operand(register_index{24}, register_count{2}), make_scalar_register_operand(register_index{0}, register_count{2})))},
+            {"alpha-guard.s", render(codegen::emit_alpha_zero_guard(make_scalar_register_operand(register_index{12}), make_scalar_register_operand(register_index{13}), "keep_k", wave))},
+            {"pack.s", render(codegen::pack_half_quad(make_vector_register_operand(register_index{14}, register_count{2}), make_vector_register_operand(register_index{18}, register_count{4})))}};
 }
 
 void require_literals(const codegen::artifact_set& artifacts, compute_probe_mode mode)

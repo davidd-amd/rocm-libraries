@@ -47,24 +47,25 @@ namespace app = tensilelite::app;
 
 TEST_CASE("Argument loads reject invalid scalar register bindings") {
     constexpr auto slot=app::k0_launch_argument_layout.find("A");
-    REQUIRE_THROWS_AS(c::load_argument(slot,c::v(0,2),c::s(0,2)), std::exception);
-    REQUIRE_THROWS_AS(c::load_argument(slot,c::s(16,2),c::s(1,2)), std::exception);
-    REQUIRE_THROWS_AS(c::load_argument(slot,c::s(0,2),c::s(0,2)), std::exception);
-    const c::register_operand overflow{c::operand_bank::vector,std::numeric_limits<unsigned>::max(),2};
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::make_vector_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{0},c::register_count{2})), std::exception);
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::make_scalar_register_operand(c::register_index{16},c::register_count{2}),c::make_scalar_register_operand(c::register_index{1},c::register_count{2})), std::exception);
+    REQUIRE_THROWS_AS(c::load_argument(slot,c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{0},c::register_count{2})), std::exception);
+    const auto overflow=c::make_vector_register_operand(
+        c::register_index{std::numeric_limits<unsigned>::max()},c::register_count{2});
     REQUIRE_THROWS_AS(overflow.part(1), std::exception);
 }
 
 TEST_CASE("Tensor address instructions reject overlapping registers") {
-    const auto output=c::v(4,2);
-    const auto base=c::s(16,2);
-    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(4),c::s(20)}},2,c::v(6,2)),
+    const auto output=c::make_vector_register_operand(c::register_index{4},c::register_count{2});
+    const auto base=c::make_scalar_register_operand(c::register_index{16},c::register_count{2});
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::make_vector_register_operand(c::register_index{4}),c::make_scalar_register_operand(c::register_index{20})}},2,c::make_vector_register_operand(c::register_index{6},c::register_count{2})),
                       std::exception);
-    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(6),c::s(20)}},2,c::v(6,2)),
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::make_vector_register_operand(c::register_index{6}),c::make_scalar_register_operand(c::register_index{20})}},2,c::make_vector_register_operand(c::register_index{6},c::register_count{2})),
                       std::exception);
-    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(1),c::s(20)}},2,c::v(5,2)),
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::make_vector_register_operand(c::register_index{1}),c::make_scalar_register_operand(c::register_index{20})}},2,c::make_vector_register_operand(c::register_index{5},c::register_count{2})),
                       std::exception);
-    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::v(1),c::s(20)},{c::v(7),c::s(21)}},
-                                       2,c::v(6,2)), std::exception);
+    REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::make_vector_register_operand(c::register_index{1}),c::make_scalar_register_operand(c::register_index{20})},{c::make_vector_register_operand(c::register_index{7}),c::make_scalar_register_operand(c::register_index{21})}},
+                                       2,c::make_vector_register_operand(c::register_index{6},c::register_count{2})), std::exception);
 }
 
 TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor") {
@@ -73,11 +74,11 @@ TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor")
     static_assert(c::bytes(a.argument.type)==8 && a.offset==32);
     static_assert([] {
         c::validate_argument_load(app::k0_launch_argument_layout.find("A"),
-            c::s(24,2),c::s(0,2));
+            c::make_scalar_register_operand(c::register_index{24},c::register_count{2}),c::make_scalar_register_operand(c::register_index{0},c::register_count{2}));
         return true;
     }());
     std::ostringstream k0_load;
-    k0_load<<c::load_argument(a,c::s(24,2),c::s(0,2));
+    k0_load<<c::load_argument(a,c::make_scalar_register_operand(c::register_index{24},c::register_count{2}),c::make_scalar_register_operand(c::register_index{0},c::register_count{2}));
     REQUIRE(k0_load.str()=="  s_load_dwordx2 s[24:25], s[0:1], 32\n");
 
     constexpr std::array<c::launch_argument,2> arguments{{
@@ -118,7 +119,7 @@ TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor")
 
 TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch registers") {
     std::ostringstream batch;
-    batch<<c::pointer_array_base(c::s(0,2),c::s(2,2),c::s(4),c::s(6,2));
+    batch<<c::pointer_array_base(c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{2},c::register_count{2}),c::make_scalar_register_operand(c::register_index{4}),c::make_scalar_register_operand(c::register_index{6},c::register_count{2}));
     REQUIRE(batch.str()==
         "  s_mul_i32 s6, s4, 8\n"
         "  s_mov_b32 s7, 0\n"
@@ -128,15 +129,15 @@ TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch re
         "  s_waitcnt lgkmcnt(0)\n"
         "  s_add_u32 s0, s0, s2\n"
         "  s_addc_u32 s1, s1, s3\n");
-    REQUIRE_THROWS_AS(c::pointer_array_base(c::s(0,2),c::s(2,2),c::s(4),c::s(4,2)),
+    REQUIRE_THROWS_AS(c::pointer_array_base(c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{2},c::register_count{2}),c::make_scalar_register_operand(c::register_index{4}),c::make_scalar_register_operand(c::register_index{4},c::register_count{2})),
                       std::exception);
 }
 
 TEST_CASE("Tensor address instructions match the CPU calculation") {
     std::mt19937 random(950);
     for(unsigned bytes:{2,4}) {
-        const auto program=c::tensor_address(c::v(4,2),c::s(16,2),
-            {{c::v(1),c::s(20)},{c::v(2),c::s(21)}},bytes,c::v(6,2));
+        const auto program=c::tensor_address(c::make_vector_register_operand(c::register_index{4},c::register_count{2}),c::make_scalar_register_operand(c::register_index{16},c::register_count{2}),
+            {{c::make_vector_register_operand(c::register_index{1}),c::make_scalar_register_operand(c::register_index{20})},{c::make_vector_register_operand(c::register_index{2}),c::make_scalar_register_operand(c::register_index{21})}},bytes,c::make_vector_register_operand(c::register_index{6},c::register_count{2}));
         for(unsigned i=0;i<10000;++i) {
             instruction_machine machine;
             const auto base=(std::uint64_t(random())<<32)|random();

@@ -76,6 +76,12 @@ constexpr argument_layout<field_count> make_packed_launch_argument_layout(
 
 inline constexpr unsigned prototype_register_bound=128;
 enum class operand_bank { scalar, vector };
+
+// Distinguish the first register from the number of registers in a range.
+enum class register_index : unsigned {};
+enum class register_count : unsigned {};
+
+// A contiguous range in one register bank used as an instruction operand.
 struct register_operand {
     operand_bank bank; unsigned first; unsigned width=1;
     constexpr void validate() const {
@@ -85,7 +91,7 @@ struct register_operand {
     register_operand part(unsigned position) const {
         validate();
         if(position>=width) throw std::out_of_range("register component");
-        return {bank,first+position,1};
+        return {.bank=bank,.first=first+position,.width=1};
     }
 };
 inline std::ostream& operator<<(std::ostream& out,register_operand reg) {
@@ -94,8 +100,14 @@ inline std::ostream& operator<<(std::ostream& out,register_operand reg) {
     if(reg.width==1) return out<<p<<reg.first;
     return out<<p<<'['<<reg.first<<':'<<reg.first+reg.width-1<<']';
 }
-inline constexpr register_operand s(unsigned first,unsigned width=1) { return {operand_bank::scalar,first,width}; }
-inline constexpr register_operand v(unsigned first,unsigned width=1) { return {operand_bank::vector,first,width}; }
+inline constexpr register_operand make_scalar_register_operand(
+    register_index first, register_count count=register_count{1}) {
+    return {.bank=operand_bank::scalar,.first=static_cast<unsigned>(first),.width=static_cast<unsigned>(count)};
+}
+inline constexpr register_operand make_vector_register_operand(
+    register_index first, register_count count=register_count{1}) {
+    return {.bank=operand_bank::vector,.first=static_cast<unsigned>(first),.width=static_cast<unsigned>(count)};
+}
 struct region_effects {
     std::vector<register_operand> register_writes;
     bool writes_vcc,writes_scc,writes_exec;

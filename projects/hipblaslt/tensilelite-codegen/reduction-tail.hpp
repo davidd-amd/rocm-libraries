@@ -55,7 +55,7 @@ inline void validate_counters(const reduction_tail_bindings& b) {
 inline std::array<register_operand,2> staging_ranges(const reduction_tail_bindings& b) {
     const auto a_width=reduction_detail::global_read_count(b.reads[0]);
     const auto b_width=reduction_detail::global_read_count(b.reads[1]);
-    return {v(b.values_a.first,a_width),v(b.values_a.first+a_width,b_width)};
+    return {make_vector_register_operand(register_index{b.values_a.first},register_count{a_width}),make_vector_register_operand(register_index{b.values_a.first+a_width},register_count{b_width})};
 }
 
 inline void validate(const reduction_tail_bindings& b) {
@@ -102,9 +102,9 @@ inline void validate(const reduction_tail_bindings& b) {
 
 inline reduction_operand_pairs mfma_operands(const reduction_tail_bindings& b,unsigned buffer) {
     return {
-        {lds_names[0][buffer],v(b.values_a.part(buffer*2).first,2)},
-        {lds_names[1][buffer],v(b.values_b.part(buffer*2).first,2)},
-        {lds_names[2][buffer],v(b.packed_b_high.part(buffer*2).first,2)},
+        {lds_names[0][buffer],make_vector_register_operand(register_index{b.values_a.part(buffer*2).first},register_count{2})},
+        {lds_names[1][buffer],make_vector_register_operand(register_index{b.values_b.part(buffer*2).first},register_count{2})},
+        {lds_names[2][buffer],make_vector_register_operand(register_index{b.packed_b_high.part(buffer*2).first},register_count{2})},
     };
 }
 

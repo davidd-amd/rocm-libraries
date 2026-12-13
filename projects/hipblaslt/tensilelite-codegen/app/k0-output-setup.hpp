@@ -34,10 +34,10 @@ inline k0_output_setup emit_k0_output_setup(const codegen::kernel_entry_bindings
          read[0].descriptor.name,read[1].descriptor.name,read[0].shadow_limit.name,read[1].shadow_limit.name,
          "sgprWrapUA","sgprWrapUB",p.loop.increments[0].name,p.loop.increments[1].name,
          read[0].scalar_offsets.name,read[1].scalar_offsets.name},p.coordinates.argument.encoding,batch.argument_type_bits};
-    constexpr output_setup_registers registers{{{v(0),v(1),v(2),v(3)},v(4),v(5),s(8)},
-        {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
-         {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
-         {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
+    constexpr output_setup_registers registers{{{make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{1}),make_vector_register_operand(register_index{2}),make_vector_register_operand(register_index{3})},make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_scalar_register_operand(register_index{8})},
+        {{"sgprAddressScaleAlphaVec",make_scalar_register_operand(register_index{48},register_count{2})},{"sgprAddressBias",make_scalar_register_operand(register_index{50},register_count{2})},{"sgprBiasType",make_scalar_register_operand(register_index{52})},{"sgprBiasStride",make_scalar_register_operand(register_index{53})},
+         {"sgpractivationAlpha",make_scalar_register_operand(register_index{54})},{"sgpractivationBeta",make_scalar_register_operand(register_index{55})},{"sgprActivationType",make_scalar_register_operand(register_index{56})},
+         {"sgprSrdScaleAlphaVec",make_scalar_register_operand(register_index{28},register_count{4})},{"sgprSrdBias",make_scalar_register_operand(register_index{32},register_count{4})}}};
     auto ordinary=emit_output_setup(reduction.accumulators,inputs,registers,output_setup_entry::ordinary);
     inputs.labels={"label_Summation_End_OptNLL","label_LoadExternalEpilogueStruct",
         "label_LoadExternalEpilogueStructEnd","unused_split_join"};
@@ -48,14 +48,14 @@ inline k0_output_setup emit_k0_output_setup(const codegen::kernel_entry_bindings
         {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},config.tile,
         {0,static_cast<unsigned>(config.workgroup.threads())*4,config.epilogue_lds_base},
         config.workgroup.threads()>config.wavefront};
-    constexpr output_staging_registers staging{v(4),v(5),v(6),v(7),v(8),s(8)};
+    constexpr output_staging_registers staging{make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{8}),make_scalar_register_operand(register_index{8})};
     auto ordinary_staging=emit_output_staging(ordinary,stage,staging,output_staging_entry::after_workspace_join);
     stage.labels={"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"};
     auto optimized_staging=emit_output_staging(optimized,stage,staging,output_staging_entry::optimized);
     const optimized_output_inputs opt{p.mapped.x,stride_d,
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
          "","label_GW_End"}};
-    constexpr optimized_output_registers store{{"vgprValuC",v(0,26)},v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
+    constexpr optimized_output_registers store{{"vgprValuC",make_vector_register_operand(register_index{0},register_count{26})},make_vector_register_operand(register_index{10},register_count{2}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{12}),make_vector_register_operand(register_index{13}),make_vector_register_operand(register_index{4}),make_scalar_register_operand(register_index{12})};
     auto optimized_stores=emit_optimized_output_stores(optimized,optimized_staging.lds,opt,store);
     return {std::move(ordinary),std::move(optimized),std::move(ordinary_staging),
         std::move(optimized_staging),std::move(optimized_stores),config.tile};

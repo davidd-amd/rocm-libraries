@@ -26,8 +26,10 @@ int main(int argc,char** argv) {
     const auto request=argc==3 ? std::string_view(argv[1]) : std::string_view{};
     if (argc!=2 && request!="--emit-gsu-workspace-probe" && request!="--emit-gsu-workspace-input") return 2;
     try {
-        using c::s;
-        using c::v;
+        using c::make_scalar_register_operand;
+        using c::register_index;
+        using c::register_count;
+        using c::make_vector_register_operand;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
         const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
@@ -40,7 +42,7 @@ int main(int argc,char** argv) {
             app::allocate_k0_reduction_accumulators());
         // The next emitter supplies these coordinates at the output setup
         // seam. The host replay supplies the lane values in the CPU model.
-        const c::output_lanes lanes{v(0),v(1),v(2),v(3)};
+        const c::output_lanes lanes{make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{1}),make_vector_register_operand(register_index{2}),make_vector_register_operand(register_index{3})};
         const auto free_sizes=app::k0_reduction_index_inputs(e).free_sizes;
         const auto workspace=app::emit_k0_workspace(traversal,route,batch_inputs,tiles[0],tiles[1],free_sizes,lanes);
         const auto upstream=c::render_reference_assembly(traversal.addresses.cd);
@@ -59,7 +61,7 @@ int main(int argc,char** argv) {
         }
         auto aliases=app::k0_batch_aliases(route,batch_inputs,batch_registers);
         for (const auto& role:{free_sizes,tiles[0],tiles[1],traversal.partition.coordinates.index_pair,
-                c::register_name{"vgprValuC",v(0,11)}})
+                c::register_name{"vgprValuC",make_vector_register_operand(register_index{0},register_count{11})}})
             aliases.sections.emplace_back(c::reference_alias{role.name,role.range});
         constexpr std::string_view symbol="gsu_workspace_probe";
         std::ostringstream source;

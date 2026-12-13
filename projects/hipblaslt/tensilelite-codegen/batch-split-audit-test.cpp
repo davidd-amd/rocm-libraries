@@ -15,8 +15,10 @@ namespace c=tensilelite::codegen;
 using tensilelite::test::instruction_machine;
 using tensilelite::test::workspace_exit;
 using tensilelite::test::workspace_machine;
-using c::s;
-using c::v;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
+using c::make_vector_register_operand;
 
 void put_pointer(instruction_machine& m,unsigned relative,std::uint64_t value) {
     m.memory.at(relative/4)=value;
@@ -88,8 +90,8 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
     REQUIRE(array_args.pointer_array_offsets->c.offset==0x84);
     const auto strided=c::emit_batch_addresses(inline_args,inputs,regs);
     const auto pointer=c::emit_batch_addresses(array_args,inputs,regs);
-    const auto c_base=s(regs.stores[0].descriptor.range.first,2);
-    const auto d_base=s(regs.stores[1].descriptor.range.first,2);
+    const auto c_base=make_scalar_register_operand(register_index{regs.stores[0].descriptor.range.first},register_count{2});
+    const auto d_base=make_scalar_register_operand(register_index{regs.stores[1].descriptor.range.first},register_count{2});
 
     const auto state=[&](unsigned type,unsigned batch,std::uint64_t c_offset,unsigned count=1u) {
         instruction_machine m;
@@ -149,26 +151,26 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
     REQUIRE(split_bypass.read(c_base)==instruction_machine::base+0x2048); // Synthetic ArgType 3 with split two.
 }
 
-constexpr c::register_name x{"X",s(2)},y{"Y",s(3)},z{"Batch",s(4)},gsu{"GSU",s(46)},tiles_y{"TilesY",s(15)};
+constexpr c::register_name x{"X",make_scalar_register_operand(register_index{2})},y{"Y",make_scalar_register_operand(register_index{3})},z{"Batch",make_scalar_register_operand(register_index{4})},gsu{"GSU",make_scalar_register_operand(register_index{46})},tiles_y{"TilesY",make_scalar_register_operand(register_index{15})};
 constexpr c::split_coordinate_inputs coord_args{tiles_y,{gsu,c::split_argument_encoding::version3,false},
     {"one_split","tile_round_robin","rr_end","coordinates_done"}};
-constexpr c::split_coordinate_registers coord_regs{y,{"SplitIndex",s(6,2)},
-    {{{"CShift",s(8)},{"DShift",s(9)}}},s(16),v(12,2)};
+constexpr c::split_coordinate_registers coord_regs{y,{"SplitIndex",make_scalar_register_operand(register_index{6},register_count{2})},
+    {{{"CShift",make_scalar_register_operand(register_index{8})},{"DShift",make_scalar_register_operand(register_index{9})}}},make_scalar_register_operand(register_index{16}),make_vector_register_operand(register_index{12},register_count{2})};
 
-constexpr c::workspace_layout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
-    {"CStrideN",s(44)},{"CStrideB",s(45)},4,"direct_address",{"retire_bpe","retire_c"}};
-constexpr c::workspace_store_inputs inputs{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},tiles_y,
-    layout.stride_c_n,{"DStrideN",s(42)},{"OOB",0xfffff000},
+constexpr c::workspace_layout layout{{"C",make_scalar_register_operand(register_index{20},register_count{4})},{"D",make_scalar_register_operand(register_index{16},register_count{4})},{"Free",make_scalar_register_operand(register_index{24},register_count{3})},
+    {"CStrideN",make_scalar_register_operand(register_index{44})},{"CStrideB",make_scalar_register_operand(register_index{45})},4,"direct_address",{"retire_bpe","retire_c"}};
+constexpr c::workspace_store_inputs inputs{{"M",make_scalar_register_operand(register_index{24})},{"N",make_scalar_register_operand(register_index{25})},{"TilesM",make_scalar_register_operand(register_index{14})},tiles_y,
+    layout.stride_c_n,{"DStrideN",make_scalar_register_operand(register_index{42})},{"OOB",0xfffff000},
     {"direct_output","partial","partial_factor","normal","normal_end","edge_m","edge_n","partial_end","kernel_end"},
     {"retire_scale","retire_scale_srd"}};
-constexpr c::workspace_store_registers store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
-    s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Values",v(30,11)}};
+constexpr c::workspace_store_registers store_regs{{make_vector_register_operand(register_index{30}),make_vector_register_operand(register_index{31}),make_vector_register_operand(register_index{32}),make_vector_register_operand(register_index{33})},make_scalar_register_operand(register_index{8}),make_scalar_register_operand(register_index{12}),
+    make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{58},register_count{2}),make_scalar_register_operand(register_index{62},register_count{2}),make_scalar_register_operand(register_index{30}),make_vector_register_operand(register_index{37}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{36}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{37},register_count{2}),{"Values",make_vector_register_operand(register_index{30},register_count{11})}};
 constexpr c::accumulator_range acc{8,4};
 
 TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
     const auto split=c::emit_split_coordinates({{},x,y,z},coord_args,coord_regs);
     const c::workspace_partition_info bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
-    const auto slice=c::emit_workspace_address(bindings,layout,{s(72,2),s(74,2)});
+    const auto slice=c::emit_workspace_address(bindings,layout,{make_scalar_register_operand(register_index{72},register_count{2}),make_scalar_register_operand(register_index{74},register_count{2})});
     const auto stores=c::emit_workspace_store(slice,acc,inputs,store_regs);
     const auto coordinate=[&](unsigned count,unsigned flags,unsigned raw_y,unsigned logical_y) {
         workspace_machine m;
@@ -195,17 +197,17 @@ TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
     // TL-10's CPU host record yields the following D base for batch 1.
     const auto active_run=[&](unsigned count,unsigned raw_y,bool alias_split0) {
         auto m=coordinate(count,0,raw_y,1);
-        m.write(s(16,2),0x502000);
-        m.write(s(18),0xfffff000);
-        m.write(s(19),0x20000);
-        m.write(s(20,2),0x805000);
+        m.write(make_scalar_register_operand(register_index{16},register_count{2}),0x502000);
+        m.write(make_scalar_register_operand(register_index{18}),0xfffff000);
+        m.write(make_scalar_register_operand(register_index{19}),0x20000);
+        m.write(make_scalar_register_operand(register_index{20},register_count{2}),0x805000);
         for (const auto& [r,value]:std::array{
-                std::pair{s(24),64u},std::pair{s(25),32u},std::pair{s(26),2u},std::pair{s(14),2u},
-                std::pair{s(44),64u},std::pair{s(45),2048u},std::pair{s(42),64u}})
+                std::pair{make_scalar_register_operand(register_index{24}),64u},std::pair{make_scalar_register_operand(register_index{25}),32u},std::pair{make_scalar_register_operand(register_index{26}),2u},std::pair{make_scalar_register_operand(register_index{14}),2u},
+                std::pair{make_scalar_register_operand(register_index{44}),64u},std::pair{make_scalar_register_operand(register_index{45}),2048u},std::pair{make_scalar_register_operand(register_index{42}),64u}})
             m.write(r,value);
         if (alias_split0) m.write(split.index_pair.range.part(0),0);
-        REQUIRE((m.run(slice.instructions,acc)==workspace_exit::fallthrough && m.read(s(20,2))==0x805000));
-        const auto d=m.read(s(16,2));
+        REQUIRE((m.run(slice.instructions,acc)==workspace_exit::fallthrough && m.read(make_scalar_register_operand(register_index{20},register_count{2}))==0x805000));
+        const auto d=m.read(make_scalar_register_operand(register_index{16},register_count{2}));
         const auto target=m.run(stores,acc,inputs.labels.split_one,inputs.labels.kernel_end);
         REQUIRE(target==(count==1 ? workspace_exit::final_epilogue : workspace_exit::kernel_end));
         if (count==1) REQUIRE((d==0x502000 && m.stores.empty()));

@@ -81,7 +81,10 @@ std::vector<register_group> group_registers(std::span<const register_role> roles
 
 register_operand as_general_register(register_bank bank, unsigned first, unsigned width) {
     if (bank==register_bank::agpr) throw std::invalid_argument("expected a scalar or vector register");
-    const register_operand result{bank==register_bank::sgpr?operand_bank::scalar:operand_bank::vector,first,width};
+    const register_operand result{
+        .bank=bank==register_bank::sgpr?operand_bank::scalar:operand_bank::vector,
+        .first=first,
+        .width=width};
     result.validate();
     return result;
 }

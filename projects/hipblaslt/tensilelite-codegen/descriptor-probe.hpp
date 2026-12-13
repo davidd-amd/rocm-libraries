@@ -19,7 +19,7 @@ inline constexpr auto alternate_descriptor_layout=
 
 inline codegen::instruction_sequence make_descriptor_probe_body() {
     codegen::instruction_sequence body;
-    body.emit("v_mov_b32",{codegen::v(0),std::int64_t(0)});
+    body.emit("v_mov_b32",{codegen::make_vector_register_operand(codegen::register_index{0}),std::int64_t(0)});
     body.emit("s_endpgm");
     return body;
 }

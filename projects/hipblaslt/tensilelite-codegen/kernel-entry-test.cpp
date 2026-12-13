@@ -175,13 +175,13 @@ TEST_CASE("Kernel entry preserves preload and legacy argument state for every ro
     auto r=tensilelite::app::k0_entry_registers;
     static_assert(tensilelite::app::k0_entry_inputs.preload.user_sgprs()==13);
     in.lds_bytes=0x4920;
-    r.gemm_count=c::s(50);
-    r.decoded_type=c::s(51);
-    r.packed_info=c::s(52);
-    r.workgroup_count=c::s(53);
-    r.payload=c::s(60,22);
-    r.grouped_n.range=c::s(61);
-    r.serial.range=c::v(51);
+    r.gemm_count=c::make_scalar_register_operand(c::register_index{50});
+    r.decoded_type=c::make_scalar_register_operand(c::register_index{51});
+    r.packed_info=c::make_scalar_register_operand(c::register_index{52});
+    r.workgroup_count=c::make_scalar_register_operand(c::register_index{53});
+    r.payload=c::make_scalar_register_operand(c::register_index{60},c::register_count{22});
+    r.grouped_n.range=c::make_scalar_register_operand(c::register_index{61});
+    r.serial.range=c::make_vector_register_operand(c::register_index{51});
     check_paths(c::emit_kernel_entry(in,r),in,r);
 
     r.packed_info=r.incoming_preload.part(1);

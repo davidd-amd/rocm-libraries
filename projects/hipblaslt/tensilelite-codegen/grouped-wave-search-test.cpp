@@ -222,7 +222,7 @@ TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     auto narrow_registers=app::k0_entry_registers;
-    narrow_registers.serial.range=c::v(30);
+    narrow_registers.serial.range=c::make_vector_register_operand(c::register_index{30});
     const auto narrow_entry=c::emit_kernel_entry(app::k0_entry_inputs,narrow_registers);
     const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range);
     REQUIRE(rectangle_scratch.first==32);

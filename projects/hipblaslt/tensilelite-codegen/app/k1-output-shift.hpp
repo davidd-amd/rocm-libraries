@@ -27,7 +27,7 @@ inline constexpr auto shift_labels=[] {
 }();
 
 inline constexpr std::string_view vcc="vcc";
-inline constexpr auto save_exec=s(12,2);
+inline constexpr auto save_exec=make_scalar_register_operand(register_index{12},register_count{2});
 
 inline void fall_through(writer& w) {
     w.block("no shifting");
@@ -47,8 +47,8 @@ inline void compute_remainder(writer& w) {
     const auto serial=named(k1_setup_detail::serial);
     const auto& c=grouped_gfx950;
     const auto tile=c.tile[1],matrix=c.mfma.n,wave_group=c.wave_group[1],width=c.global_read_width[1];
-    const auto n=named(register_name{"sgprSizesFree",s(24,3)},1,1,true);
-    const auto extent=v(3),block=v(4),wave=v(5),global_block=v(6),thread=v(7);
+    const auto n=named(register_name{"sgprSizesFree",make_scalar_register_operand(register_index{24},register_count{3})},1,1,true);
+    const auto extent=make_vector_register_operand(register_index{3}),block=make_vector_register_operand(register_index{4}),wave=make_vector_register_operand(register_index{5}),global_block=make_vector_register_operand(register_index{6}),thread=make_vector_register_operand(register_index{7});
     w.block("shift vector components d1");
     w.op("","v_mov_b32",extent,named(k1_setup_detail::wg_n));
     w.op("wg*MT","v_mul_i32_i24",extent,hex(-std::int64_t(tile)),extent);
@@ -97,7 +97,7 @@ inline void emit_dispatch_tables(writer& w) {
         const auto r=std::to_string(i+1);
         banner(w,"shift d1 r="+r);
         w.label(shift_labels[i].remainder);
-        w.op("","v_cmp_eq_u32",vcc,v(4),hex(0));
+        w.op("","v_cmp_eq_u32",vcc,make_vector_register_operand(register_index{4}),hex(0));
         w.block("branch to shift d1 r"+r+" mb0");
         w.branch("s_cbranch_vccnz",shift_labels[i].matrix_block);
     }
@@ -105,7 +105,7 @@ inline void emit_dispatch_tables(writer& w) {
         const auto r=std::to_string(i+1);
         banner(w,"shift d1 r="+r+" mb=0");
         w.label(shift_labels[i].matrix_block,"r"+r+" mb0");
-        w.op("","v_cmp_eq_u32",vcc,v(5),hex(0));
+        w.op("","v_cmp_eq_u32",vcc,make_vector_register_operand(register_index{5}),hex(0));
         w.block("branch to shift d1 r"+r+" mb0 vw0");
         w.branch("s_cbranch_vccnz",shift_labels[i].vector);
     }
@@ -114,13 +114,13 @@ inline void emit_dispatch_tables(writer& w) {
 inline void emit_permutations(writer& w,accumulator_range range) {
     const auto serial=named(k1_setup_detail::serial);
     const auto width=grouped_gfx950.global_read_width[1];
-    const auto partner_byte_address=v(0),temporary=v(7);
+    const auto partner_byte_address=make_vector_register_operand(register_index{0}),temporary=make_vector_register_operand(register_index{7});
     for (unsigned i=0;i<shift_labels.size();++i) {
         const auto r=std::to_string(i+1);
         banner(w,"shift d1 r="+r+" mb=0 vw0");
         w.label(shift_labels[i].vector,"r"+r+" mb0 vw0");
         w.op("","s_mov_b32",save_exec.part(0),0);
-        w.op("is thread in edge glvw region","v_cmpx_eq_u32",save_exec,v(6),save_exec.part(0));
+        w.op("is thread in edge glvw region","v_cmpx_eq_u32",save_exec,make_vector_register_operand(register_index{6}),save_exec.part(0));
         w.op("permute register between threads","v_and_b32",partner_byte_address,grouped_gfx950.wavefront-1,serial);
         w.op("permute register between threads","v_lshlrev_b32",partner_byte_address,2,partner_byte_address);
         for (unsigned j=0;j<range.width;++j) {

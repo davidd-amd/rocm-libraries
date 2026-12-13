@@ -32,14 +32,14 @@ inline void batch(writer& w,const k1_output_parameters& in,remap_path path) {
         std::string("edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0"))
         +" perElementMaskS=0 elementsPerBatch="+(scalar ? "4":"1"));
     batch_heading(w,edge,false,scalar);
-    if (edge) w.op("","v_mov_b32",v(16),in.buffer_oob);
+    if (edge) w.op("","v_mov_b32",make_vector_register_operand(register_index{16}),in.buffer_oob);
     for (unsigned i=0;i<(scalar ? 4u : 1u);++i) {
         coordinate(w,i);
-        const auto m=i ? v(14) : in.lanes.m;
+        const auto m=i ? make_vector_register_operand(register_index{14}) : in.lanes.m;
         if (i) w.op("coord0.1: coord0 += d0*sg0*VW + vc0","v_add_co_u32",m,std::string_view("vcc"),in.lanes.m,i);
-        matrix_offset(w,scalar ? v(20+i) : v(9),in.lanes.d_row,m,edge);
+        matrix_offset(w,scalar ? make_vector_register_operand(register_index{20+i}) : make_vector_register_operand(register_index{9}),in.lanes.d_row,m,edge);
     }
-    const std::array values=scalar ? std::array{v(9),v(17),v(18),v(19)} : std::array{v(20),v(21),v(22),v(23)};
+    const std::array values=scalar ? std::array{make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{17}),make_vector_register_operand(register_index{18}),make_vector_register_operand(register_index{19})} : std::array{make_vector_register_operand(register_index{20}),make_vector_register_operand(register_index{21}),make_vector_register_operand(register_index{22}),make_vector_register_operand(register_index{23})};
     for (unsigned i=0;i<values.size();++i) acc_copy(w,in,values[i],i);
     w.block(scalar ? "rC *= alpha batchElements=[(0, 0, 0, 0), (0, 0, 0, 1), (0, 0, 0, 2), (0, 0, 0, 3)]"
                    : "rC *= alpha batchElements=[(0, 0, 0, 0)]");
@@ -47,9 +47,9 @@ inline void batch(writer& w,const k1_output_parameters& in,remap_path path) {
     if (scalar) {
         for (unsigned i=0;i<values.size();++i)
             w.memory({i*4},"storeRemap lw","ds_write_b32",in.remap.lds_write,values[i]);
-    } else w.memory({0},"storeRemap lw","ds_write_b128",in.remap.lds_write,v(values[0].first,4));
+    } else w.memory({0},"storeRemap lw","ds_write_b128",in.remap.lds_write,make_vector_register_operand(register_index{values[0].first},register_count{4}));
     auto remap=in.remap;
-    remap.normal_address=v(18);
+    remap.normal_address=make_vector_register_operand(register_index{18});
     remap_store(w,remap,edge);
     w.op("jump to end","s_branch",workspace_end);
 }
@@ -66,11 +66,11 @@ inline codegen::kernel_assembly emit_k1_workspace_store(codegen::register_name d
     writer w;
     w.assembly.sections.emplace_back(reference_banner{"Global Write Elements"});
     w.wait("wait for 36 bytes of kern args.");
-    w.op("Restore GSU","s_and_b32",s(8),named(gsu),hex(0xfff));
-    w.op("GSU == 1 ?","s_cmp_eq_u32",s(8),1);
+    w.op("Restore GSU","s_and_b32",make_scalar_register_operand(register_index{8}),named(gsu),hex(0xfff));
+    w.op("GSU == 1 ?","s_cmp_eq_u32",make_scalar_register_operand(register_index{8}),1);
     w.op("Only branch on scc1","s_cbranch_scc0",std::string_view("label_NoBranch_8"));
     w.assembly.sections.emplace_back(reference_comment{"long branch if GSU == 1",reference_comment_style::line});
-    long_branch(w,s(58,2),s(60),split_one);
+    long_branch(w,make_scalar_register_operand(register_index{58},register_count{2}),make_scalar_register_operand(register_index{60}),split_one);
     w.label("label_NoBranch_8");
     for (auto name:{"sgprAddressScaleAlphaVec","sgprSrdScaleAlphaVec"})
         w.assembly.sections.emplace_back(reference_alias_undef{name});
@@ -87,7 +87,7 @@ inline codegen::kernel_assembly emit_k1_workspace_store(codegen::register_name d
     w.label(labels.unaligned_then);
     batch(w,in,remap_path::unaligned_edge);
     w.label(workspace_end);
-    long_branch(w,s(28,2),s(30),kernel_end);
+    long_branch(w,make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{30}),kernel_end);
     w.label(split_one);
     return std::move(w.assembly);
 }

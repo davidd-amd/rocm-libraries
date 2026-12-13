@@ -155,7 +155,7 @@ template<class destination_type,class numerator_type>
 inline void divide_f64(writer& w,destination_type dest,numerator_type numerator,register_operand divisor,register_operand tmp,
     std::optional<batch_detail::styled_operand> remainder=std::nullopt) {
     const auto q=tmp.part(0),product=tmp.part(1),r=tmp.part(2);
-    const auto qpair=v(q.first,2),rpair=v(r.first,2);
+    const auto qpair=make_vector_register_operand(register_index{q.first},register_count{2}),rpair=make_vector_register_operand(register_index{r.first},register_count{2});
     const auto n=operand(numerator);
     const auto comment=describe(dest)+" = "+describe(numerator)+" / "+describe(divisor);
     w.op(comment,"v_cvt_f64_u32",qpair,divisor);

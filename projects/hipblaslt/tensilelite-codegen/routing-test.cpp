@@ -45,8 +45,10 @@ struct scalar_machine {
 }
 TEST_CASE("Scalar unsigned division matches CPU quotient and remainder") {
     using tensilelite::codegen::divide_u32;
-    using tensilelite::codegen::s;
-    const auto division=divide_u32({s(0),s(1),s(2),s(3),s(4),s(5),s(6)},"test");
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
+    const auto division=divide_u32({make_scalar_register_operand(register_index{0}),make_scalar_register_operand(register_index{1}),make_scalar_register_operand(register_index{2}),make_scalar_register_operand(register_index{3}),make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{5}),make_scalar_register_operand(register_index{6})},"test");
     for(const std::uint32_t numerator:{0u,1u,2u,0x7fffffffu,0x80000000u,0xfffffffeu,0xffffffffu})
         for(const std::uint32_t denominator:{1u,2u,3u,0x7fffffffu,0x80000000u,0xffffffffu}) {
             scalar_machine machine; machine.scalar[0]=numerator; machine.scalar[1]=denominator;
@@ -65,8 +67,10 @@ TEST_CASE("Scalar unsigned division matches CPU quotient and remainder") {
 
 TEST_CASE("Flat workgroup routing recovers row, column, and batch") {
     using tensilelite::codegen::decode_flat_workgroups;
-    using tensilelite::codegen::s;
-    const auto flat=decode_flat_workgroups({s(0),s(10),s(11),s(2),s(3),s(4),s(12),s(13),s(14),s(15),s(16),s(17),s(18)},"flat");
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
+    const auto flat=decode_flat_workgroups({make_scalar_register_operand(register_index{0}),make_scalar_register_operand(register_index{10}),make_scalar_register_operand(register_index{11}),make_scalar_register_operand(register_index{2}),make_scalar_register_operand(register_index{3}),make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{12}),make_scalar_register_operand(register_index{13}),make_scalar_register_operand(register_index{14}),make_scalar_register_operand(register_index{15}),make_scalar_register_operand(register_index{16}),make_scalar_register_operand(register_index{17}),make_scalar_register_operand(register_index{18})},"flat");
     for(unsigned m:{1,31,32,33,64,65}) for(unsigned n:{1,31,32,33,64,65})
         for(unsigned batch=0;batch<3;++batch) {
             const auto groups_m=(m+31)/32,groups_n=(n+31)/32;

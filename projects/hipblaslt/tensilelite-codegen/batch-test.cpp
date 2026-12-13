@@ -46,7 +46,9 @@ struct instruction_machine {
 TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
     using tensilelite::codegen::batch_tensor;
     using tensilelite::codegen::pointer_array_base;
-    using tensilelite::codegen::s;
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
     using tensilelite::codegen::strided_batch_bases;
     CAPTURE(TL_BATCH_CASES_PATH);
     std::ifstream fixture(TL_BATCH_CASES_PATH);
@@ -56,20 +58,20 @@ TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
     while(fixture>>general>>enabled>>base>>stride>>batch>>bytes>>offset>>matrix>>expected) {
         CAPTURE(checks, general, enabled, batch);
         instruction_machine machine;
-        machine.pair(s(0,2),base); machine.pair(s(2,2),offset);
+        machine.pair(make_scalar_register_operand(register_index{0},register_count{2}),base); machine.pair(make_scalar_register_operand(register_index{2},register_count{2}),offset);
         machine.regs[4]=batch; machine.regs[5]=stride;
         if(general) {
             if(enabled) {
                 machine.memory.emplace(base+std::uint32_t(batch*8),matrix);
-                machine.run(pointer_array_base(s(0,2),s(2,2),s(4),s(6,2)));
+                machine.run(pointer_array_base(make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{2},register_count{2}),make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{6},register_count{2})));
             }
         } else {
-            const std::array tensors{batch_tensor{s(0,2),s(5),unsigned(bytes)}};
-            machine.run(strided_batch_bases(tensors,s(4),s(6,2)));
+            const std::array tensors{batch_tensor{make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{5}),unsigned(bytes)}};
+            machine.run(strided_batch_bases(tensors,make_scalar_register_operand(register_index{4}),make_scalar_register_operand(register_index{6},register_count{2})));
         }
-        REQUIRE(machine.pair(s(0,2))==expected);
+        REQUIRE(machine.pair(make_scalar_register_operand(register_index{0},register_count{2}))==expected);
         REQUIRE(machine.loads==(general && enabled?1u:0u));
-        REQUIRE(machine.pair(s(2,2))==offset);
+        REQUIRE(machine.pair(make_scalar_register_operand(register_index{2},register_count{2}))==offset);
         REQUIRE(machine.regs[4]==batch);
         REQUIRE(machine.regs[5]==stride);
         ++checks;
@@ -80,10 +82,12 @@ TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
 
 TEST_CASE("Batch pointer loads reject invalid scratch registers", "[batch]") {
     using tensilelite::codegen::pointer_array_base;
-    using tensilelite::codegen::s;
-    using tensilelite::codegen::v;
-    for(const auto bad:{s(0,2),s(2,2),s(4,2),s(7,2),v(6,2),s(6)}) {
+    using tensilelite::codegen::make_scalar_register_operand;
+    using tensilelite::codegen::register_index;
+    using tensilelite::codegen::register_count;
+    using tensilelite::codegen::make_vector_register_operand;
+    for(const auto bad:{make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{2},register_count{2}),make_scalar_register_operand(register_index{4},register_count{2}),make_scalar_register_operand(register_index{7},register_count{2}),make_vector_register_operand(register_index{6},register_count{2}),make_scalar_register_operand(register_index{6})}) {
         CAPTURE(bad.first, bad.width);
-        REQUIRE_THROWS_AS((void)pointer_array_base(s(0,2),s(2,2),s(4),bad), std::invalid_argument);
+        REQUIRE_THROWS_AS((void)pointer_array_base(make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{2},register_count{2}),make_scalar_register_operand(register_index{4}),bad), std::invalid_argument);
     }
 }

@@ -11,35 +11,35 @@
 namespace {
 
 namespace app=tensilelite::app;
-namespace c=tensilelite::codegen;
+namespace codegen=tensilelite::codegen;
 
-std::vector<const c::assembly_instruction*> instructions(const c::kernel_assembly& assembly) {
-    std::vector<const c::assembly_instruction*> result;
+std::vector<const codegen::assembly_instruction*> instructions(const codegen::kernel_assembly& assembly) {
+    std::vector<const codegen::assembly_instruction*> result;
     for (const auto& section:assembly.sections)
-        if (const auto* instructions=std::get_if<c::reference_instructions>(&section))
+        if (const auto* instructions=std::get_if<codegen::reference_instructions>(&section))
             for (const auto& node:instructions->sequence.nodes())
-                if (const auto* instruction=std::get_if<c::assembly_instruction>(&node))
+                if (const auto* instruction=std::get_if<codegen::assembly_instruction>(&node))
                     result.push_back(instruction);
     return result;
 }
 
-unsigned first_prefetch_loads(const c::kernel_assembly& assembly,unsigned full_steps,std::span<const unsigned> order) {
+unsigned first_prefetch_loads(const codegen::kernel_assembly& assembly,unsigned full_steps,std::span<const unsigned> order) {
     bool zero=false;
     unsigned loads=0;
     for (const auto* instruction:instructions(assembly)) {
         const auto& op=instruction->opcode;
         const auto& args=instruction->operands;
         if (op=="s_cmp_eq_u32") {
-            const auto counter=std::get<c::register_operand>(args.at(0));
-            REQUIRE((counter.bank==c::operand_bank::scalar && counter.first==12));
+            const auto counter=std::get<codegen::register_operand>(args.at(0));
+            REQUIRE((counter.bank==codegen::operand_bank::scalar && counter.first==12));
             zero=full_steps==std::get<std::int64_t>(args.at(1));
         } else if (op=="s_cbranch_scc1") {
             REQUIRE(std::get<std::string>(args.at(0))=="label_ShadowInitStart");
             if (zero) return loads;
         } else if (op=="buffer_load_short_d16" || op=="buffer_load_short_d16_hi") {
-            const auto dst=std::get<c::register_operand>(args.at(0));
+            const auto dst=std::get<codegen::register_operand>(args.at(0));
             REQUIRE(loads<order.size());
-            REQUIRE(dst.bank==c::operand_bank::vector);
+            REQUIRE(dst.bank==codegen::operand_bank::vector);
             REQUIRE(dst.first==order[loads]);
             REQUIRE((loads%2==1)==(op=="buffer_load_short_d16_hi"));
             ++loads;
@@ -50,14 +50,14 @@ unsigned first_prefetch_loads(const c::kernel_assembly& assembly,unsigned full_s
     return loads;
 }
 
-void check_tail(const c::kernel_assembly& guard,const c::kernel_assembly& tail) {
+void check_tail(const codegen::kernel_assembly& guard,const codegen::kernel_assembly& tail) {
     const auto prefix=instructions(guard);
     REQUIRE(prefix.size()==3);
     REQUIRE(prefix[0]->opcode=="s_cmp_eq_u32");
-    REQUIRE(std::get<c::register_operand>(prefix[0]->operands.at(0)).first==12);
+    REQUIRE(std::get<codegen::register_operand>(prefix[0]->operands.at(0)).first==12);
     REQUIRE(std::get<std::int64_t>(prefix[0]->operands.at(1))==0);
     REQUIRE(prefix[1]->opcode=="s_mov_b32");
-    REQUIRE(std::get<c::register_operand>(prefix[1]->operands.at(0)).first==13);
+    REQUIRE(std::get<codegen::register_operand>(prefix[1]->operands.at(0)).first==13);
     REQUIRE(std::get<std::int64_t>(prefix[1]->operands.at(1))==0);
     REQUIRE(prefix[2]->opcode=="s_cbranch_scc1");
     REQUIRE(std::get<std::string>(prefix[2]->operands.at(0))=="label_SkipTailLoopL");
@@ -68,8 +68,8 @@ void check_tail(const c::kernel_assembly& guard,const c::kernel_assembly& tail) 
     const auto step=std::find_if(body.begin(),body.end(),[](const auto* insn) {
         return (insn->opcode=="s_sub_u32" || insn->opcode=="s_sub_i32") &&
             insn->operands.size()==3 &&
-            std::get_if<c::register_operand>(&insn->operands[0]) &&
-            std::get<c::register_operand>(insn->operands[0]).first==12;
+            std::get_if<codegen::register_operand>(&insn->operands[0]) &&
+            std::get<codegen::register_operand>(insn->operands[0]).first==12;
     });
     REQUIRE(step!=body.end());
     REQUIRE(std::get<std::int64_t>((*step)->operands.at(2))==16);
@@ -86,13 +86,13 @@ void check_alternate_reduction() {
     const auto geometry=app::resolve_k0_reduction_geometry(config);
     auto regs=app::k0_entry_registers;
     regs.serial.range=geometry.serial();
-    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,regs);
-    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
+    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs,regs);
+    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,codegen::argument_form::pointer_array);
     auto input=app::k0_batch_inputs(entry.bindings,app::k0_source_profile::product);
     input.macro_tile_y.value=16;
     input.scalar_offset_steps=geometry.scalar_steps;
     const auto bindings=app::resolve_k0_batch_registers(geometry);
-    const auto batch=c::emit_batch_addresses(route,input,bindings);
+    const auto batch=codegen::emit_batch_addresses(route,input,bindings);
     const auto reduction=app::emit_k0_reduction(
         entry.bindings,route,batch,app::allocate_k0_reduction_accumulators(),
         app::k0_loop_counter,app::k0_original_loop_counter,config);
@@ -117,11 +117,11 @@ void check_alternate_reduction() {
             REQUIRE(preceding.opcode=="s_waitcnt");
             const auto wait=span==5 ? 11 : 11-writes;
             REQUIRE(std::get<std::string>(preceding.operands.at(0))=="vmcnt("+std::to_string(wait)+")");
-            REQUIRE(std::get<c::register_operand>(schedule[i]->operands.at(1)).first==expected_staging.at(writes));
+            REQUIRE(std::get<codegen::register_operand>(schedule[i]->operands.at(1)).first==expected_staging.at(writes));
             ++writes;
         }
         REQUIRE(writes==12);
-        const auto rendered=c::render_reference_assembly(reduction.spans[span]);
+        const auto rendered=codegen::render_reference_assembly(reduction.spans[span]);
         REQUIRE(rendered.find("lgkmcnt(15)")!=std::string::npos);
     }
     check_tail(reduction.spans[8],reduction.spans[9]);
@@ -130,7 +130,7 @@ void check_alternate_reduction() {
     unsigned tail_loads=0;
     for (const auto* item:tail) {
         if (item->opcode.starts_with("buffer_load_short_d16")) {
-            REQUIRE(std::get<c::register_operand>(item->operands.at(0)).first==tail_staging.at(tail_loads));
+            REQUIRE(std::get<codegen::register_operand>(item->operands.at(0)).first==tail_staging.at(tail_loads));
             ++tail_loads;
         }
     }
@@ -141,27 +141,32 @@ void check_alternate_reduction() {
 
 SCENARIO("Scalar reduction loads use the supplied staging and address registers", "[reduction][half-load]") {
     GIVEN("Register bindings for a scalar prefetch of four elements") {
-        // Use fixture register numbers so the recipe must honor the supplied allocation.
-        constexpr unsigned staging_start_vgpr=40;
-        constexpr unsigned staging_vgpr_count=4;
-        constexpr unsigned lane_offset_vgpr=11;
-        constexpr unsigned descriptor_start_sgpr=28;
-        constexpr unsigned buffer_descriptor_sgpr_count=4;
-        constexpr unsigned scalar_offsets_start_sgpr=54;
-        // Element zero uses an immediate offset; each remaining element has a scalar offset register.
-        constexpr unsigned scalar_offset_sgpr_count=staging_vgpr_count-1;
+        using codegen::make_scalar_register_operand;
+        using codegen::make_vector_register_operand;
+        using codegen::register_count;
+        using codegen::register_index;
 
-        const c::reduction_detail::half_load_bindings bindings{
-            {"staging",c::v(staging_start_vgpr,staging_vgpr_count)},
-            {"lane_offset",c::v(lane_offset_vgpr)},
-            {"descriptor",c::s(descriptor_start_sgpr,buffer_descriptor_sgpr_count)},
-            {"scalar_offsets",c::s(scalar_offsets_start_sgpr,scalar_offset_sgpr_count)},
+        // Use fixture register numbers so the recipe must honor the supplied allocation.
+        constexpr register_index staging_start_vgpr{40};
+        constexpr register_count staging_vgpr_count{4};
+        constexpr register_index lane_offset_vgpr{11};
+        constexpr register_index descriptor_start_sgpr{28};
+        constexpr register_count buffer_descriptor_sgpr_count{4};
+        constexpr register_index scalar_offsets_start_sgpr{54};
+        // Element zero uses an immediate offset; each remaining element has a scalar offset register.
+        constexpr register_count scalar_offset_sgpr_count{static_cast<unsigned>(staging_vgpr_count)-1};
+
+        const codegen::reduction_detail::half_load_bindings bindings{
+            {"staging",make_vector_register_operand(staging_start_vgpr,staging_vgpr_count)},
+            {"lane_offset",make_vector_register_operand(lane_offset_vgpr)},
+            {"descriptor",make_scalar_register_operand(descriptor_start_sgpr,buffer_descriptor_sgpr_count)},
+            {"scalar_offsets",make_scalar_register_operand(scalar_offsets_start_sgpr,scalar_offset_sgpr_count)},
         };
         enum buffer_load_operand_slot : unsigned {
             destination_slot, lane_offset_slot, descriptor_slot, scalar_offset_slot, buffer_load_operand_count,
         };
-        const auto check_register=[](const c::instruction_operand& operand,c::register_operand expected) {
-            const auto* actual=std::get_if<c::register_operand>(&operand);
+        const auto check_register=[](const codegen::instruction_operand& operand,codegen::register_operand expected) {
+            const auto* actual=std::get_if<codegen::register_operand>(&operand);
             REQUIRE(actual!=nullptr);
             CHECK(actual->bank==expected.bank);
             CHECK(actual->first==expected.first);
@@ -179,11 +184,12 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
 
         WHEN("The first element is loaded") {
             constexpr unsigned first_element_index=0;
-            const auto load=c::reduction_detail::make_half_load(bindings,first_element_index);
+            const auto load=codegen::reduction_detail::make_half_load(bindings,first_element_index);
             THEN("The low half load writes the first staging register and uses an immediate zero scalar offset") {
                 CHECK(load.instruction.opcode=="buffer_load_short_d16");
                 check_buffer_address(load);
-                check_register(load.instruction.operands[destination_slot],c::v(staging_start_vgpr));
+                check_register(load.instruction.operands[destination_slot],
+                    make_vector_register_operand(staging_start_vgpr));
                 const auto* offset=std::get_if<std::int64_t>(&load.instruction.operands[scalar_offset_slot]);
                 REQUIRE(offset!=nullptr);
                 CHECK(*offset==0);
@@ -192,14 +198,17 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
 
         WHEN("The second element is loaded") {
             constexpr unsigned second_element_index=1;
-            const auto load=c::reduction_detail::make_half_load(bindings,second_element_index);
+            const auto load=codegen::reduction_detail::make_half_load(bindings,second_element_index);
             THEN("The high half load writes the start of the upper staging pair and uses the first scalar offset register") {
                 constexpr unsigned upper_staging_pair_start_slot=2;
-                constexpr auto expected_destination=c::v(staging_start_vgpr+upper_staging_pair_start_slot);
+                constexpr register_index upper_staging_vgpr{
+                    static_cast<unsigned>(staging_start_vgpr)+upper_staging_pair_start_slot};
+                const auto expected_destination=make_vector_register_operand(upper_staging_vgpr);
                 CHECK(load.instruction.opcode=="buffer_load_short_d16_hi");
                 check_buffer_address(load);
                 check_register(load.instruction.operands[destination_slot],expected_destination);
-                check_register(load.instruction.operands[scalar_offset_slot],c::s(scalar_offsets_start_sgpr));
+                check_register(load.instruction.operands[scalar_offset_slot],
+                    make_scalar_register_operand(scalar_offsets_start_sgpr));
             }
         }
     }
@@ -214,9 +223,9 @@ TEST_CASE("Asymmetric LDS tiles derive distinct A and B offsets", "[reduction][l
 }
 
 TEST_CASE("Canonical reduction guards the first prefetch and split tail", "[reduction]") {
-    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
-    const auto batch=c::emit_batch_addresses(route,app::k0_batch_inputs(entry.bindings),
+    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,codegen::argument_form::pointer_array);
+    const auto batch=codegen::emit_batch_addresses(route,app::k0_batch_inputs(entry.bindings),
         app::resolve_k0_batch_registers());
     const auto reduction=app::emit_k0_reduction(entry.bindings,route,batch,app::allocate_k0_reduction_accumulators());
     REQUIRE((reduction.accumulators.first==0 && reduction.accumulators.width==4));
@@ -233,11 +242,11 @@ TEST_CASE("Alternate reduction tiles use the expected prefetch and tail schedule
 
 TEST_CASE("MFMA emission uses the supplied operand register pairs", "[reduction][mfma]") {
     // Deliberately use disjoint, noncanonical A and B operand registers.
-    const c::reduction_operand_pairs operands{{"packed_a",c::v(22,2)},
-        {"packed_b",c::v(34,2)},{"high_b",c::v(36,2)}};
-    c::reduction_detail::writer compute;
-    c::reduction_detail::mfma(compute,operands,{4,4});
-    const auto text=c::render_reference_assembly(compute.assembly);
+    const codegen::reduction_operand_pairs operands{{"packed_a",codegen::make_vector_register_operand(codegen::register_index{22},codegen::register_count{2})},
+        {"packed_b",codegen::make_vector_register_operand(codegen::register_index{34},codegen::register_count{2})},{"high_b",codegen::make_vector_register_operand(codegen::register_index{36},codegen::register_count{2})}};
+    codegen::reduction_detail::writer compute;
+    codegen::reduction_detail::mfma(compute,operands,{4,4});
+    const auto text=codegen::render_reference_assembly(compute.assembly);
     REQUIRE(text.starts_with("v_mfma_f32_16x16x16_f16 acc[4:7], "
         "v[packed_b+0+0+0:packed_b+0+0+0+1], v[packed_a+0+0+0:packed_a+0+0+0+1], acc[4:7]"));
 }

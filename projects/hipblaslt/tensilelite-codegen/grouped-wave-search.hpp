@@ -42,7 +42,7 @@ inline void validate(const kernel_entry_bindings& entry,const grouped_selection_
     grouped_detail::disjoint(wave.scratch,std::array{entry.serial.range});
     const auto remainder=scalar.remainder;
     if (remainder.first%2) throw std::invalid_argument("grouped wave mask must start at an even SGPR");
-    const auto high=s(remainder.first+1);
+    const auto high=make_scalar_register_operand(register_index{remainder.first+1});
     high.validate();
     grouped_detail::disjoint(high,grouped_detail::live_entry(entry));
     grouped_detail::disjoint(high,std::array{scalar.walk_base,scalar.prefetched_dimensions,scalar.position,
@@ -69,7 +69,7 @@ struct scratch {
     register_operand prefix() const { return vectors.part(staged_words()+3); }
     register_operand temporary() const { return vectors.part(staged_words()+4); }
     register_operand dimensions(unsigned chunk) const {
-        return v(vectors.part(chunk*shape::dimension_words).first,shape::dimension_words);
+        return make_vector_register_operand(register_index{vectors.part(chunk*shape::dimension_words).first},register_count{shape::dimension_words});
     }
 };
 
@@ -201,7 +201,7 @@ inline grouped_selection emit_grouped_wave_selection(const kernel_entry_bindings
     using namespace grouped_wave_detail;
     grouped_detail::validate_selection(entry,r,strides,labels);
     validate(entry,r,config,wave);
-    const scratch vg{config.scratch,s(r.remainder.first,2),config.active_chunks};
+    const scratch vg{config.scratch,make_scalar_register_operand(register_index{r.remainder.first},register_count{2}),config.active_chunks};
     writer w;
     grouped_detail::begin_selection(w,entry,strides,r,labels,product_mask_comment);
     w.op("if gemm_count is 1?","s_cmpk_eq_u32",entry.gemm_count,1);

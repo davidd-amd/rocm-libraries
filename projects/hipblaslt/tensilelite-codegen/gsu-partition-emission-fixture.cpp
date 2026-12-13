@@ -62,8 +62,10 @@ int main(int argc,char** argv) {
     if (argc!=2 && request!="--emit-gsu-partition-probe" && request!="--emit-gsu-partition-composition")
         return 2;
     try {
-        using c::s;
-        using c::v;
+        using c::make_scalar_register_operand;
+        using c::register_index;
+        using c::register_count;
+        using c::make_vector_register_operand;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
         const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
@@ -73,8 +75,8 @@ int main(int argc,char** argv) {
         const auto& y=batch_inputs.mapped_y;
         const auto& batch=batch_inputs.batch_index;
         const auto tiles=app::k0_reduction_index_registers().tile_count;
-        const auto raw=c::emit_grid_decode({x,tiles[0],tiles[1],e.gsu},s(17),
-            {x,y,batch,s(16),v(12,2)},c::ordinary_grid_exit{"label_MultiGemmEnd"});
+        const auto raw=c::emit_grid_decode({x,tiles[0],tiles[1],e.gsu},make_scalar_register_operand(register_index{17}),
+            {x,y,batch,make_scalar_register_operand(register_index{16}),make_vector_register_operand(register_index{12},register_count{2})},c::ordinary_grid_exit{"label_MultiGemmEnd"});
         const auto traversal=app::emit_k0_split_traversal(e,route,raw,tiles[0],tiles[1],batch_registers,
             app::allocate_k0_reduction_accumulators());
         const auto& [p,addresses,reduction]=traversal;
@@ -99,8 +101,8 @@ int main(int argc,char** argv) {
         for (const auto& section:reduction.aliases.sections)
             if (seen.insert(std::get<c::reference_alias>(section).name).second) aliases.sections.push_back(section);
         for (const auto& role:{e.wgm,e.stagger,p.coordinates.index_pair,p.stagger.wrap_target,
-                p.loop.increments[0],p.loop.increments[1],c::register_name{"sgprWrapUA",s(60,2)},
-                c::register_name{"sgprWrapUB",s(62,2)}})
+                p.loop.increments[0],p.loop.increments[1],c::register_name{"sgprWrapUA",make_scalar_register_operand(register_index{60},register_count{2})},
+                c::register_name{"sgprWrapUB",make_scalar_register_operand(register_index{62},register_count{2})}})
             aliases.sections.emplace_back(c::reference_alias{role.name,role.range});
 
         // Join these windows for the CPU assembler. Other main-loop and

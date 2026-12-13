@@ -10,23 +10,23 @@ namespace tensilelite::app {
 
 inline constexpr auto k1_store_remap=[] {
     using namespace codegen;
-    return store_remap{v(7),v(8),v(4),v(5),v(6),8,20,
-        {"sgprStrideD1J",s(42)},{"sgprSrdD",s(16,4)},{"sgprSizeI",s(24)},{"sgprSizeJ",s(25)},
-        v(10,4),v(21),v(14),v(15),v(9),s(58,2),s(60,2)};
+    return store_remap{make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{8}),make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_vector_register_operand(register_index{6}),8,20,
+        {"sgprStrideD1J",make_scalar_register_operand(register_index{42})},{"sgprSrdD",make_scalar_register_operand(register_index{16},register_count{4})},{"sgprSizeI",make_scalar_register_operand(register_index{24})},{"sgprSizeJ",make_scalar_register_operand(register_index{25})},
+        make_vector_register_operand(register_index{10},register_count{4}),make_vector_register_operand(register_index{21}),make_vector_register_operand(register_index{14}),make_vector_register_operand(register_index{15}),make_vector_register_operand(register_index{9}),make_scalar_register_operand(register_index{58},register_count{2}),make_scalar_register_operand(register_index{60},register_count{2})};
 }();
 
 inline constexpr auto k1_output_registers=[] {
     using namespace codegen;
     return k1_output_register_bindings{
-        {v(28,4),v(32,4),v(36,4),v(0),v(0),v(9),v(20),s(12)},
-        {v(20,4),v(28,4),v(32,4),v(0),v(0),v(9),v(19),s(58)},
-        {v(28,4),v(36,4),v(40,4),v(32,4),v(19),v(9),v(20),s(12)},
-        {v(20,4),v(32,4),v(36,4),v(28,4),v(9),v(9),v(19),s(58)},
-        {{{v(9),v(22),v(23),v(0),v(24),v(25)},{v(19),v(26),v(28),v(0),v(29),v(30)},
-          {v(20),v(31),v(32),v(0),v(33),v(34)},{v(21),v(35),v(36),v(0),v(37),v(38)}}},
-        {{{v(9),v(23),v(24),v(22),v(25),v(26)},{v(19),v(29),v(30),v(28),v(31),v(32)},
-          {v(20),v(34),v(35),v(33),v(36),v(37)},{v(21),v(39),v(40),v(38),v(41),v(42)}}},
-        v(14),v(18),s(28,2),s(62,2)};
+        {make_vector_register_operand(register_index{28},register_count{4}),make_vector_register_operand(register_index{32},register_count{4}),make_vector_register_operand(register_index{36},register_count{4}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{20}),make_scalar_register_operand(register_index{12})},
+        {make_vector_register_operand(register_index{20},register_count{4}),make_vector_register_operand(register_index{28},register_count{4}),make_vector_register_operand(register_index{32},register_count{4}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{19}),make_scalar_register_operand(register_index{58})},
+        {make_vector_register_operand(register_index{28},register_count{4}),make_vector_register_operand(register_index{36},register_count{4}),make_vector_register_operand(register_index{40},register_count{4}),make_vector_register_operand(register_index{32},register_count{4}),make_vector_register_operand(register_index{19}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{20}),make_scalar_register_operand(register_index{12})},
+        {make_vector_register_operand(register_index{20},register_count{4}),make_vector_register_operand(register_index{32},register_count{4}),make_vector_register_operand(register_index{36},register_count{4}),make_vector_register_operand(register_index{28},register_count{4}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{19}),make_scalar_register_operand(register_index{58})},
+        {{{make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{22}),make_vector_register_operand(register_index{23}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{24}),make_vector_register_operand(register_index{25})},{make_vector_register_operand(register_index{19}),make_vector_register_operand(register_index{26}),make_vector_register_operand(register_index{28}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{29}),make_vector_register_operand(register_index{30})},
+          {make_vector_register_operand(register_index{20}),make_vector_register_operand(register_index{31}),make_vector_register_operand(register_index{32}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{33}),make_vector_register_operand(register_index{34})},{make_vector_register_operand(register_index{21}),make_vector_register_operand(register_index{35}),make_vector_register_operand(register_index{36}),make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{37}),make_vector_register_operand(register_index{38})}}},
+        {{{make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{23}),make_vector_register_operand(register_index{24}),make_vector_register_operand(register_index{22}),make_vector_register_operand(register_index{25}),make_vector_register_operand(register_index{26})},{make_vector_register_operand(register_index{19}),make_vector_register_operand(register_index{29}),make_vector_register_operand(register_index{30}),make_vector_register_operand(register_index{28}),make_vector_register_operand(register_index{31}),make_vector_register_operand(register_index{32})},
+          {make_vector_register_operand(register_index{20}),make_vector_register_operand(register_index{34}),make_vector_register_operand(register_index{35}),make_vector_register_operand(register_index{33}),make_vector_register_operand(register_index{36}),make_vector_register_operand(register_index{37})},{make_vector_register_operand(register_index{21}),make_vector_register_operand(register_index{39}),make_vector_register_operand(register_index{40}),make_vector_register_operand(register_index{38}),make_vector_register_operand(register_index{41}),make_vector_register_operand(register_index{42})}}},
+        make_vector_register_operand(register_index{14}),make_vector_register_operand(register_index{18}),make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{62},register_count{2})};
 }();
 
 inline constexpr codegen::k1_optimized_output_label_set k1_optimized_output_labels{
@@ -49,9 +49,9 @@ inline codegen::k1_output_parameters k1_output_inputs(codegen::output_lanes lane
     codegen::accumulator_range accumulators) {
     using namespace codegen;
     return {lanes,
-        {"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},{"sgprNumWorkGroups0",s(14)},{"sgprNumWorkGroups1",s(15)},
-        {"sgprSrdC",s(20,4)},{"sgprAlpha",s(36,2)},{"sgprBeta",s(37)},{"sgprActivationType",s(56)},
-        {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"vgprValuC",v(0,44)},
+        {"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprWorkGroup1",make_scalar_register_operand(register_index{3})},{"sgprNumWorkGroups0",make_scalar_register_operand(register_index{14})},{"sgprNumWorkGroups1",make_scalar_register_operand(register_index{15})},
+        {"sgprSrdC",make_scalar_register_operand(register_index{20},register_count{4})},{"sgprAlpha",make_scalar_register_operand(register_index{36},register_count{2})},{"sgprBeta",make_scalar_register_operand(register_index{37})},{"sgprActivationType",make_scalar_register_operand(register_index{56})},
+        {"sgpractivationAlpha",make_scalar_register_operand(register_index{54})},{"sgpractivationBeta",make_scalar_register_operand(register_index{55})},{"vgprValuC",make_vector_register_operand(register_index{0},register_count{44})},
         accumulators,lds,grouped_gfx950.tile,k1_store_remap,{"BufferOOB",0xfffff000}};
 }
 

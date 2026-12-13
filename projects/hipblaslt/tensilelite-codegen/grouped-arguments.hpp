@@ -302,7 +302,7 @@ inline routed_arguments emit_grouped_arguments(const grouped_selection& selectio
     const auto base=selection.table_base;
     const auto first=layout.fields.find("A").offset;
     const auto tail=layout.fields.find("strideC0").offset;
-    const auto packed=s(fields.a.first,16), tail_regs=fields.stride_c;
+    const auto packed=make_scalar_register_operand(register_index{fields.a.first},register_count{16}), tail_regs=fields.stride_c;
     const auto live=live_entry(selection.entry);
     unsigned dimension=0;
     for (const auto reg:{fields.m,fields.n,fields.batch,fields.k})
@@ -319,7 +319,7 @@ inline routed_arguments emit_grouped_arguments(const grouped_selection& selectio
         const auto offset=layout.fields.find(field.name).offset;
         const auto range=offset<tail ? packed : tail_regs;
         const auto start=offset<tail ? first : tail;
-        binding(fields.*field.binding,s(range.first+(offset-start)/sizeof(std::uint32_t),field.binding_dwords));
+        binding(fields.*field.binding,make_scalar_register_operand(register_index{range.first+(offset-start)/static_cast<unsigned>(sizeof(std::uint32_t))},register_count{field.binding_dwords}));
     }
 
     entry_detail::writer w;

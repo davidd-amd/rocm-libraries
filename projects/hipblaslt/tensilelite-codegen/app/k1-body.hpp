@@ -25,13 +25,13 @@ inline void emit_k1_body(k0_source& source,const k0_front& front,const k0_refere
 
     const auto& remaining=addresses.partition.loop.count.remaining;
     const reduction_tail_bindings tail{addresses.batch.reads,
-        {{{"vgprLocalReadAddrA",v(26)},{"vgprLocalReadAddrB",v(5)}}},
-        {{{"vgprLocalWriteAddrA",v(3)},{"vgprLocalWriteAddrB",v(4)}}},
+        {{{"vgprLocalReadAddrA",make_vector_register_operand(register_index{26})},{"vgprLocalReadAddrB",make_vector_register_operand(register_index{5})}}},
+        {{{"vgprLocalWriteAddrA",make_vector_register_operand(register_index{3})},{"vgprLocalWriteAddrB",make_vector_register_operand(register_index{4})}}},
         remaining,k0_original_loop_counter,{"sgprSizeL",front.route.fields.k},
-        {"vgprSerial",front.entry.serial.range},v(6,4),v(10,4),v(14,4),s(8),s(28,2),s(30),
-        v(18),v(19),v(20,2),accumulators};
+        {"vgprSerial",front.entry.serial.range},make_vector_register_operand(register_index{6},register_count{4}),make_vector_register_operand(register_index{10},register_count{4}),make_vector_register_operand(register_index{14},register_count{4}),make_scalar_register_operand(register_index{8}),make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{30}),
+        make_vector_register_operand(register_index{18}),make_vector_register_operand(register_index{19}),make_vector_register_operand(register_index{20},register_count{2}),accumulators};
     const packed_tail_repair repair{addresses.partition.mapped.x,{"sgprSizeI",front.route.fields.m},
-        {"sgprSizesSum",front.route.fields.k},s(8),s(28,2),s(30),s(32),s(34),s(40,2),s(56,2),v(14,2),
+        {"sgprSizesSum",front.route.fields.k},make_scalar_register_operand(register_index{8}),make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{30}),make_scalar_register_operand(register_index{32}),make_scalar_register_operand(register_index{34}),make_scalar_register_operand(register_index{40},register_count{2}),make_scalar_register_operand(register_index{56},register_count{2}),make_vector_register_operand(register_index{14},register_count{2}),
         {"sgprWGM","sgprAddressA","sgprAddressB","sgprStridesA","sgprStridesB","sgprStaggerUIter",
          "sgprShadowLimitA","sgprShadowLimitB","sgprWrapUA","sgprWrapUB","sgprGlobalReadIncsA","sgprGlobalReadIncsB"}};
     source.append("TL-07","tail_setup",emit_packed_tail_setup(tail));

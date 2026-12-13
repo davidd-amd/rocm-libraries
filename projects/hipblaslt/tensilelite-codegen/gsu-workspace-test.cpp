@@ -8,24 +8,26 @@
 namespace {
 
 namespace c=tensilelite::codegen;
-using c::s;
-using c::v;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
+using c::make_vector_register_operand;
 
 using instruction_machine=tensilelite::test::workspace_machine;
 using exit=tensilelite::test::workspace_exit;
 
-constexpr c::workspace_partition_info partition{{"GSU",s(46)},{"SplitIndex",s(6,2)},
-    {"MappedM",s(2)},{"MappedN",s(3)},{"Batch",s(4)}};
-constexpr c::workspace_layout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
-    {"CStrideN",s(44)},{"CStrideB",s(45)},4,"workspace_address_direct",{"retire_bpe","retire_c"}};
-constexpr c::workspace_address_registers address_regs{s(72,2),s(74,2)};
-constexpr c::workspace_store_inputs input{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},{"TilesN",s(15)},
-    layout.stride_c_n,{"DStrideN",s(42)},{"OOB",0xfffff000},
+constexpr c::workspace_partition_info partition{{"GSU",make_scalar_register_operand(register_index{46})},{"SplitIndex",make_scalar_register_operand(register_index{6},register_count{2})},
+    {"MappedM",make_scalar_register_operand(register_index{2})},{"MappedN",make_scalar_register_operand(register_index{3})},{"Batch",make_scalar_register_operand(register_index{4})}};
+constexpr c::workspace_layout layout{{"C",make_scalar_register_operand(register_index{20},register_count{4})},{"D",make_scalar_register_operand(register_index{16},register_count{4})},{"Free",make_scalar_register_operand(register_index{24},register_count{3})},
+    {"CStrideN",make_scalar_register_operand(register_index{44})},{"CStrideB",make_scalar_register_operand(register_index{45})},4,"workspace_address_direct",{"retire_bpe","retire_c"}};
+constexpr c::workspace_address_registers address_regs{make_scalar_register_operand(register_index{72},register_count{2}),make_scalar_register_operand(register_index{74},register_count{2})};
+constexpr c::workspace_store_inputs input{{"M",make_scalar_register_operand(register_index{24})},{"N",make_scalar_register_operand(register_index{25})},{"TilesM",make_scalar_register_operand(register_index{14})},{"TilesN",make_scalar_register_operand(register_index{15})},
+    layout.stride_c_n,{"DStrideN",make_scalar_register_operand(register_index{42})},{"OOB",0xfffff000},
     {"workspace_store_direct","partial","partial_factor","normal","normal_end","edge_m","edge_n","partial_end","kernel_end"},
     {"retire_scale","retire_scale_srd"}};
 // Noncanonical VGPR and AGPR assignments prove the emitter uses its bindings.
-constexpr c::workspace_store_registers store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
-    s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Copies",v(30,11)}};
+constexpr c::workspace_store_registers store_regs{{make_vector_register_operand(register_index{30}),make_vector_register_operand(register_index{31}),make_vector_register_operand(register_index{32}),make_vector_register_operand(register_index{33})},make_scalar_register_operand(register_index{8}),make_scalar_register_operand(register_index{12}),
+    make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{58},register_count{2}),make_scalar_register_operand(register_index{62},register_count{2}),make_scalar_register_operand(register_index{30}),make_vector_register_operand(register_index{37}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{36}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{37},register_count{2}),{"Copies",make_vector_register_operand(register_index{30},register_count{11})}};
 constexpr c::accumulator_range acc{8,4};
 
 TEST_CASE("GSU workspace ranges honor split pitches and reject invalid sizes") {
@@ -72,17 +74,17 @@ TEST_CASE("GSU stores select direct or split workspace and mask edge lanes") {
         m.word(input.tiles_y.range)=edge ? 2 : 1;
         m.word(store_regs.lane.m)=edge ? 32 : 0;
         m.word(store_regs.lane.n)=edge ? 32 : 0;
-        m.write(s(16,2),d_base);
-        m.word(s(18))=0xfffff000;
-        m.word(s(19))=0x20000;
-        m.write(s(20,2),0xabcdef);
+        m.write(make_scalar_register_operand(register_index{16},register_count{2}),d_base);
+        m.word(make_scalar_register_operand(register_index{18}))=0xfffff000;
+        m.word(make_scalar_register_operand(register_index{19}))=0x20000;
+        m.write(make_scalar_register_operand(register_index{20},register_count{2}),0xabcdef);
         REQUIRE(m.run(slice.instructions,acc)==exit::fallthrough);
-        const auto after_address=m.read(s(16,2));
-        REQUIRE((m.read(s(20,2))==0xabcdef && m.word(s(18))==0xfffff000 && m.word(s(19))==0x20000));
+        const auto after_address=m.read(make_scalar_register_operand(register_index{16},register_count{2}));
+        REQUIRE((m.read(make_scalar_register_operand(register_index{20},register_count{2}))==0xabcdef && m.word(make_scalar_register_operand(register_index{18}))==0xfffff000 && m.word(make_scalar_register_operand(register_index{19}))==0x20000));
         REQUIRE(m.run(store,acc,input.labels.split_one,input.labels.kernel_end)==
             (count==1 ? exit::final_epilogue : exit::kernel_end));
-        REQUIRE((m.read(s(20,2))==0xabcdef && m.word(s(18))==0xfffff000 && m.word(s(19))==0x20000));
-        if (count==1) REQUIRE((m.read(s(16,2))==d_base && m.stores.empty()));
+        REQUIRE((m.read(make_scalar_register_operand(register_index{20},register_count{2}))==0xabcdef && m.word(make_scalar_register_operand(register_index{18}))==0xfffff000 && m.word(make_scalar_register_operand(register_index{19}))==0x20000));
+        if (count==1) REQUIRE((m.read(make_scalar_register_operand(register_index{16},register_count{2}))==d_base && m.stores.empty()));
         return std::pair{after_address,std::move(m)};
     };
 
@@ -105,9 +107,9 @@ TEST_CASE("GSU stores select direct or split workspace and mask edge lanes") {
 }
 
 TEST_CASE("GSU workspace emitters reject incompatible register bindings") {
-    REQUIRE_THROWS_AS(c::emit_workspace_address(partition,layout,{layout.d_descriptor.range.part(0),s(74,2)}),
+    REQUIRE_THROWS_AS(c::emit_workspace_address(partition,layout,{layout.d_descriptor.range.part(0),make_scalar_register_operand(register_index{74},register_count{2})}),
         std::invalid_argument);
-    REQUIRE_THROWS_AS(c::emit_workspace_address(partition,layout,{s(72,2),s(72,2)}),std::invalid_argument);
+    REQUIRE_THROWS_AS(c::emit_workspace_address(partition,layout,{make_scalar_register_operand(register_index{72},register_count{2}),make_scalar_register_operand(register_index{72},register_count{2})}),std::invalid_argument);
     const auto slice=c::emit_workspace_address(partition,layout,address_regs);
     REQUIRE_THROWS_AS(c::emit_workspace_store(slice,{8,2},input,store_regs),std::invalid_argument);
     auto bad=store_regs;
@@ -119,7 +121,7 @@ TEST_CASE("GSU workspace emitters reject incompatible register bindings") {
 }
 
 TEST_CASE("GSU workspace stores honor a 32x16 tile at the N boundary") {
-    const auto slice=c::emit_workspace_address(partition,layout,{s(76,2),s(78,2)});
+    const auto slice=c::emit_workspace_address(partition,layout,{make_scalar_register_operand(register_index{76},register_count{2}),make_scalar_register_operand(register_index{78},register_count{2})});
     auto narrow=input;
     narrow.tile={32,16};
     const auto store=c::emit_workspace_store(slice,acc,narrow,store_regs);
@@ -136,8 +138,8 @@ TEST_CASE("GSU workspace stores honor a 32x16 tile at the N boundary") {
         m.word(narrow.stride_d_n.range)=64;
         m.word(store_regs.lane.m)=32;
         m.word(store_regs.lane.n)=lane_n;
-        m.write(s(16,2),0x500000); // Workspace tile base after descriptor adjustment.
-        m.word(s(18))=0xfffff000;
+        m.write(make_scalar_register_operand(register_index{16},register_count{2}),0x500000); // Workspace tile base after descriptor adjustment.
+        m.word(make_scalar_register_operand(register_index{18}))=0xfffff000;
         REQUIRE(m.run(store,acc,narrow.labels.split_one,narrow.labels.kernel_end)==exit::kernel_end);
         return m;
     };
@@ -145,9 +147,9 @@ TEST_CASE("GSU workspace stores honor a 32x16 tile at the N boundary") {
     auto before_edge=run(17,2,0,0);
     auto edge=run(17,2,1,16);
     // Nonedge stores advance the descriptor; the edge arm uses individual offsets.
-    REQUIRE((full.clipped==0 && full.stores.size()==4 && full.read(s(16,2))==0x500300));
-    REQUIRE((before_edge.clipped==0 && before_edge.stores.size()==4 && before_edge.read(s(16,2))==0x500300));
-    REQUIRE((edge.clipped==3 && edge.stores.size()==1 && edge.read(s(16,2))==0x500000));
+    REQUIRE((full.clipped==0 && full.stores.size()==4 && full.read(make_scalar_register_operand(register_index{16},register_count{2}))==0x500300));
+    REQUIRE((before_edge.clipped==0 && before_edge.stores.size()==4 && before_edge.read(make_scalar_register_operand(register_index{16},register_count{2}))==0x500300));
+    REQUIRE((edge.clipped==3 && edge.stores.size()==1 && edge.read(make_scalar_register_operand(register_index{16},register_count{2}))==0x500000));
     REQUIRE((edge.stores[0]==std::pair<std::uint64_t,std::uint32_t>{0x500080,edge.accumulators[0]}));
 }
 

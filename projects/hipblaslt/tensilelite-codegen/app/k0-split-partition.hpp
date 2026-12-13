@@ -28,12 +28,12 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
     const auto division=product ? uniform_division::full_width_u32 : uniform_division::historical_f32;
     const split_coordinate_inputs coordinate_inputs{tiles_y,{entry.gsu,split_argument_encoding::version3,false,division},
         {"label_GSU","label_GSUWGMRR","label_GSUWGMRR_End","label_GSU_End"}};
-    const split_coordinate_registers coordinate_registers{raw.y,{"sgprGSUSumIdx",s(6,2)},
-        {batch_registers.stores[0].element_shift,batch_registers.stores[1].element_shift},s(16),v(12,2)};
+    const split_coordinate_registers coordinate_registers{raw.y,{"sgprGSUSumIdx",make_scalar_register_operand(register_index{6},register_count{2})},
+        {batch_registers.stores[0].element_shift,batch_registers.stores[1].element_shift},make_scalar_register_operand(register_index{16}),make_vector_register_operand(register_index{12},register_count{2})};
     auto coordinates=emit_split_coordinates(raw,coordinate_inputs,coordinate_registers);
     auto mapped=emit_workgroup_mapping(coordinates.raw_x,coordinates.normalized_y,coordinates.batch,
         {entry.wgm,tiles_x,tiles_y,"label_WGMPositive","label_WGM"},
-        {coordinates.raw_x,coordinates.normalized_y.binding,s(16),s(17),s(18),s(19),s(20),v(12,4)});
+        {coordinates.raw_x,coordinates.normalized_y.binding,make_scalar_register_operand(register_index{16}),make_scalar_register_operand(register_index{17}),make_scalar_register_operand(register_index{18}),make_scalar_register_operand(register_index{19}),make_scalar_register_operand(register_index{20}),make_vector_register_operand(register_index{12},register_count{4})});
 
     auto batch_inputs=k0_batch_inputs(entry,profile);
     batch_inputs.macro_tile_x=config.tile[0];
@@ -48,8 +48,8 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
         {{"label_GSUC_A","label_GSUC_B"},{"label_GSUC_A_End","label_GSUC_B_End"},
             "label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},config.depth_u,1u<<batch_inputs.input_element_shift};
     const split_loop_registers loop_registers{{k0_loop_counter,k0_original_loop_counter},batch_registers.split_offset,
-        {{{"sgprGlobalReadIncsA",s(64)},{"sgprGlobalReadIncsB",s(65)}}},
-        v(12,2),v(6,2),v(6+geometry.loads[0]+geometry.loads[1],2),s(scratch,3)};
+        {{{"sgprGlobalReadIncsA",make_scalar_register_operand(register_index{64})},{"sgprGlobalReadIncsB",make_scalar_register_operand(register_index{65})}}},
+        make_vector_register_operand(register_index{12},register_count{2}),make_vector_register_operand(register_index{6},register_count{2}),make_vector_register_operand(register_index{6+geometry.loads[0]+geometry.loads[1]},register_count{2}),make_scalar_register_operand(register_index{scratch},register_count{3})};
     auto loop=emit_split_loop(coordinates,loop_inputs,loop_registers);
 
     const stagger_labels stagger_labels{"label_beginStaggerUIter","label_endStaggerUIter",
@@ -58,8 +58,8 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
         {"label_MultiplyDone_3","label_MultiplyDone_5"}};
     const stagger_inputs stagger_inputs{entry.stagger,tiles_x,loop.increments,batch.reads,
         batch_inputs.buffer_limit,stagger_labels,2,product ? stagger_decode::preserve_packed : stagger_decode::historical_in_place};
-    const stagger_registers stagger_registers{{"sgprStaggerUIter",s(47)},
-        {{{"sgprWrapUA",s(60,2)},{"sgprWrapUB",s(62,2)}}},s(16,4),s(scratch,2)};
+    const stagger_registers stagger_registers{{"sgprStaggerUIter",make_scalar_register_operand(register_index{47})},
+        {{{"sgprWrapUA",make_scalar_register_operand(register_index{60},register_count{2})},{"sgprWrapUB",make_scalar_register_operand(register_index{62},register_count{2})}}},make_scalar_register_operand(register_index{16},register_count{4}),make_scalar_register_operand(register_index{scratch},register_count{2})};
     auto partition=compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),
         stagger_inputs,stagger_registers);
     auto reduction=emit_k0_reduction(entry,route,batch,accumulators,

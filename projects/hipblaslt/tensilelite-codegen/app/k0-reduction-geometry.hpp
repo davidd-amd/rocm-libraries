@@ -16,16 +16,16 @@ struct k0_reduction_geometry {
     constexpr codegen::register_operand scalar_scratch() const {
         // The read offsets follow the two increment SGPRs. Four aligned
         // scratch SGPRs follow the last offset and are reused across phases.
-        return codegen::s((66+loads[0]+loads[1]-2+1)&~1u,4);
+        return codegen::make_scalar_register_operand(codegen::register_index{(66+loads[0]+loads[1]-2+1)&~1u},codegen::register_count{4});
     }
 
     constexpr codegen::register_operand staging(unsigned tensor) const {
         // The twelve MFMA operand VGPRs occupy v6 through v17.
-        return codegen::v(18+(tensor==0 ? 0 : loads[0]),loads[tensor]);
+        return codegen::make_vector_register_operand(codegen::register_index{18+(tensor==0 ? 0 : loads[0])},codegen::register_count{loads[tensor]});
     }
 
     constexpr codegen::register_operand serial() const {
-        return codegen::v(18+loads[0]+loads[1]);
+        return codegen::make_vector_register_operand(codegen::register_index{18+loads[0]+loads[1]});
     }
 };
 

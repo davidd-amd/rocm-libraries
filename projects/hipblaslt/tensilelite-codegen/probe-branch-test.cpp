@@ -80,51 +80,57 @@ decoded_form_check check_decoded_form(std::span<const codegen::node> nodes) {
 }
 
 TEST_CASE("Batched probe guards decode the argument form and restrict the split count") {
-    using codegen::s;
+    using codegen::make_scalar_register_operand;
+    using codegen::register_index;
+    using codegen::register_count;
     using codegen::wavefront_size;
-    constexpr auto roles=codegen::batched_probe_registers{s(84),s(85)};
+    constexpr auto roles=codegen::batched_probe_registers{make_scalar_register_operand(register_index{84}),make_scalar_register_operand(register_index{85})};
     static_assert((codegen::validate_guard_scalar(roles.decoded_argument_form),true));
     static_assert((codegen::validate_guard_scalar(roles.split_count_scratch),true));
 
-    const auto guard=codegen::emit_batched_argument_guard(s(10),s(11),roles,"allowed","stop");
+    const auto guard=codegen::emit_batched_argument_guard(make_scalar_register_operand(register_index{10}),make_scalar_register_operand(register_index{11}),roles,"allowed","stop");
     REQUIRE(guard.decoded_argument_form.first==84);
     REQUIRE(assembly(guard.instructions)==
            "  s_lshr_b32 s84, s10, 30\n  s_cmp_eq_u32 s84, 0\n  s_cbranch_scc1 allowed\n"
            "  s_cmp_eq_u32 s84, 3\n  s_cbranch_scc0 stop\nallowed:\n"
            "  s_and_b32 s85, s11, 4095\n  s_cmp_eq_u32 s85, 1\n  s_cbranch_scc0 stop\n");
-    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(11),{s(84),s(84)},"go","end"), std::invalid_argument);
-    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(84),roles,"go","end"), std::invalid_argument);
-    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(s(10),s(11),{s(84,2),s(85)},"go","end"), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(make_scalar_register_operand(register_index{10}),make_scalar_register_operand(register_index{11}),{make_scalar_register_operand(register_index{84}),make_scalar_register_operand(register_index{84})},"go","end"), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(make_scalar_register_operand(register_index{10}),make_scalar_register_operand(register_index{84}),roles,"go","end"), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_batched_argument_guard(make_scalar_register_operand(register_index{10}),make_scalar_register_operand(register_index{11}),{make_scalar_register_operand(register_index{84},register_count{2}),make_scalar_register_operand(register_index{85})},"go","end"), std::invalid_argument);
 
 }
 
 TEST_CASE("Alpha guards use the condition register for the requested wavefront") {
-    using codegen::s;
+    using codegen::make_scalar_register_operand;
+    using codegen::register_index;
+    using codegen::register_count;
     using codegen::wavefront_size;
-    REQUIRE(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",wavefront_size::wave64))==
+    REQUIRE(assembly(codegen::emit_alpha_zero_guard(make_scalar_register_operand(register_index{12}),make_scalar_register_operand(register_index{13}),"keep_k",wavefront_size::wave64))==
            "  v_cmp_eq_f32 vcc, s12, 0.0\n  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n");
-    REQUIRE(assembly(codegen::emit_alpha_zero_guard(s(12),s(13),"keep_k",wavefront_size::wave32))==
+    REQUIRE(assembly(codegen::emit_alpha_zero_guard(make_scalar_register_operand(register_index{12}),make_scalar_register_operand(register_index{13}),"keep_k",wavefront_size::wave32))==
            "  v_cmp_eq_f32 vcc_lo, s12, 0.0\n  s_cbranch_vccz keep_k\n  s_mov_b32 s13, 0\nkeep_k:\n");
-    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(codegen::v(12),s(13),"end",wavefront_size::wave64), std::invalid_argument);
-    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(s(12),s(128),"end",wavefront_size::wave64), std::invalid_argument);
-    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(s(12),s(13),"end",static_cast<wavefront_size>(16)), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(codegen::make_vector_register_operand(codegen::register_index{12}),make_scalar_register_operand(register_index{13}),"end",wavefront_size::wave64), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(make_scalar_register_operand(register_index{12}),make_scalar_register_operand(register_index{128}),"end",wavefront_size::wave64), std::invalid_argument);
+    REQUIRE_THROWS_AS(codegen::emit_alpha_zero_guard(make_scalar_register_operand(register_index{12}),make_scalar_register_operand(register_index{13}),"end",static_cast<wavefront_size>(16)), std::invalid_argument);
 
 }
 
 TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded form until its use") {
-    using codegen::s;
+    using codegen::make_scalar_register_operand;
+    using codegen::register_index;
+    using codegen::register_count;
     using codegen::wavefront_size;
-    constexpr auto roles=codegen::batched_probe_registers{s(84),s(85)};
+    constexpr auto roles=codegen::batched_probe_registers{make_scalar_register_operand(register_index{84}),make_scalar_register_operand(register_index{85})};
     constexpr auto slots=tensilelite::app::k0_compute_probe_argument_slots;
     constexpr auto batched=codegen::compute_probe_mode::batched;
     const auto build_batched=[&](codegen::batched_probe_registers pins) {
         return codegen::build_compute_probe(
             batched,slots,codegen::reference_probe_register_pins(batched),wavefront_size::wave64,pins);
     };
-    REQUIRE_THROWS_AS(build_batched({s(79),s(85)}), std::invalid_argument);
-    REQUIRE_THROWS_AS(build_batched({s(84),s(52)}), std::invalid_argument);
-    REQUIRE_THROWS_AS(build_batched({s(84),s(102)}), std::invalid_argument);
-    REQUIRE(build_batched({s(100),s(101)}).usage.scalar==102);
+    REQUIRE_THROWS_AS(build_batched({make_scalar_register_operand(register_index{79}),make_scalar_register_operand(register_index{85})}), std::invalid_argument);
+    REQUIRE_THROWS_AS(build_batched({make_scalar_register_operand(register_index{84}),make_scalar_register_operand(register_index{52})}), std::invalid_argument);
+    REQUIRE_THROWS_AS(build_batched({make_scalar_register_operand(register_index{84}),make_scalar_register_operand(register_index{102})}), std::invalid_argument);
+    REQUIRE(build_batched({make_scalar_register_operand(register_index{100}),make_scalar_register_operand(register_index{101})}).usage.scalar==102);
     auto repeated_role=slots;
     repeated_role.front().role=repeated_role.back().role;
     REQUIRE_THROWS_AS(codegen::build_compute_probe(
@@ -144,13 +150,13 @@ TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded f
     REQUIRE(read!=wrong_read.end());
     REQUIRE(read!=wrong_read.begin());
     const auto read_index=std::distance(wrong_read.begin(),read)-1;
-    std::get<codegen::assembly_instruction>(wrong_read[read_index]).operands.front()=s(80);
+    std::get<codegen::assembly_instruction>(wrong_read[read_index]).operands.front()=make_scalar_register_operand(register_index{80});
     REQUIRE(check_decoded_form(wrong_read)==decoded_form_check::wrong_read);
 
     auto clobbered=nodes;
-    clobbered.insert(clobbered.begin()+read_index,codegen::assembly_instruction{"s_mov_b32",{s(84),std::int64_t(0)}});
+    clobbered.insert(clobbered.begin()+read_index,codegen::assembly_instruction{"s_mov_b32",{make_scalar_register_operand(register_index{84}),std::int64_t(0)}});
     REQUIRE(check_decoded_form(clobbered)==decoded_form_check::clobbered);
-    clobbered[read_index]=codegen::assembly_instruction{"s_mov_b64",{s(83,2),std::int64_t(0)}};
+    clobbered[read_index]=codegen::assembly_instruction{"s_mov_b64",{make_scalar_register_operand(register_index{83},register_count{2}),std::int64_t(0)}};
     REQUIRE(check_decoded_form(clobbered)==decoded_form_check::clobbered);
     clobbered[read_index]=codegen::assembly_instruction{"unclassified",{}};
     REQUIRE(check_decoded_form(clobbered)==decoded_form_check::unknown_effect);

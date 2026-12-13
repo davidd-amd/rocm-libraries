@@ -28,7 +28,9 @@ int main(int argc,char** argv) {
     if (argc!=2 && request!="--emit-output-setup-probe" && request!="--emit-output-setup-composition")
         return 2;
     try {
-        using c::v;
+        using c::make_vector_register_operand;
+        using c::register_index;
+        using c::register_count;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
         const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
@@ -79,7 +81,7 @@ int main(int argc,char** argv) {
         const auto bind=[&](c::register_name name) {
             aliases.sections.emplace_back(c::reference_alias{name.name,name.range});
         };
-        for (const auto& role:{e.serial,tiles[0],tiles[1],c::register_name{"vgprValuC",v(0,26)},
+        for (const auto& role:{e.serial,tiles[0],tiles[1],c::register_name{"vgprValuC",make_vector_register_operand(register_index{0},register_count{26})},
                 output.ordinary.epilogue.scale_srd,output.ordinary.epilogue.bias_srd})
             bind(role);
         for (const auto& role:output.ordinary.epilogue.arguments()) bind(role);

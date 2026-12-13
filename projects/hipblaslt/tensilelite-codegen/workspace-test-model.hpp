@@ -13,7 +13,9 @@
 namespace tensilelite::test {
 
 namespace c=tensilelite::codegen;
-using c::s;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
 
 enum class workspace_exit { fallthrough, final_epilogue, kernel_end };
 
@@ -139,7 +141,7 @@ struct workspace_machine {
                 const auto offset=value(1);
                 REQUIRE((desc.width==4 && value(3)==0));
                 if (offset>=word(desc.part(2))) ++clipped;
-                else stores.emplace_back(read(s(desc.first,2))+offset,value(0));
+                else stores.emplace_back(read(make_scalar_register_operand(register_index{desc.first},register_count{2}))+offset,value(0));
             } else if (op=="s_waitcnt") REQUIRE(text(0)=="lgkmcnt(0)");
             else if (op=="s_nop") REQUIRE(value(0)==0);
             else throw std::runtime_error("unmodeled workspace instruction: "+op);

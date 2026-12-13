@@ -156,15 +156,15 @@ inline void check_reduction_indices() {
     auto registers=a::k0_reduction_index_registers();
     // Independent noncanonical assignments ensure the emitter uses its
     // typed register inputs for the scratch and returned addresses.
-    in.serial.range=c::v(44);
-    in.free_sizes.range=c::s(58,3);
-    registers.read[0].range=c::v(40);
-    registers.read[1].range=c::v(41);
-    registers.write[0].range=c::v(42);
-    registers.write[1].range=c::v(43);
-    registers.divide={c::v(45),c::v(46),c::v(47),c::v(48)};
-    registers.tile_count[0].range=c::s(61);
-    registers.tile_count[1].range=c::s(62);
+    in.serial.range=c::make_vector_register_operand(c::register_index{44});
+    in.free_sizes.range=c::make_scalar_register_operand(c::register_index{58},c::register_count{3});
+    registers.read[0].range=c::make_vector_register_operand(c::register_index{40});
+    registers.read[1].range=c::make_vector_register_operand(c::register_index{41});
+    registers.write[0].range=c::make_vector_register_operand(c::register_index{42});
+    registers.write[1].range=c::make_vector_register_operand(c::register_index{43});
+    registers.divide={c::make_vector_register_operand(c::register_index{45}),c::make_vector_register_operand(c::register_index{46}),c::make_vector_register_operand(c::register_index{47}),c::make_vector_register_operand(c::register_index{48})};
+    registers.tile_count[0].range=c::make_scalar_register_operand(c::register_index{61});
+    registers.tile_count[1].range=c::make_scalar_register_operand(c::register_index{62});
 
     for (const bool grouped:{false,true}) {
         CAPTURE(grouped);

@@ -29,19 +29,19 @@ void ordinary(const c::kernel_entry_bindings& entry) {
 
     auto payload_a=a;
     payload_a.offset=16;
-    const std::array loads{c::argument_load{payload_a,c::s(28,2)},c::argument_load{offsets.c,c::s(72,2)}};
+    const std::array loads{c::argument_load{payload_a,c::make_scalar_register_operand(c::register_index{28},c::register_count{2})},c::argument_load{offsets.c,c::make_scalar_register_operand(c::register_index{72},c::register_count{2})}};
     c::kernel_assembly instructions;
-    instructions.sections.emplace_back(c::reference_instructions{c::inline_arguments(loads,c::s(0,2),c::s(75)),{}});
+    instructions.sections.emplace_back(c::reference_instructions{c::inline_arguments(loads,c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{75})),{}});
     instruction_machine memory;
     memory.memory.resize(172/4);
     memory.memory[8]=0x400000;
     memory.memory[9]=0x1;
     memory.memory[37]=0x94;
     memory.memory[38]=0x2;
-    memory.write(c::s(0,2),memory.base+16);
+    memory.write(c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),memory.base+16);
     REQUIRE(memory.execute(instructions).empty());
-    REQUIRE((memory.read(c::s(28,2))==0x100400000ULL && memory.read(c::s(72,2))==0x200000094ULL));
-    REQUIRE(memory.read(c::s(75))==1);
+    REQUIRE((memory.read(c::make_scalar_register_operand(c::register_index{28},c::register_count{2}))==0x100400000ULL && memory.read(c::make_scalar_register_operand(c::register_index{72},c::register_count{2}))==0x200000094ULL));
+    REQUIRE(memory.read(c::make_scalar_register_operand(c::register_index{75}))==1);
     REQUIRE((memory.loads==std::vector<std::pair<unsigned,unsigned>>{{32,8},{148,8}}));
 }
 

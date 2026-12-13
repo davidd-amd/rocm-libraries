@@ -156,7 +156,7 @@ inline void update_descriptor(writer& w,const batch_read_registers& r,register_o
 
 inline void apply_start(writer& w,unsigned i,const split_loop_count& count,const stagger_inputs& in,
     const stagger_registers& r) {
-    const auto delta=s(r.setup_scratch.first,2);
+    const auto delta=make_scalar_register_operand(register_index{r.setup_scratch.first},register_count{2});
     const auto start=named(r.wrap_target),inc=named(in.increments[i],0,1,true);
     const auto wrap_lo=named(r.wrap[i],0,1,true),wrap_hi=named(r.wrap[i],1);
     const auto remaining=named(count.remaining);
@@ -175,7 +175,7 @@ inline kernel_assembly advance(advance_site site,const split_loop_count& count,c
     const stagger_registers& r) {
     writer w;
     const bool first=site==advance_site::first;
-    const auto delta=first ? s(r.setup_scratch.first,2) : r.loop_scratch;
+    const auto delta=first ? make_scalar_register_operand(register_index{r.setup_scratch.first},register_count{2}) : r.loop_scratch;
     const auto target=named(r.wrap_target),remaining=named(count.remaining);
     for (unsigned i=0;i<2;++i) {
         const char tensor=i==0 ? 'A' : 'B';

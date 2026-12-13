@@ -27,7 +27,7 @@ inline codegen::ordinary_output emit_k0_body(k0_source& s,const k0_front& front,
     auto ordinary=emit_k0_ordinary_output(route,traversal,output);
     const auto workspace=emit_k0_workspace(traversal,route,batch,front.tiles_x,front.tiles_y,
         k0_reduction_index_inputs(e).free_sizes,ordinary.setup.lanes,config.tile,
-        {codegen::s(scratch,2),codegen::s(scratch+2,2)});
+        {codegen::make_scalar_register_operand(codegen::register_index{scratch},codegen::register_count{2}),codegen::make_scalar_register_operand(codegen::register_index{scratch+2},codegen::register_count{2})});
 
     s.append("TL-05","prepad",addresses.prepad);
     s.append("TL-14d","alpha_zero_guard",layout.alpha_guard);

@@ -17,8 +17,10 @@ namespace app=tensilelite::app;
 using tensilelite::test::instruction_machine;
 using tensilelite::test::workspace_exit;
 using tensilelite::test::workspace_machine;
-using c::s;
-using c::v;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
+using c::make_vector_register_operand;
 using pair=std::pair<unsigned,unsigned>;
 
 void copy_node(c::instruction_sequence& target,const c::node& node) {
@@ -107,8 +109,8 @@ void guarded_pointer_routes(const c::kernel_entry_bindings& entry) {
         m.loads.clear();
         REQUIRE(m.execute(batch.cd).empty());
         REQUIRE((m.loads==std::vector<pair>{{0x5018,8},{0x9084,8},{0x7018,8},{0x907c,8}}));
-        REQUIRE(m.read(s(batch.stores[0].descriptor.range.first,2))==m.base+0x6010);
-        REQUIRE(m.read(s(batch.stores[1].descriptor.range.first,2))==m.base+0x8020);
+        REQUIRE(m.read(make_scalar_register_operand(register_index{batch.stores[0].descriptor.range.first},register_count{2}))==m.base+0x6010);
+        REQUIRE(m.read(make_scalar_register_operand(register_index{batch.stores[1].descriptor.range.first},register_count{2}))==m.base+0x8020);
     };
 
     check(0,0x3f800000,0,batch.a_descriptor_b_tile,batch.b_descriptor_offsets,{},{});
@@ -153,7 +155,7 @@ void uneven_split_edge(const c::kernel_entry_bindings& entry) {
     const auto batch_regs=app::resolve_k0_batch_registers();
     const auto batch_in=app::k0_batch_inputs(entry);
     constexpr c::accumulator_range accumulators{0,4};
-    constexpr c::register_name free{"sgprSizesFree",s(24,3)},tiles_x{"sgprNumWorkGroups0",s(14)},tiles_y{"sgprNumWorkGroups1",s(15)};
+    constexpr c::register_name free{"sgprSizesFree",make_scalar_register_operand(register_index{24},register_count{3})},tiles_x{"sgprNumWorkGroups0",make_scalar_register_operand(register_index{14})},tiles_y{"sgprNumWorkGroups1",make_scalar_register_operand(register_index{15})};
     const c::raw_grid raw{{},batch_in.mapped_x,batch_in.mapped_y,batch_in.batch_index};
     const auto traversal=app::emit_k0_split_traversal(entry,route,raw,tiles_x,tiles_y,batch_regs,accumulators);
     const auto& p=traversal.partition;
@@ -192,13 +194,13 @@ void uneven_split_edge(const c::kernel_entry_bindings& entry) {
         // Seed read SRDs after the already checked start offsets. The disabled
         // stagger initialization must preserve these pointer bases.
         for (const auto& read:traversal.addresses.reads) {
-            m.write(s(read.descriptor.range.first,2),0x123000);
+            m.write(make_scalar_register_operand(register_index{read.descriptor.range.first},register_count{2}),0x123000);
             m.write(read.shadow_limit.range,0x100000);
         }
         exec(p.stagger.initialize);
         REQUIRE(m.read(p.stagger.wrap_target.range)==2);
         for (const auto& read:traversal.addresses.reads)
-            REQUIRE(m.read(s(read.descriptor.range.first,2))==0x123000);
+            REQUIRE(m.read(make_scalar_register_operand(register_index{read.descriptor.range.first},register_count{2}))==0x123000);
 
         // Follow the emitted strided C/D fragment with the same split and tile
         // bindings. The separate scalar model represents its pending loads.
@@ -213,9 +215,9 @@ void uneven_split_edge(const c::kernel_entry_bindings& entry) {
                 const auto r=store.descriptor.range.part(i);
                 m.write(r,addresses.read(r));
             }
-        REQUIRE(m.read(s(16,2))==0x501080);
+        REQUIRE(m.read(make_scalar_register_operand(register_index{16},register_count{2}))==0x501080);
         exec(workspace.slice.instructions);
-        REQUIRE(m.read(s(16,2))==expected_base[index]);
+        REQUIRE(m.read(make_scalar_register_operand(register_index{16},register_count{2}))==expected_base[index]);
 
         exec(p.loop.tail);
         REQUIRE(m.read(p.loop.count.remaining.range)==0);

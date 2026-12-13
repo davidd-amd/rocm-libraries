@@ -14,21 +14,21 @@ namespace c=tensilelite::codegen;
 using tensilelite::test::instruction_machine;
 
 constexpr c::kernel_entry_bindings entry{
-    .argument_base={"mock_base",c::s(8,2)},
-    .workgroups={"mock_flat",c::s(10,3)},
-    .wgm={"mock_wgm",c::s(13)},
-    .stagger={"mock_stagger",c::s(14)},
-    .gsu={"mock_gsu",c::s(15)},
-    .arg_type={"mock_type",c::s(16)},
-    .serial={"mock_serial",c::v(0)},
-    .gemm_count=c::s(17),.decoded_type=c::s(18),.workgroup_count=c::s(19),.inline_payload=c::s(20,22),
+    .argument_base={"mock_base",c::make_scalar_register_operand(c::register_index{8},c::register_count{2})},
+    .workgroups={"mock_flat",c::make_scalar_register_operand(c::register_index{10},c::register_count{3})},
+    .wgm={"mock_wgm",c::make_scalar_register_operand(c::register_index{13})},
+    .stagger={"mock_stagger",c::make_scalar_register_operand(c::register_index{14})},
+    .gsu={"mock_gsu",c::make_scalar_register_operand(c::register_index{15})},
+    .arg_type={"mock_type",c::make_scalar_register_operand(c::register_index{16})},
+    .serial={"mock_serial",c::make_vector_register_operand(c::register_index{0})},
+    .gemm_count=c::make_scalar_register_operand(c::register_index{17}),.decoded_type=c::make_scalar_register_operand(c::register_index{18}),.workgroup_count=c::make_scalar_register_operand(c::register_index{19}),.inline_payload=c::make_scalar_register_operand(c::register_index{20},c::register_count{22}),
 };
 constexpr c::grouped_selection_registers registers{
-    c::s(42,2),c::s(44,4),c::s(20),c::s(21),c::s(22),c::s(23),c::s(24),c::s(25),c::s(26),c::s(27),
+    c::make_scalar_register_operand(c::register_index{42},c::register_count{2}),c::make_scalar_register_operand(c::register_index{44},c::register_count{4}),c::make_scalar_register_operand(c::register_index{20}),c::make_scalar_register_operand(c::register_index{21}),c::make_scalar_register_operand(c::register_index{22}),c::make_scalar_register_operand(c::register_index{23}),c::make_scalar_register_operand(c::register_index{24}),c::make_scalar_register_operand(c::register_index{25}),c::make_scalar_register_operand(c::register_index{26}),c::make_scalar_register_operand(c::register_index{27}),
 };
 constexpr c::packed_load_registers destinations{{
-    c::s(44),c::s(45),c::s(46),c::s(47),c::s(56,2),c::s(58,2),c::s(68,2),c::s(66,2),
-    c::s(60,2),c::s(62,2),c::s(74,2),c::s(70,2),c::s(64),c::s(65)
+    c::make_scalar_register_operand(c::register_index{44}),c::make_scalar_register_operand(c::register_index{45}),c::make_scalar_register_operand(c::register_index{46}),c::make_scalar_register_operand(c::register_index{47}),c::make_scalar_register_operand(c::register_index{56},c::register_count{2}),c::make_scalar_register_operand(c::register_index{58},c::register_count{2}),c::make_scalar_register_operand(c::register_index{68},c::register_count{2}),c::make_scalar_register_operand(c::register_index{66},c::register_count{2}),
+    c::make_scalar_register_operand(c::register_index{60},c::register_count{2}),c::make_scalar_register_operand(c::register_index{62},c::register_count{2}),c::make_scalar_register_operand(c::register_index{74},c::register_count{2}),c::make_scalar_register_operand(c::register_index{70},c::register_count{2}),c::make_scalar_register_operand(c::register_index{64}),c::make_scalar_register_operand(c::register_index{65})
 }};
 constexpr c::grouped_labels labels{
     "select", "external_prefetch", "common_prefetch", "scan", "last", "found",
@@ -125,10 +125,10 @@ TEST_CASE("Grouped arguments reject conflicting bindings and invalid layouts", "
     bad_registers.route=entry.arg_type.range;
     rejects([&] { (void)c::emit_grouped_selection(entry,{124,228},bad_registers,labels); });
     bad_registers=registers;
-    bad_registers.walk_base=c::s(40);
+    bad_registers.walk_base=c::make_scalar_register_operand(c::register_index{40});
     rejects([&] { (void)c::emit_grouped_selection(entry,{124,228},bad_registers,labels); });
     auto bad_destinations=destinations;
-    bad_destinations.fields.b=c::s(47,2);
+    bad_destinations.fields.b=c::make_scalar_register_operand(c::register_index{47},c::register_count{2});
     rejects([&] { (void)c::emit_grouped_arguments(selection,layout,bad_destinations); });
     auto bad_layout=layout;
     bad_layout.fields.slots[4].offset=20;

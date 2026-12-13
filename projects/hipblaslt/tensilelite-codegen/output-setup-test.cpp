@@ -16,31 +16,33 @@ namespace {
 
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
-using c::s;
-using c::v;
+using c::make_scalar_register_operand;
+using c::register_index;
+using c::register_count;
+using c::make_vector_register_operand;
 using u32=std::uint32_t;
 using u64=std::uint64_t;
 
 constexpr c::output_setup_inputs input{
-    {{"vgprSerial",v(26)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
-        {"sgprStrideC1J",s(44)},{"sgprStrideD1J",s(42)}},
-    {"sgprKernArgAddress",s(0,2)},{"sgprArgType",s(5)},{"sgprGSU",s(46)},
-    {{{"sgprSrdC",s(20,4)},{"sgprSrdD",s(16,4)}}},
+    {{"vgprSerial",make_vector_register_operand(register_index{26})},{"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprWorkGroup1",make_scalar_register_operand(register_index{3})},
+        {"sgprStrideC1J",make_scalar_register_operand(register_index{44})},{"sgprStrideD1J",make_scalar_register_operand(register_index{42})}},
+    {"sgprKernArgAddress",make_scalar_register_operand(register_index{0},register_count{2})},{"sgprArgType",make_scalar_register_operand(register_index{5})},{"sgprGSU",make_scalar_register_operand(register_index{46})},
+    {{{"sgprSrdC",make_scalar_register_operand(register_index{20},register_count{4})},{"sgprSrdD",make_scalar_register_operand(register_index{16},register_count{4})}}},
     c::output_setup_loads(app::k0_launch_argument_layout,app::k0_external_record),
     {"label_Summation_End_7","label_LoadExternalEpilogueStruct_1","label_LoadExternalEpilogueStructEnd_1","label_GSU_4"},
     {"sgprWGM","sgprLoopCounterL","sgprOrigLoopCounter","sgprAddressA","sgprAddressB","sgprStridesA","sgprStridesB",
      "sgprStaggerUIter","sgprSrdA","sgprSrdB","sgprShadowLimitA","sgprShadowLimitB","sgprWrapUA","sgprWrapUB",
      "sgprGlobalReadIncsA","sgprGlobalReadIncsB","sgprScalarGlobalReadOffsetA","sgprScalarGlobalReadOffsetB"},
     c::split_argument_encoding::version3};
-constexpr c::output_setup_registers regs{{{v(0),v(1),v(2),v(3)},v(4),v(5),s(8)},
-    {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
-     {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
-     {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
+constexpr c::output_setup_registers regs{{{make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{1}),make_vector_register_operand(register_index{2}),make_vector_register_operand(register_index{3})},make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_scalar_register_operand(register_index{8})},
+    {{"sgprAddressScaleAlphaVec",make_scalar_register_operand(register_index{48},register_count{2})},{"sgprAddressBias",make_scalar_register_operand(register_index{50},register_count{2})},{"sgprBiasType",make_scalar_register_operand(register_index{52})},{"sgprBiasStride",make_scalar_register_operand(register_index{53})},
+     {"sgpractivationAlpha",make_scalar_register_operand(register_index{54})},{"sgpractivationBeta",make_scalar_register_operand(register_index{55})},{"sgprActivationType",make_scalar_register_operand(register_index{56})},
+     {"sgprSrdScaleAlphaVec",make_scalar_register_operand(register_index{28},register_count{4})},{"sgprSrdBias",make_scalar_register_operand(register_index{32},register_count{4})}}};
 constexpr c::output_staging_inputs staging_input{
-    {"vgprSerial",v(26)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
-    {"sgprWorkGroup2",s(4)},{"sgprSizeI",s(24)},{"Srd127_96",0x20000},
+    {"vgprSerial",make_vector_register_operand(register_index{26})},{"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprWorkGroup1",make_scalar_register_operand(register_index{3})},
+    {"sgprWorkGroup2",make_scalar_register_operand(register_index{4})},{"sgprSizeI",make_scalar_register_operand(register_index{24})},{"Srd127_96",0x20000},
     {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"}};
-constexpr c::output_staging_registers staging_regs{v(4),v(5),v(6),v(7),v(8),s(8)};
+constexpr c::output_staging_registers staging_regs{make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{8}),make_scalar_register_operand(register_index{8})};
 
 using namespace tensilelite::test::output_setup;
 
@@ -160,7 +162,7 @@ void check_arguments(const c::output_setup& setup,const program& program) {
             for (unsigned i=0;i<fields.size();++i) {
                 m.memory.emplace(base+fields[i],0x91000000u|type<<16|i);
                 m.memory.emplace(record0+fields[i],0x88770000u|i);
-                m.reg(s(48+i))=0x7e010000u|i;
+                m.reg(make_scalar_register_operand(register_index{48+i}))=0x7e010000u|i;
             }
             m.run(program);
             const auto expected=split!=1 ? std::vector<entry>{} : type==2
@@ -172,7 +174,7 @@ void check_arguments(const c::output_setup& setup,const program& program) {
             REQUIRE(m.events==expected);
             for (unsigned i=0;i<fields.size();++i) {
                 UNSCOPED_INFO("epilogue scalar load results");
-                REQUIRE(m.reg(s(48+i))==(split==1 ? (0x91000000u|type<<16|i) : (0x7e010000u|i)));
+                REQUIRE(m.reg(make_scalar_register_operand(register_index{48+i}))==(split==1 ? (0x91000000u|type<<16|i) : (0x7e010000u|i)));
             }
             UNSCOPED_INFO("both split arms supply the lane bindings");
             REQUIRE((coordinates(m,setup.lanes)==std::array<u32,4>{63,64,0,0}));
@@ -241,15 +243,15 @@ void check_optimized(bool narrow) {
     staging_args.labels={"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"};
     if (narrow) {
         optimized.coordinates.tile[1]=staging_args.tile[1]=16;
-        optimized.coordinates.serial.range=staging_args.serial.range=v(30);
+        optimized.coordinates.serial.range=staging_args.serial.range=make_vector_register_operand(register_index{30});
         staging_args.lds.scale=512;
     }
     constexpr c::optimized_output_inputs store_args{
-        {"sgprWorkGroup0",s(2)},{"sgprStrideD1J",s(42)},
+        {"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprStrideD1J",make_scalar_register_operand(register_index{42})},
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
          "","label_GW_End"}};
-    constexpr c::optimized_output_registers store_regs{{"vgprValuC",v(0,26)},
-        v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
+    constexpr c::optimized_output_registers store_regs{{"vgprValuC",make_vector_register_operand(register_index{0},register_count{26})},
+        make_vector_register_operand(register_index{10},register_count{2}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{12}),make_vector_register_operand(register_index{13}),make_vector_register_operand(register_index{4}),make_scalar_register_operand(register_index{12})};
 
     const auto setup=c::emit_output_setup({0,4},optimized,regs,c::output_setup_entry::optimized);
     const auto staged=c::emit_output_staging(setup,staging_args,staging_regs,c::output_staging_entry::optimized);
@@ -320,12 +322,12 @@ void check_optimized(bool narrow) {
 void check_narrow_ordinary() {
     auto args=input;
     args.coordinates.tile[1]=16;
-    args.coordinates.serial.range=v(30);
+    args.coordinates.serial.range=make_vector_register_operand(register_index{30});
     const auto setup=c::emit_output_setup({0,4},args,regs);
     check_narrow_coordinates(setup,c::output_setup_entry::ordinary,args.coordinates.serial.range);
     auto stage=staging_input;
     stage.tile[1]=16;
-    stage.serial.range=v(30);
+    stage.serial.range=make_vector_register_operand(register_index{30});
     stage.lds.scale=512;
     const auto staged=c::emit_output_staging(setup,stage,staging_regs,c::output_staging_entry::after_workspace_join);
     check_staging(setup,staged,program(staged.instructions),512,stage.serial.range);

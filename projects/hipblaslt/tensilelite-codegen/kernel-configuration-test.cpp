@@ -15,16 +15,16 @@ namespace k=tensilelite::kernel;
 
 void check_tile_origin(const c::kernel_configuration& config,unsigned expected) {
     c::batch_detail::writer writer;
-    c::batch_detail::tile_offset(writer,c::s(18,2),{"Wg",c::s(2)},config.tile[0],nullptr);
+    c::batch_detail::tile_offset(writer,c::make_scalar_register_operand(c::register_index{18},c::register_count{2}),{"Wg",c::make_scalar_register_operand(c::register_index{2})},config.tile[0],nullptr);
     tensilelite::test::instruction_machine m;
-    m.write(c::s(2),3);
+    m.write(c::make_scalar_register_operand(c::register_index{2}),3);
     m.execute(writer.assembly);
-    REQUIRE(m.read(c::s(18,2))==expected);
+    REQUIRE(m.read(c::make_scalar_register_operand(c::register_index{18},c::register_count{2}))==expected);
 }
 
 void check_mfma(const c::kernel_configuration& config,unsigned first,unsigned second) {
     c::reduction_detail::writer writer;
-    const c::reduction_operand_pairs data{{"vgprA",c::v(6,2)},{"vgprB",c::v(10,2)},{"unused",c::v(14,2)}};
+    const c::reduction_operand_pairs data{{"vgprA",c::make_vector_register_operand(c::register_index{6},c::register_count{2})},{"vgprB",c::make_vector_register_operand(c::register_index{10},c::register_count{2})},{"unused",c::make_vector_register_operand(c::register_index{14},c::register_count{2})}};
     c::reduction_detail::mfma(writer,data,{0,4},2,config.mfma,config.operand_order);
     const auto& instruction=std::get<c::assembly_instruction>(
         std::get<c::reference_instructions>(writer.assembly.sections.at(0)).sequence.nodes().at(0));
@@ -64,20 +64,22 @@ void check_external_selection(const c::kernel_configuration& config,unsigned sec
 }
 
 c::output_staging k1_staging(bool optimized) {
-    using c::s;
-    using c::v;
-    const c::output_setup setup{{},{0,4},{v(0),v(1),v(2),v(3)},
-        {{{"sgprSrdC",s(20,4)},{"sgprSrdD",s(16,4)}}},
-        {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
-         {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
-         {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
+    using c::make_scalar_register_operand;
+    using c::register_index;
+    using c::register_count;
+    using c::make_vector_register_operand;
+    const c::output_setup setup{{},{0,4},{make_vector_register_operand(register_index{0}),make_vector_register_operand(register_index{1}),make_vector_register_operand(register_index{2}),make_vector_register_operand(register_index{3})},
+        {{{"sgprSrdC",make_scalar_register_operand(register_index{20},register_count{4})},{"sgprSrdD",make_scalar_register_operand(register_index{16},register_count{4})}}},
+        {{"sgprAddressScaleAlphaVec",make_scalar_register_operand(register_index{48},register_count{2})},{"sgprAddressBias",make_scalar_register_operand(register_index{50},register_count{2})},{"sgprBiasType",make_scalar_register_operand(register_index{52})},{"sgprBiasStride",make_scalar_register_operand(register_index{53})},
+         {"sgpractivationAlpha",make_scalar_register_operand(register_index{54})},{"sgpractivationBeta",make_scalar_register_operand(register_index{55})},{"sgprActivationType",make_scalar_register_operand(register_index{56})},
+         {"sgprSrdScaleAlphaVec",make_scalar_register_operand(register_index{28},register_count{4})},{"sgprSrdBias",make_scalar_register_operand(register_index{32},register_count{4})}}};
     const auto& config=app::grouped_gfx950;
-    const c::output_staging_inputs input{{"vgprSerial",v(27)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
-        {"sgprWorkGroup2",s(4)},{"sgprSizeI",s(24)},{"Srd127_96",0x20000},
+    const c::output_staging_inputs input{{"vgprSerial",make_vector_register_operand(register_index{27})},{"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprWorkGroup1",make_scalar_register_operand(register_index{3})},
+        {"sgprWorkGroup2",make_scalar_register_operand(register_index{4})},{"sgprSizeI",make_scalar_register_operand(register_index{24})},{"Srd127_96",0x20000},
         optimized ? c::output_staging_labels{"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"}
                   : c::output_staging_labels{"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},
         config.tile,{0,static_cast<unsigned>(config.workgroup.threads())*4,config.epilogue_lds_base},false};
-    return c::emit_output_staging(setup,input,{v(14),v(15),v(16),v(17),v(9),s(8)},
+    return c::emit_output_staging(setup,input,{make_vector_register_operand(register_index{14}),make_vector_register_operand(register_index{15}),make_vector_register_operand(register_index{16}),make_vector_register_operand(register_index{17}),make_vector_register_operand(register_index{9}),make_scalar_register_operand(register_index{8})},
         optimized ? c::output_staging_entry::optimized : c::output_staging_entry::after_workspace_join);
 }
 

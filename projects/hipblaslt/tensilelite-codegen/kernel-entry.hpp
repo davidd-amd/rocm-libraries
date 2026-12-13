@@ -187,7 +187,7 @@ inline void inline_loads(writer& out,register_name kernarg,register_operand payl
         unsigned index=0;
         while (widths[index]>payload.width-first || start%std::min(widths[index],4u)!=0) ++index;
         const auto byte=first*4;
-        out.instruction(opcodes[index],{s(start,widths[index]),kernarg.range,std::int64_t(byte)},
+        out.instruction(opcodes[index],{make_scalar_register_operand(register_index{start},register_count{widths[index]}),kernarg.range,std::int64_t(byte)},
             {{},named(kernarg),{}},std::to_string(byte));
         first+=widths[index];
     }
@@ -252,13 +252,13 @@ inline writer preload_path(const kernel_entry_inputs& in,const kernel_entry_regi
     for (unsigned i=0;i<payload_words;) {
         const auto src=r.incoming_preload.part(header_words+i), dst=r.payload.part(i);
         const auto width=i+1<payload_words && src.first%2==0 && dst.first%2==0 ? 2u : 1u;
-        out.instruction(width==2?"s_mov_b64":"s_mov_b32",{s(dst.first,width),s(src.first,width)},
+        out.instruction(width==2?"s_mov_b64":"s_mov_b32",{make_scalar_register_operand(register_index{dst.first},register_count{width}),make_scalar_register_operand(register_index{src.first},register_count{width})},
             {},"move preload data to correct sgpr");
         i+=width;
     }
     out.branch("s_branch",l.loaded);
     out.label(l.hbm_args);
-    out.instruction("s_mov_b64",{r.kernarg.range,s(r.incoming_preload.part(header_words).first,2)},
+    out.instruction("s_mov_b64",{r.kernarg.range,make_scalar_register_operand(register_index{r.incoming_preload.part(header_words).first},register_count{2})},
         {named(r.kernarg),{}},"Load address of kernel arguments");
     out.label(l.loaded);
     out.instruction("s_mov_b32",{r.wgm.range,r.incoming_preload.part(2)},{named(r.wgm),{}},

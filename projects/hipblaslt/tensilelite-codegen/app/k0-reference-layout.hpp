@@ -96,7 +96,7 @@ inline c::kernel_assembly entry_aliases(const c::register_allocation& allocated,
     const auto printed_base=[&](std::string_view id,register_name base,unsigned offset,unsigned width) {
         out.emplace_back(std::in_place_type<reference_alias>, id,register_offset{base,offset});
         const auto first=base.range.part(offset).first;
-        return register_name{id,c::register_operand{base.range.bank,first,width}};
+        return register_name{id,c::register_operand{.bank=base.range.bank,.first=first,.width=width}};
     };
     for (const auto& binding:vectors) out.emplace_back(std::in_place_type<reference_alias>, binding.name,allocated.reg(binding.name));
     out.emplace_back(reference_blank{});

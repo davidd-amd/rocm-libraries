@@ -94,9 +94,11 @@ void check_activation_and_mask(const audit& a) {
         row{c::activation_kind::none,-1},row{c::activation_kind::gelu,-0.158808f},row{c::activation_kind::relu,0},
         row{c::activation_kind::sigmoid,0.2689414f},row{c::activation_kind::silu,-0.2689414f},row{c::activation_kind::clamp,-0.5f}};
     for (const auto [type,expected]:rows) {
-        using c::s;
-        using c::v;
-        auto activation=c::activate(type,v(24),v(25),s(61),s(62));
+        using c::make_scalar_register_operand;
+        using c::register_index;
+        using c::register_count;
+        using c::make_vector_register_operand;
+        auto activation=c::activate(type,make_vector_register_operand(register_index{24}),make_vector_register_operand(register_index{25}),make_scalar_register_operand(register_index{61}),make_scalar_register_operand(register_index{62}));
         if (type==c::activation_kind::relu) {
             const auto& clamp=std::get<c::assembly_instruction>(activation.nodes().at(0));
             UNSCOPED_INFO("direct ReLU must clamp negative values to zero");
@@ -107,12 +109,12 @@ void check_activation_and_mask(const audit& a) {
         const auto count=activation.nodes().size();
         direct.sections.emplace_back(c::reference_instructions{std::move(activation),std::vector<c::reference_node_style>(count)});
         model::instruction_machine single;
-        single.reg(v(24))=model::f32(-1);
-        single.reg(s(61))=model::f32(-0.5f);
-        single.reg(s(62))=model::f32(0.75f);
+        single.reg(make_vector_register_operand(register_index{24}))=model::f32(-1);
+        single.reg(make_scalar_register_operand(register_index{61}))=model::f32(-0.5f);
+        single.reg(make_scalar_register_operand(register_index{62}))=model::f32(0.75f);
         single.run(model::program(direct));
         UNSCOPED_INFO("direct activation literal");
-        REQUIRE(std::abs(std::bit_cast<float>(single.reg(v(24)))-expected)<2e-6f);
+        REQUIRE(std::abs(std::bit_cast<float>(single.reg(make_vector_register_operand(register_index{24})))-expected)<2e-6f);
         // 3 * 0.5 * 2 + 6 * 0.5 - 7 = -1. ReLU before bias would store -1.
         expect_values(a.run({.beta_bits=0x3f000000u,.activation=static_cast<unsigned>(type)},true,0,0xc0e00000u),
                       expected,"D must store the activated sum after alpha, beta and bias");

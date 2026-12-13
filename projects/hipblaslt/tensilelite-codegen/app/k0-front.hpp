@@ -82,12 +82,12 @@ inline k0_front emit_reference_front(std::ostream& out,const k0_reference_layout
     const register_name y{"sgprWorkGroup1",e.workgroups.range.part(1)};
     const register_name batch{"sgprWorkGroup2",e.workgroups.range.part(2)};
     const auto xcc=emit_xcc_remap({x,e.wgm,e.workgroup_count,"label_skip_WGMXCC","label_XCCG_nonzero"},
-        {s(52),s(53),s(49),s(50),s(51),v(12,4)});
-    const grid_decode_registers grid_regs{x,y,batch,s(16),v(12,2)};
+        {make_scalar_register_operand(register_index{52}),make_scalar_register_operand(register_index{53}),make_scalar_register_operand(register_index{49}),make_scalar_register_operand(register_index{50}),make_scalar_register_operand(register_index{51}),make_vector_register_operand(register_index{12},register_count{4})});
+    const grid_decode_registers grid_regs{x,y,batch,make_scalar_register_operand(register_index{16}),make_vector_register_operand(register_index{12},register_count{2})};
     const auto ordinary=emit_grid_decode({x,ordinary_indices.tile_count_x,ordinary_indices.tile_count_y,e.gsu,grid_arithmetic},
-        s(17),grid_regs,ordinary_grid_exit{k0_grouped_labels.route_join});
+        make_scalar_register_operand(register_index{17}),grid_regs,ordinary_grid_exit{k0_grouped_labels.route_join});
     const auto grouped=emit_grid_decode({x,grouped_indices.tile_count_x,grouped_indices.tile_count_y,e.gsu,grid_arithmetic},
-        s(17),grid_regs,grouped_grid_exit{index_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
+        make_scalar_register_operand(register_index{17}),grid_regs,grouped_grid_exit{index_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
 
     auto route=k0_ordinary_routed_arguments(e,ordinary_form);
     const auto allocated=resolve_k0_grouped_registers(e);

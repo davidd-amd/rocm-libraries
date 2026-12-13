@@ -64,7 +64,7 @@ inline void remap_store(writer& w,const store_remap& r,bool edge) {
     w.blank();
     const auto second_offset=r.rows_per_load*r.lds_row_stride*4;
     for (unsigned pair=0;pair<2;++pair)
-        w.memory({pair*second_offset},"storeRemap lr","ds_read_b64",v(r.read_values.first+pair*2,2),r.lds_read);
+        w.memory({pair*second_offset},"storeRemap lr","ds_read_b64",make_vector_register_operand(register_index{r.read_values.first+pair*2},register_count{2}),r.lds_read);
     w.blank();
     const auto srd=named(r.srd_d,0,4);
     for (unsigned pair=0;pair<2;++pair) {
@@ -93,7 +93,7 @@ inline void remap_store(writer& w,const store_remap& r,bool edge) {
             w.op("global write D address","v_add_lshl_u32",addr,addr,r.global_m,hex(2));
             w.op("wait for LDS read","s_waitcnt",wait);
             w.memory({0,true},"store D StoreRemapVectorWidth","buffer_store_dwordx2",
-                v(r.read_values.first+2*pair,2),addr,srd,0);
+                make_vector_register_operand(register_index{r.read_values.first+2*pair},register_count{2}),addr,srd,0);
         }
     }
     w.blank();
@@ -198,13 +198,13 @@ inline void vector_batch(writer& w,const k1_output_parameters& in,const k1_outpu
     for (unsigned i:{0,2}) {
         const auto p=pair(in,regs.values,i);
         w.op("*= ScaleAlphaVecVMulPK("+std::to_string(regs.scale.first)+")("+std::to_string(i)+")","v_pk_mul_f32",
-            p,v(regs.scale.first+i,2),p);
+            p,make_vector_register_operand(register_index{regs.scale.first+i},register_count{2}),p);
     }
     if (beta) for (unsigned i=0;i<4;++i)
         w.op("finalSum = sum*alpha + C*beta","v_fmac_f32",value(in,regs.values.part(i)),regs.old_c.part(i),named(in.beta));
     for (unsigned i:{0,2}) {
         const auto p=pair(in,regs.values,i);
-        w.op("C += bias","v_pk_add_f32",p,v(regs.bias.first+i,2),p);
+        w.op("C += bias","v_pk_add_f32",p,make_vector_register_operand(register_index{regs.bias.first+i},register_count{2}),p);
     }
     for (unsigned i=0;i<4;++i) activation(w,in,r,kind,regs.values.part(i));
     w.memory({0},"storeRemap lw","ds_write_b128",in.remap.lds_write,regs.values);
