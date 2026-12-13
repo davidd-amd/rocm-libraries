@@ -10,14 +10,22 @@
 #include "app/ordinary-pre-main.hpp"
 #include "app/ordinary-reduction.hpp"
 
+#include <sstream>
+
 namespace tensilelite::codegen {
 
 namespace {
 enum class OutputStage { workspace, setup, beta_zero, beta_active, complete };
 
+struct SplitCountSite {
+    std::streamoff body_start=-1, region_start=-1;
+    SplitCountRequest request{};
+    std::vector<ReferenceAlias> aliases;
+};
+
 KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
                                 const kernel::configuration& config=app::k0_configuration,
-                                std::string_view symbol=k0::kernel_symbol,TileCountLowering lower_full_tile_count=nullptr) {
+                                std::string_view symbol=k0::kernel_symbol,SplitCountSite* count_site=nullptr) {
     const bool complete=stage==OutputStage::complete;
     const bool direct_output=stage!=OutputStage::workspace;
     const auto bindings=ordinary::launch_bindings(config);
@@ -29,7 +37,7 @@ KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
     const auto& fields=args.fields;
     auto& aliases=launch.aliases;
     const auto pre_main=ordinary::emit_pre_main(launch.grid.ordinary,entry.bindings,args,aliases,config,
-                                                bindings,lower_full_tile_count);
+                                                bindings,count_site!=nullptr);
     const auto& [split,bases,stagger,descriptors,workspace]=pre_main;
     const auto metadata=ordinary::reference_declarations(symbol,config,bindings);
     const AccumulatorRange accumulators{0,metadata.kernel.registers.accumulator_count};
@@ -55,7 +63,7 @@ KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
     };
 
     if(complete) {
-        ordinary::write_launch_preamble(out,config,launch,metadata);
+        ordinary::write_launch_preamble(out,config,launch,metadata,count_site?&count_site->body_start:nullptr);
     } else {
         out<<".text\n.set UNDEF, 0\n";
         render_reference_aliases(out,aliases);
@@ -85,7 +93,13 @@ KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
     span("tl09",2,split.read_offsets[1]);
     span("tl05",3,bases.programs[3]);
     span("tl09",3,split.increments);
-    span("tl09",4,split.counts.full_count);
+    if(count_site) {
+        count_site->region_start=out.tellp();
+        count_site->request=split.count_request;
+        count_site->aliases=aliases;
+    } else {
+        span("tl09",4,split.counts.full_count);
+    }
     span("tl08b",0,stagger.initialization);
     mark("tl09_setup_end:\n");
 
@@ -181,9 +195,41 @@ void write_beta_active_output_probe(std::ostream& out) {
 }
 
 KernelDescriptor write_ordinary_kernel(std::ostream& out,const kernel::configuration& config,
-                                       std::string& symbol,TileCountLowering lower_full_tile_count) {
+                                       std::string& symbol,decltype(&lower_llvm_split_count) lower_split_count) {
     symbol=ordinary::kernel_symbol(config);
-    return write_ordinary(out,OutputStage::complete,config,symbol,lower_full_tile_count);
+    if(!lower_split_count) return write_ordinary(out,OutputStage::complete,config,symbol);
+
+    // The retained body has a hole for the operations the LLVM kernel function will generate.
+    std::ostringstream retained;
+    retained.exceptions(std::ios::failbit|std::ios::badbit);
+    SplitCountSite site;
+    const auto descriptor=write_ordinary(retained,OutputStage::complete,config,symbol,&site);
+    const auto text=std::move(retained).str();
+    if(site.body_start<0 || site.region_start<=site.body_start ||
+       static_cast<std::size_t>(site.region_start)>=text.size())
+        throw std::logic_error("missing ordinary split-count composition site");
+
+    const auto body_start=static_cast<std::size_t>(site.body_start);
+    const auto region_start=static_cast<std::size_t>(site.region_start);
+    const auto source=std::string_view(text);
+    const auto divide=emit_full_split_division(site.request);
+    std::ostringstream divider;
+    render_reference_program(divider,divide,site.aliases);
+    const auto divider_text=std::move(divider).str();
+    const auto& [bindings,inputs,scratch]=site.request;
+    const auto lowered=lower_split_count({symbol,source.substr(body_start,region_start-body_start),
+        divider_text,source.substr(region_start),inputs.depth_u,inputs.encoding.count_mask,
+        bindings.effective_k.reg.first,bindings.packed_gsu.reg.first,bindings.loop_count.reg.first,
+        bindings.original_loop_count.reg.first,bindings.split_index_remainder.reg.first,
+        bindings.split_index_remainder.reg.part(1).first,scratch.full_scalar.first,
+        scratch.full_quotient.first,scratch.full_remainder.first});
+    std::array<std::string_view,8> opcodes;
+    std::ranges::copy(lowered.opcodes,opcodes.begin());
+    const auto region=emit_full_split_count(site.request,divide,opcodes);
+    out<<source.substr(0,region_start);
+    render_reference_program(out,region,site.aliases);
+    out<<source.substr(region_start);
+    return descriptor;
 }
 
 }

@@ -62,11 +62,14 @@ ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)
 
 ## Standalone LLVM code generation
 
-Build with the LLVM 20.1.2 AMDGPU development headers and shared library. The
-generator calls LLVM in-process to lower the full reduction tile count for
-ordinary K0 and the ordinary 16×16 control. It builds IR for unsigned division
-by DepthU and binds the input and result scalar registers. The shared composer
-writes the selected instruction with K0's original aliases and formatting.
+Build with the LLVM 20.1.2 AMDGPU development headers and shared library. For
+ordinary K0 and the 16×16 control, the generator builds one LLVM kernel
+function. LLVM lowers the division by DepthU, split-one branch, split-local
+count adjustment, and saved count. The tile count flows into the retained
+reciprocal divider. Its quotient and remainder flow back into IR. The divider
+keeps the established vector instruction and EXEC schedule. The shared
+composer writes the selected instructions with the original aliases and
+formatting.
 
 ```sh
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_CODEGEN=ON
@@ -76,9 +79,9 @@ ctest --test-dir "$build" --no-tests=error --output-on-failure
 ```
 
 For a nonstandard LLVM installation, set `TL_LLVM_INCLUDE_DIR` to the directory
-holding `llvm-c` and `TL_LLVM_LIBRARY` to the full path of the shared library.
-An LLVM build reports a generation error if it cannot lower the tile count to
-the expected scalar instruction for the requested registers.
+holding `llvm` and `llvm-c` and `TL_LLVM_LIBRARY` to the full path of the
+shared library. An LLVM build reports a generation error if the split count
+does not lower to the expected instructions and register bindings.
 
 ## gfx1100 WMMA GEMM
 

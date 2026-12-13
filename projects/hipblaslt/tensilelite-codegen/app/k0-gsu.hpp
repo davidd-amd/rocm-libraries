@@ -33,13 +33,14 @@ struct SplitPartition {
     std::array<ReferenceProgram,2> read_offsets;
     ReferenceProgram increments;
     SplitCountPrograms counts;
+    SplitCountRequest count_request;
     ReductionTraversal traversal;
     BatchReadBinding packed_gsu;
 };
 
 inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTile mapped,
     const KernelEntryBindings& entry,const RoutedFields& fields,const BatchReadScratch& read_scratch,
-    unsigned depth_u,SplitCountScratch count_scratch,TileCountLowering lower_full_tile_count) {
+    unsigned depth_u,SplitCountScratch count_scratch,bool defer_full_count) {
     const BatchReadBinding packed{entry.split_config,"sgprGSU"},k{fields.k,"sgprSizesSum"};
     const BatchReadBinding loop{s(12),"sgprLoopCounterL"},saved{s(13),"sgprOrigLoopCounter"};
     const BatchReadBinding index{Reg{Bank::Scalar,coordinates.split_index.first,2},split_index_pair.alias};
@@ -49,13 +50,13 @@ inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTi
         SplitReadIncrement{{s(65),"sgprGlobalReadIncsB"},2,BatchReadBinding{fields.stride_b0,"sgprStrideBL"}}};
     auto increments=emit_split_read_increments({packed,depth_u,k0_gsu_encoding,read_increments},
                                                read_scratch.split_and_address);
-    auto counts=emit_split_counts({k,packed,index,loop,saved},
-        {depth_u,k0_gsu_encoding,"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End",lower_full_tile_count},
-        count_scratch);
+    const SplitCountRequest count_request{{k,packed,index,loop,saved},
+        {depth_u,k0_gsu_encoding,"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},count_scratch};
+    auto counts=emit_split_counts(count_request.bindings,count_request.inputs,count_request.scratch,defer_full_count);
     const ReductionTraversal traversal{{counts.loop_count,loop.alias},{counts.loop_count,loop.alias},
                                        {counts.original_loop_count,saved.alias},k};
     return {std::move(coordinates),std::move(mapped),std::move(offsets),std::move(increments),
-            std::move(counts),traversal,packed};
+            std::move(counts),count_request,traversal,packed};
 }
 
 inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntryBindings& entry,
@@ -63,11 +64,11 @@ inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntry
                                             unsigned depth_u=split_depth_u,
                                             SplitCountScratch count_scratch={
                                                 s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)},
-                                            TileCountLowering lower_full_tile_count=nullptr) {
+                                            bool defer_full_count=false) {
     auto coordinates=normalize_split_y(grid,entry);
     auto mapped=map_workgroup(grid,coordinates.normalized_y,entry);
     return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,
-                                depth_u,count_scratch,lower_full_tile_count);
+                                depth_u,count_scratch,defer_full_count);
 }
 
 }
