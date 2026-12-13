@@ -49,10 +49,11 @@ The configuration test also interleaves both requests in one process.
 ctest --test-dir "$build" -R '^(kernel-configuration-test|k1-exact-parity|k0-k1-repeatability)$' --no-tests=error --output-on-failure
 ```
 
-The ordinary 16×16 control keeps K0's 176-byte launch layout and uses a 64-work-item group.
-The launch and reduction builders share the tensor staging registers and the layout that
-allocates 6,400 LDS bytes. The whole-file test compares three fresh generations with the
-original writer's control assembly and checks their gfx950 objects.
+K0 and the ordinary 16×16 control use the same generator. The control selects a 16×16 macro
+tile and a 16×4×1 workgroup while keeping K0's 176-byte launch layout. The generator derives
+6,400 LDS bytes and the control's staging, read-offset and scratch register ranges from that
+configuration. The whole-file test compares three fresh generations with the original writer's
+control assembly and checks their gfx950 objects.
 
 ```sh
 "$build/generator" --emit-config k0-16x16 --output "$out/k0-16x16.s"

@@ -17,22 +17,20 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
 
     const configuration* expected;
-    decltype(&codegen::write_k0_kernel) write_kernel;
+    bool grouped=false;
     std::string_view name;
     switch(selection.id) {
     case configuration_id::k0:
         expected=&app::k0_configuration;
-        write_kernel=codegen::write_k0_kernel;
         name="K0";
         break;
     case configuration_id::k1:
         expected=&app::k1_configuration;
-        write_kernel=codegen::write_k1_kernel;
+        grouped=true;
         name="K1";
         break;
     case configuration_id::k0_16x16:
         expected=&app::k0_16x16_configuration;
-        write_kernel=codegen::write_control_kernel;
         name="K0 16x16";
         break;
     default:
@@ -47,7 +45,9 @@ result<generated> generate(const request& selection) {
     try {
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);
-        const auto descriptor=write_kernel(out,config);
+        std::string symbol;
+        const auto descriptor=grouped?codegen::write_k1_kernel(out,config)
+                                     :codegen::write_ordinary_kernel(out,config,symbol);
         const auto layout=config.launch_layout;
         return generated{{std::string(descriptor.symbol),
             {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},

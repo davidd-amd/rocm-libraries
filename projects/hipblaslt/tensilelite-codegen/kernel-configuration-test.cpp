@@ -40,4 +40,9 @@ int main() {
     invalid.options->launch_layout=app::k0_configuration.launch_layout;
     error=std::get<kernel::diagnostic>(kernel::generate(invalid));
     assert(error.code==kernel::error_code::invalid_configuration && error.message=="Unsupported K1 launch_layout");
+
+    invalid=app::k0_16x16_request;
+    invalid.options->workgroup=app::k0_configuration.workgroup;
+    error=std::get<kernel::diagnostic>(kernel::generate(invalid));
+    assert(error.code==kernel::error_code::invalid_configuration && error.message=="Unsupported K0 16x16 workgroup");
 }

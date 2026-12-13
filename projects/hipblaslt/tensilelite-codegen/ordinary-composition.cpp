@@ -5,36 +5,37 @@
 #include "gsu-probe-body.hpp"
 
 #include "app/k0-entry-composition.hpp"
-#include "app/k0-gsu.hpp"
 #include "app/k0-output.hpp"
-#include "app/k0-preamble.hpp"
-#include "probe.hpp"
+#include "app/ordinary-launch.hpp"
+#include "app/ordinary-pre-main.hpp"
+#include "app/ordinary-reduction.hpp"
 
 namespace tensilelite::codegen {
 
 namespace {
 enum class OutputStage { workspace, setup, beta_zero, beta_active, complete };
 
-void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& config=app::k0_configuration) {
+KernelDescriptor write_ordinary(std::ostream& out,OutputStage stage,
+                                const kernel::configuration& config=app::k0_configuration,
+                                std::string_view symbol=k0::kernel_symbol) {
     const bool complete=stage==OutputStage::complete;
     const bool direct_output=stage!=OutputStage::workspace;
-    const auto entry=emit_kernel_entry(k0::entry_inputs(config.launch_layout),k0::entry_registers);
-    const auto route=k0::emit_grouped_route(entry.bindings,config.macro_tile);
-    const auto grouped=k0::emit_external_route(route.selected,route.packed_arguments);
-    auto ordinary=route.packed_arguments;
-    ordinary.route=ArgumentRoute::Ordinary;
-    const auto launch=k0::emit_launch_grid(entry.bindings,route.selected,ordinary.fields);
-    constexpr BatchReadScratch read_scratch{s(16,2),s(18,2),s(20),v(12)};
-    const auto split=k0::emit_split_partition(launch.ordinary,entry.bindings,ordinary.fields,read_scratch,config.depth_u);
-    const auto bases=k0::emit_batch_addresses(ordinary,entry.bindings,read_scratch,
-        k0::OutputTileAddress{split.tile.y,split.tile.batch},config);
-    const auto stagger=k0::emit_stagger_traversal(split.tile,bases,split.traversal,split.traversal.consumed_tail_steps);
-    const auto reduction=k0::emit_reduction(ordinary,grouped,entry.bindings,bases,stagger.reduction,
-        reference_probe_accumulators(ComputeProbeMode::batched),config);
-    const OutputBatchAddresses descriptors{{},bases.descriptors[2],bases.descriptors[3]};
-    const auto workspace=k0::emit_workspace_address(split,ordinary.fields,descriptors);
+    const auto bindings=ordinary::launch_bindings(config);
+    auto launch=ordinary::emit_launch(config,bindings);
+    const auto& entry=launch.entry;
+    const auto& route=launch.route;
+    const auto& grouped=launch.grouped;
+    const auto& args=launch.ordinary;
+    const auto& fields=args.fields;
+    auto& aliases=launch.aliases;
+    const auto pre_main=ordinary::emit_pre_main(launch.grid.ordinary,entry.bindings,args,aliases,config,bindings);
+    const auto& [split,bases,stagger,descriptors,workspace]=pre_main;
+    const auto metadata=ordinary::reference_declarations(symbol,config,bindings);
+    const AccumulatorRange accumulators{0,metadata.kernel.registers.accumulator_count};
+    const auto reduction=ordinary::emit_reduction(fields,entry.bindings,bases,stagger.reduction,
+        accumulators,config,bindings);
+    const auto serial=bindings.entry.serial;
 
-    auto aliases=k0::batch_read_aliases();
     const auto render=[&](const ReferenceProgram& program) {
         render_reference_program(out,program,aliases);
     };
@@ -53,25 +54,25 @@ void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& c
     };
 
     if(complete) {
-        k0::write_preamble(out,k0::kernel_symbol,entry,aliases,config);
+        ordinary::write_launch_preamble(out,config,launch,metadata);
     } else {
         out<<".text\n.set UNDEF, 0\n";
         render_reference_aliases(out,aliases);
     }
-    span("tl08a",0,launch.xcc.instructions);
+    span("tl08a",0,launch.grid.xcc.instructions);
     render(entry.ordinary_dispatch);
-    render(reduction.ordinary_lds);
-    span("tl08a",1,launch.ordinary.instructions);
+    render(launch.ordinary_lds);
+    span("tl08a",1,launch.grid.ordinary.instructions);
     render(route.selected.instructions);
     render(route.packed_arguments.instructions);
     render(grouped.instructions);
-    render(reduction.grouped_lds);
+    render(launch.grouped_lds);
     render(entry.grouped_early_stop);
-    span("tl08a",2,launch.grouped.instructions);
+    span("tl08a",2,launch.grid.grouped.instructions);
     render(grouped.join);
-    if(complete) k0::write_route_join_assignments(out);
+    if(complete) render_reference_aliases(out,launch.tile_aliases);
     span("tl05",0,bases.programs[0]);
-    render(k0::alpha_guard_reference(ordinary.fields.alpha,ordinary.fields.k,"label_AlphaNonZero",WavefrontSize::wave64));
+    render(k0::alpha_guard_reference(fields.alpha,fields.k,"label_AlphaNonZero",WavefrontSize::wave64));
     if(complete) k0::write_tile_setup_begin(out);
 
     mark("tl09_setup_begin:\n");
@@ -104,15 +105,15 @@ void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& c
     if(direct_output) mark("tl07a_optimized_begin:\n");
     render(reduction.optimized_no_load);
     if(direct_output) {
-        const auto optimized=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
-            ordinary.fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad,config);
+        const auto optimized=k0::emit_output_setup(accumulators,descriptors,split.tile,
+            fields,entry.bindings,OutputSetupRoute::OptimizedNoLoad,config,serial);
         const auto epilogue_aliases=output_epilogue_aliases(optimized.epilogue);
         aliases.insert(aliases.end(),epilogue_aliases.begin(),epilogue_aliases.end());
         mark("tl07a_span_0_begin:\n");
         render(optimized.arguments);
         render(optimized.store.instructions);
         render(optimized.scale_and_bias);
-        render(k0::emit_optimized_output(optimized,split.tile,ordinary.fields,config.macro_tile));
+        render(k0::emit_optimized_output(optimized,split.tile,fields,config.macro_tile));
         mark("tl07a_span_0_end:\n");
     }
     render_reduction_tail_transition(out,reduction.transition,aliases);
@@ -130,27 +131,27 @@ void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& c
         render(setup.arguments);
         render(setup.store.instructions);
         mark("tl07a_span_1_end:\n");
-        span("tl10",1,k0::emit_workspace_stores(split,ordinary.fields,workspace,setup.accumulators,setup.store,config.macro_tile));
+        span("tl10",1,k0::emit_workspace_stores(split,fields,workspace,setup.accumulators,setup.store,config.macro_tile));
         span("tl07a",2,setup.scale_and_bias);
         mark("tl07a_ordinary_end:\n");
     };
     if(complete || stage==OutputStage::beta_active) {
-        const auto output=k0::emit_output(reduction.accumulators,descriptors,split.tile,ordinary.fields,
-                                          entry.bindings,config);
+        const auto output=k0::emit_output(accumulators,descriptors,split.tile,fields,
+                                          entry.bindings,config,serial);
         render_ordinary_setup(output.setup);
         span("tl07b",0,output.ordinary.beta_zero);
         span("tl07c",0,output.ordinary.beta_active);
     } else if(direct_output) {
-        const auto setup=k0::emit_output_setup(reduction.accumulators,descriptors,split.tile,
-            ordinary.fields,entry.bindings,OutputSetupRoute::Ordinary,config);
+        const auto setup=k0::emit_output_setup(accumulators,descriptors,split.tile,
+            fields,entry.bindings,OutputSetupRoute::Ordinary,config,serial);
         render_ordinary_setup(setup);
         if(stage==OutputStage::beta_zero) {
-            span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,ordinary.fields,config.macro_tile));
+            span("tl07b",0,k0::emit_beta_zero_output(setup,split.tile,fields,config.macro_tile));
             // The beta-active branch and shared output join are supplied by TL-07c.
             out<<k0::beta_active_label<<":\ns_endpgm\n"<<k0::ordinary_output_end<<":\n";
         }
     } else {
-        const auto output=k0::emit_workspace_output(split,ordinary.fields,workspace,reduction.accumulators,config.macro_tile);
+        const auto output=k0::emit_workspace_output(split,fields,workspace,accumulators,config.macro_tile);
         out<<"tl10_store_begin:\n";
         render(output.coordinates.instructions);
         span("tl10",1,output.stores);
@@ -158,28 +159,30 @@ void write_k0(std::ostream& out,OutputStage stage,const kernel::configuration& c
     }
     render(k0::end_kernel_reference());
     if(stage==OutputStage::beta_active) out<<"tl07c_exit_end:\n";
+    return metadata.kernel;
 }
 }
 
 void write_gsu_probe(std::ostream& out) {
-    write_k0(out,OutputStage::workspace);
+    write_ordinary(out,OutputStage::workspace);
 }
 
 void write_output_setup_probe(std::ostream& out) {
-    write_k0(out,OutputStage::setup);
+    write_ordinary(out,OutputStage::setup);
 }
 
 void write_beta_zero_output_probe(std::ostream& out) {
-    write_k0(out,OutputStage::beta_zero);
+    write_ordinary(out,OutputStage::beta_zero);
 }
 
 void write_beta_active_output_probe(std::ostream& out) {
-    write_k0(out,OutputStage::beta_active);
+    write_ordinary(out,OutputStage::beta_active);
 }
 
-KernelDescriptor write_k0_kernel(std::ostream& out,const kernel::configuration& config) {
-    write_k0(out,OutputStage::complete,config);
-    return k0::reference_declarations(k0::kernel_symbol,config).kernel;
+KernelDescriptor write_ordinary_kernel(std::ostream& out,const kernel::configuration& config,
+                                       std::string& symbol) {
+    symbol=ordinary::kernel_symbol(config);
+    return write_ordinary(out,OutputStage::complete,config,symbol);
 }
 
 }

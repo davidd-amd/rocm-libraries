@@ -192,14 +192,12 @@ inline std::string release_reduction_buffers(const ReductionSchedule& schedule) 
         "\n/* Tail: add address/G2L vgpr"+interval(staging,end)+"\n";
 }
 
-inline ReductionTailTransition emit_ordinary_no_load(const ReductionSchedule& schedule) {
-    const auto first=schedule.buffers.front().a.reg.first;
-    const auto width_a=schedule.staging[0].reg.width;
-    const auto width_b=schedule.staging[1].reg.width;
-    const std::array tail_staging{BatchReadBinding{v(first,width_a),schedule.staging[0].alias},
-                                 BatchReadBinding{v(first+width_a,width_b),schedule.staging[1].alias}};
-    return emit_tail_staging_reset(emit_ordinary_no_load_finish(schedule,true),
-        schedule.local_write,tail_staging,0xf01fff,release_reduction_buffers(schedule));
+inline ReductionTailTransition emit_ordinary_no_load(const ReductionSchedule& schedule,const ReductionMainInputs& main,
+                                                      const std::array<Reg,2>& staging) {
+    const std::array tail_staging{BatchReadBinding{staging[0],schedule.staging[0].alias},
+                                 BatchReadBinding{staging[1],schedule.staging[1].alias}};
+    return emit_tail_staging_reset(emit_ordinary_no_load_finish(schedule,main.store_priority),
+        schedule.local_write,tail_staging,0xf00000|(main.lds_swap_bytes-1),release_reduction_buffers(schedule));
 }
 
 }

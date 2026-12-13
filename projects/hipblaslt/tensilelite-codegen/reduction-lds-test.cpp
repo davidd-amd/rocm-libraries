@@ -1,7 +1,8 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "app/control-launch.hpp"
+#include "app/control-configuration.hpp"
+#include "app/ordinary-launch.hpp"
 #include "app/k0-reduction-lds.hpp"
 #include "app/k1-launch-setup.hpp"
 
@@ -81,21 +82,22 @@ void check_wave_separated_addresses() {
 }
 
 void check_ordinary_16x16_addresses() {
-    constexpr auto layout=codegen::control::lds_layout;
+    constexpr auto bindings=codegen::ordinary::launch_bindings(tensilelite::app::k0_16x16_configuration);
+    constexpr auto layout=bindings.lds;
     static_assert(layout.tensor_stride_bytes==1152);
     static_assert(layout.bank_bytes==4096);
     static_assert(layout.allocated_bytes==6400);
-    static_assert(codegen::control::entry_registers.serial.first==34);
-    static_assert(codegen::control::entry_aliases.staging_words_a==8);
-    static_assert(codegen::control::entry_aliases.staging_words_b==8);
-    static_assert(codegen::control::scalar_offsets[0].first==66 && codegen::control::scalar_offsets[0].width==7);
-    static_assert(codegen::control::scalar_offsets[1].first==73 && codegen::control::scalar_offsets[1].width==7);
+    static_assert(bindings.entry.serial.first==34);
+    static_assert(bindings.aliases.staging_words_a==8);
+    static_assert(bindings.aliases.staging_words_b==8);
+    static_assert(bindings.scalar_offsets[0].first==66 && bindings.scalar_offsets[0].width==7);
+    static_assert(bindings.scalar_offsets[1].first==73 && bindings.scalar_offsets[1].width==7);
 
     constexpr auto geometry=codegen::k0::ordinary_lds_geometry(tensilelite::app::k0_16x16_configuration,layout);
     codegen::RoutedFields fields{};
     fields.m=codegen::s(24);
     fields.n=codegen::s(25);
-    const auto registers=codegen::control::launch_lds_registers(fields);
+    const auto registers=codegen::ordinary::launch_lds_registers(fields,bindings);
     const auto setup=codegen::emit_reduction_lds_setup(registers,geometry);
     const auto lds_a=[](unsigned bytes) { return bytes+(bytes/128)*8; };
     const auto lds_b=[](unsigned bytes) { return 1152+bytes+(bytes/256)*32; };
@@ -109,9 +111,14 @@ void check_ordinary_16x16_addresses() {
 }
 
 int main() {
-    const codegen::ReductionLdsRegisters registers{codegen::v(26),codegen::v(6,10),codegen::s(16),
-        {codegen::v(4),codegen::v(5)},{codegen::v(2),codegen::v(3)},
-        {codegen::s(24),codegen::s(25)},{codegen::s(14),codegen::s(15)}};
+    constexpr auto bindings=codegen::ordinary::launch_bindings(tensilelite::app::k0_configuration);
+    static_assert(bindings.lds.allocated_bytes==12672);
+    static_assert(bindings.entry.serial.first==26);
+    static_assert(bindings.scalar_offsets[1].first==69);
+    codegen::RoutedFields fields{};
+    fields.m=codegen::s(24);
+    fields.n=codegen::s(25);
+    const auto registers=codegen::ordinary::launch_lds_registers(fields,bindings);
     const auto setup=codegen::emit_reduction_lds_setup(registers,codegen::k0::lds_geometry);
     constexpr std::array lanes{0u,15u,16u,31u,32u,63u,64u,128u,255u};
     constexpr std::array<std::array<std::uint32_t,4>,9> expected{{

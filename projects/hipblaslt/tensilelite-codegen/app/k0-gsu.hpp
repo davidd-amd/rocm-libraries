@@ -60,11 +60,12 @@ inline SplitPartition emit_split_partition(SplitCoordinates coordinates,MappedTi
 
 inline SplitPartition emit_split_partition(const RawGrid& grid,const KernelEntryBindings& entry,
                                             const RoutedFields& fields,const BatchReadScratch& read_scratch,
-                                            unsigned depth_u=split_depth_u) {
+                                            unsigned depth_u=split_depth_u,
+                                            SplitCountScratch count_scratch={
+                                                s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)}) {
     auto coordinates=normalize_split_y(grid,entry);
     auto mapped=map_workgroup(grid,coordinates.normalized_y,entry);
-    return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,depth_u,
-        {s(16),v(6),v(7),s(72),s(73),s(74),v(14),v(15)});
+    return emit_split_partition(std::move(coordinates),std::move(mapped),entry,fields,read_scratch,depth_u,count_scratch);
 }
 
 }
