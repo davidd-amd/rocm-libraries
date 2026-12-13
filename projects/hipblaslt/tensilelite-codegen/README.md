@@ -60,6 +60,29 @@ control assembly and checks their gfx950 objects.
 ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)$' --no-tests=error --output-on-failure
 ```
 
+## gfx1100 WMMA GEMM
+
+The gfx1100 writer adapter uses the pinned TensileLite writer and its rocisa register pools.
+The C++ register policy reads the writer's LDS and register capabilities and supplies the
+occupancy and VGPR budget before the writer allocates store registers. The adapter records
+those inputs, pool limits and final register counts in its optional receipt.
+
+```sh
+"$writer_python" -B "$build/gfx1100_writer.py" \
+  --source "$writer_source" --logic "$logic" --solution-index 0 \
+  --register-policy "$build/libgemm-register-policy.so" \
+  --output "$out/gfx1100.s" --receipt "$out/gfx1100-registers.json"
+"$amd_llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1100 -filetype=obj \
+  "$out/gfx1100.s" -o "$out/gfx1100.o"
+ctest --test-dir "$build" -R '^gemm-register-budget-test$' --no-tests=error --output-on-failure
+```
+
+Use a writer checkout and CPU environment with the matching rocisa package. The pinned
+gfx1100 input and exact-byte replay are in the S5 gfx1100 evidence directory in Sand.
+Use the AMD LLVM tools from that writer's ROCm 7.2.4 profile for its gfx1100 assembly.
+
+## Argument and epilogue audits
+
 Run the direct argument tests and the K0 coverage audit with the same CPU build.
 
 ```sh
