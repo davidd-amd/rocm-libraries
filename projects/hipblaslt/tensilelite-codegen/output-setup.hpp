@@ -10,13 +10,13 @@
 
 namespace tensilelite::codegen {
 
-struct OutputSetupLoads {
-    std::array<ExternalByteRange,2> ordinary;
-    std::array<ExternalByteRange,4> external;
+struct output_setup_load_slots {
+    std::array<external_byte_range,2> ordinary;
+    std::array<external_byte_range,4> external;
 };
 
-template<std::size_t N>
-constexpr OutputSetupLoads output_setup_loads(const Layout<N>& launch,const ExternalRecordLayout& external) {
+template<std::size_t slot_count>
+constexpr output_setup_load_slots output_setup_loads(const argument_layout<slot_count>& launch,const external_record_layout& external) {
     validate_external_record_layout(external);
     const auto last_header=launch.find("numWG");
     const auto payload=last_header.offset+bytes(last_header.argument.type);
@@ -29,98 +29,98 @@ constexpr OutputSetupLoads output_setup_loads(const Layout<N>& launch,const Exte
     return {{{{scale-payload,32},{activation-payload,4}}},external.epilogue_loads()};
 }
 
-struct OutputLaneInputs {
-    RegisterName serial; // One VGPR.
-    RegisterName mapped_x,mapped_y,stride_c,stride_d; // Read-only SGPRs. Strides are in elements.
+struct output_lane_inputs {
+    register_name serial; // One VGPR.
+    register_name mapped_x,mapped_y,stride_c,stride_d; // Read-only SGPRs. Strides are in elements.
     std::array<unsigned,2> tile{32,32};
 };
 
-struct OutputLaneRegisters {
-    OutputLanes lanes;
-    Reg wave,scratch,scalar; // Two distinct VGPRs and one SGPR.
+struct output_lane_registers {
+    output_lanes lanes;
+    register_operand wave,scratch,scalar; // Two distinct VGPRs and one SGPR.
 };
 
-struct OutputEpilogueRegisters {
-    RegisterName scale,bias; // Two aligned SGPRs per pointer.
-    RegisterName bias_type,bias_stride,activation_alpha,activation_beta,activation_type; // Single SGPRs.
-    RegisterName scale_srd,bias_srd; // Aligned four-SGPR ranges, distinct from the TL-05 C/D SRDs.
+struct output_epilogue_registers {
+    register_name scale,bias; // Two aligned SGPRs per pointer.
+    register_name bias_type,bias_stride,activation_alpha,activation_beta,activation_type; // Single SGPRs.
+    register_name scale_srd,bias_srd; // Aligned four-SGPR ranges, distinct from the TL-05 C/D SRDs.
 
     auto arguments() const {
         return std::array{scale,bias,bias_type,bias_stride,activation_alpha,activation_beta,activation_type};
     }
 };
 
-struct OutputSetupLabels {
+struct output_setup_labels {
     std::string_view summation_end, external, epilogue_done, split_join;
 };
 
-struct OutputSetupInputs {
-    OutputLaneInputs coordinates;
-    RegisterName argument_base,argument_type,packed_gsu; // Aligned pair, single, single.
-    std::array<RegisterName,2> store_descriptors; // Aligned C/D SGPR quartets, already adjusted for tile Y and batch.
-    OutputSetupLoads loads;
-    OutputSetupLabels labels;
+struct output_setup_inputs {
+    output_lane_inputs coordinates;
+    register_name argument_base,argument_type,packed_gsu; // Aligned pair, single, single.
+    std::array<register_name,2> store_descriptors; // Aligned C/D SGPR quartets, already adjusted for tile Y and batch.
+    output_setup_load_slots loads;
+    output_setup_labels labels;
     std::array<std::string_view,18> retired_read_aliases; // Last use is TL-07 reduction/tail.
-    SplitEncoding split_encoding;
-    ArgumentTypeBits argument_type_bits=ArgumentTypeBits::tdm_wave_id;
+    split_argument_encoding split_encoding;
+    argument_type_bit_layout argument_type_bits=argument_type_bit_layout::tdm_wave_id;
 };
 
-struct OutputSetupRegisters {
-    OutputLaneRegisters lane;
-    OutputEpilogueRegisters epilogue;
+struct output_setup_registers {
+    output_lane_registers lane;
+    output_epilogue_registers epilogue;
 };
 
-enum class OutputSetupEntry { ordinary, optimized };
+enum class output_setup_entry { ordinary, optimized };
 
-struct OutputSetup {
-    KernelAssembly instructions;
-    AccumulatorRange accumulators;
-    OutputLanes lanes;
-    std::array<RegisterName,2> store_descriptors;
-    OutputEpilogueRegisters epilogue;
+struct output_setup {
+    kernel_assembly instructions;
+    accumulator_range accumulators;
+    output_lanes lanes;
+    std::array<register_name,2> store_descriptors;
+    output_epilogue_registers epilogue;
 };
 
 namespace output_setup_detail {
 
-using batch_detail::Writer;
+using batch_detail::writer;
 using batch_detail::hex;
 using batch_detail::named;
 using batch_detail::no_overlap;
 using batch_detail::shape;
 
-inline void validate_lanes(const OutputLaneInputs& in,const OutputLaneRegisters& r) {
+inline void validate_lanes(const output_lane_inputs& in,const output_lane_registers& r) {
     // The ordinary lane mapping below assigns two waves to M and one or two to N.
     if (in.tile[0]!=32 || (in.tile[1]!=16 && in.tile[1]!=32))
         throw std::invalid_argument("unsupported ordinary output lane tile");
     const auto& o=r.lanes;
     const std::array writes{o.m,o.n,o.c_row,o.d_row,r.wave,r.scratch};
-    for (auto value:writes) shape(value,Bank::Vector,1);
-    shape(in.serial.range,Bank::Vector,1);
+    for (auto value:writes) shape(value,operand_bank::vector,1);
+    shape(in.serial.range,operand_bank::vector,1);
     no_overlap(writes,std::array{in.serial.range});
-    shape(r.scalar,Bank::Scalar,1);
+    shape(r.scalar,operand_bank::scalar,1);
     const std::array live{in.mapped_x.range,in.mapped_y.range,in.stride_c.range,in.stride_d.range};
-    for (auto value:live) shape(value,Bank::Scalar,1);
+    for (auto value:live) shape(value,operand_bank::scalar,1);
     no_overlap(std::array{r.scalar},live);
 }
 
-inline void validate(const OutputSetupInputs& in,const OutputSetupRegisters& r,AccumulatorRange accumulators) {
+inline void validate(const output_setup_inputs& in,const output_setup_registers& r,accumulator_range accumulators) {
     validate_lanes(in.coordinates,r.lane);
-    if (accumulators.width!=4 || accumulators.first%4 || accumulators.first>kPrototypeRegisterBound-4)
+    if (accumulators.width!=4 || accumulators.first%4 || accumulators.first>prototype_register_bound-4)
         throw std::invalid_argument("K0 output requires four aligned FP32 accumulators");
-    if (in.split_encoding!=SplitEncoding::Version3) throw std::invalid_argument("K0 output requires version 3 arguments");
-    shape(in.argument_base.range,Bank::Scalar,2,2);
-    shape(in.argument_type.range,Bank::Scalar,1);
-    shape(in.packed_gsu.range,Bank::Scalar,1);
-    for (auto descriptor:in.store_descriptors) shape(descriptor.range,Bank::Scalar,4,4);
+    if (in.split_encoding!=split_argument_encoding::version3) throw std::invalid_argument("K0 output requires version 3 arguments");
+    shape(in.argument_base.range,operand_bank::scalar,2,2);
+    shape(in.argument_type.range,operand_bank::scalar,1);
+    shape(in.packed_gsu.range,operand_bank::scalar,1);
+    for (auto descriptor:in.store_descriptors) shape(descriptor.range,operand_bank::scalar,4,4);
     const auto epilogue=r.epilogue.arguments();
     constexpr std::array starts{0u,2u,4u,5u,6u,7u,8u};
     for (unsigned i=0;i<epilogue.size();++i) {
-        shape(epilogue[i].range,Bank::Scalar,i<2 ? 2:1,i==0 ? 8 : i==1 ? 2:1);
+        shape(epilogue[i].range,operand_bank::scalar,i<2 ? 2:1,i==0 ? 8 : i==1 ? 2:1);
         if (epilogue[i].range.first!=epilogue[0].range.first+starts[i])
             throw std::invalid_argument("epilogue registers must be consecutive");
     }
-    shape(r.epilogue.scale_srd.range,Bank::Scalar,4,4);
-    shape(r.epilogue.bias_srd.range,Bank::Scalar,4,4);
+    shape(r.epilogue.scale_srd.range,operand_bank::scalar,4,4);
+    shape(r.epilogue.bias_srd.range,operand_bank::scalar,4,4);
     const std::array live{in.argument_base.range,in.argument_type.range,in.packed_gsu.range,
         in.store_descriptors[0].range,in.store_descriptors[1].range,in.coordinates.mapped_x.range,
         in.coordinates.mapped_y.range,in.coordinates.stride_c.range,in.coordinates.stride_d.range};
@@ -134,12 +134,12 @@ inline void validate(const OutputSetupInputs& in,const OutputSetupRegisters& r,A
         if (name.empty()) throw std::invalid_argument("invalid retired output role");
 }
 
-inline void lane_mapping(Writer& w,const OutputLaneInputs& in,const OutputLaneRegisters& r,OutputSetupEntry entry) {
+inline void lane_mapping(writer& w,const output_lane_inputs& in,const output_lane_registers& r,output_setup_entry entry) {
     const auto serial=named(in.serial);
     const auto& o=r.lanes;
     const auto wave=r.wave,t=r.scratch,k=r.scalar;
     w.block("Mapping of Acc register -> C Vgpr register");
-    const bool ordinary=entry==OutputSetupEntry::ordinary;
+    const bool ordinary=entry==output_setup_entry::ordinary;
     if (ordinary) w.block("not-LocalSplitU: global write indices");
     w.comment("computeStoreVgprs");
     const auto wave_name=std::to_string(wave.first),tmp_name=std::to_string(t.first),n_name=std::to_string(o.n.first);
@@ -164,7 +164,7 @@ inline void lane_mapping(Writer& w,const OutputLaneInputs& in,const OutputLaneRe
     w.blank();
 }
 
-inline void epilogue_arguments(Writer& w,const OutputSetupInputs& in,const OutputSetupRegisters& r,OutputSetupEntry entry) {
+inline void epilogue_arguments(writer& w,const output_setup_inputs& in,const output_setup_registers& r,output_setup_entry entry) {
     const auto scalar=r.lane.scalar;
     const auto& l=in.labels;
     const auto arg_widths=[](unsigned size) -> std::string_view {
@@ -189,8 +189,8 @@ inline void epilogue_arguments(Writer& w,const OutputSetupInputs& in,const Outpu
             throw std::invalid_argument("incomplete epilogue destination range");
     };
     w.comment("load store sgprs");
-    for (auto item:r.epilogue.arguments()) w.assembly.sections.emplace_back(ReferenceAlias{item.name,item.range});
-    const bool ordinary=entry==OutputSetupEntry::ordinary;
+    for (auto item:r.epilogue.arguments()) w.assembly.sections.emplace_back(reference_alias{item.name,item.range});
+    const bool ordinary=entry==output_setup_entry::ordinary;
     if (ordinary) {
         w.op("Restore GSU","s_and_b32",scalar,named(in.packed_gsu),hex(split_count_mask(in.split_encoding)));
         w.op("GSU == 1 ?","s_cmp_eq_u32",scalar,1);
@@ -199,7 +199,7 @@ inline void epilogue_arguments(Writer& w,const OutputSetupInputs& in,const Outpu
     w.comment("Check if custom structure pointer is null");
     w.op(std::string(argument_type_mask_comment(in.argument_type_bits)),
         "s_and_b32",scalar,named(in.argument_type),hex(0xff));
-    w.op("ArgType == 2 ?","s_cmp_eq_u32",scalar,int(ArgumentForm::External));
+    w.op("ArgType == 2 ?","s_cmp_eq_u32",scalar,int(argument_form::external));
     w.op("branch if ArgType == 2","s_cbranch_scc1",l.external);
     loads(in.loads.ordinary);
     w.branch("s_branch",l.epilogue_done);
@@ -208,30 +208,30 @@ inline void epilogue_arguments(Writer& w,const OutputSetupInputs& in,const Outpu
     w.label(l.epilogue_done);
     if (ordinary) w.label(l.split_join);
     for (auto desc:{r.epilogue.scale_srd,r.epilogue.bias_srd})
-        w.assembly.sections.emplace_back(ReferenceAlias{desc.name,desc.range});
+        w.assembly.sections.emplace_back(reference_alias{desc.name,desc.range});
 }
 
 } // namespace output_setup_detail
 
-inline KernelAssembly emit_output_lane_mapping(const OutputLaneInputs& in,const OutputLaneRegisters& r,
-    OutputSetupEntry entry=OutputSetupEntry::ordinary) {
+inline kernel_assembly emit_output_lane_mapping(const output_lane_inputs& in,const output_lane_registers& r,
+    output_setup_entry entry=output_setup_entry::ordinary) {
     using namespace output_setup_detail;
     validate_lanes(in,r);
-    Writer w;
+    writer w;
     lane_mapping(w,in,r,entry);
     return std::move(w.assembly);
 }
 
-inline OutputSetup emit_output_setup(AccumulatorRange accumulators,const OutputSetupInputs& in,
-    const OutputSetupRegisters& r,OutputSetupEntry entry=OutputSetupEntry::ordinary) {
+inline output_setup emit_output_setup(accumulator_range accumulators,const output_setup_inputs& in,
+    const output_setup_registers& r,output_setup_entry entry=output_setup_entry::ordinary) {
     using namespace output_setup_detail;
     validate(in,r,accumulators);
-    Writer w;
-    if (entry==OutputSetupEntry::optimized) w.comment("Stores for OptNLL");
+    writer w;
+    if (entry==output_setup_entry::optimized) w.comment("Stores for OptNLL");
     w.label(in.labels.summation_end);
     w.op("optimization store","s_setprio",0);
-    if (entry==OutputSetupEntry::ordinary)
-        for (auto name:in.retired_read_aliases) w.assembly.sections.emplace_back(ReferenceAliasUndef{name});
+    if (entry==output_setup_entry::ordinary)
+        for (auto name:in.retired_read_aliases) w.assembly.sections.emplace_back(reference_alias_undef{name});
     else w.comment("endSummation: add vgpr [0..."+std::to_string(in.coordinates.serial.range.first)+") to pool");
     epilogue_arguments(w,in,r,entry);
     lane_mapping(w,in.coordinates,r.lane,entry);

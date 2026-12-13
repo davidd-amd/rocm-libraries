@@ -7,10 +7,10 @@
 #include <span>
 
 namespace tensilelite::codegen {
-enum class Activation : unsigned { None=0,Gelu=3,Relu=5,Sigmoid=6,Silu=11,Clamp=13 };
+enum class activation_kind : unsigned { none=0,gelu=3,relu=5,sigmoid=6,silu=11,clamp=13 };
 
-struct ActivationSpec {
-    Activation kind;
+struct activation_parameters {
+    activation_kind kind;
     std::string_view label;
     std::span<const std::string_view> comments;
 };
@@ -31,33 +31,33 @@ inline constexpr std::array<std::string_view,12> gelu{
 
 // The reference dispatcher falls through to the first arm for an unknown selector.
 inline constexpr std::array activation_specs{
-    ActivationSpec{Activation::None,"None",{}},
-    ActivationSpec{Activation::Gelu,"Gelu",activation_detail::gelu},
-    ActivationSpec{Activation::Relu,"Relu",activation_detail::relu},
-    ActivationSpec{Activation::Sigmoid,"Sigmoid",activation_detail::sigmoid},
-    ActivationSpec{Activation::Silu,"Silu",activation_detail::silu},
-    ActivationSpec{Activation::Clamp,"Clamp",activation_detail::clamp}};
+    activation_parameters{activation_kind::none,"None",{}},
+    activation_parameters{activation_kind::gelu,"Gelu",activation_detail::gelu},
+    activation_parameters{activation_kind::relu,"Relu",activation_detail::relu},
+    activation_parameters{activation_kind::sigmoid,"Sigmoid",activation_detail::sigmoid},
+    activation_parameters{activation_kind::silu,"Silu",activation_detail::silu},
+    activation_parameters{activation_kind::clamp,"Clamp",activation_detail::clamp}};
 
-inline const ActivationSpec& activation_spec(Activation kind) {
+inline const activation_parameters& activation_spec(activation_kind kind) {
     for (const auto& spec:activation_specs)
         if (spec.kind==kind) return spec;
     throw std::invalid_argument("unsupported activation");
 }
 
-inline Sequence activate(Activation activation,Reg value,Reg temporary,Reg alpha,Reg beta) {
+inline instruction_sequence activate(activation_kind activation,register_operand value,register_operand temporary,register_operand alpha,register_operand beta) {
     for(const auto reg:{value,temporary,alpha,beta}) reg.validate();
-    if(value.bank!=Bank::Vector || temporary.bank!=Bank::Vector || value.width!=1 || temporary.width!=1 ||
-       value.first==temporary.first || alpha.bank!=Bank::Scalar || beta.bank!=Bank::Scalar || alpha.width!=1 || beta.width!=1)
+    if(value.bank!=operand_bank::vector || temporary.bank!=operand_bank::vector || value.width!=1 || temporary.width!=1 ||
+       value.first==temporary.first || alpha.bank!=operand_bank::scalar || beta.bank!=operand_bank::scalar || alpha.width!=1 || beta.width!=1)
         throw std::invalid_argument("activation register shape");
-    Sequence out;
+    instruction_sequence out;
     switch(activation) {
-    case Activation::None: break;
-    case Activation::Relu:
+    case activation_kind::none: break;
+    case activation_kind::relu:
         out.emit("v_max_f32",{value,value,std::int64_t(0)}); break;
-    case Activation::Clamp:
+    case activation_kind::clamp:
         out.emit("v_min_f32",{value,beta,value});
         out.emit("v_max_f32",{value,alpha,value}); break;
-    case Activation::Gelu:
+    case activation_kind::gelu:
         out.emit("v_mul_f32",{temporary,std::string("0x3d372713"),value});
         out.emit("v_fma_f32",{temporary,value,temporary,std::string("1.0")});
         out.emit("v_mul_f32",{temporary,value,temporary});
@@ -70,14 +70,14 @@ inline Sequence activate(Activation activation,Reg value,Reg temporary,Reg alpha
         out.emit("v_fma_f32",{temporary,std::string("-2.0"),temporary,std::string("2.0")});
         out.emit("v_mul_f32",{temporary,value,temporary});
         out.emit("v_mul_f32",{value,std::string("0.5"),temporary}); break;
-    case Activation::Sigmoid:
+    case activation_kind::sigmoid:
         out.emit("v_mul_f32",{value,std::string("0xbfb8aa3b"),value});
         out.emit("v_exp_f32",{value,value});
         out.emit("s_nop",{std::int64_t(0)});
         out.emit("v_add_f32",{value,std::string("1.0"),value});
         out.emit("v_rcp_f32",{value,value});
         out.emit("s_nop",{std::int64_t(0)}); break;
-    case Activation::Silu:
+    case activation_kind::silu:
         out.emit("v_mul_f32",{temporary,std::string("0xbfb8aa3b"),value});
         out.emit("v_exp_f32",{temporary,temporary});
         out.emit("s_nop",{std::int64_t(0)});
@@ -89,11 +89,11 @@ inline Sequence activate(Activation activation,Reg value,Reg temporary,Reg alpha
     }
     return out;
 }
-inline Sequence activation_dispatch(Reg type,Reg value,Reg temporary,Reg alpha,Reg beta,std::string_view prefix) {
-    if(type.bank!=Bank::Scalar || type.width!=1) throw std::invalid_argument("activation type register shape");
-    Sequence out;
+inline instruction_sequence activation_dispatch(register_operand type,register_operand value,register_operand temporary,register_operand alpha,register_operand beta,std::string_view prefix) {
+    if(type.bank!=operand_bank::scalar || type.width!=1) throw std::invalid_argument("activation type register shape");
+    instruction_sequence out;
     const auto end=std::string(prefix)+"_activation_end";
-    const auto label=[&](Activation kind) {
+    const auto label=[&](activation_kind kind) {
         return std::string(prefix)+"_activation_"+std::to_string(static_cast<unsigned>(kind));
     };
     for (const auto& spec:activation_specs) {

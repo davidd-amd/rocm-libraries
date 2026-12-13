@@ -21,17 +21,17 @@ void save(const fs::path& path,std::string_view contents) {
     file << contents;
 }
 
-std::string render(std::initializer_list<const c::KernelAssembly*> span_list) {
+std::string render(std::initializer_list<const c::kernel_assembly*> span_list) {
     std::string out;
     for (auto span:span_list) out+=c::render_reference_assembly(*span);
     return out;
 }
 
-struct Composition {
+struct composition {
     std::string grid,preload,tail,wrong_grid;
 };
 
-Composition windows(const app::K0SplitTraversal& traversal) {
+composition windows(const app::k0_split_traversal& traversal) {
     const auto& [p,batch,reduction]=traversal;
     return {
         render({&p.coordinates.instructions,&p.mapped.instructions}),
@@ -42,7 +42,7 @@ Composition windows(const app::K0SplitTraversal& traversal) {
     };
 }
 
-void save_windows(const fs::path& out,const Composition& composition) {
+void save_windows(const fs::path& out,const composition& composition) {
     if (!fs::create_directory(out)) throw std::runtime_error("output already exists");
     const auto correct=out/"correct",wrong=out/"wrong";
     fs::create_directory(correct);
@@ -66,7 +66,7 @@ int main(int argc,char** argv) {
         using c::v;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
-        const auto route=app::k0_ordinary_routed_arguments(e,c::ArgumentForm::PointerArray);
+        const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
         const auto batch_inputs=app::k0_batch_inputs(e);
         const auto batch_registers=app::resolve_k0_batch_registers();
         const auto& x=batch_inputs.mapped_x;
@@ -74,7 +74,7 @@ int main(int argc,char** argv) {
         const auto& batch=batch_inputs.batch_index;
         const auto tiles=app::k0_reduction_index_registers().tile_count;
         const auto raw=c::emit_grid_decode({x,tiles[0],tiles[1],e.gsu},s(17),
-            {x,y,batch,s(16),v(12,2)},c::OrdinaryGridExit{"label_MultiGemmEnd"});
+            {x,y,batch,s(16),v(12,2)},c::ordinary_grid_exit{"label_MultiGemmEnd"});
         const auto traversal=app::emit_k0_split_traversal(e,route,raw,tiles[0],tiles[1],batch_registers,
             app::allocate_k0_reduction_accumulators());
         const auto& [p,addresses,reduction]=traversal;
@@ -95,13 +95,13 @@ int main(int argc,char** argv) {
         }
         auto aliases=app::k0_batch_aliases(route,batch_inputs,batch_registers);
         std::set<std::string_view> seen;
-        for (const auto& section:aliases.sections) seen.insert(std::get<c::ReferenceAlias>(section).name);
+        for (const auto& section:aliases.sections) seen.insert(std::get<c::reference_alias>(section).name);
         for (const auto& section:reduction.aliases.sections)
-            if (seen.insert(std::get<c::ReferenceAlias>(section).name).second) aliases.sections.push_back(section);
+            if (seen.insert(std::get<c::reference_alias>(section).name).second) aliases.sections.push_back(section);
         for (const auto& role:{e.wgm,e.stagger,p.coordinates.index_pair,p.stagger.wrap_target,
-                p.loop.increments[0],p.loop.increments[1],c::RegisterName{"sgprWrapUA",s(60,2)},
-                c::RegisterName{"sgprWrapUB",s(62,2)}})
-            aliases.sections.emplace_back(c::ReferenceAlias{role.name,role.range});
+                p.loop.increments[0],p.loop.increments[1],c::register_name{"sgprWrapUA",s(60,2)},
+                c::register_name{"sgprWrapUB",s(62,2)}})
+            aliases.sections.emplace_back(c::reference_alias{role.name,role.range});
 
         // Join these windows for the CPU assembler. Other main-loop and
         // output regions are supplied by the full-kernel composition.
@@ -111,7 +111,7 @@ int main(int argc,char** argv) {
             << "\n.p2align 8\n.type " << symbol << ",@function\n" << symbol << ":\n"
             << c::render_reference_assembly(aliases) << composition.grid << composition.preload << composition.tail
             << "s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         save(argv[2],source.str());
     } catch (const std::exception& error) {

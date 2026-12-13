@@ -9,12 +9,12 @@
 
 namespace tensilelite::app {
 
-inline constexpr codegen::PackedRecordLayout k0_packed_record=[] {
+inline constexpr codegen::packed_record_layout k0_packed_record=[] {
     // Packed records omit the four launch header dwords and the four
     // ordinary pointer-array offsets. Preserve the underlying field list.
-    std::array<codegen::Argument,25> fields{};
+    std::array<codegen::launch_argument,25> fields{};
     std::copy_n(k0_launch_fields.begin()+4,fields.size(),fields.begin());
-    codegen::PackedRecordLayout layout{codegen::make_packed_launch_argument_layout(fields)};
+    codegen::packed_record_layout layout{codegen::make_packed_launch_argument_layout(fields)};
     codegen::grouped_detail::validate_layout(layout);
     return layout;
 }();
@@ -22,23 +22,23 @@ inline constexpr codegen::PackedRecordLayout k0_packed_record=[] {
 static_assert(k0_packed_record.record_bytes()==124);
 static_assert(k0_packed_record.fields.find("A").offset==16);
 static_assert(k0_packed_record.fields.find("strideC0").offset==80);
-static_assert(!codegen::KernelEntryBindings::uses_inline_arguments(codegen::ArgumentForm::GroupedPacked));
+static_assert(!codegen::kernel_entry_bindings::uses_inline_arguments(codegen::argument_form::grouped_packed));
 
-inline constexpr codegen::GroupedLabels k0_grouped_labels{
+inline constexpr codegen::grouped_labels k0_grouped_labels{
     k0_entry_inputs.labels.grouped,"label_IsExternalValid","label_IsExternalValidEnd",
     "label_Loop_GemmCount","label_wgTable_noLoadLoop","label_FOUND","label_LoadExternalStruct",
     "label_LoadExternalStructEnd","label_MultiGemmEnd"
 };
 
-struct K0GroupedRegisters {
-    codegen::GroupedSelectionRegisters selection;
-    codegen::PackedLoadRegisters packed;
+struct k0_grouped_registers {
+    codegen::grouped_selection_registers selection;
+    codegen::packed_load_registers packed;
 };
 
-inline K0GroupedRegisters resolve_k0_grouped_registers(const codegen::KernelEntryBindings& entry) {
+inline k0_grouped_registers resolve_k0_grouped_registers(const codegen::kernel_entry_bindings& entry) {
     using namespace codegen;
-    constexpr auto bank=RegisterBank::sgpr;
-    const std::array<RegisterRole,12> roles{{
+    constexpr auto bank=register_bank::sgpr;
+    const std::array<register_role,12> roles{{
         {"walk_base",bank,2,2,{0,2},48},
         {"dimensions",bank,4,4,{0,3},24},
         {"position",bank,1,1,{0,1},14},
@@ -53,7 +53,7 @@ inline K0GroupedRegisters resolve_k0_grouped_registers(const codegen::KernelEntr
         {"packed_tail",bank,2,2,{2,3},44},
     }};
     const auto live=grouped_detail::live_entry(entry);
-    std::array<ReservedRange,live.size()> reserved{};
+    std::array<reserved_range,live.size()> reserved{};
     for (std::size_t i=0;i<live.size();++i)
         reserved[i]={bank,live[i].first,live[i].width,{0,3}};
     const auto allocated=allocate_registers(roles,{96,0,0},{reserved,{},{}});

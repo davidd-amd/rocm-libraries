@@ -12,34 +12,34 @@
 
 namespace tensilelite::app {
 
-struct K0Reduction {
-    std::array<codegen::KernelAssembly,10> spans;
-    codegen::KernelAssembly aliases;
-    codegen::AccumulatorRange accumulators;
-    codegen::RegisterName tiles_x,tiles_y;
+struct k0_reduction {
+    std::array<codegen::kernel_assembly,10> spans;
+    codegen::kernel_assembly aliases;
+    codegen::accumulator_range accumulators;
+    codegen::register_name tiles_x,tiles_y;
 };
 
-inline constexpr codegen::RegisterName k0_loop_counter{"sgprLoopCounterL",codegen::s(12)};
-inline constexpr codegen::RegisterName k0_original_loop_counter{"sgprOrigLoopCounter",codegen::s(13)};
+inline constexpr codegen::register_name k0_loop_counter{"sgprLoopCounterL",codegen::s(12)};
+inline constexpr codegen::register_name k0_original_loop_counter{"sgprOrigLoopCounter",codegen::s(13)};
 
-inline codegen::AccumulatorRange allocate_k0_reduction_accumulators() {
+inline codegen::accumulator_range allocate_k0_reduction_accumulators() {
     using namespace codegen;
-    const auto pins=reference_probe_register_pins(ComputeProbeMode::compute);
+    const auto pins=reference_probe_register_pins(compute_probe_mode::compute);
     const auto found=std::find_if(pins.begin(),pins.end(),[](const auto& pin) {
-        return pin.role==ProbeRegisterRole::accumulators;
+        return pin.role==probe_register_role::accumulators;
     });
     if (found==pins.end()) throw std::invalid_argument("K0 reduction has no accumulator pin");
     constexpr auto pool=k0_entry_inputs.agpr_pool;
     if (found->first!=pool.first) throw std::invalid_argument("K0 accumulator pin disagrees with entry pool");
-    const std::array roles{RegisterRole{"accumulators",RegisterBank::agpr,pool.count,4,{0,1},found->first}};
+    const std::array roles{register_role{"accumulators",register_bank::agpr,pool.count,4,{0,1},found->first}};
     return allocate_registers(roles,{102,128,128}).accumulator("accumulators");
 }
 
-inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
-    const codegen::RoutedArguments& route,const codegen::BatchAddresses& batch,
-    codegen::AccumulatorRange accumulators,codegen::RegisterName count=k0_loop_counter,
-    codegen::RegisterName original_count=k0_original_loop_counter,
-    const codegen::KernelConfiguration& config=ordinary_gfx950) {
+inline k0_reduction emit_k0_reduction(const codegen::kernel_entry_bindings& entry,
+    const codegen::routed_arguments& route,const codegen::batch_addresses& batch,
+    codegen::accumulator_range accumulators,codegen::register_name count=k0_loop_counter,
+    codegen::register_name original_count=k0_original_loop_counter,
+    const codegen::kernel_configuration& config=ordinary_gfx950) {
     using namespace codegen;
     const auto geometry=resolve_k0_reduction_geometry(config);
     const auto index_inputs=configure_k0_indices(entry,config);
@@ -49,28 +49,28 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
     const std::array read{ordinary.read_a,ordinary.read_b};
     const std::array write{ordinary.write_a,ordinary.write_b};
     const std::array staging{
-        RegisterName{"vgprG2LA",geometry.staging(0)},RegisterName{"vgprG2LB",geometry.staging(1)}};
+        register_name{"vgprG2LA",geometry.staging(0)},register_name{"vgprG2LB",geometry.staging(1)}};
     const auto scratch=geometry.scalar_scratch();
     const auto scratch_pair=s(scratch.first,2);
     constexpr std::array operands{
-        ReductionOperandPairs{{"vgprValuA_X0_I0",v(6,2)},{"vgprValuB_X0_I0",v(10,2)},{"vgprValuB_X0_I0_D1",v(14,2)}},
-        ReductionOperandPairs{{"vgprValuA_X1_I0",v(8,2)},{"vgprValuB_X1_I0",v(12,2)},{"vgprValuB_X1_I0_D1",v(16,2)}}};
-    constexpr ReductionPrefetchLabels prefetch_labels{"label_ShadowInitStart","label_PrefetchGlobalLastIterEnd",
+        reduction_operand_pairs{{"vgprValuA_X0_I0",v(6,2)},{"vgprValuB_X0_I0",v(10,2)},{"vgprValuB_X0_I0_D1",v(14,2)}},
+        reduction_operand_pairs{{"vgprValuA_X1_I0",v(8,2)},{"vgprValuB_X1_I0",v(12,2)},{"vgprValuB_X1_I0_D1",v(16,2)}}};
+    constexpr reduction_prefetch_labels prefetch_labels{"label_ShadowInitStart","label_PrefetchGlobalLastIterEnd",
         "label_NoBranch_0","label_skipPGR2_1","label_skipPGR2_2","label_openLoopL","label_toPGR1",
         "label_LoopEndL","label_LoopBeginL"};
-    constexpr ReductionMainLoopLabels main_labels{prefetch_labels.loop_begin,prefetch_labels.loop_end,
+    constexpr reduction_main_loop_labels main_labels{prefetch_labels.loop_begin,prefetch_labels.loop_end,
         prefetch_labels.one_step,"label_GSU_3","label_OptNLL_End","label_toPGR1end_OptNLL"};
-    const ReductionPrefetchRegisters prefetch_regs{batch.reads,write,read,staging,
+    const reduction_prefetch_registers prefetch_regs{batch.reads,write,read,staging,
         {operands[0].a,operands[1].a},{operands[0].b,operands[1].b},{operands[0].b_high,operands[1].b_high},
         count,scratch_pair,scratch.part(2)};
     const auto& fields=route.fields;
-    const ReductionMainLoopRegisters loop_regs{batch.reads,write,read,staging,operands,count,entry.gsu,
+    const reduction_main_loop_registers loop_regs{batch.reads,write,read,staging,operands,count,entry.gsu,
         {"sgprAlpha",fields.alpha},{"sgprBeta",fields.beta},{"sgprSizeI",fields.m},{"sgprSizeJ",fields.n},
         {"sgprSizesSum",fields.k},ordinary.tile_count_x,ordinary.tile_count_y,
         {"sgprWorkGroup0",entry.workgroups.range.part(0)},{"sgprWorkGroup1",entry.workgroups.range.part(1)},
         s(8),scratch_pair,config.mfma,config.operand_order,geometry.local_reads,
         geometry.write_pitch,config.tile,config.depth_u,geometry.workgroup_threads,geometry.buffer_select_bit};
-    const ReductionTailBindings tail_regs{batch.reads,read,write,count,original_count,{"sgprSizeL",fields.k},
+    const reduction_tail_bindings tail_regs{batch.reads,read,write,count,original_count,{"sgprSizeL",fields.k},
         entry.serial,v(6,4),v(10,4),v(14,4),s(8),scratch_pair,scratch.part(2),
         v(18),v(19),v(20,2),accumulators};
     const auto& reads=geometry.local_reads;
@@ -78,14 +78,14 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
         {geometry.write_pitch,reads.step_bytes,reads.b_lane_bytes,geometry.buffer_select_bit,
             reads.step_elements,reads.tile,geometry.workgroup_threads},accumulators);
     auto loop=emit_reduction_main_loop(loop_regs,main_labels,accumulators);
-    const ReductionTailLayout tail_layout{reads,geometry.write_pitch,geometry.buffer_select_bit};
+    const reduction_tail_layout tail_layout{reads,geometry.write_pitch,geometry.buffer_select_bit};
     auto no_load=emit_reduction_no_load(tail_regs,tail_layout);
     auto tail_guard=emit_reduction_tail_guard(tail_regs);
     auto tail=emit_reduction_tail(tail_regs,tail_layout);
 
-    KernelAssembly aliases;
-    const auto bind=[&](const RegisterName& item) {
-        aliases.sections.emplace_back(ReferenceAlias{item.name,item.range});
+    kernel_assembly aliases;
+    const auto bind=[&](const register_name& item) {
+        aliases.sections.emplace_back(reference_alias{item.name,item.range});
     };
     for (const auto& role:{entry.serial,index_inputs.free_sizes,count,original_count,
             loop_regs.gsu,loop_regs.alpha,loop_regs.beta,loop_regs.m,loop_regs.n,loop_regs.k,
@@ -97,7 +97,7 @@ inline K0Reduction emit_k0_reduction(const codegen::KernelEntryBindings& entry,
                 read[input],write[input],staging[input],operands[input].a,operands[input].b,operands[input].b_high})
             bind(role);
         const auto tile=index_inputs.macro_tile[input];
-        aliases.sections.emplace_back(ReferenceAlias{tile.name,ReferenceInteger{tile.value}});
+        aliases.sections.emplace_back(reference_alias{tile.name,reference_integer{tile.value}});
     }
     return {{{std::move(ordinary.instructions),std::move(grouped.instructions),std::move(prefetch.first_load),
         std::move(prefetch.shadow_entry),std::move(prefetch.staging),std::move(loop.main),std::move(loop.ordinary_no_load),

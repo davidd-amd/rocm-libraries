@@ -7,8 +7,8 @@
 using namespace tensilelite::codegen;
 
 TEST_CASE("Compute emission rejects overlapping register ranges") {
-    MfmaTile tile{s(68),s(20),s(21),s(22),s(24,2),s(26,2),s(28),s(29),s(69)};
-    ComputeRegisters roles{v(0),v(1),v(2),v(3),v(4),v(7),v(8,2),v(10,2),v(18,4),v(14,2),v(16,2),s(70,2),s(72,2),s(74),0};
+    mfma_tile tile{s(68),s(20),s(21),s(22),s(24,2),s(26,2),s(28),s(29),s(69)};
+    compute_registers roles{v(0),v(1),v(2),v(3),v(4),v(7),v(8,2),v(10,2),v(18,4),v(14,2),v(16,2),s(70,2),s(72,2),s(74),0};
     REQUIRE_NOTHROW(validate_compute(tile,roles));
     auto bad=roles; bad.address_scratch=v(2,2);
     REQUIRE_THROWS_AS(validate_compute(tile,bad), std::invalid_argument);
@@ -19,7 +19,7 @@ TEST_CASE("Compute emission rejects overlapping register ranges") {
 }
 
 TEST_CASE("Instruction sequences reject self append") {
-    Sequence sequence;
+    instruction_sequence sequence;
     sequence.emit("s_endpgm");
     REQUIRE_THROWS_AS(sequence.append(sequence), std::invalid_argument);
 }

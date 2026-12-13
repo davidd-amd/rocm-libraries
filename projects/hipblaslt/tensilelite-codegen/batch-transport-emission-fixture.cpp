@@ -25,7 +25,7 @@ int main(int argc,char** argv) {
     if (argc!=2 && (argc!=3 || std::string_view(argv[1])!="--emit-batch-transport-probe")) return 2;
     try {
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-        const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+        const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
         const auto in=app::k0_batch_inputs(entry.bindings);
         const auto registers=app::resolve_k0_batch_registers();
         const auto batch=c::emit_batch_addresses(args,in,registers);
@@ -50,7 +50,7 @@ int main(int argc,char** argv) {
             << c::render_reference_assembly(app::k0_batch_aliases(args,in,registers))
             << spans[0] << spans[1] << split_fixture << spans[2] << split_fixture << spans[3]
             << spans[4] << "s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         save(argv[2],source.str());
     } catch (const std::exception& error) {

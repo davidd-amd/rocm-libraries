@@ -11,9 +11,9 @@ namespace {
 
 namespace c=tensilelite::codegen;
 
-using tensilelite::test::Machine;
+using tensilelite::test::instruction_machine;
 
-constexpr c::KernelEntryBindings entry{
+constexpr c::kernel_entry_bindings entry{
     .argument_base={"mock_base",c::s(8,2)},
     .workgroups={"mock_flat",c::s(10,3)},
     .wgm={"mock_wgm",c::s(13)},
@@ -23,21 +23,21 @@ constexpr c::KernelEntryBindings entry{
     .serial={"mock_serial",c::v(0)},
     .gemm_count=c::s(17),.decoded_type=c::s(18),.workgroup_count=c::s(19),.inline_payload=c::s(20,22),
 };
-constexpr c::GroupedSelectionRegisters registers{
+constexpr c::grouped_selection_registers registers{
     c::s(42,2),c::s(44,4),c::s(20),c::s(21),c::s(22),c::s(23),c::s(24),c::s(25),c::s(26),c::s(27),
 };
-constexpr c::PackedLoadRegisters destinations{{
+constexpr c::packed_load_registers destinations{{
     c::s(44),c::s(45),c::s(46),c::s(47),c::s(56,2),c::s(58,2),c::s(68,2),c::s(66,2),
     c::s(60,2),c::s(62,2),c::s(74,2),c::s(70,2),c::s(64),c::s(65)
 }};
-constexpr c::GroupedLabels labels{
+constexpr c::grouped_labels labels{
     "select", "external_prefetch", "common_prefetch", "scan", "last", "found",
     "external_load", "loaded", "joined"
 };
 
-Machine workload(unsigned prefix,unsigned stride,unsigned global,std::initializer_list<unsigned> widths,
+instruction_machine workload(unsigned prefix,unsigned stride,unsigned global,std::initializer_list<unsigned> widths,
     unsigned arg_type,unsigned split=1) {
-    Machine m;
+    instruction_machine m;
     m.memory.resize((prefix+stride*widths.size())/4);
     for (unsigned i=0;i<prefix/4;++i) m.memory.at(i)=0xbadf1a6; // Not part of the loaded record.
     unsigned record=0;
@@ -57,7 +57,7 @@ Machine workload(unsigned prefix,unsigned stride,unsigned global,std::initialize
     return m;
 }
 
-void check_packed(const c::GroupedSelection& selection,const c::RoutedArguments& routed, Machine m,
+void check_packed(const c::grouped_selection& selection,const c::routed_arguments& routed, instruction_machine m,
     unsigned index,unsigned local,unsigned record_byte,unsigned width) {
     CAPTURE(index, local, record_byte, width);
     const auto selection_exit=m.execute(selection.instructions);
@@ -66,7 +66,7 @@ void check_packed(const c::GroupedSelection& selection,const c::RoutedArguments&
     REQUIRE(m.read(selection.table_base.range)==m.base);
     const auto routed_exit=m.execute(routed.instructions);
     REQUIRE(routed_exit=="loaded");
-    REQUIRE((routed.form==c::ArgumentForm::GroupedPacked && !routed.pointer_array_offsets));
+    REQUIRE((routed.form==c::argument_form::grouped_packed && !routed.pointer_array_offsets));
     REQUIRE(routed.grouped.has_value());
     REQUIRE(routed.grouped->record_stride==124);
     REQUIRE(m.read(routed.grouped->record_displacement)==index*124);
@@ -86,7 +86,7 @@ void check_packed(const c::GroupedSelection& selection,const c::RoutedArguments&
     REQUIRE((m.read(f.alpha)==marker+12 && m.read(f.beta)==marker+13));
 }
 
-template<class F> void rejects(F call) {
+template<class call_type> void rejects(call_type call) {
     REQUIRE_THROWS_AS(call(), std::invalid_argument);
 }
 

@@ -19,33 +19,33 @@ using c::v;
 // Adapted from the TL-08a launch mapping test. Execute one active lane
 // of the emitted split, mapping and stagger instructions. The fixture uses
 // small uniform operands; CPU reciprocals are sufficient for these cases.
-struct Machine {
-    std::array<std::uint32_t,c::kPrototypeRegisterBound> scalar{},vector{};
+struct instruction_machine {
+    std::array<std::uint32_t,c::prototype_register_bound> scalar{},vector{};
     bool exec=true,scc=false;
 
-    auto& reg(c::Reg r) {
-        return (r.bank==c::Bank::Scalar ? scalar : vector).at(r.first);
+    auto& reg(c::register_operand r) {
+        return (r.bank==c::operand_bank::scalar ? scalar : vector).at(r.first);
     }
 
-    std::uint64_t pair(c::Reg r) {
+    std::uint64_t pair(c::register_operand r) {
         return reg(r.part(0))|(std::uint64_t(reg(r.part(1)))<<32);
     }
 
-    void pair(c::Reg r,std::uint64_t n) {
+    void pair(c::register_operand r,std::uint64_t n) {
         reg(r.part(0))=n;
         reg(r.part(1))=n>>32;
     }
 
-    void run(const c::KernelAssembly& program) {
+    void run(const c::kernel_assembly& program) {
         std::map<std::string_view,std::size_t> labels;
-        std::vector<const c::Instruction*> instructions;
+        std::vector<const c::assembly_instruction*> instructions;
         for (const auto& section:program.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+            if (const auto* label=std::get_if<c::reference_label>(&section)) {
                 const auto inserted=labels.emplace(label->name,instructions.size()).second;
                 REQUIRE(inserted);
             }
-            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
-                for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::Instruction>(node));
+            if (const auto* body=std::get_if<c::reference_instructions>(&section))
+                for (const auto& node:body->sequence.nodes()) instructions.push_back(&std::get<c::assembly_instruction>(node));
         }
         unsigned budget=500;
         for (std::size_t pc=0;pc<instructions.size();) {
@@ -54,20 +54,20 @@ struct Machine {
             const auto& op=inst.opcode;
             const auto value=[&](unsigned i) -> std::uint32_t {
                 const auto& item=inst.operands.at(i);
-                if (const auto* r=std::get_if<c::Reg>(&item)) return reg(*r);
+                if (const auto* r=std::get_if<c::register_operand>(&item)) return reg(*r);
                 return static_cast<std::uint32_t>(std::get<std::int64_t>(item));
             };
-            const auto put=[&](std::uint32_t n) { reg(std::get<c::Reg>(inst.operands[0]))=n; };
+            const auto put=[&](std::uint32_t n) { reg(std::get<c::register_operand>(inst.operands[0]))=n; };
             const auto signed_value=[&](unsigned i) { return std::bit_cast<std::int32_t>(value(i)); };
             const auto f32=[&](unsigned i) { return std::bit_cast<float>(value(i)); };
             const auto put_f32=[&](float n) { put(std::bit_cast<std::uint32_t>(n)); };
             const auto f64=[&](unsigned i) {
-                const auto pair=std::get<c::Reg>(inst.operands.at(i));
+                const auto pair=std::get<c::register_operand>(inst.operands.at(i));
                 REQUIRE(pair.width==2);
                 return std::bit_cast<double>(std::uint64_t(reg(pair.part(0)))|(std::uint64_t(reg(pair.part(1)))<<32));
             };
             const auto put_f64=[&](double n) {
-                const auto pair=std::get<c::Reg>(inst.operands[0]);
+                const auto pair=std::get<c::register_operand>(inst.operands[0]);
                 REQUIRE(pair.width==2);
                 const auto bits=std::bit_cast<std::uint64_t>(n);
                 reg(pair.part(0))=static_cast<std::uint32_t>(bits);
@@ -78,7 +78,7 @@ struct Machine {
                 const auto& target=std::get<std::string>(inst.operands[0]);
                 pc=labels.at(target);
             } else if (op=="s_mov_b64") {
-                if (const auto* dest=std::get_if<c::Reg>(&inst.operands[0])) {
+                if (const auto* dest=std::get_if<c::register_operand>(&inst.operands[0])) {
                     REQUIRE(value(1)==0);
                     pair(*dest,0);
                 } else {
@@ -138,32 +138,32 @@ struct Machine {
     }
 };
 
-constexpr c::RegisterName x{"X",s(30)},y{"Y",s(31)},batch{"Batch",s(32)};
-constexpr c::RegisterName nx{"TilesX",s(33)},ny{"TilesY",s(34)},gsu{"PackedGSU",s(42)},wgm{"PackedWGM",s(35)};
-constexpr c::RegisterName size_k{"K",s(27)},stride_b{"StrideB",s(43)};
-constexpr c::SplitCoordinateInputs coord_inputs{ny,{gsu,c::SplitEncoding::Version3,false},
+constexpr c::register_name x{"X",s(30)},y{"Y",s(31)},batch{"Batch",s(32)};
+constexpr c::register_name nx{"TilesX",s(33)},ny{"TilesY",s(34)},gsu{"PackedGSU",s(42)},wgm{"PackedWGM",s(35)};
+constexpr c::register_name size_k{"K",s(27)},stride_b{"StrideB",s(43)};
+constexpr c::split_coordinate_inputs coord_inputs{ny,{gsu,c::split_argument_encoding::version3,false},
     {"single","round_robin","round_robin_end","split_done"}};
-constexpr c::SplitCoordinateRegisters coord_regs{y,{"Index",s(6,2)},
+constexpr c::split_coordinate_registers coord_regs{y,{"Index",s(6,2)},
     {{{"CElementShift",s(36)},{"DElementShift",s(37)}}},s(38),v(40,2)};
-constexpr c::WorkgroupMapInputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
-constexpr c::WorkgroupMapRegisters map_regs{x,y,s(48),s(49),s(56),s(57),s(58),v(40,4)};
-constexpr c::SplitLoopInputs loop_inputs{size_k,stride_b,
+constexpr c::workgroup_map_inputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
+constexpr c::workgroup_map_registers map_regs{x,y,s(48),s(49),s(56),s(57),s(58),v(40,4)};
+constexpr c::split_loop_inputs loop_inputs{size_k,stride_b,
     {{{"offset_a_coalesced","offset_b_coalesced"}},{{"offset_a_done","offset_b_done"}},
     "single_count","coalesced_tail","tail_done"},32,2};
-constexpr c::SplitLoopRegisters loop_regs{{{"Count",s(12)},{"OriginalCount",s(13)}},s(16,2),
+constexpr c::split_loop_registers loop_regs{{{"Count",s(12)},{"OriginalCount",s(13)}},s(16,2),
     {{{"IncrementA",s(40)},{"IncrementB",s(41)}}},v(44,2),v(46,2),v(48,2),s(86,3)};
-constexpr c::StaggerInputs stagger_inputs{
+constexpr c::stagger_inputs stagger_inputs{
     {"Packed",s(39)},nx,loop_regs.increments,
     {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",v(4)},{"ScalarOffsetsA",s(50,3)},v(6),v(7)},
       {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",v(5)},{"ScalarOffsetsB",s(53,3)},v(8),v(9)}}},
     {"BufferLimit",0xffffffffu},{"choose","selected",{"map_y","map_z","map_xy","map_mask"},"mapped",
         {"negative_a","negative_b"},{"multiply_done_a","multiply_done_b"}},2};
-constexpr c::StaggerRegisters stagger_regs{{"Target",s(47)},
+constexpr c::stagger_registers stagger_regs{{"Target",s(47)},
     {{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
 constexpr std::array bases{0x20000ull,0x40000ull};
 constexpr unsigned packed_prefix=0x22200000u, y_flag=0x4000u, k_flag=0x8000u;
 
-c::SplitPartition partition() {
+c::split_partition partition() {
     auto coordinates=c::emit_split_coordinates({{},x,y,batch},coord_inputs,coord_regs);
     auto mapped=c::emit_workgroup_mapping(coordinates.raw_x,coordinates.normalized_y,coordinates.batch,
         map_inputs,map_regs);
@@ -171,14 +171,14 @@ c::SplitPartition partition() {
     return c::compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),stagger_inputs,stagger_regs);
 }
 
-struct CaseState {
-    Machine m;
+struct case_state {
+    instruction_machine m;
     unsigned normalized_y,split;
     std::uint64_t start;
 };
 
-CaseState setup(const c::SplitPartition& p,unsigned k,unsigned packed,unsigned raw_x,unsigned raw_y,unsigned factor) {
-    Machine m;
+case_state setup(const c::split_partition& p,unsigned k,unsigned packed,unsigned raw_x,unsigned raw_y,unsigned factor) {
+    instruction_machine m;
     m.reg(size_k.range)=k;
     m.reg(stride_b.range)=33;
     m.reg(x.range)=raw_x;
@@ -215,7 +215,7 @@ CaseState setup(const c::SplitPartition& p,unsigned k,unsigned packed,unsigned r
     return {std::move(m),normalized,split,start};
 }
 
-void coordinate_cases(const c::SplitPartition& p) {
+void coordinate_cases(const c::split_partition& p) {
     const auto check=[&](unsigned y_in,unsigned packed,unsigned split,unsigned normalized,unsigned mx,unsigned my,
                          unsigned first,unsigned inc) {
         CAPTURE(y_in, packed);
@@ -235,7 +235,7 @@ void coordinate_cases(const c::SplitPartition& p) {
     check(5,2|y_flag|k_flag,1,2,0,2,6,64);
 }
 
-void partition_cases(const c::SplitPartition& p) {
+void partition_cases(const c::split_partition& p) {
     const auto check=[&](unsigned k,unsigned flags,std::initializer_list<std::vector<unsigned>> expected,
                          std::initializer_list<unsigned> tails) {
         const auto split_count=static_cast<unsigned>(expected.size());
@@ -278,7 +278,7 @@ void partition_cases(const c::SplitPartition& p) {
     check(128,0,{{0,3},{1},{2}}, {0,0,0});
 }
 
-void check_stagger_handoff(const c::SplitPartition& p) {
+void check_stagger_handoff(const c::split_partition& p) {
     auto state=setup(p,384,2,0,3,1);
     auto& m=state.m;
     REQUIRE((state.split==1 && state.normalized_y==1 && state.start==32));

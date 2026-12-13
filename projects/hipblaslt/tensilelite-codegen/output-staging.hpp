@@ -8,55 +8,55 @@
 
 namespace tensilelite::codegen {
 
-struct OutputStagingLabels { std::string_view fp32, fp16, done; };
-struct OutputLdsOffsets { unsigned bias,scale,base=0; };
-inline constexpr OutputLdsOffsets k0_output_lds{0,1024};
+struct output_staging_labels { std::string_view fp32, fp16, done; };
+struct output_lds_offsets { unsigned bias,scale,base=0; };
+inline constexpr output_lds_offsets k0_output_lds{0,1024};
 
-struct OutputStagingInputs {
-    RegisterName serial; // Single VGPR.
-    RegisterName mapped_x,mapped_y,batch,size_m; // Single read-only SGPRs.
-    SymbolicInteger srd_control;
-    OutputStagingLabels labels;
+struct output_staging_inputs {
+    register_name serial; // Single VGPR.
+    register_name mapped_x,mapped_y,batch,size_m; // Single read-only SGPRs.
+    symbolic_integer srd_control;
+    output_staging_labels labels;
     std::array<unsigned,2> tile{32,32};
-    OutputLdsOffsets lds=k0_output_lds;
+    output_lds_offsets lds=k0_output_lds;
     bool workgroup_barrier=true;
 };
 
-struct OutputStagingRegisters {
+struct output_staging_registers {
     // Five disjoint VGPRs. The local address can replace its temporary
     // global coordinate. None overlaps the output lanes or serial.
-    Reg bias,scale,bias_address,scale_address,local_address;
-    Reg scratch; // One SGPR. Does not overlap the input, C/D or epilogue SRDs.
+    register_operand bias,scale,bias_address,scale_address,local_address;
+    register_operand scratch; // One SGPR. Does not overlap the input, C/D or epilogue SRDs.
 };
 
-enum class OutputStagingEntry { after_workspace_join, optimized };
+enum class output_staging_entry { after_workspace_join, optimized };
 
-struct OutputStaging {
-    KernelAssembly instructions;
-    OutputLdsOffsets lds;
+struct output_staging {
+    kernel_assembly instructions;
+    output_lds_offsets lds;
 };
 
 namespace output_staging_detail {
 
-using reduction_detail::Writer;
+using reduction_detail::writer;
 using reduction_detail::range;
 using batch_detail::hex;
 using batch_detail::named;
 using batch_detail::no_overlap;
 using batch_detail::shape;
 
-inline void validate(const OutputSetup& setup,const OutputStagingInputs& in,const OutputStagingRegisters& r) {
+inline void validate(const output_setup& setup,const output_staging_inputs& in,const output_staging_registers& r) {
     if (!in.tile[0] || !in.tile[1] || !in.lds.scale || in.lds.bias%4 || in.lds.scale%4 || in.lds.base%4)
         throw std::invalid_argument("output staging geometry or LDS alignment");
     const auto& o=setup.lanes;
     const std::array vec_live{o.m,o.n,o.c_row,o.d_row,in.serial.range};
     const std::array vec_write{r.bias,r.scale,r.bias_address,r.scale_address,r.local_address};
-    for (auto v:vec_live) shape(v,Bank::Vector,1);
-    for (auto v:vec_write) shape(v,Bank::Vector,1);
+    for (auto v:vec_live) shape(v,operand_bank::vector,1);
+    for (auto v:vec_write) shape(v,operand_bank::vector,1);
     no_overlap(vec_write,vec_live);
-    shape(r.scratch,Bank::Scalar,1);
+    shape(r.scratch,operand_bank::scalar,1);
     const std::array scalar_live{in.mapped_x.range,in.mapped_y.range,in.batch.range,in.size_m.range};
-    for (auto s:scalar_live) shape(s,Bank::Scalar,1);
+    for (auto s:scalar_live) shape(s,operand_bank::scalar,1);
     no_overlap(std::array{r.scratch},scalar_live);
     for (const auto descriptor:{setup.store_descriptors[0],setup.store_descriptors[1],
              setup.epilogue.scale_srd,setup.epilogue.bias_srd})
@@ -68,7 +68,7 @@ inline void validate(const OutputSetup& setup,const OutputStagingInputs& in,cons
         if (p->empty() || std::find(labels.begin(),p,*p)!=p) throw std::invalid_argument("invalid output staging labels");
 }
 
-inline void srd(Writer& w,RegisterName descriptor,RegisterName address,auto extent,SymbolicInteger control,
+inline void srd(writer& w,register_name descriptor,register_name address,auto extent,symbolic_integer control,
     std::string_view null_comment) {
     const auto base=range(descriptor,0,2),ptr=range(address,0,2);
     w.op("init SRD base address","s_mov_b64",base,ptr);
@@ -78,13 +78,13 @@ inline void srd(Writer& w,RegisterName descriptor,RegisterName address,auto exte
     w.blank();
 }
 
-inline void stage(Writer& w,const OutputEpilogueRegisters& e,const OutputStagingInputs& in,
-    const OutputStagingRegisters& r,bool half) {
+inline void stage(writer& w,const output_epilogue_registers& e,const output_staging_inputs& in,
+    const output_staging_registers& r,bool half) {
     const auto serial=named(in.serial),b_limit=named(e.bias_srd,2);
     const auto mask=named(e.scale,0,2);
     const auto v=r.local_address,k=r.scratch;
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceBanner{"Read vector to LDS"});
+    w.assembly.sections.emplace_back(reference_banner{"Read vector to LDS"});
     w.op("wgp0 * MT0","s_mul_i32",k,in.tile[0],named(in.mapped_x));
     w.op("coord 0 = wgp0 * MT0 + thread offset","v_add_u32",v,k,serial);
     w.op("scaled by BPE","s_mul_i32",b_limit,hex(half ? 2 : 4),b_limit);
@@ -104,7 +104,7 @@ inline void stage(Writer& w,const OutputEpilogueRegisters& e,const OutputStaging
     w.op("wait for global load","s_waitcnt",std::string_view("vmcnt(1)"));
     if (half) {
         w.op("convert to FP32","v_cvt_f32_f16",r.bias,r.bias);
-        std::get<ReferenceInstructions>(w.assembly.sections.back()).styles.back().modifier=ReferenceSourceWord::low;
+        std::get<reference_instructions>(w.assembly.sections.back()).styles.back().modifier=reference_source_word::low;
     }
     w.memory({in.lds.bias},"store bias","ds_write_b32",v,r.bias);
     w.op(" == 0 ?","v_cmp_gt_u32",mask,named(e.scale_srd,2),0);
@@ -116,21 +116,21 @@ inline void stage(Writer& w,const OutputEpilogueRegisters& e,const OutputStaging
 
 } // namespace output_staging_detail
 
-inline OutputStaging emit_output_staging(const OutputSetup& setup,const OutputStagingInputs& in,
-    const OutputStagingRegisters& r,OutputStagingEntry entry) {
+inline output_staging emit_output_staging(const output_setup& setup,const output_staging_inputs& in,
+    const output_staging_registers& r,output_staging_entry entry) {
     using namespace output_staging_detail;
     validate(setup,in,r);
     const auto& e=setup.epilogue;
     const auto k=r.scratch;
     const auto m=named(in.size_m);
-    Writer w;
-    if (entry==OutputStagingEntry::after_workspace_join) {
+    writer w;
+    if (entry==output_staging_entry::after_workspace_join) {
         // The partial output arm ends the kernel after undefining both aliases.
         // Restore their spelling at the shared split-one destination.
         for (auto value:{e.scale,e.scale_srd})
-            w.assembly.sections.emplace_back(ReferenceAlias{value.name,value.range});
+            w.assembly.sections.emplace_back(reference_alias{value.name,value.range});
     } else {
-        w.assembly.sections.emplace_back(ReferenceBanner{"Global Write Elements"});
+        w.assembly.sections.emplace_back(reference_banner{"Global Write Elements"});
         w.wait("wait for 36 bytes of kern args.");
     }
     srd(w,e.scale_srd,e.scale,m,in.srd_control,"AddressScaleAlphaVec == 0 (null) ?");
@@ -151,7 +151,7 @@ inline OutputStaging emit_output_staging(const OutputSetup& setup,const OutputSt
     stage(w,e,in,r,true);
     w.label(in.labels.done);
     for (auto value:{e.scale,e.scale_srd})
-        w.assembly.sections.emplace_back(ReferenceAliasUndef{value.name});
+        w.assembly.sections.emplace_back(reference_alias_undef{value.name});
     return {std::move(w.assembly),in.lds};
 }
 

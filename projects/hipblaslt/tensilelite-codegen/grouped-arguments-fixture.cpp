@@ -34,10 +34,10 @@ int main(int argc,char** argv) {
         const auto join=c::render_reference_assembly(c::emit_grouped_route_join(grouped.labels));
         if (argc==3) {
             if (std::string_view(argv[1])!="--emit-grouped-arguments-probe") return 2;
-            c::KernelAssembly aliases;
+            c::kernel_assembly aliases;
             const auto& r=entry.bindings;
             for (const auto named:{r.argument_base,r.workgroups,r.arg_type,r.gsu})
-                aliases.sections.emplace_back(c::ReferenceAlias{named.name,named.range});
+                aliases.sections.emplace_back(c::reference_alias{named.name,named.range});
             std::ostringstream assembly;
             assembly << ".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n"
                 << ".globl grouped_arguments_probe\n.type grouped_arguments_probe,@function\ngrouped_arguments_probe:\n"

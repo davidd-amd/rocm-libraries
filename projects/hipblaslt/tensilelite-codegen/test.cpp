@@ -7,19 +7,19 @@
 #include <limits>
 #include <random>
 namespace {
-struct Machine {
+struct instruction_machine {
     std::array<std::uint32_t,128> scalar{},vector{};
     bool carry=false;
-    std::uint32_t read(const tensilelite::codegen::Operand& value) const {
-        if(const auto* reg=std::get_if<tensilelite::codegen::Reg>(&value))
-            return reg->bank==tensilelite::codegen::Bank::Scalar?scalar.at(reg->first):vector.at(reg->first);
+    std::uint32_t read(const tensilelite::codegen::instruction_operand& value) const {
+        if(const auto* reg=std::get_if<tensilelite::codegen::register_operand>(&value))
+            return reg->bank==tensilelite::codegen::operand_bank::scalar?scalar.at(reg->first):vector.at(reg->first);
         return static_cast<std::uint32_t>(std::get<std::int64_t>(value));
     }
-    void run(const tensilelite::codegen::Sequence& program) {
+    void run(const tensilelite::codegen::instruction_sequence& program) {
         for(const auto& node:program.nodes()) {
-            const auto& instruction=std::get<tensilelite::codegen::Instruction>(node);
+            const auto& instruction=std::get<tensilelite::codegen::assembly_instruction>(node);
             const auto& a=instruction.operands;
-            const auto destination=std::get<tensilelite::codegen::Reg>(a.at(0));
+            const auto destination=std::get<tensilelite::codegen::register_operand>(a.at(0));
             std::uint32_t result=0;
             if(instruction.opcode=="v_mov_b32") result=read(a.at(1));
             else if(instruction.opcode=="v_mul_lo_u32") result=std::uint64_t(read(a.at(1)))*read(a.at(2));
@@ -29,7 +29,7 @@ struct Machine {
                     (instruction.opcode=="v_addc_co_u32"?carry:0);
                 result=std::uint32_t(sum); carry=sum>>32;
             } else if(instruction.opcode=="v_lshlrev_b64") {
-                const auto source=std::get<tensilelite::codegen::Reg>(a.at(2));
+                const auto source=std::get<tensilelite::codegen::register_operand>(a.at(2));
                 const auto value=(std::uint64_t(vector.at(source.first+1))<<32)|vector.at(source.first);
                 const auto shifted=value<<read(a.at(1));
                 vector.at(destination.first)=std::uint32_t(shifted);
@@ -50,7 +50,7 @@ TEST_CASE("Argument loads reject invalid scalar register bindings") {
     REQUIRE_THROWS_AS(c::load_argument(slot,c::v(0,2),c::s(0,2)), std::exception);
     REQUIRE_THROWS_AS(c::load_argument(slot,c::s(16,2),c::s(1,2)), std::exception);
     REQUIRE_THROWS_AS(c::load_argument(slot,c::s(0,2),c::s(0,2)), std::exception);
-    const c::Reg overflow{c::Bank::Vector,std::numeric_limits<unsigned>::max(),2};
+    const c::register_operand overflow{c::operand_bank::vector,std::numeric_limits<unsigned>::max(),2};
     REQUIRE_THROWS_AS(overflow.part(1), std::exception);
 }
 
@@ -69,7 +69,7 @@ TEST_CASE("Tensor address instructions reject overlapping registers") {
 
 TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor") {
     constexpr auto a=app::k0_launch_argument_layout.find("A");
-    static_assert(a.argument.type==c::Value::F16Pointer);
+    static_assert(a.argument.type==c::argument_type::f16_pointer);
     static_assert(c::bytes(a.argument.type)==8 && a.offset==32);
     static_assert([] {
         c::validate_argument_load(app::k0_launch_argument_layout.find("A"),
@@ -80,8 +80,8 @@ TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor")
     k0_load<<c::load_argument(a,c::s(24,2),c::s(0,2));
     REQUIRE(k0_load.str()=="  s_load_dwordx2 s[24:25], s[0:1], 32\n");
 
-    constexpr std::array<c::Argument,2> arguments{{
-        {"count",c::Value::U32}, {"data",c::Value::F32Pointer}
+    constexpr std::array<c::launch_argument,2> arguments{{
+        {"count",c::argument_type::u32}, {"data",c::argument_type::f32_pointer}
     }};
     constexpr auto layout=c::make_packed_launch_argument_layout(arguments);
     static_assert(layout.find("data").offset==4 && layout.payload_bytes==12);
@@ -107,11 +107,11 @@ TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor")
         "        .value_type: f32\n"
         "        .address_space: generic\n");
     REQUIRE_THROWS_AS(layout.find("A"), std::exception);
-    const std::array duplicate{c::Argument{"x",c::Value::U32},c::Argument{"x",c::Value::U64}};
+    const std::array duplicate{c::launch_argument{"x",c::argument_type::u32},c::launch_argument{"x",c::argument_type::u64}};
     REQUIRE_THROWS_AS(c::make_packed_launch_argument_layout(duplicate), std::exception);
 
     std::ostringstream descriptor;
-    c::emit_descriptor(descriptor,c::KernelDescriptor{"synthetic_probe",{5,1,4,0}},layout);
+    c::emit_descriptor(descriptor,c::kernel_descriptor{"synthetic_probe",{5,1,4,0}},layout);
     REQUIRE(descriptor.str().find("  .amdhsa_kernarg_size 16\n")!=std::string::npos);
     REQUIRE(descriptor.str().find(metadata.str())!=std::string::npos);
 }
@@ -138,7 +138,7 @@ TEST_CASE("Tensor address instructions match the CPU calculation") {
         const auto program=c::tensor_address(c::v(4,2),c::s(16,2),
             {{c::v(1),c::s(20)},{c::v(2),c::s(21)}},bytes,c::v(6,2));
         for(unsigned i=0;i<10000;++i) {
-            Machine machine;
+            instruction_machine machine;
             const auto base=(std::uint64_t(random())<<32)|random();
             const std::uint32_t x=random(),y=random(),sx=random(),sy=random();
             machine.scalar[16]=std::uint32_t(base); machine.scalar[17]=std::uint32_t(base>>32);

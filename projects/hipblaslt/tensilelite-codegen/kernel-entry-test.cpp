@@ -12,29 +12,29 @@ namespace c=tensilelite::codegen;
 
 // Execute just the instructions in the entry fragments. A queued scalar
 // memory result cannot be read until a wait publishes it.
-struct EntryMachine {
+struct entry_machine {
     static constexpr std::uint64_t address=0x1fffffff0;
     std::array<std::uint32_t,26> memory;
     std::array<std::optional<std::uint32_t>,128> regs{}, pending{};
     std::uint32_t serial=0, lds=0, priority=0;
     bool scc=false;
 
-    std::uint32_t read(c::Reg reg) const {
-        REQUIRE(reg.bank==c::Bank::Scalar);
+    std::uint32_t read(c::register_operand reg) const {
+        REQUIRE(reg.bank==c::operand_bank::scalar);
         REQUIRE(reg.width==1);
         REQUIRE(!pending.at(reg.first));
         return regs.at(reg.first).value();
     }
-    std::uint64_t read(const c::Operand& operand) const {
-        if (const auto* reg=std::get_if<c::Reg>(&operand)) {
+    std::uint64_t read(const c::instruction_operand& operand) const {
+        if (const auto* reg=std::get_if<c::register_operand>(&operand)) {
             if (reg->width==1) return read(*reg);
             REQUIRE(reg->width==2);
             return read(reg->part(0))|(std::uint64_t(read(reg->part(1)))<<32);
         }
         return std::get<std::int64_t>(operand);
     }
-    void write(c::Reg range,std::uint64_t value) {
-        REQUIRE(range.bank==c::Bank::Scalar);
+    void write(c::register_operand range,std::uint64_t value) {
+        REQUIRE(range.bank==c::operand_bank::scalar);
         REQUIRE(range.width<=2);
         for (unsigned i=0;i<range.width;++i) {
             REQUIRE(!pending.at(range.first+i));
@@ -48,25 +48,25 @@ struct EntryMachine {
         }
     }
 
-    std::string execute(std::initializer_list<const c::KernelAssembly*> fragments) {
-        std::vector<c::Node> nodes;
+    std::string execute(std::initializer_list<const c::kernel_assembly*> fragments) {
+        std::vector<c::node> nodes;
         for (const auto* fragment:fragments) for (const auto& section:fragment->sections) {
-            if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
+            if (const auto* block=std::get_if<c::reference_instructions>(&section))
                 nodes.insert(nodes.end(),block->sequence.nodes().begin(),block->sequence.nodes().end());
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) nodes.emplace_back(c::Label{std::string(label->name)});
+            if (const auto* label=std::get_if<c::reference_label>(&section)) nodes.emplace_back(c::assembly_label{std::string(label->name)});
         }
         for (std::size_t pc=0;pc<nodes.size();++pc) {
-            const auto* inst=std::get_if<c::Instruction>(&nodes[pc]);
+            const auto* inst=std::get_if<c::assembly_instruction>(&nodes[pc]);
             if (!inst) continue;
             const auto& op=inst->opcode;
             const auto& args=inst->operands;
             const auto value=[&](unsigned i) { return read(args.at(i)); };
-            const auto dest=[&] { return std::get<c::Reg>(args.at(0)); };
+            const auto dest=[&] { return std::get<c::register_operand>(args.at(0)); };
             const auto put=[&](std::uint64_t val) { write(dest(),val); };
             if (op=="s_branch" || (op=="s_cbranch_scc0" && !scc) || (op=="s_cbranch_scc1" && scc)) {
                 const auto& name=std::get<std::string>(args[0]);
                 const auto match=std::find_if(nodes.begin()+pc+1,nodes.end(),[&](const auto& node) {
-                    const auto* label=std::get_if<c::Label>(&node);
+                    const auto* label=std::get_if<c::assembly_label>(&node);
                     return label && label->name==name;
                 });
                 if (match==nodes.end()) return name;
@@ -97,9 +97,9 @@ struct EntryMachine {
                 } else put(value(1));
             } else if (op=="s_setprio") priority=value(0);
             else if (op=="v_mov_b32") {
-                REQUIRE(dest().bank==c::Bank::Vector);
+                REQUIRE(dest().bank==c::operand_bank::vector);
                 REQUIRE(dest().first==51);
-                REQUIRE(std::get<c::Reg>(args[1]).first==0);
+                REQUIRE(std::get<c::register_operand>(args[1]).first==0);
                 serial=137; // Mock hardware's initial v0 value.
             } else if (op=="s_endpgm") return op;
             else REQUIRE((op=="s_nop" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1"));
@@ -108,14 +108,14 @@ struct EntryMachine {
     }
 };
 
-void check_paths(const c::KernelEntry& entry,const c::KernelEntryInputs& in,const c::KernelEntryRegisters& r) {
+void check_paths(const c::kernel_entry& entry,const c::kernel_entry_inputs& in,const c::kernel_entry_registers& r) {
     constexpr std::uint64_t record_pointer=0xc0012345aa123456;
     const auto& bindings=entry.bindings;
-    for (auto path:{c::EntryPath::legacy,c::EntryPath::preload})
+    for (auto path:{c::entry_path::legacy,c::entry_path::preload})
         for (unsigned kind=0;kind<4;++kind) {
             CAPTURE(path, kind);
             const bool ordinary=kind==0 || kind==3;
-            EntryMachine m{};
+            entry_machine m{};
             for (unsigned i=0;i<m.memory.size();++i) m.memory[i]=0x1000+i;
             m.memory[0]=(kind<<30)|513;
             m.memory[1]=0xcafe00b9;
@@ -127,13 +127,13 @@ void check_paths(const c::KernelEntry& entry,const c::KernelEntryInputs& in,cons
             }
             m.write(r.kernarg.range,m.address);
             for (unsigned i=0;i<3;++i) m.write(r.incoming_workgroups.part(i),100+i);
-            if (path==c::EntryPath::preload) {
+            if (path==c::entry_path::preload) {
                 for (unsigned i=0;i<in.preload.dwords;++i) m.write(r.incoming_preload.part(i),m.memory[i]);
                 REQUIRE(m.execute({&entry.preload,&entry.common}).empty());
             } else {
                 REQUIRE(m.execute({&entry.legacy,&entry.preload,&entry.common}).empty());
             }
-            REQUIRE(m.read(c::Operand{bindings.argument_base.range})==(ordinary ? m.address+16 : record_pointer));
+            REQUIRE(m.read(c::instruction_operand{bindings.argument_base.range})==(ordinary ? m.address+16 : record_pointer));
             REQUIRE(m.read(bindings.gemm_count)==513);
             REQUIRE(m.read(bindings.decoded_type)==kind);
             REQUIRE(m.read(bindings.arg_type.range)==kind);
@@ -147,13 +147,13 @@ void check_paths(const c::KernelEntry& entry,const c::KernelEntryInputs& in,cons
             for (unsigned i=0;i<3;++i) REQUIRE(m.read(bindings.workgroups.range.part(i))==100+i);
             for (unsigned i=0;i<bindings.inline_payload.width;++i) {
                 const auto slot=bindings.inline_payload.part(i).first;
-                const bool queued=ordinary && path==c::EntryPath::preload && i>=7;
+                const bool queued=ordinary && path==c::entry_path::preload && i>=7;
                 REQUIRE(m.pending[slot].has_value()==queued);
                 REQUIRE(m.regs[slot].has_value()==(ordinary && !queued));
             }
-            const auto expected=ordinary ? path==c::EntryPath::preload ? c::EntryPayload::pending : c::EntryPayload::ready
-                                         : c::EntryPayload::absent;
-            REQUIRE(bindings.inline_state(path,static_cast<c::ArgumentForm>(kind))==expected);
+            const auto expected=ordinary ? path==c::entry_path::preload ? c::entry_payload::pending : c::entry_payload::ready
+                                         : c::entry_payload::absent;
+            REQUIRE(bindings.inline_state(path,static_cast<c::argument_form>(kind))==expected);
             REQUIRE(m.execute({&entry.dispatch})==(ordinary ? "" : in.labels.grouped));
             if (ordinary) {
                 m.wait();

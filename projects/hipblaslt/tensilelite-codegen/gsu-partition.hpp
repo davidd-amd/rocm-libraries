@@ -11,85 +11,85 @@
 
 namespace tensilelite::codegen {
 
-struct SplitArgument {
+struct split_argument {
     // One SGPR, immutable. The host resolves auto and rejects a zero
     // effective count before the flattened-grid decoder can divide by it.
-    RegisterName packed;
-    SplitEncoding encoding;
+    register_name packed;
+    split_argument_encoding encoding;
     bool adaptive_non_temporal;
-    UniformDivision arithmetic=UniformDivision::historical_f32;
+    uniform_division arithmetic=uniform_division::historical_f32;
 };
 
-struct SplitCoordinateLabels { std::string_view single, round_robin, round_robin_end, done; };
-struct SplitCoordinateInputs {
-    RegisterName tiles_y; // Single read-only SGPR.
-    SplitArgument argument;
-    SplitCoordinateLabels labels;
+struct split_coordinate_labels { std::string_view single, round_robin, round_robin_end, done; };
+struct split_coordinate_inputs {
+    register_name tiles_y; // Single read-only SGPR.
+    split_argument argument;
+    split_coordinate_labels labels;
 };
 
-struct SplitCoordinateRegisters {
-    RegisterName normalized_y; // Single SGPR. Replaces raw Y in place.
+struct split_coordinate_registers {
+    register_name normalized_y; // Single SGPR. Replaces raw Y in place.
     // Even SGPR pair: the low dword is the split index. The high dword
     // is initialized on split one and becomes split arithmetic scratch.
-    RegisterName index_pair;
-    std::array<RegisterName,2> element_shifts; // Single SGPRs for K0's FP32 C and D.
-    Reg scratch, division; // One transient SGPR and two VGPRs.
+    register_name index_pair;
+    std::array<register_name,2> element_shifts; // Single SGPRs for K0's FP32 C and D.
+    register_operand scratch, division; // One transient SGPR and two VGPRs.
 };
 
-struct SplitCoordinates {
-    KernelAssembly instructions;
-    RegisterName raw_x;
-    NormalizedTileY normalized_y;
-    RegisterName batch, index_pair;
+struct split_coordinates {
+    kernel_assembly instructions;
+    register_name raw_x;
+    normalized_tile_y normalized_y;
+    register_name batch, index_pair;
     // The mask is emitted where needed: the coordinate scratch does not
     // carry a masked count across both branches and through WGM.
-    SplitArgument argument;
+    split_argument argument;
 };
 
-struct SplitLoopLabels {
+struct split_loop_labels {
     std::array<std::string_view,2> coalesced_offset, offset_done; // A, B.
     std::string_view single_count, coalesced_tail, tail_done;
 };
 
-struct SplitLoopInputs {
-    RegisterName size_k, stride_b; // Single read-only SGPRs. B stride is in elements.
-    SplitLoopLabels labels;
+struct split_loop_inputs {
+    register_name size_k, stride_b; // Single read-only SGPRs. B stride is in elements.
+    split_loop_labels labels;
     unsigned depth_u, input_element_bytes;
 };
 
-struct SplitLoopRegisters {
-    SplitLoopCount count; // Two distinct single SGPRs. Tail writes remaining in place.
+struct split_loop_registers {
+    split_loop_count count; // Two distinct single SGPRs. Tail writes remaining in place.
     // Even scalar pair. The split start is in elements, live until the
     // corresponding TL-05 descriptor consumes it. Later uses are scratch.
-    Reg offset;
-    std::array<RegisterName,2> increments; // One SGPR per input, live through tail restore.
+    register_operand offset;
+    std::array<register_name,2> increments; // One SGPR per input, live through tail restore.
     // Two scratch VGPRs per divide. The caller keeps these separate from
     // the lane offsets live at each insertion site. Later phases may reuse
     // earlier vector ranges after the last descriptor address calculation.
-    Reg offset_division, count_division, tail_division;
-    Reg tail_scratch; // Three consecutive SGPRs, reusable after tail ownership.
+    register_operand offset_division, count_division, tail_division;
+    register_operand tail_scratch; // Three consecutive SGPRs, reusable after tail ownership.
 };
 
-struct SplitLocalLoop {
-    std::array<KernelAssembly,2> start_offsets;
-    KernelAssembly read_increments, full_count, tail;
-    SplitLoopCount count;
-    std::array<RegisterName,2> increments; // Stride in bytes, including the input tensor's K stride.
-    Reg start_offset_elements; // Start in elements; divide by elements_per_step for whole K steps.
+struct split_local_loop {
+    std::array<kernel_assembly,2> start_offsets;
+    kernel_assembly read_increments, full_count, tail;
+    split_loop_count count;
+    std::array<register_name,2> increments; // Stride in bytes, including the input tensor's K stride.
+    register_operand start_offset_elements; // Start in elements; divide by elements_per_step for whole K steps.
     unsigned elements_per_step;
-    SplitArgument stride_source; // One step when coalesced, otherwise the masked split count.
+    split_argument stride_source; // One step when coalesced, otherwise the masked split count.
 };
 
-struct SplitPartition {
-    SplitCoordinates coordinates;
-    MappedTile mapped;
-    SplitLocalLoop loop;
-    StaggerTraversal stagger;
+struct split_partition {
+    split_coordinates coordinates;
+    mapped_tile mapped;
+    split_local_loop loop;
+    stagger_traversal stagger;
 };
 
 namespace gsu_detail {
 
-using batch_detail::Writer;
+using batch_detail::writer;
 using batch_detail::hex;
 using batch_detail::named;
 using batch_detail::no_overlap;
@@ -98,27 +98,27 @@ using launch_detail::describe;
 using launch_detail::grid_quotient;
 using launch_detail::single_scalars;
 
-inline void validate_argument(SplitArgument argument) {
-    shape(argument.packed.range,Bank::Scalar,1);
-    if (argument.encoding!=SplitEncoding::Version3 || argument.adaptive_non_temporal)
+inline void validate_argument(split_argument argument) {
+    shape(argument.packed.range,operand_bank::scalar,1);
+    if (argument.encoding!=split_argument_encoding::version3 || argument.adaptive_non_temporal)
         throw std::invalid_argument("split partition requires K0's version 3 argument encoding");
 }
 
-inline void mask_count(Writer& w,auto destination,SplitArgument argument) {
+inline void mask_count(writer& w,auto destination,split_argument argument) {
     w.op("Restore GSU","s_and_b32",destination,named(argument.packed),hex(split_count_mask(argument.encoding)));
 }
 
-inline void validate_coordinates(const RawGrid& raw,const SplitCoordinateInputs& in,
-    const SplitCoordinateRegisters& r) {
+inline void validate_coordinates(const raw_grid& raw,const split_coordinate_inputs& in,
+    const split_coordinate_registers& r) {
     validate_argument(in.argument);
     const std::array live{raw.x.range,raw.y.range,raw.batch.range,in.tiles_y.range,in.argument.packed.range};
     const std::array scratch{r.scratch,r.element_shifts[0].range,r.element_shifts[1].range};
     single_scalars(live);
     single_scalars(scratch);
-    shape(r.normalized_y.range,Bank::Scalar,1);
-    shape(r.index_pair.range,Bank::Scalar,2,2);
-    shape(r.division,Bank::Vector,2);
-    no_overlap(live,std::array<Reg,0>{});
+    shape(r.normalized_y.range,operand_bank::scalar,1);
+    shape(r.index_pair.range,operand_bank::scalar,2,2);
+    shape(r.division,operand_bank::vector,2);
+    no_overlap(live,std::array<register_operand,0>{});
     no_overlap(scratch,live);
     no_overlap(std::array{r.index_pair.range},live);
     no_overlap(std::array{r.index_pair.range},scratch);
@@ -128,18 +128,18 @@ inline void validate_coordinates(const RawGrid& raw,const SplitCoordinateInputs&
     launch_detail::require_labels({l.single,l.round_robin,l.round_robin_end,l.done});
 }
 
-inline void validate_loop(const SplitCoordinates& split,const SplitLoopInputs& in,const SplitLoopRegisters& r) {
+inline void validate_loop(const split_coordinates& split,const split_loop_inputs& in,const split_loop_registers& r) {
     validate_argument(split.argument);
     const std::array live{split.raw_x.range,split.normalized_y.binding.range,split.batch.range,
         in.size_k.range,in.stride_b.range,split.argument.packed.range};
     const std::array persistent{r.count.remaining.range,r.count.original.range,r.increments[0].range,r.increments[1].range};
     single_scalars(live);
     single_scalars(persistent);
-    shape(split.index_pair.range,Bank::Scalar,2,2);
-    shape(r.offset,Bank::Scalar,2,2);
-    shape(r.tail_scratch,Bank::Scalar,3);
-    for (auto div:{r.offset_division,r.count_division,r.tail_division}) shape(div,Bank::Vector,2);
-    no_overlap(live,std::array<Reg,0>{});
+    shape(split.index_pair.range,operand_bank::scalar,2,2);
+    shape(r.offset,operand_bank::scalar,2,2);
+    shape(r.tail_scratch,operand_bank::scalar,3);
+    for (auto div:{r.offset_division,r.count_division,r.tail_division}) shape(div,operand_bank::vector,2);
+    no_overlap(live,std::array<register_operand,0>{});
     no_overlap(std::array{split.index_pair.range},live);
     no_overlap(persistent,live);
     no_overlap(persistent,std::array{split.index_pair.range});
@@ -156,21 +156,21 @@ inline void validate_loop(const SplitCoordinates& split,const SplitLoopInputs& i
         throw std::invalid_argument("split loop requires a power-of-two depth and representable byte increment");
 }
 
-inline std::string count_comment_name(RegisterName name) {
+inline std::string count_comment_name(register_name name) {
     if (name.name.starts_with("sgpr")) name.name.remove_prefix(4);
     return describe(name);
 }
 
-inline std::string size_zero_comment(RegisterName name) {
+inline std::string size_zero_comment(register_name name) {
     return "s["+std::string(name.name)+"+0]";
 }
 
-inline KernelAssembly start_offset(unsigned i,const SplitCoordinates& split,const SplitLoopInputs& in,
-    const SplitLoopRegisters& r) {
-    Writer w;
+inline kernel_assembly start_offset(unsigned i,const split_coordinates& split,const split_loop_inputs& in,
+    const split_loop_registers& r) {
+    writer w;
     const auto lo=r.offset.part(0),hi=r.offset.part(1);
     const auto packed=named(split.argument.packed),index=named(split.index_pair);
-    const RegisterOffset rem{split.index_pair,1};
+    const register_offset rem{split.index_pair,1};
     const auto count=r.count.remaining;
     const auto loops=named(count),excess=named(rem.base,rem.offset);
     w.op("SCC = (GSUC == 1) ?","s_and_b32",lo,packed,hex(0x8000));
@@ -193,9 +193,9 @@ inline KernelAssembly start_offset(unsigned i,const SplitCoordinates& split,cons
     return std::move(w.assembly);
 }
 
-inline KernelAssembly read_increments(const SplitCoordinates& split,const SplitLoopInputs& in,
-    const SplitLoopRegisters& r) {
-    Writer w;
+inline kernel_assembly read_increments(const split_coordinates& split,const split_loop_inputs& in,
+    const split_loop_registers& r) {
+    writer w;
     const auto packed=named(split.argument.packed),a=named(r.increments[0],0,1,true),b=named(r.increments[1],0,1,true);
     const auto lo=r.offset.part(0),hi=r.offset.part(1);
     const auto bytes=in.depth_u*in.input_element_bytes;
@@ -216,12 +216,12 @@ inline KernelAssembly read_increments(const SplitCoordinates& split,const SplitL
     return std::move(w.assembly);
 }
 
-inline KernelAssembly full_count(const SplitCoordinates& split,const SplitLoopInputs& in,
-    const SplitLoopRegisters& r) {
-    Writer w;
+inline kernel_assembly full_count(const split_coordinates& split,const split_loop_inputs& in,
+    const split_loop_registers& r) {
+    writer w;
     const auto count=r.count.remaining;
     const auto loops=named(count),index=named(split.index_pair);
-    const RegisterOffset rem{split.index_pair,1};
+    const register_offset rem{split.index_pair,1};
     const auto excess=named(rem.base,rem.offset);
     const auto scratch=r.offset.part(0);
     w.comment("declare loop num iterations");
@@ -240,16 +240,16 @@ inline KernelAssembly full_count(const SplitCoordinates& split,const SplitLoopIn
     return std::move(w.assembly);
 }
 
-inline KernelAssembly tail_count(const SplitCoordinates& split,const SplitLoopInputs& in,
-    const SplitLoopRegisters& r) {
-    Writer w;
+inline kernel_assembly tail_count(const split_coordinates& split,const split_loop_inputs& in,
+    const split_loop_registers& r) {
+    writer w;
     const auto count=r.count.remaining;
     const auto tail=named(count),index=named(split.index_pair);
-    const RegisterOffset rem{split.index_pair,1};
+    const register_offset rem{split.index_pair,1};
     const auto excess=named(rem.base,rem.offset);
     const auto q=r.tail_scratch.part(0),n=r.tail_scratch.part(1),d=r.tail_scratch.part(2);
-    w.assembly.sections.emplace_back(ReferenceComment{
-        "numIterL = LOCAL_SPLITU * min(sizeL % LOCAL_DEPTHU, DEPTHU / LOCAL_SPLITU)",ReferenceCommentStyle::line});
+    w.assembly.sections.emplace_back(reference_comment{
+        "numIterL = LOCAL_SPLITU * min(sizeL % LOCAL_DEPTHU, DEPTHU / LOCAL_SPLITU)",reference_comment_style::line});
     w.op(describe(count)+" = "+size_zero_comment(in.size_k)+" % "+std::to_string(in.depth_u),
         "s_and_b32",tail,in.depth_u-1,named(in.size_k,0,1,true));
     w.op("SCC = (GSUC == 1) ?","s_and_b32",q,named(split.argument.packed),hex(0x8000));
@@ -273,21 +273,21 @@ inline KernelAssembly tail_count(const SplitCoordinates& split,const SplitLoopIn
 
 } // namespace gsu_detail
 
-inline SplitCoordinates emit_split_coordinates(const RawGrid& raw,const SplitCoordinateInputs& in,
-    const SplitCoordinateRegisters& r) {
+inline split_coordinates emit_split_coordinates(const raw_grid& raw,const split_coordinate_inputs& in,
+    const split_coordinate_registers& r) {
     using namespace gsu_detail;
     validate_coordinates(raw,in,r);
-    Writer w;
+    writer w;
     const auto scratch=r.scratch;
     const auto& l=in.labels;
-    const RegisterOffset index{r.index_pair,0},normalized{r.normalized_y,0};
+    const register_offset index{r.index_pair,0},normalized{r.normalized_y,0};
     w.comment("global read addresses: work-group");
     w.comment("graWorkGroup mapping");
     mask_count(w,scratch,in.argument);
     w.op("GSU == 1 ?","s_cmp_eq_u32",scratch,1);
     w.op("branch if GSU == 1","s_cbranch_scc1",l.single);
-    w.assembly.sections.emplace_back(ReferenceComment{"GSU-not-WGMapRR :nwg1 = (size1J + MT1J - 1) / MT1J;",
-        ReferenceCommentStyle::line});
+    w.assembly.sections.emplace_back(reference_comment{"GSU-not-WGMapRR :nwg1 = (size1J + MT1J - 1) / MT1J;",
+        reference_comment_style::line});
     w.op("SCC = (GSUWGMRR == 1) ?","s_and_b32",scratch,named(in.argument.packed),hex(0x4000));
     w.op("branch if GSUWGMRR == 1","s_cbranch_scc1",l.round_robin);
     mask_count(w,scratch,in.argument);
@@ -305,16 +305,16 @@ inline SplitCoordinates emit_split_coordinates(const RawGrid& raw,const SplitCoo
     return {std::move(w.assembly),raw.x,{r.normalized_y},raw.batch,r.index_pair,in.argument};
 }
 
-inline SplitLocalLoop emit_split_loop(const SplitCoordinates& split,const SplitLoopInputs& in,
-    const SplitLoopRegisters& r) {
+inline split_local_loop emit_split_loop(const split_coordinates& split,const split_loop_inputs& in,
+    const split_loop_registers& r) {
     using namespace gsu_detail;
     validate_loop(split,in,r);
     return {{start_offset(0,split,in,r),start_offset(1,split,in,r)},read_increments(split,in,r),
         full_count(split,in,r),tail_count(split,in,r),r.count,r.increments,r.offset,in.depth_u,split.argument};
 }
 
-inline SplitPartition compose_split_partition(SplitCoordinates coordinates,MappedTile mapped,SplitLocalLoop loop,
-    StaggerInputs stagger,const StaggerRegisters& registers) {
+inline split_partition compose_split_partition(split_coordinates coordinates,mapped_tile mapped,split_local_loop loop,
+    stagger_inputs stagger,const stagger_registers& registers) {
     if (coordinates.raw_x.range.first!=mapped.x.range.first
         || coordinates.normalized_y.binding.range.first!=mapped.y.range.first
         || coordinates.batch.range.first!=mapped.batch.range.first)

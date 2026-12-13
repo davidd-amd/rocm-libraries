@@ -8,57 +8,57 @@
 
 namespace tensilelite::codegen {
 
-struct StoreRemap {
-    Reg lds_write,lds_read,global_m,global_n,local_n;
+struct store_remap {
+    register_operand lds_write,lds_read,global_m,global_n,local_n;
     unsigned rows_per_load,lds_row_stride;
-    RegisterName stride_d,srd_d,m,n;
-    Reg read_values,normal_address,edge_m,edge_n,edge_address,mask_m,mask_mn;
+    register_name stride_d,srd_d,m,n;
+    register_operand read_values,normal_address,edge_m,edge_n,edge_address,mask_m,mask_mn;
 };
 
-enum class RemapPath { normal,aligned_edge,unaligned_edge };
+enum class remap_path { normal,aligned_edge,unaligned_edge };
 
-struct K1OutputInputs {
-    OutputLanes lanes;
-    RegisterName mapped_x,mapped_y,tiles_x,tiles_y;
-    RegisterName srd_c,alpha,beta,activation_type,activation_alpha,activation_beta;
-    RegisterName values;
-    AccumulatorRange accumulators;
-    OutputLdsOffsets lds;
+struct k1_output_parameters {
+    output_lanes lanes;
+    register_name mapped_x,mapped_y,tiles_x,tiles_y;
+    register_name srd_c,alpha,beta,activation_type,activation_alpha,activation_beta;
+    register_name values;
+    accumulator_range accumulators;
+    output_lds_offsets lds;
     std::array<unsigned,2> tile;
-    StoreRemap remap;
-    SymbolicInteger buffer_oob;
+    store_remap remap;
+    symbolic_integer buffer_oob;
 };
 
-struct K1VectorEpilogue {
-    Reg values,bias,scale,old_c,offset_c,offset_d,offset_lds,tile_scratch;
+struct k1_vector_epilogue {
+    register_operand values,bias,scale,old_c,offset_c,offset_d,offset_lds,tile_scratch;
 };
 
-struct K1ScalarElement {
-    Reg value,bias,scale,old_c,offset,offset_lds;
+struct k1_scalar_element {
+    register_operand value,bias,scale,old_c,offset,offset_lds;
 };
 
-struct K1OutputRegisters {
-    K1VectorEpilogue normal,aligned,beta_normal,beta_aligned;
-    std::array<K1ScalarElement,4> unaligned,beta_unaligned;
-    Reg activation_tmp,oob,tile_dispatch,mask_c;
+struct k1_output_register_bindings {
+    k1_vector_epilogue normal,aligned,beta_normal,beta_aligned;
+    std::array<k1_scalar_element,4> unaligned,beta_unaligned;
+    register_operand activation_tmp,oob,tile_dispatch,mask_c;
 };
 
-struct K1OutputLabels {
+struct k1_output_labels {
     std::string_view entry,factor_zero,aligned,unaligned,normal,normal_end,unaligned_else,unaligned_then;
     std::array<std::string_view,3> activation_suffixes;
 };
-struct K1OptimizedOutputLabels {
+struct k1_optimized_output_label_set {
     std::array<std::string_view,3> entries;
     std::string_view activation_suffix,end;
 };
 
 namespace k1_output_detail {
-using reduction_detail::Writer;
+using reduction_detail::writer;
 using reduction_detail::hex;
 using reduction_detail::named;
 using reduction_detail::range;
 
-inline void remap_store(Writer& w,const StoreRemap& r,bool edge) {
+inline void remap_store(writer& w,const store_remap& r,bool edge) {
     w.block("Handle local read and global write");
     w.wait("wait for LDS write");
     w.blank();
@@ -100,39 +100,39 @@ inline void remap_store(Writer& w,const StoreRemap& r,bool edge) {
     w.op("1 wait state required when next inst writes vgprs held by previous dwordx4 store inst","s_nop",0);
 }
 
-inline void batch_heading(Writer& w,bool edge,bool beta,bool scalar) {
+inline void batch_heading(writer& w,bool edge,bool beta,bool scalar) {
     w.comment(std::string("optSingleColVgpr=")+(edge ? "0" : "1")+" optSharedColVgpr=0 optSGPRUsage=BufferLoad_"+
         (edge ? "Edge_Mask" : "Mask")+" optSrdIncForRow=1 factorDim=0");
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.comment(std::string("Global Write ")+(beta ? "Beta " : "")+(edge ? "Edge " : "")+"Batch #0 (d1,d0,vc1,vc0) =");
     auto fields=scalar ? std::string("   (0,0,0,0:vw1); (0,0,0,1:vw1); (0,0,0,2:vw1); (0,0,0,3:vw1)")
                        : std::string("   (0,0,0,0:vw4)");
     if (!scalar) fields.resize(38,' ');
     w.comment(std::move(fields));
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.block("calc coords, apply mask, and issue loads (if necessary)");
 }
-inline void coordinate(Writer& w,unsigned element) {
+inline void coordinate(writer& w,unsigned element) {
     w.comment("(d1,vc1,d0,vc0)=(0,0,0,"+std::to_string(element)+")");
 }
-inline auto value(const K1OutputInputs& in,Reg v) {
+inline auto value(const k1_output_parameters& in,register_operand v) {
     return named(in.values,v.first-in.values.range.first,1,true);
 }
-inline auto pair(const K1OutputInputs& in,Reg v,unsigned i=0) {
+inline auto pair(const k1_output_parameters& in,register_operand v,unsigned i=0) {
     return range(in.values,v.first-in.values.range.first+i,2);
 }
-inline void acc_copy(Writer& w,const K1OutputInputs& in,Reg target,unsigned i) {
+inline void acc_copy(writer& w,const k1_output_parameters& in,register_operand target,unsigned i) {
     w.op("copy acc to vreg["+std::to_string(i)+"]","v_accvgpr_read_b32",value(in,target),
         std::string_view("acc"+std::to_string(in.accumulators.first+i)));
 }
-inline void packed_alpha(Writer& w,const K1OutputInputs& in,Reg values) {
+inline void packed_alpha(writer& w,const k1_output_parameters& in,register_operand values) {
     const auto dst=pair(in,values);
     w.op("*= alpha (pk)","v_pk_mul_f32",dst,named(in.alpha,0,2),dst);
-    auto& styles=std::get<ReferenceInstructions>(w.assembly.sections.back()).styles;
-    styles.back().modifier=ReferencePackedHighSelect{{false,true,true}};
+    auto& styles=std::get<reference_instructions>(w.assembly.sections.back()).styles;
+    styles.back().modifier=reference_packed_high_select{{false,true,true}};
 }
-inline void lds_reads(Writer& w,const K1OutputInputs& in,Reg m,Reg scratch,Reg addr,Reg bias,Reg scale,bool first) {
+inline void lds_reads(writer& w,const k1_output_parameters& in,register_operand m,register_operand scratch,register_operand addr,register_operand bias,register_operand scale,bool first) {
     w.op("wgp0 * MT0","s_mul_i32",scratch,in.tile[0],named(in.mapped_x));
     w.op("","v_sub_u32",addr,m,scratch);
     w.op("Bias address scaled by BPE","v_lshlrev_b32",addr,hex(2),addr);
@@ -145,32 +145,32 @@ inline void lds_reads(Writer& w,const K1OutputInputs& in,Reg m,Reg scratch,Reg a
     w.memory({in.lds.bias},"load Bias",op,bias,addr);
     w.memory({in.lds.scale},"load scaleAlpha",op,scale,addr);
 }
-inline void matrix_offset(Writer& w,Reg addr,Reg row,Reg m,bool edge) {
+inline void matrix_offset(writer& w,register_operand addr,register_operand row,register_operand m,bool edge) {
     w.op(edge ? "scaleToBpe: accumulate d0 lower and *= bpe into Cin addr (multiple bpe)"
         : "optSingleColVgpr scaleToBpe: sharedAddrVgpr <- cinRowPtr + coord0, scaled by BPE. BSHERE:coord0=0, coord0Vgpr=0 (multiple bpe)",
         "v_add_lshl_u32",addr,row,m,2);
 }
-inline void beta_mask(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,Reg m) {
+inline void beta_mask(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,register_operand m) {
     w.op("coord0 < size0","v_cmp_lt_u32",in.remap.mask_m,m,named(in.remap.m));
     w.op("coord1 < size1","v_cmp_lt_u32",r.mask_c,in.lanes.n,named(in.remap.n));
     w.op("in0 && in1","s_and_b64",r.mask_c,in.remap.mask_m,r.mask_c);
 }
-inline void clip(Writer& w,const K1OutputRegisters& r,Reg addr,bool load) {
+inline void clip(writer& w,const k1_output_register_bindings& r,register_operand addr,bool load) {
     w.op(load ? "LDC clip if OOB. offset" : "LDD clip if OOB. offset","v_cndmask_b32",addr,r.oob,addr,r.mask_c);
 }
-inline void load_c(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,Reg old_c,Reg addr,Reg m,bool edge) {
+inline void load_c(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,register_operand old_c,register_operand addr,register_operand m,bool edge) {
     if (edge) beta_mask(w,in,r,m);
     matrix_offset(w,addr,in.lanes.c_row,m,edge);
     if (edge) clip(w,r,addr,true);
     w.memory({0,true},"load C",old_c.width==4 ? "buffer_load_dwordx4" : "buffer_load_dword",
         old_c,addr,named(in.srd_c,0,4),0);
 }
-inline void activation(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,Activation kind,Reg v) {
+inline void activation(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,activation_kind kind,register_operand v) {
     emit_reference_activation(w,kind,value(in,v),r.activation_tmp,in.activation_alpha,in.activation_beta);
 }
 
-inline void vector_batch(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,
-    const K1VectorEpilogue& regs,bool edge,bool beta,bool optimized,Activation kind) {
+inline void vector_batch(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,
+    const k1_vector_epilogue& regs,bool edge,bool beta,bool optimized,activation_kind kind) {
     batch_heading(w,edge,beta,false);
     if (edge) w.op("","v_mov_b32",r.oob,in.buffer_oob);
     coordinate(w,0);
@@ -211,8 +211,8 @@ inline void vector_batch(Writer& w,const K1OutputInputs& in,const K1OutputRegist
     remap_store(w,in.remap,edge);
 }
 
-inline void scalar_batch(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,
-    const std::array<K1ScalarElement,4>& regs,bool beta,Activation kind) {
+inline void scalar_batch(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,
+    const std::array<k1_scalar_element,4>& regs,bool beta,activation_kind kind) {
     batch_heading(w,true,beta,true);
     w.op("","v_mov_b32",r.oob,in.buffer_oob);
     for (unsigned i=0;i<regs.size();++i) {
@@ -247,13 +247,13 @@ inline void scalar_batch(Writer& w,const K1OutputInputs& in,const K1OutputRegist
     remap_store(w,in.remap,true);
 }
 
-inline void activation_routes(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,
-    std::string_view suffix,RemapPath path,bool beta,bool optimized,std::string_view exit) {
-    const bool edge=path!=RemapPath::normal,scalar=path==RemapPath::unaligned_edge;
+inline void activation_routes(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,
+    std::string_view suffix,remap_path path,bool beta,bool optimized,std::string_view exit) {
+    const bool edge=path!=remap_path::normal,scalar=path==remap_path::unaligned_edge;
     w.block((edge ? std::string("edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2") :
         std::string("edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0"))
         +" perElementMaskS=0 elementsPerBatch="+(scalar ? "4":"1"));
-    emit_reference_activation_routes(w,in.activation_type,suffix,[&](Activation kind) {
+    emit_reference_activation_routes(w,in.activation_type,suffix,[&](activation_kind kind) {
         if (scalar) scalar_batch(w,in,r,beta ? r.beta_unaligned:r.unaligned,beta,kind);
         else vector_batch(w,in,r,beta ? (edge ? r.beta_aligned:r.beta_normal) : (edge ? r.aligned:r.normal),
             edge,beta,optimized,kind);
@@ -261,9 +261,9 @@ inline void activation_routes(Writer& w,const K1OutputInputs& in,const K1OutputR
     w.op("jump to end","s_branch",exit);
 }
 
-inline void edge_dispatch(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,const K1OutputLabels& labels) {
+inline void edge_dispatch(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,const k1_output_labels& labels) {
     const auto rem=r.tile_dispatch.part(0),last=r.tile_dispatch.part(1);
-    const auto check=[&](bool n,RegisterName size,RegisterName tiles,RegisterName group,std::string_view label) {
+    const auto check=[&](bool n,register_name size,register_name tiles,register_name group,std::string_view label) {
         const auto width=in.tile[n];
         const auto decimal=std::to_string(width);
         w.block(std::string("Edge/NonEdge store path check (")+(n ? "N (isSize1)" : "M")+
@@ -280,31 +280,31 @@ inline void edge_dispatch(Writer& w,const K1OutputInputs& in,const K1OutputRegis
     check(true,in.remap.n,in.tiles_y,in.mapped_y,labels.aligned);
 }
 
-inline void beta_arms(Writer& w,const K1OutputInputs& in,const K1OutputRegisters& r,const K1OutputLabels& labels,
+inline void beta_arms(writer& w,const k1_output_parameters& in,const k1_output_register_bindings& r,const k1_output_labels& labels,
     bool beta,std::string_view end) {
     w.label(labels.entry);
     w.label(labels.factor_zero);
     edge_dispatch(w,in,r,labels);
     w.label(labels.normal);
-    activation_routes(w,in,r,labels.activation_suffixes[0],RemapPath::normal,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[0],remap_path::normal,beta,false,end);
     w.label(labels.normal_end);
     w.label(labels.aligned);
-    activation_routes(w,in,r,labels.activation_suffixes[1],RemapPath::aligned_edge,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[1],remap_path::aligned_edge,beta,false,end);
     w.label(labels.unaligned);
     w.label(labels.unaligned_else);
     w.label(labels.unaligned_then);
-    activation_routes(w,in,r,labels.activation_suffixes[2],RemapPath::unaligned_edge,beta,false,end);
+    activation_routes(w,in,r,labels.activation_suffixes[2],remap_path::unaligned_edge,beta,false,end);
 }
 } // namespace k1_output_detail
 
-struct K1StoreRegions { KernelAssembly optimized,beta_zero,beta_active; };
+struct k1_store_regions { kernel_assembly optimized,beta_zero,beta_active; };
 
-inline K1StoreRegions emit_k1_output(const K1OutputInputs& in,const K1OutputRegisters& regs,
-    const K1OptimizedOutputLabels& opt,const K1OutputLabels& b0,const K1OutputLabels& b1,std::string_view end) {
+inline k1_store_regions emit_k1_output(const k1_output_parameters& in,const k1_output_register_bindings& regs,
+    const k1_optimized_output_label_set& opt,const k1_output_labels& b0,const k1_output_labels& b1,std::string_view end) {
     using namespace k1_output_detail;
-    Writer optimized,zero,active;
+    writer optimized,zero,active;
     for (auto label:opt.entries) optimized.label(label);
-    activation_routes(optimized,in,regs,opt.activation_suffix,RemapPath::normal,false,true,opt.end);
+    activation_routes(optimized,in,regs,opt.activation_suffix,remap_path::normal,false,true,opt.end);
     optimized.label(opt.end);
     optimized.blank();
     optimized.op("Kernel End","s_endpgm");

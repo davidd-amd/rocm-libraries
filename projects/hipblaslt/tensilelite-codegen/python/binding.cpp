@@ -17,23 +17,23 @@ namespace nb = nanobind;
 namespace app = tensilelite::app;
 namespace codegen = tensilelite::codegen;
 
-const char* value_type(codegen::Value value)
+const char* value_type(codegen::argument_type value)
 {
     switch(value)
     {
-    case codegen::Value::U32: return "u32";
-    case codegen::Value::U64: return "u64";
-    case codegen::Value::F32:
-    case codegen::Value::F32Pointer: return "f32";
-    case codegen::Value::F16Pointer: return "f16";
-    case codegen::Value::VoidPointer: return "void";
+    case codegen::argument_type::u32: return "u32";
+    case codegen::argument_type::u64: return "u64";
+    case codegen::argument_type::f32:
+    case codegen::argument_type::f32_pointer: return "f32";
+    case codegen::argument_type::f16_pointer: return "f16";
+    case codegen::argument_type::void_pointer: return "void";
     }
     throw std::logic_error("Unhandled probe argument type");
 }
 
 nb::tuple generate_probe(std::string_view name, std::string_view target, int wavefront_size)
 {
-    using codegen::ComputeProbeMode;
+    using codegen::compute_probe_mode;
     if(name != "compute" && name != "batched-compute")
         throw std::invalid_argument("probe: expected compute or batched-compute");
     if(target != "gfx950")
@@ -41,13 +41,13 @@ nb::tuple generate_probe(std::string_view name, std::string_view target, int wav
     if(wavefront_size != 64)
         throw std::invalid_argument("wavefront_size: expected 64");
 
-    const auto mode = name == "compute" ? ComputeProbeMode::compute : ComputeProbeMode::batched;
+    const auto mode = name == "compute" ? compute_probe_mode::compute : compute_probe_mode::batched;
     const auto probe = codegen::build_compute_probe(mode,
                                                    app::k0_compute_probe_argument_slots,
                                                    codegen::reference_probe_register_pins(mode),
-                                                   codegen::WavefrontSize::wave64);
+                                                   codegen::wavefront_size::wave64);
     const auto& layout = app::k0_launch_argument_layout;
-    const codegen::KernelDescriptor descriptor{probe.symbol, probe.usage};
+    const codegen::kernel_descriptor descriptor{probe.symbol, probe.usage};
     std::ostringstream assembly;
     codegen::emit_kernel(assembly, probe.body, layout, descriptor);
     const auto text = assembly.str();

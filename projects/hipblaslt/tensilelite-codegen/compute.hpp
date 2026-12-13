@@ -4,59 +4,59 @@
 #pragma once
 #include "kernel.hpp"
 namespace tensilelite::codegen {
-struct MfmaTile {
-    Reg reduction;
-    Reg m;
-    Reg n;
-    Reg k;
-    Reg address_a;
-    Reg address_b;
-    Reg stride_a_m;
-    Reg stride_b_k;
-    Reg one;
+struct mfma_tile {
+    register_operand reduction;
+    register_operand m;
+    register_operand n;
+    register_operand k;
+    register_operand address_a;
+    register_operand address_b;
+    register_operand stride_a_m;
+    register_operand stride_b_k;
+    register_operand one;
 };
-struct ComputeRegisters {
-    Reg serial,row,column,lane_k,coordinate_temp,element_k;
-    Reg address,address_scratch,halves,packed_a,packed_b;
-    Reg exec_outer,exec_inner,workgroup_scratch;
+struct compute_registers {
+    register_operand serial,row,column,lane_k,coordinate_temp,element_k;
+    register_operand address,address_scratch,halves,packed_a,packed_b;
+    register_operand exec_outer,exec_inner,workgroup_scratch;
     unsigned accumulator_first;
 };
-inline std::vector<Reg> compute_clobbers(const ComputeRegisters& r,const MfmaTile& tile) {
+inline std::vector<register_operand> compute_clobbers(const compute_registers& r,const mfma_tile& tile) {
     return {r.row,r.column,r.lane_k,r.coordinate_temp,r.element_k,r.address,r.address_scratch,
             r.halves,r.packed_a,r.packed_b,r.exec_outer,r.exec_inner,r.workgroup_scratch,tile.reduction};
 }
-inline RegionEffects compute_effects(const ComputeRegisters& r,const MfmaTile& tile) {
+inline region_effects compute_effects(const compute_registers& r,const mfma_tile& tile) {
     return {compute_clobbers(r,tile),true,true,true,r.accumulator_first,4,true,false};
 }
-inline void validate_compute(const MfmaTile& tile,const ComputeRegisters& r) {
+inline void validate_compute(const mfma_tile& tile,const compute_registers& r) {
     const std::array vector_roles{r.serial,r.row,r.column,r.lane_k,r.coordinate_temp,r.element_k,
                                   r.address,r.address_scratch,r.halves,r.packed_a,r.packed_b};
     const std::array<unsigned,11> vector_widths{1,1,1,1,1,1,2,2,4,2,2};
     for(std::size_t i=0;i<vector_roles.size();++i) {
         vector_roles[i].validate();
-        if(vector_roles[i].bank!=Bank::Vector || vector_roles[i].width!=vector_widths[i])
+        if(vector_roles[i].bank!=operand_bank::vector || vector_roles[i].width!=vector_widths[i])
             throw std::invalid_argument("MFMA vector role shape");
     }
     for(const auto reg:{r.exec_outer,r.exec_inner}) {
         reg.validate();
-        if(reg.bank!=Bank::Scalar || reg.width!=2 || reg.first%2)
+        if(reg.bank!=operand_bank::scalar || reg.width!=2 || reg.first%2)
             throw std::invalid_argument("MFMA saved-exec role shape");
     }
     r.workgroup_scratch.validate();
-    if(r.workgroup_scratch.bank!=Bank::Scalar || r.workgroup_scratch.width!=1)
+    if(r.workgroup_scratch.bank!=operand_bank::scalar || r.workgroup_scratch.width!=1)
         throw std::invalid_argument("MFMA workgroup scratch shape");
     for(const auto reg:{tile.reduction,tile.m,tile.n,tile.k,tile.stride_a_m,tile.stride_b_k,tile.one}) {
         reg.validate();
-        if(reg.bank!=Bank::Scalar || reg.width!=1)
+        if(reg.bank!=operand_bank::scalar || reg.width!=1)
             throw std::invalid_argument("MFMA scalar input shape");
     }
     for(const auto reg:{tile.address_a,tile.address_b}) {
         reg.validate();
-        if(reg.bank!=Bank::Scalar || reg.width!=2 || reg.first%2)
+        if(reg.bank!=operand_bank::scalar || reg.width!=2 || reg.first%2)
             throw std::invalid_argument("MFMA base address shape");
     }
     auto writes=compute_clobbers(r,tile);
-    const auto overlaps=[](Reg a,Reg b) {
+    const auto overlaps=[](register_operand a,register_operand b) {
         return a.bank==b.bank && a.first<b.first+b.width && b.first<a.first+a.width;
     };
     for(std::size_t i=0;i<writes.size();++i) {
@@ -67,11 +67,11 @@ inline void validate_compute(const MfmaTile& tile,const ComputeRegisters& r) {
                               tile.stride_a_m,tile.stride_b_k,tile.one})
             if(overlaps(writes[i],input)) throw std::invalid_argument("MFMA clobber overlaps input");
     }
-    if(r.accumulator_first>kPrototypeRegisterBound-4)
+    if(r.accumulator_first>prototype_register_bound-4)
         throw std::invalid_argument("prototype MFMA accumulator bound");
 }
-inline Sequence mfma_input(const MfmaTile& tile,const ComputeRegisters& r,bool side_a,unsigned element) {
-    Sequence out;
+inline instruction_sequence mfma_input(const mfma_tile& tile,const compute_registers& r,bool side_a,unsigned element) {
+    instruction_sequence out;
     out.emit("v_add_u32",{r.element_k,std::int64_t(element),r.lane_k});
     out.emit("v_mov_b32",{r.halves.part(element),std::int64_t(0)});
     out.emit("v_cmp_lt_u32",{std::string("vcc"),side_a?r.row:r.column,side_a?tile.m:tile.n});
@@ -88,23 +88,23 @@ inline Sequence mfma_input(const MfmaTile& tile,const ComputeRegisters& r,bool s
     out.emit("s_mov_b64",{std::string("exec"),r.exec_outer});
     return out;
 }
-inline Sequence pack_half_quad(Reg destination,Reg halves) {
+inline instruction_sequence pack_half_quad(register_operand destination,register_operand halves) {
     destination.validate(); halves.validate();
-    if(destination.bank!=Bank::Vector || destination.width!=2 || halves.bank!=Bank::Vector || halves.width!=4 ||
+    if(destination.bank!=operand_bank::vector || destination.width!=2 || halves.bank!=operand_bank::vector || halves.width!=4 ||
        (destination.first<halves.first+halves.width && halves.first<destination.first+destination.width))
         throw std::invalid_argument("packed MFMA input register shape or overlap");
-    Sequence out;
+    instruction_sequence out;
     out.emit("v_lshlrev_b32",{halves.part(1),std::int64_t(16),halves.part(1)});
     out.emit("v_or_b32",{destination.part(0),halves.part(0),halves.part(1)});
     out.emit("v_lshlrev_b32",{halves.part(3),std::int64_t(16),halves.part(3)});
     out.emit("v_or_b32",{destination.part(1),halves.part(2),halves.part(3)});
     return out;
 }
-inline Sequence reduction(const MfmaTile& tile,const ComputeRegisters& r,std::string_view prefix) {
+inline instruction_sequence reduction(const mfma_tile& tile,const compute_registers& r,std::string_view prefix) {
     validate_compute(tile,r);
     const auto loop=std::string(prefix)+"_loop";
     const auto end=std::string(prefix)+"_end";
-    Sequence out;
+    instruction_sequence out;
     for(int i=0;i<4;++i)
         out.emit("v_accvgpr_write_b32",{std::string("acc")+std::to_string(r.accumulator_first+i),std::int64_t(0)});
     out.emit("s_mov_b32",{tile.reduction,std::int64_t(0)});
@@ -127,8 +127,8 @@ inline Sequence reduction(const MfmaTile& tile,const ComputeRegisters& r,std::st
     out.label(end);
     return out;
 }
-inline Sequence tile_coordinates(const ComputeRegisters& r,Reg workgroup_x,Reg workgroup_y) {
-    Sequence out;
+inline instruction_sequence tile_coordinates(const compute_registers& r,register_operand workgroup_x,register_operand workgroup_y) {
+    instruction_sequence out;
     out.emit("v_and_b32",{r.row,std::int64_t(15),r.serial});
     out.emit("v_lshrrev_b32",{r.coordinate_temp,std::int64_t(6),r.serial});
     out.emit("v_and_b32",{r.coordinate_temp,std::int64_t(1),r.coordinate_temp});

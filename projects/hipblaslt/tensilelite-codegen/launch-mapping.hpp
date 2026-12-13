@@ -7,62 +7,62 @@
 
 namespace tensilelite::codegen {
 
-struct XccRemapInputs {
-    RegisterName flattened,packed_wgm; // Single SGPRs. Remap overwrites flattened in place.
-    Reg workgroup_count; // Read-only SGPR, launches may leave a short final XCC group.
+struct xcc_remap_inputs {
+    register_name flattened,packed_wgm; // Single SGPRs. Remap overwrites flattened in place.
+    register_operand workgroup_count; // Read-only SGPR, launches may leave a short final XCC group.
     std::string_view skip,nonzero;
 };
 
-struct XccRemapRegisters {
-    Reg log_width,cu_count,group_base,lane,scratch; // Distinct temporary SGPRs.
-    Reg division; // Four consecutive VGPRs, aligned to a pair, for the f64 divides.
+struct xcc_remap_registers {
+    register_operand log_width,cu_count,group_base,lane,scratch; // Distinct temporary SGPRs.
+    register_operand division; // Four consecutive VGPRs, aligned to a pair, for the f64 divides.
 };
 
-enum class UniformDivision { historical_f32, full_width_u32 };
+enum class uniform_division { historical_f32, full_width_u32 };
 
-struct GridInputs {
-    RegisterName flattened,tiles_x,tiles_y,packed_gsu; // One SGPR per binding.
-    UniformDivision arithmetic=UniformDivision::historical_f32;
+struct grid_inputs {
+    register_name flattened,tiles_x,tiles_y,packed_gsu; // One SGPR per binding.
+    uniform_division arithmetic=uniform_division::historical_f32;
 };
-struct GridDecodeRegisters {
-    RegisterName raw_x,raw_y,batch; // Single SGPRs. raw_x aliases flattened; raw_y includes split.
-    Reg scratch; // One SGPR for products and the quotient. Does not overlap masked_split_count.
-    Reg division; // Two consecutive VGPRs for uniform division.
+struct grid_decode_registers {
+    register_name raw_x,raw_y,batch; // Single SGPRs. raw_x aliases flattened; raw_y includes split.
+    register_operand scratch; // One SGPR for products and the quotient. Does not overlap masked_split_count.
+    register_operand division; // Two consecutive VGPRs for uniform division.
 };
 
-struct OrdinaryGridExit { std::string_view route_join; };
-struct GroupedGridExit {
-    RegisterName free_sizes; // Three or more SGPRs: M, N, batch extent, ... .
+struct ordinary_grid_exit { std::string_view route_join; };
+struct grouped_grid_exit {
+    register_name free_sizes; // Three or more SGPRs: M, N, batch extent, ... .
     std::string_view stop,continue_label;
 };
-using GridDecodeExit=std::variant<OrdinaryGridExit,GroupedGridExit>;
+using grid_decode_exit=std::variant<ordinary_grid_exit,grouped_grid_exit>;
 
-struct RawGrid {
-    KernelAssembly instructions;
-    RegisterName x,y,batch;
+struct raw_grid {
+    kernel_assembly instructions;
+    register_name x,y,batch;
 };
 
-struct NormalizedTileY {
+struct normalized_tile_y {
     // TL-09 has removed the split index. Construct this from the normalized binding.
-    RegisterName binding;
+    register_name binding;
 };
-struct WorkgroupMapInputs {
-    RegisterName packed_wgm,tiles_x,tiles_y; // Distinct, read-only SGPRs.
+struct workgroup_map_inputs {
+    register_name packed_wgm,tiles_x,tiles_y; // Distinct, read-only SGPRs.
     std::string_view positive,done;
 };
-struct WorkgroupMapRegisters {
-    RegisterName mapped_x,mapped_y; // Single SGPRs. Alias raw X and normalized Y in place.
-    Reg factor,block,blocks,partial,serial; // Distinct SGPR scratch roles.
-    Reg division; // Four consecutive VGPRs, aligned to a pair. The divide restores full EXEC.
+struct workgroup_map_registers {
+    register_name mapped_x,mapped_y; // Single SGPRs. Alias raw X and normalized Y in place.
+    register_operand factor,block,blocks,partial,serial; // Distinct SGPR scratch roles.
+    register_operand division; // Four consecutive VGPRs, aligned to a pair. The divide restores full EXEC.
 };
-struct MappedTile {
-    KernelAssembly instructions;
-    RegisterName x,y,batch; // Same batch binding as RawGrid; mapping leaves it untouched.
+struct mapped_tile {
+    kernel_assembly instructions;
+    register_name x,y,batch; // Same batch binding as RawGrid; mapping leaves it untouched.
 };
 
 namespace launch_detail {
 
-using batch_detail::Writer;
+using batch_detail::writer;
 using batch_detail::hex;
 using batch_detail::named;
 using batch_detail::shape;
@@ -71,17 +71,17 @@ using batch_detail::operand;
 
 constexpr std::string_view exec="exec";
 
-inline auto operand(RegisterName value) { return named(value); }
-inline auto operand(RegisterOffset value) { return named(value.base,value.offset); }
+inline auto operand(register_name value) { return named(value); }
+inline auto operand(register_offset value) { return named(value.base,value.offset); }
 
-inline std::string describe(Reg reg) { return "s"+std::to_string(reg.first); }
-inline std::string describe(RegisterName reg) { return "s["+std::string(reg.name)+"]"; }
-inline std::string describe(RegisterOffset reg) {
+inline std::string describe(register_operand reg) { return "s"+std::to_string(reg.first); }
+inline std::string describe(register_name reg) { return "s["+std::string(reg.name)+"]"; }
+inline std::string describe(register_offset reg) {
     return "s["+std::string(reg.base.name)+(reg.offset ? "+"+std::to_string(reg.offset) : "")+"]";
 }
 
 inline void single_scalars(const auto& values) {
-    for (auto reg:values) shape(reg,Bank::Scalar,1);
+    for (auto reg:values) shape(reg,operand_bank::scalar,1);
 }
 
 inline void require_labels(std::initializer_list<std::string_view> names) {
@@ -92,14 +92,14 @@ inline void require_labels(std::initializer_list<std::string_view> names) {
 
 // Grid decode retains K0's f32 reciprocal and u24 correction. Wider arithmetic is
 // a separate reconciliation because replacing either changes the accepted bytes.
-template<class Quotient,class Numerator,class Divisor>
-inline void grid_quotient(Writer& w,Quotient dst,Numerator numerator,Divisor divisor,Reg tmp,
-    std::optional<RegisterOffset> remainder=std::nullopt,
-    UniformDivision arithmetic=UniformDivision::historical_f32) {
+template<class quotient,class numerator_type,class divisor_type>
+inline void grid_quotient(writer& w,quotient dst,numerator_type numerator,divisor_type divisor,register_operand tmp,
+    std::optional<register_offset> remainder=std::nullopt,
+    uniform_division arithmetic=uniform_division::historical_f32) {
     const auto q=tmp.part(0), t=tmp.part(1);
     const auto n=operand(numerator),d=operand(divisor);
     const auto comment=describe(dst)+" = "+describe(numerator)+" / "+describe(divisor);
-    if (arithmetic==UniformDivision::full_width_u32) {
+    if (arithmetic==uniform_division::full_width_u32) {
         // The product writer uses the LLVM unsigned division expansion. The
         // scale leaves headroom for a 1-ulp reciprocal and the independent
         // move supplies its wait state on gfx950.
@@ -151,9 +151,9 @@ inline void grid_quotient(Writer& w,Quotient dst,Numerator numerator,Divisor div
 
 // XCC and WGM share the f64 reciprocal, fixup and optional remainder.
 // These scalar inputs are uniform across the wave, and EXEC is full at entry.
-template<class Dest,class Numerator>
-inline void divide_f64(Writer& w,Dest dest,Numerator numerator,Reg divisor,Reg tmp,
-    std::optional<batch_detail::StyledOperand> remainder=std::nullopt) {
+template<class destination_type,class numerator_type>
+inline void divide_f64(writer& w,destination_type dest,numerator_type numerator,register_operand divisor,register_operand tmp,
+    std::optional<batch_detail::styled_operand> remainder=std::nullopt) {
     const auto q=tmp.part(0),product=tmp.part(1),r=tmp.part(2);
     const auto qpair=v(q.first,2),rpair=v(r.first,2);
     const auto n=operand(numerator);
@@ -176,8 +176,8 @@ inline void divide_f64(Writer& w,Dest dest,Numerator numerator,Reg divisor,Reg t
     if (remainder) w.op("remainder","v_readfirstlane_b32",*remainder,r);
 }
 
-inline void map_axis(Writer& w,RegisterName inner,RegisterName outer,RegisterName inner_tiles,
-    RegisterName outer_tiles,const WorkgroupMapRegisters& r,bool positive) {
+inline void map_axis(writer& w,register_name inner,register_name outer,register_name inner_tiles,
+    register_name outer_tiles,const workgroup_map_registers& r,bool positive) {
     const auto i=named(inner),o=named(outer),ti=named(inner_tiles),to=named(outer_tiles);
     const auto factor=r.factor,block=r.block,blocks=r.blocks,partial=r.partial;
     const auto serial=r.serial,division=r.division;
@@ -206,17 +206,17 @@ inline void map_axis(Writer& w,RegisterName inner,RegisterName outer,RegisterNam
 
 } // namespace launch_detail
 
-inline KernelAssembly emit_xcc_remap(const XccRemapInputs& in,const XccRemapRegisters& r) {
+inline kernel_assembly emit_xcc_remap(const xcc_remap_inputs& in,const xcc_remap_registers& r) {
     using namespace launch_detail;
     const std::array scratch{r.log_width,r.cu_count,r.group_base,r.lane,r.scratch};
     const std::array live{in.flattened.range,in.packed_wgm.range,in.workgroup_count};
     single_scalars(live);
     single_scalars(scratch);
-    no_overlap(live,std::array<Reg,0>{});
+    no_overlap(live,std::array<register_operand,0>{});
     no_overlap(scratch,live);
-    shape(r.division,Bank::Vector,4,2);
+    shape(r.division,operand_bank::vector,4,2);
     require_labels({in.skip,in.nonzero});
-    Writer w;
+    writer w;
     const auto wg=named(in.flattened),setting=named(in.packed_wgm);
     const auto count=in.workgroup_count,log=r.log_width,cu=r.cu_count;
     const auto base=r.group_base,lane=r.lane,t=r.scratch;
@@ -265,27 +265,27 @@ inline KernelAssembly emit_xcc_remap(const XccRemapInputs& in,const XccRemapRegi
     return std::move(w.assembly);
 }
 
-inline RawGrid emit_grid_decode(const GridInputs& in,Reg masked_split_count,
-    const GridDecodeRegisters& r,const GridDecodeExit& exit) {
+inline raw_grid emit_grid_decode(const grid_inputs& in,register_operand masked_split_count,
+    const grid_decode_registers& r,const grid_decode_exit& exit) {
     using namespace launch_detail;
     const std::array live{in.tiles_x.range,in.tiles_y.range,in.packed_gsu.range};
     const std::array written{r.raw_x.range,r.raw_y.range,r.batch.range,r.scratch,masked_split_count};
     single_scalars(live);
     single_scalars(written);
-    shape(in.flattened.range,Bank::Scalar,1);
-    shape(r.division,Bank::Vector,2);
+    shape(in.flattened.range,operand_bank::scalar,1);
+    shape(r.division,operand_bank::vector,2);
     no_overlap(written,live);
     if (in.flattened.range.first!=r.raw_x.range.first)
         throw std::invalid_argument("grid decode raw X must replace flattened workgroup in place");
-    if (const auto* group=std::get_if<GroupedGridExit>(&exit)) {
+    if (const auto* group=std::get_if<grouped_grid_exit>(&exit)) {
         group->free_sizes.range.validate();
-        if (group->free_sizes.range.bank!=Bank::Scalar || group->free_sizes.range.width<3)
+        if (group->free_sizes.range.bank!=operand_bank::scalar || group->free_sizes.range.width<3)
             throw std::invalid_argument("grouped grid requires the free-size SGPR range");
         no_overlap(written,std::array{group->free_sizes.range});
         require_labels({group->stop,group->continue_label});
-    } else require_labels({std::get<OrdinaryGridExit>(exit).route_join});
+    } else require_labels({std::get<ordinary_grid_exit>(exit).route_join});
 
-    Writer w;
+    writer w;
     const auto x=named(r.raw_x),y=named(r.raw_y),batch=named(r.batch);
     const auto tx=named(in.tiles_x),ty=named(in.tiles_y);
     const auto t=r.scratch;
@@ -307,7 +307,7 @@ inline RawGrid emit_grid_decode(const GridInputs& in,Reg masked_split_count,
     w.comment("wg0 = idxWG01 - wg1 * numWG0");
     w.op("","s_mul_i32",t,y,tx);
     w.op("","s_sub_u32",x,x,t);
-    if (const auto* group=std::get_if<GroupedGridExit>(&exit)) {
+    if (const auto* group=std::get_if<grouped_grid_exit>(&exit)) {
         w.block("Early stop if wg exceed");
         w.op("","s_cmp_ge_u32",batch,named(group->free_sizes,2));
         w.branch("s_cbranch_scc0",group->continue_label);
@@ -315,12 +315,12 @@ inline RawGrid emit_grid_decode(const GridInputs& in,Reg masked_split_count,
         w.op("","s_endpgm");
         w.label(group->continue_label);
         w.blank();
-    } else w.branch("s_branch",std::get<OrdinaryGridExit>(exit).route_join);
+    } else w.branch("s_branch",std::get<ordinary_grid_exit>(exit).route_join);
     return {std::move(w.assembly),r.raw_x,r.raw_y,r.batch};
 }
 
-inline MappedTile emit_workgroup_mapping(RegisterName raw_x,NormalizedTileY normalized_y,RegisterName batch,
-    const WorkgroupMapInputs& in,const WorkgroupMapRegisters& r) {
+inline mapped_tile emit_workgroup_mapping(register_name raw_x,normalized_tile_y normalized_y,register_name batch,
+    const workgroup_map_inputs& in,const workgroup_map_registers& r) {
     using namespace launch_detail;
     const std::array live{raw_x.range,normalized_y.binding.range,batch.range,
         in.packed_wgm.range,in.tiles_x.range,in.tiles_y.range};
@@ -328,14 +328,14 @@ inline MappedTile emit_workgroup_mapping(RegisterName raw_x,NormalizedTileY norm
     single_scalars(live);
     single_scalars(scratch);
     single_scalars(std::array{r.mapped_x.range,r.mapped_y.range});
-    no_overlap(live,std::array<Reg,0>{});
+    no_overlap(live,std::array<register_operand,0>{});
     no_overlap(scratch,live);
-    shape(r.division,Bank::Vector,4,2);
+    shape(r.division,operand_bank::vector,4,2);
     if (raw_x.range.first!=r.mapped_x.range.first || normalized_y.binding.range.first!=r.mapped_y.range.first)
         throw std::invalid_argument("WGM coordinates must map in place");
     require_labels({in.positive,in.done});
 
-    Writer w;
+    writer w;
     const auto factor=r.factor;
     w.comment("WGM Calculation");
     w.op("Restore WGM","s_mov_b32",factor,named(in.packed_wgm));

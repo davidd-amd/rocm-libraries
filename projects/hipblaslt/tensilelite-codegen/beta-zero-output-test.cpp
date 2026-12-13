@@ -9,7 +9,7 @@ namespace o=tensilelite::test::ordinary_output;
 namespace app=tensilelite::app;
 
 TEST_CASE("Beta-zero output skips C reads and applies activation on full and edge tiles") {
-    const o::Fixture fixture;
+    const o::fixture fixture;
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto zero=app::emit_k0_beta_zero_output(fixture.route,fixture.traversal,fixture.setup);
     const auto end=app::k0_beta_zero_labels.output_end;
@@ -27,7 +27,7 @@ TEST_CASE("Beta-zero output skips C reads and applies activation on full and edg
 }
 
 TEST_CASE("Beta-zero output redirects other beta bit patterns before reading or storing") {
-    const o::Fixture fixture;
+    const o::fixture fixture;
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto zero=app::emit_k0_beta_zero_output(fixture.route,fixture.traversal,fixture.setup);
     const auto end=app::k0_beta_zero_labels.output_end;
@@ -40,5 +40,5 @@ TEST_CASE("Beta-zero output redirects other beta bit patterns before reading or 
 }
 
 TEST_CASE("Beta-zero output clips 32x16 tiles") {
-    o::check_narrow_tile(o::Fixture{},false);
+    o::check_narrow_tile(o::fixture{},false);
 }

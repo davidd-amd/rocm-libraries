@@ -24,18 +24,18 @@ inline constexpr auto narrow_output_config=[] {
     return config;
 }();
 
-struct Fixture {
-    c::KernelEntry entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-    c::RoutedArguments route=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
-    c::BatchAddressInputs batch=app::k0_batch_inputs(entry.bindings);
-    c::BatchAddressRegisters batch_registers=app::resolve_k0_batch_registers();
-    std::array<c::RegisterName,2> tiles=app::k0_reduction_index_registers().tile_count;
-    app::K0SplitTraversal traversal=app::emit_k0_split_traversal(entry.bindings,route,
-        c::RawGrid{{},batch.mapped_x,batch.mapped_y,batch.batch_index},
+struct fixture {
+    c::kernel_entry entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
+    c::routed_arguments route=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
+    c::batch_address_inputs batch=app::k0_batch_inputs(entry.bindings);
+    c::batch_address_registers batch_registers=app::resolve_k0_batch_registers();
+    std::array<c::register_name,2> tiles=app::k0_reduction_index_registers().tile_count;
+    app::k0_split_traversal traversal=app::emit_k0_split_traversal(entry.bindings,route,
+        c::raw_grid{{},batch.mapped_x,batch.mapped_y,batch.batch_index},
         tiles[0],tiles[1],batch_registers,app::allocate_k0_reduction_accumulators());
-    app::K0OutputSetup setup=app::emit_k0_output_setup(entry.bindings,route,traversal,batch);
+    app::k0_output_setup setup=app::emit_k0_output_setup(entry.bindings,route,traversal,batch);
 
-    std::string compose(const c::OutputSetup& ordinary,const c::OutputStaging& staging) const {
+    std::string compose(const c::output_setup& ordinary,const c::output_staging& staging) const {
         const auto free_sizes=app::k0_reduction_index_inputs(entry.bindings).free_sizes;
         const auto workspace=app::emit_k0_workspace(traversal,route,batch,tiles[0],tiles[1],free_sizes,ordinary.lanes);
         return c::render_reference_assembly(ordinary.instructions)
@@ -45,8 +45,8 @@ struct Fixture {
 
     std::string probe(std::string_view symbol,std::string_view body) const {
         auto aliases=app::k0_batch_aliases(route,batch,batch_registers);
-        const auto bind=[&](c::RegisterName alias) {
-            aliases.sections.emplace_back(c::ReferenceAlias{alias.name,alias.range});
+        const auto bind=[&](c::register_name alias) {
+            aliases.sections.emplace_back(c::reference_alias{alias.name,alias.range});
         };
         for (const auto& role:{entry.bindings.serial,tiles[0],tiles[1],app::k0_beta_zero_registers.value_alias,
                 setup.ordinary.epilogue.scale_srd,setup.ordinary.epilogue.bias_srd})
@@ -61,7 +61,7 @@ struct Fixture {
             << "\n.p2align 8\n.type " << symbol << ",@function\n" << symbol << ":\n"
             << c::render_reference_assembly(aliases) << body
             << "label_KernelEnd:\ns_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         return std::move(source).str();
     }

@@ -16,39 +16,39 @@ using c::s;
 
 // Execute the scalar instructions emitted by the primitive. The literal
 // expectations below come from the historical K0 CPU preflight.
-struct ScalarMachine {
-    std::array<std::uint32_t,c::kPrototypeRegisterBound> words{};
+struct scalar_machine {
+    std::array<std::uint32_t,c::prototype_register_bound> words{};
     bool scc=false;
 
-    auto& at(c::Reg reg) { return words.at(reg.first); }
-    std::uint64_t pair(c::Reg reg) {
+    auto& at(c::register_operand reg) { return words.at(reg.first); }
+    std::uint64_t pair(c::register_operand reg) {
         return at(reg.part(0))|(std::uint64_t(at(reg.part(1)))<<32);
     }
-    void pair(c::Reg reg,std::uint64_t value) {
+    void pair(c::register_operand reg,std::uint64_t value) {
         at(reg.part(0))=static_cast<std::uint32_t>(value);
         at(reg.part(1))=static_cast<std::uint32_t>(value>>32);
     }
 
-    void run(const c::KernelAssembly& assembly) {
+    void run(const c::kernel_assembly& assembly) {
         std::map<std::string_view,std::size_t> labels;
-        std::vector<const c::Instruction*> nodes;
+        std::vector<const c::assembly_instruction*> nodes;
         for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+            if (const auto* label=std::get_if<c::reference_label>(&section)) {
                 const auto inserted=labels.emplace(label->name,nodes.size()).second;
                 REQUIRE(inserted);
             }
-            if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
-                for (const auto& node:block->sequence.nodes()) nodes.push_back(&std::get<c::Instruction>(node));
+            if (const auto* block=std::get_if<c::reference_instructions>(&section))
+                for (const auto& node:block->sequence.nodes()) nodes.push_back(&std::get<c::assembly_instruction>(node));
         }
         unsigned budget=200;
         for (std::size_t pc=0;pc<nodes.size();) {
             if (budget--==0) throw std::runtime_error("stagger instruction sequence did not finish");
             const auto& [op,operands]=*nodes[pc++];
             const auto get=[&](unsigned i) {
-                if (const auto* reg=std::get_if<c::Reg>(&operands.at(i))) return at(*reg);
+                if (const auto* reg=std::get_if<c::register_operand>(&operands.at(i))) return at(*reg);
                 return static_cast<std::uint32_t>(std::get<std::int64_t>(operands.at(i)));
             };
-            const auto put=[&](std::uint32_t n) { at(std::get<c::Reg>(operands[0]))=n; };
+            const auto put=[&](std::uint32_t n) { at(std::get<c::register_operand>(operands[0]))=n; };
             if (op=="s_branch" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1") {
                 if (op=="s_branch" || (op=="s_cbranch_scc1")==scc)
                     pc=labels.at(std::get<std::string>(operands[0]));
@@ -78,10 +78,10 @@ struct ScalarMachine {
     }
 };
 
-const c::MappedTile tile{{},{"X",s(30)},{"Y",s(31)},{"Batch",s(32)}};
-constexpr c::SplitLoopCount count{{"Count",s(45)},{"OriginalCount",s(46)}};
-constexpr c::StaggerRegisters registers{{"Target",s(47)},{{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
-constexpr c::StaggerInputs inputs{
+const c::mapped_tile tile{{},{"X",s(30)},{"Y",s(31)},{"Batch",s(32)}};
+constexpr c::split_loop_count count{{"Count",s(45)},{"OriginalCount",s(46)}};
+constexpr c::stagger_registers registers{{"Target",s(47)},{{{"WrapA",s(74,2)},{"WrapB",s(76,2)}}},s(80,4),s(84,2)};
+constexpr c::stagger_inputs inputs{
     {"Packed",s(39)},{"TilesX",s(33)},{{{"IncrementA",s(40)},{"IncrementB",s(41)}}},
     {{{{"SrdA",s(60,4)},{"LimitA",s(64,2)},{"OffsetA",c::v(4)},{"ScalarOffsetsA",s(50,3)},c::v(6),c::v(7)},
       {{"SrdB",s(68,4)},{"LimitB",s(66,2)},{"OffsetB",c::v(5)},{"ScalarOffsetsB",s(53,3)},c::v(8),c::v(9)}}},
@@ -91,8 +91,8 @@ constexpr c::StaggerInputs inputs{
 const std::array bases{0x20000ull,0x40000ull};
 constexpr std::array<std::uint32_t,2> increments{64,2112};
 
-ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsigned packed,unsigned x,unsigned y,bool preserves=false) {
-    ScalarMachine m;
+scalar_machine prepare(const c::stagger_traversal& traversal,unsigned steps,unsigned packed,unsigned x,unsigned y,bool preserves=false) {
+    scalar_machine m;
     m.at(tile.x.range)=x;
     m.at(tile.y.range)=y;
     m.at(tile.batch.range)=3;
@@ -110,7 +110,7 @@ ScalarMachine prepare(const c::StaggerTraversal& traversal,unsigned steps,unsign
     return m;
 }
 
-std::vector<unsigned> full_steps(ScalarMachine& m,const c::StaggerTraversal& traversal) {
+std::vector<unsigned> full_steps(scalar_machine& m,const c::stagger_traversal& traversal) {
     const auto steps=m.at(traversal.count.remaining.range);
     if (steps==0) return {};
     const auto take=[&](auto& order) {
@@ -132,7 +132,7 @@ std::vector<unsigned> full_steps(ScalarMachine& m,const c::StaggerTraversal& tra
     return order;
 }
 
-void order_cases(const c::StaggerTraversal& traversal) {
+void order_cases(const c::stagger_traversal& traversal) {
     auto eight=prepare(traversal,8,0x2108,0,1);
     REQUIRE(eight.at(traversal.wrap_target.range)==4);
     REQUIRE(eight.pair(inputs.reads[0].descriptor.range)==0x20080);
@@ -169,7 +169,7 @@ void order_cases(const c::StaggerTraversal& traversal) {
 
 void product_stagger_cases() {
     auto product_inputs=inputs;
-    product_inputs.decode=c::StaggerDecode::preserve_packed;
+    product_inputs.decode=c::stagger_decode::preserve_packed;
     const auto traversal=c::emit_stagger_traversal(tile,count,product_inputs,registers);
     auto m=prepare(traversal,8,0x2108,0,1,true);
     REQUIRE(m.at(traversal.wrap_target.range)==4);
@@ -186,7 +186,7 @@ void product_stagger_cases() {
         REQUIRE(m.pair(inputs.reads[i].descriptor.range)==expect[i]);
 }
 
-void descriptor_cases(const c::StaggerTraversal& traversal) {
+void descriptor_cases(const c::stagger_traversal& traversal) {
     auto m=prepare(traversal,8,0x2108,0,1);
     const auto a=inputs.reads[0];
     m.pair(a.descriptor.range,0xfffffff0ull);

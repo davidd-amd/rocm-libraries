@@ -10,78 +10,78 @@
 
 namespace tensilelite::codegen {
 
-struct EntryPathLabels {
+struct entry_path_labels {
     std::string_view inline_args, hbm_args, loaded;
 };
 
-struct KernelEntryLabels {
-    EntryPathLabels legacy, preload;
+struct kernel_entry_labels {
+    entry_path_labels legacy, preload;
     std::string_view preload_start, common, ordinary, grouped, stop, continue_grouped;
 };
 
-struct EntryPreload {
+struct entry_preload {
     unsigned dwords, dword_offset, hardware_entry_offset, reference_padding_nops;
 
     constexpr unsigned user_sgprs() const { return 2+dwords; }
 };
 
-struct RegisterPoolRange { unsigned first, count; };
+struct register_pool_range { unsigned first, count; };
 
-struct KernelEntryInputs {
-    std::array<Slot,4> header;
-    EntryPreload preload;
-    KernelEntryLabels labels;
+struct kernel_entry_inputs {
+    std::array<argument_slot,4> header;
+    entry_preload preload;
+    kernel_entry_labels labels;
     unsigned lds_bytes;
     std::optional<unsigned> store_priority;
-    std::array<RegisterPoolRange,2> vgpr_pool;
-    RegisterPoolRange agpr_pool;
+    std::array<register_pool_range,2> vgpr_pool;
+    register_pool_range agpr_pool;
 };
 
-struct KernelEntryRegisters {
-    RegisterName kernarg, workgroups, wgm, stagger, gsu, arg_type, serial, grouped_n;
-    Reg gemm_count, decoded_type, packed_info, workgroup_count;
-    Reg incoming_preload, incoming_workgroups, payload, incoming_serial;
+struct kernel_entry_registers {
+    register_name kernarg, workgroups, wgm, stagger, gsu, arg_type, serial, grouped_n;
+    register_operand gemm_count, decoded_type, packed_info, workgroup_count;
+    register_operand incoming_preload, incoming_workgroups, payload, incoming_serial;
 };
 
-enum class EntryPath { legacy, preload };
-enum class EntryPayload { ready, pending, absent };
+enum class entry_path { legacy, preload };
+enum class entry_payload { ready, pending, absent };
 
-struct KernelEntryBindings {
-    RegisterName argument_base, workgroups, wgm, stagger, gsu, arg_type, serial;
-    Reg gemm_count, decoded_type, workgroup_count, inline_payload;
+struct kernel_entry_bindings {
+    register_name argument_base, workgroups, wgm, stagger, gsu, arg_type, serial;
+    register_operand gemm_count, decoded_type, workgroup_count, inline_payload;
 
-    static constexpr bool uses_inline_arguments(ArgumentForm form) {
-        return form==ArgumentForm::Inline || form==ArgumentForm::PointerArray;
+    static constexpr bool uses_inline_arguments(argument_form form) {
+        return form==argument_form::inline_arguments || form==argument_form::pointer_array;
     }
 
-    static constexpr EntryPayload inline_state(EntryPath path,ArgumentForm form) {
-        if (!uses_inline_arguments(form)) return EntryPayload::absent;
-        return path==EntryPath::legacy ? EntryPayload::ready : EntryPayload::pending;
+    static constexpr entry_payload inline_state(entry_path path,argument_form form) {
+        if (!uses_inline_arguments(form)) return entry_payload::absent;
+        return path==entry_path::legacy ? entry_payload::ready : entry_payload::pending;
     }
 };
 
-struct KernelEntry {
-    KernelAssembly legacy, preload, common, dispatch, grouped_early_stop;
-    KernelEntryBindings bindings;
+struct kernel_entry {
+    kernel_assembly legacy, preload, common, dispatch, grouped_early_stop;
+    kernel_entry_bindings bindings;
 };
 
 namespace entry_detail {
 
-struct Writer {
-    KernelAssembly assembly;
+struct writer {
+    kernel_assembly assembly;
 
-    void comment(std::string value) { assembly.sections.emplace_back(ReferenceComment{std::move(value)}); }
-    void blank() { assembly.sections.emplace_back(ReferenceBlank{}); }
+    void comment(std::string value) { assembly.sections.emplace_back(reference_comment{std::move(value)}); }
+    void blank() { assembly.sections.emplace_back(reference_blank{}); }
     void block(std::string value) { blank(); comment(std::move(value)); }
     void label(std::string_view name,std::string_view comment={}) {
-        assembly.sections.emplace_back(ReferenceLabel{name,comment});
+        assembly.sections.emplace_back(reference_label{name,comment});
     }
-    void instruction(std::string_view opcode,std::initializer_list<Operand> operands={},
-        std::initializer_list<ReferenceOperand> format={},std::string comment={}) {
+    void instruction(std::string_view opcode,std::initializer_list<instruction_operand> operands={},
+        std::initializer_list<reference_operand> format={},std::string comment={}) {
         auto& sections=assembly.sections;
-        if (sections.empty() || !std::holds_alternative<ReferenceInstructions>(sections.back()))
-            sections.emplace_back(ReferenceInstructions{});
-        auto& block=std::get<ReferenceInstructions>(sections.back());
+        if (sections.empty() || !std::holds_alternative<reference_instructions>(sections.back()))
+            sections.emplace_back(reference_instructions{});
+        auto& block=std::get<reference_instructions>(sections.back());
         block.sequence.emit(opcode,operands);
         block.styles.push_back({format,comment});
     }
@@ -93,24 +93,24 @@ struct Writer {
     }
 };
 
-inline SymbolicRegister named(RegisterName reg,unsigned offset=0,bool plus_zero=false) {
+inline symbolic_register named(register_name reg,unsigned offset=0,bool plus_zero=false) {
     return {{reg,offset},plus_zero};
 }
 
-inline void scalar(Reg reg,unsigned width) {
+inline void scalar(register_operand reg,unsigned width) {
     reg.validate();
-    if (reg.bank!=Bank::Scalar || reg.width!=width)
+    if (reg.bank!=operand_bank::scalar || reg.width!=width)
         throw std::invalid_argument("kernel entry scalar binding");
 }
 
-inline bool overlaps(Reg a,Reg b) {
+inline bool overlaps(register_operand a,register_operand b) {
     return a.bank==b.bank && a.first<b.first+b.width && b.first<a.first+a.width;
 }
 
-inline void validate(const KernelEntryInputs& in,const KernelEntryRegisters& reg) {
+inline void validate(const kernel_entry_inputs& in,const kernel_entry_registers& reg) {
     const auto header_words=in.header.size();
     for (unsigned i=0;i<header_words;++i) {
-        if (in.header[i].argument.type!=Value::U32 || in.header[i].offset!=i*4u)
+        if (in.header[i].argument.type!=argument_type::u32 || in.header[i].offset!=i*4u)
             throw std::invalid_argument("kernel entry requires the four packed header dwords");
     }
     const auto p=in.preload;
@@ -126,7 +126,7 @@ inline void validate(const KernelEntryInputs& in,const KernelEntryRegisters& reg
     for (auto binding : {reg.wgm,reg.stagger,reg.gsu,reg.arg_type,reg.grouped_n}) scalar(binding.range,1);
     reg.serial.range.validate();
     reg.incoming_serial.validate();
-    if (reg.serial.range.bank!=Bank::Vector || reg.incoming_serial.bank!=Bank::Vector
+    if (reg.serial.range.bank!=operand_bank::vector || reg.incoming_serial.bank!=operand_bank::vector
         || reg.serial.range.width!=1 || reg.incoming_serial.width!=1
         || reg.kernarg.range.first%2 || reg.payload.first%4
         || reg.incoming_preload.first!=reg.kernarg.range.first+reg.kernarg.range.width
@@ -154,18 +154,18 @@ inline void validate(const KernelEntryInputs& in,const KernelEntryRegisters& reg
     }
 }
 
-inline void choose_inline(Writer& out,Reg type,std::string_view ordinary,std::string_view grouped,
+inline void choose_inline(writer& out,register_operand type,std::string_view ordinary,std::string_view grouped,
     std::string pointer_comment={},std::string inline_comment={}) {
-    out.instruction("s_cmp_eq_u32",{type,std::int64_t(ArgumentForm::PointerArray)},{},std::move(pointer_comment));
+    out.instruction("s_cmp_eq_u32",{type,std::int64_t(argument_form::pointer_array)},{},std::move(pointer_comment));
     out.branch("s_cbranch_scc1",ordinary);
-    out.instruction("s_cmp_eq_u32",{type,std::int64_t(ArgumentForm::Inline)},{},std::move(inline_comment));
+    out.instruction("s_cmp_eq_u32",{type,std::int64_t(argument_form::inline_arguments)},{},std::move(inline_comment));
     out.branch("s_cbranch_scc0",grouped);
     out.label(ordinary);
 }
 
-inline void inline_loads(Writer& out,RegisterName kernarg,Reg payload,unsigned preloaded,
+inline void inline_loads(writer& out,register_name kernarg,register_operand payload,unsigned preloaded,
     unsigned header_bytes) {
-    constexpr auto hex=IntegerStyle::hexadecimal;
+    constexpr auto hex=integer_style::hexadecimal;
     const auto low=kernarg.range.part(0);
     const auto high=kernarg.range.part(1);
     out.instruction("s_add_u32",{low,low,std::int64_t(header_bytes)},
@@ -185,34 +185,34 @@ inline void inline_loads(Writer& out,RegisterName kernarg,Reg payload,unsigned p
     }
 }
 
-inline void decode_gemm_info(Writer& out,const KernelEntryRegisters& r,EntryPath path) {
-    constexpr auto hex=IntegerStyle::hexadecimal;
-    const auto info=path==EntryPath::legacy ? r.gemm_count : r.incoming_preload.part(0);
+inline void decode_gemm_info(writer& out,const kernel_entry_registers& r,entry_path path) {
+    constexpr auto hex=integer_style::hexadecimal;
+    const auto info=path==entry_path::legacy ? r.gemm_count : r.incoming_preload.part(0);
     const auto type=[&] {
         out.instruction("s_lshr_b32",{r.decoded_type,info,std::int64_t(30)},{{},{},hex},"Get arg type");
     };
     const auto count=[&] {
         out.instruction("s_and_b32",{r.gemm_count,std::int64_t(0x3fffffff),info},{{},hex,{}},"Get nums of gemm");
     };
-    if (path==EntryPath::legacy) { type(); count(); }
+    if (path==entry_path::legacy) { type(); count(); }
     else { count(); type(); }
 }
 
-inline Writer legacy_path(const KernelEntryInputs& in,const KernelEntryRegisters& r) {
-    Writer out;
-    out.assembly.sections.emplace_back(ReferenceBanner{"Allocate Resources"});
+inline writer legacy_path(const kernel_entry_inputs& in,const kernel_entry_registers& r) {
+    writer out;
+    out.assembly.sections.emplace_back(reference_banner{"Allocate Resources"});
     const auto& l=in.labels.legacy;
     const std::array destinations{r.gemm_count,r.packed_info,r.wgm.range,r.workgroup_count};
     constexpr std::array comments{"Load num of Gemms","Load packed kernel args (StaggerU/GSU)",
         "Load WGM data","Load num of WGs"};
     for (unsigned i=0;i<destinations.size();++i) {
         out.block(comments[i]);
-        out.assembly.sections.emplace_back(ReferenceInstructions{
+        out.assembly.sections.emplace_back(reference_instructions{
             load_argument(in.header[i],destinations[i],r.kernarg.range),
-            {{{i==2 ? ReferenceOperand{named(r.wgm)} : ReferenceOperand{},named(r.kernarg),{}},{}}}});
+            {{{i==2 ? reference_operand{named(r.wgm)} : reference_operand{},named(r.kernarg),{}},{}}}});
     }
     out.wait("load args");
-    decode_gemm_info(out,r,EntryPath::legacy);
+    decode_gemm_info(out,r,entry_path::legacy);
     choose_inline(out,r.decoded_type,l.inline_args,l.hbm_args,"Is kernel argType == 3","Is kernel args");
     const auto header_bytes=static_cast<unsigned>(in.header.size()*4);
     inline_loads(out,r.kernarg,r.payload,0,header_bytes);
@@ -231,11 +231,11 @@ inline Writer legacy_path(const KernelEntryInputs& in,const KernelEntryRegisters
     return out;
 }
 
-inline Writer preload_path(const KernelEntryInputs& in,const KernelEntryRegisters& r) {
-    Writer out;
+inline writer preload_path(const kernel_entry_inputs& in,const kernel_entry_registers& r) {
+    writer out;
     const auto& l=in.labels.preload;
     out.label(in.labels.preload_start);
-    decode_gemm_info(out,r,EntryPath::preload);
+    decode_gemm_info(out,r,entry_path::preload);
     out.instruction("s_mov_b32",{r.packed_info,r.incoming_preload.part(1)},{},"Preload internal args");
     choose_inline(out,r.decoded_type,l.inline_args,l.hbm_args,"Is kernel argType == 3","Is kernel args");
     const auto header_words=static_cast<unsigned>(in.header.size());
@@ -259,9 +259,9 @@ inline Writer preload_path(const KernelEntryInputs& in,const KernelEntryRegister
     return out;
 }
 
-inline Writer common_path(const KernelEntryInputs& in,const KernelEntryRegisters& r) {
-    constexpr auto hex=IntegerStyle::hexadecimal;
-    Writer out;
+inline writer common_path(const kernel_entry_inputs& in,const kernel_entry_registers& r) {
+    constexpr auto hex=integer_style::hexadecimal;
+    writer out;
     out.label(in.labels.common,"for both preload/non-preload common code");
     for (unsigned i=0;i<r.workgroups.range.width;++i)
         out.instruction("s_mov_b32",{r.workgroups.range.part(i),r.incoming_workgroups.part(i)},
@@ -282,18 +282,18 @@ inline Writer common_path(const KernelEntryInputs& in,const KernelEntryRegisters
     return out;
 }
 
-inline void pool_note(Writer& out,std::string_view bank,RegisterPoolRange range) {
+inline void pool_note(writer& out,std::string_view bank,register_pool_range range) {
     out.comment("init: add "+std::string(bank)+" ["+std::to_string(range.first)+"..."
         +std::to_string(range.first+range.count)+") to pool");
 }
 
 } // namespace entry_detail
 
-inline KernelEntry emit_kernel_entry(const KernelEntryInputs& in,const KernelEntryRegisters& reg) {
+inline kernel_entry emit_kernel_entry(const kernel_entry_inputs& in,const kernel_entry_registers& reg) {
     using namespace entry_detail;
     validate(in,reg);
     auto legacy=legacy_path(in,reg), preload=preload_path(in,reg), common=common_path(in,reg);
-    Writer dispatch, stop;
+    writer dispatch, stop;
     choose_inline(dispatch,reg.decoded_type,in.labels.ordinary,in.labels.grouped);
     for (const auto& range:in.vgpr_pool) pool_note(dispatch,"vgpr",range);
     pool_note(dispatch,"agpr",in.agpr_pool);

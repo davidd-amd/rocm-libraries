@@ -4,6 +4,11 @@ This project contains the pinned gfx950 K0 generator and the C++20 compute probe
 Configure it directly to build the `generator` CLI. The hipBLASLt build does
 not configure this project.
 
+Use `snake_case` for C++ names owned by this project, including types such as
+`register_role` and `kernel_configuration`, and enum values such as
+`argument_form::pointer_array`. Keep spellings required by external libraries,
+the pinned host fixture, and emitted assembly.
+
 ```sh
 build=build/tensilelite-codegen
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build"

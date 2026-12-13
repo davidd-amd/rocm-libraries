@@ -13,28 +13,28 @@ namespace c=tensilelite::codegen;
 
 // Execute the scalar and single-lane instructions used by the argument tests.
 // Loads queue their results until an explicit wait publishes them.
-struct Machine {
+struct instruction_machine {
     static constexpr std::uint64_t base=0x1fffffff8;
     std::array<std::optional<std::uint32_t>,128> scalars{}, vectors{}, pending{};
     std::vector<std::uint32_t> memory;
     std::vector<std::pair<unsigned,unsigned>> loads;
     bool scc=false, vcc=false;
 
-    std::uint64_t read(c::Reg reg) const {
+    std::uint64_t read(c::register_operand reg) const {
         REQUIRE(reg.width<=2);
         std::uint64_t value=0;
         for (unsigned i=0;i<reg.width;++i) {
-            REQUIRE((reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i)));
-            const auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
+            REQUIRE((reg.bank!=c::operand_bank::scalar || !pending.at(reg.first+i)));
+            const auto& bank=reg.bank==c::operand_bank::scalar ? scalars : vectors;
             value|=std::uint64_t(bank.at(reg.first+i).value())<<(i*32);
         }
         return value;
     }
-    void write(c::Reg reg,std::uint64_t value) {
+    void write(c::register_operand reg,std::uint64_t value) {
         REQUIRE(reg.width<=2);
         for (unsigned i=0;i<reg.width;++i) {
-            REQUIRE((reg.bank!=c::Bank::Scalar || !pending.at(reg.first+i)));
-            auto& bank=reg.bank==c::Bank::Scalar ? scalars : vectors;
+            REQUIRE((reg.bank!=c::operand_bank::scalar || !pending.at(reg.first+i)));
+            auto& bank=reg.bank==c::operand_bank::scalar ? scalars : vectors;
             bank.at(reg.first+i)=static_cast<std::uint32_t>(value>>(i*32));
         }
     }
@@ -44,34 +44,34 @@ struct Machine {
             pending[i].reset();
         }
     }
-    std::string execute(const c::KernelAssembly& fragment) {
-        std::vector<c::Node> nodes;
+    std::string execute(const c::kernel_assembly& fragment) {
+        std::vector<c::node> nodes;
         for (const auto& section:fragment.sections) {
-            if (const auto* block=std::get_if<c::ReferenceInstructions>(&section))
+            if (const auto* block=std::get_if<c::reference_instructions>(&section))
                 nodes.insert(nodes.end(),block->sequence.nodes().begin(),block->sequence.nodes().end());
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
-                nodes.emplace_back(c::Label{std::string(label->name)});
+            if (const auto* label=std::get_if<c::reference_label>(&section))
+                nodes.emplace_back(c::assembly_label{std::string(label->name)});
         }
         unsigned budget=500;
         for (std::size_t pc=0;pc<nodes.size();++pc) {
             REQUIRE(budget > 0);
             --budget;
-            const auto* inst=std::get_if<c::Instruction>(&nodes[pc]);
+            const auto* inst=std::get_if<c::assembly_instruction>(&nodes[pc]);
             if (!inst) continue;
             const auto& op=inst->opcode;
             const auto& args=inst->operands;
             const auto value=[&](unsigned i) -> std::uint64_t {
-                if (const auto* reg=std::get_if<c::Reg>(&args.at(i))) return read(*reg);
+                if (const auto* reg=std::get_if<c::register_operand>(&args.at(i))) return read(*reg);
                 return std::get<std::int64_t>(args.at(i));
             };
-            const auto dest=[&] { return std::get<c::Reg>(args.at(0)); };
+            const auto dest=[&] { return std::get<c::register_operand>(args.at(0)); };
             const auto put=[&](std::uint64_t x) { write(dest(),x); };
             if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0" || op=="s_cbranch_vccz") {
                 if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)
                     || (op=="s_cbranch_vccz" && vcc)) continue;
                 const auto& target=std::get<std::string>(args.at(0));
                 const auto label=std::find_if(nodes.begin(),nodes.end(),[&](const auto& node) {
-                    const auto* l=std::get_if<c::Label>(&node);
+                    const auto* l=std::get_if<c::assembly_label>(&node);
                     return l && l->name==target;
                 });
                 if (label==nodes.end()) return target;

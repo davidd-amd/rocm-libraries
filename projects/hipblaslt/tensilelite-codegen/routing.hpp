@@ -4,12 +4,12 @@
 #pragma once
 #include "kernel.hpp"
 namespace tensilelite::codegen {
-struct DivisionRegisters { Reg numerator,denominator,quotient,remainder,bit,bit_value,carry; };
-inline Sequence divide_u32(const DivisionRegisters& r,std::string_view prefix) {
+struct division_registers { register_operand numerator,denominator,quotient,remainder,bit,bit_value,carry; };
+inline instruction_sequence divide_u32(const division_registers& r,std::string_view prefix) {
     const std::array all{r.numerator,r.denominator,r.quotient,r.remainder,r.bit,r.bit_value,r.carry};
     for(std::size_t i=0;i<all.size();++i) {
         all[i].validate();
-        if(all[i].bank!=Bank::Scalar || all[i].width!=1)
+        if(all[i].bank!=operand_bank::scalar || all[i].width!=1)
             throw std::invalid_argument("division role shape");
         for(std::size_t j=0;j<i;++j)
             if(all[i].first==all[j].first) throw std::invalid_argument("division roles overlap");
@@ -17,7 +17,7 @@ inline Sequence divide_u32(const DivisionRegisters& r,std::string_view prefix) {
     const auto loop=std::string(prefix)+"_divide_loop";
     const auto subtract=std::string(prefix)+"_divide_subtract";
     const auto next=std::string(prefix)+"_divide_next";
-    Sequence out;
+    instruction_sequence out;
     out.emit("s_mov_b32",{r.quotient,std::int64_t(0)});
     out.emit("s_mov_b32",{r.remainder,std::int64_t(0)});
     out.emit("s_mov_b32",{r.bit,std::int64_t(31)});
@@ -41,12 +41,12 @@ inline Sequence divide_u32(const DivisionRegisters& r,std::string_view prefix) {
     out.emit("s_cbranch_scc1",{loop});
     return out;
 }
-struct FlatWorkgroups {
-    Reg serial,m,n,tile_m,tile_n,batch,groups_m,groups_n;
-    Reg numerator,quotient,bit,bit_value,carry;
+struct flat_workgroups {
+    register_operand serial,m,n,tile_m,tile_n,batch,groups_m,groups_n;
+    register_operand numerator,quotient,bit,bit_value,carry;
 };
-inline Sequence decode_flat_workgroups(const FlatWorkgroups& r,std::string_view prefix) {
-    Sequence out;
+inline instruction_sequence decode_flat_workgroups(const flat_workgroups& r,std::string_view prefix) {
+    instruction_sequence out;
     out.emit("s_lshr_b32",{r.groups_m,r.m,std::int64_t(5)});
     out.emit("s_and_b32",{r.carry,r.m,std::int64_t(31)});
     out.emit("s_cmp_lg_u32",{r.carry,std::int64_t(0)});

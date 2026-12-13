@@ -12,15 +12,15 @@ namespace t=tensilelite::test::edge_tail;
 namespace o=tensilelite::test::ordinary_output;
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
-using t::U32;
-using t::U64;
+using t::u32;
+using t::u64;
 using std::array;
 
-struct Boundary { unsigned k,full,tail,tail_steps; };
+struct boundary { unsigned k,full,tail,tail_steps; };
 
-t::Machine make_machine(const o::Fixture& fixture,unsigned k) {
+t::instruction_machine make_machine(const o::fixture& fixture,unsigned k) {
     const auto& traversal=fixture.traversal;
-    t::Machine m;
+    t::instruction_machine m;
     m.reg(fixture.route.fields.k)=k;
     m.reg(fixture.entry.bindings.gsu.range)=1;
     m.descriptors={traversal.addresses.reads[0].descriptor.range.first,
@@ -28,7 +28,7 @@ t::Machine make_machine(const o::Fixture& fixture,unsigned k) {
     return m;
 }
 
-t::Machine check_reduction(const o::Fixture& fixture,Boundary want) {
+t::instruction_machine check_reduction(const o::fixture& fixture,boundary want) {
     const auto& traversal=fixture.traversal;
     const auto& partition=traversal.partition;
     const auto& loop=partition.loop;
@@ -41,11 +41,11 @@ t::Machine check_reduction(const o::Fixture& fixture,Boundary want) {
     REQUIRE(m.loads==(want.full==0 ? array{0u,0u} : array{4u,4u}));
 
     m.accumulators.fill(0x7fc00000u); // Both prefetch paths initialize all four.
-    const t::Program prefetch{&span[4],&span[5],&span[6],&span[7]};
+    const t::program prefetch{&span[4],&span[5],&span[6],&span[7]};
     const auto stop=want.full==0 ? "label_PrefetchGlobalLastIterEnd"
         : want.full==1 ? "label_toPGR1" : "label_LoopEndL";
     REQUIRE(m.run(prefetch,stop)==stop);
-    REQUIRE((m.accumulators==array<U32,4>{}));
+    REQUIRE((m.accumulators==array<u32,4>{}));
     REQUIRE(m.loads==(want.full==0 ? array{0u,0u} : want.full==1 ? array{4u,4u} : array{8u,8u}));
 
     REQUIRE(m.run({&loop.tail}).empty());
@@ -53,11 +53,11 @@ t::Machine check_reduction(const o::Fixture& fixture,Boundary want) {
     return m;
 }
 
-void check_tail(const o::Fixture& fixture,Boundary want,t::Machine ready) {
+void check_tail(const o::fixture& fixture,boundary want,t::instruction_machine ready) {
     const auto& traversal=fixture.traversal;
     const auto& loop=traversal.partition.loop;
     const auto& span=traversal.reduction.spans;
-    const t::Program tail{&span[8],&span[9]};
+    const t::program tail{&span[8],&span[9]};
     unsigned surviving=0;
     for (const unsigned serial:{0u,16u,32u,48u}) {
         auto m=ready;
@@ -74,16 +74,16 @@ void check_tail(const o::Fixture& fixture,Boundary want,t::Machine ready) {
         }
         if (want.k==33 && serial==0) {
             // K index 32 (tag 1) survives. Index 33 (tag 2) is absent.
-            REQUIRE((m.mfma[0]==array<U64,2>{0xa001000000000000ull,0xb001000000000000ull}));
+            REQUIRE((m.mfma[0]==array<u64,2>{0xa001000000000000ull,0xb001000000000000ull}));
         }
     }
     REQUIRE(surviving==want.tail);
 }
 
-void check_tail_faults(const o::Fixture& fixture,t::Machine ready) {
+void check_tail_faults(const o::fixture& fixture,t::instruction_machine ready) {
     const auto& span=fixture.traversal.reduction.spans;
     for (const bool admit_extra:{false,true}) {
-        const auto mutated=t::mutate(span[9],[&](const c::Instruction& ins,c::Sequence& change) {
+        const auto mutated=t::mutate(span[9],[&](const c::assembly_instruction& ins,c::instruction_sequence& change) {
             if (!admit_extra && ins.opcode=="v_cmp_ge_i32") {
                 // Wrong bound: discard the whole lane even when K=33.
                 change.emit(ins.opcode,{ins.operands[0],ins.operands[1],std::int64_t(0)});
@@ -105,10 +105,10 @@ void check_tail_faults(const o::Fixture& fixture,t::Machine ready) {
     }
 }
 
-void check_grouped(const o::Fixture& fixture) {
-    t::Machine m;
+void check_grouped(const o::fixture& fixture) {
+    t::instruction_machine m;
     const auto n=app::k0_entry_registers.grouped_n.range;
-    const t::Program guard{&fixture.entry.grouped_early_stop};
+    const t::program guard{&fixture.entry.grouped_early_stop};
     constexpr auto after_guard="label_NoEarlyStop_N0";
     m.reg(n)=0;
     REQUIRE(m.run(guard,after_guard)=="s_endpgm");
@@ -117,46 +117,46 @@ void check_grouped(const o::Fixture& fixture) {
     REQUIRE((m.loads==array{0u,0u}));
 }
 
-void check_output(const o::Fixture& fixture,const t::Machine& zero_k) {
+void check_output(const o::fixture& fixture,const t::instruction_machine& zero_k) {
     const auto in=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto serial=fixture.entry.bindings.serial;
     const auto lane=c::emit_output_lane_mapping({serial,in.mapped_x,in.mapped_y,in.stride_c_n,in.stride_d_n},
-        {in.lanes,c::v(4),c::v(5),c::s(8)},c::OutputSetupEntry::ordinary);
+        {in.lanes,c::v(4),c::v(5),c::s(8)},c::output_setup_entry::ordinary);
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
     const auto end=app::k0_beta_active_labels.output_end;
     auto program=lane;
     program.sections.insert(program.sections.end(),output.beta_zero.sections.begin(),output.beta_zero.sections.end());
     program.sections.insert(program.sections.end(),output.beta_active.sections.begin(),output.beta_active.sections.end());
-    const auto run=[&](const c::KernelAssembly& body,o::LaneCase test) {
+    const auto run=[&](const c::kernel_assembly& body,o::lane_case test) {
         return o::run_lane(body,in,test,end,{},serial.range);
     };
 
     const auto inside=run(program,{.edge=true,.serial=0}),outside=run(program,{.edge=true,.serial=1});
     REQUIRE((inside.exit==end && outside.exit==end && inside.read_c.empty() && outside.read_c.empty()));
-    REQUIRE((inside.edge_offsets==std::vector<std::pair<U32,bool>>{{128,true},{448,true},{768,false},{1088,false}}));
-    REQUIRE((outside.edge_offsets==std::vector<std::pair<U32,bool>>{{132,false},{452,false},{772,false},{1092,false}}));
-    REQUIRE((inside.d_offsets==std::vector<U64>{128,448,0xfffff000,0xfffff000}));
-    REQUIRE((outside.d_offsets==std::vector<U64>(4,0xfffff000)));
-    REQUIRE((inside.stores==std::vector<std::pair<U64,float>>{{0x200080,-1},{0x2001c0,-1}} && outside.stores.empty()));
-    const auto admit=t::mutate(program,[&](const c::Instruction& ins,c::Sequence& change) {
-        if (ins.opcode!="v_cmp_lt_u32" || std::get<c::Reg>(ins.operands[2]).first!=in.m.range.first) return false;
+    REQUIRE((inside.edge_offsets==std::vector<std::pair<u32,bool>>{{128,true},{448,true},{768,false},{1088,false}}));
+    REQUIRE((outside.edge_offsets==std::vector<std::pair<u32,bool>>{{132,false},{452,false},{772,false},{1092,false}}));
+    REQUIRE((inside.d_offsets==std::vector<u64>{128,448,0xfffff000,0xfffff000}));
+    REQUIRE((outside.d_offsets==std::vector<u64>(4,0xfffff000)));
+    REQUIRE((inside.stores==std::vector<std::pair<u64,float>>{{0x200080,-1},{0x2001c0,-1}} && outside.stores.empty()));
+    const auto admit=t::mutate(program,[&](const c::assembly_instruction& ins,c::instruction_sequence& change) {
+        if (ins.opcode!="v_cmp_lt_u32" || std::get<c::register_operand>(ins.operands[2]).first!=in.m.range.first) return false;
         change.emit("v_cmp_le_u32",{ins.operands[0],ins.operands[1],ins.operands[2]});
         return true;
     });
     const auto wrong=run(admit,{.edge=true,.serial=1});
-    REQUIRE((wrong.stores==std::vector<std::pair<U64,float>>{{0x200084,-1},{0x2001c4,-1}}));
+    REQUIRE((wrong.stores==std::vector<std::pair<u64,float>>{{0x200084,-1},{0x2001c4,-1}}));
 
     const auto zero=run(program,{.beta_bits=0x3f000000,.activation=5,.bias=-1,
         .accumulator=std::bit_cast<float>(zero_k.accumulators[0])});
-    REQUIRE((zero.read_c==std::vector<U64>{0x100000,0x100100,0x100200,0x100300}));
-    REQUIRE((zero.stores==std::vector<std::pair<U64,float>>{{0x200000,2},{0x200140,2},{0x200280,2},{0x2003c0,2}}));
+    REQUIRE((zero.read_c==std::vector<u64>{0x100000,0x100100,0x100200,0x100300}));
+    REQUIRE((zero.stores==std::vector<std::pair<u64,float>>{{0x200000,2},{0x200140,2},{0x200280,2},{0x2003c0,2}}));
 }
 
 } // namespace
 
 TEST_CASE("Reduction at the first unroll boundary prefetches and masks the K tail") {
-    const o::Fixture fixture;
-    for (const Boundary want:{Boundary{0,0,0,0},{31,0,31,2},{32,1,0,0},{33,1,1,1}}) {
+    const o::fixture fixture;
+    for (const boundary want:{boundary{0,0,0,0},{31,0,31,2},{32,1,0,0},{33,1,1,1}}) {
         CAPTURE(want.k);
         const auto ready=check_reduction(fixture,want);
         check_tail(fixture,want,ready);
@@ -166,10 +166,10 @@ TEST_CASE("Reduction at the first unroll boundary prefetches and masks the K tai
 }
 
 TEST_CASE("Zero K still applies beta and masks edge stores") {
-    const o::Fixture fixture;
+    const o::fixture fixture;
     check_output(fixture,check_reduction(fixture,{0,0,0,0}));
 }
 
 TEST_CASE("A grouped problem with zero N exits before loading inputs") {
-    check_grouped(o::Fixture{});
+    check_grouped(o::fixture{});
 }

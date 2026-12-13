@@ -31,15 +31,15 @@ int main(int argc,char** argv) {
         const auto& e=entry.bindings;
         const auto lds_inputs=app::k0_reduction_index_inputs(e);
         const auto setup=c::emit_reduction_indices(lds_inputs,app::k0_reduction_index_registers(),false);
-        const c::RegisterName x{"sgprWorkGroup0",e.workgroups.range.part(0)};
-        const c::RegisterName y{"sgprWorkGroup1",e.workgroups.range.part(1)};
-        const c::RegisterName batch{"sgprWorkGroup2",e.workgroups.range.part(2)};
-        const c::GridInputs grid{x,setup.tile_count_x,setup.tile_count_y,e.gsu};
-        const c::GridDecodeRegisters regs{x,y,batch,s(16),v(12,2)};
+        const c::register_name x{"sgprWorkGroup0",e.workgroups.range.part(0)};
+        const c::register_name y{"sgprWorkGroup1",e.workgroups.range.part(1)};
+        const c::register_name batch{"sgprWorkGroup2",e.workgroups.range.part(2)};
+        const c::grid_inputs grid{x,setup.tile_count_x,setup.tile_count_y,e.gsu};
+        const c::grid_decode_registers regs{x,y,batch,s(16),v(12,2)};
         auto xcc=c::emit_xcc_remap({x,e.wgm,e.workgroup_count,"label_skip_WGMXCC","label_XCCG_nonzero"},
             {s(52),s(53),s(49),s(50),s(51),v(12,4)});
-        auto ordinary=c::emit_grid_decode(grid,s(17),regs,c::OrdinaryGridExit{"label_MultiGemmEnd"});
-        auto grouped=c::emit_grid_decode(grid,s(17),regs,c::GroupedGridExit{
+        auto ordinary=c::emit_grid_decode(grid,s(17),regs,c::ordinary_grid_exit{"label_MultiGemmEnd"});
+        auto grouped=c::emit_grid_decode(grid,s(17),regs,c::grouped_grid_exit{
             lds_inputs.free_sizes,"label_EarlyStop_if_wg_exceed","label_NoEarlyStop_wgExceed"});
         // The complete kernel normalizes the split grid Y before WGM in TL-09.
         // This assembly fixture supplies the same register binding at that seam.
@@ -55,9 +55,9 @@ int main(int argc,char** argv) {
             return 0;
         }
 
-        c::KernelAssembly aliases;
+        c::kernel_assembly aliases;
         for (const auto& role:{x,y,batch,e.wgm,e.gsu,setup.tile_count_x,setup.tile_count_y,lds_inputs.free_sizes})
-            aliases.sections.emplace_back(c::ReferenceAlias{role.name,role.range});
+            aliases.sections.emplace_back(c::reference_alias{role.name,role.range});
         constexpr std::string_view symbol="launch_mapping_probe";
         std::ostringstream source;
         source << ".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n.globl " << symbol
@@ -69,7 +69,7 @@ int main(int argc,char** argv) {
             << "label_MultiGemmEnd:\n"
             << c::render_reference_assembly(mapped.instructions)
             << "s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         save(argv[2],source.str());
     } catch (const std::exception& error) {

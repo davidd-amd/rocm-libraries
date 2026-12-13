@@ -10,14 +10,14 @@ namespace tensilelite::app {
 
 inline constexpr auto k1_store_remap=[] {
     using namespace codegen;
-    return StoreRemap{v(7),v(8),v(4),v(5),v(6),8,20,
+    return store_remap{v(7),v(8),v(4),v(5),v(6),8,20,
         {"sgprStrideD1J",s(42)},{"sgprSrdD",s(16,4)},{"sgprSizeI",s(24)},{"sgprSizeJ",s(25)},
         v(10,4),v(21),v(14),v(15),v(9),s(58,2),s(60,2)};
 }();
 
 inline constexpr auto k1_output_registers=[] {
     using namespace codegen;
-    return K1OutputRegisters{
+    return k1_output_register_bindings{
         {v(28,4),v(32,4),v(36,4),v(0),v(0),v(9),v(20),s(12)},
         {v(20,4),v(28,4),v(32,4),v(0),v(0),v(9),v(19),s(58)},
         {v(28,4),v(36,4),v(40,4),v(32,4),v(19),v(9),v(20),s(12)},
@@ -29,24 +29,24 @@ inline constexpr auto k1_output_registers=[] {
         v(14),v(18),s(28,2),s(62,2)};
 }();
 
-inline constexpr codegen::K1OptimizedOutputLabels k1_optimized_output_labels{
+inline constexpr codegen::k1_optimized_output_label_set k1_optimized_output_labels{
     {"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW4_OptNLL_MB_Then"},
     "","label_GW_End"};
 
-inline constexpr codegen::K1OutputLabels k1_zero_output_labels{
+inline constexpr codegen::k1_output_labels k1_zero_output_labels{
     "label_GW_B0_GSU1","label_GW_B0_FD0_GSU1","label_GW_B0_FD0_VW4_GSU1_Then","label_GW_B0_FD0_VW4_GSU1_Else",
     "label_GW_B0_FD0_VW4_GSU1_NonEdge","label_GW_B0_FD0_VW4_GSU1_NonEdgeEnd",
     "label_GW_B0_FD0_VW1_GSU1_Else","label_GW_B0_FD0_VW1_GSU1_Then",
     {"_6","_5","_4"}};
 
-inline constexpr codegen::K1OutputLabels k1_active_output_labels{
+inline constexpr codegen::k1_output_labels k1_active_output_labels{
     "label_GW_B1_GSU1","label_GW_B1_FD0_GSU1","label_GW_B1_FD0_VW4_GSU1_Then","label_GW_B1_FD0_VW4_GSU1_Else",
     "label_GW_B1_FD0_VW4_GSU1_NonEdge","label_GW_B1_FD0_VW4_GSU1_NonEdgeEnd",
     "label_GW_B1_FD0_VW1_GSU1_Else","label_GW_B1_FD0_VW1_GSU1_Then",
     {"_Beta_2","_Beta_1","_Beta"}};
 
-inline codegen::K1OutputInputs k1_output_inputs(codegen::OutputLanes lanes,codegen::OutputLdsOffsets lds,
-    codegen::AccumulatorRange accumulators) {
+inline codegen::k1_output_parameters k1_output_inputs(codegen::output_lanes lanes,codegen::output_lds_offsets lds,
+    codegen::accumulator_range accumulators) {
     using namespace codegen;
     return {lanes,
         {"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},{"sgprNumWorkGroups0",s(14)},{"sgprNumWorkGroups1",s(15)},
@@ -55,8 +55,8 @@ inline codegen::K1OutputInputs k1_output_inputs(codegen::OutputLanes lanes,codeg
         accumulators,lds,grouped_gfx950.tile,k1_store_remap,{"BufferOOB",0xfffff000}};
 }
 
-inline codegen::K1StoreRegions emit_k1_stores(codegen::OutputLanes lanes,codegen::OutputLdsOffsets lds,
-    codegen::AccumulatorRange accumulators) {
+inline codegen::k1_store_regions emit_k1_stores(codegen::output_lanes lanes,codegen::output_lds_offsets lds,
+    codegen::accumulator_range accumulators) {
     return codegen::emit_k1_output(k1_output_inputs(lanes,lds,accumulators),k1_output_registers,k1_optimized_output_labels,k1_zero_output_labels,k1_active_output_labels,"label_GW_End_2");
 }
 

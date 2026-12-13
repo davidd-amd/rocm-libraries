@@ -11,22 +11,22 @@ namespace c=tensilelite::codegen;
 using c::s;
 using c::v;
 
-using Machine=tensilelite::test::WorkspaceMachine;
-using Exit=tensilelite::test::WorkspaceExit;
+using instruction_machine=tensilelite::test::workspace_machine;
+using exit=tensilelite::test::workspace_exit;
 
-constexpr c::WorkspacePartition partition{{"GSU",s(46)},{"SplitIndex",s(6,2)},
+constexpr c::workspace_partition_info partition{{"GSU",s(46)},{"SplitIndex",s(6,2)},
     {"MappedM",s(2)},{"MappedN",s(3)},{"Batch",s(4)}};
-constexpr c::WorkspaceLayout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
+constexpr c::workspace_layout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
     {"CStrideN",s(44)},{"CStrideB",s(45)},4,"workspace_address_direct",{"retire_bpe","retire_c"}};
-constexpr c::WorkspaceAddressRegisters address_regs{s(72,2),s(74,2)};
-constexpr c::WorkspaceStoreInputs input{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},{"TilesN",s(15)},
+constexpr c::workspace_address_registers address_regs{s(72,2),s(74,2)};
+constexpr c::workspace_store_inputs input{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},{"TilesN",s(15)},
     layout.stride_c_n,{"DStrideN",s(42)},{"OOB",0xfffff000},
     {"workspace_store_direct","partial","partial_factor","normal","normal_end","edge_m","edge_n","partial_end","kernel_end"},
     {"retire_scale","retire_scale_srd"}};
 // Noncanonical VGPR and AGPR assignments prove the emitter uses its bindings.
-constexpr c::WorkspaceStoreRegisters store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
+constexpr c::workspace_store_registers store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
     s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Copies",v(30,11)}};
-constexpr c::AccumulatorRange acc{8,4};
+constexpr c::accumulator_range acc{8,4};
 
 TEST_CASE("GSU workspace ranges honor split pitches and reject invalid sizes") {
     const std::array mock{
@@ -38,7 +38,7 @@ TEST_CASE("GSU workspace ranges honor split pitches and reject invalid sizes") {
     for (unsigned i=0;i<mock.size();++i)
         for (unsigned j=0;j<i;++j) REQUIRE(!mock[i].overlaps(mock[j]));
 
-    constexpr c::WorkspaceBytePitches host{0x500000,8192,16384};
+    constexpr c::workspace_byte_pitches host{0x500000,8192,16384};
     const auto a=c::checked_workspace_tile(host,1,1,0,8192);
     const auto mismatch=c::checked_workspace_tile(host,1,0,0,8192);
     REQUIRE((a.begin==0x506000 && a.end==0x508000 && !a.overlaps(mismatch)));
@@ -55,7 +55,7 @@ TEST_CASE("GSU stores select direct or split workspace and mask edge lanes") {
     const auto slice=c::emit_workspace_address(partition,layout,address_regs);
     const auto store=c::emit_workspace_store(slice,acc,input,store_regs);
     const auto run=[&](unsigned count,unsigned index,std::uint64_t d_base,bool edge) {
-        Machine m;
+        instruction_machine m;
         m.word(partition.packed_gsu.range)=0x2220c000|count;
         m.word(partition.index_pair.range)=index;
         m.word(partition.index_pair.range.part(1))=103; // Not part of the split index.
@@ -76,11 +76,11 @@ TEST_CASE("GSU stores select direct or split workspace and mask edge lanes") {
         m.word(s(18))=0xfffff000;
         m.word(s(19))=0x20000;
         m.write(s(20,2),0xabcdef);
-        REQUIRE(m.run(slice.instructions,acc)==Exit::fallthrough);
+        REQUIRE(m.run(slice.instructions,acc)==exit::fallthrough);
         const auto after_address=m.read(s(16,2));
         REQUIRE((m.read(s(20,2))==0xabcdef && m.word(s(18))==0xfffff000 && m.word(s(19))==0x20000));
         REQUIRE(m.run(store,acc,input.labels.split_one,input.labels.kernel_end)==
-            (count==1 ? Exit::final_epilogue : Exit::kernel_end));
+            (count==1 ? exit::final_epilogue : exit::kernel_end));
         REQUIRE((m.read(s(20,2))==0xabcdef && m.word(s(18))==0xfffff000 && m.word(s(19))==0x20000));
         if (count==1) REQUIRE((m.read(s(16,2))==d_base && m.stores.empty()));
         return std::pair{after_address,std::move(m)};
@@ -124,7 +124,7 @@ TEST_CASE("GSU workspace stores honor a 32x16 tile at the N boundary") {
     narrow.tile={32,16};
     const auto store=c::emit_workspace_store(slice,acc,narrow,store_regs);
     const auto run=[&](unsigned n,unsigned tiles_n,unsigned wg_n,unsigned lane_n) {
-        Machine m;
+        instruction_machine m;
         m.word(partition.packed_gsu.range)=2;
         m.word(partition.x.range)=1;
         m.word(partition.y.range)=wg_n;
@@ -138,7 +138,7 @@ TEST_CASE("GSU workspace stores honor a 32x16 tile at the N boundary") {
         m.word(store_regs.lane.n)=lane_n;
         m.write(s(16,2),0x500000); // Workspace tile base after descriptor adjustment.
         m.word(s(18))=0xfffff000;
-        REQUIRE(m.run(store,acc,narrow.labels.split_one,narrow.labels.kernel_end)==Exit::kernel_end);
+        REQUIRE(m.run(store,acc,narrow.labels.split_one,narrow.labels.kernel_end)==exit::kernel_end);
         return m;
     };
     auto full=run(48,3,2,32);

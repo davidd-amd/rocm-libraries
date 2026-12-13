@@ -15,28 +15,28 @@ namespace index_check {
 namespace c=tensilelite::codegen;
 namespace a=tensilelite::app;
 
-struct LaneMachine {
+struct lane_machine {
     std::array<std::uint32_t,128> vector_regs{},scalar_regs{};
     bool vcc=false,scc=false;
     unsigned waits=0;
 
-    std::uint32_t& reg(c::Reg r) {
+    std::uint32_t& reg(c::register_operand r) {
         REQUIRE(r.width==1);
-        return (r.bank==c::Bank::Scalar ? scalar_regs : vector_regs).at(r.first);
+        return (r.bank==c::operand_bank::scalar ? scalar_regs : vector_regs).at(r.first);
     }
-    void execute(const c::KernelAssembly& program) {
+    void execute(const c::kernel_assembly& program) {
         for (const auto& section:program.sections) {
-            const auto* stream=std::get_if<c::ReferenceInstructions>(&section);
+            const auto* stream=std::get_if<c::reference_instructions>(&section);
             if (!stream) continue;
             for (const auto& node:stream->sequence.nodes()) {
-                const auto& inst=std::get<c::Instruction>(node);
+                const auto& inst=std::get<c::assembly_instruction>(node);
                 const auto& op=inst.opcode;
                 const auto value=[&](unsigned i) {
                     const auto& operand=inst.operands.at(i);
-                    if (const auto* r=std::get_if<c::Reg>(&operand)) return reg(*r);
+                    if (const auto* r=std::get_if<c::register_operand>(&operand)) return reg(*r);
                     return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
                 };
-                const auto put=[&](std::uint32_t x) { reg(std::get<c::Reg>(inst.operands[0]))=x; };
+                const auto put=[&](std::uint32_t x) { reg(std::get<c::register_operand>(inst.operands[0]))=x; };
                 const auto float_value=[&](unsigned i) { return std::bit_cast<float>(value(i)); };
                 const auto put_float=[&](float x) { put(std::bit_cast<std::uint32_t>(x)); };
                 if (op=="v_and_b32") put(value(1)&value(2));
@@ -76,31 +76,31 @@ struct LaneMachine {
     }
 };
 
-struct LaneExpected { unsigned serial,read_a,read_b,write_a,write_b; };
+struct lane_expected { unsigned serial,read_a,read_b,write_a,write_b; };
 inline constexpr std::array lane_expectations{
-    LaneExpected{0,0,2176,0,2176}, LaneExpected{1,64,2178,2,2178},
-    LaneExpected{15,1016,2206,30,2206}, LaneExpected{16,8,2464,32,2208},
-    LaneExpected{31,1024,2494,62,2238}, LaneExpected{32,16,2752,64,2240},
-    LaneExpected{63,1040,3070,126,2302}, LaneExpected{64,1088,2176,136,2304},
-    LaneExpected{127,2128,3070,262,2430}, LaneExpected{128,0,2208,272,2464},
-    LaneExpected{255,2128,3102,534,2718},
+    lane_expected{0,0,2176,0,2176}, lane_expected{1,64,2178,2,2178},
+    lane_expected{15,1016,2206,30,2206}, lane_expected{16,8,2464,32,2208},
+    lane_expected{31,1024,2494,62,2238}, lane_expected{32,16,2752,64,2240},
+    lane_expected{63,1040,3070,126,2302}, lane_expected{64,1088,2176,136,2304},
+    lane_expected{127,2128,3070,262,2430}, lane_expected{128,0,2208,272,2464},
+    lane_expected{255,2128,3102,534,2718},
 };
 
-inline void addresses(LaneMachine& m,const c::ReductionIndices& result,const LaneExpected& expect) {
+inline void addresses(lane_machine& m,const c::reduction_indices& result,const lane_expected& expect) {
     REQUIRE(m.reg(result.read_a.range)==expect.read_a);
     REQUIRE(m.reg(result.read_b.range)==expect.read_b);
     REQUIRE(m.reg(result.write_a.range)==expect.write_a);
     REQUIRE(m.reg(result.write_b.range)==expect.write_b);
 }
 
-inline c::ReductionIndexInputs ordinary_32x16_indices(const c::KernelEntryBindings& entry) {
+inline c::reduction_index_inputs ordinary_32x16_indices(const c::kernel_entry_bindings& entry) {
     auto config=a::ordinary_gfx950;
     config.tile={32,16};
     config.wave_group={2,1};
     config.workgroup={16,8,1};
     REQUIRE(c::validate_configuration(config).empty());
     auto input=a::configure_indices(a::k0_reduction_index_inputs(entry),config);
-    input.tile_count=c::StaticTileCount::scalar_pow2;
+    input.tile_count=c::static_tile_count::scalar_pow2;
     // B uses the captured 16-column LDS layout. A keeps its K0 layout.
     input.layouts[1].k_stride=64;
     input.layouts[1].write_columns=16;
@@ -117,16 +117,16 @@ inline void check_asymmetric_reduction_indices() {
     const auto regs=a::k0_reduction_index_registers();
     // Lanes 0 and 64 use different A waves but the same B read address.
     constexpr std::array expected{
-        LaneExpected{0,0,2176,0,2176}, LaneExpected{16,8,2304,32,2208},
-        LaneExpected{63,1040,2622,126,2302}, LaneExpected{64,1088,2176,136,2304},
-        LaneExpected{127,2128,2622,262,2430},
+        lane_expected{0,0,2176,0,2176}, lane_expected{16,8,2304,32,2208},
+        lane_expected{63,1040,2622,126,2302}, lane_expected{64,1088,2176,136,2304},
+        lane_expected{127,2128,2622,262,2430},
     };
     for (const bool grouped:{false,true}) {
         CAPTURE(grouped);
         const auto result=c::emit_reduction_indices(input,regs,grouped);
         for (const auto& expect:expected) {
             CAPTURE(expect.serial);
-            LaneMachine machine;
+            lane_machine machine;
             machine.reg(input.serial.range)=expect.serial;
             machine.reg(input.free_sizes.range.part(0))=33;
             machine.reg(input.free_sizes.range.part(1))=17;
@@ -171,7 +171,7 @@ inline void check_reduction_indices() {
         const auto result=c::emit_reduction_indices(in,registers,grouped);
         for (const auto& expect:lane_expectations) {
             CAPTURE(expect.serial);
-            LaneMachine m;
+            lane_machine m;
             m.reg(in.serial.range)=expect.serial;
             m.reg(in.free_sizes.range.part(0))=33;
             m.reg(in.free_sizes.range.part(1))=64;
@@ -186,7 +186,7 @@ inline void check_reduction_indices() {
             REQUIRE(m.waits==1);
         }
 
-        LaneMachine m;
+        lane_machine m;
         m.reg(in.free_sizes.range.part(0))=0;
         m.reg(in.free_sizes.range.part(1))=65;
         m.execute(result.instructions);
@@ -194,7 +194,7 @@ inline void check_reduction_indices() {
         REQUIRE(m.reg(result.tile_count_y.range)==3);
     }
 
-    in.tile_count=c::StaticTileCount::scalar_pow2;
+    in.tile_count=c::static_tile_count::scalar_pow2;
     for (const bool grouped:{false,true}) {
         CAPTURE(grouped);
         const auto product=c::emit_reduction_indices(in,registers,grouped);
@@ -202,7 +202,7 @@ inline void check_reduction_indices() {
                 std::array{0u,1u,0u,1u},std::array{32u,33u,1u,2u},
                 std::array{64u,65u,2u,3u},std::array{0xffffffe0u,0xffffffffu,0x7ffffffu,0x8000000u}}) {
             CAPTURE(m_size, n_size);
-            LaneMachine machine;
+            lane_machine machine;
             machine.reg(in.serial.range)=lane_expectations.back().serial;
             machine.reg(in.free_sizes.range.part(0))=m_size;
             machine.reg(in.free_sizes.range.part(1))=n_size;

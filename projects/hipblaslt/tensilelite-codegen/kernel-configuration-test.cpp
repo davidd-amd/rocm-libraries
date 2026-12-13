@@ -13,34 +13,34 @@ namespace app=tensilelite::app;
 namespace c=tensilelite::codegen;
 namespace k=tensilelite::kernel;
 
-void check_tile_origin(const c::KernelConfiguration& config,unsigned expected) {
-    c::batch_detail::Writer writer;
+void check_tile_origin(const c::kernel_configuration& config,unsigned expected) {
+    c::batch_detail::writer writer;
     c::batch_detail::tile_offset(writer,c::s(18,2),{"Wg",c::s(2)},config.tile[0],nullptr);
-    tensilelite::test::Machine m;
+    tensilelite::test::instruction_machine m;
     m.write(c::s(2),3);
     m.execute(writer.assembly);
     REQUIRE(m.read(c::s(18,2))==expected);
 }
 
-void check_mfma(const c::KernelConfiguration& config,unsigned first,unsigned second) {
-    c::reduction_detail::Writer writer;
-    const c::ReductionOperandPairs data{{"vgprA",c::v(6,2)},{"vgprB",c::v(10,2)},{"unused",c::v(14,2)}};
+void check_mfma(const c::kernel_configuration& config,unsigned first,unsigned second) {
+    c::reduction_detail::writer writer;
+    const c::reduction_operand_pairs data{{"vgprA",c::v(6,2)},{"vgprB",c::v(10,2)},{"unused",c::v(14,2)}};
     c::reduction_detail::mfma(writer,data,{0,4},2,config.mfma,config.operand_order);
-    const auto& instruction=std::get<c::Instruction>(
-        std::get<c::ReferenceInstructions>(writer.assembly.sections.at(0)).sequence.nodes().at(0));
+    const auto& instruction=std::get<c::assembly_instruction>(
+        std::get<c::reference_instructions>(writer.assembly.sections.at(0)).sequence.nodes().at(0));
     REQUIRE(instruction.opcode=="v_mfma_f32_16x16x16_f16");
-    REQUIRE(std::get<c::Reg>(instruction.operands.at(1)).first==first);
-    REQUIRE(std::get<c::Reg>(instruction.operands.at(2)).first==second);
+    REQUIRE(std::get<c::register_operand>(instruction.operands.at(1)).first==first);
+    REQUIRE(std::get<c::register_operand>(instruction.operands.at(2)).first==second);
 }
 
-void check_external_selection(const c::KernelConfiguration& config,unsigned second_record,unsigned global) {
+void check_external_selection(const c::kernel_configuration& config,unsigned second_record,unsigned global) {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto regs=app::resolve_k0_grouped_registers(entry.bindings);
     const auto& layout=app::external_layout(config.arguments);
     const auto selection=c::emit_grouped_selection(entry.bindings,{124,layout.record_bytes},regs.selection,
         app::k0_grouped_labels,config.tile);
     const auto external=c::emit_external_arguments(selection,selection.table_base,layout,app::k0_external_registers(regs.packed.fields));
-    tensilelite::test::Machine m;
+    tensilelite::test::instruction_machine m;
     m.memory.resize(512/4);
     // Problem 0 (M=17, N=1) has one K0 workgroup and two K1 workgroups.
     m.memory[0]=17; m.memory[1]=1; m.memory[2]=1; m.memory[3]=32;
@@ -63,22 +63,22 @@ void check_external_selection(const c::KernelConfiguration& config,unsigned seco
     REQUIRE((m.loads.at(4)==std::pair{second_record+32,8u}));
 }
 
-c::OutputStaging k1_staging(bool optimized) {
+c::output_staging k1_staging(bool optimized) {
     using c::s;
     using c::v;
-    const c::OutputSetup setup{{},{0,4},{v(0),v(1),v(2),v(3)},
+    const c::output_setup setup{{},{0,4},{v(0),v(1),v(2),v(3)},
         {{{"sgprSrdC",s(20,4)},{"sgprSrdD",s(16,4)}}},
         {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
          {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
          {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
     const auto& config=app::grouped_gfx950;
-    const c::OutputStagingInputs input{{"vgprSerial",v(27)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
+    const c::output_staging_inputs input{{"vgprSerial",v(27)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
         {"sgprWorkGroup2",s(4)},{"sgprSizeI",s(24)},{"Srd127_96",0x20000},
-        optimized ? c::OutputStagingLabels{"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"}
-                  : c::OutputStagingLabels{"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},
+        optimized ? c::output_staging_labels{"label_Load_Biasf32_0","label_Load_Biasf16_0","label_Load_Bias_End"}
+                  : c::output_staging_labels{"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"},
         config.tile,{0,static_cast<unsigned>(config.workgroup.threads())*4,config.epilogue_lds_base},false};
     return c::emit_output_staging(setup,input,{v(14),v(15),v(16),v(17),v(9),s(8)},
-        optimized ? c::OutputStagingEntry::optimized : c::OutputStagingEntry::after_workspace_join);
+        optimized ? c::output_staging_entry::optimized : c::output_staging_entry::after_workspace_join);
 }
 
 } // namespace
@@ -120,7 +120,7 @@ TEST_CASE("Unsupported kernel profiles and malformed configurations report their
     REQUIRE(c::validate_configuration(invalid)=="workgroup");
     invalid=k::describe(k::k1_request); invalid.tile[0]=32;
     REQUIRE(c::validate_configuration(invalid)=="macro tile or matrix wave group");
-    invalid=k::describe(k::k1_request); invalid.arguments=static_cast<c::LaunchAbi>(4);
+    invalid=k::describe(k::k1_request); invalid.arguments=static_cast<c::launch_abi>(4);
     REQUIRE(c::validate_configuration(invalid)=="argument layout");
     REQUIRE(std::holds_alternative<k::generation_error>(k::generate({"bogus","gfx950",64})));
     REQUIRE(std::holds_alternative<k::generation_error>(k::generate({"k0","gfx1100",64})));

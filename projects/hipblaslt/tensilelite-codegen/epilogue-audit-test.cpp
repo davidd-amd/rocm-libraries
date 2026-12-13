@@ -13,23 +13,23 @@ namespace model=tensilelite::test::output_setup;
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
 
-struct Audit {
-    o::Fixture fixture;
-    c::OutputVariantInputs inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
-    c::OrdinaryOutput output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
-    c::KernelAssembly variants=output.beta_zero;
+struct audit {
+    o::fixture fixture;
+    c::output_variant_inputs inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
+    c::ordinary_output output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
+    c::kernel_assembly variants=output.beta_zero;
 
-    Audit() {
+    audit() {
         variants.sections.insert(variants.sections.end(),output.beta_active.sections.begin(),output.beta_active.sections.end());
     }
 
-    o::LaneResult run(o::LaneCase request,bool scale=false,unsigned bias_type=0,
+    o::lane_result run(o::lane_case request,bool scale=false,unsigned bias_type=0,
                       std::optional<std::uint32_t> bias_data={}) const {
         constexpr std::uint64_t scale_base=0x120000001000,bias_base=0x120000002000;
         const auto& e=output.setup.epilogue;
         const auto& mapped=fixture.traversal.partition.mapped;
         const unsigned m=request.edge ? 32 : 0;
-        model::Machine stager;
+        model::instruction_machine stager;
         stager.reg(mapped.x.range)=stager.reg(mapped.y.range)=request.edge ? 1 : 0;
         stager.reg(inputs.m.range)=request.edge ? 33 : 64;
         stager.pair(e.scale.range,scale ? scale_base : 0);
@@ -37,7 +37,7 @@ struct Audit {
         stager.reg(e.bias_type.range)=bias_type;
         stager.memory.emplace(scale_base+4*m,0x40000000u);
         if (bias_data) stager.memory.emplace(bias_base+(bias_type==4 ? 2 : 4)*m,*bias_data);
-        stager.run(model::Program(output.staging.instructions));
+        stager.run(model::program(output.staging.instructions));
         UNSCOPED_INFO("stage bias and alpha-vector scale into two LDS words");
         REQUIRE(stager.lds.size()==2);
         const auto bias=stager.lds.at(0),scale_value=stager.lds.at(1024);
@@ -55,7 +55,7 @@ struct Audit {
     }
 };
 
-void expect_values(const o::LaneResult& r,float expected,std::string_view description) {
+void expect_values(const o::lane_result& r,float expected,std::string_view description) {
     UNSCOPED_INFO("the in-bounds lane must store all four elements");
     REQUIRE(r.stores.size()==4);
     for (const auto& [address,value]:r.stores) {
@@ -64,11 +64,11 @@ void expect_values(const o::LaneResult& r,float expected,std::string_view descri
     }
 }
 
-void check_route_and_scaling(const Audit& a) {
-    const model::Program beta(a.output.beta_zero);
+void check_route_and_scaling(const audit& a) {
+    const model::program beta(a.output.beta_zero);
     const auto& cmp=*beta.instructions.at(0).first;
     const auto& branch=*beta.instructions.at(1).first;
-    const auto beta_reg=std::get<c::Reg>(cmp.operands.at(0));
+    const auto beta_reg=std::get<c::register_operand>(cmp.operands.at(0));
     UNSCOPED_INFO("raw beta word must be compared with zero before branching to beta-active");
     REQUIRE((cmp.opcode=="s_cmpk_eq_u32" && beta_reg.first==a.inputs.beta.range.first &&
             std::get<std::int64_t>(cmp.operands.at(1))==0 && branch.opcode=="s_cbranch_scc0" &&
@@ -88,29 +88,29 @@ void check_route_and_scaling(const Audit& a) {
     expect_values(a.run({},true,4,0x7e00c400u),-1.0f,"FP16 bias must use its low word");
 }
 
-void check_activation_and_mask(const Audit& a) {
-    struct Row { c::Activation type; float value; };
+void check_activation_and_mask(const audit& a) {
+    struct row { c::activation_kind type; float value; };
     constexpr std::array rows{
-        Row{c::Activation::None,-1},Row{c::Activation::Gelu,-0.158808f},Row{c::Activation::Relu,0},
-        Row{c::Activation::Sigmoid,0.2689414f},Row{c::Activation::Silu,-0.2689414f},Row{c::Activation::Clamp,-0.5f}};
+        row{c::activation_kind::none,-1},row{c::activation_kind::gelu,-0.158808f},row{c::activation_kind::relu,0},
+        row{c::activation_kind::sigmoid,0.2689414f},row{c::activation_kind::silu,-0.2689414f},row{c::activation_kind::clamp,-0.5f}};
     for (const auto [type,expected]:rows) {
         using c::s;
         using c::v;
         auto activation=c::activate(type,v(24),v(25),s(61),s(62));
-        if (type==c::Activation::Relu) {
-            const auto& clamp=std::get<c::Instruction>(activation.nodes().at(0));
+        if (type==c::activation_kind::relu) {
+            const auto& clamp=std::get<c::assembly_instruction>(activation.nodes().at(0));
             UNSCOPED_INFO("direct ReLU must clamp negative values to zero");
             REQUIRE((activation.nodes().size()==1 && clamp.opcode=="v_max_f32" &&
                     std::get<std::int64_t>(clamp.operands.at(2))==0));
         }
-        c::KernelAssembly direct;
+        c::kernel_assembly direct;
         const auto count=activation.nodes().size();
-        direct.sections.emplace_back(c::ReferenceInstructions{std::move(activation),std::vector<c::ReferenceNodeStyle>(count)});
-        model::Machine single;
+        direct.sections.emplace_back(c::reference_instructions{std::move(activation),std::vector<c::reference_node_style>(count)});
+        model::instruction_machine single;
         single.reg(v(24))=model::f32(-1);
         single.reg(s(61))=model::f32(-0.5f);
         single.reg(s(62))=model::f32(0.75f);
-        single.run(model::Program(direct));
+        single.run(model::program(direct));
         UNSCOPED_INFO("direct activation literal");
         REQUIRE(std::abs(std::bit_cast<float>(single.reg(v(24)))-expected)<2e-6f);
         // 3 * 0.5 * 2 + 6 * 0.5 - 7 = -1. ReLU before bias would store -1.
@@ -132,9 +132,9 @@ void check_activation_and_mask(const Audit& a) {
 } // namespace
 
 TEST_CASE("The epilogue routes beta and consumes the staged bias and scale") {
-    check_route_and_scaling(Audit{});
+    check_route_and_scaling(audit{});
 }
 
 TEST_CASE("The epilogue applies activation after the affine sum and masks edge lanes") {
-    check_activation_and_mask(Audit{});
+    check_activation_and_mask(audit{});
 }

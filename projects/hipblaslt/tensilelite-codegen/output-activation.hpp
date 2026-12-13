@@ -12,9 +12,9 @@ inline std::string reference_activation_label(std::string_view name,std::string_
     return std::string("label_Activation_").append(name).append(suffix);
 }
 
-template<class EmitArm>
-inline void emit_reference_activation_routes(reduction_detail::Writer& w,RegisterName type,
-    std::string_view suffix,const EmitArm& emit_arm) {
+template<class arm_emitter>
+inline void emit_reference_activation_routes(reduction_detail::writer& w,register_name type,
+    std::string_view suffix,const arm_emitter& emit_arm) {
     for (const auto& spec:activation_specs) {
         const auto kind=static_cast<unsigned>(spec.kind);
         w.op("activationType == "+std::to_string(kind),"s_cmpk_eq_u32",batch_detail::named(type),kind);
@@ -32,31 +32,31 @@ inline void emit_reference_activation_routes(reduction_detail::Writer& w,Registe
 
 namespace output_activation_detail {
 
-template<std::size_t Count>
-inline void append_activation_node(Sequence& seq,const Instruction& inst) {
-    [&]<std::size_t... I>(std::index_sequence<I...>) {
-        seq.emit(inst.opcode,{inst.operands[I]...});
-    }(std::make_index_sequence<Count>{});
+template<std::size_t count>
+inline void append_activation_node(instruction_sequence& seq,const assembly_instruction& inst) {
+    [&]<std::size_t... indices>(std::index_sequence<indices...>) {
+        seq.emit(inst.opcode,{inst.operands[indices]...});
+    }(std::make_index_sequence<count>{});
 }
 
 } // namespace output_activation_detail
 
 // The operand style can name either an ordinary or an optimized output VGPR.
-inline void emit_reference_activation(reduction_detail::Writer& w,Activation kind,
-    batch_detail::StyledOperand value,Reg temporary,RegisterName alpha,RegisterName beta) {
+inline void emit_reference_activation(reduction_detail::writer& w,activation_kind kind,
+    batch_detail::styled_operand value,register_operand temporary,register_name alpha,register_name beta) {
     using namespace output_activation_detail;
     using batch_detail::named;
-    const auto* reg=std::get_if<Reg>(&value.value);
+    const auto* reg=std::get_if<register_operand>(&value.value);
     if (!reg) throw std::invalid_argument("activation result must be a register");
     auto seq=activate(kind,*reg,temporary,alpha.range,beta.range);
     if (seq.nodes().empty()) return;
-    if (kind==Activation::Silu) {
+    if (kind==activation_kind::silu) {
         // The shared operation uses the equivalent FP32 hexadecimal literal.
         // Keep the historical decimal token in the K0 reference rendering.
-        Sequence decimal;
+        instruction_sequence decimal;
         bool first=true;
         for (const auto& node:seq.nodes()) {
-            auto inst=std::get<Instruction>(node);
+            auto inst=std::get<assembly_instruction>(node);
             if (std::exchange(first,false)) inst.operands[1]=std::string("-1.4426950408889634");
             switch (inst.operands.size()) {
             case 1: append_activation_node<1>(decimal,inst); break;
@@ -67,14 +67,14 @@ inline void emit_reference_activation(reduction_detail::Writer& w,Activation kin
         }
         seq=std::move(decimal);
     }
-    std::vector<ReferenceNodeStyle> styles;
+    std::vector<reference_node_style> styles;
     const auto comments=activation_spec(kind).comments;
-    const auto same=[](Reg a,Reg b) { return a.bank==b.bank && a.first==b.first && a.width==b.width; };
+    const auto same=[](register_operand a,register_operand b) { return a.bank==b.bank && a.first==b.first && a.width==b.width; };
     for (const auto& node:seq.nodes()) {
-        const auto& inst=std::get<Instruction>(node);
-        std::vector<ReferenceOperand> formats(inst.operands.size());
+        const auto& inst=std::get<assembly_instruction>(node);
+        std::vector<reference_operand> formats(inst.operands.size());
         for (std::size_t i=0;i<inst.operands.size();++i) {
-            if (const auto* item=std::get_if<Reg>(&inst.operands[i])) {
+            if (const auto* item=std::get_if<register_operand>(&inst.operands[i])) {
                 if (same(*item,*reg)) formats[i]=value.format;
                 else if (same(*item,alpha.range)) formats[i]=named(alpha).format;
                 else if (same(*item,beta.range)) formats[i]=named(beta).format;
@@ -84,7 +84,7 @@ inline void emit_reference_activation(reduction_detail::Writer& w,Activation kin
         styles.emplace_back(std::move(formats),comments[styles.size()]);
     }
     if (styles.size()!=comments.size()) throw std::invalid_argument("activation comment shape");
-    w.assembly.sections.emplace_back(ReferenceInstructions{std::move(seq),std::move(styles)});
+    w.assembly.sections.emplace_back(reference_instructions{std::move(seq),std::move(styles)});
 }
 
 } // namespace tensilelite::codegen

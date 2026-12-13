@@ -7,7 +7,7 @@
 
 namespace tensilelite::codegen {
 
-struct ReductionReadLayout {
+struct reduction_read_layout {
     std::array<unsigned,2> step_elements{16,512}, step_bytes{32,1152};
     unsigned b_lane_bytes=64;
     std::array<unsigned,2> tile{32,32};
@@ -19,23 +19,23 @@ namespace tensilelite::codegen::reduction_detail {
 
 using batch_detail::hex;
 using batch_detail::named;
-using batch_detail::StyledOperand;
+using batch_detail::styled_operand;
 
 // The writer printed the same expression twice for a register pair, then
 // added the lane delta at the end of the upper expression.
-inline StyledOperand range(RegisterName name,unsigned offset,unsigned width,unsigned extra_zeros=0) {
+inline styled_operand range(register_name name,unsigned offset,unsigned width,unsigned extra_zeros=0) {
     auto op=named(name,offset,width,true);
-    auto& format=std::get<SymbolicRegister>(op.format);
+    auto& format=std::get<symbolic_register>(op.format);
     format.additional_zero_terms=extra_zeros;
     format.range_end_from_start=true;
     return op;
 }
 
-struct Writer : batch_detail::Writer {
-    template<class... Args>
-    void memory(ReferenceMemoryOffset offset,std::string comment,std::string_view opcode,Args... args) {
+struct writer : batch_detail::writer {
+    template<class... arg_types>
+    void memory(reference_memory_offset offset,std::string comment,std::string_view opcode,arg_types... args) {
         op(std::move(comment),opcode,args...);
-        std::get<ReferenceInstructions>(assembly.sections.back()).styles.back().memory_offset=offset;
+        std::get<reference_instructions>(assembly.sections.back()).styles.back().memory_offset=offset;
     }
 };
 
@@ -43,26 +43,26 @@ inline unsigned d16_staging_index(unsigned element,unsigned count) {
     return element/2+(element%2)*(count/2);
 }
 
-inline unsigned global_read_count(const BatchReadRegisters& reads) {
+inline unsigned global_read_count(const batch_read_registers& reads) {
     if (!reads.vector_coordinates) {
         const auto offsets=reads.scalar_offsets.range;
         offsets.validate();
-        if (offsets.bank!=Bank::Scalar || !scalar_read_offset_width(offsets.width))
+        if (offsets.bank!=operand_bank::scalar || !scalar_read_offset_width(offsets.width))
             throw std::invalid_argument("invalid scalar prefetch offsets");
         return offsets.width+1;
     }
     const auto slots=reads.lane_offset.range.width;
     reads.lane_offset.range.validate();
-    if (reads.lane_offset.range.bank!=Bank::Vector || (slots!=1 && slots!=2))
+    if (reads.lane_offset.range.bank!=operand_bank::vector || (slots!=1 && slots!=2))
         throw std::invalid_argument("invalid vector prefetch offsets");
     return slots;
 }
 
-inline unsigned staging_width(const BatchReadRegisters& reads) {
+inline unsigned staging_width(const batch_read_registers& reads) {
     return reads.vector_coordinates ? 4 : global_read_count(reads);
 }
 
-inline void load_half(Writer& w,const BatchReadRegisters& r,RegisterName staging,unsigned element) {
+inline void load_half(writer& w,const batch_read_registers& r,register_name staging,unsigned element) {
     const auto offset=element ? named(r.scalar_offsets,element-1,1,true)
         : batch_detail::operand(std::int64_t{0});
     w.memory({0,true},"G -> Reg 0_0_"+std::to_string(element)+"_0",
@@ -71,7 +71,7 @@ inline void load_half(Writer& w,const BatchReadRegisters& r,RegisterName staging
         named(r.descriptor,0,4),offset);
 }
 
-inline void input_load(Writer& w,const BatchReadRegisters& reads,RegisterName staging,unsigned i) {
+inline void input_load(writer& w,const batch_read_registers& reads,register_name staging,unsigned i) {
     if (!reads.vector_coordinates) {
         load_half(w,reads,staging,i);
         return;
@@ -82,8 +82,8 @@ inline void input_load(Writer& w,const BatchReadRegisters& reads,RegisterName st
         range(staging,i*dwords,dwords),named(reads.lane_offset,i,1,true),named(reads.descriptor,0,4),0);
 }
 
-inline void input_lds_write(Writer& w,RegisterName address,RegisterName staging,unsigned tensor,
-    unsigned i,unsigned pitch,unsigned bank,const BatchReadRegisters& reads) {
+inline void input_lds_write(writer& w,register_name address,register_name staging,unsigned tensor,
+    unsigned i,unsigned pitch,unsigned bank,const batch_read_registers& reads) {
     const auto index=std::to_string(i);
     const auto offset=i*pitch;
     const auto terms=tensor==0 ? "(0*LSCA)*(MT0I+PAD) + ("+index+"*LSPA)"
@@ -101,19 +101,19 @@ inline void input_lds_write(Writer& w,RegisterName address,RegisterName staging,
     }
 }
 
-inline void lds_sync(Writer& w,std::string_view message,unsigned threads,bool skip_force_wait_comment=true) {
+inline void lds_sync(writer& w,std::string_view message,unsigned threads,bool skip_force_wait_comment=true) {
     if (threads==64) {
-        w.assembly.sections.emplace_back(ReferenceComment{"Skip barrier: NumThreads=64"+std::string(message),
-            ReferenceCommentStyle::line});
+        w.assembly.sections.emplace_back(reference_comment{"Skip barrier: NumThreads=64"+std::string(message),
+            reference_comment_style::line});
         return;
     }
     if (skip_force_wait_comment)
-        w.assembly.sections.emplace_back(ReferenceComment{"Skip force waitcnt0",ReferenceCommentStyle::line});
+        w.assembly.sections.emplace_back(reference_comment{"Skip force waitcnt0",reference_comment_style::line});
     w.op(std::string(message),"s_barrier");
 }
 
-inline void packed_local_reads(Writer& w,RegisterName a,RegisterName b,RegisterName b_high,
-    RegisterName read_a,RegisterName read_b,const ReductionReadLayout& layout,
+inline void packed_local_reads(writer& w,register_name a,register_name b,register_name b_high,
+    register_name read_a,register_name read_b,const reduction_read_layout& layout,
     unsigned buffer,unsigned lds_bank,std::string_view before_b={}) {
     if (buffer>1 || lds_bank>1) throw std::invalid_argument("LDS pipeline buffer");
     const auto desc=[&](unsigned tensor,unsigned i) {

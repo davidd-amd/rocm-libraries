@@ -12,28 +12,28 @@ namespace {
 
 namespace app=tensilelite::app;
 namespace c=tensilelite::codegen;
-using tensilelite::test::Machine;
-using tensilelite::test::WorkspaceExit;
-using tensilelite::test::WorkspaceMachine;
+using tensilelite::test::instruction_machine;
+using tensilelite::test::workspace_exit;
+using tensilelite::test::workspace_machine;
 using c::s;
 using c::v;
 
-void put_pointer(Machine& m,unsigned relative,std::uint64_t value) {
+void put_pointer(instruction_machine& m,unsigned relative,std::uint64_t value) {
     m.memory.at(relative/4)=value;
     m.memory.at(relative/4+1)=value>>32;
 }
 
-std::vector<const c::Instruction*> instructions(const c::KernelAssembly& code) {
-    std::vector<const c::Instruction*> result;
+std::vector<const c::assembly_instruction*> instructions(const c::kernel_assembly& code) {
+    std::vector<const c::assembly_instruction*> result;
     for (const auto& section:code.sections)
-        if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
+        if (const auto* body=std::get_if<c::reference_instructions>(&section))
             for (const auto& node:body->sequence.nodes())
-                if (const auto* inst=std::get_if<c::Instruction>(&node))
+                if (const auto* inst=std::get_if<c::assembly_instruction>(&node))
                     result.push_back(inst);
     return result;
 }
 
-bool waits_after_pointer_loads(const c::KernelAssembly& code) {
+bool waits_after_pointer_loads(const c::kernel_assembly& code) {
     const auto ops=instructions(code);
     unsigned checked=0;
     for (std::size_t i=0;i<ops.size();++i) {
@@ -45,19 +45,19 @@ bool waits_after_pointer_loads(const c::KernelAssembly& code) {
     return checked==4;
 }
 
-bool mutate_first_load_or_wait(c::KernelAssembly& code,bool remove_wait) {
+bool mutate_first_load_or_wait(c::kernel_assembly& code,bool remove_wait) {
     const auto op=remove_wait ? "s_waitcnt" : "s_load_dwordx2";
     for (auto& section:code.sections) {
-        auto* body=std::get_if<c::ReferenceInstructions>(&section);
+        auto* body=std::get_if<c::reference_instructions>(&section);
         if (!body) continue;
-        c::Sequence replacement;
+        c::instruction_sequence replacement;
         bool changed=false;
         for (const auto& node:body->sequence.nodes()) {
-            if (const auto* label=std::get_if<c::Label>(&node)) {
+            if (const auto* label=std::get_if<c::assembly_label>(&node)) {
                 replacement.label(label->name);
                 continue;
             }
-            const auto& inst=std::get<c::Instruction>(node);
+            const auto& inst=std::get<c::assembly_instruction>(node);
             const auto& args=inst.operands;
             if (!changed && inst.opcode==op) {
                 changed=true;
@@ -73,7 +73,7 @@ bool mutate_first_load_or_wait(c::KernelAssembly& code,bool remove_wait) {
             }
         }
         if (!changed) continue;
-        *body=c::ReferenceInstructions{std::move(replacement),{}};
+        *body=c::reference_instructions{std::move(replacement),{}};
         return true;
     }
     return false;
@@ -83,8 +83,8 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto inputs=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
-    const auto inline_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::Inline);
-    const auto array_args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    const auto inline_args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::inline_arguments);
+    const auto array_args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
     REQUIRE(array_args.pointer_array_offsets->c.offset==0x84);
     const auto strided=c::emit_batch_addresses(inline_args,inputs,regs);
     const auto pointer=c::emit_batch_addresses(array_args,inputs,regs);
@@ -92,7 +92,7 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
     const auto d_base=s(regs.stores[1].descriptor.range.first,2);
 
     const auto state=[&](unsigned type,unsigned batch,std::uint64_t c_offset,unsigned count=1u) {
-        Machine m;
+        instruction_machine m;
         m.memory.resize(0x6000/4);
         m.write(inputs.arg_type.range,0xab000000u|type);
         m.write(inputs.gsu.range,0x2220c000u|count);
@@ -111,7 +111,7 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
 
     auto inline_run=state(0,3,0x2000);
     REQUIRE((inline_run.execute(strided.cd).empty() && inline_run.loads.empty()));
-    REQUIRE(inline_run.read(c_base)==Machine::base+0x2048);
+    REQUIRE(inline_run.read(c_base)==instruction_machine::base+0x2048);
 
     REQUIRE(waits_after_pointer_loads(pointer.cd));
     auto removed_wait=pointer.cd;
@@ -146,38 +146,38 @@ TEST_CASE("Batch transport loads the selected pointers and waits for scalar read
 
     auto split_bypass=state(3,3,0x2000,2);
     REQUIRE((split_bypass.execute(pointer.cd).empty() && split_bypass.loads.empty()));
-    REQUIRE(split_bypass.read(c_base)==Machine::base+0x2048); // Synthetic ArgType 3 with split two.
+    REQUIRE(split_bypass.read(c_base)==instruction_machine::base+0x2048); // Synthetic ArgType 3 with split two.
 }
 
-constexpr c::RegisterName x{"X",s(2)},y{"Y",s(3)},z{"Batch",s(4)},gsu{"GSU",s(46)},tiles_y{"TilesY",s(15)};
-constexpr c::SplitCoordinateInputs coord_args{tiles_y,{gsu,c::SplitEncoding::Version3,false},
+constexpr c::register_name x{"X",s(2)},y{"Y",s(3)},z{"Batch",s(4)},gsu{"GSU",s(46)},tiles_y{"TilesY",s(15)};
+constexpr c::split_coordinate_inputs coord_args{tiles_y,{gsu,c::split_argument_encoding::version3,false},
     {"one_split","tile_round_robin","rr_end","coordinates_done"}};
-constexpr c::SplitCoordinateRegisters coord_regs{y,{"SplitIndex",s(6,2)},
+constexpr c::split_coordinate_registers coord_regs{y,{"SplitIndex",s(6,2)},
     {{{"CShift",s(8)},{"DShift",s(9)}}},s(16),v(12,2)};
 
-constexpr c::WorkspaceLayout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
+constexpr c::workspace_layout layout{{"C",s(20,4)},{"D",s(16,4)},{"Free",s(24,3)},
     {"CStrideN",s(44)},{"CStrideB",s(45)},4,"direct_address",{"retire_bpe","retire_c"}};
-constexpr c::WorkspaceStoreInputs inputs{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},tiles_y,
+constexpr c::workspace_store_inputs inputs{{"M",s(24)},{"N",s(25)},{"TilesM",s(14)},tiles_y,
     layout.stride_c_n,{"DStrideN",s(42)},{"OOB",0xfffff000},
     {"direct_output","partial","partial_factor","normal","normal_end","edge_m","edge_n","partial_end","kernel_end"},
     {"retire_scale","retire_scale_srd"}};
-constexpr c::WorkspaceStoreRegisters store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
+constexpr c::workspace_store_registers store_regs{{v(30),v(31),v(32),v(33)},s(8),s(12),
     s(28,2),s(58,2),s(62,2),s(30),v(37),v(39,2),v(36),v(39,2),v(37,2),{"Values",v(30,11)}};
-constexpr c::AccumulatorRange acc{8,4};
+constexpr c::accumulator_range acc{8,4};
 
 TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
     const auto split=c::emit_split_coordinates({{},x,y,z},coord_args,coord_regs);
-    const c::WorkspacePartition bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
+    const c::workspace_partition_info bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
     const auto slice=c::emit_workspace_address(bindings,layout,{s(72,2),s(74,2)});
     const auto stores=c::emit_workspace_store(slice,acc,inputs,store_regs);
     const auto coordinate=[&](unsigned count,unsigned flags,unsigned raw_y,unsigned logical_y) {
-        WorkspaceMachine m;
+        workspace_machine m;
         m.write(gsu.range,0x22200000u|flags|count);
         m.write(y.range,raw_y);
         m.write(z.range,1);
         m.write(tiles_y.range,logical_y);
         m.write(split.index_pair.range,0xdeadbeef000000ffull);
-        REQUIRE(m.run(split.instructions,acc)==WorkspaceExit::fallthrough);
+        REQUIRE(m.run(split.instructions,acc)==workspace_exit::fallthrough);
         REQUIRE((m.read(z.range)==1 && m.read(coord_regs.element_shifts[0].range)==2));
         return m;
     };
@@ -204,10 +204,10 @@ TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
                 std::pair{s(44),64u},std::pair{s(45),2048u},std::pair{s(42),64u}})
             m.write(r,value);
         if (alias_split0) m.write(split.index_pair.range.part(0),0);
-        REQUIRE((m.run(slice.instructions,acc)==WorkspaceExit::fallthrough && m.read(s(20,2))==0x805000));
+        REQUIRE((m.run(slice.instructions,acc)==workspace_exit::fallthrough && m.read(s(20,2))==0x805000));
         const auto d=m.read(s(16,2));
         const auto target=m.run(stores,acc,inputs.labels.split_one,inputs.labels.kernel_end);
-        REQUIRE(target==(count==1 ? WorkspaceExit::final_epilogue : WorkspaceExit::kernel_end));
+        REQUIRE(target==(count==1 ? workspace_exit::final_epilogue : workspace_exit::kernel_end));
         if (count==1) REQUIRE((d==0x502000 && m.stores.empty()));
         return m;
     };

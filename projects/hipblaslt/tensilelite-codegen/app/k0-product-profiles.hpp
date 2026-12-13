@@ -7,15 +7,15 @@
 
 namespace tensilelite::app {
 
-struct K0ProductProfile {
+struct k0_product_profile {
     std::string_view id,replay_symbol;
-    codegen::KernelConfiguration configuration;
+    codegen::kernel_configuration configuration;
     unsigned math_clocks_unrolled_loop;
 };
 
 // Standalone replay uses the fixed writer export. The product caller
 // supplies the export from the resolved request through the binding.
-inline constexpr K0ProductProfile product_k0_profile{
+inline constexpr k0_product_profile product_k0_profile{
     "product-k0",
     "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNT"
     "AB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMX"
@@ -30,7 +30,7 @@ inline constexpr K0ProductProfile product_k0_profile{
     ordinary_gfx950,452,
 };
 
-inline constexpr K0ProductProfile k0_product_profiles[]{
+inline constexpr k0_product_profile k0_product_profiles[]{
     product_k0_profile,
 };
 

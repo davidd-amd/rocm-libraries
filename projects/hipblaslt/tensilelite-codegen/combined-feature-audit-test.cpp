@@ -14,16 +14,16 @@
 namespace {
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
-using tensilelite::test::Machine;
-using tensilelite::test::WorkspaceExit;
-using tensilelite::test::WorkspaceMachine;
+using tensilelite::test::instruction_machine;
+using tensilelite::test::workspace_exit;
+using tensilelite::test::workspace_machine;
 using c::s;
 using c::v;
-using Pair=std::pair<unsigned,unsigned>;
+using pair=std::pair<unsigned,unsigned>;
 
-void copy_node(c::Sequence& target,const c::Node& node) {
-    if (const auto* label=std::get_if<c::Label>(&node)) { target.label(label->name); return; }
-    const auto& op=std::get<c::Instruction>(node);
+void copy_node(c::instruction_sequence& target,const c::node& node) {
+    if (const auto* label=std::get_if<c::assembly_label>(&node)) { target.label(label->name); return; }
+    const auto& op=std::get<c::assembly_instruction>(node);
     const auto& a=op.operands;
     switch (a.size()) {
     case 1: target.emit(op.opcode,{a[0]}); break;
@@ -34,43 +34,43 @@ void copy_node(c::Sequence& target,const c::Node& node) {
     }
 }
 
-c::KernelAssembly dereference_before_zero_guard(c::KernelAssembly code) {
+c::kernel_assembly dereference_before_zero_guard(c::kernel_assembly code) {
     for (auto& section:code.sections) {
-        auto* body=std::get_if<c::ReferenceInstructions>(&section);
+        auto* body=std::get_if<c::reference_instructions>(&section);
         if (!body) continue;
         const auto& nodes=body->sequence.nodes();
         for (unsigned i=0;i<body->styles.size();++i) {
             if (body->styles[i].comment!="Don't dereference Pointer array if SizesSum == 0") continue;
             constexpr std::array order{"s_cmp_eq_u32","s_cbranch_scc1","s_add_u32","s_addc_u32","s_load_dwordx2","s_waitcnt"};
             for (unsigned j=0;j<order.size();++j)
-                REQUIRE(std::get<c::Instruction>(nodes.at(i+j)).opcode==order[j]);
-            c::Sequence mutant;
+                REQUIRE(std::get<c::assembly_instruction>(nodes.at(i+j)).opcode==order[j]);
+            c::instruction_sequence mutant;
             for (unsigned j=0;j<i;++j) copy_node(mutant,nodes[j]);
             // Move slot address, pointer load and its wait before the guard.
             for (unsigned j=i+2;j<i+6;++j) copy_node(mutant,nodes[j]);
             copy_node(mutant,nodes[i]);
             copy_node(mutant,nodes[i+1]);
             for (unsigned j=i+6;j<nodes.size();++j) copy_node(mutant,nodes[j]);
-            *body=c::ReferenceInstructions{std::move(mutant),{}};
+            *body=c::reference_instructions{std::move(mutant),{}};
             return code;
         }
     }
     throw std::runtime_error("pointer array zero-K guard not emitted");
 }
 
-void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
-    const auto args=app::k0_ordinary_routed_arguments(entry,c::ArgumentForm::PointerArray);
+void guarded_pointer_routes(const c::kernel_entry_bindings& entry) {
+    const auto args=app::k0_ordinary_routed_arguments(entry,c::argument_form::pointer_array);
     const auto inputs=app::k0_batch_inputs(entry);
     const auto regs=app::resolve_k0_batch_registers();
     const auto batch=c::emit_batch_addresses(args,inputs,regs);
     const auto& f=args.fields;
-    const c::KernelAssembly alpha_guard{{c::ReferenceInstructions{
-        c::emit_alpha_zero_guard(f.alpha,f.k,"label_AlphaNonZero",c::WavefrontSize::wave64),{}}}};
+    const c::kernel_assembly alpha_guard{{c::reference_instructions{
+        c::emit_alpha_zero_guard(f.alpha,f.k,"label_AlphaNonZero",c::wavefront_size::wave64),{}}}};
     const auto a_bad=dereference_before_zero_guard(batch.a_descriptor_b_tile);
     const auto b_bad=dereference_before_zero_guard(batch.b_descriptor_offsets);
 
     const auto prepare=[&](unsigned k,unsigned alpha) {
-        Machine m;
+        instruction_machine m;
         m.memory.resize(0xa000/4);
         for (const auto& [r,n]:std::array{
                 std::pair{f.m,32u},std::pair{f.n,32u},std::pair{f.batch,4u},std::pair{f.k,k},
@@ -95,9 +95,9 @@ void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
         return m;
     };
 
-    const auto check=[&](unsigned k,unsigned alpha,unsigned effective,const c::KernelAssembly& a,
-                         const c::KernelAssembly& b, const std::vector<Pair>& a_events,
-                         const std::vector<Pair>& b_events) {
+    const auto check=[&](unsigned k,unsigned alpha,unsigned effective,const c::kernel_assembly& a,
+                         const c::kernel_assembly& b, const std::vector<pair>& a_events,
+                         const std::vector<pair>& b_events) {
         auto m=prepare(k,alpha);
         REQUIRE(m.read(f.k)==effective);
         m.write(regs.split_offset,0);
@@ -106,7 +106,7 @@ void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
         REQUIRE((m.execute(b).empty() && m.loads==b_events));
         m.loads.clear();
         REQUIRE(m.execute(batch.cd).empty());
-        REQUIRE((m.loads==std::vector<Pair>{{0x5018,8},{0x9084,8},{0x7018,8},{0x907c,8}}));
+        REQUIRE((m.loads==std::vector<pair>{{0x5018,8},{0x9084,8},{0x7018,8},{0x907c,8}}));
         REQUIRE(m.read(s(batch.stores[0].descriptor.range.first,2))==m.base+0x6010);
         REQUIRE(m.read(s(batch.stores[1].descriptor.range.first,2))==m.base+0x8020);
     };
@@ -120,7 +120,7 @@ void guarded_pointer_routes(const c::KernelEntryBindings& entry) {
     check(0,0x3f800000,0,batch.a_descriptor_b_tile,b_bad,{},{{0x3018,8}});
 }
 
-constexpr std::uint64_t W=0x500000,D=0x400000;
+constexpr std::uint64_t workspace_base=0x500000,output_base=0x400000;
 constexpr unsigned rows=33,columns=32,batches=2,batch=1;
 
 // CPU model of the preserved PostGSU2_VW1 conversion's strided branch:
@@ -135,8 +135,8 @@ std::map<std::uint64_t,float> convert(
     for (unsigned id=0;id<2304;++id) { // Pinned host emits nine groups of 256.
         if (id>=logical_rows*columns*batches) continue;
         const unsigned m=id%logical_rows,n=(id/logical_rows)%columns,z=id/(logical_rows*columns);
-        const auto w0=W+4*(m+n*lda_w+z*batch_w);
-        const auto d=D+4*(m+n*lda_d+z*batch_d);
+        const auto w0=workspace_base+4*(m+n*lda_w+z*batch_w);
+        const auto d=output_base+4*(m+n*lda_d+z*batch_d);
         float sum=0;
         for (const auto address:{w0,w0+4*split_w})
             if (const auto partial=raw.find(address);partial!=raw.end()) sum+=std::bit_cast<float>(partial->second);
@@ -147,14 +147,14 @@ std::map<std::uint64_t,float> convert(
     return output;
 }
 
-void uneven_split_edge(const c::KernelEntryBindings& entry) {
-    const auto route=app::k0_ordinary_routed_arguments(entry,c::ArgumentForm::Inline);
+void uneven_split_edge(const c::kernel_entry_bindings& entry) {
+    const auto route=app::k0_ordinary_routed_arguments(entry,c::argument_form::inline_arguments);
     const auto& f=route.fields;
     const auto batch_regs=app::resolve_k0_batch_registers();
     const auto batch_in=app::k0_batch_inputs(entry);
-    constexpr c::AccumulatorRange accumulators{0,4};
-    constexpr c::RegisterName free{"sgprSizesFree",s(24,3)},tiles_x{"sgprNumWorkGroups0",s(14)},tiles_y{"sgprNumWorkGroups1",s(15)};
-    const c::RawGrid raw{{},batch_in.mapped_x,batch_in.mapped_y,batch_in.batch_index};
+    constexpr c::accumulator_range accumulators{0,4};
+    constexpr c::register_name free{"sgprSizesFree",s(24,3)},tiles_x{"sgprNumWorkGroups0",s(14)},tiles_y{"sgprNumWorkGroups1",s(15)};
+    const c::raw_grid raw{{},batch_in.mapped_x,batch_in.mapped_y,batch_in.batch_index};
     const auto traversal=app::emit_k0_split_traversal(entry,route,raw,tiles_x,tiles_y,batch_regs,accumulators);
     const auto& p=traversal.partition;
     const auto ordinary=app::emit_k0_output_setup(entry,route,traversal,batch_in).ordinary;
@@ -165,7 +165,7 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
     const std::array<std::vector<unsigned>,2> expected_steps{{{0,2,4},{1,3}}};
     const std::array<std::uint64_t,2> expected_base{0x501080,0x503180};
     const auto run=[&](unsigned index,unsigned serial,bool permit_oob) {
-        WorkspaceMachine m;
+        workspace_machine m;
         for (const auto& [r,n]:std::array{
                 std::pair{raw.x.range,1u},std::pair{raw.y.range,index},std::pair{raw.batch.range,batch},
                 std::pair{entry.gsu.range,2u},std::pair{entry.arg_type.range,0u},std::pair{entry.wgm.range,1u},
@@ -175,7 +175,7 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
                 std::pair{f.stride_b.part(0),32u},std::pair{f.stride_c.part(0),33u},
                 std::pair{f.stride_d.part(0),33u},std::pair{f.stride_c.part(1),1056u},
                 std::pair{f.stride_d.part(1),1056u}}) m.write(r,n);
-        const auto exec=[&](const c::KernelAssembly& part) { REQUIRE(m.run(part,accumulators)==WorkspaceExit::fallthrough); };
+        const auto exec=[&](const c::kernel_assembly& part) { REQUIRE(m.run(part,accumulators)==workspace_exit::fallthrough); };
         exec(p.coordinates.instructions); exec(p.mapped.instructions);
         REQUIRE((m.read(p.coordinates.index_pair.range.part(0))==index && m.read(p.mapped.y.range)==0
                && m.read(p.mapped.x.range)==1 && m.read(p.mapped.batch.range)==batch));
@@ -202,11 +202,11 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
 
         // Follow the emitted strided C/D fragment with the same split and tile
         // bindings. The separate scalar model represents its pending loads.
-        Machine addresses;
+        instruction_machine addresses;
         for (const auto r:{batch_in.gsu.range,batch_in.mapped_y.range,batch_in.batch_index.range,
                 f.stride_c,f.stride_d,batch_regs.stores[0].element_shift.range,batch_regs.stores[1].element_shift.range})
             addresses.write(r,m.read(r));
-        addresses.write(f.c,W); addresses.write(f.d,W);
+        addresses.write(f.c,workspace_base); addresses.write(f.d,workspace_base);
         REQUIRE((addresses.execute(traversal.addresses.cd).empty() && addresses.loads.empty()));
         for (const auto& store:traversal.addresses.stores)
             for (unsigned i=0;i<4;++i) {
@@ -224,7 +224,7 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
         if (permit_oob) m.write(f.m,34); // Mutate only the workspace M predicate, not the split layout.
         const auto value=std::bit_cast<std::uint32_t>(index ? 5.0f : 3.0f);
         m.accumulators.fill(value);
-        REQUIRE(m.run(workspace.stores,accumulators,"label_GSU_5","label_KernelEnd")==WorkspaceExit::kernel_end);
+        REQUIRE(m.run(workspace.stores,accumulators,"label_GSU_5","label_KernelEnd")==workspace_exit::kernel_end);
         return m;
     };
 
@@ -238,8 +238,8 @@ void uneven_split_edge(const c::KernelEntryBindings& entry) {
             REQUIRE(partials.emplace(valid.stores[j]).second);
         }
     }
-    const auto a=c::checked_workspace_tile({W,4224,8448},batch,0,0,4224);
-    const auto b=c::checked_workspace_tile({W,4224,8448},batch,1,0,4224);
+    const auto a=c::checked_workspace_tile({workspace_base,4224,8448},batch,0,0,4224);
+    const auto b=c::checked_workspace_tile({workspace_base,4224,8448},batch,1,0,4224);
     REQUIRE((a.begin==0x501080 && a.end==0x502100 && b.begin==0x503180 && b.end==0x504200 && !a.overlaps(b)));
     const auto final=convert(partials,33);
     const auto wrong=convert(partials,34);

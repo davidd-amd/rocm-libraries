@@ -10,42 +10,42 @@ namespace tensilelite::app {
 namespace k1_setup_detail {
 using codegen::batch_detail::hex;
 using codegen::batch_detail::named;
-using codegen::reduction_detail::Writer;
+using codegen::reduction_detail::writer;
 using namespace codegen;
 
-inline constexpr OutputLanes k1_lanes{v(0),v(1),v(2),v(3)};
-inline constexpr OutputEpilogueRegisters k1_epilogue{
+inline constexpr output_lanes k1_lanes{v(0),v(1),v(2),v(3)};
+inline constexpr output_epilogue_registers k1_epilogue{
     {"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
     {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
     {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}};
 
-inline constexpr RegisterName serial{"vgprSerial",v(27)},wg_m{"sgprWorkGroup0",s(2)},wg_n{"sgprWorkGroup1",s(3)};
-inline constexpr RegisterName stride_c{"sgprStrideC1J",s(44)};
-inline constexpr OutputLaneInputs lane_inputs{serial,wg_m,wg_n,stride_c,k1_store_remap.stride_d};
-inline constexpr OutputSetupRegisters setup_regs{{k1_lanes,v(4),v(5),s(8)},k1_epilogue};
+inline constexpr register_name serial{"vgprSerial",v(27)},wg_m{"sgprWorkGroup0",s(2)},wg_n{"sgprWorkGroup1",s(3)};
+inline constexpr register_name stride_c{"sgprStrideC1J",s(44)};
+inline constexpr output_lane_inputs lane_inputs{serial,wg_m,wg_n,stride_c,k1_store_remap.stride_d};
+inline constexpr output_setup_registers setup_regs{{k1_lanes,v(4),v(5),s(8)},k1_epilogue};
 
-inline void emit_epilogue_inputs(Writer& w,bool ordinary) {
-    const OutputSetupLabels labels=ordinary
-        ? OutputSetupLabels{"label_Summation_End_7","label_LoadExternalEpilogueStruct_1",
+inline void emit_epilogue_inputs(writer& w,bool ordinary) {
+    const output_setup_labels labels=ordinary
+        ? output_setup_labels{"label_Summation_End_7","label_LoadExternalEpilogueStruct_1",
             "label_LoadExternalEpilogueStructEnd_1","label_GSU_4"}
-        : OutputSetupLabels{"label_Summation_End_OptNLL","label_LoadExternalEpilogueStruct",
+        : output_setup_labels{"label_Summation_End_OptNLL","label_LoadExternalEpilogueStruct",
             "label_LoadExternalEpilogueStructEnd","unused_split_join"};
-    const OutputSetupInputs inputs{lane_inputs,{"sgprKernArgAddress",s(0,2)},{"sgprArgType",s(5)},{"sgprGSU",s(46)},
+    const output_setup_inputs inputs{lane_inputs,{"sgprKernArgAddress",s(0,2)},{"sgprArgType",s(5)},{"sgprGSU",s(46)},
         {{{"sgprSrdC",s(20,4)},{"sgprSrdD",s(16,4)}}},
-        output_setup_loads(grouped_gfx950_launch,grouped_gfx950_external),labels,{},SplitEncoding::Version3};
+        output_setup_loads(grouped_gfx950_launch,grouped_gfx950_external),labels,{},split_argument_encoding::version3};
     w.label(labels.summation_end);
     if (ordinary) {
         for (auto name:{"sgprLoopCounterL","sgprOrigLoopCounter","sgprSrdA","sgprSrdB"})
-            w.assembly.sections.emplace_back(ReferenceAliasUndef{name});
+            w.assembly.sections.emplace_back(reference_alias_undef{name});
     } else w.comment("endSummation: add vgpr [0...26) to pool");
     output_setup_detail::epilogue_arguments(w,inputs,setup_regs,
-        ordinary ? OutputSetupEntry::ordinary : OutputSetupEntry::optimized);
+        ordinary ? output_setup_entry::ordinary : output_setup_entry::optimized);
     w.block("Mapping of Acc register -> C Vgpr register");
 }
 
 // K1 uses SourceSwap=false. Within a wave, low bits select the N row;
 // the four FP32 accumulators belong to consecutive M positions.
-inline void emit_lane_coordinates(Writer& w) {
+inline void emit_lane_coordinates(writer& w) {
     const auto& sides=grouped_gfx950;
     const auto& o=k1_lanes;
     const auto lane=named(serial),x=named(wg_m),y=named(wg_n);
@@ -70,7 +70,7 @@ inline void emit_lane_coordinates(Writer& w) {
     w.op("coord 1 = (tid0%MI_m) + waveG1*MIB_n + MT1*SG1","v_add_u32",o.n,s(8),o.n);
 }
 
-inline void emit_remap_coordinates(Writer& w) {
+inline void emit_remap_coordinates(writer& w) {
     const auto& c=grouped_gfx950;
     const auto& r=k1_store_remap;
     const auto lane=named(serial);
@@ -116,16 +116,16 @@ inline void emit_remap_coordinates(Writer& w) {
     row();
     w.op("s12 = wg0*MT0","s_mul_i32",s(12),hex(c.tile[0]),named(wg_m));
     w.op("coord0 = coord0 + wg0 * MT0","v_add_co_u32",r.global_m,vcc,s(12),v(12));
-    w.op("<- wg1*MT1","s_mul_i32",s(13),SymbolicInteger{"MT1",c.tile[1]},named(wg_n));
+    w.op("<- wg1*MT1","s_mul_i32",s(13),symbolic_integer{"MT1",c.tile[1]},named(wg_n));
     w.op("coord1 = tid1*VW + wg1*MT1","v_add_co_u32",r.global_n,vcc,s(13),r.local_n);
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceComment{"Skip barrier: NumThreads=64StoreRemap Start",ReferenceCommentStyle::line});
+    w.assembly.sections.emplace_back(reference_comment{"Skip barrier: NumThreads=64StoreRemap Start",reference_comment_style::line});
     w.blank();
 }
 } // namespace k1_setup_detail
 
-inline codegen::KernelAssembly emit_k1_output_inputs(bool ordinary) {
-    k1_setup_detail::Writer w;
+inline codegen::kernel_assembly emit_k1_output_inputs(bool ordinary) {
+    k1_setup_detail::writer w;
     k1_setup_detail::emit_epilogue_inputs(w,ordinary);
     if (!ordinary) {
         k1_setup_detail::emit_lane_coordinates(w);
@@ -134,8 +134,8 @@ inline codegen::KernelAssembly emit_k1_output_inputs(bool ordinary) {
     return std::move(w.assembly);
 }
 
-inline codegen::KernelAssembly emit_k1_output_coordinates_after_shift() {
-    k1_setup_detail::Writer w;
+inline codegen::kernel_assembly emit_k1_output_coordinates_after_shift() {
+    k1_setup_detail::writer w;
     w.label("label_ShiftVectorComponents1_GLVW0","end shift0");
     w.block("not-LocalSplitU: global write indices");
     k1_setup_detail::emit_lane_coordinates(w);

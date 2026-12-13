@@ -4,52 +4,52 @@
 #pragma once
 #include "epilogue.hpp"
 namespace tensilelite::codegen {
-struct OutputInputs {
-    Reg serial,row,workgroup_y,m,n,address_c,address_d,stride_c_n,stride_d_n;
-    Reg alpha,beta,scale,bias,bias_type,bias_stride,batch;
-    Reg activation_type,activation_alpha,activation_beta,one;
+struct output_inputs {
+    register_operand serial,row,workgroup_y,m,n,address_c,address_d,stride_c_n,stride_d_n;
+    register_operand alpha,beta,scale,bias,bias_type,bias_stride,batch;
+    register_operand activation_type,activation_alpha,activation_beta,one;
 };
-struct OutputRegisters {
-    Reg column,column_base,index,address,address_scratch;
-    Reg value,temporary,old_c,bias_value,scale_value;
-    Reg exec_outer,exec_inner,scalar_scratch;
+struct output_registers {
+    register_operand column,column_base,index,address,address_scratch;
+    register_operand value,temporary,old_c,bias_value,scale_value;
+    register_operand exec_outer,exec_inner,scalar_scratch;
     unsigned accumulator_first;
 };
-inline RegionEffects output_effects(const OutputRegisters& r) {
+inline region_effects output_effects(const output_registers& r) {
     return {{r.column,r.column_base,r.index,r.address,r.address_scratch,r.value,r.temporary,
              r.old_c,r.bias_value,r.scale_value,r.exec_outer,r.exec_inner,r.scalar_scratch},
             true,true,true,r.accumulator_first,0,true,true};
 }
-inline void validate_output(const OutputInputs& in,const OutputRegisters& r) {
+inline void validate_output(const output_inputs& in,const output_registers& r) {
     const std::array vector_roles{r.column,r.column_base,r.index,r.address,r.address_scratch,
                                   r.value,r.temporary,r.old_c,r.bias_value,r.scale_value};
     const std::array<unsigned,10> widths{1,1,1,2,2,1,1,1,1,1};
     for(std::size_t i=0;i<vector_roles.size();++i) {
         vector_roles[i].validate();
-        if(vector_roles[i].bank!=Bank::Vector || vector_roles[i].width!=widths[i])
+        if(vector_roles[i].bank!=operand_bank::vector || vector_roles[i].width!=widths[i])
             throw std::invalid_argument("output vector role shape");
     }
     for(const auto reg:{r.exec_outer,r.exec_inner}) {
         reg.validate();
-        if(reg.bank!=Bank::Scalar || reg.width!=2 || reg.first%2)
+        if(reg.bank!=operand_bank::scalar || reg.width!=2 || reg.first%2)
             throw std::invalid_argument("output saved-exec role shape");
     }
     r.scalar_scratch.validate();
-    if(r.scalar_scratch.bank!=Bank::Scalar || r.scalar_scratch.width!=1)
+    if(r.scalar_scratch.bank!=operand_bank::scalar || r.scalar_scratch.width!=1)
         throw std::invalid_argument("output scalar scratch shape");
     const std::array inputs{in.serial,in.row,in.workgroup_y,in.m,in.n,in.address_c,in.address_d,
                             in.stride_c_n,in.stride_d_n,in.alpha,in.beta,in.scale,in.bias,in.bias_type,
                             in.bias_stride,in.batch,in.activation_type,in.activation_alpha,in.activation_beta,in.one};
     for(std::size_t i=0;i<inputs.size();++i) {
         const auto reg=inputs[i]; reg.validate();
-        const auto bank=i<2?Bank::Vector:Bank::Scalar;
+        const auto bank=i<2?operand_bank::vector:operand_bank::scalar;
         const unsigned width=i==5||i==6||i==11||i==12?2:1;
         if(reg.bank!=bank || reg.width!=width || (width==2 && reg.first%2))
             throw std::invalid_argument("output input role shape");
     }
-    std::vector<Reg> writes(vector_roles.begin(),vector_roles.end());
+    std::vector<register_operand> writes(vector_roles.begin(),vector_roles.end());
     writes.insert(writes.end(),{r.exec_outer,r.exec_inner,r.scalar_scratch});
-    const auto overlap=[](Reg a,Reg b) {
+    const auto overlap=[](register_operand a,register_operand b) {
         return a.bank==b.bank && a.first<b.first+b.width && b.first<a.first+a.width;
     };
     for(std::size_t i=0;i<writes.size();++i) {
@@ -58,13 +58,13 @@ inline void validate_output(const OutputInputs& in,const OutputRegisters& r) {
         for(const auto input:inputs)
             if(overlap(writes[i],input)) throw std::invalid_argument("output clobber overlaps input");
     }
-    if(r.accumulator_first>kPrototypeRegisterBound-4)
+    if(r.accumulator_first>prototype_register_bound-4)
         throw std::invalid_argument("prototype output accumulator bound");
 }
-inline Sequence output_element(const OutputInputs& in,const OutputRegisters& r,unsigned element,std::string_view prefix) {
+inline instruction_sequence output_element(const output_inputs& in,const output_registers& r,unsigned element,std::string_view prefix) {
     validate_output(in,r);
     if(element>=4) throw std::invalid_argument("MFMA output element index");
-    Sequence out;
+    instruction_sequence out;
     const auto stem=std::string(prefix)+"_"+std::to_string(element);
     const auto restore=stem+"_restore",scale_end=stem+"_scale_end",beta_end=stem+"_beta_end";
     const auto bias_end=stem+"_bias_end",bias_half=stem+"_bias_half",bias_loaded=stem+"_bias_loaded";
@@ -120,9 +120,9 @@ inline Sequence output_element(const OutputInputs& in,const OutputRegisters& r,u
     out.emit("s_mov_b64",{std::string("exec"),r.exec_outer});
     return out;
 }
-inline Sequence output_tile(const OutputInputs& in,const OutputRegisters& r,std::string_view prefix) {
+inline instruction_sequence output_tile(const output_inputs& in,const output_registers& r,std::string_view prefix) {
     validate_output(in,r);
-    Sequence out;
+    instruction_sequence out;
     out.emit("v_and_b32",{r.column_base,std::int64_t(63),in.serial});
     out.emit("v_lshrrev_b32",{r.column_base,std::int64_t(4),r.column_base});
     out.emit("v_lshlrev_b32",{r.column_base,std::int64_t(2),r.column_base});

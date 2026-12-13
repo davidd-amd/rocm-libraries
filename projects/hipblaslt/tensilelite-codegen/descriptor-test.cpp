@@ -14,7 +14,7 @@ TEST_CASE("A descriptor can be emitted without kernel instructions", "[descripto
 }
 
 TEST_CASE("Kernel emission rejects invalid descriptors before writing", "[descriptor]") {
-    using tensilelite::codegen::Sequence;
+    using tensilelite::codegen::instruction_sequence;
     using tensilelite::codegen::emit_kernel;
     using tensilelite::app::k0_launch_argument_layout;
     using tensilelite::codegen::v;
@@ -58,7 +58,7 @@ TEST_CASE("Kernel emission rejects invalid descriptors before writing", "[descri
         CAPTURE(name);
         reject("launch argument name", [&](auto& text){emit_kernel(text,body,invalid,ordinary);});
     }
-    Sequence too_large;too_large.emit("v_mov_b32",{v(2),std::int64_t(0)});
+    instruction_sequence too_large;too_large.emit("v_mov_b32",{v(2),std::int64_t(0)});
     reject("kernel body register exceeds declared usage",
            [&](auto& text){emit_kernel(text,too_large,k0_launch_argument_layout,ordinary);});
     REQUIRE(rejected==18);

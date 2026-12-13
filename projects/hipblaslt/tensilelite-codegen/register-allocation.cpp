@@ -6,7 +6,7 @@
 namespace tensilelite::codegen {
 namespace {
 
-bool overlaps(LiveInterval left, LiveInterval right) {
+bool overlaps(live_interval left, live_interval right) {
     return left.first_write<=right.last_read && right.first_write<=left.last_read;
 }
 
@@ -14,18 +14,18 @@ bool overlaps(unsigned first, unsigned width, unsigned other, unsigned other_wid
     return first<other+other_width && other<first+width;
 }
 
-constexpr std::string_view bank_name(RegisterBank bank) {
+constexpr std::string_view bank_name(register_bank bank) {
     switch (bank) {
-    case RegisterBank::sgpr: return "s";
-    case RegisterBank::vgpr: return "v";
-    case RegisterBank::agpr: return "acc";
+    case register_bank::sgpr: return "s";
+    case register_bank::vgpr: return "v";
+    case register_bank::agpr: return "acc";
     }
     throw std::invalid_argument("unknown register bank");
 }
 
-std::string conflict_message(const RegisterRole& role, unsigned first,
+std::string conflict_message(const register_role& role, unsigned first,
                              std::string_view conflicting_name, unsigned conflicting_first,
-                             unsigned conflicting_width, LiveInterval conflicting_live) {
+                             unsigned conflicting_width, live_interval conflicting_live) {
     const auto begin=std::max(first,conflicting_first);
     const auto end=std::min(first+role.width,conflicting_first+conflicting_width)-1;
     auto range=std::string(bank_name(role.bank))+std::to_string(begin);
@@ -36,19 +36,19 @@ std::string conflict_message(const RegisterRole& role, unsigned first,
            " during points "+std::to_string(first_point)+"–"+std::to_string(last_point);
 }
 
-struct RegisterLink {
+struct register_link {
     std::size_t peer;
     std::int64_t offset;
 };
 
-struct RegisterGroup {
+struct register_group {
     std::vector<std::size_t> roles;
     std::optional<std::int64_t> fixed_base;
 };
 
-std::vector<RegisterGroup> group_registers(std::span<const RegisterRole> roles,
-    const std::vector<std::vector<RegisterLink>>& links, std::vector<std::int64_t>& offsets) {
-    std::vector<RegisterGroup> groups;
+std::vector<register_group> group_registers(std::span<const register_role> roles,
+    const std::vector<std::vector<register_link>>& links, std::vector<std::int64_t>& offsets) {
+    std::vector<register_group> groups;
     std::vector<bool> assigned(roles.size());
     for (std::size_t root=0; root<roles.size(); ++root) {
         if (assigned[root]) continue;
@@ -79,61 +79,61 @@ std::vector<RegisterGroup> group_registers(std::span<const RegisterRole> roles,
     return groups;
 }
 
-Reg as_general_register(RegisterBank bank, unsigned first, unsigned width) {
-    if (bank==RegisterBank::agpr) throw std::invalid_argument("expected a scalar or vector register");
-    const Reg result{bank==RegisterBank::sgpr?Bank::Scalar:Bank::Vector,first,width};
+register_operand as_general_register(register_bank bank, unsigned first, unsigned width) {
+    if (bank==register_bank::agpr) throw std::invalid_argument("expected a scalar or vector register");
+    const register_operand result{bank==register_bank::sgpr?operand_bank::scalar:operand_bank::vector,first,width};
     result.validate();
     return result;
 }
 
 }
 
-const RegisterAllocation::Assignment& RegisterAllocation::assignment(std::string_view name) const {
+const register_allocation::register_assignment& register_allocation::assignment(std::string_view name) const {
     const auto match=std::find_if(assignments_.begin(),assignments_.end(),
                                   [&](const auto& value){ return value.name==name; });
     if (match==assignments_.end()) throw std::invalid_argument("unknown register role: "+std::string(name));
     return *match;
 }
 
-Reg RegisterAllocation::reg(std::string_view name) const {
+register_operand register_allocation::reg(std::string_view name) const {
     const auto& value=assignment(name);
     return as_general_register(value.bank,value.first,value.width);
 }
 
-Reg RegisterAllocation::reg(std::size_t role_index) const {
+register_operand register_allocation::reg(std::size_t role_index) const {
     const auto& value=assignments_.at(role_index);
     return as_general_register(value.bank,value.first,value.width);
 }
 
-AccumulatorRange RegisterAllocation::accumulator(std::size_t role_index) const {
+accumulator_range register_allocation::accumulator(std::size_t role_index) const {
     const auto& value=assignments_.at(role_index);
-    if (value.bank!=RegisterBank::agpr) throw std::invalid_argument("expected an accumulator register");
+    if (value.bank!=register_bank::agpr) throw std::invalid_argument("expected an accumulator register");
     return {value.first,value.width};
 }
 
-AccumulatorRange RegisterAllocation::accumulator(std::string_view name) const {
+accumulator_range register_allocation::accumulator(std::string_view name) const {
     const auto& value=assignment(name);
-    if (value.bank!=RegisterBank::agpr) throw std::invalid_argument("expected an accumulator register");
+    if (value.bank!=register_bank::agpr) throw std::invalid_argument("expected an accumulator register");
     return {value.first,value.width};
 }
 
-ResourceUsage RegisterAllocation::usage() const {
-    ResourceUsage result{};
+resource_usage register_allocation::usage() const {
+    resource_usage result{};
     for (const auto& value:assignments_) {
         const auto end=value.first+value.width;
         switch (value.bank) {
-        case RegisterBank::sgpr: result.scalar=std::max(result.scalar,end); break;
-        case RegisterBank::vgpr: result.vector=std::max(result.vector,end); break;
-        case RegisterBank::agpr: result.accumulator_count=std::max(result.accumulator_count,end); break;
+        case register_bank::sgpr: result.scalar=std::max(result.scalar,end); break;
+        case register_bank::vgpr: result.vector=std::max(result.vector,end); break;
+        case register_bank::agpr: result.accumulator_count=std::max(result.accumulator_count,end); break;
         }
     }
     result.accumulator_offset=(result.vector+3u)&~3u;
     return result;
 }
 
-RegisterAllocation allocate_registers(std::span<const RegisterRole> roles, RegisterLimits limits,
-                                      const AllocationConstraints& constraints) {
-    if (std::max({limits.sgpr,limits.vgpr,limits.agpr})>kPrototypeRegisterBound)
+register_allocation allocate_registers(std::span<const register_role> roles, register_limits limits,
+                                      const allocation_constraints& constraints) {
+    if (std::max({limits.sgpr,limits.vgpr,limits.agpr})>prototype_register_bound)
         throw std::invalid_argument("register limits exceed the prototype register bound");
     for (std::size_t i=0; i<roles.size(); ++i) {
         validate_register_request(roles[i],limits);
@@ -148,7 +148,7 @@ RegisterAllocation allocate_registers(std::span<const RegisterRole> roles, Regis
             if (roles[i].name==name) return i;
         throw std::invalid_argument("unknown register role in constraint: "+std::string(name));
     };
-    std::vector<std::vector<RegisterLink>> links(roles.size());
+    std::vector<std::vector<register_link>> links(roles.size());
     const auto link=[&](std::size_t role, std::size_t base, std::int64_t offset) {
         links[base].push_back({role,offset});
         links[role].push_back({base,-offset});
@@ -177,7 +177,7 @@ RegisterAllocation allocate_registers(std::span<const RegisterRole> roles, Regis
     auto groups=group_registers(roles,links,offsets);
     std::stable_partition(groups.begin(),groups.end(),[](const auto& group){ return group.fixed_base.has_value(); });
 
-    RegisterAllocation result;
+    register_allocation result;
     result.assignments_.resize(roles.size());
     std::vector<std::size_t> placed;
     for (const auto& group:groups) {

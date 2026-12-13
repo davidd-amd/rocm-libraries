@@ -7,9 +7,9 @@
 #include "register-allocation.hpp"
 
 namespace tensilelite::codegen {
-enum class ComputeProbeMode { compute, batched };
+enum class compute_probe_mode { compute, batched };
 
-enum class ProbeRegisterRole {
+enum class probe_register_role {
     size_m, size_n, batch_count,
     size_k, matrix_a, matrix_b,
     stride_a_m, stride_b_k, alpha,
@@ -37,26 +37,26 @@ enum class ProbeRegisterRole {
     count
 };
 
-struct ProbeRegisterPin {
-    ProbeRegisterRole role;
+struct probe_register_pin {
+    probe_register_role role;
     unsigned first;
 };
 
-struct ProbeArgumentSlot {
-    ProbeRegisterRole role;
-    Slot slot;
+struct probe_argument_slot {
+    probe_register_role role;
+    argument_slot slot;
 };
 
-struct ComputeProbe {
+struct compute_probe {
     std::string_view symbol;
-    Sequence body;
-    ResourceUsage usage;
+    instruction_sequence body;
+    resource_usage usage;
 };
 
-std::span<const ProbeRegisterPin> reference_probe_register_pins(ComputeProbeMode mode);
+std::span<const probe_register_pin> reference_probe_register_pins(compute_probe_mode mode);
 
-ComputeProbe build_compute_probe(
-    ComputeProbeMode mode, std::span<const ProbeArgumentSlot> argument_slots,
-    std::span<const ProbeRegisterPin> fixed_registers, WavefrontSize wave_size,
-    std::optional<BatchedProbeRegisters> batched_pins = std::nullopt);
+compute_probe build_compute_probe(
+    compute_probe_mode mode, std::span<const probe_argument_slot> argument_slots,
+    std::span<const probe_register_pin> fixed_registers, wavefront_size wave_size,
+    std::optional<batched_probe_registers> batched_pins = std::nullopt);
 }

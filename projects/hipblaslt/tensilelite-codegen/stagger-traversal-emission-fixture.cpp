@@ -20,8 +20,8 @@ void save(const std::filesystem::path& path,std::string_view contents) {
     file << contents;
 }
 
-void save_composed_windows(const std::filesystem::path& out,const app::K0Reduction& reduction,
-    const c::StaggerTraversal& stagger) {
+void save_composed_windows(const std::filesystem::path& out,const app::k0_reduction& reduction,
+    const c::stagger_traversal& stagger) {
     if (!std::filesystem::create_directory(out)) throw std::runtime_error("output already exists");
     const auto correct=out/"correct",wrong=out/"wrong";
     std::filesystem::create_directory(correct);
@@ -30,8 +30,8 @@ void save_composed_windows(const std::filesystem::path& out,const app::K0Reducti
     const auto first_read=c::render_reference_assembly(reduction.spans[2]);
     const auto shadow_init=c::render_reference_assembly(reduction.spans[3]);
     const auto first_advance=c::render_reference_assembly(stagger.first_advance);
-    c::KernelAssembly setup_end;
-    setup_end.sections.emplace_back(c::ReferenceBanner{"End setupNewTile"});
+    c::kernel_assembly setup_end;
+    setup_end.sections.emplace_back(c::reference_banner{"End setupNewTile"});
     const auto banner=c::render_reference_assembly(setup_end);
     save(correct/"prefetch.s",first_read+first_advance+banner+shadow_init);
     save(wrong/"prefetch.s",first_read+shadow_init+first_advance+banner);
@@ -54,22 +54,22 @@ int main(int argc,char** argv) {
         using c::s;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
-        const auto route=app::k0_ordinary_routed_arguments(e,c::ArgumentForm::PointerArray);
+        const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
         const auto batch_inputs=app::k0_batch_inputs(e);
         const auto batch=c::emit_batch_addresses(route,batch_inputs,app::resolve_k0_batch_registers());
         // Bind the TL-08a result and TL-09 counts without emitting their spans.
-        const c::MappedTile mapped{{},
+        const c::mapped_tile mapped{{},
             {"sgprWorkGroup0",e.workgroups.range.part(0)},{"sgprWorkGroup1",e.workgroups.range.part(1)},
             {"sgprWorkGroup2",batch.batch_index}};
-        const c::SplitLoopCount count{{"sgprLoopCounterL",s(12)},{"sgprOrigLoopCounter",s(13)}};
-        const c::StaggerLabels labels{"label_beginStaggerUIter","label_endStaggerUIter",
+        const c::split_loop_count count{{"sgprLoopCounterL",s(12)},{"sgprOrigLoopCounter",s(13)}};
+        const c::stagger_labels labels{"label_beginStaggerUIter","label_endStaggerUIter",
             {"label_StaggerUMapping","label_StaggerUMapping_1","label_StaggerUMapping_2","label_StaggerUMapping_3"},
             "label_staggerInputEnd",{"label_Negative_2","label_Negative_4"},
             {"label_MultiplyDone_3","label_MultiplyDone_5"}};
-        const c::StaggerInputs in{e.stagger,app::k0_reduction_index_registers().tile_count[0],
+        const c::stagger_inputs in{e.stagger,app::k0_reduction_index_registers().tile_count[0],
             {{{"sgprGlobalReadIncsA",s(64)},{"sgprGlobalReadIncsB",s(65)}}},batch.reads,
             batch_inputs.buffer_limit,labels,2};
-        const c::StaggerRegisters regs{{"sgprStaggerUIter",s(47)},
+        const c::stagger_registers regs{{"sgprStaggerUIter",s(47)},
             {{{"sgprWrapUA",s(60,2)},{"sgprWrapUB",s(62,2)}}},s(16,4),s(72,2)};
         const auto result=c::emit_stagger_traversal(mapped,count,in,regs);
         if (request=="--emit-stagger-traversal-composition") {
@@ -87,16 +87,16 @@ int main(int argc,char** argv) {
             return 0;
         }
 
-        c::KernelAssembly aliases;
-        const auto bind=[&](c::RegisterName role) {
-            aliases.sections.emplace_back(c::ReferenceAlias{role.name,role.range});
+        c::kernel_assembly aliases;
+        const auto bind=[&](c::register_name role) {
+            aliases.sections.emplace_back(c::reference_alias{role.name,role.range});
         };
         for (const auto& role:{mapped.x,mapped.y,mapped.batch,in.packed,in.tiles_x,
                 count.remaining,count.original,regs.wrap_target}) bind(role);
         for (unsigned i=0;i<2;++i)
             for (const auto& role:{in.increments[i],in.reads[i].descriptor,in.reads[i].shadow_limit,regs.wrap[i]})
                 bind(role);
-        aliases.sections.emplace_back(c::ReferenceAlias{in.buffer_limit.name,c::ReferenceInteger{in.buffer_limit.value}});
+        aliases.sections.emplace_back(c::reference_alias{in.buffer_limit.name,c::reference_integer{in.buffer_limit.value}});
         constexpr std::string_view symbol="stagger_traversal_probe";
         std::ostringstream source;
         source << ".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n.globl " << symbol
@@ -104,7 +104,7 @@ int main(int argc,char** argv) {
             << c::render_reference_assembly(aliases);
         for (const auto* fragment:fragments) source << c::render_reference_assembly(*fragment);
         source << "s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         save(argv[2],source.str());
     } catch (const std::exception& error) {

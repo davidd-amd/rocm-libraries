@@ -11,43 +11,43 @@ namespace k1_shift_detail {
 using namespace codegen;
 using codegen::batch_detail::hex;
 using codegen::batch_detail::named;
-using codegen::reduction_detail::Writer;
+using codegen::reduction_detail::writer;
 
 inline constexpr std::string_view shift_end="label_ShiftVectorComponents1_GLVW0";
 inline constexpr auto shift_labels=[] {
-    struct LabelSet { std::string_view remainder,matrix_block,vector; };
+    struct label_set { std::string_view remainder,matrix_block,vector; };
     return std::array{
-        LabelSet{"label_ShiftVectorComponents1_GLVW1","label_ShiftVectorComponents1_GLVW1_BM0","label_ShiftVectorComponents1_GLVW1_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW2","label_ShiftVectorComponents1_GLVW2_BM0","label_ShiftVectorComponents1_GLVW2_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW3","label_ShiftVectorComponents1_GLVW3_BM0","label_ShiftVectorComponents1_GLVW3_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW4","label_ShiftVectorComponents1_GLVW4_BM0","label_ShiftVectorComponents1_GLVW4_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW5","label_ShiftVectorComponents1_GLVW5_BM0","label_ShiftVectorComponents1_GLVW5_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW6","label_ShiftVectorComponents1_GLVW6_BM0","label_ShiftVectorComponents1_GLVW6_BM0_VW0"},
-        LabelSet{"label_ShiftVectorComponents1_GLVW7","label_ShiftVectorComponents1_GLVW7_BM0","label_ShiftVectorComponents1_GLVW7_BM0_VW0"}};
+        label_set{"label_ShiftVectorComponents1_GLVW1","label_ShiftVectorComponents1_GLVW1_BM0","label_ShiftVectorComponents1_GLVW1_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW2","label_ShiftVectorComponents1_GLVW2_BM0","label_ShiftVectorComponents1_GLVW2_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW3","label_ShiftVectorComponents1_GLVW3_BM0","label_ShiftVectorComponents1_GLVW3_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW4","label_ShiftVectorComponents1_GLVW4_BM0","label_ShiftVectorComponents1_GLVW4_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW5","label_ShiftVectorComponents1_GLVW5_BM0","label_ShiftVectorComponents1_GLVW5_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW6","label_ShiftVectorComponents1_GLVW6_BM0","label_ShiftVectorComponents1_GLVW6_BM0_VW0"},
+        label_set{"label_ShiftVectorComponents1_GLVW7","label_ShiftVectorComponents1_GLVW7_BM0","label_ShiftVectorComponents1_GLVW7_BM0_VW0"}};
 }();
 
 inline constexpr std::string_view vcc="vcc";
 inline constexpr auto save_exec=s(12,2);
 
-inline void fall_through(Writer& w) {
+inline void fall_through(writer& w) {
     w.block("no shifting");
     w.branch("s_branch",shift_end);
     w.blank();
 }
 
-inline void banner(Writer& w,std::string title) {
+inline void banner(writer& w,std::string title) {
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     title.resize(38,' ');
     w.comment(std::move(title));
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
 }
 
-inline void compute_remainder(Writer& w) {
+inline void compute_remainder(writer& w) {
     const auto serial=named(k1_setup_detail::serial);
     const auto& c=grouped_gfx950;
     const auto tile=c.tile[1],matrix=c.mfma.n,wave_group=c.wave_group[1],width=c.global_read_width[1];
-    const auto n=named(RegisterName{"sgprSizesFree",s(24,3)},1,1,true);
+    const auto n=named(register_name{"sgprSizesFree",s(24,3)},1,1,true);
     const auto extent=v(3),block=v(4),wave=v(5),global_block=v(6),thread=v(7);
     w.block("shift vector components d1");
     w.op("","v_mov_b32",extent,named(k1_setup_detail::wg_n));
@@ -73,7 +73,7 @@ inline void compute_remainder(Writer& w) {
     w.block("tgbReg: glvw block id");
     w.op("7 = Serial / 1","v_lshrrev_b32",thread,0,serial);
     w.op("v7 = v7 % 16","v_and_b32",thread,matrix-1,thread);
-    w.assembly.sections.emplace_back(ReferenceComment{"v7 = v7 * 1 (multiplier is 1, do nothing)",ReferenceCommentStyle::line,51});
+    w.assembly.sections.emplace_back(reference_comment{"v7 = v7 * 1 (multiplier is 1, do nothing)",reference_comment_style::line,51});
     w.op("7 = 7 / 8","v_lshrrev_b32",thread,std::countr_zero(width),thread);
     w.op("v5 = v5 * 2","v_lshlrev_b32",wave,std::countr_zero(matrix/width),wave);
     w.op("tgbReg = (tid_coal * continOut) / GLVW","v_add_co_u32",thread,vcc,wave,thread);
@@ -92,7 +92,7 @@ inline void compute_remainder(Writer& w) {
     fall_through(w);
 }
 
-inline void emit_dispatch_tables(Writer& w) {
+inline void emit_dispatch_tables(writer& w) {
     for (unsigned i=0;i<shift_labels.size();++i) {
         const auto r=std::to_string(i+1);
         banner(w,"shift d1 r="+r);
@@ -111,7 +111,7 @@ inline void emit_dispatch_tables(Writer& w) {
     }
 }
 
-inline void emit_permutations(Writer& w,AccumulatorRange range) {
+inline void emit_permutations(writer& w,accumulator_range range) {
     const auto serial=named(k1_setup_detail::serial);
     const auto width=grouped_gfx950.global_read_width[1];
     const auto partner_byte_address=v(0),temporary=v(7);
@@ -138,9 +138,9 @@ inline void emit_permutations(Writer& w,AccumulatorRange range) {
 }
 } // namespace k1_shift_detail
 
-inline codegen::KernelAssembly emit_k1_output_shift(codegen::AccumulatorRange accumulators) {
+inline codegen::kernel_assembly emit_k1_output_shift(codegen::accumulator_range accumulators) {
     if (accumulators.width!=4 || accumulators.first%4) throw std::invalid_argument("K1 shifted output accumulators");
-    k1_shift_detail::Writer w;
+    k1_shift_detail::writer w;
     k1_shift_detail::compute_remainder(w);
     // The first banner uses the blank already emitted by fall_through.
     w.assembly.sections.pop_back();

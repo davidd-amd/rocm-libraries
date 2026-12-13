@@ -31,11 +31,11 @@ int main(int argc,char** argv) {
         using c::v;
         const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
         const auto& e=entry.bindings;
-        const auto route=app::k0_ordinary_routed_arguments(e,c::ArgumentForm::PointerArray);
+        const auto route=app::k0_ordinary_routed_arguments(e,c::argument_form::pointer_array);
         const auto batch=app::k0_batch_inputs(e);
         const auto batch_registers=app::resolve_k0_batch_registers();
         const auto tiles=app::k0_reduction_index_registers().tile_count;
-        const c::RawGrid raw{{},batch.mapped_x,batch.mapped_y,batch.batch_index};
+        const c::raw_grid raw{{},batch.mapped_x,batch.mapped_y,batch.batch_index};
         const auto traversal=app::emit_k0_split_traversal(e,route,raw,tiles[0],tiles[1],batch_registers,
             app::allocate_k0_reduction_accumulators());
         const auto output=app::emit_k0_output_setup(e,route,traversal,batch);
@@ -76,10 +76,10 @@ int main(int argc,char** argv) {
         }
 
         auto aliases=app::k0_batch_aliases(route,batch,batch_registers);
-        const auto bind=[&](c::RegisterName name) {
-            aliases.sections.emplace_back(c::ReferenceAlias{name.name,name.range});
+        const auto bind=[&](c::register_name name) {
+            aliases.sections.emplace_back(c::reference_alias{name.name,name.range});
         };
-        for (const auto& role:{e.serial,tiles[0],tiles[1],c::RegisterName{"vgprValuC",v(0,26)},
+        for (const auto& role:{e.serial,tiles[0],tiles[1],c::register_name{"vgprValuC",v(0,26)},
                 output.ordinary.epilogue.scale_srd,output.ordinary.epilogue.bias_srd})
             bind(role);
         for (const auto& role:output.ordinary.epilogue.arguments()) bind(role);
@@ -89,7 +89,7 @@ int main(int argc,char** argv) {
             << "\n.p2align 8\n.type " << symbol << ",@function\n" << symbol << ":\n"
             << c::render_reference_assembly(aliases) << optimized << ordinary << stores << staging
             << "label_KernelEnd:\ns_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
-        const c::KernelDescriptor descriptor{symbol,app::k0_reference_descriptor.registers};
+        const c::kernel_descriptor descriptor{symbol,app::k0_reference_descriptor.registers};
         c::emit_descriptor(source,descriptor,app::k0_launch_argument_layout);
         save(argv[2],source.str());
     } catch (const std::exception& error) {

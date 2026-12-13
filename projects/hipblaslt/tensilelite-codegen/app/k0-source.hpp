@@ -7,22 +7,22 @@
 
 namespace tensilelite::app {
 
-enum class K0SourceProfile { historical, product };
+enum class k0_source_profile { historical, product };
 
-struct K0Region {
+struct k0_region {
     std::string_view owner,name;
     std::size_t begin,end; // Byte interval in the generated assembly.
 };
 
-class K0Source {
+class k0_source {
     std::ostream& stream;
-    std::vector<K0Region>* regions;
+    std::vector<k0_region>* regions;
 
 public:
-    K0Source(std::ostream& out,std::vector<K0Region>* record) : stream(out),regions(record) {}
+    k0_source(std::ostream& out,std::vector<k0_region>* record) : stream(out),regions(record) {}
 
-    template<class Emit>
-    void write(std::string_view owner,std::string_view name,Emit emit) {
+    template<class emitter_type>
+    void write(std::string_view owner,std::string_view name,emitter_type emit) {
         if (!regions) {
             emit(stream);
             return;
@@ -35,7 +35,7 @@ public:
         regions->push_back({owner,name,static_cast<std::size_t>(begin),static_cast<std::size_t>(end)});
     }
 
-    void append(std::string_view owner,std::string_view name,const codegen::KernelAssembly& assembly) {
+    void append(std::string_view owner,std::string_view name,const codegen::kernel_assembly& assembly) {
         write(owner,name,[&](std::ostream& out) { out << codegen::render_reference_assembly(assembly); });
     }
 };

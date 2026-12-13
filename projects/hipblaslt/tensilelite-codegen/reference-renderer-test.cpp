@@ -9,23 +9,23 @@
 namespace c = tensilelite::codegen;
 
 TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
-    auto move_immediate = [](c::Reg destination, std::string_view name,
-                             c::IntegerStyle format, std::string_view comment) {
-        c::Sequence body;
+    auto move_immediate = [](c::register_operand destination, std::string_view name,
+                             c::integer_style format, std::string_view comment) {
+        c::instruction_sequence body;
         body.emit("s_mov_b32", {destination, std::int64_t{16}});
-        const c::SymbolicRegister spelling{{{name, destination}, 0}};
-        return c::ReferenceInstructions{std::move(body), {{{spelling, format}, comment}}};
+        const c::symbolic_register spelling{{{name, destination}, 0}};
+        return c::reference_instructions{std::move(body), {{{spelling, format}, comment}}};
     };
 
     // These blocks stand in for the descriptor and metadata owned by TL-04b.
-    c::KernelAssembly model{{
-        c::ReferenceDeclarations{".amdhsa_kernel example\n.end_amdhsa_kernel\n"},
-        c::ReferenceDeclarations{".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"},
-        c::ReferenceLabel{"example", "Entry"},
-        c::ReferenceAlias{"sgprMask", c::s(4)},
-        move_immediate(c::s(4), "sgprMask", c::IntegerStyle::hexadecimal, "Mask"),
+    c::kernel_assembly model{{
+        c::reference_declarations{".amdhsa_kernel example\n.end_amdhsa_kernel\n"},
+        c::reference_declarations{".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"},
+        c::reference_label{"example", "Entry"},
+        c::reference_alias{"sgprMask", c::s(4)},
+        move_immediate(c::s(4), "sgprMask", c::integer_style::hexadecimal, "Mask"),
     }};
-    const c::ReferenceRenderStyle style{32};
+    const c::reference_render_style style{32};
     REQUIRE(c::render_reference_assembly(model, style) ==
            ".amdhsa_kernel example\n.end_amdhsa_kernel\n"
            ".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"
@@ -35,8 +35,8 @@ TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
 
     // Change the order and pass a different spelling, register, format and comment.
     std::swap(model.sections[0], model.sections[1]);
-    model.sections[3].emplace<c::ReferenceAlias>("sgprLimit", c::s(7));
-    model.sections[4] = move_immediate(c::s(7), "sgprLimit", c::IntegerStyle::decimal, "Limit");
+    model.sections[3].emplace<c::reference_alias>("sgprLimit", c::s(7));
+    model.sections[4] = move_immediate(c::s(7), "sgprLimit", c::integer_style::decimal, "Limit");
     REQUIRE(c::render_reference_assembly(model, style) ==
            ".amdgpu_metadata\n.example\n.end_amdgpu_metadata\n"
            ".amdhsa_kernel example\n.end_amdhsa_kernel\n"
@@ -45,7 +45,7 @@ TEST_CASE("Reference assembly keeps declaration order and operand spelling") {
            "s_mov_b32 s[sgprLimit], 16      // Limit\n");
 
     // A symbolic operand is permitted only when it names the numeric register.
-    auto& node = std::get<c::ReferenceInstructions>(model.sections.back()).styles[0];
-    node.operands[0] = c::SymbolicRegister{{{"sgprLimit", c::s(8)}, 0}};
+    auto& node = std::get<c::reference_instructions>(model.sections.back()).styles[0];
+    node.operands[0] = c::symbolic_register{{{"sgprLimit", c::s(8)}, 0}};
     REQUIRE_THROWS_AS((void)c::render_reference_assembly(model), std::invalid_argument);
 }

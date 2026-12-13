@@ -11,44 +11,44 @@
 
 namespace tensilelite::codegen {
 
-struct ReductionOperandPairs {
-    RegisterName a,b,b_high; // Two VGPRs per range.
+struct reduction_operand_pairs {
+    register_name a,b,b_high; // Two VGPRs per range.
 };
 
-struct ReductionMainLoopRegisters {
-    std::array<BatchReadRegisters,2> reads; // A, B descriptor and offsets from batch setup.
-    std::array<RegisterName,2> write_address,read_address,staging; // A, B LDS addresses and d16 staging.
-    std::array<ReductionOperandPairs,2> operands; // X0, X1 pipeline buffers.
-    RegisterName loop_counter,gsu,alpha,beta,m,n,k,tile_count_x,tile_count_y,mapped_x,mapped_y;
-    Reg split_scratch,edge_scratch; // One SGPR and one SGPR pair.
-    MfmaShape mfma{};
-    MatrixOrder matrix_order=MatrixOrder::ba;
-    ReductionReadLayout local_reads{};
+struct reduction_main_loop_registers {
+    std::array<batch_read_registers,2> reads; // A, B descriptor and offsets from batch setup.
+    std::array<register_name,2> write_address,read_address,staging; // A, B LDS addresses and d16 staging.
+    std::array<reduction_operand_pairs,2> operands; // X0, X1 pipeline buffers.
+    register_name loop_counter,gsu,alpha,beta,m,n,k,tile_count_x,tile_count_y,mapped_x,mapped_y;
+    register_operand split_scratch,edge_scratch; // One SGPR and one SGPR pair.
+    mfma_shape mfma{};
+    matrix_layout_order matrix_order=matrix_layout_order::ba;
+    reduction_read_layout local_reads{};
     std::array<unsigned,2> local_write_pitch{544,576}, tile{32,32};
     unsigned depth_u=32,workgroup_threads=256,buffer_select_bit=0x2000;
     bool emit_priority=true;
 };
 
-struct ReductionMainLoopLabels {
+struct reduction_main_loop_labels {
     std::string_view loop_begin,loop_end,to_pgr1,gsu_three,opt_nll_end,pgr1_end_opt_nll;
 };
 
-struct ReductionMainLoop {
-    KernelAssembly main,ordinary_no_load; // A/B read increments and stagger wrap go between these.
+struct reduction_main_loop {
+    kernel_assembly main,ordinary_no_load; // A/B read increments and stagger wrap go between these.
 };
 
 namespace reduction_detail {
 
-inline void wait_count(Writer& w,std::string_view counter,unsigned count,std::string comment) {
+inline void wait_count(writer& w,std::string_view counter,unsigned count,std::string comment) {
     const auto value=std::string(counter)+"("+std::to_string(count)+")";
     w.op(std::move(comment),"s_waitcnt",std::string_view(value));
 }
 
-inline void priority(Writer& w,unsigned level) {
+inline void priority(writer& w,unsigned level) {
     w.op("store optimization","s_setprio",level);
 }
 
-inline void pack_b(Writer& w,const ReductionOperandPairs& p) {
+inline void pack_b(writer& w,const reduction_operand_pairs& p) {
     // The d16_hi LDS reads already placed each high half in bits 16–31.
     for (unsigned i=0;i<2;++i) {
         const auto low=named(p.b,i,1,true);
@@ -56,30 +56,30 @@ inline void pack_b(Writer& w,const ReductionOperandPairs& p) {
     }
 }
 
-inline void mfma(Writer& w,const ReductionOperandPairs& p,AccumulatorRange acc,unsigned extra_range_zeros=2,
-    MfmaShape shape={},MatrixOrder order=MatrixOrder::ba) {
-    if (acc.width!=4 || acc.first%4 || acc.first>kPrototypeRegisterBound-acc.width)
+inline void mfma(writer& w,const reduction_operand_pairs& p,accumulator_range acc,unsigned extra_range_zeros=2,
+    mfma_shape shape={},matrix_layout_order order=matrix_layout_order::ba) {
+    if (acc.width!=4 || acc.first%4 || acc.first>prototype_register_bound-acc.width)
         throw std::invalid_argument("reduction MFMA accumulator range");
     const auto first=std::to_string(acc.first),last=std::to_string(acc.first+acc.width-1);
     const auto dest="acc["+first+":"+last+"]";
-    const auto lhs=order==MatrixOrder::ba ? p.b : p.a;
-    const auto rhs=order==MatrixOrder::ba ? p.a : p.b;
+    const auto lhs=order==matrix_layout_order::ba ? p.b : p.a;
+    const auto rhs=order==matrix_layout_order::ba ? p.a : p.b;
     w.op("left value = acc["+first+"+0:"+last+"+0]",mfma_opcode(shape),
         std::string_view(dest),range(lhs,0,2,extra_range_zeros),range(rhs,0,2,extra_range_zeros),
         std::string_view(dest));
 }
 
-inline void local_read_operands(Writer& w,const ReductionOperandPairs& p,RegisterName read_a,RegisterName read_b,
-    unsigned buffer,unsigned lds_bank,bool tail_markers=false,const ReductionReadLayout& layout={}) {
+inline void local_read_operands(writer& w,const reduction_operand_pairs& p,register_name read_a,register_name read_b,
+    unsigned buffer,unsigned lds_bank,bool tail_markers=false,const reduction_read_layout& layout={}) {
     if (tail_markers) w.block("local read a");
     packed_local_reads(w,p.a,p.b,p.b_high,read_a,read_b,layout,buffer,lds_bank,tail_markers ? "local read b" : "");
 }
 
-inline unsigned scheduled_writes(const ReductionMainLoopRegisters& r) {
+inline unsigned scheduled_writes(const reduction_main_loop_registers& r) {
     return global_read_count(r.reads[0])+global_read_count(r.reads[1]);
 }
 
-inline void writes_and_loads(Writer& w,const ReductionMainLoopRegisters& r,bool prefetch) {
+inline void writes_and_loads(writer& w,const reduction_main_loop_registers& r,bool prefetch) {
     if (r.emit_priority) priority(w,3);
     auto outstanding=scheduled_writes(r)-1;
     for (unsigned tensor=0;tensor<2;++tensor) {
@@ -94,7 +94,7 @@ inline void writes_and_loads(Writer& w,const ReductionMainLoopRegisters& r,bool 
     }
 }
 
-inline void swap_buffers(Writer& w,const ReductionMainLoopRegisters& r) {
+inline void swap_buffers(writer& w,const reduction_main_loop_registers& r) {
     const auto swap=[&](std::string_view access,const auto& addresses) {
         for (unsigned i=0;i<2;++i) {
             w.block("local "+std::string(access)+" swap offsets "+char('a'+i));
@@ -110,11 +110,11 @@ inline void swap_buffers(Writer& w,const ReductionMainLoopRegisters& r) {
     }
 }
 
-enum class IterationState { keep_prefetch, drain_pipeline };
+enum class iteration_state { keep_prefetch, drain_pipeline };
 
-inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,AccumulatorRange acc,
-    unsigned iteration,unsigned writes,unsigned reads,IterationState state=IterationState::keep_prefetch,
-    MfmaShape shape={}, MatrixOrder order=MatrixOrder::ba,bool emit_priority=true) {
+inline void compute_iteration(writer& w,const reduction_operand_pairs& p,accumulator_range acc,
+    unsigned iteration,unsigned writes,unsigned reads,iteration_state state=iteration_state::keep_prefetch,
+    mfma_shape shape={}, matrix_layout_order order=matrix_layout_order::ba,bool emit_priority=true) {
     auto text="wait for prior local read local write old=0, new="+std::to_string(writes+reads)+
         " newLW="+std::to_string(writes)+" newLR="+std::to_string(reads);
     if (iteration==0) text+=" for iteration == 0";
@@ -124,7 +124,7 @@ inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,Accumulat
     pack_b(w,p);
     w.op("VALU packing writes to be consumed by matrix instruction","s_nop",1);
     mfma(w,p,acc,2,shape,order);
-    const bool next_read=state==IterationState::keep_prefetch;
+    const bool next_read=state==iteration_state::keep_prefetch;
     if (next_read && emit_priority) priority(w,0);
     w.comment("numPrefetchIter="+std::to_string(next_read ? iteration : 0));
     for (const auto tensor:{"A","B"}) {
@@ -134,7 +134,7 @@ inline void compute_iteration(Writer& w,const ReductionOperandPairs& p,Accumulat
     }
 }
 
-inline void schedule_iteration(Writer& w,unsigned iteration,std::string_view note={}) {
+inline void schedule_iteration(writer& w,unsigned iteration,std::string_view note={}) {
     const auto index=std::to_string(iteration);
     w.comment("iter "+index+std::string(note));
     w.comment(" grEndMfmaIndex:0, lwStartMfmaIndex:0, lwEndMfmaIndex:0 ");
@@ -142,22 +142,22 @@ inline void schedule_iteration(Writer& w,unsigned iteration,std::string_view not
     w.comment(" mfmaIndex:"+index+" ");
 }
 
-inline void steady_iteration(Writer& w,const ReductionMainLoopRegisters& r,AccumulatorRange acc,bool prefetch) {
+inline void steady_iteration(writer& w,const reduction_main_loop_registers& r,accumulator_range acc,bool prefetch) {
     writes_and_loads(w,r,prefetch);
     swap_buffers(w,r);
     const auto writes=scheduled_writes(r);
-    compute_iteration(w,r.operands[0],acc,0,writes,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
+    compute_iteration(w,r.operands[0],acc,0,writes,5,iteration_state::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
     w.blank();
     schedule_iteration(w,1);
     wait_count(w,"lgkmcnt",0,"3wait for local write");
     lds_sync(w,prefetch ? "PGR, and wait until LW done to sync" : "noLoadLoop sync",r.workgroup_threads);
     local_read_operands(w,r.operands[0],r.read_address[0],r.read_address[1],0,prefetch ? 1 : 0,false,r.local_reads);
-    compute_iteration(w,r.operands[1],acc,1,writes,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
+    compute_iteration(w,r.operands[1],acc,1,writes,5,iteration_state::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
 }
 
-inline void finish_main_loop(Writer& w,const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l) {
+inline void finish_main_loop(writer& w,const reduction_main_loop_registers& r,const reduction_main_loop_labels& l) {
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceBanner{"Unrolled Loop - End"});
+    w.assembly.sections.emplace_back(reference_banner{"Unrolled Loop - End"});
     w.block("closeLoop loopL finalLoop=1 tailLoop=0");
     const auto loop=named(r.loop_counter);
     w.op("dec counterL","s_sub_u32",loop,loop,1);
@@ -166,7 +166,7 @@ inline void finish_main_loop(Writer& w,const ReductionMainLoopRegisters& r,const
     w.label(l.loop_end);
     w.block("Before NLL: Check VGPR.checkin for INT8 LW");
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceBanner{"Ord. NoGlobalLoadLoop_1 - Begin"});
+    w.assembly.sections.emplace_back(reference_banner{"Ord. NoGlobalLoadLoop_1 - Begin"});
     w.blank();
     schedule_iteration(w,0,
         " (reset local read pointers iteration)  (swap and reset local write pointers iteration)"
@@ -176,13 +176,13 @@ inline void finish_main_loop(Writer& w,const ReductionMainLoopRegisters& r,const
     w.blank();
 }
 
-inline void optimized_no_load_guard(Writer& w,const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l) {
+inline void optimized_no_load_guard(writer& w,const reduction_main_loop_registers& r,const reduction_main_loop_labels& l) {
     w.label(l.to_pgr1);
     w.op("Restore GSU","s_and_b32",r.split_scratch,named(r.gsu),hex(0xfff));
     w.op("GSU == 1 ?","s_cmp_eq_u32",r.split_scratch,1);
     w.op("branch if GSU != 1","s_cbranch_scc0",l.gsu_three);
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceBanner{"Opt. NoLoadLoop - Begin"});
+    w.assembly.sections.emplace_back(reference_banner{"Opt. NoLoadLoop - Begin"});
     w.op("Beta == 0","s_cmpk_eq_u32",named(r.beta),0);
     w.op("Branch if Beta is not zero","s_cbranch_scc0",l.opt_nll_end);
     w.blank();
@@ -190,8 +190,8 @@ inline void optimized_no_load_guard(Writer& w,const ReductionMainLoopRegisters& 
     w.op("branch if alpha != 1","s_cbranch_scc0",l.opt_nll_end);
     w.blank();
     const auto rem=r.edge_scratch.part(0),last=r.edge_scratch.part(1);
-    const auto sgpr=[](Reg reg) {return "s"+std::to_string(reg.first);};
-    const auto edge=[&](RegisterName size,RegisterName groups,RegisterName mapped,std::string_view axis,unsigned i) {
+    const auto sgpr=[](register_operand reg) {return "s"+std::to_string(reg.first);};
+    const auto edge=[&](register_name size,register_name groups,register_name mapped,std::string_view axis,unsigned i) {
         const auto ordinal=std::to_string(i);
         const auto tile=std::to_string(r.tile[i]);
         w.block("Edge/NonEdge store path check ("+std::string(axis)+
@@ -212,48 +212,48 @@ inline void optimized_no_load_guard(Writer& w,const ReductionMainLoopRegisters& 
     w.op("skip if tail loop required","s_cbranch_scc0",l.opt_nll_end);
 }
 
-inline void drain_prefetched_loop(Writer& w,const ReductionMainLoopRegisters& r,AccumulatorRange acc) {
+inline void drain_prefetched_loop(writer& w,const reduction_main_loop_registers& r,accumulator_range acc) {
     w.blank();
     schedule_iteration(w,0," (last unrolled loop)");
     local_read_operands(w,r.operands[1],r.read_address[0],r.read_address[1],1,0,false,r.local_reads);
     if (r.emit_priority) priority(w,3);
-    compute_iteration(w,r.operands[0],acc,0,0,5,IterationState::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
+    compute_iteration(w,r.operands[0],acc,0,0,5,iteration_state::keep_prefetch,r.mfma,r.matrix_order,r.emit_priority);
     w.blank();
     schedule_iteration(w,1," (last unrolled loop)");
-    compute_iteration(w,r.operands[1],acc,1,0,0,IterationState::drain_pipeline,r.mfma,r.matrix_order);
+    compute_iteration(w,r.operands[1],acc,1,0,0,iteration_state::drain_pipeline,r.mfma,r.matrix_order);
 }
 
-inline void optimized_no_load(Writer& w,const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l,
-    AccumulatorRange acc) {
+inline void optimized_no_load(writer& w,const reduction_main_loop_registers& r,const reduction_main_loop_labels& l,
+    accumulator_range acc) {
     optimized_no_load_guard(w,r,l);
     drain_prefetched_loop(w,r,acc);
     w.label(l.pgr1_end_opt_nll);
 }
 
-inline void validate_main_loop(const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l) {
+inline void validate_main_loop(const reduction_main_loop_registers& r,const reduction_main_loop_labels& l) {
     using batch_detail::shape;
     using batch_detail::no_overlap;
     if (!std::has_single_bit(r.depth_u) || !std::has_single_bit(r.tile[0]) || !std::has_single_bit(r.tile[1]))
         throw std::invalid_argument("reduction guards require power-of-two dimensions");
     const std::array scalar_live{r.loop_counter.range,r.gsu.range,r.alpha.range,r.beta.range,r.m.range,r.n.range,
         r.k.range,r.tile_count_x.range,r.tile_count_y.range,r.mapped_x.range,r.mapped_y.range};
-    for (const auto reg:scalar_live) shape(reg,Bank::Scalar,1);
-    shape(r.split_scratch,Bank::Scalar,1);
-    shape(r.edge_scratch,Bank::Scalar,2);
+    for (const auto reg:scalar_live) shape(reg,operand_bank::scalar,1);
+    shape(r.split_scratch,operand_bank::scalar,1);
+    shape(r.edge_scratch,operand_bank::scalar,2);
     // The split check completes before the edge checks can reuse its scratch.
     no_overlap(std::array{r.split_scratch},scalar_live);
     no_overlap(std::array{r.edge_scratch},scalar_live);
     for (unsigned i=0;i<2;++i) {
-        shape(r.write_address[i].range,Bank::Vector,1);
-        shape(r.read_address[i].range,Bank::Vector,1);
-        shape(r.staging[i].range,Bank::Vector,staging_width(r.reads[i]));
-        shape(r.reads[i].descriptor.range,Bank::Scalar,4,4);
+        shape(r.write_address[i].range,operand_bank::vector,1);
+        shape(r.read_address[i].range,operand_bank::vector,1);
+        shape(r.staging[i].range,operand_bank::vector,staging_width(r.reads[i]));
+        shape(r.reads[i].descriptor.range,operand_bank::scalar,4,4);
         if (!r.reads[i].vector_coordinates) {
-            shape(r.reads[i].lane_offset.range,Bank::Vector,1);
+            shape(r.reads[i].lane_offset.range,operand_bank::vector,1);
             no_overlap(std::array{r.edge_scratch,r.split_scratch},
                 std::array{r.reads[i].scalar_offsets.range});
         }
-        for (auto p:{r.operands[i].a,r.operands[i].b,r.operands[i].b_high}) shape(p.range,Bank::Vector,2);
+        for (auto p:{r.operands[i].a,r.operands[i].b,r.operands[i].b_high}) shape(p.range,operand_bank::vector,2);
     }
     no_overlap(std::array{r.write_address[0].range,r.write_address[1].range,r.read_address[0].range,
         r.read_address[1].range,r.staging[0].range,r.staging[1].range,r.operands[0].a.range,
@@ -265,11 +265,11 @@ inline void validate_main_loop(const ReductionMainLoopRegisters& r,const Reducti
 
 } // namespace reduction_detail
 
-inline ReductionMainLoop emit_reduction_main_loop(const ReductionMainLoopRegisters& r,const ReductionMainLoopLabels& l,
-    AccumulatorRange accumulators) {
+inline reduction_main_loop emit_reduction_main_loop(const reduction_main_loop_registers& r,const reduction_main_loop_labels& l,
+    accumulator_range accumulators) {
     using namespace reduction_detail;
     validate_main_loop(r,l);
-    Writer main,no_load;
+    writer main,no_load;
     steady_iteration(main,r,accumulators,true);
     finish_main_loop(main,r,l);
     steady_iteration(no_load,r,accumulators,false);

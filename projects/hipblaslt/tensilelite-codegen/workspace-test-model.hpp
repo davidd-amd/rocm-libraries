@@ -15,65 +15,65 @@ namespace tensilelite::test {
 namespace c=tensilelite::codegen;
 using c::s;
 
-enum class WorkspaceExit { fallthrough, final_epilogue, kernel_end };
+enum class workspace_exit { fallthrough, final_epilogue, kernel_end };
 
-struct WorkspaceMachine {
-    std::array<std::uint32_t,c::kPrototypeRegisterBound> scalar{},vector{};
+struct workspace_machine {
+    std::array<std::uint32_t,c::prototype_register_bound> scalar{},vector{};
     std::array<std::uint32_t,4> accumulators{0xc3a00000,0x44500000,0x3f800000,0xc0000000};
     std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
     unsigned clipped=0;
     bool scc=false,exec=true;
 
-    auto& word(c::Reg r) {
-        return (r.bank==c::Bank::Scalar ? scalar : vector).at(r.first);
+    auto& word(c::register_operand r) {
+        return (r.bank==c::operand_bank::scalar ? scalar : vector).at(r.first);
     }
-    std::uint64_t read(c::Reg r) {
+    std::uint64_t read(c::register_operand r) {
         if (r.width==1) return word(r);
         REQUIRE(r.width==2);
         return std::uint64_t(word(r))|(std::uint64_t(word(r.part(1)))<<32);
     }
-    void write(c::Reg r,std::uint64_t n) {
+    void write(c::register_operand r,std::uint64_t n) {
         word(r)=static_cast<std::uint32_t>(n);
         if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(n>>32);
         else REQUIRE(r.width==1);
     }
 
-    WorkspaceExit run(const c::KernelAssembly& assembly,c::AccumulatorRange agpr,
+    workspace_exit run(const c::kernel_assembly& assembly,c::accumulator_range agpr,
         std::string_view direct={},std::string_view end={}) {
         std::map<std::string_view,std::size_t> labels;
-        std::vector<const c::Instruction*> program;
+        std::vector<const c::assembly_instruction*> program;
         for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+            if (const auto* label=std::get_if<c::reference_label>(&section))
                 labels.emplace(label->name,program.size());
-            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section))
-                for (const auto& node:body->sequence.nodes()) program.push_back(&std::get<c::Instruction>(node));
+            if (const auto* body=std::get_if<c::reference_instructions>(&section))
+                for (const auto& node:body->sequence.nodes()) program.push_back(&std::get<c::assembly_instruction>(node));
         }
         unsigned budget=500;
         for (std::size_t pc=0;pc<program.size();) {
             REQUIRE(budget--);
             const auto& inst=*program[pc++];
             const auto& op=inst.opcode;
-            const auto reg=[&](unsigned i) { return std::get<c::Reg>(inst.operands.at(i)); };
+            const auto reg=[&](unsigned i) { return std::get<c::register_operand>(inst.operands.at(i)); };
             const auto text=[&](unsigned i) { return std::get<std::string>(inst.operands.at(i)); };
             const auto value=[&](unsigned i) -> std::uint64_t {
                 const auto& operand=inst.operands.at(i);
-                if (const auto* r=std::get_if<c::Reg>(&operand)) return read(*r);
+                if (const auto* r=std::get_if<c::register_operand>(&operand)) return read(*r);
                 return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
             };
             const auto put=[&](std::uint64_t n) { write(reg(0),n); };
             if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0") {
                 if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)) continue;
                 const auto target=text(0);
-                if (target==direct && !direct.empty()) return WorkspaceExit::final_epilogue;
+                if (target==direct && !direct.empty()) return workspace_exit::final_epilogue;
                 pc=labels.at(target);
             } else if (op=="s_getpc_b64") {
                 REQUIRE(pc+3<program.size());
                 REQUIRE((program[pc]->opcode=="s_add_i32" && std::get<std::string>(program[pc]->operands[1])==end));
                 REQUIRE((program[pc+1]->opcode=="s_add_u32" && program[pc+2]->opcode=="s_addc_u32"));
                 REQUIRE(program[pc+3]->opcode=="s_setpc_b64");
-                return WorkspaceExit::kernel_end;
+                return workspace_exit::kernel_end;
             } else if (op=="s_mov_b64") {
-                if (std::holds_alternative<c::Reg>(inst.operands[0])) put(value(1));
+                if (std::holds_alternative<c::register_operand>(inst.operands[0])) put(value(1));
                 else { REQUIRE((text(0)=="exec" && value(1)==0xffffffffu)); exec=true; }
             } else if (op=="s_mov_b32") put(value(1));
             else if (op.starts_with("v_") && !exec) continue;
@@ -144,7 +144,7 @@ struct WorkspaceMachine {
             else if (op=="s_nop") REQUIRE(value(0)==0);
             else throw std::runtime_error("unmodeled workspace instruction: "+op);
         }
-        return WorkspaceExit::fallthrough;
+        return workspace_exit::fallthrough;
     }
 };
 

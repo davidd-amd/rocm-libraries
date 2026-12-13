@@ -9,9 +9,9 @@
 
 namespace tensilelite::app {
 
-inline codegen::OrdinaryOutput emit_k0_body(K0Source& s,const K0Front& front,const K0ReferenceLayout& layout,
-    const codegen::KernelConfiguration& config=ordinary_gfx950,
-    K0SourceProfile profile=K0SourceProfile::historical) {
+inline codegen::ordinary_output emit_k0_body(k0_source& s,const k0_front& front,const k0_reference_layout_data& layout,
+    const codegen::kernel_configuration& config=ordinary_gfx950,
+    k0_source_profile profile=k0_source_profile::historical) {
     using namespace codegen;
     const auto& e=front.entry;
     const auto& route=front.route;

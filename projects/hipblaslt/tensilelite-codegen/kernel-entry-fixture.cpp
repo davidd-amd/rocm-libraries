@@ -12,11 +12,11 @@ namespace {
 namespace app=tensilelite::app;
 namespace c=tensilelite::codegen;
 
-void assembly_probe(std::ostream& out,const c::KernelEntry& entry) {
+void assembly_probe(std::ostream& out,const c::kernel_entry& entry) {
     const auto& r=app::k0_entry_registers;
-    c::KernelAssembly aliases;
+    c::kernel_assembly aliases;
     for (auto named : {r.kernarg,r.workgroups,r.wgm,r.stagger,r.gsu,r.arg_type,r.serial,r.grouped_n})
-        aliases.sections.emplace_back(c::ReferenceAlias{named.name,named.range});
+        aliases.sections.emplace_back(c::reference_alias{named.name,named.range});
     out << ".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n"
         << ".globl kernel_entry_probe\n.type kernel_entry_probe,@function\nkernel_entry_probe:\n"
         << c::render_reference_assembly(aliases)

@@ -8,53 +8,53 @@
 
 namespace tensilelite::codegen {
 
-struct PackedTailRepair {
-    RegisterName mapped_m, size_m, size_sum; // The tail also spells size L as sgprSizesSum+0.
-    Reg slot, odd_mask, tail_size, valid_bytes, attempts, predicate, last_mask;
-    Reg components; // Two packed destination words, reused from the later LDS pack buffer.
+struct packed_tail_repair {
+    register_name mapped_m, size_m, size_sum; // The tail also spells size L as sgprSizesSum+0.
+    register_operand slot, odd_mask, tail_size, valid_bytes, attempts, predicate, last_mask;
+    register_operand components; // Two packed destination words, reused from the later LDS pack buffer.
     std::array<std::string_view,12> retired_read_aliases;
 };
 
-struct PackedTailLds {
+struct packed_tail_lds {
     unsigned a_write_step, b_read_pad, b_pad_interval;
 };
 
 namespace packed_tail_detail {
 
-using reduction_tail_detail::Writer;
+using reduction_tail_detail::writer;
 using reduction_tail_detail::hex;
 using reduction_tail_detail::named;
 using reduction_tail_detail::range;
 using reduction_tail_detail::staging_names;
 using reduction_tail_detail::staging_bases;
 
-inline void validate(const KernelConfiguration& config,const ReductionTailBindings& b,
-    const PackedTailRepair& r) {
+inline void validate(const kernel_configuration& config,const reduction_tail_bindings& b,
+    const packed_tail_repair& r) {
     using batch_detail::shape;
     if (!validate_configuration(config).empty() || config.global_read_width!=std::array{4u,8u}
         || config.depth_u!=32 || config.workgroup.threads()!=config.wavefront
-        || config.scalar_global_read_offsets || config.operand_order!=MatrixOrder::ab)
+        || config.scalar_global_read_offsets || config.operand_order!=matrix_layout_order::ab)
         throw std::invalid_argument("unsupported packed single-wave reduction tail");
     reduction_tail_detail::validate_counters(b);
-    for (const auto word:{r.mapped_m.range,r.size_m.range,r.size_sum.range,b.size_l.range}) shape(word,Bank::Scalar,1);
+    for (const auto word:{r.mapped_m.range,r.size_m.range,r.size_sum.range,b.size_l.range}) shape(word,operand_bank::scalar,1);
     if (r.size_sum.range.first!=b.size_l.range.first)
         throw std::invalid_argument("packed tail K aliases must name the same live SGPR");
-    for (const auto word:{r.slot,r.tail_size,r.valid_bytes,r.attempts}) shape(word,Bank::Scalar,1);
-    for (const auto pair:{r.odd_mask,r.predicate,r.last_mask}) shape(pair,Bank::Scalar,2,2);
-    shape(r.components,Bank::Vector,2);
+    for (const auto word:{r.slot,r.tail_size,r.valid_bytes,r.attempts}) shape(word,operand_bank::scalar,1);
+    for (const auto pair:{r.odd_mask,r.predicate,r.last_mask}) shape(pair,operand_bank::scalar,2,2);
+    shape(r.components,operand_bank::vector,2);
     const std::array destinations{r.slot,r.odd_mask,r.tail_size,r.valid_bytes,r.attempts,r.predicate,r.last_mask};
     batch_detail::no_overlap(destinations,std::array{r.mapped_m.range,r.size_m.range,b.size_l.range});
-    for (const auto values:{b.values_a,b.values_b,b.packed_b_high}) shape(values,Bank::Vector,4,2);
+    for (const auto values:{b.values_a,b.values_b,b.packed_b_high}) shape(values,operand_bank::vector,4,2);
     for (const auto address:{b.local_read[0],b.local_read[1],b.local_write[0],b.local_write[1],b.serial})
-        shape(address.range,Bank::Vector,1);
+        shape(address.range,operand_bank::vector,1);
     for (unsigned i=0;i<2;++i) {
-        shape(b.reads[i].descriptor.range,Bank::Scalar,4,4);
-        shape(b.reads[i].lane_offset.range,Bank::Vector,i==0 ? 2:1);
+        shape(b.reads[i].descriptor.range,operand_bank::scalar,4,4);
+        shape(b.reads[i].lane_offset.range,operand_bank::vector,i==0 ? 2:1);
     }
 }
 
-inline void wide_reads(Writer& w,const ReductionTailBindings& b,const KernelConfiguration& config) {
-    const std::array stages{RegisterName{staging_names[0],b.values_a},RegisterName{staging_names[1],b.values_b}};
+inline void wide_reads(writer& w,const reduction_tail_bindings& b,const kernel_configuration& config) {
+    const std::array stages{register_name{staging_names[0],b.values_a},register_name{staging_names[1],b.values_b}};
     for (unsigned side=0;side<2;++side) {
         const auto& read=b.reads[side];
         const unsigned width=config.global_read_width[side]/2;
@@ -69,14 +69,14 @@ inline void wide_reads(Writer& w,const ReductionTailBindings& b,const KernelConf
     }
 }
 
-inline void bounds(Writer& w,const KernelConfiguration& config,const ReductionTailBindings& b,
-    const PackedTailRepair& r) {
+inline void bounds(writer& w,const kernel_configuration& config,const reduction_tail_bindings& b,
+    const packed_tail_repair& r) {
     const auto slot=r.slot,k=r.tail_size,valid=r.valid_bytes,subtile=r.attempts;
     const auto high=r.odd_mask.part(0),k_tiles=r.last_mask.part(0);
     const auto macro=config.tile[0],width=config.global_read_width[0];
     constexpr std::string_view remain="Calculate the remaining dimension along I/J direction.";
     w.comment("find the last element location for a");
-    w.assembly.sections.emplace_back(ReferenceComment{"Calculate SizeI % MacroTile0",ReferenceCommentStyle::line});
+    w.assembly.sections.emplace_back(reference_comment{"Calculate SizeI % MacroTile0",reference_comment_style::line});
     w.op(std::string(remain),"s_mul_i32",slot,named(r.mapped_m),macro);
     w.op(std::string(remain),"s_sub_u32",slot,named(r.size_m),slot);
     w.op("In bytes","s_mul_i32",slot,slot,2);
@@ -87,11 +87,11 @@ inline void bounds(Writer& w,const KernelConfiguration& config,const ReductionTa
     w.op("","s_cmp_gt_u32",high,0);
     w.op("If valid elements > max(U32), set the value to max","s_cmov_b32",valid,hex(0xffffffff));
     w.op("sLoadTileIdx starts from 0","s_sub_u32",k,named(r.size_m),1);
-    w.assembly.sections.emplace_back(ReferenceComment{"Calculate SizeI - 1 % MacroTile0",ReferenceCommentStyle::line});
-    const auto text=[](Reg reg) { return "s"+std::to_string(reg.first); };
+    w.assembly.sections.emplace_back(reference_comment{"Calculate SizeI - 1 % MacroTile0",reference_comment_style::line});
+    const auto text=[](register_operand reg) { return "s"+std::to_string(reg.first); };
     w.op(text(subtile)+" = "+text(k)+" / "+std::to_string(macro),"s_lshr_b32",subtile,k,std::countr_zero(macro));
     w.op(text(subtile)+" = "+text(k)+" % "+std::to_string(macro),"s_and_b32",subtile,macro-1,k);
-    w.assembly.sections.emplace_back(ReferenceComment{"Calculate "+std::to_string(subtile.first)+" % (nlp * lsp)",ReferenceCommentStyle::line});
+    w.assembly.sections.emplace_back(reference_comment{"Calculate "+std::to_string(subtile.first)+" % (nlp * lsp)",reference_comment_style::line});
     w.op(text(slot)+" = "+text(subtile)+" / "+std::to_string(macro),"s_lshr_b32",slot,subtile,std::countr_zero(macro));
     w.op(text(slot)+" = "+text(subtile)+" % "+std::to_string(macro),"s_and_b32",slot,macro-1,subtile);
     w.op("Divide lsp to get the load tile index","s_lshr_b32",slot,slot,hex(std::countr_zero(2*width)));
@@ -105,9 +105,9 @@ inline void bounds(Writer& w,const KernelConfiguration& config,const ReductionTa
     w.op("Set loop count = 0","s_mov_b32",subtile,0);
 }
 
-inline void repair_a(Writer& w,const ReductionTailBindings& b,const PackedTailRepair& r) {
+inline void repair_a(writer& w,const reduction_tail_bindings& b,const packed_tail_repair& r) {
     const auto& read=b.reads[0];
-    const RegisterName stage{staging_names[0],b.values_a};
+    const register_name stage{staging_names[0],b.values_a};
     // Writer labels keep string views, so their storage must outlive the fragment.
     constexpr std::string_view labels[2][2][3]{
         {{"label_LOAD_A0","label_LOAD_A0_K1","label_LOAD_A0_K3"},{"label_LOAD_A1","label_LOAD_A1_K1","label_LOAD_A1_K3"}},
@@ -130,7 +130,7 @@ inline void repair_a(Writer& w,const ReductionTailBindings& b,const PackedTailRe
                 w.branch("s_cbranch_scc0",join);
                 if (merge) {
                     auto part=named(stage,2*slot,1,true);
-                    std::get<SymbolicRegister>(part.format).extra_offset=word;
+                    std::get<symbolic_register>(part.format).extra_offset=word;
                     part.value=stage.range.part(2*slot+word);
                     w.op("","s_waitcnt","vmcnt(0)");
                     w.op("HasEccHalf: pack","v_or_b32",part,part,r.components.part(word));
@@ -145,7 +145,7 @@ inline void repair_a(Writer& w,const ReductionTailBindings& b,const PackedTailRe
     }
 }
 
-inline void repair_retry(Writer& w,const ReductionTailBindings& b,const PackedTailRepair& r,const KernelConfiguration& config) {
+inline void repair_retry(writer& w,const reduction_tail_bindings& b,const packed_tail_repair& r,const kernel_configuration& config) {
     const auto& read=b.reads[0];
     const auto odd=r.odd_mask.part(0),p=r.predicate,l=r.last_mask;
     const auto start=r.components.part(0),end=r.components.part(1);
@@ -185,14 +185,14 @@ inline void repair_retry(Writer& w,const ReductionTailBindings& b,const PackedTa
     w.label("label_TailGlobalLoadEnd");
 }
 
-inline void one_wave_barrier_note(Writer& w,const KernelConfiguration& config,std::string_view suffix={}) {
-    w.assembly.sections.emplace_back(ReferenceComment{"Skip barrier: NumThreads="+
-        std::to_string(config.workgroup.threads())+std::string(suffix),ReferenceCommentStyle::line});
+inline void one_wave_barrier_note(writer& w,const kernel_configuration& config,std::string_view suffix={}) {
+    w.assembly.sections.emplace_back(reference_comment{"Skip barrier: NumThreads="+
+        std::to_string(config.workgroup.threads())+std::string(suffix),reference_comment_style::line});
 }
 
-inline void write_staging(Writer& w,const ReductionTailBindings& b,const KernelConfiguration& config,
-    const PackedTailLds& lds) {
-    const std::array stages{RegisterName{staging_names[0],b.values_a},RegisterName{staging_names[1],b.values_b}};
+inline void write_staging(writer& w,const reduction_tail_bindings& b,const kernel_configuration& config,
+    const packed_tail_lds& lds) {
+    const std::array stages{register_name{staging_names[0],b.values_a},register_name{staging_names[1],b.values_b}};
     for (unsigned side=0;side<2;++side) {
         const unsigned width=config.global_read_width[side]/2;
         w.block(side==0 ? "local write a":"local write b");
@@ -208,8 +208,8 @@ inline void write_staging(Writer& w,const ReductionTailBindings& b,const KernelC
     }
 }
 
-inline void read_operands(Writer& w,const ReductionTailBindings& b,const ReductionOperandPairs& p,
-    const KernelConfiguration& config) {
+inline void read_operands(writer& w,const reduction_tail_bindings& b,const reduction_operand_pairs& p,
+    const kernel_configuration& config) {
     const auto comment=[&](unsigned component) {
         return "L -> Reg lro=0 swapByteOffset=0 ti="+std::to_string(config.tile[1])+
             " vIdx=0 eIdx=0 rIdx="+std::to_string(component)+" oIdx=0 buffer=0 iui=0 sync LDS0";
@@ -224,14 +224,14 @@ inline void read_operands(Writer& w,const ReductionTailBindings& b,const Reducti
 
 } // namespace packed_tail_detail
 
-inline KernelAssembly emit_packed_tail_setup(const ReductionTailBindings& b) {
+inline kernel_assembly emit_packed_tail_setup(const reduction_tail_bindings& b) {
     using namespace packed_tail_detail;
-    Writer w;
+    writer w;
     w.block("Tail: add ValuA/B vgpr buffer ["+std::to_string(b.values_a.first)+"..."+
             std::to_string(b.packed_b_high.first+b.packed_b_high.width)+") to pool");
     w.block("Tail: add address/G2L vgpr [18...26) to pool");
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceBanner{"Tail Loop"});
+    w.assembly.sections.emplace_back(reference_banner{"Tail Loop"});
     for (unsigned i=0;i<2;++i) {
         const auto address=named(b.local_write[i]);
         w.block(i==0 ? "local write reset offsets a":"local write reset offsets b");
@@ -243,14 +243,14 @@ inline KernelAssembly emit_packed_tail_setup(const ReductionTailBindings& b) {
     return std::move(w.assembly);
 }
 
-inline KernelAssembly emit_packed_reduction_tail(const ReductionTailBindings& b,const PackedTailRepair& repair,
-    const PackedTailLds& lds,const KernelConfiguration& config) {
+inline kernel_assembly emit_packed_reduction_tail(const reduction_tail_bindings& b,const packed_tail_repair& repair,
+    const packed_tail_lds& lds,const kernel_configuration& config) {
     using namespace packed_tail_detail;
     validate(config,b,repair);
-    Writer w;
+    writer w;
     wide_reads(w,b,config);
     w.comment("release sgprs that will not be used");
-    for (auto name:repair.retired_read_aliases) w.assembly.sections.emplace_back(ReferenceAliasUndef{name});
+    for (auto name:repair.retired_read_aliases) w.assembly.sections.emplace_back(reference_alias_undef{name});
     w.blank();
     bounds(w,config,b,repair);
     repair_a(w,b,repair);
@@ -262,8 +262,8 @@ inline KernelAssembly emit_packed_reduction_tail(const ReductionTailBindings& b,
     w.wait("5wait for local write");
     one_wave_barrier_note(w,config,"Tail loop LW->LR, sync LDS0");
     for (unsigned i=0;i<staging_bases.size();++i) {
-        w.assembly.sections.emplace_back(ReferenceAliasUndef{staging_bases[i]});
-        w.assembly.sections.emplace_back(ReferenceAliasUndef{staging_names[i]});
+        w.assembly.sections.emplace_back(reference_alias_undef{staging_bases[i]});
+        w.assembly.sections.emplace_back(reference_alias_undef{staging_names[i]});
     }
     reduction_tail_detail::lds_aliases(w,b,false);
     for (unsigned i=0;i<2;++i) {
@@ -278,7 +278,7 @@ inline KernelAssembly emit_packed_reduction_tail(const ReductionTailBindings& b,
         w.block("localReadInitPointers");
     }
     w.block("tail loop: macs");
-    w.assembly.sections.emplace_back(ReferenceAlignment{16});
+    w.assembly.sections.emplace_back(reference_alignment{16});
     w.label(reduction_tail_detail::tail_begin);
     const auto p=reduction_tail_detail::mfma_operands(b,0);
     read_operands(w,b,p,config);

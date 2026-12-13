@@ -11,28 +11,28 @@ namespace {
 
 namespace app=tensilelite::app;
 namespace c=tensilelite::codegen;
-using tensilelite::test::Machine;
+using tensilelite::test::instruction_machine;
 
-struct ExpectedSlot { std::string_view name; unsigned offset, size; };
+struct expected_slot { std::string_view name; unsigned offset, size; };
 
 void check_ordinary_layout() {
     constexpr std::array expected{
-        ExpectedSlot{"Gemm info",0,4}, ExpectedSlot{"kernel info0",4,4},
-        ExpectedSlot{"kernel info1",8,4}, ExpectedSlot{"numWG",12,4},
-        ExpectedSlot{"SizesFree0",16,4}, ExpectedSlot{"SizesFree1",20,4},
-        ExpectedSlot{"SizesFree2",24,4}, ExpectedSlot{"SizesSum0",28,4},
-        ExpectedSlot{"A",32,8}, ExpectedSlot{"B",40,8},
-        ExpectedSlot{"strideA0",48,4}, ExpectedSlot{"strideA1",52,4},
-        ExpectedSlot{"strideB0",56,4}, ExpectedSlot{"strideB1",60,4},
-        ExpectedSlot{"alpha",64,4}, ExpectedSlot{"beta",68,4}, ExpectedSlot{"D",72,8}, ExpectedSlot{"C",80,8},
-        ExpectedSlot{"strideD0",88,4}, ExpectedSlot{"strideD1",92,4},
-        ExpectedSlot{"strideC0",96,4}, ExpectedSlot{"strideC1",100,4},
-        ExpectedSlot{"AddressScaleAlphaVec",104,8}, ExpectedSlot{"bias",112,8},
-        ExpectedSlot{"biasType",120,4}, ExpectedSlot{"StrideBias",124,4},
-        ExpectedSlot{"activationAlpha",128,4}, ExpectedSlot{"activationBeta",132,4},
-        ExpectedSlot{"activationType",136,4},
-        ExpectedSlot{"batchOffsetD",140,8}, ExpectedSlot{"batchOffsetC",148,8},
-        ExpectedSlot{"batchOffsetA",156,8}, ExpectedSlot{"batchOffsetB",164,8},
+        expected_slot{"Gemm info",0,4}, expected_slot{"kernel info0",4,4},
+        expected_slot{"kernel info1",8,4}, expected_slot{"numWG",12,4},
+        expected_slot{"SizesFree0",16,4}, expected_slot{"SizesFree1",20,4},
+        expected_slot{"SizesFree2",24,4}, expected_slot{"SizesSum0",28,4},
+        expected_slot{"A",32,8}, expected_slot{"B",40,8},
+        expected_slot{"strideA0",48,4}, expected_slot{"strideA1",52,4},
+        expected_slot{"strideB0",56,4}, expected_slot{"strideB1",60,4},
+        expected_slot{"alpha",64,4}, expected_slot{"beta",68,4}, expected_slot{"D",72,8}, expected_slot{"C",80,8},
+        expected_slot{"strideD0",88,4}, expected_slot{"strideD1",92,4},
+        expected_slot{"strideC0",96,4}, expected_slot{"strideC1",100,4},
+        expected_slot{"AddressScaleAlphaVec",104,8}, expected_slot{"bias",112,8},
+        expected_slot{"biasType",120,4}, expected_slot{"StrideBias",124,4},
+        expected_slot{"activationAlpha",128,4}, expected_slot{"activationBeta",132,4},
+        expected_slot{"activationType",136,4},
+        expected_slot{"batchOffsetD",140,8}, expected_slot{"batchOffsetC",148,8},
+        expected_slot{"batchOffsetA",156,8}, expected_slot{"batchOffsetB",164,8},
     };
     constexpr auto& layout=app::k0_launch_argument_layout;
     static_assert(layout.slots.size()==expected.size());
@@ -49,7 +49,7 @@ void check_ordinary_layout() {
     for (const auto name:{"batchOffsetD","batchOffsetC","batchOffsetA","batchOffsetB"}) {
         CAPTURE(name);
         const auto slot=layout.find(name);
-        REQUIRE((slot.argument.type==c::Value::U64 && slot.offset%8==4));
+        REQUIRE((slot.argument.type==c::argument_type::u64 && slot.offset%8==4));
     }
 }
 
@@ -64,8 +64,8 @@ void check_external_layout() {
     REQUIRE_NOTHROW(c::validate_external_record_layout(layout));
 }
 
-Machine launch(const c::KernelEntryBindings& entry,unsigned workgroup) {
-    Machine m;
+instruction_machine launch(const c::kernel_entry_bindings& entry,unsigned workgroup) {
+    instruction_machine m;
     m.memory.resize(456/4);
     for (unsigned i=0;i<m.memory.size();++i) m.memory[i]=0x12340000+i;
     m.memory[0]=33; m.memory[1]=25; m.memory[2]=1; m.memory[3]=123;
@@ -78,7 +78,7 @@ Machine launch(const c::KernelEntryBindings& entry,unsigned workgroup) {
     return m;
 }
 
-void check_selected_record(const c::GroupedSelection& selection,const c::RoutedArguments& result,
+void check_selected_record(const c::grouped_selection& selection,const c::routed_arguments& result,
     unsigned global,unsigned index,unsigned local) {
     CAPTURE(global, index, local);
     auto m=launch(selection.entry,global);
@@ -87,7 +87,7 @@ void check_selected_record(const c::GroupedSelection& selection,const c::RoutedA
     REQUIRE((m.read(selection.problem_index)==index && m.read(selection.local_workgroup)==local));
     const auto arguments_exit=m.execute(result.instructions);
     REQUIRE(arguments_exit.empty());
-    REQUIRE(result.form==c::ArgumentForm::External);
+    REQUIRE(result.form==c::argument_form::external);
     REQUIRE(result.grouped.has_value());
     REQUIRE_FALSE(result.pointer_array_offsets.has_value());
     const unsigned record=index ? 228 : 0;
@@ -122,7 +122,7 @@ void check_selected_record(const c::GroupedSelection& selection,const c::RoutedA
     REQUIRE((m.read(f.alpha)==dword(80) && m.read(f.beta)==dword(96)));
 }
 
-template<class F> void rejects(F call) {
+template<class call_type> void rejects(call_type call) {
     REQUIRE_THROWS_AS(call(), std::invalid_argument);
 }
 
@@ -159,7 +159,7 @@ TEST_CASE("External arguments load the selected record and reject invalid bindin
         bad_layout.fields.back().offset=228;
         rejects([&] { c::validate_external_record_layout(bad_layout); });
         bad_layout=layout;
-        bad_layout.fields[6].argument.type=c::Value::F32;
+        bad_layout.fields[6].argument.type=c::argument_type::f32;
         rejects([&] { c::validate_external_record_layout(bad_layout); });
         destinations.a.range=regs.selection.prefetched_dimensions;
         rejects([&] { (void)c::emit_external_arguments(selection,selection.table_base,layout,destinations); });

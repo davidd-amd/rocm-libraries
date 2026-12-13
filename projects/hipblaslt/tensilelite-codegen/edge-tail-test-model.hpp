@@ -13,21 +13,21 @@
 namespace tensilelite::test::edge_tail {
 
 namespace c=tensilelite::codegen;
-using U32=std::uint32_t;
-using U64=std::uint64_t;
+using u32=std::uint32_t;
+using u64=std::uint64_t;
 
-struct Program {
+struct program {
     std::map<std::string_view,std::size_t> labels;
-    std::vector<std::pair<const c::Instruction*,const c::ReferenceNodeStyle*>> instructions;
+    std::vector<std::pair<const c::assembly_instruction*,const c::reference_node_style*>> instructions;
 
-    Program(std::initializer_list<const c::KernelAssembly*> fragments) {
+    program(std::initializer_list<const c::kernel_assembly*> fragments) {
         for (const auto* fragment:fragments) for (const auto& section:fragment->sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+            if (const auto* label=std::get_if<c::reference_label>(&section))
                 REQUIRE(labels.emplace(label->name,instructions.size()).second);
-            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
+            if (const auto* body=std::get_if<c::reference_instructions>(&section)) {
                 const auto& nodes=body->sequence.nodes();
                 for (unsigned i=0;i<nodes.size();++i)
-                    instructions.emplace_back(&std::get<c::Instruction>(nodes[i]),&body->styles.at(i));
+                    instructions.emplace_back(&std::get<c::assembly_instruction>(nodes[i]),&body->styles.at(i));
             }
         }
     }
@@ -35,25 +35,25 @@ struct Program {
 
 // Execute the reachable nodes for the boundary fixtures. LDS supplies tagged
 // half words in place of a workgroup simulation; MFMA records the bits it sees.
-struct Machine {
-    std::array<U32,c::kPrototypeRegisterBound> scalars{},vectors{};
-    std::array<U32,4> accumulators{};
+struct instruction_machine {
+    std::array<u32,c::prototype_register_bound> scalars{},vectors{};
+    std::array<u32,4> accumulators{};
     std::array<unsigned,2> descriptors{},loads{};
-    std::vector<std::array<U64,2>> mfma;
+    std::vector<std::array<u64,2>> mfma;
     bool scc=false;
 
-    U32& reg(c::Reg r) { return (r.bank==c::Bank::Scalar ? scalars : vectors).at(r.first); }
-    U64 read(c::Reg r) {
+    u32& reg(c::register_operand r) { return (r.bank==c::operand_bank::scalar ? scalars : vectors).at(r.first); }
+    u64 read(c::register_operand r) {
         REQUIRE(r.width<=2);
-        return reg(r)|(r.width==2 ? U64(reg(r.part(1)))<<32 : 0);
+        return reg(r)|(r.width==2 ? u64(reg(r.part(1)))<<32 : 0);
     }
-    void write(c::Reg r,U64 value) {
-        reg(r)=static_cast<U32>(value);
-        if (r.width==2) reg(r.part(1))=static_cast<U32>(value>>32);
+    void write(c::register_operand r,u64 value) {
+        reg(r)=static_cast<u32>(value);
+        if (r.width==2) reg(r.part(1))=static_cast<u32>(value>>32);
         else REQUIRE(r.width==1);
     }
 
-    std::string run(const Program& program,std::string_view stop={}) {
+    std::string run(const program& program,std::string_view stop={}) {
         unsigned budget=384;
         for (std::size_t pc=0;;) {
             if (!stop.empty() && program.labels.at(stop)==pc) return std::string(stop);
@@ -61,15 +61,15 @@ struct Machine {
             if (budget--==0) throw std::runtime_error("boundary fixture did not finish");
             const auto [ins,style]=program.instructions.at(pc++);
             const auto& op=ins->opcode;
-            const auto reg_at=[&](unsigned i) { return std::get<c::Reg>(ins->operands.at(i)); };
+            const auto reg_at=[&](unsigned i) { return std::get<c::register_operand>(ins->operands.at(i)); };
             const auto text=[&](unsigned i) -> const std::string& { return std::get<std::string>(ins->operands.at(i)); };
-            const auto bits=[&](unsigned i) -> U64 {
-                if (const auto* r=std::get_if<c::Reg>(&ins->operands.at(i))) return read(*r);
-                return static_cast<U32>(std::get<std::int64_t>(ins->operands.at(i)));
+            const auto bits=[&](unsigned i) -> u64 {
+                if (const auto* r=std::get_if<c::register_operand>(&ins->operands.at(i))) return read(*r);
+                return static_cast<u32>(std::get<std::int64_t>(ins->operands.at(i)));
             };
-            const auto word=[&](unsigned i) { return static_cast<U32>(bits(i)); };
+            const auto word=[&](unsigned i) { return static_cast<u32>(bits(i)); };
             const auto signed_word=[&](unsigned i) { return std::bit_cast<std::int32_t>(word(i)); };
-            const auto put=[&](U64 x) { write(reg_at(0),x); };
+            const auto put=[&](u64 x) { write(reg_at(0),x); };
 
             if (op=="s_branch" || op=="s_cbranch_scc0" || op=="s_cbranch_scc1") {
                 if ((op=="s_cbranch_scc0" && scc) || (op=="s_cbranch_scc1" && !scc)) continue;
@@ -103,7 +103,7 @@ struct Machine {
             else if (op=="v_lshlrev_b32") put(word(2)<<(word(1)&31));
             else if (op=="v_lshlrev_b64") put(bits(2)<<(word(1)&63));
             else if (op=="s_add_u32" || op=="s_addc_u32") {
-                const auto sum=U64(word(1))+word(2)+(op=="s_addc_u32" && scc);
+                const auto sum=u64(word(1))+word(2)+(op=="s_addc_u32" && scc);
                 put(sum);
                 scc=sum>>32;
             } else if (op=="v_add_co_u32") {
@@ -118,7 +118,7 @@ struct Machine {
             else if (op=="v_cndmask_b32") put(bits(bits(3)&1 ? 2 : 1));
             else if (op=="buffer_load_short_d16" || op=="buffer_load_short_d16_hi") {
                 const auto descriptor=reg_at(2);
-                REQUIRE((descriptor.width==4 && descriptor.bank==c::Bank::Scalar));
+                REQUIRE((descriptor.width==4 && descriptor.bank==c::operand_bank::scalar));
                 const auto tensor=std::find(descriptors.begin(),descriptors.end(),descriptor.first);
                 REQUIRE(tensor!=descriptors.end());
                 ++loads.at(tensor-descriptors.begin());
@@ -141,14 +141,14 @@ struct Machine {
     }
 };
 
-template<class Edit>
-c::KernelAssembly mutate(c::KernelAssembly assembly,Edit edit) {
+template<class edit_type>
+c::kernel_assembly mutate(c::kernel_assembly assembly,edit_type edit) {
     unsigned edits=0;
-    for (auto& section:assembly.sections) if (auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
-        c::Sequence sequence;
+    for (auto& section:assembly.sections) if (auto* body=std::get_if<c::reference_instructions>(&section)) {
+        c::instruction_sequence sequence;
         for (const auto& node:body->sequence.nodes()) {
-            const auto& ins=std::get<c::Instruction>(node);
-            c::Sequence replacement;
+            const auto& ins=std::get<c::assembly_instruction>(node);
+            c::instruction_sequence replacement;
             if (edit(ins,replacement)) {
                 REQUIRE(replacement.nodes().size()==1);
                 sequence.append(replacement);

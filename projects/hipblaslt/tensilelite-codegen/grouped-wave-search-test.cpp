@@ -14,58 +14,58 @@ namespace {
 
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
-using U32=std::uint32_t;
-using U64=std::uint64_t;
-using Dimensions=std::array<U32,4>;
-constexpr auto lanes=c::GroupedWaveSearch::lanes;
-constexpr auto row_lanes=c::GroupedWaveSearch::row_lanes;
-constexpr U64 base=0x120000000ull;
+using u32=std::uint32_t;
+using u64=std::uint64_t;
+using dimensions=std::array<u32,4>;
+constexpr auto lanes=c::grouped_wave_search::lanes;
+constexpr auto row_lanes=c::grouped_wave_search::row_lanes;
+constexpr u64 base=0x120000000ull;
 
 // Execute the emitted selection nodes for one complete wave. The fixture
 // reads mock records; device scheduling and hazards are outside its scope.
-struct Wave {
-    std::array<U32,128> scalar{};
-    std::array<std::array<U32,lanes>,128> vector{};
-    std::span<const Dimensions> records;
+struct wave {
+    std::array<u32,128> scalar{};
+    std::array<std::array<u32,lanes>,128> vector{};
+    std::span<const dimensions> records;
     unsigned stride,table_bytes;
     unsigned scalar_loads=0,vector_loads=0;
-    U64 vcc=0;
+    u64 vcc=0;
     bool scc=false;
 
-    Dimensions load(U64 address,unsigned offset) const {
+    dimensions load(u64 address,unsigned offset) const {
         REQUIRE((address==base && offset>=table_bytes && (offset-table_bytes)%stride==0));
         const auto index=(offset-table_bytes)/stride;
         REQUIRE(index<records.size());
         return records[index];
     }
 
-    U64 read(c::Reg r,unsigned lane=0) const {
-        if (r.bank==c::Bank::Vector) return vector.at(r.first).at(lane);
+    u64 read(c::register_operand r,unsigned lane=0) const {
+        if (r.bank==c::operand_bank::vector) return vector.at(r.first).at(lane);
         REQUIRE(r.width<=2);
-        return scalar.at(r.first)|(r.width==2 ? U64(scalar.at(r.first+1))<<32 : 0);
+        return scalar.at(r.first)|(r.width==2 ? u64(scalar.at(r.first+1))<<32 : 0);
     }
 
-    void write(c::Reg r,U64 value,unsigned lane=0) {
-        if (r.bank==c::Bank::Vector) vector.at(r.first).at(lane)=static_cast<U32>(value);
+    void write(c::register_operand r,u64 value,unsigned lane=0) {
+        if (r.bank==c::operand_bank::vector) vector.at(r.first).at(lane)=static_cast<u32>(value);
         else {
             REQUIRE(r.width<=2);
-            scalar.at(r.first)=static_cast<U32>(value);
-            if (r.width==2) scalar.at(r.first+1)=static_cast<U32>(value>>32);
+            scalar.at(r.first)=static_cast<u32>(value);
+            if (r.width==2) scalar.at(r.first+1)=static_cast<u32>(value>>32);
         }
     }
 
-    std::string run(const c::KernelAssembly& assembly) {
+    std::string run(const c::kernel_assembly& assembly) {
         std::map<std::string_view,std::size_t> labels;
-        std::vector<std::pair<const c::Instruction*,const c::ReferenceNodeStyle*>> code;
+        std::vector<std::pair<const c::assembly_instruction*,const c::reference_node_style*>> code;
         for (const auto& section:assembly.sections) {
-            if (const auto* label=std::get_if<c::ReferenceLabel>(&section)) {
+            if (const auto* label=std::get_if<c::reference_label>(&section)) {
                 const auto inserted=labels.emplace(label->name,code.size()).second;
                 REQUIRE(inserted);
             }
-            if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
+            if (const auto* body=std::get_if<c::reference_instructions>(&section)) {
                 const auto& nodes=body->sequence.nodes();
                 for (unsigned i=0;i<nodes.size();++i)
-                    code.emplace_back(&std::get<c::Instruction>(nodes[i]),&body->styles.at(i));
+                    code.emplace_back(&std::get<c::assembly_instruction>(nodes[i]),&body->styles.at(i));
             }
         }
 
@@ -75,14 +75,14 @@ struct Wave {
             --budget;
             const auto [ins,style]=code[pc++];
             const auto& op=ins->opcode;
-            const auto reg=[&](unsigned i) { return std::get<c::Reg>(ins->operands.at(i)); };
-            const auto value=[&](unsigned i,unsigned lane=0)->U64 {
-                if (const auto* r=std::get_if<c::Reg>(&ins->operands.at(i))) return read(*r,lane);
-                if (const auto* imm=std::get_if<std::int64_t>(&ins->operands.at(i))) return static_cast<U32>(*imm);
+            const auto reg=[&](unsigned i) { return std::get<c::register_operand>(ins->operands.at(i)); };
+            const auto value=[&](unsigned i,unsigned lane=0)->u64 {
+                if (const auto* r=std::get_if<c::register_operand>(&ins->operands.at(i))) return read(*r,lane);
+                if (const auto* imm=std::get_if<std::int64_t>(&ins->operands.at(i))) return static_cast<u32>(*imm);
                 REQUIRE(std::get<std::string>(ins->operands.at(i))=="vcc");
                 return vcc;
             };
-            const auto put=[&](U64 bits,unsigned lane=0) { write(reg(0),bits,lane); };
+            const auto put=[&](u64 bits,unsigned lane=0) { write(reg(0),bits,lane); };
             if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0") {
                 if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)) continue;
                 const auto& target=std::get<std::string>(ins->operands[0]);
@@ -107,8 +107,8 @@ struct Wave {
                 put(sum);
                 scc=sum>>32;
             } else if (op=="s_ff1_i32_b32") {
-                const auto bits=static_cast<U32>(value(1));
-                put(bits ? static_cast<U32>(std::countr_zero(bits)) : 0xffffffffu);
+                const auto bits=static_cast<u32>(value(1));
+                put(bits ? static_cast<u32>(std::countr_zero(bits)) : 0xffffffffu);
             } else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
             else if (op=="s_load_dwordx4") {
                 const auto dimensions=load(value(1),value(2));
@@ -122,14 +122,14 @@ struct Wave {
                 }
                 ++vector_loads;
             } else if (op=="v_cmp_gt_u32" || op=="v_cmp_lt_u32") {
-                U64 predicate=0;
+                u64 predicate=0;
                 for (unsigned lane=0;lane<lanes;++lane)
-                    predicate|=U64(op=="v_cmp_lt_u32" ? value(1,lane)<value(2,lane) : value(1,lane)>value(2,lane))<<lane;
-                if (const auto* mask=std::get_if<c::Reg>(&ins->operands[0])) write(*mask,predicate);
+                    predicate|=u64(op=="v_cmp_lt_u32" ? value(1,lane)<value(2,lane) : value(1,lane)>value(2,lane))<<lane;
+                if (const auto* mask=std::get_if<c::register_operand>(&ins->operands[0])) write(*mask,predicate);
                 else { REQUIRE(std::get<std::string>(ins->operands[0])=="vcc"); vcc=predicate; }
             } else if (op=="v_addc_co_u32") {
                 const auto carry=value(4);
-                U64 new_carry=0;
+                u64 new_carry=0;
                 for (unsigned lane=0;lane<lanes;++lane) {
                     const auto sum=value(2,lane)+value(3,lane)+((carry>>lane)&1);
                     put(sum,lane);
@@ -139,7 +139,7 @@ struct Wave {
             } else for (unsigned lane=0;lane<lanes;++lane) {
                 if (op=="v_mov_b32") {
                     if (style->modifier) {
-                        const auto shift=std::get<c::ReferenceDppRowShift>(*style->modifier).lanes;
+                        const auto shift=std::get<c::reference_dpp_row_shift>(*style->modifier).lanes;
                         if (lane%row_lanes>=shift) put(value(1,lane-shift),lane);
                     } else put(value(1,lane),lane);
                 } else if (op=="v_lshrrev_b32") put(value(2,lane)>>value(1,lane),lane);
@@ -154,13 +154,13 @@ struct Wave {
     }
 };
 
-void check(const c::GroupedSelection& selection,std::span<const Dimensions> records,bool external,
+void check(const c::grouped_selection& selection,std::span<const dimensions> records,bool external,
     unsigned split,unsigned workload,std::optional<std::pair<unsigned,unsigned>> expected,
     std::optional<unsigned> expected_vector_loads=std::nullopt) {
     const auto record_count=records.size();
     CAPTURE(external, split, workload, record_count);
     const auto& entry=selection.entry;
-    Wave machine{{},{},records,external ? 228u : 124u,external ? 0u : 4u*static_cast<unsigned>(records.size())};
+    wave machine{{},{},records,external ? 228u : 124u,external ? 0u : 4u*static_cast<unsigned>(records.size())};
     machine.write(entry.argument_base.range,base);
     machine.write(entry.arg_type.range,0x7f00u|(external ? 2u : 1u));
     machine.write(entry.gsu.range,0x3000u|split); // Internal bits must not change the real split count.
@@ -196,13 +196,13 @@ TEST_CASE("Grouped wave search locates square tiles across packed and external r
         check(selection,records,ext,split,wg,std::pair{gemm,local});
     };
 
-    const std::array<Dimensions,1> one{Dimensions{33,17,2,19}};
-    const std::array<Dimensions,1> empty{Dimensions{0,32,1,19}};
+    const std::array<dimensions,1> one{dimensions{33,17,2,19}};
+    const std::array<dimensions,1> empty{dimensions{0,32,1,19}};
     for (const bool external:{false,true}) {
         selection_case(one,external,2,7,0,7);
         check(selection,one,external,2,8,std::nullopt);
         check(selection,empty,external,1,0,std::nullopt);
-        std::array<Dimensions,321> records{};
+        std::array<dimensions,321> records{};
         for (unsigned i=0;i<records.size();++i) records[i]={32,32,1,1000+i};
         for (unsigned wg:{0,15,16,31,32,47,48,63,64,319,320})
             selection_case(records,external,1,wg,wg,0);
@@ -229,12 +229,12 @@ TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[
     REQUIRE(rectangle_scratch.width==21);
     const auto rectangle=app::emit_k0_product_grouped_selection(narrow_entry.bindings,{124,228},scalar,
         rectangle_scratch,{32,16},4);
-    const std::array<Dimensions,1> one{Dimensions{33,17,2,19}};
+    const std::array<dimensions,1> one{dimensions{33,17,2,19}};
     for (const bool external:{false,true}) {
         // The scalar fallback must ceil-divide N by 16 too.
         check(rectangle,one,external,2,15,std::pair{0u,15u},0);
         check(rectangle,one,external,2,16,std::nullopt,0);
-        std::array<Dimensions,257> four_chunks{};
+        std::array<dimensions,257> four_chunks{};
         for (unsigned i=0;i<four_chunks.size();++i) four_chunks[i]={32,16,1,2000+i};
         // The first load stops at 256 records; choosing record 256 takes another load.
         check(rectangle,four_chunks,external,1,255,std::pair{255u,0u},4);

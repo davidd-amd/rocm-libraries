@@ -12,7 +12,7 @@ int main(int argc,char** argv) {
     const auto request=argc==3 ? std::string_view(argv[1]) : std::string_view{};
     if (argc!=2 && request!="--emit-beta-active-output-probe") return 2;
     try {
-        const o::Fixture fixture;
+        const o::fixture fixture;
         const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
         const auto active=o::c::render_reference_assembly(output.beta_active);
         if (argc==2) {

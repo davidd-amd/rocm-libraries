@@ -9,28 +9,28 @@
 
 namespace tensilelite::app {
 
-inline void emit_k1_body(K0Source& source,const K0Front& front,const K0ReferenceLayout& layout) {
+inline void emit_k1_body(k0_source& source,const k0_front& front,const k0_reference_layout_data& layout) {
     using namespace codegen;
     const auto addresses=emit_k1_address_setup(front);
     const auto reduction=emit_k1_reduction_schedule(front,addresses);
-    constexpr AccumulatorRange accumulators{0,4};
+    constexpr accumulator_range accumulators{0,4};
     const auto output=emit_k1_output_regions(addresses.workspace.c_descriptor,addresses.workspace.d_descriptor,
         addresses.workspace.partition.packed_gsu,accumulators);
 
     append_k1_address_prefix(source,addresses,layout);
     append_k1_reduction_prefix(source,addresses,reduction);
-    source.append("TL-07a","optimized_output_banner",KernelAssembly{{ReferenceComment{"Stores for OptNLL"}}});
+    source.append("TL-07a","optimized_output_banner",kernel_assembly{{reference_comment{"Stores for OptNLL"}}});
     source.append("TL-07a","optimized_vector_output",output.optimized);
     source.append("TL-07","ordinary_no_load_loop",reduction.no_load);
 
     const auto& remaining=addresses.partition.loop.count.remaining;
-    const ReductionTailBindings tail{addresses.batch.reads,
+    const reduction_tail_bindings tail{addresses.batch.reads,
         {{{"vgprLocalReadAddrA",v(26)},{"vgprLocalReadAddrB",v(5)}}},
         {{{"vgprLocalWriteAddrA",v(3)},{"vgprLocalWriteAddrB",v(4)}}},
         remaining,k0_original_loop_counter,{"sgprSizeL",front.route.fields.k},
         {"vgprSerial",front.entry.serial.range},v(6,4),v(10,4),v(14,4),s(8),s(28,2),s(30),
         v(18),v(19),v(20,2),accumulators};
-    const PackedTailRepair repair{addresses.partition.mapped.x,{"sgprSizeI",front.route.fields.m},
+    const packed_tail_repair repair{addresses.partition.mapped.x,{"sgprSizeI",front.route.fields.m},
         {"sgprSizesSum",front.route.fields.k},s(8),s(28,2),s(30),s(32),s(34),s(40,2),s(56,2),v(14,2),
         {"sgprWGM","sgprAddressA","sgprAddressB","sgprStridesA","sgprStridesB","sgprStaggerUIter",
          "sgprShadowLimitA","sgprShadowLimitB","sgprWrapUA","sgprWrapUB","sgprGlobalReadIncsA","sgprGlobalReadIncsB"}};

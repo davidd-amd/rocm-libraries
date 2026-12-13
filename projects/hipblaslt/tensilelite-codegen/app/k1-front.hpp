@@ -8,13 +8,13 @@
 
 namespace tensilelite::app {
 
-inline constexpr k0_reference_layout_detail::Pin k1_vector_pins[]{
+inline constexpr k0_reference_layout_detail::pin k1_vector_pins[]{
     {"vgprBase",6,20,1},{"vgprLocalWriteAddrA",3,1,1},{"vgprLocalWriteAddrB",4,1,1},
     {"vgprGlobalReadOffsetA",0,2,1},{"vgprGlobalReadOffsetB",2,1,1},
     {"vgprLocalReadAddrA",26,1,1},{"vgprLocalReadAddrB",5,1,1},{"vgprSerial",27,1,1},
 };
 
-inline constexpr codegen::KernelEntryInputs k1_entry_inputs{
+inline constexpr codegen::kernel_entry_inputs k1_entry_inputs{
     .header={grouped_gfx950_launch.find("Gemm info"),grouped_gfx950_launch.find("kernel info0"),
         grouped_gfx950_launch.find("kernel info1"),grouped_gfx950_launch.find("numWG")},
     .preload=k0_entry_inputs.preload,
@@ -25,12 +25,12 @@ inline constexpr codegen::KernelEntryInputs k1_entry_inputs{
     .agpr_pool=k0_entry_inputs.agpr_pool,
 };
 
-inline K0ReferenceLayout k1_reference_layout() {
+inline k0_reference_layout_data k1_reference_layout() {
     return reference_layout(k1_reference_symbol,grouped_gfx950,k1_vector_pins);
 }
 
-inline K0Front emit_k1_front(std::ostream& out,const K0ReferenceLayout& layout,
-    std::vector<K0Region>* regions=nullptr) {
+inline k0_front emit_k1_front(std::ostream& out,const k0_reference_layout_data& layout,
+    std::vector<k0_region>* regions=nullptr) {
     using namespace codegen;
     constexpr auto& config=grouped_gfx950;
     auto registers=k0_entry_registers;
@@ -46,7 +46,7 @@ inline K0Front emit_k1_front(std::ostream& out,const K0ReferenceLayout& layout,
     lanes.write[0].range=v(3);
     lanes.write[1].range=v(4);
     return emit_reference_front(out,layout,regions,config,k1_reference_descriptor,
-        grouped_gfx950_launch,entry,indices,lanes,ArgumentForm::Inline);
+        grouped_gfx950_launch,entry,indices,lanes,argument_form::inline_arguments);
 }
 
 } // namespace tensilelite::app

@@ -6,25 +6,25 @@
 namespace tensilelite::codegen {
 namespace batch_detail {
 inline constexpr std::int64_t pointer_array_entry_bytes=8;
-template<class Emit, class Register>
-void pointer_slot_index(const Emit& emit,Register displacement,Register batch,bool scale_first) {
+template<class emitter_type, class register_type>
+void pointer_slot_index(const emitter_type& emit,register_type displacement,register_type batch,bool scale_first) {
     if (scale_first)
         emit("s_mul_i32",displacement,pointer_array_entry_bytes,batch);
     else
         emit("s_mul_i32",displacement,batch,pointer_array_entry_bytes);
 }
 }
-inline Sequence pointer_array_base(Reg base,Reg byte_offset,Reg batch,Reg scratch) {
+inline instruction_sequence pointer_array_base(register_operand base,register_operand byte_offset,register_operand batch,register_operand scratch) {
     const std::array roles{base,byte_offset,batch,scratch};
     for(std::size_t i=0;i<roles.size();++i) {
         const auto r=roles[i]; r.validate();
-        if(r.bank!=Bank::Scalar || r.width!=(i==2?1u:2u) || (r.width==2 && r.first%2))
+        if(r.bank!=operand_bank::scalar || r.width!=(i==2?1u:2u) || (r.width==2 && r.first%2))
             throw std::invalid_argument("pointer-array register shape");
         for(std::size_t j=0;j<i;++j)
             if(r.first<roles[j].first+roles[j].width && roles[j].first<r.first+r.width)
                 throw std::invalid_argument("pointer-array register overlap");
     }
-    Sequence out;
+    instruction_sequence out;
     const auto emit=[&](std::string_view opcode,auto dest,auto lhs,auto rhs) {
         out.emit(opcode,{dest,lhs,rhs});
     };

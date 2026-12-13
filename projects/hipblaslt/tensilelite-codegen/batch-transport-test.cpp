@@ -12,18 +12,18 @@ namespace {
 
 namespace app=tensilelite::app;
 namespace c=tensilelite::codegen;
-using tensilelite::test::Machine;
+using tensilelite::test::instruction_machine;
 
-void memory_pair(Machine& m,unsigned offset,std::uint64_t value) {
+void memory_pair(instruction_machine& m,unsigned offset,std::uint64_t value) {
     m.memory.at(offset/4)=value;
     m.memory.at(offset/4+1)=value>>32;
 }
 
-Machine inputs(const c::RoutedArguments& args,const c::BatchAddressInputs& in,
-    const c::BatchAddressRegisters& r,unsigned batch,unsigned split=1,unsigned k=8,
+instruction_machine inputs(const c::routed_arguments& args,const c::batch_address_inputs& in,
+    const c::batch_address_registers& r,unsigned batch,unsigned split=1,unsigned k=8,
     std::uint32_t alpha=0x3f800000,std::uint32_t beta=0) {
     const auto& f=args.fields;
-    Machine m;
+    instruction_machine m;
     m.memory.resize(0xa000/4);
     const auto type=static_cast<unsigned>(args.form);
     for (const auto& [reg,value]:std::array{
@@ -57,14 +57,14 @@ Machine inputs(const c::RoutedArguments& args,const c::BatchAddressInputs& in,
     return m;
 }
 
-c::Reg low_pair(c::RegisterName srd) { return c::s(srd.range.first,2); }
+c::register_operand low_pair(c::register_name srd) { return c::s(srd.range.first,2); }
 
-void run(Machine& m,const c::BatchAddresses& result,const c::BatchAddressRegisters& r,
-    const c::RoutedArguments& arguments,unsigned split_a=0,unsigned split_b=0) {
+void run(instruction_machine& m,const c::batch_addresses& result,const c::batch_address_registers& r,
+    const c::routed_arguments& arguments,unsigned split_a=0,unsigned split_b=0) {
     const auto& f=arguments.fields;
-    const c::KernelAssembly zero_alpha{{c::ReferenceInstructions{
-        c::emit_alpha_zero_guard(f.alpha,f.k,"alpha_nonzero",c::WavefrontSize::wave64),{}}}};
-    const auto execute=[&](std::string_view stage,const c::KernelAssembly& assembly) {
+    const c::kernel_assembly zero_alpha{{c::reference_instructions{
+        c::emit_alpha_zero_guard(f.alpha,f.k,"alpha_nonzero",c::wavefront_size::wave64),{}}}};
+    const auto execute=[&](std::string_view stage,const c::kernel_assembly& assembly) {
         CAPTURE(stage);
         const auto exit=m.execute(assembly);
         REQUIRE(exit.empty());
@@ -79,8 +79,8 @@ void run(Machine& m,const c::BatchAddresses& result,const c::BatchAddressRegiste
     execute("C and D descriptors",result.cd);
 }
 
-void pointer_cases(const c::RoutedArguments& args,const c::BatchAddressInputs& in,
-    const c::BatchAddressRegisters& r,const c::BatchAddresses& result) {
+void pointer_cases(const c::routed_arguments& args,const c::batch_address_inputs& in,
+    const c::batch_address_registers& r,const c::batch_addresses& result) {
     const auto pair=[](unsigned offset) { return std::pair{offset,8u}; };
     const std::vector ab{pair(0x5018),pair(0x908c),pair(0x6018),pair(0x9094)};
     const std::vector cd{pair(0x1018),pair(0x9084),pair(0x3018),pair(0x907c)};
@@ -105,13 +105,13 @@ void pointer_cases(const c::RoutedArguments& args,const c::BatchAddressInputs& i
 
         // A downstream mock reads a C element only when beta is active.
         // Its product counterpart belongs to the output ticket.
-        c::Sequence downstream;
+        c::instruction_sequence downstream;
         downstream.emit("s_cmp_eq_u32",{args.fields.beta,0L});
         downstream.emit("s_cbranch_scc1",{std::string("skip_matrix_c")});
         downstream.emit("s_load_dword",{c::s(76),low_pair(result.stores[0].descriptor),0L});
         downstream.emit("s_waitcnt",{std::string("lgkmcnt(0)")});
         downstream.label("skip_matrix_c");
-        const c::KernelAssembly later{{c::ReferenceInstructions{std::move(downstream),{}}}};
+        const c::kernel_assembly later{{c::reference_instructions{std::move(downstream),{}}}};
         const auto zero_beta_exit=m.execute(later);
         REQUIRE(zero_beta_exit.empty());
         REQUIRE(m.loads==expected);
@@ -140,8 +140,8 @@ void pointer_cases(const c::RoutedArguments& args,const c::BatchAddressInputs& i
     REQUIRE(multi_split.read(low_pair(result.stores[1].descriptor))==multi_split.base+0x3048);
 }
 
-void strided_case(const c::RoutedArguments& args,const c::BatchAddressInputs& in,
-    const c::BatchAddressRegisters& r) {
+void strided_case(const c::routed_arguments& args,const c::batch_address_inputs& in,
+    const c::batch_address_registers& r) {
     CAPTURE(args.form);
     REQUIRE_FALSE(args.pointer_array_offsets.has_value());
     const auto result=c::emit_batch_addresses(args,in,r);
@@ -164,7 +164,7 @@ void strided_case(const c::RoutedArguments& args,const c::BatchAddressInputs& in
     REQUIRE(m.read(result.batch_index)==3);
 }
 
-template<class F> void rejects(F call) {
+template<class call_type> void rejects(call_type call) {
     REQUIRE_THROWS_AS(call(), std::invalid_argument);
 }
 
@@ -174,7 +174,7 @@ TEST_CASE("Pointer-array batch arguments load the selected tensor addresses", "[
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto in=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
-    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
     REQUIRE(args.pointer_array_offsets.has_value());
     REQUIRE(args.pointer_array_offsets->c.offset==132);
     const auto result=c::emit_batch_addresses(args,in,regs);
@@ -185,7 +185,7 @@ TEST_CASE("Strided batch arguments build descriptors for every record form", "[b
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto in=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
-    strided_case(app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::Inline),in,regs);
+    strided_case(app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::inline_arguments),in,regs);
     const auto grouped_regs=app::resolve_k0_grouped_registers(entry.bindings);
     const auto selection=c::emit_grouped_selection(entry.bindings,
         {app::k0_packed_record.record_bytes(),app::k0_external_record.record_bytes},
@@ -197,7 +197,7 @@ TEST_CASE("Strided batch arguments build descriptors for every record form", "[b
 
 TEST_CASE("Alternate tile geometry uses its own batch scalar offsets", "[batch][arguments]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
     auto smaller_tile=app::ordinary_gfx950;
     smaller_tile.tile[1]=16;
     smaller_tile.workgroup.x=16;
@@ -226,7 +226,7 @@ TEST_CASE("Batch arguments reject invalid offsets and overlapping registers", "[
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto in=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
-    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::ArgumentForm::PointerArray);
+    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
     auto bad=regs;
     bad.tile_offset=bad.split_offset;
     rejects([&] { (void)c::emit_batch_addresses(args,in,bad); });
@@ -237,6 +237,6 @@ TEST_CASE("Batch arguments reject invalid offsets and overlapping registers", "[
     missing.pointer_array_offsets.reset();
     rejects([&] { (void)c::emit_batch_addresses(missing,in,regs); });
     auto invalid=args;
-    invalid.pointer_array_offsets->c.argument.type=c::Value::U32;
+    invalid.pointer_array_offsets->c.argument.type=c::argument_type::u32;
     rejects([&] { (void)c::emit_batch_addresses(invalid,in,regs); });
 }

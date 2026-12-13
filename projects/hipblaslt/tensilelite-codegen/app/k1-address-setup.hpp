@@ -10,13 +10,13 @@
 
 namespace tensilelite::app {
 
-struct K1AddressSetup {
-    codegen::SplitPartition partition;
-    codegen::BatchAddresses batch;
-    codegen::WorkspaceSlice workspace;
+struct k1_address_setup {
+    codegen::split_partition partition;
+    codegen::batch_addresses batch;
+    codegen::workspace_slice workspace;
 };
 
-inline K1AddressSetup emit_k1_address_setup(const K0Front& front) {
+inline k1_address_setup emit_k1_address_setup(const k0_front& front) {
     using namespace codegen;
     constexpr auto& config=grouped_gfx950;
     const auto& [entry,route,raw,x_tiles,y_tiles]=front;
@@ -29,12 +29,12 @@ inline K1AddressSetup emit_k1_address_setup(const K0Front& front) {
     regs.vector_edge_scratch=v(17);
     regs.reads[0].lane_offset.range=v(0,2);
     regs.reads[1].lane_offset.range=v(2);
-    regs.reads[0].vector_coordinates=BatchVectorReadCoordinates{v(12,2),v(15)};
-    regs.reads[1].vector_coordinates=BatchVectorReadCoordinates{v(14),v(16)};
+    regs.reads[0].vector_coordinates=batch_vector_read_coordinates{v(12,2),v(15)};
+    regs.reads[1].vector_coordinates=batch_vector_read_coordinates{v(14),v(16)};
     regs.reads[0].scalar_offsets={};
     regs.reads[1].scalar_offsets={};
 
-    auto coordinates=emit_split_coordinates(raw,{y_tiles,{entry.gsu,SplitEncoding::Version3,false},
+    auto coordinates=emit_split_coordinates(raw,{y_tiles,{entry.gsu,split_argument_encoding::version3,false},
         {"label_GSU","label_GSUWGMRR","label_GSUWGMRR_End","label_GSU_End"}},
         {raw.y,{"sgprGSUSumIdx",s(6,2)},{regs.stores[0].element_shift,regs.stores[1].element_shift},s(16),v(12,2)});
     auto mapped=emit_workgroup_mapping(coordinates.raw_x,coordinates.normalized_y,coordinates.batch,
@@ -54,30 +54,30 @@ inline K1AddressSetup emit_k1_address_setup(const K0Front& front) {
     in.batch_index=mapped.batch;
     auto batch=emit_batch_addresses(route,in,regs);
 
-    const SplitLoopInputs loop_inputs{{"sgprSizesSum",f.k},{in.tensors[1].leading_stride,f.stride_b.part(0)},
+    const split_loop_inputs loop_inputs{{"sgprSizesSum",f.k},{in.tensors[1].leading_stride,f.stride_b.part(0)},
         {{"label_GSUC_A","label_GSUC_B"},{"label_GSUC_A_End","label_GSUC_B_End"},"label_GSU_1","label_GSUC_TL","label_GSUC_TL_End"},
         config.depth_u,input_bytes};
-    const SplitLoopRegisters loop_registers{{k0_loop_counter,k0_original_loop_counter},regs.split_offset,
+    const split_loop_registers loop_registers{{k0_loop_counter,k0_original_loop_counter},regs.split_offset,
         {{{"sgprGlobalReadIncsA",s(64)},{"sgprGlobalReadIncsB",s(65)}}},v(28,2),v(6,2),v(14,2),s(66,3)};
     auto loop=emit_split_loop(coordinates,loop_inputs,loop_registers);
-    const StaggerInputs stagger_inputs{entry.stagger,x_tiles,loop.increments,batch.reads,in.buffer_limit,
+    const stagger_inputs stagger_inputs{entry.stagger,x_tiles,loop.increments,batch.reads,in.buffer_limit,
         {"label_beginStaggerUIter","label_endStaggerUIter",
          {"label_StaggerUMapping","label_StaggerUMapping_1","label_StaggerUMapping_2","label_StaggerUMapping_3"},
          "label_staggerInputEnd",{"label_Negative_2","label_Negative_4"},{"label_MultiplyDone_3","label_MultiplyDone_5"}},2};
-    const StaggerRegisters stagger_registers{{"sgprStaggerUIter",s(47)},
+    const stagger_registers stagger_registers{{"sgprStaggerUIter",s(47)},
         {{{"sgprWrapUA",s(60,2)},{"sgprWrapUB",s(62,2)}}},s(16,4),s(66,2)};
     auto partition=compose_split_partition(std::move(coordinates),std::move(mapped),std::move(loop),
         stagger_inputs,stagger_registers);
     const auto free=k0_reduction_index_inputs(entry).free_sizes;
     const auto& c=in.tensors[2];
-    const WorkspaceLayout layout{batch.stores[0].descriptor,batch.stores[1].descriptor,free,
+    const workspace_layout layout{batch.stores[0].descriptor,batch.stores[1].descriptor,free,
         {c.leading_stride,f.stride_c.part(0)},{c.batch_stride,f.stride_c.part(1)},4,
         "label_GSU_2",{batch.stores[0].element_shift.name,c.address}};
     auto slice=emit_workspace_address(workspace_partition(partition),layout,{s(66,2),s(68,2)});
     return {std::move(partition),std::move(batch),std::move(slice)};
 }
 
-inline void append_k1_address_prefix(K0Source& out,const K1AddressSetup& setup,const K0ReferenceLayout& layout) {
+inline void append_k1_address_prefix(k0_source& out,const k1_address_setup& setup,const k0_reference_layout_data& layout) {
     const auto& [p,batch,workspace]=setup;
     out.append("TL-05","prepad",batch.prepad);
     out.append("TL-14d","alpha_zero_guard",layout.alpha_guard);
@@ -93,7 +93,7 @@ inline void append_k1_address_prefix(K0Source& out,const K1AddressSetup& setup,c
     out.append("TL-09","full_step_count",p.loop.full_count);
     out.append("TL-08b","stagger_initialize",p.stagger.initialize);
     using namespace codegen;
-    constexpr std::array staging{RegisterName{"vgprG2LA",v(18,4)},RegisterName{"vgprG2LB",v(22,4)}};
+    constexpr std::array staging{register_name{"vgprG2LA",v(18,4)},register_name{"vgprG2LB",v(22,4)}};
     const auto prefetch=emit_initial_reduction_prefetch(batch.reads,staging,p.loop.count.remaining,
         "label_ShadowInitStart",k1_entry_inputs.store_priority.has_value());
     out.append("TL-07","initial_global_prefetch",prefetch.first_load);

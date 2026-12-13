@@ -10,45 +10,45 @@
 
 namespace tensilelite::codegen {
 
-struct LdsTensorLayout {
+struct lds_tensor_layout {
     unsigned n_stride, k_stride, wave_divisor, wave_stride;
     unsigned write_columns, write_stride, pad_interval, pad_bytes, element_bytes, base_bytes;
     bool unroll_major;
     unsigned global_read_width=1, wave_write_repeats=0;
 };
 
-enum class StaticTileCount { historical_f32, scalar_pow2 };
+enum class static_tile_count { historical_f32, scalar_pow2 };
 
-struct ReductionIndexInputs {
-    RegisterName serial, free_sizes;
+struct reduction_index_inputs {
+    register_name serial, free_sizes;
     unsigned wave_size, mfma_n;
     std::array<unsigned,2> waves_per_axis;
     unsigned waves_per_lsu, lsu_stride;
-    std::array<SymbolicInteger,2> macro_tile;
-    std::array<LdsTensorLayout,2> layouts;
-    std::array<RegisterPoolRange,2> grouped_vgpr_pool;
-    RegisterPoolRange grouped_agpr_pool;
-    StaticTileCount tile_count=StaticTileCount::historical_f32;
+    std::array<symbolic_integer,2> macro_tile;
+    std::array<lds_tensor_layout,2> layouts;
+    std::array<register_pool_range,2> grouped_vgpr_pool;
+    register_pool_range grouped_agpr_pool;
+    static_tile_count tile_count=static_tile_count::historical_f32;
 };
 
-struct ReductionIndexRegisters {
-    std::array<RegisterName,2> read,write,tile_count;
+struct reduction_index_registers {
+    std::array<register_name,2> read,write,tile_count;
     // Single VGPRs. Tile/unroll roles are scratch during local read setup;
     // local write setup establishes the values handed to batch addressing.
-    std::array<Reg,2> lane_tile,lane_unroll,unroll_copy;
-    std::array<Reg,4> divide; // Quotient, extent, divisor, product/remainder.
-    Reg lsu_stride; // One scalar register reused for the two LDS regions.
+    std::array<register_operand,2> lane_tile,lane_unroll,unroll_copy;
+    std::array<register_operand,4> divide; // Quotient, extent, divisor, product/remainder.
+    register_operand lsu_stride; // One scalar register reused for the two LDS regions.
 };
 
-struct ReductionIndices {
-    KernelAssembly instructions;
-    RegisterName read_a,read_b,write_a,write_b,tile_count_x,tile_count_y;
-    Reg lane_a_tile,lane_a_unroll,lane_b_tile,lane_b_unroll;
+struct reduction_indices {
+    kernel_assembly instructions;
+    register_name read_a,read_b,write_a,write_b,tile_count_x,tile_count_y;
+    register_operand lane_a_tile,lane_a_unroll,lane_b_tile,lane_b_unroll;
 };
 
 namespace index_detail {
 
-using batch_detail::Writer;
+using batch_detail::writer;
 using batch_detail::hex;
 using batch_detail::named;
 
@@ -57,12 +57,12 @@ inline unsigned shift(unsigned power) {
     return std::countr_zero(power);
 }
 
-inline void validate(const ReductionIndexInputs& in,const ReductionIndexRegisters& r) {
+inline void validate(const reduction_index_inputs& in,const reduction_index_registers& r) {
     using batch_detail::shape;
     using batch_detail::no_overlap;
-    shape(in.serial.range,Bank::Vector,1);
+    shape(in.serial.range,operand_bank::vector,1);
     in.free_sizes.range.validate();
-    if (in.free_sizes.range.bank!=Bank::Scalar || in.free_sizes.range.width<2)
+    if (in.free_sizes.range.bank!=operand_bank::scalar || in.free_sizes.range.width<2)
         throw std::invalid_argument("LDS index free dimensions");
     for (const auto& value:in.macro_tile)
         if (value.value<=0 || value.value>std::numeric_limits<unsigned>::max())
@@ -70,10 +70,10 @@ inline void validate(const ReductionIndexInputs& in,const ReductionIndexRegister
     const std::array vectors{r.read[0].range,r.read[1].range,r.write[0].range,r.write[1].range,
         r.lane_tile[0],r.lane_tile[1],r.lane_unroll[0],r.lane_unroll[1],
         r.unroll_copy[0],r.unroll_copy[1],r.divide[0],r.divide[1],r.divide[2],r.divide[3]};
-    for (const auto reg:vectors) shape(reg,Bank::Vector,1);
+    for (const auto reg:vectors) shape(reg,operand_bank::vector,1);
     no_overlap(vectors,std::array{in.serial.range});
     const std::array scalars{r.tile_count[0].range,r.tile_count[1].range,r.lsu_stride};
-    for (const auto reg:scalars) shape(reg,Bank::Scalar,1);
+    for (const auto reg:scalars) shape(reg,operand_bank::scalar,1);
     no_overlap(scalars,std::array{in.free_sizes.range});
     for (const auto value:{in.wave_size,in.mfma_n,in.waves_per_axis[0],in.waves_per_axis[1],in.waves_per_lsu})
         (void)shift(value);
@@ -93,20 +93,20 @@ inline void validate(const ReductionIndexInputs& in,const ReductionIndexRegister
     }
 }
 
-inline std::string reg_string(Reg reg) {
-    return (reg.bank==Bank::Scalar ? "s" : "v")+std::to_string(reg.first);
+inline std::string reg_string(register_operand reg) {
+    return (reg.bank==operand_bank::scalar ? "s" : "v")+std::to_string(reg.first);
 }
 
-inline void banner(Writer& w,std::string_view title) {
-    w.assembly.sections.emplace_back(ReferenceBanner{title});
+inline void banner(writer& w,std::string_view title) {
+    w.assembly.sections.emplace_back(reference_banner{title});
 }
 
-inline void indented(Writer& w,std::string text) {
-    w.assembly.sections.emplace_back(ReferenceComment{std::move(text),ReferenceCommentStyle::line,51});
+inline void indented(writer& w,std::string text) {
+    w.assembly.sections.emplace_back(reference_comment{std::move(text),reference_comment_style::line,51});
 }
 
-inline void announce_grouped_pools(Writer& w,const ReductionIndexInputs& in) {
-    const auto text=[](std::string_view type,RegisterPoolRange range) {
+inline void announce_grouped_pools(writer& w,const reduction_index_inputs& in) {
+    const auto text=[](std::string_view type,register_pool_range range) {
         return "init: add "+std::string(type)+" ["+std::to_string(range.first)+"..."+
             std::to_string(range.first+range.count)+") to pool";
     };
@@ -115,8 +115,8 @@ inline void announce_grouped_pools(Writer& w,const ReductionIndexInputs& in) {
     w.blank();
 }
 
-inline void read_lane_assignment(Writer& w,const ReductionIndexInputs& in,
-    const ReductionIndexRegisters& r,unsigned i) {
+inline void read_lane_assignment(writer& w,const reduction_index_inputs& in,
+    const reduction_index_registers& r,unsigned i) {
     const auto& t=in.layouts[i];
     const auto offset=i==0 ? r.lane_tile[0] : r.lane_unroll[0];
     const auto lane=i==0 ? r.lane_unroll[0] : r.lane_tile[1];
@@ -148,8 +148,8 @@ inline void read_lane_assignment(Writer& w,const ReductionIndexInputs& in,
         "v_lshl_add_u32",offset,wave,shift(t.wave_stride),offset);
 }
 
-inline void read_offset(Writer& w,const ReductionIndexInputs& in,
-    const ReductionIndexRegisters& r,unsigned i) {
+inline void read_offset(writer& w,const reduction_index_inputs& in,
+    const reduction_index_registers& r,unsigned i) {
     const auto& t=in.layouts[i];
     const auto local=i==0 ? r.lane_tile[0] : r.lane_unroll[0];
     const auto offset=i==0 ? r.lane_tile[1] : r.lane_tile[0];
@@ -174,8 +174,8 @@ inline void read_offset(Writer& w,const ReductionIndexInputs& in,
     w.op(pad,"v_lshl_add_u32",out,padding,shift(t.pad_bytes),out);
 }
 
-inline void write_assignment(Writer& w,const ReductionIndexInputs& in,
-    const ReductionIndexRegisters& r,unsigned i) {
+inline void write_assignment(writer& w,const reduction_index_inputs& in,
+    const reduction_index_registers& r,unsigned i) {
     const auto& t=in.layouts[i];
     const auto n=std::to_string(t.write_columns);
     const std::string tc(1,char('A'+i));
@@ -213,8 +213,8 @@ inline void write_assignment(Writer& w,const ReductionIndexInputs& in,
     w.op("copy for GlobalSplitU","v_mov_b32",r.unroll_copy[i],unroll);
 }
 
-inline void write_offset(Writer& w,const ReductionIndexInputs& in,
-    const ReductionIndexRegisters& r,unsigned i) {
+inline void write_offset(writer& w,const reduction_index_inputs& in,
+    const reduction_index_registers& r,unsigned i) {
     const auto& t=in.layouts[i];
     const auto fast=i==0 ? r.unroll_copy[0] : r.lane_tile[1];
     const auto slow=i==0 ? r.lane_tile[0] : r.unroll_copy[1];
@@ -235,8 +235,8 @@ inline void write_offset(Writer& w,const ReductionIndexInputs& in,
             "v_add_co_u32",offset,std::string_view("vcc"),hex(t.base_bytes),offset);
 }
 
-inline void grid_count(Writer& w,const ReductionIndexInputs& in,const ReductionIndexRegisters& r) {
-    if (in.tile_count==StaticTileCount::scalar_pow2) {
+inline void grid_count(writer& w,const reduction_index_inputs& in,const reduction_index_registers& r) {
+    if (in.tile_count==static_tile_count::scalar_pow2) {
         // The local split stride scratch is dead before tile count emission.
         // The product writer uses a carry so extent + tile - 1 cannot overflow.
         for (unsigned i=0;i<2;++i) {
@@ -278,11 +278,11 @@ inline void grid_count(Writer& w,const ReductionIndexInputs& in,const ReductionI
 
 // The first two dimension dwords are already available at this point in
 // both routes. The final wait also publishes the other pending arguments.
-inline ReductionIndices emit_reduction_indices(const ReductionIndexInputs& in,
-    const ReductionIndexRegisters& r,bool grouped) {
+inline reduction_indices emit_reduction_indices(const reduction_index_inputs& in,
+    const reduction_index_registers& r,bool grouped) {
     using namespace index_detail;
     validate(in,r);
-    Writer w;
+    writer w;
     if (grouped) announce_grouped_pools(w,in);
     banner(w,"Local Read Addresses");
     w.block("local read addresses: tile assignments a/b");
@@ -316,7 +316,7 @@ inline ReductionIndices emit_reduction_indices(const ReductionIndexInputs& in,
 
 namespace tensilelite::app {
 
-inline codegen::ReductionIndexInputs k0_reduction_index_inputs(const codegen::KernelEntryBindings& entry) {
+inline codegen::reduction_index_inputs k0_reduction_index_inputs(const codegen::kernel_entry_bindings& entry) {
     const auto sizes=entry.inline_payload.part(0);
     return {
         entry.serial,{"sgprSizesFree",codegen::s(sizes.first,3)},
@@ -328,7 +328,7 @@ inline codegen::ReductionIndexInputs k0_reduction_index_inputs(const codegen::Ke
     };
 }
 
-inline codegen::ReductionIndexRegisters k0_reduction_index_registers() {
+inline codegen::reduction_index_registers k0_reduction_index_registers() {
     using namespace codegen;
     return {
         {{{"vgprLocalReadAddrA",v(4)},{"vgprLocalReadAddrB",v(5)}}},

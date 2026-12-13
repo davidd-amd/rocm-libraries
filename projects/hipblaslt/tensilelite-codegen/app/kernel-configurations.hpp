@@ -12,18 +12,18 @@
 
 namespace tensilelite::app {
 
-inline constexpr codegen::KernelConfiguration ordinary_gfx950{
+inline constexpr codegen::kernel_configuration ordinary_gfx950{
     {32,32},{2,2},{1,1},{32,8,1},{},64,32,1,12672,0,{76,27,32,4},
-    codegen::MatrixOrder::ba,codegen::LaunchAbi::ordinary_offsets,true,false};
-inline constexpr codegen::KernelConfiguration grouped_gfx950{
+    codegen::matrix_layout_order::ba,codegen::launch_abi::ordinary_offsets,true,false};
+inline constexpr codegen::kernel_configuration grouped_gfx950{
     {16,16},{1,1},{4,8},{16,4,1},{},64,32,4,6528,1280,{70,44,48,4},
-    codegen::MatrixOrder::ab,codegen::LaunchAbi::grouped_external,false,true};
+    codegen::matrix_layout_order::ab,codegen::launch_abi::grouped_external,false,true};
 static_assert(codegen::validate_configuration(ordinary_gfx950).empty());
 static_assert(codegen::validate_configuration(grouped_gfx950).empty());
 
 inline constexpr auto grouped_gfx950_launch=[] {
     // K1 keeps the same launch fields and offsets up to activationType.
-    std::array<codegen::Argument,29> fields{};
+    std::array<codegen::launch_argument,29> fields{};
     std::copy_n(k0_launch_fields.begin(),fields.size(),fields.begin());
     return codegen::make_packed_launch_argument_layout(fields);
 }();
@@ -36,16 +36,16 @@ inline constexpr auto grouped_gfx950_external=[] {
     return layout;
 }();
 
-inline constexpr const codegen::ExternalRecordLayout& external_layout(codegen::LaunchAbi abi) {
+inline constexpr const codegen::external_record_layout& external_layout(codegen::launch_abi abi) {
     switch (abi) {
-    case codegen::LaunchAbi::ordinary_offsets: return k0_external_record;
-    case codegen::LaunchAbi::grouped_external: return grouped_gfx950_external;
+    case codegen::launch_abi::ordinary_offsets: return k0_external_record;
+    case codegen::launch_abi::grouped_external: return grouped_gfx950_external;
     }
     throw std::invalid_argument("unsupported argument layout");
 }
 
-inline constexpr codegen::KernelDescriptor configure_descriptor(
-    codegen::KernelDescriptor descriptor,const codegen::KernelConfiguration& config) {
+inline constexpr codegen::kernel_descriptor configure_descriptor(
+    codegen::kernel_descriptor descriptor,const codegen::kernel_configuration& config) {
     descriptor.registers=config.registers;
     descriptor.group_segment_bytes=config.lds_bytes;
     descriptor.wavefront=config.wavefront;
@@ -53,8 +53,8 @@ inline constexpr codegen::KernelDescriptor configure_descriptor(
     return descriptor;
 }
 
-inline codegen::ReductionIndexInputs configure_indices(codegen::ReductionIndexInputs inputs,
-    const codegen::KernelConfiguration& config) {
+inline codegen::reduction_index_inputs configure_indices(codegen::reduction_index_inputs inputs,
+    const codegen::kernel_configuration& config) {
     inputs.wave_size=config.wavefront;
     inputs.mfma_n=config.mfma.n;
     for (unsigned i=0;i<2;++i) inputs.macro_tile[i].value=config.tile[i];

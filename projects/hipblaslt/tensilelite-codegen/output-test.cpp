@@ -5,10 +5,10 @@
 #include "entry.hpp"
 #include <catch2/catch_test_macros.hpp>
 TEST_CASE("Output emission validates register roles and reports its declared effects") {
-    using tensilelite::codegen::Argument;
-    using tensilelite::codegen::OutputInputs;
-    using tensilelite::codegen::OutputRegisters;
-    using tensilelite::codegen::Value;
+    using tensilelite::codegen::launch_argument;
+    using tensilelite::codegen::output_inputs;
+    using tensilelite::codegen::output_registers;
+    using tensilelite::codegen::argument_type;
     using tensilelite::codegen::declarations;
     using tensilelite::codegen::output_effects;
     using tensilelite::codegen::output_tile;
@@ -17,9 +17,9 @@ TEST_CASE("Output emission validates register roles and reports its declared eff
     using tensilelite::codegen::s;
     using tensilelite::codegen::v;
     using tensilelite::codegen::validate_output;
-    const OutputInputs inputs{v(0),v(1),s(3),s(20),s(21),s(34,2),s(32,2),s(37),s(36),
+    const output_inputs inputs{v(0),v(1),s(3),s(20),s(21),s(34,2),s(32,2),s(37),s(36),
                               s(30),s(31),s(38,2),s(40,2),s(42),s(43),s(4),s(46),s(44),s(45),s(69)};
-    const OutputRegisters output{v(6),v(5),v(7),v(8,2),v(10,2),v(24),v(25),v(26),v(27),v(28),s(70,2),s(72,2),s(74),0};
+    const output_registers output{v(6),v(5),v(7),v(8,2),v(10,2),v(24),v(25),v(26),v(27),v(28),s(70,2),s(72,2),s(74),0};
     REQUIRE_NOTHROW(validate_output(inputs,output));
     auto bad=output; bad.exec_inner=s(44,2);
     REQUIRE_THROWS_AS(validate_output(inputs,bad), std::invalid_argument);
@@ -41,7 +41,7 @@ TEST_CASE("Output emission validates register roles and reports its declared eff
     REQUIRE(effects.writes_exec);
     REQUIRE(effects.reads_global);
     REQUIRE(effects.writes_global);
-    constexpr std::array<Argument,2> small_arguments{{{"x",Value::U32},{"p",Value::F32Pointer}}};
+    constexpr std::array<launch_argument,2> small_arguments{{{"x",argument_type::u32},{"p",argument_type::f32_pointer}}};
     constexpr auto packed = make_packed_launch_argument_layout(small_arguments);
     static_assert(packed.find("x").offset == 0 && packed.find("p").offset == 4);
     static_assert(packed.payload_bytes == 12 && packed.segment_bytes == 16);
@@ -54,11 +54,11 @@ TEST_CASE("Output emission validates register roles and reports its declared eff
 }
 
 TEST_CASE("Strided batch bases reject overlapping scalar registers") {
-    using tensilelite::codegen::BatchTensor;
+    using tensilelite::codegen::batch_tensor;
     using tensilelite::codegen::s;
     using tensilelite::codegen::strided_batch_bases;
-    const std::array valid_batch{BatchTensor{s(24,2),s(48),2},BatchTensor{s(32,2),s(50),4}};
+    const std::array valid_batch{batch_tensor{s(24,2),s(48),2},batch_tensor{s(32,2),s(50),4}};
     REQUIRE_NOTHROW((void)strided_batch_bases(valid_batch,s(4),s(64,2)));
-    const std::array invalid_batch{BatchTensor{s(24,2),s(25),2}};
+    const std::array invalid_batch{batch_tensor{s(24,2),s(25),2}};
     REQUIRE_THROWS_AS((void)strided_batch_bases(invalid_batch,s(4),s(64,2)), std::invalid_argument);
 }

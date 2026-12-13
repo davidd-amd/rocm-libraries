@@ -18,10 +18,10 @@ namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
 using c::s;
 using c::v;
-using U32=std::uint32_t;
-using U64=std::uint64_t;
+using u32=std::uint32_t;
+using u64=std::uint64_t;
 
-constexpr c::OutputSetupInputs input{
+constexpr c::output_setup_inputs input{
     {{"vgprSerial",v(26)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
         {"sgprStrideC1J",s(44)},{"sgprStrideD1J",s(42)}},
     {"sgprKernArgAddress",s(0,2)},{"sgprArgType",s(5)},{"sgprGSU",s(46)},
@@ -31,21 +31,21 @@ constexpr c::OutputSetupInputs input{
     {"sgprWGM","sgprLoopCounterL","sgprOrigLoopCounter","sgprAddressA","sgprAddressB","sgprStridesA","sgprStridesB",
      "sgprStaggerUIter","sgprSrdA","sgprSrdB","sgprShadowLimitA","sgprShadowLimitB","sgprWrapUA","sgprWrapUB",
      "sgprGlobalReadIncsA","sgprGlobalReadIncsB","sgprScalarGlobalReadOffsetA","sgprScalarGlobalReadOffsetB"},
-    c::SplitEncoding::Version3};
-constexpr c::OutputSetupRegisters regs{{{v(0),v(1),v(2),v(3)},v(4),v(5),s(8)},
+    c::split_argument_encoding::version3};
+constexpr c::output_setup_registers regs{{{v(0),v(1),v(2),v(3)},v(4),v(5),s(8)},
     {{"sgprAddressScaleAlphaVec",s(48,2)},{"sgprAddressBias",s(50,2)},{"sgprBiasType",s(52)},{"sgprBiasStride",s(53)},
      {"sgpractivationAlpha",s(54)},{"sgpractivationBeta",s(55)},{"sgprActivationType",s(56)},
      {"sgprSrdScaleAlphaVec",s(28,4)},{"sgprSrdBias",s(32,4)}}};
-constexpr c::OutputStagingInputs staging_input{
+constexpr c::output_staging_inputs staging_input{
     {"vgprSerial",v(26)},{"sgprWorkGroup0",s(2)},{"sgprWorkGroup1",s(3)},
     {"sgprWorkGroup2",s(4)},{"sgprSizeI",s(24)},{"Srd127_96",0x20000},
     {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"}};
-constexpr c::OutputStagingRegisters staging_regs{v(4),v(5),v(6),v(7),v(8),s(8)};
+constexpr c::output_staging_registers staging_regs{v(4),v(5),v(6),v(7),v(8),s(8)};
 
 using namespace tensilelite::test::output_setup;
 
-Machine lane(unsigned serial,unsigned tile_x,unsigned tile_y,c::Reg serial_register=input.coordinates.serial.range) {
-    Machine m;
+instruction_machine lane(unsigned serial,unsigned tile_x,unsigned tile_y,c::register_operand serial_register=input.coordinates.serial.range) {
+    instruction_machine m;
     m.reg(serial_register)=serial;
     m.reg(input.coordinates.mapped_x.range)=tile_x;
     m.reg(input.coordinates.mapped_y.range)=tile_y;
@@ -54,11 +54,11 @@ Machine lane(unsigned serial,unsigned tile_x,unsigned tile_y,c::Reg serial_regis
     return m;
 }
 
-std::array<U32,4> coordinates(Machine& machine,const c::OutputLanes& lanes) {
+std::array<u32,4> coordinates(instruction_machine& machine,const c::output_lanes& lanes) {
     return {machine.reg(lanes.m),machine.reg(lanes.n),machine.reg(lanes.c_row),machine.reg(lanes.d_row)};
 }
 
-void check_coordinates(const c::OutputSetup& setup,const Program& program) {
+void check_coordinates(const c::output_setup& setup,const program& program) {
     std::array<unsigned,1024> coverage{};
     for (unsigned serial=0;serial<256;++serial) {
         auto machine=lane(serial,1,2);
@@ -77,9 +77,9 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
     }
 
     constexpr std::array cases{
-        std::tuple{79u,1u,2u,std::array<U32,4>{63,64,0,0}},
-        std::tuple{255u,1u,0u,std::array<U32,4>{63,28,1792,2240}},
-        std::tuple{0u,1u,1u,std::array<U32,4>{32,32,0,0}}};
+        std::tuple{79u,1u,2u,std::array<u32,4>{63,64,0,0}},
+        std::tuple{255u,1u,0u,std::array<u32,4>{63,28,1792,2240}},
+        std::tuple{0u,1u,1u,std::array<u32,4>{32,32,0,0}}};
     for (const auto& [serial,x,y,expected]:cases) {
         auto machine=lane(serial,x,y);
         machine.reg(input.packed_gsu.range)=2;
@@ -88,7 +88,7 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
         UNSCOPED_INFO("pinned lane binding");
         REQUIRE(actual==expected);
         const auto [m,n,c_row,d_row]=actual;
-        std::array<U32,4> c_bytes{},d_bytes{};
+        std::array<u32,4> c_bytes{},d_bytes{};
         std::array<bool,4> visible{};
         for (unsigned i=0;i<4;++i) {
             c_bytes[i]=4*(m+c_row+i*64);
@@ -97,17 +97,17 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
         }
         if (serial==79) {
             UNSCOPED_INFO("descriptor relative D offsets");
-            REQUIRE((d_bytes==std::array<U32,4>{252,572,892,1212}));
+            REQUIRE((d_bytes==std::array<u32,4>{252,572,892,1212}));
         }
         if (serial==255) {
             UNSCOPED_INFO("last lane D offsets");
-            REQUIRE((d_bytes==std::array<U32,4>{9212,9532,9852,10172}));
+            REQUIRE((d_bytes==std::array<u32,4>{9212,9532,9852,10172}));
         }
         if (serial==0) {
             UNSCOPED_INFO("descriptor relative C offsets");
-            REQUIRE((c_bytes==std::array<U32,4>{128,384,640,896}));
+            REQUIRE((c_bytes==std::array<u32,4>{128,384,640,896}));
             UNSCOPED_INFO("edge lane D offsets");
-            REQUIRE((d_bytes==std::array<U32,4>{128,448,768,1088}));
+            REQUIRE((d_bytes==std::array<u32,4>{128,448,768,1088}));
             // Later store variants emit the actual EXEC mask. Setup supplies the coordinates.
             UNSCOPED_INFO("edge clipping inputs");
             REQUIRE((visible==std::array{true,true,false,false}));
@@ -122,12 +122,12 @@ void check_coordinates(const c::OutputSetup& setup,const Program& program) {
     }
 }
 
-void check_narrow_coordinates(const c::OutputSetup& setup,c::OutputSetupEntry entry,c::Reg serial_register) {
-    const Program program(setup.instructions);
+void check_narrow_coordinates(const c::output_setup& setup,c::output_setup_entry entry,c::register_operand serial_register) {
+    const program program(setup.instructions);
     std::array<unsigned,512> coverage{};
     for (unsigned serial=0;serial<128;++serial) {
         auto m=lane(serial,1,2,serial_register);
-        if (entry==c::OutputSetupEntry::ordinary) m.reg(input.packed_gsu.range)=2;
+        if (entry==c::output_setup_entry::ordinary) m.reg(input.packed_gsu.range)=2;
         else for (unsigned i=0;i<9;++i) m.memory.emplace(88+4*i,0);
         m.run(program);
         const auto [x,y,c_row,d_row]=coordinates(m,setup.lanes);
@@ -143,9 +143,9 @@ void check_narrow_coordinates(const c::OutputSetup& setup,c::OutputSetupEntry en
     }
 }
 
-void check_arguments(const c::OutputSetup& setup,const Program& program) {
-    constexpr U64 launch=0x123400001000ull, grouped_payload=0x123400002000ull, record0=0x123400003000ull;
-    constexpr U64 selected=record0+2*228;
+void check_arguments(const c::output_setup& setup,const program& program) {
+    constexpr u64 launch=0x123400001000ull, grouped_payload=0x123400002000ull, record0=0x123400003000ull;
+    constexpr u64 selected=record0+2*228;
     constexpr std::array ordinary{88u,92u,96u,100u,104u,108u,112u,116u,120u};
     constexpr std::array external{144u,148u,152u,156u,160u,164u,184u,188u,192u};
     for (unsigned type=0;type<3;++type) {
@@ -163,11 +163,11 @@ void check_arguments(const c::OutputSetup& setup,const Program& program) {
                 m.reg(s(48+i))=0x7e010000u|i;
             }
             m.run(program);
-            const auto expected=split!=1 ? std::vector<Entry>{} : type==2
-                ? std::vector<Entry>{{Event::arguments,selected+144,16},{Event::arguments,selected+160,8},
-                      {Event::arguments,selected+184,8},{Event::arguments,selected+192,4}}
-                : type==1 ? std::vector<Entry>{{Event::arguments,grouped_payload+88,32},{Event::arguments,grouped_payload+120,4}}
-                : std::vector<Entry>{{Event::arguments,launch+104,32},{Event::arguments,launch+136,4}};
+            const auto expected=split!=1 ? std::vector<entry>{} : type==2
+                ? std::vector<entry>{{event::arguments,selected+144,16},{event::arguments,selected+160,8},
+                      {event::arguments,selected+184,8},{event::arguments,selected+192,4}}
+                : type==1 ? std::vector<entry>{{event::arguments,grouped_payload+88,32},{event::arguments,grouped_payload+120,4}}
+                : std::vector<entry>{{event::arguments,launch+104,32},{event::arguments,launch+136,4}};
             UNSCOPED_INFO("epilogue load byte ranges and selected base");
             REQUIRE(m.events==expected);
             for (unsigned i=0;i<fields.size();++i) {
@@ -175,16 +175,16 @@ void check_arguments(const c::OutputSetup& setup,const Program& program) {
                 REQUIRE(m.reg(s(48+i))==(split==1 ? (0x91000000u|type<<16|i) : (0x7e010000u|i)));
             }
             UNSCOPED_INFO("both split arms supply the lane bindings");
-            REQUIRE((coordinates(m,setup.lanes)==std::array<U32,4>{63,64,0,0}));
+            REQUIRE((coordinates(m,setup.lanes)==std::array<u32,4>{63,64,0,0}));
         }
     }
 }
 
-void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,const Program& program,
-    unsigned expected_scale=1024,c::Reg serial_register=staging_input.serial.range) {
+void check_staging(const c::output_setup& setup,const c::output_staging& staging,const program& program,
+    unsigned expected_scale=1024,c::register_operand serial_register=staging_input.serial.range) {
     UNSCOPED_INFO("staging LDS handoff");
     REQUIRE((staging.lds.bias==0 && staging.lds.scale==expected_scale));
-    constexpr U64 bias_base=0x123400010000ull,scale_base=0x123400020000ull;
+    constexpr u64 bias_base=0x123400010000ull,scale_base=0x123400020000ull;
     // Tile X 1, batch 2, stride 96, serial 7: bias index 231, scale index 39.
     constexpr unsigned serial=7, b_index=231, a_index=39;
     const auto& extra=setup.epilogue;
@@ -203,11 +203,11 @@ void check_staging(const c::OutputSetup& setup,const c::OutputStaging& staging,c
             m.memory.emplace(scale_base+4*a_index,f32(0.75f));
             m.reg(staging_regs.bias)=0xbeef0000u;
             m.run(program);
-            const std::vector<Entry> expected{
-                {Event::buffer,bias_address,half ? 2u : 4u},
-                {Event::buffer,(has_scale ? scale_base : 0)+4*a_index,4},
-                {Event::barrier,0,0},{Event::wait,1,0},
-                {Event::store,4*serial,4},{Event::wait,0,0},{Event::store,4*serial+expected_scale,4}};
+            const std::vector<entry> expected{
+                {event::buffer,bias_address,half ? 2u : 4u},
+                {event::buffer,(has_scale ? scale_base : 0)+4*a_index,4},
+                {event::barrier,0,0},{event::wait,1,0},
+                {event::store,4*serial,4},{event::wait,0,0},{event::store,4*serial+expected_scale,4}};
             UNSCOPED_INFO("global read, barrier, wait and LDS store order");
             REQUIRE(m.events==expected);
             UNSCOPED_INFO("bias LDS value");
@@ -244,44 +244,44 @@ void check_optimized(bool narrow) {
         optimized.coordinates.serial.range=staging_args.serial.range=v(30);
         staging_args.lds.scale=512;
     }
-    constexpr c::OptimizedOutputInputs store_args{
+    constexpr c::optimized_output_inputs store_args{
         {"sgprWorkGroup0",s(2)},{"sgprStrideD1J",s(42)},
         {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
          "","label_GW_End"}};
-    constexpr c::OptimizedOutputRegisters store_regs{{"vgprValuC",v(0,26)},
+    constexpr c::optimized_output_registers store_regs{{"vgprValuC",v(0,26)},
         v(10,2),v(7),v(9),v(12),v(13),v(4),s(12)};
 
-    const auto setup=c::emit_output_setup({0,4},optimized,regs,c::OutputSetupEntry::optimized);
-    const auto staged=c::emit_output_staging(setup,staging_args,staging_regs,c::OutputStagingEntry::optimized);
+    const auto setup=c::emit_output_setup({0,4},optimized,regs,c::output_setup_entry::optimized);
+    const auto staged=c::emit_output_staging(setup,staging_args,staging_regs,c::output_staging_entry::optimized);
     const auto stores=c::emit_optimized_output_stores(setup,staged.lds,store_args,store_regs);
-    const Program setup_program(setup.instructions),staging_program(staged.instructions),store_program(stores);
+    const program setup_program(setup.instructions),staging_program(staged.instructions),store_program(stores);
     if (narrow) {
-        check_narrow_coordinates(setup,c::OutputSetupEntry::optimized,optimized.coordinates.serial.range);
+        check_narrow_coordinates(setup,c::output_setup_entry::optimized,optimized.coordinates.serial.range);
         check_staging(setup,staged,staging_program,512,staging_args.serial.range);
     }
 
-    constexpr U64 payload=0x123400000000ull,bias=0x123400010000ull,scale=0x123400020000ull;
-    constexpr U64 d=0x1234fffffe00ull; // Second D row advance carries into the upper SRD word.
-    constexpr std::array<U64,4> addresses{d+252,d+572,d+892,d+1212};
+    constexpr u64 payload=0x123400000000ull,bias=0x123400010000ull,scale=0x123400020000ull;
+    constexpr u64 d=0x1234fffffe00ull; // Second D row advance carries into the upper SRD word.
+    constexpr std::array<u64,4> addresses{d+252,d+572,d+892,d+1212};
     const auto initial=[&](unsigned serial,unsigned type,unsigned bias_type) {
         auto m=lane(serial,1,2,optimized.coordinates.serial.range);
         m.reg(staging_args.size_m.range)=64;
         m.pair(input.argument_base.range,payload);
         m.reg(input.argument_type.range)=0x99000000u;
         m.reg(input.packed_gsu.range)=1;
-        const std::array epilogue{static_cast<U32>(scale),static_cast<U32>(scale>>32),
-            static_cast<U32>(bias),static_cast<U32>(bias>>32),bias_type,0u,f32(-0.5f),f32(0.75f),type};
+        const std::array epilogue{static_cast<u32>(scale),static_cast<u32>(scale>>32),
+            static_cast<u32>(bias),static_cast<u32>(bias>>32),bias_type,0u,f32(-0.5f),f32(0.75f),type};
         for (unsigned i=0;i<epilogue.size();++i) m.memory.emplace(payload+88+4*i,epilogue[i]);
         m.memory.emplace(bias+(bias_type==4 ? 2 : 4)*63,bias_type==4 ? 0xc400u : f32(-4.0f));
         m.memory.emplace(scale+4*63,f32(2.0f));
         return m;
     };
     // Four distinct pre-activation values (-1,0,1,2) expose swapped accumulators.
-    struct Case { unsigned code; std::array<float,4> expected; };
+    struct activation_case { unsigned code; std::array<float,4> expected; };
     constexpr std::array cases{
-        Case{0,{-1,0,1,2}},Case{3,{-0.158808f,0,0.841192f,1.954598f}},Case{5,{0,0,1,2}},
-        Case{6,{0.2689414f,0.5f,0.7310586f,0.8807971f}},Case{11,{-0.2689414f,0,0.7310586f,1.7615942f}},
-        Case{13,{-0.5f,0,0.75f,0.75f}},Case{0xcafeu,{-1,0,1,2}}};
+        activation_case{0,{-1,0,1,2}},activation_case{3,{-0.158808f,0,0.841192f,1.954598f}},activation_case{5,{0,0,1,2}},
+        activation_case{6,{0.2689414f,0.5f,0.7310586f,0.8807971f}},activation_case{11,{-0.2689414f,0,0.7310586f,1.7615942f}},
+        activation_case{13,{-0.5f,0,0.75f,0.75f}},activation_case{0xcafeu,{-1,0,1,2}}};
     for (unsigned i=0;i<cases.size();++i) {
         const auto& test=cases[i];
         // Lane 31 stages M=63 for lane 79; lane 79 writes its four consecutive N elements.
@@ -292,7 +292,7 @@ void check_optimized(bool narrow) {
         auto m=initial(79,test.code,bias_type);
         m.run(setup_program);
         UNSCOPED_INFO("optimized lane bindings");
-        REQUIRE((coordinates(m,setup.lanes)==std::array<U32,4>{63,narrow ? 32u : 64u,0,0}));
+        REQUIRE((coordinates(m,setup.lanes)==std::array<u32,4>{63,narrow ? 32u : 64u,0,0}));
         m.lds=std::move(stager.lds);
         m.pair(setup.store_descriptors[1].range,d);
         m.accumulators={f32(1.5f),f32(2.0f),f32(2.5f),f32(3.0f)};
@@ -306,10 +306,10 @@ void check_optimized(bool narrow) {
             UNSCOPED_INFO("optimized activation result");
             REQUIRE(std::abs(std::bit_cast<float>(m.d_stores.at(addresses[j]))-test.expected[j])<2e-6f);
         }
-        const std::vector<Entry> planned{
-            {Event::barrier,0,0},{Event::copy,0,10},{Event::copy,1,11},
-            {Event::output,addresses[0],10},{Event::output,addresses[1],11},
-            {Event::copy,2,10},{Event::copy,3,11},{Event::output,addresses[2],10},{Event::output,addresses[3],11}};
+        const std::vector<entry> planned{
+            {event::barrier,0,0},{event::copy,0,10},{event::copy,1,11},
+            {event::output,addresses[0],10},{event::output,addresses[1],11},
+            {event::copy,2,10},{event::copy,3,11},{event::output,addresses[2],10},{event::output,addresses[3],11}};
         UNSCOPED_INFO("optimized LDS barrier, accumulator copy and D store order");
         REQUIRE(m.events==planned);
         UNSCOPED_INFO("optimized D SRD advances by exactly three rows");
@@ -322,31 +322,31 @@ void check_narrow_ordinary() {
     args.coordinates.tile[1]=16;
     args.coordinates.serial.range=v(30);
     const auto setup=c::emit_output_setup({0,4},args,regs);
-    check_narrow_coordinates(setup,c::OutputSetupEntry::ordinary,args.coordinates.serial.range);
+    check_narrow_coordinates(setup,c::output_setup_entry::ordinary,args.coordinates.serial.range);
     auto stage=staging_input;
     stage.tile[1]=16;
     stage.serial.range=v(30);
     stage.lds.scale=512;
-    const auto staged=c::emit_output_staging(setup,stage,staging_regs,c::OutputStagingEntry::after_workspace_join);
-    check_staging(setup,staged,Program(staged.instructions),512,stage.serial.range);
+    const auto staged=c::emit_output_staging(setup,stage,staging_regs,c::output_staging_entry::after_workspace_join);
+    check_staging(setup,staged,program(staged.instructions),512,stage.serial.range);
 }
 
 } // namespace
 
 TEST_CASE("Ordinary output setup maps each lane and binds output descriptors") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
-    check_coordinates(setup,Program(setup.instructions));
+    check_coordinates(setup,program(setup.instructions));
 }
 
 TEST_CASE("Output setup loads the epilogue fields for the selected argument route") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
-    check_arguments(setup,Program(setup.instructions));
+    check_arguments(setup,program(setup.instructions));
 }
 
 TEST_CASE("Ordinary output stages bias and alpha vector scale in LDS") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
-    const auto staging=c::emit_output_staging(setup,staging_input,staging_regs,c::OutputStagingEntry::after_workspace_join);
-    check_staging(setup,staging,Program(staging.instructions));
+    const auto staging=c::emit_output_staging(setup,staging_input,staging_regs,c::output_staging_entry::after_workspace_join);
+    check_staging(setup,staging,program(staging.instructions));
 }
 
 TEST_CASE("Optimized output combines accumulator, scale, bias and activation before storing") {

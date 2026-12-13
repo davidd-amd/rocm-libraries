@@ -19,25 +19,25 @@
 
 namespace tensilelite::codegen {
 
-enum class IntegerStyle { decimal, hexadecimal };
+enum class integer_style { decimal, hexadecimal };
 
-struct ReferenceInteger {
+struct reference_integer {
     std::int64_t value;
-    IntegerStyle style= IntegerStyle::decimal;
+    integer_style style= integer_style::decimal;
 };
 
-struct RegisterName {
+struct register_name {
     std::string_view name;
-    Reg range;
+    register_operand range;
 };
 
-struct RegisterOffset {
-    RegisterName base;
+struct register_offset {
+    register_name base;
     unsigned offset;
 };
 
-struct SymbolicRegister {
-    RegisterOffset reference;
+struct symbolic_register {
+    register_offset reference;
     // Some of the original range expressions omit the first +0.
     std::optional<bool> spell_zero_offset=std::nullopt;
     bool explicit_base_zero=false;
@@ -46,78 +46,78 @@ struct SymbolicRegister {
     std::optional<unsigned> extra_offset=std::nullopt;
 };
 
-struct SymbolicInteger { std::string_view name; std::int64_t value; };
-struct BracketRegister { bool spell_zero_offset=false; };
+struct symbolic_integer { std::string_view name; std::int64_t value; };
+struct bracket_register { bool spell_zero_offset=false; };
 
-using ReferenceOperand = std::variant<std::monostate, SymbolicRegister, IntegerStyle, SymbolicInteger, BracketRegister>;
+using reference_operand = std::variant<std::monostate, symbolic_register, integer_style, symbolic_integer, bracket_register>;
 
-struct ReferenceMemoryOffset { unsigned bytes; bool offen=false; };
-enum class ReferenceSourceWord { low, high };
-struct ReferencePackedHighSelect { std::array<bool,3> lanes; };
-struct ReferenceDppRowShift { unsigned lanes; };
-using ReferenceInstructionModifier = std::variant<ReferenceSourceWord, ReferencePackedHighSelect, ReferenceDppRowShift>;
+struct reference_memory_offset { unsigned bytes; bool offen=false; };
+enum class reference_source_word { low, high };
+struct reference_packed_high_select { std::array<bool,3> lanes; };
+struct reference_dpp_row_shift { unsigned lanes; };
+using reference_instruction_modifier = std::variant<reference_source_word, reference_packed_high_select, reference_dpp_row_shift>;
 
-struct ReferenceNodeStyle {
-    std::vector<ReferenceOperand> operands;
+struct reference_node_style {
+    std::vector<reference_operand> operands;
     std::string comment;
-    std::optional<ReferenceMemoryOffset> memory_offset;
-    std::optional<ReferenceInstructionModifier> modifier;
+    std::optional<reference_memory_offset> memory_offset;
+    std::optional<reference_instruction_modifier> modifier;
 
-    ReferenceNodeStyle()=default;
-    ReferenceNodeStyle(std::vector<ReferenceOperand> formats,std::string_view text)
+    reference_node_style()=default;
+    reference_node_style(std::vector<reference_operand> formats,std::string_view text)
         : operands(std::move(formats)), comment(text) {}
 };
 
-struct ReferenceInstructions {
-    Sequence sequence;
-    std::vector<ReferenceNodeStyle> styles;
+struct reference_instructions {
+    instruction_sequence sequence;
+    std::vector<reference_node_style> styles;
 };
 
-struct ReferenceAlias {
+struct reference_alias {
     std::string_view name;
-    std::variant<Reg, RegisterOffset, ReferenceInteger> assignment;
+    std::variant<register_operand, register_offset, reference_integer> assignment;
 
-    template<class Assignment>
-    ReferenceAlias(std::string_view name, Assignment value)
-        : name(name), assignment(std::in_place_type<Assignment>, value) {}
+    template<class assignment_type>
+    reference_alias(std::string_view name, assignment_type value)
+        : name(name), assignment(std::in_place_type<assignment_type>, value) {}
 };
-struct ReferenceLabel {
+struct reference_label {
     std::string name;
     std::string comment;
 
-    ReferenceLabel(std::string_view name,std::string_view comment={}) : name(name),comment(comment) {}
+    reference_label(std::string_view name,std::string_view comment={}) : name(name),comment(comment) {}
 };
-enum class ReferenceCommentStyle { block, line };
-struct ReferenceComment {
+enum class reference_comment_style { block, line };
+struct reference_comment {
     std::string text;
-    ReferenceCommentStyle style=ReferenceCommentStyle::block;
+    reference_comment_style style=reference_comment_style::block;
     unsigned indentation=0;
 };
-struct ReferenceAlignment { unsigned bytes; };
-struct ReferenceAliasUndef { std::string_view name; };
-struct ReferenceBanner { std::string_view title; };
-struct ReferenceBlank {};
-struct ReferenceSrdUpperWord { std::uint32_t bits; };
-struct ReferenceDeclarations { std::string_view text; };
+struct reference_alignment { unsigned bytes; };
+struct reference_alias_undef { std::string_view name; };
+struct reference_banner { std::string_view title; };
+struct reference_blank {};
+struct reference_srd_upper_word { std::uint32_t bits; };
+struct reference_declarations { std::string_view text; };
 
-struct ReferenceHeading {
+struct reference_heading {
     std::string_view architecture, symbol;
     unsigned text_alignment=8, descriptor_alignment=6;
 };
 
-struct ReferenceConfig {
-    ResourceUsage usage;
+struct reference_config {
+    resource_usage usage;
     std::array<unsigned,2> thread_tile, subgroup, vector_width, global_read_width;
     std::array<bool,2> direct_to_lds;
     bool scalar_global_read_offsets;
 };
 
-using ReferenceSection = std::variant<ReferenceHeading, ReferenceConfig, ReferenceDeclarations,
-    ReferenceLabel, ReferenceAlias, ReferenceInstructions, ReferenceComment, ReferenceBanner,
-    ReferenceBlank, ReferenceSrdUpperWord, ReferenceAlignment, ReferenceAliasUndef>;
-struct KernelAssembly { std::vector<ReferenceSection> sections; };
+using reference_section = std::variant<reference_heading, reference_config, reference_declarations,
+    reference_label, reference_alias, reference_instructions, reference_comment, reference_banner,
+    reference_blank, reference_srd_upper_word, reference_alignment, reference_alias_undef>;
+struct kernel_assembly { std::vector<reference_section> sections; };
 
-struct ReferenceRenderStyle {
+struct reference_render_style {
     unsigned instruction_comment_column=51;
 };
 
@@ -136,8 +136,8 @@ inline void banner(std::ostream& out, std::string_view title) {
 
 inline const char* python_boolean(bool value) { return value ? "True" : "False"; }
 
-inline void integer(std::ostream& out, ReferenceInteger value) {
-    if (value.style == IntegerStyle::decimal) {
+inline void integer(std::ostream& out, reference_integer value) {
+    if (value.style == integer_style::decimal) {
         out << value.value;
         return;
     }
@@ -152,14 +152,14 @@ inline void label(std::ostream& out,std::string_view name,std::string_view comme
     out << '\n';
 }
 
-inline void offset(std::ostream& out, const RegisterOffset& value,bool force) {
+inline void offset(std::ostream& out, const register_offset& value,bool force) {
     value.base.range.part(value.offset);
     out << value.base.name;
     if (force || value.offset) out << '+' << value.offset;
 }
 
-inline void instruction(std::ostream& out,const Instruction& instruction,
-    const ReferenceNodeStyle& node_style, const ReferenceRenderStyle& style) {
+inline void instruction(std::ostream& out,const assembly_instruction& instruction,
+    const reference_node_style& node_style, const reference_render_style& style) {
     if (!node_style.operands.empty() && node_style.operands.size()!=instruction.operands.size())
         throw std::invalid_argument("reference style operand count");
     std::ostringstream line;
@@ -168,9 +168,9 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
     for (std::size_t i=0;i<instruction.operands.size();++i) {
         line << (i ? ", " : " ");
         const auto& operand=instruction.operands[i];
-        const auto format=node_style.operands.empty() ? ReferenceOperand{} : node_style.operands[i];
-        if (const auto* symbolic=std::get_if<SymbolicRegister>(&format)) {
-            const auto* reg=std::get_if<Reg>(&operand);
+        const auto format=node_style.operands.empty() ? reference_operand{} : node_style.operands[i];
+        if (const auto* symbolic=std::get_if<symbolic_register>(&format)) {
+            const auto* reg=std::get_if<register_operand>(&operand);
             const auto& ref=symbolic->reference;
             ref.base.range.part(ref.offset);
             const auto extra=symbolic->extra_offset.value_or(0);
@@ -190,7 +190,7 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
                 if (ref.offset || symbolic->spell_zero_offset.value_or(reg->width>1)) line << '+' << ref.offset;
                 if (symbolic->extra_offset) line << '+' << extra;
             };
-            line << (reg->bank==Bank::Scalar?'s':'v') << '[';
+            line << (reg->bank==operand_bank::scalar?'s':'v') << '[';
             expression();
             if (reg->width>1) {
                 line << ':';
@@ -203,18 +203,18 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
                 }
             }
             line << ']';
-        } else if (const auto* spelling=std::get_if<BracketRegister>(&format)) {
-            const auto* reg=std::get_if<Reg>(&operand);
+        } else if (const auto* spelling=std::get_if<bracket_register>(&format)) {
+            const auto* reg=std::get_if<register_operand>(&operand);
             if (!reg || reg->width!=1) throw std::invalid_argument("expected a single bracketed register");
             reg->validate();
-            line << (reg->bank==Bank::Scalar?'s':'v') << '[' << reg->first
+            line << (reg->bank==operand_bank::scalar?'s':'v') << '[' << reg->first
                 << (spelling->spell_zero_offset ? "+0" : "") << ']';
-        } else if (const auto* immediate=std::get_if<SymbolicInteger>(&format)) {
+        } else if (const auto* immediate=std::get_if<symbolic_integer>(&format)) {
             const auto* number=std::get_if<std::int64_t>(&operand);
             if (!number || *number!=immediate->value || immediate->name.empty())
                 throw std::invalid_argument("reference symbol does not match the assigned integer");
             line << immediate->name;
-        } else if (const auto* base=std::get_if<IntegerStyle>(&format)) {
+        } else if (const auto* base=std::get_if<integer_style>(&format)) {
             const auto* value=std::get_if<std::int64_t>(&operand);
             if (!value) throw std::invalid_argument("reference integer style on a non-integer operand");
             integer(line,{*value,*base});
@@ -228,10 +228,10 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
         line << " offset:" << offset;
     }
     if (node_style.modifier) std::visit([&](const auto& modifier) {
-        using T=std::decay_t<decltype(modifier)>;
-        if constexpr (std::is_same_v<T,ReferenceSourceWord>)
-            line << " src0_sel:WORD_" << (modifier==ReferenceSourceWord::low ? 0 : 1);
-        else if constexpr (std::is_same_v<T,ReferencePackedHighSelect>)
+        using item_type=std::decay_t<decltype(modifier)>;
+        if constexpr (std::is_same_v<item_type,reference_source_word>)
+            line << " src0_sel:WORD_" << (modifier==reference_source_word::low ? 0 : 1);
+        else if constexpr (std::is_same_v<item_type,reference_packed_high_select>)
             line << " op_sel_hi:[" << int(modifier.lanes[0]) << ',' << int(modifier.lanes[1])
                  << ',' << int(modifier.lanes[2]) << ']';
         else {
@@ -250,7 +250,7 @@ inline void instruction(std::ostream& out,const Instruction& instruction,
     out << '\n';
 }
 
-inline void section(std::ostream& out,const ReferenceHeading& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_heading& value,const reference_render_style&) {
     out << '\n';
     banner(out,"Begin Kernel");
     out << ".amdgcn_target \"amdgcn-amd-amdhsa--" << value.architecture << "\"\n"
@@ -259,7 +259,7 @@ inline void section(std::ostream& out,const ReferenceHeading& value,const Refere
         << ",@function\n.section .rodata,#alloc\n.p2align " << value.descriptor_alignment << '\n';
 }
 
-inline void section(std::ostream& out,const ReferenceConfig& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_config& value,const reference_render_style&) {
     out << ".text\n/* Num VGPR   =" << value.usage.vector << " */\n"
         << "/* Num AccVGPR=" << value.usage.accumulator_count << " */\n"
         << "/* Num SGPR   =" << value.usage.scalar << " */\n\n";
@@ -275,22 +275,22 @@ inline void section(std::ostream& out,const ReferenceConfig& value,const Referen
         << "/* UseSgprForGRO=" << python_boolean(value.scalar_global_read_offsets) << " */\n";
 }
 
-inline void section(std::ostream& out,const ReferenceDeclarations& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_declarations& value,const reference_render_style&) {
     out << value.text;
 }
 
-inline void section(std::ostream& out,const ReferenceLabel& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_label& value,const reference_render_style&) {
     label(out,value.name,value.comment);
 }
 
-inline void section(std::ostream& out,const ReferenceAlias& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_alias& value,const reference_render_style&) {
     out << ".set " << value.name << ", ";
     std::visit([&](const auto& assignment) {
-        using T=std::decay_t<decltype(assignment)>;
-        if constexpr(std::is_same_v<T,Reg>) {
+        using item_type=std::decay_t<decltype(assignment)>;
+        if constexpr(std::is_same_v<item_type,register_operand>) {
             assignment.validate();
             out << assignment.first;
-        } else if constexpr(std::is_same_v<T,RegisterOffset>) {
+        } else if constexpr(std::is_same_v<item_type,register_offset>) {
             offset(out,assignment,true);
         } else {
             integer(out,assignment);
@@ -299,46 +299,46 @@ inline void section(std::ostream& out,const ReferenceAlias& value,const Referenc
     out << '\n';
 }
 
-inline void section(std::ostream& out,const ReferenceInstructions& value,const ReferenceRenderStyle& style) {
+inline void section(std::ostream& out,const reference_instructions& value,const reference_render_style& style) {
     const auto& nodes=value.sequence.nodes();
     if (!value.styles.empty() && value.styles.size()!=nodes.size())
         throw std::invalid_argument("reference style instruction count");
-    const ReferenceNodeStyle default_style{};
+    const reference_node_style default_style{};
     for (std::size_t i=0;i<nodes.size();++i) {
         const auto& node_style=value.styles.empty() ? default_style:value.styles[i];
-        if (const auto* item=std::get_if<Instruction>(&nodes[i]))
+        if (const auto* item=std::get_if<assembly_instruction>(&nodes[i]))
             instruction(out,*item,node_style,style);
         else
-            label(out,std::get<Label>(nodes[i]).name,node_style.comment);
+            label(out,std::get<assembly_label>(nodes[i]).name,node_style.comment);
     }
 }
 
-inline void section(std::ostream& out,const ReferenceComment& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_comment& value,const reference_render_style&) {
     out << std::string(value.indentation,' ');
-    if (value.style==ReferenceCommentStyle::line) out << "// " << value.text << '\n';
+    if (value.style==reference_comment_style::line) out << "// " << value.text << '\n';
     else out << "/* " << value.text << " */\n";
 }
 
-inline void section(std::ostream& out,const ReferenceBanner& value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,const reference_banner& value,const reference_render_style&) {
     banner(out,value.title);
 }
 
-inline void section(std::ostream& out,ReferenceAlignment value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,reference_alignment value,const reference_render_style&) {
     if (!value.bytes || (value.bytes & (value.bytes-1))) throw std::invalid_argument("reference alignment");
     out << ".align " << value.bytes << '\n';
 }
 
-inline void section(std::ostream& out,ReferenceAliasUndef value,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,reference_alias_undef value,const reference_render_style&) {
     out << ".set " << value.name << ", UNDEF\n";
 }
 
-inline void section(std::ostream& out,ReferenceBlank,const ReferenceRenderStyle&) {
+inline void section(std::ostream& out,reference_blank,const reference_render_style&) {
     out << '\n';
 }
 
-inline void section(std::ostream& out,const ReferenceSrdUpperWord& value,const ReferenceRenderStyle& style) {
-    struct Field { std::string_view name; unsigned width; };
-    constexpr Field fields[]={
+inline void section(std::ostream& out,const reference_srd_upper_word& value,const reference_render_style& style) {
+    struct field { std::string_view name; unsigned width; };
+    constexpr field fields[]={
         {"dst_sel_x",3},{"dst_sel_y",3},{"dst_sel_z",3},{"dst_sel_w",3},
         {"num_format",3},{"data_format",4},{"user_vm_enable",1},{"user_vm_mode",1},
         {"index_stride",2},{"add_tid_enable",1},{"_unusedA",3},{"nv",1},{"_unusedB",2},{"type",2},
@@ -348,7 +348,7 @@ inline void section(std::ostream& out,const ReferenceSrdUpperWord& value,const R
     std::ostringstream hex;
     hex.imbue(std::locale::classic());
     hex << "hex: ";
-    integer(hex,{value.bits,IntegerStyle::hexadecimal});
+    integer(hex,{value.bits,integer_style::hexadecimal});
     named_banner_line(out,hex.str());
     unsigned offset=0;
     for (const auto& field:fields) {
@@ -358,11 +358,11 @@ inline void section(std::ostream& out,const ReferenceSrdUpperWord& value,const R
         offset+=field.width;
     }
     out << divider;
-    section(out,ReferenceAlias{"Srd127_96",ReferenceInteger{value.bits,IntegerStyle::hexadecimal}},style);
+    section(out,reference_alias{"Srd127_96",reference_integer{value.bits,integer_style::hexadecimal}},style);
 }
 }
 
-inline std::string render_reference_assembly(const KernelAssembly& kernel,const ReferenceRenderStyle& style={}) {
+inline std::string render_reference_assembly(const kernel_assembly& kernel,const reference_render_style& style={}) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     for (const auto& part:kernel.sections)

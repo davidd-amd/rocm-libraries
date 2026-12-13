@@ -8,7 +8,7 @@
 
 namespace tensilelite::app {
 
-inline constexpr codegen::KernelEntryInputs k0_entry_inputs{
+inline constexpr codegen::kernel_entry_inputs k0_entry_inputs{
     .header={k0_launch_argument_layout.find("Gemm info"),k0_launch_argument_layout.find("kernel info0"),
         k0_launch_argument_layout.find("kernel info1"),k0_launch_argument_layout.find("numWG")},
     // The saved writer kept a NOP at the hardware entry. The first preload
@@ -25,7 +25,7 @@ inline constexpr codegen::KernelEntryInputs k0_entry_inputs{
     .agpr_pool={0,4},
 };
 
-inline constexpr codegen::KernelEntryRegisters k0_entry_registers{
+inline constexpr codegen::kernel_entry_registers k0_entry_registers{
     .kernarg={"sgprKernArgAddress",codegen::s(0,2)},
     .workgroups={"sgprWorkGroup0",codegen::s(2,3)},
     .wgm={"sgprWGM",codegen::s(11)},

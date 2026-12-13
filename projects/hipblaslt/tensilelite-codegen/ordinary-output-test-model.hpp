@@ -13,21 +13,21 @@
 
 namespace tensilelite::test::ordinary_output {
 
-struct LaneGrid {
+struct lane_grid {
     std::array<unsigned,2> size,tiles,mapped;
 };
 
-struct LaneCase {
+struct lane_case {
     std::uint32_t beta_bits=0;
     unsigned activation=0;
     bool edge=false;
     float scale=2,bias=-4,c=6,alpha=0.5f;
     float accumulator=3.0f;
     unsigned serial=0;
-    std::optional<LaneGrid> grid={};
+    std::optional<lane_grid> grid={};
 };
 
-struct LaneResult {
+struct lane_result {
     std::vector<std::uint64_t> read_c;
     std::vector<std::uint64_t> c_offsets,d_offsets;
     std::vector<std::pair<std::uint32_t,bool>> edge_offsets; // Address and predicate before clipping.
@@ -35,15 +35,15 @@ struct LaneResult {
     std::string exit;
 };
 
-inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVariantInputs& bindings,
-    const LaneCase& test,std::string_view exit,std::string_view external_active={},
-    std::optional<c::Reg> serial={}) {
-    std::array<std::uint32_t,c::kPrototypeRegisterBound> sgpr{},vgpr{};
-    const auto word=[&](c::Reg r)->std::uint32_t& { return (r.bank==c::Bank::Scalar ? sgpr : vgpr).at(r.first); };
-    const auto integer=[&](c::Reg r)->std::uint64_t {
+inline lane_result run_lane(const c::kernel_assembly& program,const c::output_variant_inputs& bindings,
+    const lane_case& test,std::string_view exit,std::string_view external_active={},
+    std::optional<c::register_operand> serial={}) {
+    std::array<std::uint32_t,c::prototype_register_bound> sgpr{},vgpr{};
+    const auto word=[&](c::register_operand r)->std::uint32_t& { return (r.bank==c::operand_bank::scalar ? sgpr : vgpr).at(r.first); };
+    const auto integer=[&](c::register_operand r)->std::uint64_t {
         return word(r)|(r.width==2 ? std::uint64_t(word(r.part(1)))<<32 : std::uint64_t{0});
     };
-    const auto write=[&](c::Reg r,std::uint64_t bits) {
+    const auto write=[&](c::register_operand r,std::uint64_t bits) {
         word(r)=static_cast<std::uint32_t>(bits);
         if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(bits>>32);
         else REQUIRE(r.width==1);
@@ -53,7 +53,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     const auto& lane=bindings.lanes;
     word(bindings.alpha_pair.range)=fbits(test.alpha);
     word(bindings.beta.range)=test.beta_bits;
-    const auto grid=test.grid.value_or(test.edge ? LaneGrid{{33,34},{2,2},{1,1}} : LaneGrid{{64,64},{2,2},{0,0}});
+    const auto grid=test.grid.value_or(test.edge ? lane_grid{{33,34},{2,2},{1,1}} : lane_grid{{64,64},{2,2},{0,0}});
     word(bindings.m.range)=grid.size[0];
     word(bindings.n.range)=grid.size[1];
     word(bindings.tiles_x.range)=grid.tiles[0];
@@ -71,27 +71,27 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
     word(d_desc)=0x200000;
 
     std::map<std::string_view,std::size_t> labels;
-    std::vector<std::pair<const c::Instruction*,const c::ReferenceNodeStyle*>> sequence;
+    std::vector<std::pair<const c::assembly_instruction*,const c::reference_node_style*>> sequence;
     for (const auto& section:program.sections) {
-        if (const auto* label=std::get_if<c::ReferenceLabel>(&section))
+        if (const auto* label=std::get_if<c::reference_label>(&section))
             labels.emplace(label->name,sequence.size());
-        if (const auto* body=std::get_if<c::ReferenceInstructions>(&section)) {
+        if (const auto* body=std::get_if<c::reference_instructions>(&section)) {
             const auto& nodes=body->sequence.nodes();
             for (std::size_t i=0;i<nodes.size();++i)
-                sequence.emplace_back(&std::get<c::Instruction>(nodes[i]),
+                sequence.emplace_back(&std::get<c::assembly_instruction>(nodes[i]),
                     body->styles.empty() ? nullptr : &body->styles.at(i));
         }
     }
-    LaneResult result;
+    lane_result result;
     bool scc=false;
     for (std::size_t pc=0;pc<sequence.size();) {
         const auto [instruction,style]=sequence[pc++];
         const auto& inst=*instruction;
         const auto& op=inst.opcode;
-        const auto reg=[&](unsigned i) { return std::get<c::Reg>(inst.operands.at(i)); };
+        const auto reg=[&](unsigned i) { return std::get<c::register_operand>(inst.operands.at(i)); };
         const auto text=[&](unsigned i) { return std::get<std::string>(inst.operands.at(i)); };
         const auto arg=[&](unsigned i)->std::uint64_t {
-            if (const auto* r=std::get_if<c::Reg>(&inst.operands.at(i))) return integer(*r);
+            if (const auto* r=std::get_if<c::register_operand>(&inst.operands.at(i))) return integer(*r);
             return static_cast<std::uint32_t>(std::get<std::int64_t>(inst.operands[i]));
         };
         const auto f=[&](unsigned i)->float {
@@ -148,7 +148,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
         } else if (op=="v_pk_mul_f32") {
             // K0 op_sel_hi broadcasts the low alpha word for both elements.
             REQUIRE((style && style->modifier));
-            const auto& packed=std::get<c::ReferencePackedHighSelect>(*style->modifier);
+            const auto& packed=std::get<c::reference_packed_high_select>(*style->modifier);
             REQUIRE((packed.lanes==std::array{false,true,true}));
             for (unsigned lane_index=0;lane_index<2;++lane_index) {
                 const auto value=std::bit_cast<float>(word(reg(2).part(lane_index)));
@@ -193,7 +193,7 @@ inline LaneResult run_lane(const c::KernelAssembly& program,const c::OutputVaria
 inline constexpr std::array activation_codes{0u,3u,5u,6u,11u,13u};
 inline constexpr std::array activation_values{-1.0f,-0.158808f,0.0f,0.2689414f,-0.2689414f,-0.5f};
 
-inline void check_stores(const LaneResult& result,bool edge,float expected) {
+inline void check_stores(const lane_result& result,bool edge,float expected) {
     REQUIRE(result.stores.size()==(edge ? 2u : 4u));
     for (unsigned i=0;i<result.stores.size();++i) {
         REQUIRE(result.stores[i].first==0x200000+320*i+(edge ? 128 : 0));
@@ -201,7 +201,7 @@ inline void check_stores(const LaneResult& result,bool edge,float expected) {
     }
 }
 
-inline void check_narrow_tile(const Fixture& fixture,bool beta_active) {
+inline void check_narrow_tile(const fixture& fixture,bool beta_active) {
     auto entry=fixture.entry.bindings;
     entry.serial.range=c::v(30);
     const auto setup=app::emit_k0_output_setup(entry,fixture.route,fixture.traversal,fixture.batch,narrow_output_config);
@@ -213,7 +213,7 @@ inline void check_narrow_tile(const Fixture& fixture,bool beta_active) {
         {inputs.lanes,c::v(4),c::v(5),c::s(8)});
     program.sections.insert(program.sections.end(),output.beta_zero.sections.begin(),output.beta_zero.sections.end());
     program.sections.insert(program.sections.end(),output.beta_active.sections.begin(),output.beta_active.sections.end());
-    const auto run=[&](LaneGrid grid) {
+    const auto run=[&](lane_grid grid) {
         return run_lane(program,inputs,{.beta_bits=beta_active ? 0x3f000000u : 0u,.grid=grid},
             app::k0_beta_active_labels.output_end,{},entry.serial.range);
     };

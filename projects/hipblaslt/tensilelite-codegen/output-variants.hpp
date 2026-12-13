@@ -12,54 +12,54 @@
 
 namespace tensilelite::codegen {
 
-struct OutputVariantInputs {
-    OutputLanes lanes;
-    AccumulatorRange accumulators;
-    std::array<RegisterName,2> descriptors; // C, D buffer descriptors.
-    RegisterName m,n,tiles_x,tiles_y,mapped_x,mapped_y,stride_c_n,stride_d_n;
-    RegisterName alpha_pair,beta; // Packed alpha repeats the low word. High word aliases beta.
-    RegisterName activation_type,activation_alpha,activation_beta;
-    SymbolicInteger buffer_oob;
+struct output_variant_inputs {
+    output_lanes lanes;
+    accumulator_range accumulators;
+    std::array<register_name,2> descriptors; // C, D buffer descriptors.
+    register_name m,n,tiles_x,tiles_y,mapped_x,mapped_y,stride_c_n,stride_d_n;
+    register_name alpha_pair,beta; // Packed alpha repeats the low word. High word aliases beta.
+    register_name activation_type,activation_alpha,activation_beta;
+    symbolic_integer buffer_oob;
     unsigned bias_lds,scale_lds; // The two staged FP32 planes.
     std::array<unsigned,2> tile{32,32};
 };
 
-struct OutputRouteLabels {
+struct output_route_labels {
     std::string_view entry,factor_zero,normal,normal_end,edge_m,edge_n,output_end;
     std::string_view normal_activation_suffix,edge_activation_suffix;
 };
 
-struct OutputVariantPathRegisters {
-    Reg values; // Two consecutive VGPR copies of accumulator values.
-    Reg bias,scale;
-    std::array<Reg,2> lds_offsets,d_offsets; // Nonedge uses only the first slot in each array.
+struct output_variant_path_registers {
+    register_operand values; // Two consecutive VGPR copies of accumulator values.
+    register_operand bias,scale;
+    std::array<register_operand,2> lds_offsets,d_offsets; // Nonedge uses only the first slot in each array.
 };
 
-struct OutputVariantRegisters {
-    RegisterName value_alias; // Symbolic parent for the two copies.
-    Reg tile_dispatch,mask_m,mask_mn; // Distinct even SGPR pairs.
-    Reg row_scratch; // Nonedge row advance and local M.
-    Reg oob,activation_tmp; // Single VGPRs.
-    OutputVariantPathRegisters normal,edge;
+struct output_variant_registers {
+    register_name value_alias; // Symbolic parent for the two copies.
+    register_operand tile_dispatch,mask_m,mask_mn; // Distinct even SGPR pairs.
+    register_operand row_scratch; // Nonedge row advance and local M.
+    register_operand oob,activation_tmp; // Single VGPRs.
+    output_variant_path_registers normal,edge;
 };
 
-struct OutputBetaReads {
-    Reg normal_offset; // One shared C offset; the C descriptor advances by row.
-    std::array<Reg,2> normal_values,edge_values; // C values for the two batch elements.
+struct output_beta_reads {
+    register_operand normal_offset; // One shared C offset; the C descriptor advances by row.
+    std::array<register_operand,2> normal_values,edge_values; // C values for the two batch elements.
     // Edge clips each C offset in the VGPR that will subsequently hold its D offset.
 };
 
 namespace output_variant_detail {
 
-using reduction_detail::Writer;
-using reduction_detail::StyledOperand;
+using reduction_detail::writer;
+using reduction_detail::styled_operand;
 using reduction_detail::named;
 using reduction_detail::hex;
 using reduction_detail::range;
 using batch_detail::shape;
 using batch_detail::no_overlap;
 
-inline void label_contract(const OutputRouteLabels& a,std::optional<std::string_view> other=std::nullopt) {
+inline void label_contract(const output_route_labels& a,std::optional<std::string_view> other=std::nullopt) {
     std::vector<std::string> labels;
     const auto add=[&](std::string_view label) {
         if (label.empty() || std::find(labels.begin(),labels.end(),label)!=labels.end())
@@ -74,39 +74,39 @@ inline void label_contract(const OutputRouteLabels& a,std::optional<std::string_
     }
 }
 
-inline void validate(const OutputVariantInputs& in,const OutputVariantRegisters& r) {
+inline void validate(const output_variant_inputs& in,const output_variant_registers& r) {
     for (const auto word:{in.m,in.n,in.tiles_x,in.tiles_y,in.mapped_x,in.mapped_y,
           in.stride_c_n,in.stride_d_n,in.beta,in.activation_type,in.activation_alpha,in.activation_beta})
-        shape(word.range,Bank::Scalar,1);
-    shape(in.alpha_pair.range,Bank::Scalar,2,2);
+        shape(word.range,operand_bank::scalar,1);
+    shape(in.alpha_pair.range,operand_bank::scalar,2,2);
     if (in.alpha_pair.range.first+1!=in.beta.range.first)
         throw std::invalid_argument("K0 output requires adjacent alpha and beta");
-    for (auto desc:in.descriptors) shape(desc.range,Bank::Scalar,4,4);
-    if (in.accumulators.width!=4 || in.accumulators.first%4 || in.accumulators.first>kPrototypeRegisterBound-4)
+    for (auto desc:in.descriptors) shape(desc.range,operand_bank::scalar,4,4);
+    if (in.accumulators.width!=4 || in.accumulators.first%4 || in.accumulators.first>prototype_register_bound-4)
         throw std::invalid_argument("K0 output accumulator range");
-    for (auto pair:{r.tile_dispatch,r.mask_m,r.mask_mn}) shape(pair,Bank::Scalar,2,2);
-    shape(r.row_scratch,Bank::Scalar,1);
+    for (auto pair:{r.tile_dispatch,r.mask_m,r.mask_mn}) shape(pair,operand_bank::scalar,2,2);
+    shape(r.row_scratch,operand_bank::scalar,1);
     no_overlap(std::array{r.tile_dispatch,r.mask_m,r.mask_mn,r.row_scratch},std::array{
         in.descriptors[0].range,in.descriptors[1].range,in.m.range,in.n.range,in.tiles_x.range,in.tiles_y.range,
         in.mapped_x.range,in.mapped_y.range,in.stride_c_n.range,in.stride_d_n.range,in.alpha_pair.range,
         in.activation_type.range,in.activation_alpha.range,in.activation_beta.range});
 
     const std::array lane{in.lanes.m,in.lanes.n,in.lanes.c_row,in.lanes.d_row};
-    for (const auto vgpr:lane) shape(vgpr,Bank::Vector,1);
-    no_overlap(lane,std::array<Reg,0>{});
-    shape(r.oob,Bank::Vector,1);
-    shape(r.activation_tmp,Bank::Vector,1);
+    for (const auto vgpr:lane) shape(vgpr,operand_bank::vector,1);
+    no_overlap(lane,std::array<register_operand,0>{});
+    shape(r.oob,operand_bank::vector,1);
+    shape(r.activation_tmp,operand_bank::vector,1);
     r.value_alias.range.validate();
     for (const auto& path:{r.normal,r.edge}) {
         for (auto vgpr:{path.bias,path.scale,path.lds_offsets[0],path.d_offsets[0]})
-            shape(vgpr,Bank::Vector,1);
-        shape(path.values,Bank::Vector,2);
-        if (r.value_alias.range.bank!=Bank::Vector || r.value_alias.range.first>path.values.first ||
+            shape(vgpr,operand_bank::vector,1);
+        shape(path.values,operand_bank::vector,2);
+        if (r.value_alias.range.bank!=operand_bank::vector || r.value_alias.range.first>path.values.first ||
             r.value_alias.range.first+r.value_alias.range.width<path.values.first+path.values.width)
             throw std::invalid_argument("output value range does not match its reference alias");
     }
-    shape(r.edge.lds_offsets[1],Bank::Vector,1);
-    shape(r.edge.d_offsets[1],Bank::Vector,1);
+    shape(r.edge.lds_offsets[1],operand_bank::vector,1);
+    shape(r.edge.d_offsets[1],operand_bank::vector,1);
     no_overlap(std::array{r.normal.values,r.normal.bias,r.normal.scale,r.normal.lds_offsets[0],
         r.normal.d_offsets[0],r.activation_tmp},lane);
     no_overlap(std::array{r.edge.values,r.edge.bias,r.edge.scale,r.edge.lds_offsets[0],
@@ -118,9 +118,9 @@ inline void validate(const OutputVariantInputs& in,const OutputVariantRegisters&
         throw std::invalid_argument("K0 output LDS placement or buffer OOB binding");
 }
 
-inline void validate_reads(const OutputVariantInputs& in,const OutputVariantRegisters& r,const OutputBetaReads& c) {
+inline void validate_reads(const output_variant_inputs& in,const output_variant_registers& r,const output_beta_reads& c) {
     for (auto vgpr:{c.normal_offset,c.normal_values[0],c.normal_values[1],c.edge_values[0],c.edge_values[1]})
-        shape(vgpr,Bank::Vector,1);
+        shape(vgpr,operand_bank::vector,1);
     const std::array lane{in.lanes.m,in.lanes.n,in.lanes.c_row,in.lanes.d_row};
     no_overlap(std::array{c.normal_offset,c.normal_values[0],c.normal_values[1]},lane);
     no_overlap(c.edge_values,lane);
@@ -128,16 +128,16 @@ inline void validate_reads(const OutputVariantInputs& in,const OutputVariantRegi
         r.normal.values,r.normal.bias,r.normal.scale,r.normal.lds_offsets[0],r.normal.d_offsets[0],r.activation_tmp});
     no_overlap(c.edge_values,std::array{r.edge.values,r.edge.bias,r.edge.scale,r.edge.lds_offsets[0],
         r.edge.lds_offsets[1],r.edge.d_offsets[0],r.edge.d_offsets[1],r.oob,r.activation_tmp});
-    no_overlap(std::array{in.descriptors[0].range,in.descriptors[1].range},std::array<Reg,0>{});
+    no_overlap(std::array{in.descriptors[0].range,in.descriptors[1].range},std::array<register_operand,0>{});
 }
 
-inline StyledOperand copy_name(const OutputVariantRegisters& r,Reg value) {
+inline styled_operand copy_name(const output_variant_registers& r,register_operand value) {
     return named(r.value_alias,value.first-r.value_alias.range.first,1,true);
 }
 
-inline void edge_dispatch(Writer& w,const OutputVariantInputs& in,const OutputRouteLabels& l,Reg pair) {
+inline void edge_dispatch(writer& w,const output_variant_inputs& in,const output_route_labels& l,register_operand pair) {
     const auto rem=pair.part(0),last=pair.part(1);
-    const auto check=[&](std::string_view axis,RegisterName size,RegisterName tiles,RegisterName group,
+    const auto check=[&](std::string_view axis,register_name size,register_name tiles,register_name group,
         std::string_view edge,unsigned n) {
         const auto tile=std::to_string(in.tile[n]);
         w.block("Edge/NonEdge store path check ("+std::string(axis)+
@@ -154,27 +154,27 @@ inline void edge_dispatch(Writer& w,const OutputVariantInputs& in,const OutputRo
     check("N (isSize1)",in.n,in.tiles_y,in.mapped_y,l.edge_n,1);
 }
 
-inline void batch_heading(Writer& w,bool edge,unsigned batch,bool beta_active=false) {
+inline void batch_heading(writer& w,bool edge,unsigned batch,bool beta_active=false) {
     const auto use=edge ? "Edge_Mask" : "Mask";
     const auto shared=edge ? "0" : "1";
     w.comment("optSingleColVgpr="+std::string(shared)+" optSharedColVgpr=0 optSGPRUsage=BufferLoad_"+
         use+" optSrdIncForRow="+shared+" factorDim=0");
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.comment(std::string("Global Write ")+(beta_active ? "Beta " : "")+(edge ? "Edge " : "")+
         "Batch #"+std::to_string(batch)+" (d1,d0,vc1,vc0) =");
     auto line="   (0,0,"+std::to_string(2*batch)+",0:vw1); (0,0,"+std::to_string(2*batch+1)+",0:vw1)";
     line.resize(38,' ');
     w.comment(std::move(line));
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.block("calc coords, apply mask, and issue loads (if necessary)");
 }
 
-inline void coordinate(Writer& w,unsigned element) {
+inline void coordinate(writer& w,unsigned element) {
     w.comment("(d1,vc1,d0,vc0)=(0,"+std::to_string(element)+",0,0)");
 }
 
-inline void edge_mask(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,unsigned element) {
+inline void edge_mask(writer& w,const output_variant_inputs& in,const output_variant_registers& r,unsigned element) {
     const auto& lane=in.lanes;
     if (element) {
         w.op("coord1.1: coord1Vgpr += d1*sg1*VW + vc1","v_add_co_u32",
@@ -188,14 +188,14 @@ inline void edge_mask(Writer& w,const OutputVariantInputs& in,const OutputVarian
     w.op("in0 && in1","s_and_b64",r.mask_mn,r.mask_m,r.mask_mn);
 }
 
-inline void epilogue_address(Writer& w,Reg offset,const OutputVariantInputs& in,Reg scalar) {
+inline void epilogue_address(writer& w,register_operand offset,const output_variant_inputs& in,register_operand scalar) {
     w.op("wgp0 * MT0","s_mul_i32",scalar,in.tile[0],named(in.mapped_x));
     w.op("","v_sub_u32",offset,in.lanes.m,scalar);
     w.op("Bias address scaled by BPE","v_lshlrev_b32",offset,hex(2),offset);
 }
 
-inline void epilogue_reads(Writer& w,Reg offset,const OutputVariantInputs& in,
-    const OutputVariantPathRegisters& path,bool first) {
+inline void epilogue_reads(writer& w,register_operand offset,const output_variant_inputs& in,
+    const output_variant_path_registers& path,bool first) {
     if (first) {
         w.wait("Wait for LDS write");
         w.op("LDS write barrier","s_barrier");
@@ -204,8 +204,8 @@ inline void epilogue_reads(Writer& w,Reg offset,const OutputVariantInputs& in,
     w.memory({in.scale_lds},"load scaleAlpha","ds_read_b32",path.scale,offset);
 }
 
-inline void element_offset(Writer& w,Reg offset,Reg row,const OutputVariantInputs& in,
-    const OutputVariantRegisters& r,bool edge,bool c_read=false) {
+inline void element_offset(writer& w,register_operand offset,register_operand row,const output_variant_inputs& in,
+    const output_variant_registers& r,bool edge,bool c_read=false) {
     if (edge) {
         w.op("scaleToBpe: accumulate d0 lower and *= bpe into Cin addr (multiple bpe)","v_add_lshl_u32",
             offset,row,in.lanes.m,2);
@@ -215,15 +215,15 @@ inline void element_offset(Writer& w,Reg offset,Reg row,const OutputVariantInput
         " BSHERE:coord0=0, coord0Vgpr=0 (multiple bpe)","v_add_lshl_u32",offset,row,in.lanes.m,2);
 }
 
-inline void row_increment(Writer& w,RegisterName srd,RegisterName stride,Reg scratch) {
+inline void row_increment(writer& w,register_name srd,register_name stride,register_operand scratch) {
     const auto lo=named(srd,0,1,true),hi=named(srd,1);
     w.op("incToNextRow(1): Scale by BPE","s_lshl_b32",scratch,named(stride),2);
     w.op("incToNextRow(1): gra SRD += inc(lower)","s_add_u32",lo,lo,scratch);
     w.op("incToNextRow(1): gra SRD += inc(upper)","s_addc_u32",hi,hi,0);
 }
 
-inline void copy_and_scale(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputVariantPathRegisters& path,unsigned first,bool edge) {
+inline void copy_and_scale(writer& w,const output_variant_inputs& in,const output_variant_registers& r,
+    const output_variant_path_registers& path,unsigned first,bool edge) {
     for (unsigned i=0;i<2;++i) {
         const auto element=first+i;
         w.op("copy acc to vreg["+std::to_string(element)+"]","v_accvgpr_read_b32",copy_name(r,path.values.part(i)),
@@ -239,14 +239,14 @@ inline void copy_and_scale(Writer& w,const OutputVariantInputs& in,const OutputV
     } else {
         const auto dst=range(r.value_alias,path.values.first-r.value_alias.range.first,2);
         w.op("*= alpha (pk)","v_pk_mul_f32",dst,named(in.alpha_pair,0,2),dst);
-        auto& styles=std::get<ReferenceInstructions>(w.assembly.sections.back()).styles;
-        styles.back().modifier=ReferencePackedHighSelect{{false,true,true}};
+        auto& styles=std::get<reference_instructions>(w.assembly.sections.back()).styles;
+        styles.back().modifier=reference_packed_high_select{{false,true,true}};
     }
 }
 
-inline void final_element(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputVariantPathRegisters& path,Activation kind,unsigned i,unsigned element,bool edge,
-    std::optional<Reg> old_c=std::nullopt) {
+inline void final_element(writer& w,const output_variant_inputs& in,const output_variant_registers& r,
+    const output_variant_path_registers& path,activation_kind kind,unsigned i,unsigned element,bool edge,
+    std::optional<register_operand> old_c=std::nullopt) {
     const auto value=path.values.part(i);
     const auto accum=copy_name(r,value);
     w.op("*= ScaleAlphaVecVMul","v_mul_f32",accum,path.scale,accum);
@@ -257,8 +257,8 @@ inline void final_element(Writer& w,const OutputVariantInputs& in,const OutputVa
     w.memory({0,true},"store D","buffer_store_dword",value,path.d_offsets[edge ? i : 0],named(in.descriptors[1],0,4),0);
 }
 
-inline void zero_batches(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    Activation kind,bool edge) {
+inline void zero_batches(writer& w,const output_variant_inputs& in,const output_variant_registers& r,
+    activation_kind kind,bool edge) {
     const auto& path=edge ? r.edge : r.normal;
     for (unsigned batch=0;batch<2;++batch) {
         const auto first=batch*2;
@@ -291,8 +291,8 @@ inline void zero_batches(Writer& w,const OutputVariantInputs& in,const OutputVar
     }
 }
 
-inline void active_batches(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputBetaReads& reads,Activation kind,bool edge) {
+inline void active_batches(writer& w,const output_variant_inputs& in,const output_variant_registers& r,
+    const output_beta_reads& reads,activation_kind kind,bool edge) {
     const auto& path=edge ? r.edge : r.normal;
     const auto& old_c=edge ? reads.edge_values : reads.normal_values;
     const auto srd_c=named(in.descriptors[0],0,4);
@@ -336,18 +336,18 @@ inline void active_batches(Writer& w,const OutputVariantInputs& in,const OutputV
     }
 }
 
-template<class Batches>
-inline void activation_routes(Writer& w,RegisterName type,std::string_view suffix,
-    std::string_view output_end,bool edge,const Batches& batches) {
+template<class batch_provider>
+inline void activation_routes(writer& w,register_name type,std::string_view suffix,
+    std::string_view output_end,bool edge,const batch_provider& batches) {
     w.block(edge ? "edge=1, allocate 6 sgpr. perBatchTmpS=4 perBatchMaskS=2 perElementMaskS=0 elementsPerBatch=2" :
         "edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2");
-    emit_reference_activation_routes(w,type,suffix,[&](Activation kind) { batches(kind,edge); });
+    emit_reference_activation_routes(w,type,suffix,[&](activation_kind kind) { batches(kind,edge); });
     w.op("jump to end","s_branch",output_end);
 }
 
-template<class Batches>
-inline void output_routes(Writer& w,const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputRouteLabels& labels,const Batches& batches) {
+template<class batch_provider>
+inline void output_routes(writer& w,const output_variant_inputs& in,const output_variant_registers& r,
+    const output_route_labels& labels,const batch_provider& batches) {
     w.label(labels.entry);
     w.label(labels.factor_zero);
     edge_dispatch(w,in,labels,r.tile_dispatch);
@@ -361,27 +361,27 @@ inline void output_routes(Writer& w,const OutputVariantInputs& in,const OutputVa
 
 } // namespace output_variant_detail
 
-inline KernelAssembly emit_beta_zero_output(const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputRouteLabels& labels,std::string_view beta_active_entry) {
+inline kernel_assembly emit_beta_zero_output(const output_variant_inputs& in,const output_variant_registers& r,
+    const output_route_labels& labels,std::string_view beta_active_entry) {
     using namespace output_variant_detail;
     label_contract(labels,beta_active_entry);
     validate(in,r);
-    Writer w;
+    writer w;
     w.op("Beta == 0","s_cmpk_eq_u32",named(in.beta),0);
     w.op("Branch if Beta is not zero","s_cbranch_scc0",beta_active_entry);
     w.blank();
-    output_routes(w,in,r,labels,[&](Activation kind,bool edge) { zero_batches(w,in,r,kind,edge); });
+    output_routes(w,in,r,labels,[&](activation_kind kind,bool edge) { zero_batches(w,in,r,kind,edge); });
     return std::move(w.assembly);
 }
 
-inline KernelAssembly emit_beta_active_output(const OutputVariantInputs& in,const OutputVariantRegisters& r,
-    const OutputBetaReads& reads,const OutputRouteLabels& labels) {
+inline kernel_assembly emit_beta_active_output(const output_variant_inputs& in,const output_variant_registers& r,
+    const output_beta_reads& reads,const output_route_labels& labels) {
     using namespace output_variant_detail;
     label_contract(labels);
     validate(in,r);
     validate_reads(in,r,reads);
-    Writer w;
-    output_routes(w,in,r,labels,[&](Activation kind,bool edge) { active_batches(w,in,r,reads,kind,edge); });
+    writer w;
+    output_routes(w,in,r,labels,[&](activation_kind kind,bool edge) { active_batches(w,in,r,reads,kind,edge); });
     w.label(labels.output_end);
     return std::move(w.assembly);
 }

@@ -8,24 +8,24 @@
 
 namespace tensilelite::codegen {
 
-struct OrdinaryOutputRegisters {
-    OutputVariantRegisters beta_zero,beta_active;
-    OutputBetaReads reads;
+struct ordinary_output_registers {
+    output_variant_registers beta_zero,beta_active;
+    output_beta_reads reads;
 };
 
-struct OrdinaryOutputLabels {
-    OutputRouteLabels beta_zero,beta_active;
+struct ordinary_output_labels {
+    output_route_labels beta_zero,beta_active;
 };
 
-struct OrdinaryOutput {
+struct ordinary_output {
     // Compose workspace stores between setup and staging.
-    OutputSetup setup;
-    OutputStaging staging;
-    KernelAssembly beta_zero,beta_active;
+    output_setup setup;
+    output_staging staging;
+    kernel_assembly beta_zero,beta_active;
 };
 
-inline OrdinaryOutput emit_output(const OutputSetup& setup,const OutputStaging& staging,
-    OutputVariantInputs inputs,const OrdinaryOutputRegisters& registers,const OrdinaryOutputLabels& labels) {
+inline ordinary_output emit_output(const output_setup& setup,const output_staging& staging,
+    output_variant_inputs inputs,const ordinary_output_registers& registers,const ordinary_output_labels& labels) {
     if (labels.beta_zero.output_end!=labels.beta_active.output_end)
         throw std::invalid_argument("ordinary output routes require one shared exit");
     inputs.lanes=setup.lanes;

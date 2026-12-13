@@ -17,11 +17,11 @@
 #include <string_view>
 
 namespace {
-using HostRecord = pinned_host::DeviceUserArguments<float>;
+using host_record = pinned_host::DeviceUserArguments<float>;
 
-static_assert(sizeof(HostRecord) == 196);
-static_assert(alignof(HostRecord) == 1);
-static_assert(offsetof(HostRecord, a) == 32);
+static_assert(sizeof(host_record) == 196);
+static_assert(alignof(host_record) == 1);
+static_assert(offsetof(host_record, a) == 32);
 static_assert(sizeof(void*) == 8);
 
 void require_line(std::ifstream& reference, std::string_view key, std::string_view expected) {
@@ -97,14 +97,14 @@ void check_synthetic_k0_records(std::string_view assembly) {
     REQUIRE(loaded == first_a);
     std::memcpy(&loaded, records.data() + stride + 32, sizeof(loaded));
     REQUIRE(loaded == second_a);
-    std::memcpy(&loaded, records.data() + sizeof(HostRecord) + 32, sizeof(loaded));
+    std::memcpy(&loaded, records.data() + sizeof(host_record) + 32, sizeof(loaded));
     REQUIRE(loaded != second_a);
 }
 
 void check_grouped_host_records() {
     int first_matrix = 0;
     int second_matrix = 0;
-    std::array<HostRecord, 2> records{};
+    std::array<host_record, 2> records{};
     records[0].a = &first_matrix;
     records[1].a = &second_matrix;
     const auto* bytes = reinterpret_cast<const unsigned char*>(&records);
@@ -117,12 +117,12 @@ void check_grouped_host_records() {
 }
 
 void check_k0_policy(std::string_view assembly) {
-    using tensilelite::codegen::ArgumentBatching;
-    using tensilelite::codegen::ArgumentForm;
-    using tensilelite::codegen::ArgumentFormDecision;
-    using tensilelite::codegen::BatchStorage;
-    using tensilelite::codegen::HostArgumentPolicy;
-    using tensilelite::codegen::SplitEncoding;
+    using tensilelite::codegen::argument_batching;
+    using tensilelite::codegen::argument_form;
+    using tensilelite::codegen::argument_form_decision;
+    using tensilelite::codegen::batch_storage;
+    using tensilelite::codegen::host_argument_policy;
+    using tensilelite::codegen::split_argument_encoding;
     using tensilelite::codegen::validate_argument_form;
 
     REQUIRE(assembly.find("s_and_b32 s16, s[sgprGSU], 0xfff ") != std::string_view::npos);
@@ -130,17 +130,17 @@ void check_k0_policy(std::string_view assembly) {
     REQUIRE(assembly.find("s_and_b32 s16, s[sgprGSU], 0x8000 ") != std::string_view::npos);
 
     // The host uses the strided selection predicate for both storage modes.
-    constexpr ArgumentBatching capture_batching{{false, true}, BatchStorage::Strided};
-    constexpr ArgumentBatching pointer_array{{false, true}, BatchStorage::PointerArray};
-    constexpr HostArgumentPolicy captured_solution{
-        capture_batching.problem, true, true, true, SplitEncoding::Version3};
-    static_assert(validate_argument_form(ArgumentForm::Inline, capture_batching, 1, captured_solution)
-                  == ArgumentFormDecision::Permitted);
-    static_assert(validate_argument_form(ArgumentForm::PointerArray, pointer_array, 1, captured_solution)
-                  == ArgumentFormDecision::Permitted);
-    static_assert(validate_argument_form(ArgumentForm::External, {{true, true}, BatchStorage::Strided},
+    constexpr argument_batching capture_batching{{false, true}, batch_storage::strided};
+    constexpr argument_batching pointer_array{{false, true}, batch_storage::pointer_array};
+    constexpr host_argument_policy captured_solution{
+        capture_batching.problem, true, true, true, split_argument_encoding::version3};
+    static_assert(validate_argument_form(argument_form::inline_arguments, capture_batching, 1, captured_solution)
+                  == argument_form_decision::permitted);
+    static_assert(validate_argument_form(argument_form::pointer_array, pointer_array, 1, captured_solution)
+                  == argument_form_decision::permitted);
+    static_assert(validate_argument_form(argument_form::external, {{true, true}, batch_storage::strided},
                                          1, captured_solution)
-                  == ArgumentFormDecision::GroupedModeMismatch);
+                  == argument_form_decision::grouped_mode_mismatch);
 }
 }
 

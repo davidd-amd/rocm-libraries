@@ -30,11 +30,11 @@ std::string read_artifact(const fs::path& path)
     return bytes;
 }
 
-codegen::ArtifactSet read_directory(const fs::path& root)
+codegen::artifact_set read_directory(const fs::path& root)
 {
     if(!fs::is_directory(fs::symlink_status(root)))
         throw std::runtime_error("Artifact root is not a directory: " + root.string());
-    codegen::ArtifactSet artifacts;
+    codegen::artifact_set artifacts;
     for(const auto& entry : fs::recursive_directory_iterator(root))
     {
         const auto status = entry.symlink_status();
@@ -57,12 +57,12 @@ void print_byte(std::optional<unsigned char> byte)
         std::cerr << "EOF";
 }
 
-void print_difference(const codegen::ArtifactDifference& diff)
+void print_difference(const codegen::artifact_difference& diff)
 {
-    using Kind = codegen::ArtifactDifferenceKind;
-    if(diff.kind == Kind::missing)
+    using kind = codegen::artifact_difference_kind;
+    if(diff.kind == kind::missing)
         std::cerr << "missing artifact " << std::quoted(diff.name);
-    else if(diff.kind == Kind::added)
+    else if(diff.kind == kind::added)
         std::cerr << "added artifact " << std::quoted(diff.name);
     else
     {

@@ -23,19 +23,19 @@ inline constexpr std::string_view k0_reference_symbol =
     "HM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSG"
     "RA0_WSGRB0_WS64_WG32_8_1_WGMXCC1";
 
-inline constexpr codegen::KernelDescriptor k0_reference_descriptor{
+inline constexpr codegen::kernel_descriptor k0_reference_descriptor{
     .symbol=k0_reference_symbol,
     .registers={76,27,32,4},
     .group_segment_bytes=k0_entry_inputs.lds_bytes,
-    .style=codegen::DeclarationStyle::tensile,
-    .preload=codegen::KernargPreload{k0_entry_inputs.preload.dwords,k0_entry_inputs.preload.dword_offset},
+    .style=codegen::declaration_style::tensile,
+    .preload=codegen::kernarg_preload{k0_entry_inputs.preload.dwords,k0_entry_inputs.preload.dword_offset},
     .kernargs_version=3,
 };
 
 // The product adapter resolves the export name separately from the assembly
 // filename and code object group. Share the same descriptor with every
 // declaration; obtain the vector watermark from the grouped scratch binding.
-inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_name,codegen::Reg wave_scratch,
+inline codegen::kernel_descriptor k0_product_descriptor(std::string_view export_name,codegen::register_operand wave_scratch,
     unsigned live_vgprs,unsigned live_sgprs) {
     const auto symbol_char=[](char ch) {
         return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_' || ch=='.' || ch=='$';
@@ -47,7 +47,7 @@ inline codegen::KernelDescriptor k0_product_descriptor(std::string_view export_n
         throw std::invalid_argument("invalid product K0 export");
     wave_scratch.validate();
     auto descriptor=k0_reference_descriptor;
-    if (wave_scratch.bank!=codegen::Bank::Vector || wave_scratch.first%4!=0
+    if (wave_scratch.bank!=codegen::operand_bank::vector || wave_scratch.first%4!=0
         || wave_scratch.first<live_vgprs)
         throw std::invalid_argument("product K0 grouped scratch must follow the live VGPR range");
     descriptor.symbol=export_name;

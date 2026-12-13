@@ -26,10 +26,10 @@ nb::tuple generate_product(std::string_view symbol)
     {
         (void)offset;
         const auto type = argument.type;
-        const char* valueType = codegen::pointer(type) ? "address"
-            : type == codegen::Value::F32 ? "float32"
-            : type == codegen::Value::U64 ? "uint64" : "uint32";
-        fields[nb::str(argument.name.data(), argument.name.size())] = nb::str(valueType);
+        const char* value_type = codegen::pointer(type) ? "address"
+            : type == codegen::argument_type::f32 ? "float32"
+            : type == codegen::argument_type::u64 ? "uint64" : "uint32";
+        fields[nb::str(argument.name.data(), argument.name.size())] = nb::str(value_type);
     }
     return nb::make_tuple(nb::bytes(source.data(), source.size()),
                           nb::str(info.symbol.data(), info.symbol.size()),

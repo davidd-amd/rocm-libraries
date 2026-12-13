@@ -14,26 +14,26 @@ namespace {
 
 namespace app = tensilelite::app;
 namespace codegen = tensilelite::codegen;
-using codegen::ComputeProbeMode;
-using codegen::WavefrontSize;
+using codegen::compute_probe_mode;
+using codegen::wavefront_size;
 
-std::string render(const codegen::Sequence& sequence)
+std::string render(const codegen::instruction_sequence& sequence)
 {
     std::ostringstream text;
     text << sequence;
     return text.str();
 }
 
-codegen::ArtifactSet build_artifacts(ComputeProbeMode mode)
+codegen::artifact_set build_artifacts(compute_probe_mode mode)
 {
     using codegen::s;
     using codegen::v;
-    const bool batched = mode == ComputeProbeMode::batched;
-    const auto wave = batched ? WavefrontSize::wave32 : WavefrontSize::wave64;
+    const bool batched = mode == compute_probe_mode::batched;
+    const auto wave = batched ? wavefront_size::wave32 : wavefront_size::wave64;
 
     const auto probe = codegen::build_compute_probe(
         mode, app::k0_compute_probe_argument_slots, codegen::reference_probe_register_pins(mode),
-        WavefrontSize::wave64);
+        wavefront_size::wave64);
     std::ostringstream text;
     codegen::declarations(text, probe.symbol, probe.body, app::k0_launch_argument_layout, probe.usage);
 
@@ -44,9 +44,9 @@ codegen::ArtifactSet build_artifacts(ComputeProbeMode mode)
             {"pack.s", render(codegen::pack_half_quad(v(14, 2), v(18, 4)))}};
 }
 
-void require_literals(const codegen::ArtifactSet& artifacts, ComputeProbeMode mode)
+void require_literals(const codegen::artifact_set& artifacts, compute_probe_mode mode)
 {
-    const bool batched = mode == ComputeProbeMode::batched;
+    const bool batched = mode == compute_probe_mode::batched;
     CAPTURE(batched);
     REQUIRE(artifacts.at("load-a.s") == "  s_load_dwordx2 s[24:25], s[0:1], 32\n");
     REQUIRE(artifacts.at("alpha-guard.s")
@@ -68,38 +68,38 @@ void require_literals(const codegen::ArtifactSet& artifacts, ComputeProbeMode mo
 
 TEST_CASE("Artifact comparator reports the first changed byte or file")
 {
-    using Kind = codegen::ArtifactDifferenceKind;
-    using Difference = codegen::ArtifactDifference;
-    const codegen::ArtifactSet expected{{"first.s", ""}, {"nested/probe.o", {"\0\xff", 2}}};
+    using kind = codegen::artifact_difference_kind;
+    using difference = codegen::artifact_difference;
+    const codegen::artifact_set expected{{"first.s", ""}, {"nested/probe.o", {"\0\xff", 2}}};
     auto candidate = expected;
     candidate.at("nested/probe.o")[1] = '\x7f';
     // Changed binary byte was not detected.
     REQUIRE((codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, 0x7f}));
+                == difference{kind::changed, "nested/probe.o", 1, 0xff, 0x7f}));
     candidate.at("nested/probe.o").resize(1);
     // Unexpected end of file was not detected.
     REQUIRE((codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::changed, "nested/probe.o", 1, 0xff, {}}));
+                == difference{kind::changed, "nested/probe.o", 1, 0xff, {}}));
     // Trailing binary byte was not detected.
     REQUIRE((codegen::first_artifact_difference(candidate, expected)
-                == Difference{Kind::changed, "nested/probe.o", 1, {}, 0xff}));
+                == difference{kind::changed, "nested/probe.o", 1, {}, 0xff}));
     candidate = expected;
     candidate.erase("first.s");
     // Missing empty artifact was not detected.
     REQUIRE((codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::missing, "first.s", 0, {}, {}}));
+                == difference{kind::missing, "first.s", 0, {}, {}}));
     // Added empty artifact was not detected.
     REQUIRE((codegen::first_artifact_difference(candidate, expected)
-                == Difference{Kind::added, "first.s", 0, {}, {}}));
+                == difference{kind::added, "first.s", 0, {}, {}}));
     candidate.emplace("renamed.s", "");
     // Renamed artifact was not detected at the first differing name.
     REQUIRE((codegen::first_artifact_difference(expected, candidate)
-                == Difference{Kind::missing, "first.s", 0, {}, {}}));
+                == difference{kind::missing, "first.s", 0, {}, {}}));
 }
 
 TEST_CASE("Compute probe primitives stay identical across interleaved requests")
 {
-    constexpr std::array modes{ComputeProbeMode::compute, ComputeProbeMode::batched};
+    constexpr std::array modes{compute_probe_mode::compute, compute_probe_mode::batched};
     const std::array references{build_artifacts(modes[0]), build_artifacts(modes[1])};
     for(std::size_t i = 0; i < modes.size(); ++i)
         require_literals(references[i], modes[i]);

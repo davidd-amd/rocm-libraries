@@ -9,18 +9,18 @@
 TEST_CASE("Descriptors render reference layout and reject invalid preload before writing") {
     namespace c=tensilelite::codegen;
     constexpr auto layout=c::make_packed_launch_argument_layout(std::array{
-        c::Argument{"half ptr",c::Value::F16Pointer},
-        c::Argument{"offset",c::Value::U64},
-        c::Argument{"alpha",c::Value::F32},
+        c::launch_argument{"half ptr",c::argument_type::f16_pointer},
+        c::launch_argument{"offset",c::argument_type::u64},
+        c::launch_argument{"alpha",c::argument_type::f32},
     });
-    constexpr c::KernelDescriptor reference{
+    constexpr c::kernel_descriptor reference{
         .symbol="test_launch",
         .registers={17,9,12,4},
         .entry={true,false,true,1},
         .group_segment_bytes=512,
         .max_workgroup_size=64,
-        .style=c::DeclarationStyle::tensile,
-        .preload=c::KernargPreload{2,1},
+        .style=c::declaration_style::tensile,
+        .preload=c::kernarg_preload{2,1},
         .kernargs_version=3,
     };
 
@@ -45,7 +45,7 @@ TEST_CASE("Descriptors render reference layout and reject invalid preload before
 .end_amdhsa_kernel
 )asm");
 
-    c::argument_metadata(args,layout,c::DeclarationStyle::tensile);
+    c::argument_metadata(args,layout,c::declaration_style::tensile);
     REQUIRE(args.str()==R"yaml(    .args:
       - .name:            half ptr
         .size:            8
@@ -69,7 +69,7 @@ TEST_CASE("Descriptors render reference layout and reject invalid preload before
     REQUIRE(metadata.str().find("    KernArgsVersion: 3\n")!=std::string::npos);
 
     auto compact=reference;
-    compact.style=c::DeclarationStyle::probe;
+    compact.style=c::declaration_style::probe;
     compact.preload=std::nullopt;
     compact.kernargs_version=0;
     std::ostringstream alternate;
@@ -83,7 +83,7 @@ TEST_CASE("Descriptors render reference layout and reject invalid preload before
         REQUIRE_THROWS_AS(c::emit_launch_descriptor(out,invalid,launch), std::invalid_argument);
         REQUIRE(out.str().empty());
     };
-    for (auto invalid:{c::KernargPreload{0,0},c::KernargPreload{2,5},c::KernargPreload{1,7}}) {
+    for (auto invalid:{c::kernarg_preload{0,0},c::kernarg_preload{2,5},c::kernarg_preload{1,7}}) {
         CAPTURE(invalid.dwords, invalid.dword_offset);
         auto bad=reference;
         bad.preload=invalid;

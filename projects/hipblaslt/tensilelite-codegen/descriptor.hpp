@@ -7,24 +7,24 @@
 #include <optional>
 
 namespace tensilelite::codegen {
-struct EntryRegisters {
+struct entry_registers {
     bool workgroup_x=true,workgroup_y=true,workgroup_z=true;
     unsigned workitem_id=0;
 };
-struct KernargPreload {
+struct kernarg_preload {
     unsigned dwords, dword_offset;
 };
 
-struct KernelDescriptor {
+struct kernel_descriptor {
     std::string_view symbol;
-    ResourceUsage registers;
-    EntryRegisters entry{};
+    resource_usage registers;
+    entry_registers entry{};
     unsigned group_segment_bytes=0,private_segment_bytes=0,max_workgroup_size=256;
-    DeclarationStyle style=DeclarationStyle::probe;
-    std::optional<KernargPreload> preload=std::nullopt;
+    declaration_style style=declaration_style::probe;
+    std::optional<kernarg_preload> preload=std::nullopt;
     unsigned kernargs_version=0,wavefront=64;
 };
-inline void validate_descriptor(const KernelDescriptor& descriptor,const auto& layout) {
+inline void validate_descriptor(const kernel_descriptor& descriptor,const auto& layout) {
     const auto symbol=descriptor.symbol;
     const auto letter=[](char c) { return (c>='a' && c<='z') || (c>='A' && c<='Z') || c=='_'; };
     if(symbol.empty() || !letter(symbol.front())) throw std::invalid_argument("kernel symbol");
@@ -44,22 +44,22 @@ inline void validate_descriptor(const KernelDescriptor& descriptor,const auto& l
     }
     const unsigned scalar_entry=user_sgprs+unsigned(entry.workgroup_x)+unsigned(entry.workgroup_y)+
         unsigned(entry.workgroup_z);
-    if(entry.workitem_id>2 || r.scalar<scalar_entry || r.scalar>kPrototypeRegisterBound ||
-       r.vector<entry.workitem_id+1 || r.vector>kPrototypeRegisterBound ||
+    if(entry.workitem_id>2 || r.scalar<scalar_entry || r.scalar>prototype_register_bound ||
+       r.vector<entry.workitem_id+1 || r.vector>prototype_register_bound ||
        r.accumulator_offset<4 || r.accumulator_offset%4 || r.accumulator_offset<r.vector ||
-       r.accumulator_count>kPrototypeRegisterBound ||
-       r.accumulator_offset>kPrototypeRegisterBound-r.accumulator_count)
+       r.accumulator_count>prototype_register_bound ||
+       r.accumulator_offset>prototype_register_bound-r.accumulator_count)
         throw std::invalid_argument("descriptor register resources");
     if(descriptor.wavefront!=64) throw std::invalid_argument("prototype wavefront");
     if(!descriptor.max_workgroup_size || descriptor.max_workgroup_size>256)
         throw std::invalid_argument("prototype workgroup bound");
 }
 // The full writer can put its configuration banner between these two declarations.
-inline void emit_launch_descriptor(std::ostream& out,const KernelDescriptor& descriptor,const auto& layout) {
+inline void emit_launch_descriptor(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
     validate_descriptor(descriptor,layout);
     const auto& usage=descriptor.registers;
     const auto& entry=descriptor.entry;
-    const bool reference=descriptor.style==DeclarationStyle::tensile;
+    const bool reference=descriptor.style==declaration_style::tensile;
     out << ".amdhsa_kernel " << descriptor.symbol << "\n  .amdhsa_user_sgpr_kernarg_segment_ptr 1\n";
     if (!reference) out << "  .amdhsa_kernarg_size " << layout.segment_bytes << '\n';
     out << "  .amdhsa_accum_offset " << usage.accumulator_offset << (reference ? " // accvgpr offset\n":"\n")
@@ -82,11 +82,11 @@ inline void emit_launch_descriptor(std::ostream& out,const KernelDescriptor& des
     }
     out << ".end_amdhsa_kernel\n";
 }
-inline void emit_launch_metadata(std::ostream& out,const KernelDescriptor& descriptor,const auto& layout) {
+inline void emit_launch_metadata(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
     validate_descriptor(descriptor,layout);
     const auto name=descriptor.symbol;
     const auto& usage=descriptor.registers;
-    const bool reference=descriptor.style==DeclarationStyle::tensile;
+    const bool reference=descriptor.style==declaration_style::tensile;
     out << ".amdgpu_metadata\n---\n";
     if (descriptor.kernargs_version)
         out << "custom.config:\n  InternalSupportParams:\n    KernArgsVersion: " << descriptor.kernargs_version << '\n';
@@ -109,13 +109,13 @@ inline void emit_launch_metadata(std::ostream& out,const KernelDescriptor& descr
     metadata_value(out,"    .wavefront_size",descriptor.wavefront,column);
     out << "...\n.end_amdgpu_metadata\n";
 }
-inline void emit_descriptor(std::ostream& out,const KernelDescriptor& descriptor,const auto& layout) {
+inline void emit_descriptor(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
     validate_descriptor(descriptor,layout);
     out << ".section .rodata,#alloc\n.p2align 6\n";
     emit_launch_descriptor(out,descriptor,layout);
     emit_launch_metadata(out,descriptor,layout);
 }
-inline void emit_kernel(std::ostream& out,const Sequence& body,const auto& layout,const KernelDescriptor& descriptor) {
+inline void emit_kernel(std::ostream& out,const instruction_sequence& body,const auto& layout,const kernel_descriptor& descriptor) {
     validate_descriptor(descriptor,layout);
     const auto observed=resources(body,0,0);
     if(descriptor.registers.scalar<observed.scalar || descriptor.registers.vector<observed.vector)

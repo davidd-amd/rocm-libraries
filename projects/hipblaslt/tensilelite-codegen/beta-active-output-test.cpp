@@ -9,7 +9,7 @@ namespace o=tensilelite::test::ordinary_output;
 namespace app=tensilelite::app;
 
 TEST_CASE("Beta-active output reads C and applies activation on full and edge tiles") {
-    const o::Fixture fixture;
+    const o::fixture fixture;
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
     auto combined=output.beta_zero;
@@ -28,7 +28,7 @@ TEST_CASE("Beta-active output reads C and applies activation on full and edge ti
 }
 
 TEST_CASE("Beta-active output distinguishes negative and positive zero beta") {
-    const o::Fixture fixture;
+    const o::fixture fixture;
     const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
     const auto output=app::emit_k0_ordinary_output(fixture.route,fixture.traversal,fixture.setup);
     auto combined=output.beta_zero;
@@ -42,5 +42,5 @@ TEST_CASE("Beta-active output distinguishes negative and positive zero beta") {
 }
 
 TEST_CASE("Beta-active output clips C reads and D stores for 32x16 tiles") {
-    o::check_narrow_tile(o::Fixture{},true);
+    o::check_narrow_tile(o::fixture{},true);
 }

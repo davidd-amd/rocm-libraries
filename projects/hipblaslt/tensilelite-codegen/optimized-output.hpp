@@ -8,76 +8,76 @@
 
 namespace tensilelite::codegen {
 
-struct OptimizedOutputLabels {
+struct optimized_output_labels {
     std::array<std::string_view,3> stores;
     std::string_view activation_suffix,store_end;
 };
 
-struct OptimizedOutputInputs {
-    RegisterName mapped_x, stride_d; // Single read-only SGPRs.
-    OptimizedOutputLabels labels;
+struct optimized_output_inputs {
+    register_name mapped_x, stride_d; // Single read-only SGPRs.
+    optimized_output_labels labels;
 };
 
-struct OptimizedOutputRegisters {
+struct optimized_output_registers {
     // The result alias contains both VGPRs. Store uses them unaliased;
     // element operations spell their offsets relative to the alias.
-    RegisterName value_base;
-    Reg value_pair;
-    Reg d_address,lds_address,bias,scale,activation; // Five single VGPRs.
-    Reg scratch; // One SGPR. Reused for the M origin and D row increments.
+    register_name value_base;
+    register_operand value_pair;
+    register_operand d_address,lds_address,bias,scale,activation; // Five single VGPRs.
+    register_operand scratch; // One SGPR. Reused for the M origin and D row increments.
 };
 
 namespace optimized_output_detail {
 
-using reduction_detail::Writer;
+using reduction_detail::writer;
 using batch_detail::hex;
 using batch_detail::named;
 using batch_detail::no_overlap;
 using batch_detail::shape;
 
-inline void validate(const OutputSetup& setup,const OptimizedOutputInputs& in,const OptimizedOutputRegisters& r) {
+inline void validate(const output_setup& setup,const optimized_output_inputs& in,const optimized_output_registers& r) {
     const auto& o=setup.lanes;
     const std::array vec_live{o.m,o.n,o.c_row,o.d_row};
     const std::array vec_scratch{r.d_address,r.lds_address,r.bias,r.scale,r.activation};
-    for (auto live:vec_live) shape(live,Bank::Vector,1);
-    for (auto tmp:vec_scratch) shape(tmp,Bank::Vector,1);
-    shape(r.value_pair,Bank::Vector,2);
+    for (auto live:vec_live) shape(live,operand_bank::vector,1);
+    for (auto tmp:vec_scratch) shape(tmp,operand_bank::vector,1);
+    shape(r.value_pair,operand_bank::vector,2);
     r.value_base.range.validate();
-    if (r.value_base.range.bank!=Bank::Vector || r.value_pair.first<r.value_base.range.first ||
+    if (r.value_base.range.bank!=operand_bank::vector || r.value_pair.first<r.value_base.range.first ||
         r.value_pair.first+2>r.value_base.range.first+r.value_base.range.width)
         throw std::invalid_argument("output value alias must contain the result pair");
     no_overlap(vec_scratch,vec_live);
     no_overlap(std::array{r.value_pair},vec_scratch);
     no_overlap(std::array{r.value_pair},vec_live);
-    shape(in.mapped_x.range,Bank::Scalar,1);
-    shape(in.stride_d.range,Bank::Scalar,1);
-    shape(r.scratch,Bank::Scalar,1);
+    shape(in.mapped_x.range,operand_bank::scalar,1);
+    shape(in.stride_d.range,operand_bank::scalar,1);
+    shape(r.scratch,operand_bank::scalar,1);
     no_overlap(std::array{r.scratch},std::array{in.mapped_x.range,in.stride_d.range,
         setup.store_descriptors[1].range,setup.epilogue.activation_alpha.range,
         setup.epilogue.activation_beta.range,setup.epilogue.activation_type.range});
 }
 
-inline void batch_heading(Writer& w,unsigned batch) {
+inline void batch_heading(writer& w,unsigned batch) {
     w.comment("optSingleColVgpr=1 optSharedColVgpr=0 optSGPRUsage=BufferLoad_Mask optSrdIncForRow=1 factorDim=0");
     w.blank();
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.comment("Global Write Batch #"+std::to_string(batch)+" (d1,d0,vc1,vc0) =");
     auto line="   (0,0,"+std::to_string(2*batch)+",0:vw1); (0,0,"+std::to_string(2*batch+1)+",0:vw1)";
     line.resize(38,' ');
     w.comment(std::move(line));
-    w.assembly.sections.emplace_back(ReferenceDeclarations{reference_detail::divider});
+    w.assembly.sections.emplace_back(reference_declarations{reference_detail::divider});
     w.block("calc coords, apply mask, and issue loads (if necessary)");
 }
 
-inline void row_increment(Writer& w,RegisterName d,RegisterName stride,Reg scratch) {
+inline void row_increment(writer& w,register_name d,register_name stride,register_operand scratch) {
     const auto lo=named(d,0,1,true),hi=named(d,1);
     w.op("incToNextRow(1): Scale by BPE","s_lshl_b32",scratch,named(stride),2);
     w.op("incToNextRow(1): gra SRD += inc(lower)","s_add_u32",lo,lo,scratch);
     w.op("incToNextRow(1): gra SRD += inc(upper)","s_addc_u32",hi,hi,0);
 }
 
-inline void store_variant(Writer& w,const OutputSetup& setup,OutputLdsOffsets lds,const OptimizedOutputInputs& in,
-    const OptimizedOutputRegisters& r,Activation activation) {
+inline void store_variant(writer& w,const output_setup& setup,output_lds_offsets lds,const optimized_output_inputs& in,
+    const optimized_output_registers& r,activation_kind activation) {
     const auto& o=setup.lanes;
     const auto& e=setup.epilogue;
     const auto d=setup.store_descriptors[1];
@@ -124,15 +124,15 @@ inline void store_variant(Writer& w,const OutputSetup& setup,OutputLdsOffsets ld
 
 } // namespace optimized_output_detail
 
-inline KernelAssembly emit_optimized_output_stores(const OutputSetup& setup,OutputLdsOffsets lds,
-    const OptimizedOutputInputs& in,const OptimizedOutputRegisters& r) {
+inline kernel_assembly emit_optimized_output_stores(const output_setup& setup,output_lds_offsets lds,
+    const optimized_output_inputs& in,const optimized_output_registers& r) {
     using namespace optimized_output_detail;
     validate(setup,in,r);
-    Writer w;
+    writer w;
     for (auto label:in.labels.stores) w.label(label);
     w.block("edge=0, allocate 2 sgpr. perBatchTmpS=2 perBatchMaskS=0 perElementMaskS=0 elementsPerBatch=2");
     emit_reference_activation_routes(w,setup.epilogue.activation_type,in.labels.activation_suffix,
-        [&](Activation kind) { store_variant(w,setup,lds,in,r,kind); });
+        [&](activation_kind kind) { store_variant(w,setup,lds,in,r,kind); });
     w.op("jump to end","s_branch",in.labels.store_end);
     w.label(in.labels.store_end);
     w.blank();

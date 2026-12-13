@@ -11,19 +11,19 @@
 
 namespace tensilelite::app {
 
-inline codegen::RoutedArguments k0_ordinary_routed_arguments(
-    const codegen::KernelEntryBindings& entry,codegen::ArgumentForm form) {
+inline codegen::routed_arguments k0_ordinary_routed_arguments(
+    const codegen::kernel_entry_bindings& entry,codegen::argument_form form) {
     using namespace codegen;
-    if (!KernelEntryBindings::uses_inline_arguments(form))
+    if (!kernel_entry_bindings::uses_inline_arguments(form))
         throw std::invalid_argument("expected an ordinary launch argument form");
     const auto payload=entry.inline_payload;
     entry_detail::scalar(payload,22);
     const auto pair=[&](unsigned offset) { return s(payload.part(offset).first,2); };
-    RoutedArguments result{{},form,
+    routed_arguments result{{},form,
         {payload.part(0),payload.part(1),payload.part(2),payload.part(3),
             pair(4),pair(6),pair(16),pair(14),pair(8),pair(10),pair(20),pair(18),
             payload.part(12),payload.part(13)},std::nullopt,std::nullopt};
-    if (form==ArgumentForm::PointerArray) {
+    if (form==argument_form::pointer_array) {
         constexpr auto header_tail=k0_launch_argument_layout.find("numWG");
         constexpr auto header_bytes=header_tail.offset+bytes(header_tail.argument.type);
         const auto payload_slot=[](std::string_view name) {
@@ -32,17 +32,17 @@ inline codegen::RoutedArguments k0_ordinary_routed_arguments(
             slot.offset-=header_bytes;
             return slot;
         };
-        result.pointer_array_offsets=PointerArrayOffsets{entry.argument_base,
+        result.pointer_array_offsets=pointer_array_offset_table{entry.argument_base,
             payload_slot("batchOffsetD"),payload_slot("batchOffsetC"),
             payload_slot("batchOffsetA"),payload_slot("batchOffsetB")};
     }
     return result;
 }
 
-inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBindings& entry,
-    K0SourceProfile profile=K0SourceProfile::historical) {
+inline codegen::batch_address_inputs k0_batch_inputs(const codegen::kernel_entry_bindings& entry,
+    k0_source_profile profile=k0_source_profile::historical) {
     using namespace codegen;
-    BatchAddressInputs inputs{
+    batch_address_inputs inputs{
         entry.arg_type,entry.gsu,{"sgprWorkGroup0",entry.workgroups.range.part(0)},
         {"sgprWorkGroup1",entry.workgroups.range.part(1)},
         {"sgprWorkGroup2",entry.workgroups.range.part(2)},
@@ -64,47 +64,47 @@ inline codegen::BatchAddressInputs k0_batch_inputs(const codegen::KernelEntryBin
         {"MT1",32},{"BufferLimit",0xffffffff},{"BufferOOB",0xfffff000},{"Srd127_96",0x20000},
         32,{2,2},1,{8,8},
     };
-    if (profile==K0SourceProfile::product) {
-        inputs.store_init_split_encoding=SplitEncoding::Version3;
-        inputs.argument_type_bits=ArgumentTypeBits::internal_flags;
+    if (profile==k0_source_profile::product) {
+        inputs.store_init_split_encoding=split_argument_encoding::version3;
+        inputs.argument_type_bits=argument_type_bit_layout::internal_flags;
     }
     return inputs;
 }
 
-inline codegen::BatchAddressRegisters resolve_k0_batch_registers(
-    const K0ReductionGeometry& geometry=resolve_k0_reduction_geometry(ordinary_gfx950)) {
+inline codegen::batch_address_registers resolve_k0_batch_registers(
+    const k0_reduction_geometry& geometry=resolve_k0_reduction_geometry(ordinary_gfx950)) {
     using namespace codegen;
-    constexpr auto sc=RegisterBank::sgpr, vg=RegisterBank::vgpr;
+    constexpr auto sc=register_bank::sgpr, vg=register_bank::vgpr;
     const auto scratch=geometry.scalar_scratch().first;
     const auto a_offsets=geometry.loads[0]-1,b_offsets=geometry.loads[1]-1;
     const std::array roles{
-        RegisterRole{"split_offset",sc,2,2,{0,4},16},
-        RegisterRole{"tile_offset",sc,2,2,{1,4},18},
-        RegisterRole{"read_guard",sc,1,1,{2,4},20},
-        RegisterRole{"v_scratch",vg,1,1,{4,4},12},
-        RegisterRole{"store_scratch",sc,2,2,{5,5},scratch},
-        RegisterRole{"store_coordinate",sc,1,1,{5,5},scratch+2},
-        RegisterRole{"store_guard",sc,1,1,{5,5},scratch+3},
-        RegisterRole{"sgprSrdA",sc,4,4,{2,5},48},
-        RegisterRole{"sgprSrdB",sc,4,4,{4,5},52},
-        RegisterRole{"sgprShadowLimitA",sc,2,2,{2,5},56},
-        RegisterRole{"sgprShadowLimitB",sc,2,2,{4,5},58},
-        RegisterRole{"vgprGlobalReadOffsetA",vg,1,1,{4,5},0},
-        RegisterRole{"vgprGlobalReadOffsetB",vg,1,1,{4,5},1},
-        RegisterRole{"sgprScalarGlobalReadOffsetA",sc,a_offsets,1,{4,5},66},
-        RegisterRole{"sgprScalarGlobalReadOffsetB",sc,b_offsets,1,{4,5},66+a_offsets},
-        RegisterRole{"a_lane_tile",vg,1,1,{1,4},6},
-        RegisterRole{"a_lane_unroll",vg,1,1,{1,4},7},
-        RegisterRole{"b_lane_tile",vg,1,1,{1,4},8},
-        RegisterRole{"b_lane_unroll",vg,1,1,{1,4},9},
-        RegisterRole{"sgprSrdC",sc,4,4,{5,5},20},
-        RegisterRole{"sgprSrdD",sc,4,4,{5,5},16},
-        RegisterRole{"sgprGSULog2BpeC",sc,1,1,{1,5},8},
-        RegisterRole{"sgprGSULog2BpeD",sc,1,1,{1,5},9},
+        register_role{"split_offset",sc,2,2,{0,4},16},
+        register_role{"tile_offset",sc,2,2,{1,4},18},
+        register_role{"read_guard",sc,1,1,{2,4},20},
+        register_role{"v_scratch",vg,1,1,{4,4},12},
+        register_role{"store_scratch",sc,2,2,{5,5},scratch},
+        register_role{"store_coordinate",sc,1,1,{5,5},scratch+2},
+        register_role{"store_guard",sc,1,1,{5,5},scratch+3},
+        register_role{"sgprSrdA",sc,4,4,{2,5},48},
+        register_role{"sgprSrdB",sc,4,4,{4,5},52},
+        register_role{"sgprShadowLimitA",sc,2,2,{2,5},56},
+        register_role{"sgprShadowLimitB",sc,2,2,{4,5},58},
+        register_role{"vgprGlobalReadOffsetA",vg,1,1,{4,5},0},
+        register_role{"vgprGlobalReadOffsetB",vg,1,1,{4,5},1},
+        register_role{"sgprScalarGlobalReadOffsetA",sc,a_offsets,1,{4,5},66},
+        register_role{"sgprScalarGlobalReadOffsetB",sc,b_offsets,1,{4,5},66+a_offsets},
+        register_role{"a_lane_tile",vg,1,1,{1,4},6},
+        register_role{"a_lane_unroll",vg,1,1,{1,4},7},
+        register_role{"b_lane_tile",vg,1,1,{1,4},8},
+        register_role{"b_lane_unroll",vg,1,1,{1,4},9},
+        register_role{"sgprSrdC",sc,4,4,{5,5},20},
+        register_role{"sgprSrdD",sc,4,4,{5,5},16},
+        register_role{"sgprGSULog2BpeC",sc,1,1,{1,5},8},
+        register_role{"sgprGSULog2BpeD",sc,1,1,{1,5},9},
     };
     const auto allocation=allocate_registers(roles,{96,128,0});
     const auto reg=[&](std::string_view name) { return allocation.reg(name); };
-    const auto named=[&](std::string_view name) { return RegisterName{name,reg(name)}; };
+    const auto named=[&](std::string_view name) { return register_name{name,reg(name)}; };
     return {
         reg("split_offset"),reg("tile_offset"),reg("read_guard"),reg("v_scratch"),
         reg("store_scratch"),reg("store_coordinate"),reg("store_guard"),
@@ -117,16 +117,16 @@ inline codegen::BatchAddressRegisters resolve_k0_batch_registers(
     };
 }
 
-inline codegen::KernelAssembly k0_batch_aliases(const codegen::RoutedArguments& args,
-    const codegen::BatchAddressInputs& in,const codegen::BatchAddressRegisters& r) {
+inline codegen::kernel_assembly k0_batch_aliases(const codegen::routed_arguments& args,
+    const codegen::batch_address_inputs& in,const codegen::batch_address_registers& r) {
     using namespace codegen;
-    KernelAssembly out;
-    const auto alias=[&](RegisterName item) { out.sections.emplace_back(ReferenceAlias{item.name,item.range}); };
-    const auto imm=[&](SymbolicInteger item) { out.sections.emplace_back(ReferenceAlias{item.name,ReferenceInteger{item.value}}); };
+    kernel_assembly out;
+    const auto alias=[&](register_name item) { out.sections.emplace_back(reference_alias{item.name,item.range}); };
+    const auto imm=[&](symbolic_integer item) { out.sections.emplace_back(reference_alias{item.name,reference_integer{item.value}}); };
     const auto& f=args.fields;
     for (const auto value:{in.arg_type,in.gsu,in.mapped_x,in.mapped_y,in.batch_index,
-            RegisterName{in.extent_aliases[0],f.m},RegisterName{in.extent_aliases[1],f.n},
-            RegisterName{in.extent_aliases[2],f.k},RegisterName{in.reduction_guard_alias,f.k}})
+            register_name{in.extent_aliases[0],f.m},register_name{in.extent_aliases[1],f.n},
+            register_name{in.extent_aliases[2],f.k},register_name{in.reduction_guard_alias,f.k}})
         alias(value);
     if (args.pointer_array_offsets) alias(args.pointer_array_offsets->argument_base);
     const std::array addresses{f.a,f.b,f.c,f.d};

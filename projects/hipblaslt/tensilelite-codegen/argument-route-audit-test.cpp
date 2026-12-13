@@ -11,17 +11,17 @@ namespace {
 
 namespace c=tensilelite::codegen;
 namespace app=tensilelite::app;
-using tensilelite::test::Machine;
+using tensilelite::test::instruction_machine;
 
-void ordinary(const c::KernelEntryBindings& entry) {
-    using c::ArgumentForm;
+void ordinary(const c::kernel_entry_bindings& entry) {
+    using c::argument_form;
     constexpr auto a=app::k0_launch_argument_layout.find("A");
     constexpr auto offset_c=app::k0_launch_argument_layout.find("batchOffsetC");
     static_assert(a.offset==32 && offset_c.offset==148);
-    const auto flat=app::k0_ordinary_routed_arguments(entry,ArgumentForm::Inline);
-    const auto pointers=app::k0_ordinary_routed_arguments(entry,ArgumentForm::PointerArray);
-    REQUIRE((flat.form==ArgumentForm::Inline && !flat.grouped && !flat.pointer_array_offsets));
-    REQUIRE((pointers.form==ArgumentForm::PointerArray && !pointers.grouped && pointers.pointer_array_offsets));
+    const auto flat=app::k0_ordinary_routed_arguments(entry,argument_form::inline_arguments);
+    const auto pointers=app::k0_ordinary_routed_arguments(entry,argument_form::pointer_array);
+    REQUIRE((flat.form==argument_form::inline_arguments && !flat.grouped && !flat.pointer_array_offsets));
+    REQUIRE((pointers.form==argument_form::pointer_array && !pointers.grouped && pointers.pointer_array_offsets));
     REQUIRE((flat.fields.a.first==28 && pointers.fields.a.first==28));
     const auto& offsets=*pointers.pointer_array_offsets;
     REQUIRE((offsets.argument_base.range.first==0 && offsets.c.offset==132));
@@ -29,10 +29,10 @@ void ordinary(const c::KernelEntryBindings& entry) {
 
     auto payload_a=a;
     payload_a.offset=16;
-    const std::array loads{c::ArgumentLoad{payload_a,c::s(28,2)},c::ArgumentLoad{offsets.c,c::s(72,2)}};
-    c::KernelAssembly instructions;
-    instructions.sections.emplace_back(c::ReferenceInstructions{c::inline_arguments(loads,c::s(0,2),c::s(75)),{}});
-    Machine memory;
+    const std::array loads{c::argument_load{payload_a,c::s(28,2)},c::argument_load{offsets.c,c::s(72,2)}};
+    c::kernel_assembly instructions;
+    instructions.sections.emplace_back(c::reference_instructions{c::inline_arguments(loads,c::s(0,2),c::s(75)),{}});
+    instruction_machine memory;
     memory.memory.resize(172/4);
     memory.memory[8]=0x400000;
     memory.memory[9]=0x1;
@@ -45,16 +45,16 @@ void ordinary(const c::KernelEntryBindings& entry) {
     REQUIRE((memory.loads==std::vector<std::pair<unsigned,unsigned>>{{32,8},{148,8}}));
 }
 
-void grouped(const c::KernelEntryBindings& entry) {
+void grouped(const c::kernel_entry_bindings& entry) {
     const auto regs=app::resolve_k0_grouped_registers(entry);
     const auto select=c::emit_grouped_selection(entry,{124,228},regs.selection,app::k0_grouped_labels);
     const auto packed=c::emit_grouped_arguments(select,app::k0_packed_record,regs.packed);
     const auto external=c::emit_external_arguments(select,select.table_base,app::k0_external_record,
         app::k0_external_registers(regs.packed.fields));
     for (const auto* route:{&packed,&external}) {
-        const bool ext=route->form==c::ArgumentForm::External;
+        const bool ext=route->form==c::argument_form::external;
         const unsigned prefix=ext ? 0 : 8, stride=ext ? 228 : 124, a_offset=ext ? 32 : 16;
-        Machine memory;
+        instruction_machine memory;
         memory.memory.resize((prefix+2*stride)/4);
         for (unsigned i=0;i<2;++i) {
             const auto index=(prefix+i*stride)/4;

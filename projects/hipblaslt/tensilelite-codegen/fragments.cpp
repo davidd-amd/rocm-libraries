@@ -5,7 +5,7 @@
 #include "kernel.hpp"
 #include <iostream>
 int main() {
-    using tensilelite::codegen::Sequence;
+    using tensilelite::codegen::instruction_sequence;
     using tensilelite::codegen::flat_load;
     using tensilelite::codegen::flat_store;
     using tensilelite::app::k0_launch_argument_layout;
@@ -13,7 +13,7 @@ int main() {
     using tensilelite::codegen::s;
     using tensilelite::codegen::tensor_address;
     using tensilelite::codegen::v;
-    Sequence program;
+    instruction_sequence program;
     program.append(load_argument(k0_launch_argument_layout.find("A"),s(16,2),s(0,2)));
     program.emit("s_waitcnt",{std::string("lgkmcnt(0)")});
     program.append(tensor_address(v(4,2),s(16,2),{{v(1),s(20)},{v(2),s(21)}},2,v(6,2)));
