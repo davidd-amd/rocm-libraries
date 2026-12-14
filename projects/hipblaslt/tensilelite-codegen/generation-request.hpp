@@ -15,21 +15,30 @@ struct request {
 inline constexpr request k0_request{"k0", "gfx950", 64};
 inline constexpr request k1_request{"k1", "gfx950", 64};
 
-inline constexpr const app::k0_product_profile* replay_profile(std::string_view name) {
-    for (const auto& profile : app::k0_product_profiles)
+inline constexpr const app::k0_replay_profile* replay_profile(std::string_view name) {
+    for (const auto& profile : app::k0_replay_profiles)
         if (profile.name == name) return &profile;
     return nullptr;
 }
 
-inline constexpr const app::k0_product_profile& describe(ordinary_profile_id id) {
-    for (const auto& profile : app::k0_product_profiles)
-        if (profile.id == id) return profile;
+inline constexpr request standalone_request(std::string_view name) {
+    if (const auto* profile = replay_profile(name))
+        return {name, profile->target.processor(), profile->configuration.wavefront};
+    return {name, k0_request.target, k0_request.wavefront};
+}
+
+inline constexpr const app::k0_replay_profile& describe(ordinary_profile_id id) {
+    for (const auto& profile : app::k0_replay_profiles)
+        if (profile.product_id == id) return profile;
     throw std::invalid_argument("unsupported ordinary kernel profile");
 }
 
 inline constexpr const codegen::kernel_configuration& describe(const request& in) {
-    if (in.target!="gfx950") throw std::invalid_argument("unsupported target: expected gfx950");
-    if (in.wavefront!=64) throw std::invalid_argument("unsupported wavefront: expected 64");
+    const auto expected = standalone_request(in.solution);
+    if (in.target != expected.target)
+        throw std::invalid_argument("unsupported target: expected " + std::string(expected.target));
+    if (in.wavefront != expected.wavefront)
+        throw std::invalid_argument("unsupported wavefront: expected " + std::to_string(expected.wavefront));
     if (in.solution==k0_request.solution) return app::ordinary_gfx950;
     if (in.solution==k1_request.solution) return app::grouped_gfx950;
     if (const auto* profile=replay_profile(in.solution)) return profile->configuration;

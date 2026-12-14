@@ -33,9 +33,10 @@ void require_register(c::register_operand reg, c::operand_bank bank, unsigned fi
 TEST_CASE("K0 layout declares the entry and build resources for its requested symbol",
           "[isolated-unit][k0-layout]")
 {
-    const auto layout = app::k0_reference_layout(app::ordinary_gfx950, "known_k0");
+    const auto target = GENERATE("gfx950", "gfx942");
+    const auto layout = app::k0_reference_layout(app::ordinary_gfx950, "known_k0", c::amdgpu_target(target));
     const auto& heading = std::get<c::reference_heading>(layout.heading.sections.at(0));
-    CHECK(heading.target.processor() == "gfx950");
+    CHECK(heading.target.processor() == target);
     CHECK(heading.symbol == "known_k0");
     CHECK(std::get<c::reference_label>(layout.entry_aliases.sections.at(0)).name == "known_k0");
     const auto& config = std::get<c::reference_config>(layout.config.sections.at(0));

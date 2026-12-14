@@ -75,8 +75,9 @@ inline k0_front emit_reference_front(std::ostream& out, const k0_reference_layou
 
 inline k0_front emit_k0_front(std::ostream& out, const k0_reference_layout_data& layout, std::vector<k0_region>* regions=nullptr,
     const codegen::kernel_configuration& config=ordinary_gfx950,
-    std::string_view symbol=k0_reference_symbol, std::optional<codegen::register_operand> wave_scratch=std::nullopt) {
-    const auto bindings=bind_k0_front_entry(config, symbol);
+    std::string_view symbol=k0_reference_symbol, std::optional<codegen::register_operand> wave_scratch=std::nullopt,
+    codegen::amdgpu_target target=codegen::gfx950_target) {
+    const auto bindings=bind_k0_front_entry(config, symbol, target);
     const auto entry=codegen::emit_kernel_entry(bindings.inputs, bindings.registers);
     return emit_reference_front(out, layout, regions, config, bindings.descriptor,
         k0_launch_argument_layout, entry, configure_k0_indices(entry.bindings, config),

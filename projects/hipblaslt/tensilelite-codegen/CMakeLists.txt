@@ -624,27 +624,42 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED "k0-exact-map;k0-exact-composition;k0-exact-repeatability")
     endif()
 
-    set(TL_K0_32X16_REFERENCE_DIR "" CACHE PATH "Retained TL-18 S3 32x16 K0 reference directory")
-    set(TL_K0_32X16_LLVM_MC "" CACHE FILEPATH "Pinned AMD LLVM 22 assembler for the TL-18 S3 object")
-    if(TL_K0_32X16_REFERENCE_DIR)
-        if(NOT TL_ENABLE_ASSEMBLY_CHECKS OR NOT EXISTS "${TL_K0_32X16_LLVM_MC}")
-            message(FATAL_ERROR "The 32x16 parity test requires TL_ENABLE_ASSEMBLY_CHECKS and TL_K0_32X16_LLVM_MC")
+    function(add_ordinary_k0_parity profile reference_option assembler_option)
+        set(reference_dir "${${reference_option}}")
+        if(NOT reference_dir)
+            return()
         endif()
-        foreach(input IN ITEMS 32x16.yaml 32x16.s 32x16.o)
-            if(NOT EXISTS "${TL_K0_32X16_REFERENCE_DIR}/${input}")
-                message(FATAL_ERROR "TL_K0_32X16_REFERENCE_DIR is missing ${input}")
+        set(assembler "${${assembler_option}}")
+        if(NOT TL_ENABLE_ASSEMBLY_CHECKS OR NOT EXISTS "${assembler}" OR IS_DIRECTORY "${assembler}")
+            message(FATAL_ERROR "${profile} parity requires TL_ENABLE_ASSEMBLY_CHECKS and ${assembler_option}")
+        endif()
+        foreach(input IN LISTS ARGN)
+            if(NOT EXISTS "${reference_dir}/${input}" OR IS_DIRECTORY "${reference_dir}/${input}")
+                message(FATAL_ERROR "${reference_option} is missing ${input}")
             endif()
         endforeach()
-        add_test(NAME k0-32x16-exact-parity COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-32x16-parity.py"
+        set(name "${profile}-exact-parity")
+        add_test(NAME "${name}" COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-ordinary-parity.py"
+            --profile "${profile}"
             --generator "$<TARGET_FILE:generator>"
             --comparator "$<TARGET_FILE:compare-artifacts>"
-            --assembler "${TL_K0_32X16_LLVM_MC}"
-            --reference-dir "${TL_K0_32X16_REFERENCE_DIR}"
+            --assembler "${assembler}"
+            --reference-dir "${reference_dir}"
             --generator-revision "${TL_K0_GENERATOR_REVISION}"
-            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k0-32x16-exact-parity")
-        set_tests_properties(k0-32x16-exact-parity PROPERTIES LABELS "integration;application;cpu-assembly")
-    endif()
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/${name}")
+        set_tests_properties("${name}" PROPERTIES LABELS "integration;application;cpu-assembly")
+    endfunction()
+
+    set(TL_K0_32X16_REFERENCE_DIR "" CACHE PATH "Retained TL-18 S3 32x16 K0 reference directory")
+    set(TL_K0_32X16_LLVM_MC "" CACHE FILEPATH "Pinned AMD LLVM 22 assembler for the TL-18 S3 object")
+    add_ordinary_k0_parity(k0-32x16 TL_K0_32X16_REFERENCE_DIR TL_K0_32X16_LLVM_MC
+        32x16.yaml 32x16.s 32x16.o)
+
+    set(TL_K0_GFX942_REFERENCE_DIR "" CACHE PATH "Retained gfx942 ordinary K0 reference directory")
+    set(TL_K0_GFX942_LLVM_MC "" CACHE FILEPATH "Pinned AMD LLVM 22 assembler for the gfx942 K0 object")
+    add_ordinary_k0_parity(k0-gfx942 TL_K0_GFX942_REFERENCE_DIR TL_K0_GFX942_LLVM_MC
+        HSS_BH_Bias.yaml kernel.s kernel.o)
 
     set(TL_K1_REFERENCE_DIR "" CACHE PATH "Pinned grouped K1 capture directory for the TL-16 checks")
     if(TL_ENABLE_ASSEMBLY_CHECKS AND TL_K1_REFERENCE_DIR)

@@ -176,7 +176,7 @@ inline c::kernel_assembly alpha_guard(const c::register_allocation& allocated) {
 inline k0_reference_layout_data reference_layout(std::string_view symbol, const codegen::kernel_configuration& config,
     std::span<const k0_reference_layout_detail::pin> vectors,
     std::span<const k0_reference_layout_detail::pin> read_offsets={},
-    std::array<unsigned, 2> load_widths={4, 4}) {
+    std::array<unsigned, 2> load_widths={4, 4}, codegen::amdgpu_target target=codegen::gfx950_target) {
     using namespace k0_reference_layout_detail;
     const auto allocation=reference_assignments(vectors, read_offsets);
     c::kernel_assembly late;
@@ -190,7 +190,7 @@ inline k0_reference_layout_data reference_layout(std::string_view symbol, const 
     end.label("label_KernelEnd");
     end.emit("s_endpgm");
     return {
-        {{c::reference_heading{c::gfx950_target, symbol}}},
+        {{c::reference_heading{target, symbol}}},
         {{c::reference_config{config.registers, {4, 1}, {config.tile[0]/4, config.tile[1]}, {1, 1},
             config.global_read_width, {false, false}, config.scalar_global_read_offsets}}},
         entry_aliases(allocation, vectors, symbol, config, load_widths),
@@ -204,7 +204,7 @@ inline k0_reference_layout_data reference_layout(std::string_view symbol, const 
 }
 
 inline k0_reference_layout_data k0_reference_layout(const codegen::kernel_configuration& config=ordinary_gfx950,
-    std::string_view symbol=k0_reference_symbol) {
+    std::string_view symbol=k0_reference_symbol, codegen::amdgpu_target target=codegen::gfx950_target) {
     using namespace k0_reference_layout_detail;
     const auto geometry=resolve_k0_reduction_geometry(config);
     auto vectors=std::to_array(early_vector);
@@ -214,7 +214,7 @@ inline k0_reference_layout_data k0_reference_layout(const codegen::kernel_config
     offsets[0].width=geometry.loads[0]-1;
     offsets[1].first=offsets[0].first+offsets[0].width;
     offsets[1].width=geometry.loads[1]-1;
-    return reference_layout(symbol, config, vectors, offsets, geometry.loads);
+    return reference_layout(symbol, config, vectors, offsets, geometry.loads, target);
 }
 
 } // namespace tensilelite::app

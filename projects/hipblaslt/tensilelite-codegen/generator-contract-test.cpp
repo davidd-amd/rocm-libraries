@@ -27,15 +27,20 @@ TEST_CASE("Generation requests identify the solution configuration without gener
 {
     SECTION("Supported requests select their declaration ABI and wave size")
     {
-        const auto [solution, abi, tile_n] =
-            GENERATE(table<std::string_view, c::launch_abi, unsigned>({
-                {"k0", c::launch_abi::ordinary_offsets, 32},
-                {"k1", c::launch_abi::grouped_external, 16},
-                {"product-k0", c::launch_abi::ordinary_offsets, 32},
-                {"k0-32x16", c::launch_abi::ordinary_offsets, 16},
+        const auto [solution, target, abi, tile_n] =
+            GENERATE(table<std::string_view, std::string_view, c::launch_abi, unsigned>({
+                {"k0", "gfx950", c::launch_abi::ordinary_offsets, 32},
+                {"k1", "gfx950", c::launch_abi::grouped_external, 16},
+                {"product-k0", "gfx950", c::launch_abi::ordinary_offsets, 32},
+                {"k0-32x16", "gfx950", c::launch_abi::ordinary_offsets, 16},
+                {"k0-gfx942", "gfx942", c::launch_abi::ordinary_offsets, 32},
             }));
         CAPTURE(solution);
-        const auto& config = k::describe({solution, "gfx950", 64});
+        const auto request = k::standalone_request(solution);
+        CHECK(request.solution == solution);
+        CHECK(request.target == target);
+        CHECK(request.wavefront == 64);
+        const auto& config = k::describe(request);
         CHECK(config.arguments == abi);
         CHECK(config.tile[1] == tile_n);
         CHECK(config.wavefront == 64);
@@ -45,6 +50,10 @@ TEST_CASE("Generation requests identify the solution configuration without gener
         const auto [request, expected] = GENERATE(table<k::request, std::string_view>({
             {{"unknown", "gfx950", 64}, "unsupported request identifier: unknown"},
             {{"k0", "gfx942", 64}, "unsupported target: expected gfx950"},
+            {{"product-k0", "gfx942", 64}, "unsupported target: expected gfx950"},
+            {{"k0-gfx942", "gfx950", 64}, "unsupported target: expected gfx942"},
+            {{"k0-gfx942", "gfx942:xnack-", 64}, "unsupported target: expected gfx942"},
+            {{"k0-gfx942", "gfx942", 32}, "unsupported wavefront: expected 64"},
             {{"k1", "gfx950", 32}, "unsupported wavefront: expected 64"},
         }));
         CAPTURE(request.solution, request.target, request.wavefront);
@@ -74,6 +83,17 @@ TEST_CASE("Ordinary kernel profiles resolve to the captured tile and worker inpu
         CHECK(profile.configuration.lds_bytes == lds);
         CHECK(profile.math_clocks_unrolled_loop == loop_clocks);
         CHECK(profile.configuration.arguments == c::launch_abi::ordinary_offsets);
+    }
+    SECTION("The controlled gfx942 replay has no product profile ID") {
+        const auto* profile = k::replay_profile("k0-gfx942");
+        REQUIRE(profile);
+        CHECK_FALSE(profile->product_id);
+        CHECK(profile->configuration.workgroup.threads() == 256);
+        CHECK(profile->configuration.lds_bytes == 12672);
+        const auto facts = k::detail::k0_worker_facts(profile->configuration, profile->math_clocks_unrolled_loop,
+                                                   profile->target);
+        CHECK(facts.cu_occupancy == 5);
+        CHECK(facts.math_clocks_unrolled_loop == 412);
     }
     SECTION("An unknown profile is rejected instead of falling back to product K0")
     {

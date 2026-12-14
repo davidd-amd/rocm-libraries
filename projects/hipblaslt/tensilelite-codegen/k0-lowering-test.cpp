@@ -561,6 +561,15 @@ TEST_CASE("K0 front puts entry serial after staging and agrees with the launch d
         CHECK(b.inputs.lds_bytes == b.descriptor.group_segment_bytes);
         CHECK(b.inputs.preload.hardware_entry_offset == 256);
     }
+    SECTION("The gfx942 replay uses its own target in the launch descriptor") {
+        constexpr c::amdgpu_target target{"gfx942"};
+        config.registers = {76, 57, 64, 4}; // Captured six-chunk scratch footprint.
+        const auto b = app::bind_k0_front_entry(config, symbol, target);
+        CHECK(b.descriptor.target.processor() == target.processor());
+        CHECK(b.descriptor.wavefront == 64);
+        CHECK(b.descriptor.registers.vector == 57);
+        CHECK(b.descriptor.registers.accumulator_offset == 64);
+    }
     SECTION("A non-wave64 configuration cannot supply the reference entry bindings")
     {
         config.wavefront = 32;

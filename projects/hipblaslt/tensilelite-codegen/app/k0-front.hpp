@@ -100,13 +100,14 @@ struct k0_front_entry_bindings {
 };
 
 inline k0_front_entry_bindings bind_k0_front_entry(const codegen::kernel_configuration& config,
-    std::string_view symbol) {
+    std::string_view symbol, codegen::amdgpu_target target=codegen::gfx950_target) {
     auto entry_inputs=k0_entry_inputs;
     entry_inputs.lds_bytes=config.lds_bytes;
     auto registers=k0_entry_registers;
     registers.serial.range=resolve_k0_reduction_geometry(config).serial();
     auto descriptor=configure_descriptor(k0_reference_descriptor, config);
     descriptor.symbol=symbol;
+    descriptor.target = target;
     return {entry_inputs, registers, descriptor};
 }
 

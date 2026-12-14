@@ -163,6 +163,30 @@ unrolled loop. The exact parity test retains a receipt under
 `$build/k0-32x16-exact-parity`. The installed product still admits only the
 original K0 solution.
 
+### Replay the controlled gfx942 K0 recipe
+
+The `k0-gfx942` standalone profile runs the ordinary 32 × 32 × 32 FP16
+recipe with inline activation and temporal D stores. Its target's LDS pool
+leads to a six chunk grouped search and a different launch descriptor.
+This replay uses a controlled incumbent fixture and is available through
+the standalone generator. The installed product admission is still gfx950 K0.
+
+Set `gfx942_reference` to the retained `inline-activation-temporal-d`
+directory containing `HSS_BH_Bias.yaml`, `kernel.s`, and `kernel.o`. Use
+the same pinned AMD LLVM 22 assembler as for the 32×16 replay.
+
+```sh
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
+  -DTL_K0_GFX942_REFERENCE_DIR="$gfx942_reference" -DTL_K0_GFX942_LLVM_MC="$s3_llvm_mc"
+cmake --build "$build" --target generator compare-artifacts --parallel 4
+ctest --test-dir "$build" -L '^integration$' -R '^k0-gfx942-exact-parity$' \
+  --no-tests=error --output-on-failure
+```
+
+CTest compares the entire source and gfx942 object byte for byte and retains
+a receipt under `$build/k0-gfx942-exact-parity`. The Catch2 unit checks cover
+recipe selection, descriptor bindings, and register budgets separately.
+
 ## Check repeatability
 
 Run the comparator unit checks and both repeatability checks with the settings

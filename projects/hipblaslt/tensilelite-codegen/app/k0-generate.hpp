@@ -35,7 +35,7 @@ template<class result_type> using result=std::variant<result_type, generation_er
 namespace detail {
 
 inline generated generate_ordinary(codegen::kernel_configuration config, std::string_view symbol,
-    std::optional<unsigned> product_math_clocks) {
+    std::optional<unsigned> product_math_clocks, codegen::amdgpu_target target=codegen::gfx950_target) {
     const auto geometry=app::resolve_k0_reduction_geometry(config);
     if (config.lds_bytes!=geometry.lds_bytes)
         throw std::invalid_argument("ordinary LDS allocation does not match reduction layout");
@@ -46,26 +46,26 @@ inline generated generate_ordinary(codegen::kernel_configuration config, std::st
         const auto scalar_scratch = geometry.scalar_scratch();
         const unsigned live_vgprs = serial.first + serial.width;
         const unsigned live_sgprs = scalar_scratch.first + scalar_scratch.width;
-        const auto budget = codegen::estimate_cdna_workgroup_budget(codegen::gfx950_target,
+        const auto budget = codegen::estimate_cdna_workgroup_budget(target,
             {.threads = geometry.workgroup_threads, .lds_bytes = config.lds_bytes,
              .scalar_registers = live_sgprs, .vector_registers = live_vgprs,
              .accumulator_registers = config.registers.accumulator_count});
         scratch = app::allocate_k0_wave_search_scratch(serial, budget.vector_register_limit);
         config.registers = app::k0_product_descriptor(symbol, *scratch, live_vgprs, live_sgprs).registers;
     }
-    const auto layout=app::k0_reference_layout(config, symbol);
+    const auto layout=app::k0_reference_layout(config, symbol, target);
     std::ostringstream stream;
     std::vector<app::k0_region> regions;
-    const auto front=app::emit_k0_front(stream, layout, &regions, config, symbol, scratch);
+    const auto front=app::emit_k0_front(stream, layout, &regions, config, symbol, scratch, target);
     app::k0_source source(stream, &regions);
     const auto ordinary=app::emit_k0_body(source, front, layout, config, profile);
     source.append("TL-07b", "beta_zero_output", ordinary.beta_zero);
     source.append("TL-07c", "beta_active_output", ordinary.beta_active);
     source.append("TL-14d", "trailer", layout.trailer);
-    return {{std::string(symbol), k0_request.target, launch_arguments(config.arguments),
+    return {{std::string(symbol), target.processor(), launch_arguments(config.arguments),
                 config.registers, config.lds_bytes, config.wavefront},
         {"kernel.s", std::move(stream).str()}, std::move(regions),
-        product_math_clocks ? std::optional{k0_worker_facts(config, *product_math_clocks)} : std::nullopt};
+        product_math_clocks ? std::optional{k0_worker_facts(config, *product_math_clocks, target)} : std::nullopt};
 }
 
 } // namespace detail
@@ -74,7 +74,7 @@ inline result<generated> generate(const request& in) {
     try {
         const auto& config=describe(in);
         if (const auto* profile=replay_profile(in.solution))
-            return detail::generate_ordinary(config, profile->replay_symbol, profile->math_clocks_unrolled_loop);
+            return detail::generate_ordinary(config, profile->replay_symbol, profile->math_clocks_unrolled_loop, profile->target);
         if (config.arguments==codegen::launch_abi::ordinary_offsets)
             return detail::generate_ordinary(config, app::k0_reference_symbol, std::nullopt);
         std::ostringstream stream;
@@ -96,7 +96,7 @@ inline result<generated> generate_product_k0(std::string_view symbol,
     ordinary_profile_id id = ordinary_profile_id::product_k0) {
     try {
         const auto& profile = describe(id);
-        return detail::generate_ordinary(profile.configuration, symbol, profile.math_clocks_unrolled_loop);
+        return detail::generate_ordinary(profile.configuration, symbol, profile.math_clocks_unrolled_loop, profile.target);
     } catch (const std::exception& error) {
         return generation_error{error.what()};
     }
