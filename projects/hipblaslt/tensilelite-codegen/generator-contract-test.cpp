@@ -34,6 +34,7 @@ TEST_CASE("Generation requests identify the solution configuration without gener
                 {"product-k0", "gfx950", c::launch_abi::ordinary_offsets, 32},
                 {"k0-32x16", "gfx950", c::launch_abi::ordinary_offsets, 16},
                 {"k0-gfx942", "gfx942", c::launch_abi::ordinary_offsets, 32},
+                {"k0-gfx942-nt-d", "gfx942", c::launch_abi::ordinary_offsets, 32},
             }));
         CAPTURE(solution);
         const auto request = k::standalone_request(solution);
@@ -84,10 +85,16 @@ TEST_CASE("Ordinary kernel profiles resolve to the captured tile and worker inpu
         CHECK(profile.math_clocks_unrolled_loop == loop_clocks);
         CHECK(profile.configuration.arguments == c::launch_abi::ordinary_offsets);
     }
-    SECTION("The controlled gfx942 replay has no product profile ID") {
-        const auto* profile = k::replay_profile("k0-gfx942");
+    SECTION("The controlled gfx942 replays keep cache policy independent of product admission") {
+        const auto [name, cache_policy] = GENERATE(table<std::string_view, c::d_store_cache_policy>({
+            {"k0-gfx942", c::d_store_cache_policy::temporal},
+            {"k0-gfx942-nt-d", c::d_store_cache_policy::non_temporal},
+        }));
+        CAPTURE(name);
+        const auto* profile = k::replay_profile(name);
         REQUIRE(profile);
         CHECK_FALSE(profile->product_id);
+        CHECK(profile->d_cache_policy == cache_policy);
         CHECK(profile->configuration.workgroup.threads() == 256);
         CHECK(profile->configuration.lds_bytes == 12672);
         const auto facts = k::detail::k0_worker_facts(profile->configuration, profile->math_clocks_unrolled_loop,

@@ -16,6 +16,7 @@ struct optimized_output_labels {
 struct optimized_output_inputs {
     register_name mapped_x, stride_d; // Single read-only SGPRs.
     optimized_output_labels labels;
+    reference_memory_cache d_store_cache=reference_memory_cache::none;
 };
 
 struct optimized_output_registers {
@@ -116,7 +117,8 @@ inline void store_variant(writer& w, const output_setup& setup, output_lds_offse
             w.op("C += bias", "v_add_f32", value, r.bias, value);
             emit_reference_activation(w, activation, value, r.activation, e.activation_alpha, e.activation_beta);
             if (first+i) row_increment(w, d, in.stride_d, r.scratch);
-            w.memory({0, true}, "store D", "buffer_store_dword", r.value_pair.part(i), r.d_address, named(d, 0, 4), 0);
+            w.memory({.bytes = 0, .offen = true, .cache = in.d_store_cache}, "store D", "buffer_store_dword",
+                r.value_pair.part(i), r.d_address, named(d, 0, 4), 0);
         }
         w.op("1 wait state required when next inst writes vgprs held by previous dwordx4 store inst", "s_nop", 0);
     }

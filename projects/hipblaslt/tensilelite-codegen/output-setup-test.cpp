@@ -5,6 +5,7 @@
 #include "app/k0-launch-fields.hpp"
 #include "optimized-output.hpp"
 #include "output-setup-test-model.hpp"
+#include "typed-assembly-test-model.hpp"
 
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
@@ -562,6 +563,24 @@ TEST_CASE("Optimized stores use LDS bias and scale, preserve row carry, and writ
     CHECK(machine.pair(bindings.store_descriptors[1].range)==d+960);
     REQUIRE_FALSE(machine.events.empty());
     CHECK(machine.events.front()==entry{event::barrier, 0, 0});
+}
+
+TEST_CASE("Optimized output applies the D cache policy to writes and leaves LDS reads unmarked",
+    "[isolated-unit][optimized-output][d-store-cache]") {
+    using c::reference_memory_cache;
+    const bool non_temporal = GENERATE(false, true);
+    CAPTURE(non_temporal);
+    auto args = store_args;
+    if (non_temporal) args.d_store_cache = reference_memory_cache::cdna_nt;
+    const auto expected = non_temporal ? reference_memory_cache::cdna_nt : reference_memory_cache::none;
+
+    // Supply a distinct D descriptor to check the emitted binding as well as the modifier.
+    auto descriptors = input.store_descriptors;
+    descriptors[1] = {"destination", make_scalar_register_operand(register_index{64}, register_count{4})};
+    const c::output_setup bindings{{}, {0, 4}, regs.lane.lanes, descriptors, regs.epilogue};
+    const auto output = c::emit_optimized_output_stores(bindings, {0, 512}, args, store_regs);
+    // Four elements for each of six inline activations.
+    tensilelite::test::typed_assembly::check_d_store_cache(output, descriptors[1].range, expected, 24);
 }
 
 TEST_CASE("Optimized stores reject scratch and result binds that would lose a live value", "[isolated-unit][optimized-output]") {

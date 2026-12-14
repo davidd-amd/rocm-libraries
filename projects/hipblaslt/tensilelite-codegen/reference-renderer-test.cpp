@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "d-store-cache-policy.hpp"
 #include "reference-assembly.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -9,6 +10,69 @@
 #include <utility>
 
 namespace c = tensilelite::codegen;
+
+TEST_CASE("D store cache policy resolves against the target's encoding",
+          "[isolated-unit][d-store-cache]") {
+    using policy = c::d_store_cache_policy;
+    using cache = c::reference_memory_cache;
+    using Catch::Matchers::Message;
+
+    SECTION("Temporal stores need no cache modifier") {
+        const auto target = GENERATE("gfx942", "gfx950", "gfx1100", "gfx1250");
+        CAPTURE(target);
+        CHECK(c::resolve_d_store_cache_policy(c::amdgpu_target{target}, policy::temporal) == cache::none);
+    }
+    SECTION("The captured CDNA targets support bare non-temporal stores") {
+        const auto target = GENERATE("gfx942", "gfx950");
+        CAPTURE(target);
+        CHECK(c::resolve_d_store_cache_policy(c::amdgpu_target{target}, policy::non_temporal) == cache::cdna_nt);
+    }
+    SECTION("Other targets cannot reuse this CDNA encoding") {
+        const auto target = GENERATE("gfx90a", "gfx1100", "gfx1250");
+        CAPTURE(target);
+        REQUIRE_THROWS_MATCHES(c::resolve_d_store_cache_policy(c::amdgpu_target{target}, policy::non_temporal),
+            std::invalid_argument, Message("non-temporal D stores require gfx942 or gfx950"));
+    }
+    SECTION("An unknown recipe value is rejected even on a supported target") {
+        REQUIRE_THROWS_MATCHES(c::resolve_d_store_cache_policy(c::gfx950_target, static_cast<policy>(2)),
+            std::invalid_argument, Message("invalid D store cache policy"));
+    }
+}
+
+TEST_CASE("A CDNA non-temporal modifier renders after the buffer store's address",
+          "[isolated-unit][reference-renderer][d-store-cache]") {
+    using cache = c::reference_memory_cache;
+    using Catch::Matchers::Message;
+    const auto render = [](std::string_view opcode, c::reference_memory_offset address) {
+        c::reference_instructions instructions;
+        instructions.sequence.emit(opcode,
+            {c::make_vector_register_operand(c::register_index{3}),
+             c::make_vector_register_operand(c::register_index{7}),
+             c::make_scalar_register_operand(c::register_index{20}, c::register_count{4}),
+             std::int64_t{0}});
+        instructions.styles.resize(1);
+        instructions.styles.front().memory_offset = address;
+        instructions.styles.front().comment = "D write";
+        return c::render_reference_assembly({{std::move(instructions)}}, {0});
+    };
+
+    SECTION("The default keeps the address and comment unchanged") {
+        CHECK(render("buffer_store_dword", {12, true})
+            == "buffer_store_dword v3, v7, s[20:23], 0 offen offset:12 // D write\n");
+    }
+    SECTION("Only the spelling of the cache modifier is added") {
+        CHECK(render("buffer_store_dword", {12, true, cache::cdna_nt})
+            == "buffer_store_dword v3, v7, s[20:23], 0 offen offset:12 nt // D write\n");
+    }
+    SECTION("The store modifier cannot be attached to a buffer load") {
+        REQUIRE_THROWS_MATCHES(render("buffer_load_dword", {12, true, cache::cdna_nt}),
+            std::invalid_argument, Message("CDNA non-temporal modifier requires a buffer store"));
+    }
+    SECTION("An invalid machine modifier is rejected") {
+        REQUIRE_THROWS_MATCHES(render("buffer_store_dword", {12, true, static_cast<cache>(2)}),
+            std::invalid_argument, Message("invalid reference memory cache modifier"));
+    }
+}
 
 TEST_CASE("Reference assembly keeps declaration order and operand spelling", "[isolated-unit]") {
     auto move_immediate = [](c::register_operand destination, std::string_view name,

@@ -58,6 +58,15 @@ PROFILES = {
         object=PinnedFile("kernel.o", "007b71ee4ff12cdc435f148f5bc5b5335ef908f192f1e26f259d632f206e911b"),
         assembly_bytes=434914,
     ),
+    "k0-gfx942-nt-d": Profile(
+        capture="gfx942 inline activation / non-temporal D",
+        target="gfx942",
+        writer_revision="dfafc585d01f998bd95aa19cb590808080314514",
+        solution=PinnedFile("HSS_BH_Bias.yaml", "89229a50c22e5aced7aa88000a8b875cfe3cfbc8430a123bffc924ca554f2496"),
+        assembly=PinnedFile("kernel.s", "ca09723e26f3e26ae1feeb29dafd589ef3489c2fb560afb9e1cd0de233355b6d"),
+        object=PinnedFile("kernel.o", "e580f8a6255c411d696687c34f0ce333f29ca4bf36c83d775f976ddc25996c25"),
+        assembly_bytes=435298,
+    ),
 }
 
 

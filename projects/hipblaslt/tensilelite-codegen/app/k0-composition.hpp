@@ -56,9 +56,11 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
 inline k0_output_setup emit_k0_output_setup(const codegen::kernel_entry_bindings& entry,
     const codegen::routed_arguments& route, const k0_split_traversal& traversal,
     const codegen::batch_address_inputs& batch,
-    const codegen::kernel_configuration& config=ordinary_gfx950) {
+    const codegen::kernel_configuration& config=ordinary_gfx950,
+    codegen::reference_memory_cache d_store_cache=codegen::reference_memory_cache::none) {
     using namespace codegen;
-    const auto bindings=bind_k0_output_setup(entry, route, traversal, batch, config);
+    auto bindings=bind_k0_output_setup(entry, route, traversal, batch, config);
+    bindings.stores.d_store_cache=d_store_cache;
     const auto accumulators=traversal.reduction.accumulators;
     auto ordinary=emit_output_setup(accumulators, bindings.ordinary, bindings.setup_registers, output_setup_entry::ordinary);
     auto optimized=emit_output_setup(accumulators, bindings.optimized, bindings.setup_registers, output_setup_entry::optimized);
@@ -79,8 +81,12 @@ struct k0_workspace {
 inline k0_workspace emit_k0_workspace(const k0_split_traversal& traversal, const codegen::routed_arguments& route,
     const codegen::batch_address_inputs& batch, codegen::register_name tiles_x, codegen::register_name tiles_y,
     codegen::register_name free_sizes, codegen::output_lanes lanes, std::array<unsigned, 2> tile=ordinary_gfx950.tile,
-    codegen::workspace_address_registers scratch={codegen::make_scalar_register_operand(codegen::register_index{72}, codegen::register_count{2}), codegen::make_scalar_register_operand(codegen::register_index{74}, codegen::register_count{2})}) {
-    const auto bindings=bind_k0_workspace(traversal, route, batch, tiles_x, tiles_y, free_sizes, lanes, tile);
+    codegen::workspace_address_registers scratch={
+        codegen::make_scalar_register_operand(codegen::register_index{72}, codegen::register_count{2}),
+        codegen::make_scalar_register_operand(codegen::register_index{74}, codegen::register_count{2})},
+    codegen::reference_memory_cache d_store_cache=codegen::reference_memory_cache::none) {
+    auto bindings=bind_k0_workspace(traversal, route, batch, tiles_x, tiles_y, free_sizes, lanes, tile);
+    bindings.stores.d_store_cache=d_store_cache;
     auto slice=codegen::emit_workspace_address(bindings.partition, bindings.layout, scratch);
     auto stores=codegen::emit_workspace_store(slice, traversal.reduction.accumulators, bindings.stores, bindings.registers);
     return {std::move(slice), std::move(stores)};

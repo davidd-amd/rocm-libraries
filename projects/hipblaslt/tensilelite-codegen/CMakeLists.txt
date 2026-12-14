@@ -661,6 +661,10 @@ if(BUILD_TESTING)
     add_ordinary_k0_parity(k0-gfx942 TL_K0_GFX942_REFERENCE_DIR TL_K0_GFX942_LLVM_MC
         HSS_BH_Bias.yaml kernel.s kernel.o)
 
+    set(TL_K0_GFX942_NT_REFERENCE_DIR "" CACHE PATH "Retained gfx942 K0 reference with non-temporal D stores")
+    add_ordinary_k0_parity(k0-gfx942-nt-d TL_K0_GFX942_NT_REFERENCE_DIR TL_K0_GFX942_LLVM_MC
+        HSS_BH_Bias.yaml kernel.s kernel.o)
+
     set(TL_K1_REFERENCE_DIR "" CACHE PATH "Pinned grouped K1 capture directory for the TL-16 checks")
     if(TL_ENABLE_ASSEMBLY_CHECKS AND TL_K1_REFERENCE_DIR)
         foreach(input IN ITEMS capture.json kernel.s solution.yaml)

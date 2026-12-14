@@ -57,6 +57,7 @@ struct workspace_store_inputs {
     workspace_store_labels labels;
     std::array<std::string_view, 2> retired_scale_aliases;
     std::array<unsigned, 2> tile{32, 32};
+    reference_memory_cache d_store_cache=reference_memory_cache::none;
 };
 
 struct workspace_store_registers {
@@ -259,7 +260,7 @@ inline void store_variant(writer& w, const workspace_slice& slice, const workspa
         w.block("apply mask, calc new C and issue writes");
         for (unsigned i=0;i<2;++i) {
             if (!edge && (batch || i)) row_increment(w, slice.d_descriptor, in.stride_d_n, r.row_scratch, element_shift);
-            w.memory({0, true}, "store D", "buffer_store_dword", values.part(i),
+            w.memory({.bytes = 0, .offen = true, .cache = in.d_store_cache}, "store D", "buffer_store_dword", values.part(i),
                 edge ? r.edge_offsets.part(i) : r.normal_offset, named(slice.d_descriptor, 0, 4), 0);
         }
         w.op("1 wait state required when next inst writes vgprs held by previous dwordx4 store inst", "s_nop", 0);

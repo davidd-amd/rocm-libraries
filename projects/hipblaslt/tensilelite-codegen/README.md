@@ -187,6 +187,14 @@ CTest compares the entire source and gfx942 object byte for byte and retains
 a receipt under `$build/k0-gfx942-exact-parity`. The Catch2 unit checks cover
 recipe selection, descriptor bindings, and register budgets separately.
 
+The `k0-gfx942-nt-d` replay uses the same recipe with non-temporal D stores.
+Set `TL_K0_GFX942_NT_REFERENCE_DIR` to the retained
+`inline-activation-non-temporal-d` directory and run
+`k0-gfx942-nt-d-exact-parity` with the same assembler. The incumbent capture
+adds `nt` to the optimized, split workspace, and ordinary D stores. Unit
+tests check these three emitters and verify that reads keep their original
+cache settings.
+
 ## Check repeatability
 
 Run the comparator unit checks and both repeatability checks with the settings

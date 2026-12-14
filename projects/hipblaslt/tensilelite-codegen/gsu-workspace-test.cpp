@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "typed-assembly-test-model.hpp"
 #include "workspace-test-model.hpp"
 
 #include <catch2/catch_message.hpp>
@@ -163,6 +164,19 @@ TEST_CASE("Workspace address adjustment carries across the low word only for a s
     CHECK(machine.read(c_address)==c_base);
     CHECK(machine.word(slice.d_descriptor.range.part(2))==0xfffff000);
     CHECK(machine.word(slice.d_descriptor.range.part(3))==0x20000);
+}
+
+TEST_CASE("Split workspace stores apply the D cache policy on edge and nonedge tiles",
+    "[isolated-unit][workspace-store][d-store-cache]") {
+    using c::reference_memory_cache;
+    const bool non_temporal = GENERATE(false, true);
+    CAPTURE(non_temporal);
+    auto inputs = input;
+    if (non_temporal) inputs.d_store_cache = reference_memory_cache::cdna_nt;
+    const auto expected = non_temporal ? reference_memory_cache::cdna_nt : reference_memory_cache::none;
+    const auto output = c::emit_workspace_store(store_slice, acc, inputs, store_regs);
+    // Four partial values on each of the two paths.
+    tensilelite::test::typed_assembly::check_d_store_cache(output, store_slice.d_descriptor.range, expected, 8);
 }
 
 TEST_CASE("GSU workspace stores reject incompatible register bindings", "[isolated-unit][workspace-store]") {

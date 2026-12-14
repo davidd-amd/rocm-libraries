@@ -35,7 +35,9 @@ template<class result_type> using result=std::variant<result_type, generation_er
 namespace detail {
 
 inline generated generate_ordinary(codegen::kernel_configuration config, std::string_view symbol,
-    std::optional<unsigned> product_math_clocks, codegen::amdgpu_target target=codegen::gfx950_target) {
+    std::optional<unsigned> product_math_clocks, codegen::amdgpu_target target=codegen::gfx950_target,
+    codegen::d_store_cache_policy d_cache_policy=codegen::d_store_cache_policy::temporal) {
+    const auto d_store_cache = codegen::resolve_d_store_cache_policy(target, d_cache_policy);
     const auto geometry=app::resolve_k0_reduction_geometry(config);
     if (config.lds_bytes!=geometry.lds_bytes)
         throw std::invalid_argument("ordinary LDS allocation does not match reduction layout");
@@ -58,7 +60,7 @@ inline generated generate_ordinary(codegen::kernel_configuration config, std::st
     std::vector<app::k0_region> regions;
     const auto front=app::emit_k0_front(stream, layout, &regions, config, symbol, scratch, target);
     app::k0_source source(stream, &regions);
-    const auto ordinary=app::emit_k0_body(source, front, layout, config, profile);
+    const auto ordinary=app::emit_k0_body(source, front, layout, config, profile, d_store_cache);
     source.append("TL-07b", "beta_zero_output", ordinary.beta_zero);
     source.append("TL-07c", "beta_active_output", ordinary.beta_active);
     source.append("TL-14d", "trailer", layout.trailer);
@@ -74,7 +76,8 @@ inline result<generated> generate(const request& in) {
     try {
         const auto& config=describe(in);
         if (const auto* profile=replay_profile(in.solution))
-            return detail::generate_ordinary(config, profile->replay_symbol, profile->math_clocks_unrolled_loop, profile->target);
+            return detail::generate_ordinary(config, profile->replay_symbol, profile->math_clocks_unrolled_loop,
+                profile->target, profile->d_cache_policy);
         if (config.arguments==codegen::launch_abi::ordinary_offsets)
             return detail::generate_ordinary(config, app::k0_reference_symbol, std::nullopt);
         std::ostringstream stream;
@@ -96,7 +99,8 @@ inline result<generated> generate_product_k0(std::string_view symbol,
     ordinary_profile_id id = ordinary_profile_id::product_k0) {
     try {
         const auto& profile = describe(id);
-        return detail::generate_ordinary(profile.configuration, symbol, profile.math_clocks_unrolled_loop, profile.target);
+        return detail::generate_ordinary(profile.configuration, symbol, profile.math_clocks_unrolled_loop,
+            profile.target, profile.d_cache_policy);
     } catch (const std::exception& error) {
         return generation_error{error.what()};
     }

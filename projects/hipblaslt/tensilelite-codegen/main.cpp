@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     const auto invocation=argc>0
         ? app::parse_generator_arguments({argv+1, static_cast<std::size_t>(argc-1)}) : std::nullopt;
     if (!invocation) {
-        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n       generator --emit-config k0|k1|product-k0|k0-32x16|k0-gfx942 --output PATH\n";
+        std::cerr<<"Usage: generator --emit-k0|--emit-compute-probe|--emit-batched-compute-probe PATH\n       generator --emit-config k0|k1|product-k0|k0-32x16|k0-gfx942|k0-gfx942-nt-d --output PATH\n";
         return 2;
     }
     try {

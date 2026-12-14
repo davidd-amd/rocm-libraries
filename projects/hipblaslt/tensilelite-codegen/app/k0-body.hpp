@@ -11,7 +11,8 @@ namespace tensilelite::app {
 
 inline codegen::ordinary_output emit_k0_body(k0_source& s, const k0_front& front, const k0_reference_layout_data& layout,
     const codegen::kernel_configuration& config=ordinary_gfx950,
-    k0_source_profile profile=k0_source_profile::historical) {
+    k0_source_profile profile=k0_source_profile::historical,
+    codegen::reference_memory_cache d_store_cache=codegen::reference_memory_cache::none) {
     using namespace codegen;
     const auto& e=front.entry;
     const auto& route=front.route;
@@ -23,11 +24,13 @@ inline codegen::ordinary_output emit_k0_body(k0_source& s, const k0_front& front
     const auto& [coordinates, mapped, loop, stagger]=partition;
     const auto& r=reduction.spans;
     const auto batch=k0_batch_inputs(e, profile);
-    const auto output=emit_k0_output_setup(e, route, traversal, batch, config);
-    auto ordinary=emit_k0_ordinary_output(route, traversal, output);
+    const auto output=emit_k0_output_setup(e, route, traversal, batch, config, d_store_cache);
+    auto ordinary=emit_k0_ordinary_output(route, traversal, output, d_store_cache);
     const auto workspace=emit_k0_workspace(traversal, route, batch, front.tiles_x, front.tiles_y,
         k0_reduction_index_inputs(e).free_sizes, ordinary.setup.lanes, config.tile,
-        {codegen::make_scalar_register_operand(codegen::register_index{scratch}, codegen::register_count{2}), codegen::make_scalar_register_operand(codegen::register_index{scratch+2}, codegen::register_count{2})});
+        {codegen::make_scalar_register_operand(codegen::register_index{scratch}, codegen::register_count{2}),
+         codegen::make_scalar_register_operand(codegen::register_index{scratch+2}, codegen::register_count{2})},
+        d_store_cache);
 
     s.append("TL-05", "prepad", addresses.prepad);
     s.append("TL-14d", "alpha_zero_guard", layout.alpha_guard);

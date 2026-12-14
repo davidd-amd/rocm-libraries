@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #pragma once
+#include "d-store-cache-policy.hpp"
 #include "resources.hpp"
 #include "target-architecture.hpp"
 
@@ -52,7 +53,11 @@ struct bracket_register { bool spell_zero_offset=false; };
 
 using reference_operand = std::variant<std::monostate, symbolic_register, integer_style, symbolic_integer, bracket_register>;
 
-struct reference_memory_offset { unsigned bytes; bool offen=false; };
+struct reference_memory_offset {
+    unsigned bytes;
+    bool offen=false;
+    reference_memory_cache cache=reference_memory_cache::none;
+};
 enum class reference_source_word { low, high };
 struct reference_packed_high_select { std::array<bool, 3> lanes; };
 struct reference_dpp_row_shift { unsigned lanes; };
@@ -225,9 +230,20 @@ inline void instruction(std::ostream& out, const assembly_instruction& instructi
         }
     }
     if (node_style.memory_offset) {
-        const auto [offset, offen]=*node_style.memory_offset;
+        const auto [offset, offen, cache]=*node_style.memory_offset;
         if (offen) line << " offen";
         line << " offset:" << offset;
+        switch (cache) {
+        case reference_memory_cache::none:
+            break;
+        case reference_memory_cache::cdna_nt:
+            if (!instruction.opcode.starts_with("buffer_store_"))
+                throw std::invalid_argument("CDNA non-temporal modifier requires a buffer store");
+            line << " nt";
+            break;
+        default:
+            throw std::invalid_argument("invalid reference memory cache modifier");
+        }
     }
     if (node_style.modifier) std::visit([&](const auto& modifier) {
         using item_type=std::decay_t<decltype(modifier)>;

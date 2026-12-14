@@ -22,6 +22,7 @@ struct output_variant_inputs {
     symbolic_integer buffer_oob;
     unsigned bias_lds, scale_lds; // The two staged FP32 planes.
     std::array<unsigned, 2> tile{32, 32};
+    reference_memory_cache d_store_cache=reference_memory_cache::none;
 };
 
 struct output_route_labels {
@@ -265,7 +266,8 @@ inline void final_element(writer& w, const output_variant_inputs& in, const outp
     w.op("C += bias", "v_add_f32", accum, path.bias, accum);
     emit_reference_activation(w, kind, accum, r.activation_tmp, in.activation_alpha, in.activation_beta);
     if (!edge && element) row_increment(w, in.descriptors[1], in.stride_d_n, r.row_scratch);
-    w.memory({0, true}, "store D", "buffer_store_dword", value, path.d_offsets[edge ? i : 0], named(in.descriptors[1], 0, 4), 0);
+    w.memory({.bytes = 0, .offen = true, .cache = in.d_store_cache}, "store D", "buffer_store_dword", value,
+        path.d_offsets[edge ? i : 0], named(in.descriptors[1], 0, 4), 0);
 }
 
 inline void zero_batches(writer& w, const output_variant_inputs& in, const output_variant_registers& r,

@@ -8,7 +8,9 @@
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <map>
+#include <ranges>
 
 namespace tensilelite::test::typed_assembly {
 
@@ -104,6 +106,25 @@ inline void check_memory(const operation& op, std::string_view opcode,
     check_op(op, opcode, operands);
     CHECK(op.memory().bytes == offset);
     CHECK(op.memory().offen == offen);
+}
+
+
+// Check instructions from one store emitter before any assembly rendering.
+inline void check_d_store_cache(const codegen::kernel_assembly& assembly,
+    codegen::register_operand descriptor, codegen::reference_memory_cache cache, std::size_t store_count) {
+    const program code(assembly);
+    const auto is_store = [](const operation& op) { return op.opcode().starts_with("buffer_store_"); };
+    auto stores = code.ops | std::views::filter(is_store);
+    REQUIRE(static_cast<std::size_t>(std::ranges::distance(stores)) == store_count);
+    for (const auto& store : stores) {
+        REQUIRE(store.opcode() == "buffer_store_dword");
+        check_reg(store.reg(2), descriptor);
+        CHECK(store.memory().cache == cache);
+    }
+    CHECK(std::ranges::none_of(code.ops, [&](const operation& op) {
+        return !is_store(op) && op.style && op.style->memory_offset
+            && op.style->memory_offset->cache != codegen::reference_memory_cache::none;
+    }));
 }
 
 } // namespace tensilelite::test::typed_assembly
