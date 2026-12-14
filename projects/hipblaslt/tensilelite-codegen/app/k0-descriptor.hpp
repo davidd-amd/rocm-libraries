@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../cdna-workgroup-budget.hpp"
 #include "../descriptor.hpp"
 #include "k0-entry.hpp"
 
@@ -53,7 +54,8 @@ inline codegen::kernel_descriptor k0_product_descriptor(std::string_view export_
     descriptor.symbol=export_name;
     descriptor.registers.scalar=live_sgprs;
     descriptor.registers.vector=wave_scratch.first+wave_scratch.width;
-    descriptor.registers.accumulator_offset=(descriptor.registers.vector+3u)&~3u;
+    constexpr auto alignment = codegen::cdna_accumulator_alignment;
+    descriptor.registers.accumulator_offset = (descriptor.registers.vector + alignment - 1) & ~(alignment - 1);
     return descriptor;
 }
 

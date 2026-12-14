@@ -23,6 +23,8 @@ using dimensions=std::array<u32, 4>;
 constexpr auto lanes=c::grouped_wave_search::lanes;
 constexpr auto row_lanes=c::grouped_wave_search::row_lanes;
 constexpr u64 base=0x120000000ull;
+constexpr unsigned k0_vgpr_budget=56;
+constexpr c::grouped_strides k0_record_strides{124, 228};
 
 constexpr c::register_operand sgpr(unsigned first, unsigned width = 1) {
     return c::make_scalar_register_operand(c::register_index{first}, c::register_count{width});
@@ -57,9 +59,9 @@ constexpr c::grouped_labels search_routes{
 };
 constexpr c::grouped_wave_labels search_labels{
     "single", "wave_loop", "loads_done", "has_tile",
-    {"last0", "last1", "last2", "last3", "last4"},
-    {"hit0", "hit1", "hit2", "hit3", "hit4"},
-    {"select0", "select1", "select2", "select3", "select4"},
+    {"last0", "last1", "last2", "last3", "last4", "last5"},
+    {"hit0", "hit1", "hit2", "hit3", "hit4", "hit5"},
+    {"select0", "select1", "select2", "select3", "select4", "select5"},
 };
 
 // Execute the emitted selection nodes for one complete wave. The fixture
@@ -197,11 +199,12 @@ struct wave {
 
 void check(const c::grouped_selection& selection, std::span<const dimensions> records, bool external,
     unsigned split, unsigned workload, std::optional<std::pair<unsigned, unsigned>> expected,
-    std::optional<unsigned> expected_vector_loads=std::nullopt) {
+    std::optional<unsigned> expected_vector_loads=std::nullopt, c::grouped_strides strides=k0_record_strides) {
     const auto record_count=records.size();
     CAPTURE(external, split, workload, record_count);
     const auto& entry=selection.entry;
-    wave machine{{}, {}, records, external ? 228u : 124u, external ? 0u : 4u*static_cast<unsigned>(records.size())};
+    wave machine{{}, {}, records, external ? strides.external : strides.packed,
+        external ? 0u : 4u*static_cast<unsigned>(records.size())};
     machine.write(entry.argument_base.range, base);
     machine.write(entry.arg_type.range, 0x7f00u|(external ? 2u : 1u));
     machine.write(entry.gsu.range, 0x3000u|split); // Internal bits must not change the real split count.
@@ -227,10 +230,10 @@ void check(const c::grouped_selection& selection, std::span<const dimensions> re
 
 } // namespace
 
-TEST_CASE("Grouped wave search selects across consecutive loads at both chunk limits",
+TEST_CASE("Grouped wave search selects on both sides of its load boundary",
           "[grouped][wave-search][isolated-unit]") {
     using Catch::Generators::table;
-    const auto& [chunks, scratch_width] = GENERATE(table<unsigned, unsigned>({{1, 9}, {5, 25}}));
+    const auto& [chunks, scratch_width] = GENERATE(table<unsigned, unsigned>({{1, 9}, {5, 25}, {6, 29}}));
     CAPTURE(chunks);
     const auto selection = c::emit_grouped_wave_selection(search_entry, search_strides, search_registers,
         search_routes, {vgpr(64, scratch_width), {8, 4}, chunks}, search_labels);
@@ -239,26 +242,21 @@ TEST_CASE("Grouped wave search selects across consecutive loads at both chunk li
     // two tiles in each dimension, with two batches and no split reduction.
     const unsigned first_of_next_load = chunks * 64;
     std::vector<dimensions> records(first_of_next_load + 1, {8, 4, 1, 19});
+    records[first_of_next_load - 1] = {8, 4, 1, 37};
     records.back() = {9, 5, 2, 73};
-    wave machine{{}, {}, records, search_strides.packed, 4u * static_cast<unsigned>(records.size())};
-    machine.write(search_entry.argument_base.range, base);
-    machine.write(search_entry.arg_type.range, 1);
-    machine.write(search_entry.gsu.range, 1);
-    machine.write(search_entry.gemm_count, records.size());
-    machine.write(search_entry.workgroups.range.part(0), first_of_next_load + 7);
-    for (unsigned lane = 0; lane < 64; ++lane)
-        machine.write(search_entry.serial.range, 64 + lane, lane);
 
-    const auto exit = machine.run(selection.instructions);
-    REQUIRE(exit.empty());
-    CHECK(machine.vector_loads == chunks + 1);
-    CHECK(machine.scalar_loads == 0);
-    CHECK(machine.read(selection.problem_index) == first_of_next_load);
-    CHECK(machine.read(selection.local_workgroup) == 7);
-    dimensions selected{};
-    for (unsigned i = 0; i < selected.size(); ++i)
-        selected[i] = static_cast<u32>(machine.read(selection.dimensions.part(i)));
-    CHECK(selected == records.back());
+    SECTION("The last record in the first load is selected without another load") {
+        check(selection, records, false, 1, first_of_next_load - 1,
+            std::pair{first_of_next_load - 1, 0u}, chunks, search_strides);
+    }
+    SECTION("The next load uses the remaining workgroup index inside its first record") {
+        check(selection, records, false, 1, first_of_next_load + 7,
+            std::pair{first_of_next_load, 7u}, chunks + 1, search_strides);
+    }
+    SECTION("The first workgroup beyond the final tile has no record") {
+        check(selection, records, false, 1, first_of_next_load + 8, std::nullopt,
+            chunks + 1, search_strides);
+    }
 }
 
 TEST_CASE("Grouped wave search rejects invalid caller configurations before emission",
@@ -271,14 +269,19 @@ TEST_CASE("Grouped wave search rejects invalid caller configurations before emis
             search_routes, configuration, labels);
     };
 
-    SECTION("The chunk count cannot be zero or exceed five") {
-        configuration.active_chunks = GENERATE(0u, 6u);
+    SECTION("The chunk count cannot be zero or exceed six") {
+        configuration.active_chunks = GENERATE(0u, 7u);
         CAPTURE(configuration.active_chunks);
         REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
             Catch::Matchers::Message("grouped wave chunk count exceeds scratch capacity or is zero"));
     }
     SECTION("The scratch range must hold both dimensions and scan temporaries") {
-        configuration.scratch = vgpr(64, 8);
+        const auto [chunks, short_width] = GENERATE(Catch::Generators::table<unsigned, unsigned>({
+            {1, 8}, {6, 28},
+        }));
+        CAPTURE(chunks);
+        configuration.active_chunks = chunks;
+        configuration.scratch = vgpr(64, short_width);
         REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
             Catch::Matchers::Message("batch transport register shape"));
     }
@@ -293,7 +296,11 @@ TEST_CASE("Grouped wave search rejects invalid caller configurations before emis
             Catch::Matchers::Message("grouped wave tile must be a power of two"));
     }
     SECTION("A hit label cannot also identify the end of the same chunk") {
-        labels.hit[0] = labels.last[0];
+        configuration.active_chunks = 6;
+        configuration.scratch = vgpr(64, 29);
+        const auto chunk = GENERATE(0u, 5u);
+        CAPTURE(chunk);
+        labels.hit[chunk] = labels.last[chunk];
         REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
             Catch::Matchers::Message("invalid grouped wave search label"));
     }
@@ -312,7 +319,7 @@ TEST_CASE("Grouped wave search rejects labels shared with the route",
 
 TEST_CASE("Grouped wave search locates square tiles across packed and external records", "[integration][grouped][wave-search]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs, app::k0_entry_registers);
-    const auto scratch=app::allocate_k0_wave_search_scratch();
+    const auto scratch=app::allocate_k0_wave_search_scratch(entry.bindings.serial.range, k0_vgpr_budget);
     REQUIRE((scratch.first==28 && scratch.width==25));
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     const auto selection=app::emit_k0_product_grouped_selection(entry.bindings, {124, 228}, scalar, scratch);
@@ -348,7 +355,7 @@ TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[
     auto narrow_registers=app::k0_entry_registers;
     narrow_registers.serial.range=c::make_vector_register_operand(c::register_index{30});
     const auto narrow_entry=c::emit_kernel_entry(app::k0_entry_inputs, narrow_registers);
-    const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range);
+    const auto rectangle_scratch=app::allocate_k0_wave_search_scratch(narrow_entry.bindings.serial.range, k0_vgpr_budget);
     REQUIRE(rectangle_scratch.first==32);
     REQUIRE(rectangle_scratch.width==21);
     const auto rectangle=app::emit_k0_product_grouped_selection(narrow_entry.bindings, {124, 228}, scalar,
@@ -367,6 +374,37 @@ TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[
         four_chunks[63][0]=0;
         four_chunks[64][1]=17;
         check(rectangle, four_chunks, external, 1, 64, std::pair{64u, 1u}, 4);
+    }
+}
+
+TEST_CASE("Product grouped selection reaches the sixth chunk on packed and external routes",
+          "[integration][grouped][wave-search]") {
+    constexpr unsigned gfx942_vgpr_budget = 88;
+    constexpr unsigned last_of_fifth_chunk = 319;
+    constexpr unsigned first_of_sixth_chunk = 320;
+    constexpr unsigned last_of_sixth_chunk = 383;
+    constexpr unsigned first_of_next_load = 384;
+    const auto entry = c::emit_kernel_entry(app::k0_entry_inputs, app::k0_entry_registers);
+    const auto scalar = app::resolve_k0_grouped_registers(entry.bindings).selection;
+    const auto scratch = app::allocate_k0_wave_search_scratch(entry.bindings.serial.range, gfx942_vgpr_budget);
+    const auto selection = app::emit_k0_product_grouped_selection(entry.bindings, {124, 228}, scalar,
+        scratch, {32, 32}, 6);
+
+    std::vector<dimensions> records(first_of_next_load + 1, {32, 32, 1, 19});
+    records[last_of_fifth_chunk][3] = 37;
+    records[first_of_sixth_chunk][3] = 47;
+    records[last_of_sixth_chunk][3] = 59;
+    records[first_of_next_load][3] = 73;
+    const bool external = GENERATE(false, true);
+    SECTION("Boundary workgroups select the expected record and require the expected number of loads") {
+        const auto [workgroup, loads] = GENERATE_COPY(Catch::Generators::table<unsigned, unsigned>({
+            {last_of_fifth_chunk, 6}, {first_of_sixth_chunk, 6},
+            {last_of_sixth_chunk, 6}, {first_of_next_load, 7},
+        }));
+        check(selection, records, external, 1, workgroup, std::pair{workgroup, 0u}, loads);
+    }
+    SECTION("Work beyond the final record terminates") {
+        check(selection, records, external, 1, first_of_next_load + 1, std::nullopt, 7);
     }
 }
 

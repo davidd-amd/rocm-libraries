@@ -11,7 +11,7 @@
 namespace tensilelite::codegen {
 
 struct grouped_wave_search {
-    static constexpr unsigned lanes=64, rows=4, row_lanes=lanes/rows, chunks=5, dimension_words=4;
+    static constexpr unsigned lanes=64, rows=4, row_lanes=lanes/rows, chunks=5, max_chunks=6, dimension_words=4;
     static constexpr unsigned temporary_words=5;
     register_operand scratch; // Active dimension blocks followed by lane id, offset, count, prefix and temporary.
     std::array<unsigned, 2> macro_tile{32, 32};
@@ -22,7 +22,7 @@ struct grouped_wave_search {
 
 struct grouped_wave_labels {
     std::string_view one, loop, loads_done, has_tile;
-    std::array<std::string_view, grouped_wave_search::chunks> last, hit, select;
+    std::array<std::string_view, grouped_wave_search::max_chunks> last, hit, select;
 };
 
 namespace grouped_wave_detail {
@@ -36,7 +36,7 @@ inline constexpr std::string_view product_mask_comment="mask ArgType domain (bit
 
 inline void validate(const kernel_entry_bindings& entry, const grouped_selection_registers& scalar,
     const grouped_labels& routes, const grouped_wave_search& wave, const grouped_wave_labels& labels) {
-    if (!wave.active_chunks || wave.active_chunks>shape::chunks)
+    if (!wave.active_chunks || wave.active_chunks>shape::max_chunks)
         throw std::invalid_argument("grouped wave chunk count exceeds scratch capacity or is zero");
     batch_detail::shape(wave.scratch, operand_bank::vector, shape::scratch_words(wave.active_chunks), shape::dimension_words);
     batch_detail::shape(entry.serial.range, operand_bank::vector, 1);
@@ -50,11 +50,11 @@ inline void validate(const kernel_entry_bindings& entry, const grouped_selection
         scalar.route, scalar.stride, scalar.walk_offset, scalar.cumulative, scalar.problem_tiles, scalar.tiles_n});
     for (auto tile:wave.macro_tile)
         if (!std::has_single_bit(tile)) throw std::invalid_argument("grouped wave tile must be a power of two");
-    std::array<std::string_view, 4+3*shape::chunks> names{
+    std::array<std::string_view, 4+3*shape::max_chunks> names{
         labels.one, labels.loop, labels.loads_done, labels.has_tile};
     std::copy(labels.last.begin(), labels.last.end(), names.begin()+4);
-    std::copy(labels.hit.begin(), labels.hit.end(), names.begin()+4+shape::chunks);
-    std::copy(labels.select.begin(), labels.select.end(), names.begin()+4+2*shape::chunks);
+    std::copy(labels.hit.begin(), labels.hit.end(), names.begin()+4+shape::max_chunks);
+    std::copy(labels.select.begin(), labels.select.end(), names.begin()+4+2*shape::max_chunks);
     const std::array route_names{routes.entry, routes.external_valid, routes.external_valid_end,
         routes.loop, routes.last, routes.found, routes.load_external, routes.load_end, routes.route_join};
     for (auto name:names) {

@@ -150,32 +150,60 @@ TEST_CASE("Product K0 descriptor accounts for live registers and rounded accumul
     }
 }
 
-TEST_CASE("Product K0 grouped search reserves whole chunks before the fixed temporary window",
+TEST_CASE("Product K0 grouped search fits whole chunks and their temporaries in a register budget",
           "[isolated-unit][product-scratch]")
 {
-    SECTION("It reserves five chunks for the captured K0 and one chunk at the upper bound")
+    constexpr unsigned k0_vgpr_budget = 56;
+    SECTION("The captured wide, narrow, and gfx942 budgets preserve their different chunk counts")
     {
-        const auto [serial, first, count] = GENERATE(table<unsigned, unsigned, unsigned>({
-            {26, 28, 25}, {43, 44, 9},
+        const auto [serial, budget, first, count] = GENERATE(table<unsigned, unsigned, unsigned, unsigned>({
+            {26, 56, 28, 25},
+            {30, 56, 32, 21},
+            {26, 88, 28, 29},
         }));
-        CAPTURE(serial);
-        const auto scratch = app::allocate_k0_wave_search_scratch(make_vector_register_operand(register_index{serial}));
+        CAPTURE(serial, budget);
+        const auto scratch = app::allocate_k0_wave_search_scratch(
+            make_vector_register_operand(register_index{serial}), budget);
         CHECK(scratch.bank == c::operand_bank::vector);
         CHECK(scratch.first == first);
         CHECK(scratch.width == count);
     }
-    SECTION("An extra register on either end would overlap or exceed the captured schedule")
+    SECTION("An exact fit admits a whole chunk and every temporary")
     {
-        const auto serial = GENERATE(23u, 44u);
-        CAPTURE(serial);
-        REQUIRE_THROWS_MATCHES(app::allocate_k0_wave_search_scratch(make_vector_register_operand(register_index{serial})),
-                               std::invalid_argument, Message("unsupported grouped search register window"));
+        // The aligned window starts at v28. One chunk ends at v36, six end at v56.
+        const auto [budget, count] = GENERATE(table<unsigned, unsigned>({{37, 9}, {57, 29}}));
+        CAPTURE(budget);
+        const auto scratch = app::allocate_k0_wave_search_scratch(
+            make_vector_register_operand(register_index{26}), budget);
+        CHECK(scratch.first == 28);
+        CHECK(scratch.width == count);
+        CHECK(scratch.first + scratch.width == budget);
+    }
+    SECTION("A budget with less than one aligned chunk cannot be used")
+    {
+        const auto [serial, budget] = GENERATE(table<unsigned, unsigned>({{26, 36}, {44, 56}, {26, 0}}));
+        CAPTURE(serial, budget);
+        REQUIRE_THROWS_MATCHES(
+            app::allocate_k0_wave_search_scratch(make_vector_register_operand(register_index{serial}), budget),
+            std::invalid_argument, Message("unsupported grouped search register window"));
+    }
+    SECTION("A larger hardware budget cannot address registers beyond the operand encoder")
+    {
+        constexpr unsigned hardware_budget = 140;
+        // The operand encoder ends at v127 even when the hardware budget allows more.
+        const auto scratch = app::allocate_k0_wave_search_scratch(
+            make_vector_register_operand(register_index{115}), hardware_budget);
+        CHECK(scratch.first == 116);
+        CHECK(scratch.width == 9);
+        REQUIRE_THROWS_MATCHES(
+            app::allocate_k0_wave_search_scratch(make_vector_register_operand(register_index{123}), hardware_budget),
+            std::invalid_argument, Message("unsupported grouped search register window"));
     }
     SECTION("The serial binding occupies exactly one vector register")
     {
         const auto reg = GENERATE(make_scalar_register_operand(register_index{26}),
             make_vector_register_operand(register_index{26}, register_count{2}));
-        REQUIRE_THROWS_MATCHES(app::allocate_k0_wave_search_scratch(reg), std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(app::allocate_k0_wave_search_scratch(reg, k0_vgpr_budget), std::invalid_argument,
                                Message("grouped search serial register"));
     }
 }
@@ -252,11 +280,10 @@ TEST_CASE("K0 worker facts report a resource-limited occupancy and fixed schedul
         CHECK(facts.macro_tile == std::array{32u, 32u, 32u});
         CHECK(facts.threads == 256);
     }
-    SECTION("An extra register allocation block lowers the VGPR-limited occupancy")
+    SECTION("Padding before the accumulators lowers the VGPR-limited occupancy")
     {
-        // At 68 live registers, eight wavefront allocations no longer fit.
+        // The accumulators end at register 68, so eight wavefront allocations no longer fit.
         config.registers.accumulator_offset = 64;
-        config.registers.vector = 64;
         const auto facts = k::detail::k0_worker_facts(config, 450);
         CHECK(facts.cu_occupancy == 7);
         CHECK(facts.math_clocks_unrolled_loop == 450);

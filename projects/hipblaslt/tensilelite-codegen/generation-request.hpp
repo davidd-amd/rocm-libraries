@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "cdna-workgroup-budget.hpp"
 #include "app/k0-product-profiles.hpp"
 
 namespace tensilelite::kernel {
@@ -59,20 +60,17 @@ struct product_worker_facts {
 
 namespace detail {
 
-inline product_worker_facts k0_worker_facts(const codegen::kernel_configuration& config, unsigned math_clocks) {
+inline product_worker_facts k0_worker_facts(const codegen::kernel_configuration& config, unsigned math_clocks,
+    codegen::amdgpu_target target = codegen::gfx950_target) {
     const std::array tile{config.tile[0], config.tile[1], config.depth_u};
     constexpr unsigned prefetch_global_read=2;
-    // gfx950 wave64 ownership in the pinned writer's hardware_caps.hpp
-    // and KernelWriterAssembly.getOccupancy.
-    constexpr unsigned physical_vgprs=512, physical_sgprs=800;
-    constexpr unsigned waves_per_simd=8, lds_bytes=163840, lds_granule=256;
-    const auto rounded=[](unsigned n, unsigned granule) { return ((n+granule-1)/granule)*granule; };
-    const auto assigned_vgprs=rounded(config.registers.accumulator_offset+config.registers.accumulator_count,
-        physical_vgprs/64);
-    const auto occupancy=std::min({physical_vgprs/assigned_vgprs, physical_sgprs/config.registers.scalar,
-        lds_bytes/rounded(config.lds_bytes, lds_granule), waves_per_simd});
-    return {occupancy, prefetch_global_read, math_clocks, config.depth_u/config.mfma.k, 0,
-        std::nullopt, tile, static_cast<unsigned>(config.workgroup.threads())};
+    const auto threads = static_cast<unsigned>(config.workgroup.threads());
+    // The emitted accumulator placement can leave padding beyond the live VGPRs.
+    const auto budget = codegen::estimate_cdna_workgroup_budget(target,
+        {.threads = threads, .lds_bytes = config.lds_bytes, .scalar_registers = config.registers.scalar,
+         .vector_registers = config.registers.accumulator_offset, .accumulator_registers = config.registers.accumulator_count});
+    return {budget.resident_workgroups, prefetch_global_read, math_clocks, config.depth_u/config.mfma.k, 0,
+        std::nullopt, tile, threads};
 }
 
 } // namespace detail

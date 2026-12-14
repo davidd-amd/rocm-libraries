@@ -90,6 +90,7 @@ if(BUILD_TESTING)
     endfunction()
 
     add_codegen_unit_test(target-architecture-test target-architecture-test.cpp)
+    add_codegen_unit_test(cdna-workgroup-budget-test cdna-workgroup-budget-test.cpp)
     add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp MIXED)
     target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder probe-planning register-allocation)
     add_codegen_unit_test(k1-reduction-tail-test k1-reduction-tail-test.cpp)

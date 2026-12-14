@@ -40,11 +40,19 @@ inline generated generate_ordinary(codegen::kernel_configuration config, std::st
     if (config.lds_bytes!=geometry.lds_bytes)
         throw std::invalid_argument("ordinary LDS allocation does not match reduction layout");
     const auto profile=product_math_clocks ? app::k0_source_profile::product : app::k0_source_profile::historical;
-    const auto scratch=product_math_clocks
-        ? std::optional{app::allocate_k0_wave_search_scratch(geometry.serial())} : std::nullopt;
-    if (scratch)
-        config.registers=app::k0_product_descriptor(symbol, *scratch, geometry.serial().first+1,
-            geometry.scalar_scratch().first+geometry.scalar_scratch().width).registers;
+    std::optional<codegen::register_operand> scratch;
+    if (product_math_clocks) {
+        const auto serial = geometry.serial();
+        const auto scalar_scratch = geometry.scalar_scratch();
+        const unsigned live_vgprs = serial.first + serial.width;
+        const unsigned live_sgprs = scalar_scratch.first + scalar_scratch.width;
+        const auto budget = codegen::estimate_cdna_workgroup_budget(codegen::gfx950_target,
+            {.threads = geometry.workgroup_threads, .lds_bytes = config.lds_bytes,
+             .scalar_registers = live_sgprs, .vector_registers = live_vgprs,
+             .accumulator_registers = config.registers.accumulator_count});
+        scratch = app::allocate_k0_wave_search_scratch(serial, budget.vector_register_limit);
+        config.registers = app::k0_product_descriptor(symbol, *scratch, live_vgprs, live_sgprs).registers;
+    }
     const auto layout=app::k0_reference_layout(config, symbol);
     std::ostringstream stream;
     std::vector<app::k0_region> regions;
