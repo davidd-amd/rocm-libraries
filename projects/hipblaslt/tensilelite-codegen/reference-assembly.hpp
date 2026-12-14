@@ -3,6 +3,7 @@
 
 #pragma once
 #include "resources.hpp"
+#include "target-architecture.hpp"
 
 #include <array>
 #include <cstdint>
@@ -101,7 +102,8 @@ struct reference_srd_upper_word { std::uint32_t bits; };
 struct reference_declarations { std::string_view text; };
 
 struct reference_heading {
-    std::string_view architecture, symbol;
+    amdgpu_target target;
+    std::string_view symbol;
     unsigned text_alignment=8, descriptor_alignment=6;
 };
 
@@ -253,8 +255,8 @@ inline void instruction(std::ostream& out, const assembly_instruction& instructi
 inline void section(std::ostream& out, const reference_heading& value, const reference_render_style&) {
     out << '\n';
     banner(out, "Begin Kernel");
-    out << ".amdgcn_target \"amdgcn-amd-amdhsa--" << value.architecture << "\"\n"
-        << ".text\n.protected " << value.symbol << "\n.globl " << value.symbol
+    emit_target_directive(out, value.target);
+    out << ".text\n.protected " << value.symbol << "\n.globl " << value.symbol
         << "\n.p2align " << value.text_alignment << "\n.type " << value.symbol
         << ",@function\n.section .rodata,#alloc\n.p2align " << value.descriptor_alignment << '\n';
 }

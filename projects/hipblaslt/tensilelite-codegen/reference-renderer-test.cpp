@@ -241,7 +241,7 @@ TEST_CASE("Reference aliases and alignment are rendered as assembler directives"
 
 TEST_CASE("Reference headings and configuration report the supplied kernel properties", "[reference-renderer][isolated-unit]") {
     const c::kernel_assembly model{{
-        c::reference_heading{"gfx950", "sample", 7, 5},
+        c::reference_heading{c::gfx950_target, "sample", 7, 5},
         c::reference_config{{.scalar=44, .vector=33, .accumulator_offset=36, .accumulator_count=4},
             {2, 3}, {4, 8}, {1, 2}, {4, 8}, {true, false}, true},
     }};

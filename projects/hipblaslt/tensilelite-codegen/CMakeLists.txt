@@ -89,6 +89,7 @@ if(BUILD_TESTING)
         set_tests_properties(${test} PROPERTIES LABELS "integration;catch2")
     endfunction()
 
+    add_codegen_unit_test(target-architecture-test target-architecture-test.cpp)
     add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp MIXED)
     target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder probe-planning register-allocation)
     add_codegen_unit_test(k1-reduction-tail-test k1-reduction-tail-test.cpp)
@@ -169,7 +170,7 @@ if(BUILD_TESTING)
         TL_BATCH_CASES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/batch-cases.txt")
 
     foreach(probe IN ITEMS descriptor-emission-fixture batch-emission-fixture routing-emission-fixture
-                          mfma activations fragments)
+                          target-descriptor-fixture mfma activations fragments)
         add_prototype_executable(${probe} "${probe}.cpp")
     endforeach()
 
@@ -213,6 +214,38 @@ if(BUILD_TESTING)
         add_probe_check(${probe}-probe ${probe} stdout)
     endforeach()
     add_probe_check(routing-test-probe routing-emission-fixture stdout)
+
+    set(TL_TARGET_DESCRIPTOR_LLVM_BIN "" CACHE PATH "LLVM bin directory for the multi-architecture descriptor checks")
+    if(TL_TARGET_DESCRIPTOR_LLVM_BIN)
+        if(NOT TL_ENABLE_ASSEMBLY_CHECKS)
+            message(FATAL_ERROR "Multi-architecture descriptor checks require TL_ENABLE_ASSEMBLY_CHECKS")
+        endif()
+        foreach(tool IN ITEMS llvm-mc llvm-readobj)
+            if(NOT EXISTS "${TL_TARGET_DESCRIPTOR_LLVM_BIN}/${tool}")
+                message(FATAL_ERROR "TL_TARGET_DESCRIPTOR_LLVM_BIN is missing ${tool}")
+            endif()
+        endforeach()
+
+        function(add_target_descriptor_check target_id wavefront accumulator_offset)
+            set(name "target-descriptor-${target_id}-wave${wavefront}")
+            add_test(NAME "${name}" COMMAND "${CMAKE_COMMAND}"
+                "-DFIXTURE=$<TARGET_FILE:target-descriptor-fixture>"
+                "-DLLVM_MC=${TL_TARGET_DESCRIPTOR_LLVM_BIN}/llvm-mc"
+                "-DLLVM_READOBJ=${TL_TARGET_DESCRIPTOR_LLVM_BIN}/llvm-readobj"
+                "-DTARGET_ID=${target_id}" "-DWAVEFRONT=${wavefront}"
+                "-DACCUMULATOR_OFFSET=${accumulator_offset}"
+                "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/target-descriptors/${name}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check-target-descriptor.cmake")
+            set_tests_properties("${name}" PROPERTIES LABELS "integration;application;cpu-assembly")
+        endfunction()
+
+        add_target_descriptor_check(gfx908 64 0)
+        add_target_descriptor_check(gfx942 64 4)
+        add_target_descriptor_check(gfx1100 32 0)
+        add_target_descriptor_check(gfx1100 64 0)
+        add_target_descriptor_check(gfx1200 32 0)
+        add_target_descriptor_check(gfx1250 32 0)
+    endif()
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME codegen-sibling-checkpoint COMMAND "${CMAKE_COMMAND}"

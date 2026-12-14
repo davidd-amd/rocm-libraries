@@ -190,7 +190,7 @@ inline k0_reference_layout_data reference_layout(std::string_view symbol, const 
     end.label("label_KernelEnd");
     end.emit("s_endpgm");
     return {
-        {{c::reference_heading{"gfx950", symbol}}},
+        {{c::reference_heading{c::gfx950_target, symbol}}},
         {{c::reference_config{config.registers, {4, 1}, {config.tile[0]/4, config.tile[1]}, {1, 1},
             config.global_read_width, {false, false}, config.scalar_global_read_offsets}}},
         entry_aliases(allocation, vectors, symbol, config, load_widths),

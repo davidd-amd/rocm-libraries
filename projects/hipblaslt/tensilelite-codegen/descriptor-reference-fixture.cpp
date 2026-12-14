@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
             save(out/"2.s", metadata_text.str());
         } else if (argc==3 && std::string_view(argv[1])=="--emit-descriptor-reference-probe") {
             const auto symbol=descriptor.symbol;
-            const c::kernel_assembly header{{c::reference_heading{"gfx950", symbol}}};
+            const c::kernel_assembly header{{c::reference_heading{descriptor.target, symbol}}};
             std::ostringstream source;
             source << c::render_reference_assembly(header) << descriptor_text.str() << ".text\n"
                 << metadata_text.str() << symbol << ":\n  s_endpgm\n.size " << symbol << ", .-" << symbol << '\n';
