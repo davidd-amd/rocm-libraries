@@ -8,7 +8,7 @@
 
 namespace tensilelite::codegen {
 struct entry_registers {
-    bool workgroup_x=true,workgroup_y=true,workgroup_z=true;
+    bool workgroup_x=true, workgroup_y=true, workgroup_z=true;
     unsigned workitem_id=0;
 };
 struct kernarg_preload {
@@ -19,12 +19,12 @@ struct kernel_descriptor {
     std::string_view symbol;
     resource_usage registers;
     entry_registers entry{};
-    unsigned group_segment_bytes=0,private_segment_bytes=0,max_workgroup_size=256;
+    unsigned group_segment_bytes=0, private_segment_bytes=0, max_workgroup_size=256;
     declaration_style style=declaration_style::probe;
     std::optional<kernarg_preload> preload=std::nullopt;
-    unsigned kernargs_version=0,wavefront=64;
+    unsigned kernargs_version=0, wavefront=64;
 };
-inline void validate_descriptor(const kernel_descriptor& descriptor,const auto& layout) {
+inline void validate_descriptor(const kernel_descriptor& descriptor, const auto& layout) {
     const auto symbol=descriptor.symbol;
     const auto letter=[](char c) { return (c>='a' && c<='z') || (c>='A' && c<='Z') || c=='_'; };
     if(symbol.empty() || !letter(symbol.front())) throw std::invalid_argument("kernel symbol");
@@ -35,7 +35,7 @@ inline void validate_descriptor(const kernel_descriptor& descriptor,const auto& 
     const auto& entry=descriptor.entry;
     unsigned user_sgprs=2;
     if (descriptor.preload) {
-        const auto [dwords,offset]=*descriptor.preload;
+        const auto [dwords, offset]=*descriptor.preload;
         const auto segment_dwords=layout.segment_bytes/4;
         // gfx950 provides at most 16 user SGPRs, including the two for the argument pointer.
         if (!dwords || dwords>14 || offset>segment_dwords || dwords>segment_dwords-offset)
@@ -55,8 +55,8 @@ inline void validate_descriptor(const kernel_descriptor& descriptor,const auto& 
         throw std::invalid_argument("prototype workgroup bound");
 }
 // The full writer can put its configuration banner between these two declarations.
-inline void emit_launch_descriptor(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
-    validate_descriptor(descriptor,layout);
+inline void emit_launch_descriptor(std::ostream& out, const kernel_descriptor& descriptor, const auto& layout) {
+    validate_descriptor(descriptor, layout);
     const auto& usage=descriptor.registers;
     const auto& entry=descriptor.entry;
     const bool reference=descriptor.style==declaration_style::tensile;
@@ -82,8 +82,8 @@ inline void emit_launch_descriptor(std::ostream& out,const kernel_descriptor& de
     }
     out << ".end_amdhsa_kernel\n";
 }
-inline void emit_launch_metadata(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
-    validate_descriptor(descriptor,layout);
+inline void emit_launch_metadata(std::ostream& out, const kernel_descriptor& descriptor, const auto& layout) {
+    validate_descriptor(descriptor, layout);
     const auto name=descriptor.symbol;
     const auto& usage=descriptor.registers;
     const bool reference=descriptor.style==declaration_style::tensile;
@@ -94,36 +94,36 @@ inline void emit_launch_metadata(std::ostream& out,const kernel_descriptor& desc
         << "amdhsa.kernels:\n  - .name: " << name << "\n    .symbol: '" << name << ".kd'\n";
     if (reference)
         out << "    .language:                   OpenCL C\n    .language_version:\n      - 2\n      - 0\n";
-    argument_metadata(out,layout,descriptor.style);
+    argument_metadata(out, layout, descriptor.style);
     const auto column=reference ? 33u:0u;
-    metadata_value(out,"    .group_segment_fixed_size",descriptor.group_segment_bytes,column);
-    metadata_value(out,"    .kernarg_segment_align",layout.segment_alignment,column);
-    metadata_value(out,"    .kernarg_segment_size",layout.segment_bytes,column);
-    metadata_value(out,"    .max_flat_workgroup_size",descriptor.max_workgroup_size,column);
-    metadata_value(out,"    .private_segment_fixed_size",descriptor.private_segment_bytes,column);
-    if (!reference) metadata_value(out,"    .agpr_count",usage.accumulator_count);
-    metadata_value(out,"    .sgpr_count",usage.scalar,column);
-    metadata_value(out,"    .sgpr_spill_count",0,column);
-    metadata_value(out,"    .vgpr_count",usage.vector,column);
-    metadata_value(out,"    .vgpr_spill_count",0,column);
-    metadata_value(out,"    .wavefront_size",descriptor.wavefront,column);
+    metadata_value(out, "    .group_segment_fixed_size", descriptor.group_segment_bytes, column);
+    metadata_value(out, "    .kernarg_segment_align", layout.segment_alignment, column);
+    metadata_value(out, "    .kernarg_segment_size", layout.segment_bytes, column);
+    metadata_value(out, "    .max_flat_workgroup_size", descriptor.max_workgroup_size, column);
+    metadata_value(out, "    .private_segment_fixed_size", descriptor.private_segment_bytes, column);
+    if (!reference) metadata_value(out, "    .agpr_count", usage.accumulator_count);
+    metadata_value(out, "    .sgpr_count", usage.scalar, column);
+    metadata_value(out, "    .sgpr_spill_count", 0, column);
+    metadata_value(out, "    .vgpr_count", usage.vector, column);
+    metadata_value(out, "    .vgpr_spill_count", 0, column);
+    metadata_value(out, "    .wavefront_size", descriptor.wavefront, column);
     out << "...\n.end_amdgpu_metadata\n";
 }
-inline void emit_descriptor(std::ostream& out,const kernel_descriptor& descriptor,const auto& layout) {
-    validate_descriptor(descriptor,layout);
+inline void emit_descriptor(std::ostream& out, const kernel_descriptor& descriptor, const auto& layout) {
+    validate_descriptor(descriptor, layout);
     out << ".section .rodata,#alloc\n.p2align 6\n";
-    emit_launch_descriptor(out,descriptor,layout);
-    emit_launch_metadata(out,descriptor,layout);
+    emit_launch_descriptor(out, descriptor, layout);
+    emit_launch_metadata(out, descriptor, layout);
 }
-inline void emit_kernel(std::ostream& out,const instruction_sequence& body,const auto& layout,const kernel_descriptor& descriptor) {
-    validate_descriptor(descriptor,layout);
-    const auto observed=resources(body,0,0);
+inline void emit_kernel(std::ostream& out, const instruction_sequence& body, const auto& layout, const kernel_descriptor& descriptor) {
+    validate_descriptor(descriptor, layout);
+    const auto observed=resources(body, 0, 0);
     if(descriptor.registers.scalar<observed.scalar || descriptor.registers.vector<observed.vector)
         throw std::invalid_argument("body exceeds declared register resources");
     const auto name=descriptor.symbol;
     out<<".amdgcn_target \"amdgcn-amd-amdhsa--gfx950\"\n.text\n.globl "<<name
        <<"\n.p2align 8\n.type "<<name<<",@function\n"<<name<<":\n"<<body
        <<".size "<<name<<", .-"<<name<<"\n";
-    emit_descriptor(out,descriptor,layout);
+    emit_descriptor(out, descriptor, layout);
 }
 }

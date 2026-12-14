@@ -281,9 +281,9 @@ TEST_CASE("Reference SRD upper word spells the raw value and decoded bit fields"
 TEST_CASE("Reference comments and banners preserve indentation and blank delimiters", "[reference-renderer][isolated-unit]") {
     const c::kernel_assembly model{{
         c::reference_banner{"Stores"},
-        c::reference_comment{"Wait for C",c::reference_comment_style::line,2},
+        c::reference_comment{"Wait for C", c::reference_comment_style::line, 2},
         c::reference_blank{},
-        c::reference_comment{"D ready",c::reference_comment_style::block,4},
+        c::reference_comment{"D ready", c::reference_comment_style::block, 4},
     }};
     CHECK(c::render_reference_assembly(model) ==
         "/******************************************/\n"

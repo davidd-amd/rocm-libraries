@@ -7,14 +7,14 @@
 #include <fstream>
 #include <iostream>
 
-int main(int argc,char** argv) {
+int main(int argc, char** argv) {
     if (argc!=2) return 2;
     namespace kernel=tensilelite::kernel;
     namespace fs=std::filesystem;
     try {
         const fs::path evidence=argv[1];
         if (!fs::create_directory(evidence)) throw std::runtime_error("evidence directory already exists");
-        if (!std::holds_alternative<kernel::generation_error>(kernel::generate({"k0","gfx1100",64})))
+        if (!std::holds_alternative<kernel::generation_error>(kernel::generate({"k0", "gfx1100", 64})))
             throw std::runtime_error("unsupported target did not return an error");
         for (unsigned round=1;round<=3;++round) {
             const auto result=kernel::generate(kernel::k0_request);
@@ -28,7 +28,7 @@ int main(int argc,char** argv) {
                 throw std::runtime_error("K0 returned inconsistent launch information");
             const auto directory=evidence/("in-process-"+std::to_string(round));
             if (!fs::create_directory(directory)) throw std::runtime_error("output already exists");
-            std::ofstream source(directory/generated.primary.name,std::ios::binary);
+            std::ofstream source(directory/generated.primary.name, std::ios::binary);
             source.exceptions(std::ios::failbit|std::ios::badbit);
             source << generated.primary.source;
             source.close();

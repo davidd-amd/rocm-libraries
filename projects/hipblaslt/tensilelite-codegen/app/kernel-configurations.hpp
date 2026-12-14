@@ -13,18 +13,18 @@
 namespace tensilelite::app {
 
 inline constexpr codegen::kernel_configuration ordinary_gfx950{
-    {32,32},{2,2},{1,1},{32,8,1},{},64,32,1,12672,0,{76,27,32,4},
-    codegen::matrix_layout_order::ba,codegen::launch_abi::ordinary_offsets,true,false};
+    {32, 32}, {2, 2}, {1, 1}, {32, 8, 1}, {}, 64, 32, 1, 12672, 0, {76, 27, 32, 4},
+    codegen::matrix_layout_order::ba, codegen::launch_abi::ordinary_offsets, true, false};
 inline constexpr codegen::kernel_configuration grouped_gfx950{
-    {16,16},{1,1},{4,8},{16,4,1},{},64,32,4,6528,1280,{70,44,48,4},
-    codegen::matrix_layout_order::ab,codegen::launch_abi::grouped_external,false,true};
+    {16, 16}, {1, 1}, {4, 8}, {16, 4, 1}, {}, 64, 32, 4, 6528, 1280, {70, 44, 48, 4},
+    codegen::matrix_layout_order::ab, codegen::launch_abi::grouped_external, false, true};
 static_assert(codegen::validate_configuration(ordinary_gfx950).empty());
 static_assert(codegen::validate_configuration(grouped_gfx950).empty());
 
 inline constexpr auto grouped_gfx950_launch=[] {
     // K1 keeps the same launch fields and offsets up to activationType.
-    std::array<codegen::launch_argument,29> fields{};
-    std::copy_n(k0_launch_fields.begin(),fields.size(),fields.begin());
+    std::array<codegen::launch_argument, 29> fields{};
+    std::copy_n(k0_launch_fields.begin(), fields.size(), fields.begin());
     return codegen::make_packed_launch_argument_layout(fields);
 }();
 static_assert(grouped_gfx950_launch.payload_bytes==140 && grouped_gfx950_launch.segment_bytes==144);
@@ -45,7 +45,7 @@ inline constexpr const codegen::external_record_layout& external_layout(codegen:
 }
 
 inline constexpr codegen::kernel_descriptor configure_descriptor(
-    codegen::kernel_descriptor descriptor,const codegen::kernel_configuration& config) {
+    codegen::kernel_descriptor descriptor, const codegen::kernel_configuration& config) {
     descriptor.registers=config.registers;
     descriptor.group_segment_bytes=config.lds_bytes;
     descriptor.wavefront=config.wavefront;

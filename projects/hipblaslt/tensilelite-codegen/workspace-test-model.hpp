@@ -20,11 +20,11 @@ using c::register_count;
 enum class workspace_exit { fallthrough, final_epilogue, kernel_end };
 
 struct workspace_machine {
-    std::array<std::uint32_t,c::prototype_register_bound> scalar{},vector{};
-    std::array<std::uint32_t,4> accumulators{0xc3a00000,0x44500000,0x3f800000,0xc0000000};
-    std::vector<std::pair<std::uint64_t,std::uint32_t>> stores;
+    std::array<std::uint32_t, c::prototype_register_bound> scalar{}, vector{};
+    std::array<std::uint32_t, 4> accumulators{0xc3a00000, 0x44500000, 0x3f800000, 0xc0000000};
+    std::vector<std::pair<std::uint64_t, std::uint32_t>> stores;
     unsigned clipped=0;
-    bool scc=false,exec=true;
+    bool scc=false, exec=true;
 
     auto& word(c::register_operand r) {
         return (r.bank==c::operand_bank::scalar ? scalar : vector).at(r.first);
@@ -34,19 +34,19 @@ struct workspace_machine {
         REQUIRE(r.width==2);
         return std::uint64_t(word(r))|(std::uint64_t(word(r.part(1)))<<32);
     }
-    void write(c::register_operand r,std::uint64_t n) {
+    void write(c::register_operand r, std::uint64_t n) {
         word(r)=static_cast<std::uint32_t>(n);
         if (r.width==2) word(r.part(1))=static_cast<std::uint32_t>(n>>32);
         else REQUIRE(r.width==1);
     }
 
-    workspace_exit run(const c::kernel_assembly& assembly,c::accumulator_range agpr,
-        std::string_view direct={},std::string_view end={}) {
-        std::map<std::string_view,std::size_t> labels;
+    workspace_exit run(const c::kernel_assembly& assembly, c::accumulator_range agpr,
+        std::string_view direct={}, std::string_view end={}) {
+        std::map<std::string_view, std::size_t> labels;
         std::vector<const c::assembly_instruction*> program;
         for (const auto& section:assembly.sections) {
             if (const auto* label=std::get_if<c::reference_label>(&section))
-                labels.emplace(label->name,program.size());
+                labels.emplace(label->name, program.size());
             if (const auto* body=std::get_if<c::reference_instructions>(&section))
                 for (const auto& node:body->sequence.nodes()) program.push_back(&std::get<c::assembly_instruction>(node));
         }
@@ -62,7 +62,7 @@ struct workspace_machine {
                 if (const auto* r=std::get_if<c::register_operand>(&operand)) return read(*r);
                 return static_cast<std::uint32_t>(std::get<std::int64_t>(operand));
             };
-            const auto put=[&](std::uint64_t n) { write(reg(0),n); };
+            const auto put=[&](std::uint64_t n) { write(reg(0), n); };
             if (op=="s_branch" || op=="s_cbranch_scc1" || op=="s_cbranch_scc0") {
                 if ((op=="s_cbranch_scc1" && !scc) || (op=="s_cbranch_scc0" && scc)) continue;
                 const auto target=text(0);
@@ -141,7 +141,7 @@ struct workspace_machine {
                 const auto offset=value(1);
                 REQUIRE((desc.width==4 && value(3)==0));
                 if (offset>=word(desc.part(2))) ++clipped;
-                else stores.emplace_back(read(make_scalar_register_operand(register_index{desc.first},register_count{2}))+offset,value(0));
+                else stores.emplace_back(read(make_scalar_register_operand(register_index{desc.first}, register_count{2}))+offset, value(0));
             } else if (op=="s_waitcnt") REQUIRE(text(0)=="lgkmcnt(0)");
             else if (op=="s_nop") REQUIRE(value(0)==0);
             else throw std::runtime_error("unmodeled workspace instruction: "+op);

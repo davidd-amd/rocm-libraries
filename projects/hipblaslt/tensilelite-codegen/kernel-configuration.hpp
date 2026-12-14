@@ -11,27 +11,27 @@
 namespace tensilelite::codegen {
 
 struct mfma_shape {
-    unsigned m=16,n=16,k=16,blocks=1;
+    unsigned m=16, n=16, k=16, blocks=1;
     constexpr bool operator==(const mfma_shape&) const=default;
 };
 
-enum class matrix_layout_order { ba,ab };
-enum class launch_abi { ordinary_offsets,grouped_external };
+enum class matrix_layout_order { ba, ab };
+enum class launch_abi { ordinary_offsets, grouped_external };
 
 struct workgroup_shape {
-    unsigned x,y,z;
+    unsigned x, y, z;
     constexpr std::uint64_t threads() const { return std::uint64_t(x)*y*z; }
 };
 
 struct kernel_configuration {
-    std::array<unsigned,2> tile,wave_group,global_read_width;
+    std::array<unsigned, 2> tile, wave_group, global_read_width;
     workgroup_shape workgroup;
     mfma_shape mfma;
-    unsigned wavefront,depth_u,store_width,lds_bytes,epilogue_lds_base;
+    unsigned wavefront, depth_u, store_width, lds_bytes, epilogue_lds_base;
     resource_usage registers;
     matrix_layout_order operand_order;
     launch_abi arguments;
-    bool scalar_global_read_offsets,beta_only_bias;
+    bool scalar_global_read_offsets, beta_only_bias;
 };
 
 inline constexpr std::string_view mfma_opcode(mfma_shape shape) {
@@ -40,7 +40,7 @@ inline constexpr std::string_view mfma_opcode(mfma_shape shape) {
 }
 
 inline constexpr std::string_view validate_configuration(const kernel_configuration& config) {
-    const auto [x,y,z]=config.workgroup;
+    const auto [x, y, z]=config.workgroup;
     if (config.wavefront!=64) return "wavefront";
     if (!x || !y || !z || x>256 || y>256 || z>256 || config.workgroup.threads()>256 ||
         config.workgroup.threads()%config.wavefront)

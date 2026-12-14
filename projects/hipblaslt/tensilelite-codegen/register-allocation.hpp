@@ -69,7 +69,7 @@ constexpr void validate_register_request(const register_role& role, register_lim
         throw std::invalid_argument("misaligned or out-of-bounds pin: "+std::string(role.name));
     if (role.bank!=register_bank::agpr && role.fixed_first) {
         const auto bank=role.bank==register_bank::sgpr?operand_bank::scalar:operand_bank::vector;
-        register_operand{.bank=bank,.first=*role.fixed_first,.width=role.width}.validate();
+        register_operand{.bank=bank, .first=*role.fixed_first, .width=role.width}.validate();
     }
 }
 

@@ -25,23 +25,23 @@ inline constexpr std::string_view k0_reference_symbol =
 
 inline constexpr codegen::kernel_descriptor k0_reference_descriptor{
     .symbol=k0_reference_symbol,
-    .registers={76,27,32,4},
+    .registers={76, 27, 32, 4},
     .group_segment_bytes=k0_entry_inputs.lds_bytes,
     .style=codegen::declaration_style::tensile,
-    .preload=codegen::kernarg_preload{k0_entry_inputs.preload.dwords,k0_entry_inputs.preload.dword_offset},
+    .preload=codegen::kernarg_preload{k0_entry_inputs.preload.dwords, k0_entry_inputs.preload.dword_offset},
     .kernargs_version=3,
 };
 
 // The product adapter resolves the export name separately from the assembly
 // filename and code object group. Share the same descriptor with every
 // declaration; obtain the vector watermark from the grouped scratch binding.
-inline codegen::kernel_descriptor k0_product_descriptor(std::string_view export_name,codegen::register_operand wave_scratch,
-    unsigned live_vgprs,unsigned live_sgprs) {
+inline codegen::kernel_descriptor k0_product_descriptor(std::string_view export_name, codegen::register_operand wave_scratch,
+    unsigned live_vgprs, unsigned live_sgprs) {
     const auto symbol_char=[](char ch) {
         return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || ch=='_' || ch=='.' || ch=='$';
     };
     if (export_name.empty() || !symbol_char(export_name.front()) ||
-        !std::all_of(export_name.begin(),export_name.end(),[&](char ch) {
+        !std::all_of(export_name.begin(), export_name.end(), [&](char ch) {
             return symbol_char(ch) || (ch>='0' && ch<='9');
         }))
         throw std::invalid_argument("invalid product K0 export");

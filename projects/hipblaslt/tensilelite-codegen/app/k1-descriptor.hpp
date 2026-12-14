@@ -21,7 +21,7 @@ inline constexpr std::string_view k1_reference_symbol=
     "UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA1_WSGRB1_WS64_WG16_4_1_WGMXCC1";
 
 inline constexpr auto k1_reference_descriptor=[] {
-    auto descriptor=configure_descriptor(k0_reference_descriptor,grouped_gfx950);
+    auto descriptor=configure_descriptor(k0_reference_descriptor, grouped_gfx950);
     descriptor.symbol=k1_reference_symbol;
     return descriptor;
 }();

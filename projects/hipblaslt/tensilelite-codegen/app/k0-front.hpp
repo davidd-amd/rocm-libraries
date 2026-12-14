@@ -19,16 +19,16 @@ struct k0_front {
     // Include the pointer-array slots so TL-05 emits its guarded path.
     codegen::routed_arguments route;
     codegen::raw_grid grid; // Only the bindings remain after emitting both routes.
-    codegen::register_name tiles_x,tiles_y;
+    codegen::register_name tiles_x, tiles_y;
 };
 
 namespace k0_front_detail {
 
-inline bool same_register(codegen::register_operand a,codegen::register_operand b) {
+inline bool same_register(codegen::register_operand a, codegen::register_operand b) {
     return a.bank==b.bank && a.first==b.first && a.width==b.width;
 }
 
-inline void check_alias(const codegen::kernel_assembly& assembly,codegen::register_name binding) {
+inline void check_alias(const codegen::kernel_assembly& assembly, codegen::register_name binding) {
     using namespace codegen;
     for (const auto& section:assembly.sections) {
         const auto* alias=std::get_if<reference_alias>(&section);
@@ -37,29 +37,29 @@ inline void check_alias(const codegen::kernel_assembly& assembly,codegen::regist
         if (const auto* direct=std::get_if<register_operand>(&alias->assignment)) reg=*direct;
         if (const auto* relative=std::get_if<register_offset>(&alias->assignment))
             reg=relative->base.range.part(relative->offset);
-        if (!reg || !same_register(*reg,binding.range))
+        if (!reg || !same_register(*reg, binding.range))
             throw std::invalid_argument("K0 declaration does not match binding: "+std::string(binding.name));
         return;
     }
     throw std::invalid_argument("K0 declaration missing binding: "+std::string(binding.name));
 }
 
-inline void check_route_join(const codegen::kernel_assembly& aliases,const codegen::routed_argument_fields& ordinary,
-    const codegen::routed_argument_fields& packed,const codegen::routed_argument_fields& external) {
+inline void check_route_join(const codegen::kernel_assembly& aliases, const codegen::routed_argument_fields& ordinary,
+    const codegen::routed_argument_fields& packed, const codegen::routed_argument_fields& external) {
     using routed_field=codegen::routed_argument_fields;
     constexpr std::array fields{
-        std::pair{"sgprSizeI",&routed_field::m},std::pair{"sgprSizeJ",&routed_field::n},
-        std::pair{"sgprSizeK",&routed_field::batch},std::pair{"sgprSizesSum",&routed_field::k},
-        std::pair{"sgprAddressA",&routed_field::a},std::pair{"sgprAddressB",&routed_field::b},
-        std::pair{"sgprAddressC",&routed_field::c},std::pair{"sgprAddressD",&routed_field::d},
-        std::pair{"sgprStridesA",&routed_field::stride_a},std::pair{"sgprStridesB",&routed_field::stride_b},
-        std::pair{"sgprStridesC",&routed_field::stride_c},std::pair{"sgprStridesD",&routed_field::stride_d},
-        std::pair{"sgprAlpha",&routed_field::alpha},std::pair{"sgprBeta",&routed_field::beta}};
-    for (const auto& [name,field]:fields) {
+        std::pair{"sgprSizeI", &routed_field::m}, std::pair{"sgprSizeJ", &routed_field::n},
+        std::pair{"sgprSizeK", &routed_field::batch}, std::pair{"sgprSizesSum", &routed_field::k},
+        std::pair{"sgprAddressA", &routed_field::a}, std::pair{"sgprAddressB", &routed_field::b},
+        std::pair{"sgprAddressC", &routed_field::c}, std::pair{"sgprAddressD", &routed_field::d},
+        std::pair{"sgprStridesA", &routed_field::stride_a}, std::pair{"sgprStridesB", &routed_field::stride_b},
+        std::pair{"sgprStridesC", &routed_field::stride_c}, std::pair{"sgprStridesD", &routed_field::stride_d},
+        std::pair{"sgprAlpha", &routed_field::alpha}, std::pair{"sgprBeta", &routed_field::beta}};
+    for (const auto& [name, field]:fields) {
         const auto range=ordinary.*field;
-        if (!same_register(range,packed.*field) || !same_register(range,external.*field))
+        if (!same_register(range, packed.*field) || !same_register(range, external.*field))
             throw std::invalid_argument("K0 route join register disagreement: "+std::string(name));
-        check_alias(aliases,{name,range});
+        check_alias(aliases, {name, range});
     }
 }
 
@@ -74,23 +74,23 @@ struct k0_front_grid_bindings {
 };
 
 inline k0_front_grid_bindings bind_k0_front_grid(const codegen::kernel_entry_bindings& e,
-    codegen::reduction_index_inputs indices,const codegen::reduction_index_registers& index_registers,
+    codegen::reduction_index_inputs indices, const codegen::reduction_index_registers& index_registers,
     k0_source_profile profile) {
     using namespace codegen;
     const bool product=profile==k0_source_profile::product;
     if (product) indices.tile_count=static_tile_count::scalar_pow2;
     const auto arithmetic=product ? uniform_division::full_width_u32 : uniform_division::historical_f32;
-    const register_name x{"sgprWorkGroup0",e.workgroups.range.part(0)};
-    const register_name y{"sgprWorkGroup1",e.workgroups.range.part(1)};
-    const register_name batch{"sgprWorkGroup2",e.workgroups.range.part(2)};
-    const xcc_remap_inputs xcc{x,e.wgm,e.workgroup_count,"label_skip_WGMXCC","label_XCCG_nonzero"};
-    const xcc_remap_registers xcc_registers{make_scalar_register_operand(register_index{52}),make_scalar_register_operand(register_index{53}),
-        make_scalar_register_operand(register_index{49}),make_scalar_register_operand(register_index{50}),
-        make_scalar_register_operand(register_index{51}),make_vector_register_operand(register_index{12},register_count{4})};
-    const grid_decode_registers registers{x,y,batch,make_scalar_register_operand(register_index{16}),
-        make_vector_register_operand(register_index{12},register_count{2})};
-    return {indices,{x,index_registers.tile_count[0],index_registers.tile_count[1],e.gsu,arithmetic},
-        registers,xcc,xcc_registers};
+    const register_name x{"sgprWorkGroup0", e.workgroups.range.part(0)};
+    const register_name y{"sgprWorkGroup1", e.workgroups.range.part(1)};
+    const register_name batch{"sgprWorkGroup2", e.workgroups.range.part(2)};
+    const xcc_remap_inputs xcc{x, e.wgm, e.workgroup_count, "label_skip_WGMXCC", "label_XCCG_nonzero"};
+    const xcc_remap_registers xcc_registers{make_scalar_register_operand(register_index{52}), make_scalar_register_operand(register_index{53}),
+        make_scalar_register_operand(register_index{49}), make_scalar_register_operand(register_index{50}),
+        make_scalar_register_operand(register_index{51}), make_vector_register_operand(register_index{12}, register_count{4})};
+    const grid_decode_registers registers{x, y, batch, make_scalar_register_operand(register_index{16}),
+        make_vector_register_operand(register_index{12}, register_count{2})};
+    return {indices, {x, index_registers.tile_count[0], index_registers.tile_count[1], e.gsu, arithmetic},
+        registers, xcc, xcc_registers};
 }
 
 struct k0_front_entry_bindings {
@@ -105,9 +105,9 @@ inline k0_front_entry_bindings bind_k0_front_entry(const codegen::kernel_configu
     entry_inputs.lds_bytes=config.lds_bytes;
     auto registers=k0_entry_registers;
     registers.serial.range=resolve_k0_reduction_geometry(config).serial();
-    auto descriptor=configure_descriptor(k0_reference_descriptor,config);
+    auto descriptor=configure_descriptor(k0_reference_descriptor, config);
     descriptor.symbol=symbol;
-    return {entry_inputs,registers,descriptor};
+    return {entry_inputs, registers, descriptor};
 }
 
 } // namespace tensilelite::app

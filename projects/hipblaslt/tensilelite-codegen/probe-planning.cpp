@@ -92,13 +92,13 @@ constexpr register_limits gfx950_limits{102, 128, 128};
 constexpr auto ordinary_count=static_cast<std::size_t>(probe_role_id::decoded_argument_form);
 
 constexpr auto reference_pins=[] {
-    std::array<probe_register_pin,reference_roles.size()> pins{};
+    std::array<probe_register_pin, reference_roles.size()> pins{};
     for (std::size_t index=0; index<reference_roles.size(); ++index) {
         const auto& entry=reference_roles[index];
-        validate_register_request(entry.request,gfx950_limits);
+        validate_register_request(entry.request, gfx950_limits);
         if (static_cast<std::size_t>(entry.role)!=index || !entry.request.fixed_first)
             throw std::invalid_argument("invalid reference register role order");
-        pins[index]={entry.role,*entry.request.fixed_first};
+        pins[index]={entry.role, *entry.request.fixed_first};
     }
     return pins;
 }();
@@ -130,7 +130,7 @@ register_allocation plan_probe_registers(compute_probe_mode mode,
             role.fixed_first.reset();
         roles.push_back(role);
     }
-    std::array<bool,reference_roles.size()> supplied{};
+    std::array<bool, reference_roles.size()> supplied{};
     for (const auto& pin:fixed_registers) {
         const auto index=static_cast<std::size_t>(pin.role);
         if (index>=count) throw std::invalid_argument("unknown probe register pin");
@@ -141,7 +141,7 @@ register_allocation plan_probe_registers(compute_probe_mode mode,
         role.fixed_first=pin.first;
     }
     if (mode==compute_probe_mode::batched && batched_pins) {
-        for (const auto reg:{batched_pins->decoded_argument_form,batched_pins->split_count_scratch}) {
+        for (const auto reg:{batched_pins->decoded_argument_form, batched_pins->split_count_scratch}) {
             validate_guard_scalar(reg);
             if (reg.first<80 || reg.first>=gfx950_limits.sgpr)
                 throw std::invalid_argument("batched probe guard requires an unreserved gfx950 scalar register");
@@ -149,21 +149,21 @@ register_allocation plan_probe_registers(compute_probe_mode mode,
         roles[static_cast<std::size_t>(probe_role_id::decoded_argument_form)].fixed_first=batched_pins->decoded_argument_form.first;
         roles[static_cast<std::size_t>(probe_role_id::split_count_scratch)].fixed_first=batched_pins->split_count_scratch.first;
     }
-    return allocate_registers(roles,gfx950_limits);
+    return allocate_registers(roles, gfx950_limits);
 }
 
-std::array<argument_load,probe_argument_count> bind_probe_arguments(
+std::array<argument_load, probe_argument_count> bind_probe_arguments(
     std::span<const probe_argument_slot> argument_slots, const register_allocation& allocation) {
     if (argument_slots.size()!=probe_argument_count)
         throw std::invalid_argument("compute probe requires one slot for each argument role");
-    std::array<argument_load,probe_argument_count> argument_loads{};
-    std::array<bool,probe_argument_count> bound{};
-    for (const auto [role,slot]:argument_slots) {
+    std::array<argument_load, probe_argument_count> argument_loads{};
+    std::array<bool, probe_argument_count> bound{};
+    for (const auto [role, slot]:argument_slots) {
         const auto index=static_cast<std::size_t>(role);
         if (index>=probe_argument_count || bound[index])
             throw std::invalid_argument("invalid or repeated probe argument role");
         bound[index]=true;
-        argument_loads[index]={slot,allocation.reg(index)};
+        argument_loads[index]={slot, allocation.reg(index)};
     }
     return argument_loads;
 }

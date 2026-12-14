@@ -22,19 +22,19 @@ using c::make_vector_register_operand;
 // The mapping operands are uniform. Execute one active lane of the emitted
 // nodes, including SCC branches and the reciprocal corrections using EXEC.
 struct instruction_machine {
-    std::array<std::uint32_t,c::prototype_register_bound> scalar{},vector{};
-    bool exec=true,scc=false,stopped=false;
+    std::array<std::uint32_t, c::prototype_register_bound> scalar{}, vector{};
+    bool exec=true, scc=false, stopped=false;
 
     auto& reg(c::register_operand r) {
         return (r.bank==c::operand_bank::scalar ? scalar : vector).at(r.first);
     }
 
-    void run(const c::kernel_assembly& program,std::string_view exit={},bool skip_first_scalar_subtract=false) {
-        std::map<std::string_view,std::size_t> labels;
+    void run(const c::kernel_assembly& program, std::string_view exit={}, bool skip_first_scalar_subtract=false) {
+        std::map<std::string_view, std::size_t> labels;
         std::vector<const c::assembly_instruction*> instructions;
         for (const auto& section:program.sections) {
             if (const auto* label=std::get_if<c::reference_label>(&section)) {
-                const auto inserted=labels.emplace(label->name,instructions.size()).second;
+                const auto inserted=labels.emplace(label->name, instructions.size()).second;
                 REQUIRE(inserted);
             }
             if (const auto* body=std::get_if<c::reference_instructions>(&section))
@@ -96,7 +96,7 @@ struct instruction_machine {
             else if (op=="s_and_b32") put(value(1)&value(2));
             else if (op=="s_add_u32" || op=="v_add_u32") put(value(1)+value(2));
             else if (op=="s_sub_u32" || op=="v_sub_u32") {
-                const bool skip=op=="s_sub_u32" && std::exchange(skip_first_scalar_subtract,false);
+                const bool skip=op=="s_sub_u32" && std::exchange(skip_first_scalar_subtract, false);
                 put(skip ? value(1) : value(1)-value(2));
             }
             else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
@@ -123,41 +123,41 @@ struct instruction_machine {
     }
 };
 
-constexpr c::register_name x{"X",make_scalar_register_operand(register_index{31})},y{"Y",make_scalar_register_operand(register_index{32})},batch{"Batch",make_scalar_register_operand(register_index{33})};
-constexpr c::register_name nx{"TilesX",make_scalar_register_operand(register_index{44})},ny{"TilesY",make_scalar_register_operand(register_index{45})},gsu{"PackedGSU",make_scalar_register_operand(register_index{46})},wgm{"PackedWGM",make_scalar_register_operand(register_index{47})};
-constexpr c::grid_inputs grid{x,nx,ny,gsu};
-constexpr c::grid_decode_registers decode_regs{x,y,batch,make_scalar_register_operand(register_index{48}),make_vector_register_operand(register_index{40},register_count{2})};
-constexpr c::workgroup_map_inputs map_inputs{wgm,nx,ny,"map_positive","map_done"};
-constexpr c::workgroup_map_registers map_regs{x,y,make_scalar_register_operand(register_index{48}),make_scalar_register_operand(register_index{49}),make_scalar_register_operand(register_index{50}),make_scalar_register_operand(register_index{51}),make_scalar_register_operand(register_index{52}),make_vector_register_operand(register_index{40},register_count{4})};
+constexpr c::register_name x{"X", make_scalar_register_operand(register_index{31})}, y{"Y", make_scalar_register_operand(register_index{32})}, batch{"Batch", make_scalar_register_operand(register_index{33})};
+constexpr c::register_name nx{"TilesX", make_scalar_register_operand(register_index{44})}, ny{"TilesY", make_scalar_register_operand(register_index{45})}, gsu{"PackedGSU", make_scalar_register_operand(register_index{46})}, wgm{"PackedWGM", make_scalar_register_operand(register_index{47})};
+constexpr c::grid_inputs grid{x, nx, ny, gsu};
+constexpr c::grid_decode_registers decode_regs{x, y, batch, make_scalar_register_operand(register_index{48}), make_vector_register_operand(register_index{40}, register_count{2})};
+constexpr c::workgroup_map_inputs map_inputs{wgm, nx, ny, "map_positive", "map_done"};
+constexpr c::workgroup_map_registers map_regs{x, y, make_scalar_register_operand(register_index{48}), make_scalar_register_operand(register_index{49}), make_scalar_register_operand(register_index{50}), make_scalar_register_operand(register_index{51}), make_scalar_register_operand(register_index{52}), make_vector_register_operand(register_index{40}, register_count{4})};
 
 struct tile {
-    unsigned x,y,batch;
-    friend bool operator==(const tile&,const tile&)=default;
+    unsigned x, y, batch;
+    friend bool operator==(const tile&, const tile&)=default;
 };
 
-tile grid_case(const c::raw_grid& decoded,unsigned index,unsigned split,unsigned problem_batches=2,
-    bool should_stop=false,bool skip_batch_adjustment=false) {
+tile grid_case(const c::raw_grid& decoded, unsigned index, unsigned split, unsigned problem_batches=2,
+    bool should_stop=false, bool skip_batch_adjustment=false) {
     instruction_machine m;
     m.reg(x.range)=index;
     m.reg(nx.range)=2; // M=33 at MT=32.
     m.reg(ny.range)=3; // N=65 at MT=32.
     m.reg(gsu.range)=0x2220c000|split; // Routing and stagger bits must not enter the divisor.
     m.reg(make_scalar_register_operand(register_index{62}))=problem_batches;
-    m.run(decoded.instructions,"route_join",skip_batch_adjustment);
+    m.run(decoded.instructions, "route_join", skip_batch_adjustment);
     REQUIRE((m.stopped==should_stop && m.exec && m.reg(gsu.range)==(0x2220c000|split)));
     REQUIRE(m.reg(make_scalar_register_operand(register_index{49}))==split);
-    return {m.reg(decoded.x.range),m.reg(decoded.y.range),m.reg(decoded.batch.range)};
+    return {m.reg(decoded.x.range), m.reg(decoded.y.range), m.reg(decoded.batch.range)};
 }
 
 void product_division_cases() {
     constexpr auto max=std::numeric_limits<std::uint32_t>::max();
-    constexpr std::array numerators{0u,1u,7u,8u,9u,0xfffffeu,0xffffffu,0x1000000u,0x1000001u,
-        0x7fffffffu,0x80000000u,0x80000001u,max-511,max-1,max};
-    constexpr std::array divisors{1u,2u,3u,7u,8u,9u,255u,256u,257u,0xfffffeu,0xffffffu,
-        0x1000000u,0x1000001u,0x7fffffffu,0x80000000u,0x80000001u,max-1,max};
-    const c::register_name remainder{"Remainder",make_scalar_register_operand(register_index{36})};
+    constexpr std::array numerators{0u, 1u, 7u, 8u, 9u, 0xfffffeu, 0xffffffu, 0x1000000u, 0x1000001u,
+        0x7fffffffu, 0x80000000u, 0x80000001u, max-511, max-1, max};
+    constexpr std::array divisors{1u, 2u, 3u, 7u, 8u, 9u, 255u, 256u, 257u, 0xfffffeu, 0xffffffu,
+        0x1000000u, 0x1000001u, 0x7fffffffu, 0x80000000u, 0x80000001u, max-1, max};
+    const c::register_name remainder{"Remainder", make_scalar_register_operand(register_index{36})};
     c::launch_detail::writer w;
-    c::launch_detail::grid_quotient(w,x,x,y,make_vector_register_operand(register_index{38},register_count{2}),c::register_offset{remainder,0},
+    c::launch_detail::grid_quotient(w, x, x, y, make_vector_register_operand(register_index{38}, register_count{2}), c::register_offset{remainder, 0},
         c::uniform_division::full_width_u32);
     for (const auto d:divisors) for (const auto n:numerators) {
         instruction_machine m;
@@ -172,24 +172,24 @@ void product_division_cases() {
 }
 
 void grid_cases() {
-    const auto ordinary=c::emit_grid_decode(grid,make_scalar_register_operand(register_index{49}),decode_regs,c::ordinary_grid_exit{"route_join"});
-    const auto grouped=c::emit_grid_decode(grid,make_scalar_register_operand(register_index{49}),decode_regs,c::grouped_grid_exit{
-        {"FreeSizes",make_scalar_register_operand(register_index{60},register_count{3})},"stop","within_problem"});
-    for (const auto* decoded:{&ordinary,&grouped}) {
-        REQUIRE((grid_case(*decoded,7,2)==tile{1,3,0}));
-        REQUIRE((grid_case(*decoded,11,2)==tile{1,5,0}));
-        REQUIRE((grid_case(*decoded,12,2)==tile{0,0,1}));
-        REQUIRE((grid_case(*decoded,7,1)==tile{1,0,1}));
+    const auto ordinary=c::emit_grid_decode(grid, make_scalar_register_operand(register_index{49}), decode_regs, c::ordinary_grid_exit{"route_join"});
+    const auto grouped=c::emit_grid_decode(grid, make_scalar_register_operand(register_index{49}), decode_regs, c::grouped_grid_exit{
+        {"FreeSizes", make_scalar_register_operand(register_index{60}, register_count{3})}, "stop", "within_problem"});
+    for (const auto* decoded:{&ordinary, &grouped}) {
+        REQUIRE((grid_case(*decoded, 7, 2)==tile{1, 3, 0}));
+        REQUIRE((grid_case(*decoded, 11, 2)==tile{1, 5, 0}));
+        REQUIRE((grid_case(*decoded, 12, 2)==tile{0, 0, 1}));
+        REQUIRE((grid_case(*decoded, 7, 1)==tile{1, 0, 1}));
     }
-    REQUIRE((grid_case(grouped,23,2)==tile{1,5,1}));
-    REQUIRE((grid_case(grouped,24,2,2,true)==tile{0,0,2}));
+    REQUIRE((grid_case(grouped, 23, 2)==tile{1, 5, 1}));
+    REQUIRE((grid_case(grouped, 24, 2, 2, true)==tile{0, 0, 2}));
 
     // Keep the flattened index in X across the batch boundary. The fixture
     // must distinguish this emitted mutation from the correct second batch.
-    REQUIRE((grid_case(ordinary,12,2,2,false,true)!=tile{0,0,1}));
+    REQUIRE((grid_case(ordinary, 12, 2, 2, false, true)!=tile{0, 0, 1}));
 }
 
-tile map_case(const c::mapped_tile& mapped,unsigned x_in,unsigned normalized_y,int factor,unsigned tx,unsigned ty) {
+tile map_case(const c::mapped_tile& mapped, unsigned x_in, unsigned normalized_y, int factor, unsigned tx, unsigned ty) {
     instruction_machine m;
     m.reg(x.range)=x_in;
     m.reg(y.range)=normalized_y;
@@ -199,41 +199,41 @@ tile map_case(const c::mapped_tile& mapped,unsigned x_in,unsigned normalized_y,i
     m.reg(wgm.range)=0x03820000|std::uint16_t(factor);
     m.run(mapped.instructions);
     REQUIRE((m.exec && m.reg(batch.range)==17 && mapped.batch.range.first==batch.range.first));
-    return {m.reg(mapped.x.range),m.reg(mapped.y.range),m.reg(mapped.batch.range)};
+    return {m.reg(mapped.x.range), m.reg(mapped.y.range), m.reg(mapped.batch.range)};
 }
 
 void wgm_cases() {
-    const auto mapped=c::emit_workgroup_mapping(x,{y},batch,map_inputs,map_regs);
-    constexpr std::array identity{tile{0,0,17},tile{1,0,17},tile{0,1,17},tile{1,1,17},tile{0,2,17},tile{1,2,17}};
-    constexpr std::array positive{tile{0,0,17},tile{0,1,17},tile{1,0,17},tile{1,1,17},tile{0,2,17},tile{1,2,17}};
-    constexpr std::array negative{tile{0,0,17},tile{0,1,17},tile{2,0,17},tile{1,0,17},tile{1,1,17},tile{2,1,17}};
-    const auto check=[&](const auto& expected,int factor,unsigned tx,unsigned ty) {
+    const auto mapped=c::emit_workgroup_mapping(x, {y}, batch, map_inputs, map_regs);
+    constexpr std::array identity{tile{0, 0, 17}, tile{1, 0, 17}, tile{0, 1, 17}, tile{1, 1, 17}, tile{0, 2, 17}, tile{1, 2, 17}};
+    constexpr std::array positive{tile{0, 0, 17}, tile{0, 1, 17}, tile{1, 0, 17}, tile{1, 1, 17}, tile{0, 2, 17}, tile{1, 2, 17}};
+    constexpr std::array negative{tile{0, 0, 17}, tile{0, 1, 17}, tile{2, 0, 17}, tile{1, 0, 17}, tile{1, 1, 17}, tile{2, 1, 17}};
+    const auto check=[&](const auto& expected, int factor, unsigned tx, unsigned ty) {
         CAPTURE(factor, tx, ty);
-        std::set<std::pair<unsigned,unsigned>> seen;
+        std::set<std::pair<unsigned, unsigned>> seen;
         for (unsigned i=0;i<expected.size();++i) {
             CAPTURE(i);
-            const auto got=map_case(mapped,i%tx,i/tx,factor,tx,ty);
+            const auto got=map_case(mapped, i%tx, i/tx, factor, tx, ty);
             REQUIRE((got==expected[i] && got.x<tx && got.y<ty));
-            const auto inserted=seen.emplace(got.x,got.y).second;
+            const auto inserted=seen.emplace(got.x, got.y).second;
             REQUIRE(inserted);
         }
         REQUIRE(seen.size()==tx*ty);
     };
-    check(identity,0,2,3);
-    check(identity,1,2,3);
-    check(identity,-1,2,3);
-    check(positive,2,2,3); // Final Y band is only one row.
-    check(negative,-2,3,2); // Final X band is only one column.
+    check(identity, 0, 2, 3);
+    check(identity, 1, 2, 3);
+    check(identity, -1, 2, 3);
+    check(positive, 2, 2, 3); // Final Y band is only one row.
+    check(negative, -2, 3, 2); // Final X band is only one column.
     // Interleaved split-two raw Y=3 represents normalized Y=1, split=1.
-    REQUIRE((map_case(mapped,0,1,2,2,3)==tile{1,0,17}));
-    REQUIRE((map_case(mapped,0,3,2,2,3)!=tile{1,0,17}));
+    REQUIRE((map_case(mapped, 0, 1, 2, 2, 3)==tile{1, 0, 17}));
+    REQUIRE((map_case(mapped, 0, 3, 2, 2, 3)!=tile{1, 0, 17}));
 }
 
 void xcc_cases() {
-    constexpr c::xcc_remap_inputs input{x,wgm,make_scalar_register_operand(register_index{53}),"xcc_skip","xcc_nonzero"};
-    constexpr c::xcc_remap_registers registers{make_scalar_register_operand(register_index{48}),make_scalar_register_operand(register_index{49}),make_scalar_register_operand(register_index{50}),make_scalar_register_operand(register_index{51}),make_scalar_register_operand(register_index{52}),make_vector_register_operand(register_index{40},register_count{4})};
-    const auto instructions=c::emit_xcc_remap(input,registers);
-    const auto check=[&](const auto& expected,unsigned width,unsigned cu_count) {
+    constexpr c::xcc_remap_inputs input{x, wgm, make_scalar_register_operand(register_index{53}), "xcc_skip", "xcc_nonzero"};
+    constexpr c::xcc_remap_registers registers{make_scalar_register_operand(register_index{48}), make_scalar_register_operand(register_index{49}), make_scalar_register_operand(register_index{50}), make_scalar_register_operand(register_index{51}), make_scalar_register_operand(register_index{52}), make_vector_register_operand(register_index{40}, register_count{4})};
+    const auto instructions=c::emit_xcc_remap(input, registers);
+    const auto check=[&](const auto& expected, unsigned width, unsigned cu_count) {
         CAPTURE(width, cu_count);
         for (unsigned i=0;i<expected.size();++i) {
             CAPTURE(i);
@@ -245,25 +245,25 @@ void xcc_cases() {
             REQUIRE((m.exec && m.reg(x.range)==expected[i]));
         }
     };
-    check(std::array{0u,1u,2u},1,0);
-    check(std::array{0u,5u,1u,6u,2u,7u,3u,8u,4u,9u,10u},2,0);
-    check(std::array{0u,2u,1u,3u,4u,6u,5u,7u,8u,9u},2,4);
+    check(std::array{0u, 1u, 2u}, 1, 0);
+    check(std::array{0u, 5u, 1u, 6u, 2u, 7u, 3u, 8u, 4u, 9u, 10u}, 2, 0);
+    check(std::array{0u, 2u, 1u, 3u, 4u, 6u, 5u, 7u, 8u, 9u}, 2, 4);
 }
 
 void binding_cases() {
     const auto rejects=[](auto&& emit) {
         REQUIRE_THROWS_AS(emit(), std::invalid_argument);
     };
-    rejects([] { (void)c::emit_grid_decode(grid,decode_regs.scratch,decode_regs,c::ordinary_grid_exit{"join"}); });
+    rejects([] { (void)c::emit_grid_decode(grid, decode_regs.scratch, decode_regs, c::ordinary_grid_exit{"join"}); });
     rejects([] {
         auto r=map_regs;
         r.mapped_y.range=make_scalar_register_operand(register_index{50});
-        (void)c::emit_workgroup_mapping(x,{y},batch,map_inputs,r);
+        (void)c::emit_workgroup_mapping(x, {y}, batch, map_inputs, r);
     });
     rejects([] {
         auto r=map_regs;
         r.factor=batch.range;
-        (void)c::emit_workgroup_mapping(x,{y},batch,map_inputs,r);
+        (void)c::emit_workgroup_mapping(x, {y}, batch, map_inputs, r);
     });
 }
 
@@ -293,22 +293,22 @@ TEST_CASE("Grid decode enforces its in-place binding and grouped exit contract",
     using Catch::Matchers::Message;
     auto regs=decode_regs;
     const auto masked_split=make_scalar_register_operand(register_index{49});
-    c::grouped_grid_exit exit{{"FreeSizes",make_scalar_register_operand(register_index{60},register_count{3})},
-        "stop","within_problem"};
-    const auto emit=[&] { return c::emit_grid_decode(grid,masked_split,regs,exit); };
+    c::grouped_grid_exit exit{{"FreeSizes", make_scalar_register_operand(register_index{60}, register_count{3})},
+        "stop", "within_problem"};
+    const auto emit=[&] { return c::emit_grid_decode(grid, masked_split, regs, exit); };
     SECTION("X must replace the flattened index in the same register") {
         regs.raw_x.range=make_scalar_register_operand(register_index{70});
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument,
             Message("grid decode raw X must replace flattened workgroup in place"));
     }
     SECTION("The grouped exit needs a third free size for the batch bound") {
-        exit.free_sizes.range=make_scalar_register_operand(register_index{60},register_count{2});
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+        exit.free_sizes.range=make_scalar_register_operand(register_index{60}, register_count{2});
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument,
             Message("grouped grid requires the free-size SGPR range"));
     }
     SECTION("The stop and continue destinations cannot share a label") {
         exit.continue_label=exit.stop;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument,
             Message("launch mapping labels must be nonempty and distinct"));
     }
 }

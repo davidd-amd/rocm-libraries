@@ -19,7 +19,7 @@ namespace {
 using codegen::register_role;
 using codegen::register_bank;
 using codegen::allocate_registers;
-constexpr codegen::register_limits limits{102,128,128};
+constexpr codegen::register_limits limits{102, 128, 128};
 
 void require_rejection(const auto& run, std::initializer_list<std::string_view> fragments) {
     try {
@@ -130,31 +130,31 @@ SCENARIO("A scalar register can be reused only after its last read", "[isolated-
 TEST_CASE("Register allocation respects occupied and reserved ranges", "[isolated-unit]") {
     constexpr register_role decoded_argument{"decoded_argument_form", register_bank::sgpr, 1, 1, {10, 30}, 80};
     static_assert((codegen::validate_register_request(decoded_argument, limits), true));
-    constexpr std::array pair_overlap{decoded_argument,register_role{"pair",register_bank::sgpr,2,2,{30,34},80}};
-    require_rejection([&]{ allocate_registers(pair_overlap,limits); },{"decoded_argument_form","pair","s80"});
-    constexpr std::array reserved{codegen::reserved_range{register_bank::sgpr,80,2,{25,27}}};
-    require_rejection([&]{ allocate_registers(std::span(&decoded_argument,1),limits,{reserved,{},{}}); },
-                      {"decoded_argument_form","reserved","s80","25"});
+    constexpr std::array pair_overlap{decoded_argument, register_role{"pair", register_bank::sgpr, 2, 2, {30, 34}, 80}};
+    require_rejection([&]{ allocate_registers(pair_overlap, limits); }, {"decoded_argument_form", "pair", "s80"});
+    constexpr std::array reserved{codegen::reserved_range{register_bank::sgpr, 80, 2, {25, 27}}};
+    require_rejection([&]{ allocate_registers(std::span(&decoded_argument, 1), limits, {reserved, {}, {}}); },
+                      {"decoded_argument_form", "reserved", "s80", "25"});
 
     constexpr std::array placements{
-        register_role{"scratch",register_bank::sgpr,2,2,{0,5},std::nullopt},
-        register_role{"fixed",register_bank::sgpr,1,1,{0,4},2}};
-    constexpr std::array clobber{codegen::reserved_range{register_bank::sgpr,0,1,{5,5}}};
-    const auto result=allocate_registers(placements,limits,{clobber,{},{}});
+        register_role{"scratch", register_bank::sgpr, 2, 2, {0, 5}, std::nullopt},
+        register_role{"fixed", register_bank::sgpr, 1, 1, {0, 4}, 2}};
+    constexpr std::array clobber{codegen::reserved_range{register_bank::sgpr, 0, 1, {5, 5}}};
+    const auto result=allocate_registers(placements, limits, {clobber, {}, {}});
     REQUIRE(result.reg("scratch").first==4);
     REQUIRE(result.reg("fixed").first==2);
-    REQUIRE(allocate_registers(placements,limits,{clobber,{},{}}).reg("scratch").first==4);
+    REQUIRE(allocate_registers(placements, limits, {clobber, {}, {}}).reg("scratch").first==4);
 }
 
 TEST_CASE("Register allocation honors aliases and join constraints", "[isolated-unit]") {
     constexpr std::array roles{
-        register_role{"first",register_bank::vgpr,4,4,{1,10},std::nullopt},
-        register_role{"high_pair",register_bank::vgpr,2,2,{1,10},10},
-        register_role{"incoming",register_bank::sgpr,1,1,{1,5},12},
-        register_role{"joined",register_bank::sgpr,1,1,{5,8},std::nullopt}};
-    constexpr std::array aliases{codegen::relative_alias{"high_pair","first",2}};
-    constexpr std::array joins{codegen::join_binding{"incoming","joined"}};
-    const auto result=allocate_registers(roles,limits,{{},aliases,joins});
+        register_role{"first", register_bank::vgpr, 4, 4, {1, 10}, std::nullopt},
+        register_role{"high_pair", register_bank::vgpr, 2, 2, {1, 10}, 10},
+        register_role{"incoming", register_bank::sgpr, 1, 1, {1, 5}, 12},
+        register_role{"joined", register_bank::sgpr, 1, 1, {5, 8}, std::nullopt}};
+    constexpr std::array aliases{codegen::relative_alias{"high_pair", "first", 2}};
+    constexpr std::array joins{codegen::join_binding{"incoming", "joined"}};
+    const auto result=allocate_registers(roles, limits, {{}, aliases, joins});
     REQUIRE(result.reg("first").first==8);
     REQUIRE(result.reg("high_pair").first==10);
     REQUIRE(result.reg("incoming").first==12);
@@ -162,16 +162,16 @@ TEST_CASE("Register allocation honors aliases and join constraints", "[isolated-
 
     auto conflicting=roles;
     conflicting.back().fixed_first=13;
-    require_rejection([&]{ allocate_registers(conflicting,limits,{{},aliases,joins}); },
-                      {"incoming","joined","conflicting pins"});
+    require_rejection([&]{ allocate_registers(conflicting, limits, {{}, aliases, joins}); },
+                      {"incoming", "joined", "conflicting pins"});
     conflicting=roles;
     conflicting.back().live.first_write=4;
-    require_rejection([&]{ allocate_registers(conflicting,limits,{{},aliases,joins}); },{"invalid join"});
-    constexpr std::array outside_alias{codegen::relative_alias{"high_pair","first",3}};
-    require_rejection([&]{ allocate_registers(roles,limits,{{},outside_alias,{}}); },{"invalid relative alias"});
-    constexpr std::array inconsistent{codegen::relative_alias{"high_pair","first",2},
-                                      codegen::relative_alias{"high_pair","first",0}};
-    require_rejection([&]{ allocate_registers(roles,limits,{{},inconsistent,{}}); },{"inconsistent alias/join"});
+    require_rejection([&]{ allocate_registers(conflicting, limits, {{}, aliases, joins}); }, {"invalid join"});
+    constexpr std::array outside_alias{codegen::relative_alias{"high_pair", "first", 3}};
+    require_rejection([&]{ allocate_registers(roles, limits, {{}, outside_alias, {}}); }, {"invalid relative alias"});
+    constexpr std::array inconsistent{codegen::relative_alias{"high_pair", "first", 2},
+                                      codegen::relative_alias{"high_pair", "first", 0}};
+    require_rejection([&]{ allocate_registers(roles, limits, {{}, inconsistent, {}}); }, {"inconsistent alias/join"});
 }
 
 TEST_CASE("Register allocation rejects invalid register requests", "[isolated-unit][register-allocation][validation]") {
@@ -240,11 +240,11 @@ TEST_CASE("Register constraints require uniquely declared role names", "[registe
 
 TEST_CASE("Allocation exposes banks and resource high water marks by role", "[isolated-unit][register-allocation]") {
     const std::array roles{
-        register_role{"lane",register_bank::vgpr,2,1,{0,1},7},
-        register_role{"scalar",register_bank::sgpr,2,2,{0,1},4},
-        register_role{"accumulator",register_bank::agpr,4,4,{0,1},8}
+        register_role{"lane", register_bank::vgpr, 2, 1, {0, 1}, 7},
+        register_role{"scalar", register_bank::sgpr, 2, 2, {0, 1}, 4},
+        register_role{"accumulator", register_bank::agpr, 4, 4, {0, 1}, 8}
     };
-    const auto allocation=allocate_registers(roles,limits);
+    const auto allocation=allocate_registers(roles, limits);
 
     SECTION("Request order is preserved for numeric access across banks") {
         const auto lane=allocation.reg(std::size_t{0});
@@ -262,7 +262,7 @@ TEST_CASE("Allocation exposes banks and resource high water marks by role", "[is
         const auto accumulator=allocation.accumulator("accumulator");
         REQUIRE(accumulator.first==8);
         REQUIRE(accumulator.width==4);
-        REQUIRE_THROWS_MATCHES(allocation.accumulator("lane"),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(allocation.accumulator("lane"), std::invalid_argument,
             Catch::Matchers::Message("expected an accumulator register"));
     }
     SECTION("Resource sizes include holes and align the accumulator offset") {
@@ -273,37 +273,37 @@ TEST_CASE("Allocation exposes banks and resource high water marks by role", "[is
         REQUIRE(usage.accumulator_offset==12);
     }
     SECTION("An index cannot select a role in the wrong bank") {
-        REQUIRE_THROWS_MATCHES(allocation.accumulator(std::size_t{0}),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(allocation.accumulator(std::size_t{0}), std::invalid_argument,
             Catch::Matchers::Message("expected an accumulator register"));
-        REQUIRE_THROWS_MATCHES(allocation.reg(std::size_t{2}),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(allocation.reg(std::size_t{2}), std::invalid_argument,
             Catch::Matchers::Message("expected a scalar or vector register"));
     }
     SECTION("The first index after the last role is rejected") {
-        REQUIRE_THROWS_AS(allocation.reg(roles.size()),std::out_of_range);
-        REQUIRE_THROWS_AS(allocation.accumulator(roles.size()),std::out_of_range);
+        REQUIRE_THROWS_AS(allocation.reg(roles.size()), std::out_of_range);
+        REQUIRE_THROWS_AS(allocation.accumulator(roles.size()), std::out_of_range);
     }
 }
 
 TEST_CASE("Conflicts identify the register bank and overlapping registers", "[isolated-unit][register-allocation]") {
     auto roles=std::array{
-        register_role{"producer",register_bank::vgpr,4,1,{0,2},4},
-        register_role{"consumer",register_bank::vgpr,4,1,{2,3},6}
+        register_role{"producer", register_bank::vgpr, 4, 1, {0, 2}, 4},
+        register_role{"consumer", register_bank::vgpr, 4, 1, {2, 3}, 6}
     };
     SECTION("Overlapping vector pins report the vector range") {
-        require_rejection([&] { (void)allocate_registers(roles,limits); },{"producer","consumer","v6:7"});
+        require_rejection([&] { (void)allocate_registers(roles, limits); }, {"producer", "consumer", "v6:7"});
     }
     SECTION("Overlapping accumulator pins report the accumulator range") {
         roles[0].bank=roles[1].bank=register_bank::agpr;
-        require_rejection([&] { (void)allocate_registers(roles,limits); },{"producer","consumer","acc6:7"});
+        require_rejection([&] { (void)allocate_registers(roles, limits); }, {"producer", "consumer", "acc6:7"});
     }
 }
 
 TEST_CASE("The allocator accepts the prototype bank bound but rejects a larger bank", "[isolated-unit][register-allocation]") {
     constexpr auto bound=codegen::prototype_register_bound;
-    const std::array roles{register_role{"last_vector",register_bank::vgpr,1,1,{0,0},bound-1}};
-    REQUIRE(allocate_registers(roles,{0,bound,0}).reg("last_vector").first==bound-1);
-    REQUIRE_THROWS_MATCHES(allocate_registers(roles,(codegen::register_limits{0,bound+1,0})),
-        std::invalid_argument,Catch::Matchers::Message("register limits exceed the prototype register bound"));
+    const std::array roles{register_role{"last_vector", register_bank::vgpr, 1, 1, {0, 0}, bound-1}};
+    REQUIRE(allocate_registers(roles, {0, bound, 0}).reg("last_vector").first==bound-1);
+    REQUIRE_THROWS_MATCHES(allocate_registers(roles, (codegen::register_limits{0, bound+1, 0})),
+        std::invalid_argument, Catch::Matchers::Message("register limits exceed the prototype register bound"));
 }
 
 TEST_CASE("Probe register bindings drive assembly and declared resources", "[integration]") {
@@ -312,23 +312,23 @@ TEST_CASE("Probe register bindings drive assembly and declared resources", "[int
     constexpr auto slots=tensilelite::app::k0_compute_probe_argument_slots;
     const auto reference=codegen::reference_probe_register_pins(mode);
     auto reordered=slots;
-    std::reverse(reordered.begin(),reordered.end());
-    std::ostringstream reference_assembly,reordered_assembly;
-    reference_assembly<<codegen::build_compute_probe(mode,slots,reference,wave).body;
-    reordered_assembly<<codegen::build_compute_probe(mode,reordered,reference,wave).body;
+    std::reverse(reordered.begin(), reordered.end());
+    std::ostringstream reference_assembly, reordered_assembly;
+    reference_assembly<<codegen::build_compute_probe(mode, slots, reference, wave).body;
+    reordered_assembly<<codegen::build_compute_probe(mode, reordered, reference, wave).body;
     REQUIRE(reference_assembly.str()==reordered_assembly.str());
 
-    auto pins=std::vector(reference.begin(),reference.end());
+    auto pins=std::vector(reference.begin(), reference.end());
     using probe_role_id=codegen::probe_register_role;
     const auto pin=[&](probe_role_id role, unsigned first) {
         for (auto& value:pins)
             if (value.role==role) value.first=first;
     };
-    pin(probe_role_id::accumulators,4);
-    pin(probe_role_id::decoded_argument_form,84);
-    pin(probe_role_id::split_count_scratch,85);
-    pin(probe_role_id::reduction_index,84);
-    const auto probe=codegen::build_compute_probe(mode,slots,pins,wave);
+    pin(probe_role_id::accumulators, 4);
+    pin(probe_role_id::decoded_argument_form, 84);
+    pin(probe_role_id::split_count_scratch, 85);
+    pin(probe_role_id::reduction_index, 84);
+    const auto probe=codegen::build_compute_probe(mode, slots, pins, wave);
     std::ostringstream text;
     text<<probe.body;
     const auto assembly=text.str();
@@ -343,21 +343,21 @@ TEST_CASE("Probe register bindings drive assembly and declared resources", "[int
     REQUIRE(probe.usage.accumulator_count==8);
     REQUIRE(probe.usage.accumulator_offset==32);
     std::ostringstream kernel;
-    codegen::declarations(kernel,probe.symbol,probe.body,tensilelite::app::k0_launch_argument_layout,probe.usage);
+    codegen::declarations(kernel, probe.symbol, probe.body, tensilelite::app::k0_launch_argument_layout, probe.usage);
     REQUIRE(kernel.str().find(".agpr_count: 8\n")!=std::string::npos);
     REQUIRE(kernel.str().find(".amdhsa_next_free_vgpr 40\n")!=std::string::npos);
 
-    pin(probe_role_id::split_count_scratch,84);
-    require_rejection([&]{ codegen::build_compute_probe(mode,slots,pins,wave); },
-                      {"decoded_argument_form","split_count_scratch","s84","41"});
-    pin(probe_role_id::split_count_scratch,85);
-    pin(probe_role_id::reduction_index,68);
-    pin(probe_role_id::size_m,84);
-    require_rejection([&]{ codegen::build_compute_probe(mode,slots,pins,wave); },
-                      {"size_m","decoded_argument_form","s84","35"});
-    const auto first=codegen::build_compute_probe(mode,slots,{},wave);
-    const auto next=codegen::build_compute_probe(mode,slots,{},wave);
-    std::ostringstream first_text,next_text;
+    pin(probe_role_id::split_count_scratch, 84);
+    require_rejection([&]{ codegen::build_compute_probe(mode, slots, pins, wave); },
+                      {"decoded_argument_form", "split_count_scratch", "s84", "41"});
+    pin(probe_role_id::split_count_scratch, 85);
+    pin(probe_role_id::reduction_index, 68);
+    pin(probe_role_id::size_m, 84);
+    require_rejection([&]{ codegen::build_compute_probe(mode, slots, pins, wave); },
+                      {"size_m", "decoded_argument_form", "s84", "35"});
+    const auto first=codegen::build_compute_probe(mode, slots, {}, wave);
+    const auto next=codegen::build_compute_probe(mode, slots, {}, wave);
+    std::ostringstream first_text, next_text;
     first_text<<first.body;
     next_text<<next.body;
     REQUIRE(first_text.str()==next_text.str());

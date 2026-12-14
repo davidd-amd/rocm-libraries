@@ -17,15 +17,15 @@ struct external_byte_range { unsigned offset, bytes; };
 
 struct external_record_layout {
     unsigned record_bytes;
-    std::array<argument_slot,static_cast<unsigned>(external_field::count)> fields;
+    std::array<argument_slot, static_cast<unsigned>(external_field::count)> fields;
 
     constexpr argument_slot slot(external_field field) const { return fields.at(static_cast<unsigned>(field)); }
 
     // Both epilogue read sites use these same runs of contiguous fields.
-    constexpr std::array<external_byte_range,4> epilogue_loads() const {
+    constexpr std::array<external_byte_range, 4> epilogue_loads() const {
         using enum external_field;
-        return {{{slot(scale_alpha_vec).offset,16},{slot(bias_type).offset,8},
-            {slot(activation_alpha).offset,8},{slot(activation_type).offset,4}}};
+        return {{{slot(scale_alpha_vec).offset, 16}, {slot(bias_type).offset, 8},
+            {slot(activation_alpha).offset, 8}, {slot(activation_type).offset, 4}}};
     }
 };
 
@@ -67,45 +67,45 @@ inline routed_arguments emit_external_arguments(const grouped_selection& selecti
     const auto dims=selection.dimensions, index=selection.problem_index, base=external_records.range;
     // This is the external array used by selection. The packed route instead
     // interprets its incoming base as a table followed by packed records.
-    grouped_detail::binding(base,selection.table_base.range);
-    const std::array destinations{r.d,r.c,r.a,r.b,r.stride_d,r.stride_c,r.stride_a,r.stride_b,r.alpha};
+    grouped_detail::binding(base, selection.table_base.range);
+    const std::array destinations{r.d, r.c, r.a, r.b, r.stride_d, r.stride_c, r.stride_a, r.stride_b, r.alpha};
     const auto live=grouped_detail::live_entry(selection.entry);
     for (std::size_t i=0;i<destinations.size();++i) {
         const auto dest=destinations[i].range;
-        grouped_detail::disjoint(dest,live);
-        grouped_detail::disjoint(dest,std::array{dims,index,r.beta});
+        grouped_detail::disjoint(dest, live);
+        grouped_detail::disjoint(dest, std::array{dims, index, r.beta});
         for (std::size_t j=0;j<i;++j)
-            grouped_detail::disjoint(dest,std::array{destinations[j].range});
+            grouped_detail::disjoint(dest, std::array{destinations[j].range});
     }
-    grouped_detail::disjoint(r.beta,live);
-    grouped_detail::disjoint(r.beta,std::array{dims,index});
+    grouped_detail::disjoint(r.beta, live);
+    grouped_detail::disjoint(r.beta, std::array{dims, index});
 
     using entry_detail::named;
     entry_detail::writer w;
     const auto lo=base.part(0), hi=base.part(1);
     w.label(selection.labels.load_external);
     w.comment("Grouped Gemm: offset address from args_start to gemm_start");
-    w.instruction("s_mul_i32",{index,index,std::int64_t(layout.record_bytes)});
-    w.instruction("s_add_u32",{lo,lo,index},{named(external_records),named(external_records),{}});
-    w.instruction("s_addc_u32",{hi,hi,0L},{named(external_records,1),named(external_records,1),{}});
+    w.instruction("s_mul_i32", {index, index, std::int64_t(layout.record_bytes)});
+    w.instruction("s_add_u32", {lo, lo, index}, {named(external_records), named(external_records), {}});
+    w.instruction("s_addc_u32", {hi, hi, 0L}, {named(external_records, 1), named(external_records, 1), {}});
     using enum external_field;
-    constexpr std::array loaded{d,c,a,b,stride_d,stride_c,stride_a,stride_b,alpha};
+    constexpr std::array loaded{d, c, a, b, stride_d, stride_c, stride_a, stride_b, alpha};
     for (std::size_t i=0;i<loaded.size();++i) {
         const auto dest=destinations[i];
         w.assembly.sections.emplace_back(reference_instructions{
-            load_argument(layout.slot(loaded[i]),dest.range,base),
-            {{{named(dest),named(external_records),integer_style::hexadecimal},{}}}});
+            load_argument(layout.slot(loaded[i]), dest.range, base),
+            {{{named(dest), named(external_records), integer_style::hexadecimal}, {}}}});
     }
-    w.assembly.sections.emplace_back(reference_comment{"Read Beta",reference_comment_style::line});
+    w.assembly.sections.emplace_back(reference_comment{"Read Beta", reference_comment_style::line});
     const auto beta_slot=layout.slot(beta);
     w.assembly.sections.emplace_back(reference_instructions{
-        load_argument(beta_slot,r.beta,base),{{{{},named(external_records),{}},std::to_string(beta_slot.offset)}}});
+        load_argument(beta_slot, r.beta, base), {{{{}, named(external_records), {}}, std::to_string(beta_slot.offset)}}});
     w.label(selection.labels.load_end);
-    return {std::move(w.assembly),argument_form::external,
-        {dims.part(0),dims.part(1),dims.part(2),dims.part(3),
-            r.a.range,r.b.range,r.c.range,r.d.range,r.stride_a.range,r.stride_b.range,r.stride_c.range,r.stride_d.range,
-            r.alpha.range,r.beta},
-        routed_grouped_problem{index,layout.record_bytes,selection.local_workgroup,external_records},std::nullopt};
+    return {std::move(w.assembly), argument_form::external,
+        {dims.part(0), dims.part(1), dims.part(2), dims.part(3),
+            r.a.range, r.b.range, r.c.range, r.d.range, r.stride_a.range, r.stride_b.range, r.stride_c.range, r.stride_d.range,
+            r.alpha.range, r.beta},
+        routed_grouped_problem{index, layout.record_bytes, selection.local_workgroup, external_records}, std::nullopt};
 }
 
 } // namespace tensilelite::codegen

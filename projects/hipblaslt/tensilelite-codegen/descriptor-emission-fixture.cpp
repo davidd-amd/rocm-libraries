@@ -15,10 +15,10 @@ int main(int argc, char** argv) {
     const auto output=std::string(argv[1]);
     const auto body=test::make_descriptor_probe_body();
     std::ofstream full(output+"/descriptor-ordinary.s");
-    codegen::emit_kernel(full,body,app::k0_launch_argument_layout,test::ordinary_descriptor_probe);
+    codegen::emit_kernel(full, body, app::k0_launch_argument_layout, test::ordinary_descriptor_probe);
     full.close();
     std::ofstream other(output+"/descriptor-alternate.s");
-    codegen::emit_kernel(other,body,test::alternate_descriptor_layout,test::alternate_descriptor_probe);
+    codegen::emit_kernel(other, body, test::alternate_descriptor_layout, test::alternate_descriptor_probe);
     other.close();
     return full && other ? 0 : 1;
 }

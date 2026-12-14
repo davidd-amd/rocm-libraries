@@ -24,16 +24,16 @@ constexpr auto vector(register_index index, register_count count = register_coun
 constexpr mfma_tile tile{
     .reduction=scalar(register_index{68}),
     .m=scalar(register_index{20}), .n=scalar(register_index{21}), .k=scalar(register_index{22}),
-    .address_a=scalar(register_index{24},register_count{2}), .address_b=scalar(register_index{26},register_count{2}),
+    .address_a=scalar(register_index{24}, register_count{2}), .address_b=scalar(register_index{26}, register_count{2}),
     .stride_a_m=scalar(register_index{28}), .stride_b_k=scalar(register_index{29}), .one=scalar(register_index{69})};
 
 constexpr compute_registers roles{
     .serial=vector(register_index{0}), .row=vector(register_index{1}), .column=vector(register_index{2}),
     .lane_k=vector(register_index{3}), .coordinate_temp=vector(register_index{4}), .element_k=vector(register_index{7}),
-    .address=vector(register_index{8},register_count{2}), .address_scratch=vector(register_index{10},register_count{2}),
-    .halves=vector(register_index{18},register_count{4}), .packed_a=vector(register_index{14},register_count{2}),
-    .packed_b=vector(register_index{16},register_count{2}), .exec_outer=scalar(register_index{70},register_count{2}),
-    .exec_inner=scalar(register_index{72},register_count{2}), .workgroup_scratch=scalar(register_index{74}),
+    .address=vector(register_index{8}, register_count{2}), .address_scratch=vector(register_index{10}, register_count{2}),
+    .halves=vector(register_index{18}, register_count{4}), .packed_a=vector(register_index{14}, register_count{2}),
+    .packed_b=vector(register_index{16}, register_count{2}), .exec_outer=scalar(register_index{70}, register_count{2}),
+    .exec_inner=scalar(register_index{72}, register_count{2}), .workgroup_scratch=scalar(register_index{74}),
     .accumulator_first=0};
 
 std::string assembly(const instruction_sequence& sequence) {
@@ -139,9 +139,9 @@ TEST_CASE("Four halves pack into consecutive little-endian MFMA source words", "
 }
 
 TEST_CASE("MFMA lane coordinates choose a wave quadrant and four K elements", "[isolated-unit][compute]") {
-    using coordinates = std::array<unsigned,3>;
+    using coordinates = std::array<unsigned, 3>;
     const auto& [lane, group_x, group_y, expected] =
-        GENERATE(Catch::Generators::table<unsigned,unsigned,unsigned,coordinates>({
+        GENERATE(Catch::Generators::table<unsigned, unsigned, unsigned, coordinates>({
             {0,   0, 0, {0, 0, 0}},
             {15,  0, 0, {15, 15, 0}},
             {16,  0, 0, {0, 0, 4}},

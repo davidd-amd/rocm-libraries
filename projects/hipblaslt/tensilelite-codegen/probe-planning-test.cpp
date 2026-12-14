@@ -133,45 +133,45 @@ TEST_CASE("K0 compute loads follow the launch packet offsets by argument role",
 
     auto fields=app::k0_launch_fields;
     const auto field=[&](std::string_view name) -> c::launch_argument& {
-        const auto found=std::ranges::find(fields,name,&c::launch_argument::name);
+        const auto found=std::ranges::find(fields, name, &c::launch_argument::name);
         REQUIRE(found!=fields.end());
         return *found;
     };
 
     SECTION("The pinned K0 ABI and a packet with fields reordered") {
         // The offsets in the middle column are from the saved K0 kernel metadata.
-        const auto [role,pinned,reordered] = GENERATE(table<c::probe_register_role,unsigned,unsigned>({
-            {size_m,16,20}, {size_n,20,16}, {batch_count,24,24}, {size_k,28,28},
-            {matrix_a,32,32}, {matrix_b,40,40}, {stride_a_m,48,48}, {stride_b_k,56,56},
-            {alpha,64,64}, {beta,68,68}, {matrix_d,72,72}, {matrix_c,80,80},
-            {stride_d_n,88,88}, {stride_c_n,96,96}, {scale_alpha,104,104}, {bias,112,112},
-            {bias_type,120,120}, {bias_stride,124,124}, {activation_alpha,128,128},
-            {activation_beta,132,132}, {activation_type,136,136},
-            {stride_a_batch,52,52}, {stride_b_batch,60,60}, {stride_d_batch,92,92},
-            {stride_c_batch,100,100}, {gemm_info,0,0}, {kernel_info,4,4}, {kernel_info1,8,8},
-            {workgroup_count,12,12}, {batch_offset_d,140,140}, {batch_offset_c,148,148},
-            {batch_offset_a,156,164}, {batch_offset_b,164,156},
+        const auto [role, pinned, reordered] = GENERATE(table<c::probe_register_role, unsigned, unsigned>({
+            {size_m, 16, 20}, {size_n, 20, 16}, {batch_count, 24, 24}, {size_k, 28, 28},
+            {matrix_a, 32, 32}, {matrix_b, 40, 40}, {stride_a_m, 48, 48}, {stride_b_k, 56, 56},
+            {alpha, 64, 64}, {beta, 68, 68}, {matrix_d, 72, 72}, {matrix_c, 80, 80},
+            {stride_d_n, 88, 88}, {stride_c_n, 96, 96}, {scale_alpha, 104, 104}, {bias, 112, 112},
+            {bias_type, 120, 120}, {bias_stride, 124, 124}, {activation_alpha, 128, 128},
+            {activation_beta, 132, 132}, {activation_type, 136, 136},
+            {stride_a_batch, 52, 52}, {stride_b_batch, 60, 60}, {stride_d_batch, 92, 92},
+            {stride_c_batch, 100, 100}, {gemm_info, 0, 0}, {kernel_info, 4, 4}, {kernel_info1, 8, 8},
+            {workgroup_count, 12, 12}, {batch_offset_d, 140, 140}, {batch_offset_c, 148, 148},
+            {batch_offset_a, 156, 164}, {batch_offset_b, 164, 156},
         }));
-        const auto use_reordered_packet=GENERATE(false,true);
+        const auto use_reordered_packet=GENERATE(false, true);
         if (use_reordered_packet) {
-            std::swap(field("SizesFree0"),field("SizesFree1"));
-            std::swap(field("batchOffsetA"),field("batchOffsetB"));
+            std::swap(field("SizesFree0"), field("SizesFree1"));
+            std::swap(field("batchOffsetA"), field("batchOffsetB"));
         }
-        CAPTURE(static_cast<unsigned>(role),use_reordered_packet);
+        CAPTURE(static_cast<unsigned>(role), use_reordered_packet);
         const auto layout=c::make_packed_launch_argument_layout(fields);
         const auto slots=app::select_k0_compute_probe_argument_slots(layout);
         static_assert(slots.size()==c::probe_argument_count);
-        const auto matches=std::ranges::count(slots,role,&c::probe_argument_slot::role);
+        const auto matches=std::ranges::count(slots, role, &c::probe_argument_slot::role);
         REQUIRE(matches==1);
-        const auto selected=std::ranges::find(slots,role,&c::probe_argument_slot::role);
+        const auto selected=std::ranges::find(slots, role, &c::probe_argument_slot::role);
         CHECK(selected->slot.offset==(use_reordered_packet ? reordered : pinned));
     }
     SECTION("Missing required fields cannot silently bind a different launch slot") {
-        const auto missing=GENERATE(std::string_view{"SizesFree0"},std::string_view{"batchOffsetB"});
+        const auto missing=GENERATE(std::string_view{"SizesFree0"}, std::string_view{"batchOffsetB"});
         CAPTURE(missing);
         field(missing).name="unrelated";
         const auto layout=c::make_packed_launch_argument_layout(fields);
         REQUIRE_THROWS_MATCHES(app::select_k0_compute_probe_argument_slots(layout),
-                               std::invalid_argument,Message("unknown argument"));
+                               std::invalid_argument, Message("unknown argument"));
     }
 }

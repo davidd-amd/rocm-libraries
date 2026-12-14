@@ -8,7 +8,7 @@
 namespace tensilelite::app {
 
 struct k0_product_profile {
-    std::string_view id,replay_symbol;
+    std::string_view id, replay_symbol;
     codegen::kernel_configuration configuration;
     unsigned math_clocks_unrolled_loop;
 };
@@ -27,7 +27,7 @@ inline constexpr k0_product_profile product_k0_profile{
     "_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB"
     "0_THM0_THWS0_TPSN_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_V"
     "WA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
-    ordinary_gfx950,452,
+    ordinary_gfx950, 452,
 };
 
 inline constexpr k0_product_profile k0_product_profiles[]{

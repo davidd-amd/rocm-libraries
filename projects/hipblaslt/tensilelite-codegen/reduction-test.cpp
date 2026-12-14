@@ -29,43 +29,43 @@ codegen::reduction_detail::half_load_bindings scalar_half_load_bindings(unsigned
 }
 
 struct scalar_reduction_fixture {
-    static constexpr codegen::register_operand scalar(unsigned first,unsigned width=1) {
-        return codegen::make_scalar_register_operand(codegen::register_index{first},codegen::register_count{width});
+    static constexpr codegen::register_operand scalar(unsigned first, unsigned width=1) {
+        return codegen::make_scalar_register_operand(codegen::register_index{first}, codegen::register_count{width});
     }
-    static constexpr codegen::register_operand vector(unsigned first,unsigned width=1) {
-        return codegen::make_vector_register_operand(codegen::register_index{first},codegen::register_count{width});
+    static constexpr codegen::register_operand vector(unsigned first, unsigned width=1) {
+        return codegen::make_vector_register_operand(codegen::register_index{first}, codegen::register_count{width});
     }
 
-    std::array<codegen::batch_read_registers,2> reads{{
-        {{"SrdA",scalar(28,4)},{"LimitA",scalar(36,2)},{"OffsetsA",vector(11)},
-            {"ScalarOffsetsA",scalar(54,3)},vector(8),vector(9)},
-        {{"SrdB",scalar(32,4)},{"LimitB",scalar(38,2)},{"OffsetsB",vector(12)},
-            {"ScalarOffsetsB",scalar(57,3)},vector(13),vector(14)}
+    std::array<codegen::batch_read_registers, 2> reads{{
+        {{"SrdA", scalar(28, 4)}, {"LimitA", scalar(36, 2)}, {"OffsetsA", vector(11)},
+            {"ScalarOffsetsA", scalar(54, 3)}, vector(8), vector(9)},
+        {{"SrdB", scalar(32, 4)}, {"LimitB", scalar(38, 2)}, {"OffsetsB", vector(12)},
+            {"ScalarOffsetsB", scalar(57, 3)}, vector(13), vector(14)}
     }};
-    std::array<codegen::register_name,2> write{{{"WriteA",vector(5)},{"WriteB",vector(6)}}};
-    std::array<codegen::register_name,2> read{{{"ReadA",vector(3)},{"ReadB",vector(4)}}};
-    std::array<codegen::register_name,2> staging{{{"StagingA",vector(40,4)},{"StagingB",vector(44,4)}}};
-    std::array<codegen::reduction_operand_pairs,2> mfma{{
-        {{"AX0",vector(60,2)},{"BX0",vector(62,2)},{"BHighX0",vector(64,2)}},
-        {{"AX1",vector(66,2)},{"BX1",vector(68,2)},{"BHighX1",vector(70,2)}}
+    std::array<codegen::register_name, 2> write{{{"WriteA", vector(5)}, {"WriteB", vector(6)}}};
+    std::array<codegen::register_name, 2> read{{{"ReadA", vector(3)}, {"ReadB", vector(4)}}};
+    std::array<codegen::register_name, 2> staging{{{"StagingA", vector(40, 4)}, {"StagingB", vector(44, 4)}}};
+    std::array<codegen::reduction_operand_pairs, 2> mfma{{
+        {{"AX0", vector(60, 2)}, {"BX0", vector(62, 2)}, {"BHighX0", vector(64, 2)}},
+        {{"AX1", vector(66, 2)}, {"BX1", vector(68, 2)}, {"BHighX1", vector(70, 2)}}
     }};
-    codegen::register_name count{"Steps",scalar(16)};
+    codegen::register_name count{"Steps", scalar(16)};
 
     codegen::reduction_tail_bindings tail() const {
-        return {reads,read,write,count,{"InitialSteps",scalar(15)},{"K",scalar(22)},{"Serial",vector(7)},
-            vector(40,4),vector(48,4),vector(52,4),scalar(8),scalar(10,2),scalar(12),
-            vector(17),vector(18),vector(20,2),{0,4}};
+        return {reads, read, write, count, {"InitialSteps", scalar(15)}, {"K", scalar(22)}, {"Serial", vector(7)},
+            vector(40, 4), vector(48, 4), vector(52, 4), scalar(8), scalar(10, 2), scalar(12),
+            vector(17), vector(18), vector(20, 2), {0, 4}};
     }
 
     codegen::reduction_prefetch_registers prefetch() const {
-        return {reads,write,read,staging,{mfma[0].a,mfma[1].a},{mfma[0].b,mfma[1].b},
-            {mfma[0].b_high,mfma[1].b_high},count,scalar(46,2),scalar(48)};
+        return {reads, write, read, staging, {mfma[0].a, mfma[1].a}, {mfma[0].b, mfma[1].b},
+            {mfma[0].b_high, mfma[1].b_high}, count, scalar(46, 2), scalar(48)};
     }
 
     codegen::reduction_main_loop_registers loop() const {
-        return {reads,write,read,staging,mfma,count,{"Split",scalar(17)},{"Alpha",scalar(18)},{"Beta",scalar(19)},
-            {"M",scalar(20)},{"N",scalar(21)},{"K",scalar(22)},{"TilesX",scalar(23)},{"TilesY",scalar(24)},
-            {"MappedX",scalar(25)},{"MappedY",scalar(26)},scalar(45),scalar(46,2)};
+        return {reads, write, read, staging, mfma, count, {"Split", scalar(17)}, {"Alpha", scalar(18)}, {"Beta", scalar(19)},
+            {"M", scalar(20)}, {"N", scalar(21)}, {"K", scalar(22)}, {"TilesX", scalar(23)}, {"TilesY", scalar(24)},
+            {"MappedX", scalar(25)}, {"MappedY", scalar(26)}, scalar(45), scalar(46, 2)};
     }
 };
 
@@ -79,7 +79,7 @@ std::vector<const codegen::assembly_instruction*> instructions(const codegen::ke
     return result;
 }
 
-unsigned first_prefetch_loads(const codegen::kernel_assembly& assembly,unsigned full_steps,std::span<const unsigned> order) {
+unsigned first_prefetch_loads(const codegen::kernel_assembly& assembly, unsigned full_steps, std::span<const unsigned> order) {
     bool zero=false;
     unsigned loads=0;
     for (const auto* instruction:instructions(assembly)) {
@@ -106,7 +106,7 @@ unsigned first_prefetch_loads(const codegen::kernel_assembly& assembly,unsigned 
     return loads;
 }
 
-void check_tail(const codegen::kernel_assembly& guard,const codegen::kernel_assembly& tail) {
+void check_tail(const codegen::kernel_assembly& guard, const codegen::kernel_assembly& tail) {
     const auto prefix=instructions(guard);
     REQUIRE(prefix.size()==3);
     REQUIRE(prefix[0]->opcode=="s_cmp_eq_u32");
@@ -121,7 +121,7 @@ void check_tail(const codegen::kernel_assembly& guard,const codegen::kernel_asse
     // One MFMA consumes a 16-wide K step. A split-local partial K of 9
     // takes this path just once and then exits with a negative remainder.
     const auto body=instructions(tail);
-    const auto step=std::find_if(body.begin(),body.end(),[](const auto* insn) {
+    const auto step=std::find_if(body.begin(), body.end(), [](const auto* insn) {
         return (insn->opcode=="s_sub_u32" || insn->opcode=="s_sub_i32") &&
             insn->operands.size()==3 &&
             std::get_if<codegen::register_operand>(&insn->operands[0]) &&
@@ -129,8 +129,8 @@ void check_tail(const codegen::kernel_assembly& guard,const codegen::kernel_asse
     });
     REQUIRE(step!=body.end());
     REQUIRE(std::get<std::int64_t>((*step)->operands.at(2))==16);
-    REQUIRE(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_lshlrev_b64"; }));
-    REQUIRE(std::any_of(body.begin(),step,[](const auto* insn) { return insn->opcode=="v_mfma_f32_16x16x16_f16"; }));
+    REQUIRE(std::any_of(body.begin(), step, [](const auto* insn) { return insn->opcode=="v_lshlrev_b64"; }));
+    REQUIRE(std::any_of(body.begin(), step, [](const auto* insn) { return insn->opcode=="v_mfma_f32_16x16x16_f16"; }));
 }
 
 void check_alternate_reduction() {
@@ -142,25 +142,25 @@ void check_alternate_reduction() {
     const auto geometry=app::resolve_k0_reduction_geometry(config);
     auto regs=app::k0_entry_registers;
     regs.serial.range=geometry.serial();
-    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs,regs);
-    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,codegen::argument_form::pointer_array);
-    auto input=app::k0_batch_inputs(entry.bindings,app::k0_source_profile::product);
+    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs, regs);
+    const auto route=app::k0_ordinary_routed_arguments(entry.bindings, codegen::argument_form::pointer_array);
+    auto input=app::k0_batch_inputs(entry.bindings, app::k0_source_profile::product);
     input.macro_tile_y.value=16;
     input.scalar_offset_steps=geometry.scalar_steps;
     const auto bindings=app::resolve_k0_batch_registers(geometry);
-    const auto batch=codegen::emit_batch_addresses(route,input,bindings);
+    const auto batch=codegen::emit_batch_addresses(route, input, bindings);
     const auto reduction=app::emit_k0_reduction(
-        entry.bindings,route,batch,app::allocate_k0_reduction_accumulators(),
-        app::k0_loop_counter,app::k0_original_loop_counter,config);
+        entry.bindings, route, batch, app::allocate_k0_reduction_accumulators(),
+        app::k0_loop_counter, app::k0_original_loop_counter, config);
 
-    constexpr std::array expected_staging{18u,22u,19u,23u,20u,24u,21u,25u,26u,28u,27u,29u};
-    REQUIRE(first_prefetch_loads(reduction.spans[2],0,expected_staging)==0);
-    for (const auto k:{32u,41u,73u}) {
+    constexpr std::array expected_staging{18u, 22u, 19u, 23u, 20u, 24u, 21u, 25u, 26u, 28u, 27u, 29u};
+    REQUIRE(first_prefetch_loads(reduction.spans[2], 0, expected_staging)==0);
+    for (const auto k:{32u, 41u, 73u}) {
         CAPTURE(k);
-        REQUIRE(first_prefetch_loads(reduction.spans[2],k/32,expected_staging)==12);
+        REQUIRE(first_prefetch_loads(reduction.spans[2], k/32, expected_staging)==12);
     }
 
-    for (unsigned span:{5u,6u}) {
+    for (unsigned span:{5u, 6u}) {
         CAPTURE(span);
         const auto schedule=instructions(reduction.spans[span]);
         unsigned writes=0;
@@ -180,9 +180,9 @@ void check_alternate_reduction() {
         const auto rendered=codegen::render_reference_assembly(reduction.spans[span]);
         REQUIRE(rendered.find("lgkmcnt(15)")!=std::string::npos);
     }
-    check_tail(reduction.spans[8],reduction.spans[9]);
+    check_tail(reduction.spans[8], reduction.spans[9]);
     const auto tail=instructions(reduction.spans[9]);
-    constexpr std::array tail_staging{6u,10u,7u,11u,8u,12u,9u,13u,14u,16u,15u,17u};
+    constexpr std::array tail_staging{6u, 10u, 7u, 11u, 8u, 12u, 9u, 13u, 14u, 16u, 15u, 17u};
     unsigned tail_loads=0;
     for (const auto* item:tail) {
         if (item->opcode.starts_with("buffer_load_short_d16")) {
@@ -213,15 +213,15 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
         constexpr register_count scalar_offset_sgpr_count{static_cast<unsigned>(staging_vgpr_count)-1};
 
         const codegen::reduction_detail::half_load_bindings bindings{
-            {"staging",make_vector_register_operand(staging_start_vgpr,staging_vgpr_count)},
-            {"lane_offset",make_vector_register_operand(lane_offset_vgpr)},
-            {"descriptor",make_scalar_register_operand(descriptor_start_sgpr,buffer_descriptor_sgpr_count)},
-            {"scalar_offsets",make_scalar_register_operand(scalar_offsets_start_sgpr,scalar_offset_sgpr_count)},
+            {"staging", make_vector_register_operand(staging_start_vgpr, staging_vgpr_count)},
+            {"lane_offset", make_vector_register_operand(lane_offset_vgpr)},
+            {"descriptor", make_scalar_register_operand(descriptor_start_sgpr, buffer_descriptor_sgpr_count)},
+            {"scalar_offsets", make_scalar_register_operand(scalar_offsets_start_sgpr, scalar_offset_sgpr_count)},
         };
         enum buffer_load_operand_slot : unsigned {
             destination_slot, lane_offset_slot, descriptor_slot, scalar_offset_slot, buffer_load_operand_count,
         };
-        const auto check_register=[](const codegen::instruction_operand& operand,codegen::register_operand expected) {
+        const auto check_register=[](const codegen::instruction_operand& operand, codegen::register_operand expected) {
             const auto* actual=std::get_if<codegen::register_operand>(&operand);
             REQUIRE(actual!=nullptr);
             CHECK(actual->bank==expected.bank);
@@ -231,8 +231,8 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
         const auto check_buffer_address=[&](const auto& load) {
             const auto& operands=load.instruction.operands;
             REQUIRE(operands.size()==buffer_load_operand_count);
-            check_register(operands[lane_offset_slot],bindings.lane_offset.range);
-            check_register(operands[descriptor_slot],bindings.descriptor.range);
+            check_register(operands[lane_offset_slot], bindings.lane_offset.range);
+            check_register(operands[descriptor_slot], bindings.descriptor.range);
             REQUIRE(load.style.memory_offset.has_value());
             CHECK(load.style.memory_offset->offen);
             CHECK(load.style.memory_offset->bytes==0);
@@ -240,7 +240,7 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
 
         WHEN("The first element is loaded") {
             constexpr unsigned first_element_index=0;
-            const auto load=codegen::reduction_detail::make_half_load(bindings,first_element_index);
+            const auto load=codegen::reduction_detail::make_half_load(bindings, first_element_index);
             THEN("The low half load writes the first staging register and uses an immediate zero scalar offset") {
                 CHECK(load.instruction.opcode=="buffer_load_short_d16");
                 check_buffer_address(load);
@@ -254,7 +254,7 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
 
         WHEN("The second element is loaded") {
             constexpr unsigned second_element_index=1;
-            const auto load=codegen::reduction_detail::make_half_load(bindings,second_element_index);
+            const auto load=codegen::reduction_detail::make_half_load(bindings, second_element_index);
             THEN("The high half load writes the start of the upper staging pair and uses the first scalar offset register") {
                 constexpr unsigned upper_staging_pair_start_slot=2;
                 constexpr register_index upper_staging_vgpr{
@@ -262,7 +262,7 @@ SCENARIO("Scalar reduction loads use the supplied staging and address registers"
                 const auto expected_destination=make_vector_register_operand(upper_staging_vgpr);
                 CHECK(load.instruction.opcode=="buffer_load_short_d16_hi");
                 check_buffer_address(load);
-                check_register(load.instruction.operands[destination_slot],expected_destination);
+                check_register(load.instruction.operands[destination_slot], expected_destination);
                 check_register(load.instruction.operands[scalar_offset_slot],
                     make_scalar_register_operand(scalar_offsets_start_sgpr));
             }
@@ -364,8 +364,8 @@ TEST_CASE("Vector LDS writes map adjacent waves onto separate column spans", "[i
     input.layouts[1].wave_write_repeats=1;
     input.layouts[1].global_read_width=8;
     index_detail::writer tiled;
-    index_detail::write_assignment(tiled,input,regs,0);
-    index_detail::write_assignment(tiled,input,regs,1);
+    index_detail::write_assignment(tiled, input, regs, 0);
+    index_detail::write_assignment(tiled, input, regs, 1);
 
     unsigned lane=0, a_column=0, a_k=0, b_column=0, b_k=0;
     SECTION("First lane of the first wave") {}
@@ -398,38 +398,38 @@ TEST_CASE("LDS index emission rejects dimensions and strides outside its domain"
     entry.inline_payload=app::k0_entry_registers.payload;
     auto input=app::k0_reduction_index_inputs(entry);
     const auto regs=app::k0_reduction_index_registers();
-    const auto emit=[&] { return emit_reduction_indices(input,regs,false); };
+    const auto emit=[&] { return emit_reduction_indices(input, regs, false); };
     SECTION("Tile counts require both free dimensions") {
         input.free_sizes.range=input.free_sizes.range.part(0);
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("LDS index free dimensions"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("LDS index free dimensions"));
     }
     SECTION("A macro tile cannot exceed the 32 bit coordinate space") {
         input.macro_tile[0].value=std::int64_t{1}<<32;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("LDS index macro tile dimension"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("LDS index macro tile dimension"));
     }
     SECTION("An MFMA tile cannot be wider than its wave") {
         input.mfma_n=input.wave_size*2;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("LDS index geometry"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("LDS index geometry"));
     }
     SECTION("A half write address must start on a two byte boundary") {
         ++input.layouts[1].base_bytes;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("LDS index tensor layout"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("LDS index tensor layout"));
     }
 }
 
 TEST_CASE("Vector prefetch stores exactly the register slice loaded for each LDS write",
     "[isolated-unit][reduction][prefetch]") {
     using namespace codegen;
-    const auto staging=register_name{"staging",make_vector_register_operand(register_index{40},register_count{4})};
-    const auto descriptor=register_name{"descriptor",make_scalar_register_operand(register_index{28},register_count{4})};
-    const auto lane=register_name{"lane_offset",make_vector_register_operand(register_index{11},register_count{2})};
-    const auto address=register_name{"write_address",make_vector_register_operand(register_index{2})};
+    const auto staging=register_name{"staging", make_vector_register_operand(register_index{40}, register_count{4})};
+    const auto descriptor=register_name{"descriptor", make_scalar_register_operand(register_index{28}, register_count{4})};
+    const auto lane=register_name{"lane_offset", make_vector_register_operand(register_index{11}, register_count{2})};
+    const auto address=register_name{"write_address", make_vector_register_operand(register_index{2})};
     const batch_vector_read_coordinates coordinates{
-        make_vector_register_operand(register_index{6},register_count{2}),make_vector_register_operand(register_index{8})};
-    auto reads=batch_read_registers{descriptor,{},lane,{},coordinates.tile.part(0),coordinates.unroll,coordinates};
+        make_vector_register_operand(register_index{6}, register_count{2}), make_vector_register_operand(register_index{8})};
+    auto reads=batch_read_registers{descriptor, {}, lane, {}, coordinates.tile.part(0), coordinates.unroll, coordinates};
     constexpr unsigned row_pitch_bytes=128;
     unsigned slot=0, width=4;
-    std::string_view load_name,store_name;
+    std::string_view load_name, store_name;
     SECTION("One read moves all four staging dwords") {
         reads.lane_offset.range=lane.range.part(0);
         reads.vector_coordinates->tile=coordinates.tile.part(0);
@@ -443,8 +443,8 @@ TEST_CASE("Vector prefetch stores exactly the register slice loaded for each LDS
         store_name="ds_write_b64";
     }
     reduction_detail::writer writer;
-    reduction_detail::input_load(writer,reads,staging,slot);
-    reduction_detail::input_lds_write(writer,address,staging,0,slot,row_pitch_bytes,0,reads);
+    reduction_detail::input_load(writer, reads, staging, slot);
+    reduction_detail::input_lds_write(writer, address, staging, 0, slot, row_pitch_bytes, 0, reads);
     const auto emitted=instructions(writer.assembly);
     REQUIRE(emitted.size()==2);
     REQUIRE(emitted[0]->opcode==load_name);
@@ -466,11 +466,11 @@ TEST_CASE("LDS synchronization inserts a barrier only when more than one wave sh
     "[isolated-unit][reduction][prefetch]") {
     codegen::reduction_detail::writer writer;
     SECTION("One wave has no inter-wave barrier") {
-        codegen::reduction_detail::lds_sync(writer,"after local writes",64);
+        codegen::reduction_detail::lds_sync(writer, "after local writes", 64);
         REQUIRE(instructions(writer.assembly).empty());
     }
     SECTION("Two waves wait at the same LDS barrier") {
-        codegen::reduction_detail::lds_sync(writer,"after local writes",128);
+        codegen::reduction_detail::lds_sync(writer, "after local writes", 128);
         const auto emitted=instructions(writer.assembly);
         REQUIRE(emitted.size()==1);
         REQUIRE(emitted.front()->opcode=="s_barrier");
@@ -479,11 +479,11 @@ TEST_CASE("LDS synchronization inserts a barrier only when more than one wave sh
 
 TEST_CASE("Reduction loop priority is raised for LDS writes only when requested", "[isolated-unit][reduction]") {
     using namespace codegen;
-    constexpr reduction_main_loop_labels labels{"begin","end","prefetch_one","split_three","optimized_end","no_load_end"};
+    constexpr reduction_main_loop_labels labels{"begin", "end", "prefetch_one", "split_three", "optimized_end", "no_load_end"};
     auto regs=scalar_reduction_fixture{}.loop();
-    regs.emit_priority=GENERATE(true,false);
+    regs.emit_priority=GENERATE(true, false);
     CAPTURE(regs.emit_priority);
-    const auto loop=emit_reduction_main_loop(regs,labels,{0,4});
+    const auto loop=emit_reduction_main_loop(regs, labels, {0, 4});
     const auto body=instructions(loop.main);
     std::vector<std::int64_t> levels;
     for (const auto* op:body)
@@ -492,7 +492,7 @@ TEST_CASE("Reduction loop priority is raised for LDS writes only when requested"
     if (regs.emit_priority) {
         REQUIRE_FALSE(body.empty());
         CHECK(body.front()->opcode=="s_setprio"); // Before the first shared memory write.
-        CHECK(levels==std::vector<std::int64_t>{3,0,0});
+        CHECK(levels==std::vector<std::int64_t>{3, 0, 0});
     } else {
         CHECK(levels.empty());
     }
@@ -503,13 +503,13 @@ TEST_CASE("Reduction prefetch requires a scalar loop count and a four-register a
     using namespace codegen;
     using Catch::Matchers::Message;
     const scalar_reduction_fixture fixture;
-    constexpr reduction_prefetch_labels labels{"shadow","last","skip_long","skip_second","second_end",
-        "loop_open","one_step","loop_end","loop_begin"};
-    const reduction_prefetch_layout layout{{544,576},{32,1024},64,0x2000};
+    constexpr reduction_prefetch_labels labels{"shadow", "last", "skip_long", "skip_second", "second_end",
+        "loop_open", "one_step", "loop_end", "loop_begin"};
+    const reduction_prefetch_layout layout{{544, 576}, {32, 1024}, 64, 0x2000};
     constexpr auto last_group=prototype_register_bound-4;
 
     SECTION("The last complete accumulator group is cleared before use") {
-        const auto prefetch=emit_reduction_prefetch(fixture.prefetch(),labels,layout,{last_group,4});
+        const auto prefetch=emit_reduction_prefetch(fixture.prefetch(), labels, layout, {last_group, 4});
         const auto body=instructions(prefetch.staging);
         REQUIRE(body.size()>=4);
         REQUIRE(body.front()->opcode=="v_accvgpr_write");
@@ -519,13 +519,13 @@ TEST_CASE("Reduction prefetch requires a scalar loop count and a four-register a
         REQUIRE(std::get<std::int64_t>(body[3]->operands[1])==0);
     }
     SECTION("A group that crosses the accumulator file end is rejected") {
-        REQUIRE_THROWS_MATCHES(emit_reduction_prefetch(fixture.prefetch(),labels,layout,{last_group+1,4}),
-            std::invalid_argument,Message("gfx950 prefetch accumulator range"));
+        REQUIRE_THROWS_MATCHES(emit_reduction_prefetch(fixture.prefetch(), labels, layout, {last_group+1, 4}),
+            std::invalid_argument, Message("gfx950 prefetch accumulator range"));
     }
     SECTION("The loop count cannot be lane dependent") {
-        const register_name count{"Steps",scalar_reduction_fixture::vector(16)};
-        REQUIRE_THROWS_MATCHES(emit_initial_reduction_prefetch(fixture.reads,fixture.staging,count,labels.shadow_init,true),
-            std::invalid_argument,Message("reduction register shape"));
+        const register_name count{"Steps", scalar_reduction_fixture::vector(16)};
+        REQUIRE_THROWS_MATCHES(emit_initial_reduction_prefetch(fixture.reads, fixture.staging, count, labels.shadow_init, true),
+            std::invalid_argument, Message("reduction register shape"));
     }
 }
 
@@ -533,12 +533,12 @@ TEST_CASE("Reduction loop guards reject geometry that cannot use power-of-two ma
     "[isolated-unit][reduction]") {
     using namespace codegen;
     const scalar_reduction_fixture fixture;
-    constexpr reduction_main_loop_labels labels{"begin","end","prefetch_one","split_three","optimized_end","no_load_end"};
+    constexpr reduction_main_loop_labels labels{"begin", "end", "prefetch_one", "split_three", "optimized_end", "no_load_end"};
     auto regs=fixture.loop();
-    REQUIRE_NOTHROW(reduction_detail::validate_main_loop(regs,labels));
+    REQUIRE_NOTHROW(reduction_detail::validate_main_loop(regs, labels));
     SECTION("A non power of two reduction depth is rejected before emission") { regs.depth_u=24; }
     SECTION("A non power of two macro tile is rejected before emission") { regs.tile[1]=24; }
-    REQUIRE_THROWS_MATCHES(emit_reduction_main_loop(regs,labels,{0,4}),std::invalid_argument,
+    REQUIRE_THROWS_MATCHES(emit_reduction_main_loop(regs, labels, {0, 4}), std::invalid_argument,
         Catch::Matchers::Message("reduction guards require power-of-two dimensions"));
 }
 
@@ -551,38 +551,38 @@ TEST_CASE("Scalar tail emission rejects missing bindings and invalid register gr
     REQUIRE_NOTHROW(reduction_tail_detail::validate(bindings));
     SECTION("A loop counter needs a symbolic binding in emitted instructions") {
         bindings.original_loop_counter.name={};
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("reduction requires named loop counters"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("reduction requires named loop counters"));
     }
     SECTION("Resetting the original count must preserve the live loop count") {
         bindings.original_loop_counter.range=bindings.loop_counter.range;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("reduction loop counters overlap"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("reduction loop counters overlap"));
     }
     SECTION("An LDS address needs a symbolic binding in emitted instructions") {
         bindings.local_write[0].name={};
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("reduction requires named LDS addresses and serial"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("reduction requires named LDS addresses and serial"));
     }
     SECTION("The accumulator group must be four aligned registers") {
         bindings.accumulator.first=1;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("reduction tail size or accumulator shape"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("reduction tail size or accumulator shape"));
     }
     SECTION("Scalar offsets need a symbolic binding in buffer loads") {
         bindings.reads[0].scalar_offsets.name={};
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("reduction requires named buffer load operands"));
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("reduction requires named buffer load operands"));
     }
 }
 
 TEST_CASE("Canonical reduction guards the first prefetch and split tail", "[integration][reduction]") {
-    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-    const auto route=app::k0_ordinary_routed_arguments(entry.bindings,codegen::argument_form::pointer_array);
-    const auto batch=codegen::emit_batch_addresses(route,app::k0_batch_inputs(entry.bindings),
+    const auto entry=codegen::emit_kernel_entry(app::k0_entry_inputs, app::k0_entry_registers);
+    const auto route=app::k0_ordinary_routed_arguments(entry.bindings, codegen::argument_form::pointer_array);
+    const auto batch=codegen::emit_batch_addresses(route, app::k0_batch_inputs(entry.bindings),
         app::resolve_k0_batch_registers());
-    const auto reduction=app::emit_k0_reduction(entry.bindings,route,batch,app::allocate_k0_reduction_accumulators());
+    const auto reduction=app::emit_k0_reduction(entry.bindings, route, batch, app::allocate_k0_reduction_accumulators());
     REQUIRE((reduction.accumulators.first==0 && reduction.accumulators.width==4));
     REQUIRE((reduction.tiles_x.range.first==14 && reduction.tiles_y.range.first==15));
-    constexpr std::array staging{18u,20u,19u,21u,22u,24u,23u,25u};
-    REQUIRE(first_prefetch_loads(reduction.spans[2],0,staging)==0);
-    REQUIRE(first_prefetch_loads(reduction.spans[2],1,staging)==8);
-    check_tail(reduction.spans[8],reduction.spans[9]);
+    constexpr std::array staging{18u, 20u, 19u, 21u, 22u, 24u, 23u, 25u};
+    REQUIRE(first_prefetch_loads(reduction.spans[2], 0, staging)==0);
+    REQUIRE(first_prefetch_loads(reduction.spans[2], 1, staging)==8);
+    check_tail(reduction.spans[8], reduction.spans[9]);
 }
 
 TEST_CASE("Alternate reduction tiles use the expected prefetch and tail schedule", "[integration][reduction]") {
@@ -591,13 +591,13 @@ TEST_CASE("Alternate reduction tiles use the expected prefetch and tail schedule
 
 TEST_CASE("MFMA emission uses the supplied operand register pairs", "[isolated-unit][reduction][mfma]") {
     // Deliberately use disjoint, noncanonical A and B operand registers.
-    const codegen::reduction_operand_pairs operands{{"packed_a",codegen::make_vector_register_operand(codegen::register_index{22},codegen::register_count{2})},
-        {"packed_b",codegen::make_vector_register_operand(codegen::register_index{34},codegen::register_count{2})},{"high_b",codegen::make_vector_register_operand(codegen::register_index{36},codegen::register_count{2})}};
+    const codegen::reduction_operand_pairs operands{{"packed_a", codegen::make_vector_register_operand(codegen::register_index{22}, codegen::register_count{2})},
+        {"packed_b", codegen::make_vector_register_operand(codegen::register_index{34}, codegen::register_count{2})}, {"high_b", codegen::make_vector_register_operand(codegen::register_index{36}, codegen::register_count{2})}};
     codegen::reduction_detail::writer compute;
-    codegen::reduction_detail::mfma(compute,operands,{4,4});
+    codegen::reduction_detail::mfma(compute, operands, {4, 4});
     const auto text=codegen::render_reference_assembly(compute.assembly);
     REQUIRE(text.starts_with("v_mfma_f32_16x16x16_f16 acc[4:7], "
         "v[packed_b+0+0+0:packed_b+0+0+0+1], v[packed_a+0+0+0:packed_a+0+0+0+1], acc[4:7]"));
-    REQUIRE_THROWS_MATCHES(codegen::reduction_detail::mfma(compute,operands,{125,4}),
-        std::invalid_argument,Catch::Matchers::Message("reduction MFMA accumulator range"));
+    REQUIRE_THROWS_MATCHES(codegen::reduction_detail::mfma(compute, operands, {125, 4}),
+        std::invalid_argument, Catch::Matchers::Message("reduction MFMA accumulator range"));
 }

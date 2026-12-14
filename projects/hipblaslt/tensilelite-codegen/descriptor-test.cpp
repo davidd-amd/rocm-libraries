@@ -11,7 +11,7 @@
 TEST_CASE("A descriptor can be emitted without kernel instructions", "[isolated-unit][descriptor]") {
     using namespace tensilelite;
     std::ostringstream independent;
-    codegen::emit_descriptor(independent,test::ordinary_descriptor_probe,app::k0_launch_argument_layout);
+    codegen::emit_descriptor(independent, test::ordinary_descriptor_probe, app::k0_launch_argument_layout);
     REQUIRE(independent.str().find("v_mov_b32")==std::string::npos);
 }
 
@@ -23,11 +23,11 @@ TEST_CASE("Descriptor validation enforces the gfx950 workgroup limit", "[isolate
 
     SECTION("The maximum workgroup size can be represented") {
         descriptor.max_workgroup_size=largest_workgroup;
-        REQUIRE_NOTHROW(codegen::validate_descriptor(descriptor,layout));
+        REQUIRE_NOTHROW(codegen::validate_descriptor(descriptor, layout));
     }
     SECTION("The first larger workgroup is rejected") {
         descriptor.max_workgroup_size=largest_workgroup+1;
-        REQUIRE_THROWS_MATCHES(codegen::validate_descriptor(descriptor,layout),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(codegen::validate_descriptor(descriptor, layout), std::invalid_argument,
             Catch::Matchers::Message("prototype workgroup bound"));
     }
 }
@@ -39,13 +39,13 @@ TEST_CASE("Kernel emission never writes a body with an undeclared register", "[i
     c::instruction_sequence body;
     std::ostringstream out;
     SECTION("The last declared register fits") {
-        body.emit("v_mov_b32",{c::make_vector_register_operand(c::register_index{0}),0L});
-        c::emit_kernel(out,body,layout,descriptor);
+        body.emit("v_mov_b32", {c::make_vector_register_operand(c::register_index{0}), 0L});
+        c::emit_kernel(out, body, layout, descriptor);
         REQUIRE(out.str().find("v_mov_b32 v0, 0")!=std::string::npos);
     }
     SECTION("The first undeclared register is rejected before writing") {
-        body.emit("v_mov_b32",{c::make_vector_register_operand(c::register_index{1}),0L});
-        REQUIRE_THROWS_MATCHES(c::emit_kernel(out,body,layout,descriptor),std::invalid_argument,
+        body.emit("v_mov_b32", {c::make_vector_register_operand(c::register_index{1}), 0L});
+        REQUIRE_THROWS_MATCHES(c::emit_kernel(out, body, layout, descriptor), std::invalid_argument,
             Catch::Matchers::Message("body exceeds declared register resources"));
         REQUIRE(out.str().empty());
     }
@@ -72,35 +72,35 @@ TEST_CASE("Kernel emission rejects invalid descriptors before writing", "[isolat
     for(const auto symbol:{"", "bad\nname", "7bad", "bad'name"}) {
         auto bad=ordinary;bad.symbol=symbol;
         CAPTURE(symbol);
-        reject("kernel symbol", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+        reject("kernel symbol", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     }
     auto bad=ordinary;bad.registers.scalar=4;
-    reject("scalar register count", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+    reject("scalar register count", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     bad=ordinary;bad.registers.vector=0;
-    reject("vector register count", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+    reject("vector register count", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     bad=ordinary;bad.registers.accumulator_offset=2;
-    reject("accumulator offset", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+    reject("accumulator offset", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     bad=ordinary;bad.registers.accumulator_offset=128;bad.registers.accumulator_count=1;
-    reject("accumulator register range", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+    reject("accumulator register range", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     bad=ordinary;bad.entry.workitem_id=3;
-    reject("workitem ID register", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
-    for(unsigned size:{0u,257u}) {
+    reject("workitem ID register", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
+    for(unsigned size:{0u, 257u}) {
         bad=ordinary;bad.max_workgroup_size=size;
         CAPTURE(size);
-        reject("maximum workgroup size", [&](auto& text){emit_kernel(text,body,k0_launch_argument_layout,bad);});
+        reject("maximum workgroup size", [&](auto& text){emit_kernel(text, body, k0_launch_argument_layout, bad);});
     }
     auto layout=k0_launch_argument_layout;layout.slots[8].offset+=4;
-    reject("launch argument offset", [&](auto& text){emit_kernel(text,body,layout,ordinary);});
+    reject("launch argument offset", [&](auto& text){emit_kernel(text, body, layout, ordinary);});
     layout=k0_launch_argument_layout;layout.segment_bytes=172;
-    reject("launch segment size", [&](auto& text){emit_kernel(text,body,layout,ordinary);});
+    reject("launch segment size", [&](auto& text){emit_kernel(text, body, layout, ordinary);});
     for(const auto name:{"", "bad\nname", "bad'name", "Gemm info"}) {
         auto invalid=k0_launch_argument_layout;invalid.slots[8].argument.name=name;
         CAPTURE(name);
-        reject("launch argument name", [&](auto& text){emit_kernel(text,body,invalid,ordinary);});
+        reject("launch argument name", [&](auto& text){emit_kernel(text, body, invalid, ordinary);});
     }
-    instruction_sequence too_large;too_large.emit("v_mov_b32",{make_vector_register_operand(register_index{2}),std::int64_t(0)});
+    instruction_sequence too_large;too_large.emit("v_mov_b32", {make_vector_register_operand(register_index{2}), std::int64_t(0)});
     reject("kernel body register exceeds declared usage",
-           [&](auto& text){emit_kernel(text,too_large,k0_launch_argument_layout,ordinary);});
+           [&](auto& text){emit_kernel(text, too_large, k0_launch_argument_layout, ordinary);});
     REQUIRE(rejected==18);
 }
 
@@ -113,7 +113,7 @@ TEST_CASE("Probe declarations use the requested symbol, argument layout, and reg
     const auto body=make_descriptor_probe_body();
 
     SECTION("The selected export appears in both the body and launch descriptor") {
-        c::declarations(out,"unit_probe",body,alternate_descriptor_layout,usage);
+        c::declarations(out, "unit_probe", body, alternate_descriptor_layout, usage);
         CHECK(out.str().find(".globl unit_probe\n")!=std::string::npos);
         CHECK(out.str().find("unit_probe:\n  v_mov_b32 v0, 0\n")!=std::string::npos);
         CHECK(out.str().find(".amdhsa_kernel unit_probe\n")!=std::string::npos);
@@ -121,8 +121,8 @@ TEST_CASE("Probe declarations use the requested symbol, argument layout, and reg
     }
     SECTION("Insufficient vector registers reject the body before writing") {
         usage.vector=0;
-        REQUIRE_THROWS_MATCHES(c::declarations(out,"unit_probe",body,alternate_descriptor_layout,usage),
-            std::invalid_argument,Catch::Matchers::Message("descriptor register resources"));
+        REQUIRE_THROWS_MATCHES(c::declarations(out, "unit_probe", body, alternate_descriptor_layout, usage),
+            std::invalid_argument, Catch::Matchers::Message("descriptor register resources"));
         CHECK(out.str().empty());
     }
 }

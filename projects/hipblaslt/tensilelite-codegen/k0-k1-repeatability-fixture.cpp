@@ -7,7 +7,7 @@
 #include <fstream>
 #include <iostream>
 
-int main(int argc,char** argv) {
+int main(int argc, char** argv) {
     if (argc!=2) return 2;
     namespace k=tensilelite::kernel;
     namespace fs=std::filesystem;
@@ -15,7 +15,7 @@ int main(int argc,char** argv) {
         const fs::path evidence=argv[1];
         if (!fs::create_directory(evidence)) throw std::runtime_error("evidence directory exists");
         for (unsigned round=1;round<=3;++round) {
-            for (const auto request:{k::k0_request,k::k1_request}) {
+            for (const auto request:{k::k0_request, k::k1_request}) {
                 const auto result=k::generate(request);
                 if (const auto* e=std::get_if<k::generation_error>(&result))
                     throw std::runtime_error(e->message);
@@ -34,7 +34,7 @@ int main(int argc,char** argv) {
                     throw std::runtime_error("Unexpected launch metadata for "+std::string(request.solution));
                 const auto dir=evidence/("round-"+std::to_string(round))/request.solution;
                 if (!fs::create_directories(dir)) throw std::runtime_error("request directory exists");
-                std::ofstream file(dir/generated.primary.name,std::ios::binary);
+                std::ofstream file(dir/generated.primary.name, std::ios::binary);
                 file.exceptions(std::ios::failbit|std::ios::badbit);
                 file<<generated.primary.source;
                 file.close();

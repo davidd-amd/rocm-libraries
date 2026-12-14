@@ -55,6 +55,6 @@ register_allocation plan_probe_registers(compute_probe_mode mode,
     std::span<const probe_register_pin> fixed_registers,
     std::optional<batched_probe_registers> batched_pins = std::nullopt);
 
-std::array<argument_load,probe_argument_count> bind_probe_arguments(
+std::array<argument_load, probe_argument_count> bind_probe_arguments(
     std::span<const probe_argument_slot> slots, const register_allocation& allocation);
 }

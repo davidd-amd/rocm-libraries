@@ -18,8 +18,8 @@ namespace c=tensilelite::codegen;
 // memory result cannot be read until a wait publishes it.
 struct entry_machine {
     static constexpr std::uint64_t address=0x1fffffff0;
-    std::array<std::uint32_t,26> memory;
-    std::array<std::optional<std::uint32_t>,128> regs{}, pending{};
+    std::array<std::uint32_t, 26> memory;
+    std::array<std::optional<std::uint32_t>, 128> regs{}, pending{};
     std::uint32_t serial=0, lds=0, priority=0;
     bool scc=false;
 
@@ -37,7 +37,7 @@ struct entry_machine {
         }
         return std::get<std::int64_t>(operand);
     }
-    void write(c::register_operand range,std::uint64_t value) {
+    void write(c::register_operand range, std::uint64_t value) {
         REQUIRE(range.bank==c::operand_bank::scalar);
         REQUIRE(range.width<=2);
         for (unsigned i=0;i<range.width;++i) {
@@ -56,7 +56,7 @@ struct entry_machine {
         std::vector<c::node> nodes;
         for (const auto* fragment:fragments) for (const auto& section:fragment->sections) {
             if (const auto* block=std::get_if<c::reference_instructions>(&section))
-                nodes.insert(nodes.end(),block->sequence.nodes().begin(),block->sequence.nodes().end());
+                nodes.insert(nodes.end(), block->sequence.nodes().begin(), block->sequence.nodes().end());
             if (const auto* label=std::get_if<c::reference_label>(&section)) nodes.emplace_back(c::assembly_label{std::string(label->name)});
         }
         for (std::size_t pc=0;pc<nodes.size();++pc) {
@@ -66,10 +66,10 @@ struct entry_machine {
             const auto& args=inst->operands;
             const auto value=[&](unsigned i) { return read(args.at(i)); };
             const auto dest=[&] { return std::get<c::register_operand>(args.at(0)); };
-            const auto put=[&](std::uint64_t val) { write(dest(),val); };
+            const auto put=[&](std::uint64_t val) { write(dest(), val); };
             if (op=="s_branch" || (op=="s_cbranch_scc0" && !scc) || (op=="s_cbranch_scc1" && scc)) {
                 const auto& name=std::get<std::string>(args[0]);
-                const auto match=std::find_if(nodes.begin()+pc+1,nodes.end(),[&](const auto& node) {
+                const auto match=std::find_if(nodes.begin()+pc+1, nodes.end(), [&](const auto& node) {
                     const auto* label=std::get_if<c::assembly_label>(&node);
                     return label && label->name==name;
                 });
@@ -112,10 +112,10 @@ struct entry_machine {
     }
 };
 
-void check_paths(const c::kernel_entry& entry,const c::kernel_entry_inputs& in,const c::kernel_entry_registers& r) {
+void check_paths(const c::kernel_entry& entry, const c::kernel_entry_inputs& in, const c::kernel_entry_registers& r) {
     constexpr std::uint64_t record_pointer=0xc0012345aa123456;
     const auto& bindings=entry.bindings;
-    for (auto path:{c::entry_path::legacy,c::entry_path::preload})
+    for (auto path:{c::entry_path::legacy, c::entry_path::preload})
         for (unsigned kind=0;kind<4;++kind) {
             CAPTURE(path, kind);
             const bool ordinary=kind==0 || kind==3;
@@ -129,13 +129,13 @@ void check_paths(const c::kernel_entry& entry,const c::kernel_entry_inputs& in,c
                 m.memory[4]=record_pointer&0xffffffff;
                 m.memory[5]=record_pointer>>32;
             }
-            m.write(r.kernarg.range,m.address);
-            for (unsigned i=0;i<3;++i) m.write(r.incoming_workgroups.part(i),100+i);
+            m.write(r.kernarg.range, m.address);
+            for (unsigned i=0;i<3;++i) m.write(r.incoming_workgroups.part(i), 100+i);
             if (path==c::entry_path::preload) {
-                for (unsigned i=0;i<in.preload.dwords;++i) m.write(r.incoming_preload.part(i),m.memory[i]);
-                REQUIRE(m.execute({&entry.preload,&entry.common}).empty());
+                for (unsigned i=0;i<in.preload.dwords;++i) m.write(r.incoming_preload.part(i), m.memory[i]);
+                REQUIRE(m.execute({&entry.preload, &entry.common}).empty());
             } else {
-                REQUIRE(m.execute({&entry.legacy,&entry.preload,&entry.common}).empty());
+                REQUIRE(m.execute({&entry.legacy, &entry.preload, &entry.common}).empty());
             }
             REQUIRE(m.read(c::instruction_operand{bindings.argument_base.range})==(ordinary ? m.address+16 : record_pointer));
             REQUIRE(m.read(bindings.gemm_count)==513);
@@ -157,16 +157,16 @@ void check_paths(const c::kernel_entry& entry,const c::kernel_entry_inputs& in,c
             }
             const auto expected=ordinary ? path==c::entry_path::preload ? c::entry_payload::pending : c::entry_payload::ready
                                          : c::entry_payload::absent;
-            REQUIRE(bindings.inline_state(path,static_cast<c::argument_form>(kind))==expected);
+            REQUIRE(bindings.inline_state(path, static_cast<c::argument_form>(kind))==expected);
             REQUIRE(m.execute({&entry.dispatch})==(ordinary ? "" : in.labels.grouped));
             if (ordinary) {
                 m.wait();
                 for (unsigned i=0;i<bindings.inline_payload.width;++i)
                     REQUIRE(m.read(bindings.inline_payload.part(i))==m.memory[i+4]);
             } else {
-                m.write(r.grouped_n.range,1);
+                m.write(r.grouped_n.range, 1);
                 REQUIRE(m.execute({&entry.grouped_early_stop}).empty());
-                m.write(r.grouped_n.range,0);
+                m.write(r.grouped_n.range, 0);
                 REQUIRE(m.execute({&entry.grouped_early_stop})=="s_endpgm");
             }
         }
@@ -183,53 +183,53 @@ TEST_CASE("Kernel entry preserves preload and legacy argument state for every ro
     r.decoded_type=c::make_scalar_register_operand(c::register_index{51});
     r.packed_info=c::make_scalar_register_operand(c::register_index{52});
     r.workgroup_count=c::make_scalar_register_operand(c::register_index{53});
-    r.payload=c::make_scalar_register_operand(c::register_index{60},c::register_count{22});
+    r.payload=c::make_scalar_register_operand(c::register_index{60}, c::register_count{22});
     r.grouped_n.range=c::make_scalar_register_operand(c::register_index{61});
     r.serial.range=c::make_vector_register_operand(c::register_index{51});
-    check_paths(c::emit_kernel_entry(in,r),in,r);
+    check_paths(c::emit_kernel_entry(in, r), in, r);
 
     r.packed_info=r.incoming_preload.part(1);
-    REQUIRE_THROWS_AS((void)c::emit_kernel_entry(in,r), std::invalid_argument);
+    REQUIRE_THROWS_AS((void)c::emit_kernel_entry(in, r), std::invalid_argument);
 }
 
 TEST_CASE("Kernel entry rejects bindings that do not match the preload ABI", "[isolated-unit][kernel-entry]") {
     using Catch::Matchers::Message;
     auto inputs=tensilelite::app::k0_entry_inputs;
     auto regs=tensilelite::app::k0_entry_registers;
-    const auto emit=[&] { return c::emit_kernel_entry(inputs,regs); };
+    const auto emit=[&] { return c::emit_kernel_entry(inputs, regs); };
     SECTION("The launch header must contain consecutive dwords") {
         inputs.header[1].offset=8;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument,
             Message("kernel entry requires the four packed header dwords"));
     }
     SECTION("The first unsupported store priority is rejected") {
         inputs.store_priority=4;
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument,
             Message("unsupported kernel entry preload configuration"));
     }
     SECTION("The incoming workgroup range must immediately follow the preload") {
-        regs.incoming_workgroups=c::make_scalar_register_operand(c::register_index{14},c::register_count{3});
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("kernel entry ABI register ranges"));
+        regs.incoming_workgroups=c::make_scalar_register_operand(c::register_index{14}, c::register_count{3});
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("kernel entry ABI register ranges"));
     }
     SECTION("The workgroup coordinates are delivered in scalar registers") {
-        regs.workgroups.range=c::make_vector_register_operand(c::register_index{2},c::register_count{3});
-        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("kernel entry scalar binding"));
+        regs.workgroups.range=c::make_vector_register_operand(c::register_index{2}, c::register_count{3});
+        REQUIRE_THROWS_MATCHES(emit(), std::invalid_argument, Message("kernel entry scalar binding"));
     }
 }
 
 TEST_CASE("Inline loads publish packed values before the caller uses them", "[isolated-unit][kernel-entry]") {
-    const auto kernarg=c::make_scalar_register_operand(c::register_index{0},c::register_count{2});
+    const auto kernarg=c::make_scalar_register_operand(c::register_index{0}, c::register_count{2});
     const auto extent=c::make_scalar_register_operand(c::register_index{4});
-    const auto pointer=c::make_scalar_register_operand(c::register_index{6},c::register_count{2});
+    const auto pointer=c::make_scalar_register_operand(c::register_index{6}, c::register_count{2});
     const auto one=c::make_scalar_register_operand(c::register_index{8});
     const std::array fields{
-        c::argument_load{{{"extent",c::argument_type::u32},0},extent},
-        c::argument_load{{{"matrix",c::argument_type::f32_pointer},4},pointer}
+        c::argument_load{{{"extent", c::argument_type::u32}, 0}, extent},
+        c::argument_load{{{"matrix", c::argument_type::f32_pointer}, 4}, pointer}
     };
-    const c::kernel_assembly loads{{c::reference_instructions{c::inline_arguments(fields,kernarg,one),{}}}};
+    const c::kernel_assembly loads{{c::reference_instructions{c::inline_arguments(fields, kernarg, one), {}}}};
     tensilelite::test::instruction_machine m;
-    m.memory={63,0xbaadf00d,0x01234567};
-    m.write(kernarg,m.base);
+    m.memory={63, 0xbaadf00d, 0x01234567};
+    m.write(kernarg, m.base);
     REQUIRE(m.execute(loads).empty());
     REQUIRE(m.read(extent)==63);
     REQUIRE(m.read(pointer)==0x01234567baadf00d);
@@ -240,8 +240,8 @@ TEST_CASE("Inline loads publish packed values before the caller uses them", "[is
 TEST_CASE("Entry preload leaves two user registers for the launch packet address",
           "[isolated-unit][kernel-entry]") {
     const auto [preloaded, first_workgroup] =
-        GENERATE(Catch::Generators::table<unsigned,unsigned>({{0,2}, {11,13}, {14,16}}));
-    const c::entry_preload placement{.dwords=preloaded,.dword_offset=0,
-        .hardware_entry_offset=0x100,.reference_padding_nops=64};
+        GENERATE(Catch::Generators::table<unsigned, unsigned>({{0, 2}, {11, 13}, {14, 16}}));
+    const c::entry_preload placement{.dwords=preloaded, .dword_offset=0,
+        .hardware_entry_offset=0x100, .reference_padding_nops=64};
     CHECK(placement.user_sgprs()==first_workgroup);
 }

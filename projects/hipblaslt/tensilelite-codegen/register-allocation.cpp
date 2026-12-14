@@ -26,12 +26,12 @@ constexpr std::string_view bank_name(register_bank bank) {
 std::string conflict_message(const register_role& role, unsigned first,
                              std::string_view conflicting_name, unsigned conflicting_first,
                              unsigned conflicting_width, live_interval conflicting_live) {
-    const auto begin=std::max(first,conflicting_first);
-    const auto end=std::min(first+role.width,conflicting_first+conflicting_width)-1;
+    const auto begin=std::max(first, conflicting_first);
+    const auto end=std::min(first+role.width, conflicting_first+conflicting_width)-1;
     auto range=std::string(bank_name(role.bank))+std::to_string(begin);
     if (end!=begin) range+=":"+std::to_string(end);
-    const auto first_point=std::max(role.live.first_write,conflicting_live.first_write);
-    const auto last_point=std::min(role.live.last_read,conflicting_live.last_read);
+    const auto first_point=std::max(role.live.first_write, conflicting_live.first_write);
+    const auto last_point=std::min(role.live.last_read, conflicting_live.last_read);
     return std::string(role.name)+" conflicts with "+std::string(conflicting_name)+" at "+range+
            " during points "+std::to_string(first_point)+"–"+std::to_string(last_point);
 }
@@ -92,7 +92,7 @@ register_operand as_general_register(register_bank bank, unsigned first, unsigne
 }
 
 const register_allocation::register_assignment& register_allocation::assignment(std::string_view name) const {
-    const auto match=std::find_if(assignments_.begin(),assignments_.end(),
+    const auto match=std::find_if(assignments_.begin(), assignments_.end(),
                                   [&](const auto& value){ return value.name==name; });
     if (match==assignments_.end()) throw std::invalid_argument("unknown register role: "+std::string(name));
     return *match;
@@ -100,24 +100,24 @@ const register_allocation::register_assignment& register_allocation::assignment(
 
 register_operand register_allocation::reg(std::string_view name) const {
     const auto& value=assignment(name);
-    return as_general_register(value.bank,value.first,value.width);
+    return as_general_register(value.bank, value.first, value.width);
 }
 
 register_operand register_allocation::reg(std::size_t role_index) const {
     const auto& value=assignments_.at(role_index);
-    return as_general_register(value.bank,value.first,value.width);
+    return as_general_register(value.bank, value.first, value.width);
 }
 
 accumulator_range register_allocation::accumulator(std::size_t role_index) const {
     const auto& value=assignments_.at(role_index);
     if (value.bank!=register_bank::agpr) throw std::invalid_argument("expected an accumulator register");
-    return {value.first,value.width};
+    return {value.first, value.width};
 }
 
 accumulator_range register_allocation::accumulator(std::string_view name) const {
     const auto& value=assignment(name);
     if (value.bank!=register_bank::agpr) throw std::invalid_argument("expected an accumulator register");
-    return {value.first,value.width};
+    return {value.first, value.width};
 }
 
 resource_usage register_allocation::usage() const {
@@ -125,9 +125,9 @@ resource_usage register_allocation::usage() const {
     for (const auto& value:assignments_) {
         const auto end=value.first+value.width;
         switch (value.bank) {
-        case register_bank::sgpr: result.scalar=std::max(result.scalar,end); break;
-        case register_bank::vgpr: result.vector=std::max(result.vector,end); break;
-        case register_bank::agpr: result.accumulator_count=std::max(result.accumulator_count,end); break;
+        case register_bank::sgpr: result.scalar=std::max(result.scalar, end); break;
+        case register_bank::vgpr: result.vector=std::max(result.vector, end); break;
+        case register_bank::agpr: result.accumulator_count=std::max(result.accumulator_count, end); break;
         }
     }
     result.accumulator_offset=(result.vector+3u)&~3u;
@@ -136,16 +136,16 @@ resource_usage register_allocation::usage() const {
 
 register_allocation allocate_registers(std::span<const register_role> roles, register_limits limits,
                                       const allocation_constraints& constraints) {
-    if (std::max({limits.sgpr,limits.vgpr,limits.agpr})>prototype_register_bound)
+    if (std::max({limits.sgpr, limits.vgpr, limits.agpr})>prototype_register_bound)
         throw std::invalid_argument("register limits exceed the prototype register bound");
     for (std::size_t i=0; i<roles.size(); ++i) {
-        validate_register_request(roles[i],limits);
+        validate_register_request(roles[i], limits);
         for (std::size_t j=0; j<i; ++j)
             if (roles[i].name==roles[j].name)
                 throw std::invalid_argument("duplicate register role: "+std::string(roles[i].name));
     }
     for (const auto& range:constraints.reserved)
-        validate_register_request({"reserved register",range.bank,range.width,1,range.live,range.first},limits);
+        validate_register_request({"reserved register", range.bank, range.width, 1, range.live, range.first}, limits);
     const auto role_index=[&](std::string_view name) {
         for (std::size_t i=0; i<roles.size(); ++i)
             if (roles[i].name==name) return i;
@@ -153,8 +153,8 @@ register_allocation allocate_registers(std::span<const register_role> roles, reg
     };
     std::vector<std::vector<register_link>> links(roles.size());
     const auto link=[&](std::size_t role, std::size_t base, std::int64_t offset) {
-        links[base].push_back({role,offset});
-        links[role].push_back({base,-offset});
+        links[base].push_back({role, offset});
+        links[role].push_back({base, -offset});
     };
     for (const auto& alias:constraints.aliases) {
         const auto role=role_index(alias.role);
@@ -162,7 +162,7 @@ register_allocation allocate_registers(std::span<const register_role> roles, reg
         if (role==base || roles[role].bank!=roles[base].bank ||
             roles[role].width>roles[base].width || alias.offset>roles[base].width-roles[role].width)
             throw std::invalid_argument("invalid relative alias: "+std::string(alias.role));
-        link(role,base,alias.offset);
+        link(role, base, alias.offset);
     }
     // A join asserts that incoming branch values share the joined value's storage.
     // Their last read may touch the join point without an independent-role conflict.
@@ -174,11 +174,11 @@ register_allocation allocate_registers(std::span<const register_role> roles, reg
         if (source.bank!=target.bank || source.width!=target.width ||
             source.live.last_read>target.live.first_write)
             throw std::invalid_argument("invalid join: "+std::string(join.incoming_role));
-        link(incoming,joined,0);
+        link(incoming, joined, 0);
     }
     std::vector<std::int64_t> offsets(roles.size());
-    auto groups=group_registers(roles,links,offsets);
-    std::stable_partition(groups.begin(),groups.end(),[](const auto& group){ return group.fixed_base.has_value(); });
+    auto groups=group_registers(roles, links, offsets);
+    std::stable_partition(groups.begin(), groups.end(), [](const auto& group){ return group.fixed_base.has_value(); });
 
     register_allocation result;
     result.assignments_.resize(roles.size());
@@ -194,15 +194,15 @@ register_allocation allocate_registers(std::span<const register_role> roles, reg
                     return "misaligned or out-of-bounds assignment for "+std::string(role.name);
                 const auto start=static_cast<unsigned>(first);
                 for (const auto& range:constraints.reserved)
-                    if (bank==range.bank && overlaps(role.live,range.live) &&
-                        overlaps(start,role.width,range.first,range.width))
-                        return conflict_message(role,start,"reserved register",range.first,range.width,range.live);
+                    if (bank==range.bank && overlaps(role.live, range.live) &&
+                        overlaps(start, role.width, range.first, range.width))
+                        return conflict_message(role, start, "reserved register", range.first, range.width, range.live);
                 // Members of this group are declared views or branch definitions of the same storage.
                 for (const auto other:placed) {
                     const auto& existing=result.assignments_[other];
-                    if (bank==existing.bank && overlaps(role.live,roles[other].live) &&
-                        overlaps(start,role.width,existing.first,existing.width))
-                        return conflict_message(role,start,existing.name,existing.first,existing.width,roles[other].live);
+                    if (bank==existing.bank && overlaps(role.live, roles[other].live) &&
+                        overlaps(start, role.width, existing.first, existing.width))
+                        return conflict_message(role, start, existing.name, existing.first, existing.width, roles[other].live);
                 }
             }
             return std::nullopt;
@@ -217,8 +217,8 @@ register_allocation allocate_registers(std::span<const register_role> roles, reg
         }
         for (const auto index:group.roles) {
             const auto& role=roles[index];
-            result.assignments_[index]={std::string(role.name),role.bank,
-                                        static_cast<unsigned>(first+offsets[index]),role.width};
+            result.assignments_[index]={std::string(role.name), role.bank,
+                                        static_cast<unsigned>(first+offsets[index]), role.width};
             placed.push_back(index);
         }
     }
