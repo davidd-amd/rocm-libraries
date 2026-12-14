@@ -3,8 +3,8 @@
 
 #pragma once
 #include "kernel.hpp"
+#include "resource-usage.hpp"
 namespace tensilelite::codegen {
-struct ResourceUsage { unsigned scalar,vector,accumulator_offset,accumulator_count; };
 inline ResourceUsage resources(const Sequence& body,unsigned accumulator_first,unsigned accumulator_count) {
     unsigned scalar=0,vector=0;
     for(const auto& node:body.nodes()) if(const auto* instruction=std::get_if<Instruction>(&node))

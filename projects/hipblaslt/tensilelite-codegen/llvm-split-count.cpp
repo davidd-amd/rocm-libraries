@@ -2,17 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-split-count.hpp"
+#include "llvm-amdgpu.hpp"
 
-#include <llvm-c/Core.h>
-#include <llvm-c/Target.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/InlineAsm.h>
-#include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Verifier.h>
-#include <llvm/MC/TargetRegistry.h>
-#include <llvm/Target/TargetMachine.h>
 
 #include <algorithm>
 #include <bit>
@@ -24,28 +20,9 @@
 namespace tensilelite::codegen {
 namespace {
 
-constexpr char triple[] = "amdgcn-amd-amdhsa";
 constexpr char split_symbol[] = "tl_split_count";
 constexpr char begin_marker[] = "; tensilelite split count begin";
 constexpr char end_marker[] = "; tensilelite split count end";
-
-const llvm::Target& amdgpu_target() {
-    static const auto* target = [] {
-        unsigned major, minor, patch;
-        LLVMGetVersion(&major, &minor, &patch);
-        if (major != 20 || minor != 1 || patch != 2)
-            throw std::runtime_error("LLVM split count requires LLVM 20.1.2");
-        LLVMInitializeAMDGPUTargetInfo();
-        LLVMInitializeAMDGPUTarget();
-        LLVMInitializeAMDGPUTargetMC();
-        LLVMInitializeAMDGPUAsmPrinter();
-        std::string error;
-        const auto* resolved = llvm::TargetRegistry::lookupTarget(triple, error);
-        if (!resolved) throw std::runtime_error(error);
-        return resolved;
-    }();
-    return *target;
-}
 
 void build_ir(llvm::Module& module, const llvm_split_count_input& in) {
     llvm::IRBuilder<> builder(module.getContext());
@@ -92,16 +69,6 @@ void build_ir(llvm::Module& module, const llvm_split_count_input& in) {
     remaining->addIncoming(remainder, divide);
     marker(no_result, {word, word}, end_marker, "{s0},{s1}", {count, remaining});
     builder.CreateRetVoid();
-}
-
-std::string emit_fragment(llvm::Module& module, llvm::TargetMachine& machine) {
-    llvm::SmallVector<char, 0> bytes;
-    llvm::raw_svector_ostream stream(bytes);
-    llvm::legacy::PassManager passes;
-    if (machine.addPassesToEmitFile(passes, stream, nullptr, llvm::CodeGenFileType::AssemblyFile))
-        throw std::runtime_error("LLVM AMDGPU assembly emission is unavailable");
-    passes.run(module);
-    return std::string(stream.str());
 }
 
 bool only_comments(llvm::StringRef text) {
@@ -225,20 +192,17 @@ void validate(const llvm_split_count_input& in) {
 
 std::string lower_llvm_split_count(const llvm_split_count_input& in) {
     validate(in);
-    llvm::TargetOptions options;
-    std::unique_ptr<llvm::TargetMachine> machine(amdgpu_target().createTargetMachine(
-        triple, "gfx950", "+wavefrontsize64", options, std::nullopt));
-    if (!machine) throw std::runtime_error("cannot create the LLVM gfx950 target machine");
+    auto machine = make_gfx950_machine();
     llvm::LLVMContext context;
     llvm::Module module(split_symbol, context);
     module.setDataLayout(machine->createDataLayout());
-    module.setTargetTriple(triple);
+    module.setTargetTriple(amdgpu_triple);
     build_ir(module, in);
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);
     if (llvm::verifyModule(module, &diagnostics))
         throw std::runtime_error("invalid LLVM split count IR: " + errors);
-    return bind_fragment(emit_fragment(module, *machine), in);
+    return bind_fragment(compile_amdgpu_assembly(module, *machine), in);
 }
 
 }

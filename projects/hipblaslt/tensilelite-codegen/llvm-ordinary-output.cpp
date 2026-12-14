@@ -1,0 +1,206 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "llvm-ordinary-builders.hpp"
+
+#include "activation-kind.hpp"
+
+#include <array>
+#include <bit>
+#include <cstdint>
+
+namespace tensilelite::codegen::llvm_ordinary {
+namespace {
+
+llvm::BasicBlock* block(ir_builder& ir, llvm::StringRef name) {
+    return llvm::BasicBlock::Create(ir.getContext(), name, ir.GetInsertBlock()->getParent());
+}
+
+llvm::Constant* number(ir_builder& ir, double value) {
+    return llvm::ConstantFP::get(ir.getFloatTy(), value);
+}
+
+llvm::Value* is_null(ir_builder& ir, llvm::Value* pointer) {
+    return ir.CreateICmpEQ(pointer, llvm::ConstantPointerNull::get(
+        llvm::cast<llvm::PointerType>(pointer->getType())));
+}
+
+llvm::Value* load_element(ir_builder& ir, llvm::Type* type, llvm::Value* base, llvm::Value* index) {
+    return ir.CreateLoad(type, ir.CreateGEP(type, base, index));
+}
+
+llvm::Value* load_scale(ir_builder& ir, llvm::Value* base, llvm::Value* row) {
+    auto* check = ir.GetInsertBlock();
+    auto* load = block(ir, "output.scale.load");
+    auto* join = block(ir, "output.scale.join");
+    ir.CreateCondBr(is_null(ir, base), join, load);
+    ir.SetInsertPoint(load);
+    auto* value = load_element(ir, ir.getFloatTy(), base, row);
+    ir.CreateBr(join);
+
+    ir.SetInsertPoint(join);
+    auto* scale = ir.CreatePHI(ir.getFloatTy(), 2, "output.scale");
+    scale->addIncoming(number(ir, 1.0), check);
+    scale->addIncoming(value, load);
+    return scale;
+}
+
+llvm::Value* load_bias(ir_builder& ir, const output_parameters& options,
+                       llvm::Value* batch, llvm::Value* row) {
+    auto* check = ir.GetInsertBlock();
+    auto* dispatch = block(ir, "output.bias.dispatch");
+    auto* load_f32 = block(ir, "output.bias.f32");
+    auto* load_f16 = block(ir, "output.bias.f16");
+    auto* join = block(ir, "output.bias.join");
+    ir.CreateCondBr(is_null(ir, options.bias), join, dispatch);
+
+    ir.SetInsertPoint(dispatch);
+    auto* index = ir.CreateAdd(row, ir.CreateMul(ir.CreateZExt(batch, ir.getInt64Ty()),
+                                                 ir.CreateZExt(options.bias_stride, ir.getInt64Ty())));
+    auto* select = ir.CreateSwitch(options.bias_type, join, 2);
+    select->addCase(ir.getInt32(0), load_f32);
+    select->addCase(ir.getInt32(4), load_f16);
+
+    ir.SetInsertPoint(load_f32);
+    auto* bias_f32 = load_element(ir, ir.getFloatTy(), options.bias, index);
+    ir.CreateBr(join);
+    ir.SetInsertPoint(load_f16);
+    auto* bias_f16 = load_element(ir, ir.getHalfTy(), options.bias, index);
+    auto* extended = ir.CreateFPExt(bias_f16, ir.getFloatTy());
+    ir.CreateBr(join);
+
+    ir.SetInsertPoint(join);
+    auto* bias = ir.CreatePHI(ir.getFloatTy(), 4, "output.bias");
+    bias->addIncoming(number(ir, 0.0), check);
+    bias->addIncoming(number(ir, 0.0), dispatch);
+    bias->addIncoming(bias_f32, load_f32);
+    bias->addIncoming(extended, load_f16);
+    return bias;
+}
+
+llvm::Value* multiply_add(ir_builder& ir, llvm::Value* a, llvm::Value* b, llvm::Value* c) {
+    return ir.CreateIntrinsic(llvm::Intrinsic::fma, {ir.getFloatTy()}, {a, b, c});
+}
+
+llvm::Value* reciprocal_exp_sum(ir_builder& ir, llvm::Value* value) {
+    auto* exponential = ir.CreateIntrinsic(llvm::Intrinsic::exp2, {ir.getFloatTy()}, {value});
+    auto* one = number(ir, 1.0);
+    return ir.CreateFDiv(one, ir.CreateFAdd(one, exponential));
+}
+
+llvm::Value* activate_value(ir_builder& ir, Activation activation, llvm::Value* value,
+                            const output_parameters& options) {
+    switch (activation) {
+    case Activation::None:
+        return value;
+    case Activation::Relu:
+        return ir.CreateMaxNum(value, number(ir, 0.0));
+    case Activation::Clamp:
+        return ir.CreateMaxNum(options.activation_alpha, ir.CreateMinNum(options.activation_beta, value));
+    case Activation::Gelu: {
+        auto* quadratic = ir.CreateFMul(number(ir, std::bit_cast<float>(std::uint32_t{0x3d372713})), value);
+        auto* polynomial = multiply_add(ir, value, quadratic, number(ir, 1.0));
+        auto* weighted = ir.CreateFMul(value, polynomial);
+        auto* exponential = ir.CreateFMul(number(ir, std::bit_cast<float>(std::uint32_t{0x40135761})), weighted);
+        auto* reciprocal = reciprocal_exp_sum(ir, exponential);
+        auto* factor = multiply_add(ir, number(ir, -2.0), reciprocal, number(ir, 2.0));
+        return ir.CreateFMul(number(ir, 0.5), ir.CreateFMul(value, factor));
+    }
+    case Activation::Sigmoid:
+    case Activation::Silu: {
+        auto* exponential = ir.CreateFMul(number(ir, std::bit_cast<float>(std::uint32_t{0xbfb8aa3b})), value);
+        auto* sigmoid = reciprocal_exp_sum(ir, exponential);
+        return activation == Activation::Silu ? ir.CreateFMul(value, sigmoid) : sigmoid;
+    }
+    }
+    llvm_unreachable("invalid K0 activation");
+}
+
+llvm::Value* emit_activation(ir_builder& ir, llvm::Value* value, const output_parameters& options) {
+    static constexpr std::array activations{
+        Activation::Gelu, Activation::Relu, Activation::Sigmoid, Activation::Silu, Activation::Clamp};
+    auto* dispatch = ir.GetInsertBlock();
+    auto* join = block(ir, "output.activation.join");
+    auto* select = ir.CreateSwitch(options.activation, join, activations.size());
+    ir.SetInsertPoint(join);
+    auto* result = ir.CreatePHI(ir.getFloatTy(), activations.size() + 1, "output.activated");
+    result->addIncoming(value, dispatch);
+
+    for (auto activation : activations) {
+        ir.SetInsertPoint(dispatch);
+        auto* path = block(ir, "output.activation.case");
+        select->addCase(ir.getInt32(static_cast<unsigned>(activation)), path);
+        ir.SetInsertPoint(path);
+        result->addIncoming(activate_value(ir, activation, value, options), path);
+        ir.CreateBr(join);
+    }
+
+    ir.SetInsertPoint(join);
+    return result;
+}
+
+llvm::Value* output_slot(ir_builder& ir, const matrix_view& matrix,
+                         llvm::Value* row, llvm::Value* column) {
+    auto* index = ir.CreateAdd(row, ir.CreateMul(column, ir.CreateZExt(matrix.stride, ir.getInt64Ty())));
+    return ir.CreateGEP(ir.getFloatTy(), matrix.base, index);
+}
+
+}
+
+void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
+                 const matrix_view& c, const matrix_view& d,
+                 const output_parameters& options, llvm::Value* accumulator) {
+    auto* prepare = block(ir, "output.prepare");
+    auto* loop = block(ir, "output.loop");
+    auto* value = block(ir, "output.value");
+    auto* load_c = block(ir, "output.load.c");
+    auto* store = block(ir, "output.store");
+    auto* done = block(ir, "output.done");
+
+    auto* row_valid = ir.CreateICmpULT(lane.row, size.m);
+    auto* column_valid = ir.CreateICmpULT(lane.output_column, size.n);
+    ir.CreateCondBr(ir.CreateAnd(row_valid, column_valid), prepare, done);
+
+    ir.SetInsertPoint(prepare);
+    auto* row = ir.CreateZExt(lane.row, ir.getInt64Ty());
+    auto* first_column = ir.CreateZExt(lane.output_column, ir.getInt64Ty());
+    auto* columns = ir.CreateZExt(size.n, ir.getInt64Ty());
+    auto* scale = load_scale(ir, options.scale, row);
+    auto* bias = load_bias(ir, options, lane.batch, row);
+    auto* beta_bits = ir.CreateBitCast(options.beta, ir.getInt32Ty(), "output.beta.bits");
+    auto* use_c = ir.CreateICmpNE(beta_bits, ir.getInt32(0));
+    auto* begin_loop = ir.GetInsertBlock();
+    ir.CreateBr(loop);
+
+    ir.SetInsertPoint(loop);
+    auto* element = ir.CreatePHI(ir.getInt32Ty(), 2, "output.element");
+    element->addIncoming(ir.getInt32(0), begin_loop);
+    auto* column = ir.CreateAdd(first_column, ir.CreateZExt(element, ir.getInt64Ty()));
+    unsigned count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
+    auto* in_bounds = ir.CreateAnd(ir.CreateICmpULT(element, ir.getInt32(count)),
+                                    ir.CreateICmpULT(column, columns));
+    ir.CreateCondBr(in_bounds, value, done);
+
+    ir.SetInsertPoint(value);
+    auto* product = ir.CreateFMul(ir.CreateExtractElement(accumulator, element), options.alpha);
+    auto* scaled = ir.CreateFMul(product, scale);
+    ir.CreateCondBr(use_c, load_c, store);
+
+    ir.SetInsertPoint(load_c);
+    auto* previous = ir.CreateLoad(ir.getFloatTy(), output_slot(ir, c, row, column), true);
+    auto* combined = multiply_add(ir, previous, options.beta, scaled);
+    ir.CreateBr(store);
+
+    ir.SetInsertPoint(store);
+    auto* sum = ir.CreatePHI(ir.getFloatTy(), 2);
+    sum->addIncoming(scaled, value);
+    sum->addIncoming(combined, load_c);
+    auto* result = emit_activation(ir, ir.CreateFAdd(sum, bias), options);
+    ir.CreateStore(result, output_slot(ir, d, row, column));
+    element->addIncoming(ir.CreateAdd(element, ir.getInt32(1)), ir.GetInsertBlock());
+    ir.CreateBr(loop);
+
+    ir.SetInsertPoint(done);
+}
+
+}

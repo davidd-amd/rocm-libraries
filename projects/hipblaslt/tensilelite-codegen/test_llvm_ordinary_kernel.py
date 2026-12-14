@@ -1,0 +1,160 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+"""Check the whole-function ordinary LLVM generator's device ABI and repeatability."""
+
+import argparse
+from pathlib import Path
+import re
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+
+from artifact_compare import compare_artifact_sets, require_equal_bytes, sha256
+from test_k0_composition import descriptor_contract, metadata_contract, verify_object
+
+
+def assemble(args, source, object_file):
+    subprocess.run([args.llvm_mc, '-triple=amdgcn-amd-amdhsa', '-mcpu=gfx950', '-filetype=obj',
+                    source, '-o', object_file], check=True)
+    return subprocess.check_output([args.llvm_readobj, '--file-headers', '--sections', '--symbols',
+                                    '--notes', '--relocations', '--hex-dump=.rodata', object_file],
+                                   text=True)
+
+
+def kernel_descriptor(inspection):
+    section = inspection.split("Hex dump of section '.rodata':\n", 1)
+    if len(section) != 2:
+        raise ValueError('missing ELF kernel descriptor')
+    rows = re.findall(r'^0x[0-9a-f]+ ((?:[0-9a-f]{8} ){4})', section[1], re.M)
+    raw = bytes.fromhex(''.join(rows))
+    if len(raw) != 64:
+        raise ValueError('expected a single 64-byte ELF kernel descriptor')
+    # LLVM's AMDHSAKernelDescriptor.h defines these offsets and register fields.
+    lds, scratch, arguments = struct.unpack_from('<III', raw)
+    rsrc3, rsrc1, rsrc2, properties, preload = struct.unpack_from('<IIIHH', raw, 44)
+    return {
+        'lds': lds,
+        'scratch': scratch,
+        'arguments': arguments,
+        'accum_offset': ((rsrc3 & 0x3f) + 1) * 4,
+        'vgpr_capacity': ((rsrc1 & 0x3f) + 1) * 8,
+        'sgpr_capacity': (((rsrc1 >> 6) & 0xf) + 1) * 8,
+        'user_sgprs': (rsrc2 >> 1) & 0x1f,
+        'workgroup_x': (rsrc2 >> 7) & 1,
+        'workitem_id': (rsrc2 >> 11) & 3,
+        'kernarg_pointer': (properties >> 3) & 1,
+        'wave32': (properties >> 10) & 1,
+        'preload_length': preload & 0x7f,
+        'preload_offset': preload >> 7,
+    }
+
+
+def verify_abi(args, source, reference, symbol, workgroup, directory):
+    inspection = assemble(args, source, source.with_suffix('.o'))
+    # Assemble the independent capture to compare the metadata actually emitted into ELF.
+    original = assemble(args, reference, directory / 'original.o')
+    expected = metadata_contract(original)
+    actual = metadata_contract(inspection)
+    if len(actual['args']) != 33 or actual['args'] != expected['args']:
+        raise ValueError('ordinary ELF argument records differ from the original K0 layout')
+    if actual['version'] != expected['version'] or actual['version'] != 3:
+        raise ValueError('ordinary ELF KernArgsVersion differs from the original ABI')
+    fields = actual['kernel']
+    for field, value in (('kernarg_segment_size', 176), ('kernarg_segment_align', 8),
+                         ('max_flat_workgroup_size', workgroup), ('wavefront_size', 64)):
+        if int(fields[field]) != value or fields[field] != expected['kernel'][field]:
+            raise ValueError(f'ordinary ELF {field} differs from the reference')
+    if fields['name'] != symbol or fields['symbol'] != symbol + '.kd':
+        raise ValueError('ELF metadata does not name the candidate kernel and its descriptor')
+    verify_object(inspection, symbol)
+
+    compiled = kernel_descriptor(inspection)
+    original_descriptor = kernel_descriptor(original)
+    for field in ('user_sgprs', 'workgroup_x', 'workitem_id', 'kernarg_pointer',
+                  'wave32', 'preload_length', 'preload_offset'):
+        if compiled[field] != original_descriptor[field]:
+            raise ValueError(f'ELF kernel descriptor {field} differs from the original')
+    if compiled['arguments'] != 176 or compiled['preload_length'] != 11 or compiled['preload_offset'] != 0:
+        raise ValueError('ELF descriptor does not expose the expected packed size and preload')
+
+    assembly = source.read_text()
+    directives = descriptor_contract(assembly, symbol)
+    for field, property_name, compiler_directive in (
+        ('lds', 'group_segment_fixed_size', '.amdhsa_group_segment_fixed_size'),
+        ('scratch', 'private_segment_fixed_size', '.amdhsa_private_segment_fixed_size'),
+    ):
+        if compiled[field] != int(fields[property_name]) or compiled[field] != directives[compiler_directive]:
+            raise ValueError(f'ELF {field} does not match compiler resource declarations')
+    vgprs, sgprs, agprs = (int(fields[name]) for name in ('vgpr_count', 'sgpr_count', 'agpr_count'))
+    if (vgprs != directives['.amdhsa_next_free_vgpr']
+            or compiled['accum_offset'] != directives['.amdhsa_accum_offset']
+            or compiled['accum_offset'] + agprs != vgprs
+            or not (0 < vgprs <= compiled['vgpr_capacity'])
+            or not (0 < sgprs <= compiled['sgpr_capacity'])
+            or agprs <= 0):
+        raise ValueError('ELF register resources are inconsistent with LLVM lowering')
+    if not re.search(r'^\s*v_mfma_f32_16x16x16_f16\s', assembly, re.M):
+        raise ValueError('ordinary gfx950 GEMM output has no MFMA instruction')
+    return vgprs, sgprs, agprs
+
+
+def emit(program, request, directory):
+    directory.mkdir()
+    path = directory / 'kernel.s'
+    subprocess.run([program, '--emit-config', request, '--output', path], cwd=directory, check=True)
+    if set(directory.iterdir()) != {path} or path.is_symlink() or not path.stat().st_size:
+        raise ValueError(f'{request} did not publish exactly one assembly file')
+    return path
+
+
+def run_checks(args, work):
+    cases = [('k0', args.reference, 'tensilelite_ordinary_k0', 256),
+             ('k0-16x16', args.control_reference, 'tensilelite_ordinary_16x16', 64)]
+    for request, reference, symbol, workgroup in cases:
+        case = work / request
+        case.mkdir()
+        output = emit(args.program, request, case / 'run-0')
+        object_file = output.with_suffix('.o')
+        resources = verify_abi(args, output, reference, symbol, workgroup, case)
+        for repeat in (1, 2):
+            candidate = emit(args.program, request, case / f'run-{repeat}')
+            assemble(args, candidate, candidate.with_suffix('.o'))
+            compare_artifact_sets(output.parent, candidate.parent)
+
+        denied = subprocess.run([args.program, '--emit-config', request, '--output', output],
+                                cwd=output.parent, capture_output=True)
+        if denied.returncode != 2 or b'Refusing to overwrite' not in denied.stderr:
+            raise ValueError(f'{request} accepted an overwrite')
+        compare_artifact_sets(output.parent, candidate.parent)
+        print(f'{symbol}: 33 ABI fields, {workgroup}-thread workgroup, '
+              f'VGPR/SGPR/AGPR {resources}, assembly {sha256(output)}, object {sha256(object_file)}')
+
+    repeatability = work / 'same-process'
+    repeatability.mkdir()
+    output = repeatability / 'kernel.s'
+    subprocess.run([args.program, '--verify-k0-repeatability', output], cwd=repeatability, check=True)
+    if set(repeatability.iterdir()) != {output}:
+        raise ValueError('in-process repeatability check published unexpected artifacts')
+    require_equal_bytes((work / 'k0' / 'run-0' / 'kernel.s').read_bytes(), output.read_bytes(),
+                        'K0 in-process assembly')
+
+    rejected = work / 'unsupported'
+    rejected.mkdir()
+    result = subprocess.run([args.program, '--emit-config', 'k1', '--output', rejected / 'kernel.s'],
+                            cwd=rejected, capture_output=True)
+    if result.returncode == 0 or not result.stderr or list(rejected.iterdir()):
+        raise ValueError('the ordinary generator accepted or published an unsupported K1 request')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('program', 'reference', 'control-reference', 'llvm-mc', 'llvm-readobj'):
+        parser.add_argument('--' + name, required=True, type=lambda value: Path(value).resolve())
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix='tensilelite-llvm-ordinary-') as scratch:
+        run_checks(args, Path(scratch))
+
+
+if __name__ == '__main__':
+    main()

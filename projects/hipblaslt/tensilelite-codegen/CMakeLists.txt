@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
+option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 
 function(add_prototype_executable name source)
     add_executable(${name} ${source})
@@ -31,15 +32,32 @@ target_compile_options(kernel-generation PRIVATE -Wall -Wextra -Werror -O1 -UNDE
 add_prototype_executable(generator main.cpp)
 target_link_libraries(generator PRIVATE kernel-generation ordinary-composition compute-probe-builder register-allocation)
 
-if(TL_ENABLE_LLVM_CODEGEN)
+if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
     find_path(TL_LLVM_INCLUDE_DIR llvm/Target/TargetMachine.h HINTS /usr/lib/llvm-20/include REQUIRED)
     find_library(TL_LLVM_LIBRARY NAMES LLVM-20 LLVM HINTS /usr/lib/llvm-20/lib REQUIRED)
+    add_library(llvm-amdgpu STATIC llvm-amdgpu.cpp)
+    target_include_directories(llvm-amdgpu SYSTEM PUBLIC "${TL_LLVM_INCLUDE_DIR}")
+    target_compile_options(llvm-amdgpu PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+    target_link_libraries(llvm-amdgpu PUBLIC "${TL_LLVM_LIBRARY}")
+endif()
+
+if(TL_ENABLE_LLVM_CODEGEN)
     add_library(llvm-split-count STATIC llvm-split-count.cpp)
-    target_include_directories(llvm-split-count SYSTEM PRIVATE "${TL_LLVM_INCLUDE_DIR}")
     target_compile_options(llvm-split-count PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
-    target_link_libraries(llvm-split-count PRIVATE "${TL_LLVM_LIBRARY}")
+    target_link_libraries(llvm-split-count PRIVATE llvm-amdgpu)
     target_compile_definitions(kernel-generation PRIVATE TL_ENABLE_LLVM_CODEGEN)
     target_link_libraries(kernel-generation PUBLIC llvm-split-count)
+endif()
+
+if(TL_ENABLE_LLVM_ORDINARY)
+    add_library(llvm-ordinary STATIC generation.cpp llvm-ordinary.cpp llvm-ordinary-abi.cpp
+        llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp)
+    target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
+    target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+    target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)
+    add_prototype_executable(generator-llvm-ordinary main.cpp)
+    target_compile_definitions(generator-llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
+    target_link_libraries(generator-llvm-ordinary PRIVATE llvm-ordinary)
 endif()
 
 if(BUILD_TESTING)
@@ -123,6 +141,27 @@ if(BUILD_TESTING)
         set(TL_LLVM_MC "")
         set(TL_LLVM_READOBJ "")
     endif()
+    if(TL_ENABLE_LLVM_ORDINARY)
+        add_prototype_executable(llvm-ordinary-model llvm-ordinary-model.cpp)
+        target_link_libraries(llvm-ordinary-model PRIVATE llvm-ordinary)
+        get_filename_component(llvm_tool_dir "${TL_LLVM_MC}" DIRECTORY)
+        find_program(TL_LLVM_LLC NAMES llc HINTS "${llvm_tool_dir}" /usr/lib/llvm-20/bin REQUIRED)
+        find_program(TL_HOST_LINKER NAMES ld REQUIRED)
+        add_test(NAME llvm-ordinary-model COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_model.py"
+            --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"
+            --linker "${TL_HOST_LINKER}")
+        set_tests_properties(llvm-ordinary-model PROPERTIES LABELS "integration;cpu")
+        if(TL_ENABLE_ASSEMBLY_CHECKS)
+            add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_kernel.py"
+                --program "$<TARGET_FILE:generator-llvm-ordinary>"
+                --reference "${fixture_dir}/k0.s" --control-reference "${fixture_dir}/k0-16x16.s"
+                --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}")
+            set_tests_properties(llvm-ordinary-kernel PROPERTIES LABELS "integration;cpu-assembly")
+        endif()
+    endif()
+
     add_prototype_executable(k0-generation-test k0-generation-test.cpp)
     target_link_libraries(k0-generation-test PRIVATE kernel-generation ordinary-composition compute-probe-builder register-allocation)
     add_test(NAME k0-generation-api COMMAND k0-generation-test)

@@ -1,0 +1,72 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "generation.hpp"
+
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/Module.h>
+
+namespace tensilelite::codegen::llvm_ordinary {
+
+using ir_builder = llvm::IRBuilder<>;
+
+struct extents {
+    llvm::Value *m, *n, *k, *batches;
+};
+
+struct matrix {
+    llvm::Value *base, *stride, *batch_stride;
+};
+
+struct matrix_view {
+    llvm::Value *base, *stride;
+};
+
+struct output_parameters {
+    llvm::Value *alpha, *beta, *scale, *bias;
+    llvm::Value *bias_type, *bias_stride;
+    llvm::Value *activation, *activation_alpha, *activation_beta;
+};
+
+struct arguments {
+    llvm::Value *header, *packed_gsu;
+    extents size;
+    matrix a, b, c, d;
+    output_parameters output;
+};
+
+struct traversal {
+    llvm::Value *batch, *row, *operand_column, *output_column, *k_lane;
+};
+
+void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config);
+llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
+                             const kernel::configuration& config);
+arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
+                         llvm::Value* header, llvm::Value* packed_gsu);
+llvm::Value* ordinary_launch_valid(ir_builder& ir, const arguments& args);
+llvm::Value* emit_effective_k(ir_builder& ir, llvm::Value* k, llvm::Value* alpha);
+kernel::generated attach_abi(std::string assembly, std::string_view symbol,
+                             const kernel::configuration& config);
+
+traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
+                         llvm::Value* flat_workgroup, llvm::Value* workitem,
+                         llvm::Value* m, llvm::Value* n);
+matrix_view emit_batch_base(ir_builder& ir, const matrix& argument, llvm::Type* element,
+                            llvm::Value* batch);
+struct operands {
+    llvm::Value *a, *b;
+};
+
+operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
+                       const matrix_view& a, const matrix_view& b, llvm::Value* k_tile);
+llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
+                            const matrix_view& a, const matrix_view& b);
+
+void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
+                 const matrix_view& c, const matrix_view& d,
+                 const output_parameters& options, llvm::Value* accumulator);
+
+}

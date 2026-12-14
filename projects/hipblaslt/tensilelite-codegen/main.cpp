@@ -1,12 +1,14 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#ifndef TL_ENABLE_LLVM_ORDINARY
 #include "app/k0-compute-probe-bindings.hpp"
+#include "probe.hpp"
+#endif
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
 #include "app/k1-configuration.hpp"
 #include "generation.hpp"
-#include "probe.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -72,7 +74,6 @@ int emit_kernel(const tensilelite::kernel::request& request,const std::filesyste
 }
 
 int main(int argc,char** argv) {
-    namespace codegen=tensilelite::codegen;
     namespace app=tensilelite::app;
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-stdout")
         return emit_kernel(app::k0_request,{});
@@ -92,6 +93,15 @@ int main(int argc,char** argv) {
         std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
         return 2;
     }
+#ifdef TL_ENABLE_LLVM_ORDINARY
+    if(argc==3 && std::string_view(argv[1])=="--verify-k0-repeatability")
+        return emit_kernel(app::k0_request,argv[2],true);
+    if(argc==3 && std::string_view(argv[1])=="--emit-k0")
+        return emit_kernel(app::k0_request,argv[2]);
+    std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k0-16x16 --output PATH\n";
+    return 2;
+#else
+    namespace codegen=tensilelite::codegen;
     const auto& layout=tensilelite::app::k0_launch_argument_layout;
     const auto option=argc==3?std::string_view(argv[1]):std::string_view{};
     const bool batched=option=="--emit-batched-compute-probe";
@@ -113,4 +123,5 @@ int main(int argc,char** argv) {
     std::ofstream destination(argv[2]);
     codegen::declarations(destination,probe.symbol,probe.body,layout,probe.usage);
     if(!destination) { std::cerr<<"Unable to write output.\n"; return 1; }
+#endif
 }

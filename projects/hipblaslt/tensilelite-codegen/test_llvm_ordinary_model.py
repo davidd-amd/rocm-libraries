@@ -1,0 +1,241 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+import argparse
+import ctypes as ct
+from dataclasses import dataclass
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+
+
+@dataclass(frozen=True)
+class Case:
+    m: int
+    n: int
+    k: int
+    batches: int
+    alpha: float = 1.0
+    beta: float = 0.0
+    activation: int = 0
+    bias_type: int | None = None
+    scale: bool = False
+
+
+def half_bits(value):
+    return struct.unpack("<H", struct.pack("<e", value))[0]
+
+
+class Matrices:
+    def __init__(self, case):
+        self.case = case
+        self.sa = case.k + 3
+        self.sb = case.n + 2
+        self.sc = case.m + 5
+        self.sd = case.m + 7
+        self.ba = self.sa * case.m + 11
+        self.bb = self.sb * case.k + 13
+        self.bc = self.sc * case.n + 17
+        self.bd = self.sd * case.n + 19
+        self.bias_stride = case.m + 23
+        self.a = (ct.c_uint16 * (self.ba * case.batches))()
+        self.b = (ct.c_uint16 * (self.bb * case.batches))()
+        self.c = (ct.c_float * (self.bc * case.batches))()
+        self.d = (ct.c_float * (self.bd * case.batches))()
+        self.scale = (ct.c_float * case.m)(
+            *(0.5 if row % 2 else 2.0 for row in range(case.m)))
+        bias_type = ct.c_uint16 if case.bias_type == 4 else ct.c_float
+        self.bias = (bias_type * (self.bias_stride * case.batches))()
+        # Nonzero padding catches loads that escape the logical matrix bounds.
+        for i in range(len(self.a)):
+            self.a[i] = half_bits(31)
+        for i in range(len(self.b)):
+            self.b[i] = half_bits(-29)
+        for i in range(len(self.d)):
+            self.d[i] = 12345
+        for batch in range(case.batches):
+            for row in range(case.m):
+                bias = self.bias_value(batch, row)
+                self.bias[batch * self.bias_stride + row] = (
+                    half_bits(bias) if case.bias_type == 4 else bias)
+                for k in range(case.k):
+                    self.a[batch * self.ba + row * self.sa + k] = half_bits(
+                        self.a_value(batch, row, k))
+            for k in range(case.k):
+                for column in range(case.n):
+                    self.b[batch * self.bb + k * self.sb + column] = half_bits(
+                        self.b_value(batch, k, column))
+            for column in range(case.n):
+                for row in range(case.m):
+                    self.c[batch * self.bc + column * self.sc + row] = self.c_value(
+                        batch, row, column)
+
+    @staticmethod
+    def a_value(batch, row, k):
+        return (7 * batch + 3 * row + k) % 9 - 4
+
+    @staticmethod
+    def b_value(batch, k, column):
+        return (5 * batch + 4 * k + 3 * column) % 11 - 5
+
+    @staticmethod
+    def c_value(batch, row, column):
+        return (3 * batch + column + 2 * row) % 7 - 3
+
+    @staticmethod
+    def bias_value(batch, row):
+        return (2 * batch + row) % 5 - 2
+
+    def packed_args(self, workgroups, header=0, gsu=1):
+        case = self.case
+        result = ct.create_string_buffer(176)
+        a_ptr = ct.addressof(self.a) if case.alpha and case.k else 0
+        b_ptr = ct.addressof(self.b) if case.alpha and case.k else 0
+        c_ptr = ct.addressof(self.c) if case.beta else 0
+        # The independent offsets here come from the captured K0 argument table.
+        struct.pack_into("<8I", result, 0, header, gsu, 0, workgroups,
+                         case.m, case.n, case.batches, case.k)
+        struct.pack_into("<QQ4Iff", result, 32, a_ptr, b_ptr, self.sa, self.ba,
+                         self.sb, self.bb, case.alpha, case.beta)
+        struct.pack_into("<QQ4I", result, 72, ct.addressof(self.d), c_ptr,
+                         self.sd, self.bd, self.sc, self.bc)
+        struct.pack_into("<QQIIffI", result, 104,
+                         ct.addressof(self.scale) if case.scale else 0,
+                         ct.addressof(self.bias) if case.bias_type is not None else 0,
+                         case.bias_type or 0, self.bias_stride, 0.0, 0.0,
+                         case.activation)
+        return result
+
+    def check_output(self):
+        case = self.case
+        expected = [12345] * len(self.d)
+        for batch in range(case.batches):
+            for column in range(case.n):
+                for row in range(case.m):
+                    product = sum(self.a_value(batch, row, k) *
+                                  self.b_value(batch, k, column) for k in range(case.k))
+                    value = case.alpha * product
+                    if case.scale:
+                        value *= self.scale[row]
+                    value += case.beta * self.c_value(batch, row, column)
+                    if case.bias_type is not None:
+                        value += self.bias_value(batch, row)
+                    if case.activation == 5:
+                        value = max(0, value)
+                    expected[batch * self.bd + column * self.sd + row] = value
+        actual = list(self.d)
+        assert actual == expected, (
+            case, next((i, found, want) for i, (found, want)
+                       in enumerate(zip(actual, expected)) if found != want))
+
+
+class Model:
+    def __init__(self, library, name, tile):
+        self.tile = tile
+        self.workitems = (tile // 16) ** 2 * 64
+        self.operands = getattr(library, f"ordinary_{name}_operands")
+        self.operands.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.c_uint64,
+                                  ct.POINTER(ct.c_uint32), ct.POINTER(ct.c_uint16)]
+        self.operands.restype = ct.c_uint32
+        self.output = getattr(library, f"ordinary_{name}_output")
+        self.output.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_float)]
+        self.output.restype = ct.c_uint32
+
+    def check_gemm(self, case):
+        matrices = Matrices(case)
+        groups_m = (case.m + self.tile - 1) // self.tile
+        groups_n = (case.n + self.tile - 1) // self.tile
+        workgroups = groups_m * groups_n * case.batches
+        args = matrices.packed_args(workgroups)
+        for workgroup in range(workgroups):
+            batch, group = divmod(workgroup, groups_m * groups_n)
+            tile_y, tile_x = divmod(group, groups_m)
+            acc = [[0.0] * 4 for _ in range(self.workitems)]
+            for k_tile in range(0, max(case.k, 1), 16):
+                values = []
+                for thread in range(self.workitems):
+                    lane = thread % 64
+                    wave = thread // 64
+                    wave_y, wave_x = divmod(wave, self.tile // 16)
+                    row = tile_x * self.tile + 16 * wave_x + lane % 16
+                    column_base = tile_y * self.tile + 16 * wave_y
+                    column = column_base + lane % 16
+                    inner = (lane // 16) * 4
+                    coordinates = (ct.c_uint32 * 5)()
+                    fetched = (ct.c_uint16 * 8)()
+                    assert self.operands(args, workgroup, thread, k_tile, coordinates, fetched)
+                    assert tuple(coordinates) == (batch, row, column, column_base + inner, inner)
+                    a, b = [], []
+                    for component in range(4):
+                        k = k_tile + inner + component
+                        a.append(matrices.a_value(batch, row, k)
+                                 if case.alpha and k < case.k and row < case.m else 0)
+                        b.append(matrices.b_value(batch, k, column)
+                                 if case.alpha and k < case.k and column < case.n else 0)
+                    result = struct.unpack("<8e", bytes(fetched))
+                    assert result == tuple(a + b)
+                    values.append(result)
+                # Hardware packs four K elements per lane group. Model one
+                # SourceSwap MFMA using the returned fragments from all lanes.
+                for thread in range(self.workitems):
+                    lane = thread % 64
+                    wave_base = thread - lane
+                    row = lane % 16
+                    first_column = (lane // 16) * 4
+                    for component in range(4):
+                        column = first_column + component
+                        acc[thread][component] += sum(
+                            values[wave_base + 16 * group + row][k] *
+                            values[wave_base + 16 * group + column][4 + k]
+                            for group in range(4) for k in range(4))
+            for thread, values in enumerate(acc):
+                assert self.output(args, workgroup, thread, (ct.c_float * 4)(*values))
+        matrices.check_output()
+
+        # The launch guard must dispatch neither inputs nor stores outside
+        # the accepted route, split count or batch.
+        rejected = [(args, workgroups),
+                    (matrices.packed_args(workgroups, header=3 << 30), 0),
+                    (matrices.packed_args(workgroups, gsu=2), 0)]
+        for packet, workgroup in rejected:
+            coordinates = (ct.c_uint32 * 5)(*([123] * 5))
+            values = (ct.c_uint16 * 8)(*([456] * 8))
+            assert not self.operands(packet, workgroup, 0, 0, coordinates, values)
+            assert not self.output(packet, workgroup, 0, (ct.c_float * 4)(999, 999, 999, 999))
+            assert tuple(coordinates) == (123,) * 5
+            assert tuple(values) == (456,) * 8
+        matrices.check_output()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    for option in ("program", "llc", "linker"):
+        parser.add_argument("--" + option, required=True, type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="tl-llvm-ordinary-model-") as directory:
+        work = Path(directory)
+        host_ir = work / "model.ll"
+        host_ir.write_bytes(subprocess.check_output([args.program]))
+        obj, shared = work / "model.o", work / "model.so"
+        subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-filetype=obj",
+                        host_ir, "-o", obj], check=True)
+        subprocess.run([args.linker, "-shared", obj, "-o", shared], check=True)
+        # Portable x86 lowering can use libc math and half-conversion helpers.
+        ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
+        ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
+        library = ct.CDLL(str(shared))
+        cases = [Case(32, 32, 32, 1), Case(35, 19, 33, 2, scale=True),
+                 Case(17, 34, 17, 2, alpha=-1, beta=2, activation=5,
+                      bias_type=4, scale=True),
+                 Case(3, 7, 5, 1, alpha=-0.0, beta=1, bias_type=0),
+                 Case(1, 1, 0, 2, beta=1)]
+        for name, tile in (("k0", 32), ("16x16", 16)):
+            model = Model(library, name, tile)
+            for case in cases:
+                model.check_gemm(case)
+    print("10 AOT CPU GEMM cases matched the scalar oracle, including the 16x16 control")
+
+
+if __name__ == "__main__":
+    main()

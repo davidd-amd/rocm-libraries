@@ -1,12 +1,15 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#ifdef TL_ENABLE_LLVM_ORDINARY
+#include "llvm-ordinary.hpp"
+#else
 #include "generation-implementation.hpp"
+#include "app/k1-configuration.hpp"
+#include <sstream>
+#endif
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
-#include "app/k1-configuration.hpp"
-
-#include <sstream>
 
 namespace tensilelite::kernel {
 
@@ -17,7 +20,9 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
 
     const configuration* expected;
+#ifndef TL_ENABLE_LLVM_ORDINARY
     bool grouped=false;
+#endif
     std::string_view name;
     switch(selection.id) {
     case configuration_id::k0:
@@ -25,10 +30,14 @@ result<generated> generate(const request& selection) {
         name="K0";
         break;
     case configuration_id::k1:
+#ifdef TL_ENABLE_LLVM_ORDINARY
+        return diagnostic{error_code::unsupported_solution,"The ordinary LLVM generator requires a K0 configuration"};
+#else
         expected=&app::k1_configuration;
         grouped=true;
         name="K1";
         break;
+#endif
     case configuration_id::k0_16x16:
         expected=&app::k0_16x16_configuration;
         name="K0 16x16";
@@ -43,6 +52,9 @@ result<generated> generate(const request& selection) {
             "Unsupported "+std::string(name)+" "+std::string(invalid)};
 
     try {
+#ifdef TL_ENABLE_LLVM_ORDINARY
+        return codegen::llvm_ordinary::generate(config);
+#else
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);
         std::string symbol;
@@ -57,6 +69,7 @@ result<generated> generate(const request& selection) {
             {{layout.slots.begin(),layout.slots.end()},layout.payload_bytes,layout.segment_bytes,layout.segment_alignment},
             descriptor.registers,descriptor.group_segment_bytes,descriptor.private_segment_bytes,descriptor.max_workgroup_size},
             {"kernel.s",std::move(out).str()}};
+#endif
     } catch(const std::exception& error) {
         return diagnostic{error_code::generation_failed,error.what()};
     }

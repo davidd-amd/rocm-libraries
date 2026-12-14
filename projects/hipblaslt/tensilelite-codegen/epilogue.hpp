@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #pragma once
+#include "activation-kind.hpp"
 #include "kernel.hpp"
 namespace tensilelite::codegen {
-enum class Activation : unsigned { None=0,Gelu=3,Relu=5,Sigmoid=6,Silu=11,Clamp=13 };
 inline Sequence activate(Activation activation,Reg value,Reg temporary,Reg alpha,Reg beta) {
     for(const auto reg:{value,temporary,alpha,beta}) reg.validate();
     if(value.bank!=Bank::Vector || temporary.bank!=Bank::Vector || value.width!=1 || temporary.width!=1 ||

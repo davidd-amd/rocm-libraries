@@ -3,9 +3,13 @@
 
 #pragma once
 
-#include "resources.hpp"
+#include "launch-arguments.hpp"
+#include "resource-usage.hpp"
 
 #include <optional>
+#include <string>
+#include <variant>
+#include <vector>
 
 namespace tensilelite::kernel {
 

@@ -87,6 +87,30 @@ shared library. An LLVM build reports a generation error if lowering exceeds
 the block's scratch registers or emits operations outside its arithmetic and
 local branch contract.
 
+## Ordinary K0 built from LLVM IR
+
+Configure with `TL_ENABLE_LLVM_ORDINARY=ON` and build
+`generator-llvm-ordinary`. It uses the same typed generation API for both tile
+sizes. The candidate symbols `tensilelite_ordinary_k0` and
+`tensilelite_ordinary_16x16` implement ordinary strided-batch GEMM with split
+count one. Their reductions use guarded global loads and LLVM MFMA.
+
+```sh
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_ORDINARY=ON
+cmake --build "$build" --target generator-llvm-ordinary llvm-ordinary-model
+"$build/generator-llvm-ordinary" --emit-config k0 --output "$out/k0.s"
+"$build/generator-llvm-ordinary" --emit-config k0-16x16 --output "$out/16x16.s"
+ctest --test-dir "$build" -R '^llvm-ordinary-(model|kernel)$' --no-tests=error --output-on-failure
+```
+
+The kernel test assembles both outputs and checks the original argument ABI,
+compiler resource declarations, and repeatability. The AOT x86 model exercises
+the same argument, traversal, operand-load and output builders with a CPU
+model of the MFMA lanes. It compares the resulting matrices with an independent
+scalar GEMM. The test uses `TL_LLVM_LLC` and `TL_HOST_LINKER` to compile the
+host fixture ahead of time. For a portable LLVM install, specify the same
+headers and library as for the split-count build.
+
 ## gfx1100 WMMA GEMM
 
 The gfx1100 writer adapter uses the pinned TensileLite writer and its rocisa register pools.

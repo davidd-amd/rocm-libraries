@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "../kernel.hpp"
+#include "../launch-arguments.hpp"
 
 namespace tensilelite::app {
 
