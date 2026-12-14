@@ -14,7 +14,9 @@ target_link_libraries(_probe PRIVATE compute-probe-builder probe-planning regist
 target_compile_options(_probe PRIVATE -Wall -Wextra -Werror)
 
 if(TL_ENABLE_PRODUCT_BINDING)
+    set_target_properties(split-traversal PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_sources(_probe PRIVATE product-binding.cpp)
+    target_link_libraries(_probe PRIVATE split-traversal)
     target_compile_definitions(_probe PRIVATE TL_ENABLE_PRODUCT_BINDING)
     set(package_dir "${CMAKE_CURRENT_BINARY_DIR}/tensilelite_codegen_probe")
     file(MAKE_DIRECTORY "${package_dir}")

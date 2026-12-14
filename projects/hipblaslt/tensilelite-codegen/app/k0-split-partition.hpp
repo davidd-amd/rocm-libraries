@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include "../gsu-partition.hpp"
 #include "k0-reduction.hpp"
 #include "k0-source.hpp"
+#include "tensilelite/kernel/launch/split-traversal.hpp"
 
 namespace tensilelite::app {
 
@@ -15,19 +15,7 @@ struct k0_split_traversal {
     k0_reduction reduction;
 };
 
-struct k0_split_bindings {
-    codegen::split_coordinate_inputs coordinates;
-    codegen::split_coordinate_registers coordinate_registers;
-    codegen::workgroup_map_inputs mapping;
-    codegen::workgroup_map_registers map_registers;
-    codegen::batch_address_inputs batch;
-    codegen::split_loop_inputs loop;
-    codegen::split_loop_registers loop_registers;
-    codegen::stagger_inputs stagger;
-    codegen::stagger_registers stagger_registers;
-};
-
-inline k0_split_bindings bind_k0_split_traversal(const codegen::kernel_entry_bindings& entry,
+inline kernel::launch::split_traversal_bindings bind_k0_split_traversal(const codegen::kernel_entry_bindings& entry,
     const codegen::routed_arguments& route, const codegen::raw_grid& raw,
     codegen::register_name tiles_x, codegen::register_name tiles_y,
     const codegen::batch_address_registers& batch_registers,

@@ -19,13 +19,7 @@ inline k1_address_setup emit_k1_address_setup(const k0_front& front) {
     const auto& [entry, route, raw, x_tiles, y_tiles]=front;
     const auto registers=bind_k1_batch_registers();
     const auto bindings=bind_k1_split_traversal(entry, route.fields, raw, x_tiles, y_tiles, registers);
-    auto coordinates=emit_split_coordinates(raw, bindings.coordinates, bindings.coordinate_registers);
-    auto mapped=emit_workgroup_mapping(coordinates.raw_x, coordinates.normalized_y, coordinates.batch,
-        bindings.mapping, bindings.map_registers);
-    auto batch=emit_batch_addresses(route, bindings.batch, registers);
-    auto loop=emit_split_loop(coordinates, bindings.loop, bindings.loop_registers);
-    auto partition=compose_split_partition(std::move(coordinates), std::move(mapped), std::move(loop),
-        bindings.stagger, bindings.stagger_registers);
+    auto [partition, batch] = kernel::launch::emit_split_traversal(raw, route, bindings, registers);
     const auto layout=bind_k1_workspace(entry, route.fields, bindings.batch.tensors[2], batch.stores);
     auto slice=emit_workspace_address(workspace_partition(partition), layout,
         {make_scalar_register_operand(register_index{66}, register_count{2}),

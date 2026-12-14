@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "../gsu-partition.hpp"
 #include "../reduction-main-loop.hpp"
 #include "../reduction-prefetch.hpp"
 #include "../workspace.hpp"
@@ -11,6 +10,7 @@
 #include "k0-reduction.hpp"
 #include "k1-front-bindings.hpp"
 #include "k1-output-setup.hpp"
+#include "tensilelite/kernel/launch/split-traversal.hpp"
 
 namespace tensilelite::app {
 
@@ -33,19 +33,7 @@ inline codegen::batch_address_registers bind_k1_batch_registers() {
     return regs;
 }
 
-struct k1_split_bindings {
-    codegen::split_coordinate_inputs coordinates;
-    codegen::split_coordinate_registers coordinate_registers;
-    codegen::workgroup_map_inputs mapping;
-    codegen::workgroup_map_registers map_registers;
-    codegen::batch_address_inputs batch;
-    codegen::split_loop_inputs loop;
-    codegen::split_loop_registers loop_registers;
-    codegen::stagger_inputs stagger;
-    codegen::stagger_registers stagger_registers;
-};
-
-inline k1_split_bindings bind_k1_split_traversal(const codegen::kernel_entry_bindings& entry,
+inline kernel::launch::split_traversal_bindings bind_k1_split_traversal(const codegen::kernel_entry_bindings& entry,
     const codegen::routed_argument_fields& fields, const codegen::raw_grid& raw,
     codegen::register_name tiles_x, codegen::register_name tiles_y, const codegen::batch_address_registers& regs) {
     using namespace codegen;

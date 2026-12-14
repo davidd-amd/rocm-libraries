@@ -43,15 +43,8 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
     const codegen::batch_address_registers& batch_registers, codegen::accumulator_range accumulators,
     const codegen::kernel_configuration& config=ordinary_gfx950,
     k0_source_profile profile=k0_source_profile::historical, k0_execution_policy execution={}) {
-    using namespace codegen;
     const auto bindings=bind_k0_split_traversal(entry, route, raw, tiles_x, tiles_y, batch_registers, config, profile);
-    auto coordinates=emit_split_coordinates(raw, bindings.coordinates, bindings.coordinate_registers);
-    auto mapped=emit_workgroup_mapping(coordinates.raw_x, coordinates.normalized_y, coordinates.batch,
-        bindings.mapping, bindings.map_registers);
-    auto batch=emit_batch_addresses(route, bindings.batch, batch_registers);
-    auto loop=emit_split_loop(coordinates, bindings.loop, bindings.loop_registers);
-    auto partition=compose_split_partition(std::move(coordinates), std::move(mapped), std::move(loop),
-        bindings.stagger, bindings.stagger_registers);
+    auto [partition, batch] = kernel::launch::emit_split_traversal(raw, route, bindings, batch_registers);
     auto reduction=emit_k0_reduction(entry, route, batch, accumulators,
         partition.loop.count.remaining, partition.loop.count.original, config, execution);
     return {std::move(partition), std::move(batch), std::move(reduction)};
