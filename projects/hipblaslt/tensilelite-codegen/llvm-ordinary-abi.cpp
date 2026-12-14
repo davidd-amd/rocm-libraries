@@ -56,7 +56,8 @@ llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
 }
 
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
-                         llvm::Value* header, llvm::Value* packed_gsu) {
+                         llvm::Value* header, llvm::Value* packed_gsu,
+                         unsigned maximum_alignment) {
     const auto value_type = [&](Value type) -> llvm::Type* {
         switch (type) {
         case Value::U32: return ir.getInt32Ty();
@@ -71,8 +72,8 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
         });
         if (slot == layout.slots.end())
             throw std::invalid_argument("missing K0 argument " + std::string(name));
-        const unsigned alignment = std::min(bytes(slot->argument.type),
-            slot->offset ? (1u << std::countr_zero(slot->offset)) : layout.segment_alignment);
+        const unsigned alignment = std::min({maximum_alignment, bytes(slot->argument.type),
+            slot->offset ? (1u << std::countr_zero(slot->offset)) : layout.segment_alignment});
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot->offset));
         return ir.CreateAlignedLoad(value_type(slot->argument.type), address, llvm::Align(alignment), name);
     };
@@ -105,6 +106,8 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     const unsigned workgroup = emitted_unsigned(emitted, "\n    .max_flat_workgroup_size:");
     if (emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_segment_ptr ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_x ") != 1 ||
+        emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_y ") != 1 ||
+        emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_z ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_vgpr_workitem_id ") != 0 ||
         emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_length ") != preload_words ||
         emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_offset ") != 0 ||

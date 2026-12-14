@@ -67,8 +67,34 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     return {a_values, b_values};
 }
 
+reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm::Value* step)
+{
+    auto* word = ir.getInt64Ty();
+    auto* steps_per_block = ir.getInt64(split.depth_u / k_per_mfma);
+    auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
+    auto* full_steps = ir.CreateMul(full_blocks, steps_per_block);
+    auto* is_full = ir.CreateICmpULT(step, full_steps);
+    auto* block = ir.CreateUDiv(step, steps_per_block);
+    auto* inner_step = ir.CreateSub(step, ir.CreateMul(block, steps_per_block));
+
+    // Rotate the full blocks within this split. The partial tail remains at the global end of K.
+    auto* shifted = ir.CreateAdd(block, ir.CreateZExt(split.rotation, word));
+    auto* wrapped = ir.CreateSub(shifted, full_blocks);
+    auto* local_block = ir.CreateSelect(ir.CreateICmpUGE(shifted, full_blocks), wrapped, shifted);
+    auto* global_block = ir.CreateAdd(ir.CreateZExt(split.first_block, word),
+        ir.CreateMul(local_block, ir.CreateZExt(split.block_stride, word)));
+    auto* full_k = ir.CreateAdd(ir.CreateMul(global_block, ir.getInt64(split.depth_u)),
+                                ir.CreateMul(inner_step, ir.getInt64(k_per_mfma)));
+    auto* tail_offset = ir.CreateMul(ir.CreateSub(step, full_steps), ir.getInt64(k_per_mfma));
+    auto* tail_k = ir.CreateAdd(ir.CreateZExt(split.tail_start, word), tail_offset);
+    auto* tail_count = ir.CreateAdd(ir.CreateZExt(split.tail_elements, word), ir.getInt64(k_per_mfma - 1));
+    auto* tail_steps = ir.CreateUDiv(tail_count, ir.getInt64(k_per_mfma));
+    auto* active = ir.CreateICmpULT(step, ir.CreateAdd(full_steps, tail_steps));
+    return {ir.CreateSelect(is_full, full_k, tail_k, "k.tile"), active};
+}
+
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
-                            const matrix_view& a, const matrix_view& b)
+                            const matrix_view& a, const matrix_view& b, const split_plan* split)
 {
     auto* before = ir.GetInsertBlock();
     auto* function = before->getParent();
@@ -77,26 +103,27 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     auto* body = llvm::BasicBlock::Create(context, "reduction.step", function);
     auto* done = llvm::BasicBlock::Create(context, "reduction.done", function);
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), elements_per_lane);
-    auto* k = ir.CreateZExt(size.k, ir.getInt64Ty());
     ir.CreateBr(loop);
 
     ir.SetInsertPoint(loop);
-    auto* tile = ir.CreatePHI(ir.getInt64Ty(), 2, "k.tile");
+    auto* step = ir.CreatePHI(ir.getInt64Ty(), 2, "reduction.index");
     auto* accumulator = ir.CreatePHI(accumulator_type, 2, "accumulator");
-    tile->addIncoming(ir.getInt64(0), before);
+    step->addIncoming(ir.getInt64(0), before);
     accumulator->addIncoming(llvm::Constant::getNullValue(accumulator_type), before);
-    ir.CreateCondBr(ir.CreateICmpULT(tile, k), body, done);
+    const auto [k_tile, active] = split ? emit_reduction_step(ir, *split, step)
+        : reduction_step{step, ir.CreateICmpULT(step, ir.CreateZExt(size.k, ir.getInt64Ty()))};
+    ir.CreateCondBr(active, body, done);
 
     ir.SetInsertPoint(body);
-    const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, tile);
+    const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, k_tile);
     auto* zero = ir.getInt32(0);
     // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
     auto* next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
                                     {b_values, a_values, accumulator, zero, zero, zero});
-    auto* next_tile = ir.CreateAdd(tile, ir.getInt64(k_per_mfma));
+    auto* next_step = ir.CreateAdd(step, ir.getInt64(split ? 1 : k_per_mfma));
     auto* backedge = ir.GetInsertBlock();
     ir.CreateBr(loop);
-    tile->addIncoming(next_tile, backedge);
+    step->addIncoming(next_step, backedge);
     accumulator->addIncoming(next, backedge);
 
     ir.SetInsertPoint(done);

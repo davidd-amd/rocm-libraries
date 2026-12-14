@@ -3,13 +3,103 @@
 
 #include "llvm-ordinary.hpp"
 #include "llvm-amdgpu.hpp"
-#include "llvm-ordinary-builders.hpp"
+#include "llvm-k0-routing.hpp"
+#include "app/k0-symbol.hpp"
 
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Passes/PassBuilder.h>
 
 namespace tensilelite::codegen::llvm_ordinary {
+namespace {
+
+llvm::BasicBlock* region(ir_builder& ir, llvm::StringRef name) {
+    return llvm::BasicBlock::Create(ir.getContext(), name, ir.GetInsertBlock()->getParent());
+}
+
+matrix_view batch_base(ir_builder& ir, const matrix& argument, llvm::Type* element,
+                       llvm::Value* batch, llvm::Value* pointer_array = nullptr,
+                       llvm::Value* base_offset = nullptr, llvm::Value* used = nullptr) {
+    auto* index = ir.CreateZExt(batch, ir.getInt64Ty());
+    auto* stride = ir.CreateZExt(argument.batch_stride, ir.getInt64Ty());
+    auto* strided = ir.CreateGEP(element, argument.base, ir.CreateMul(index, stride), "batch.strided");
+    if (!pointer_array)
+        return {strided, argument.stride};
+
+    auto* before = ir.GetInsertBlock();
+    auto* load = region(ir, "batch.pointer.load");
+    auto* join = region(ir, "batch.pointer.join");
+    ir.CreateCondBr(used ? ir.CreateAnd(pointer_array, used) : pointer_array, load, join);
+
+    ir.SetInsertPoint(load);
+    auto* type = argument.base->getType();
+    auto* slot = ir.CreateGEP(type, argument.base, index);
+    auto* pointer = ir.CreateAlignedLoad(type, slot, llvm::Align(8));
+    auto* adjusted = ir.CreateGEP(ir.getInt8Ty(), pointer, base_offset);
+    ir.CreateBr(join);
+
+    ir.SetInsertPoint(join);
+    auto* base = ir.CreatePHI(type, 2, "batch.base");
+    base->addIncoming(strided, before);
+    base->addIncoming(adjusted, load);
+    return {base, argument.stride};
+}
+
+}
+
+k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
+                         llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
+                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
+                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done) {
+    auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
+    auto route = route_k0_arguments(ir, config, kernarg, header, packed_gsu, logical, done);
+    auto& args = route.values;
+    auto* mapping = region(ir, "mapping");
+    ir.CreateCondBr(launch_valid(ir, args), mapping, done);
+
+    ir.SetInsertPoint(mapping);
+    const auto lane = emit_traversal(ir, config, route.local_workgroup, workitem,
+                                    args.size.m, args.size.n, packed_gsu, packed_wgm);
+    auto* gemm = region(ir, "gemm");
+    ir.CreateCondBr(ir.CreateICmpULT(lane.batch, args.size.batches), gemm, done);
+    ir.SetInsertPoint(gemm);
+    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    return {route, lane};
+}
+
+std::array<matrix_view, 2> emit_k0_operands(ir_builder& ir, const k0_launch& launch) {
+    const auto& [route, lane] = launch;
+    const auto& args = route.values;
+    auto* used = ir.CreateICmpNE(args.size.k, ir.getInt32(0));
+    return {batch_base(ir, args.a, ir.getHalfTy(), lane.batch,
+                       route.pointer_array, route.batch_offsets[0], used),
+            batch_base(ir, args.b, ir.getHalfTy(), lane.batch,
+                       route.pointer_array, route.batch_offsets[1], used)};
+}
+
+void emit_k0_output(ir_builder& ir, const k0_launch& launch, llvm::Value* accumulator) {
+    const auto& [route, lane] = launch;
+    const auto& args = route.values;
+    auto* workspace = region(ir, "output.workspace");
+    auto* direct = region(ir, "output.direct");
+    auto* done = region(ir, "output.finish");
+    ir.CreateCondBr(ir.CreateICmpUGT(lane.split_count, ir.getInt32(1)), workspace, direct);
+
+    ir.SetInsertPoint(workspace);
+    const auto workspace_d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
+    emit_workspace_output(ir, args.size, lane, args.c, workspace_d, lane.split_index, accumulator);
+    ir.CreateBr(done);
+
+    ir.SetInsertPoint(direct);
+    const auto c = batch_base(ir, args.c, ir.getFloatTy(), lane.batch,
+                              route.pointer_array, route.batch_offsets[2],
+                              output_reads_c(ir, args.output.beta));
+    const auto d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch,
+                              route.pointer_array, route.batch_offsets[3]);
+    emit_output(ir, args.size, lane, c, d, args.output, accumulator);
+    ir.CreateBr(done);
+    ir.SetInsertPoint(done);
+}
 
 void build_kernel(llvm::Module& module, std::string_view symbol,
                   const kernel::configuration& config) {
@@ -17,31 +107,23 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
     ir_builder ir(llvm::BasicBlock::Create(context, "entry", entry, done));
-    const auto region = [&](std::string_view name) {
-        return llvm::BasicBlock::Create(context, llvm::StringRef(name), entry, done);
-    };
     auto* kernarg = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_kernarg_segment_ptr, {}, {});
-    auto args = load_arguments(ir, config.launch_layout, kernarg,
-                               entry->getArg(0), entry->getArg(1));
-
-    auto* mapping = region("mapping");
-    ir.CreateCondBr(ordinary_launch_valid(ir, args), mapping, done);
-
-    ir.SetInsertPoint(mapping);
     auto* workgroup = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_x, {}, {});
     auto* workitem = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workitem_id_x, {}, {});
-    const auto lane = emit_traversal(ir, config, workgroup, workitem, args.size.m, args.size.n);
-    auto* gemm = region("gemm");
-    ir.CreateCondBr(ir.CreateICmpULT(lane.batch, args.size.batches), gemm, done);
-
-    ir.SetInsertPoint(gemm);
-    const auto a = emit_batch_base(ir, args.a, ir.getHalfTy(), lane.batch);
-    const auto b = emit_batch_base(ir, args.b, ir.getHalfTy(), lane.batch);
-    const auto c = emit_batch_base(ir, args.c, ir.getFloatTy(), lane.batch);
-    const auto d = emit_batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
-    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
-    auto* acc = emit_reduction(ir, args.size, lane, a, b);
-    emit_output(ir, args.size, lane, c, d, args.output, acc);
+    auto* group_y = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_y, {}, {});
+    auto* group_z = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_z, {}, {});
+    auto* flattened = region(ir, "launch.flattened");
+    ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
+    ir.SetInsertPoint(flattened);
+    auto* packed_gsu = entry->getArg(1);
+    const auto launch = emit_k0_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
+                                       entry->getArg(2), entry->getArg(3), workgroup, workitem, done);
+    const auto& size = launch.route.values.size;
+    const auto [a, b] = emit_k0_operands(ir, launch);
+    auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
+    const auto split = emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
+    auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
+    emit_k0_output(ir, launch, acc);
     ir.CreateBr(done);
 
     ir.SetInsertPoint(done);
@@ -72,7 +154,7 @@ kernel::generated generate(const kernel::configuration& config) {
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
     module.setTargetTriple(amdgpu_triple);
-    const auto symbol = config.macro_tile[0] == 32 ? "tensilelite_ordinary_k0" : "tensilelite_ordinary_16x16";
+    const auto symbol = config.macro_tile[0] == 32 ? k0::kernel_symbol : "tensilelite_ordinary_16x16";
     build_kernel(module, symbol, config);
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);

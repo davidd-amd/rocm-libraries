@@ -147,6 +147,11 @@ llvm::Value* output_slot(ir_builder& ir, const matrix_view& matrix,
 
 }
 
+llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta) {
+    auto* bits = ir.CreateBitCast(beta, ir.getInt32Ty(), "output.beta.bits");
+    return ir.CreateICmpNE(bits, ir.getInt32(0));
+}
+
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
                  const output_parameters& options, llvm::Value* accumulator) {
@@ -167,8 +172,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     auto* columns = ir.CreateZExt(size.n, ir.getInt64Ty());
     auto* scale = load_scale(ir, options.scale, row);
     auto* bias = load_bias(ir, options, lane.batch, row);
-    auto* beta_bits = ir.CreateBitCast(options.beta, ir.getInt32Ty(), "output.beta.bits");
-    auto* use_c = ir.CreateICmpNE(beta_bits, ir.getInt32(0));
+    auto* use_c = output_reads_c(ir, options.beta);
     auto* begin_loop = ir.GetInsertBlock();
     ir.CreateBr(loop);
 

@@ -9,6 +9,9 @@ import struct
 import subprocess
 import tempfile
 
+from test_llvm_k0_workspace import check_workspace
+from test_llvm_k0_split import check_split
+
 
 @dataclass(frozen=True)
 class Case:
@@ -87,13 +90,14 @@ class Matrices:
     def bias_value(batch, row):
         return (2 * batch + row) % 5 - 2
 
-    def packed_args(self, workgroups, header=0, gsu=1):
+    def packed_args(self, workgroups, gsu=1, pointer_array=False):
         case = self.case
         result = ct.create_string_buffer(176)
         a_ptr = ct.addressof(self.a) if case.alpha and case.k else 0
         b_ptr = ct.addressof(self.b) if case.alpha and case.k else 0
         c_ptr = ct.addressof(self.c) if case.beta else 0
         # The independent offsets here come from the captured K0 argument table.
+        header = (3 << 30) if pointer_array else 0
         struct.pack_into("<8I", result, 0, header, gsu, 0, workgroups,
                          case.m, case.n, case.batches, case.k)
         struct.pack_into("<QQ4Iff", result, 32, a_ptr, b_ptr, self.sa, self.ba,
@@ -105,6 +109,23 @@ class Matrices:
                          ct.addressof(self.bias) if case.bias_type is not None else 0,
                          case.bias_type or 0, self.bias_stride, 0.0, 0.0,
                          case.activation)
+        if pointer_array:
+            tables = []
+            specifications = (
+                (72, 92, 140, ct.addressof(self.d), self.bd * 4, 12),
+                (80, 100, 148, c_ptr, self.bc * 4, 16),
+                (32, 52, 156, a_ptr, self.ba * 2, 4),
+                (40, 60, 164, b_ptr, self.bb * 2, 8),
+            )
+            for slot, stride_slot, offset_slot, base, stride, offset in specifications:
+                if base:
+                    table = (ct.c_uint64 * case.batches)(
+                        *(base + batch * stride - offset for batch in range(case.batches)))
+                    tables.append(table)
+                    struct.pack_into("<Q", result, slot, ct.addressof(table))
+                    struct.pack_into("<Q", result, offset_slot, offset)
+                struct.pack_into("<I", result, stride_slot, 0)
+            result.tables = tables
         return result
 
     def check_output(self):
@@ -142,12 +163,12 @@ class Model:
         self.output.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_float)]
         self.output.restype = ct.c_uint32
 
-    def check_gemm(self, case):
+    def check_gemm(self, case, pointer_array=False):
         matrices = Matrices(case)
         groups_m = (case.m + self.tile - 1) // self.tile
         groups_n = (case.n + self.tile - 1) // self.tile
         workgroups = groups_m * groups_n * case.batches
-        args = matrices.packed_args(workgroups)
+        args = matrices.packed_args(workgroups, pointer_array=pointer_array)
         for workgroup in range(workgroups):
             batch, group = divmod(workgroup, groups_m * groups_n)
             tile_y, tile_x = divmod(group, groups_m)
@@ -196,8 +217,7 @@ class Model:
         # The launch guard must dispatch neither inputs nor stores outside
         # the accepted route, split count or batch.
         rejected = [(args, workgroups),
-                    (matrices.packed_args(workgroups, header=3 << 30), 0),
-                    (matrices.packed_args(workgroups, gsu=2), 0)]
+                    (matrices.packed_args(workgroups, gsu=0), 0)]
         for packet, workgroup in rejected:
             coordinates = (ct.c_uint32 * 5)(*([123] * 5))
             values = (ct.c_uint16 * 8)(*([456] * 8))
@@ -234,7 +254,11 @@ def main():
             model = Model(library, name, tile)
             for case in cases:
                 model.check_gemm(case)
-    print("10 AOT CPU GEMM cases matched the scalar oracle, including the 16x16 control")
+                if name == "k0":
+                    model.check_gemm(case, pointer_array=True)
+        check_workspace(library)
+        check_split(library)
+    print("15 AOT CPU GEMM cases matched the scalar oracle for inline and pointer-array launches")
 
 
 if __name__ == "__main__":

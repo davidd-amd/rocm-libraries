@@ -39,23 +39,39 @@ struct arguments {
 
 struct traversal {
     llvm::Value *batch, *row, *operand_column, *output_column, *k_lane;
+    llvm::Value *split_index, *split_count, *tile_x, *tile_y, *groups_x;
+};
+
+struct split_plan {
+    llvm::Value *first_block, *block_stride, *full_blocks, *tail_start, *tail_elements, *rotation;
+    unsigned depth_u;
+};
+
+struct reduction_step {
+    llvm::Value *k_tile, *active;
 };
 
 void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config);
 llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
                              const kernel::configuration& config);
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
-                         llvm::Value* header, llvm::Value* packed_gsu);
-llvm::Value* ordinary_launch_valid(ir_builder& ir, const arguments& args);
+                         llvm::Value* header, llvm::Value* packed_gsu,
+                         unsigned maximum_alignment = 8);
+llvm::Value* launch_valid(ir_builder& ir, const arguments& args);
 llvm::Value* emit_effective_k(ir_builder& ir, llvm::Value* k, llvm::Value* alpha);
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
                              const kernel::configuration& config);
 
+llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
+                                llvm::Value* packed_wgm, llvm::Value* num_workgroups);
 traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
-                         llvm::Value* m, llvm::Value* n);
-matrix_view emit_batch_base(ir_builder& ir, const matrix& argument, llvm::Type* element,
-                            llvm::Value* batch);
+                         llvm::Value* m, llvm::Value* n,
+                         llvm::Value* packed_gsu = nullptr, llvm::Value* packed_wgm = nullptr);
+split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
+                           const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
+                           llvm::Value* packed_stagger = nullptr);
+reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm::Value* step);
 struct operands {
     llvm::Value *a, *b;
 };
@@ -63,10 +79,15 @@ struct operands {
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
                        const matrix_view& a, const matrix_view& b, llvm::Value* k_tile);
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
-                            const matrix_view& a, const matrix_view& b);
+                            const matrix_view& a, const matrix_view& b,
+                            const split_plan* split = nullptr);
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
                  const output_parameters& options, llvm::Value* accumulator);
+llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta);
+void emit_workspace_output(ir_builder& ir, const extents& size, const traversal& lane,
+                           const matrix& c, const matrix_view& batch_d,
+                           llvm::Value* split_index, llvm::Value* accumulator);
 
 }

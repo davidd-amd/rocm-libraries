@@ -42,6 +42,8 @@ def kernel_descriptor(inspection):
         'sgpr_capacity': (((rsrc1 >> 6) & 0xf) + 1) * 8,
         'user_sgprs': (rsrc2 >> 1) & 0x1f,
         'workgroup_x': (rsrc2 >> 7) & 1,
+        'workgroup_y': (rsrc2 >> 8) & 1,
+        'workgroup_z': (rsrc2 >> 9) & 1,
         'workitem_id': (rsrc2 >> 11) & 3,
         'kernarg_pointer': (properties >> 3) & 1,
         'wave32': (properties >> 10) & 1,
@@ -71,7 +73,7 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
 
     compiled = kernel_descriptor(inspection)
     original_descriptor = kernel_descriptor(original)
-    for field in ('user_sgprs', 'workgroup_x', 'workitem_id', 'kernarg_pointer',
+    for field in ('user_sgprs', 'workgroup_x', 'workgroup_y', 'workgroup_z', 'workitem_id', 'kernarg_pointer',
                   'wave32', 'preload_length', 'preload_offset'):
         if compiled[field] != original_descriptor[field]:
             raise ValueError(f'ELF kernel descriptor {field} differs from the original')
@@ -109,7 +111,8 @@ def emit(program, request, directory):
 
 
 def run_checks(args, work):
-    cases = [('k0', args.reference, 'tensilelite_ordinary_k0', 256),
+    reference_symbol = re.search(r'^\s*\.amdhsa_kernel\s+(\S+)', args.reference.read_text(), re.M)[1]
+    cases = [('k0', args.reference, reference_symbol, 256),
              ('k0-16x16', args.control_reference, 'tensilelite_ordinary_16x16', 64)]
     for request, reference, symbol, workgroup in cases:
         case = work / request

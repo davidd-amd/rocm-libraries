@@ -51,7 +51,8 @@ endif()
 
 if(TL_ENABLE_LLVM_ORDINARY)
     add_library(llvm-ordinary STATIC generation.cpp llvm-ordinary.cpp llvm-ordinary-abi.cpp
-        llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp)
+        llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp
+        llvm-k0-routing.cpp llvm-k0-workspace.cpp)
     target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
     target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)
@@ -147,6 +148,13 @@ if(BUILD_TESTING)
         get_filename_component(llvm_tool_dir "${TL_LLVM_MC}" DIRECTORY)
         find_program(TL_LLVM_LLC NAMES llc HINTS "${llvm_tool_dir}" /usr/lib/llvm-20/bin REQUIRED)
         find_program(TL_HOST_LINKER NAMES ld REQUIRED)
+        add_prototype_executable(llvm-k0-routing-test llvm-k0-routing-test.cpp)
+        target_link_libraries(llvm-k0-routing-test PRIVATE llvm-ordinary)
+        add_test(NAME llvm-k0-routing COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_routing.py"
+            --program "$<TARGET_FILE:llvm-k0-routing-test>" --llc "${TL_LLVM_LLC}"
+            --linker "${TL_HOST_LINKER}")
+        set_tests_properties(llvm-k0-routing PROPERTIES LABELS "integration;cpu")
         add_test(NAME llvm-ordinary-model COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_model.py"
             --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"

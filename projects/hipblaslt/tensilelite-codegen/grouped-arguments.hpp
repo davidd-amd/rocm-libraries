@@ -5,6 +5,7 @@
 
 #include <bit>
 
+#include "argument-record-layout.hpp"
 #include "reference-assembly.hpp"
 
 #include <optional>
@@ -28,20 +29,6 @@ struct GroupedRouteNames {
 struct GroupedSelection {
     ReferenceProgram instructions;
     Reg problem_index, local_workgroup, table_base, group_count, dimensions;
-};
-
-struct PackedRecordLayout {
-    unsigned size, table_entry_bytes, first_load_offset, second_load_offset;
-
-    constexpr void validate() const {
-        constexpr unsigned first_load_bytes=16*4;
-        constexpr unsigned second_load_bytes=2*4;
-        if(table_entry_bytes!=4 || size%4 || first_load_offset%4 || second_load_offset%4 ||
-           first_load_offset>size || first_load_bytes>size-first_load_offset ||
-           second_load_offset>size || second_load_bytes>size-second_load_offset ||
-           second_load_offset<first_load_offset+first_load_bytes)
-            throw std::invalid_argument("grouped packed record layout");
-    }
 };
 
 struct PackedLoadRegisters { Reg dimensions, first_load, second_load; };
