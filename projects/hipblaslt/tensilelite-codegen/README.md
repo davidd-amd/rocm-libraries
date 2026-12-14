@@ -64,12 +64,11 @@ ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)
 
 Build with the LLVM 20.1.2 AMDGPU development headers and shared library. For
 ordinary K0 and the 16×16 control, the generator builds one LLVM kernel
-function. LLVM lowers the division by DepthU, split-one branch, split-local
-count adjustment, and saved count. The tile count flows into the retained
-reciprocal divider. Its quotient and remainder flow back into IR. The divider
-keeps the established vector instruction and EXEC schedule. The shared
-composer writes the selected instructions with the original aliases and
-formatting.
+function. LLVM lowers the division by DepthU, split-one branch, reciprocal
+quotient and remainder, split-local count adjustment, and saved count. A
+gfx950 machine pass validates the divider's physical registers and selects
+the original encodings and EXEC schedule. The shared composer formats the
+selected instructions with the original aliases and comments.
 
 ```sh
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_CODEGEN=ON

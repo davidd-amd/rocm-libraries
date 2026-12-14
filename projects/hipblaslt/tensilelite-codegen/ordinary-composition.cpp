@@ -212,20 +212,19 @@ KernelDescriptor write_ordinary_kernel(std::ostream& out,const kernel::configura
     const auto body_start=static_cast<std::size_t>(site.body_start);
     const auto region_start=static_cast<std::size_t>(site.region_start);
     const auto source=std::string_view(text);
-    const auto divide=emit_full_split_division(site.request);
-    std::ostringstream divider;
-    render_reference_program(divider,divide,site.aliases);
-    const auto divider_text=std::move(divider).str();
     const auto& [bindings,inputs,scratch]=site.request;
     const auto lowered=lower_split_count({symbol,source.substr(body_start,region_start-body_start),
-        divider_text,source.substr(region_start),inputs.depth_u,inputs.encoding.count_mask,
+        source.substr(region_start),inputs.depth_u,inputs.encoding.count_mask,
         bindings.effective_k.reg.first,bindings.packed_gsu.reg.first,bindings.loop_count.reg.first,
         bindings.original_loop_count.reg.first,bindings.split_index_remainder.reg.first,
         bindings.split_index_remainder.reg.part(1).first,scratch.full_scalar.first,
         scratch.full_quotient.first,scratch.full_remainder.first});
     std::array<std::string_view,8> opcodes;
     std::ranges::copy(lowered.opcodes,opcodes.begin());
-    const auto region=emit_full_split_count(site.request,divide,opcodes);
+    std::array<std::string_view,19> divider_opcodes;
+    std::ranges::copy(lowered.divider_opcodes,divider_opcodes.begin());
+    const auto divider=emit_full_split_division(site.request,divider_opcodes);
+    const auto region=emit_full_split_count(site.request,divider,opcodes);
     out<<source.substr(0,region_start);
     render_reference_program(out,region,site.aliases);
     out<<source.substr(region_start);

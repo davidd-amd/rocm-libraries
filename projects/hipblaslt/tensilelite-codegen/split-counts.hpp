@@ -89,19 +89,23 @@ inline void validate_split_counts(const SplitCountBindings& bindings,const Split
             throw std::invalid_argument("split count needs distinct labels");
 }
 
-inline ReferenceProgram emit_full_split_division(const SplitCountRequest& request) {
+inline ReferenceProgram emit_full_split_division(const SplitCountRequest& request,
+    std::span<const std::string_view> selected={}) {
+    if(!selected.empty() && selected.size()!=19)
+        throw std::invalid_argument("full split divider instruction inventory");
     const auto& [bindings,in,scratch]=request;
     const auto loop=bindings.loop_count.full();
     const auto remainder=bindings.split_index_remainder.word(1);
     const auto loop_text="s["+std::string(bindings.loop_count.alias)+"]";
     const auto rem_text="s["+std::string(bindings.split_index_remainder.alias)+"+1]";
     ReferenceProgram program;
-    emit_batch_read_instruction(program,"s_and_b32",
+    emit_batch_read_instruction(program,selected.empty()?"s_and_b32":selected.front(),
         {remainder,bindings.packed_gsu.full(),BatchReadOperand{in.encoding.count_mask,HexImmediate{}}},
         "// Restore GSU");
     emit_launch_divide_f32(program,loop,remainder,scratch.full_quotient,scratch.full_remainder,loop,
                           "// "+loop_text+" = "+loop_text+" / "+rem_text,remainder,
-                          "// "+rem_text+" = "+loop_text+" % "+rem_text);
+                          "// "+rem_text+" = "+loop_text+" % "+rem_text,
+                          selected.empty()?selected:selected.subspan(1));
     return program;
 }
 

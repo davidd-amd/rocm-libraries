@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-split-count.hpp"
+#include "llvm-divider-schedule.hpp"
+#include "llvm-reciprocal-divider.hpp"
 
 #include <llvm-c/Core.h>
 #include <llvm/CodeGen/CodeGenTargetMachineImpl.h>
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <cctype>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -35,7 +38,7 @@ namespace {
 
 constexpr char target_triple[] = "amdgcn-amd-amdhsa";
 constexpr std::string_view retained_prefix = ";; tensilelite retained ";
-constexpr std::array<std::string_view, 3> retained_blocks{"before", "divider", "after"};
+constexpr std::array<std::string_view, 2> retained_blocks{"before", "after"};
 
 std::string sreg(unsigned n) {
     return "s" + std::to_string(n);
@@ -61,7 +64,7 @@ void validate(const llvm_split_count_input& in) {
         in.symbol.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != in.symbol.npos ||
         (in.symbol.front() >= '0' && in.symbol.front() <= '9'))
         throw std::invalid_argument("LLVM split count requires a valid kernel symbol");
-    for (const auto body : {in.preceding_body, in.divider_body, in.following_body}) {
+    for (const auto body : {in.preceding_body, in.following_body}) {
         if (body.find(retained_prefix) != body.npos)
             throw std::invalid_argument("LLVM split count body contains a reserved marker");
     }
@@ -141,15 +144,7 @@ void build_ir(llvm::Module& module, const llvm_split_count_input& in) {
     branch->setMetadata(llvm::LLVMContext::MD_prof, llvm::MDBuilder(context).createBranchWeights(1, 10));
 
     builder.SetInsertPoint(divide);
-    const auto pair = llvm::StructType::get(context, {i32, i32});
-    const auto divide_constraints = "=" + bind(in.loop_count) + ",=" + bind(in.remainder) + "," +
-                                    bind(in.loop_count) + "," + bind(in.packed_gsu) +
-                                    ",~{v" + std::to_string(in.vector_quotient) +
-                                    "},~{v" + std::to_string(in.vector_remainder) + "},~{scc}";
-    auto* division = inline_asm(pair, {i32, i32}, retained(retained_blocks[1], in.divider_body),
-                                divide_constraints, {tiles, gsu});
-    auto* quotient = builder.CreateExtractValue(division, 0, "quotient");
-    auto* remainder = builder.CreateExtractValue(division, 1, "remainder");
+    const auto [quotient, remainder] = build_llvm_reciprocal_divider(builder, in, tiles, gsu);
     auto* index = read(in.split_index, "split_index");
     auto* increment = builder.CreateAdd(quotient, builder.getInt32(1), "incremented");
     write(increment, in.scratch);
@@ -163,7 +158,7 @@ void build_ir(llvm::Module& module, const llvm_split_count_input& in) {
     count->addIncoming(tiles, entry);
     count->addIncoming(local, divide);
     write(count, in.loop_count);
-    inline_asm(void_type, {i32}, retained(retained_blocks[2], in.following_body),
+    inline_asm(void_type, {i32}, retained(retained_blocks[1], in.following_body),
                bind(in.saved_loop_count), {count});
     builder.CreateRetVoid();
 }
@@ -241,7 +236,7 @@ private:
 };
 char preserve_split_encodings::ID;
 
-std::string emit(llvm::Module& module, llvm::TargetMachine& machine) {
+std::string emit(llvm::Module& module, llvm::TargetMachine& machine, const llvm_split_count_input& in) {
     llvm::SmallVector<char, 0> buffer;
     llvm::raw_svector_ostream stream(buffer);
     std::array<unsigned, 2> changes{};
@@ -253,6 +248,7 @@ std::string emit(llvm::Module& module, llvm::TargetMachine& machine) {
     if (config->addISelPasses()) throw std::runtime_error("cannot select LLVM AMDGPU instructions");
     config->addMachinePasses();
     config->setInitialized();
+    passes.add(preserve_llvm_divider_schedule(in));
     passes.add(new preserve_split_encodings(changes));
     if (machine.addAsmPrinter(passes, stream, nullptr, llvm::CodeGenFileType::AssemblyFile,
                               module_info->getMMI().getContext()))
@@ -286,24 +282,50 @@ void read_instructions(std::string_view assembly, const llvm_split_count_input& 
     const auto body_start = assembly.find('\n');
     if (body_start == assembly.npos) throw std::runtime_error("LLVM omitted the kernel function body");
     assembly.remove_prefix(body_start + 1);
-    const std::array original_bodies{in.preceding_body, in.divider_body, in.following_body};
+    const std::array original_bodies{in.preceding_body, in.following_body};
     std::string branch_target, join;
     bool in_retained = false, terminated = false;
     std::size_t block = 0, count = 0;
-    constexpr std::array<std::size_t, 3> boundary{0, 4, 8};
-    const auto loop = sreg(in.loop_count), scratch = sreg(in.scratch);
-    const std::array expected{
-        std::vector<std::string>{loop, sreg(in.effective_k), std::to_string(std::countr_zero(in.depth_u))},
-        std::vector<std::string>{scratch, sreg(in.packed_gsu), std::to_string(in.mask)},
-        std::vector<std::string>{scratch, "1"}, std::vector<std::string>{},
-        std::vector<std::string>{scratch, "1", loop},
-        std::vector<std::string>{sreg(in.split_index), sreg(in.remainder)},
-        std::vector<std::string>{loop, scratch},
-        std::vector<std::string>{sreg(in.saved_loop_count), loop},
+    constexpr std::size_t divider_start = 4;
+    const auto divider_end = divider_start + result.divider_opcodes.size();
+    const std::array<std::size_t, 2> boundary{0, divider_end + 4};
+    const auto loop = sreg(in.loop_count), scratch = sreg(in.scratch), packed_gsu = sreg(in.packed_gsu);
+    const auto split_remainder = sreg(in.remainder);
+    const auto q = "v" + std::to_string(in.vector_quotient), r = "v" + std::to_string(in.vector_remainder);
+    const auto mask = std::to_string(in.mask);
+
+    struct instruction {
+        std::string_view opcode;
+        std::vector<std::string> operands;
     };
-    constexpr std::array<std::string_view, 8> expected_opcodes{
-        "s_lshr_b32", "s_and_b32", "s_cmp_eq_u32", "s_cbranch_scc1",
-        "s_add_u32", "s_cmp_lt_u32", "s_cmov_b32", "s_mov_b32",
+    const std::array expected{
+        instruction{"s_lshr_b32", {loop, sreg(in.effective_k), std::to_string(std::countr_zero(in.depth_u))}},
+        instruction{"s_and_b32", {scratch, packed_gsu, mask}},
+        instruction{"s_cmp_eq_u32", {scratch, "1"}},
+        instruction{"s_cbranch_scc1", {}},
+        instruction{"s_and_b32", {split_remainder, packed_gsu, mask}},
+        instruction{"v_cvt_f32_u32_e32", {q, split_remainder}},
+        instruction{"v_rcp_iflag_f32_e32", {q, q}},
+        instruction{"v_cvt_f32_u32_e32", {r, loop}},
+        instruction{"v_mul_f32_e32", {q, q, r}},
+        instruction{"v_cvt_u32_f32_e32", {q, q}},
+        instruction{"v_mul_u32_u24_e64", {r, q, split_remainder}},
+        instruction{"v_sub_u32_e32", {r, loop, r}},
+        instruction{"v_cmpx_eq_u32_e64", {"exec", r, split_remainder}},
+        instruction{"v_add_u32_e32", {q, "1", q}},
+        instruction{"v_mov_b32_e32", {r, "0"}},
+        instruction{"s_mov_b64", {"exec", "-1"}},
+        instruction{"v_cmpx_gt_u32_e64", {"exec", r, split_remainder}},
+        instruction{"v_sub_u32_e64", {q, q, "1"}},
+        instruction{"v_mul_u32_u24_e64", {r, q, split_remainder}},
+        instruction{"v_sub_u32_e32", {r, loop, r}},
+        instruction{"s_mov_b64", {"exec", "-1"}},
+        instruction{"v_readfirstlane_b32", {loop, q}},
+        instruction{"v_readfirstlane_b32", {split_remainder, r}},
+        instruction{"s_add_u32", {scratch, "1", loop}},
+        instruction{"s_cmp_lt_u32", {sreg(in.split_index), split_remainder}},
+        instruction{"s_cmov_b32", {loop, scratch}},
+        instruction{"s_mov_b32", {sreg(in.saved_loop_count), loop}},
     };
     while (!assembly.empty()) {
         const auto newline = assembly.find('\n');
@@ -332,7 +354,7 @@ void read_instructions(std::string_view assembly, const llvm_split_count_input& 
         if (value.starts_with(".section")) break;
         if (const auto comment = value.find(';'); comment != value.npos) value = trim(value.substr(0, comment));
         if (value.ends_with(':')) {
-            if (!join.empty() || count != 7)
+            if (!join.empty() || count != expected.size() - 1)
                 throw std::runtime_error("LLVM emitted an unexpected K0 split count label");
             join = value.substr(0, value.size()-1);
             continue;
@@ -342,21 +364,33 @@ void read_instructions(std::string_view assembly, const llvm_split_count_input& 
             continue;
         }
         const auto space = value.find_first_of(" \t");
-        if (terminated || count >= expected.size() || space == value.npos ||
-            value.substr(0, space) != expected_opcodes[count])
+        if (terminated || count >= expected.size() || space == value.npos)
             throw std::runtime_error("unexpected LLVM split count instruction: " + std::string(value));
-        result.opcodes[count] = value.substr(0, space);
+        const auto opcode = value.substr(0, space);
+        if (opcode != expected[count].opcode)
+            throw std::runtime_error("LLVM split count expected " + std::string(expected[count].opcode) +
+                                     " but emitted " + std::string(value));
+        if (count < divider_start) {
+            result.opcodes[count] = opcode;
+        } else if (count < divider_end) {
+            const auto name = opcode.ends_with("_e32") || opcode.ends_with("_e64") ?
+                              opcode.substr(0, opcode.size() - 4) : opcode;
+            result.divider_opcodes[count - divider_start] = name;
+        } else {
+            result.opcodes[count - result.divider_opcodes.size()] = opcode;
+        }
         value = trim(value.substr(space));
         if (count == 3) {
             branch_target = value;
         } else {
-            for (std::size_t i = 0; i < expected[count].size(); ++i) {
+            for (std::size_t i = 0; i < expected[count].operands.size(); ++i) {
                 const auto comma = value.find(',');
-                const bool last = i + 1 == expected[count].size();
+                const bool last = i + 1 == expected[count].operands.size();
                 const auto operand = trim(value.substr(0, comma));
-                const auto& target = expected[count][i];
+                const auto& target = expected[count].operands[i];
                 if ((last != (comma == value.npos)) ||
-                    (operand != target && (target.front() == 's' || !same_immediate(operand, std::stoul(target)))))
+                    (operand != target && (!std::isdigit(static_cast<unsigned char>(target.front())) ||
+                                           !same_immediate(operand, std::stoul(target)))))
                     throw std::runtime_error("LLVM did not preserve the requested K0 split count operands: " + std::string(line));
                 if (!last) value.remove_prefix(comma + 1);
             }
@@ -391,7 +425,7 @@ llvm_split_count_result lower_llvm_split_count(const llvm_split_count_input& in)
         llvm::raw_string_ostream ir(result.ir);
         module.print(ir, nullptr);
     }
-    read_instructions(emit(module, *machine), in, result);
+    read_instructions(emit(module, *machine, in), in, result);
     return result;
 }
 

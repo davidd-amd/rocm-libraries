@@ -17,7 +17,8 @@ inline Reg launch_division_scalar(const BatchReadOperand& operand) {
 
 inline void emit_launch_divide_f32(ReferenceProgram& out,BatchReadOperand numerator,
     BatchReadOperand denominator,Reg vector_quotient,Reg vector_remainder,BatchReadOperand quotient,
-    const std::string& note,std::optional<BatchReadOperand> remainder={},const std::string& remainder_note={}) {
+    const std::string& note,std::optional<BatchReadOperand> remainder={},const std::string& remainder_note={},
+    std::span<const std::string_view> selected={}) {
     const auto q=vector_quotient,r=vector_remainder;
     for(const auto reg:{q,r}) {
         reg.validate();
@@ -31,8 +32,15 @@ inline void emit_launch_divide_f32(ReferenceProgram& out,BatchReadOperand numera
         throw std::invalid_argument("overlapping launch divide registers");
 
     using Op=BatchReadOperand;
+    if(!selected.empty() && (!remainder || selected.size()!=18))
+        throw std::invalid_argument("full FP32 divider instruction inventory");
+    std::size_t next=0;
+    const auto emit_note=[&](std::string_view opcode,std::initializer_list<Op> values,const std::string& comment) {
+        const auto op=selected.empty()?opcode:selected[next++];
+        emit_batch_read_instruction(out,op,values,comment);
+    };
     const auto emit=[&](std::string_view opcode,std::initializer_list<Op> values) {
-        emit_batch_read_instruction(out,opcode,values,note);
+        emit_note(opcode,values,note);
     };
     const Op exec{"exec"};
     emit("v_cvt_f32_u32",{q,denominator});
@@ -45,18 +53,18 @@ inline void emit_launch_divide_f32(ReferenceProgram& out,BatchReadOperand numera
     emit("v_cmpx_eq_u32",{exec,r,denominator});
     emit("v_add_u32",{q,1,q});
     if(remainder)
-        emit_batch_read_instruction(out,"v_mov_b32",{r,0},remainder_note);
-    emit_batch_read_instruction(out,"s_mov_b64",{exec,-1},"// Reset exec");
-    emit_batch_read_instruction(out,"v_cmpx_gt_u32",{exec,r,denominator},"// overflow happened in remainder");
-    emit_batch_read_instruction(out,"v_sub_u32",{q,q,1},"// quotient - 1");
+        emit_note("v_mov_b32",{r,0},remainder_note);
+    emit_note("s_mov_b64",{exec,-1},"// Reset exec");
+    emit_note("v_cmpx_gt_u32",{exec,r,denominator},"// overflow happened in remainder");
+    emit_note("v_sub_u32",{q,q,1},"// quotient - 1");
     if(remainder) {
-        emit_batch_read_instruction(out,"v_mul_u32_u24",{r,q,denominator},"// re-calculate remainder");
-        emit_batch_read_instruction(out,"v_sub_u32",{r,numerator,r},"// re-calculate remainder");
+        emit_note("v_mul_u32_u24",{r,q,denominator},"// re-calculate remainder");
+        emit_note("v_sub_u32",{r,numerator,r},"// re-calculate remainder");
     }
-    emit_batch_read_instruction(out,"s_mov_b64",{exec,-1},"// Reset exec");
-    emit_batch_read_instruction(out,"v_readfirstlane_b32",{quotient,q},"// quotient");
+    emit_note("s_mov_b64",{exec,-1},"// Reset exec");
+    emit_note("v_readfirstlane_b32",{quotient,q},"// quotient");
     if(remainder)
-        emit_batch_read_instruction(out,"v_readfirstlane_b32",{*remainder,r},"// remainder");
+        emit_note("v_readfirstlane_b32",{*remainder,r},"// remainder");
 }
 
 inline void emit_launch_divide_f64(ReferenceProgram& program,const BatchReadOperand& numerator,

@@ -34,7 +34,8 @@ target_link_libraries(generator PRIVATE kernel-generation ordinary-composition c
 if(TL_ENABLE_LLVM_CODEGEN)
     find_path(TL_LLVM_INCLUDE_DIR llvm/Target/TargetMachine.h HINTS /usr/lib/llvm-20/include REQUIRED)
     find_library(TL_LLVM_LIBRARY NAMES LLVM-20 LLVM HINTS /usr/lib/llvm-20/lib REQUIRED)
-    add_library(llvm-split-count STATIC llvm-split-count.cpp)
+    add_library(llvm-split-count STATIC
+        llvm-split-count.cpp llvm-reciprocal-divider.cpp llvm-divider-schedule.cpp)
     target_include_directories(llvm-split-count SYSTEM PRIVATE "${TL_LLVM_INCLUDE_DIR}")
     target_compile_options(llvm-split-count PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-split-count PRIVATE "${TL_LLVM_LIBRARY}")
