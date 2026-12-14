@@ -3,9 +3,9 @@
 
 #pragma once
 
+#include "app/k0-composition.hpp"
 #include "app/k0-descriptor.hpp"
-#include "app/k0-ordinary-output.hpp"
-#include "app/k0-workspace.hpp"
+#include "app/k0-output-composition.hpp"
 
 #include <filesystem>
 #include <fstream>

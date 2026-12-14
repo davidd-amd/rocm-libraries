@@ -59,19 +59,30 @@ using reduction_detail::range;
 using batch_detail::shape;
 using batch_detail::no_overlap;
 
-inline void label_contract(const output_route_labels& a,std::optional<std::string_view> other=std::nullopt) {
+inline void label_contract(const output_route_labels& primary,
+    std::optional<std::string_view> external_entry=std::nullopt, const output_route_labels* joined=nullptr) {
+    if (joined && primary.output_end!=joined->output_end)
+        throw std::invalid_argument("ordinary output routes require one shared exit");
+
     std::vector<std::string> labels;
     const auto add=[&](std::string_view label) {
         if (label.empty() || std::find(labels.begin(),labels.end(),label)!=labels.end())
             throw std::invalid_argument("output variant labels must be unique");
         labels.emplace_back(label);
     };
-    for (auto label:{a.entry,a.factor_zero,a.normal,a.normal_end,a.edge_m,a.edge_n,a.output_end}) add(label);
-    if (other) add(*other);
-    for (auto suffix:{a.normal_activation_suffix,a.edge_activation_suffix}) {
-        add(reference_activation_label("End",suffix));
-        for (const auto& spec:activation_specs) add(reference_activation_label(spec.label,suffix));
-    }
+    const auto add_route=[&](const output_route_labels& route) {
+        for (auto label:{route.entry,route.factor_zero,route.normal,route.normal_end,route.edge_m,route.edge_n})
+            add(label);
+        for (auto suffix:{route.normal_activation_suffix,route.edge_activation_suffix}) {
+            add(reference_activation_label("End",suffix));
+            for (const auto& spec:activation_specs) add(reference_activation_label(spec.label,suffix));
+        }
+    };
+
+    add(primary.output_end);
+    add_route(primary);
+    if (external_entry) add(*external_entry);
+    if (joined) add_route(*joined);
 }
 
 inline void validate(const output_variant_inputs& in,const output_variant_registers& r) {

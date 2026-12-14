@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include "k0-front.hpp"
-#include "k0-ordinary-output.hpp"
-#include "k0-workspace.hpp"
+#include "k0-composition.hpp"
+#include "k0-output-composition.hpp"
+#include "kernel-front-composition.hpp"
 
 namespace tensilelite::app {
 

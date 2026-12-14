@@ -139,7 +139,8 @@ inline void emit_permutations(writer& w,accumulator_range range) {
 } // namespace k1_shift_detail
 
 inline codegen::kernel_assembly emit_k1_output_shift(codegen::accumulator_range accumulators) {
-    if (accumulators.width!=4 || accumulators.first%4) throw std::invalid_argument("K1 shifted output accumulators");
+    if (accumulators.width!=4 || accumulators.first%4 || accumulators.first>codegen::prototype_register_bound-4)
+        throw std::invalid_argument("K1 shifted output accumulators");
     k1_shift_detail::writer w;
     k1_shift_detail::compute_remainder(w);
     // The first banner uses the blank already emitted by fall_through.

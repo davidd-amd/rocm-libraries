@@ -3,6 +3,7 @@
 
 #include "routing.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <map>
 #include <random>
 namespace {
@@ -43,7 +44,24 @@ struct scalar_machine {
     }
 };
 }
-TEST_CASE("Scalar unsigned division matches CPU quotient and remainder") {
+TEST_CASE("Scalar division rejects a vector or multiword operand",
+          "[isolated-unit][division-binding]") {
+    namespace c=tensilelite::codegen;
+    using c::make_scalar_register_operand;
+    using c::register_index;
+    using c::register_count;
+    const auto slot=[](unsigned i) { return make_scalar_register_operand(register_index{i}); };
+    c::division_registers roles{slot(0),slot(1),slot(2),slot(3),slot(4),slot(5),slot(6)};
+    SECTION("A vector denominator cannot drive a scalar comparison") {
+        roles.denominator=c::make_vector_register_operand(register_index{1});
+    }
+    SECTION("A two word carry does not fit the scalar instruction operand") {
+        roles.carry=make_scalar_register_operand(register_index{6},register_count{2});
+    }
+    REQUIRE_THROWS_MATCHES(c::divide_u32(roles,"division"), std::invalid_argument,
+                           Catch::Matchers::Message("division role shape"));
+}
+TEST_CASE("Scalar unsigned division matches CPU quotient and remainder", "[isolated-unit]") {
     using tensilelite::codegen::divide_u32;
     using tensilelite::codegen::make_scalar_register_operand;
     using tensilelite::codegen::register_index;
@@ -65,7 +83,7 @@ TEST_CASE("Scalar unsigned division matches CPU quotient and remainder") {
     }
 }
 
-TEST_CASE("Flat workgroup routing recovers row, column, and batch") {
+TEST_CASE("Flat workgroup routing recovers row, column, and batch", "[isolated-unit]") {
     using tensilelite::codegen::decode_flat_workgroups;
     using tensilelite::codegen::make_scalar_register_operand;
     using tensilelite::codegen::register_index;

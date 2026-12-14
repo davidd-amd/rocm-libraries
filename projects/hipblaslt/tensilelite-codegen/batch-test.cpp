@@ -4,6 +4,7 @@
 #include "batch.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include <fstream>
 #include <map>
@@ -43,7 +44,7 @@ struct instruction_machine {
 };
 }
 
-TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
+TEST_CASE("Batch pointer arithmetic matches the saved cases", "[integration][batch]") {
     using tensilelite::codegen::batch_tensor;
     using tensilelite::codegen::pointer_array_base;
     using tensilelite::codegen::make_scalar_register_operand;
@@ -80,7 +81,7 @@ TEST_CASE("Batch pointer arithmetic matches the saved cases", "[batch]") {
     REQUIRE(checks==192);
 }
 
-TEST_CASE("Batch pointer loads reject invalid scratch registers", "[batch]") {
+TEST_CASE("Batch pointer loads reject invalid scratch registers", "[isolated-unit][batch]") {
     using tensilelite::codegen::pointer_array_base;
     using tensilelite::codegen::make_scalar_register_operand;
     using tensilelite::codegen::register_index;
@@ -89,5 +90,29 @@ TEST_CASE("Batch pointer loads reject invalid scratch registers", "[batch]") {
     for(const auto bad:{make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{2},register_count{2}),make_scalar_register_operand(register_index{4},register_count{2}),make_scalar_register_operand(register_index{7},register_count{2}),make_vector_register_operand(register_index{6},register_count{2}),make_scalar_register_operand(register_index{6})}) {
         CAPTURE(bad.first, bad.width);
         REQUIRE_THROWS_AS((void)pointer_array_base(make_scalar_register_operand(register_index{0},register_count{2}),make_scalar_register_operand(register_index{2},register_count{2}),make_scalar_register_operand(register_index{4}),bad), std::invalid_argument);
+    }
+}
+
+TEST_CASE("Strided batch bases reject scratch and tensor bindings that can clobber inputs",
+    "[isolated-unit][batch]") {
+    namespace c=tensilelite::codegen;
+    using Catch::Matchers::Message;
+    const auto batch=c::make_scalar_register_operand(c::register_index{4});
+    auto scratch=c::make_scalar_register_operand(c::register_index{6},c::register_count{2});
+    std::array tensors{c::batch_tensor{
+        c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),
+        c::make_scalar_register_operand(c::register_index{5}),2}};
+    const auto emit=[&] { return c::strided_batch_bases(tensors,batch,scratch); };
+    SECTION("Scratch must start at an even register") {
+        scratch=c::make_scalar_register_operand(c::register_index{7},c::register_count{2});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch address roles"));
+    }
+    SECTION("An address needs two scalar registers") {
+        tensors.front().base=tensors.front().base.part(0);
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch tensor shape"));
+    }
+    SECTION("Scratch cannot overwrite the batch index or the stride") {
+        scratch=c::make_scalar_register_operand(c::register_index{4},c::register_count{2});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch scratch or input overlap"));
     }
 }

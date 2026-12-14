@@ -1,9 +1,8 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "app/k0-composition.hpp"
 #include "app/k0-descriptor.hpp"
-#include "app/k0-output-setup.hpp"
-#include "app/k0-workspace.hpp"
 
 #include <filesystem>
 #include <fstream>

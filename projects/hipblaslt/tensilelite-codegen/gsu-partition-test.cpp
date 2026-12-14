@@ -7,6 +7,8 @@
 #include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <map>
 #include <numeric>
 
@@ -313,14 +315,101 @@ void check_stagger_handoff(const c::split_partition& p) {
 
 } // namespace
 
-TEST_CASE("Split coordinates normalize Y before workgroup mapping", "[gsu][partition]") {
+TEST_CASE("Split coordinates normalize Y before workgroup mapping", "[integration][gsu][partition]") {
     coordinate_cases(partition());
 }
 
-TEST_CASE("Split partitions cover full reduction steps and assign partial tails", "[gsu][partition]") {
+TEST_CASE("Split partitions cover full reduction steps and assign partial tails", "[integration][gsu][partition]") {
     partition_cases(partition());
 }
 
-TEST_CASE("Stagger traversal uses the split-local reduction count", "[gsu][partition]") {
+TEST_CASE("Stagger traversal uses the split-local reduction count", "[integration][gsu][partition]") {
     check_stagger_handoff(partition());
+}
+
+TEST_CASE("Split coordinate normalization preserves bindings before workgroup mapping",
+    "[isolated-unit][gsu][partition]") {
+    using Catch::Matchers::Message;
+    auto in=coord_inputs;
+    auto regs=coord_regs;
+    const auto emit=[&] { return c::emit_split_coordinates({{},x,y,batch},in,regs); };
+    SECTION("Normalizing Y deposits the local coordinate and split index separately") {
+        const auto split=emit();
+        instruction_machine m;
+        m.reg(x.range)=5;
+        m.reg(y.range)=5;
+        m.reg(batch.range)=7;
+        m.reg(ny.range)=3;
+        m.reg(gsu.range)=packed_prefix|y_flag|2;
+        m.run(split.instructions);
+        CHECK(m.reg(split.normalized_y.binding.range)==2);
+        CHECK(m.reg(split.index_pair.range.part(0))==1);
+        CHECK(m.reg(split.raw_x.range)==5);
+        CHECK(m.reg(split.batch.range)==7);
+    }
+    SECTION("The version 2 argument has a different flag layout") {
+        in.argument.encoding=c::split_argument_encoding::version2;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("split partition requires K0's version 3 argument encoding"));
+    }
+    SECTION("Remapping consumes Y in place and cannot accept a separate register") {
+        regs.normalized_y.range=make_scalar_register_operand(register_index{34});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("split coordinate normalization must replace raw Y in place"));
+    }
+}
+
+TEST_CASE("The split loop rejects geometry without representable read increments",
+    "[isolated-unit][gsu][partition]") {
+    using Catch::Matchers::Message;
+    const c::split_coordinates split{{},x,{y},batch,coord_regs.index_pair,coord_inputs.argument};
+    auto in=loop_inputs;
+    REQUIRE_NOTHROW(c::emit_split_loop(split,in,loop_regs));
+    SECTION("The depth cannot use a shift when it is not a power of two") { in.depth_u=24; }
+    SECTION("Multiplying the depth and bytes per element cannot wrap") {
+        in.input_element_bytes=std::numeric_limits<unsigned>::max()/in.depth_u+1;
+    }
+    REQUIRE_THROWS_MATCHES(c::emit_split_loop(split,in,loop_regs),std::invalid_argument,
+        Message("split loop requires a power-of-two depth and representable byte increment"));
+}
+
+TEST_CASE("Split traversal preserves grid bindings and takes strides from the local loop",
+          "[isolated-unit][gsu][partition]") {
+    const c::split_coordinates split{{},x,{y},batch,coord_regs.index_pair,coord_inputs.argument};
+    c::mapped_tile mapped{{},x,y,batch};
+    const c::split_local_loop loop{{},{},{},{},loop_regs.count,loop_regs.increments,
+        loop_regs.offset,loop_inputs.depth_u,coord_inputs.argument};
+    auto stagger=stagger_inputs;
+    stagger.increments = {}; // The split loop owns the actual read increments.
+
+    SECTION("Stagger advances both descriptors using the supplied split-local increments") {
+        const auto result=c::compose_split_partition(split,mapped,loop,stagger,stagger_regs);
+        CHECK(result.mapped.batch.range.first==batch.range.first);
+        CHECK(result.stagger.count.remaining.range.first==12);
+        CHECK(result.stagger.count.original.range.first==13);
+
+        instruction_machine m;
+        constexpr unsigned map_y_with_two_steps=0x2002;
+        m.reg(stagger.packed.range)=map_y_with_two_steps;
+        m.reg(stagger.tiles_x.range)=2;
+        m.reg(x.range)=0;
+        m.reg(y.range)=1;
+        m.reg(loop.count.remaining.range)=m.reg(loop.count.original.range)=6;
+        m.reg(loop.increments[0].range)=64;
+        m.reg(loop.increments[1].range)=2112;
+        m.pair(stagger.reads[0].descriptor.range,0x20000);
+        m.pair(stagger.reads[1].descriptor.range,0x40000);
+        m.pair(stagger.reads[0].shadow_limit.range,0x100000020ull);
+        m.pair(stagger.reads[1].shadow_limit.range,0x100000020ull);
+        m.run(result.stagger.initialize);
+        CHECK(m.pair(stagger.reads[0].descriptor.range)==0x20040);
+        CHECK(m.pair(stagger.reads[1].descriptor.range)==0x40840);
+    }
+    SECTION("Disagreeing grid registers cannot feed stagger traversal") {
+        const auto member=GENERATE(&c::mapped_tile::x,&c::mapped_tile::y,&c::mapped_tile::batch);
+        (mapped.*member).range=make_scalar_register_operand(register_index{34});
+        REQUIRE_THROWS_MATCHES(c::compose_split_partition(split,mapped,loop,stagger,stagger_regs),
+            std::invalid_argument,Catch::Matchers::Message(
+                "split partition requires the mapped coordinates and preserved batch binding"));
+    }
 }

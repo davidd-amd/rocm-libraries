@@ -7,6 +7,7 @@
 #include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <map>
 
 namespace {
@@ -240,18 +241,26 @@ void binding_cases() {
 
 } // namespace
 
-TEST_CASE("Staggered reduction visits each full step in wrap order", "[stagger]") {
+TEST_CASE("Staggered reduction visits each full step in wrap order", "[isolated-unit][stagger]") {
     order_cases(c::emit_stagger_traversal(tile,count,inputs,registers));
 }
 
-TEST_CASE("Staggered descriptor updates preserve limits and restore tail addresses", "[stagger]") {
+TEST_CASE("Staggered descriptor updates preserve limits and restore tail addresses", "[isolated-unit][stagger]") {
     descriptor_cases(c::emit_stagger_traversal(tile,count,inputs,registers));
 }
 
-TEST_CASE("Product stagger setup preserves the packed input across repeated setup", "[stagger]") {
+TEST_CASE("Product stagger setup preserves the packed input across repeated setup", "[isolated-unit][stagger]") {
     product_stagger_cases();
 }
 
-TEST_CASE("Stagger traversal rejects overlapping registers and unsupported depths", "[stagger]") {
+TEST_CASE("Stagger traversal rejects overlapping registers and unsupported depths", "[isolated-unit][stagger]") {
     binding_cases();
+}
+
+TEST_CASE("Stagger traversal rejects a scalar offset range between the two supported tilings",
+          "[isolated-unit][stagger]") {
+    auto wrong=inputs;
+    wrong.reads[0].scalar_offsets.range=make_scalar_register_operand(register_index{50},register_count{4});
+    REQUIRE_THROWS_MATCHES(c::emit_stagger_traversal(tile,count,wrong,registers), std::invalid_argument,
+                           Catch::Matchers::Message("stagger scalar read offsets"));
 }

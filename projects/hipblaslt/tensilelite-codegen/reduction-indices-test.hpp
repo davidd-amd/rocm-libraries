@@ -50,6 +50,7 @@ struct lane_machine {
                     vcc=sum>>32;
                 } else if (op=="v_sub_u32") put(value(1)-value(2));
                 else if (op=="v_mul_lo_u32") put(value(1)*value(2));
+                else if (op=="s_mul_i32") put(value(1)*value(2));
                 else if (op=="v_mul_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu));
                 else if (op=="v_mov_b32" || op=="s_mov_b32" || op=="v_readfirstlane_b32") put(value(1));
                 else if (op=="v_cvt_f32_u32") put_float(static_cast<float>(value(1)));

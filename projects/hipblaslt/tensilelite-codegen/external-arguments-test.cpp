@@ -6,6 +6,8 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 namespace {
 
@@ -122,46 +124,145 @@ void check_selected_record(const c::grouped_selection& selection,const c::routed
     REQUIRE((m.read(f.alpha)==dword(80) && m.read(f.beta)==dword(96)));
 }
 
-template<class call_type> void rejects(call_type call) {
-    REQUIRE_THROWS_AS(call(), std::invalid_argument);
-}
-
 } // namespace
 
-TEST_CASE("Ordinary launch argument slots preserve the packed ABI", "[arguments][layout]") {
+TEST_CASE("Ordinary launch argument slots preserve the packed ABI", "[isolated-unit][arguments][layout]") {
     check_ordinary_layout();
 }
 
-TEST_CASE("External argument layout preserves the epilogue ranges", "[arguments][external]") {
+TEST_CASE("External argument layout preserves the epilogue ranges", "[isolated-unit][arguments][external]") {
     check_external_layout();
 }
 
-TEST_CASE("External arguments load the selected record and reject invalid bindings", "[arguments][external]") {
+TEST_CASE("External arguments load the selected record", "[integration][arguments][external]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto regs=app::resolve_k0_grouped_registers(entry.bindings);
     const auto selection=c::emit_grouped_selection(entry.bindings,{124,228},regs.selection,app::k0_grouped_labels);
     auto destinations=app::k0_external_registers(regs.packed.fields);
     destinations.a={"test_A",c::make_scalar_register_operand(c::register_index{70},c::register_count{2})};
     const auto layout=app::k0_external_record;
-    SECTION("Selected workgroups load fields from their own record") {
-        const auto wired=c::emit_external_arguments(selection,selection.table_base,layout,destinations);
-        REQUIRE(wired.fields.a.first==70);
-        check_selected_record(selection,wired,1,0,1);
-        check_selected_record(selection,wired,2,1,0);
-        check_selected_record(selection,wired,3,1,1);
-    }
+    const auto wired=c::emit_external_arguments(selection,selection.table_base,layout,destinations);
+    REQUIRE(wired.fields.a.first==70);
+    check_selected_record(selection,wired,1,0,1);
+    check_selected_record(selection,wired,2,1,0);
+    check_selected_record(selection,wired,3,1,1);
+}
 
-    SECTION("Invalid sizes, field types, and register overlaps are rejected") {
-        auto bad_layout=layout;
-        bad_layout.record_bytes=196;
-        rejects([&] { (void)c::emit_external_arguments(selection,selection.table_base,bad_layout,destinations); });
-        bad_layout=layout;
-        bad_layout.fields.back().offset=228;
-        rejects([&] { c::validate_external_record_layout(bad_layout); });
-        bad_layout=layout;
-        bad_layout.fields[6].argument.type=c::argument_type::f32;
-        rejects([&] { c::validate_external_record_layout(bad_layout); });
-        destinations.a.range=regs.selection.prefetched_dimensions;
-        rejects([&] { (void)c::emit_external_arguments(selection,selection.table_base,layout,destinations); });
+TEST_CASE("External record layout enforces field bounds and hardware load ranges", "[isolated-unit][arguments][external]") {
+    using enum c::external_field;
+    using Catch::Matchers::Message;
+    auto layout=app::k0_external_record;
+    const auto field=[&](c::external_field id) -> c::argument_slot& {
+        return layout.fields.at(static_cast<unsigned>(id));
+    };
+    SECTION("The last dword can end at the record boundary") {
+        layout.record_bytes=196;
+        REQUIRE_NOTHROW(c::validate_external_record_layout(layout));
+    }
+    SECTION("A field cannot start at the end of the record") {
+        field(activation_type).offset=228;
+        REQUIRE_THROWS_MATCHES(c::validate_external_record_layout(layout),std::invalid_argument,
+            Message("external record field width or bounds"));
+    }
+    SECTION("A pointer cannot shrink to one dword") {
+        field(a).argument.type=c::argument_type::f32;
+        REQUIRE_THROWS_MATCHES(c::validate_external_record_layout(layout),std::invalid_argument,
+            Message("external record field width or bounds"));
+    }
+    SECTION("The dimension load must start at byte zero") {
+        for (auto& slot:layout.fields) slot.offset+=4;
+        REQUIRE_THROWS_MATCHES(c::validate_external_record_layout(layout),std::invalid_argument,
+            Message("external dimensions must fill the record prefix"));
+    }
+    SECTION("An epilogue load cannot span a gap between its two pointers") {
+        field(scale_alpha_vec).offset-=4;
+        REQUIRE_THROWS_MATCHES(c::validate_external_record_layout(layout),std::invalid_argument,
+            Message("external epilogue load ranges"));
+    }
+}
+
+TEST_CASE("The external loader consumes a preselected record without changing dimensions", "[isolated-unit][arguments][external]") {
+    using Catch::Matchers::Message;
+    const auto sgpr=[](unsigned first,unsigned width=1) {
+        return c::make_scalar_register_operand(c::register_index{first},c::register_count{width});
+    };
+    const c::register_name base{"ExternalRecords",sgpr(0,2)};
+    const c::kernel_entry_bindings entry{
+        .argument_base=base,.workgroups={"WorkGroups",sgpr(2,3)},.wgm={"Wgm",sgpr(5)},
+        .stagger={"Stagger",sgpr(6)},.gsu={"Gsu",sgpr(7)},.arg_type={"ArgType",sgpr(8)},
+        .serial={"Serial",c::make_vector_register_operand(c::register_index{0})},
+        .gemm_count=sgpr(9),.decoded_type=sgpr(10),.workgroup_count=sgpr(11),.inline_payload=sgpr(12,22)};
+    auto layout=app::k0_external_record;
+    layout.record_bytes=196; // Host external record stride, with no ordinary batch offsets.
+    const c::grouped_selection selection{
+        {},entry,{124,196},app::k0_grouped_labels,sgpr(62),sgpr(63),sgpr(36,4),base};
+    c::external_load_registers destinations{
+        {"D",sgpr(40,2)},{"C",sgpr(42,2)},{"A",sgpr(44,2)},{"B",sgpr(46,2)},
+        {"StridesD",sgpr(48,2)},{"StridesC",sgpr(50,2)},
+        {"StridesA",sgpr(52,2)},{"StridesB",sgpr(54,2)},{"Alpha",sgpr(56)},sgpr(57)};
+
+    SECTION("The first and last records retain their address, byte stride and values") {
+        const auto index=GENERATE(0u,1u);
+        CAPTURE(index);
+        const auto result=c::emit_external_arguments(selection,base,layout,destinations);
+        REQUIRE(result.form==c::argument_form::external);
+        REQUIRE(result.grouped.has_value());
+        REQUIRE_FALSE(result.pointer_array_offsets.has_value());
+        REQUIRE(result.grouped->record_stride==196);
+        instruction_machine m;
+        m.memory.resize(2*196/4);
+        const unsigned record=index ? 196 : 0;
+        const auto place=[&](unsigned byte,unsigned value) { m.memory.at((record+byte)/4)=value; };
+        place(16,0x11); place(20,0xd0);
+        place(24,0x22); place(28,0xc0);
+        place(32,0x33); place(36,0xa0);
+        place(40,0x44); place(44,0xb0);
+        place(48,10); place(52,100);
+        place(56,20); place(60,200);
+        place(64,30); place(68,300);
+        place(72,40); place(76,400);
+        place(80,0x3f800000); place(96,0x40000000);
+        m.write(selection.problem_index,index);
+        m.write(selection.local_workgroup,17);
+        m.write(base.range,m.base);
+        m.write(selection.dimensions.part(0),33);
+        m.write(selection.dimensions.part(1),25);
+        m.write(selection.dimensions.part(2),3);
+        m.write(selection.dimensions.part(3),123);
+
+        REQUIRE(m.execute(result.instructions).empty());
+        REQUIRE(m.read(result.grouped->record_displacement)==record);
+        REQUIRE(m.read(result.grouped->record_base.range)==m.base+record);
+        REQUIRE(m.read(result.grouped->local_workgroup)==17);
+        const auto& f=result.fields;
+        REQUIRE(m.read(f.m)==33);
+        REQUIRE(m.read(f.n)==25);
+        REQUIRE(m.read(f.batch)==3);
+        REQUIRE(m.read(f.k)==123);
+        REQUIRE(m.pending[f.alpha.first]==0x3f800000);
+        REQUIRE(m.pending[f.beta.first]==0x40000000);
+        m.wait();
+        REQUIRE(m.read(f.d)==0xd000000011);
+        REQUIRE(m.read(f.c)==0xc000000022);
+        REQUIRE(m.read(f.a)==0xa000000033);
+        REQUIRE(m.read(f.b)==0xb000000044);
+        REQUIRE(m.read(f.stride_d)==(std::uint64_t{100}<<32 | 10));
+        REQUIRE(m.read(f.stride_c)==(std::uint64_t{200}<<32 | 20));
+        REQUIRE(m.read(f.stride_a)==(std::uint64_t{300}<<32 | 30));
+        REQUIRE(m.read(f.stride_b)==(std::uint64_t{400}<<32 | 40));
+    }
+    SECTION("A layout for another stride cannot silently misaddress the next record") {
+        REQUIRE_THROWS_MATCHES(c::emit_external_arguments(selection,base,app::k0_external_record,destinations),
+            std::invalid_argument,Message("external loader stride must agree with selection"));
+    }
+    SECTION("A loaded pointer cannot overwrite live dimensions") {
+        destinations.a.range=sgpr(selection.dimensions.first,2);
+        REQUIRE_THROWS_MATCHES(c::emit_external_arguments(selection,base,layout,destinations),
+            std::invalid_argument,Message("grouped scalar roles overlap"));
+    }
+    SECTION("Beta cannot overwrite another loaded field") {
+        destinations.beta=destinations.alpha.range;
+        REQUIRE_THROWS_MATCHES(c::emit_external_arguments(selection,base,layout,destinations),
+            std::invalid_argument,Message("grouped scalar roles overlap"));
     }
 }

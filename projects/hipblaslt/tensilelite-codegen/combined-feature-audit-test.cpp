@@ -1,8 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "app/k0-output-setup.hpp"
-#include "app/k0-workspace.hpp"
+#include "app/k0-composition.hpp"
 #include "grouped-scalar-test-model.hpp"
 #include "workspace-test-model.hpp"
 
@@ -251,12 +250,12 @@ void uneven_split_edge(const c::kernel_entry_bindings& entry) {
 
 } // namespace
 
-TEST_CASE("Pointer array loads respect the effective K zero guard") {
+TEST_CASE("Pointer array loads respect the effective K zero guard", "[integration]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     guarded_pointer_routes(entry.bindings);
 }
 
-TEST_CASE("Uneven splits traverse K independently and clip partial and final output") {
+TEST_CASE("Uneven splits traverse K independently and clip partial and final output", "[integration]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     uneven_split_edge(entry.bindings);
 }

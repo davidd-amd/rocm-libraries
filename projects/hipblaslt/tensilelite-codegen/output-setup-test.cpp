@@ -8,6 +8,8 @@
 
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <cmath>
 #include <map>
 #include <tuple>
@@ -43,6 +45,13 @@ constexpr c::output_staging_inputs staging_input{
     {"sgprWorkGroup2",make_scalar_register_operand(register_index{4})},{"sgprSizeI",make_scalar_register_operand(register_index{24})},{"Srd127_96",0x20000},
     {"label_Load_Biasf32_0_1","label_Load_Biasf16_0_1","label_Load_Bias_End_1"}};
 constexpr c::output_staging_registers staging_regs{make_vector_register_operand(register_index{4}),make_vector_register_operand(register_index{5}),make_vector_register_operand(register_index{6}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{8}),make_scalar_register_operand(register_index{8})};
+
+constexpr c::optimized_output_inputs store_args{
+        {"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprStrideD1J",make_scalar_register_operand(register_index{42})},
+        {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
+         "","label_GW_End"}};
+constexpr c::optimized_output_registers store_regs{{"vgprValuC",make_vector_register_operand(register_index{0},register_count{26})},
+        make_vector_register_operand(register_index{10},register_count{2}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{12}),make_vector_register_operand(register_index{13}),make_vector_register_operand(register_index{4}),make_scalar_register_operand(register_index{12})};
 
 using namespace tensilelite::test::output_setup;
 
@@ -246,12 +255,6 @@ void check_optimized(bool narrow) {
         optimized.coordinates.serial.range=staging_args.serial.range=make_vector_register_operand(register_index{30});
         staging_args.lds.scale=512;
     }
-    constexpr c::optimized_output_inputs store_args{
-        {"sgprWorkGroup0",make_scalar_register_operand(register_index{2})},{"sgprStrideD1J",make_scalar_register_operand(register_index{42})},
-        {{"label_GW_B0_OptNLL_MB","label_GW_B0_FD0_OptNLL_MB","label_GW_B0_FD0_VW1_OptNLL_MB_Then"},
-         "","label_GW_End"}};
-    constexpr c::optimized_output_registers store_regs{{"vgprValuC",make_vector_register_operand(register_index{0},register_count{26})},
-        make_vector_register_operand(register_index{10},register_count{2}),make_vector_register_operand(register_index{7}),make_vector_register_operand(register_index{9}),make_vector_register_operand(register_index{12}),make_vector_register_operand(register_index{13}),make_vector_register_operand(register_index{4}),make_scalar_register_operand(register_index{12})};
 
     const auto setup=c::emit_output_setup({0,4},optimized,regs,c::output_setup_entry::optimized);
     const auto staged=c::emit_output_staging(setup,staging_args,staging_regs,c::output_staging_entry::optimized);
@@ -335,30 +338,248 @@ void check_narrow_ordinary() {
 
 } // namespace
 
-TEST_CASE("Ordinary output setup maps each lane and binds output descriptors") {
+TEST_CASE("Ordinary output setup maps each lane and binds output descriptors", "[isolated-unit]") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
     check_coordinates(setup,program(setup.instructions));
 }
 
-TEST_CASE("Output setup loads the epilogue fields for the selected argument route") {
+TEST_CASE("Output setup loads the epilogue fields for the selected argument route", "[isolated-unit]") {
     const auto setup=c::emit_output_setup({0,4},input,regs);
     check_arguments(setup,program(setup.instructions));
 }
 
-TEST_CASE("Ordinary output stages bias and alpha vector scale in LDS") {
-    const auto setup=c::emit_output_setup({0,4},input,regs);
+TEST_CASE("Ordinary output stages bias and alpha vector scale in LDS", "[isolated-unit][output-staging]") {
+    const c::output_setup setup{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
     const auto staging=c::emit_output_staging(setup,staging_input,staging_regs,c::output_staging_entry::after_workspace_join);
     check_staging(setup,staging,program(staging.instructions));
 }
 
-TEST_CASE("Optimized output combines accumulator, scale, bias and activation before storing") {
+TEST_CASE("Optimized output combines accumulator, scale, bias and activation before storing", "[integration]") {
     check_optimized(false);
 }
 
-TEST_CASE("Optimized output uses the 32x16 tile bindings and LDS layout") {
+TEST_CASE("Optimized output uses the 32x16 tile bindings and LDS layout", "[integration]") {
     check_optimized(true);
 }
 
-TEST_CASE("Ordinary output uses the 32x16 tile bindings and LDS layout") {
+TEST_CASE("Ordinary output uses the 32x16 tile bindings and LDS layout", "[integration]") {
     check_narrow_ordinary();
+}
+
+TEST_CASE("Output lane mapping honors the tile and separate C and D row strides", "[isolated-unit][output-setup]") {
+    using tile_shape = std::array<unsigned,2>;
+    using lane_coordinates = std::array<u32,4>;
+    const auto& [tile, serial, expected] = GENERATE(Catch::Generators::table<tile_shape,unsigned,lane_coordinates>({
+        {{32,16},0,{32,32,0,0}},
+        {{32,16},127,{63,44,768,960}},
+        {{32,32},128,{32,80,1024,1280}},
+        {{32,32},255,{63,92,1792,2240}},
+    }));
+    CAPTURE(tile, serial);
+    auto inputs=input.coordinates;
+    inputs.tile=tile;
+    auto machine=lane(serial,1,2);
+    const auto emitted=c::emit_output_lane_mapping(inputs,regs.lane);
+    machine.run(program(emitted));
+    CHECK(coordinates(machine,regs.lane.lanes)==expected);
+}
+
+TEST_CASE("Output setup rejects unsupported tiles, accumulator ranges and packed loads", "[isolated-unit][output-setup]") {
+    auto inputs=input;
+    auto registers=regs;
+    c::accumulator_range accumulators{0,4};
+    const char* diagnostic=nullptr;
+
+    SECTION("Lane mapping requires two waves in M and one or two in N") {
+        inputs.coordinates.tile=GENERATE((std::array<unsigned,2>{16,32}), (std::array<unsigned,2>{32,64}));
+        diagnostic="unsupported ordinary output lane tile";
+    }
+    SECTION("Accumulator reads expect an aligned group of four") {
+        accumulators=GENERATE(c::accumulator_range{1,4},c::accumulator_range{0,3},c::accumulator_range{128,4});
+        diagnostic="K0 output requires four aligned FP32 accumulators";
+    }
+    SECTION("The epilogue fields must fill one contiguous set of SGPRs") {
+        registers.epilogue.bias_stride.range=make_scalar_register_operand(register_index{57});
+        diagnostic="epilogue registers must be consecutive";
+    }
+    SECTION("There is no scalar load encoding for three dwords") {
+        inputs.loads.external[0].bytes=12;
+        diagnostic="invalid packed epilogue load width";
+    }
+    SECTION("Byte offsets must align to a dword") {
+        inputs.loads.external[0].offset+=2;
+        diagnostic="epilogue load destination or byte offset";
+    }
+    SECTION("The last load may not extend past activationType") {
+        inputs.loads.ordinary.back().bytes=8;
+        diagnostic="epilogue load destination or byte offset";
+    }
+    SECTION("The loads must also fill every destination word") {
+        inputs.loads.ordinary.front().bytes=16;
+        diagnostic="incomplete epilogue destination range";
+    }
+    REQUIRE_THROWS_MATCHES((void)c::emit_output_setup(accumulators,inputs,registers), std::invalid_argument,
+        Catch::Matchers::Message(diagnostic));
+}
+
+TEST_CASE("Output setup derives the byte ranges from the launch layout", "[isolated-unit][output-setup]") {
+    auto launch=app::k0_launch_argument_layout;
+    const auto slots=c::output_setup_loads(launch,app::k0_external_record);
+    CHECK(slots.ordinary[0].offset==88);
+    CHECK(slots.ordinary[0].bytes==32);
+    CHECK(slots.ordinary[1].offset==120);
+    CHECK(slots.ordinary[1].bytes==4);
+    CHECK(slots.external[0].offset==144);
+    CHECK(slots.external[0].bytes==16);
+    CHECK(slots.external[3].offset==192);
+    CHECK(slots.external[3].bytes==4);
+
+    const char* diagnostic=nullptr;
+    SECTION("One disconnected field breaks the packed epilogue") {
+        const auto bias=std::ranges::find_if(launch.slots,[](const auto& slot) { return slot.argument.name=="bias"; });
+        REQUIRE(bias!=launch.slots.end());
+        bias->offset+=4;
+        diagnostic="noncontiguous ordinary epilogue";
+    }
+    SECTION("The packed block cannot start inside the header") {
+        const auto header=std::ranges::find_if(launch.slots,[](const auto& slot) { return slot.argument.name=="numWG"; });
+        REQUIRE(header!=launch.slots.end());
+        header->offset=launch.find("AddressScaleAlphaVec").offset;
+        diagnostic="ordinary epilogue not in payload";
+    }
+    REQUIRE_THROWS_MATCHES((void)c::output_setup_loads(launch,app::k0_external_record), std::invalid_argument,
+        Catch::Matchers::Message(diagnostic));
+}
+
+TEST_CASE("Output staging validates LDS geometry before reading bias or scale", "[isolated-unit][output-staging]") {
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    auto inputs=staging_input;
+    SECTION("A tile must have rows to stage") { inputs.tile[0]=0; }
+    SECTION("Bias and scale cannot use the same zero offset") { inputs.lds.scale=0; }
+    SECTION("FP32 planes must start on dword boundaries") { inputs.lds.scale+=2; }
+    SECTION("The common base must start on a dword boundary") { inputs.lds.base=2; }
+    REQUIRE_THROWS_MATCHES((void)c::emit_output_staging(bindings,inputs,staging_regs,c::output_staging_entry::after_workspace_join),
+        std::invalid_argument, Catch::Matchers::Message("output staging geometry or LDS alignment"));
+}
+
+TEST_CASE("Output staging requires a separate label for each bias type", "[isolated-unit][output-staging]") {
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    auto inputs=staging_input;
+    SECTION("The FP16 branch cannot jump to the FP32 branch") {
+        inputs.labels.fp16=inputs.labels.fp32;
+    }
+    SECTION("The completion label must be present") {
+        inputs.labels.done={};
+    }
+    REQUIRE_THROWS_WITH(
+        (void)c::emit_output_staging(bindings,inputs,staging_regs,c::output_staging_entry::after_workspace_join),
+        "invalid output staging labels");
+}
+
+TEST_CASE("Unsupported bias types leave LDS untouched", "[isolated-unit][output-staging]") {
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    const auto staged=c::emit_output_staging(bindings,staging_input,staging_regs,
+        c::output_staging_entry::after_workspace_join);
+    const auto bias_type=GENERATE(1u,3u,5u,std::numeric_limits<u32>::max());
+    auto machine=lane(7,1,2);
+    machine.reg(staging_input.size_m.range)=64;
+    machine.reg(bindings.epilogue.bias_type.range)=bias_type;
+    machine.pair(bindings.epilogue.bias.range,0x123400010000ull);
+    machine.pair(bindings.epilogue.scale.range,0x123400020000ull);
+    machine.run(program(staged.instructions));
+    CHECK(machine.events.empty());
+    CHECK(machine.lds.empty());
+}
+
+TEST_CASE("Output staging writes the relocatable bias and scale planes independently", "[isolated-unit][output-staging]") {
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    const auto half=GENERATE(false,true);
+    auto inputs=staging_input;
+    inputs.lds={.bias=0,.scale=512,.base=32};
+    inputs.tile={32,16};
+    inputs.workgroup_barrier=false;
+    const auto entry_path=GENERATE(c::output_staging_entry::optimized,c::output_staging_entry::after_workspace_join);
+    const auto staged=c::emit_output_staging(bindings,inputs,staging_regs,entry_path);
+    const auto& sections=staged.instructions.sections;
+    const auto restores_scale=std::ranges::any_of(sections,[&](const auto& section) {
+        const auto* alias=std::get_if<c::reference_alias>(&section);
+        return alias && alias->name==bindings.epilogue.scale.name;
+    });
+    CHECK(restores_scale==(entry_path==c::output_staging_entry::after_workspace_join));
+
+    constexpr u64 bias_base=0x123400010000ull, scale_base=0x123400020000ull;
+    auto machine=lane(7,1,2);
+    machine.reg(inputs.size_m.range)=64;
+    machine.pair(bindings.epilogue.bias.range,bias_base);
+    machine.pair(bindings.epilogue.scale.range,scale_base);
+    machine.reg(bindings.epilogue.bias_type.range)=half ? 4 : 0;
+    const auto bias_address=bias_base+(half ? 78 : 156); // M index 32 + 7.
+    machine.memory.emplace(bias_address,half ? 0xbe00u : f32(3.25f));
+    machine.memory.emplace(scale_base+156,f32(0.75f));
+    machine.run(program(staged.instructions));
+    CHECK(machine.events==std::vector<entry>{
+        {event::buffer,bias_address,half ? 2u : 4u},{event::buffer,scale_base+156,4},
+        {event::wait,1,0},{event::store,60,4},{event::wait,0,0},{event::store,572,4}});
+    CHECK(machine.lds.at(60)==f32(half ? -1.5f : 3.25f));
+    CHECK(machine.lds.at(572)==f32(0.75f));
+}
+
+TEST_CASE("Optimized stores use LDS bias and scale, preserve row carry, and write each accumulator once", "[isolated-unit][optimized-output]") {
+    using values = std::array<float,4>;
+    const auto& [activation, expected] = GENERATE(Catch::Generators::table<unsigned,values>({
+        {0,{-1,0,1,2}}, // Identity.
+        {5,{0,0,1,2}}, // ReLU.
+        {13,{-0.5f,0,0.75f,0.75f}}, // Clipped ReLU.
+        {0xcafe,{-1,0,1,2}}, // Unknown type falls back to identity.
+    }));
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    constexpr c::output_lds_offsets lds{0,512};
+    const auto code=c::emit_optimized_output_stores(bindings,lds,store_args,store_regs);
+
+    constexpr u64 d=0x1234fffffe00; // Advancing by two rows crosses the low-word limit.
+    constexpr unsigned grid_x=1, row_m=63, local_n=2, stride_d=80;
+    constexpr unsigned lane_m=row_m-grid_x*32;
+    constexpr unsigned d_offset=(local_n*stride_d+row_m)*sizeof(float);
+    instruction_machine machine;
+    machine.reg(store_args.mapped_x.range)=grid_x;
+    machine.reg(store_args.stride_d.range)=stride_d;
+    machine.reg(bindings.lanes.m)=row_m;
+    machine.reg(bindings.lanes.d_row)=local_n*stride_d;
+    machine.reg(bindings.epilogue.activation_type.range)=activation;
+    machine.reg(bindings.epilogue.activation_alpha.range)=f32(-0.5f);
+    machine.reg(bindings.epilogue.activation_beta.range)=f32(0.75f);
+    machine.pair(bindings.store_descriptors[1].range,d);
+    machine.lds.emplace(lds.bias+lane_m*sizeof(float),f32(-4.0f));
+    machine.lds.emplace(lds.scale+lane_m*sizeof(float),f32(2.0f));
+    machine.accumulators={f32(1.5f),f32(2.0f),f32(2.5f),f32(3.0f)};
+
+    machine.run(program(code));
+
+    CHECK(machine.ended);
+    CHECK(machine.d_stores==std::map<u64,u32>{
+        {d+d_offset,f32(expected[0])}, {d+d_offset+320,f32(expected[1])},
+        {d+d_offset+640,f32(expected[2])}, {d+d_offset+960,f32(expected[3])}});
+    CHECK(machine.pair(bindings.store_descriptors[1].range)==d+960);
+    REQUIRE_FALSE(machine.events.empty());
+    CHECK(machine.events.front()==entry{event::barrier,0,0});
+}
+
+TEST_CASE("Optimized stores reject scratch and result binds that would lose a live value", "[isolated-unit][optimized-output]") {
+    const c::output_setup bindings{{},{0,4},regs.lane.lanes,input.store_descriptors,regs.epilogue};
+    auto registers=store_regs;
+    const char* diagnostic=nullptr;
+    SECTION("The symbolic result alias must include both accumulator copies") {
+        registers.value_base.range=registers.value_pair.part(0);
+        diagnostic="output value alias must contain the result pair";
+    }
+    SECTION("The D byte offset cannot overwrite a lane coordinate") {
+        registers.d_address=bindings.lanes.m;
+        diagnostic="grouped scalar roles overlap";
+    }
+    SECTION("The SGPR scratch cannot overwrite the D stride input") {
+        registers.scratch=store_args.stride_d.range;
+        diagnostic="grouped scalar roles overlap";
+    }
+    REQUIRE_THROWS_MATCHES((void)c::emit_optimized_output_stores(bindings,{0,512},store_args,registers),
+        std::invalid_argument, Catch::Matchers::Message(diagnostic));
 }

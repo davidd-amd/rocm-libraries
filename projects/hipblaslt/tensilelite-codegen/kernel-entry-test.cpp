@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-entry.hpp"
+#include "entry.hpp"
+#include "grouped-scalar-test-model.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <optional>
 
 namespace {
@@ -170,7 +174,7 @@ void check_paths(const c::kernel_entry& entry,const c::kernel_entry_inputs& in,c
 
 } // namespace
 
-TEST_CASE("Kernel entry preserves preload and legacy argument state for every route") {
+TEST_CASE("Kernel entry preserves preload and legacy argument state for every route", "[isolated-unit]") {
     auto in=tensilelite::app::k0_entry_inputs;
     auto r=tensilelite::app::k0_entry_registers;
     static_assert(tensilelite::app::k0_entry_inputs.preload.user_sgprs()==13);
@@ -186,4 +190,58 @@ TEST_CASE("Kernel entry preserves preload and legacy argument state for every ro
 
     r.packed_info=r.incoming_preload.part(1);
     REQUIRE_THROWS_AS((void)c::emit_kernel_entry(in,r), std::invalid_argument);
+}
+
+TEST_CASE("Kernel entry rejects bindings that do not match the preload ABI", "[isolated-unit][kernel-entry]") {
+    using Catch::Matchers::Message;
+    auto inputs=tensilelite::app::k0_entry_inputs;
+    auto regs=tensilelite::app::k0_entry_registers;
+    const auto emit=[&] { return c::emit_kernel_entry(inputs,regs); };
+    SECTION("The launch header must contain consecutive dwords") {
+        inputs.header[1].offset=8;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("kernel entry requires the four packed header dwords"));
+    }
+    SECTION("The first unsupported store priority is rejected") {
+        inputs.store_priority=4;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("unsupported kernel entry preload configuration"));
+    }
+    SECTION("The incoming workgroup range must immediately follow the preload") {
+        regs.incoming_workgroups=c::make_scalar_register_operand(c::register_index{14},c::register_count{3});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("kernel entry ABI register ranges"));
+    }
+    SECTION("The workgroup coordinates are delivered in scalar registers") {
+        regs.workgroups.range=c::make_vector_register_operand(c::register_index{2},c::register_count{3});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("kernel entry scalar binding"));
+    }
+}
+
+TEST_CASE("Inline loads publish packed values before the caller uses them", "[isolated-unit][kernel-entry]") {
+    const auto kernarg=c::make_scalar_register_operand(c::register_index{0},c::register_count{2});
+    const auto extent=c::make_scalar_register_operand(c::register_index{4});
+    const auto pointer=c::make_scalar_register_operand(c::register_index{6},c::register_count{2});
+    const auto one=c::make_scalar_register_operand(c::register_index{8});
+    const std::array fields{
+        c::argument_load{{{"extent",c::argument_type::u32},0},extent},
+        c::argument_load{{{"matrix",c::argument_type::f32_pointer},4},pointer}
+    };
+    const c::kernel_assembly loads{{c::reference_instructions{c::inline_arguments(fields,kernarg,one),{}}}};
+    tensilelite::test::instruction_machine m;
+    m.memory={63,0xbaadf00d,0x01234567};
+    m.write(kernarg,m.base);
+    REQUIRE(m.execute(loads).empty());
+    REQUIRE(m.read(extent)==63);
+    REQUIRE(m.read(pointer)==0x01234567baadf00d);
+    REQUIRE(m.read(one)==1);
+    REQUIRE(m.read(kernarg)==m.base);
+}
+
+TEST_CASE("Entry preload leaves two user registers for the launch packet address",
+          "[isolated-unit][kernel-entry]") {
+    const auto [preloaded, first_workgroup] =
+        GENERATE(Catch::Generators::table<unsigned,unsigned>({{0,2}, {11,13}, {14,16}}));
+    const c::entry_preload placement{.dwords=preloaded,.dword_offset=0,
+        .hardware_entry_offset=0x100,.reference_padding_nops=64};
+    CHECK(placement.user_sgprs()==first_workgroup);
 }

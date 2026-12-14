@@ -84,12 +84,12 @@ void grouped(const c::kernel_entry_bindings& entry) {
 
 } // namespace
 
-TEST_CASE("Ordinary argument routes retain inline fields and pointer array offsets") {
+TEST_CASE("Ordinary argument routes retain inline fields and pointer array offsets", "[integration]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     ordinary(entry.bindings);
 }
 
-TEST_CASE("Grouped argument routes select the correct packed or external record") {
+TEST_CASE("Grouped argument routes select the correct packed or external record", "[integration]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     grouped(entry.bindings);
 }

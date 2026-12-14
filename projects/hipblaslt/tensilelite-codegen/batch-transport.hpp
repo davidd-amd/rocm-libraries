@@ -6,6 +6,7 @@
 #include "batch.hpp"
 #include "grouped-arguments.hpp"
 
+#include <limits>
 #include <utility>
 
 namespace tensilelite::codegen {
@@ -464,7 +465,8 @@ inline void validate(const routed_arguments& arguments,const batch_address_input
             if (slot.argument.type!=argument_type::u64 || slot.offset%4)
                 throw std::invalid_argument("pointer-array byte offset slot");
     }
-    if (!in.macro_tile_x || in.macro_tile_y.value<=0 || in.input_element_shift>3)
+    if (!in.macro_tile_x || in.macro_tile_y.value<=0 ||
+        in.macro_tile_y.value>std::numeric_limits<std::uint32_t>::max() || in.input_element_shift>3)
         throw std::invalid_argument("batch transport geometry");
     const auto element_bytes=1u<<in.input_element_shift;
     for (const auto bytes:in.prepad_bytes)

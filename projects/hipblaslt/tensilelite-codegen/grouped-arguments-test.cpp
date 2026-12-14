@@ -6,6 +6,10 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
+
+#include <algorithm>
+#include <array>
 
 namespace {
 
@@ -34,6 +38,14 @@ constexpr c::grouped_labels labels{
     "select", "external_prefetch", "common_prefetch", "scan", "last", "found",
     "external_load", "loaded", "joined"
 };
+
+// The isolated packed loader tests supply the bindings it receives after
+// selection, without calling or interpreting the selection emitter.
+c::grouped_selection selected_problem(unsigned packed_stride=124) {
+    return {.instructions={}, .entry=entry, .strides={packed_stride,228}, .labels=labels,
+        .problem_index=registers.walk_base.part(1), .local_workgroup=entry.workgroups.range.part(0),
+        .dimensions=registers.prefetched_dimensions, .table_base=entry.argument_base};
+}
 
 instruction_machine workload(unsigned prefix,unsigned stride,unsigned global,std::initializer_list<unsigned> widths,
     unsigned arg_type,unsigned split=1) {
@@ -92,7 +104,7 @@ template<class call_type> void rejects(call_type call) {
 
 } // namespace
 
-TEST_CASE("Packed grouped arguments select and load the matching solution", "[grouped][arguments]") {
+TEST_CASE("Packed grouped arguments select and load the matching solution", "[integration][grouped][arguments]") {
     // Keep independent argument geometry and register inputs, and use a
     // caller-owned layout whose last field is irrelevant to this emission.
     auto layout=tensilelite::app::k0_packed_record;
@@ -107,7 +119,7 @@ TEST_CASE("Packed grouped arguments select and load the matching solution", "[gr
     check_packed(selection,routed,workload(4,124,2,{65},1),0,2,4,65);
 }
 
-TEST_CASE("Grouped selection branches to the external record loader", "[grouped][arguments]") {
+TEST_CASE("Grouped selection branches to the external record loader", "[isolated-unit][grouped][arguments]") {
     const auto selection=c::emit_grouped_selection(entry,{124,228},registers,labels);
     auto external=workload(0,228,4,{33,65},2,2);
     const auto selection_exit=external.execute(selection.instructions);
@@ -117,7 +129,174 @@ TEST_CASE("Grouped selection branches to the external record loader", "[grouped]
     REQUIRE((external.loads==std::vector<std::pair<unsigned,unsigned>>{{0,16},{228,16}}));
 }
 
-TEST_CASE("Grouped arguments reject conflicting bindings and invalid layouts", "[grouped][arguments]") {
+TEST_CASE("Grouped selection counts exact and partial tiles at record boundaries", "[isolated-unit][grouped][arguments]") {
+    // A 16-byte record is the minimum accepted by the selection stage, which
+    // reads just the four dimension words. The load stage has its own layout.
+    constexpr unsigned stride=16;
+    constexpr unsigned prefix=12;
+    const auto selection=c::emit_grouped_selection(entry,{stride,228},registers,labels,{16,32});
+    const auto check_selection=[&](unsigned flat,unsigned index,unsigned local,
+                                   std::vector<std::pair<unsigned,unsigned>> expected_loads) {
+        auto machine=workload(prefix,stride,flat,{16,17,3},1,3);
+        // The first record has one exact tile, two batches and three splits
+        // (six groups). The second takes four tiles and three splits (12).
+        machine.memory.at((prefix+4)/4)=32;
+        machine.memory.at((prefix+8)/4)=2;
+        machine.memory.at((prefix+stride+4)/4)=33;
+        REQUIRE(machine.execute(selection.instructions).empty());
+        CHECK(machine.read(selection.problem_index)==index);
+        CHECK(machine.read(selection.local_workgroup)==local);
+        CHECK(machine.loads==expected_loads);
+    };
+
+    SECTION("The sixth workgroup is still in the first record") {
+        check_selection(5,0,5,{{12,16}});
+    }
+    SECTION("The twelfth workgroup of the partial rectangle is still in the second record") {
+        check_selection(17,1,11,{{12,16},{28,16}});
+    }
+    SECTION("The next workgroup starts the third record at local zero") {
+        check_selection(18,2,0,{{12,16},{28,16},{44,16}});
+    }
+}
+
+TEST_CASE("Grouped selection rejects layouts that cannot safely walk dimension records", "[isolated-unit][grouped][arguments]") {
+    using Catch::Matchers::Message;
+
+    SECTION("The record stride cannot stop before the fourth dimension word") {
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{12,228},registers,labels),std::invalid_argument,
+            Message("grouped record stride"));
+    }
+    SECTION("The external record stride must keep scalar loads dword aligned") {
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{124,18},registers,labels),std::invalid_argument,
+            Message("grouped record stride"));
+    }
+    SECTION("A zero macro tile cannot supply a valid shift width") {
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{124,228},registers,labels,{0,32}),std::invalid_argument,
+            Message("grouped scan requires power-of-two macro tiles"));
+    }
+    SECTION("A non-power-of-two macro tile cannot use the shift-based tile count") {
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{124,228},registers,labels,{16,24}),std::invalid_argument,
+            Message("grouped scan requires power-of-two macro tiles"));
+    }
+    SECTION("The four-SGPR dimension load requires a four-aligned binding") {
+        auto invalid=registers;
+        invalid.prefetched_dimensions=c::make_scalar_register_operand(c::register_index{45},c::register_count{4});
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{124,228},invalid,labels),std::invalid_argument,
+            Message("grouped register range alignment"));
+    }
+    SECTION("The dimension loop and external loader cannot share a label") {
+        auto invalid=labels;
+        invalid.load_external=invalid.loop;
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry,{124,228},registers,invalid),std::invalid_argument,
+            Message("grouped route labels must be nonempty and distinct"));
+    }
+}
+
+TEST_CASE("Packed grouped loader addresses unpadded records across the low address word boundary", "[isolated-unit][grouped][arguments]") {
+    const auto selection=selected_problem();
+    const auto loaded=c::emit_grouped_arguments(selection,tensilelite::app::k0_packed_record,destinations);
+    REQUIRE(loaded.grouped.has_value());
+    CHECK(loaded.grouped->record_stride==124);
+    const auto check_address=[&](std::uint64_t table_base,unsigned index,unsigned expected_displacement,
+                                 std::uint64_t expected_record,unsigned expected_byte) {
+        CAPTURE(table_base,index);
+        instruction_machine machine;
+        machine.write(selection.table_base.range,table_base);
+        machine.write(selection.entry.gemm_count,2);
+        machine.write(selection.problem_index,index);
+        machine.write(selection.dimensions.part(0),25);
+        machine.memory.resize((expected_byte+88)/4);
+        machine.memory.at((expected_byte+16)/4)=0x01234567;
+        machine.memory.at((expected_byte+20)/4)=0x89abcdef;
+        machine.memory.at((expected_byte+80)/4)=13;
+        machine.memory.at((expected_byte+84)/4)=19;
+
+        REQUIRE(machine.execute(loaded.instructions)=="loaded");
+        CHECK(machine.read(selection.table_base.range)==expected_record);
+        CHECK(machine.read(selection.problem_index)==expected_displacement);
+        CHECK(machine.read(selection.dimensions.part(0))==25);
+        CHECK((machine.loads==std::vector<std::pair<unsigned,unsigned>>{{expected_byte+16,64},{expected_byte+80,8}}));
+        machine.wait();
+        CHECK(machine.read(loaded.fields.a)==0x89abcdef01234567ull);
+        CHECK(machine.read(loaded.fields.stride_c)==0x000000130000000dull);
+    };
+
+    SECTION("An ordinary second-record address keeps the upper word unchanged") {
+        check_address(0x200000010ull,1,124,0x200000094ull,156);
+    }
+    SECTION("Adding the eight-byte workgroup table prefix carries into the upper word") {
+        check_address(0x1fffffff8ull,0,0,0x200000000ull,8);
+    }
+    SECTION("Adding the second record's 124-byte displacement carries after an in-range prefix add") {
+        check_address(0x1fffffff4ull,1,124,0x200000078ull,128);
+    }
+}
+
+TEST_CASE("Packed grouped loader rejects incompatible record geometry and register windows", "[isolated-unit][grouped][arguments]") {
+    using Catch::Matchers::Message;
+    const auto selection=selected_problem();
+    const auto& layout=tensilelite::app::k0_packed_record;
+
+    SECTION("The loader and selector must use the same record stride") {
+        const auto different_stride=selected_problem(128);
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(different_stride,layout,destinations),
+            std::invalid_argument,Message("packed loader stride must agree with selection"));
+    }
+    SECTION("Contiguous dimension words still need their ABI order") {
+        auto invalid=layout;
+        std::swap(invalid.fields.slots[0].argument,invalid.fields.slots[1].argument);
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selection,invalid,destinations),std::invalid_argument,
+            Message("grouped dimensions must occupy the record prefix"));
+    }
+    SECTION("A one-dword field cannot replace the A pointer in the wide load") {
+        std::array<c::launch_argument,25> fields{};
+        std::transform(layout.fields.slots.begin(),layout.fields.slots.end(),fields.begin(),[](const auto& slot) {
+            auto argument=slot.argument;
+            if (argument.name=="A") argument.type=c::argument_type::u32;
+            return argument;
+        });
+        const c::packed_record_layout invalid{c::make_packed_launch_argument_layout(fields)};
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selected_problem(120),invalid,destinations),std::invalid_argument,
+            Message("packed fields must fit the two contiguous load ranges"));
+    }
+    SECTION("A dimension cannot be rebound away from the selected record's dimension words") {
+        auto invalid=destinations;
+        invalid.fields.m=c::make_scalar_register_operand(c::register_index{76});
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selection,layout,invalid),std::invalid_argument,
+            Message("packed destination is not in its load range"));
+    }
+    SECTION("The sixteen-word load must start on a four-word boundary") {
+        auto invalid=destinations;
+        invalid.fields.a=c::make_scalar_register_operand(c::register_index{58},c::register_count{2});
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selection,layout,invalid),std::invalid_argument,
+            Message("packed load alignment"));
+    }
+    SECTION("The contiguous wide load cannot extend past the register bank") {
+        auto invalid=destinations;
+        invalid.fields.a=c::make_scalar_register_operand(c::register_index{116},c::register_count{2});
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selection,layout,invalid),std::invalid_argument,
+            Message("prototype register bound"));
+    }
+    SECTION("The trailing stride pair cannot overwrite a wide-load pointer") {
+        auto invalid=destinations;
+        invalid.fields.stride_c=destinations.fields.b;
+        REQUIRE_THROWS_MATCHES(c::emit_grouped_arguments(selection,layout,invalid),std::invalid_argument,
+            Message("grouped scalar roles overlap"));
+    }
+}
+
+TEST_CASE("The grouped route join preserves the caller label", "[isolated-unit][grouped][arguments]") {
+    auto renamed=labels;
+    renamed.route_join="join_after_grouped_routes";
+    const auto join=c::emit_grouped_route_join(renamed);
+    REQUIRE(join.sections.size()==1);
+    const auto* target=std::get_if<c::reference_label>(&join.sections.front());
+    REQUIRE(target);
+    REQUIRE(target->name=="join_after_grouped_routes");
+}
+
+TEST_CASE("Grouped arguments reject conflicting bindings and invalid layouts", "[integration][grouped][arguments]") {
     const auto selection=c::emit_grouped_selection(entry,{124,228},registers,labels);
     auto layout=tensilelite::app::k0_packed_record;
     layout.fields.slots.back().argument.name="mock_activation_type";

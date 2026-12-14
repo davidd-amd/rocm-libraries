@@ -26,7 +26,7 @@ inline codegen::routed_arguments k0_ordinary_routed_arguments(
     if (form==argument_form::pointer_array) {
         constexpr auto header_tail=k0_launch_argument_layout.find("numWG");
         constexpr auto header_bytes=header_tail.offset+bytes(header_tail.argument.type);
-        const auto payload_slot=[](std::string_view name) {
+        constexpr auto payload_slot=[](std::string_view name) consteval {
             auto slot=k0_launch_argument_layout.find(name);
             if (slot.offset<header_bytes) throw std::invalid_argument("pointer offset inside launch header");
             slot.offset-=header_bytes;

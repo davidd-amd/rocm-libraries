@@ -6,7 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <sstream>
 
-TEST_CASE("Descriptors render reference layout and reject invalid preload before writing") {
+TEST_CASE("Descriptors render reference layout and reject invalid preload before writing", "[isolated-unit]") {
     namespace c=tensilelite::codegen;
     constexpr auto layout=c::make_packed_launch_argument_layout(std::array{
         c::launch_argument{"half ptr",c::argument_type::f16_pointer},

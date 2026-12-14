@@ -3,10 +3,22 @@
 
 #include "app/k0-launch-fields.hpp"
 #include "batch.hpp"
+#include "output.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <limits>
 #include <random>
 namespace {
+constexpr auto scalar(unsigned first,unsigned width=1) {
+    return tensilelite::codegen::make_scalar_register_operand(
+        tensilelite::codegen::register_index{first},tensilelite::codegen::register_count{width});
+}
+
+constexpr auto vector(unsigned first,unsigned width=1) {
+    return tensilelite::codegen::make_vector_register_operand(
+        tensilelite::codegen::register_index{first},tensilelite::codegen::register_count{width});
+}
+
 struct instruction_machine {
     std::array<std::uint32_t,128> scalar{},vector{};
     bool carry=false;
@@ -45,7 +57,7 @@ struct instruction_machine {
 namespace c = tensilelite::codegen;
 namespace app = tensilelite::app;
 
-TEST_CASE("Argument loads reject invalid scalar register bindings") {
+TEST_CASE("Argument loads reject invalid scalar register bindings", "[isolated-unit]") {
     constexpr auto slot=app::k0_launch_argument_layout.find("A");
     REQUIRE_THROWS_AS(c::load_argument(slot,c::make_vector_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{0},c::register_count{2})), std::exception);
     REQUIRE_THROWS_AS(c::load_argument(slot,c::make_scalar_register_operand(c::register_index{16},c::register_count{2}),c::make_scalar_register_operand(c::register_index{1},c::register_count{2})), std::exception);
@@ -55,7 +67,7 @@ TEST_CASE("Argument loads reject invalid scalar register bindings") {
     REQUIRE_THROWS_AS(overflow.part(1), std::exception);
 }
 
-TEST_CASE("Tensor address instructions reject overlapping registers") {
+TEST_CASE("Tensor address instructions reject overlapping registers", "[isolated-unit]") {
     const auto output=c::make_vector_register_operand(c::register_index{4},c::register_count{2});
     const auto base=c::make_scalar_register_operand(c::register_index{16},c::register_count{2});
     REQUIRE_THROWS_AS(c::tensor_address(output,base,{{c::make_vector_register_operand(c::register_index{4}),c::make_scalar_register_operand(c::register_index{20})}},2,c::make_vector_register_operand(c::register_index{6},c::register_count{2})),
@@ -68,7 +80,7 @@ TEST_CASE("Tensor address instructions reject overlapping registers") {
                                        2,c::make_vector_register_operand(c::register_index{6},c::register_count{2})), std::exception);
 }
 
-TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor") {
+TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor", "[integration]") {
     constexpr auto a=app::k0_launch_argument_layout.find("A");
     static_assert(a.argument.type==c::argument_type::f16_pointer);
     static_assert(c::bytes(a.argument.type)==8 && a.offset==32);
@@ -117,7 +129,7 @@ TEST_CASE("Launch argument layout drives the K0 load, metadata, and descriptor")
     REQUIRE(descriptor.str().find(metadata.str())!=std::string::npos);
 }
 
-TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch registers") {
+TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch registers", "[isolated-unit]") {
     std::ostringstream batch;
     batch<<c::pointer_array_base(c::make_scalar_register_operand(c::register_index{0},c::register_count{2}),c::make_scalar_register_operand(c::register_index{2},c::register_count{2}),c::make_scalar_register_operand(c::register_index{4}),c::make_scalar_register_operand(c::register_index{6},c::register_count{2}));
     REQUIRE(batch.str()==
@@ -133,7 +145,7 @@ TEST_CASE("Pointer-array loads use the expected byte offset and honor scratch re
                       std::exception);
 }
 
-TEST_CASE("Tensor address instructions match the CPU calculation") {
+TEST_CASE("Tensor address instructions match the CPU calculation", "[isolated-unit]") {
     std::mt19937 random(950);
     for(unsigned bytes:{2,4}) {
         const auto program=c::tensor_address(c::make_vector_register_operand(c::register_index{4},c::register_count{2}),c::make_scalar_register_operand(c::register_index{16},c::register_count{2}),
@@ -150,5 +162,126 @@ TEST_CASE("Tensor address instructions match the CPU calculation") {
             CAPTURE(bytes, i, base, x, y, sx, sy);
             REQUIRE(actual==expected);
         }
+    }
+}
+
+TEST_CASE("Launch argument layout rejects undersized or unknown ABI values", "[isolated-unit][arguments]") {
+    using Catch::Matchers::Message;
+    constexpr c::argument_type pointer=c::argument_type::f32_pointer;
+    constexpr std::array fields{c::launch_argument{"length",c::argument_type::u32},
+        c::launch_argument{"data",pointer}};
+    auto layout=c::make_packed_launch_argument_layout(fields);
+
+    SECTION("A complete size and pointer pack into one aligned segment") {
+        CHECK(layout.find("data").offset==4);
+        CHECK(layout.segment_bytes==16);
+        CHECK(layout.payload_bytes==12);
+        REQUIRE_NOTHROW(c::validate_argument_layout(layout));
+    }
+    SECTION("Types outside the launch ABI do not have an encoded width") {
+        constexpr auto unsupported=static_cast<c::argument_type>(static_cast<int>(c::argument_type::void_pointer)+1);
+        REQUIRE_THROWS_MATCHES(c::bytes(unsupported),std::invalid_argument,Message("unsupported value type"));
+    }
+    SECTION("Looking up a missing argument cannot substitute another field") {
+        REQUIRE_THROWS_MATCHES(layout.find("output"),std::invalid_argument,Message("unknown argument"));
+    }
+    SECTION("One byte fewer than the required pointer width is rejected") {
+        layout.payload_bytes=11;
+        REQUIRE_THROWS_MATCHES(c::validate_argument_layout(layout),std::invalid_argument,Message("kernel argument slots"));
+    }
+    SECTION("A four-byte aligned launch segment is too narrow for the pointer ABI") {
+        layout.segment_alignment=4;
+        REQUIRE_THROWS_MATCHES(c::validate_argument_layout(layout),std::invalid_argument,Message("kernel argument segment"));
+    }
+}
+
+TEST_CASE("Pointer arguments require an aligned destination pair", "[isolated-unit][arguments]") {
+    using Catch::Matchers::Message;
+    constexpr c::argument_slot slot{{"data",c::argument_type::f32_pointer},4};
+    SECTION("The final aligned pair in the file is valid") {
+        std::ostringstream text;
+        text<<c::load_argument(slot,scalar(126,2),scalar(0,2));
+        CHECK(text.str()=="  s_load_dwordx2 s[126:127], s[0:1], 4\n");
+    }
+    SECTION("An odd pair in range is not an aligned destination") {
+        REQUIRE_THROWS_MATCHES(c::load_argument(slot,scalar(125,2),scalar(0,2)),
+            std::invalid_argument,Message("scalar pair alignment"));
+    }
+}
+
+TEST_CASE("Tensor addresses reject scalar outputs and lane-dependent strides", "[isolated-unit][address]") {
+    using Catch::Matchers::Message;
+    auto destination=vector(4,2);
+    auto term=c::address_term{vector(1),scalar(20)};
+    const auto emit=[&] { return c::tensor_address(destination,scalar(16,2),{term},2,vector(6,2)); };
+    SECTION("A lane address requires a VGPR pair") {
+        destination=scalar(4,2);
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("tensor address register shape"));
+    }
+    SECTION("The stride binding must be uniform in a scalar register") {
+        term.stride=vector(20);
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("tensor address term register shape"));
+    }
+}
+
+TEST_CASE("Flat memory instructions distinguish element width from address width", "[isolated-unit][address]") {
+    using Catch::Matchers::Message;
+    constexpr auto address=vector(126,2), value=vector(125);
+    SECTION("A half load uses a 64-bit address and a single destination") {
+        std::ostringstream text;
+        text<<c::flat_load(value,address,2);
+        CHECK(text.str()=="  flat_load_ushort v125, v[126:127]\n");
+    }
+    SECTION("A float store uses the entire address pair") {
+        std::ostringstream text;
+        text<<c::flat_store(address,value);
+        CHECK(text.str()=="  flat_store_dword v[126:127], v125\n");
+    }
+    SECTION("Eight bytes are not a supported scalar load width") {
+        REQUIRE_THROWS_MATCHES(c::flat_load(value,address,8),
+            std::invalid_argument,Message("flat load register shape"));
+    }
+    SECTION("A single register cannot hold a flat store address") {
+        REQUIRE_THROWS_MATCHES(c::flat_store(address.part(0),value),
+            std::invalid_argument,Message("flat store register shape"));
+    }
+}
+
+TEST_CASE("Output emission preserves both saved lane masks and valid accumulator bounds",
+    "[isolated-unit][output]") {
+    using Catch::Matchers::Message;
+    c::output_inputs inputs{
+        vector(0),vector(1),scalar(3),scalar(20),scalar(21),scalar(34,2),scalar(32,2),scalar(37),scalar(36),
+        scalar(30),scalar(31),scalar(38,2),scalar(40,2),scalar(42),scalar(43),scalar(4),
+        scalar(46),scalar(44),scalar(45),scalar(69)
+    };
+    c::output_registers output{
+        vector(6),vector(5),vector(7),vector(8,2),vector(10,2),vector(24),vector(25),vector(26),vector(27),vector(28),
+        scalar(70,2),scalar(72,2),scalar(74),c::prototype_register_bound-4
+    };
+    SECTION("The last accumulator group can emit its final element") {
+        std::ostringstream text;
+        text<<c::output_element(inputs,output,3,"edge");
+        CHECK(text.str().find("v_accvgpr_read_b32 v24, acc127")!=std::string::npos);
+    }
+    SECTION("The saved execution mask must start in an even scalar pair") {
+        output.exec_outer=scalar(75,2);
+        REQUIRE_THROWS_MATCHES(c::validate_output(inputs,output),std::invalid_argument,
+            Message("output saved-exec role shape"));
+    }
+    SECTION("The batch bias scratch has room for one scalar") {
+        output.scalar_scratch=scalar(74,2);
+        REQUIRE_THROWS_MATCHES(c::validate_output(inputs,output),std::invalid_argument,
+            Message("output scalar scratch shape"));
+    }
+    SECTION("The bias address cannot use a misaligned scalar pair") {
+        inputs.bias=scalar(41,2);
+        REQUIRE_THROWS_MATCHES(c::validate_output(inputs,output),std::invalid_argument,
+            Message("output input role shape"));
+    }
+    SECTION("The first incomplete accumulator group is rejected") {
+        ++output.accumulator_first;
+        REQUIRE_THROWS_MATCHES(c::validate_output(inputs,output),std::invalid_argument,
+            Message("prototype output accumulator bound"));
     }
 }

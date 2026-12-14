@@ -11,37 +11,112 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_TESTING "Build the standalone codegen tests" OFF)
 include(CTest)
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
+option(TL_ENABLE_UNIT_COVERAGE "Build GCC coverage counters for the isolated Catch2 run" OFF)
+
+if(TL_ENABLE_UNIT_COVERAGE)
+    if(NOT BUILD_TESTING OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR "TL_ENABLE_UNIT_COVERAGE requires BUILD_TESTING and GCC")
+    endif()
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    add_compile_options(--coverage -fprofile-abs-path)
+    add_link_options(--coverage)
+endif()
+
+# Track entry points and composition separately from library behavior. Other C++
+# sources default to library scope, including reusable helpers under app/.
+function(codegen_source_role role)
+    foreach(source IN LISTS ARGN)
+        set_property(GLOBAL APPEND PROPERTY TL_COVERAGE_SOURCE_ROLES "${role}	${source}
+")
+    endforeach()
+endfunction()
+
+codegen_source_role(application
+    app/generator-command.hpp app/k0-generate.hpp app/kernel-front-composition.hpp
+    app/k0-body.hpp app/k0-composition.hpp app/k0-output-composition.hpp
+    app/k1-body.hpp app/k1-front.hpp app/k1-address-setup.hpp app/k1-reduction-schedule.hpp
+    app/k1-output-regions.hpp probe.cpp probe.hpp python/binding.cpp python/product-binding.cpp)
+codegen_source_role(test-support
+    descriptor-probe.hpp ordinary-output-fixture.hpp pinned-host-record.hpp
+    edge-tail-test-model.hpp grouped-scalar-test-model.hpp ordinary-output-test-model.hpp
+    output-lane-test-model.hpp output-setup-test-model.hpp output-variant-input-fixture.hpp
+    reduction-indices-test.hpp typed-assembly-test-model.hpp workspace-test-model.hpp)
 
 function(add_prototype_executable name source)
     add_executable(${name} ${source})
     target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+    if(name STREQUAL "generator" OR name STREQUAL "compare-artifacts")
+        codegen_source_role(application "${source}")
+    else()
+        codegen_source_role(test-support "${source}")
+    endif()
 endfunction()
 
 add_library(register-allocation OBJECT register-allocation.cpp)
 target_compile_options(register-allocation PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+add_library(probe-planning OBJECT probe-planning.cpp)
+target_compile_options(probe-planning PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
 add_library(compute-probe-builder OBJECT probe.cpp)
 target_compile_options(compute-probe-builder PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
 add_prototype_executable(generator main.cpp)
-target_link_libraries(generator PRIVATE compute-probe-builder register-allocation)
+target_link_libraries(generator PRIVATE compute-probe-builder probe-planning register-allocation)
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     find_package(Catch2 3 CONFIG REQUIRED)
 
-    function(add_codegen_catch_test target source test label)
+    function(add_codegen_catch_executable target source)
         add_executable(${target} "${source}")
         target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -O1)
         target_link_libraries(${target} PRIVATE Catch2::Catch2WithMain)
-        add_test(NAME ${test} COMMAND ${target})
-        set_tests_properties(${test} PROPERTIES LABELS "${label}")
+        codegen_source_role(test-support "${source}")
     endfunction()
 
     function(add_codegen_unit_test name source)
-        add_codegen_catch_test(${name} "${source}" ${name} unit)
+        set_property(GLOBAL APPEND PROPERTY TL_COVERAGE_UNIT_PROFILE_SOURCES "${source}\n")
+        add_codegen_catch_executable(${name} "${source}")
+        add_test(NAME ${name} COMMAND ${name} "[isolated-unit]~[integration]")
+        set_tests_properties(${name} PROPERTIES LABELS "unit;catch2")
+        if(ARGV2 STREQUAL "MIXED")
+            add_test(NAME ${name}-composition COMMAND ${name} "[integration]~[isolated-unit]")
+            set_tests_properties(${name}-composition PROPERTIES LABELS "integration;catch2")
+        endif()
     endfunction()
 
-    add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp)
-    target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder register-allocation)
+    function(add_codegen_integration_test target source test)
+        add_codegen_catch_executable(${target} "${source}")
+        add_test(NAME ${test} COMMAND ${target} "[integration]~[isolated-unit]")
+        set_tests_properties(${test} PROPERTIES LABELS "integration;catch2")
+    endfunction()
+
+    add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp MIXED)
+    target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder probe-planning register-allocation)
+    add_codegen_unit_test(k1-reduction-tail-test k1-reduction-tail-test.cpp)
+    add_codegen_unit_test(k1-output-test k1-output-test.cpp)
+    add_codegen_unit_test(k1-output-setup-test k1-output-setup-test.cpp MIXED)
+    add_codegen_unit_test(k1-output-shift-test k1-output-shift-test.cpp)
+    add_codegen_unit_test(k1-workspace-store-test k1-workspace-store-test.cpp)
+    add_codegen_integration_test(k1-address-reduction-test k1-address-reduction-test.cpp k1-address-reduction-test)
+    target_link_libraries(k1-address-reduction-test PRIVATE register-allocation)
+    add_codegen_unit_test(k1-lowering-test k1-lowering-test.cpp)
+    target_link_libraries(k1-lowering-test PRIVATE register-allocation)
+    add_codegen_unit_test(k0-lowering-test k0-lowering-test.cpp)
+    add_codegen_unit_test(probe-planning-test probe-planning-test.cpp)
+    target_link_libraries(probe-planning-test PRIVATE probe-planning register-allocation)
+    add_codegen_unit_test(k0-layout-test k0-layout-test.cpp)
+    target_link_libraries(k0-layout-test PRIVATE register-allocation)
+    add_codegen_unit_test(k0-bindings-test k0-bindings-test.cpp)
+    target_link_libraries(k0-bindings-test PRIVATE register-allocation)
+    add_codegen_unit_test(k0-reduction-tail-test k0-reduction-tail-test.cpp)
+    add_codegen_unit_test(activation-test activation-test.cpp)
+    add_codegen_unit_test(generator-contract-test generator-contract-test.cpp)
+    target_link_libraries(generator-contract-test PRIVATE probe-planning register-allocation)
+
+    add_test(NAME generator-cli COMMAND "${CMAKE_COMMAND}"
+        "-DGENERATOR=$<TARGET_FILE:generator>"
+        "-DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/generator-cli"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/check-generator-cli.cmake")
+    set_tests_properties(generator-cli PROPERTIES LABELS "integration;application")
 
     set(TL_K0_SPAN_MAP "" CACHE FILEPATH "Pinned K0 span map in the checkpoint fixture tree")
     set(TL_K0_SPAN_VALIDATOR "" CACHE FILEPATH "Checkpoint K0 span-map validator")
@@ -71,21 +146,25 @@ if(BUILD_TESTING)
         if(test STREQUAL "argument-test")
             set(source test.cpp)
         endif()
-        add_codegen_unit_test(${test} "${source}")
+        if(test STREQUAL "argument-test" OR test STREQUAL "output-test")
+            add_codegen_unit_test(${test} "${source}" MIXED)
+        else()
+            add_codegen_unit_test(${test} "${source}")
+        endif()
     endforeach()
 
-    add_codegen_unit_test(probe-branch-test probe-branch-test.cpp)
-    target_link_libraries(probe-branch-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_unit_test(probe-branch-test probe-branch-test.cpp MIXED)
+    target_link_libraries(probe-branch-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
-    add_codegen_unit_test(register-allocation-test register-allocation-test.cpp)
-    target_link_libraries(register-allocation-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_unit_test(register-allocation-test register-allocation-test.cpp MIXED)
+    target_link_libraries(register-allocation-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
-    add_codegen_catch_test(external-record-fixture external-record-fixture.cpp k0-argument-reference integration)
+    add_codegen_integration_test(external-record-fixture external-record-fixture.cpp k0-argument-reference)
     target_compile_definitions(external-record-fixture PRIVATE
         TL_K0_REFERENCE_ASSEMBLY_PATH="${TL_K0_REFERENCE_ASSEMBLY}")
 
     add_codegen_unit_test(descriptor-test descriptor-test.cpp)
-    add_codegen_unit_test(batch-test batch-test.cpp)
+    add_codegen_unit_test(batch-test batch-test.cpp MIXED)
     target_compile_definitions(batch-test PRIVATE
         TL_BATCH_CASES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/batch-cases.txt")
 
@@ -110,6 +189,7 @@ if(BUILD_TESTING)
             ${probe_args} -DASSEMBLE=ON "-DLLVM_MC=${TL_LLVM_MC}" "-DLLVM_READOBJ=${TL_LLVM_READOBJ}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/check-probe.cmake")
         set_tests_properties(${name} PROPERTIES LABELS "integration;cpu-assembly"
+            FIXTURES_SETUP sibling-checkpoint-probes
             FIXTURES_REQUIRED ${name}-assembly-source
             SKIP_REGULAR_EXPRESSION "CPU assembly disabled by configuration")
     endfunction()
@@ -135,8 +215,6 @@ if(BUILD_TESTING)
     add_probe_check(routing-test-probe routing-emission-fixture stdout)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
-        get_property(probe_checks DIRECTORY PROPERTY TESTS)
-        set_property(TEST ${probe_checks} APPEND PROPERTY FIXTURES_SETUP sibling-checkpoint-probes)
         add_test(NAME codegen-sibling-checkpoint COMMAND "${CMAKE_COMMAND}"
             "-DPROBES_DIR=${CMAKE_CURRENT_BINARY_DIR}/probes"
             "-DEXPECTED_HASHES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/probe-sha256.txt"
@@ -146,8 +224,13 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED sibling-checkpoint-probes)
     endif()
 
-    add_codegen_unit_test(primitive-repeatability primitive-repeatability.cpp)
-    target_link_libraries(primitive-repeatability PRIVATE compute-probe-builder register-allocation)
+    add_codegen_unit_test(artifact-comparison-test artifact-comparison-test.cpp)
+    foreach(check IN ITEMS compute-probe-interleaving kernel-configuration-replay)
+        add_prototype_executable(${check}-fixture ${check}-fixture.cpp)
+        target_link_libraries(${check}-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
+        add_test(NAME ${check} COMMAND ${check}-fixture)
+        set_tests_properties(${check} PROPERTIES LABELS "integration;application")
+    endforeach()
 
     add_prototype_executable(compare-artifacts compare-artifacts.cpp)
     set(repeatability_tool_args)
@@ -200,9 +283,9 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/kernel-entry" ${kernel_entry_tools})
     set_tests_properties(kernel-entry-probe PROPERTIES LABELS "${kernel_entry_labels}")
 
-    add_codegen_unit_test(grouped-arguments-test grouped-arguments-test.cpp)
+    add_codegen_unit_test(grouped-arguments-test grouped-arguments-test.cpp MIXED)
 
-    add_codegen_unit_test(grouped-wave-search-test grouped-wave-search-test.cpp)
+    add_codegen_unit_test(grouped-wave-search-test grouped-wave-search-test.cpp MIXED)
     target_link_libraries(grouped-wave-search-test PRIVATE register-allocation)
 
     add_prototype_executable(grouped-arguments-fixture grouped-arguments-fixture.cpp)
@@ -229,7 +312,7 @@ if(BUILD_TESTING)
     set_tests_properties(grouped-arguments-probe grouped-arguments-repeatability
         PROPERTIES LABELS "${grouped_probe_labels}")
 
-    add_codegen_unit_test(external-arguments-test external-arguments-test.cpp)
+    add_codegen_unit_test(external-arguments-test external-arguments-test.cpp MIXED)
     target_link_libraries(external-arguments-test PRIVATE register-allocation)
 
     add_prototype_executable(external-arguments-emission-fixture external-arguments-emission-fixture.cpp)
@@ -272,7 +355,7 @@ if(BUILD_TESTING)
     set_tests_properties(descriptor-reference-probe PROPERTIES
         LABELS "${descriptor_reference_labels}" FIXTURES_REQUIRED external-launch-declarations)
 
-    add_codegen_unit_test(batch-transport-test batch-transport-test.cpp)
+    add_codegen_unit_test(batch-transport-test batch-transport-test.cpp MIXED)
     target_link_libraries(batch-transport-test PRIVATE register-allocation)
 
     add_prototype_executable(batch-transport-emission-fixture batch-transport-emission-fixture.cpp)
@@ -293,11 +376,11 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/batch-transport" ${batch_transport_args})
     set_tests_properties(batch-transport-probe PROPERTIES LABELS "${batch_transport_labels}")
 
-    add_codegen_unit_test(reduction-test reduction-test.cpp)
-    target_link_libraries(reduction-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_unit_test(reduction-test reduction-test.cpp MIXED)
+    target_link_libraries(reduction-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
     add_prototype_executable(reduction-emission-fixture reduction-emission-fixture.cpp)
-    target_link_libraries(reduction-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(reduction-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(reduction_probe_args)
     set(reduction_probe_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -336,7 +419,7 @@ if(BUILD_TESTING)
     target_link_libraries(stagger-traversal-test PRIVATE register-allocation)
 
     add_prototype_executable(stagger-traversal-emission-fixture stagger-traversal-emission-fixture.cpp)
-    target_link_libraries(stagger-traversal-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(stagger-traversal-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(stagger_probe_args)
     set(stagger_probe_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -355,10 +438,10 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/stagger-traversal" ${stagger_probe_args})
     set_tests_properties(stagger-traversal-probe PROPERTIES LABELS "${stagger_probe_labels}")
 
-    add_codegen_unit_test(gsu-partition-test gsu-partition-test.cpp)
+    add_codegen_unit_test(gsu-partition-test gsu-partition-test.cpp MIXED)
 
     add_prototype_executable(gsu-partition-emission-fixture gsu-partition-emission-fixture.cpp)
-    target_link_libraries(gsu-partition-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(gsu-partition-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(gsu_partition_args)
     set(gsu_partition_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -378,10 +461,10 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-partition" ${gsu_partition_args})
     set_tests_properties(gsu-partition-probe PROPERTIES LABELS "${gsu_partition_labels}")
 
-    add_codegen_unit_test(gsu-workspace-test gsu-workspace-test.cpp)
+    add_codegen_unit_test(gsu-workspace-test gsu-workspace-test.cpp MIXED)
 
     add_prototype_executable(gsu-workspace-emission-fixture gsu-workspace-emission-fixture.cpp)
-    target_link_libraries(gsu-workspace-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(gsu-workspace-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(gsu_workspace_args)
     set(gsu_workspace_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -397,10 +480,10 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/gsu-workspace" ${gsu_workspace_args})
     set_tests_properties(gsu-workspace-probe PROPERTIES LABELS "${gsu_workspace_labels}")
 
-    add_codegen_unit_test(output-setup-test output-setup-test.cpp)
+    add_codegen_unit_test(output-setup-test output-setup-test.cpp MIXED)
 
     add_prototype_executable(output-setup-emission-fixture output-setup-emission-fixture.cpp)
-    target_link_libraries(output-setup-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(output-setup-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(output_setup_args)
     set(output_setup_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -417,11 +500,11 @@ if(BUILD_TESTING)
         --composition-window ordinary.s 3081 3394
         --output "${CMAKE_CURRENT_BINARY_DIR}/output-setup" ${output_setup_args})
     set_tests_properties(output-setup-probe PROPERTIES LABELS "${output_setup_labels}")
-    add_codegen_unit_test(beta-zero-output-test beta-zero-output-test.cpp)
-    target_link_libraries(beta-zero-output-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_unit_test(beta-zero-output-test beta-zero-output-test.cpp MIXED)
+    target_link_libraries(beta-zero-output-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
     add_prototype_executable(beta-zero-output-emission-fixture beta-zero-output-emission-fixture.cpp)
-    target_link_libraries(beta-zero-output-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(beta-zero-output-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(beta_zero_output_args)
     set(beta_zero_output_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -437,11 +520,11 @@ if(BUILD_TESTING)
         --output "${CMAKE_CURRENT_BINARY_DIR}/beta-zero-output" ${beta_zero_output_args})
     set_tests_properties(beta-zero-output-probe PROPERTIES LABELS "${beta_zero_output_labels}")
 
-    add_codegen_unit_test(beta-active-output-test beta-active-output-test.cpp)
-    target_link_libraries(beta-active-output-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_integration_test(beta-active-output-test beta-active-output-test.cpp beta-active-output-test)
+    target_link_libraries(beta-active-output-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
     add_prototype_executable(beta-active-output-emission-fixture beta-active-output-emission-fixture.cpp)
-    target_link_libraries(beta-active-output-emission-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(beta-active-output-emission-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     set(beta_active_output_args)
     set(beta_active_output_labels integration)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -458,7 +541,7 @@ if(BUILD_TESTING)
     set_tests_properties(beta-active-output-probe PROPERTIES LABELS "${beta_active_output_labels}")
 
     add_prototype_executable(k0-composition-fixture k0-composition-fixture.cpp)
-    target_link_libraries(k0-composition-fixture PRIVATE compute-probe-builder register-allocation)
+    target_link_libraries(k0-composition-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         set(TL_K0_REQUEST_YAML "" CACHE FILEPATH "Original TL-02 K0 library request")
         set(TL_K0_GENERATOR_REVISION "" CACHE STRING "Product revision used to build the K0 generator")
@@ -515,7 +598,7 @@ if(BUILD_TESTING)
             endif()
         endforeach()
         add_prototype_executable(k0-k1-repeatability-fixture k0-k1-repeatability-fixture.cpp)
-        target_link_libraries(k0-k1-repeatability-fixture PRIVATE compute-probe-builder register-allocation)
+        target_link_libraries(k0-k1-repeatability-fixture PRIVATE compute-probe-builder probe-planning register-allocation)
         set(k1_args
             --generator "$<TARGET_FILE:generator>" --comparator "$<TARGET_FILE:compare-artifacts>"
             --generator-revision "${TL_K0_GENERATOR_REVISION}"
@@ -589,7 +672,7 @@ if(BUILD_TESTING)
         set_tests_properties(tuning-jit-consumers PROPERTIES LABELS "integration;cpu-assembly")
     endif()
 
-    add_codegen_unit_test(argument-route-audit-test argument-route-audit-test.cpp)
+    add_codegen_integration_test(argument-route-audit-test argument-route-audit-test.cpp argument-route-audit-test)
     target_link_libraries(argument-route-audit-test PRIVATE register-allocation)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -605,7 +688,7 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_codegen_unit_test(batch-split-audit-test batch-split-audit-test.cpp)
+    add_codegen_integration_test(batch-split-audit-test batch-split-audit-test.cpp batch-split-audit-test)
     target_link_libraries(batch-split-audit-test PRIVATE register-allocation)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -623,8 +706,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_codegen_unit_test(epilogue-audit-test epilogue-audit-test.cpp)
-    target_link_libraries(epilogue-audit-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_integration_test(epilogue-audit-test epilogue-audit-test.cpp epilogue-audit-test)
+    target_link_libraries(epilogue-audit-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME epilogue-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -638,8 +721,8 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_codegen_unit_test(edge-tail-audit-test edge-tail-audit-test.cpp)
-    target_link_libraries(edge-tail-audit-test PRIVATE compute-probe-builder register-allocation)
+    add_codegen_integration_test(edge-tail-audit-test edge-tail-audit-test.cpp edge-tail-audit-test)
+    target_link_libraries(edge-tail-audit-test PRIVATE compute-probe-builder probe-planning register-allocation)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         add_test(NAME edge-tail-audit-probe COMMAND "${Python3_EXECUTABLE}"
@@ -656,7 +739,7 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED k0-exact-audits)
     endif()
 
-    add_codegen_unit_test(combined-feature-audit-test combined-feature-audit-test.cpp)
+    add_codegen_integration_test(combined-feature-audit-test combined-feature-audit-test.cpp combined-feature-audit-test)
     target_link_libraries(combined-feature-audit-test PRIVATE register-allocation)
 
     if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -681,4 +764,17 @@ endif()
 option(TL_ENABLE_PYTHON_BINDING "Build the private TensileLite probe package" OFF)
 if(TL_ENABLE_PYTHON_BINDING)
     add_subdirectory(python)
+endif()
+
+if(TL_ENABLE_UNIT_COVERAGE)
+    get_property(source_roles GLOBAL PROPERTY TL_COVERAGE_SOURCE_ROLES)
+    string(JOIN "" source_roles ${source_roles})
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/coverage-source-roles.tsv"
+        CONTENT "${source_roles}")
+    get_property(profile_sources GLOBAL PROPERTY TL_COVERAGE_UNIT_PROFILE_SOURCES)
+    # Object libraries shared with isolated test executables.
+    string(JOIN "" profile_sources ${profile_sources}
+        "register-allocation.cpp\n" "probe-planning.cpp\n" "probe.cpp\n")
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/coverage-unit-profile-sources.txt"
+        CONTENT "${profile_sources}")
 endif()

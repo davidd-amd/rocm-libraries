@@ -4,13 +4,19 @@
 #include "host-argument-policy.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <limits>
 
 namespace {
 using tensilelite::codegen::argument_batching;
 using tensilelite::codegen::argument_form;
 using tensilelite::codegen::argument_form_decision;
+using tensilelite::codegen::argument_type_bit_layout;
+using tensilelite::codegen::argument_type_mask_comment;
 using tensilelite::codegen::batch_storage;
 using tensilelite::codegen::host_argument_policy;
+using tensilelite::codegen::packed_split_fields;
 using tensilelite::codegen::split_argument_encoding;
 using tensilelite::codegen::decode_packed_split_fields;
 using tensilelite::codegen::validate_argument_form;
@@ -28,83 +34,107 @@ constexpr host_argument_policy custom_no_pointer_arrays{
 constexpr host_argument_policy legacy_nonuniversal{strided.problem, false, false, false, split_argument_encoding::version2};
 constexpr host_argument_policy strided_v2{strided.problem, true, false, true, split_argument_encoding::version2};
 
+// The ABI decoder is also usable when constructing constant launch tables.
+static_assert(decode_packed_split_fields(0xffff, split_argument_encoding::version3).count == 4095);
+} // namespace
+
+TEST_CASE("Host argument forms follow the selected GEMM route",
+          "[isolated-unit][host-argument-policy]") {
+    using enum argument_form_decision;
+    SECTION("Each supported launch route uses its defined argument form") {
+        const auto [route, form, problem, solution] =
+            GENERATE(table<std::string_view, argument_form, argument_batching, host_argument_policy>({
+                {"ordinary strided", argument_form::inline_arguments, strided, strided_v3},
+                {"host-packed group", argument_form::grouped_packed, grouped_strided, grouped_v3},
+                {"group with device arguments", argument_form::external, grouped_strided, grouped_v3},
+                {"ordinary pointer array", argument_form::pointer_array, pointer_array, strided_v3},
+                {"host-packed group without device support", argument_form::grouped_packed,
+                 grouped_strided, grouped_no_device_args},
+            }));
+        CAPTURE(route);
+        CHECK(validate_argument_form(form, problem, 1, solution) == permitted);
+    }
+    SECTION("An incompatible problem, form or solution reports the reason") {
+        const auto [reason, form, problem, solution, expected] =
+            GENERATE(table<std::string_view, argument_form, argument_batching, host_argument_policy,
+                           argument_form_decision>({
+                {"ordinary solution cannot run grouped GEMM", argument_form::external, grouped_strided,
+                 strided_v3, grouped_mode_mismatch},
+                {"external records require a grouped launch", argument_form::external, strided,
+                 strided_v3, wrong_form_for_batching},
+                {"device arguments require explicit solution support", argument_form::external, grouped_strided,
+                 grouped_no_device_args, device_user_arguments_unsupported},
+                {"inline arguments cannot address a grouped record", argument_form::inline_arguments, grouped_strided,
+                 grouped_v3, wrong_form_for_batching},
+                {"ordinary GEMM has no host-packed records", argument_form::grouped_packed, strided,
+                 strided_v3, wrong_form_for_batching},
+                {"pointer array transport cannot use inline arguments", argument_form::inline_arguments, pointer_array,
+                 strided_v3, wrong_form_for_batching},
+                {"pointer array storage does not override the legacy solution predicate", argument_form::pointer_array,
+                 legacy_general_batch, strided_v3, strided_predicate_mismatch},
+                {"custom solution cannot take pointer arrays", argument_form::pointer_array, pointer_array,
+                 custom_no_pointer_arrays, pointer_array_unsupported},
+                {"selected argument form needs the universal header", argument_form::inline_arguments, strided,
+                 legacy_nonuniversal, universal_arguments_required},
+            }));
+        CAPTURE(reason);
+        CHECK(validate_argument_form(form, problem, 1, solution) == expected);
+    }
 }
 
-TEST_CASE("Host argument forms follow the selected GEMM route") {
-    // ArgType 0 for non-grouped strided GEMM.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 1, strided_v3)
-                  == argument_form_decision::permitted);
-    // ArgType 1 for host-packed grouped GEMM.
-    STATIC_REQUIRE(validate_argument_form(argument_form::grouped_packed, grouped_strided, 1, grouped_v3)
-                  == argument_form_decision::permitted);
-    // ArgType 2 for grouped GEMM with device arguments.
-    STATIC_REQUIRE(validate_argument_form(argument_form::external, grouped_strided, 1, grouped_v3)
-                  == argument_form_decision::permitted);
-    // ArgType 3 for non-grouped pointer-array GEMM.
-    STATIC_REQUIRE(validate_argument_form(argument_form::pointer_array, pointer_array, 1, strided_v3)
-                  == argument_form_decision::permitted);
-    // Non-grouped solution excludes grouped launch.
-    STATIC_REQUIRE(validate_argument_form(argument_form::external, grouped_strided, 1, strided_v3)
-                  == argument_form_decision::grouped_mode_mismatch);
-    // Device user arguments require grouped launch.
-    STATIC_REQUIRE(validate_argument_form(argument_form::external, strided, 1, strided_v3)
-                  == argument_form_decision::wrong_form_for_batching);
-    // Solution must support device user arguments.
-    STATIC_REQUIRE(validate_argument_form(argument_form::external, grouped_strided, 1, grouped_no_device_args)
-                  == argument_form_decision::device_user_arguments_unsupported);
-    // Host-packed group does not require device user arguments.
-    STATIC_REQUIRE(validate_argument_form(argument_form::grouped_packed, grouped_strided, 1, grouped_no_device_args)
-                  == argument_form_decision::permitted);
-    // Grouped launch requires one of the grouped forms.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, grouped_strided, 1, grouped_v3)
-                  == argument_form_decision::wrong_form_for_batching);
-    // Non-grouped launch has no host-packed records.
-    STATIC_REQUIRE(validate_argument_form(argument_form::grouped_packed, strided, 1, strided_v3)
-                  == argument_form_decision::wrong_form_for_batching);
-    // Pointer-array launch encodes ArgType 3.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, pointer_array, 1, strided_v3)
-                  == argument_form_decision::wrong_form_for_batching);
-    // Legacy selector predicate is separate from batch storage.
-    STATIC_REQUIRE(validate_argument_form(argument_form::pointer_array, legacy_general_batch, 1, strided_v3)
-                  == argument_form_decision::strided_predicate_mismatch);
-    // Handwritten custom kernel cannot take pointer arrays.
-    STATIC_REQUIRE(validate_argument_form(argument_form::pointer_array, pointer_array, 1, custom_no_pointer_arrays)
-                  == argument_form_decision::pointer_array_unsupported);
-    // ArgType requires a universal header.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 1, legacy_nonuniversal)
-                  == argument_form_decision::universal_arguments_required);
+TEST_CASE("Host arguments enforce each resolved split count limit",
+          "[isolated-unit][host-argument-policy]") {
+    using enum argument_form_decision;
+    const auto [solution, count, expected] =
+        GENERATE(table<host_argument_policy, std::uint32_t, argument_form_decision>({
+            {strided_v3, 0, split_count_out_of_range}, // An auto request must resolve before this call.
+            {strided_v3, 1, permitted},
+            {strided_v3, 32, permitted},
+            {strided_v3, 4095, permitted},
+            {strided_v3, 4096, split_count_out_of_range},
+            {strided_v2, 0, split_count_out_of_range},
+            {strided_v2, 1, permitted},
+            {strided_v2, 4096, permitted}, // Bit 12 still belongs to the count in v2.
+            {strided_v2, 16383, permitted},
+            {strided_v2, 16384, split_count_out_of_range},
+            {strided_v2, std::numeric_limits<std::uint32_t>::max(), split_count_out_of_range},
+            {strided_v3, std::numeric_limits<std::uint32_t>::max(), split_count_out_of_range},
+        }));
+    CAPTURE(solution.split_encoding, count);
+    CHECK(validate_argument_form(argument_form::inline_arguments, strided, count, solution) == expected);
 }
 
-TEST_CASE("Host arguments enforce each split count encoding limit") {
-    // Supply the resolved split count instead of auto.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 0, strided_v3)
-                  == argument_form_decision::split_count_out_of_range);
-    // v3 largest count.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 4095, strided_v3)
-                  == argument_form_decision::permitted);
-    // v3 bit 12 is not part of the count.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 4096, strided_v3)
-                  == argument_form_decision::split_count_out_of_range);
-    // v2 largest count.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 16383, strided_v2)
-                  == argument_form_decision::permitted);
-    // v2 bit 14 is not part of the count.
-    STATIC_REQUIRE(validate_argument_form(argument_form::inline_arguments, strided, 16384, strided_v2)
-                  == argument_form_decision::split_count_out_of_range);
+TEST_CASE("Packed split fields decode the bits of each ABI version",
+          "[isolated-unit][host-argument-policy]") {
+    using enum split_argument_encoding;
+    const auto [word, encoding, expected] =
+        GENERATE(table<std::uint32_t, split_argument_encoding, packed_split_fields>({
+            // count, round robin, coalesced, non-temporal A, non-temporal B
+            {0x0000, version3, {0, false, false, false, false}},
+            {0x0001, version3, {1, false, false, false, false}},
+            {0x4005, version3, {5, true, false, false, false}},
+            {0x8005, version3, {5, false, true, false, false}},
+            {0x1005, version3, {5, false, false, true, false}},
+            {0x2005, version3, {5, false, false, false, true}},
+            {0xffff, version3, {4095, true, true, true, true}},
+            {0x7005, version2, {0x3005, true, false, false, false}},
+            {0xb005, version2, {0x3005, false, true, false, false}},
+            {0xffff, version2, {16383, true, true, false, false}},
+        }));
+    CAPTURE(word, encoding);
+    const auto actual = decode_packed_split_fields(word, encoding);
+    CHECK(actual.count == expected.count);
+    CHECK(actual.workgroup_round_robin == expected.workgroup_round_robin);
+    CHECK(actual.coalesced == expected.coalesced);
+    CHECK(actual.non_temporal_a == expected.non_temporal_a);
+    CHECK(actual.non_temporal_b == expected.non_temporal_b);
 }
 
-TEST_CASE("Packed split fields decode the bits of each ABI version") {
-    constexpr auto v3_rr = decode_packed_split_fields(0x4005, split_argument_encoding::version3);
-    STATIC_REQUIRE((v3_rr.count == 5 && v3_rr.workgroup_round_robin && !v3_rr.coalesced));
-    constexpr auto v3_coalesced = decode_packed_split_fields(0x8005, split_argument_encoding::version3);
-    STATIC_REQUIRE((v3_coalesced.count == 5 && !v3_coalesced.workgroup_round_robin && v3_coalesced.coalesced));
-    constexpr auto v3_nta = decode_packed_split_fields(0x1005, split_argument_encoding::version3);
-    STATIC_REQUIRE((v3_nta.count == 5 && v3_nta.non_temporal_a && !v3_nta.non_temporal_b));
-    constexpr auto v3_ntb = decode_packed_split_fields(0x2005, split_argument_encoding::version3);
-    STATIC_REQUIRE((v3_ntb.count == 5 && !v3_ntb.non_temporal_a && v3_ntb.non_temporal_b));
-    constexpr auto v2_rr = decode_packed_split_fields(0x7005, split_argument_encoding::version2);
-    STATIC_REQUIRE((v2_rr.count == 0x3005 && v2_rr.workgroup_round_robin && !v2_rr.coalesced));
-    STATIC_REQUIRE((!v2_rr.non_temporal_a && !v2_rr.non_temporal_b));
-    constexpr auto v2_coalesced = decode_packed_split_fields(0xb005, split_argument_encoding::version2);
-    STATIC_REQUIRE((v2_coalesced.count == 0x3005 && !v2_coalesced.workgroup_round_robin && v2_coalesced.coalesced));
+TEST_CASE("Argument masks name the meaning of bits outside the route field",
+          "[isolated-unit][host-argument-policy]") {
+    const auto [layout, expected] = GENERATE(table<argument_type_bit_layout, std::string_view>({
+        {argument_type_bit_layout::tdm_wave_id, "mask ArgType domain (bits 8+ = TDM wave id)"},
+        {argument_type_bit_layout::internal_flags, "mask ArgType domain (bits 8+ are internal flags)"},
+    }));
+    CHECK(argument_type_mask_comment(layout) == expected);
 }

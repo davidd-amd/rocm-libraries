@@ -5,6 +5,8 @@
 #include "probe.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <sstream>
 
 namespace codegen=tensilelite::codegen;
@@ -79,7 +81,7 @@ decoded_form_check check_decoded_form(std::span<const codegen::node> nodes) {
 
 }
 
-TEST_CASE("Batched probe guards decode the argument form and restrict the split count") {
+TEST_CASE("Batched probe guards decode the argument form and restrict the split count", "[isolated-unit]") {
     using codegen::make_scalar_register_operand;
     using codegen::register_index;
     using codegen::register_count;
@@ -100,7 +102,7 @@ TEST_CASE("Batched probe guards decode the argument form and restrict the split 
 
 }
 
-TEST_CASE("Alpha guards use the condition register for the requested wavefront") {
+TEST_CASE("Alpha guards use the condition register for the requested wavefront", "[isolated-unit]") {
     using codegen::make_scalar_register_operand;
     using codegen::register_index;
     using codegen::register_count;
@@ -115,7 +117,88 @@ TEST_CASE("Alpha guards use the condition register for the requested wavefront")
 
 }
 
-TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded form until its use") {
+TEST_CASE("Compute probe pins include the guard registers only in batched mode", "[isolated-unit][probe]") {
+    using enum codegen::probe_register_role;
+    const auto plain = codegen::reference_probe_register_pins(codegen::compute_probe_mode::compute);
+    const auto batched = codegen::reference_probe_register_pins(codegen::compute_probe_mode::batched);
+    REQUIRE(batched.size() == plain.size()+2);
+    CHECK(plain.back().role == accumulators);
+    CHECK(batched[plain.size()].role == decoded_argument_form);
+    CHECK(batched[plain.size()].first == 80);
+    CHECK(batched.back().role == split_count_scratch);
+    CHECK(batched.back().first == 81);
+    CHECK(std::equal(plain.begin(), plain.end(), batched.begin(), [](auto a, auto b) {
+        return a.role == b.role && a.first == b.first;
+    }));
+    REQUIRE_THROWS_MATCHES(codegen::reference_probe_register_pins(static_cast<codegen::compute_probe_mode>(-1)),
+        std::invalid_argument, Catch::Matchers::Message("invalid compute probe mode"));
+}
+
+TEST_CASE("Compute probe rejects an invalid launch binding before composing a kernel", "[integration][probe]") {
+    using enum codegen::probe_register_role;
+    constexpr auto compute = codegen::compute_probe_mode::compute;
+    constexpr auto batched = codegen::compute_probe_mode::batched;
+    constexpr auto s = codegen::make_scalar_register_operand;
+    auto mode = compute;
+    auto wave = codegen::wavefront_size::wave64;
+    std::vector<codegen::probe_register_pin> pins;
+    std::optional<codegen::batched_probe_registers> guards;
+    // Only the role list is relevant here. The rejection precedes argument loads.
+    std::array<codegen::probe_argument_slot, static_cast<unsigned>(kernarg)> args{};
+    for (unsigned i = 0; i < args.size(); ++i) args[i].role = static_cast<codegen::probe_register_role>(i);
+    std::span<const codegen::probe_argument_slot> arguments{args};
+    const char* diagnostic = nullptr;
+
+    SECTION("Wave32 cannot execute the wave64 probe") {
+        wave = codegen::wavefront_size::wave32;
+        diagnostic = "complete compute probe requires wave64";
+    }
+    SECTION("The ordinary probe does not own optional guard roles") {
+        pins = {{decoded_argument_form, 80}};
+        diagnostic = "unknown probe register pin";
+    }
+    SECTION("A pin may be supplied only once") {
+        pins = {{size_m, 20}, {size_m, 20}};
+        diagnostic = "duplicate or incompatible probe register pin: size_m";
+    }
+    SECTION("A pin cannot move an ABI register") {
+        pins = {{kernarg, 2}};
+        diagnostic = "duplicate or incompatible probe register pin: kernarg";
+    }
+    SECTION("Additional guard registers respect both ends of the reserved range") {
+        const auto invalid = GENERATE(79u, 102u);
+        mode = batched;
+        guards = codegen::batched_probe_registers{
+            s(codegen::register_index{invalid}, codegen::register_count{1}),
+            s(codegen::register_index{80}, codegen::register_count{1})};
+        diagnostic = "batched probe guard requires an unreserved gfx950 scalar register";
+    }
+    SECTION("The guard pin interval includes both endpoint registers") {
+        mode = batched;
+        guards = codegen::batched_probe_registers{
+            s(codegen::register_index{80}, codegen::register_count{1}),
+            s(codegen::register_index{101}, codegen::register_count{1})};
+        arguments = {};
+        diagnostic = "compute probe requires one slot for each argument role";
+    }
+    SECTION("Each argument needs one slot") {
+        arguments = arguments.first(args.size()-1);
+        diagnostic = "compute probe requires one slot for each argument role";
+    }
+    SECTION("The same argument cannot be loaded twice") {
+        args.back().role = args.front().role;
+        diagnostic = "invalid or repeated probe argument role";
+    }
+    SECTION("A non-argument role cannot be assigned a slot") {
+        args.back().role = kernarg;
+        diagnostic = "invalid or repeated probe argument role";
+    }
+
+    REQUIRE_THROWS_MATCHES((void)codegen::build_compute_probe(mode, arguments, pins, wave, guards),
+        std::invalid_argument, Catch::Matchers::Message(diagnostic));
+}
+
+TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded form until its use", "[integration]") {
     using codegen::make_scalar_register_operand;
     using codegen::register_index;
     using codegen::register_count;
@@ -163,7 +246,7 @@ TEST_CASE("Batched probes reject overlapping bindings and preserve the decoded f
 
 }
 
-TEST_CASE("Ordinary probe loads use the supplied launch slots") {
+TEST_CASE("Ordinary probe loads use the supplied launch slots", "[integration]") {
     using codegen::wavefront_size;
     constexpr auto swapped_loads=[] {
         auto fields=tensilelite::app::k0_launch_fields;

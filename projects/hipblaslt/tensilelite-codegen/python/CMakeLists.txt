@@ -7,10 +7,10 @@ if(NOT COMMAND nanobind_add_module)
 endif()
 
 # Reuse the same builder object code that the standalone generator uses.
-set_target_properties(compute-probe-builder register-allocation PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(compute-probe-builder probe-planning register-allocation PROPERTIES POSITION_INDEPENDENT_CODE ON)
 nanobind_add_module(_probe binding.cpp)
 target_include_directories(_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(_probe PRIVATE compute-probe-builder register-allocation)
+target_link_libraries(_probe PRIVATE compute-probe-builder probe-planning register-allocation)
 target_compile_options(_probe PRIVATE -Wall -Wextra -Werror)
 
 if(TL_ENABLE_PRODUCT_BINDING)

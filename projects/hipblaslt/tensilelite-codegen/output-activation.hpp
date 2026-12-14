@@ -30,21 +30,9 @@ inline void emit_reference_activation_routes(reduction_detail::writer& w,registe
     w.label(join);
 }
 
-namespace output_activation_detail {
-
-template<std::size_t count>
-inline void append_activation_node(instruction_sequence& seq,const assembly_instruction& inst) {
-    [&]<std::size_t... indices>(std::index_sequence<indices...>) {
-        seq.emit(inst.opcode,{inst.operands[indices]...});
-    }(std::make_index_sequence<count>{});
-}
-
-} // namespace output_activation_detail
-
 // The operand style can name either an ordinary or an optimized output VGPR.
 inline void emit_reference_activation(reduction_detail::writer& w,activation_kind kind,
     batch_detail::styled_operand value,register_operand temporary,register_name alpha,register_name beta) {
-    using namespace output_activation_detail;
     using batch_detail::named;
     const auto* reg=std::get_if<register_operand>(&value.value);
     if (!reg) throw std::invalid_argument("activation result must be a register");
@@ -58,12 +46,7 @@ inline void emit_reference_activation(reduction_detail::writer& w,activation_kin
         for (const auto& node:seq.nodes()) {
             auto inst=std::get<assembly_instruction>(node);
             if (std::exchange(first,false)) inst.operands[1]=std::string("-1.4426950408889634");
-            switch (inst.operands.size()) {
-            case 1: append_activation_node<1>(decimal,inst); break;
-            case 2: append_activation_node<2>(decimal,inst); break;
-            case 3: append_activation_node<3>(decimal,inst); break;
-            default: throw std::invalid_argument("SiLU activation operand shape");
-            }
+            decimal.emit(std::move(inst));
         }
         seq=std::move(decimal);
     }

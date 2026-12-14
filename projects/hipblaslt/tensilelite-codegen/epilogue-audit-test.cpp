@@ -133,10 +133,10 @@ void check_activation_and_mask(const audit& a) {
 
 } // namespace
 
-TEST_CASE("The epilogue routes beta and consumes the staged bias and scale") {
+TEST_CASE("The epilogue routes beta and consumes the staged bias and scale", "[integration]") {
     check_route_and_scaling(audit{});
 }
 
-TEST_CASE("The epilogue applies activation after the affine sum and masks edge lanes") {
+TEST_CASE("The epilogue applies activation after the affine sum and masks edge lanes", "[integration]") {
     check_activation_and_mask(audit{});
 }

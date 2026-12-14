@@ -81,7 +81,7 @@ bool mutate_first_load_or_wait(c::kernel_assembly& code,bool remove_wait) {
     return false;
 }
 
-TEST_CASE("Batch transport loads the selected pointers and waits for scalar reads") {
+TEST_CASE("Batch transport loads the selected pointers and waits for scalar reads", "[integration]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto inputs=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
@@ -167,7 +167,7 @@ constexpr c::workspace_store_registers store_regs{{make_vector_register_operand(
     make_scalar_register_operand(register_index{28},register_count{2}),make_scalar_register_operand(register_index{58},register_count{2}),make_scalar_register_operand(register_index{62},register_count{2}),make_scalar_register_operand(register_index{30}),make_vector_register_operand(register_index{37}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{36}),make_vector_register_operand(register_index{39},register_count{2}),make_vector_register_operand(register_index{37},register_count{2}),{"Values",make_vector_register_operand(register_index{30},register_count{11})}};
 constexpr c::accumulator_range acc{8,4};
 
-TEST_CASE("Batch and split coordinates select distinct workspace ranges") {
+TEST_CASE("Batch and split coordinates select distinct workspace ranges", "[integration]") {
     const auto split=c::emit_split_coordinates({{},x,y,z},coord_args,coord_regs);
     const c::workspace_partition_info bindings{split.argument.packed,split.index_pair,split.raw_x,split.normalized_y.binding,split.batch};
     const auto slice=c::emit_workspace_address(bindings,layout,{make_scalar_register_operand(register_index{72},register_count{2}),make_scalar_register_operand(register_index{74},register_count{2})});

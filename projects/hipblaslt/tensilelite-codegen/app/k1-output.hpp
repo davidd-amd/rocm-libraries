@@ -55,9 +55,4 @@ inline codegen::k1_output_parameters k1_output_inputs(codegen::output_lanes lane
         accumulators,lds,grouped_gfx950.tile,k1_store_remap,{"BufferOOB",0xfffff000}};
 }
 
-inline codegen::k1_store_regions emit_k1_stores(codegen::output_lanes lanes,codegen::output_lds_offsets lds,
-    codegen::accumulator_range accumulators) {
-    return codegen::emit_k1_output(k1_output_inputs(lanes,lds,accumulators),k1_output_registers,k1_optimized_output_labels,k1_zero_output_labels,k1_active_output_labels,"label_GW_End_2");
-}
-
 } // namespace tensilelite::app

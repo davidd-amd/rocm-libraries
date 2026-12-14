@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-descriptor.hpp"
-#include "app/k0-reduction.hpp"
+#include "app/k0-composition.hpp"
 #include "stagger-traversal.hpp"
 
 #include <filesystem>

@@ -7,6 +7,7 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 namespace {
 
@@ -168,9 +169,72 @@ template<class call_type> void rejects(call_type call) {
     REQUIRE_THROWS_AS(call(), std::invalid_argument);
 }
 
+struct batch_fixture {
+    static constexpr c::register_operand scalar(unsigned first,unsigned width=1) {
+        return c::make_scalar_register_operand(c::register_index{first},c::register_count{width});
+    }
+    static constexpr c::register_operand vector(unsigned first,unsigned width=1) {
+        return c::make_vector_register_operand(c::register_index{first},c::register_count{width});
+    }
+
+    c::batch_address_inputs in{
+        {"ArgType",scalar(0)},{"Split",scalar(1)},{"X",scalar(2)},{"Y",scalar(3)},{"Batch",scalar(4)},
+        {"M","N","K"},"K","SkipPrepad",
+        {{{"A","LeadingA","BatchA"},{"B","LeadingB","BatchB"},
+          {"C","LeadingC","BatchC"},{"D","LeadingD","BatchD"}}},
+        {{{"ReadStridedA","ReadDoneA"},{"ReadStridedB","ReadDoneB"}}},
+        {{{"RouteC","RegularC","PointerC","InitDoneC","StridedC","LoadC","StoreDoneC"},
+          {"RouteD","RegularD","PointerD","InitDoneD","StridedD","LoadD","StoreDoneD"}}},
+        {{{"UnitA",1},{"UnitB",1}}},
+        {"TileY",32},{"BufferLimit",0xffffffff},{"BufferOOB",0xfffff000},{"SrdFlags",0x20000},
+        32,{2,2},1,{8,8}
+    };
+    c::routed_arguments args{
+        {},c::argument_form::inline_arguments,
+        {scalar(24),scalar(25),scalar(26),scalar(27),scalar(28,2),scalar(30,2),scalar(32,2),scalar(34,2),
+            scalar(36,2),scalar(38,2),scalar(40,2),scalar(42,2),scalar(44),scalar(45)},std::nullopt,std::nullopt
+    };
+    c::batch_address_registers regs{
+        scalar(12,2),scalar(14,2),scalar(16),vector(28),scalar(64,2),scalar(66),scalar(67),
+        {{{{"SrdA",scalar(48,4)},{"LimitA",scalar(56,2)},{"OffsetA",vector(0)},{"ScalarA",scalar(68,3)},vector(6),vector(7)},
+          {{"SrdB",scalar(52,4)},{"LimitB",scalar(58,2)},{"OffsetB",vector(2)},{"ScalarB",scalar(71,3)},vector(8),vector(9)}}},
+        {c::batch_store_registers{{"SrdC",scalar(16,4)},{"ElementShiftC",scalar(8)}},
+         c::batch_store_registers{{"SrdD",scalar(20,4)},{"ElementShiftD",scalar(9)}}},
+        std::nullopt
+    };
+
+    void use_deferred_offsets() {
+        using enum c::argument_type;
+        args.form=c::argument_form::pointer_array;
+        args.pointer_array_offsets=c::pointer_array_offset_table{
+            {"Arguments",scalar(76,2)},
+            {{"batchOffsetD",u64},124},{{"batchOffsetC",u64},132},
+            {{"batchOffsetA",u64},140},{{"batchOffsetB",u64},148}};
+    }
+
+    void use_vector_offsets() {
+        in.tile_step={8,0};
+        in.edge_margin={4,4};
+        regs.reads[0].lane_offset.range=vector(0,2);
+        regs.reads[0].vector_coordinates=c::batch_vector_read_coordinates{vector(12,2),vector(15)};
+        regs.reads[1].vector_coordinates=c::batch_vector_read_coordinates{vector(14),vector(16)};
+        regs.vector_edge_scratch=vector(17);
+    }
+};
+
+void execute_batch(instruction_machine& m,const c::batch_addresses& batch,const c::batch_address_registers& regs) {
+    REQUIRE(m.execute(batch.prepad).empty());
+    REQUIRE(m.execute(batch.a_tile).empty());
+    m.write(regs.split_offset,0);
+    REQUIRE(m.execute(batch.a_descriptor_b_tile).empty());
+    m.write(regs.split_offset,0);
+    REQUIRE(m.execute(batch.b_descriptor_offsets).empty());
+    REQUIRE(m.execute(batch.cd).empty());
+}
+
 } // namespace
 
-TEST_CASE("Pointer-array batch arguments load the selected tensor addresses", "[batch][arguments]") {
+TEST_CASE("Pointer-array batch arguments load the selected tensor addresses", "[integration][batch][arguments]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto in=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
@@ -181,7 +245,7 @@ TEST_CASE("Pointer-array batch arguments load the selected tensor addresses", "[
     pointer_cases(args,in,regs,result);
 }
 
-TEST_CASE("Strided batch arguments build descriptors for every record form", "[batch][arguments]") {
+TEST_CASE("Strided batch arguments build descriptors for every record form", "[integration][batch][arguments]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto in=app::k0_batch_inputs(entry.bindings);
     const auto regs=app::resolve_k0_batch_registers();
@@ -195,7 +259,7 @@ TEST_CASE("Strided batch arguments build descriptors for every record form", "[b
         app::k0_external_registers(grouped_regs.packed.fields)),in,regs);
 }
 
-TEST_CASE("Alternate tile geometry uses its own batch scalar offsets", "[batch][arguments]") {
+TEST_CASE("Alternate tile geometry uses its own batch scalar offsets", "[integration][batch][arguments]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
     auto smaller_tile=app::ordinary_gfx950;
@@ -222,11 +286,10 @@ TEST_CASE("Alternate tile geometry uses its own batch scalar offsets", "[batch][
     rejects([&] { (void)c::emit_batch_addresses(args,alternate_in,bad); });
 }
 
-TEST_CASE("Batch arguments reject invalid offsets and overlapping registers", "[batch][arguments]") {
-    const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
-    const auto in=app::k0_batch_inputs(entry.bindings);
-    const auto regs=app::resolve_k0_batch_registers();
-    const auto args=app::k0_ordinary_routed_arguments(entry.bindings,c::argument_form::pointer_array);
+TEST_CASE("Batch arguments reject invalid offsets and overlapping registers", "[isolated-unit][batch][arguments]") {
+    batch_fixture fixture;
+    fixture.use_deferred_offsets();
+    const auto& [in,args,regs]=fixture;
     auto bad=regs;
     bad.tile_offset=bad.split_offset;
     rejects([&] { (void)c::emit_batch_addresses(args,in,bad); });
@@ -239,4 +302,128 @@ TEST_CASE("Batch arguments reject invalid offsets and overlapping registers", "[
     auto invalid=args;
     invalid.pointer_array_offsets->c.argument.type=c::argument_type::u32;
     rejects([&] { (void)c::emit_batch_addresses(invalid,in,regs); });
+}
+
+TEST_CASE("Batch vector offsets clamp each lane against its tile edge", "[isolated-unit][batch][arguments]") {
+    batch_fixture fixture;
+    fixture.use_vector_offsets();
+    const auto& [in,args,regs]=fixture;
+    const auto batch=c::emit_batch_addresses(args,in,regs);
+    auto m=inputs(args,in,regs,3);
+    SECTION("Interior coordinates keep both vector read positions") {
+        execute_batch(m,batch,regs);
+        REQUIRE(m.read(batch.reads[0].lane_offset.range.part(0))==42);
+        REQUIRE(m.read(batch.reads[0].lane_offset.range.part(1))==138);
+        REQUIRE(m.read(batch.reads[1].lane_offset.range)==32);
+        REQUIRE(m.read(low_pair(batch.stores[0].descriptor))==m.base+0x1048);
+        REQUIRE(m.read(low_pair(batch.stores[1].descriptor))==m.base+0x3048);
+        REQUIRE(m.loads.empty());
+    }
+    SECTION("A partial tile clamps the second A position and the B position") {
+        m.write(args.fields.m,14);
+        m.write(args.fields.n,36);
+        m.write(in.mapped_y.range,1);
+        execute_batch(m,batch,regs);
+        REQUIRE(m.read(batch.reads[0].lane_offset.range.part(0))==42);
+        REQUIRE(m.read(batch.reads[0].lane_offset.range.part(1))==126);
+        REQUIRE(m.read(batch.reads[1].lane_offset.range)==26);
+    }
+    SECTION("A short final tile uses the prepad to clamp before its origin") {
+        m.write(args.fields.n,35);
+        m.write(in.mapped_y.range,1);
+        execute_batch(m,batch,regs);
+        // The B edge is -1 column. The prepad compensates by one half.
+        REQUIRE(m.read(batch.reads[1].lane_offset.range)==24);
+    }
+}
+
+TEST_CASE("Batch pointer loads apply the selected record's deferred byte offsets",
+    "[isolated-unit][batch][arguments]") {
+    batch_fixture fixture;
+    fixture.use_deferred_offsets();
+    const auto& [in,args,regs]=fixture;
+    const auto batch=c::emit_batch_addresses(args,in,regs);
+    auto m=inputs(args,in,regs,3);
+    memory_pair(m,0x5018,0x2fffffff0);
+    memory_pair(m,0x1018,0x3fffffff0);
+
+    SECTION("Loads from the selected batch and its offset slot preserve pointer carries") {
+        execute_batch(m,batch,regs);
+        REQUIRE(m.loads==std::vector<std::pair<unsigned,unsigned>>{
+            {0x5018,8},{0x908c,8},{0x6018,8},{0x9094,8},
+            {0x1018,8},{0x9084,8},{0x3018,8},{0x907c,8}});
+        REQUIRE(m.read(low_pair(batch.reads[0].descriptor))==0x30000001e);
+        REQUIRE(m.read(low_pair(batch.reads[1].descriptor))==m.base+0x803e);
+        REQUIRE(m.read(low_pair(batch.stores[0].descriptor))==0x400000000);
+        REQUIRE(m.read(low_pair(batch.stores[1].descriptor))==m.base+0x4020);
+        REQUIRE(m.read(args.pointer_array_offsets->argument_base.range)==m.base+0x9000);
+    }
+    SECTION("An empty reduction loads only C and D pointers and their offsets") {
+        m.write(args.fields.k,0);
+        execute_batch(m,batch,regs);
+        REQUIRE(m.loads==std::vector<std::pair<unsigned,unsigned>>{
+            {0x1018,8},{0x9084,8},{0x3018,8},{0x907c,8}});
+        REQUIRE(m.read(low_pair(batch.stores[0].descriptor))==0x400000000);
+        REQUIRE(m.read(low_pair(batch.stores[1].descriptor))==m.base+0x4020);
+    }
+}
+
+TEST_CASE("Batch pointer loads without deferred offsets wait for each selected address", "[isolated-unit][batch][arguments]") {
+    batch_fixture fixture;
+    auto& [in,args,regs]=fixture;
+    in.pointer_array_without_offsets=true; // The joined K1 routes share these instructions.
+    args.form=c::argument_form::grouped_packed;
+    const auto batch=c::emit_batch_addresses(args,in,regs);
+    auto m=inputs(args,in,regs,3);
+    m.write(in.arg_type.range,3);
+    memory_pair(m,0x5018,m.base+0x7000);
+    memory_pair(m,0x6018,m.base+0x8000);
+    memory_pair(m,0x1018,m.base+0x2000);
+    memory_pair(m,0x3018,m.base+0x4000);
+
+    SECTION("The pointer route reads the four selected slots and no offsets") {
+        execute_batch(m,batch,regs);
+        REQUIRE(m.loads==std::vector<std::pair<unsigned,unsigned>>{{0x5018,8},{0x6018,8},{0x1018,8},{0x3018,8}});
+        REQUIRE(m.read(low_pair(batch.reads[0].descriptor))==m.base+0x6ffe);
+        REQUIRE(m.read(low_pair(batch.reads[1].descriptor))==m.base+0x7ffe);
+        REQUIRE(m.read(low_pair(batch.stores[0].descriptor))==m.base+0x2000);
+        REQUIRE(m.read(low_pair(batch.stores[1].descriptor))==m.base+0x4000);
+    }
+    SECTION("Zero reduction leaves the A and B pointer arrays untouched") {
+        m.write(args.fields.k,0);
+        execute_batch(m,batch,regs);
+        REQUIRE(m.loads==std::vector<std::pair<unsigned,unsigned>>{{0x1018,8},{0x3018,8}});
+    }
+}
+
+TEST_CASE("Batch descriptors reject unsupported geometry and temporary storage", "[isolated-unit][batch][arguments]") {
+    using Catch::Matchers::Message;
+    batch_fixture fixture;
+    auto& [in,args,regs]=fixture;
+    const auto emit=[&] { return c::emit_batch_addresses(args,in,regs); };
+    SECTION("Input byte shifts stop at eight bytes per element") {
+        in.input_element_shift=3;
+        in.prepad_bytes={8,8};
+        REQUIRE_NOTHROW(emit());
+        in.input_element_shift=4;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch transport geometry"));
+    }
+    SECTION("B tile widths must fit the 32 bit instruction operand") {
+        in.macro_tile_y.value=std::int64_t{1}<<32;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch transport geometry"));
+    }
+    SECTION("Scalar offset slots must have a supported width") {
+        regs.reads[0].scalar_offsets.range=batch_fixture::scalar(68,4);
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch scalar read offsets"));
+    }
+    SECTION("An A vector pair needs a nonzero step") {
+        fixture.use_vector_offsets();
+        in.tile_step[0]=0;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch vector-read tile step"));
+    }
+    SECTION("An edge clamp needs temporary vector storage") {
+        fixture.use_vector_offsets();
+        regs.vector_edge_scratch.reset();
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,Message("batch read edge needs a scratch VGPR"));
+    }
 }

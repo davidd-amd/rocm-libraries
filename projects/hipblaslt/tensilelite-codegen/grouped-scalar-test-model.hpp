@@ -7,6 +7,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <bit>
+
 namespace tensilelite::test {
 
 namespace c=tensilelite::codegen;
@@ -89,7 +91,7 @@ struct instruction_machine {
             } else if (op=="s_waitcnt") {
                 REQUIRE(std::get<std::string>(args.at(0))=="lgkmcnt(0)");
                 wait();
-            } else if (op=="s_mov_b32" || op=="s_mov_b64") put(value(1));
+            } else if (op=="s_mov_b32" || op=="s_mov_b64" || op=="v_mov_b32") put(value(1));
             else if (op=="s_cmp_eq_u32" || op=="s_cmpk_eq_u32") scc=value(0)==value(1);
             else if (op=="s_cmp_lt_u32") scc=value(0)<value(1);
             else if (op=="s_lshr_b32") put(value(1)>>value(2));
@@ -102,6 +104,10 @@ struct instruction_machine {
                 put(sum);
                 vcc=sum>>32;
             } else if (op=="v_add_u32") put(value(1)+value(2));
+            else if (op=="v_min_i32") {
+                const auto signed_dword=[&](unsigned i) { return std::bit_cast<std::int32_t>(std::uint32_t(value(i))); };
+                put(std::uint32_t(std::min(signed_dword(1),signed_dword(2))));
+            }
             else if (op=="v_lshlrev_b32") put(value(2)<<value(1));
             else if (op=="v_cmp_eq_f32") {
                 REQUIRE((std::get<std::string>(args[0])=="vcc" && std::get<std::string>(args[2])=="0.0"));

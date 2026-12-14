@@ -154,7 +154,7 @@ void check_output(const o::fixture& fixture,const t::instruction_machine& zero_k
 
 } // namespace
 
-TEST_CASE("Reduction at the first unroll boundary prefetches and masks the K tail") {
+TEST_CASE("Reduction at the first unroll boundary prefetches and masks the K tail", "[integration]") {
     const o::fixture fixture;
     for (const boundary want:{boundary{0,0,0,0},{31,0,31,2},{32,1,0,0},{33,1,1,1}}) {
         CAPTURE(want.k);
@@ -165,11 +165,11 @@ TEST_CASE("Reduction at the first unroll boundary prefetches and masks the K tai
     check_reduction(fixture,{64,2,0,0}); // Control reaches the second A/B prefetch.
 }
 
-TEST_CASE("Zero K still applies beta and masks edge stores") {
+TEST_CASE("Zero K still applies beta and masks edge stores", "[integration]") {
     const o::fixture fixture;
     check_output(fixture,check_reduction(fixture,{0,0,0,0}));
 }
 
-TEST_CASE("A grouped problem with zero N exits before loading inputs") {
+TEST_CASE("A grouped problem with zero N exits before loading inputs", "[integration]") {
     check_grouped(o::fixture{});
 }

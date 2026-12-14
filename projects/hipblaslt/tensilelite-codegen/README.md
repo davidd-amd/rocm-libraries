@@ -55,16 +55,67 @@ compiler and fixture identities from the native handoff for acceptance.
 Configure with `-DTL_ENABLE_ASSEMBLY_CHECKS=OFF` for work without the assembler;
 this configuration does not register the checkpoint.
 
-Run the C++ unit suites with:
+## Isolated Catch2 checks for each C++ ticket
+
+Write the isolated tests before using application or parity checks as evidence
+for the change. A case tagged `[isolated-unit]` calls one production component
+and checks an observable result against an independent expectation. Use a
+typical input, the relevant valid limits, and the first rejected value when
+the component accepts invalid input. Check the resulting error or output and
+any state the operation promises to preserve. Use named Catch2 sections for
+different behavior and named data rows for variations of one behavior.
+
+To run one component's isolated cases:
 
 ```sh
-ctest --test-dir "$build" -L unit --no-tests=error --output-on-failure
-"$build/register-allocation-test" --list-tests
+"$build/register-allocation-test" '[isolated-unit]~[integration]'
 ```
 
-CTest keeps the suite names and the `unit` label. Catch2 names and reports each
-case inside a suite; pass a case name or tag to the executable to run it
-directly. A generator build with `BUILD_TESTING=OFF` does not require Catch2.
+Run the complete isolated suite with:
+
+```sh
+ctest --test-dir "$build" -L '^unit$' --no-tests=error --output-on-failure
+```
+
+CTest selects only the `[isolated-unit]` cases. It registers the
+`[integration]` cases separately, and invokes applications directly or
+through CMake or Python checks. Run those with `-L '^integration$'` after
+the unit lane. Their results are separate evidence.
+
+For changed-line coverage, configure a separate GCC build as above with
+`-DTL_ENABLE_UNIT_COVERAGE=ON` and Ninja or Makefiles. Use the `gcov` from
+that GCC installation.
+You can set `-DTL_ENABLE_ASSEMBLY_CHECKS=OFF` for a build used only by this
+check.
+Run from the checkout root and pass the commit immediately before the ticket:
+
+```sh
+python3 projects/hipblaslt/tensilelite-codegen/check-unit-coverage.py \
+  --build-dir "$build" --base "$ticket_base" --gcov "$gcov"
+```
+
+The check builds the current checkout, verifies the CTest unit selections,
+and collects fresh counters from just those Catch2 runs. It reports added
+library lines with no unit hit and lists additions GCC did not map.
+CMake records which sources belong to application entry points, whole
+generator composition, and test support. The report lists those additions
+separately. A reusable component under `app/` remains in library scope.
+They may be declarations, code checked by `static_assert`, or behavior the
+compiler did not emit. Review those additions before accepting the ticket.
+The check includes untracked source before committing. A generator build
+with `BUILD_TESTING=OFF` does not require Catch2.
+
+Cover added executable library behavior with meaningful assertions. If a
+unit test would require an unreachable internal state or disproportionate
+fault injection, document the specific line and why the limitation applies.
+Application, parity, and device runs cannot close a library gap.
+
+Save narrow exceptions with the ticket and pass that file with
+`--exceptions`. Each JSON entry requires a `path` relative to this
+directory, `line`, `expected` (the exact source text), `kind`, `reason`,
+and `evidence`. The kinds are `unreachable`, `fault-injection`, `compiler`,
+and `non-executable`. Use the last kind for declarations without a runtime
+counter. An exception remains a miss or an unmapped line in the report.
 
 ## Verify the complete K0 generator
 
@@ -91,13 +142,13 @@ ctest --test-dir "$build" -L integration -R '^k0-exact-parity$' --no-tests=error
 
 ## Check repeatability
 
-Run the in-memory test and fresh-process test after building with the settings
+Run the comparator unit checks and both repeatability checks with the settings
 above:
 
 ```sh
-ctest --test-dir "$build" -L unit -R '^primitive-repeatability$' \
+ctest --test-dir "$build" -L unit -R '^artifact-comparison-test$' \
   --no-tests=error --output-on-failure
-ctest --test-dir "$build" -L integration -R '^probe-repeatability$' \
+ctest --test-dir "$build" -L integration -R '^(compute-probe-interleaving|probe-repeatability)$' \
   --no-tests=error --output-on-failure
 ```
 

@@ -18,10 +18,6 @@ namespace tensilelite::app {
 struct k0_reference_layout_data {
     codegen::kernel_assembly heading,config,entry_aliases,join_aliases;
     codegen::kernel_assembly alpha_guard,begin_tile,end_tile,trailer;
-
-    auto spans() const {
-        return std::array{&heading,&config,&entry_aliases,&join_aliases,&alpha_guard,&begin_tile,&end_tile,&trailer};
-    }
 };
 
 namespace k0_reference_layout_detail {

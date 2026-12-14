@@ -5,6 +5,7 @@
 
 #include "batch-transport.hpp"
 
+#include <algorithm>
 #include <bit>
 
 namespace tensilelite::codegen {
@@ -34,7 +35,7 @@ using shape=grouped_wave_search;
 inline constexpr std::string_view product_mask_comment="mask ArgType domain (bits 8+ are internal flags)";
 
 inline void validate(const kernel_entry_bindings& entry,const grouped_selection_registers& scalar,
-    const grouped_wave_search& wave,const grouped_wave_labels& labels) {
+    const grouped_labels& routes,const grouped_wave_search& wave,const grouped_wave_labels& labels) {
     if (!wave.active_chunks || wave.active_chunks>shape::chunks)
         throw std::invalid_argument("grouped wave chunk count exceeds scratch capacity or is zero");
     batch_detail::shape(wave.scratch,operand_bank::vector,shape::scratch_words(wave.active_chunks),shape::dimension_words);
@@ -54,9 +55,14 @@ inline void validate(const kernel_entry_bindings& entry,const grouped_selection_
     std::copy(labels.last.begin(),labels.last.end(),names.begin()+4);
     std::copy(labels.hit.begin(),labels.hit.end(),names.begin()+4+shape::chunks);
     std::copy(labels.select.begin(),labels.select.end(),names.begin()+4+2*shape::chunks);
-    for (auto name:names)
+    const std::array route_names{routes.entry,routes.external_valid,routes.external_valid_end,
+        routes.loop,routes.last,routes.found,routes.load_external,routes.load_end,routes.route_join};
+    for (auto name:names) {
         if (name.empty() || std::count(names.begin(),names.end(),name)!=1)
             throw std::invalid_argument("invalid grouped wave search label");
+        if (std::find(route_names.begin(),route_names.end(),name)!=route_names.end())
+            throw std::invalid_argument("grouped wave search label also used by route: "+std::string(name));
+    }
 }
 
 struct scratch {
@@ -200,7 +206,7 @@ inline grouped_selection emit_grouped_wave_selection(const kernel_entry_bindings
     const grouped_wave_labels& wave) {
     using namespace grouped_wave_detail;
     grouped_detail::validate_selection(entry,r,strides,labels);
-    validate(entry,r,config,wave);
+    validate(entry,r,labels,config,wave);
     const scratch vg{config.scratch,make_scalar_register_operand(register_index{r.remainder.first},register_count{2}),config.active_chunks};
     writer w;
     grouped_detail::begin_selection(w,entry,strides,r,labels,product_mask_comment);

@@ -4,15 +4,33 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <iomanip>
+#include <istream>
+#include <locale>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 
 namespace tensilelite::codegen {
 
 // Keys are relative artifact names and values contain the complete binary contents.
 using artifact_set = std::map<std::string, std::string>;
+
+// An empty artifact is a successful read. A stream error has no partial result.
+inline std::optional<std::string> read_artifact_bytes(std::istream& file)
+{
+    std::string bytes;
+    std::array<char, 4096> buffer;
+    while(file.read(buffer.data(), buffer.size()))
+        bytes.append(buffer.data(), buffer.size());
+    if(file.bad() || !file.eof())
+        return std::nullopt;
+    bytes.append(buffer.data(), static_cast<std::size_t>(file.gcount()));
+    return bytes;
+}
 
 enum class artifact_difference_kind { missing, added, changed };
 
@@ -59,6 +77,34 @@ first_artifact_difference(const artifact_set& expected, const artifact_set& actu
         }
     }
     return std::nullopt;
+}
+
+inline std::string format_artifact_difference(const artifact_difference& diff)
+{
+    using kind = artifact_difference_kind;
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    const auto write_byte = [&](std::optional<unsigned char> byte) {
+        if(byte)
+            text << "0x" << std::hex << std::setfill('0') << std::setw(2) << unsigned(*byte)
+                 << std::dec;
+        else
+            text << "EOF";
+    };
+    if(diff.kind == kind::missing)
+        text << "missing artifact " << std::quoted(diff.name);
+    else if(diff.kind == kind::added)
+        text << "added artifact " << std::quoted(diff.name);
+    else
+    {
+        text << "changed artifact " << std::quoted(diff.name) << " at byte " << diff.offset
+             << ": expected ";
+        write_byte(diff.expected_byte);
+        text << ", actual ";
+        write_byte(diff.actual_byte);
+    }
+    text << '\n';
+    return text.str();
 }
 
 }

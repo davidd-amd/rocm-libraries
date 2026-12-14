@@ -59,8 +59,11 @@ inline void batch(writer& w,const k1_output_parameters& in,remap_path path) {
 inline codegen::kernel_assembly emit_k1_workspace_store(codegen::register_name d_descriptor,
     codegen::register_name gsu,codegen::accumulator_range accumulators) {
     using namespace k1_workspace_detail;
-    if (d_descriptor.range.first!=16 || d_descriptor.range.width!=4 || gsu.range.first!=46 || gsu.range.width!=1)
+    if (d_descriptor.range.bank!=operand_bank::scalar || d_descriptor.range.first!=16 || d_descriptor.range.width!=4
+        || gsu.range.bank!=operand_bank::scalar || gsu.range.first!=46 || gsu.range.width!=1)
         throw std::invalid_argument("K1 workspace register bindings");
+    if (accumulators.width!=4 || accumulators.first%4 || accumulators.first>prototype_register_bound-4)
+        throw std::invalid_argument("K1 workspace accumulators");
     auto in=k1_output_inputs(k1_setup_detail::k1_lanes,{},accumulators);
     in.remap.srd_d=d_descriptor;
     writer w;

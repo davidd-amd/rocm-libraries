@@ -6,6 +6,7 @@
 #include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <limits>
 #include <map>
 #include <set>
@@ -268,22 +269,46 @@ void binding_cases() {
 
 } // namespace
 
-TEST_CASE("Grid decode separates tile, split, and batch coordinates", "[launch-mapping]") {
+TEST_CASE("Grid decode separates tile, split, and batch coordinates", "[isolated-unit][launch-mapping]") {
     grid_cases();
 }
 
-TEST_CASE("Grid division returns exact quotients and remainders across u32", "[launch-mapping]") {
+TEST_CASE("Grid division returns exact quotients and remainders across u32", "[isolated-unit][launch-mapping]") {
     product_division_cases();
 }
 
-TEST_CASE("Signed workgroup mapping preserves the grid in partial bands", "[launch-mapping]") {
+TEST_CASE("Signed workgroup mapping preserves the grid in partial bands", "[isolated-unit][launch-mapping]") {
     wgm_cases();
 }
 
-TEST_CASE("XCC remapping respects cluster width and CU count", "[launch-mapping]") {
+TEST_CASE("XCC remapping respects cluster width and CU count", "[isolated-unit][launch-mapping]") {
     xcc_cases();
 }
 
-TEST_CASE("Launch mapping rejects incompatible register bindings", "[launch-mapping]") {
+TEST_CASE("Launch mapping rejects incompatible register bindings", "[isolated-unit][launch-mapping]") {
     binding_cases();
+}
+
+TEST_CASE("Grid decode enforces its in-place binding and grouped exit contract", "[isolated-unit][launch-mapping]") {
+    using Catch::Matchers::Message;
+    auto regs=decode_regs;
+    const auto masked_split=make_scalar_register_operand(register_index{49});
+    c::grouped_grid_exit exit{{"FreeSizes",make_scalar_register_operand(register_index{60},register_count{3})},
+        "stop","within_problem"};
+    const auto emit=[&] { return c::emit_grid_decode(grid,masked_split,regs,exit); };
+    SECTION("X must replace the flattened index in the same register") {
+        regs.raw_x.range=make_scalar_register_operand(register_index{70});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("grid decode raw X must replace flattened workgroup in place"));
+    }
+    SECTION("The grouped exit needs a third free size for the batch bound") {
+        exit.free_sizes.range=make_scalar_register_operand(register_index{60},register_count{2});
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("grouped grid requires the free-size SGPR range"));
+    }
+    SECTION("The stop and continue destinations cannot share a label") {
+        exit.continue_label=exit.stop;
+        REQUIRE_THROWS_MATCHES(emit(),std::invalid_argument,
+            Message("launch mapping labels must be nonempty and distinct"));
+    }
 }

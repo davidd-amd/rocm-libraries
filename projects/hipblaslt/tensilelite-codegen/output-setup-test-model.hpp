@@ -99,7 +99,7 @@ struct instruction_machine {
                 if (wait=="lgkmcnt(0)") continue;
                 events.emplace_back(event::wait,wait=="vmcnt(1)" ? 1 : 0,0);
             } else if (op=="s_barrier") events.emplace_back(event::barrier,0,0);
-            else if (op=="s_mov_b32") put(value(1));
+            else if (op=="s_mov_b32" || op=="v_mov_b32") put(value(1));
             else if (op=="s_mov_b64") pair(operand(0),pair(operand(1)));
             else if (op=="s_and_b32" || op=="v_and_b32") {
                 const auto bits=value(1)&value(2);
@@ -110,6 +110,8 @@ struct instruction_machine {
             else if (op=="s_cmpk_lg_u32") scc=value(0)!=value(1);
             else if (op=="s_cselect_b32") put(value(scc ? 1 : 2));
             else if (op=="s_mul_i32" || op=="v_mul_lo_u32") put(value(1)*value(2));
+            else if (op=="v_mad_u32_u24") put((value(1)&0xffffffu)*(value(2)&0xffffffu)+value(3));
+            else if (op=="v_add_co_u32") put(value(2)+value(3)); // Coordinate fragments do not consume carry.
             else if (op=="s_add_u32" || op=="s_addc_u32" || op=="v_add_u32") {
                 const u64 sum=u64(value(1))+value(2)+(op=="s_addc_u32" && scc);
                 if (op!="v_add_u32") scc=sum>0xffffffffu;

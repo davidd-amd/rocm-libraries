@@ -225,9 +225,6 @@ inline instruction_sequence tensor_address(register_operand destination,register
     out.emit("v_mov_b32",{destination.part(0),std::int64_t(0)});
     out.emit("v_mov_b32",{destination.part(1),std::int64_t(0)});
     for(const auto& term: terms) {
-        if(term.coordinate.bank!=operand_bank::vector || term.coordinate.width!=1 ||
-           term.stride.bank!=operand_bank::scalar || term.stride.width!=1)
-            throw std::invalid_argument("tensor address term register shape");
         out.emit("v_mul_lo_u32",{scratch.part(0),term.stride,term.coordinate});
         out.emit("v_mul_hi_u32",{scratch.part(1),term.stride,term.coordinate});
         out.emit("v_add_co_u32",{destination.part(0),std::string("vcc"),destination.part(0),scratch.part(0)});

@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 #include "app/k0-grouped-wave-search.hpp"
+#include "grouped-wave-search.hpp"
 
 #include <array>
 #include <bit>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <map>
 #include <vector>
 
@@ -20,6 +23,44 @@ using dimensions=std::array<u32,4>;
 constexpr auto lanes=c::grouped_wave_search::lanes;
 constexpr auto row_lanes=c::grouped_wave_search::row_lanes;
 constexpr u64 base=0x120000000ull;
+
+constexpr c::register_operand sgpr(unsigned first, unsigned width = 1) {
+    return c::make_scalar_register_operand(c::register_index{first}, c::register_count{width});
+}
+
+constexpr c::register_operand vgpr(unsigned first, unsigned width = 1) {
+    return c::make_vector_register_operand(c::register_index{first}, c::register_count{width});
+}
+
+constexpr c::kernel_entry_bindings search_entry{
+    .argument_base = {"table", sgpr(8, 2)},
+    .workgroups = {"workgroup", sgpr(10, 3)},
+    .wgm = {"mapping", sgpr(13)},
+    .stagger = {"stagger", sgpr(14)},
+    .gsu = {"split", sgpr(15)},
+    .arg_type = {"route", sgpr(16)},
+    .serial = {"serial", vgpr(6)},
+    .gemm_count = sgpr(17),
+    .decoded_type = sgpr(18),
+    .workgroup_count = sgpr(19),
+    .inline_payload = sgpr(20, 22),
+};
+constexpr c::grouped_selection_registers search_registers{
+    .walk_base = sgpr(48, 2), .prefetched_dimensions = sgpr(56, 4),
+    .position = sgpr(42), .route = sgpr(43), .stride = sgpr(44), .walk_offset = sgpr(45),
+    .cumulative = sgpr(46), .problem_tiles = sgpr(50), .tiles_n = sgpr(51), .remainder = sgpr(52),
+};
+constexpr c::grouped_strides search_strides{32, 48};
+constexpr c::grouped_labels search_routes{
+    "entry", "external_stride", "scan", "scalar_loop", "scalar_last", "found",
+    "load_external", "loaded", "join",
+};
+constexpr c::grouped_wave_labels search_labels{
+    "single", "wave_loop", "loads_done", "has_tile",
+    {"last0", "last1", "last2", "last3", "last4"},
+    {"hit0", "hit1", "hit2", "hit3", "hit4"},
+    {"select0", "select1", "select2", "select3", "select4"},
+};
 
 // Execute the emitted selection nodes for one complete wave. The fixture
 // reads mock records; device scheduling and hazards are outside its scope.
@@ -186,7 +227,90 @@ void check(const c::grouped_selection& selection,std::span<const dimensions> rec
 
 } // namespace
 
-TEST_CASE("Grouped wave search locates square tiles across packed and external records", "[grouped][wave-search]") {
+TEST_CASE("Grouped wave search selects across consecutive loads at both chunk limits",
+          "[grouped][wave-search][isolated-unit]") {
+    using Catch::Generators::table;
+    const auto& [chunks, scratch_width] = GENERATE(table<unsigned, unsigned>({{1, 9}, {5, 25}}));
+    CAPTURE(chunks);
+    const auto selection = c::emit_grouped_wave_selection(search_entry, search_strides, search_registers,
+        search_routes, {vgpr(64, scratch_width), {8, 4}, chunks}, search_labels);
+
+    // Each record in the first load owns one tile. The next record owns eight:
+    // two tiles in each dimension, with two batches and no split reduction.
+    const unsigned first_of_next_load = chunks * 64;
+    std::vector<dimensions> records(first_of_next_load + 1, {8, 4, 1, 19});
+    records.back() = {9, 5, 2, 73};
+    wave machine{{}, {}, records, search_strides.packed, 4u * static_cast<unsigned>(records.size())};
+    machine.write(search_entry.argument_base.range, base);
+    machine.write(search_entry.arg_type.range, 1);
+    machine.write(search_entry.gsu.range, 1);
+    machine.write(search_entry.gemm_count, records.size());
+    machine.write(search_entry.workgroups.range.part(0), first_of_next_load + 7);
+    for (unsigned lane = 0; lane < 64; ++lane)
+        machine.write(search_entry.serial.range, 64 + lane, lane);
+
+    const auto exit = machine.run(selection.instructions);
+    REQUIRE(exit.empty());
+    CHECK(machine.vector_loads == chunks + 1);
+    CHECK(machine.scalar_loads == 0);
+    CHECK(machine.read(selection.problem_index) == first_of_next_load);
+    CHECK(machine.read(selection.local_workgroup) == 7);
+    dimensions selected{};
+    for (unsigned i = 0; i < selected.size(); ++i)
+        selected[i] = static_cast<u32>(machine.read(selection.dimensions.part(i)));
+    CHECK(selected == records.back());
+}
+
+TEST_CASE("Grouped wave search rejects invalid caller configurations before emission",
+          "[grouped][wave-search][isolated-unit]") {
+    c::grouped_wave_search configuration{vgpr(64, 9), {8, 4}, 1};
+    auto registers = search_registers;
+    auto labels = search_labels;
+    const auto emit = [&] {
+        return c::emit_grouped_wave_selection(search_entry, search_strides, registers,
+            search_routes, configuration, labels);
+    };
+
+    SECTION("The chunk count cannot be zero or exceed five") {
+        configuration.active_chunks = GENERATE(0u, 6u);
+        CAPTURE(configuration.active_chunks);
+        REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
+            Catch::Matchers::Message("grouped wave chunk count exceeds scratch capacity or is zero"));
+    }
+    SECTION("The scratch range must hold both dimensions and scan temporaries") {
+        configuration.scratch = vgpr(64, 8);
+        REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
+            Catch::Matchers::Message("batch transport register shape"));
+    }
+    SECTION("The wave mask requires an even scalar register") {
+        registers.remainder = sgpr(53);
+        REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
+            Catch::Matchers::Message("grouped wave mask must start at an even SGPR"));
+    }
+    SECTION("Each tile dimension must be a power of two") {
+        configuration.macro_tile[1] = 6;
+        REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
+            Catch::Matchers::Message("grouped wave tile must be a power of two"));
+    }
+    SECTION("A hit label cannot also identify the end of the same chunk") {
+        labels.hit[0] = labels.last[0];
+        REQUIRE_THROWS_MATCHES((void)emit(), std::invalid_argument,
+            Catch::Matchers::Message("invalid grouped wave search label"));
+    }
+}
+
+TEST_CASE("Grouped wave search rejects labels shared with the route",
+          "[grouped][wave-search][isolated-unit]") {
+    auto labels = search_labels;
+    labels.loop = search_routes.found;
+
+    REQUIRE_THROWS_MATCHES(
+        (void)c::emit_grouped_wave_selection(search_entry, search_strides, search_registers,
+            search_routes, {vgpr(64, 9), {8, 4}, 1}, labels),
+        std::invalid_argument, Catch::Matchers::Message("grouped wave search label also used by route: found"));
+}
+
+TEST_CASE("Grouped wave search locates square tiles across packed and external records", "[integration][grouped][wave-search]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto scratch=app::allocate_k0_wave_search_scratch();
     REQUIRE((scratch.first==28 && scratch.width==25));
@@ -218,7 +342,7 @@ TEST_CASE("Grouped wave search locates square tiles across packed and external r
     }
 }
 
-TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[grouped][wave-search]") {
+TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[integration][grouped][wave-search]") {
     const auto entry=c::emit_kernel_entry(app::k0_entry_inputs,app::k0_entry_registers);
     const auto scalar=app::resolve_k0_grouped_registers(entry.bindings).selection;
     auto narrow_registers=app::k0_entry_registers;
@@ -244,4 +368,12 @@ TEST_CASE("Grouped wave search locates rectangular tiles with bounded loads", "[
         four_chunks[64][1]=17;
         check(rectangle,four_chunks,external,1,64,std::pair{64u,1u},4);
     }
+}
+
+TEST_CASE("Product grouped selection hands off to the external record loader", "[isolated-unit][grouped]") {
+    const auto selection=app::emit_k0_product_grouped_selection(search_entry,{124,228},
+        search_registers,vgpr(64,25));
+    constexpr std::array<dimensions,2> records{{{32,32,1,19}, {33,32,1,73}}};
+    // The first problem takes one tile. The next problem's second tile has workgroup index 2.
+    check(selection,records,true,1,2,std::pair{1u,1u},1u);
 }

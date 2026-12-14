@@ -144,11 +144,11 @@ void check_k0_policy(std::string_view assembly) {
 }
 }
 
-TEST_CASE("K0 launch metadata matches the saved argument layout", "[k0][reference]") {
+TEST_CASE("K0 launch metadata matches the saved argument layout", "[integration][k0][reference]") {
     check_launch_metadata(TL_K0_REFERENCE_ASSEMBLY_PATH);
 }
 
-TEST_CASE("K0 assembly uses the captured argument and split encodings", "[k0][reference]") {
+TEST_CASE("K0 assembly uses the captured argument and split encodings", "[integration][k0][reference]") {
     CAPTURE(TL_K0_REFERENCE_ASSEMBLY_PATH);
     std::ifstream reference(TL_K0_REFERENCE_ASSEMBLY_PATH);
     REQUIRE(reference.is_open());
@@ -157,6 +157,6 @@ TEST_CASE("K0 assembly uses the captured argument and split encodings", "[k0][re
     check_synthetic_k0_records(assembly);
 }
 
-TEST_CASE("Grouped host records use the 196 byte stride", "[k0][reference]") {
+TEST_CASE("Grouped host records use the 196 byte stride", "[integration][k0][reference]") {
     check_grouped_host_records();
 }

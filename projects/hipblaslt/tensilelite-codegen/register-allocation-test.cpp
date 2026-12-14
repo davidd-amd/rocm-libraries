@@ -37,7 +37,7 @@ void require_rejection(const auto& run, std::initializer_list<std::string_view> 
 
 }
 
-TEST_CASE("Register operands preserve trivial value properties", "[register_operand]") {
+TEST_CASE("Register operands preserve trivial value properties", "[isolated-unit][register_operand]") {
     using codegen::make_scalar_register_operand;
     using codegen::make_vector_register_operand;
     using codegen::register_count;
@@ -82,7 +82,7 @@ TEST_CASE("Register operands preserve trivial value properties", "[register_oper
     }
 }
 
-SCENARIO("A scalar register can be reused only after its last read", "[register-allocation][liveness]") {
+SCENARIO("A scalar register can be reused only after its last read", "[isolated-unit][register-allocation][liveness]") {
     GIVEN("a value in s80 is live through instruction 30") {
         constexpr register_role decoded_argument{
             "decoded_argument_form", register_bank::sgpr, 1, 1, {10, 30}, 80};
@@ -127,7 +127,7 @@ SCENARIO("A scalar register can be reused only after its last read", "[register-
     }
 }
 
-TEST_CASE("Register allocation respects occupied and reserved ranges") {
+TEST_CASE("Register allocation respects occupied and reserved ranges", "[isolated-unit]") {
     constexpr register_role decoded_argument{"decoded_argument_form", register_bank::sgpr, 1, 1, {10, 30}, 80};
     static_assert((codegen::validate_register_request(decoded_argument, limits), true));
     constexpr std::array pair_overlap{decoded_argument,register_role{"pair",register_bank::sgpr,2,2,{30,34},80}};
@@ -146,7 +146,7 @@ TEST_CASE("Register allocation respects occupied and reserved ranges") {
     REQUIRE(allocate_registers(placements,limits,{clobber,{},{}}).reg("scratch").first==4);
 }
 
-TEST_CASE("Register allocation honors aliases and join constraints") {
+TEST_CASE("Register allocation honors aliases and join constraints", "[isolated-unit]") {
     constexpr std::array roles{
         register_role{"first",register_bank::vgpr,4,4,{1,10},std::nullopt},
         register_role{"high_pair",register_bank::vgpr,2,2,{1,10},10},
@@ -174,7 +174,7 @@ TEST_CASE("Register allocation honors aliases and join constraints") {
     require_rejection([&]{ allocate_registers(roles,limits,{{},inconsistent,{}}); },{"inconsistent alias/join"});
 }
 
-TEST_CASE("Register allocation rejects invalid register requests", "[register-allocation][validation]") {
+TEST_CASE("Register allocation rejects invalid register requests", "[isolated-unit][register-allocation][validation]") {
     using Catch::Generators::table;
     const auto& [role, diagnostic] = GENERATE(table<register_role, const char*>({
         {register_role{"alignment", register_bank::sgpr, 2, 2, {0, 3}, 3},
@@ -195,7 +195,118 @@ TEST_CASE("Register allocation rejects invalid register requests", "[register-al
         Catch::Matchers::Message(diagnostic));
 }
 
-TEST_CASE("Probe register bindings drive assembly and declared resources") {
+TEST_CASE("An aligned allocation can end exactly at the register limit", "[register-allocation][isolated-unit]") {
+    constexpr std::array roles{
+        register_role{"pinned", register_bank::sgpr, 4, 4, {0, 3}, 0},
+        register_role{"scratch", register_bank::sgpr, 2, 2, {2, 4}, std::nullopt},
+    };
+    SECTION("The last aligned pair fits when both registers are available") {
+        const auto allocation = allocate_registers(roles, {6, 0, 0});
+        const auto scratch = allocation.reg("scratch");
+        CHECK(scratch.bank == codegen::operand_bank::scalar);
+        CHECK(scratch.first == 4);
+        CHECK(scratch.width == 2);
+        CHECK(allocation.usage().scalar == 6);
+    }
+    SECTION("One fewer register exhausts the available range") {
+        REQUIRE_THROWS_MATCHES(allocate_registers(roles, {5, 0, 0}), std::invalid_argument,
+            Catch::Matchers::Message("no register range available for scratch"));
+    }
+}
+
+TEST_CASE("Register constraints require uniquely declared role names", "[register-allocation][isolated-unit]") {
+    constexpr std::array roles{
+        register_role{"part", register_bank::sgpr, 1, 1, {0, 1}, std::nullopt},
+    };
+
+    SECTION("A name must be unique even across different register banks") {
+        constexpr std::array duplicate{
+            roles.front(), register_role{"part", register_bank::vgpr, 1, 1, {3, 4}, std::nullopt},
+        };
+        REQUIRE_THROWS_MATCHES(allocate_registers(duplicate, limits), std::invalid_argument,
+            Catch::Matchers::Message("duplicate register role: part"));
+    }
+    SECTION("An alias cannot use an undeclared base role") {
+        constexpr std::array aliases{codegen::relative_alias{"part", "missing_base", 0}};
+        REQUIRE_THROWS_MATCHES(allocate_registers(roles, limits, {{}, aliases, {}}), std::invalid_argument,
+            Catch::Matchers::Message("unknown register role in constraint: missing_base"));
+    }
+    SECTION("A join cannot use an undeclared destination role") {
+        constexpr std::array joins{codegen::join_binding{"part", "missing_join"}};
+        REQUIRE_THROWS_MATCHES(allocate_registers(roles, limits, {{}, {}, joins}), std::invalid_argument,
+            Catch::Matchers::Message("unknown register role in constraint: missing_join"));
+    }
+}
+
+TEST_CASE("Allocation exposes banks and resource high water marks by role", "[isolated-unit][register-allocation]") {
+    const std::array roles{
+        register_role{"lane",register_bank::vgpr,2,1,{0,1},7},
+        register_role{"scalar",register_bank::sgpr,2,2,{0,1},4},
+        register_role{"accumulator",register_bank::agpr,4,4,{0,1},8}
+    };
+    const auto allocation=allocate_registers(roles,limits);
+
+    SECTION("Request order is preserved for numeric access across banks") {
+        const auto lane=allocation.reg(std::size_t{0});
+        REQUIRE(lane.bank==codegen::operand_bank::vector);
+        REQUIRE(lane.first==7);
+        REQUIRE(lane.width==2);
+        const auto scalar=allocation.reg(std::size_t{1});
+        REQUIRE(scalar.bank==codegen::operand_bank::scalar);
+        REQUIRE(scalar.first==4);
+        const auto accumulator=allocation.accumulator(std::size_t{2});
+        REQUIRE(accumulator.first==8);
+        REQUIRE(accumulator.width==4);
+    }
+    SECTION("An accumulator name selects its own range and cannot resolve another bank") {
+        const auto accumulator=allocation.accumulator("accumulator");
+        REQUIRE(accumulator.first==8);
+        REQUIRE(accumulator.width==4);
+        REQUIRE_THROWS_MATCHES(allocation.accumulator("lane"),std::invalid_argument,
+            Catch::Matchers::Message("expected an accumulator register"));
+    }
+    SECTION("Resource sizes include holes and align the accumulator offset") {
+        const auto usage=allocation.usage();
+        REQUIRE(usage.scalar==6);
+        REQUIRE(usage.vector==9);
+        REQUIRE(usage.accumulator_count==12);
+        REQUIRE(usage.accumulator_offset==12);
+    }
+    SECTION("An index cannot select a role in the wrong bank") {
+        REQUIRE_THROWS_MATCHES(allocation.accumulator(std::size_t{0}),std::invalid_argument,
+            Catch::Matchers::Message("expected an accumulator register"));
+        REQUIRE_THROWS_MATCHES(allocation.reg(std::size_t{2}),std::invalid_argument,
+            Catch::Matchers::Message("expected a scalar or vector register"));
+    }
+    SECTION("The first index after the last role is rejected") {
+        REQUIRE_THROWS_AS(allocation.reg(roles.size()),std::out_of_range);
+        REQUIRE_THROWS_AS(allocation.accumulator(roles.size()),std::out_of_range);
+    }
+}
+
+TEST_CASE("Conflicts identify the register bank and overlapping registers", "[isolated-unit][register-allocation]") {
+    auto roles=std::array{
+        register_role{"producer",register_bank::vgpr,4,1,{0,2},4},
+        register_role{"consumer",register_bank::vgpr,4,1,{2,3},6}
+    };
+    SECTION("Overlapping vector pins report the vector range") {
+        require_rejection([&] { (void)allocate_registers(roles,limits); },{"producer","consumer","v6:7"});
+    }
+    SECTION("Overlapping accumulator pins report the accumulator range") {
+        roles[0].bank=roles[1].bank=register_bank::agpr;
+        require_rejection([&] { (void)allocate_registers(roles,limits); },{"producer","consumer","acc6:7"});
+    }
+}
+
+TEST_CASE("The allocator accepts the prototype bank bound but rejects a larger bank", "[isolated-unit][register-allocation]") {
+    constexpr auto bound=codegen::prototype_register_bound;
+    const std::array roles{register_role{"last_vector",register_bank::vgpr,1,1,{0,0},bound-1}};
+    REQUIRE(allocate_registers(roles,{0,bound,0}).reg("last_vector").first==bound-1);
+    REQUIRE_THROWS_MATCHES(allocate_registers(roles,(codegen::register_limits{0,bound+1,0})),
+        std::invalid_argument,Catch::Matchers::Message("register limits exceed the prototype register bound"));
+}
+
+TEST_CASE("Probe register bindings drive assembly and declared resources", "[integration]") {
     constexpr auto mode=codegen::compute_probe_mode::batched;
     constexpr auto wave=codegen::wavefront_size::wave64;
     constexpr auto slots=tensilelite::app::k0_compute_probe_argument_slots;

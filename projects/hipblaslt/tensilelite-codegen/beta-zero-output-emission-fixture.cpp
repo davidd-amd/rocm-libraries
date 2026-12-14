@@ -13,7 +13,9 @@ int main(int argc,char** argv) {
     if (argc!=2 && request!="--emit-beta-zero-output-probe") return 2;
     try {
         const o::fixture fixture;
-        const auto zero=app::emit_k0_beta_zero_output(fixture.route,fixture.traversal,fixture.setup);
+        const auto zero=o::c::emit_beta_zero_output(
+            app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup),
+            app::k0_beta_zero_registers,app::k0_beta_zero_labels,app::k0_beta_active_entry);
         const auto assembly=o::c::render_reference_assembly(zero);
         if (argc==2) {
             o::save_owned(argv[1],assembly);

@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 #include "ordinary-output-test-model.hpp"
+#include "output-variant-input-fixture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 namespace o=tensilelite::test::ordinary_output;
-namespace app=tensilelite::app;
+namespace c=tensilelite::codegen;
+namespace fixture=tensilelite::test::output_variant;
 
-TEST_CASE("Beta-zero output skips C reads and applies activation on full and edge tiles") {
-    const o::fixture fixture;
-    const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
-    const auto zero=app::emit_k0_beta_zero_output(fixture.route,fixture.traversal,fixture.setup);
-    const auto end=app::k0_beta_zero_labels.output_end;
-    const auto active=app::k0_beta_active_entry;
+TEST_CASE("Beta-zero output skips C reads and applies activation on full and edge tiles", "[isolated-unit]") {
+    const auto& inputs=fixture::variant_inputs;
+    const auto& labels=fixture::zero_labels;
+    const auto active=fixture::active_labels.entry;
+    const auto end=labels.output_end;
+    const auto zero=c::emit_beta_zero_output(inputs,fixture::variant_registers,labels,active);
     for (const bool edge:{false,true}) {
         for (unsigned i=0;i<o::activation_codes.size();++i) {
             CAPTURE(edge,o::activation_codes[i]);
@@ -26,12 +28,12 @@ TEST_CASE("Beta-zero output skips C reads and applies activation on full and edg
     o::check_stores(absent,false,1.5f);
 }
 
-TEST_CASE("Beta-zero output redirects other beta bit patterns before reading or storing") {
-    const o::fixture fixture;
-    const auto inputs=app::k0_output_variant_inputs(fixture.route,fixture.traversal,fixture.setup);
-    const auto zero=app::emit_k0_beta_zero_output(fixture.route,fixture.traversal,fixture.setup);
-    const auto end=app::k0_beta_zero_labels.output_end;
-    const auto active=app::k0_beta_active_entry;
+TEST_CASE("Beta-zero output redirects other beta bit patterns before reading or storing", "[isolated-unit]") {
+    const auto& inputs=fixture::variant_inputs;
+    const auto& labels=fixture::zero_labels;
+    const auto active=fixture::active_labels.entry;
+    const auto end=labels.output_end;
+    const auto zero=c::emit_beta_zero_output(inputs,fixture::variant_registers,labels,active);
     for (const auto beta:{0x80000000u,0x3f000000u}) {
         CAPTURE(beta);
         const auto result=o::run_lane(zero,inputs,{beta},end,active);
@@ -39,6 +41,6 @@ TEST_CASE("Beta-zero output redirects other beta bit patterns before reading or 
     }
 }
 
-TEST_CASE("Beta-zero output clips 32x16 tiles") {
+TEST_CASE("Beta-zero output clips 32x16 tiles", "[integration]") {
     o::check_narrow_tile(o::fixture{},false);
 }
