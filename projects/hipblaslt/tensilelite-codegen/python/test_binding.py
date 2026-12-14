@@ -76,7 +76,45 @@ def compare_worker_adapter(worker_source, request, assembly):
     )
 
 
-def compare_package(prefix, generator, output_dir, worker_source):
+def compare_product_profiles(extension, generator, output_dir):
+    profiles = extension.ordinary_profile_id
+    cases = (
+        ("product-k0", profiles.product_k0, 12672, 452, (32, 32, 32), 256),
+        ("k0-32x16", profiles.k0_32x16, 7424, 456, (32, 16, 32), 128),
+    )
+    for name, profile, lds, clocks, tile, threads in cases:
+        direct = output_dir / f"{name}.s"
+        subprocess.run([generator, "--emit-config", name, "--output", direct], check=True)
+        oracle = direct.read_bytes()
+        export = re.search(rb"^\.globl (\S+)$", oracle, re.MULTILINE)
+        require(export is not None, f"{name}: missing assembly export")
+        symbol = export[1].decode("ascii")
+        result = extension.generate_product(symbol, profile)
+        text, emitted, target, wavefront, lds_bytes, fields, *facts = result
+        require(text == oracle, f"{name}: binding assembly differs from C++ CLI")
+        require(
+            (emitted, target, wavefront, lds_bytes) == (symbol, "gfx950", 64, lds),
+            f"{name}: incorrect generation metadata",
+        )
+        require(
+            len(fields) == 33 and fields["batchOffsetB"] == "uint64",
+            f"{name}: incorrect ordinary launch fields",
+        )
+        require(
+            facts == [8, 2, clocks, 2, 0, None, tile, threads],
+            f"{name}: incorrect worker facts",
+        )
+        if profile == profiles.product_k0:
+            require(extension.generate_product(symbol) == result, "Product default changed")
+    try:
+        extension.generate_product("kernel", "k0-32x16")
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("Binding accepted an untyped profile")
+
+
+def compare_package(prefix, generator, output_dir, worker_source, product_profiles):
     sys.path.insert(0, str(prefix))
     package = importlib.import_module("tensilelite_codegen_probe")
     extension = importlib.import_module("tensilelite_codegen_probe._probe")
@@ -200,6 +238,8 @@ def compare_package(prefix, generator, output_dir, worker_source):
         "wavefront_size: expected 64",
     )
     compare_worker_adapter(worker_source, expected_request, oracle)
+    if product_profiles:
+        compare_product_profiles(extension, generator, output_dir)
     require(
         not any(
             name == "tensilelite" or name.startswith("tensilelite.") or name == "rocisa"
@@ -223,6 +263,7 @@ def main():
     parser.add_argument("--cmake", type=Path)
     parser.add_argument("--build", type=Path)
     parser.add_argument("--config")
+    parser.add_argument("--product-profiles", action="store_true")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tl21-") as scratch:
         output_dir = Path(scratch)
@@ -247,6 +288,7 @@ def main():
             options.generator.resolve(strict=True),
             output_dir,
             options.worker_source.resolve(strict=True),
+            options.product_profiles,
         )
 
 

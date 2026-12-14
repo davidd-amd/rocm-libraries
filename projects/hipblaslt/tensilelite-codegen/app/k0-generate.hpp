@@ -84,9 +84,10 @@ inline result<generated> generate(const request& in) {
     }
 }
 
-inline result<generated> generate_product_k0(std::string_view symbol) {
-    const auto& profile=app::product_k0_profile;
+inline result<generated> generate_product_k0(std::string_view symbol,
+    ordinary_profile_id id = ordinary_profile_id::product_k0) {
     try {
+        const auto& profile = describe(id);
         return detail::generate_ordinary(profile.configuration, symbol, profile.math_clocks_unrolled_loop);
     } catch (const std::exception& error) {
         return generation_error{error.what()};

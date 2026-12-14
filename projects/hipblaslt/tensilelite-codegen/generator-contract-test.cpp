@@ -32,6 +32,7 @@ TEST_CASE("Generation requests identify the solution configuration without gener
                 {"k0", c::launch_abi::ordinary_offsets, 32},
                 {"k1", c::launch_abi::grouped_external, 16},
                 {"product-k0", c::launch_abi::ordinary_offsets, 32},
+                {"k0-32x16", c::launch_abi::ordinary_offsets, 16},
             }));
         CAPTURE(solution);
         const auto& config = k::describe({solution, "gfx950", 64});
@@ -48,6 +49,38 @@ TEST_CASE("Generation requests identify the solution configuration without gener
         }));
         CAPTURE(request.solution, request.target, request.wavefront);
         REQUIRE_THROWS_MATCHES(k::describe(request), std::invalid_argument, Message(std::string(expected)));
+    }
+}
+
+TEST_CASE("Ordinary kernel profiles resolve to the captured tile and worker inputs",
+          "[isolated-unit][request]")
+{
+    SECTION("The private binding and the standalone request select the same recipe")
+    {
+        using id = k::ordinary_profile_id;
+        const auto [profile_id, name, tile_n, threads, lds, loop_clocks] =
+            GENERATE(table<id, std::string_view, unsigned, unsigned, unsigned, unsigned>({
+                {id::product_k0, "product-k0", 32, 256, 12672, 452},
+                {id::k0_32x16, "k0-32x16", 16, 128, 7424, 456},
+            }));
+        CAPTURE(name);
+        const auto& profile = k::describe(profile_id);
+        CHECK(profile.name == name);
+        CHECK(&k::describe({name, "gfx950", 64}) == &profile.configuration);
+        CHECK(profile.configuration.tile[0] == 32);
+        CHECK(profile.configuration.tile[1] == tile_n);
+        CHECK(profile.configuration.depth_u == 32);
+        CHECK(profile.configuration.workgroup.threads() == threads);
+        CHECK(profile.configuration.lds_bytes == lds);
+        CHECK(profile.math_clocks_unrolled_loop == loop_clocks);
+        CHECK(profile.configuration.arguments == c::launch_abi::ordinary_offsets);
+    }
+    SECTION("An unknown profile is rejected instead of falling back to product K0")
+    {
+        const auto invalid = GENERATE(static_cast<k::ordinary_profile_id>(-1),
+                                      static_cast<k::ordinary_profile_id>(2));
+        REQUIRE_THROWS_MATCHES(k::describe(invalid), std::invalid_argument,
+                               Message("unsupported ordinary kernel profile"));
     }
 }
 

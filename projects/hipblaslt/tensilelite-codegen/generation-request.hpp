@@ -14,10 +14,16 @@ struct request {
 inline constexpr request k0_request{"k0", "gfx950", 64};
 inline constexpr request k1_request{"k1", "gfx950", 64};
 
-inline constexpr const app::k0_product_profile* replay_profile(std::string_view id) {
-    for (const auto& profile:app::k0_product_profiles)
-        if (profile.id==id) return &profile;
+inline constexpr const app::k0_product_profile* replay_profile(std::string_view name) {
+    for (const auto& profile : app::k0_product_profiles)
+        if (profile.name == name) return &profile;
     return nullptr;
+}
+
+inline constexpr const app::k0_product_profile& describe(ordinary_profile_id id) {
+    for (const auto& profile : app::k0_product_profiles)
+        if (profile.id == id) return profile;
+    throw std::invalid_argument("unsupported ordinary kernel profile");
 }
 
 inline constexpr const codegen::kernel_configuration& describe(const request& in) {

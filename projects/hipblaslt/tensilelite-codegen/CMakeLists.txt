@@ -590,6 +590,28 @@ if(BUILD_TESTING)
             FIXTURES_REQUIRED "k0-exact-map;k0-exact-composition;k0-exact-repeatability")
     endif()
 
+    set(TL_K0_32X16_REFERENCE_DIR "" CACHE PATH "Retained TL-18 S3 32x16 K0 reference directory")
+    set(TL_K0_32X16_LLVM_MC "" CACHE FILEPATH "Pinned AMD LLVM 22 assembler for the TL-18 S3 object")
+    if(TL_K0_32X16_REFERENCE_DIR)
+        if(NOT TL_ENABLE_ASSEMBLY_CHECKS OR NOT EXISTS "${TL_K0_32X16_LLVM_MC}")
+            message(FATAL_ERROR "The 32x16 parity test requires TL_ENABLE_ASSEMBLY_CHECKS and TL_K0_32X16_LLVM_MC")
+        endif()
+        foreach(input IN ITEMS 32x16.yaml 32x16.s 32x16.o)
+            if(NOT EXISTS "${TL_K0_32X16_REFERENCE_DIR}/${input}")
+                message(FATAL_ERROR "TL_K0_32X16_REFERENCE_DIR is missing ${input}")
+            endif()
+        endforeach()
+        add_test(NAME k0-32x16-exact-parity COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/check-k0-32x16-parity.py"
+            --generator "$<TARGET_FILE:generator>"
+            --comparator "$<TARGET_FILE:compare-artifacts>"
+            --assembler "${TL_K0_32X16_LLVM_MC}"
+            --reference-dir "${TL_K0_32X16_REFERENCE_DIR}"
+            --generator-revision "${TL_K0_GENERATOR_REVISION}"
+            --output-dir "${CMAKE_CURRENT_BINARY_DIR}/k0-32x16-exact-parity")
+        set_tests_properties(k0-32x16-exact-parity PROPERTIES LABELS "integration;application;cpu-assembly")
+    endif()
+
     set(TL_K1_REFERENCE_DIR "" CACHE PATH "Pinned grouped K1 capture directory for the TL-16 checks")
     if(TL_ENABLE_ASSEMBLY_CHECKS AND TL_K1_REFERENCE_DIR)
         foreach(input IN ITEMS capture.json kernel.s solution.yaml)

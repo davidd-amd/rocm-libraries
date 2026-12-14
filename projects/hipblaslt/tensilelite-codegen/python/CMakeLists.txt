@@ -33,10 +33,15 @@ install(FILES tensilelite_codegen_probe/__init__.py tensilelite_codegen_probe/wo
     DESTINATION tensilelite_codegen_probe COMPONENT tl-python-probe)
 
 if(BUILD_TESTING)
+    set(product_test_arg)
+    if(TL_ENABLE_PRODUCT_BINDING)
+        set(product_test_arg --product-profiles)
+    endif()
     add_test(NAME codegen-python-binding COMMAND "${Python_EXECUTABLE}" -I
         "${CMAKE_CURRENT_SOURCE_DIR}/test_binding.py"
         --cmake "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --config "$<CONFIG>"
         --generator "$<TARGET_FILE:generator>"
-        --worker-source "${CMAKE_CURRENT_SOURCE_DIR}/../../tensilelite/tensilelite/create_library/run.py")
+        --worker-source "${CMAKE_CURRENT_SOURCE_DIR}/../../tensilelite/tensilelite/create_library/run.py"
+        ${product_test_arg})
     set_tests_properties(codegen-python-binding PROPERTIES LABELS integration)
 endif()

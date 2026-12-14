@@ -12,9 +12,9 @@ namespace nb = nanobind;
 namespace codegen = tensilelite::codegen;
 namespace kernel = tensilelite::kernel;
 
-nb::tuple generate_product(std::string_view symbol)
+nb::tuple generate_product(std::string_view symbol, kernel::ordinary_profile_id profile)
 {
-    auto result = kernel::generate_product_k0(symbol);
+    auto result = kernel::generate_product_k0(symbol, profile);
     if(const auto* error = std::get_if<kernel::generation_error>(&result))
         throw std::runtime_error(error->message);
     const auto& generated = std::get<kernel::generated>(result);
@@ -50,5 +50,10 @@ nb::tuple generate_product(std::string_view symbol)
 
 void bind_product(nanobind::module_& module)
 {
-    module.def("generate_product", &generate_product);
+    using kernel::ordinary_profile_id;
+    nb::enum_<ordinary_profile_id>(module, "ordinary_profile_id")
+        .value("product_k0", ordinary_profile_id::product_k0)
+        .value("k0_32x16", ordinary_profile_id::k0_32x16);
+    module.def("generate_product", &generate_product, nb::arg("symbol"),
+               nb::arg("profile") = ordinary_profile_id::product_k0);
 }

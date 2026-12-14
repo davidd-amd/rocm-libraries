@@ -140,6 +140,29 @@ the full local Git commit ID when configuring this check.
 ctest --test-dir "$build" -L integration -R '^k0-exact-parity$' --no-tests=error --output-on-failure
 ```
 
+### Replay the ordinary 32×16 sibling
+
+Set `s3_reference` to the retained TL-18 S3 reference directory containing
+`32x16.yaml`, `32x16.s`, and `32x16.o`. Set `s3_llvm_mc` to the AMD LLVM 22
+assembler from the original capture. Add these options to the CPU checkpoint
+build above; the existing K0 and K1 checks keep their own assembler.
+
+```sh
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
+  -DTL_K0_32X16_REFERENCE_DIR="$s3_reference" -DTL_K0_32X16_LLVM_MC="$s3_llvm_mc"
+cmake --build "$build" --target generator kernel-configuration-replay-fixture compare-artifacts --parallel 4
+ctest --test-dir "$build" -L '^integration$' -R '^(k0-32x16-exact-parity|kernel-configuration-replay)$' \
+  --no-tests=error --output-on-failure
+```
+
+CTest invokes the standalone CLI and compares the unmodified assembly and
+gfx950 object with the retained reference. The replay fixture calls the
+private ordinary profile selector and checks the launch ABI and worker
+facts, including 128 threads, 7,424 bytes of LDS, and 456 clocks for the
+unrolled loop. The exact parity test retains a receipt under
+`$build/k0-32x16-exact-parity`. The installed product still admits only the
+original K0 solution.
+
 ## Check repeatability
 
 Run the comparator unit checks and both repeatability checks with the settings
