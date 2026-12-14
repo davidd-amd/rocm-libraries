@@ -78,6 +78,8 @@ struct instruction_machine {
                 });
                 if (label==nodes.end()) return target;
                 pc=label-nodes.begin();
+            } else if (op == "s_endpgm") {
+                return op;
             } else if (op.starts_with("s_load_dword")) {
                 const auto address=value(1)+value(2);
                 REQUIRE((address>=base && (address-base)%4==0));

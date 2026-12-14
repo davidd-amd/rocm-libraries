@@ -12,12 +12,12 @@ inline k0_front emit_reference_front(std::ostream& out, const k0_reference_layou
     std::vector<k0_region>* regions, const codegen::kernel_configuration& config,
     const codegen::kernel_descriptor& descriptor, const auto& launch, const codegen::kernel_entry& entry,
     codegen::reduction_index_inputs index_inputs, const codegen::reduction_index_registers& index_registers,
-    codegen::argument_form ordinary_form, std::optional<codegen::register_operand> wave_scratch=std::nullopt) {
+    codegen::argument_form ordinary_form, k0_source_profile profile=k0_source_profile::historical,
+    std::optional<codegen::register_operand> wave_scratch=std::nullopt) {
     using namespace codegen;
     using k0_front_detail::check_alias;
     const auto& e=entry.bindings;
-    const auto b=bind_k0_front_grid(e, index_inputs, index_registers,
-        wave_scratch ? k0_source_profile::product : k0_source_profile::historical);
+    const auto b=bind_k0_front_grid(e, index_inputs, index_registers, profile);
     const auto ordinary_indices=emit_reduction_indices(b.indices, index_registers, false);
     const auto grouped_indices=emit_reduction_indices(b.indices, index_registers, true);
     const auto xcc=emit_xcc_remap(b.xcc, b.xcc_registers);
@@ -31,10 +31,13 @@ inline k0_front emit_reference_front(std::ostream& out, const k0_reference_layou
     const auto allocated=resolve_k0_grouped_registers(e);
     const auto& record=external_layout(config.arguments);
     const grouped_strides strides{k0_packed_record.record_bytes(), record.record_bytes};
+    const auto scalar_policy = profile == k0_source_profile::product
+        ? grouped_scalar_selection_policy{argument_type_bit_layout::internal_flags, k0_wave_grouped_labels.has_tile}
+        : grouped_scalar_selection_policy{};
     const auto selected=wave_scratch
         ? emit_k0_product_grouped_selection(e, strides, allocated.selection, *wave_scratch, config.tile,
             (wave_scratch->width-grouped_wave_search::temporary_words)/grouped_wave_search::dimension_words)
-        : emit_grouped_selection(e, strides, allocated.selection, k0_grouped_labels, config.tile);
+        : emit_grouped_selection(e, strides, allocated.selection, k0_grouped_labels, config.tile, scalar_policy);
     const auto packed=emit_grouped_arguments(selected, k0_packed_record, allocated.packed);
     const auto external=emit_external_arguments(selected, selected.table_base, record,
         k0_external_registers(allocated.packed.fields));
@@ -75,13 +78,14 @@ inline k0_front emit_reference_front(std::ostream& out, const k0_reference_layou
 
 inline k0_front emit_k0_front(std::ostream& out, const k0_reference_layout_data& layout, std::vector<k0_region>* regions=nullptr,
     const codegen::kernel_configuration& config=ordinary_gfx950,
-    std::string_view symbol=k0_reference_symbol, std::optional<codegen::register_operand> wave_scratch=std::nullopt,
+    std::string_view symbol=k0_reference_symbol, k0_source_profile profile=k0_source_profile::historical,
+    std::optional<codegen::register_operand> wave_scratch=std::nullopt,
     codegen::amdgpu_target target=codegen::gfx950_target) {
     const auto bindings=bind_k0_front_entry(config, symbol, target);
     const auto entry=codegen::emit_kernel_entry(bindings.inputs, bindings.registers);
     return emit_reference_front(out, layout, regions, config, bindings.descriptor,
         k0_launch_argument_layout, entry, configure_k0_indices(entry.bindings, config),
-        k0_reduction_index_registers(), codegen::argument_form::pointer_array, wave_scratch);
+        k0_reduction_index_registers(), codegen::argument_form::pointer_array, profile, wave_scratch);
 }
 
 } // namespace tensilelite::app

@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include "host-argument-policy.hpp"
 #include "kernel-entry.hpp"
 
 #include <bit>
+#include <optional>
 
 #include <span>
 
@@ -26,6 +28,11 @@ struct grouped_strides {
 struct grouped_labels {
     std::string_view entry, external_valid, external_valid_end;
     std::string_view loop, last, found, load_external, load_end, route_join;
+};
+
+struct grouped_scalar_selection_policy {
+    argument_type_bit_layout argument_bits = argument_type_bit_layout::tdm_wave_id;
+    std::optional<std::string_view> has_tile = std::nullopt;
 };
 
 struct grouped_selection_registers {
@@ -193,6 +200,16 @@ inline void emit_group_tiles(entry_detail::writer& w, const kernel_entry_binding
 }
 
 inline constexpr std::string_view historical_mask_comment="mask ArgType domain (bits 8+ = TDM wave id)";
+inline constexpr std::string_view product_mask_comment="mask ArgType domain (bits 8+ are internal flags)";
+
+inline void guard_surplus_workgroup(entry_detail::writer& w, register_name grid, register_operand total,
+    std::string_view has_tile) {
+    w.instruction("s_cmp_lt_u32", {grid.range.part(0), total}, {entry_detail::named(grid), {}},
+        "wg < tiles of every gemm?");
+    w.branch("s_cbranch_scc1", has_tile);
+    w.instruction("s_endpgm", {}, {}, "past the last tile of every gemm: no work");
+    w.label(has_tile);
+}
 
 inline void route_external(entry_detail::writer& w, register_operand route, register_name arg_type,
     std::string_view label, std::string_view mask_comment=historical_mask_comment) {
@@ -247,16 +264,22 @@ inline void binding(register_operand actual, register_operand expected) {
 
 } // namespace grouped_detail
 
-// K0 selection takes valid grouped launches: at least one record and a
-// launched index below the total workgroup count. Individual records may
-// be empty. The prefetch reads dimensions, not the table entries.
+// A grouped launch has at least one record. Individual records may be empty.
+// The optional final guard ends surplus workgroups before any argument loads
+// for the selected record. The prefetch reads dimensions, not table entries.
 inline grouped_selection emit_grouped_selection(const kernel_entry_bindings& entry,
     grouped_strides strides, const grouped_selection_registers& r, const grouped_labels& l,
-    std::array<unsigned, 2> tile={32, 32}) {
+    std::array<unsigned, 2> tile={32, 32}, grouped_scalar_selection_policy policy={}) {
     using namespace grouped_detail;
     if (!std::has_single_bit(tile[0]) || !std::has_single_bit(tile[1]))
         throw std::invalid_argument("grouped scan requires power-of-two macro tiles");
     validate_selection(entry, r, strides, l);
+    const std::array route_labels{l.entry, l.external_valid, l.external_valid_end, l.loop, l.last,
+        l.found, l.load_external, l.load_end, l.route_join};
+    if (policy.has_tile && (policy.has_tile->empty() || std::ranges::find(route_labels, *policy.has_tile) != route_labels.end()))
+        throw std::invalid_argument("grouped surplus guard label must be nonempty and distinct");
+    const auto mask_comment = policy.argument_bits == argument_type_bit_layout::internal_flags
+        ? product_mask_comment : historical_mask_comment;
     entry_detail::writer w;
     const auto workgroups=entry.workgroups;
     const auto flat=workgroups.range.part(0), prior=r.walk_base.part(0);
@@ -265,7 +288,7 @@ inline grouped_selection emit_grouped_selection(const kernel_entry_bindings& ent
         w.instruction("s_load_dwordx4", {r.prefetched_dimensions, r.walk_base, r.walk_offset});
     };
 
-    begin_selection(w, entry, strides, r, l, historical_mask_comment);
+    begin_selection(w, entry, strides, r, l, mask_comment);
     w.block("Grouped Gemm:: prefetch 1 arg load");
     w.instruction("s_mov_b32", {r.position, 1L});
     w.instruction("s_mov_b32", {r.cumulative, 0L});
@@ -288,7 +311,9 @@ inline grouped_selection emit_grouped_selection(const kernel_entry_bindings& ent
     w.block("Grouped Gemm:: noLoadLoop");
     w.label(l.last);
     emit_group_tiles(w, entry, r, prior, tile);
-    return finish_selection(w, entry, strides, r, l, historical_mask_comment);
+    if (policy.has_tile)
+        guard_surplus_workgroup(w, workgroups, r.cumulative, *policy.has_tile);
+    return finish_selection(w, entry, strides, r, l, mask_comment);
 }
 
 inline routed_arguments emit_grouped_arguments(const grouped_selection& selection,

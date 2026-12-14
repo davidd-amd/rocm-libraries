@@ -477,6 +477,28 @@ TEST_CASE("LDS synchronization inserts a barrier only when more than one wave sh
     }
 }
 
+TEST_CASE("Reduction main and drain use the selected FP16 MFMA spelling",
+    "[isolated-unit][reduction][mfma][cdna-emission]") {
+    using namespace codegen;
+    constexpr reduction_main_loop_labels labels{"begin", "end", "prefetch_one", "split_three", "optimized_end", "no_load_end"};
+    auto regs = scalar_reduction_fixture{}.loop();
+    regs.fp16_mfma_spelling = mfma_operand_suffix::joined_f16;
+    const auto loop = emit_reduction_main_loop(regs, labels, {8, 4});
+    const auto matches = [](const assembly_instruction* instruction) {
+        return instruction->opcode == "v_mfma_f32_16x16x16f16"
+            && std::get<std::string>(instruction->operands.front()) == "acc[8:11]";
+    };
+
+    SECTION("Both stages in the prefetched loop use the selected instruction name") {
+        const auto body = instructions(loop.main);
+        CHECK(std::ranges::count_if(body, matches) == 2);
+    }
+    SECTION("The ordinary no-load path and the optimized drain both use the selected name") {
+        const auto body = instructions(loop.ordinary_no_load);
+        CHECK(std::ranges::count_if(body, matches) == 4);
+    }
+}
+
 TEST_CASE("Reduction loop priority is raised for LDS writes only when requested", "[isolated-unit][reduction]") {
     using namespace codegen;
     constexpr reduction_main_loop_labels labels{"begin", "end", "prefetch_one", "split_three", "optimized_end", "no_load_end"};

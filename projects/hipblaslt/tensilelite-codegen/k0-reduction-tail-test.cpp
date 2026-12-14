@@ -5,6 +5,8 @@
 #include "edge-tail-test-model.hpp"
 #include "typed-assembly-test-model.hpp"
 
+#include <regex>
+
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 
@@ -238,6 +240,47 @@ TEST_CASE("K0 no-load loop drains both prefetched operand sets before reusing th
     check_op(ops.at(reuse + 1), "v_and_b32", {vgpr(b_write), int64_t{0xf01fff}, vgpr(b_write)});
     REQUIRE(reuse + 2 == ops.size());
     check_staging_aliases(assembly, a_loads);
+}
+
+TEST_CASE("The no-load loop and scalar tail use the selected FP16 MFMA spelling",
+    "[isolated-unit][reduction][mfma][cdna-emission]") {
+    auto layout = codegen::reduction_tail_layout{};
+    layout.fp16_mfma_spelling = codegen::mfma_operand_suffix::joined_f16;
+    const auto count_mfma = [](const codegen::kernel_assembly& code) {
+        const program inspected(code);
+        return std::ranges::count_if(inspected.ops, [](const operation& op) {
+            return op.opcode() == "v_mfma_f32_16x16x16f16" && op.token(0) == "acc[8:11]";
+        });
+    };
+    SECTION("No-load drain") {
+        CHECK(count_mfma(codegen::emit_reduction_no_load(bindings(), layout)) == 2);
+    }
+    SECTION("Tail reduction") {
+        CHECK(count_mfma(codegen::emit_reduction_tail(bindings(), layout)) == 1);
+    }
+}
+
+TEST_CASE("Tail component notes annotate each half load without changing its instruction",
+    "[isolated-unit][reduction][tail][cdna-emission]") {
+    const auto tail = bindings();
+    const auto undecorated = codegen::render_reference_assembly(codegen::emit_reduction_tail(tail));
+    auto layout = codegen::reduction_tail_layout{};
+    layout.load_notes = codegen::tail_load_notes::include_components;
+    const auto decorated = codegen::render_reference_assembly(codegen::emit_reduction_tail(tail, layout));
+    const std::regex notes{R"(/\* g2l=[01], load component 0 \*/\n)"};
+    CHECK(std::regex_replace(decorated, notes, "") == undecorated);
+
+    const std::regex decorated_load{R"(/\* g2l=([01]), load component 0 \*/\n(buffer_load_short_d16(?:_hi)?) )"};
+    using load = std::pair<std::string, std::string>;
+    std::vector<load> actual;
+    std::transform(std::sregex_iterator(decorated.begin(), decorated.end(), decorated_load), std::sregex_iterator{},
+        std::back_inserter(actual), [](const auto& match) { return load{match[1], match[2]}; });
+    CHECK(actual == std::vector<load>{
+        {"0", "buffer_load_short_d16"}, {"0", "buffer_load_short_d16_hi"},
+        {"1", "buffer_load_short_d16"}, {"1", "buffer_load_short_d16_hi"},
+        {"0", "buffer_load_short_d16"}, {"0", "buffer_load_short_d16_hi"},
+        {"1", "buffer_load_short_d16"}, {"1", "buffer_load_short_d16_hi"},
+    });
 }
 
 TEST_CASE("K0 scalar tail rejects vector addressing and inconsistent half staging",

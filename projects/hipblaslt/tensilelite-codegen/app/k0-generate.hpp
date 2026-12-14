@@ -38,12 +38,13 @@ inline generated generate_ordinary(codegen::kernel_configuration config, std::st
     std::optional<unsigned> product_math_clocks, codegen::amdgpu_target target=codegen::gfx950_target,
     codegen::d_store_cache_policy d_cache_policy=codegen::d_store_cache_policy::temporal) {
     const auto d_store_cache = codegen::resolve_d_store_cache_policy(target, d_cache_policy);
+    const auto execution = app::resolve_k0_execution_policy(target);
     const auto geometry=app::resolve_k0_reduction_geometry(config);
     if (config.lds_bytes!=geometry.lds_bytes)
         throw std::invalid_argument("ordinary LDS allocation does not match reduction layout");
     const auto profile=product_math_clocks ? app::k0_source_profile::product : app::k0_source_profile::historical;
     std::optional<codegen::register_operand> scratch;
-    if (product_math_clocks) {
+    if (product_math_clocks && execution.grouped_search == app::grouped_search_method::wave_parallel) {
         const auto serial = geometry.serial();
         const auto scalar_scratch = geometry.scalar_scratch();
         const unsigned live_vgprs = serial.first + serial.width;
@@ -58,9 +59,9 @@ inline generated generate_ordinary(codegen::kernel_configuration config, std::st
     const auto layout=app::k0_reference_layout(config, symbol, target);
     std::ostringstream stream;
     std::vector<app::k0_region> regions;
-    const auto front=app::emit_k0_front(stream, layout, &regions, config, symbol, scratch, target);
+    const auto front=app::emit_k0_front(stream, layout, &regions, config, symbol, profile, scratch, target);
     app::k0_source source(stream, &regions);
-    const auto ordinary=app::emit_k0_body(source, front, layout, config, profile, d_store_cache);
+    const auto ordinary=app::emit_k0_body(source, front, layout, config, profile, d_store_cache, execution);
     source.append("TL-07b", "beta_zero_output", ordinary.beta_zero);
     source.append("TL-07c", "beta_active_output", ordinary.beta_active);
     source.append("TL-14d", "trailer", layout.trailer);

@@ -17,10 +17,14 @@ struct reduction_tail_bindings {
     accumulator_range accumulator;
 };
 
+enum class tail_load_notes { omit, include_components };
+
 struct reduction_tail_layout {
     reduction_read_layout local_reads{};
     std::array<unsigned, 2> local_write_pitch{544, 576};
     unsigned buffer_select_bit=0x2000, b_pad_interval=256;
+    mfma_operand_suffix fp16_mfma_spelling=mfma_operand_suffix::separated_f16;
+    tail_load_notes load_notes=tail_load_notes::omit;
 };
 
 namespace reduction_tail_detail {
@@ -132,12 +136,15 @@ inline void lds_aliases(writer& w, const reduction_tail_bindings& b, bool releas
     }
 }
 
-inline void tail_global_reads(writer& w, register_name dest, const batch_read_registers& read, char tensor) {
+inline void tail_global_reads(writer& w, register_name dest, const batch_read_registers& read, char tensor,
+    tail_load_notes notes) {
     w.comment("Update M0 for DTLDS");
     w.block(std::string("Tail global read ")+tensor);
     const auto count=dest.range.width;
     for (unsigned i=0;i<count;++i) {
         const unsigned pair=i/2, half=(i%2)*(count/2);
+        if (notes==tail_load_notes::include_components)
+            w.comment("g2l="+std::to_string(pair)+", load component 0");
         auto staging=named(dest, pair, 1, true);
         std::get<symbolic_register>(staging.format).extra_offset=half;
         staging.value=dest.range.part(reduction_detail::d16_staging_index(i, count));
@@ -199,7 +206,8 @@ inline kernel_assembly emit_reduction_no_load(const reduction_tail_bindings& b, 
         }
         const auto state=i==0 ? reduction_detail::iteration_state::keep_prefetch
                               : reduction_detail::iteration_state::drain_pipeline;
-        reduction_detail::compute_iteration(w, mfma_operands(b, i), b.accumulator, i, 0, i==0 ? 5:0, state);
+        reduction_detail::compute_iteration(w, mfma_operands(b, i), b.accumulator, i, 0, i==0 ? 5:0, state,
+            {}, matrix_layout_order::ba, true, layout.fp16_mfma_spelling);
     }
     w.label("label_toPGR1end_OrdNLL");
     w.label("label_PrefetchGlobalLastIterEnd");
@@ -240,9 +248,9 @@ inline kernel_assembly emit_reduction_tail(const reduction_tail_bindings& b, con
     writer w;
     const auto ranges=staging_ranges(b);
     const std::array staging{register_name{staging_names[0], ranges[0]}, register_name{staging_names[1], ranges[1]}};
-    tail_global_reads(w, staging[0], b.reads[0], 'A');
+    tail_global_reads(w, staging[0], b.reads[0], 'A', layout.load_notes);
     w.blank();
-    tail_global_reads(w, staging[1], b.reads[1], 'B');
+    tail_global_reads(w, staging[1], b.reads[1], 'B', layout.load_notes);
     w.op("2wait for global read", "s_waitcnt", "vmcnt(0)");
     w.assembly.sections.emplace_back(reference_comment{"Skip force waitcnt0", reference_comment_style::line});
     w.op("", "s_barrier");
@@ -291,7 +299,7 @@ inline kernel_assembly emit_reduction_tail(const reduction_tail_bindings& b, con
     reduction_detail::pack_b(w, values);
     mask_tail_operands(w, b, values);
     w.op("", "s_nop", 1);
-    reduction_detail::mfma(w, values, b.accumulator);
+    reduction_detail::mfma(w, values, b.accumulator, 2, {}, matrix_layout_order::ba, layout.fp16_mfma_spelling);
     w.block("closeLoop loopL finalLoop=1 tailLoop=1");
     const auto loop=named(b.loop_counter), original=named(b.original_loop_counter);
     w.op("dec counterL (tailLoop)", "s_sub_i32", loop, loop, hex(16));

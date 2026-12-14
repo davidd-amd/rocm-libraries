@@ -583,6 +583,15 @@ TEST_CASE("Optimized output applies the D cache policy to writes and leaves LDS 
     tensilelite::test::typed_assembly::check_d_store_cache(output, descriptors[1].range, expected, 24);
 }
 
+TEST_CASE("Optimized stores keep their store delays without the activation waits",
+    "[isolated-unit][optimized-output][cdna-emission]") {
+    const c::output_setup bindings{{}, {0, 4}, regs.lane.lanes, input.store_descriptors, regs.epilogue};
+    auto args = store_args;
+    args.transcendental_wait = c::activation_transcendental_wait::not_required;
+    const auto output = c::emit_optimized_output_stores(bindings, {0, 512}, args, store_regs);
+    tensilelite::test::typed_assembly::check_activation_waits(output, 24, 12, false);
+}
+
 TEST_CASE("Optimized stores reject scratch and result binds that would lose a live value", "[isolated-unit][optimized-output]") {
     const c::output_setup bindings{{}, {0, 4}, regs.lane.lanes, input.store_descriptors, regs.epilogue};
     auto registers=store_regs;

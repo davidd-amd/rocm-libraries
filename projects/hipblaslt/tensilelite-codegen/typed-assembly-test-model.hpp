@@ -127,4 +127,22 @@ inline void check_d_store_cache(const codegen::kernel_assembly& assembly,
     }));
 }
 
+
+inline void check_activation_waits(const codegen::kernel_assembly& assembly,
+    std::size_t transcendental_ops, std::size_t other_nops, bool waits_required) {
+    const program code(assembly);
+    const auto is_transcendental = [](const operation& op) {
+        return op.opcode() == "v_exp_f32" || op.opcode() == "v_rcp_f32";
+    };
+    const auto is_transcendental_wait = [](const operation& op) {
+        return op.opcode() == "s_nop" && op.style && op.style->comment == "1 wait states";
+    };
+    CHECK(static_cast<std::size_t>(std::ranges::count_if(code.ops, is_transcendental)) == transcendental_ops);
+    CHECK(static_cast<std::size_t>(std::ranges::count_if(code.ops, is_transcendental_wait)) ==
+          (waits_required ? transcendental_ops : 0));
+    CHECK(static_cast<std::size_t>(std::ranges::count_if(code.ops, [&](const operation& op) {
+        return op.opcode() == "s_nop" && !is_transcendental_wait(op);
+    })) == other_nops);
+}
+
 } // namespace tensilelite::test::typed_assembly

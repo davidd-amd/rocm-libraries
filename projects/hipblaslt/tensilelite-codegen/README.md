@@ -195,6 +195,24 @@ adds `nt` to the optimized, split workspace, and ordinary D stores. Unit
 tests check these three emitters and verify that reads keep their original
 cache settings.
 
+### Replay the controlled gfx90a K0 recipe
+
+`k0-gfx90a` uses the incumbent 32 × 32 × 32 FP16 characterization recipe
+with inline activation. It uses scalar grouped search with a surplus
+workgroup guard, legacy FP16 MFMA spelling, and gfx90a's activation
+instruction timing. The standalone profile does not have a product ID.
+
+Set `gfx90a_reference` to the retained `inline-activation` directory containing
+`HSS.yaml`, `kernel.s`, and `kernel.o`.
+
+```sh
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
+  -DTL_K0_GFX90A_REFERENCE_DIR="$gfx90a_reference" -DTL_K0_GFX90A_LLVM_MC="$s3_llvm_mc"
+cmake --build "$build" --target generator compare-artifacts --parallel 4
+ctest --test-dir "$build" -L '^integration$' -R '^k0-gfx90a-exact-parity$' \
+  --no-tests=error --output-on-failure
+```
+
 ## Check repeatability
 
 Run the comparator unit checks and both repeatability checks with the settings

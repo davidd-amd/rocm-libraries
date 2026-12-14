@@ -32,11 +32,12 @@ inline void emit_reference_activation_routes(reduction_detail::writer& w, regist
 
 // The operand style can name either an ordinary or an optimized output VGPR.
 inline void emit_reference_activation(reduction_detail::writer& w, activation_kind kind,
-    batch_detail::styled_operand value, register_operand temporary, register_name alpha, register_name beta) {
+    batch_detail::styled_operand value, register_operand temporary, register_name alpha, register_name beta,
+    activation_transcendental_wait transcendental_wait=activation_transcendental_wait::required) {
     using batch_detail::named;
     const auto* reg=std::get_if<register_operand>(&value.value);
     if (!reg) throw std::invalid_argument("activation result must be a register");
-    auto seq=activate(kind, *reg, temporary, alpha.range, beta.range);
+    auto seq=activate(kind, *reg, temporary, alpha.range, beta.range, transcendental_wait);
     if (seq.nodes().empty()) return;
     if (kind==activation_kind::silu) {
         // The shared operation uses the equivalent FP32 hexadecimal literal.
@@ -52,6 +53,7 @@ inline void emit_reference_activation(reduction_detail::writer& w, activation_ki
     }
     std::vector<reference_node_style> styles;
     const auto comments=activation_spec(kind).comments;
+    std::size_t math_step=0;
     const auto same=[](register_operand a, register_operand b) { return a.bank==b.bank && a.first==b.first && a.width==b.width; };
     for (const auto& node:seq.nodes()) {
         const auto& inst=std::get<assembly_instruction>(node);
@@ -63,10 +65,14 @@ inline void emit_reference_activation(reduction_detail::writer& w, activation_ki
                 else if (same(*item, beta.range)) formats[i]=named(beta).format;
             }
         }
-        if (styles.size()>=comments.size()) throw std::invalid_argument("activation comment shape");
-        styles.emplace_back(std::move(formats), comments[styles.size()]);
+        if (inst.opcode=="s_nop") {
+            styles.emplace_back(std::move(formats), "1 wait states");
+        } else {
+            if (math_step>=comments.size()) throw std::invalid_argument("activation comment shape");
+            styles.emplace_back(std::move(formats), comments[math_step++]);
+        }
     }
-    if (styles.size()!=comments.size()) throw std::invalid_argument("activation comment shape");
+    if (math_step!=comments.size()) throw std::invalid_argument("activation comment shape");
     w.assembly.sections.emplace_back(reference_instructions{std::move(seq), std::move(styles)});
 }
 

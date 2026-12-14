@@ -17,6 +17,7 @@ struct optimized_output_inputs {
     register_name mapped_x, stride_d; // Single read-only SGPRs.
     optimized_output_labels labels;
     reference_memory_cache d_store_cache=reference_memory_cache::none;
+    activation_transcendental_wait transcendental_wait=activation_transcendental_wait::required;
 };
 
 struct optimized_output_registers {
@@ -115,7 +116,7 @@ inline void store_variant(writer& w, const output_setup& setup, output_lds_offse
             const auto value=named(r.value_base, alias_offset+i, 1, true);
             w.op("*= ScaleAlphaVecVMul", "v_mul_f32", value, r.scale, value);
             w.op("C += bias", "v_add_f32", value, r.bias, value);
-            emit_reference_activation(w, activation, value, r.activation, e.activation_alpha, e.activation_beta);
+            emit_reference_activation(w, activation, value, r.activation, e.activation_alpha, e.activation_beta, in.transcendental_wait);
             if (first+i) row_increment(w, d, in.stride_d, r.scratch);
             w.memory({.bytes = 0, .offen = true, .cache = in.d_store_cache}, "store D", "buffer_store_dword",
                 r.value_pair.part(i), r.d_address, named(d, 0, 4), 0);

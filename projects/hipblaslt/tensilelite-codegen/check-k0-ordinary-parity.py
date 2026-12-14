@@ -67,6 +67,15 @@ PROFILES = {
         object=PinnedFile("kernel.o", "e580f8a6255c411d696687c34f0ce333f29ca4bf36c83d775f976ddc25996c25"),
         assembly_bytes=435298,
     ),
+    "k0-gfx90a": Profile(
+        capture="gfx90a inline activation / temporal D",
+        target="gfx90a",
+        writer_revision="dfafc585d01f998bd95aa19cb590808080314514",
+        solution=PinnedFile("HSS.yaml", "ed87533b4a8f9ce3f4807fd33a0537eb980751dc3763ff5354cf67de12da4c93"),
+        assembly=PinnedFile("kernel.s", "1d180480486090521c272eed87bfe37e071182b57b8431475672795d57f296e7"),
+        object=PinnedFile("kernel.o", "c9b6f027a0267fe3f043c3050a41ed5827210061db195e759e491d0dbd7c2db2"),
+        assembly_bytes=402851,
+    ),
 }
 
 

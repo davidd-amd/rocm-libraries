@@ -91,6 +91,7 @@ if(BUILD_TESTING)
 
     add_codegen_unit_test(target-architecture-test target-architecture-test.cpp)
     add_codegen_unit_test(cdna-workgroup-budget-test cdna-workgroup-budget-test.cpp)
+    add_codegen_unit_test(k0-execution-policy-test k0-execution-policy-test.cpp)
     add_codegen_unit_test(kernel-configuration-test kernel-configuration-test.cpp MIXED)
     target_link_libraries(kernel-configuration-test PRIVATE compute-probe-builder probe-planning register-allocation)
     add_codegen_unit_test(k1-reduction-tail-test k1-reduction-tail-test.cpp)
@@ -664,6 +665,10 @@ if(BUILD_TESTING)
     set(TL_K0_GFX942_NT_REFERENCE_DIR "" CACHE PATH "Retained gfx942 K0 reference with non-temporal D stores")
     add_ordinary_k0_parity(k0-gfx942-nt-d TL_K0_GFX942_NT_REFERENCE_DIR TL_K0_GFX942_LLVM_MC
         HSS_BH_Bias.yaml kernel.s kernel.o)
+
+    set(TL_K0_GFX90A_REFERENCE_DIR "" CACHE PATH "Retained ordinary gfx90a K0 reference")
+    set(TL_K0_GFX90A_LLVM_MC "" CACHE FILEPATH "Pinned AMD LLVM 22 assembler for the gfx90a K0 object")
+    add_ordinary_k0_parity(k0-gfx90a TL_K0_GFX90A_REFERENCE_DIR TL_K0_GFX90A_LLVM_MC HSS.yaml kernel.s kernel.o)
 
     set(TL_K1_REFERENCE_DIR "" CACHE PATH "Pinned grouped K1 capture directory for the TL-16 checks")
     if(TL_ENABLE_ASSEMBLY_CHECKS AND TL_K1_REFERENCE_DIR)

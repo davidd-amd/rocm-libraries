@@ -23,6 +23,7 @@ struct output_variant_inputs {
     unsigned bias_lds, scale_lds; // The two staged FP32 planes.
     std::array<unsigned, 2> tile{32, 32};
     reference_memory_cache d_store_cache=reference_memory_cache::none;
+    activation_transcendental_wait transcendental_wait=activation_transcendental_wait::required;
 };
 
 struct output_route_labels {
@@ -264,7 +265,7 @@ inline void final_element(writer& w, const output_variant_inputs& in, const outp
     w.op("*= ScaleAlphaVecVMul", "v_mul_f32", accum, path.scale, accum);
     if (old_c) w.op("finalSum = sum*alpha + C*beta", "v_fmac_f32", accum, *old_c, named(in.beta));
     w.op("C += bias", "v_add_f32", accum, path.bias, accum);
-    emit_reference_activation(w, kind, accum, r.activation_tmp, in.activation_alpha, in.activation_beta);
+    emit_reference_activation(w, kind, accum, r.activation_tmp, in.activation_alpha, in.activation_beta, in.transcendental_wait);
     if (!edge && element) row_increment(w, in.descriptors[1], in.stride_d_n, r.row_scratch);
     w.memory({.bytes = 0, .offen = true, .cache = in.d_store_cache}, "store D", "buffer_store_dword", value,
         path.d_offsets[edge ? i : 0], named(in.descriptors[1], 0, 4), 0);

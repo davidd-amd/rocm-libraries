@@ -15,6 +15,8 @@ struct mfma_shape {
     constexpr bool operator==(const mfma_shape&) const=default;
 };
 
+enum class mfma_operand_suffix { separated_f16, joined_f16 };
+
 enum class matrix_layout_order { ba, ab };
 enum class launch_abi { ordinary_offsets, grouped_external };
 
@@ -34,9 +36,10 @@ struct kernel_configuration {
     bool scalar_global_read_offsets, beta_only_bias;
 };
 
-inline constexpr std::string_view mfma_opcode(mfma_shape shape) {
+inline constexpr std::string_view mfma_opcode(mfma_shape shape,
+    mfma_operand_suffix suffix=mfma_operand_suffix::separated_f16) {
     if (shape!=mfma_shape{}) throw std::invalid_argument("unsupported MFMA shape");
-    return "v_mfma_f32_16x16x16_f16";
+    return suffix==mfma_operand_suffix::joined_f16 ? "v_mfma_f32_16x16x16f16" : "v_mfma_f32_16x16x16_f16";
 }
 
 inline constexpr std::string_view validate_configuration(const kernel_configuration& config) {

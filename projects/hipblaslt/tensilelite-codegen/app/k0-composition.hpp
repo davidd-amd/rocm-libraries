@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "k0-execution-policy.hpp"
 #include "k0-output-setup.hpp"
 #include "k0-workspace.hpp"
 
@@ -12,14 +13,17 @@ inline k0_reduction emit_k0_reduction(const codegen::kernel_entry_bindings& entr
     const codegen::routed_arguments& route, const codegen::batch_addresses& batch,
     codegen::accumulator_range accumulators, codegen::register_name count=k0_loop_counter,
     codegen::register_name original_count=k0_original_loop_counter,
-    const codegen::kernel_configuration& config=ordinary_gfx950) {
+    const codegen::kernel_configuration& config=ordinary_gfx950, k0_execution_policy execution={}) {
     using namespace codegen;
     constexpr reduction_prefetch_labels prefetch_labels{"label_ShadowInitStart", "label_PrefetchGlobalLastIterEnd",
         "label_NoBranch_0", "label_skipPGR2_1", "label_skipPGR2_2", "label_openLoopL", "label_toPGR1",
         "label_LoopEndL", "label_LoopBeginL"};
     constexpr reduction_main_loop_labels main_labels{prefetch_labels.loop_begin, prefetch_labels.loop_end,
         prefetch_labels.one_step, "label_GSU_3", "label_OptNLL_End", "label_toPGR1end_OptNLL"};
-    const auto b=bind_k0_reduction(entry, route, batch.reads, accumulators, count, original_count, config);
+    auto b=bind_k0_reduction(entry, route, batch.reads, accumulators, count, original_count, config);
+    b.loop.fp16_mfma_spelling = execution.fp16_mfma_spelling;
+    b.tail_layout.fp16_mfma_spelling = execution.fp16_mfma_spelling;
+    b.tail_layout.load_notes = execution.load_notes;
     auto ordinary=emit_reduction_indices(b.indices, b.index_registers, false);
     auto grouped=emit_reduction_indices(b.indices, b.index_registers, true);
     auto prefetch=emit_reduction_prefetch(b.prefetch, prefetch_labels, b.prefetch_layout, accumulators);
@@ -38,7 +42,7 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
     codegen::register_name tiles_x, codegen::register_name tiles_y,
     const codegen::batch_address_registers& batch_registers, codegen::accumulator_range accumulators,
     const codegen::kernel_configuration& config=ordinary_gfx950,
-    k0_source_profile profile=k0_source_profile::historical) {
+    k0_source_profile profile=k0_source_profile::historical, k0_execution_policy execution={}) {
     using namespace codegen;
     const auto bindings=bind_k0_split_traversal(entry, route, raw, tiles_x, tiles_y, batch_registers, config, profile);
     auto coordinates=emit_split_coordinates(raw, bindings.coordinates, bindings.coordinate_registers);
@@ -49,7 +53,7 @@ inline k0_split_traversal emit_k0_split_traversal(const codegen::kernel_entry_bi
     auto partition=compose_split_partition(std::move(coordinates), std::move(mapped), std::move(loop),
         bindings.stagger, bindings.stagger_registers);
     auto reduction=emit_k0_reduction(entry, route, batch, accumulators,
-        partition.loop.count.remaining, partition.loop.count.original, config);
+        partition.loop.count.remaining, partition.loop.count.original, config, execution);
     return {std::move(partition), std::move(batch), std::move(reduction)};
 }
 
@@ -57,10 +61,12 @@ inline k0_output_setup emit_k0_output_setup(const codegen::kernel_entry_bindings
     const codegen::routed_arguments& route, const k0_split_traversal& traversal,
     const codegen::batch_address_inputs& batch,
     const codegen::kernel_configuration& config=ordinary_gfx950,
-    codegen::reference_memory_cache d_store_cache=codegen::reference_memory_cache::none) {
+    codegen::reference_memory_cache d_store_cache=codegen::reference_memory_cache::none,
+    codegen::activation_transcendental_wait transcendental_wait=codegen::activation_transcendental_wait::required) {
     using namespace codegen;
     auto bindings=bind_k0_output_setup(entry, route, traversal, batch, config);
     bindings.stores.d_store_cache=d_store_cache;
+    bindings.stores.transcendental_wait=transcendental_wait;
     const auto accumulators=traversal.reduction.accumulators;
     auto ordinary=emit_output_setup(accumulators, bindings.ordinary, bindings.setup_registers, output_setup_entry::ordinary);
     auto optimized=emit_output_setup(accumulators, bindings.optimized, bindings.setup_registers, output_setup_entry::optimized);

@@ -27,6 +27,7 @@ struct reduction_main_loop_registers {
     std::array<unsigned, 2> local_write_pitch{544, 576}, tile{32, 32};
     unsigned depth_u=32, workgroup_threads=256, buffer_select_bit=0x2000;
     bool emit_priority=true;
+    mfma_operand_suffix fp16_mfma_spelling=mfma_operand_suffix::separated_f16;
 };
 
 struct reduction_main_loop_labels {
@@ -57,14 +58,15 @@ inline void pack_b(writer& w, const reduction_operand_pairs& p) {
 }
 
 inline void mfma(writer& w, const reduction_operand_pairs& p, accumulator_range acc, unsigned extra_range_zeros=2,
-    mfma_shape shape={}, matrix_layout_order order=matrix_layout_order::ba) {
+    mfma_shape shape={}, matrix_layout_order order=matrix_layout_order::ba,
+    mfma_operand_suffix suffix=mfma_operand_suffix::separated_f16) {
     if (acc.width!=4 || acc.first%4 || acc.first>prototype_register_bound-acc.width)
         throw std::invalid_argument("reduction MFMA accumulator range");
     const auto first=std::to_string(acc.first), last=std::to_string(acc.first+acc.width-1);
     const auto dest="acc["+first+":"+last+"]";
     const auto lhs=order==matrix_layout_order::ba ? p.b : p.a;
     const auto rhs=order==matrix_layout_order::ba ? p.a : p.b;
-    w.op("left value = acc["+first+"+0:"+last+"+0]", mfma_opcode(shape),
+    w.op("left value = acc["+first+"+0:"+last+"+0]", mfma_opcode(shape, suffix),
         std::string_view(dest), range(lhs, 0, 2, extra_range_zeros), range(rhs, 0, 2, extra_range_zeros),
         std::string_view(dest));
 }
@@ -114,7 +116,8 @@ enum class iteration_state { keep_prefetch, drain_pipeline };
 
 inline void compute_iteration(writer& w, const reduction_operand_pairs& p, accumulator_range acc,
     unsigned iteration, unsigned writes, unsigned reads, iteration_state state=iteration_state::keep_prefetch,
-    mfma_shape shape={}, matrix_layout_order order=matrix_layout_order::ba, bool emit_priority=true) {
+    mfma_shape shape={}, matrix_layout_order order=matrix_layout_order::ba, bool emit_priority=true,
+    mfma_operand_suffix suffix=mfma_operand_suffix::separated_f16) {
     auto text="wait for prior local read local write old=0, new="+std::to_string(writes+reads)+
         " newLW="+std::to_string(writes)+" newLR="+std::to_string(reads);
     if (iteration==0) text+=" for iteration == 0";
@@ -123,7 +126,7 @@ inline void compute_iteration(writer& w, const reduction_operand_pairs& p, accum
     w.comment("pack scheduling: packAIdx:0, packBIdx:2");
     pack_b(w, p);
     w.op("VALU packing writes to be consumed by matrix instruction", "s_nop", 1);
-    mfma(w, p, acc, 2, shape, order);
+    mfma(w, p, acc, 2, shape, order, suffix);
     const bool next_read=state==iteration_state::keep_prefetch;
     if (next_read && emit_priority) priority(w, 0);
     w.comment("numPrefetchIter="+std::to_string(next_read ? iteration : 0));
@@ -146,13 +149,15 @@ inline void steady_iteration(writer& w, const reduction_main_loop_registers& r, 
     writes_and_loads(w, r, prefetch);
     swap_buffers(w, r);
     const auto writes=scheduled_writes(r);
-    compute_iteration(w, r.operands[0], acc, 0, writes, 5, iteration_state::keep_prefetch, r.mfma, r.matrix_order, r.emit_priority);
+    compute_iteration(w, r.operands[0], acc, 0, writes, 5, iteration_state::keep_prefetch,
+        r.mfma, r.matrix_order, r.emit_priority, r.fp16_mfma_spelling);
     w.blank();
     schedule_iteration(w, 1);
     wait_count(w, "lgkmcnt", 0, "3wait for local write");
     lds_sync(w, prefetch ? "PGR, and wait until LW done to sync" : "noLoadLoop sync", r.workgroup_threads);
     local_read_operands(w, r.operands[0], r.read_address[0], r.read_address[1], 0, prefetch ? 1 : 0, false, r.local_reads);
-    compute_iteration(w, r.operands[1], acc, 1, writes, 5, iteration_state::keep_prefetch, r.mfma, r.matrix_order, r.emit_priority);
+    compute_iteration(w, r.operands[1], acc, 1, writes, 5, iteration_state::keep_prefetch,
+        r.mfma, r.matrix_order, r.emit_priority, r.fp16_mfma_spelling);
 }
 
 inline void finish_main_loop(writer& w, const reduction_main_loop_registers& r, const reduction_main_loop_labels& l) {
@@ -217,10 +222,12 @@ inline void drain_prefetched_loop(writer& w, const reduction_main_loop_registers
     schedule_iteration(w, 0, " (last unrolled loop)");
     local_read_operands(w, r.operands[1], r.read_address[0], r.read_address[1], 1, 0, false, r.local_reads);
     if (r.emit_priority) priority(w, 3);
-    compute_iteration(w, r.operands[0], acc, 0, 0, 5, iteration_state::keep_prefetch, r.mfma, r.matrix_order, r.emit_priority);
+    compute_iteration(w, r.operands[0], acc, 0, 0, 5, iteration_state::keep_prefetch,
+        r.mfma, r.matrix_order, r.emit_priority, r.fp16_mfma_spelling);
     w.blank();
     schedule_iteration(w, 1, " (last unrolled loop)");
-    compute_iteration(w, r.operands[1], acc, 1, 0, 0, iteration_state::drain_pipeline, r.mfma, r.matrix_order);
+    compute_iteration(w, r.operands[1], acc, 1, 0, 0, iteration_state::drain_pipeline,
+        r.mfma, r.matrix_order, r.emit_priority, r.fp16_mfma_spelling);
 }
 
 inline void optimized_no_load(writer& w, const reduction_main_loop_registers& r, const reduction_main_loop_labels& l,

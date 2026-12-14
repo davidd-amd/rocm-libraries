@@ -67,6 +67,27 @@ TEST_CASE("Ordinary output changes the cache policy of D stores without changing
     }
 }
 
+TEST_CASE("Ordinary stores keep their store delays when activation needs no transcendental waits",
+    "[isolated-unit][output-variant][cdna-emission]") {
+    auto inputs = fixture::variant_inputs;
+    inputs.transcendental_wait = c::activation_transcendental_wait::not_required;
+
+    // Three activation arms have an exponential and a reciprocal. Each writes four
+    // outputs for each edge condition. There is still a store delay after each batch.
+    constexpr std::size_t transcendentals = 48;
+    constexpr std::size_t store_delays = 24;
+    SECTION("Beta zero") {
+        const auto output = c::emit_beta_zero_output(inputs, fixture::variant_registers,
+            fixture::zero_labels, fixture::active_labels.entry);
+        tensilelite::test::typed_assembly::check_activation_waits(output, transcendentals, store_delays, false);
+    }
+    SECTION("Beta active") {
+        const auto output = c::emit_beta_active_output(inputs, fixture::variant_registers,
+            fixture::beta_reads, fixture::active_labels);
+        tensilelite::test::typed_assembly::check_activation_waits(output, transcendentals, store_delays, false);
+    }
+}
+
 TEST_CASE("Beta-zero output clips 32x16 tiles", "[integration]") {
     o::check_narrow_tile(o::fixture{}, false);
 }

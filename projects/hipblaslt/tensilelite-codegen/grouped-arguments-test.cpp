@@ -6,6 +6,7 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include <algorithm>
@@ -158,6 +159,41 @@ TEST_CASE("Grouped selection counts exact and partial tiles at record boundaries
     SECTION("The next workgroup starts the third record at local zero") {
         check_selection(18, 2, 0, {{12, 16}, {28, 16}, {44, 16}});
     }
+}
+
+TEST_CASE("Scalar grouped search ends surplus workgroups before reading a selected argument record",
+          "[isolated-unit][grouped][arguments]") {
+    constexpr c::grouped_strides strides{124, 228};
+    constexpr c::grouped_scalar_selection_policy policy{c::argument_type_bit_layout::internal_flags, "has_tile"};
+    const auto selection = c::emit_grouped_selection(entry, strides, registers, labels, {32, 32}, policy);
+
+    SECTION("The last tile of a single packed record still selects the record") {
+        auto machine = workload(4, strides.packed, 1, {33}, 1);
+        CHECK(machine.execute(selection.instructions).empty());
+        CHECK(machine.read(selection.local_workgroup) == 1);
+        CHECK(machine.read(selection.problem_index) == 0);
+    }
+    SECTION("The last tile of the last external record still takes the external route") {
+        auto machine = workload(0, strides.external, 4, {33, 65}, 2);
+        CHECK(machine.execute(selection.instructions) == "external_load");
+        CHECK(machine.read(selection.local_workgroup) == 2);
+        CHECK(machine.read(selection.problem_index) == 1);
+    }
+    SECTION("A surplus workgroup takes the exit on either side of the single record fast path") {
+        const bool single = GENERATE(true, false);
+        auto machine = single ? workload(4, strides.packed, 2, {33}, 1)
+                              : workload(0, strides.external, 5, {33, 65}, 2);
+        CHECK(machine.execute(selection.instructions) == "s_endpgm");
+        REQUIRE(machine.loads.size() == (single ? 1 : 2));
+        CHECK(machine.loads.back() == std::pair{single ? 4u : strides.external, 16u});
+    }
+}
+
+TEST_CASE("Scalar surplus exits cannot reuse routing labels", "[isolated-unit][grouped][arguments]") {
+    const auto guard = GENERATE(std::string_view{}, labels.load_external);
+    const c::grouped_scalar_selection_policy invalid{c::argument_type_bit_layout::internal_flags, guard};
+    REQUIRE_THROWS_MATCHES(c::emit_grouped_selection(entry, {124, 228}, registers, labels, {32, 32}, invalid),
+        std::invalid_argument, Catch::Matchers::Message("grouped surplus guard label must be nonempty and distinct"));
 }
 
 TEST_CASE("Grouped selection rejects layouts that cannot safely walk dimension records", "[isolated-unit][grouped][arguments]") {

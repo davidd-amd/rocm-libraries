@@ -35,6 +35,7 @@ TEST_CASE("Generation requests identify the solution configuration without gener
                 {"k0-32x16", "gfx950", c::launch_abi::ordinary_offsets, 16},
                 {"k0-gfx942", "gfx942", c::launch_abi::ordinary_offsets, 32},
                 {"k0-gfx942-nt-d", "gfx942", c::launch_abi::ordinary_offsets, 32},
+                {"k0-gfx90a", "gfx90a", c::launch_abi::ordinary_offsets, 32},
             }));
         CAPTURE(solution);
         const auto request = k::standalone_request(solution);
@@ -101,6 +102,16 @@ TEST_CASE("Ordinary kernel profiles resolve to the captured tile and worker inpu
                                                    profile->target);
         CHECK(facts.cu_occupancy == 5);
         CHECK(facts.math_clocks_unrolled_loop == 412);
+    }
+    SECTION("The gfx90a replay stays outside product admission and has no cycle estimate") {
+        const auto* profile = k::replay_profile("k0-gfx90a");
+        REQUIRE(profile);
+        CHECK_FALSE(profile->product_id);
+        CHECK(profile->d_cache_policy == c::d_store_cache_policy::temporal);
+        const auto facts = k::detail::k0_worker_facts(profile->configuration, profile->math_clocks_unrolled_loop,
+                                                   profile->target);
+        CHECK(facts.cu_occupancy == 5);
+        CHECK(facts.math_clocks_unrolled_loop == 0);
     }
     SECTION("An unknown profile is rejected instead of falling back to product K0")
     {

@@ -32,8 +32,6 @@ using batch_detail::hex;
 using batch_detail::named;
 using shape=grouped_wave_search;
 
-inline constexpr std::string_view product_mask_comment="mask ArgType domain (bits 8+ are internal flags)";
-
 inline void validate(const kernel_entry_bindings& entry, const grouped_selection_registers& scalar,
     const grouped_labels& routes, const grouped_wave_search& wave, const grouped_wave_labels& labels) {
     if (!wave.active_chunks || wave.active_chunks>shape::max_chunks)
@@ -209,7 +207,7 @@ inline grouped_selection emit_grouped_wave_selection(const kernel_entry_bindings
     validate(entry, r, labels, config, wave);
     const scratch vg{config.scratch, make_scalar_register_operand(register_index{r.remainder.first}, register_count{2}), config.active_chunks};
     writer w;
-    grouped_detail::begin_selection(w, entry, strides, r, labels, product_mask_comment);
+    grouped_detail::begin_selection(w, entry, strides, r, labels, grouped_detail::product_mask_comment);
     w.op("if gemm_count is 1?", "s_cmpk_eq_u32", entry.gemm_count, 1);
     w.op("one gemm: the scalar path below", "s_cbranch_scc1", wave.one);
     w.block("Grouped Gemm:: wave-parallel search, "+std::to_string(shape::lanes)+" gemms per chunk, "+
@@ -233,11 +231,8 @@ inline grouped_selection emit_grouped_wave_selection(const kernel_entry_bindings
     w.block("Grouped Gemm:: noLoadLoop");
     w.label(labels.last);
     grouped_detail::emit_group_tiles(w, entry, r, r.walk_base.part(0), config.macro_tile);
-    w.op("wg < tiles of every gemm?", "s_cmp_lt_u32", named(entry.workgroups), r.cumulative);
-    w.branch("s_cbranch_scc1", wave.has_tile);
-    w.op("past the last tile of every gemm: no work", "s_endpgm");
-    w.label(wave.has_tile);
-    return grouped_detail::finish_selection(w, entry, strides, r, labels, product_mask_comment);
+    grouped_detail::guard_surplus_workgroup(w, entry.workgroups, r.cumulative, wave.has_tile);
+    return grouped_detail::finish_selection(w, entry, strides, r, labels, grouped_detail::product_mask_comment);
 }
 
 } // namespace tensilelite::codegen
