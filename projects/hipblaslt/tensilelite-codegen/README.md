@@ -62,13 +62,17 @@ ctest --test-dir "$build" -R '^(kernel-configuration-test|k0-16x16-exact-parity)
 
 ## Standalone LLVM code generation
 
-Build with the LLVM 20.1.2 AMDGPU development headers and shared library. For
-ordinary K0 and the 16×16 control, the generator builds one LLVM kernel
-function. LLVM lowers the division by DepthU, split-one branch, reciprocal
-quotient and remainder, split-local count adjustment, and saved count. A
-gfx950 machine pass validates the divider's physical registers and selects
-the original encodings and EXEC schedule. The shared composer formats the
-selected instructions with the original aliases and comments.
+Build with the LLVM 20.1.2 AMDGPU development headers and shared library.
+For K0, LLVM lowers the full-tile split-count region from unsigned division,
+remainder, and control flow in IR. The C++ generator binds the block's inputs,
+outputs, and scratch registers to its K0 register layout. LLVM's assembly
+becomes part of K0, with the same kernel symbol, argument layout, and resource
+descriptor as the original.
+
+The CPU checks execute the emitted arithmetic against an integer reference,
+assemble the complete kernel, and verify the launch ABI and all bytes outside
+the split-count region. K1 and the 16×16 control retain their whole-file
+comparisons.
 
 ```sh
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_CODEGEN=ON
@@ -79,8 +83,9 @@ ctest --test-dir "$build" --no-tests=error --output-on-failure
 
 For a nonstandard LLVM installation, set `TL_LLVM_INCLUDE_DIR` to the directory
 holding `llvm` and `llvm-c` and `TL_LLVM_LIBRARY` to the full path of the
-shared library. An LLVM build reports a generation error if the split count
-does not lower to the expected instructions and register bindings.
+shared library. An LLVM build reports a generation error if lowering exceeds
+the block's scratch registers or emits operations outside its arithmetic and
+local branch contract.
 
 ## gfx1100 WMMA GEMM
 

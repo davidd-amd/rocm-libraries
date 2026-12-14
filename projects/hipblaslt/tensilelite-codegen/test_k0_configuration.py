@@ -10,7 +10,8 @@ import subprocess
 from tempfile import mkdtemp
 
 from artifact_compare import ArtifactSetMismatch, compare_artifact_sets, require_equal_bytes, sha256
-from test_k0_composition import ASSEMBLY, artifact_hashes, prepare_run, read_reference
+from test_k0_composition import (ASSEMBLY, artifact_hashes, prepare_run, read_reference,
+                                 verify_llvm_split_count)
 from test_k0_exact_parity import source_checkout, stage, verify_mutations
 
 
@@ -24,9 +25,14 @@ def check_configuration(args, work):
                    cwd=work, check=True)
     if (selected / ASSEMBLY).is_symlink():
         raise ValueError('expected configuration to create a new assembly file')
-    for output in (legacy, selected):
-        compare_artifact_sets(original, output)
+    compare_artifact_sets(legacy, selected)
     checked = (selected / ASSEMBLY).read_bytes()
+    if args.llvm_split_count:
+        verify_llvm_split_count(reference, checked, spans)
+        accepted = stage(work / 'accepted-llvm-assembly', checked)
+    else:
+        compare_artifact_sets(original, selected)
+        accepted = original
     if args.previous:
         require_equal_bytes(args.previous.read_bytes(), checked, 'preparation baseline')
 
@@ -44,7 +50,7 @@ def check_configuration(args, work):
     else:
         raise ValueError('missing assembly passed the comparison')
     replacement = 0x20 if checked[0] != 0x20 else 0x0a
-    mutations = verify_mutations(original, reference, (
+    mutations = verify_mutations(accepted, checked, (
         ('changed', bytes([replacement]) + checked[1:], (0, checked[0], replacement)),
     ), work / 'mutations', spans)
     return {'passed': True, 'source_revision': source_checkout(),
@@ -61,13 +67,14 @@ def main():
     for name in ('program', 'span-map', 'output', 'report'):
         parser.add_argument('--' + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument('--previous', type=Path)
+    parser.add_argument('--llvm-split-count', action='store_true')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     work = Path(mkdtemp(prefix='k0-configuration-', dir=args.output))
     result = check_configuration(args, work)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + '\n')
-    print(f'K0 configuration preserved {result["bytes"]} bytes. Evidence in {work}')
+    print(f'Both K0 commands produced the same {result["bytes"]} assembly bytes. Evidence in {work}')
 
 
 if __name__ == '__main__':

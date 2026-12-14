@@ -11,7 +11,8 @@ import subprocess
 from tempfile import mkdtemp
 
 from artifact_compare import require_equal_bytes, sha256 as file_sha256
-from test_k0_composition import (ASSEMBLY, artifact_hashes, assemble, prepare_run, read_reference)
+from test_k0_composition import (ASSEMBLY, LLVM_SPLIT_COUNT_REGION, artifact_hashes, assemble,
+                                 prepare_run, read_reference, verify_llvm_split_count)
 from test_k0_exact_parity import source_checkout, tools
 from test_mapped_probe import CPU
 
@@ -112,12 +113,26 @@ def run_audit(args, work, report):
     cases, used_spans = check_cases(matrix, request, reference, spans, set(tested), args.owner)
     artifacts = prepare_run(work, 'candidate', '--emit-k0', args.program)
     candidate = (artifacts / ASSEMBLY).read_bytes()
+    offset_change = 0
+    shift_at = len(reference)
+    if args.llvm_split_count:
+        _, shift_at, candidate_stop = verify_llvm_split_count(reference, candidate, spans)
+        offset_change = candidate_stop - shift_at
+        for case in cases.values():
+            if LLVM_SPLIT_COUNT_REGION in case['spans']:
+                case['assembly_spans'] = 'match outside LLVM split-count region'
     results = []
     for span in used_spans:
         start, stop = span['start_byte'], span['end_byte']
-        require_equal_bytes(reference[start:stop], candidate[start:stop], span['region'])
+        actual_start = start + (offset_change if start >= shift_at else 0)
+        actual_stop = stop + (offset_change if stop >= shift_at else 0)
+        actual = candidate[actual_start:actual_stop]
+        llvm_region = args.llvm_split_count and span['region'] == LLVM_SPLIT_COUNT_REGION
+        if not llvm_region:
+            require_equal_bytes(reference[start:stop], actual, span['region'])
         results.append({'region': span['region'], 'owner': span['owner'], 'offset': start,
-                        'bytes': stop - start, 'sha256': span['sha256']})
+                        'candidate_offset': actual_start, 'bytes': len(actual),
+                        'sha256': sha256(actual).hexdigest(), 'exact_reference_match': not llvm_region})
     assemble(artifacts, args)
     toolchain = tools(args)
     toolchain['unit-test'] = {'path': str(args.unit_test), 'sha256': file_sha256(args.unit_test)}
@@ -132,6 +147,7 @@ def main():
     for name in ('program', 'unit-test', 'matrix', 'span-map', 'llvm-mc', 'llvm-readobj', 'output', 'report'):
         parser.add_argument('--' + name, required=True, type=lambda arg: Path(arg).resolve())
     parser.add_argument('--owner', choices=('TL-12a', *FOLLOWUP_CASES), default='TL-12a')
+    parser.add_argument('--llvm-split-count', action='store_true')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)

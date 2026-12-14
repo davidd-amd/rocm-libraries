@@ -10,7 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
-option(TL_ENABLE_LLVM_CODEGEN "Lower ordinary GEMM split counts with LLVM 20.1.2" OFF)
+option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 
 function(add_prototype_executable name source)
     add_executable(${name} ${source})
@@ -34,8 +34,7 @@ target_link_libraries(generator PRIVATE kernel-generation ordinary-composition c
 if(TL_ENABLE_LLVM_CODEGEN)
     find_path(TL_LLVM_INCLUDE_DIR llvm/Target/TargetMachine.h HINTS /usr/lib/llvm-20/include REQUIRED)
     find_library(TL_LLVM_LIBRARY NAMES LLVM-20 LLVM HINTS /usr/lib/llvm-20/lib REQUIRED)
-    add_library(llvm-split-count STATIC
-        llvm-split-count.cpp llvm-reciprocal-divider.cpp llvm-divider-schedule.cpp)
+    add_library(llvm-split-count STATIC llvm-split-count.cpp)
     target_include_directories(llvm-split-count SYSTEM PRIVATE "${TL_LLVM_INCLUDE_DIR}")
     target_compile_options(llvm-split-count PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-split-count PRIVATE "${TL_LLVM_LIBRARY}")
@@ -45,13 +44,15 @@ endif()
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    if(TL_ENABLE_LLVM_CODEGEN)
-        add_prototype_executable(llvm-split-count-test llvm-split-count-test.cpp)
-        target_link_libraries(llvm-split-count-test PRIVATE llvm-split-count)
-        add_test(NAME llvm-split-count COMMAND llvm-split-count-test)
-        set_tests_properties(llvm-split-count PROPERTIES LABELS unit)
-    endif()
     set(fixture_dir "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+    set(llvm_split_count_check_args)
+    if(TL_ENABLE_LLVM_CODEGEN)
+        set(llvm_split_count_check_args --llvm-split-count)
+        add_test(NAME llvm-split-count COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_split_count.py"
+            --program "$<TARGET_FILE:generator>" --reference "${fixture_dir}/k0.s")
+        set_tests_properties(llvm-split-count PROPERTIES LABELS "integration;cpu")
+    endif()
     add_test(NAME k0-span-map COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-k0-span-map.py"
         "${fixture_dir}/k0-span-map.json" "${fixture_dir}/k0-owner-checks.json")
@@ -152,7 +153,7 @@ if(BUILD_TESTING)
                 set(mode repeatability)
             endif()
             add_test(NAME ${check} COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/test_k1_exact_parity.py" --mode "${mode}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_k1_exact_parity.py" ${llvm_split_count_check_args} --mode "${mode}"
                 --program "$<TARGET_FILE:generator>" --fixture "${fixture_dir}"
                 --configuration-test "$<TARGET_FILE:kernel-configuration-test>"
                 --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
@@ -171,7 +172,7 @@ if(BUILD_TESTING)
         set_tests_properties(${stem}-test PROPERTIES LABELS unit)
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME ${stem}-probe COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py" --owner "${owner}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py" ${llvm_split_count_check_args} --owner "${owner}"
                 --program "$<TARGET_FILE:generator>" --unit-test "$<TARGET_FILE:${stem}-test>"
                 --matrix "${fixture_dir}/k0-argument-route-coverage.json" --span-map "${fixture_dir}/k0-span-map.json"
                 --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
@@ -187,31 +188,33 @@ if(BUILD_TESTING)
     if(TL_ENABLE_ASSEMBLY_CHECKS)
         foreach(mode IN ITEMS composition repeatability)
             add_test(NAME k0-${mode} COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_composition.py" --mode "${mode}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_composition.py" ${llvm_split_count_check_args} --mode "${mode}"
                 --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
                 --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
                 --output "${CMAKE_CURRENT_BINARY_DIR}/k0-${mode}"
                 --report "${CMAKE_CURRENT_BINARY_DIR}/k0-${mode}-result.json")
             set_tests_properties(k0-${mode} PROPERTIES LABELS "integration;cpu-assembly")
         endforeach()
-        add_test(NAME k0-exact-parity COMMAND "${Python3_EXECUTABLE}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_exact_parity.py"
-            --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
-            --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
-            --output "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity"
-            --report "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity-result.json")
-        set_tests_properties(k0-span-map k0-composition k0-repeatability PROPERTIES
-            FIXTURES_SETUP k0-parity-prerequisites)
-        set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
-            FIXTURES_REQUIRED k0-parity-prerequisites)
+        if(NOT TL_ENABLE_LLVM_CODEGEN)
+            add_test(NAME k0-exact-parity COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_exact_parity.py"
+                --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
+                --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+                --output "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity"
+                --report "${CMAKE_CURRENT_BINARY_DIR}/k0-exact-parity-result.json")
+            set_tests_properties(k0-span-map k0-composition k0-repeatability PROPERTIES
+                FIXTURES_SETUP k0-parity-prerequisites)
+            set_tests_properties(k0-exact-parity PROPERTIES LABELS "integration;cpu-assembly"
+                FIXTURES_REQUIRED k0-parity-prerequisites)
+        endif()
         add_test(NAME k0-configuration-preparation COMMAND "${Python3_EXECUTABLE}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_configuration.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_k0_configuration.py" ${llvm_split_count_check_args}
             --program "$<TARGET_FILE:generator>" --span-map "${fixture_dir}/k0-span-map.json"
             --output "${CMAKE_CURRENT_BINARY_DIR}/k0-configuration-preparation"
             --report "${CMAKE_CURRENT_BINARY_DIR}/k0-configuration-preparation-result.json")
         set_tests_properties(k0-configuration-preparation PROPERTIES LABELS integration)
         add_test(NAME argument-route-audit-probe COMMAND "${Python3_EXECUTABLE}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_argument_route_audit.py" ${llvm_split_count_check_args}
             --program "$<TARGET_FILE:generator>" --unit-test "$<TARGET_FILE:argument-route-audit-test>"
             --matrix "${fixture_dir}/k0-argument-route-coverage.json" --span-map "${fixture_dir}/k0-span-map.json"
             --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"

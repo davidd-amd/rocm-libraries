@@ -111,15 +111,13 @@ inline LaunchPrograms emit_launch(const kernel::configuration& config,const Laun
 }
 
 inline void write_launch_preamble(std::ostream& out,const kernel::configuration& config,
-                                  const LaunchPrograms& launch,const ReferenceMetadata& metadata,
-                                  std::streamoff* body_start=nullptr) {
+                                  const LaunchPrograms& launch,const ReferenceMetadata& metadata) {
     auto banner=k0::reference_config;
     banner.vgprs=metadata.kernel.registers.vector;
     banner.sgprs=metadata.kernel.registers.scalar;
     banner.subgroup_m=config.workgroup[1];
     banner.subgroup_n=config.workgroup[0];
-    write_gemm_preamble(out,metadata,banner,config.launch_layout,launch.entry,launch.entry_sections,
-                        launch.aliases,body_start);
+    write_gemm_preamble(out,metadata,banner,config.launch_layout,launch.entry,launch.entry_sections,launch.aliases);
 }
 
 }

@@ -31,11 +31,6 @@ struct SplitCountRequest {
     SplitCountScratch scratch;
 };
 
-inline constexpr std::array<std::string_view,8> native_split_count_opcodes{
-    "s_lshr_b32","s_and_b32","s_cmp_eq_u32","s_cbranch_scc1",
-    "s_add_u32","s_cmp_lt_u32","s_cmov_b32","s_mov_b32"
-};
-
 struct SplitCountPrograms {
     ReferenceProgram full_count,tail_count;
     Reg loop_count,original_loop_count,split_remainder;
@@ -89,66 +84,12 @@ inline void validate_split_counts(const SplitCountBindings& bindings,const Split
             throw std::invalid_argument("split count needs distinct labels");
 }
 
-inline ReferenceProgram emit_full_split_division(const SplitCountRequest& request,
-    std::span<const std::string_view> selected={}) {
-    if(!selected.empty() && selected.size()!=19)
-        throw std::invalid_argument("full split divider instruction inventory");
-    const auto& [bindings,in,scratch]=request;
-    const auto loop=bindings.loop_count.full();
-    const auto remainder=bindings.split_index_remainder.word(1);
-    const auto loop_text="s["+std::string(bindings.loop_count.alias)+"]";
-    const auto rem_text="s["+std::string(bindings.split_index_remainder.alias)+"+1]";
-    ReferenceProgram program;
-    emit_batch_read_instruction(program,selected.empty()?"s_and_b32":selected.front(),
-        {remainder,bindings.packed_gsu.full(),BatchReadOperand{in.encoding.count_mask,HexImmediate{}}},
-        "// Restore GSU");
-    emit_launch_divide_f32(program,loop,remainder,scratch.full_quotient,scratch.full_remainder,loop,
-                          "// "+loop_text+" = "+loop_text+" / "+rem_text,remainder,
-                          "// "+rem_text+" = "+loop_text+" % "+rem_text,
-                          selected.empty()?selected:selected.subspan(1));
-    return program;
-}
-
-inline ReferenceProgram emit_full_split_count(const SplitCountRequest& request,
-    const ReferenceProgram& divide,std::span<const std::string_view,8> opcodes) {
-    const auto& [bindings,in,scratch]=request;
-    using Op=BatchReadOperand;
-    const auto loop=bindings.loop_count.full();
-    const auto index=Op{bindings.split_index_remainder.reg.part(0),
-                        ReferenceRegister{std::string(bindings.split_index_remainder.alias)}};
-    const auto full_scratch=Op{scratch.full_scalar};
-    const auto loop_text="s["+std::string(bindings.loop_count.alias)+"]";
-    const auto k_text="s["+std::string(bindings.effective_k.alias)+"+0]";
-    ReferenceProgram full;
-    std::size_t next=0;
-    const auto emit=[&](std::initializer_list<Op> operands,std::string comment,std::string before={}) {
-        emit_batch_read_instruction(full,opcodes[next++],operands,std::move(comment),std::move(before));
-    };
-    emit({loop,bindings.effective_k.word(0),std::countr_zero(in.depth_u)},
-         "// "+loop_text+" = "+k_text+" / "+std::to_string(in.depth_u),"/* declare loop num iterations */\n");
-    emit({full_scratch,bindings.packed_gsu.full(),Op{in.encoding.count_mask,HexImmediate{}}},"// Restore GSU");
-    emit({full_scratch,1},"// GSU == 1 ?");
-    emit({in.full_done},"// branch if GSU == 1");
-    full.instructions.append(divide.instructions);
-    full.formats.insert(full.formats.end(),divide.formats.begin(),divide.formats.end());
-    emit({full_scratch,1,loop},"// tmp<-numIterMyWg+1");
-    emit({index,bindings.split_index_remainder.word(1)},"// gsuSumIdx < numIterPerWgRemainder");
-    emit({loop,full_scratch},"// numIterMyWg++ if needed");
-    full.label(std::string(in.full_done));
-    emit({bindings.original_loop_count.full(),loop},"// copy loop counter");
-    return full;
-}
-
 inline SplitCountPrograms emit_split_counts(const SplitCountBindings& bindings,const SplitCountInputs& in,
                                             const SplitCountScratch& scratch,bool defer_full_count=false) {
     validate_split_counts(bindings,in,scratch);
     using Op=BatchReadOperand;
     SplitCountPrograms result{{},{},bindings.loop_count.reg,bindings.original_loop_count.reg,
                               bindings.split_index_remainder.reg.part(1)};
-    if(!defer_full_count) {
-        const SplitCountRequest request{bindings,in,scratch};
-        result.full_count=emit_full_split_count(request,emit_full_split_division(request),native_split_count_opcodes);
-    }
     const auto packed=bindings.packed_gsu.full();
     const auto effective_k=bindings.effective_k.word(0);
     const auto loop_count=bindings.loop_count.full();
@@ -161,6 +102,29 @@ inline SplitCountPrograms emit_split_counts(const SplitCountBindings& bindings,c
     const auto k_text="s["+std::string(bindings.effective_k.alias);
     const auto rem_text="s["+std::string(bindings.split_index_remainder.alias)+"+1]";
     const auto depth=std::to_string(in.depth_u);
+    if(!defer_full_count) {
+        const Op full_scratch{scratch.full_scalar};
+
+        auto& full=result.full_count;
+        const auto emit_full=[&](std::string_view opcode,std::initializer_list<Op> operands,
+                                 std::string comment={},std::string before={}) {
+            emit_batch_read_instruction(full,opcode,operands,std::move(comment),std::move(before));
+        };
+        emit_full("s_lshr_b32",{loop_count,effective_k,shift},"// "+loop_text+" = "+k_text+"+0] / "+depth,
+                  "/* declare loop num iterations */\n");
+        emit_full("s_and_b32",{full_scratch,packed,mask},"// Restore GSU");
+        emit_full("s_cmp_eq_u32",{full_scratch,1},"// GSU == 1 ?");
+        emit_full("s_cbranch_scc1",{in.full_done},"// branch if GSU == 1");
+        emit_full("s_and_b32",{remainder,packed,mask},"// Restore GSU");
+        emit_launch_divide_f32(full,loop_count,remainder,scratch.full_quotient,scratch.full_remainder,loop_count,
+                              "// "+loop_text+" = "+loop_text+" / "+rem_text,remainder,
+                              "// "+rem_text+" = "+loop_text+" % "+rem_text);
+        emit_full("s_add_u32",{full_scratch,1,loop_count},"// tmp<-numIterMyWg+1");
+        emit_full("s_cmp_lt_u32",{index,remainder},"// gsuSumIdx < numIterPerWgRemainder");
+        emit_full("s_cmov_b32",{loop_count,full_scratch},"// numIterMyWg++ if needed");
+        full.label(std::string(in.full_done));
+        emit_full("s_mov_b32",{bindings.original_loop_count.full(),loop_count},"// copy loop counter");
+    }
 
     auto& tail=result.tail_count;
     const Op q{scratch.tail_quotient},numerator{scratch.tail_dividend},denominator{scratch.tail_divisor};

@@ -48,7 +48,7 @@ result<generated> generate(const request& selection) {
         std::string symbol;
         decltype(&codegen::lower_llvm_split_count) lower_split_count=nullptr;
 #ifdef TL_ENABLE_LLVM_CODEGEN
-        lower_split_count=codegen::lower_llvm_split_count;
+        if(selection.id==configuration_id::k0) lower_split_count=codegen::lower_llvm_split_count;
 #endif
         const auto descriptor=grouped?codegen::write_k1_kernel(out,config)
                                      :codegen::write_ordinary_kernel(out,config,symbol,lower_split_count);

@@ -21,6 +21,7 @@ from test_probe_repeatability import check_mutations
 FRESH_PROCESSES = 3
 IN_PROCESS_GENERATIONS = 3
 ASSEMBLY = 'kernel.s'
+LLVM_SPLIT_COUNT_REGION = 'Split-local loop sizing'
 VALIDATION_ARTIFACTS = {'kernel.o', 'kernel.elf'}
 
 
@@ -77,6 +78,20 @@ def verify_span_order(reference, candidate, spans):
              'reference_lines': [span['first_line'], span['last_line']],
              'candidate_statement_lines': [lines[0], lines[-1]], 'statements': len(lines)}
             for span, lines in zip(spans, matched, strict=True)]
+
+
+def verify_llvm_split_count(reference, candidate, spans):
+    (span,) = [span for span in spans if span['owner'] == 'TL-09'
+               and span['region'] == LLVM_SPLIT_COUNT_REGION]
+    start, stop = span['start_byte'], span['end_byte']
+    candidate_stop = len(candidate) - (len(reference) - stop)
+    require_equal_bytes(reference[:start], candidate[:start], 'K0 before split-local loop sizing')
+    require_equal_bytes(reference[stop:], candidate[candidate_stop:], 'K0 after split-local loop sizing')
+    region = candidate[start:candidate_stop].strip().splitlines()
+    begin, end = b'.Ltl_split_count_begin:', b'.Ltl_split_count_end:'
+    if len(region) < 3 or region[0] != begin or region[-1] != end or region.count(begin) != 1 or region.count(end) != 1:
+        raise ValueError('expected a single LLVM split-count region at the original split-local loop sizing span')
+    return start, stop, candidate_stop
 
 
 def original_difference(reference, candidate, spans):
@@ -235,7 +250,14 @@ def check_composition(args, work, report):
     report.update(reference_sha256=sha256(reference).hexdigest(), request=request,
                   first_original_difference=original_difference(reference, source, spans),
                   artifacts_dir=str(artifacts))
-    report['regions'] = verify_span_order(reference, source, spans)
+    if args.llvm_split_count:
+        start, stop, candidate_stop = verify_llvm_split_count(reference, source, spans)
+        report['llvm_split_count'] = {
+            'reference_range': [start, stop], 'candidate_range': [start, candidate_stop],
+            'unchanged_bytes': start + len(reference) - stop,
+        }
+    else:
+        report['regions'] = verify_span_order(reference, source, spans)
     info = assemble(artifacts, args)
     report['artifact_sha256'] = artifact_hashes(artifacts)
     report['object'] = verify_contract(reference, source, info, request['symbol'])
@@ -263,6 +285,7 @@ def main():
     for name in ('program', 'span-map', 'llvm-mc', 'llvm-readobj', 'output', 'report'):
         parser.add_argument('--'+name, required=True, type=lambda arg: Path(arg).resolve())
     parser.add_argument('--mode', choices=('composition', 'repeatability'), required=True)
+    parser.add_argument('--llvm-split-count', action='store_true')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)
