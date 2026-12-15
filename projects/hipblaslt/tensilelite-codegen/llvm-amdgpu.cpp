@@ -6,20 +6,31 @@
 #include <llvm-c/Core.h>
 #include <llvm-c/Target.h>
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/Module.h>
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Support/raw_ostream.h>
+#include <llvm/TargetParser/Triple.h>
 
 #include <stdexcept>
 
 namespace tensilelite::codegen {
 
+void set_module_target(llvm::Module& module, llvm::StringRef triple) {
+#if LLVM_VERSION_MAJOR >= 22
+    module.setTargetTriple(llvm::Triple(triple));
+#else
+    module.setTargetTriple(triple);
+#endif
+}
+
 std::unique_ptr<llvm::TargetMachine> make_gfx950_machine() {
     static const auto* target = [] {
         unsigned major, minor, patch;
         LLVMGetVersion(&major, &minor, &patch);
-        if (major != 20 || minor != 1 || patch != 2)
-            throw std::runtime_error("TensileLite code generation requires LLVM 20.1.2");
+        if (major != LLVM_VERSION_MAJOR || minor != LLVM_VERSION_MINOR || patch != LLVM_VERSION_PATCH)
+            throw std::runtime_error("LLVM library version does not match the headers used to build the generator");
         LLVMInitializeAMDGPUTargetInfo();
         LLVMInitializeAMDGPUTarget();
         LLVMInitializeAMDGPUTargetMC();
@@ -29,8 +40,13 @@ std::unique_ptr<llvm::TargetMachine> make_gfx950_machine() {
         if (!resolved) throw std::runtime_error(error);
         return resolved;
     }();
+#if LLVM_VERSION_MAJOR >= 22
+    const llvm::Triple triple(amdgpu_triple);
+#else
+    constexpr auto triple = amdgpu_triple;
+#endif
     std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
-        amdgpu_triple, "gfx950", "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt));
+        triple, "gfx950", "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt));
     if (!machine) throw std::runtime_error("cannot create the LLVM gfx950 target machine");
     return machine;
 }

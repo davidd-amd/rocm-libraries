@@ -87,20 +87,27 @@ shared library. An LLVM build reports a generation error if lowering exceeds
 the block's scratch registers or emits operations outside its arithmetic and
 local branch contract.
 
-## Ordinary K0 built from LLVM IR
+## K0 and the 16×16 control built with ROCm LLVM
 
-Configure with `TL_ENABLE_LLVM_ORDINARY=ON` and build
-`generator-llvm-ordinary`. It uses the same typed generation API for both tile
-sizes. The candidate symbols `tensilelite_ordinary_k0` and
-`tensilelite_ordinary_16x16` implement ordinary strided-batch GEMM with split
-count one. Their reductions use guarded global loads and LLVM MFMA.
+`generator-llvm-ordinary` uses one typed generation API for K0 and the 16×16
+control. The ROCm development SDK's `llvm-config` supplies matching headers and
+the AMDGPU and optimization libraries. Build with the ROCm 7.2.4 LLVM 22 SDK and
+its CPU inspection tools. The LDS pilot uses the shared staging, prefetch and
+MFMA builders for both kernels.
 
 ```sh
-cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" -DTL_ENABLE_LLVM_ORDINARY=ON
-cmake --build "$build" --target generator-llvm-ordinary llvm-ordinary-model
+cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
+  -DTL_ENABLE_LLVM_ORDINARY=ON -DTL_ENABLE_LLVM_LDS_PILOT=ON \
+  -DTL_LLVM_CONFIG="$amd_llvm_sdk_bin/llvm-config" \
+  -DTL_LLVM_MC="$reference_llvm_tools_bin/llvm-mc" \
+  -DTL_LLVM_READOBJ="$reference_llvm_tools_bin/llvm-readobj" \
+  -DTL_LLVM_ORDINARY_MC="$amd_llvm_tools_bin/llvm-mc" \
+  -DTL_LLVM_ORDINARY_READOBJ="$amd_llvm_tools_bin/llvm-readobj" \
+  -DTL_LLVM_LLC="$amd_llvm_tools_bin/llc"
+cmake --build "$build" --target generator-llvm-ordinary llvm-ordinary-model llvm-k0-routing-test
 "$build/generator-llvm-ordinary" --emit-config k0 --output "$out/k0.s"
 "$build/generator-llvm-ordinary" --emit-config k0-16x16 --output "$out/16x16.s"
-ctest --test-dir "$build" -R '^llvm-ordinary-(model|kernel)$' --no-tests=error --output-on-failure
+ctest --test-dir "$build" -R '^llvm-(ordinary|k0-routing)' --no-tests=error --output-on-failure
 ```
 
 The kernel test assembles both outputs and checks the original argument ABI,
@@ -108,8 +115,11 @@ compiler resource declarations, and repeatability. The AOT x86 model exercises
 the same argument, traversal, operand-load and output builders with a CPU
 model of the MFMA lanes. It compares the resulting matrices with an independent
 scalar GEMM. The test uses `TL_LLVM_LLC` and `TL_HOST_LINKER` to compile the
-host fixture ahead of time. For a portable LLVM install, specify the same
-headers and library as for the split-count build.
+host fixture ahead of time. Use `TL_LLVM_INCLUDE_DIR` and `TL_LLVM_LIBRARY`
+with the LLVM 20.1.2 shared library to replay the earlier pilot. The split-count
+fragment target has its own LLVM 20.1.2 pin. For the full standalone test suite,
+point `TL_LLVM_MC` and `TL_LLVM_READOBJ` at LLVM 20.1.2 to reproduce the
+saved native object bytes.
 
 ## gfx1100 WMMA GEMM
 

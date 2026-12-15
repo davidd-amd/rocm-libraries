@@ -110,11 +110,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
     ir_builder ir(llvm::BasicBlock::Create(context, "entry", entry, done));
-    auto* kernarg = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_kernarg_segment_ptr, {}, {});
-    auto* workgroup = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_x, {}, {});
-    auto* workitem = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workitem_id_x, {}, {});
-    auto* group_y = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_y, {}, {});
-    auto* group_z = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_z, {}, {});
+    constexpr llvm::ArrayRef<llvm::Type*> types;
+    auto* kernarg = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_kernarg_segment_ptr, types, {});
+    auto* workgroup = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_x, types, {});
+    auto* workitem = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workitem_id_x, types, {});
+    auto* group_y = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_y, types, {});
+    auto* group_z = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_workgroup_id_z, types, {});
     auto* flattened = region(ir, "launch.flattened");
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
@@ -160,7 +161,7 @@ kernel::generated generate(const kernel::configuration& config) {
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
-    module.setTargetTriple(amdgpu_triple);
+    set_module_target(module, amdgpu_triple);
     const auto symbol = config.macro_tile[0] == 32 ? k0::kernel_symbol : "tensilelite_ordinary_16x16";
     build_kernel(module, symbol, config);
     std::string errors;

@@ -5,6 +5,7 @@
 #include "llvm-amdgpu.hpp"
 
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/InlineAsm.h>
 #include <llvm/IR/Module.h>
@@ -19,6 +20,9 @@
 
 namespace tensilelite::codegen {
 namespace {
+
+static_assert(LLVM_VERSION_MAJOR == 20 && LLVM_VERSION_MINOR == 1 && LLVM_VERSION_PATCH == 2,
+              "The handwritten split-count fragment contract requires LLVM 20.1.2");
 
 constexpr char split_symbol[] = "tl_split_count";
 constexpr char begin_marker[] = "; tensilelite split count begin";

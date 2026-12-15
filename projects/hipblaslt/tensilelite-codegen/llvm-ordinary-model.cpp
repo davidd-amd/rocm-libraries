@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-k0-routing.hpp"
+#include "llvm-amdgpu.hpp"
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
 #include "llvm-lds-reduction.hpp"
 #endif
@@ -116,10 +117,10 @@ int main(int argc, char** argv)
     llvm::Module module("ordinary-model", context);
     namespace app = tensilelite::app;
     if (argc == 2 && std::string_view(argv[1]) == "--device-ir") {
-        module.setTargetTriple("amdgcn-amd-amdhsa");
+        tensilelite::codegen::set_module_target(module, tensilelite::codegen::amdgpu_triple);
         ordinary::build_kernel(module, "ordinary_device_model", app::k0_configuration);
     } else if (argc == 1) {
-        module.setTargetTriple("x86_64-unknown-linux-gnu");
+        tensilelite::codegen::set_module_target(module, "x86_64-unknown-linux-gnu");
         emit_lane(module, app::k0_configuration, "ordinary_k0_operands", probe::operands);
         emit_lane(module, app::k0_configuration, "ordinary_k0_output", probe::output);
         emit_lane(module, app::k0_configuration, "ordinary_k0_reduction_step", probe::reduction_step);

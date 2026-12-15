@@ -26,7 +26,7 @@ llvm::Value* lds_element(ir_builder& ir, const kernel::configuration& config, ll
 void barrier(ir_builder& ir) {
     const auto workgroup = ir.getContext().getOrInsertSyncScopeID("workgroup");
     ir.CreateFence(llvm::AtomicOrdering::Release, workgroup);
-    ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_s_barrier, {}, {});
+    ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_s_barrier, llvm::ArrayRef<llvm::Type*>{}, {});
     ir.CreateFence(llvm::AtomicOrdering::Acquire, workgroup);
 }
 

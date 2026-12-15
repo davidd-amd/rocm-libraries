@@ -106,7 +106,7 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
 
 
 def verify_lds_sequence(assembly, workgroup):
-    # This checks the instruction shape of the pinned LLVM 20.1.2 build.
+    # Check prefetch and wait order in the pinned gfx950 builds.
     ops = [line.strip() for line in assembly.splitlines()]
     writes = [i for i, op in enumerate(ops) if op.startswith('ds_write')]
     reads = [i for i, op in enumerate(ops) if op.startswith('ds_read')]

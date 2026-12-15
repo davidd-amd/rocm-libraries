@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-k0-routing.hpp"
+#include "llvm-amdgpu.hpp"
 #include "app/k0-configuration.hpp"
 
 #include <llvm/IR/Verifier.h>
@@ -11,7 +12,7 @@ int main() {
     namespace routing = tensilelite::codegen::llvm_ordinary;
     llvm::LLVMContext context;
     llvm::Module module("k0-routing-test", context);
-    module.setTargetTriple("x86_64-unknown-linux-gnu");
+    tensilelite::codegen::set_module_target(module, "x86_64-unknown-linux-gnu");
     routing::ir_builder ir(context);
     auto* word = ir.getInt32Ty();
     auto* type = llvm::FunctionType::get(word, {ir.getPtrTy(), word, ir.getPtrTy()}, false);
