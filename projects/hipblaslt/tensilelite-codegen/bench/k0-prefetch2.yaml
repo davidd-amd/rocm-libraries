@@ -1,0 +1,14 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+# The reader takes the saved gfx950 K0 geometry. The CLI selects gfx90a.
+ArchitectureName: gfx950
+Solutions:
+- SolutionIndex: 0
+  MacroTile0: 32
+  MacroTile1: 32
+  DepthU: 32
+  WavefrontSize: 64
+  WorkGroup: [32, 8, 1]
+  MatrixInstruction: [16, 16, 16, 1]
+  PrefetchGlobalRead: 2

@@ -1,0 +1,138 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+namespace k0_bench {
+
+inline constexpr unsigned tile = 32;
+inline constexpr unsigned threads = 256;
+inline constexpr float unwritten = -12345678.0f;
+
+struct workload {
+    std::string_view name;
+    unsigned m, n, k, batches = 1;
+    unsigned extra_stride_a = 0, extra_stride_b = 0;
+    unsigned shift_a = 0, shift_b = 0; // FP16 elements.
+    float beta = 0;
+};
+
+inline constexpr workload workloads[] = {
+    {"one-tile", 32, 32, 32},
+    {"few-tiles", 64, 96, 64},
+    {"short-k", 1024, 1024, 32},
+    {"aligned", 1024, 1024, 1024},
+    {"long-k", 512, 1024, 4096},
+    {"large", 4096, 4096, 4096},
+    {"m-edge", 1025, 1024, 1024},
+    {"n-edge", 1024, 1025, 1024},
+    {"k-tail", 1024, 1024, 1025},
+    {"odd-a-stride", 1024, 1024, 1024, 1, 1, 0},
+    {"odd-b-stride", 1024, 1024, 1024, 1, 0, 1},
+    {"shifted-a", 1024, 1024, 1024, 1, 0, 0, 1, 0},
+    {"shifted-b", 1024, 1024, 1024, 1, 0, 0, 0, 1},
+    {"strided-batches", 256, 320, 512, 8},
+    {"beta-active", 1024, 1024, 1024, 1, 0, 0, 0, 0, 1},
+};
+
+// Offsets are from the independent original K0 ELF metadata. The final words
+// are unused by the ordinary strided launch and stay zero.
+struct alignas(8) launch_args {
+    std::uint32_t header = 0, gsu = 1, wgm = 0, groups;
+    std::uint32_t m, n, batches, k;
+    std::uint64_t a = 0, b = 0;
+    std::uint32_t stride_a, batch_a, stride_b, batch_b;
+    float alpha = 1, beta;
+    std::uint64_t d = 0, c = 0;
+    std::uint32_t stride_d, batch_d, stride_c, batch_c;
+    std::array<std::uint32_t, 18> optional{};
+};
+
+static_assert(std::endian::native == std::endian::little && sizeof(void*) == 8);
+static_assert(sizeof(launch_args) == 176 && alignof(launch_args) == 8);
+static_assert(offsetof(launch_args, groups) == 12 && offsetof(launch_args, m) == 16);
+static_assert(offsetof(launch_args, a) == 32 && offsetof(launch_args, b) == 40);
+static_assert(offsetof(launch_args, stride_a) == 48 && offsetof(launch_args, batch_a) == 52);
+static_assert(offsetof(launch_args, stride_b) == 56 && offsetof(launch_args, batch_b) == 60);
+static_assert(offsetof(launch_args, alpha) == 64 && offsetof(launch_args, beta) == 68);
+static_assert(offsetof(launch_args, d) == 72 && offsetof(launch_args, c) == 80);
+static_assert(offsetof(launch_args, stride_d) == 88 && offsetof(launch_args, batch_d) == 92);
+static_assert(offsetof(launch_args, stride_c) == 96 && offsetof(launch_args, batch_c) == 100);
+static_assert(offsetof(launch_args, optional) == 104);
+
+constexpr int a_value(unsigned batch, unsigned row, unsigned k) {
+    return static_cast<int>((7 * batch + 3 * row + k) % 9) - 4;
+}
+
+constexpr int b_value(unsigned batch, unsigned k, unsigned column) {
+    return static_cast<int>((5 * batch + 4 * k + 3 * column) % 11) - 5;
+}
+
+constexpr int c_value(unsigned batch, unsigned row, unsigned column) {
+    return static_cast<int>((3 * batch + column + 2 * row) % 7) - 3;
+}
+
+constexpr std::uint16_t half_bits(int value) {
+    constexpr std::array<std::uint16_t, 11> bits{
+        0xc500, 0xc400, 0xc200, 0xc000, 0xbc00, 0, 0x3c00, 0x4000, 0x4200, 0x4400, 0x4500};
+    return bits[value + 5];
+}
+
+struct problem {
+    launch_args args{};
+    std::vector<std::uint16_t> a, b;
+    std::vector<float> c, expected;
+
+    explicit problem(const workload& size) {
+        args.m = size.m;
+        args.n = size.n;
+        args.k = size.k;
+        args.batches = size.batches;
+        args.groups = ((size.m + tile - 1) / tile) * ((size.n + tile - 1) / tile) * size.batches;
+        args.stride_a = ((size.k + 3) / 4) * 4 + size.extra_stride_a;
+        args.stride_b = ((size.n + 3) / 4) * 4 + size.extra_stride_b;
+        args.stride_c = size.m + 5;
+        args.stride_d = size.m + 7;
+        args.batch_a = args.stride_a * size.m + 8;
+        args.batch_b = args.stride_b * size.k + 12;
+        args.batch_c = args.stride_c * size.n + 16;
+        args.batch_d = args.stride_d * size.n + 24;
+        args.beta = size.beta;
+        a.assign(args.batch_a * size.batches, half_bits(5));
+        b.assign(args.batch_b * size.batches, half_bits(-5));
+        c.assign(args.batch_c * size.batches, 5.0f);
+        expected.assign(args.batch_d * size.batches, unwritten);
+        for (unsigned batch = 0; batch < size.batches; ++batch) {
+            for (unsigned row = 0; row < size.m; ++row)
+                for (unsigned k = 0; k < size.k; ++k)
+                    a[batch * args.batch_a + row * args.stride_a + k] = half_bits(a_value(batch, row, k));
+            for (unsigned k = 0; k < size.k; ++k)
+                for (unsigned col = 0; col < size.n; ++col)
+                    b[batch * args.batch_b + k * args.stride_b + col] = half_bits(b_value(batch, k, col));
+
+            // A repeats every nine rows and B every eleven columns. Reuse
+            // those independent dot products, including every K contribution.
+            int dot[9][11]{};
+            for (unsigned row = 0; row < 9; ++row)
+                for (unsigned col = 0; col < 11; ++col)
+                    for (unsigned k = 0; k < size.k; ++k)
+                        dot[row][col] += a_value(batch, row, k) * b_value(batch, k, col);
+            for (unsigned col = 0; col < size.n; ++col)
+                for (unsigned row = 0; row < size.m; ++row) {
+                    const auto c_index = batch * args.batch_c + col * args.stride_c + row;
+                    const auto d_index = batch * args.batch_d + col * args.stride_d + row;
+                    c[c_index] = c_value(batch, row, col);
+                    expected[d_index] = dot[row % 9][col % 11] + args.beta * c[c_index];
+                }
+        }
+    }
+};
+
+}
