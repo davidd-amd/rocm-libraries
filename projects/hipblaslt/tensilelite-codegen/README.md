@@ -121,27 +121,57 @@ fragment target has its own LLVM 20.1.2 pin. For the full standalone test suite,
 point `TL_LLVM_MC` and `TL_LLVM_READOBJ` at LLVM 20.1.2 to reproduce the
 saved native object bytes.
 
-### K0 solution YAML probe
+### K0 solution YAML
 
-With `BUILD_TESTING` and the LDS pilot enabled, `llvm-k0-yaml-probe` reads
-solution index 0 from the gfx950 YAML. It passes the solution's tile geometry
-and `PrefetchGlobalRead` to the standalone C++ generation API, with the launch
-layout supplied by the K0 application.
+With the LDS builders enabled, the standalone generator reads solution index 0
+from the saved gfx950 K0 YAML. It reads the tile geometry, workgroup, matrix
+instruction, wave size, reduction depth and `PrefetchGlobalRead`. The C++ K0
+application supplies the launch layout and reports how many YAML fields are
+outside this reader's input contract.
 
 ```sh
-cmake --build "$build" --target llvm-k0-yaml-probe generator-llvm-ordinary
-"$build/llvm-k0-yaml-probe" "$k0_solution_yaml" > "$out/k0-from-yaml.s"
-ctest --test-dir "$build" -R '^llvm-k0-yaml-prefetch$' --no-tests=error --output-on-failure
+cmake --build "$build" --target generator-llvm-ordinary
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$k0_solution_yaml" --output "$out/k0-from-yaml.s"
 ```
 
-Use the saved K0 solution as the probe input. The probe reports how many YAML
-keys it skipped. A prefetch value of 0 stages each block after computing its
+The output path is published after generation succeeds. The application
+rejects a destination that already exists. The same command is available
+with `BUILD_TESTING=OFF`. The test build retains `llvm-k0-yaml-probe` for
+stdout captures and checks that it produces the same bytes as the CLI.
+
+A prefetch value of 0 stages each block after computing its
 predecessor. A value of 1 issues the next block's reads before the current MFMA.
 A value of 2 queues an additional block and carries it across iterations. The
 gfx950 backend drains both queued read groups just before LDS publication in
 the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
+
+### Full device LTO
+
+Add these settings to the ROCm SDK configuration above.
+
+```sh
+-DTL_ENABLE_LLVM_LTO=ON -DTL_LLVM_DEVICE_CLANG="$amd_llvm_tools_bin/clang++"
+```
+
+The build uses ROCm Clang to compile the tile-count helper to gfx950 bitcode.
+It embeds that bitcode in the standalone executable. At generation time, the
+C++ builders produce the selected kernel's IR and LLVM's full LTO library
+inlines the helper before AMDGPU emits assembly. Both K0 tile shapes use the
+same helper and the public `kernel::generate` request type.
+
+The linked replay test reads the optimized IR from that generator and
+compares all three K0 prefetch settings with the scalar GEMM and split
+workspace oracles. It exercises grouped records, strided and pointer-array
+batches, partial K blocks and a two-byte-aligned global A pointer. The YAML
+test generates with an empty executable search path and compares the
+assembled launch contract with the original.
+
+```sh
+cmake --build "$build"
+ctest --test-dir "$build" --no-tests=error --output-on-failure
+```
 
 ## gfx1100 WMMA GEMM
 

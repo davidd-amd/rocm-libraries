@@ -51,7 +51,8 @@ struct reduction_step {
     llvm::Value *k_tile, *active;
 };
 
-void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config);
+void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config,
+                  llvm::Function* tile_count = nullptr);
 llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
                              const kernel::configuration& config);
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
@@ -67,7 +68,8 @@ llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
 traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
-                         llvm::Value* packed_gsu = nullptr, llvm::Value* packed_wgm = nullptr);
+                         llvm::Value* packed_gsu = nullptr, llvm::Value* packed_wgm = nullptr,
+                         llvm::Function* tile_count = nullptr);
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
                            llvm::Value* packed_stagger = nullptr);

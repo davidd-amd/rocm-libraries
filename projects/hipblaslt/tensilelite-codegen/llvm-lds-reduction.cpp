@@ -6,6 +6,8 @@
 
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 
+#include <algorithm>
+
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
@@ -98,23 +100,29 @@ void stage_lds(ir_builder& ir, const kernel::configuration& config, const extent
 }
 
 operands read_lds(ir_builder& ir, const kernel::configuration& config, const traversal& lane,
-                  llvm::Value* inner_k, llvm::Value* bank) {
+                  llvm::Value* inner_k, llvm::Value* bank, llvm::Align bank_alignment) {
     const auto [rows, columns] = config.macro_tile;
     auto* row = ir.CreateURem(lane.row, ir.getInt32(rows));
     auto* column = ir.CreateURem(lane.operand_column, ir.getInt32(columns));
     auto* k_base = ir.CreateAdd(inner_k, lane.k_lane);
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
-    llvm::Value* a = llvm::PoisonValue::get(vector);
+    constexpr unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
+    static_assert(mfma_k % fragment_width == 0);
+    static_assert(ordinary_lds_alignment % fragment_bytes == 0);
+    static_assert(ordinary_lds_padding_intervals[0] % fragment_bytes == 0);
+    static_assert(ordinary_lds_padding_bytes[0] % fragment_bytes == 0);
+
+    // The A row and MFMA step start at multiples of the fragment width.
+    auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k_base);
+    auto* a_base = lds_element(ir, config, bank, 0, a_index);
+    auto* a = ir.CreateAlignedLoad(vector, a_base, std::min(bank_alignment, llvm::Align(fragment_bytes)),
+                                   "lds.a.fragment");
     llvm::Value* b = llvm::PoisonValue::get(vector);
     for (unsigned i = 0; i < fragment_width; ++i) {
         auto* k = ir.CreateAdd(k_base, ir.getInt32(i));
-        auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k);
         auto* b_index = ir.CreateAdd(ir.CreateMul(k, ir.getInt32(columns)), column);
-        auto* a_value = ir.CreateAlignedLoad(ir.getHalfTy(), lds_element(ir, config, bank, 0, a_index),
-                                             llvm::Align(2));
         auto* b_value = ir.CreateAlignedLoad(ir.getHalfTy(), lds_element(ir, config, bank, 1, b_index),
                                              llvm::Align(2));
-        a = ir.CreateInsertElement(a, a_value, ir.getInt32(i));
         b = ir.CreateInsertElement(b, b_value, ir.getInt32(i));
     }
     return {a, b};
@@ -213,7 +221,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         ir.SetInsertPoint(compute);
     }
     const auto mfma = [&](unsigned inner, llvm::Value* acc) {
-        const auto fragment = read_lds(ir, config, lane, ir.getInt32(inner), bank);
+        const auto fragment = read_lds(ir, config, lane, ir.getInt32(inner), bank,
+                                       llvm::Align(ordinary_lds_alignment));
         auto* zero = ir.getInt32(0);
         return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
                                   {fragment.b, fragment.a, acc, zero, zero, zero});

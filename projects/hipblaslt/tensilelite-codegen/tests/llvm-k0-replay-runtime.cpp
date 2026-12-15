@@ -1,0 +1,88 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include <pthread.h>
+
+#include <cstdint>
+#include <cstdlib>
+
+enum { wavefront = 64, workgroup = 256, fragment = 4 };
+
+extern "C" void cpu_kernel_lane(const void* kernarg);
+
+namespace {
+
+static pthread_barrier_t barrier;
+static float a_fragments[workgroup][fragment];
+static float b_fragments[workgroup][fragment];
+thread_local const void* kernarg;
+thread_local std::uint32_t group;
+thread_local std::uint32_t lane;
+}
+
+extern "C" {
+
+const void* cpu_kernarg(void) { return kernarg; }
+std::uint32_t cpu_workgroup_x(void) { return group; }
+std::uint32_t cpu_workitem_x(void) { return lane; }
+std::uint32_t cpu_workgroup_y(void) { return 0; }
+std::uint32_t cpu_workgroup_z(void) { return 0; }
+void cpu_barrier(void) { pthread_barrier_wait(&barrier); }
+
+void cpu_mfma(const _Float16 b[fragment], const _Float16 a[fragment], float accumulator[fragment]) {
+    // One wave contributes each 16-element dot product from four source lanes.
+    for (unsigned i = 0; i < fragment; ++i) {
+        a_fragments[lane][i] = static_cast<float>(a[i]);
+        b_fragments[lane][i] = static_cast<float>(b[i]);
+    }
+    cpu_barrier();
+    const unsigned wave = lane / wavefront * wavefront;
+    const unsigned row = lane % 16;
+    const unsigned column = lane % wavefront / 16 * fragment;
+    for (unsigned i = 0; i < fragment; ++i) {
+        float product = 0;
+        for (unsigned group_k = 0; group_k < 4; ++group_k) {
+            for (unsigned inner = 0; inner < fragment; ++inner)
+                product += a_fragments[wave + group_k * 16 + row][inner] *
+                           b_fragments[wave + group_k * 16 + column + i][inner];
+        }
+        accumulator[i] += product;
+    }
+    cpu_barrier();
+}
+
+struct invocation {
+    const void* args;
+    std::uint32_t group, lane;
+};
+
+static void* run_lane(void* context) {
+    const auto* input = static_cast<const invocation*>(context);
+    kernarg = input->args;
+    group = input->group;
+    lane = input->lane;
+    cpu_kernel_lane(kernarg);
+    return nullptr;
+}
+
+void cpu_launch_group(const void* args, std::uint32_t group_id) {
+    pthread_t threads[workgroup];
+    invocation input[workgroup];
+    pthread_attr_t thread_options;
+    if (pthread_attr_init(&thread_options) ||
+        pthread_attr_setstacksize(&thread_options, 64 * 1024) ||
+        pthread_barrier_init(&barrier, nullptr, workgroup))
+        std::abort();
+    for (std::uint32_t i = 0; i < workgroup; ++i) {
+        input[i] = {args, group_id, i};
+        if (pthread_create(&threads[i], &thread_options, run_lane, &input[i]))
+            std::abort();
+    }
+    for (unsigned i = 0; i < workgroup; ++i)
+        if (pthread_join(threads[i], nullptr))
+            std::abort();
+    pthread_barrier_destroy(&barrier);
+    pthread_attr_destroy(&thread_options);
+}
+
+}

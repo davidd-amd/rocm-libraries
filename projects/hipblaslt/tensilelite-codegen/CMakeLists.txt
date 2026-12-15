@@ -13,6 +13,10 @@ option(TL_ENABLE_LLVM_LDS_PILOT "Use the experimental LDS reduction in the LLVM 
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
+option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
+if(TL_ENABLE_LLVM_LTO AND NOT TL_ENABLE_LLVM_ORDINARY)
+    message(FATAL_ERROR "TL_ENABLE_LLVM_LTO requires TL_ENABLE_LLVM_ORDINARY")
+endif()
 
 function(add_prototype_executable name source)
     add_executable(${name} ${source})
@@ -35,6 +39,9 @@ target_link_libraries(generator PRIVATE kernel-generation ordinary-composition c
 
 if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
     set(TL_LLVM_CONFIG "" CACHE FILEPATH "llvm-config from the selected LLVM development SDK")
+    if(TL_ENABLE_LLVM_LTO AND NOT TL_LLVM_CONFIG)
+        message(FATAL_ERROR "Device LTO requires TL_LLVM_CONFIG from the ROCm LLVM SDK")
+    endif()
     if(TL_LLVM_CONFIG)
         function(tl_llvm_config output)
             execute_process(COMMAND "${TL_LLVM_CONFIG}" ${ARGN}
@@ -43,10 +50,28 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
         endfunction()
         tl_llvm_config(TL_LLVM_INCLUDE_DIR --includedir)
         tl_llvm_config(tl_llvm_library_dir --libdir)
-        tl_llvm_config(tl_llvm_components --link-static --libnames amdgpu passes)
+        set(tl_llvm_components_to_link amdgpu passes)
+        if(TL_ENABLE_LLVM_LTO)
+            tl_llvm_config(tl_llvm_version --version)
+            if(tl_llvm_version VERSION_LESS 22)
+                message(FATAL_ERROR "Device LTO requires the ROCm LLVM 22 or newer SDK")
+            endif()
+            tl_llvm_config(tl_llvm_bindir --bindir)
+            find_program(TL_LLVM_DEVICE_CLANG NAMES amdclang++ clang++
+                HINTS "${tl_llvm_bindir}" REQUIRED)
+            execute_process(COMMAND "${TL_LLVM_DEVICE_CLANG}" --version
+                OUTPUT_VARIABLE tl_device_clang_version COMMAND_ERROR_IS_FATAL ANY)
+            string(REGEX MATCH "[0-9]+\.[0-9]+\.[0-9]+" tl_sdk_number "${tl_llvm_version}")
+            string(REGEX MATCH "clang version ([0-9]+\.[0-9]+\.[0-9]+)" ignored "${tl_device_clang_version}")
+            if(NOT CMAKE_MATCH_1 STREQUAL tl_sdk_number)
+                message(FATAL_ERROR "TL_LLVM_DEVICE_CLANG must match the LLVM SDK version ${tl_sdk_number}")
+            endif()
+            list(APPEND tl_llvm_components_to_link lto)
+        endif()
+        tl_llvm_config(tl_llvm_components --link-static --libnames ${tl_llvm_components_to_link})
         separate_arguments(tl_llvm_libraries NATIVE_COMMAND "${tl_llvm_components}")
         list(TRANSFORM tl_llvm_libraries PREPEND "${tl_llvm_library_dir}/")
-        tl_llvm_config(tl_llvm_dependencies --link-static --system-libs amdgpu passes)
+        tl_llvm_config(tl_llvm_dependencies --link-static --system-libs ${tl_llvm_components_to_link})
         separate_arguments(tl_llvm_system_libraries NATIVE_COMMAND "${tl_llvm_dependencies}")
         list(APPEND tl_llvm_libraries ${tl_llvm_system_libraries})
     else()
@@ -82,6 +107,30 @@ if(TL_ENABLE_LLVM_ORDINARY)
     add_prototype_executable(generator-llvm-ordinary main.cpp)
     target_compile_definitions(generator-llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
     target_link_libraries(generator-llvm-ordinary PRIVATE llvm-ordinary)
+    if(TL_ENABLE_LLVM_LTO)
+        set(tile_count_cpp "${CMAKE_CURRENT_SOURCE_DIR}/app/device-tile-count.cpp")
+        set(tile_count_bc "${CMAKE_CURRENT_BINARY_DIR}/tile-count.bc")
+        set(tile_count_header "${CMAKE_CURRENT_BINARY_DIR}/tile-count-bitcode.hpp")
+        set(embed_bitcode "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed-bitcode.cmake")
+        add_custom_command(OUTPUT "${tile_count_header}"
+            BYPRODUCTS "${tile_count_bc}"
+            COMMAND "${TL_LLVM_DEVICE_CLANG}" --target=amdgcn-amd-amdhsa -mcpu=gfx950
+                -nogpulib -O2 -flto=full -fvisibility=hidden -c "${tile_count_cpp}" -o "${tile_count_bc}"
+            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${tile_count_bc}" "-DOUTPUT=${tile_count_header}"
+                -P "${embed_bitcode}"
+            DEPENDS "${tile_count_cpp}" "${embed_bitcode}" "${TL_LLVM_DEVICE_CLANG}"
+            VERBATIM)
+        target_sources(llvm-ordinary PRIVATE llvm-amdgpu-lto.cpp "${tile_count_header}")
+        target_include_directories(llvm-ordinary PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LTO)
+    endif()
+    if(TL_ENABLE_LLVM_LDS_PILOT)
+        add_library(llvm-k0-yaml STATIC app/k0-yaml.cpp)
+        target_compile_options(llvm-k0-yaml PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
+        target_link_libraries(llvm-k0-yaml PUBLIC llvm-amdgpu)
+        target_compile_definitions(generator-llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+        target_link_libraries(generator-llvm-ordinary PRIVATE llvm-k0-yaml)
+    endif()
 endif()
 
 if(BUILD_TESTING)
@@ -179,7 +228,7 @@ if(BUILD_TESTING)
         if(TL_ENABLE_LLVM_LDS_PILOT)
             target_compile_definitions(llvm-ordinary-model PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
             add_prototype_executable(llvm-k0-yaml-probe app/k0-yaml-probe.cpp)
-            target_link_libraries(llvm-k0-yaml-probe PRIVATE llvm-ordinary)
+            target_link_libraries(llvm-k0-yaml-probe PRIVATE llvm-ordinary llvm-k0-yaml)
             set(lds_pilot_check_args --lds-pilot)
         endif()
         get_filename_component(llvm_tool_dir "${TL_LLVM_ORDINARY_MC}" DIRECTORY)
@@ -197,6 +246,20 @@ if(BUILD_TESTING)
             --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"
             --linker "${TL_HOST_LINKER}")
         set_tests_properties(llvm-ordinary-model PROPERTIES LABELS "integration;cpu")
+        if(TL_ENABLE_LLVM_LTO AND TL_ENABLE_LLVM_LDS_PILOT)
+            find_package(Threads REQUIRED)
+            add_library(llvm-k0-replay-runtime OBJECT tests/llvm-k0-replay-runtime.cpp)
+            set_target_properties(llvm-k0-replay-runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+            target_compile_options(llvm-k0-replay-runtime PRIVATE -Wall -Wextra -Werror -O2)
+            target_link_libraries(llvm-k0-replay-runtime PRIVATE Threads::Threads)
+            add_test(NAME llvm-k0-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-linked-replay PROPERTIES LABELS "integration;cpu"
+                RUN_SERIAL TRUE TIMEOUT 180)
+        endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_kernel.py"

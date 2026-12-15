@@ -11,7 +11,9 @@
 
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 #include <llvm/IR/Verifier.h>
+#ifndef TL_ENABLE_LLVM_LTO
 #include <llvm/Passes/PassBuilder.h>
+#endif
 
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
@@ -53,7 +55,8 @@ matrix_view batch_base(ir_builder& ir, const matrix& argument, llvm::Type* eleme
 k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                          llvm::Value* packed_wgm, llvm::Value* num_workgroups,
-                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done) {
+                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
+                         llvm::Function* tile_count) {
     auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
     auto route = route_k0_arguments(ir, config, kernarg, header, packed_gsu, logical, done);
     auto& args = route.values;
@@ -62,7 +65,7 @@ k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
 
     ir.SetInsertPoint(mapping);
     const auto lane = emit_traversal(ir, config, route.local_workgroup, workitem,
-                                    args.size.m, args.size.n, packed_gsu, packed_wgm);
+                                    args.size.m, args.size.n, packed_gsu, packed_wgm, tile_count);
     auto* gemm = region(ir, "gemm");
     ir.CreateCondBr(ir.CreateICmpULT(lane.batch, args.size.batches), gemm, done);
     ir.SetInsertPoint(gemm);
@@ -105,7 +108,7 @@ void emit_k0_output(ir_builder& ir, const k0_launch& launch, llvm::Value* accumu
 }
 
 void build_kernel(llvm::Module& module, std::string_view symbol,
-                  const kernel::configuration& config) {
+                  const kernel::configuration& config, llvm::Function* tile_count) {
     auto* entry = create_entry(module, symbol, config);
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
@@ -121,7 +124,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.SetInsertPoint(flattened);
     auto* packed_gsu = entry->getArg(1);
     const auto launch = emit_k0_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
-                                       entry->getArg(2), entry->getArg(3), workgroup, workitem, done);
+                                       entry->getArg(2), entry->getArg(3), workgroup, workitem, done, tile_count);
     const auto& size = launch.route.values.size;
     const auto [a, b] = emit_k0_operands(ir, launch);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
@@ -138,6 +141,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateRetVoid();
 }
 
+#ifndef TL_ENABLE_LLVM_LTO
 namespace {
 
 void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
@@ -155,21 +159,32 @@ void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
 }
 
 }
+#endif
 
-kernel::generated generate(const kernel::configuration& config) {
+kernel::generated generate(const kernel::configuration& config, llvm::raw_ostream* optimized_ir) {
     auto machine = make_gfx950_machine();
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
     set_module_target(module, amdgpu_triple);
     const auto symbol = config.macro_tile[0] == 32 ? k0::kernel_symbol : "tensilelite_ordinary_16x16";
+#ifdef TL_ENABLE_LLVM_LTO
+    build_kernel(module, symbol, config, declare_tile_count(module));
+#else
     build_kernel(module, symbol, config);
+#endif
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);
     if (llvm::verifyModule(module, &diagnostics))
         throw std::runtime_error("invalid ordinary LLVM kernel: " + errors);
+#ifdef TL_ENABLE_LLVM_LTO
+    return attach_abi(compile_amdgpu_lto(module, *machine, symbol, optimized_ir), symbol, config);
+#else
     optimize(module, *machine);
+    if (optimized_ir)
+        module.print(*optimized_ir, nullptr);
     return attach_abi(compile_amdgpu_assembly(module, *machine), symbol, config);
+#endif
 }
 
 }

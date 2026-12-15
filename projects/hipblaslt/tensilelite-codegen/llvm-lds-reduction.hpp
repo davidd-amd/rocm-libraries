@@ -15,7 +15,7 @@ void stage_lds(ir_builder& ir, const kernel::configuration& config, const extent
                const traversal& lane, const matrix_view& a, const matrix_view& b,
                llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank);
 operands read_lds(ir_builder& ir, const kernel::configuration& config, const traversal& lane,
-                  llvm::Value* inner_k, llvm::Value* bank);
+                  llvm::Value* inner_k, llvm::Value* bank, llvm::Align bank_alignment);
 llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& config, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem);

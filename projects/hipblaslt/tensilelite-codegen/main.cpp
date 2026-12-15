@@ -8,6 +8,9 @@
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
 #include "app/k1-configuration.hpp"
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+#include "app/k0-yaml.hpp"
+#endif
 #include "generation.hpp"
 
 #include <cstdio>
@@ -94,11 +97,28 @@ int main(int argc,char** argv) {
         return 2;
     }
 #ifdef TL_ENABLE_LLVM_ORDINARY
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+    if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
+        if (argc != 5 || std::string_view(argv[3]) != "--output" || argv[4][0] == '\0') {
+            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH\n";
+            return 2;
+        }
+        try {
+            return emit_kernel(app::load_k0_yaml(argv[2]), argv[4]);
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
+#endif
     if(argc==3 && std::string_view(argv[1])=="--verify-k0-repeatability")
         return emit_kernel(app::k0_request,argv[2],true);
     if(argc==3 && std::string_view(argv[1])=="--emit-k0")
         return emit_kernel(app::k0_request,argv[2]);
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k0-16x16 --output PATH\n";
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+    std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH\n";
+#endif
     return 2;
 #else
     namespace codegen=tensilelite::codegen;

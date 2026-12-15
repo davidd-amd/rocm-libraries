@@ -25,7 +25,8 @@ routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config
 k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                          llvm::Value* packed_wgm, llvm::Value* num_workgroups,
-                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done);
+                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
+                         llvm::Function* tile_count = nullptr);
 std::array<matrix_view, 2> emit_k0_operands(ir_builder& ir, const k0_launch& launch);
 void emit_k0_output(ir_builder& ir, const k0_launch& launch, llvm::Value* accumulator);
 

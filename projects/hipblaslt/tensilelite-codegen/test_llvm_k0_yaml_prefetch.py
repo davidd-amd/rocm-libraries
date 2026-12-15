@@ -4,6 +4,7 @@
 """Verify how the K0 YAML prefetch field changes the emitted gfx950 schedule."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -74,6 +75,14 @@ def run_checks(args, work):
         assembly = subprocess.check_output([args.probe, solution])
         source = case / "kernel.s"
         source.write_bytes(assembly)
+        published = case / "published.s"
+        command = [args.program, "--emit-k0-yaml", solution, "--output", published]
+        subprocess.run(command, check=True, env=dict(os.environ, PATH=""))
+        require_equal_bytes(assembly, published.read_bytes(), f"prefetch {mode} published assembly")
+        refused = subprocess.run(command, capture_output=True)
+        if refused.returncode != 2 or b"Refusing to overwrite" not in refused.stderr:
+            raise ValueError("YAML generation accepted an occupied output path")
+        require_equal_bytes(assembly, published.read_bytes(), "output preserved after rejection")
         instructions = assembly.decode()
         verify_prefetch(mode, instructions)
         abi = verify_abi(args, source, args.reference, symbol, 256, case)
@@ -101,6 +110,11 @@ def run_checks(args, work):
         result = subprocess.run([args.probe, solution], capture_output=True)
         if result.returncode == 0 or result.stdout or diagnostic not in result.stderr:
             raise ValueError(f"invalid YAML input {new!r} was not diagnosed without output")
+        published = work / "invalid.s"
+        result = subprocess.run([args.program, "--emit-k0-yaml", solution, "--output", published],
+                                capture_output=True)
+        if result.returncode == 0 or published.exists() or diagnostic not in result.stderr:
+            raise ValueError(f"invalid YAML input {new!r} reached the application output")
 
 
 def main():

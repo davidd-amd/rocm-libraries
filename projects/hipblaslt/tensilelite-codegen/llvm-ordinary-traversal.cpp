@@ -165,7 +165,7 @@ llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
 traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
-                         llvm::Value* packed_gsu, llvm::Value* packed_wgm)
+                         llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count)
 {
     const auto [tile_m, tile_n] = config.macro_tile;
     constexpr unsigned wave_size = 64;
@@ -175,14 +175,16 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
         config.max_workgroup_size != wave_size * (tile_m / matrix_tile) * (tile_n / matrix_tile))
         throw std::invalid_argument("ordinary LLVM traversal requires 16x16x16 MFMA wave tiles");
 
-    const auto groups = [&](llvm::Value* extent, unsigned tile) {
+    const auto groups = [&](llvm::Value* extent, unsigned tile, llvm::StringRef name) -> llvm::Value* {
         auto* width = ir.getInt32(tile);
+        if (tile_count)
+            return ir.CreateCall(tile_count, {extent, width}, name);
         const auto [complete, remainder] = divide(ir, extent, width);
         auto* partial = ir.CreateICmpNE(remainder, ir.getInt32(0));
         return ir.CreateAdd(complete, ir.CreateZExt(partial, ir.getInt32Ty()));
     };
-    auto* groups_m = groups(m, tile_m);
-    auto* groups_n = groups(n, tile_n);
+    auto* groups_m = groups(m, tile_m, "grid.tiles.m");
+    auto* groups_n = groups(n, tile_n, "grid.tiles.n");
     const auto [flat_y, raw_x] = divide(ir, flat_workgroup, groups_m);
     auto* count = packed_gsu ? ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask))
                              : ir.getInt32(1);

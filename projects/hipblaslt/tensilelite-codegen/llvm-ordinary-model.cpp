@@ -3,6 +3,7 @@
 
 #include "llvm-k0-routing.hpp"
 #include "llvm-amdgpu.hpp"
+#include "llvm-ordinary.hpp"
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
 #include "llvm-lds-reduction.hpp"
 #endif
@@ -78,7 +79,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
         } else {
             auto* odd = ir.CreateTrunc(step, ir.getInt1Ty());
             const auto input = ordinary::read_lds(ir, config, lane,
-                ir.CreateSelect(odd, ir.getInt32(16), ir.getInt32(0)), bank);
+                ir.CreateSelect(odd, ir.getInt32(16), ir.getInt32(0)), bank, llvm::Align(2));
             auto* values = function->getArg(5);
             ir.CreateAlignedStore(input.a, values, llvm::Align(2));
             ir.CreateAlignedStore(input.b, ir.CreateGEP(ir.getHalfTy(), values, ir.getInt32(4)), llvm::Align(2));
@@ -116,7 +117,8 @@ int main(int argc, char** argv)
     llvm::LLVMContext context;
     llvm::Module module("ordinary-model", context);
     namespace app = tensilelite::app;
-    if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--device-ir") {
+    const auto mode = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
+    if ((argc == 2 || argc == 3) && (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
         if (argc == 3) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
@@ -128,6 +130,10 @@ int main(int argc, char** argv)
 #else
             return 2;
 #endif
+        }
+        if (mode == "--optimized-device-ir") {
+            ordinary::generate(config, &llvm::outs());
+            return 0;
         }
         tensilelite::codegen::set_module_target(module, tensilelite::codegen::amdgpu_triple);
         ordinary::build_kernel(module, "ordinary_device_model", config);
