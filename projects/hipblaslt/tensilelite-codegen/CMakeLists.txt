@@ -15,6 +15,11 @@ option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 2
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
+set(TL_LLVM_BACKEND_OPT_LEVEL 2 CACHE STRING "AMDGPU backend optimization level (1 or 2)")
+set_property(CACHE TL_LLVM_BACKEND_OPT_LEVEL PROPERTY STRINGS 1 2)
+if(NOT TL_LLVM_BACKEND_OPT_LEVEL MATCHES "^[12]$")
+    message(FATAL_ERROR "TL_LLVM_BACKEND_OPT_LEVEL must be 1 or 2")
+endif()
 set(TL_LLVM_K0_WIDE_OPERAND both CACHE STRING "K0 wide staging operand (both, a, or b)")
 set_property(CACHE TL_LLVM_K0_WIDE_OPERAND PROPERTY STRINGS both a b)
 if(NOT TL_LLVM_K0_WIDE_OPERAND MATCHES "^(both|a|b)$")
@@ -106,7 +111,12 @@ if(TL_ENABLE_LLVM_ORDINARY)
     add_library(llvm-ordinary STATIC generation.cpp llvm-ordinary.cpp llvm-ordinary-abi.cpp
         llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp
         llvm-k0-routing.cpp llvm-k0-workspace.cpp)
-    target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
+    set(llvm_backend_opt Default)
+    if(TL_LLVM_BACKEND_OPT_LEVEL STREQUAL "1")
+        set(llvm_backend_opt Less)
+    endif()
+    target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY
+        "TL_LLVM_BACKEND_OPT=${llvm_backend_opt}")
     if(TL_ENABLE_LLVM_LDS_PILOT)
         target_sources(llvm-ordinary PRIVATE llvm-lds-reduction.cpp)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
@@ -328,6 +338,7 @@ if(BUILD_TESTING)
                 add_test(NAME llvm-k0-yaml-prefetch COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py"
                     ${k0_wide_staging_check_args}
+                    --backend-opt-level "${TL_LLVM_BACKEND_OPT_LEVEL}"
                     --probe "$<TARGET_FILE:llvm-k0-yaml-probe>"
                     --program "$<TARGET_FILE:generator-llvm-ordinary>"
                     --reference "${fixture_dir}/k0.s"

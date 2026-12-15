@@ -32,7 +32,7 @@ Solutions:
 """
 
 
-def verify_prefetch(mode, assembly, *, carried_copies=False):
+def verify_prefetch(mode, assembly, *, carried_copies=False, backend_opt_level=2):
     # The pinned backend emits four half loads for A and four for B per tile.
     instructions = [line.strip() for line in assembly.splitlines()]
 
@@ -71,7 +71,8 @@ def verify_prefetch(mode, assembly, *, carried_copies=False):
         staged = sorted(instructions[i].split(",")[1].split()[0] for i in writes[8:])
         if saved != staged:
             raise ValueError("prefetch 2: first publication does not consume the primed registers")
-        first_read = ahead[0] if carried_copies else primed[0]
+        # Level 1 can wait for the primed group before issuing the younger reads.
+        first_read = ahead[0] if carried_copies or backend_opt_level == 1 else primed[0]
         if any("vmcnt(" in op for op in instructions[first_read:mfmas[-1]]):
             raise ValueError("prefetch 2: an early global wait drains the queue before MFMA")
 
@@ -98,11 +99,11 @@ def run_checks(args, work):
             raise ValueError("YAML generation accepted an occupied output path")
         require_equal_bytes(assembly, published.read_bytes(), "output preserved after rejection")
         instructions = assembly.decode()
+        scalar_path = scalar_staging_assembly(instructions) if args.k0_wide_staging else instructions
+        verify_prefetch(mode, scalar_path, carried_copies=args.k0_wide_staging,
+                        backend_opt_level=args.backend_opt_level)
         if args.k0_wide_staging:
-            verify_prefetch(mode, scalar_staging_assembly(instructions), carried_copies=True)
             verify_wide_staging(instructions, mode, operand=args.k0_wide_operand)
-        else:
-            verify_prefetch(mode, instructions)
         abi = verify_abi(args, source, args.reference, symbol, 256, case)
         if ".amdhsa_group_segment_fixed_size 12672" not in instructions:
             raise ValueError(f"prefetch {mode}: changed the K0 LDS allocation")
@@ -210,6 +211,7 @@ def main():
     parser.set_defaults(lds_pilot=False)
     parser.add_argument("--k0-wide-staging", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
+    parser.add_argument("--backend-opt-level", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
     if args.k1 and args.target != "gfx90a":
         parser.error("--k1 requires --target gfx90a")

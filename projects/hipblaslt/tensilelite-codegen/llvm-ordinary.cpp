@@ -179,7 +179,8 @@ void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,
                            const kernel::configuration& config,
                            llvm::raw_ostream* optimized_ir) {
-    auto machine = make_amdgpu_machine(processor == kernel::target::gfx90a ? "gfx90a" : "gfx950");
+    const auto cpu = processor == kernel::target::gfx90a ? "gfx90a" : "gfx950";
+    auto machine = make_amdgpu_machine(cpu, llvm::CodeGenOptLevel::TL_LLVM_BACKEND_OPT);
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());

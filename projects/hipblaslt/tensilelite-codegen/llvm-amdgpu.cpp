@@ -25,7 +25,8 @@ void set_module_target(llvm::Module& module, llvm::StringRef triple) {
 #endif
 }
 
-std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef processor) {
+std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef processor,
+                                                       llvm::CodeGenOptLevel level) {
     static const auto* target = [] {
         unsigned major, minor, patch;
         LLVMGetVersion(&major, &minor, &patch);
@@ -46,7 +47,7 @@ std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef process
     constexpr auto triple = amdgpu_triple;
 #endif
     std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
-        triple, processor, "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt));
+        triple, processor, "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt, std::nullopt, level));
     if (!machine) throw std::runtime_error("cannot create the LLVM target machine for " + processor.str());
     return machine;
 }

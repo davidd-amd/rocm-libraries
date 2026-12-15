@@ -5,11 +5,14 @@
 
 import argparse
 from hashlib import sha256
+import itertools
 import json
 import math
 import os
 from pathlib import Path
+import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -31,7 +34,39 @@ def checked(*command):
 
 
 def digest(path):
-    return sha256(path.read_bytes()).hexdigest()
+    result = sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+def tool_version(command):
+    executable = shutil.which(os.fspath(command))
+    if executable is None:
+        raise ValueError(f"Cannot find executable {command}")
+    output = subprocess.check_output([executable, "--version"], text=True).strip().splitlines()
+    if not output:
+        raise ValueError(f"{executable} returned no version")
+    return {"path": executable, "version": output[0]}
+
+
+def build_toolchain(args, llvm, config, *, device_clang):
+    tools = {
+        "cmake": "cmake", "host_cxx": args.compiler, "llvm_config": config,
+        "llvm_mc": llvm / "llvm-mc", "llvm_readobj": llvm / "llvm-readobj", "ld_lld": llvm / "ld.lld",
+    }
+    if device_clang:
+        tools["device_clang"] = llvm / "clang++"
+    toolchain = {
+        "host": {"os": platform.system(), "machine": platform.machine(), "python": platform.python_version()},
+        "rocm": str(args.rocm),
+        "tools": {name: tool_version(command) for name, command in tools.items()},
+    }
+    rocm_version = args.rocm / ".info/version"
+    if rocm_version.is_file():
+        toolchain["rocm_version"] = rocm_version.read_text().strip()
+    return toolchain
 
 
 def inspect_image(llvm, image, reference):
@@ -60,16 +95,14 @@ def build(args):
     staging = tuple(dict.fromkeys(args.staging or DEFAULT_STAGING))
     prefetches = tuple(dict.fromkeys(args.prefetch or ((0, 1, 2) if args.matrix else (2,))))
     lto_modes = tuple(dict.fromkeys(args.lto or (("on", "off") if args.matrix else ("on",))))
-    legacy = staging == DEFAULT_STAGING and prefetches == (2,) and lto_modes == ("on",)
+    backend_levels = tuple(dict.fromkeys(args.backend_opt or (2,)))
+    legacy = (staging == DEFAULT_STAGING and prefetches == (2,)
+              and lto_modes == ("on",) and backend_levels == (2,))
+    named_backend = backend_levels != (2,)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
     config = args.llvm_config or llvm / "llvm-config"
-    tools = [config, llvm / "llvm-mc", llvm / "llvm-readobj", llvm / "ld.lld"]
-    if "on" in lto_modes:
-        tools.append(llvm / "clang++")
-    for tool in tools:
-        if not os.access(tool, os.X_OK):
-            raise ValueError(f"Missing ROCm LLVM SDK tool {tool}. Use --llvm-bin or --llvm-config.")
-    version = subprocess.check_output([config, "--version"], text=True).strip()
+    toolchain = build_toolchain(args, llvm, config, device_clang="on" in lto_modes)
+    version = toolchain["tools"]["llvm_config"]["version"]
     reference = metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text())
     args.output.mkdir(parents=True)
     template = BENCH / "k0-prefetch2.yaml"
@@ -90,39 +123,46 @@ def build(args):
             request.write_text(contents)
             requests[prefetch] = request
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
-    manifest.update(symbol=reference["kernel"]["name"], profiles={})
+    manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
 
-    for mode in staging:
-        for lto in lto_modes:
-            tree_name = mode if lto == "on" else f"{mode}-lto-off"
-            tree = (args.build_dir or args.output / "build") / tree_name
-            device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
-            checked("cmake", "-S", SOURCE, "-B", tree,
-                    "-DBUILD_TESTING=OFF", "-DCMAKE_BUILD_TYPE=Release",
-                    f"-DCMAKE_CXX_COMPILER={args.compiler}",
-                    "-DTL_ENABLE_LLVM_ORDINARY=ON", "-DTL_ENABLE_LLVM_LDS_PILOT=ON",
-                    f"-DTL_ENABLE_LLVM_LTO={lto.upper()}", f"-DTL_LLVM_CONFIG={config}", *device_clang,
-                    f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
-                    f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}")
-            checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
-            for prefetch, request in requests.items():
-                name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
-                assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
-                checked(tree / "generator-llvm-ordinary", "--emit-k0-yaml", request,
-                        "--target", TARGET, "--output", assembly)
-                if bool(re.search(r"(?m)^\s*ds_write_b64\s", assembly.read_text())) != (mode in WIDE_OPERAND):
-                    raise ValueError(f"{name} has an unexpected LDS staging width")
-                checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={TARGET}",
-                        "-filetype=obj", assembly, "-o", obj)
-                checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
-                inspect_image(llvm, image, reference)
-                profile = {"file": image.name, "sha256": digest(image), "assembly_sha256": digest(assembly)}
-                if not legacy:
-                    profile.update(staging=mode, prefetch=prefetch, lto=lto)
-                manifest["profiles"][name] = profile
+    for mode, lto, backend in itertools.product(staging, lto_modes, backend_levels):
+        tree_name = mode if lto == "on" else f"{mode}-lto-off"
+        if backend != 2:
+            tree_name += f"-backend-o{backend}"
+        tree = (args.build_dir or args.output / "build") / tree_name
+        device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
+        checked("cmake", "-S", SOURCE, "-B", tree,
+                "-DBUILD_TESTING=OFF", "-DCMAKE_BUILD_TYPE=Release",
+                f"-DCMAKE_CXX_COMPILER={args.compiler}",
+                "-DTL_ENABLE_LLVM_ORDINARY=ON", "-DTL_ENABLE_LLVM_LDS_PILOT=ON",
+                f"-DTL_ENABLE_LLVM_LTO={lto.upper()}", f"-DTL_LLVM_CONFIG={config}", *device_clang,
+                f"-DTL_LLVM_BACKEND_OPT_LEVEL={backend}",
+                f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
+                f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}")
+        checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
+        generator = tree / "generator-llvm-ordinary"
+        generator_hash = digest(generator)
+        for prefetch, request in requests.items():
+            name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
+            if named_backend:
+                name += f"-backend-o{backend}"
+            assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
+            checked(generator, "--emit-k0-yaml", request, "--target", TARGET, "--output", assembly)
+            if bool(re.search(r"(?m)^\s*ds_write_b64\s", assembly.read_text())) != (mode in WIDE_OPERAND):
+                raise ValueError(f"{name} has an unexpected LDS staging width")
+            checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={TARGET}",
+                    "-filetype=obj", assembly, "-o", obj)
+            checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
+            inspect_image(llvm, image, reference)
+            profile = {"file": image.name, "sha256": digest(image), "assembly_sha256": digest(assembly),
+                       "object_sha256": digest(obj), "generator_sha256": generator_hash}
+            if not legacy:
+                profile.update(staging=mode, prefetch=prefetch, lto=lto, backend_opt=backend)
+            manifest["profiles"][name] = profile
     if not legacy:
         names = manifest["profiles"]
-        manifest["baseline"] = "scalar-p2-lto-on" if "scalar-p2-lto-on" in names else next(iter(names))
+        default = "scalar-p2-lto-on-backend-o2" if named_backend else "scalar-p2-lto-on"
+        manifest["baseline"] = default if default in names else next(iter(names))
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Built and checked {len(manifest['profiles'])} gfx90a code objects in {args.output}")
 
@@ -147,7 +187,7 @@ def read_verified(text, image_count):
                   "problem": dict(zip(problem_fields, problem[0], strict=True))}
 
 
-def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar"):
+def read_samples(text, rounds, profiles):
     rows, result = read_verified(text, len(profiles))
     samples, positions = {}, set()
     for _, round_number, position, name, gpu, host in (row for row in rows if row[0] == "sample"):
@@ -161,6 +201,11 @@ def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar"):
     if (set(samples) != {(n, name) for n in range(rounds) for name in profiles}
             or positions != {(n, p) for n in range(rounds) for p in range(len(profiles))}):
         raise ValueError("Expected every profile in every timing round")
+    return samples, result
+
+
+def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar"):
+    samples, result = read_samples(text, rounds, profiles)
     reference = [samples[n, baseline][0] for n in range(rounds)]
     timings = {}
     for name in profiles:
@@ -188,8 +233,10 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
     return f"{reference_us:9.3f} {profile_us:9.3f} {change['median']:+8.2f}%    {decision}"
 
 
-def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0):
+def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0, time_hipblaslt=False):
     module_args = [value for pair in modules.items() for value in pair]
+    if time_hipblaslt:
+        module_args.append("--time-hipblaslt")
     with log_path.open("w") as log:
         proc = subprocess.run([exe, str(device), str(warmups), str(rounds), case, symbol, *module_args],
                               text=True, stdout=log, stderr=subprocess.PIPE)
@@ -208,8 +255,8 @@ def read_production(rows):
             "workspace_bytes": int(workspace)}
 
 
-def verify_all(args, exe, symbol, modules, cases, manifest_hash):
-    report = {"manifest_sha256": manifest_hash, "verified": {}, "failures": {}}
+def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain):
+    report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
@@ -226,7 +273,7 @@ def verify_all(args, exe, symbol, modules, cases, manifest_hash):
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
             break
     (args.output / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
-    return bool(report["failures"])
+    return report
 
 
 def library_directory(rocm, name):
@@ -242,7 +289,7 @@ def run_benchmark(args):
     profiles = manifest.get("profiles", {})
     legacy = "baseline" not in manifest
     if (manifest.get("target") != TARGET or not profiles
-            or set(profiles).intersection(("scalar-repeat", "baseline-repeat"))
+            or set(profiles).intersection(("scalar-repeat", "baseline-repeat", "hipblaslt"))
             or (legacy and (manifest.get("prefetch") != 2 or set(profiles) != set(DEFAULT_STAGING)))):
         raise ValueError("Expected the gfx90a benchmark manifest from the build command")
     baseline = getattr(args, "baseline", None) or manifest.get("baseline", "scalar")
@@ -259,6 +306,7 @@ def run_benchmark(args):
         link.extend(("-L", library, f"-Wl,-rpath,{library}"))
     args.output.mkdir(parents=True)
     exe = args.output / "k0-bench"
+    host_toolchain = {"compiler": tool_version(args.compiler), "rocm": str(args.rocm)}
     checked(args.compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
             "-D__HIP_PLATFORM_AMD__", "-isystem", args.rocm / "include", BENCH / "k0-bench.cpp",
             *link, "-lhipblaslt", "-lamdhip64", "-o", exe)
@@ -269,23 +317,38 @@ def run_benchmark(args):
     if unknown := set(cases) - set(supported):
         raise ValueError(f"Unknown workloads {sorted(unknown)}")
     manifest_hash = digest(args.manifest)
-    if verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash):
+    verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain)
+    if verification["failures"]:
         return True
     if args.action == "verify":
         return False
 
-    legacy_timing = legacy and baseline == "scalar"
+    time_hipblaslt = args.time_hipblaslt
+    legacy_timing = legacy and baseline == "scalar" and not time_hipblaslt
     repeat = "scalar-repeat" if legacy_timing else "baseline-repeat"
     modules[repeat] = modules[baseline]
     results = {"manifest_sha256": manifest_hash, "rounds": args.rounds, "warmups": args.warmups,
-               "results": {}, "failures": {}}
+               "host_toolchain": host_toolchain, "results": {}, "failures": {}}
     if not legacy_timing:
         results.update(baseline=baseline, same_image_control=repeat)
+    timing_profiles = tuple(modules)
+    if time_hipblaslt:
+        results.update(production_profile="hipblaslt", timing_mode="stream-events")
+        timing_profiles += ("hipblaslt",)
     for case in cases:
         try:
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
-                                warmups=args.warmups, rounds=args.rounds)
-            results["results"][case] = parse_samples(text, args.rounds, tuple(modules), baseline)
+                                warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt)
+            result = parse_samples(text, args.rounds, timing_profiles, baseline)
+            proven = verification["verified"][case]
+            if result["device"] != proven["device"] or result["problem"] != proven["problem"]:
+                raise ValueError("Timed device or workload differs from the correctness comparison")
+            if time_hipblaslt:
+                receipt = read_production([line.split("\t") for line in text.splitlines()])
+                if receipt != proven["hipblaslt"]:
+                    raise ValueError("Timed hipBLASLt solution differs from the correctness comparison")
+                result["hipblaslt"] = receipt
+            results["results"][case] = result
         except ValueError as error:
             results["failures"][case] = str(error)
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
@@ -298,15 +361,18 @@ def run_benchmark(args):
             print(f"{case:18s} pass  {describe(result)}", flush=True)
     else:
         print(f"Timing baseline {baseline}", flush=True)
-        print(f"{'workload':18s} {'profile':22s} {'base us':>9s} {'device us':>9s} {'paired %':>9s}    signal", flush=True)
+        label_width = max(map(len, timing_profiles))
+        print(f"{'workload':18s} {'profile':{label_width}s} {'base us':>9s} {'device us':>9s} {'paired %':>9s}    signal", flush=True)
         for case, result in results["results"].items():
-            for name in profiles:
+            for name in timing_profiles:
+                if name == repeat:
+                    continue
                 if name == baseline:
                     time = result["timings"][name]["device_us"]["median"]
                     summary = f"{time:9.3f} {time:9.3f}        --    baseline"
                 else:
                     summary = describe(result, name, baseline, repeat)
-                print(f"{case:18s} {name:22s} {summary}", flush=True)
+                print(f"{case:18s} {name:{label_width}s} {summary}", flush=True)
     return False
 
 
@@ -335,6 +401,8 @@ def main():
                          help="select PrefetchGlobalRead for the K0 YAML (repeatable, default: 2)")
     prepare.add_argument("--lto", choices=("on", "off"), action="append",
                          help="select device LTO (repeatable, default: on)")
+    prepare.add_argument("--backend-opt", type=int, choices=(1, 2), action="append",
+                         help="select AMDGPU backend optimization (repeatable, default: 2)")
     for command in (verify, benchmark):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
@@ -342,6 +410,8 @@ def main():
     benchmark.add_argument("--rounds", type=int, default=31)
     benchmark.add_argument("--case", action="append")
     benchmark.add_argument("--baseline", help="compare timing samples to this built profile")
+    benchmark.add_argument("--time-hipblaslt", action="store_true",
+                           help="include the verified installed solution with shared stream-event timing")
     args = parser.parse_args()
     try:
         if args.action == "build":

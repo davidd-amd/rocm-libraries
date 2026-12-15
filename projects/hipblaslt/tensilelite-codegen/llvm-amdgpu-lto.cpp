@@ -88,6 +88,7 @@ std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& 
     std::string diagnostics;
     llvm::lto::Config config;
     config.CPU = machine.getTargetCPU().str();
+    config.CGOptLevel = machine.getOptLevel();
     config.CGFileType = llvm::CodeGenFileType::AssemblyFile;
     config.VisibilityScheme = llvm::lto::Config::ELF;
     config.ShouldDiscardValueNames = false;

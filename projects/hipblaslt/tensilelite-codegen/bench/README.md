@@ -114,6 +114,7 @@ LTO. The wide build includes the guarded scalar fallback.
 | Operand staging | Scalar, both wide, A-only wide, B-only wide |
 | Global read prefetch | 0, 1, or 2 blocks |
 | Device lowering | Full LTO with a separate tile-count helper, or per-module optimization with the helper in the module |
+| AMDGPU backend optimization | Level 2 by default, level 1 for comparison. LLVM IR optimization stays at level 2. |
 
 `build --matrix` generates 12 scalar and both-wide combinations. Select all
 four staging modes to generate 24 images.
@@ -124,11 +125,17 @@ python3 -B "$runner" build --rocm "$rocm" --compiler "$host_cxx" \
   --staging scalar --staging wide --staging wide-a --staging wide-b
 ```
 
-Pass repeatable `--staging`, `--prefetch`, or `--lto` options to select a smaller
-set. The build checks the linked target, exports and argument layout, then
-records each image hash. Use `"$run_dir/matrix/manifest.json"` with the verification and timing
-commands below. Timing uses `scalar-p2-lto-on` as its baseline when built. Use
-`--baseline PROFILE` to select a different profile listed in the manifest.
+Add `--backend-opt 2 --backend-opt 1` to build all 48 combinations. Use
+repeatable `--staging`, `--prefetch`, `--lto`, and `--backend-opt` to build a
+smaller set. Omit `--matrix` when choosing individual prefetch or LTO values.
+The build checks the linked target, exports and argument layout.
+The manifest records versions and paths for the tools used and hashes of each
+generator, assembly, object and linked image.
+
+Use `"$run_dir/matrix/manifest.json"` with the verification and timing commands
+below. Timing prefers the scalar image with prefetch 2, full device LTO and
+backend level 2 when that image is available. Use `--baseline PROFILE` to choose
+another generated baseline listed in the manifest.
 
 ## Verify correctness first
 
@@ -179,6 +186,11 @@ python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
   --device 0 --warmups 10 --rounds 101
 ```
 
+Add `--time-hipblaslt` to include the installed hipBLASLt solution in each
+timing round. This mode records HIP events around the whole dispatch on the
+same stream for every profile. The runner checks that hipBLASLt selected the
+same solution during verification and timing.
+
 ## Read the result
 
 - **Correctness.** The timing run checks its outputs again after each workload.
@@ -187,8 +199,7 @@ python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
 - **Timing.** The table shows median GPU time in microseconds and the median
   paired change for each profile relative to the baseline. A negative change
   means the profile took less time. The runner shuffles launch order and also
-  times the baseline image
-  under a second label to measure noise. Setup and copies take place outside
+  times the baseline image under a second label to measure noise. Setup and copies take place outside
   the timed launches. [HIP event timing](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.3/doxygen/html/group___execution.html)
 - **Decision.** “Wide faster” or “wide slower” means the middle half of paired
   results cleared the same-image range and zero in that run. Repeat with a new
@@ -199,6 +210,24 @@ python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
 Each run saves `results.json` and a raw `.tsv` per workload. The JSON contains
 the correctness failures, timing quartiles, same-image comparison, and device
 and runtime info. The runner checks every image hash before loading it.
+
+## Compare settings and their interactions
+
+Run the analyzer against a successful timing directory. It matches the raw
+samples to the correctness records, then compares two settings from the same
+round while holding the other settings fixed. It also reports how changing
+two settings together affects time. The same-image samples show the variation
+observed in that run.
+
+```sh
+python3 -B projects/hipblaslt/tensilelite-codegen/bench/analyze-gfx90a-k0.py \
+  --manifest "$run_dir/matrix/manifest.json" --run-dir "$run_dir/full" \
+  --case aligned --sort effect --limit 12
+```
+
+Use the same manifest for the timing and analysis commands. Add
+`--by-context` to see each combination of the held-constant settings, or use
+`--format tsv` to export the comparisons.
 
 ## Verify grouped K1
 
