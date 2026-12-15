@@ -5,6 +5,9 @@
 #include "llvm-amdgpu.hpp"
 #include "llvm-k0-routing.hpp"
 #include "app/k0-symbol.hpp"
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+#include "llvm-lds-reduction.hpp"
+#endif
 
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 #include <llvm/IR/Verifier.h>
@@ -122,7 +125,11 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto [a, b] = emit_k0_operands(ir, launch);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
     const auto split = emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+    auto* acc = emit_lds_reduction(ir, config, size, launch.lane, a, b, split, workitem);
+#else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
+#endif
     emit_k0_output(ir, launch, acc);
     ir.CreateBr(done);
 

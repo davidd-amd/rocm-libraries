@@ -1,0 +1,23 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "llvm-ordinary-builders.hpp"
+
+namespace tensilelite::codegen::llvm_ordinary {
+
+llvm::Value* load_operand(ir_builder& ir, llvm::Value* base, llvm::Value* index, llvm::Value* valid);
+
+llvm::Value* lds_bank(ir_builder& ir, const kernel::configuration& config,
+                      llvm::Value* storage, llvm::Value* block);
+void stage_lds(ir_builder& ir, const kernel::configuration& config, const extents& size,
+               const traversal& lane, const matrix_view& a, const matrix_view& b,
+               llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank);
+operands read_lds(ir_builder& ir, const kernel::configuration& config, const traversal& lane,
+                  llvm::Value* inner_k, llvm::Value* bank);
+llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& config, const extents& size,
+                               const traversal& lane, const matrix_view& a, const matrix_view& b,
+                               const split_plan& split, llvm::Value* workitem);
+
+}

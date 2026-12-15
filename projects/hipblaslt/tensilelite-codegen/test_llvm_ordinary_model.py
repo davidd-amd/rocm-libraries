@@ -11,6 +11,7 @@ import tempfile
 
 from test_llvm_k0_workspace import check_workspace
 from test_llvm_k0_split import check_split
+from test_llvm_lds_reduction import check_lds_reduction, check_lds_ir
 
 
 @dataclass(frozen=True)
@@ -232,6 +233,7 @@ def main():
     parser = argparse.ArgumentParser()
     for option in ("program", "llc", "linker"):
         parser.add_argument("--" + option, required=True, type=Path)
+    parser.add_argument("--lds-pilot", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tl-llvm-ordinary-model-") as directory:
         work = Path(directory)
@@ -258,6 +260,9 @@ def main():
                     model.check_gemm(case, pointer_array=True)
         check_workspace(library)
         check_split(library)
+        if args.lds_pilot:
+            check_lds_ir(subprocess.check_output([args.program, "--device-ir"], text=True))
+            check_lds_reduction(library, Case, Matrices, Model)
     print("15 AOT CPU GEMM cases matched the scalar oracle for inline and pointer-array launches")
 
 

@@ -88,6 +88,10 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
     ):
         if compiled[field] != int(fields[property_name]) or compiled[field] != directives[compiler_directive]:
             raise ValueError(f'ELF {field} does not match compiler resource declarations')
+    if args.lds_pilot:
+        verify_lds_sequence(assembly, workgroup)
+        if compiled['lds'] != {256: 12672, 64: 6400}[workgroup]:
+            raise ValueError('unexpected pilot LDS allocation')
     vgprs, sgprs, agprs = (int(fields[name]) for name in ('vgpr_count', 'sgpr_count', 'agpr_count'))
     if (vgprs != directives['.amdhsa_next_free_vgpr']
             or compiled['accum_offset'] != directives['.amdhsa_accum_offset']
@@ -99,6 +103,28 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
     if not re.search(r'^\s*v_mfma_f32_16x16x16_f16\s', assembly, re.M):
         raise ValueError('ordinary gfx950 GEMM output has no MFMA instruction')
     return vgprs, sgprs, agprs
+
+
+def verify_lds_sequence(assembly, workgroup):
+    # This checks the instruction shape of the pinned LLVM 20.1.2 build.
+    ops = [line.strip() for line in assembly.splitlines()]
+    writes = [i for i, op in enumerate(ops) if op.startswith('ds_write')]
+    reads = [i for i, op in enumerate(ops) if op.startswith('ds_read')]
+    mfmas = [i for i, op in enumerate(ops) if op.startswith('v_mfma_f32_16x16x16_f16')]
+    waits = [i for i, op in enumerate(ops) if op == 's_waitcnt lgkmcnt(0)']
+    barriers = [i for i, op in enumerate(ops) if op == 's_barrier']
+    if not writes or not reads or len(mfmas) != 2 or max(writes) >= min(reads):
+        raise ValueError('missing staged LDS to MFMA sequence')
+    publish = [i for i in waits if max(writes) < i < min(reads)]
+    if not publish:
+        raise ValueError('missing completion wait for LDS writes')
+    if workgroup > 64 and (len(barriers) != 2 or
+                          not any(publish[0] < i < min(reads) for i in barriers)):
+        raise ValueError('missing cross-wave publish or release barrier')
+    for previous, mfma in zip((max(writes), mfmas[0]), mfmas):
+        dependencies = [i for i in reads if previous < i < mfma]
+        if not dependencies or not any(max(dependencies) < i < mfma for i in waits):
+            raise ValueError('MFMA is missing the wait for its LDS operands')
 
 
 def emit(program, request, directory):
@@ -154,6 +180,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('program', 'reference', 'control-reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).resolve())
+    parser.add_argument('--lds-pilot', action='store_true')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='tensilelite-llvm-ordinary-') as scratch:
         run_checks(args, Path(scratch))

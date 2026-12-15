@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
+option(TL_ENABLE_LLVM_LDS_PILOT "Use the experimental LDS reduction in the LLVM generator" OFF)
 option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON)
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
@@ -54,6 +55,10 @@ if(TL_ENABLE_LLVM_ORDINARY)
         llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp
         llvm-k0-routing.cpp llvm-k0-workspace.cpp)
     target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_ORDINARY)
+    if(TL_ENABLE_LLVM_LDS_PILOT)
+        target_sources(llvm-ordinary PRIVATE llvm-lds-reduction.cpp)
+        target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+    endif()
     target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)
     add_prototype_executable(generator-llvm-ordinary main.cpp)
@@ -145,6 +150,10 @@ if(BUILD_TESTING)
     if(TL_ENABLE_LLVM_ORDINARY)
         add_prototype_executable(llvm-ordinary-model llvm-ordinary-model.cpp)
         target_link_libraries(llvm-ordinary-model PRIVATE llvm-ordinary)
+        if(TL_ENABLE_LLVM_LDS_PILOT)
+            target_compile_definitions(llvm-ordinary-model PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+            set(lds_pilot_check_args --lds-pilot)
+        endif()
         get_filename_component(llvm_tool_dir "${TL_LLVM_MC}" DIRECTORY)
         find_program(TL_LLVM_LLC NAMES llc HINTS "${llvm_tool_dir}" /usr/lib/llvm-20/bin REQUIRED)
         find_program(TL_HOST_LINKER NAMES ld REQUIRED)
@@ -156,7 +165,7 @@ if(BUILD_TESTING)
             --linker "${TL_HOST_LINKER}")
         set_tests_properties(llvm-k0-routing PROPERTIES LABELS "integration;cpu")
         add_test(NAME llvm-ordinary-model COMMAND "${Python3_EXECUTABLE}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_model.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_model.py" ${lds_pilot_check_args}
             --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"
             --linker "${TL_HOST_LINKER}")
         set_tests_properties(llvm-ordinary-model PROPERTIES LABELS "integration;cpu")
@@ -165,7 +174,8 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_kernel.py"
                 --program "$<TARGET_FILE:generator-llvm-ordinary>"
                 --reference "${fixture_dir}/k0.s" --control-reference "${fixture_dir}/k0-16x16.s"
-                --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}")
+                --llvm-mc "${TL_LLVM_MC}" --llvm-readobj "${TL_LLVM_READOBJ}"
+                ${lds_pilot_check_args})
             set_tests_properties(llvm-ordinary-kernel PROPERTIES LABELS "integration;cpu-assembly")
         endif()
     endif()

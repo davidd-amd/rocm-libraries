@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-k0-routing.hpp"
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+#include "llvm-lds-reduction.hpp"
+#endif
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
 
@@ -13,7 +16,7 @@ namespace {
 namespace ordinary = tensilelite::codegen::llvm_ordinary;
 namespace kernel = tensilelite::kernel;
 
-enum class probe { operands, output, reduction_step };
+enum class probe { operands, output, reduction_step, lds_stage, lds_read };
 
 void emit_lane(llvm::Module& module, const kernel::configuration& config,
                llvm::StringRef name, probe operation)
@@ -57,6 +60,32 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
         ir.CreateRet(ir.CreateZExt(step.active, word));
         return;
     }
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+    if (operation == probe::lds_stage || operation == probe::lds_read) {
+        const auto split = ordinary::emit_split_plan(
+            ir, config, lane, size.k, packed_gsu, ir.CreateLShr(packed_gsu, ir.getInt32(16)));
+        auto* step = function->getArg(3);
+        const auto scheduled = ordinary::emit_reduction_step(ir, split, step);
+        auto* active = llvm::BasicBlock::Create(context, "lds.active", function);
+        ir.CreateCondBr(scheduled.active, active, skipped);
+        ir.SetInsertPoint(active);
+        auto* bank = ordinary::lds_bank(ir, config, function->getArg(4),
+                                       ir.CreateUDiv(step, ir.getInt64(2)));
+        if (operation == probe::lds_stage) {
+            const auto [a, b] = ordinary::emit_k0_operands(ir, launch);
+            ordinary::stage_lds(ir, config, size, lane, a, b, function->getArg(2), scheduled.k_tile, bank);
+        } else {
+            auto* odd = ir.CreateTrunc(step, ir.getInt1Ty());
+            const auto input = ordinary::read_lds(ir, config, lane,
+                ir.CreateSelect(odd, ir.getInt32(16), ir.getInt32(0)), bank);
+            auto* values = function->getArg(5);
+            ir.CreateAlignedStore(input.a, values, llvm::Align(2));
+            ir.CreateAlignedStore(input.b, ir.CreateGEP(ir.getHalfTy(), values, ir.getInt32(4)), llvm::Align(2));
+        }
+        ir.CreateRet(ir.getInt32(1));
+        return;
+    }
+#endif
     if (operation == probe::operands) {
         const auto [a, b] = ordinary::emit_k0_operands(ir, launch);
         const auto input = ordinary::emit_operands(ir, size, lane, a, b,
@@ -96,6 +125,12 @@ int main(int argc, char** argv)
         emit_lane(module, app::k0_configuration, "ordinary_k0_reduction_step", probe::reduction_step);
         emit_lane(module, app::k0_16x16_configuration, "ordinary_16x16_operands", probe::operands);
         emit_lane(module, app::k0_16x16_configuration, "ordinary_16x16_output", probe::output);
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+        emit_lane(module, app::k0_configuration, "lds_k0_stage", probe::lds_stage);
+        emit_lane(module, app::k0_configuration, "lds_k0_read", probe::lds_read);
+        emit_lane(module, app::k0_16x16_configuration, "lds_16x16_stage", probe::lds_stage);
+        emit_lane(module, app::k0_16x16_configuration, "lds_16x16_read", probe::lds_read);
+#endif
     } else {
         return 2;
     }

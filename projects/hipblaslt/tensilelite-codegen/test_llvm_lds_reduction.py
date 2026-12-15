@@ -1,0 +1,87 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+import ctypes as ct
+import struct
+
+
+def check_lds_reduction(library, case_type, matrices_type, model_type):
+    for profile, tile, threads, b_base, bank_bytes, capacity in (
+            ("k0", 32, 256, 2176, 8192, 12672),
+            ("16x16", 16, 64, 1152, 4096, 6400)):
+        model = model_type(library, profile, tile)
+        stage = getattr(library, f"lds_{profile}_stage")
+        read = getattr(library, f"lds_{profile}_read")
+        for phase in (stage, read):
+            phase.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.c_uint64,
+                              ct.c_void_p, ct.POINTER(ct.c_uint16)]
+            phase.restype = ct.c_uint32
+
+        for m, n, k in ((tile, tile, 32), (tile, tile, 77),
+                        (tile - 3, tile - 5, 95)):
+            case = case_type(m, n, k, 1, beta=2)
+            matrices = matrices_type(case)
+            packet = matrices.packed_args(1)
+            sentinel = 0x7e42
+            lds = (ct.c_uint16 * (capacity // 2))(*([sentinel] * (capacity // 2)))
+            expected = list(lds)
+            accumulators = [[0.0] * 4 for _ in range(threads)]
+            for block, k_base in enumerate(range(0, k, 32)):
+                for lane in range(threads):
+                    assert stage(packet, 0, lane, block * 2, lds, None)
+                bank = (block % 2) * bank_bytes
+                for row in range(tile):
+                    for inner in range(32):
+                        byte = 2 * (row * 32 + inner)
+                        value = matrices.a[matrices.sa * row + k_base + inner] if (
+                            row < m and k_base + inner < k) else 0
+                        expected[(bank + byte + byte // 128 * 8) // 2] = value
+                for inner in range(32):
+                    for column in range(tile):
+                        byte = 2 * (inner * tile + column)
+                        value = matrices.b[matrices.sb * (k_base + inner) + column] if (
+                            column < n and k_base + inner < k) else 0
+                        expected[(bank + b_base + byte + byte // 256 * 32) // 2] = value
+                assert list(lds) == expected, (profile, case, block, "LDS byte placement or padding")
+
+                for step in range(2):
+                    fragments = []
+                    for thread in range(threads):
+                        slots = (ct.c_uint16 * 8)()
+                        active = read(packet, 0, thread, block * 2 + step, lds, slots)
+                        assert active == (k_base + 16 * step < k)
+                        fragments.append(struct.unpack("<8e", bytes(slots)))
+                    if k_base + 16 * step >= k:
+                        continue
+                    for thread in range(threads):
+                        wave = thread // 64 * 64
+                        lane = thread % 64
+                        row = lane % 16
+                        column = lane // 16 * 4
+                        for output in range(4):
+                            accumulators[thread][output] += sum(
+                                fragments[wave + 16 * group + row][inner] *
+                                fragments[wave + 16 * group + column + output][4 + inner]
+                                for group in range(4) for inner in range(4))
+            for thread, result in enumerate(accumulators):
+                assert model.output(packet, 0, thread, (ct.c_float * 4)(*result))
+            matrices.check_output()
+    print("Six staged GEMM cases matched LDS bytes and independent scalar results")
+
+
+def check_lds_ir(device_ir):
+    import re
+
+    fence = ('fence syncscope("workgroup") release\n'
+             '  call void @llvm.amdgcn.s.barrier()\n'
+             '  fence syncscope("workgroup") acquire')
+    assert device_ir.count(fence) == 2, "each barrier must carry a workgroup memory fence"
+    release = device_ir.split("\nlds.release:", 1)[1].split("\n\n", 1)[0]
+    assert fence in release and "br label %lds.reduction" in release
+    publish = next(block for block in re.split(r"\n\n", device_ir)
+                   if fence in block and block != release
+                   and "store half" in block)
+    before, after = publish.split(fence, 1)
+    assert "store half" in before and "load half, ptr addrspace(3)" in after
+    assert "llvm.amdgcn.mfma.f32.16x16x16f16" in after
+    assert "br i1" in after and "label %lds.release" in after

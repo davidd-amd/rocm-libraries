@@ -11,6 +11,8 @@ namespace {
 constexpr unsigned elements_per_lane = 4;
 constexpr unsigned k_per_mfma = 16;
 
+}
+
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* matrix_base, llvm::Value* index,
                           llvm::Value* valid)
 {
@@ -32,6 +34,8 @@ llvm::Value* load_operand(ir_builder& ir, llvm::Value* matrix_base, llvm::Value*
     result->addIncoming(loaded, read);
     return result;
 }
+
+namespace {
 
 llvm::Value* load_vector(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
                          llvm::Value* limit_k, llvm::Value* group_offset,
@@ -93,6 +97,7 @@ reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm
     return {ir.CreateSelect(is_full, full_k, tail_k, "k.tile"), active};
 }
 
+#ifndef TL_ENABLE_LLVM_LDS_PILOT
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
                             const matrix_view& a, const matrix_view& b, const split_plan* split)
 {
@@ -129,5 +134,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     ir.SetInsertPoint(done);
     return accumulator;
 }
+
+#endif
 
 }
