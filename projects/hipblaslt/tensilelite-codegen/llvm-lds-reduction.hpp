@@ -25,6 +25,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const OrdinaryLdsLayout& layout, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
-                               kernel::global_read_prefetch mode, staging_mode staging);
+                               kernel::global_read_prefetch mode, staging_mode staging,
+                               bool early_publish);
 
 }

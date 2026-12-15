@@ -30,6 +30,7 @@ std::uint32_t cpu_workitem_x(void) { return lane; }
 std::uint32_t cpu_workgroup_y(void) { return 0; }
 std::uint32_t cpu_workgroup_z(void) { return 0; }
 void cpu_barrier(void) { pthread_barrier_wait(&barrier); }
+void cpu_sched_barrier(std::uint32_t) {}
 void cpu_record_wide_load(void) { wide_loads.fetch_add(1, std::memory_order_relaxed); }
 unsigned cpu_wide_load_count(void) { return wide_loads.load(std::memory_order_relaxed); }
 

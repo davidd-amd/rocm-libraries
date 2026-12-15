@@ -15,6 +15,7 @@ option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 2
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
+option(TL_LLVM_K0_EARLY_LDS_PUBLISH "Publish the next gfx90a K0 wide tile before computing the current tile" OFF)
 set(TL_LLVM_BACKEND_OPT_LEVEL 2 CACHE STRING "AMDGPU backend optimization level (1 or 2)")
 set_property(CACHE TL_LLVM_BACKEND_OPT_LEVEL PROPERTY STRINGS 1 2)
 if(NOT TL_LLVM_BACKEND_OPT_LEVEL MATCHES "^[12]$")
@@ -27,6 +28,12 @@ if(NOT TL_LLVM_K0_WIDE_OPERAND MATCHES "^(both|a|b)$")
 endif()
 if(TL_ENABLE_LLVM_K0_WIDE_STAGING AND NOT (TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT))
     message(FATAL_ERROR "K0 wide staging requires TL_ENABLE_LLVM_ORDINARY and TL_ENABLE_LLVM_LDS_PILOT")
+endif()
+if(TL_LLVM_K0_EARLY_LDS_PUBLISH)
+    if(NOT TL_ENABLE_LLVM_K0_WIDE_STAGING OR NOT TL_LLVM_K0_WIDE_OPERAND STREQUAL "both")
+        message(FATAL_ERROR "Early LDS publication requires both-wide LLVM K0 staging")
+    endif()
+    set(k0_early_publish_check_args --early-lds-publish)
 endif()
 if(TL_ENABLE_LLVM_LTO AND NOT TL_ENABLE_LLVM_ORDINARY)
     message(FATAL_ERROR "TL_ENABLE_LLVM_LTO requires TL_ENABLE_LLVM_ORDINARY")
@@ -120,6 +127,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
     if(TL_ENABLE_LLVM_LDS_PILOT)
         target_sources(llvm-ordinary PRIVATE llvm-lds-reduction.cpp)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+        if(TL_LLVM_K0_EARLY_LDS_PUBLISH)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_EARLY_LDS_PUBLISH)
+        endif()
         set(k0_staging_mode scalar)
         if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
             set(k0_staging_mode wide)
@@ -311,7 +321,7 @@ if(BUILD_TESTING)
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
             add_test(NAME llvm-k0-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --target gfx90a
-                ${replay_pipeline_args} ${k0_wide_staging_check_args}
+                ${replay_pipeline_args} ${k0_wide_staging_check_args} ${k0_early_publish_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
@@ -345,6 +355,7 @@ if(BUILD_TESTING)
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 add_test(NAME llvm-k0-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --target gfx90a
+                    ${k0_early_publish_check_args}
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 add_test(NAME llvm-k1-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B

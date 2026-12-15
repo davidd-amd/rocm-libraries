@@ -238,6 +238,39 @@ used 68 vector registers under all three schedulers. These measurements
 favor testing a specific load and wait placement change over switching
 the default LLVM scheduler.
 
+### Compare early loads and partial waits
+
+The early-publication variant applies to the both-wide gfx90a K0 path at
+prefetch 2. In the prologue, LLVM issues two wide reads for the first tile
+and two for the next tile before writing the first tile to LDS. AMDGPU
+lowers those dependencies to `vmcnt(3)` and `vmcnt(2)`. In the steady loop,
+the younger loads can stay in flight across publication of the carried tile
+and the current tile's MFMA. The loop header still waits for the carried
+registers. The scalar fallback still uses the original schedule.
+
+From the repository root, build the early candidate, its matched prefetch-2
+control, and the prior prefetch-1 reference. The run checks all 15 correctness
+workloads against installed hipBLASLt and CPU GEMM before timing. Aligned and
+large exercise the wide path. Odd strides and K-tail exercise fallback.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+host_cxx="${CXX:-/usr/bin/clang++-20}"
+device="${HIP_DEVICE:-0}"
+run_dir=$(mktemp -d "$HOME/k0-load-wait.XXXXXX")
+python3 -B "$bench/gfx90a.py" build --rocm "$rocm" --compiler "$host_cxx" \
+  --llvm-bin "${LLVM_BIN:-$rocm/lib/llvm/bin}" --output "$run_dir/images" \
+  --staging wide --prefetch 1 --prefetch 2 --lto on --lto off --compare-early-publish &&
+python3 -B "$bench/gfx90a.py" run --rocm "$rocm" --compiler "$host_cxx" --device "$device" \
+  --manifest "$run_dir/images/manifest.json" --output "$run_dir/timing" \
+  --baseline wide-p2-lto-on --time-hipblaslt --batch-timing --warmups 10 --rounds 101
+```
+
+Use the analyzer with `--by-context` to compare early and default publication
+at the same LTO setting. Compare those changes with the repeated-image
+variation and the paired time against hipBLASLt.
+
 ## What the correctness checks cover
 
 K1 runs three grouped GEMM problems in one launch. The runner compares both

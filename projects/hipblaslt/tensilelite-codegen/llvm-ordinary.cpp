@@ -144,8 +144,15 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
     const auto staging = id == kernel::configuration_id::k0
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
+#ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
+    const bool early_publish = processor == kernel::target::gfx90a
+        && id == kernel::configuration_id::k0 && staging == staging_mode::wide
+        && prefetch == kernel::global_read_prefetch::two_blocks_ahead;
+#else
+    constexpr bool early_publish = false;
+#endif
     auto* acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
-                                   prefetch, staging);
+                                   prefetch, staging, early_publish);
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif

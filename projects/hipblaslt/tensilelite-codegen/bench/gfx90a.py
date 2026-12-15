@@ -28,6 +28,7 @@ PROFILES = (*DEFAULT_STAGING, "scalar-repeat")
 sys.path.insert(0, str(SOURCE))
 from test_k0_composition import metadata_contract
 from test_llvm_ordinary_kernel import kernel_descriptor
+from test_llvm_k0_yaml_prefetch import verify_early_publish
 
 
 def checked(*command):
@@ -99,7 +100,8 @@ def build(args):
     backend_levels = tuple(dict.fromkeys(args.backend_opt or (2,)))
     schedulers = tuple(dict.fromkeys(args.scheduler or ("default",)))
     legacy = (staging == DEFAULT_STAGING and prefetches == (2,)
-              and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",))
+              and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",)
+              and not args.compare_early_publish)
     named_backend = backend_levels != (2,)
     named_scheduler = schedulers != ("default",)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
@@ -128,10 +130,13 @@ def build(args):
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
 
-    for mode, lto, backend in itertools.product(staging, lto_modes, backend_levels):
+    placements = ("default", "early") if args.compare_early_publish else ("default",)
+    for mode, lto, backend, placement in itertools.product(staging, lto_modes, backend_levels, placements):
         tree_name = mode if lto == "on" else f"{mode}-lto-off"
         if backend != 2:
             tree_name += f"-backend-o{backend}"
+        if placement == "early":
+            tree_name += "-early-publish"
         tree = (args.build_dir or args.output / "build") / tree_name
         device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
         checked("cmake", "-S", SOURCE, "-B", tree,
@@ -140,22 +145,30 @@ def build(args):
                 "-DTL_ENABLE_LLVM_ORDINARY=ON", "-DTL_ENABLE_LLVM_LDS_PILOT=ON",
                 f"-DTL_ENABLE_LLVM_LTO={lto.upper()}", f"-DTL_LLVM_CONFIG={config}", *device_clang,
                 f"-DTL_LLVM_BACKEND_OPT_LEVEL={backend}",
+                f"-DTL_LLVM_K0_EARLY_LDS_PUBLISH={'ON' if placement == 'early' else 'OFF'}",
                 f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
                 f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}")
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
         generator = tree / "generator-llvm-ordinary"
         generator_hash = digest(generator)
         for (prefetch, request), scheduler in itertools.product(requests.items(), schedulers):
+            if placement == "early" and prefetch != 2:
+                continue
             name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
             if named_backend:
                 name += f"-backend-o{backend}"
             if named_scheduler:
                 name += f"-sched-{scheduler}"
+            if placement == "early":
+                name += "-early-publish"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
             checked(generator, "--emit-k0-yaml", request, "--target", TARGET, "--output", assembly,
                     "--scheduler", scheduler)
-            if bool(re.search(r"(?m)^\s*ds_write_b64\s", assembly.read_text())) != (mode in WIDE_OPERAND):
+            instructions = assembly.read_text()
+            if bool(re.search(r"(?m)^\s*ds_write_b64\s", instructions)) != (mode in WIDE_OPERAND):
                 raise ValueError(f"{name} has an unexpected LDS staging width")
+            if placement == "early":
+                verify_early_publish(instructions)
             checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={TARGET}",
                     "-filetype=obj", assembly, "-o", obj)
             checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
@@ -166,12 +179,16 @@ def build(args):
                 profile.update(staging=mode, prefetch=prefetch, lto=lto, backend_opt=backend)
             if named_scheduler:
                 profile["scheduler"] = scheduler
+            if args.compare_early_publish:
+                profile["lds_publish"] = placement
             manifest["profiles"][name] = profile
     if not legacy:
         names = manifest["profiles"]
         default = "scalar-p2-lto-on-backend-o2" if named_backend else "scalar-p2-lto-on"
         if named_scheduler:
             default += "-sched-default"
+        if args.compare_early_publish and not named_backend and not named_scheduler:
+            default = "wide-p2-lto-on"
         manifest["baseline"] = default if default in names else next(iter(names))
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Built and checked {len(manifest['profiles'])} gfx90a code objects in {args.output}")
@@ -450,6 +467,8 @@ def main():
                          help="select AMDGPU backend optimization (repeatable, default: 2)")
     prepare.add_argument("--scheduler", choices=SCHEDULERS, action="append",
                          help="select the LLVM machine scheduler (repeatable, default: default)")
+    prepare.add_argument("--compare-early-publish", action="store_true",
+                         help="add early LDS publication for both-wide gfx90a K0 with prefetch 2")
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
@@ -469,6 +488,9 @@ def main():
                 parser.error("--jobs must be positive")
             if args.matrix and (args.prefetch or args.lto):
                 parser.error("--matrix selects all prefetch and LTO combinations")
+            if args.compare_early_publish and (
+                    set(args.staging or ()) != {"wide"} or 2 not in (args.prefetch or (2,))):
+                parser.error("--compare-early-publish requires --staging wide and prefetch 2")
             build(args)
         else:
             if args.device < 0:

@@ -170,7 +170,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  const OrdinaryLdsLayout& layout, const extents& size,
                                  const traversal& lane, const matrix_view& a, const matrix_view& b,
                                  const split_plan& split, llvm::Value* workitem, llvm::Value* storage,
-                                 kernel::global_read_prefetch mode, const staging_widths& widths) {
+                                 kernel::global_read_prefetch mode, const staging_widths& widths,
+                                 bool early_publish = false) {
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     auto* entry = ir.GetInsertBlock();
@@ -189,12 +190,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* release = block("lds.release");
     auto* done = block("lds.done");
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), fragment_width);
-    const auto fetch_if_active = [&](const reduction_step& step, llvm::BasicBlock* issue,
-                                     llvm::BasicBlock* ready) {
-        auto* skipped = ir.GetInsertBlock();
-        ir.CreateCondBr(step.active, issue, ready);
-        ir.SetInsertPoint(issue);
-        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths);
+    const auto join_prefetch = [&](prefetched_tile tile, llvm::BasicBlock* skipped,
+                                   llvm::BasicBlock* ready) {
         auto* fetched = ir.GetInsertBlock();
         ir.CreateBr(ready);
 
@@ -209,18 +206,50 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         }
         return tile;
     };
+    const auto fetch_if_active = [&](const reduction_step& step, llvm::BasicBlock* issue,
+                                     llvm::BasicBlock* ready, const prefetched_tile* older = nullptr,
+                                     llvm::Value* destination = nullptr) {
+        auto* skipped = ir.GetInsertBlock();
+        ir.CreateCondBr(step.active, issue, ready);
+        ir.SetInsertPoint(issue);
+        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths);
+        if (older)
+            publish_lds(ir, config, layout, *older, workitem, destination, widths);
+        return join_prefetch(std::move(tile), skipped, ready);
+    };
     const auto first = emit_reduction_step(ir, split, ir.getInt64(0));
     ir.CreateCondBr(first.active, initial, done);
 
     ir.SetInsertPoint(initial);
-    stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
+    if (!early_publish)
+        stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
     prefetched_tile carried;
     if (queued_block) {
         // Prime the register queue with block 1 after placing block 0 in LDS.
         const auto next = emit_reduction_step(ir, split, ir.getInt64(2));
         auto* issue = block("lds.prefetch.initial");
         auto* ready = block("lds.prefetch.ready");
-        carried = fetch_if_active(next, issue, ready);
+        if (early_publish) {
+            auto* single = block("lds.initial.single");
+            ir.CreateCondBr(next.active, issue, single);
+            ir.SetInsertPoint(single);
+            stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
+            ir.CreateBr(ready);
+
+            ir.SetInsertPoint(issue);
+            auto first_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, first.k_tile, widths);
+            // Keep the VMEM groups ordered and the first LDS writes on this path.
+            // The single-thread fences constrain IR motion, not workgroup memory.
+            ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
+            ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
+            auto next_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, next.k_tile, widths);
+            ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
+            publish_lds(ir, config, layout, first_tile, workitem, storage, widths);
+            ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
+            carried = join_prefetch(std::move(next_tile), single, ready);
+        } else {
+            carried = fetch_if_active(next, issue, ready);
+        }
     }
     auto* staged = ir.GetInsertBlock();
     ir.CreateBr(loop);
@@ -248,7 +277,22 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         const auto to_fetch = queued_block
             ? emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(4)))
             : upcoming;
-        queued = fetch_if_active(to_fetch, prefetch, compute);
+        if (early_publish) {
+            auto* next_bank = lds_bank(ir, layout, storage, next_index);
+            auto* check_drain = block("lds.check.drain");
+            auto* drain = block("lds.drain");
+            // The top barrier releases the previous readers of the other bank.
+            // Issue the younger reads before publishing the carried tile to that bank.
+            queued = fetch_if_active(to_fetch, prefetch, check_drain, &carried, next_bank);
+            ir.CreateCondBr(ir.CreateAnd(upcoming.active, ir.CreateNot(to_fetch.active)),
+                            drain, compute);
+            ir.SetInsertPoint(drain);
+            publish_lds(ir, config, layout, carried, workitem, next_bank, widths);
+            ir.CreateBr(compute);
+            ir.SetInsertPoint(compute);
+        } else {
+            queued = fetch_if_active(to_fetch, prefetch, compute);
+        }
     } else {
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
@@ -278,13 +322,15 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     ir.CreateCondBr(upcoming.active, publish, done);
 
     ir.SetInsertPoint(publish);
-    auto* next_bank = lds_bank(ir, layout, storage, next_index);
-    if (prefetch_next)
-        publish_lds(ir, config, layout, queued_block ? carried : queued,
-                    workitem, next_bank, widths);
-    else
-        stage_tile(ir, config, layout, size, lane, a, b, workitem, upcoming.k_tile,
-                   next_bank, widths);
+    if (!early_publish) {
+        auto* next_bank = lds_bank(ir, layout, storage, next_index);
+        if (prefetch_next)
+            publish_lds(ir, config, layout, queued_block ? carried : queued,
+                        workitem, next_bank, widths);
+        else
+            stage_tile(ir, config, layout, size, lane, a, b, workitem, upcoming.k_tile,
+                       next_bank, widths);
+    }
     auto* published = ir.GetInsertBlock();
     ir.CreateBr(loop);
     index->addIncoming(next_index, published);
@@ -339,7 +385,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const OrdinaryLdsLayout& layout, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
-                               kernel::global_read_prefetch mode, staging_mode staging) {
+                               kernel::global_read_prefetch mode, staging_mode staging,
+                               bool early_publish) {
     if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
@@ -374,7 +421,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     ir.SetInsertPoint(wide);
     auto* wide_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, early_publish);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 

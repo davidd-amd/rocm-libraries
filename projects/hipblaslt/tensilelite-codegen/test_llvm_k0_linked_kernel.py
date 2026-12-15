@@ -23,6 +23,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.workgroup.id.z": "cpu_workgroup_z",
     "llvm.amdgcn.workitem.id.x": "cpu_workitem_x",
     "llvm.amdgcn.s.barrier": "cpu_barrier",
+    "llvm.amdgcn.sched.barrier": "cpu_sched_barrier",
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
 }
 
@@ -53,6 +54,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         text = text.replace("@" + intrinsic + "(", "@" + replacement + "(")
         # Remove GPU intrinsic attributes from the CPU callbacks.
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
+    text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
     text = re.sub(r"^declare .*@cpu_mfma_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
@@ -351,6 +353,8 @@ def run_replay(args, work):
     for mode in range(3):
         wide_operands = 2 if args.k0_wide_operand == "both" else 1
         wide_sites = (3 if mode == 2 else 2) * wide_operands if args.k0_wide_staging else 0
+        if mode == 2 and args.early_lds_publish:
+            wide_sites += 2  # Single-tile and primed entry paths each issue the first tile.
         library = compile_replay(args, work, str(mode), 176, expected_wide_loads=wide_sites)
         verify_matrix_cases(library, mode)
         if args.k0_wide_staging:
@@ -367,6 +371,7 @@ def main():
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")
+    parser.add_argument("--early-lds-publish", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
