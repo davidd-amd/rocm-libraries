@@ -429,6 +429,48 @@ solution. Prefetch 1 had the lowest generated median on 14 workloads.
 Staging only the aligned operand produced the lowest generated median on
 both odd-stride workloads. These are results from one run on one GPU.
 
+## gfx90a early-publication results
+
+The December 15, 2026 run tested commit
+`185f0c915010c29feed3bddca8c94fa2c508beaa` on one AMD Instinct MI210. The
+container used AMD LLVM 22 from ROCm 7.2.4 for code generation and TheRock
+ROCm 10.2 for GPU execution. The local image ID was
+`sha256:bc94a841009052053136c81137ad229f2a386de9c695600c88b202060d640120`.
+All six profiles passed all 15 workloads against both CPU GEMM and installed
+hipBLASLt. Timing used 10 warmup rounds and 101 measured rounds with batched
+GPU events. [Build and run options](#compare-early-loads-and-partial-waits)
+[Build manifest](results/gfx90a-k0-early-publish-20261215/manifest.json)
+[Correctness results](results/gfx90a-k0-early-publish-20261215/verification.json)
+
+Median GPU time per launch, with LTO enabled for the generated profiles:
+
+| Workload | Installed hipBLASLt | Prefetch 1 | Prefetch 2 | Prefetch 2, early publication |
+| --- | ---: | ---: | ---: | ---: |
+| Aligned | 339.20 µs | 384.08 µs | 379.96 µs | 378.32 µs |
+| Large | 33.50 ms | 36.21 ms | 36.13 ms | 35.77 ms |
+| Short K | 17.22 µs | 20.16 µs | 20.43 µs | 21.13 µs |
+
+In matched prefetch-2 comparisons, 26 of 30 early-publication results overlapped
+the timing variation measured by running the same kernel image twice. Across
+paired rounds, early publication reduced large-workload time by 1.02% with
+LTO enabled and increased short-K time by 3.48% with LTO enabled and 2.72%
+with LTO disabled. The K-tail case also cleared the measured variation with
+a 1.59% increase with LTO disabled. [Paired analysis](results/gfx90a-k0-early-publish-20261215/analysis.tsv)
+
+Installed hipBLASLt had a lower median GPU time than the LTO-on early variant
+on all 15 workloads. With LTO off, the early variant had a lower median on
+`few-tiles`, where the middle half of paired changes crossed zero.
+[Timing results](results/gfx90a-k0-early-publish-20261215/results.json)
+
+## gfx942 hipBLASLt smoke test on Alola
+
+Slurm job `68879297` compiled and ran an FP32 GEMM inside the
+`hsl-bench_gfx942.sqsh` container on a Markham AMD Instinct MI300X. The
+installed hipBLASLt library produced an exact CPU match for all 16,384
+outputs of a 128 × 128 × 128 GEMM with neither input transposed. This
+test exercised the container's installed gfx942 library. The LLVM K0
+comparisons above used gfx90a. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

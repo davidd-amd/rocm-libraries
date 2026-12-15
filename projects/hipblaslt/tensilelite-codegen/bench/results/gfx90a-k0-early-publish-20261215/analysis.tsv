@@ -1,0 +1,151 @@
+case	contrast	contexts	rounds	median_pct	p25_pct	p75_pct	aa_band_pct	signal
+k-tail	hipblaslt->wide-p2-lto-on	1	101	66.07946903556368	64.69992087364544	67.53719513331586	0.7312680828363316	positive beyond A/A
+odd-a-stride	hipblaslt->wide-p2-lto-on	1	101	58.31466434781678	57.1256052126683	59.76152813329556	0.6224922257286046	positive beyond A/A
+shifted-a	hipblaslt->wide-p2-lto-on	1	101	57.52253214430658	56.00661906123461	59.09932162765157	0.7277495244954599	positive beyond A/A
+odd-b-stride	hipblaslt->wide-p2-lto-on	1	101	44.06001352102938	42.78361117692878	45.55903341496094	0.8345966272534058	positive beyond A/A
+m-edge	hipblaslt->wide-p2-lto-on	1	101	33.711180644701464	32.784442565557136	34.635448384318494	1.8132032772471045	positive beyond A/A
+shifted-b	hipblaslt->wide-p2-lto-on	1	101	31.324559354062142	30.329834475004496	32.36130031705763	0.6644616651274082	positive beyond A/A
+long-k	hipblaslt->wide-p2-lto-on	1	101	20.07557304302024	18.539001712036235	22.160797984237536	5.393515398903532	positive beyond A/A
+short-k	hipblaslt->wide-p2-lto-on	1	101	18.69742740669244	18.292330658806215	19.261673502616055	0.4176924237746426	positive beyond A/A
+n-edge	hipblaslt->wide-p2-lto-on	1	101	17.59583997707951	16.22621258633391	19.342514719405372	3.075010641516617	positive beyond A/A
+few-tiles	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	13.945245359208341	9.18628889641724	16.05695977931708	7.041756375357894	positive beyond A/A
+one-tile	hipblaslt->wide-p2-lto-on	1	101	13.511730839136415	7.841339906838257	19.054245197094765	8.580548106951365	overlaps A/A
+few-tiles	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	11.958528748766671	7.153103995457035	12.880888875565862	7.041756375357894	positive beyond A/A
+aligned	hipblaslt->wide-p2-lto-on	1	101	11.951525838776437	11.404561687596464	12.621860309659153	1.639075930913377	positive beyond A/A
+beta-active	hipblaslt->wide-p2-lto-on	1	101	11.766736241982386	11.17281154755413	12.455212359395535	1.476097839491185	positive beyond A/A
+few-tiles	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	9.033623227821334	3.7671729804185263	14.58901132617595	14.579376079214724	overlaps A/A
+few-tiles	hipblaslt->wide-p2-lto-on	1	101	8.218977523848993	5.502026032373502	15.068443175080523	7.041756375357894	overlaps A/A
+one-tile	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	8.168634778949531	3.1429951916839762	11.618136125149093	8.580548106951365	overlaps A/A
+one-tile	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	8.029099511430687	5.03739291795792	13.3916808377982	8.580548106951365	overlaps A/A
+large	hipblaslt->wide-p2-lto-on	1	101	7.900071836260872	7.571509788965769	8.27297081819336	0.5653433671423681	positive beyond A/A
+one-tile	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	7.3088346084330835	4.876052139598987	11.453184789651731	8.580548106951365	overlaps A/A
+one-tile	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	7.181125524603817	1.7711207717156858	12.278763376269707	17.8973542720598	overlaps A/A
+strided-batches	hipblaslt->wide-p2-lto-on	1	101	6.792171572976796	5.747574934665975	7.861020653401611	2.01911997581059	positive beyond A/A
+odd-a-stride	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	6.289864021437334	5.806837818521346	6.572023121192286	0.6224922257286046	positive beyond A/A
+k-tail	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	6.093259817956344	5.567728951983633	7.236110112256528	0.7312680828363316	positive beyond A/A
+odd-a-stride	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	6.019085765128523	5.749429729343911	6.456447878229886	0.6224922257286046	positive beyond A/A
+one-tile	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-5.711560396441766	-11.208737101065799	-0.4937571713547621	17.8973542720598	overlaps A/A
+shifted-a	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	5.625963107410305	5.229406128063379	6.081474522471512	0.7277495244954599	positive beyond A/A
+shifted-a	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	5.537259441652386	5.1447601368857105	5.878288900145869	0.7277495244954599	positive beyond A/A
+few-tiles	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-5.379412530667309	-6.526929044043293	-0.8481012924982091	7.041756375357894	overlaps A/A
+shifted-b	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	5.197617039826992	4.827243235182965	5.598741398385131	0.6644616651274082	positive beyond A/A
+shifted-b	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	4.786550133268482	4.423171082540342	5.1938669759517015	0.6644616651274082	positive beyond A/A
+odd-b-stride	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	4.784840081443819	4.2336796982063785	5.608552160189414	0.8345966272534058	positive beyond A/A
+few-tiles	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	4.737013320077997	1.1759707700157034	7.735815074526291	7.041756375357894	overlaps A/A
+odd-b-stride	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	4.695181429004839	4.0691569432633115	5.332807946352922	0.8345966272534058	positive beyond A/A
+k-tail	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	3.9717246146767518	3.062639066364266	4.726008801068975	1.4678836957624146	positive beyond A/A
+short-k	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	3.513611031146308	3.293909338132924	3.7381164146662935	0.4176924237746426	positive beyond A/A
+short-k	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	3.4781804577167	3.183949578860304	3.7014603091982914	0.4176924237746426	positive beyond A/A
+short-k	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.8229250830245443	2.5943686973755304	3.0167432245721737	0.4176924237746426	positive beyond A/A
+short-k	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.8121185723200846	2.611112799870835	3.014947568905737	0.4176924237746426	positive beyond A/A
+short-k	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	2.7221294637246016	2.5195473382152436	2.9509182170471315	0.4176924237746426	positive beyond A/A
+k-tail	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.559633156401671	2.2149761873848277	3.6017678867205367	0.7312680828363316	positive beyond A/A
+n-edge	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.4229574051318172	0.2649905786524129	4.0751134509146745	3.075010641516617	overlaps A/A
+k-tail	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.3779201901989504	1.4941768153953179	2.648768026504694	0.7312680828363316	positive beyond A/A
+aligned	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-2.262285046498284	-3.196717254815725	-0.990636212534538	3.305017560899749	overlaps A/A
+k-tail	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-2.25787769236074	-3.3043356398294956	-1.7537502436831818	1.4678836957624146	negative beyond A/A
+aligned	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.2436388232133493	1.1239564820867847	2.9971485065071777	1.639075930913377	overlaps A/A
+n-edge	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-2.1493770790511717	-3.435985818454286	1.0401866134368996	6.244578187487638	overlaps A/A
+strided-batches	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	2.002049951173492	0.7093046121315456	3.1115781656851604	2.01911997581059	overlaps A/A
+long-k	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.9090740992527448	-0.592247224881408	4.27112496854285	5.393515398903532	overlaps A/A
+few-tiles	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	1.905310756562669	-2.482281817161692	4.881194054177089	7.041756375357894	overlaps A/A
+n-edge	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.8243171633610635	0.4109577576400847	3.9207407177585383	3.075010641516617	overlaps A/A
+one-tile	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	1.816441657305881	-1.9350221857962449	6.810494575971066	8.580548106951365	overlaps A/A
+long-k	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.8082226426872756	-0.5261534543768844	5.032760335488307	5.393515398903532	overlaps A/A
+beta-active	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	1.7336860139085586	0.3440053744494789	2.528862141044253	1.476097839491185	overlaps A/A
+few-tiles	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	1.7266272143489771	-2.341722723417966	5.440899092000043	14.579376079214724	overlaps A/A
+odd-b-stride	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.6444416788852798	1.1644516610296132	2.099536605643084	0.8345966272534058	positive beyond A/A
+k-tail	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	1.5880994281965037	1.2115951529568052	2.6219279892059646	0.7312680828363316	positive beyond A/A
+shifted-b	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.574331033346302	1.3366247797446935	1.8130026476566599	0.6644616651274082	positive beyond A/A
+odd-b-stride	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.5096799780427712	0.8476013643392619	2.1407270885420906	0.8345966272534058	positive beyond A/A
+aligned	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	-1.5060698068950626	-2.347583490343878	-0.36944778222643565	1.639075930913377	overlaps A/A
+strided-batches	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	1.4368917223530768	0.47911733062986256	2.6074297007334706	2.01911997581059	overlaps A/A
+short-k	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.377558385471062	1.1201729576004344	1.5893452084963666	0.4176924237746426	positive beyond A/A
+shifted-b	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	1.3601139905793063	1.1013262638389891	1.5695985207374512	0.6644616651274082	positive beyond A/A
+odd-a-stride	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.356968020936692	1.0240837702836818	1.684301027984065	0.6224922257286046	positive beyond A/A
+strided-batches	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.3548574998768286	0.5151066162283124	2.8174143232528266	2.01911997581059	overlaps A/A
+short-k	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.3277156445646585	1.188860735969094	1.5270131236963742	0.4176924237746426	positive beyond A/A
+one-tile	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.3148707260729606	-2.198752939812302	4.810476792052478	8.580548106951365	overlaps A/A
+long-k	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-1.2936295798247683	-3.5205196165909967	0.8088829549639999	5.393515398903532	overlaps A/A
+shifted-a	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.2907538810437837	0.9510205812935744	1.7628717002371563	0.7277495244954599	positive beyond A/A
+long-k	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-1.2769092336403212	-4.3874831711808175	1.1427481967509558	5.393515398903532	overlaps A/A
+m-edge	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.2240921910938212	0.30351839637373773	2.6702405778261813	1.8132032772471045	overlaps A/A
+aligned	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.1893459214538642	0.4241346998839364	2.1472859936897994	1.639075930913377	overlaps A/A
+aligned	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	1.1446515836829274	-0.14589899668470466	2.056483758904478	1.639075930913377	overlaps A/A
+shifted-a	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.1432585552441137	0.7827549179255895	1.4718099102089666	0.7277495244954599	positive beyond A/A
+beta-active	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-1.130688325325296	-2.61406090155917	-0.05967265876187923	2.9739843272998754	overlaps A/A
+aligned	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-1.1215000270769553	-1.986905410087232	-0.22994932722336112	1.639075930913377	overlaps A/A
+odd-a-stride	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.1095777581778614	0.848452253712012	1.5434922926258874	0.6224922257286046	positive beyond A/A
+strided-batches	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-1.103235502669197	-2.6788353757467767	0.5173538410549539	4.079008406388353	overlaps A/A
+few-tiles	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.0997105441598671	-2.0524350916311116	3.6548142491750486	7.041756375357894	overlaps A/A
+k-tail	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-1.097930579484311	-1.9960915423372996	-0.6886071889260279	0.7312680828363316	overlaps A/A
+shifted-b	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	1.0842266561446556	0.840682337248155	1.5449304898417813	0.6644616651274082	positive beyond A/A
+odd-b-stride	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	1.042301019536952	0.5851006573628947	1.3734204135173318	0.8345966272534058	overlaps A/A
+large	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-1.0188067579116074	-1.4229160033221806	-0.7527600074154643	0.5653433671423681	negative beyond A/A
+aligned	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.9746691645170008	-2.6621532744183716	0.4060453442683909	3.305017560899749	overlaps A/A
+n-edge	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.9745263496579303	-1.167506840657822	2.39741860103474	3.075010641516617	overlaps A/A
+m-edge	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.9701419779683202	-2.550884617918713	0.44826079659453233	3.659283615740405	overlaps A/A
+beta-active	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.9647755848422427	0.4076114994062901	1.53169071194002	1.476097839491185	overlaps A/A
+m-edge	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.9168644970541519	-2.6434673787060823	0.734239104815158	3.659283615740405	overlaps A/A
+strided-batches	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.8859912478402378	-0.18353052217966523	2.1748516864235565	2.01911997581059	overlaps A/A
+one-tile	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	0.881842801659349	-4.298862233786225	6.350788758925444	8.580548106951365	overlaps A/A
+large	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	-0.859303797094798	-1.1260021071434332	-0.5403001064976076	0.5653433671423681	overlaps A/A
+odd-a-stride	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.8537026532134627	-1.4444354674846918	-0.05187995212516147	1.2488594171681349	overlaps A/A
+one-tile	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.8332568165460994	-3.1068884811433963	3.6922971409125793	8.580548106951365	overlaps A/A
+long-k	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	0.8251478337539414	-2.688675199630801	4.907852378461032	11.07793088138916	overlaps A/A
+strided-batches	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	0.809563928480632	-0.09078674853702143	1.8996961929056537	2.01911997581059	overlaps A/A
+long-k	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	0.799143915795652	-0.8842778365483726	3.6384495206797216	5.393515398903532	overlaps A/A
+m-edge	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.6855559834474931	-0.5745577480174531	1.7064041570340516	1.8132032772471045	overlaps A/A
+shifted-a	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	0.6830434103907472	0.41557991681304307	1.2228015944805273	0.7277495244954599	overlaps A/A
+n-edge	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.6584044954443306	-3.597394489373837	1.8438080114052675	6.244578187487638	overlaps A/A
+k-tail	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.6563731599665606	-0.9009039244458962	-0.3646798843558992	0.7312680828363316	overlaps A/A
+short-k	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	0.6492079145124171	0.4094050602523629	0.974364423113539	0.8371295171580726	overlaps A/A
+odd-a-stride	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.6449228699082334	-1.1884027171399552	-0.2577377739938929	0.6224922257286046	overlaps A/A
+shifted-a	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.6305940999440413	-1.278671399296526	0.10151814392128305	1.4607952426949535	overlaps A/A
+odd-b-stride	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.6230595232743115	-1.3052126200474337	0.09726700452195891	1.6761587698090392	overlaps A/A
+beta-active	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.6063146101932673	-1.0356289603009055	0.12496052795250621	1.476097839491185	overlaps A/A
+few-tiles	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	-0.5793016666984846	-1.0724176411326556	0.8269112491030909	7.041756375357894	overlaps A/A
+odd-b-stride	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.57427603168297	-1.1590923476957393	-0.21683763168607365	0.8345966272534058	overlaps A/A
+m-edge	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.5645147129079492	-0.4436979505785717	1.6105844632506232	1.8132032772471045	overlaps A/A
+shifted-a	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.5396981126181677	-0.9137697080595598	-0.06435974710870379	0.7277495244954599	overlaps A/A
+strided-batches	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.5320436022274659	-0.4687410295690725	1.7465334464417872	2.01911997581059	overlaps A/A
+beta-active	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.5178701429905949	-0.25042413045320683	1.267903418934839	1.476097839491185	overlaps A/A
+m-edge	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.49549047109280503	-0.3088053841136479	1.4129387499471637	1.8132032772471045	overlaps A/A
+n-edge	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.4892218697494108	-1.4284936473254313	2.2437325358098876	3.075010641516617	overlaps A/A
+beta-active	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	0.4346538775786611	-0.39313436611889807	0.9576376410269547	1.476097839491185	overlaps A/A
+large	lto off->on [staging=wide, prefetch=1, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.4321591289561526	0.17530134491739938	0.8653169865269532	0.5653433671423681	overlaps A/A
+odd-a-stride	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	0.4319976732297756	-0.05212421996121988	0.8176224837121219	0.6224922257286046	overlaps A/A
+shifted-b	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.39218400465525555	-0.006885456461995675	0.894366936233816	1.3333384232990555	overlaps A/A
+k-tail	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	0.36927499941137554	0.07370077558695823	0.591869599619807	0.7312680828363316	overlaps A/A
+m-edge	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.36364280351470385	-1.6173591797578757	1.0109998966594984	1.8132032772471045	overlaps A/A
+strided-batches	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.3445993887766423	-0.596041442981707	1.4137247574103076	2.01911997581059	overlaps A/A
+m-edge	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	-0.3420173305368997	-1.286319538584758	0.7386302493245877	1.8132032772471045	overlaps A/A
+long-k	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.3264373254796447	-2.5448378538030765	2.9405449693556394	5.393515398903532	overlaps A/A
+aligned	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.31685595790570226	-0.9657811717298945	0.466528899996955	1.639075930913377	overlaps A/A
+n-edge	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	0.2943992570840857	-1.6369451490164717	2.0611593922456697	3.075010641516617	overlaps A/A
+n-edge	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.28842625441624664	-1.5337968711392571	2.7896561293604543	3.075010641516617	overlaps A/A
+shifted-b	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.2513851233596012	-0.6551449398679356	0.19209291723998198	1.3333384232990555	overlaps A/A
+large	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.24771372320687707	-0.03673854951106437	0.5294750522193541	0.5653433671423681	overlaps A/A
+large	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.2459341871293141	-0.7420209683744011	0.22235852319895405	1.1338828655124549	overlaps A/A
+shifted-b	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	-0.2409777953121172	-0.4845133008210639	0.10186841299266539	0.6644616651274082	overlaps A/A
+beta-active	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.2396061787504544	-0.807119872881419	1.6010135155305416	2.9739843272998754	overlaps A/A
+beta-active	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	-0.2281940521261538	-1.4867009577007115	0.9878397788631486	1.476097839491185	overlaps A/A
+aligned	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.2105050915039492	-0.974475813460054	0.7286130831524348	1.639075930913377	overlaps A/A
+large	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.20888204045069036	-0.5206556751752336	0.24742272819354774	0.5653433671423681	overlaps A/A
+shifted-a	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.20151505552959875	-0.5337591270219824	0.7624539684828189	1.4607952426949535	overlaps A/A
+strided-batches	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	0.1925239608496695	-0.9648006500805856	2.3841840828849716	4.079008406388353	overlaps A/A
+m-edge	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.15880282330675247	-1.5144897816524705	0.8619948787813951	1.8132032772471045	overlaps A/A
+large	lto off->on x lds_publish default->early [staging=wide, prefetch=2, backend_opt=2, scheduler=default]	1	101	-0.12925894628206402	-0.794830646491832	0.20971293225192783	1.1338828655124549	overlaps A/A
+beta-active	prefetch 1->2 [staging=wide, lto=on, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.11367248910127753	-0.9227028940389734	0.7800515730597909	1.476097839491185	overlaps A/A
+odd-a-stride	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	-0.10979790396317898	-0.6414736174335757	0.36261530310138307	1.2488594171681349	overlaps A/A
+odd-b-stride	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.06588975806079019	-0.680717760188517	0.9817480506260273	1.6761587698090392	overlaps A/A
+large	prefetch 1->2 [staging=wide, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.06420876096652593	-0.16994386583988078	0.40063615348902815	0.5653433671423681	overlaps A/A
+long-k	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	-0.05914377091141036	-2.615445448516482	2.2398551305459478	5.393515398903532	overlaps A/A
+odd-b-stride	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.038967258526610336	-0.349699678435145	0.44179017086569344	0.8345966272534058	overlaps A/A
+large	lto off->on [staging=wide, prefetch=2, backend_opt=2, scheduler=default, lds_publish=early]	1	101	0.03175602162081204	-0.3333592268190721	0.31190196321368324	0.5653433671423681	overlaps A/A
+long-k	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.024002436190236558	-3.4102012201055647	3.3293990588502713	11.07793088138916	overlaps A/A
+shifted-a	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.013137279613967823	-0.44454313220647895	0.5277057562939901	0.7277495244954599	overlaps A/A
+odd-a-stride	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.012965629509385592	-0.30006619536635754	0.4986697153678664	0.6224922257286046	overlaps A/A
+short-k	prefetch 1->2 x lto off->on [staging=wide, backend_opt=2, scheduler=default, lds_publish=default]	1	101	0.011141131479746652	-0.32416895247283006	0.2759698889634761	0.8371295171580726	overlaps A/A
+n-edge	lds_publish default->early [staging=wide, prefetch=2, lto=on, backend_opt=2, scheduler=default]	1	101	0.0	-1.8592583099076028	1.4402466742086037	3.075010641516617	overlaps A/A
+shifted-b	lds_publish default->early [staging=wide, prefetch=2, lto=off, backend_opt=2, scheduler=default]	1	101	0.0	-0.20671441468578336	0.31132372893299026	0.6644616651274082	overlaps A/A

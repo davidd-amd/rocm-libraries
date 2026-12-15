@@ -1,0 +1,6 @@
+68879297|COMPLETED|0:0|00:01:11|ctr-cx64-mi300x-4
+68879297.batch|COMPLETED|0:0|00:01:11|ctr-cx64-mi300x-4
+68879297.extern|COMPLETED|0:0|00:01:12|ctr-cx64-mi300x-4
+68879297.0|COMPLETED|0:0|00:01:08|ctr-cx64-mi300x-4
+device=AMD Instinct MI300X arch=gfx942:sramecc+:xnack-
+PASS: FP32 NN GEMM 128x128x128, 16384 exact CPU comparisons
