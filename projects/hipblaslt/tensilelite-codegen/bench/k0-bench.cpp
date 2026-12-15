@@ -64,7 +64,7 @@ int run(int argc, char** argv) {
     const int rounds = std::stoi(argv[3]);
     const auto* spec = std::ranges::find(k0_bench::workloads, std::string_view(argv[4]),
                                         &k0_bench::workload::name);
-    if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds <= 0)
+    if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("unknown workload, device, or repetition count");
 
     check(hipSetDevice(device), "hipSetDevice");
@@ -104,8 +104,6 @@ int run(int argc, char** argv) {
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create benchmark stream");
-    check(hipEventCreate(&hip.start), "create start event");
-    check(hipEventCreate(&hip.stop), "create stop event");
     std::vector<kernel> kernels;
     for (int index = 6; index < argc; index += 2) {
         hipModule_t module{};
@@ -137,6 +135,13 @@ int run(int argc, char** argv) {
     };
     for (const auto& current : kernels) verify(current);
 
+    if (rounds == 0) {
+        std::cout << "verified\t" << kernels.size() << '\n';
+        return 0;
+    }
+
+    check(hipEventCreate(&hip.start), "create start event");
+    check(hipEventCreate(&hip.stop), "create stop event");
     std::vector<std::size_t> order(kernels.size());
     std::iota(order.begin(), order.end(), 0);
     std::mt19937 random(950);

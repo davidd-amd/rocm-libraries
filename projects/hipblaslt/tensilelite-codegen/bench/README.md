@@ -2,8 +2,7 @@
 
 Build both variants from the same K0 request with two-block prefetch. The build
 changes only the wide staging flag and checks both linked code objects against
-K0’s host launch layout. The GPU runner checks the outputs before it reports a
-timing comparison.
+K0’s host launch layout. Verify all GPU outputs before timing either variant.
 
 The runner loads the code objects directly through HIP. Use
 `hipblaslt-bench` to measure end-to-end matmul after hipBLASLt’s solution library
@@ -42,10 +41,31 @@ The build writes `scalar.hsaco`, `wide.hsaco`, their assembly and object files,
 and `manifest.json` under `"$run_dir/images"`. Both variants use full device
 LTO. The wide build includes the guarded scalar fallback.
 
-## Check correctness and time the GPU
+## Verify correctness first
 
-Start with one tile, a full aligned grid, an odd stride and a K tail. Use
-`--device` to select the gfx90a HIP device index.
+Scalar K0 is the previous staging path. Both variants must produce the same
+FP32 values as an independent CPU GEMM. The 15 workloads cover aligned tiles,
+edges, K tails, misaligned inputs, strided batches, and active beta. Each check
+also verifies that the kernel left output padding untouched.
+
+Use `--device` to select the gfx90a HIP device index.
+
+```sh
+python3 -B "$runner" verify --rocm "$rocm" \
+  --manifest "$run_dir/images/manifest.json" --output "$run_dir/verify" \
+  --device 0
+```
+
+A successful run reports 15 passes and writes `verification.json` plus one
+`.check.tsv` per workload. If a check fails, the command exits nonzero and
+identifies the failing workload and output slot. This command collects no
+timings.
+
+## Time the verified images
+
+Run this after correctness passes. The timing command repeats the entire
+correctness suite on the same images and device before it starts any timer.
+Start with one tile, a full aligned grid, an odd stride and a K tail.
 
 ```sh
 python3 -B "$runner" run --rocm "$rocm" \
@@ -64,9 +84,9 @@ python3 -B "$runner" run --rocm "$rocm" \
 
 ## Read the result
 
-- **Correctness.** Each workload checks every output element and the untouched
-  padding against an independent CPU GEMM before and after timing. Both images
-  must pass. The command exits nonzero if any workload fails.
+- **Correctness.** The timing run checks its outputs again after each workload.
+  The results table appears after all timed checks pass. A failed comparison
+  produces an error for that workload and a nonzero exit.
 - **Timing.** The table shows median GPU time in microseconds and the median
   paired change for wide relative to scalar. A negative change favors wide.
   The runner shuffles the launch order and also times the same scalar image

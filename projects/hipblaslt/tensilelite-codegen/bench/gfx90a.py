@@ -96,14 +96,23 @@ def distribution(values):
     return {"median": statistics.median(values), "p25": lower, "p75": upper}
 
 
-def parse_samples(text, rounds):
+def read_verified(text, image_count):
     rows = [line.split("\t") for line in text.splitlines()]
     device = [row[1:] for row in rows if row[0] == "device"]
     problem = [row[1:] for row in rows if row[0] == "problem"]
     verified = [row[1:] for row in rows if row[0] == "verified"]
     if (len(device) != 1 or len(device[0]) != 5 or device[0][1].split(":", 1)[0] != TARGET
-            or len(problem) != 1 or verified != [[str(len(PROFILES))]]):
+            or len(problem) != 1 or verified != [[str(image_count)]]):
         raise ValueError("Missing gfx90a device identity, workload, or output verification")
+    device_fields = ("name", "target", "compute_units", "driver", "runtime")
+    problem_fields = ("name", "m", "n", "k", "batches", "stride_a", "stride_b", "beta",
+                      "a_base_offset_bytes", "b_base_offset_bytes", "workgroups")
+    return rows, {"device": dict(zip(device_fields, device[0], strict=True)),
+                  "problem": dict(zip(problem_fields, problem[0], strict=True))}
+
+
+def parse_samples(text, rounds):
+    rows, result = read_verified(text, len(PROFILES))
     samples, positions = {}, set()
     for _, round_number, position, name, gpu, host in (row for row in rows if row[0] == "sample"):
         key = int(round_number), name
@@ -124,11 +133,8 @@ def parse_samples(text, rounds):
                  if all(gpu) and all(reference) else None)
         timings[name] = {"device_us": distribution(gpu), "launch_and_sync_us": distribution(host),
                          "paired_change_percent": distribution(delta) if delta else None}
-    device_fields = ("name", "target", "compute_units", "driver", "runtime")
-    problem_fields = ("name", "m", "n", "k", "batches", "stride_a", "stride_b", "beta",
-                      "a_base_offset_bytes", "b_base_offset_bytes", "workgroups")
-    return {"device": dict(zip(device_fields, device[0], strict=True)),
-            "problem": dict(zip(problem_fields, problem[0], strict=True)), "timings": timings}
+    result["timings"] = timings
+    return result
 
 
 def describe(result):
@@ -146,6 +152,34 @@ def describe(result):
     return f"{scalar:9.3f} {wide:9.3f} {change['median']:+8.2f}%    {decision}"
 
 
+def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0):
+    module_args = [value for pair in modules.items() for value in pair]
+    with log_path.open("w") as log:
+        proc = subprocess.run([exe, str(device), str(warmups), str(rounds), case, symbol, *module_args],
+                              text=True, stdout=log, stderr=subprocess.PIPE)
+    if proc.returncode:
+        raise ValueError(proc.stderr.strip() or f"Benchmark exited {proc.returncode}")
+    return log_path.read_text()
+
+
+def verify_all(args, exe, symbol, modules, cases, manifest_hash):
+    report = {"manifest_sha256": manifest_hash, "verified": {}, "failures": {}}
+    for case in cases:
+        try:
+            text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv")
+            rows, data = read_verified(text, len(modules))
+            if any(row[0] == "sample" for row in rows):
+                raise ValueError("Unexpected timing sample during correctness checks")
+            report["verified"][case] = data
+            print(f"{case:18s} scalar and wide match the CPU reference", flush=True)
+        except ValueError as error:
+            report["failures"][case] = str(error)
+            print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
+            break
+    (args.output / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
+    return bool(report["failures"])
+
+
 def run_benchmark(args):
     manifest = json.loads(args.manifest.read_text())
     if manifest["target"] != TARGET or manifest["prefetch"] != 2:
@@ -157,7 +191,6 @@ def run_benchmark(args):
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
         modules[name] = image
-    modules["scalar-repeat"] = modules["scalar"]
     library = next((args.rocm / name for name in ("lib", "lib64")
                     if (args.rocm / name / "libamdhip64.so").is_file()), None)
     if library is None:
@@ -168,30 +201,35 @@ def run_benchmark(args):
             "-D__HIP_PLATFORM_AMD__", "-isystem", args.rocm / "include", BENCH / "k0-bench.cpp",
             "-L", library, f"-Wl,-rpath,{library}", "-lamdhip64", "-o", exe)
     supported = subprocess.check_output([exe, "--list"], text=True).splitlines()
-    cases = list(dict.fromkeys(args.case or supported))
+    if not supported:
+        raise ValueError("The GPU runner listed no workloads")
+    cases = list(dict.fromkeys(args.case or supported)) if args.action == "run" else supported
     if unknown := set(cases) - set(supported):
         raise ValueError(f"Unknown workloads {sorted(unknown)}")
-    module_args = [value for name in PROFILES for value in (name, modules[name])]
-    results = {"manifest_sha256": digest(args.manifest), "rounds": args.rounds, "warmups": args.warmups,
+    manifest_hash = digest(args.manifest)
+    if verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash):
+        return True
+    if args.action == "verify":
+        return False
+
+    modules["scalar-repeat"] = modules["scalar"]
+    results = {"manifest_sha256": manifest_hash, "rounds": args.rounds, "warmups": args.warmups,
                "results": {}, "failures": {}}
-    print(f"{'workload':18s} {'check':5s} {'scalar us':>9s} {'wide us':>9s} {'paired %':>9s}    signal", flush=True)
     for case in cases:
-        raw = args.output / f"{case}.tsv"
-        with raw.open("w") as log:
-            proc = subprocess.run([exe, str(args.device), str(args.warmups), str(args.rounds),
-                                   case, manifest["symbol"], *module_args],
-                                  text=True, stdout=log, stderr=subprocess.PIPE)
         try:
-            if proc.returncode:
-                raise ValueError(proc.stderr.strip() or f"Benchmark exited {proc.returncode}")
-            result = parse_samples(raw.read_text(), args.rounds)
-            results["results"][case] = result
-            print(f"{case:18s} pass  {describe(result)}", flush=True)
+            text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
+                                warmups=args.warmups, rounds=args.rounds)
+            results["results"][case] = parse_samples(text, args.rounds)
         except ValueError as error:
             results["failures"][case] = str(error)
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
         (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
-    return bool(results["failures"])
+        if results["failures"]:
+            return True
+    print(f"{'workload':18s} {'check':5s} {'scalar us':>9s} {'wide us':>9s} {'paired %':>9s}    signal", flush=True)
+    for case, result in results["results"].items():
+        print(f"{case:18s} pass  {describe(result)}", flush=True)
+    return False
 
 
 def path(value):
@@ -202,8 +240,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     prepare = commands.add_parser("build", help="compile both ahead-of-time variants and verify their ELF")
-    benchmark = commands.add_parser("run", help="check outputs and time the prepared images on gfx90a")
-    for command in (prepare, benchmark):
+    verify = commands.add_parser("verify", help="check all GPU outputs against the CPU reference")
+    benchmark = commands.add_parser("run", help="verify the workload suite before any GPU timing")
+    for command in (prepare, verify, benchmark):
         command.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))
         command.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
         command.add_argument("--output", type=path, required=True)
@@ -211,8 +250,9 @@ def main():
     prepare.add_argument("--llvm-config", type=path)
     prepare.add_argument("--build-dir", type=path)
     prepare.add_argument("--jobs", type=int, default=4)
-    benchmark.add_argument("--manifest", type=path, required=True)
-    benchmark.add_argument("--device", type=int, default=0)
+    for command in (verify, benchmark):
+        command.add_argument("--manifest", type=path, required=True)
+        command.add_argument("--device", type=int, default=0)
     benchmark.add_argument("--warmups", type=int, default=5)
     benchmark.add_argument("--rounds", type=int, default=31)
     benchmark.add_argument("--case", action="append")
@@ -223,8 +263,10 @@ def main():
                 parser.error("--jobs must be positive")
             build(args)
         else:
-            if args.rounds < 2 or args.warmups < 0 or args.device < 0:
-                parser.error("use at least two rounds and nonnegative warmup and device values")
+            if args.device < 0:
+                parser.error("use a nonnegative device index")
+            if args.action == "run" and (args.rounds < 2 or args.warmups < 0):
+                parser.error("use at least two rounds and a nonnegative warmup count")
             raise SystemExit(run_benchmark(args))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"gfx90a K0 benchmark failed. {error}\n")
