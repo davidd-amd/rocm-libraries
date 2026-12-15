@@ -94,12 +94,22 @@ def check_split_case(reduction_step, operands, m, n, k, slices, *,
         assert tuple(position) == (batch, tile_x, tile_y, split), (mode, tuple(position))
 
 
-def check_split_gemm(library, reduction_step, operands, *, pointer_array):
+def check_split_gemm(library, reduction_step, operands, *, pointer_array,
+                     coalesced=False, lds=False):
     store = library.ordinary_k0_output
     store.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.POINTER(ct.c_float)]
     store.restype = ct.c_uint32
     m, n, k, batches = 3, 5, 73, 2
-    partitions = (tuple(range(32)) + tuple(range(64, k)), tuple(range(32, 64)))
+    partitions = ((tuple(range(32)), tuple(range(32, k))) if coalesced else
+                  (tuple(range(32)) + tuple(range(64, k)), tuple(range(32, 64))))
+    if lds:
+        stage = library.lds_k0_stage
+        read = library.lds_k0_read
+        for phase in (stage, read):
+            phase.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.c_uint64,
+                              ct.c_void_p, ct.POINTER(ct.c_uint16)]
+            phase.restype = ct.c_uint32
+        storage = (ct.c_uint16 * (12672 // 2))()
     batch_c = m * n
     plane = batch_c * batches
     workspace = (ct.c_float * (plane * len(partitions)))(*([-12345] * (plane * len(partitions))))
@@ -119,7 +129,8 @@ def check_split_gemm(library, reduction_step, operands, *, pointer_array):
     args = ct.create_string_buffer(176)
     groups = batches * len(partitions)
     header = 3 << 30 if pointer_array else 0
-    struct.pack_into("<8I", args, 0, header, len(partitions), 0, groups, m, n, batches, k)
+    gsu = len(partitions) | (0x8000 if coalesced else 0)
+    struct.pack_into("<8I", args, 0, header, gsu, 0, groups, m, n, batches, k)
     struct.pack_into("<QQ4Iff", args, 32, ct.addressof(a), ct.addressof(b),
                      k, m * k, n, k * n, 7.0, 5.0)
     struct.pack_into("<QQ4I", args, 72, ct.addressof(workspace), ct.addressof(workspace),
@@ -144,9 +155,15 @@ def check_split_gemm(library, reduction_step, operands, *, pointer_array):
         for step in range((k + 15) // 16 + 1):
             if not reduction_step(args, workgroup, 0, step, position, ct.byref(k_tile)):
                 break
+            if lds and step % 2 == 0:
+                for thread in range(256):
+                    assert stage(args, workgroup, thread, step, storage, None)
             fragments = []
             for lane in range(64):
-                assert operands(args, workgroup, lane, k_tile.value, lane_position, fetched)
+                if lds:
+                    assert read(args, workgroup, lane, step, storage, fetched)
+                else:
+                    assert operands(args, workgroup, lane, k_tile.value, lane_position, fetched)
                 fragments.append(struct.unpack("<8e", bytes(fetched)))
             for lane in range(64):
                 row, column_start = lane % 16, (lane // 16) * 4
@@ -170,7 +187,7 @@ def check_split_gemm(library, reduction_step, operands, *, pointer_array):
                                     for inner in range(k))
 
 
-def check_split(library):
+def check_split(library, lds=False):
     reduction_step = library.ordinary_k0_reduction_step
     reduction_step.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32, ct.c_uint64,
                                ct.POINTER(ct.c_uint32), ct.POINTER(ct.c_uint64)]
@@ -200,3 +217,9 @@ def check_split(library):
                      round_robin=True, remap=True)
     for pointer_array in (False, True):
         check_split_gemm(library, reduction_step, operands, pointer_array=pointer_array)
+        if lds:
+            for coalesced in (False, True):
+                check_split_gemm(library, reduction_step, operands, pointer_array=pointer_array,
+                                 coalesced=coalesced, lds=True)
+    if lds:
+        print("Four staged split-K cases matched independent workspace sums")

@@ -259,7 +259,7 @@ def main():
                 if name == "k0":
                     model.check_gemm(case, pointer_array=True)
         check_workspace(library)
-        check_split(library)
+        check_split(library, lds=args.lds_pilot)
         if args.lds_pilot:
             check_lds_ir(subprocess.check_output([args.program, "--device-ir"], text=True))
             check_lds_reduction(library, Case, Matrices, Model)

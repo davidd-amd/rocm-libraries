@@ -113,15 +113,33 @@ def verify_lds_sequence(assembly, workgroup):
     mfmas = [i for i, op in enumerate(ops) if op.startswith('v_mfma_f32_16x16x16_f16')]
     waits = [i for i, op in enumerate(ops) if op == 's_waitcnt lgkmcnt(0)']
     barriers = [i for i, op in enumerate(ops) if op == 's_barrier']
-    if not writes or not reads or len(mfmas) != 2 or max(writes) >= min(reads):
+    if len(mfmas) != 2 or not reads:
         raise ValueError('missing staged LDS to MFMA sequence')
-    publish = [i for i in waits if max(writes) < i < min(reads)]
+    prologue_writes = [i for i in writes if i < reads[0]]
+    next_writes = [i for i in writes if i > mfmas[-1]]
+    if not prologue_writes or not next_writes or len(writes) != len(prologue_writes) + len(next_writes):
+        raise ValueError('missing initial or next-bank LDS publication')
+    loads = [i for i, op in enumerate(ops) if op.startswith('global_load_ushort')]
+    prefetches = [i for i in loads if prologue_writes[-1] < i < reads[0]]
+    if not prefetches:
+        raise ValueError('next-block global loads must issue before current LDS reads')
+    loaded = [ops[i].split()[1].rstrip(',') for i in prefetches]
+    staged = [ops[i].split(',')[1].split()[0] for i in next_writes]
+    if sorted(loaded) != sorted(staged):
+        raise ValueError('next-bank LDS stores do not consume the prefetched operands')
+    vm_waits = [i for i, op in enumerate(ops) if op.startswith('s_waitcnt') and 'vmcnt(' in op]
+    if any(prefetches[0] < i < mfmas[-1] for i in vm_waits):
+        raise ValueError('the current MFMA path waits for next-block global loads')
+    if not any(mfmas[-1] < i < next_writes[0] and ops[i] == 's_waitcnt vmcnt(0)' for i in vm_waits):
+        raise ValueError('missing the completion wait for the next-block loads')
+    publish = [i for i in waits if prologue_writes[-1] < i < prefetches[0]]
     if not publish:
-        raise ValueError('missing completion wait for LDS writes')
+        raise ValueError('missing completion wait for current LDS writes')
     if workgroup > 64 and (len(barriers) != 2 or
-                          not any(publish[0] < i < min(reads) for i in barriers)):
+                          not publish[0] < barriers[0] < prefetches[0] or
+                          not mfmas[-1] < barriers[1] < next_writes[0]):
         raise ValueError('missing cross-wave publish or release barrier')
-    for previous, mfma in zip((max(writes), mfmas[0]), mfmas):
+    for previous, mfma in zip((prologue_writes[-1], mfmas[0]), mfmas):
         dependencies = [i for i in reads if previous < i < mfma]
         if not dependencies or not any(max(dependencies) < i < mfma for i in waits):
             raise ValueError('MFMA is missing the wait for its LDS operands')

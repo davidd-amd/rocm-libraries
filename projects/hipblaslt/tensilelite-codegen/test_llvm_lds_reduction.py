@@ -72,16 +72,19 @@ def check_lds_reduction(library, case_type, matrices_type, model_type):
 def check_lds_ir(device_ir):
     import re
 
+    blocks = dict(re.findall(r"^([a-zA-Z0-9_.]+):[^\n]*\n(.*?)(?=\n\n|\n})",
+                             device_ir, re.M | re.S))
     fence = ('fence syncscope("workgroup") release\n'
              '  call void @llvm.amdgcn.s.barrier()\n'
              '  fence syncscope("workgroup") acquire')
     assert device_ir.count(fence) == 2, "each barrier must carry a workgroup memory fence"
-    release = device_ir.split("\nlds.release:", 1)[1].split("\n\n", 1)[0]
-    assert fence in release and "br label %lds.reduction" in release
-    publish = next(block for block in re.split(r"\n\n", device_ir)
-                   if fence in block and block != release
-                   and "store half" in block)
-    before, after = publish.split(fence, 1)
-    assert "store half" in before and "load half, ptr addrspace(3)" in after
-    assert "llvm.amdgcn.mfma.f32.16x16x16f16" in after
-    assert "br i1" in after and "label %lds.release" in after
+    loop = blocks["lds.reduction"]
+    assert fence in loop and "label %lds.prefetch, label %lds.compute" in loop
+    compute = blocks["lds.compute"]
+    assert "phi half" in compute and "load half, ptr addrspace(3)" in compute
+    assert "llvm.amdgcn.mfma.f32.16x16x16f16" in compute
+    assert "label %lds.second.mfma, label %lds.release" in compute
+    release = blocks["lds.release"]
+    assert fence in release and "label %lds.publish, label %lds.done" in release
+    publish = blocks["lds.publish"]
+    assert "store half" in publish and "br label %lds.reduction" in publish
