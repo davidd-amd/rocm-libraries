@@ -123,14 +123,26 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
-        const auto output = parse_output_arguments(argc, argv);
+        const bool has_scheduler = argc >= 7 && std::string_view(argv[argc - 2]) == "--scheduler";
+        const auto output = parse_output_arguments(argc - (has_scheduler ? 2 : 0), argv);
         if (!output) {
-            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a] --output PATH\n";
+            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a]"
+                         " --output PATH [--scheduler default|max-ilp|iterative-minreg]\n";
             return 2;
         }
         try {
+            using tensilelite::kernel::llvm_scheduler;
             auto request = app::load_k0_yaml(argv[2]);
             request.processor = output->processor;
+            if (has_scheduler) {
+                const std::string_view name = argv[argc - 1];
+                if (name == "max-ilp") request.scheduler = llvm_scheduler::max_ilp;
+                else if (name == "iterative-minreg") request.scheduler = llvm_scheduler::iterative_minreg;
+                else if (name != "default") {
+                    std::cerr << "Unknown LLVM scheduler: " << name << '\n';
+                    return 2;
+                }
+            }
             return emit_kernel(request, output->path);
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';

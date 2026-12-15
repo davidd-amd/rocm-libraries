@@ -156,9 +156,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateRetVoid();
 }
 
-#ifndef TL_ENABLE_LLVM_LTO
 namespace {
 
+#ifndef TL_ENABLE_LLVM_LTO
 void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
     llvm::LoopAnalysisManager loops;
     llvm::FunctionAnalysisManager functions;
@@ -172,15 +172,47 @@ void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
     passes.crossRegisterProxies(loops, functions, scc, modules);
     passes.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O2).run(module, modules);
 }
+#endif
+
+void configure_scheduler(llvm::Module&, llvm::Function& entry, kernel::llvm_scheduler scheduler) {
+    switch (scheduler) {
+    case kernel::llvm_scheduler::default_strategy:
+        return;
+    case kernel::llvm_scheduler::max_ilp:
+        entry.addFnAttr("amdgpu-sched-strategy", "max-ilp");
+        return;
+    case kernel::llvm_scheduler::iterative_minreg:
+        entry.addFnAttr("amdgpu-sched-strategy", "iterative-minreg");
+        return;
+    }
+    throw std::invalid_argument("Unknown LLVM scheduler");
+}
+
+std::string emit_llvm_assembly(llvm::Module& module, llvm::TargetMachine& machine,
+                               [[maybe_unused]] llvm::StringRef symbol, llvm::raw_ostream* optimized_ir) {
+#ifdef TL_ENABLE_LLVM_LTO
+    return compile_amdgpu_lto(module, machine, symbol, optimized_ir);
+#else
+    optimize(module, machine);
+    if (optimized_ir)
+        module.print(*optimized_ir, nullptr);
+    return compile_amdgpu_assembly(module, machine);
+#endif
+}
 
 }
-#endif
+
+const compilation_pipeline& default_pipeline() {
+    static constexpr compilation_pipeline pipeline{make_amdgpu_machine, configure_scheduler, emit_llvm_assembly};
+    return pipeline;
+}
 
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,
                            const kernel::configuration& config,
-                           llvm::raw_ostream* optimized_ir) {
+                           llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
+                           const compilation_pipeline& pipeline) {
     const auto cpu = processor == kernel::target::gfx90a ? "gfx90a" : "gfx950";
-    auto machine = make_amdgpu_machine(cpu, llvm::CodeGenOptLevel::TL_LLVM_BACKEND_OPT);
+    auto machine = pipeline.make_machine(cpu, llvm::CodeGenOptLevel::TL_LLVM_BACKEND_OPT);
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
@@ -204,18 +236,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
 #else
     build_kernel(module, symbol, config, nullptr, id, processor);
 #endif
+    const llvm::StringRef entry(symbol);
+    pipeline.prepare_module(module, *module.getFunction(entry), scheduler);
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);
     if (llvm::verifyModule(module, &diagnostics))
         throw std::runtime_error("invalid ordinary LLVM kernel: " + errors);
-#ifdef TL_ENABLE_LLVM_LTO
-    return attach_abi(compile_amdgpu_lto(module, *machine, symbol, optimized_ir), symbol, config, processor);
-#else
-    optimize(module, *machine);
-    if (optimized_ir)
-        module.print(*optimized_ir, nullptr);
-    return attach_abi(compile_amdgpu_assembly(module, *machine), symbol, config, processor);
-#endif
+    return attach_abi(pipeline.emit_assembly(module, *machine, entry, optimized_ir), symbol, config, processor);
 }
 
 }

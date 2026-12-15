@@ -67,10 +67,20 @@ result<generated> generate(const request& selection) {
             return diagnostic{error_code::invalid_configuration,
                               "Unsupported " + std::string(name) + " PrefetchGlobalRead"};
     }
+    if (selection.scheduler != llvm_scheduler::default_strategy) {
+#ifdef TL_ENABLE_LLVM_ORDINARY
+        const bool supported = selection.processor == target::gfx90a && selection.id == configuration_id::k0;
+#else
+        const bool supported = false;
+#endif
+        if (!supported)
+            return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
+    }
 
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
-        return codegen::llvm_ordinary::generate(selection.processor, selection.id, config);
+        return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,
+                                                 selection.scheduler);
 #else
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);

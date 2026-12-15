@@ -173,6 +173,7 @@ checks before it records the first sample.
 | Global read prefetch | 0, 1, or 2 blocks |
 | Device lowering | Full LTO with a separate tile-count helper, or per-module optimization with the helper in the module |
 | AMDGPU backend optimization | Level 2 by default, level 1 for comparison. LLVM IR optimization stays at level 2. |
+| LLVM machine scheduler | LLVM's default, `max-ilp`, or `iterative-minreg` for gfx90a K0 |
 
 `build --matrix` with no staging or backend selection generates 12 scalar and
 both-wide combinations. Select all four staging modes to generate 24 images,
@@ -188,6 +189,54 @@ level 2 when that image is available. Use `--baseline PROFILE` to choose a
 different generated baseline listed in the manifest. Add `--case one-tile
 --case aligned --case odd-a-stride --case k-tail` to limit the timed workloads.
 K0 correctness still covers all 15 workloads before timing.
+
+### Compare LLVM machine schedulers
+
+Use repeatable `--scheduler` options to generate alternative schedules with
+the same generator binary for each staging and device LTO combination. The
+build labels the images and records the scheduler in the manifest. The
+analyzer holds the other settings fixed when comparing schedulers.
+
+```sh
+python3 -B "$bench/gfx90a.py" build --rocm "$rocm" --compiler "$host_cxx" \
+  --output "$run_dir/schedulers" --jobs 2 --lto on --lto off \
+  --scheduler default --scheduler max-ilp --scheduler iterative-minreg
+python3 -B "$bench/gfx90a.py" run "${gpu_args[@]}" \
+  --manifest "$run_dir/schedulers/manifest.json" --output "$run_dir/scheduler-timing" \
+  --batch-timing --time-hipblaslt --warmups 10 --rounds 31 \
+  --case one-tile --case aligned --case odd-a-stride --case k-tail
+```
+
+`max-ilp` asks LLVM to favor instruction-level parallelism.
+`iterative-minreg` asks it to reduce register pressure. Both use LLVM's
+existing per-function scheduler selection and are opt-in for gfx90a K0.
+The C++ `compilation_pipeline` also exposes the target-machine factory,
+module preparation, and optimization and assembly emission as replaceable
+stages. The default pipeline uses LLVM for both device LTO and per-module
+builds. A Stinky IR experiment would need to define which information crosses
+one of these boundaries. Running StinkyTofu on the emitted gfx90a assembly
+would first require target support for its instructions and scheduling
+hazards.
+
+The first scheduler comparison built 12 profiles using scalar and wide
+staging, device LTO on and off, and all three schedulers. It used LLVM 22 to
+build the images and TheRock ROCm 10.2 to run them on gfx90a. All 12 profiles
+passed all 15 correctness workloads. A 31-round run timed all 15 workloads,
+and a 101-round repeat timed four representative workloads.
+
+| Workload | Fastest generated profile in the repeat | Paired time change vs. installed hipBLASLt |
+| --- | --- | ---: |
+| One tile | Wide, LTO on, default | +0.6% |
+| Aligned | Wide, LTO off, `max-ilp` | +12.7% |
+| Odd A stride | Wide, LTO off, `max-ilp` | +55.8% |
+| K-tail | Wide, LTO off, `max-ilp` | +64.4% |
+
+Although `max-ilp` had the lowest generated median on the three longer
+workloads, the comparison with the matching default scheduler overlapped
+the same-image noise in all three cases. The aligned wide LTO profiles
+used 68 vector registers under all three schedulers. These measurements
+favor testing a specific load and wait placement change over switching
+the default LLVM scheduler.
 
 ## What the correctness checks cover
 

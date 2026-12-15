@@ -20,6 +20,7 @@ import sys
 BENCH = Path(__file__).resolve().parent
 SOURCE = BENCH.parent
 TARGET = "gfx90a"
+SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
 WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b"}
 PROFILES = (*DEFAULT_STAGING, "scalar-repeat")
@@ -96,9 +97,11 @@ def build(args):
     prefetches = tuple(dict.fromkeys(args.prefetch or ((0, 1, 2) if args.matrix else (2,))))
     lto_modes = tuple(dict.fromkeys(args.lto or (("on", "off") if args.matrix else ("on",))))
     backend_levels = tuple(dict.fromkeys(args.backend_opt or (2,)))
+    schedulers = tuple(dict.fromkeys(args.scheduler or ("default",)))
     legacy = (staging == DEFAULT_STAGING and prefetches == (2,)
-              and lto_modes == ("on",) and backend_levels == (2,))
+              and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",))
     named_backend = backend_levels != (2,)
+    named_scheduler = schedulers != ("default",)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
     config = args.llvm_config or llvm / "llvm-config"
     toolchain = build_toolchain(args, llvm, config, device_clang="on" in lto_modes)
@@ -142,12 +145,15 @@ def build(args):
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
         generator = tree / "generator-llvm-ordinary"
         generator_hash = digest(generator)
-        for prefetch, request in requests.items():
+        for (prefetch, request), scheduler in itertools.product(requests.items(), schedulers):
             name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
             if named_backend:
                 name += f"-backend-o{backend}"
+            if named_scheduler:
+                name += f"-sched-{scheduler}"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
-            checked(generator, "--emit-k0-yaml", request, "--target", TARGET, "--output", assembly)
+            checked(generator, "--emit-k0-yaml", request, "--target", TARGET, "--output", assembly,
+                    "--scheduler", scheduler)
             if bool(re.search(r"(?m)^\s*ds_write_b64\s", assembly.read_text())) != (mode in WIDE_OPERAND):
                 raise ValueError(f"{name} has an unexpected LDS staging width")
             checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={TARGET}",
@@ -158,10 +164,14 @@ def build(args):
                        "object_sha256": digest(obj), "generator_sha256": generator_hash}
             if not legacy:
                 profile.update(staging=mode, prefetch=prefetch, lto=lto, backend_opt=backend)
+            if named_scheduler:
+                profile["scheduler"] = scheduler
             manifest["profiles"][name] = profile
     if not legacy:
         names = manifest["profiles"]
         default = "scalar-p2-lto-on-backend-o2" if named_backend else "scalar-p2-lto-on"
+        if named_scheduler:
+            default += "-sched-default"
         manifest["baseline"] = default if default in names else next(iter(names))
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Built and checked {len(manifest['profiles'])} gfx90a code objects in {args.output}")
@@ -438,6 +448,8 @@ def main():
                          help="select device LTO (repeatable, default: on)")
     prepare.add_argument("--backend-opt", type=int, choices=(1, 2), action="append",
                          help="select AMDGPU backend optimization (repeatable, default: 2)")
+    prepare.add_argument("--scheduler", choices=SCHEDULERS, action="append",
+                         help="select the LLVM machine scheduler (repeatable, default: default)")
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)

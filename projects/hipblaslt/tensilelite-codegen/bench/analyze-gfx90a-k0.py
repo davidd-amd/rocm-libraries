@@ -12,7 +12,7 @@ from pathlib import Path
 import statistics
 import sys
 
-from gfx90a import (DEFAULT_STAGING, TARGET, digest, distribution, parse_samples,
+from gfx90a import (DEFAULT_STAGING, SCHEDULERS, TARGET, digest, distribution, parse_samples,
                     read_production, read_samples, read_verified)
 
 LEVELS = {
@@ -20,6 +20,7 @@ LEVELS = {
     "prefetch": (0, 1, 2),
     "lto": ("off", "on"),
     "backend_opt": (2, 1),
+    "scheduler": SCHEDULERS,
 }
 FIELDS = ("case", "contrast", "contexts", "rounds", "median_pct", "p25_pct",
           "p75_pct", "aa_band_pct", "signal")
@@ -33,8 +34,9 @@ def configurations(manifest):
         raise ValueError("Expected a gfx90a K0 build manifest")
     settings = {}
     for name, profile in profiles.items():
-        values = ((name, manifest["prefetch"], "on", 2) if legacy else
-                  (profile["staging"], profile["prefetch"], profile["lto"], profile.get("backend_opt", 2)))
+        values = ((name, manifest["prefetch"], "on", 2, "default") if legacy else
+                  (profile["staging"], profile["prefetch"], profile["lto"], profile.get("backend_opt", 2),
+                   profile.get("scheduler", "default")))
         for (axis, allowed), value in zip(LEVELS.items(), values, strict=True):
             if type(value) is not type(allowed[0]) or value not in allowed:
                 raise ValueError(f"{name} has an invalid {axis} value {value!r}")
