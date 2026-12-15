@@ -189,6 +189,11 @@ def read_verified(text, image_count):
 
 def read_samples(text, rounds, profiles):
     rows, result = read_verified(text, len(profiles))
+    batch = [row[1:] for row in rows if row[0] == "launches_per_sample"]
+    if batch:
+        if len(batch) != 1 or len(batch[0]) != 1 or int(batch[0][0]) < 1:
+            raise ValueError("Invalid number of launches per timing sample")
+        result["launches_per_sample"] = int(batch[0][0])
     samples, positions = {}, set()
     for _, round_number, position, name, gpu, host in (row for row in rows if row[0] == "sample"):
         key = int(round_number), name
@@ -207,15 +212,25 @@ def read_samples(text, rounds, profiles):
 def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar"):
     samples, result = read_samples(text, rounds, profiles)
     reference = [samples[n, baseline][0] for n in range(rounds)]
+    production = None
+    if "hipblaslt" in profiles:
+        production = [samples[n, "hipblaslt"][0] for n in range(rounds)]
+        result["paired_change_vs_hipblaslt_percent"] = {}
     timings = {}
     for name in profiles:
         gpu, host = zip(*(samples[n, name] for n in range(rounds)))
-        delta = ([100 * (x / y - 1) for x, y in zip(gpu, reference, strict=True)]
-                 if all(gpu) and all(reference) else None)
         timings[name] = {"device_us": distribution(gpu), "launch_and_sync_us": distribution(host),
-                         "paired_change_percent": distribution(delta) if delta else None}
+                         "paired_change_percent": paired_change(gpu, reference)}
+        if production is not None and name != "hipblaslt":
+            result["paired_change_vs_hipblaslt_percent"][name] = paired_change(gpu, production)
     result["timings"] = timings
     return result
+
+
+def paired_change(values, reference):
+    if not all(values) or not all(reference):
+        return None
+    return distribution([100 * (x / y - 1) for x, y in zip(values, reference, strict=True)])
 
 
 def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat"):
@@ -233,13 +248,16 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
     return f"{reference_us:9.3f} {profile_us:9.3f} {change['median']:+8.2f}%    {decision}"
 
 
-def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0, time_hipblaslt=False):
+def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0,
+                 time_hipblaslt=False, batch_timing=False, launcher=()):
     module_args = [value for pair in modules.items() for value in pair]
     if time_hipblaslt:
         module_args.append("--time-hipblaslt")
+    if batch_timing:
+        module_args.append("--batch-timing")
     with log_path.open("w") as log:
-        proc = subprocess.run([exe, str(device), str(warmups), str(rounds), case, symbol, *module_args],
-                              text=True, stdout=log, stderr=subprocess.PIPE)
+        proc = subprocess.run([*launcher, exe, str(device), str(warmups), str(rounds), case, symbol, *module_args],
+                              cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
         raise ValueError(proc.stderr.strip() or f"Benchmark exited {proc.returncode}")
     return log_path.read_text()
@@ -255,15 +273,16 @@ def read_production(rows):
             "workspace_bytes": int(workspace)}
 
 
-def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain):
+def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *, launcher=()):
     report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
-            text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv")
+            text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv",
+                                launcher=launcher)
             rows, data = read_verified(text, len(modules))
-            if any(row[0] == "sample" for row in rows):
-                raise ValueError("Unexpected timing sample during correctness checks")
+            if any(row[0] in ("sample", "launches_per_sample") for row in rows):
+                raise ValueError("Unexpected timing data during correctness checks")
             data["hipblaslt"] = read_production(rows)
             report["verified"][case] = data
             index = data["hipblaslt"]["algorithm_index"]
@@ -313,10 +332,20 @@ def run_benchmark(args):
     supported = subprocess.check_output([exe, "--list"], text=True).splitlines()
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
-    cases = list(dict.fromkeys(args.case or supported)) if args.action == "run" else supported
+    cases = supported if args.action == "verify" else list(dict.fromkeys(args.case or supported))
     if unknown := set(cases) - set(supported):
         raise ValueError(f"Unknown workloads {sorted(unknown)}")
     manifest_hash = digest(args.manifest)
+    if args.action == "trace":
+        launcher = (args.rocm / "bin/rocprofv3", "--kernel-trace", "--output-format", "csv", "json",
+                    "--output-directory", args.output / "rocprof", "--")
+        report = verify_all(args, exe, manifest["symbol"], modules, cases, manifest_hash, host_toolchain,
+                            launcher=launcher)
+        if report["failures"]:
+            return True
+        if not any((args.output / "rocprof").rglob("*kernel_trace.csv")):
+            raise ValueError("ROCprof did not write a kernel dispatch trace")
+        return False
     verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain)
     if verification["failures"]:
         return True
@@ -335,11 +364,16 @@ def run_benchmark(args):
     if time_hipblaslt:
         results.update(production_profile="hipblaslt", timing_mode="stream-events")
         timing_profiles += ("hipblaslt",)
+    if args.batch_timing:
+        results["timing_mode"] = "batched-stream-events"
     for case in cases:
         try:
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
-                                warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt)
+                                warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
+                                batch_timing=args.batch_timing)
             result = parse_samples(text, args.rounds, timing_profiles, baseline)
+            if args.batch_timing and "launches_per_sample" not in result:
+                raise ValueError("Missing launch count for batched timing")
             proven = verification["verified"][case]
             if result["device"] != proven["device"] or result["problem"] != proven["problem"]:
                 raise ValueError("Timed device or workload differs from the correctness comparison")
@@ -386,7 +420,8 @@ def main():
     prepare = commands.add_parser("build", help="compile ahead-of-time variants and verify their ELF")
     verify = commands.add_parser("verify", help="check LLVM outputs against the installed hipBLASLt and CPU")
     benchmark = commands.add_parser("run", help="verify the workload suite before any GPU timing")
-    for command in (prepare, verify, benchmark):
+    trace = commands.add_parser("trace", help="capture GPU kernel dispatches while checking one workload")
+    for command in (prepare, verify, benchmark, trace):
         command.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))
         command.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
         command.add_argument("--output", type=path, required=True)
@@ -403,7 +438,7 @@ def main():
                          help="select device LTO (repeatable, default: on)")
     prepare.add_argument("--backend-opt", type=int, choices=(1, 2), action="append",
                          help="select AMDGPU backend optimization (repeatable, default: 2)")
-    for command in (verify, benchmark):
+    for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
     benchmark.add_argument("--warmups", type=int, default=5)
@@ -412,6 +447,9 @@ def main():
     benchmark.add_argument("--baseline", help="compare timing samples to this built profile")
     benchmark.add_argument("--time-hipblaslt", action="store_true",
                            help="include the verified installed solution with shared stream-event timing")
+    benchmark.add_argument("--batch-timing", action="store_true",
+                           help="time back-to-back launches with a shared launch count per workload")
+    trace.add_argument("--case", nargs=1, default=["aligned"])
     args = parser.parse_args()
     try:
         if args.action == "build":

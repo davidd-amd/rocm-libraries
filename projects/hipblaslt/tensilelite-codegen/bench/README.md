@@ -224,6 +224,13 @@ both values.
   `--time-hipblaslt`, HIP events bracket each full dispatch on the same stream
   for every profile. The runner checks that hipBLASLt selected the same
   solution during verification and timing. [HIP event timing](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.3/doxygen/html/group___execution.html)
+- **Batched timing.** Add `--batch-timing` to measure back-to-back launches
+  with one pair of stream events per sample. The runner doubles the batch
+  size on the first generated profile until a sample reaches 1 ms or uses
+  1,024 launches. All profiles use that count and reuse their input and output
+  buffers. The TSV and JSON record `launches_per_sample`. Device and host
+  times are reported per launch. This is useful for short workloads where
+  single-launch measurements vary more.
 - **Decision.** “Wide faster” or “wide slower” means the middle half of paired
   results cleared the same-image range and zero in that run. Repeat with a new
   output directory before choosing a default. “Inconclusive” means the
@@ -232,7 +239,57 @@ both values.
 
 Each run saves `results.json` and a raw `.tsv` per workload. The JSON contains
 the correctness failures, timing quartiles, same-image comparison, and device
-and runtime info. The runner checks every image hash before loading it.
+and runtime info. With `--time-hipblaslt`, each result also records
+`paired_change_vs_hipblaslt_percent` for the generated profiles. A positive
+value means the generated profile took longer than the installed solution.
+The runner checks every image hash before loading it.
+
+## Capture a dispatch trace
+
+Use `trace` to verify one workload under ROCprof. It requires `rocprofv3`
+under the selected ROCm root. Use the two-image manifest from a plain
+`build` for a focused trace.
+
+```sh
+python3 -B "$bench/gfx90a.py" trace "${gpu_args[@]}" \
+  --manifest "$run_dir/images/manifest.json" \
+  --output "$run_dir/trace-aligned" --case aligned
+```
+
+The output contains `verification.json` and ROCprof CSV and JSON under
+`rocprof/`. The JSON associates each dispatch with its code object and its
+register and LDS allocations. Collect performance numbers separately with
+`run`. To inspect a compressed installed code object, use
+`clang-offload-bundler --list` to find its gfx90a bundle, then unbundle it and
+use `llvm-objdump -d` to inspect the full function across local labels.
+
+## Initial gfx90a findings
+
+An initial container run used two K0 images built from `61ff0c78143` with
+ROCm 7.2.4 LLVM 22, then ran them with TheRock ROCm 10.2.
+Both LLVM variants passed all 15 correctness workloads. With reused buffers
+on one gfx90a device, installed hipBLASLt had a lower paired median time than
+LLVM wide on all 15 workloads. In a 101-round repeat of four workloads, LLVM
+wide took 12.5% longer on aligned, 59.0% longer on odd A stride, and 65.2%
+longer on K-tail. These measurements precede the full variant matrix.
+
+For the aligned workload, hipBLASLt selected algorithm `16093`. ROCprof
+confirmed the dispatch and reported 32 vector registers for the installed
+kernel and 68 for LLVM wide. Both used 12,672 bytes of LDS and zero
+private-segment bytes. The installed loop
+interleaves partial `vmcnt(7)` waits with LDS writes and next-trip loads.
+The LLVM wide loop uses wider loads and includes full waits. The trace and
+assembly identify memory overlap and register pressure as candidates for
+follow-up measurements. Odd A stride and K-tail take the scalar staging
+fallback in the two-image benchmark.
+
+Use a separate variant for scheduling experiments so the current LLVM
+images and installed hipBLASLt remain available as references. StinkyTofu's
+gfx1250 work suggests checking next-trip load order and whether an
+unreachable prologue path forced a full wait. LLVM's AMDGPU scheduling
+groups and wait-count insertion pass are places to test those ideas on
+gfx90a. [Next-trip load ordering](https://github.com/ROCm/rocm-libraries/pull/17101)
+[Wait-count dataflow](https://github.com/ROCm/rocm-libraries/pull/16961)
 
 ## Compare settings and their interactions
 

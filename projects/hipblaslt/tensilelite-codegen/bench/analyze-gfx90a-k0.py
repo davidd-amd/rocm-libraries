@@ -111,6 +111,8 @@ def read_case(directory, case, verified, timed, rounds, profiles, baseline, gene
         raise ValueError(f"{case} has no matching untimed correctness receipt")
     text = (directory / f"{case}.tsv").read_text()
     samples, identity = read_samples(text, rounds, profiles)
+    if identity.pop("launches_per_sample", None) != timed.get("launches_per_sample"):
+        raise ValueError(f"Launch count differs across the {case} timing records")
     if (identity != check_identity
             or any(timed[field] != identity[field] or verified[field] != identity[field] for field in identity)):
         raise ValueError(f"Workload or device identity differs across the {case} records")

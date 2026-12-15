@@ -148,11 +148,15 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
-    const bool time_hipblaslt = argc > 1 && std::string_view(argv[argc - 1]) == "--time-hipblaslt";
-    const int image_args_end = argc - time_hipblaslt;
+    const bool batch_timing = argc > 1 && std::string_view(argv[argc - 1]) == "--batch-timing";
+    const int timing_args_end = argc - batch_timing;
+    const bool time_hipblaslt = timing_args_end > 1
+        && std::string_view(argv[timing_args_end - 1]) == "--time-hipblaslt";
+    const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] [--time-hipblaslt]");
+            "expected DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
     const int rounds = std::stoi(argv[3]);
@@ -160,6 +164,8 @@ int run(int argc, char** argv) {
                                         &k0_bench::workload::name);
     if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("unknown workload, device, or repetition count");
+    if (batch_timing && rounds == 0)
+        throw std::invalid_argument("--batch-timing requires at least one timing round");
     if (time_hipblaslt) {
         if (rounds == 0)
             throw std::invalid_argument("--time-hipblaslt requires at least one timing round");
@@ -217,11 +223,7 @@ int run(int argc, char** argv) {
     std::size_t size = sizeof(args);
     void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                   HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
-    auto launch = [&](const kernel& current, bool timed) {
-        // The opt-in comparison brackets complete dispatches on the same stream for both implementations.
-        const bool stream_events = timed && time_hipblaslt;
-        const bool direct_events = timed && !time_hipblaslt;
-        if (stream_events) check(hipEventRecord(hip.start, hip.stream), "record start event");
+    auto enqueue = [&](const kernel& current, bool direct_events) {
         if (current.function) {
             check(hipExtModuleLaunchKernel(current.function, args.groups * threads, 1, 1, threads, 1, 1,
                                            0, hip.stream, nullptr, extra,
@@ -230,6 +232,12 @@ int run(int argc, char** argv) {
         } else {
             production->launch(args, hip.stream);
         }
+    };
+    auto launch = [&](const kernel& current, bool timed, int count = 1) {
+        const bool stream_events = timed && (time_hipblaslt || batch_timing);
+        const bool direct_events = timed && !stream_events;
+        if (stream_events) check(hipEventRecord(hip.start, hip.stream), "record start event");
+        for (int iteration = 0; iteration < count; ++iteration) enqueue(current, direct_events);
         if (stream_events) check(hipEventRecord(hip.stop, hip.stream), "record stop event");
         check(hipStreamSynchronize(hip.stream), "synchronize GEMM");
     };
@@ -271,6 +279,24 @@ int run(int argc, char** argv) {
 
     check(hipEventCreate(&hip.start), "create start event");
     check(hipEventCreate(&hip.stop), "create stop event");
+    auto elapsed_ms = [&] {
+        float batch_ms{};
+        check(hipEventElapsedTime(&batch_ms, hip.start, hip.stop), "measure device events");
+        if (!std::isfinite(batch_ms) || batch_ms < 0)
+            throw std::runtime_error("invalid device elapsed time");
+        return batch_ms;
+    };
+    int launches = 1;
+    if (batch_timing) {
+        constexpr float target_ms = 1.0f;
+        constexpr int max_launches = 1024;
+        while (true) {
+            launch(kernels.front(), true, launches);
+            if (elapsed_ms() >= target_ms || launches == max_launches) break;
+            launches *= 2;
+        }
+        std::cout << "launches_per_sample\t" << launches << '\n';
+    }
     std::vector<std::size_t> order(kernels.size());
     std::iota(order.begin(), order.end(), 0);
     std::mt19937 random(950);
@@ -280,15 +306,11 @@ int run(int argc, char** argv) {
         for (std::size_t position = 0; position < order.size(); ++position) {
             const auto& current = kernels[order[position]];
             const auto begin = clock::now();
-            launch(current, round >= 0);
+            launch(current, round >= 0, launches);
             const auto host_us = std::chrono::duration<double, std::micro>(clock::now() - begin).count();
             if (round < 0) continue;
-            float kernel_ms{};
-            check(hipEventElapsedTime(&kernel_ms, hip.start, hip.stop), "measure device events");
-            if (!std::isfinite(kernel_ms) || kernel_ms < 0)
-                throw std::runtime_error("invalid device elapsed time");
             std::cout << "sample\t" << round << '\t' << position << '\t' << current.label
-                      << '\t' << 1000.0 * kernel_ms << '\t' << host_us << '\n';
+                      << '\t' << 1000.0 * elapsed_ms() / launches << '\t' << host_us / launches << '\n';
         }
     }
     for (const auto& current : kernels) verify(current);
