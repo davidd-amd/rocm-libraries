@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-k0-routing.hpp"
-#include "app/k0-grouped-layout.hpp"
 #include "app/k0-launch-fields.hpp"
 #include "gsu-encoding.hpp"
 
@@ -41,9 +40,10 @@ Slot batch_slot(layout_view layout, batch_field field) {
 }
 
 constexpr auto packed_record_slots() {
-    std::array<Slot, app::gemm_launch_fields.size() - launch_header_fields> slots{};
+    constexpr auto fields = make_packed_launch_argument_layout(app::gemm_launch_fields);
+    std::array<Slot, fields.slots.size() - launch_header_fields> slots{};
     for (std::size_t i = 0; i < slots.size(); ++i) {
-        slots[i] = app::k0_launch_argument_layout.slots[i + launch_header_fields];
+        slots[i] = fields.slots[i + launch_header_fields];
         slots[i].offset -= launch_header_bytes;
     }
     return slots;
@@ -55,9 +55,9 @@ static_assert(packed_slots[4].offset == k0::grouped_layout.first_load_offset);
 static_assert(packed_slots[16].offset == k0::grouped_layout.second_load_offset);
 static_assert(packed_slots.back().offset + 4 == k0::grouped_layout.size);
 
-constexpr auto external_record_slots() {
+constexpr auto external_record_slots(const ExternalRecordLayout& layout) {
     using field = ExternalField;
-    auto slot = [](field identity) { return k0::external_layout.field(identity); };
+    const auto slot = [&layout](field identity) { return layout.field(identity); };
     auto renamed = [slot](field identity, std::string_view name) {
         auto result = slot(identity);
         result.argument.name = name;
@@ -80,12 +80,8 @@ constexpr auto external_record_slots() {
     };
 }
 
-constexpr auto external_slots = external_record_slots();
 constexpr layout_view packed_record{
     packed_slots, k0::grouped_layout.size, k0::grouped_layout.size, grouped_alignment
-};
-constexpr layout_view external_record{
-    external_slots, k0::external_layout.stride, k0::external_layout.stride, grouped_alignment
 };
 
 struct selection {
@@ -96,7 +92,7 @@ struct selection {
 selection select_grouped_record(ir_builder& ir, const kernel::configuration& config,
                                 llvm::Value* records, llvm::Value* count, llvm::Value* split,
                                 llvm::Value* flat_workgroup, llvm::Value* external,
-                                llvm::BasicBlock* done) {
+                                unsigned external_stride, llvm::BasicBlock* done) {
     auto* search = block(ir, done, "route.search");
     auto* advance = block(ir, done, "route.advance");
     auto* selected = block(ir, done, "route.selected");
@@ -105,7 +101,7 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
     // Packed records follow one dword per group. External records begin at the pointer.
     auto* start = ir.CreateSelect(external, ir.getInt32(0),
                                   ir.CreateMul(count, ir.getInt32(k0::grouped_layout.table_entry_bytes)));
-    auto* stride = ir.CreateSelect(external, ir.getInt32(k0::external_layout.stride),
+    auto* stride = ir.CreateSelect(external, ir.getInt32(external_stride),
                                    ir.getInt32(k0::grouped_layout.size));
     auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, ir.getInt32(0)));
     valid = ir.CreateAnd(valid, ir.CreateICmpNE(split, ir.getInt32(0)));
@@ -158,12 +154,13 @@ auto fields(arguments& args) {
 
 }
 
-routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config,
-                             llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
-                             llvm::Value* flat_workgroup, llvm::BasicBlock* done) {
+routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& config,
+                                 llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
+                                 llvm::Value* flat_workgroup, llvm::BasicBlock* done,
+                                 const launch_routes& routes) {
     auto* inline_record = block(ir, done, "route.inline");
-    auto* pointer_record = block(ir, done, "route.pointer.array");
-    auto* inline_join = block(ir, done, "route.inline.join");
+    auto* pointer_record = routes.pointer_array ? block(ir, done, "route.pointer.array") : nullptr;
+    auto* inline_join = routes.pointer_array ? block(ir, done, "route.inline.join") : inline_record;
     auto* grouped = block(ir, done, "route.grouped");
     auto* packed = block(ir, done, "route.packed");
     auto* external = block(ir, done, "route.external");
@@ -175,28 +172,37 @@ routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config
     };
     auto* is_pointer_array = is_type(route_type::pointer_array);
     auto* is_external = is_type(route_type::external);
-    ir.CreateCondBr(ir.CreateOr(is_type(route_type::ordinary), is_pointer_array), inline_record, grouped);
+    if (routes.pointer_array) {
+        ir.CreateCondBr(ir.CreateOr(is_type(route_type::ordinary), is_pointer_array), inline_record, grouped);
+    } else {
+        // This launch layout ends before the pointer-array byte offsets.
+        auto* supported = block(ir, done, "route.supported");
+        ir.CreateCondBr(is_pointer_array, done, supported);
+        ir.SetInsertPoint(supported);
+        ir.CreateCondBr(is_type(route_type::ordinary), inline_record, grouped);
+    }
 
     ir.SetInsertPoint(inline_record);
     auto inline_values = load_arguments(ir, config.launch_layout, kernarg, header, packed_gsu);
-    ir.CreateCondBr(is_pointer_array, pointer_record, inline_join);
-
-    ir.SetInsertPoint(pointer_record);
     constexpr std::array matrix_order{batch_field::a, batch_field::b, batch_field::c, batch_field::d};
     std::array<llvm::Value*, matrix_order.size()> byte_offsets{};
-    for (std::size_t i = 0; i < matrix_order.size(); ++i) {
-        const auto slot = batch_slot(config.launch_layout, matrix_order[i]);
-        byte_offsets[i] = read_field(ir, kernarg, ir.getInt64Ty(), slot.offset,
-                                     batch_offset_alignment, slot.argument.name);
-    }
-    ir.CreateBr(inline_join);
+    if (routes.pointer_array) {
+        ir.CreateCondBr(is_pointer_array, pointer_record, inline_join);
+        ir.SetInsertPoint(pointer_record);
+        for (std::size_t i = 0; i < matrix_order.size(); ++i) {
+            const auto slot = batch_slot(config.launch_layout, matrix_order[i]);
+            byte_offsets[i] = read_field(ir, kernarg, ir.getInt64Ty(), slot.offset,
+                                         batch_offset_alignment, slot.argument.name);
+        }
+        ir.CreateBr(inline_join);
 
-    ir.SetInsertPoint(inline_join);
-    for (auto*& offset : byte_offsets) {
-        auto* value = ir.CreatePHI(ir.getInt64Ty(), 2);
-        value->addIncoming(ir.getInt64(0), inline_record);
-        value->addIncoming(offset, pointer_record);
-        offset = value;
+        ir.SetInsertPoint(inline_join);
+        for (auto*& offset : byte_offsets) {
+            auto* value = ir.CreatePHI(ir.getInt64Ty(), 2);
+            value->addIncoming(ir.getInt64(0), inline_record);
+            value->addIncoming(offset, pointer_record);
+            offset = value;
+        }
     }
     ir.CreateBr(joined);
 
@@ -205,7 +211,7 @@ routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config
     auto* gemms = ir.CreateAnd(header, group_count_mask, "route.count");
     auto* split = ir.CreateAnd(packed_gsu, k0_gsu_encoding.count_mask);
     const auto selection = select_grouped_record(ir, config, record_ptr, gemms, split,
-                                                 flat_workgroup, is_external, done);
+                                                 flat_workgroup, is_external, routes.external.stride, done);
     ir.CreateCondBr(is_external, external, packed);
 
     ir.SetInsertPoint(packed);
@@ -214,6 +220,9 @@ routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config
     ir.CreateBr(joined);
 
     ir.SetInsertPoint(external);
+    const auto external_slots = external_record_slots(routes.external);
+    const layout_view external_record{external_slots, routes.external.stride,
+                                      routes.external.stride, grouped_alignment};
     auto external_values = load_arguments(ir, external_record, selection.payload, header,
                                           packed_gsu, grouped_alignment);
     ir.CreateBr(joined);
@@ -226,15 +235,16 @@ routed_k0 route_k0_arguments(ir_builder& ir, const kernel::configuration& config
         value->addIncoming(from_external, external);
         return value;
     };
-    for (auto*& offset : byte_offsets)
-        offset = join(offset, ir.getInt64(0), ir.getInt64(0));
+    if (routes.pointer_array)
+        for (auto*& offset : byte_offsets)
+            offset = join(offset, ir.getInt64(0), ir.getInt64(0));
     auto* local = join(flat_workgroup, selection.local_workgroup, selection.local_workgroup);
     const auto inline_fields = fields(inline_values);
     const auto packed_fields = fields(packed_values);
     const auto external_fields = fields(external_values);
     for (std::size_t i = 0; i < inline_fields.size(); ++i)
         *inline_fields[i] = join(*inline_fields[i], *packed_fields[i], *external_fields[i]);
-    return {inline_values, local, byte_offsets, is_pointer_array};
+    return {inline_values, local, byte_offsets, routes.pointer_array ? is_pointer_array : nullptr};
 }
 
 }

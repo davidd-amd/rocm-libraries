@@ -25,7 +25,7 @@ int main() {
     auto* header = ir.CreateAlignedLoad(word, kernarg, llvm::Align(4));
     auto* split_addr = ir.CreateGEP(word, kernarg, ir.getInt32(1));
     auto* packed_gsu = ir.CreateAlignedLoad(word, split_addr, llvm::Align(4));
-    const auto routed = routing::route_k0_arguments(ir, tensilelite::app::k0_configuration,
+    const auto routed = routing::route_arguments(ir, tensilelite::app::k0_configuration,
         kernarg, header, packed_gsu, function->getArg(1), rejected);
     const auto& args = routed.values;
     const auto& offsets = routed.batch_offsets;

@@ -113,9 +113,11 @@ int main(int argc,char** argv) {
 #endif
     if(argc==3 && std::string_view(argv[1])=="--verify-k0-repeatability")
         return emit_kernel(app::k0_request,argv[2],true);
+    if(argc==3 && std::string_view(argv[1])=="--verify-k1-repeatability")
+        return emit_kernel(app::k1_request,argv[2],true);
     if(argc==3 && std::string_view(argv[1])=="--emit-k0")
         return emit_kernel(app::k0_request,argv[2]);
-    std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k0-16x16 --output PATH\n";
+    std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH\n";
 #endif

@@ -9,6 +9,7 @@
 #endif
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
+#include "app/k1-configuration.hpp"
 
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
@@ -45,7 +46,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
         return ir.CreateAlignedLoad(word, ir.CreateGEP(word, kernarg, ir.getInt32(slot)), llvm::Align(4));
     };
     auto* packed_gsu = launch_word(1);
-    const auto launch = ordinary::emit_k0_launch(
+    const auto launch = ordinary::emit_launch(
         ir, config, kernarg, launch_word(0), packed_gsu, launch_word(2), launch_word(3),
         function->getArg(1), function->getArg(2), skipped);
     const auto& lane = launch.lane;
@@ -71,14 +72,15 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
         auto* active = llvm::BasicBlock::Create(context, "lds.active", function);
         ir.CreateCondBr(scheduled.active, active, skipped);
         ir.SetInsertPoint(active);
-        auto* bank = ordinary::lds_bank(ir, config, function->getArg(4),
+        const auto lds = tensilelite::codegen::make_ordinary_lds_layout(config);
+        auto* bank = ordinary::lds_bank(ir, lds, function->getArg(4),
                                        ir.CreateUDiv(step, ir.getInt64(2)));
         if (operation == probe::lds_stage) {
-            const auto [a, b] = ordinary::emit_k0_operands(ir, launch);
-            ordinary::stage_lds(ir, config, size, lane, a, b, function->getArg(2), scheduled.k_tile, bank);
+            const auto [a, b] = ordinary::emit_launch_operands(ir, launch);
+            ordinary::stage_lds(ir, config, lds, size, lane, a, b, function->getArg(2), scheduled.k_tile, bank);
         } else {
             auto* odd = ir.CreateTrunc(step, ir.getInt1Ty());
-            const auto input = ordinary::read_lds(ir, config, lane,
+            const auto input = ordinary::read_lds(ir, config, lds, lane,
                 ir.CreateSelect(odd, ir.getInt32(16), ir.getInt32(0)), bank, llvm::Align(2));
             auto* values = function->getArg(5);
             ir.CreateAlignedStore(input.a, values, llvm::Align(2));
@@ -89,7 +91,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
     }
 #endif
     if (operation == probe::operands) {
-        const auto [a, b] = ordinary::emit_k0_operands(ir, launch);
+        const auto [a, b] = ordinary::emit_launch_operands(ir, launch);
         const auto input = ordinary::emit_operands(ir, size, lane, a, b,
                                                    function->getArg(3));
         llvm::Value* positions[] = {lane.batch, lane.row, lane.operand_column,
@@ -105,7 +107,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
     } else {
         auto* vector = llvm::FixedVectorType::get(ir.getFloatTy(), 4);
         auto* accumulator = ir.CreateAlignedLoad(vector, function->getArg(3), llvm::Align(4));
-        ordinary::emit_k0_output(ir, launch, accumulator);
+        ordinary::emit_launch_output(ir, launch, accumulator);
     }
     ir.CreateRet(ir.getInt32(1));
 }
@@ -120,7 +122,11 @@ int main(int argc, char** argv)
     const auto mode = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
     if ((argc == 2 || argc == 3) && (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
-        if (argc == 3) {
+        auto id = kernel::configuration_id::k0;
+        if (argc == 3 && std::string_view(argv[2]) == "k1") {
+            config = app::k1_configuration;
+            id = kernel::configuration_id::k1;
+        } else if (argc == 3) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             unsigned mode = 0;
             if (llvm::StringRef(argv[2]).getAsInteger(10, mode) ||
@@ -132,11 +138,11 @@ int main(int argc, char** argv)
 #endif
         }
         if (mode == "--optimized-device-ir") {
-            ordinary::generate(config, &llvm::outs());
+            ordinary::generate(id, config, &llvm::outs());
             return 0;
         }
         tensilelite::codegen::set_module_target(module, tensilelite::codegen::amdgpu_triple);
-        ordinary::build_kernel(module, "ordinary_device_model", config);
+        ordinary::build_kernel(module, "ordinary_device_model", config, nullptr, id);
     } else if (argc == 1) {
         tensilelite::codegen::set_module_target(module, "x86_64-unknown-linux-gnu");
         emit_lane(module, app::k0_configuration, "ordinary_k0_operands", probe::operands);

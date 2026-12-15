@@ -11,7 +11,7 @@ class raw_ostream;
 
 namespace tensilelite::codegen::llvm_ordinary {
 
-kernel::generated generate(const kernel::configuration& config,
+kernel::generated generate(kernel::configuration_id id, const kernel::configuration& config,
                            llvm::raw_ostream* optimized_ir = nullptr);
 
 }

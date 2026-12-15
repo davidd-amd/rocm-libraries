@@ -52,7 +52,8 @@ struct reduction_step {
 };
 
 void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config,
-                  llvm::Function* tile_count = nullptr);
+                  llvm::Function* tile_count = nullptr,
+                  kernel::configuration_id id = kernel::configuration_id::k0);
 llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
                              const kernel::configuration& config);
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,

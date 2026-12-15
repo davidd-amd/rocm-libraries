@@ -5,6 +5,7 @@
 
 #include "../generation.hpp"
 #include "gemm-launch-fields.hpp"
+#include "ordinary-lds-layout.hpp"
 
 namespace tensilelite::app {
 
@@ -12,6 +13,11 @@ inline constexpr auto k1_launch_argument_layout=
     codegen::make_packed_launch_argument_layout(gemm_launch_fields);
 inline constexpr kernel::configuration k1_configuration{
     {16,16},32,{16,4,1},{16,16,16},64,k1_launch_argument_layout};
+inline constexpr std::array k1_lds_padding_intervals{128u,128u};
+inline constexpr auto k1_prefetch=kernel::global_read_prefetch::two_blocks_ahead;
+static_assert(codegen::make_ordinary_lds_layout(k1_configuration,k1_lds_padding_intervals)
+                  .allocated_bytes==6528);
+
 inline constexpr kernel::request k1_request{
     kernel::target::gfx950,0,k1_configuration,kernel::configuration_id::k1};
 

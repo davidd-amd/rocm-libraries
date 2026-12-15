@@ -4,6 +4,7 @@
 """Check the whole-function ordinary LLVM generator's device ABI and repeatability."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import struct
@@ -52,18 +53,19 @@ def kernel_descriptor(inspection):
     }
 
 
-def verify_abi(args, source, reference, symbol, workgroup, directory):
+def verify_abi(args, source, reference, symbol, workgroup, directory, *,
+               argument_count=33, kernarg_bytes=176, k1=False):
     inspection = assemble(args, source, source.with_suffix('.o'))
     # Assemble the independent capture to compare the metadata actually emitted into ELF.
     original = assemble(args, reference, directory / 'original.o')
     expected = metadata_contract(original)
     actual = metadata_contract(inspection)
-    if len(actual['args']) != 33 or actual['args'] != expected['args']:
-        raise ValueError('ordinary ELF argument records differ from the original K0 layout')
+    if len(actual['args']) != argument_count or actual['args'] != expected['args']:
+        raise ValueError('generated ELF argument records differ from the original layout')
     if actual['version'] != expected['version'] or actual['version'] != 3:
         raise ValueError('ordinary ELF KernArgsVersion differs from the original ABI')
     fields = actual['kernel']
-    for field, value in (('kernarg_segment_size', 176), ('kernarg_segment_align', 8),
+    for field, value in (('kernarg_segment_size', kernarg_bytes), ('kernarg_segment_align', 8),
                          ('max_flat_workgroup_size', workgroup), ('wavefront_size', 64)):
         if int(fields[field]) != value or fields[field] != expected['kernel'][field]:
             raise ValueError(f'ordinary ELF {field} differs from the reference')
@@ -77,7 +79,8 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
                   'wave32', 'preload_length', 'preload_offset'):
         if compiled[field] != original_descriptor[field]:
             raise ValueError(f'ELF kernel descriptor {field} differs from the original')
-    if compiled['arguments'] != 176 or compiled['preload_length'] != 11 or compiled['preload_offset'] != 0:
+    if (compiled['arguments'] != kernarg_bytes or compiled['preload_length'] != 11
+            or compiled['preload_offset'] != 0):
         raise ValueError('ELF descriptor does not expose the expected packed size and preload')
 
     assembly = source.read_text()
@@ -89,9 +92,14 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
         if compiled[field] != int(fields[property_name]) or compiled[field] != directives[compiler_directive]:
             raise ValueError(f'ELF {field} does not match compiler resource declarations')
     if args.lds_pilot:
-        verify_lds_sequence(assembly, workgroup)
-        if compiled['lds'] != {256: 12672, 64: 6400}[workgroup]:
-            raise ValueError('unexpected pilot LDS allocation')
+        if k1:
+            verify_lds_sequence(assembly, workgroup, queued=True)
+            if compiled['lds'] != 6528 or compiled['lds'] != original_descriptor['lds']:
+                raise ValueError('K1 LDS allocation differs from the captured 6,528 bytes')
+        else:
+            verify_lds_sequence(assembly, workgroup)
+            if compiled['lds'] != {256: 12672, 64: 6400}[workgroup]:
+                raise ValueError('unexpected pilot LDS allocation')
     vgprs, sgprs, agprs = (int(fields[name]) for name in ('vgpr_count', 'sgpr_count', 'agpr_count'))
     if (vgprs != directives['.amdhsa_next_free_vgpr']
             or compiled['accum_offset'] != directives['.amdhsa_accum_offset']
@@ -105,7 +113,7 @@ def verify_abi(args, source, reference, symbol, workgroup, directory):
     return vgprs, sgprs, agprs
 
 
-def verify_lds_sequence(assembly, workgroup):
+def verify_lds_sequence(assembly, workgroup, *, queued=False):
     # Check prefetch and wait order in the pinned gfx950 builds.
     ops = [line.strip() for line in assembly.splitlines()]
     writes = [i for i, op in enumerate(ops) if op.startswith('ds_write')]
@@ -119,6 +127,17 @@ def verify_lds_sequence(assembly, workgroup):
     next_writes = [i for i in writes if i > mfmas[-1]]
     if not prologue_writes or not next_writes or len(writes) != len(prologue_writes) + len(next_writes):
         raise ValueError('missing initial or next-bank LDS publication')
+    for previous, mfma in zip((prologue_writes[-1], mfmas[0]), mfmas):
+        dependencies = [i for i in reads if previous < i < mfma]
+        if not dependencies or not any(max(dependencies) < i < mfma for i in waits):
+            raise ValueError('MFMA is missing the wait for its LDS operands')
+    if queued:
+        # The one-wave K1 prologue also issues the following tile before MFMA.
+        loads = [i for i, op in enumerate(ops) if op.startswith('global_load_')]
+        if not any(prologue_writes[-1] < i < reads[0] for i in loads):
+            raise ValueError('the queued kernel did not prefetch before reading LDS')
+        return
+
     loads = [i for i, op in enumerate(ops) if op.startswith('global_load_ushort')]
     prefetches = [i for i in loads if prologue_writes[-1] < i < reads[0]]
     if not prefetches:
@@ -139,31 +158,33 @@ def verify_lds_sequence(assembly, workgroup):
                           not publish[0] < barriers[0] < prefetches[0] or
                           not mfmas[-1] < barriers[1] < next_writes[0]):
         raise ValueError('missing cross-wave publish or release barrier')
-    for previous, mfma in zip((prologue_writes[-1], mfmas[0]), mfmas):
-        dependencies = [i for i in reads if previous < i < mfma]
-        if not dependencies or not any(max(dependencies) < i < mfma for i in waits):
-            raise ValueError('MFMA is missing the wait for its LDS operands')
 
 
 def emit(program, request, directory):
     directory.mkdir()
     path = directory / 'kernel.s'
-    subprocess.run([program, '--emit-config', request, '--output', path], cwd=directory, check=True)
+    subprocess.run([program, '--emit-config', request, '--output', path], cwd=directory,
+                   env=dict(os.environ, PATH=''), check=True)
     if set(directory.iterdir()) != {path} or path.is_symlink() or not path.stat().st_size:
         raise ValueError(f'{request} did not publish exactly one assembly file')
     return path
 
 
 def run_checks(args, work):
-    reference_symbol = re.search(r'^\s*\.amdhsa_kernel\s+(\S+)', args.reference.read_text(), re.M)[1]
-    cases = [('k0', args.reference, reference_symbol, 256),
-             ('k0-16x16', args.control_reference, 'tensilelite_ordinary_16x16', 64)]
-    for request, reference, symbol, workgroup in cases:
+    def captured_symbol(path):
+        return re.search(r'^\s*\.amdhsa_kernel\s+(\S+)', path.read_text(), re.M)[1]
+
+    cases = [('k0', args.reference, captured_symbol(args.reference), 256, 33, 176),
+             ('k0-16x16', args.control_reference, 'tensilelite_ordinary_16x16', 64, 33, 176),
+             ('k1', args.k1_reference, captured_symbol(args.k1_reference), 64, 29, 144)]
+    for request, reference, symbol, workgroup, argument_count, kernarg_bytes in cases:
         case = work / request
         case.mkdir()
         output = emit(args.program, request, case / 'run-0')
         object_file = output.with_suffix('.o')
-        resources = verify_abi(args, output, reference, symbol, workgroup, case)
+        resources = verify_abi(args, output, reference, symbol, workgroup, case,
+                               argument_count=argument_count, kernarg_bytes=kernarg_bytes,
+                               k1=request == 'k1')
         for repeat in (1, 2):
             candidate = emit(args.program, request, case / f'run-{repeat}')
             assemble(args, candidate, candidate.with_suffix('.o'))
@@ -174,29 +195,31 @@ def run_checks(args, work):
         if denied.returncode != 2 or b'Refusing to overwrite' not in denied.stderr:
             raise ValueError(f'{request} accepted an overwrite')
         compare_artifact_sets(output.parent, candidate.parent)
-        print(f'{symbol}: 33 ABI fields, {workgroup}-thread workgroup, '
+        print(f'{request}: {argument_count} ABI fields, {kernarg_bytes} bytes, {workgroup}-thread workgroup, '
               f'VGPR/SGPR/AGPR {resources}, assembly {sha256(output)}, object {sha256(object_file)}')
 
-    repeatability = work / 'same-process'
-    repeatability.mkdir()
-    output = repeatability / 'kernel.s'
-    subprocess.run([args.program, '--verify-k0-repeatability', output], cwd=repeatability, check=True)
-    if set(repeatability.iterdir()) != {output}:
-        raise ValueError('in-process repeatability check published unexpected artifacts')
-    require_equal_bytes((work / 'k0' / 'run-0' / 'kernel.s').read_bytes(), output.read_bytes(),
-                        'K0 in-process assembly')
+    for request in ('k0', 'k1'):
+        repeatability = work / f'{request}-same-process'
+        repeatability.mkdir()
+        output = repeatability / 'kernel.s'
+        subprocess.run([args.program, f'--verify-{request}-repeatability', output],
+                       cwd=repeatability, check=True)
+        if set(repeatability.iterdir()) != {output}:
+            raise ValueError(f'{request} repeatability check published unexpected artifacts')
+        require_equal_bytes((work / request / 'run-0' / 'kernel.s').read_bytes(), output.read_bytes(),
+                            f'{request} in-process assembly')
 
     rejected = work / 'unsupported'
     rejected.mkdir()
-    result = subprocess.run([args.program, '--emit-config', 'k1', '--output', rejected / 'kernel.s'],
+    result = subprocess.run([args.program, '--emit-config', 'unknown', '--output', rejected / 'kernel.s'],
                             cwd=rejected, capture_output=True)
     if result.returncode == 0 or not result.stderr or list(rejected.iterdir()):
-        raise ValueError('the ordinary generator accepted or published an unsupported K1 request')
+        raise ValueError('the ordinary generator accepted or published an unsupported request')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('program', 'reference', 'control-reference', 'llvm-mc', 'llvm-readobj'):
+    for name in ('program', 'reference', 'control-reference', 'k1-reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument('--lds-pilot', action='store_true')
     args = parser.parse_args()

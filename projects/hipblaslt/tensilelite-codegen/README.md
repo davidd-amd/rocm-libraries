@@ -87,13 +87,15 @@ shared library. An LLVM build reports a generation error if lowering exceeds
 the block's scratch registers or emits operations outside its arithmetic and
 local branch contract.
 
-## K0 and the 16×16 control built with ROCm LLVM
+## K0, K1 and the 16×16 control built with ROCm LLVM
 
-`generator-llvm-ordinary` uses one typed generation API for K0 and the 16×16
-control. The ROCm development SDK's `llvm-config` supplies matching headers and
-the AMDGPU and optimization libraries. Build with the ROCm 7.2.4 LLVM 22 SDK and
-its CPU inspection tools. The LDS pilot uses the shared staging, prefetch and
-MFMA builders for both kernels.
+`generator-llvm-ordinary` uses one typed generation API and shares the argument
+routing, tile traversal, reduction, and output builders across K0, K1 and the
+16×16 control. K1 supplies its existing 29-field, 144-byte launch layout,
+196-byte external grouped record stride, and 16×16 tile configuration. Its
+64-thread workgroup uses two-block prefetch and 6,528 bytes of LDS when LDS
+staging is enabled. The ROCm 7.2.4 LLVM 22 SDK supplies the AMDGPU backend and
+optimization libraries.
 
 ```sh
 cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
@@ -106,11 +108,12 @@ cmake -S projects/hipblaslt/tensilelite-codegen -B "$build" \
   -DTL_LLVM_LLC="$amd_llvm_tools_bin/llc"
 cmake --build "$build" --target generator-llvm-ordinary llvm-ordinary-model llvm-k0-routing-test
 "$build/generator-llvm-ordinary" --emit-config k0 --output "$out/k0.s"
+"$build/generator-llvm-ordinary" --emit-config k1 --output "$out/k1.s"
 "$build/generator-llvm-ordinary" --emit-config k0-16x16 --output "$out/16x16.s"
 ctest --test-dir "$build" -R '^llvm-(ordinary|k0-routing)' --no-tests=error --output-on-failure
 ```
 
-The kernel test assembles both outputs and checks the original argument ABI,
+The kernel test assembles all three outputs and checks the original launch ABI,
 compiler resource declarations, and repeatability. The AOT x86 model exercises
 the same argument, traversal, operand-load and output builders with a CPU
 model of the MFMA lanes. It compares the resulting matrices with an independent
@@ -158,7 +161,7 @@ Add these settings to the ROCm SDK configuration above.
 The build uses ROCm Clang to compile the tile-count helper to gfx950 bitcode.
 It embeds that bitcode in the standalone executable. At generation time, the
 C++ builders produce the selected kernel's IR and LLVM's full LTO library
-inlines the helper before AMDGPU emits assembly. Both K0 tile shapes use the
+inlines the helper before AMDGPU emits assembly. All three configurations use the
 same helper and the public `kernel::generate` request type.
 
 The linked replay test reads the optimized IR from that generator and
@@ -167,6 +170,13 @@ workspace oracles. It exercises grouped records, strided and pointer-array
 batches, partial K blocks and a two-byte-aligned global A pointer. The YAML
 test generates with an empty executable search path and compares the
 assembled launch contract with the original.
+
+`llvm-k1-linked-replay` exercises the optimized K1 function with packed and
+external grouped launches, later records, partial tiles, strided batches,
+alpha-zero inline output, and split-K workspace writes. It checks the results
+against the same independent CPU oracles. `llvm-ordinary-kernel` compares K1's
+assembled metadata and descriptor with `tests/fixtures/k1/kernel.s` and
+compares the generated assembly and object bytes across runs.
 
 ```sh
 cmake --build "$build"

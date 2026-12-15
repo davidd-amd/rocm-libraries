@@ -5,6 +5,7 @@
 
 #include "../launch-grid.hpp"
 #include "../reduction-lds-setup.hpp"
+#include "k0-grouped.hpp"
 #include "k1-grouped.hpp"
 #include "k1-preamble.hpp"
 

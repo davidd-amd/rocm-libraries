@@ -5,6 +5,9 @@
 #include "llvm-amdgpu.hpp"
 #include "llvm-k0-routing.hpp"
 #include "app/k0-symbol.hpp"
+#include "app/k1-configuration.hpp"
+#include "app/k1-grouped.hpp"
+#include "app/k1-symbol.hpp"
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
 #include "llvm-lds-reduction.hpp"
 #endif
@@ -17,6 +20,8 @@
 
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
+
+constexpr launch_routes k1_routes{k1::external_layout, false};
 
 llvm::BasicBlock* region(ir_builder& ir, llvm::StringRef name) {
     return llvm::BasicBlock::Create(ir.getContext(), name, ir.GetInsertBlock()->getParent());
@@ -52,13 +57,13 @@ matrix_view batch_base(ir_builder& ir, const matrix& argument, llvm::Type* eleme
 
 }
 
-k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
-                         llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
-                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
-                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
-                         llvm::Function* tile_count) {
+gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
+                        llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
+                        llvm::Value* packed_wgm, llvm::Value* num_workgroups,
+                        llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
+                        llvm::Function* tile_count, const launch_routes& routes) {
     auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
-    auto route = route_k0_arguments(ir, config, kernarg, header, packed_gsu, logical, done);
+    auto route = route_arguments(ir, config, kernarg, header, packed_gsu, logical, done, routes);
     auto& args = route.values;
     auto* mapping = region(ir, "mapping");
     ir.CreateCondBr(launch_valid(ir, args), mapping, done);
@@ -73,7 +78,7 @@ k0_launch emit_k0_launch(ir_builder& ir, const kernel::configuration& config,
     return {route, lane};
 }
 
-std::array<matrix_view, 2> emit_k0_operands(ir_builder& ir, const k0_launch& launch) {
+std::array<matrix_view, 2> emit_launch_operands(ir_builder& ir, const gemm_launch& launch) {
     const auto& [route, lane] = launch;
     const auto& args = route.values;
     auto* used = ir.CreateICmpNE(args.size.k, ir.getInt32(0));
@@ -83,7 +88,7 @@ std::array<matrix_view, 2> emit_k0_operands(ir_builder& ir, const k0_launch& lau
                        route.pointer_array, route.batch_offsets[1], used)};
 }
 
-void emit_k0_output(ir_builder& ir, const k0_launch& launch, llvm::Value* accumulator) {
+void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* accumulator) {
     const auto& [route, lane] = launch;
     const auto& args = route.values;
     auto* workspace = region(ir, "output.workspace");
@@ -108,7 +113,8 @@ void emit_k0_output(ir_builder& ir, const k0_launch& launch, llvm::Value* accumu
 }
 
 void build_kernel(llvm::Module& module, std::string_view symbol,
-                  const kernel::configuration& config, llvm::Function* tile_count) {
+                  const kernel::configuration& config, llvm::Function* tile_count,
+                  kernel::configuration_id id) {
     auto* entry = create_entry(module, symbol, config);
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
@@ -123,18 +129,24 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
     auto* packed_gsu = entry->getArg(1);
-    const auto launch = emit_k0_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
-                                       entry->getArg(2), entry->getArg(3), workgroup, workitem, done, tile_count);
+    const bool is_k1 = id == kernel::configuration_id::k1;
+    const auto launch = emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
+                                    entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
+                                    tile_count, is_k1 ? k1_routes : k0_routes);
     const auto& size = launch.route.values.size;
-    const auto [a, b] = emit_k0_operands(ir, launch);
+    const auto [a, b] = emit_launch_operands(ir, launch);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
     const auto split = emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
-    auto* acc = emit_lds_reduction(ir, config, size, launch.lane, a, b, split, workitem);
+    const auto intervals = is_k1 ? app::k1_lds_padding_intervals : ordinary_lds_padding_intervals;
+    const auto layout = make_ordinary_lds_layout(config, intervals);
+    const auto prefetch = config.prefetch_global_read.value_or(
+        is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
+    auto* acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem, prefetch);
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif
-    emit_k0_output(ir, launch, acc);
+    emit_launch_output(ir, launch, acc);
     ir.CreateBr(done);
 
     ir.SetInsertPoint(done);
@@ -161,17 +173,31 @@ void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
 }
 #endif
 
-kernel::generated generate(const kernel::configuration& config, llvm::raw_ostream* optimized_ir) {
+kernel::generated generate(kernel::configuration_id id, const kernel::configuration& config,
+                           llvm::raw_ostream* optimized_ir) {
     auto machine = make_gfx950_machine();
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
     set_module_target(module, amdgpu_triple);
-    const auto symbol = config.macro_tile[0] == 32 ? k0::kernel_symbol : "tensilelite_ordinary_16x16";
+    std::string_view symbol;
+    switch (id) {
+    case kernel::configuration_id::k0:
+        symbol = k0::kernel_symbol;
+        break;
+    case kernel::configuration_id::k1:
+        symbol = k1::kernel_symbol;
+        break;
+    case kernel::configuration_id::k0_16x16:
+        symbol = "tensilelite_ordinary_16x16";
+        break;
+    default:
+        throw std::invalid_argument("unsupported LLVM kernel configuration");
+    }
 #ifdef TL_ENABLE_LLVM_LTO
-    build_kernel(module, symbol, config, declare_tile_count(module));
+    build_kernel(module, symbol, config, declare_tile_count(module), id);
 #else
-    build_kernel(module, symbol, config);
+    build_kernel(module, symbol, config, nullptr, id);
 #endif
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);

@@ -71,7 +71,7 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
             return field.argument.name == name;
         });
         if (slot == layout.slots.end())
-            throw std::invalid_argument("missing K0 argument " + std::string(name));
+            throw std::invalid_argument("missing GEMM argument " + std::string(name));
         const unsigned alignment = std::min({maximum_alignment, bytes(slot->argument.type),
             slot->offset ? (1u << std::countr_zero(slot->offset)) : layout.segment_alignment});
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot->offset));
@@ -116,7 +116,7 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
         emitted_unsigned(emitted, "\n    .kernarg_segment_align:") != layout.segment_alignment ||
         emitted_unsigned(emitted, "\n    .wavefront_size:") != 64 ||
         workgroup != config.max_workgroup_size)
-        throw std::runtime_error("LLVM output does not match the ordinary K0 launch ABI");
+        throw std::runtime_error("LLVM output does not match the GEMM launch ABI");
 
     // LLVM's formal parameters carry the preload contract. Publish the logical host fields
     // from the application layout and retain the target machine's resource declarations.

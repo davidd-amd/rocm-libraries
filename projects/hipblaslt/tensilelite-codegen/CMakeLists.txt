@@ -257,14 +257,20 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            set_tests_properties(llvm-k0-linked-replay PROPERTIES LABELS "integration;cpu"
-                RUN_SERIAL TRUE TIMEOUT 180)
+            add_test(NAME llvm-k1-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k1
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
+                PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_kernel.py"
                 --program "$<TARGET_FILE:generator-llvm-ordinary>"
                 --reference "${fixture_dir}/k0.s" --control-reference "${fixture_dir}/k0-16x16.s"
+                --k1-reference "${fixture_dir}/k1/kernel.s"
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}"
                 ${lds_pilot_check_args})
             set_tests_properties(llvm-ordinary-kernel PROPERTIES LABELS "integration;cpu-assembly")

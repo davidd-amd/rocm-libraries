@@ -6,15 +6,15 @@
 #include <cstdint>
 #include <cstdlib>
 
-enum { wavefront = 64, workgroup = 256, fragment = 4 };
+enum { wavefront = 64, max_workgroup = 256, fragment = 4 };
 
 extern "C" void cpu_kernel_lane(const void* kernarg);
 
 namespace {
 
 static pthread_barrier_t barrier;
-static float a_fragments[workgroup][fragment];
-static float b_fragments[workgroup][fragment];
+static float a_fragments[max_workgroup][fragment];
+static float b_fragments[max_workgroup][fragment];
 thread_local const void* kernarg;
 thread_local std::uint32_t group;
 thread_local std::uint32_t lane;
@@ -65,9 +65,11 @@ static void* run_lane(void* context) {
     return nullptr;
 }
 
-void cpu_launch_group(const void* args, std::uint32_t group_id) {
-    pthread_t threads[workgroup];
-    invocation input[workgroup];
+void cpu_launch_group(const void* args, std::uint32_t group_id, std::uint32_t workgroup) {
+    if (workgroup == 0 || workgroup > max_workgroup || workgroup % wavefront != 0)
+        std::abort();
+    pthread_t threads[max_workgroup];
+    invocation input[max_workgroup];
     pthread_attr_t thread_options;
     if (pthread_attr_init(&thread_options) ||
         pthread_attr_setstacksize(&thread_options, 64 * 1024) ||

@@ -27,7 +27,7 @@ REPLACEMENTS = {
 }
 
 
-def host_ir(device_ir):
+def host_ir(device_ir, kernarg_bytes=176):
     if "@tensilelite_tile_count" in device_ir:
         raise ValueError("The full LTO pipeline left an out-of-line device tile-count helper")
     # The GPU assigns the combined workgroup allocation an absolute LDS offset.
@@ -69,14 +69,72 @@ def host_ir(device_ir):
     preload = "".join(f"  %word{i}_ptr = getelementptr i32, ptr %kernarg, i64 {i}\n"
                       f"  %word{i} = load i32, ptr %word{i}_ptr, align 4\n" for i in range(4))
     args = ", ".join(f"i32 %word{i}" for i in range(4)) + ", i32 0" * 8
+    tail_words = (kernarg_bytes - 12 * 4) // 8
     return (text + adapters + preload + f"  call void {kernel_symbol}({args}, "
-            "[16 x i64] zeroinitializer)\n  ret void\n}\n")
+            f"[{tail_words} x i64] zeroinitializer)\n  ret void\n}}\n")
+
+
+def launcher(library, threads):
+    launch = library.cpu_launch_group
+    launch.argtypes = [ct.c_void_p, ct.c_uint32, ct.c_uint32]
+    launch.restype = None
+
+    def launch_workgroup(packet, group):
+        launch(packet, group, threads)
+
+    return launch_workgroup
+
+
+def grouped_packet(packets, groups, *, external_stride, gsu=1, kernarg_bytes=176):
+    external = external_stride is not None
+    stride = external_stride if external else 124
+    prefix = 0 if external else 4 * len(packets)
+    records = ct.create_string_buffer(prefix + stride * len(packets))
+    offsets = EXTERNAL_OFFSETS if external else PACKED_OFFSETS
+    for i, packet in enumerate(packets):
+        for field, (input_byte, output_byte) in enumerate(zip(PACKED_OFFSETS, offsets, strict=True)):
+            width = 8 if field in POINTER_FIELDS else 4
+            start = prefix + i * stride + output_byte
+            records[start:start + width] = packet[16 + input_byte:16 + input_byte + width]
+    launch = ct.create_string_buffer(kernarg_bytes)
+    route = 2 if external else 1
+    struct.pack_into("<4IQ", launch, 0, (route << 30) | len(packets), gsu, 0,
+                     groups, ct.addressof(records))
+    launch.records = records
+    return launch
+
+
+def split_workspace_packet(matrices, gsu, *, pointer_array=False):
+    case = matrices.case
+    plane = case.m * case.n * case.batches
+    workspace = (ct.c_float * (2 * plane))(*([-12345] * (2 * plane)))
+    packet = matrices.packed_args(2 * case.batches, gsu=gsu, pointer_array=pointer_array)
+    struct.pack_into("<QQ4I", packet, 72, ct.addressof(workspace), ct.addressof(workspace),
+                     case.m, case.m * case.n, case.m, case.m * case.n)
+    return workspace, packet
+
+
+def check_split_workspace(matrices, workspace, coalesced):
+    case = matrices.case
+    plane = case.m * case.n * case.batches
+    full_blocks = case.k // 32
+    blocks = ([range(full_blocks // 2), range(full_blocks // 2, full_blocks)] if coalesced
+              else [range(0, full_blocks, 2), range(1, full_blocks, 2)])
+    tail_owner = 1 if coalesced else 0
+    for split, batch, column, row in itertools.product(
+            range(2), range(case.batches), range(case.n), range(case.m)):
+        reduction = [k for block in blocks[split] for k in range(32 * block, 32 * block + 32)]
+        if split == tail_owner:
+            reduction.extend(range(full_blocks * 32, case.k))
+        index = split * plane + (batch * case.n + column) * case.m + row
+        expected = sum(matrices.a_value(batch, row, k) * matrices.b_value(batch, k, column)
+                       for k in reduction)
+        if workspace[index] != expected:
+            raise ValueError(f"Wrong split-K workspace value at {split, batch, row, column}")
 
 
 def verify_matrix_cases(library, mode):
-    launch = library.cpu_launch_group
-    launch.argtypes = [ct.c_void_p, ct.c_uint32]
-    launch.restype = None
+    launch = launcher(library, 256)
     cases = [(Case(32, 32, k, 1), False)
              for k in (0, 1, 16, 17, 31, 32, 33, 63, 64, 65, 96, 97, 129, 256, 321)]
     cases += [
@@ -98,50 +156,21 @@ def verify_matrix_cases(library, mode):
     # The six full blocks plus tail exercise prefetched values across three
     # or four local blocks while each split writes its own workspace plane.
     case = Case(3, 5, 201, 2, alpha=7, beta=5)
-    plane = case.m * case.n * case.batches
-    full_blocks, _ = divmod(case.k, 32)
+    groups = 2 * case.batches
     for pointer_array, coalesced in itertools.product((False, True), repeat=2):
         matrices = Matrices(case)
-        workspace = (ct.c_float * (2 * plane))(*([-12345] * (2 * plane)))
-        groups = 2 * case.batches
         gsu = 2 | (0x8000 if coalesced else 0)
-        args = matrices.packed_args(groups, gsu=gsu, pointer_array=pointer_array)
-        struct.pack_into("<QQ4I", args, 72, ct.addressof(workspace), ct.addressof(workspace),
-                         case.m, case.m * case.n, case.m, case.m * case.n)
+        workspace, packet = split_workspace_packet(matrices, gsu, pointer_array=pointer_array)
         for group in range(groups):
-            launch(args, group)
-        blocks = ([range(full_blocks // 2), range(full_blocks // 2, full_blocks)] if coalesced
-                  else [range(0, full_blocks, 2), range(1, full_blocks, 2)])
-        tail_owner = 1 if coalesced else 0
-        for split, batch, column, row in itertools.product(
-                range(2), range(case.batches), range(case.n), range(case.m)):
-            reduction = [k for block in blocks[split] for k in range(32 * block, 32 * block + 32)]
-            if split == tail_owner:
-                reduction.extend(range(full_blocks * 32, case.k))
-            index = split * plane + (batch * case.n + column) * case.m + row
-            expected = sum(matrices.a_value(batch, row, k) * matrices.b_value(batch, k, column)
-                           for k in reduction)
-            if workspace[index] != expected:
-                raise ValueError(f"Wrong split-K workspace value at {split, batch, row, column}")
+            launch(packet, group)
+        check_split_workspace(matrices, workspace, coalesced)
     print(f"PrefetchGlobalRead {mode}: four x86 split-K replays match the workspace oracle",
           flush=True)
-    for external in (False, True):
+    for stride in (None, 228):
         problems = [Matrices(Case(32, 32, 129, 1)),
                     Matrices(Case(17, 9, 65, 1, beta=1, scale=True))]
-        pitch = 228 if external else 124
-        prefix = 0 if external else 4 * len(problems)
-        records = ct.create_string_buffer(prefix + pitch * len(problems))
-        offsets = EXTERNAL_OFFSETS if external else PACKED_OFFSETS
-        for i, problem in enumerate(problems):
-            packet = problem.packed_args(1)
-            for field, (input_byte, output_byte) in enumerate(zip(PACKED_OFFSETS, offsets, strict=True)):
-                width = 8 if field in POINTER_FIELDS else 4
-                start = prefix + i * pitch + output_byte
-                records[start:start + width] = packet[16 + input_byte:16 + input_byte + width]
-        launch_packet = ct.create_string_buffer(176)
-        route = 2 if external else 1
-        struct.pack_into("<4IQ", launch_packet, 0, (route << 30) | len(problems), 1, 0,
-                         len(problems), ct.addressof(records))
+        launch_packet = grouped_packet([p.packed_args(1) for p in problems], len(problems),
+                                       external_stride=stride)
         for group in range(len(problems)):
             launch(launch_packet, group)
         for problem in problems:
@@ -163,9 +192,7 @@ def verify_matrix_cases(library, mode):
 
 
 def verify_long_reduction(library):
-    launch = library.cpu_launch_group
-    launch.argtypes = [ct.c_void_p, ct.c_uint32]
-    launch.restype = None
+    launch = launcher(library, 256)
     case = Case(64, 47, 1031, 2, beta=2, bias_type=4, scale=True, activation=5)
     matrices = Matrices(case)
     groups = 2 * 2 * case.batches
@@ -177,21 +204,76 @@ def verify_long_reduction(library):
     print("Staggered 64×47×1031, two pointer-array batches, matches scalar GEMM", flush=True)
 
 
+def verify_grouped_k1(library):
+    launch = launcher(library, 64)
+    kernarg_bytes = 144
+    for stride in (None, 196):
+        # The empty record uses no workgroups. The other two start at distinct
+        # offsets and exercise a long K loop, partial tiles and strided batches.
+        problems = [Matrices(Case(1, 0, 0, 1)),
+                    Matrices(Case(16, 16, 129, 1)),
+                    Matrices(Case(19, 9, 65, 2, beta=2, scale=True, bias_type=4, activation=5))]
+        groups = sum(((p.case.m + 15) // 16) * ((p.case.n + 15) // 16) * p.case.batches
+                     for p in problems)
+        launch_packet = grouped_packet([p.packed_args(1) for p in problems], groups,
+                                       external_stride=stride, kernarg_bytes=kernarg_bytes)
+        for group in range(groups + 1):
+            launch(launch_packet, group)
+        for problem in problems:
+            problem.check_output()
+        label = f"external {stride}-byte" if stride else "packed 124-byte"
+        print(f"K1 {label} records: {groups} workgroups match scalar GEMM.", flush=True)
+
+        for coalesced in (False, True):
+            matrices = Matrices(Case(3, 5, 201, 2, alpha=7, beta=5))
+            gsu = 2 | (0x8000 if coalesced else 0)
+            workspace, packet = split_workspace_packet(matrices, gsu)
+            groups = 2 * matrices.case.batches
+            launch_packet = grouped_packet([packet], groups, external_stride=stride,
+                                           gsu=gsu, kernarg_bytes=kernarg_bytes)
+            for group in range(groups):
+                launch(launch_packet, group)
+            check_split_workspace(matrices, workspace, coalesced)
+        print(f"K1 {label} records: both split-K schedules match the workspace oracle.", flush=True)
+
+    matrices = Matrices(Case(13, 19, 97, 1, alpha=-0.0, beta=1))
+    packet = ct.create_string_buffer(matrices.packed_args(2).raw[:kernarg_bytes], kernarg_bytes)
+    # Route 3 is reserved for the longer pointer-array launch used by K0.
+    struct.pack_into("<I", packet, 0, 3 << 30)
+    before = bytes(matrices.d)
+    launch(packet, 0)
+    if bytes(matrices.d) != before:
+        raise ValueError("K1 read a pointer-array launch without its offset fields")
+    struct.pack_into("<I", packet, 0, 0)
+    for group in range(2):
+        launch(packet, group)
+    matrices.check_output()
+    print("K1 inline launch: alpha-zero output matches the oracle and route 3 leaves it untouched.",
+          flush=True)
+
+
+def compile_replay(args, work, selection, kernarg_bytes):
+    device = subprocess.check_output([args.program, "--optimized-device-ir", selection],
+                                     text=True, env=dict(os.environ, PATH=""))
+    ir = work / f"host-{selection}.ll"
+    obj = ir.with_suffix(".o")
+    shared = ir.with_suffix(".so")
+    ir.write_text(host_ir(device, kernarg_bytes))
+    subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-verify-machineinstrs",
+                    "-filetype=obj", ir, "-o", obj], check=True)
+    subprocess.run([args.linker, "-shared", args.runtime, obj, "-o", shared], check=True)
+    return ct.CDLL(str(shared))
+
+
 def run_replay(args, work):
     ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
     ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
+    if args.k1:
+        verify_grouped_k1(compile_replay(args, work, "k1", 144))
+        return
 
     for mode in range(3):
-        device = subprocess.check_output([args.program, "--optimized-device-ir", str(mode)],
-                                         text=True, env=dict(os.environ, PATH=""))
-        ir = work / f"host-pgr{mode}.ll"
-        obj = ir.with_suffix(".o")
-        shared = ir.with_suffix(".so")
-        ir.write_text(host_ir(device))
-        subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-verify-machineinstrs",
-                        "-filetype=obj", ir, "-o", obj], check=True)
-        subprocess.run([args.linker, "-shared", args.runtime, obj, "-o", shared], check=True)
-        library = ct.CDLL(str(shared))
+        library = compile_replay(args, work, str(mode), 176)
         verify_matrix_cases(library, mode)
         if mode == 2:
             verify_long_reduction(library)
@@ -201,7 +283,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
-    with TemporaryDirectory(prefix="tensilelite-k0-linked-replay-") as work:
+    parser.add_argument("--k1", action="store_true")
+    with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
         run_replay(parser.parse_args(), Path(work))
 
 

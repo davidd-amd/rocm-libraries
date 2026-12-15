@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "k0-grouped.hpp"
+#include "k0-grouped-layout.hpp"
 
 namespace tensilelite::codegen::k1 {
 
