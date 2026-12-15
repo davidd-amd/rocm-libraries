@@ -178,6 +178,8 @@ if(BUILD_TESTING)
         target_link_libraries(llvm-ordinary-model PRIVATE llvm-ordinary)
         if(TL_ENABLE_LLVM_LDS_PILOT)
             target_compile_definitions(llvm-ordinary-model PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+            add_prototype_executable(llvm-k0-yaml-probe app/k0-yaml-probe.cpp)
+            target_link_libraries(llvm-k0-yaml-probe PRIVATE llvm-ordinary)
             set(lds_pilot_check_args --lds-pilot)
         endif()
         get_filename_component(llvm_tool_dir "${TL_LLVM_ORDINARY_MC}" DIRECTORY)
@@ -203,6 +205,15 @@ if(BUILD_TESTING)
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}"
                 ${lds_pilot_check_args})
             set_tests_properties(llvm-ordinary-kernel PROPERTIES LABELS "integration;cpu-assembly")
+            if(TL_ENABLE_LLVM_LDS_PILOT)
+                add_test(NAME llvm-k0-yaml-prefetch COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py"
+                    --probe "$<TARGET_FILE:llvm-k0-yaml-probe>"
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>"
+                    --reference "${fixture_dir}/k0.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                set_tests_properties(llvm-k0-yaml-prefetch PROPERTIES LABELS "integration;cpu-assembly")
+            endif()
         endif()
     endif()
 

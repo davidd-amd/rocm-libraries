@@ -126,6 +126,9 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
+    const auto mode = config.prefetch_global_read.value_or(kernel::global_read_prefetch::next_block);
+    const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
+    const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     auto* entry = ir.GetInsertBlock();
     auto* function = entry->getParent();
     auto& context = ir.getContext();
@@ -138,18 +141,46 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     const auto block = [&](llvm::StringRef name) { return llvm::BasicBlock::Create(context, name, function); };
     auto* loop = block("lds.reduction");
     auto* initial = block("lds.initial");
-    auto* prefetch = block("lds.prefetch");
+    auto* prefetch = prefetch_next ? block("lds.prefetch") : nullptr;
     auto* compute = block("lds.compute");
     auto* publish = block("lds.publish");
     auto* second = block("lds.second.mfma");
     auto* release = block("lds.release");
     auto* done = block("lds.done");
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), fragment_width);
+    const auto fetch_if_active = [&](const reduction_step& step, llvm::BasicBlock* issue,
+                                     llvm::BasicBlock* ready) {
+        auto* skipped = ir.GetInsertBlock();
+        ir.CreateCondBr(step.active, issue, ready);
+        ir.SetInsertPoint(issue);
+        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile);
+        auto* fetched = ir.GetInsertBlock();
+        ir.CreateBr(ready);
+
+        ir.SetInsertPoint(ready);
+        for (auto& tensor : tile) {
+            for (auto*& value : tensor) {
+                auto* operand = ir.CreatePHI(ir.getHalfTy(), 2);
+                operand->addIncoming(value, fetched);
+                operand->addIncoming(llvm::PoisonValue::get(ir.getHalfTy()), skipped);
+                value = operand;
+            }
+        }
+        return tile;
+    };
     const auto first = emit_reduction_step(ir, split, ir.getInt64(0));
     ir.CreateCondBr(first.active, initial, done);
 
     ir.SetInsertPoint(initial);
     stage_lds(ir, config, size, lane, a, b, workitem, first.k_tile, storage);
+    prefetched_tile carried;
+    if (queued_block) {
+        // Prime the register queue with block 1 after placing block 0 in LDS.
+        const auto next = emit_reduction_step(ir, split, ir.getInt64(2));
+        auto* issue = block("lds.prefetch.initial");
+        auto* ready = block("lds.prefetch.ready");
+        carried = fetch_if_active(next, issue, ready);
+    }
     auto* staged = ir.GetInsertBlock();
     ir.CreateBr(loop);
 
@@ -158,26 +189,28 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     auto* accumulator = ir.CreatePHI(accumulator_type, 2, "lds.accumulator");
     accumulator->addIncoming(llvm::Constant::getNullValue(accumulator_type), staged);
     index->addIncoming(ir.getInt64(0), staged);
+    for (auto& tensor : carried) {
+        for (auto*& value : tensor) {
+            auto* operand = ir.CreatePHI(ir.getHalfTy(), 2, "lds.carried");
+            operand->addIncoming(value, staged);
+            value = operand;
+        }
+    }
     barrier(ir);
     auto* bank = lds_bank(ir, config, storage, index);
     auto* first_step = ir.CreateMul(index, ir.getInt64(2));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
     const auto upcoming = emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(2)));
-    ir.CreateCondBr(upcoming.active, prefetch, compute);
-
-    ir.SetInsertPoint(prefetch);
-    auto queued = prefetch_lds(ir, config, size, lane, a, b, workitem, upcoming.k_tile);
-    auto* fetched = ir.GetInsertBlock();
-    ir.CreateBr(compute);
-
-    ir.SetInsertPoint(compute);
-    for (auto& tensor : queued) {
-        for (auto*& value : tensor) {
-            auto* operand = ir.CreatePHI(ir.getHalfTy(), 2);
-            operand->addIncoming(value, fetched);
-            operand->addIncoming(llvm::PoisonValue::get(ir.getHalfTy()), loop);
-            value = operand;
-        }
+    prefetched_tile queued;
+    if (prefetch_next) {
+        // A reduction step advances 16 elements. Two steps make an LDS block.
+        const auto to_fetch = queued_block
+            ? emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(4)))
+            : upcoming;
+        queued = fetch_if_active(to_fetch, prefetch, compute);
+    } else {
+        ir.CreateBr(compute);
+        ir.SetInsertPoint(compute);
     }
     const auto mfma = [&](unsigned inner, llvm::Value* acc) {
         const auto fragment = read_lds(ir, config, lane, ir.getInt32(inner), bank);
@@ -204,10 +237,20 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     ir.SetInsertPoint(publish);
     auto* next_bank = lds_bank(ir, config, storage, next_index);
-    publish_lds(ir, config, queued, workitem, next_bank);
+    if (prefetch_next)
+        publish_lds(ir, config, queued_block ? carried : queued, workitem, next_bank);
+    else
+        stage_lds(ir, config, size, lane, a, b, workitem, upcoming.k_tile, next_bank);
+    auto* published = ir.GetInsertBlock();
     ir.CreateBr(loop);
-    index->addIncoming(next_index, publish);
-    accumulator->addIncoming(result, publish);
+    index->addIncoming(next_index, published);
+    accumulator->addIncoming(result, published);
+    // The carried operands belong to the next block. Both paths use the same
+    // publish guard, so inactive queue entries cannot reach an LDS store.
+    for (unsigned side = 0; side < carried.size(); ++side) {
+        for (unsigned i = 0; i < carried[side].size(); ++i)
+            llvm::cast<llvm::PHINode>(carried[side][i])->addIncoming(queued[side][i], published);
+    }
 
     ir.SetInsertPoint(done);
     auto* final = ir.CreatePHI(accumulator_type, 2);

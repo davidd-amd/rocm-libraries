@@ -51,6 +51,18 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Unsupported "+std::string(name)+" "+std::string(invalid)};
 
+    if (config.prefetch_global_read) {
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+        const bool supported = selection.id == configuration_id::k0 &&
+            *config.prefetch_global_read <= global_read_prefetch::two_blocks_ahead;
+#else
+        const bool supported = false;
+#endif
+        if (!supported)
+            return diagnostic{error_code::invalid_configuration,
+                              "Unsupported " + std::string(name) + " PrefetchGlobalRead"};
+    }
+
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         return codegen::llvm_ordinary::generate(config);

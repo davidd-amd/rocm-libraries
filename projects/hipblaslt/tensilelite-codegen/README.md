@@ -121,6 +121,28 @@ fragment target has its own LLVM 20.1.2 pin. For the full standalone test suite,
 point `TL_LLVM_MC` and `TL_LLVM_READOBJ` at LLVM 20.1.2 to reproduce the
 saved native object bytes.
 
+### K0 solution YAML probe
+
+With `BUILD_TESTING` and the LDS pilot enabled, `llvm-k0-yaml-probe` reads
+solution index 0 from the gfx950 YAML. It passes the solution's tile geometry
+and `PrefetchGlobalRead` to the standalone C++ generation API, with the launch
+layout supplied by the K0 application.
+
+```sh
+cmake --build "$build" --target llvm-k0-yaml-probe generator-llvm-ordinary
+"$build/llvm-k0-yaml-probe" "$k0_solution_yaml" > "$out/k0-from-yaml.s"
+ctest --test-dir "$build" -R '^llvm-k0-yaml-prefetch$' --no-tests=error --output-on-failure
+```
+
+Use the saved K0 solution as the probe input. The probe reports how many YAML
+keys it skipped. A prefetch value of 0 stages each block after computing its
+predecessor. A value of 1 issues the next block's reads before the current MFMA.
+A value of 2 queues an additional block and carries it across iterations. The
+gfx950 backend drains both queued read groups just before LDS publication in
+the two-block prototype. The CTest compares each assembled ABI with the
+original capture, checks instruction order, and checks assembly and object
+repeatability.
+
 ## gfx1100 WMMA GEMM
 
 The gfx1100 writer adapter uses the pinned TensileLite writer and its rocisa register pools.

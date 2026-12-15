@@ -15,6 +15,7 @@ namespace tensilelite::kernel {
 
 enum class target { gfx950 };
 enum class configuration_id { k0, k1, k0_16x16 };
+enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 
 struct configuration {
     std::array<unsigned,2> macro_tile;
@@ -22,6 +23,7 @@ struct configuration {
     std::array<unsigned,3> workgroup,mfma;
     unsigned max_workgroup_size;
     codegen::layout_view launch_layout;
+    std::optional<global_read_prefetch> prefetch_global_read = std::nullopt;
 };
 
 struct request {

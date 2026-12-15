@@ -116,9 +116,21 @@ int main(int argc, char** argv)
     llvm::LLVMContext context;
     llvm::Module module("ordinary-model", context);
     namespace app = tensilelite::app;
-    if (argc == 2 && std::string_view(argv[1]) == "--device-ir") {
+    if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--device-ir") {
+        auto config = app::k0_configuration;
+        if (argc == 3) {
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+            unsigned mode = 0;
+            if (llvm::StringRef(argv[2]).getAsInteger(10, mode) ||
+                mode > static_cast<unsigned>(kernel::global_read_prefetch::two_blocks_ahead))
+                return 2;
+            config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(mode);
+#else
+            return 2;
+#endif
+        }
         tensilelite::codegen::set_module_target(module, tensilelite::codegen::amdgpu_triple);
-        ordinary::build_kernel(module, "ordinary_device_model", app::k0_configuration);
+        ordinary::build_kernel(module, "ordinary_device_model", config);
     } else if (argc == 1) {
         tensilelite::codegen::set_module_target(module, "x86_64-unknown-linux-gnu");
         emit_lane(module, app::k0_configuration, "ordinary_k0_operands", probe::operands);
