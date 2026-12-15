@@ -54,7 +54,7 @@ def kernel_descriptor(inspection):
 
 
 def verify_abi(args, source, reference, symbol, workgroup, directory, *,
-               argument_count=33, kernarg_bytes=176, k1=False, wide_staging=False):
+               argument_count=33, kernarg_bytes=176, k1=False, wide_staging=None):
     inspection = assemble(args, source, source.with_suffix('.o'))
     # Assemble the independent capture to compare the metadata actually emitted into ELF.
     original = assemble(args, reference, directory / 'original.o')
@@ -99,7 +99,7 @@ def verify_abi(args, source, reference, symbol, workgroup, directory, *,
         else:
             verify_lds_sequence(scalar_staging_assembly(assembly) if wide_staging else assembly, workgroup)
             if wide_staging:
-                verify_wide_staging(assembly, mode=1)
+                verify_wide_staging(assembly, mode=1, operand=wide_staging)
             if compiled['lds'] != {256: 12672, 64: 6400}[workgroup]:
                 raise ValueError('unexpected pilot LDS allocation')
     vgprs, sgprs, agprs = (int(fields[name]) for name in ('vgpr_count', 'sgpr_count', 'agpr_count'))
@@ -115,20 +115,32 @@ def verify_abi(args, source, reference, symbol, workgroup, directory, *,
     return vgprs, sgprs, agprs
 
 
+WIDE_GLOBAL_LOAD = r'global_load_dwordx2 v\[\d+:\d+\], v\[\d+:\d+\], off'
+
+
 def scalar_staging_assembly(assembly):
-    scalar, marker, _ = assembly.partition('\tds_write_b64 ')
-    if not marker:
+    boundary = re.search(r'^.*; %staging\.wide\s*$', assembly, re.M)
+    # Per-module assembly omits LLVM's basic-block names.
+    if not boundary:
+        boundary = re.search(rf'^\t{WIDE_GLOBAL_LOAD}$', assembly, re.M)
+    if not boundary:
         raise ValueError('missing the separate scalar and wide staging paths')
-    return scalar
+    return assembly[:boundary.start()]
 
 
-def verify_wide_staging(assembly, mode):
+def verify_wide_staging(assembly, mode, *, operand='both'):
     ops = [line.strip() for line in assembly.splitlines()]
     writes = [i for i, op in enumerate(ops) if op.startswith('ds_write_b64 ')]
+    if operand != 'both':
+        if len(writes) != 2:
+            raise ValueError('mixed staging must publish one 64-bit value per K block')
+        loads = [op for op in ops if re.fullmatch(WIDE_GLOBAL_LOAD, op)]
+        if len(loads) != (3 if mode == 2 else 2):
+            raise ValueError('mixed staging must issue one 64-bit global load per staged operand')
+        return
     if len(writes) != 4:
         raise ValueError('the wide path must publish two 64-bit values per K block')
-    loads = [i for i, op in enumerate(ops[:writes[-1]])
-             if re.fullmatch(r'global_load_dwordx2 v\[\d+:\d+\], v\[\d+:\d+\], off', op)]
+    loads = [i for i, op in enumerate(ops[:writes[-1]]) if re.fullmatch(WIDE_GLOBAL_LOAD, op)]
     if len(loads) != (6 if mode == 2 else 4) or sum(i < writes[0] for i in loads) != 2:
         raise ValueError('the wide path must stage one 64-bit global load per matrix')
     barriers = [i for i in range(writes[1] + 1, writes[2]) if ops[i] == 's_barrier']
@@ -232,7 +244,9 @@ def run_checks(args, work):
         object_file = output.with_suffix('.o')
         resources = verify_abi(args, output, reference, symbol, workgroup, case,
                                argument_count=argument_count, kernarg_bytes=kernarg_bytes,
-                               k1=request == 'k1', wide_staging=request == 'k0' and args.k0_wide_staging)
+                               k1=request == 'k1',
+                               wide_staging=args.k0_wide_operand if request == 'k0' and args.k0_wide_staging
+                               else None)
         for repeat in (1, 2):
             candidate = emit(args.program, request, case / f'run-{repeat}')
             assemble(args, candidate, candidate.with_suffix('.o'))
@@ -271,6 +285,7 @@ def main():
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument('--lds-pilot', action='store_true')
     parser.add_argument('--k0-wide-staging', action='store_true')
+    parser.add_argument('--k0-wide-operand', choices=('both', 'a', 'b'), default='both')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='tensilelite-llvm-ordinary-') as scratch:
         run_checks(args, Path(scratch))

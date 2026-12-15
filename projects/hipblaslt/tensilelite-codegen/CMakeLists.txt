@@ -14,7 +14,12 @@ option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
-option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for gfx950 K0" OFF)
+option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
+set(TL_LLVM_K0_WIDE_OPERAND both CACHE STRING "K0 wide staging operand (both, a, or b)")
+set_property(CACHE TL_LLVM_K0_WIDE_OPERAND PROPERTY STRINGS both a b)
+if(NOT TL_LLVM_K0_WIDE_OPERAND MATCHES "^(both|a|b)$")
+    message(FATAL_ERROR "TL_LLVM_K0_WIDE_OPERAND must be both, a, or b")
+endif()
 if(TL_ENABLE_LLVM_K0_WIDE_STAGING AND NOT (TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT))
     message(FATAL_ERROR "K0 wide staging requires TL_ENABLE_LLVM_ORDINARY and TL_ENABLE_LLVM_LDS_PILOT")
 endif()
@@ -105,9 +110,14 @@ if(TL_ENABLE_LLVM_ORDINARY)
     if(TL_ENABLE_LLVM_LDS_PILOT)
         target_sources(llvm-ordinary PRIVATE llvm-lds-reduction.cpp)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+        set(k0_staging_mode scalar)
         if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
-            target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_K0_WIDE_STAGING)
+            set(k0_staging_mode wide)
+            if(NOT TL_LLVM_K0_WIDE_OPERAND STREQUAL "both")
+                set(k0_staging_mode "wide_${TL_LLVM_K0_WIDE_OPERAND}")
+            endif()
         endif()
+        target_compile_definitions(llvm-ordinary PRIVATE "TL_LLVM_K0_STAGING_MODE=${k0_staging_mode}")
     endif()
     target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)
@@ -173,6 +183,10 @@ if(BUILD_TESTING)
         set_tests_properties(${test} PROPERTIES LABELS unit)
     endforeach()
 
+    add_prototype_executable(k1-bench-input-test bench/k1-bench-input-test.cpp)
+    add_test(NAME k1-bench-inputs COMMAND k1-bench-input-test)
+    set_tests_properties(k1-bench-inputs PROPERTIES LABELS unit)
+
     add_prototype_executable(probe-branch-test probe-branch-test.cpp)
     target_link_libraries(probe-branch-test PRIVATE compute-probe-builder register-allocation)
     add_test(NAME probe-branch-test COMMAND probe-branch-test)
@@ -230,7 +244,7 @@ if(BUILD_TESTING)
     endif()
     if(TL_ENABLE_LLVM_ORDINARY)
         if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
-            set(k0_wide_staging_check_args --k0-wide-staging)
+            set(k0_wide_staging_check_args --k0-wide-staging --k0-wide-operand "${TL_LLVM_K0_WIDE_OPERAND}")
         endif()
         set(TL_LLVM_ORDINARY_MC "" CACHE FILEPATH "llvm-mc for the LLVM candidate's object checks")
         set(TL_LLVM_ORDINARY_READOBJ "" CACHE FILEPATH "llvm-readobj for the LLVM candidate's object checks")
@@ -264,7 +278,10 @@ if(BUILD_TESTING)
             --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"
             --linker "${TL_HOST_LINKER}")
         set_tests_properties(llvm-ordinary-model PROPERTIES LABELS "integration;cpu")
-        if(TL_ENABLE_LLVM_LTO AND TL_ENABLE_LLVM_LDS_PILOT)
+        if(TL_ENABLE_LLVM_LDS_PILOT)
+            if(NOT TL_ENABLE_LLVM_LTO)
+                set(replay_pipeline_args --per-module)
+            endif()
             find_package(Threads REQUIRED)
             add_library(llvm-k0-replay-runtime OBJECT tests/llvm-k0-replay-runtime.cpp)
             set_target_properties(llvm-k0-replay-runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -272,22 +289,30 @@ if(BUILD_TESTING)
             target_link_libraries(llvm-k0-replay-runtime PRIVATE Threads::Threads)
             add_test(NAME llvm-k0-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
-                ${k0_wide_staging_check_args}
+                ${replay_pipeline_args} ${k0_wide_staging_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
             add_test(NAME llvm-k1-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k1
+                ${replay_pipeline_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
             add_test(NAME llvm-k0-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --target gfx90a
-                ${k0_wide_staging_check_args}
+                ${replay_pipeline_args} ${k0_wide_staging_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay llvm-k0-gfx90a-linked-replay
+            add_test(NAME llvm-k1-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k1 --target gfx90a
+                ${replay_pipeline_args}
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
+                llvm-k0-gfx90a-linked-replay llvm-k1-gfx90a-linked-replay
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -311,7 +336,11 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --target gfx90a
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
+                add_test(NAME llvm-k1-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --k1 --target gfx90a
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel llvm-k1-gfx90a-kernel
                     PROPERTIES LABELS "integration;cpu-assembly")
             endif()
         endif()

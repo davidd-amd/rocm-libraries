@@ -122,11 +122,14 @@ int main(int argc, char** argv)
     const auto mode = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
     const bool gfx90a = argc == 4 && mode == "--optimized-device-ir" &&
                        std::string_view(argv[3]) == "gfx90a";
+#ifndef TL_ENABLE_LLVM_LDS_PILOT
+    if (gfx90a) return 2;
+#endif
     if ((argc == 2 || argc == 3 || gfx90a) &&
         (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
-        if (argc == 3 && std::string_view(argv[2]) == "k1") {
+        if (argc >= 3 && std::string_view(argv[2]) == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
         } else if (argc >= 3) {

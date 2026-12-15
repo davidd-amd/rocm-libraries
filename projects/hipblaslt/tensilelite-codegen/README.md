@@ -150,7 +150,7 @@ the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
 
-### K0 on gfx90a
+### K0 and K1 on gfx90a
 
 Build `generator-llvm-ordinary` with `TL_ENABLE_LLVM_ORDINARY=ON` and
 `TL_ENABLE_LLVM_LDS_PILOT=ON`. The target option reuses the K0 builders and
@@ -166,21 +166,27 @@ descriptor with ten preloaded dwords.
 
 Use `--emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output PATH`
 to keep the saved K0 prefetch setting. The CTests named `llvm-k0-gfx90a-kernel`
-and `llvm-k0-gfx90a-linked-replay` check all three settings. The linked replay
-uses device LTO and runs on the CPU. Timing and device execution require gfx90a.
+and `llvm-k0-gfx90a-linked-replay` check all three settings. For grouped K1,
+use `--emit-config k1 --target gfx90a`. The corresponding K1 checks verify
+the 144-byte host argument layout and replay packed and external grouped
+records. CPU replay exercises the optimized IR from both the device LTO and
+per-module builds.
 
-The GPU benchmark builds both staging variants, checks results against the
-installed hipBLASLt solution and a CPU reference, and reports paired GPU timings.
+The GPU runner builds K0 ahead-of-time variants and checks them against the
+installed hipBLASLt solution and a CPU reference before recording paired timings.
+The K1 runner uses the installed hipBLASLt grouped API for its GPU comparison.
 [gfx90a testing commands](bench/README.md)
 
 ### K0 wide operand staging
 
 Add `-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON` to the CMake invocation to try the
-64-bit staging path for K0. The workgroup selects it after resolving the batch
-addresses. The path requires a complete output tile, K divisible by 32, eight-byte
-alignment for both matrix bases, and leading strides divisible by four FP16
-elements. Each lane moves four adjacent values per matrix into the padded LDS
-layout. Other tiles and launches use the guarded scalar staging loop.
+64-bit staging path for K0. Set `-DTL_LLVM_K0_WIDE_OPERAND=a` or `b` to widen
+one operand and keep the other scalar. The default `both` applies the path to
+both matrices. After resolving each batch address, the workgroup checks for a
+complete output tile, K divisible by 32, and an eight-byte-aligned base and
+leading stride divisible by four FP16 elements for each widened operand.
+Each wide read moves four adjacent values into the padded LDS layout.
+Other tiles and launches use the guarded scalar staging loop.
 
 The assembly checks verify the widths of the global reads and LDS writes, their
 order relative to MFMA, and the cross-wave barriers. With device LTO enabled,

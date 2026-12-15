@@ -240,6 +240,7 @@ def main():
         parser.add_argument("--" + option, required=True, type=Path)
     parser.add_argument("--lds-pilot", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")
+    parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tl-llvm-ordinary-model-") as directory:
         work = Path(directory)
@@ -268,7 +269,7 @@ def main():
         check_split(library, lds=args.lds_pilot)
         if args.lds_pilot:
             check_lds_ir(subprocess.check_output([args.program, "--device-ir"], text=True),
-                         wide_staging=args.k0_wide_staging)
+                         wide_staging=args.k0_wide_operand if args.k0_wide_staging else None)
             check_lds_reduction(library, Case, Matrices, Model)
     print("15 AOT CPU GEMM cases matched the scalar oracle for inline and pointer-array launches")
 

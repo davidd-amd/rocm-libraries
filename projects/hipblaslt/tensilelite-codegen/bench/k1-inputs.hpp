@@ -1,0 +1,95 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "../app/k1-configuration.hpp"
+#include "../app/k1-grouped.hpp"
+#include "k0-inputs.hpp"
+
+#include <cstring>
+#include <span>
+
+namespace k1_bench {
+
+inline constexpr k0_bench::workload workloads[] = {
+    {"full-tile", 16, 16, 128},
+    {"m-edge-strided-batches", 19, 9, 65, 2, 0, 0, 0, 0, 2},
+    {"n-edge", 9, 33, 32},
+};
+
+inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
+inline constexpr auto config = tensilelite::app::k1_configuration;
+inline constexpr auto packed_layout = tensilelite::codegen::k0::grouped_layout;
+inline constexpr auto external_layout = tensilelite::codegen::k1::external_layout;
+inline constexpr std::size_t launch_header_bytes = offsetof(k0_bench::launch_args, m);
+static_assert(layout.payload_bytes == launch_header_bytes + packed_layout.size);
+static_assert(offsetof(k0_bench::launch_args, optional) < layout.payload_bytes);
+static_assert(packed_layout.table_entry_bytes == sizeof(std::uint32_t));
+
+constexpr unsigned workgroups(const k0_bench::launch_args& args) {
+    const auto tiles_x = (args.m + config.macro_tile[0] - 1) / config.macro_tile[0];
+    const auto tiles_y = (args.n + config.macro_tile[1] - 1) / config.macro_tile[1];
+    return tiles_x * tiles_y * args.batches;
+}
+
+enum class route : std::uint32_t { packed = 1, external = 2 };
+
+struct alignas(8) launch_args {
+    std::uint32_t header, gsu, mapping, workgroups;
+    std::uint64_t records;
+    std::array<std::byte, layout.segment_bytes - launch_header_bytes - sizeof(records)> unused{};
+};
+
+static_assert(sizeof(launch_args) == layout.segment_bytes);
+static_assert(offsetof(launch_args, records) == launch_header_bytes);
+
+struct grouped_launch {
+    std::vector<std::byte> records;
+    std::uint32_t count = 0;
+    std::uint32_t groups = 0;
+    route argument_route;
+
+    grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route)
+        : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route) {
+        using field = tensilelite::codegen::ExternalField;
+        const bool packed = argument_route == route::packed;
+        const auto prefix = packed ? inputs.size() * packed_layout.table_entry_bytes : 0;
+        const auto stride = packed ? packed_layout.size : external_layout.stride;
+        records.resize(prefix + stride * inputs.size());
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            auto& input = inputs[i];
+            auto* record = records.data() + prefix + i * stride;
+            if (packed) {
+                std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &groups, sizeof(groups));
+                const auto* payload = reinterpret_cast<const std::byte*>(&input) + launch_header_bytes;
+                std::memcpy(record, payload, packed_layout.size);
+            } else {
+                auto put = [&](field name, const auto& value) {
+                    std::memcpy(record + external_layout.field(name).offset, &value, sizeof(value));
+                };
+                put(field::m, input.m);
+                put(field::n, input.n);
+                put(field::batch_count, input.batches);
+                put(field::k, input.k);
+                put(field::a, input.a);
+                put(field::b, input.b);
+                put(field::c, input.c);
+                put(field::d, input.d);
+                put(field::strides_a, std::array{input.stride_a, input.batch_a});
+                put(field::strides_b, std::array{input.stride_b, input.batch_b});
+                put(field::strides_c, std::array{input.stride_c, input.batch_c});
+                put(field::strides_d, std::array{input.stride_d, input.batch_d});
+                put(field::alpha, input.alpha);
+                put(field::beta, input.beta);
+            }
+            groups += workgroups(input);
+        }
+    }
+
+    launch_args arguments(std::uint64_t device_records) const {
+        return {(static_cast<std::uint32_t>(argument_route) << 30) | count, 1, 0, groups, device_records};
+    }
+};
+
+}

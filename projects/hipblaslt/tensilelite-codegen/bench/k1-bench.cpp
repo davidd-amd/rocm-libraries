@@ -1,0 +1,308 @@
+// Copyright Advanced Micro Devices, Inc., or its affiliates.
+// SPDX-License-Identifier: MIT
+
+#include "k1-inputs.hpp"
+
+#include <hip/hip_ext.h>
+#include <hip/hip_runtime.h>
+#include <hipblaslt/hipblaslt-ext.hpp>
+#include <hipblaslt/hipblaslt.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+void check(hipError_t status, const char* operation) {
+    if (status != hipSuccess)
+        throw std::runtime_error(std::string(operation) + " failed: " + hipGetErrorString(status));
+}
+
+void check(hipblasStatus_t status, const char* operation) {
+    if (status != HIPBLAS_STATUS_SUCCESS)
+        throw std::runtime_error(std::string(operation) + " failed with hipBLASLt status "
+                                 + std::to_string(status));
+}
+
+struct buffer {
+    void* address{};
+    const std::size_t bytes;
+
+    explicit buffer(std::size_t size) : bytes(size) {
+        if (bytes) check(hipMalloc(&address, bytes), "allocate device buffer");
+    }
+    ~buffer() {
+        if (address) (void)hipFree(address);
+    }
+    buffer(const buffer&) = delete;
+    buffer& operator=(const buffer&) = delete;
+
+    void upload(const void* source) const {
+        check(hipMemcpy(address, source, bytes, hipMemcpyHostToDevice), "upload device buffer");
+    }
+    void download(void* destination) const {
+        check(hipMemcpy(destination, address, bytes, hipMemcpyDeviceToHost), "download device buffer");
+    }
+};
+
+struct launch_context {
+    hipStream_t stream{};
+    hipModule_t module{};
+    hipblasLtHandle_t handle{};
+
+    ~launch_context() {
+        if (stream) (void)hipStreamSynchronize(stream);
+        if (handle) (void)hipblasLtDestroy(handle);
+        if (module) (void)hipModuleUnload(module);
+        if (stream) (void)hipStreamDestroy(stream);
+    }
+};
+
+struct device_problem {
+    std::string_view name;
+    k0_bench::problem problem;
+    buffer a, b, c, d;
+    std::vector<float> pristine, production, actual;
+
+    explicit device_problem(const k0_bench::workload& workload)
+        : name(workload.name), problem(workload), a(problem.a.size() * sizeof(problem.a.front())),
+          b(problem.b.size() * sizeof(problem.b.front())),
+          c(problem.c.size() * sizeof(problem.c.front())),
+          d(problem.expected.size() * sizeof(problem.expected.front())),
+          pristine(problem.expected.size(), k0_bench::unwritten),
+          production(problem.expected.size()), actual(problem.expected.size()) {
+        a.upload(problem.a.data());
+        b.upload(problem.b.data());
+        c.upload(problem.c.data());
+        problem.args.a = reinterpret_cast<std::uintptr_t>(a.address);
+        problem.args.b = reinterpret_cast<std::uintptr_t>(b.address);
+        problem.args.c = reinterpret_cast<std::uintptr_t>(c.address);
+        problem.args.d = reinterpret_cast<std::uintptr_t>(d.address);
+        problem.args.groups = k1_bench::workgroups(problem.args);
+    }
+
+    void compare(std::string_view implementation, std::string_view reference,
+                 const std::vector<float>& observed, const std::vector<float>& expected) const {
+        const auto diff = std::mismatch(observed.begin(), observed.end(), expected.begin());
+        if (diff.first != observed.end())
+            throw std::runtime_error(std::string(name) + ": " + std::string(implementation)
+                                     + " differs from " + std::string(reference) + " at output slot "
+                                     + std::to_string(diff.first - observed.begin()) + ", got "
+                                     + std::to_string(*diff.first) + ", expected " + std::to_string(*diff.second));
+    }
+};
+
+using problems = std::array<device_problem, std::size(k1_bench::workloads)>;
+
+struct matrix_layouts {
+    std::vector<std::int64_t> leading_dimensions, batch_strides;
+
+    void add(std::uint32_t leading_dimension, std::uint32_t batch_stride) {
+        leading_dimensions.push_back(leading_dimension);
+        batch_strides.push_back(batch_stride);
+    }
+};
+
+struct production_gemm {
+    std::optional<buffer> workspace;
+    hipblaslt_ext::GroupedGemm gemm;
+
+    production_gemm(const launch_context& hip, const problems& data)
+        : gemm(hip.handle, HIPBLAS_OP_T, HIPBLAS_OP_T, HIP_R_16F, HIP_R_16F,
+               HIP_R_32F, HIP_R_32F, HIPBLAS_COMPUTE_32F) {
+        // Transposed column-major views preserve the physical A and B buffers used by K1.
+        hipblaslt_ext::GemmProblemType type(HIPBLAS_OP_T, HIPBLAS_OP_T, HIP_R_16F, HIP_R_16F,
+                                           HIP_R_32F, HIP_R_32F, HIPBLAS_COMPUTE_32F);
+        std::vector<std::int64_t> m, n, k, batches;
+        matrix_layouts a, b, c, d;
+        std::vector<hipblaslt_ext::GemmEpilogue> epilogues(data.size());
+        std::vector<hipblaslt_ext::GemmInputs> inputs;
+        inputs.reserve(data.size());
+        for (const auto& item : data) {
+            const auto& args = item.problem.args;
+            m.push_back(args.m);
+            n.push_back(args.n);
+            k.push_back(args.k);
+            batches.push_back(args.batches);
+            a.add(args.stride_a, args.batch_a);
+            b.add(args.stride_b, args.batch_b);
+            c.add(args.stride_c, args.batch_c);
+            d.add(args.stride_d, args.batch_d);
+            auto& input = inputs.emplace_back();
+            input.setA(item.a.address);
+            input.setB(item.b.address);
+            input.setC(item.c.address);
+            input.setD(item.d.address);
+            input.setAlpha(&args.alpha);
+            input.setBeta(&args.beta);
+        }
+        check(gemm.setProblem(m, n, k, batches, a.leading_dimensions, b.leading_dimensions,
+                              c.leading_dimensions, d.leading_dimensions, a.batch_strides, b.batch_strides,
+                              c.batch_strides, d.batch_strides, epilogues, inputs, type),
+              "configure installed hipBLASLt grouped GEMM");
+
+        constexpr std::uint64_t workspace_limit = 128 * 1024 * 1024;
+        hipblaslt_ext::GemmPreference preference;
+        preference.setMaxWorkspaceBytes(workspace_limit);
+        std::vector<hipblasLtMatmulHeuristicResult_t> choices;
+        check(gemm.algoGetHeuristic(1, preference, choices), "query installed hipBLASLt grouped GEMM");
+        if (choices.size() != 1 || choices.front().state != HIPBLAS_STATUS_SUCCESS
+            || choices.front().workspaceSize > workspace_limit)
+            throw std::runtime_error("No installed hipBLASLt solution for this grouped workload");
+        auto& choice = choices.front();
+        workspace.emplace(choice.workspaceSize);
+        gemm.setMaxWorkspaceBytes(choice.workspaceSize);
+        check(gemm.initialize(choice.algo, workspace->address, false, hip.stream),
+              "prepare installed hipBLASLt grouped GEMM");
+        int version{};
+        std::array<char, 128> revision{};
+        check(hipblasLtGetVersion(hip.handle, &version), "read hipBLASLt version");
+        check(hipblasLtGetGitRevision(hip.handle, revision.data()), "read hipBLASLt revision");
+        std::cout << "hipblaslt\t" << version << '\t' << revision.data() << '\t'
+                  << hipblaslt_ext::getIndexFromAlgo(choice.algo) << '\t'
+                  << gemm.getSolutionName() << '\t' << gemm.getKernelName() << '\t'
+                  << workspace_limit << '\t' << choice.workspaceSize << '\n';
+    }
+
+    void launch(hipStream_t stream) {
+        check(gemm.run(stream), "launch installed hipBLASLt grouped GEMM");
+    }
+};
+
+struct grouped_kernel {
+    buffer records;
+    k1_bench::launch_args args;
+
+    explicit grouped_kernel(const k1_bench::grouped_launch& launch)
+        : records(launch.records.size()),
+          args(launch.arguments(reinterpret_cast<std::uintptr_t>(records.address))) {
+        records.upload(launch.records.data());
+    }
+
+    void launch(hipStream_t stream, hipFunction_t function) {
+        std::size_t bytes = sizeof(args);
+        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
+                      HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
+        constexpr auto threads = k1_bench::config.max_workgroup_size;
+        check(hipExtModuleLaunchKernel(function, args.workgroups * threads, 1, 1, threads, 1, 1,
+                                       0, stream, nullptr, extra, nullptr, nullptr, 0), "launch LLVM K1");
+    }
+};
+
+struct timing_events {
+    hipEvent_t start{}, stop{};
+    ~timing_events() {
+        if (start) (void)hipEventDestroy(start);
+        if (stop) (void)hipEventDestroy(stop);
+    }
+};
+
+int run(int argc, char** argv) {
+    if (argc != 4 && argc != 6)
+        throw std::invalid_argument("expected DEVICE SYMBOL IMAGE [WARMUPS ROUNDS]");
+    const int device = std::stoi(argv[1]);
+    const int warmups = argc == 6 ? std::stoi(argv[4]) : 0;
+    const int rounds = argc == 6 ? std::stoi(argv[5]) : 0;
+    if (device < 0 || warmups < 0 || rounds < 0 || (rounds > 0 && rounds < 3))
+        throw std::invalid_argument("use a nonnegative device and warmup count, and zero or at least three rounds");
+
+    check(hipSetDevice(device), "set HIP device");
+    hipDeviceProp_t props{};
+    check(hipGetDeviceProperties(&props, device), "read HIP device properties");
+    const std::string_view arch(props.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx90a")
+        throw std::runtime_error("K1 comparison requires gfx90a, found " + std::string(arch));
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << props.name << '\t' << props.gcnArchName << '\t'
+              << props.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+
+    problems data{device_problem(k1_bench::workloads[0]), device_problem(k1_bench::workloads[1]),
+                  device_problem(k1_bench::workloads[2])};
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create comparison stream");
+    check(hipblasLtCreate(&hip.handle), "create hipBLASLt handle");
+    check(hipModuleLoad(&hip.module, argv[3]), "load K1 code object");
+    hipFunction_t function{};
+    check(hipModuleGetFunction(&function, hip.module, argv[2]), "look up K1 symbol");
+
+    std::array<k0_bench::launch_args, std::size(k1_bench::workloads)> inputs{};
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        const auto& item = data[i];
+        const auto& args = item.problem.args;
+        inputs[i] = args;
+        item.d.upload(item.pristine.data());
+        std::cout << "problem\t" << item.name << '\t' << args.m << '\t' << args.n << '\t' << args.k
+                  << '\t' << args.batches << '\t' << args.stride_a << '\t' << args.stride_b
+                  << '\t' << args.stride_c << '\t' << args.stride_d << '\t' << args.batch_a
+                  << '\t' << args.batch_b << '\t' << args.batch_c << '\t' << args.batch_d
+                  << '\t' << args.beta << '\t' << args.groups << '\n';
+    }
+    production_gemm baseline(hip, data);
+    baseline.launch(hip.stream);
+    check(hipStreamSynchronize(hip.stream), "synchronize installed hipBLASLt grouped GEMM");
+    for (auto& item : data) {
+        item.d.download(item.production.data());
+        item.compare("installed hipBLASLt", "CPU GEMM", item.production, item.problem.expected);
+    }
+
+    grouped_kernel packed({inputs, k1_bench::route::packed});
+    grouped_kernel external({inputs, k1_bench::route::external});
+    const std::array kernels{&packed, &external};
+    constexpr std::array names{"packed", "external", "hipblaslt"};
+    auto dispatch = [&](std::size_t index) {
+        if (index < kernels.size()) kernels[index]->launch(hip.stream, function);
+        else baseline.launch(hip.stream);
+    };
+    for (std::size_t index = 0; index < kernels.size(); ++index) {
+        for (auto& item : data) item.d.upload(item.pristine.data());
+        dispatch(index);
+        check(hipStreamSynchronize(hip.stream), "synchronize LLVM K1");
+        for (auto& item : data) {
+            item.d.download(item.actual.data());
+            item.compare(names[index], "installed hipBLASLt", item.actual, item.production);
+        }
+    }
+    std::cout << "verified\tpacked\texternal\n";
+
+    if (rounds > 0) {
+        timing_events events;
+        check(hipEventCreate(&events.start), "create start event");
+        check(hipEventCreate(&events.stop), "create stop event");
+        for (int cycle = 0; cycle < warmups; ++cycle)
+            for (std::size_t index = 0; index < names.size(); ++index) dispatch(index);
+        check(hipStreamSynchronize(hip.stream), "finish grouped GEMM warmups");
+        for (int round = 0; round < rounds; ++round) {
+            for (std::size_t position = 0; position < names.size(); ++position) {
+                const auto index = (round + position) % names.size();
+                check(hipEventRecord(events.start, hip.stream), "record grouped GEMM start");
+                dispatch(index);
+                check(hipEventRecord(events.stop, hip.stream), "record grouped GEMM stop");
+                check(hipEventSynchronize(events.stop), "finish grouped GEMM sample");
+                float ms{};
+                check(hipEventElapsedTime(&ms, events.start, events.stop), "read grouped GEMM elapsed time");
+                if (!std::isfinite(ms) || ms <= 0) throw std::runtime_error("invalid grouped GEMM event time");
+                std::cout << "sample\t" << round << '\t' << position << '\t'
+                          << names[index] << '\t' << std::setprecision(9) << 1000.0 * ms << '\n';
+            }
+        }
+    }
+    return 0;
+}
+
+}
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& error) {
+        std::cerr << "K1 comparison failed. " << error.what() << '\n';
+        return 1;
+    }
+}

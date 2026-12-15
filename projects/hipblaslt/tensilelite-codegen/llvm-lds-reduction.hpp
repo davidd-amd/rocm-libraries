@@ -8,6 +8,8 @@
 
 namespace tensilelite::codegen::llvm_ordinary {
 
+enum class staging_mode { scalar, wide, wide_a, wide_b };
+
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* base, llvm::Value* index, llvm::Value* valid);
 
 llvm::Value* lds_bank(ir_builder& ir, const OrdinaryLdsLayout& layout,
@@ -23,6 +25,6 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const OrdinaryLdsLayout& layout, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
-                               kernel::global_read_prefetch mode, bool try_wide_staging);
+                               kernel::global_read_prefetch mode, staging_mode staging);
 
 }

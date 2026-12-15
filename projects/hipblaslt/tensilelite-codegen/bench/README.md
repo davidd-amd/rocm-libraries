@@ -1,12 +1,13 @@
-# Compare scalar and wide K0 on gfx90a
+# K0 and K1 on gfx90a
 
 Build both variants from the same K0 request with two-block prefetch. The build
 changes only the wide staging flag and checks both linked code objects against
 K0’s host launch layout. Verify all GPU outputs before timing either variant.
 
 The verifier runs the installed hipBLASLt solution and loads the LLVM code
-objects directly through HIP. The timing table compares scalar and wide LLVM
-K0 after verification.
+objects directly through HIP. Start with the scalar and wide K0 pair, or use
+the matrix below to build additional combinations. Grouped K1 has its own
+runner and compares against the installed grouped solution.
 
 ## Prerequisites
 
@@ -42,6 +43,28 @@ The build writes `scalar.hsaco`, `wide.hsaco`, their assembly and object files,
 and `manifest.json` under `"$run_dir/images"`. Both variants use full device
 LTO. The wide build includes the guarded scalar fallback.
 
+## Build the K0 experiment matrix
+
+| Setting | Values |
+| --- | --- |
+| Operand staging | Scalar, both wide, A-only wide, B-only wide |
+| Global read prefetch | 0, 1, or 2 blocks |
+| Device lowering | Full LTO with a separate tile-count helper, or per-module optimization with the helper in the module |
+
+`build --matrix` generates 12 scalar and both-wide combinations. Select all
+four staging modes to generate 24 images.
+
+```sh
+python3 -B "$runner" build --rocm "$rocm" --output "$run_dir/matrix" --matrix \
+  --staging scalar --staging wide --staging wide-a --staging wide-b
+```
+
+Pass repeatable `--staging`, `--prefetch`, or `--lto` options to select a smaller
+set. The build checks the linked target, exports and argument layout, then
+records each image hash. Use `"$run_dir/matrix/manifest.json"` with the verification and timing
+commands below. Timing uses `scalar-p2-lto-on` as its baseline when built. Use
+`--baseline PROFILE` to select a different profile listed in the manifest.
+
 ## Verify correctness first
 
 For each workload the runner requests the first heuristic solution from the
@@ -51,8 +74,8 @@ batch strides, alpha and beta as the LLVM launches. A and B use transpose
 descriptors so hipBLASLt reads the existing row-major buffers.
 [hipBLASLt API](https://rocm.docs.amd.com/projects/hipBLASLt/en/docs-7.2.4/reference/api-reference.html)
 
-The installed result has to match the independent CPU GEMM. Scalar and wide
-then have to match the installed output exactly, including untouched padding.
+The installed result has to match the independent CPU GEMM. Every built
+variant then has to match the installed output exactly, including untouched padding.
 The 15 workloads cover aligned tiles, edges, K tails, misaligned inputs,
 strided batches, and active beta.
 
@@ -97,8 +120,9 @@ python3 -B "$runner" run --rocm "$rocm" \
   The results table appears after all timed checks pass. A failed comparison
   produces an error for that workload and a nonzero exit.
 - **Timing.** The table shows median GPU time in microseconds and the median
-  paired change for wide relative to scalar. A negative change favors wide.
-  The runner shuffles the launch order and also times the same scalar image
+  paired change for each profile relative to the baseline. A negative change
+  means the profile took less time. The runner shuffles launch order and also
+  times the baseline image
   under a second label to measure noise. Setup and copies take place outside
   the timed launches. [HIP event timing](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.3/doxygen/html/group___execution.html)
 - **Decision.** “Wide faster” or “wide slower” means the middle half of paired
@@ -109,4 +133,29 @@ python3 -B "$runner" run --rocm "$rocm" \
 
 Each run saves `results.json` and a raw `.tsv` per workload. The JSON contains
 the correctness failures, timing quartiles, same-image comparison, and device
-and runtime info. The runner checks the image hashes before loading either image.
+and runtime info. The runner checks every image hash before loading it.
+
+## Verify grouped K1
+
+Use a generator built by the K0 setup. The K1 runner builds a gfx90a code object,
+checks its linked launch metadata, then runs three grouped GEMM problems in one
+launch. It compares both LLVM argument routes, packed and external, with the
+installed hipBLASLt grouped solution and an independent CPU GEMM.
+
+```sh
+k1_runner=projects/hipblaslt/tensilelite-codegen/bench/gfx90a-k1.py
+python3 -B "$k1_runner" --rocm "$rocm" --device 0 \
+  --generator "$run_dir/images/build/scalar/generator-llvm-ordinary" \
+  --output "$run_dir/k1-verify"
+```
+
+The output directory contains the assembly, linked image, GPU check log and
+`verification.json`. Pass `--build-only` on a CPU machine to generate and
+check the linked image and record that device verification is pending.
+
+To time grouped K1, repeat the command with a new output directory and add
+`--rounds 33 --warmups 5`. The runner repeats the correctness checks before
+timing. HIP events cover one grouped dispatch on the same stream for installed
+hipBLASLt and for each LLVM argument route. The TSV records each sample in
+microseconds. The JSON gives medians, quartiles and paired changes. The event
+interval starts after compilation and input copies.

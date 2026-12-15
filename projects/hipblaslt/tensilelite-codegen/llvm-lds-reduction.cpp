@@ -43,26 +43,39 @@ llvm::Value* lds_bank(ir_builder& ir, const OrdinaryLdsLayout& layout,
 namespace {
 
 using prefetched_tile = std::array<std::vector<llvm::Value*>, 2>;
+using staging_widths = std::array<unsigned, 2>;
+constexpr staging_widths scalar_widths{1, 1};
+
+std::array<llvm::Value*, 2> staging_first_elements(ir_builder& ir, llvm::Value* workitem,
+                                                  const staging_widths& widths) {
+    const auto first_element = [&](unsigned width) {
+        return width == 1 ? workitem : ir.CreateMul(workitem, ir.getInt32(width));
+    };
+    auto* a = first_element(widths[0]);
+    auto* b = widths[1] == widths[0] ? a : first_element(widths[1]);
+    return {a, b};
+}
 
 prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config, const extents& size,
                const traversal& lane, const matrix_view& a, const matrix_view& b,
-               llvm::Value* workitem, llvm::Value* start_k, unsigned elements_per_load) {
+               llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths) {
     const auto [rows, columns] = config.macro_tile;
     const auto depth = config.depth_u;
-    const auto elements_per_step = config.max_workgroup_size * elements_per_load;
     auto* row_base = ir.CreateMul(lane.tile_x, ir.getInt32(rows));
     auto* column_base = ir.CreateMul(lane.tile_y, ir.getInt32(columns));
     auto* wide = ir.getInt64Ty();
-    const bool scalar = elements_per_load == 1;
-    auto* first_element = scalar ? workitem : ir.CreateMul(workitem, ir.getInt32(elements_per_load));
+    const auto first_element = staging_first_elements(ir, workitem, widths);
 
     prefetched_tile tile;
     const auto fetch_matrix = [&](unsigned side, unsigned width, unsigned elements,
                                   const matrix_view& matrix, llvm::Value* base, llvm::Value* extent) {
+        const auto elements_per_load = widths[side];
+        const auto elements_per_step = config.max_workgroup_size * elements_per_load;
+        const bool scalar = elements_per_load == 1;
         if (elements % elements_per_step || width % elements_per_load)
             throw std::invalid_argument("LDS staging groups must fit evenly within each tile");
         for (unsigned first = 0; first < elements; first += elements_per_step) {
-            auto* index = ir.CreateAdd(first_element, ir.getInt32(first));
+            auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
             auto* major = ir.CreateUDiv(index, ir.getInt32(width));
             auto* minor = ir.CreateURem(index, ir.getInt32(width));
             auto* free = ir.CreateAdd(base, side ? minor : major);
@@ -90,14 +103,13 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
 
 void publish_lds(ir_builder& ir, const kernel::configuration& config,
                  const OrdinaryLdsLayout& layout, const prefetched_tile& tile,
-                 llvm::Value* workitem, llvm::Value* bank, unsigned elements_per_load) {
-    const auto alignment = llvm::Align(elements_per_load * ordinary_element_bytes);
-    const auto step = config.max_workgroup_size * elements_per_load;
-    auto* first_element = elements_per_load == 1 ? workitem
-        : ir.CreateMul(workitem, ir.getInt32(elements_per_load));
+                 llvm::Value* workitem, llvm::Value* bank, const staging_widths& widths) {
+    const auto first_element = staging_first_elements(ir, workitem, widths);
     for (unsigned side = 0; side < tile.size(); ++side) {
+        const auto alignment = llvm::Align(widths[side] * ordinary_element_bytes);
+        const auto step = config.max_workgroup_size * widths[side];
         for (unsigned i = 0; i < tile[side].size(); ++i) {
-            auto* index = ir.CreateAdd(first_element, ir.getInt32(i * step));
+            auto* index = ir.CreateAdd(first_element[side], ir.getInt32(i * step));
             ir.CreateAlignedStore(tile[side][i], lds_element(ir, layout, bank, side, index), alignment);
         }
     }
@@ -107,9 +119,9 @@ void stage_tile(ir_builder& ir, const kernel::configuration& config,
                 const OrdinaryLdsLayout& layout, const extents& size,
                 const traversal& lane, const matrix_view& a, const matrix_view& b,
                 llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank,
-                unsigned elements_per_load) {
-    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, elements_per_load);
-    publish_lds(ir, config, layout, tile, workitem, bank, elements_per_load);
+                const staging_widths& widths) {
+    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, widths);
+    publish_lds(ir, config, layout, tile, workitem, bank, widths);
 }
 
 }
@@ -118,7 +130,7 @@ void stage_lds(ir_builder& ir, const kernel::configuration& config,
                const OrdinaryLdsLayout& layout, const extents& size,
                const traversal& lane, const matrix_view& a, const matrix_view& b,
                llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank) {
-    stage_tile(ir, config, layout, size, lane, a, b, workitem, start_k, bank, 1);
+    stage_tile(ir, config, layout, size, lane, a, b, workitem, start_k, bank, scalar_widths);
 }
 
 operands read_lds(ir_builder& ir, const kernel::configuration& config,
@@ -158,7 +170,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  const OrdinaryLdsLayout& layout, const extents& size,
                                  const traversal& lane, const matrix_view& a, const matrix_view& b,
                                  const split_plan& split, llvm::Value* workitem, llvm::Value* storage,
-                                 kernel::global_read_prefetch mode, unsigned elements_per_load) {
+                                 kernel::global_read_prefetch mode, const staging_widths& widths) {
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     auto* entry = ir.GetInsertBlock();
@@ -166,7 +178,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto& context = ir.getContext();
     const auto block = [&](llvm::StringRef name) {
         return llvm::BasicBlock::Create(context,
-            elements_per_load == 1 ? llvm::Twine(name) : llvm::Twine(name) + ".wide", function);
+            widths == scalar_widths ? llvm::Twine(name) : llvm::Twine(name) + ".wide", function);
     };
     auto* loop = block("lds.reduction");
     auto* initial = block("lds.initial");
@@ -182,7 +194,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         auto* skipped = ir.GetInsertBlock();
         ir.CreateCondBr(step.active, issue, ready);
         ir.SetInsertPoint(issue);
-        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, elements_per_load);
+        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths);
         auto* fetched = ir.GetInsertBlock();
         ir.CreateBr(ready);
 
@@ -201,7 +213,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     ir.CreateCondBr(first.active, initial, done);
 
     ir.SetInsertPoint(initial);
-    stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, elements_per_load);
+    stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
     prefetched_tile carried;
     if (queued_block) {
         // Prime the register queue with block 1 after placing block 0 in LDS.
@@ -269,10 +281,10 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* next_bank = lds_bank(ir, layout, storage, next_index);
     if (prefetch_next)
         publish_lds(ir, config, layout, queued_block ? carried : queued,
-                    workitem, next_bank, elements_per_load);
+                    workitem, next_bank, widths);
     else
         stage_tile(ir, config, layout, size, lane, a, b, workitem, upcoming.k_tile,
-                   next_bank, elements_per_load);
+                   next_bank, widths);
     auto* published = ir.GetInsertBlock();
     ir.CreateBr(loop);
     index->addIncoming(next_index, published);
@@ -293,7 +305,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
 
 llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& config,
                                    const extents& size, const traversal& lane,
-                                   const matrix_view& a, const matrix_view& b) {
+                                   const matrix_view& a, const matrix_view& b,
+                                   const staging_widths& widths) {
     const auto whole_tile = [&](llvm::Value* tile, unsigned width, llvm::Value* extent) {
         return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
     };
@@ -308,10 +321,16 @@ llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& 
     auto* whole_k = ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(config.depth_u)), ir.getInt32(0));
     auto* whole_m = whole_tile(lane.tile_x, config.macro_tile[0], size.m);
     auto* whole_n = whole_tile(lane.tile_y, config.macro_tile[1], size.n);
-    auto* aligned_a = aligned(a);
-    auto* aligned_b = aligned(b);
+    // Only the widened operands require an aligned base and stride.
+    auto* aligned_a = widths[0] == 1 ? nullptr : aligned(a);
+    auto* aligned_b = widths[1] == 1 ? nullptr : aligned(b);
+    const auto eligible_operands = [&]() {
+        if (aligned_a && aligned_b)
+            return ir.CreateAnd(aligned_a, aligned_b);
+        return aligned_a ? aligned_a : aligned_b;
+    };
     return ir.CreateAnd(ir.CreateAnd(whole_k, ir.CreateAnd(whole_m, whole_n)),
-                        ir.CreateAnd(aligned_a, aligned_b), "staging.wide.eligible");
+                        eligible_operands(), "staging.wide.eligible");
 }
 
 }
@@ -320,7 +339,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const OrdinaryLdsLayout& layout, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
-                               kernel::global_read_prefetch mode, bool try_wide_staging) {
+                               kernel::global_read_prefetch mode, staging_mode staging) {
     if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
@@ -332,31 +351,36 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         nullptr, llvm::GlobalVariable::NotThreadLocal, lds_address_space);
     storage->setAlignment(llvm::Align(ordinary_lds_alignment));
 
-    if (!try_wide_staging)
-        return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem, storage, mode, 1);
+    if (staging == staging_mode::scalar)
+        return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
+                                   storage, mode, scalar_widths);
 
+    const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : wide_staging_elements,
+                                     staging == staging_mode::wide_a ? 1 : wide_staging_elements};
     static_assert(ordinary_lds_alignment % wide_staging_bytes == 0);
     static_assert(ordinary_lds_padding_bytes[0] % wide_staging_bytes == 0);
     static_assert(ordinary_lds_padding_bytes[1] % wide_staging_bytes == 0);
-    if (layout.padding_intervals[0] % wide_staging_bytes || layout.padding_intervals[1] % wide_staging_bytes ||
-        layout.tensor_stride_bytes % wide_staging_bytes || layout.bank_bytes % wide_staging_bytes)
+    if ((wide_widths[0] > 1 && layout.padding_intervals[0] % wide_staging_bytes) ||
+        (wide_widths[1] > 1 && (layout.padding_intervals[1] % wide_staging_bytes ||
+                                layout.tensor_stride_bytes % wide_staging_bytes)) ||
+        layout.bank_bytes % wide_staging_bytes)
         throw std::invalid_argument("LDS padding or bank boundaries split an operand staging group");
 
     // Dispatch before issuing any loads so the two paths have separate prefetch queues.
     auto* wide = llvm::BasicBlock::Create(context, "staging.wide", function);
     auto* scalar = llvm::BasicBlock::Create(context, "staging.scalar", function);
     auto* join = llvm::BasicBlock::Create(context, "staging.done", function);
-    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b), wide, scalar);
+    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b, wide_widths), wide, scalar);
 
     ir.SetInsertPoint(wide);
     auto* wide_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_staging_elements);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 
     ir.SetInsertPoint(scalar);
     auto* scalar_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, 1);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, scalar_widths);
     auto* scalar_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 

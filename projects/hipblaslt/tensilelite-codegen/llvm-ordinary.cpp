@@ -142,13 +142,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto layout = make_ordinary_lds_layout(config, intervals);
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
-#ifdef TL_ENABLE_LLVM_K0_WIDE_STAGING
-    const bool try_wide_staging = id == kernel::configuration_id::k0;
-#else
-    constexpr bool try_wide_staging = false;
-#endif
+    const auto staging = id == kernel::configuration_id::k0
+        ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
     auto* acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
-                                   prefetch, try_wide_staging);
+                                   prefetch, staging);
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif

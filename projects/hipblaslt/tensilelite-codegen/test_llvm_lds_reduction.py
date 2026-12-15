@@ -69,7 +69,7 @@ def check_lds_reduction(library, case_type, matrices_type, model_type):
     print("Six staged GEMM cases matched LDS bytes and independent scalar results")
 
 
-def check_lds_ir(device_ir, *, wide_staging=False):
+def check_lds_ir(device_ir, *, wide_staging=None):
     import re
 
     blocks = dict(re.findall(r"^([a-zA-Z0-9_.]+):[^\n]*\n(.*?)(?=\n\n|\n})",
@@ -77,16 +77,22 @@ def check_lds_ir(device_ir, *, wide_staging=False):
     fence = ('fence syncscope("workgroup") release\n'
              '  call void @llvm.amdgcn.s.barrier()\n'
              '  fence syncscope("workgroup") acquire')
-    staging = (("", "half"), (".wide", "<4 x half>")) if wide_staging else (("", "half"),)
+    staging = {"": ("half",)}
+    if wide_staging:
+        staging[".wide"] = ("<4 x half>",) if wide_staging == "both" else ("half", "<4 x half>")
+    wide_operands = {None: 0, "both": 2, "a": 1, "b": 1}[wide_staging]
+    assert device_ir.count("load <4 x half>, ptr addrspace(1)") == 2 * wide_operands
     assert device_ir.count(fence) == 2 * len(staging), "each barrier must carry a workgroup memory fence"
-    for suffix, load_type in staging:
+    for suffix, load_types in staging.items():
         loop = blocks["lds.reduction" + suffix]
         assert fence in loop and f"label %lds.prefetch{suffix}, label %lds.compute{suffix}" in loop
         compute = blocks["lds.compute" + suffix]
-        assert f"phi {load_type}" in compute and "load half, ptr addrspace(3)" in compute
+        assert all(f"phi {load_type} " in compute for load_type in load_types)
+        assert "load half, ptr addrspace(3)" in compute
         assert "llvm.amdgcn.mfma.f32.16x16x16f16" in compute
         assert f"label %lds.second.mfma{suffix}, label %lds.release{suffix}" in compute
         release = blocks["lds.release" + suffix]
         assert fence in release and f"label %lds.publish{suffix}, label %lds.done{suffix}" in release
         publish = blocks["lds.publish" + suffix]
-        assert f"store {load_type}" in publish and f"br label %lds.reduction{suffix}" in publish
+        assert all(f"store {load_type} " in publish for load_type in load_types)
+        assert f"br label %lds.reduction{suffix}" in publish
