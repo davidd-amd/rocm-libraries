@@ -9,18 +9,80 @@ objects directly through HIP. Start with the scalar and wide K0 pair, or use
 the matrix below to build additional combinations. Grouped K1 has its own
 runner and compares against the installed grouped solution.
 
-## Prerequisites
+## Match the build environment on gfx90a
 
-Use a Linux machine with a gfx90a device visible to HIP, the installed hipBLASLt
-solution library for that device, the HIP and hipBLASLt headers and linkable
-`libamdhip64.so` and `libhipblaslt.so`, a C++20 host compiler, CMake 3.20 or
-newer, and Python 3.10 or newer. The build uses the ROCm LLVM development SDK with
-`llvm-config`, AMDGPU and LTO libraries, and the matching compiler and linker.
-ROCm 7.2.4 with LLVM 22 is the tested SDK.
+Use these versions to reproduce the offline build on an Ubuntu 24.04 x86-64
+gfx90a machine. The host Clang compiles the C++ generator and benchmark
+programs. The ROCm LLVM libraries linked into the generator lower kernels to
+AMDGPU assembly. Use the matching ROCm tools to assemble and link the code
+objects.
 
-The commands assume `/opt/rocm` or an existing `ROCM_PATH`. If your LLVM
-tools are in a separate directory, pass `--llvm-bin /path/to/bin` to the build
-command. Use `--llvm-config /path/to/llvm-config` if it lives separately.
+| Component | Version used |
+| --- | --- |
+| Host C++ compiler | Ubuntu Clang **20.1.2**, package `1:20.1.2-0ubuntu1~24.04.3`, C++20 |
+| Host C++ standard library | GCC 14 libstdc++ headers from `libstdc++-14-dev` **14.2.0-4ubuntu2~24.04.1** |
+| Host linker | GNU Binutils **2.42**, package `2.42-4ubuntu2.11` |
+| Build and scripting | CMake **3.28.3**, GNU Make **4.3**, Python **3.12.3** |
+| AMDGPU compiler and LLVM libraries | ROCm **7.2.4**, AMD LLVM **22.0.0git**, build **26084**, LLVM commit `f58b06dce1f9c15707c5f808fd002e18c2accf7e` |
+| AMDGPU assembler and linker | ROCm `llvm-mc` **22.0.0git** and AMD LLD **22.0.0**, from the same LLVM build |
+| GPU comparison packages | ROCm **7.2.4**, HIP **7.2.53211** and hipBLASLt **1.2.2** with its gfx90a solution library |
+
+The offline checks compiled against the listed HIP and hipBLASLt headers. The
+gfx90a run records the HIP driver and runtime, hipBLASLt revision, and the
+actual solution selected for each comparison workload.
+
+On Ubuntu 24.04, register AMD's ROCm 7.2.4 Noble package feed and use the gfx90a
+machine's working AMDGPU driver. These package versions select the same SDK and
+the matching runtime libraries for the comparison. The LLVM development package
+supplies `llvm-config` and the static AMDGPU and LTO libraries.
+[AMD's Ubuntu installation instructions](https://rocm.docs.amd.com/projects/install-on-linux/en/docs-7.2.4/install/install-methods/package-manager/package-manager-ubuntu.html)
+
+```sh
+llvm_package=22.0.0.26084.70204-93~24.04
+hip_package=7.2.53211.70204-93~24.04
+hipblaslt_package=1.2.2.70204-93~24.04
+sudo apt install \
+  "rocm-core=7.2.4.70204-93~24.04" \
+  "rocm-llvm=$llvm_package" "rocm-llvm-dev=$llvm_package" \
+  "hip-runtime-amd=$hip_package" "hip-dev=$hip_package" \
+  "hipblaslt=$hipblaslt_package" "hipblaslt-dev=$hipblaslt_package" \
+  "hipblas-common-dev=1.4.0.70204-93~24.04" \
+  "rocminfo=1.0.0.70204-93~24.04"
+
+sudo apt install \
+  'clang-20=1:20.1.2-0ubuntu1~24.04.3' \
+  'g++-14=14.2.0-4ubuntu2~24.04.1' \
+  'libstdc++-14-dev=14.2.0-4ubuntu2~24.04.1' \
+  'binutils=2.42-4ubuntu2.11' 'cmake=3.28.3-1build7' \
+  'make=4.3-4.1build2' python3 libzstd-dev zlib1g-dev libxml2-dev
+```
+
+If the configured Ubuntu archive has superseded a host package, pull the
+listed versions from an Ubuntu package snapshot.
+[Ubuntu Snapshot Service](https://snapshot.ubuntu.com/)
+
+Check which tools will be used before building. `clang++-20 -v` reports the
+selected GCC installation. The offline build selected GCC 14.
+
+```sh
+rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+host_cxx=/usr/bin/clang++-20
+llvm_bin="$rocm/lib/llvm/bin"
+"$host_cxx" --version
+"$host_cxx" -v -E -x c++ /dev/null >/dev/null
+"$llvm_bin/clang++" --version
+"$llvm_bin/llvm-config" --version
+"$llvm_bin/llvm-mc" --version
+"$llvm_bin/ld.lld" --version
+cmake --version
+ld --version
+python3 --version
+"$rocm/bin/rocminfo" | grep -m 1 gfx90a
+```
+
+Use `--llvm-bin /path/to/bin` when the ROCm tools live in a separate directory
+and `--llvm-config /path/to/llvm-config` when the development package is
+installed separately.
 
 ## Get the branch and build both images
 
@@ -29,10 +91,12 @@ git clone --depth 1 --single-branch --branch codex/tensilelite-llvm-codegen \
   https://github.com/davidd-amd/rocm-libraries.git rocm-libraries-k0
 cd rocm-libraries-k0
 
-rocm="${ROCM_PATH:-/opt/rocm}"
+rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+host_cxx=/usr/bin/clang++-20
 runner=projects/hipblaslt/tensilelite-codegen/bench/gfx90a.py
 run_dir="$(mktemp -d "$PWD/k0-gfx90a.XXXXXX")"
-python3 -B "$runner" build --rocm "$rocm" --output "$run_dir/images"
+python3 -B "$runner" build --rocm "$rocm" --compiler "$host_cxx" \
+  --output "$run_dir/images"
 ```
 
 In an existing checkout of this branch, update it with
@@ -55,7 +119,8 @@ LTO. The wide build includes the guarded scalar fallback.
 four staging modes to generate 24 images.
 
 ```sh
-python3 -B "$runner" build --rocm "$rocm" --output "$run_dir/matrix" --matrix \
+python3 -B "$runner" build --rocm "$rocm" --compiler "$host_cxx" \
+  --output "$run_dir/matrix" --matrix \
   --staging scalar --staging wide --staging wide-a --staging wide-b
 ```
 
@@ -82,7 +147,7 @@ strided batches, and active beta.
 Use `--device` to select the gfx90a HIP device index.
 
 ```sh
-python3 -B "$runner" verify --rocm "$rocm" \
+python3 -B "$runner" verify --rocm "$rocm" --compiler "$host_cxx" \
   --manifest "$run_dir/images/manifest.json" --output "$run_dir/verify" \
   --device 0
 ```
@@ -100,7 +165,7 @@ hipBLASLt and CPU comparison on the same images and device before it starts any 
 Start with one tile, a full aligned grid, an odd stride and a K tail.
 
 ```sh
-python3 -B "$runner" run --rocm "$rocm" \
+python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
   --manifest "$run_dir/images/manifest.json" --output "$run_dir/smoke" \
   --device 0 --warmups 5 --rounds 31 \
   --case one-tile --case aligned --case odd-a-stride --case k-tail
@@ -109,7 +174,7 @@ python3 -B "$runner" run --rocm "$rocm" \
 Run all 15 built-in workloads with more samples using the same code objects.
 
 ```sh
-python3 -B "$runner" run --rocm "$rocm" \
+python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
   --manifest "$run_dir/images/manifest.json" --output "$run_dir/full" \
   --device 0 --warmups 10 --rounds 101
 ```
@@ -144,7 +209,7 @@ installed hipBLASLt grouped solution and an independent CPU GEMM.
 
 ```sh
 k1_runner=projects/hipblaslt/tensilelite-codegen/bench/gfx90a-k1.py
-python3 -B "$k1_runner" --rocm "$rocm" --device 0 \
+python3 -B "$k1_runner" --rocm "$rocm" --compiler "$host_cxx" --device 0 \
   --generator "$run_dir/images/build/scalar/generator-llvm-ordinary" \
   --output "$run_dir/k1-verify"
 ```
