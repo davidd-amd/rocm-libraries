@@ -1,13 +1,8 @@
 # K0 and K1 on gfx90a
 
-Build both variants from the same K0 request with two-block prefetch. The build
-changes only the wide staging flag and checks both linked code objects against
-K0’s host launch layout. Verify all GPU outputs before timing either variant.
-
-The verifier runs the installed hipBLASLt solution and loads the LLVM code
-objects directly through HIP. Start with the scalar and wide K0 pair, or use
-the matrix below to build additional combinations. Grouped K1 has its own
-runner and compares against the installed grouped solution.
+Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
+GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner
+for packed and external grouped launches. [Run the full comparison](#verify-k1-and-k0-then-time-the-k0-matrix)
 
 ## Match the build environment on gfx90a
 
@@ -61,53 +56,116 @@ If the configured Ubuntu archive has superseded a host package, pull the
 listed versions from an Ubuntu package snapshot.
 [Ubuntu Snapshot Service](https://snapshot.ubuntu.com/)
 
-Check which tools will be used before building. `clang++-20 -v` reports the
-selected GCC installation. The offline build selected GCC 14.
+## Verify K1 and K0, then time the K0 matrix
 
-```sh
+Paste this block on the gfx90a machine after installing the packages above.
+It checks the toolchain, fetches the branch into a fresh checkout and saves
+the exact source commit in `revision.txt`. Set `export HIP_DEVICE=1` first
+if your gfx90a has HIP device index 1. Set `TENSILELITE_REVISION` to a
+previous run's commit to reproduce that revision.
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+
 rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
 host_cxx=/usr/bin/clang++-20
 llvm_bin="$rocm/lib/llvm/bin"
-"$host_cxx" --version
-"$host_cxx" -v -E -x c++ /dev/null >/dev/null
-"$llvm_bin/clang++" --version
-"$llvm_bin/llvm-config" --version
-"$llvm_bin/llvm-mc" --version
-"$llvm_bin/ld.lld" --version
-cmake --version
-ld --version
-python3 --version
-"$rocm/bin/rocminfo" | grep -m 1 gfx90a
+device="${HIP_DEVICE:-0}"
+revision="${TENSILELITE_REVISION:-refs/heads/codex/tensilelite-llvm-codegen}"
+fork=https://github.com/davidd-amd/rocm-libraries.git
+export LC_ALL=C
+export LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+expect_version() {
+  local expected=$1 actual
+  shift
+  actual=$("$@")
+  if [[ "$actual" != *"$expected"* ]]; then
+    printf 'Expected %s from %s\nGot %s\n' "$expected" "$*" "$actual" >&2
+    return 1
+  fi
+  printf '%s\n' "${actual%%$'\n'*}"
+}
+
+# Check the host compiler, ROCm tools and runtime packages.
+. /etc/os-release
+if [[ "$ID" != ubuntu || "$VERSION_ID" != 24.04 || "$(uname -m)" != x86_64 ]]; then
+  printf 'Expected Ubuntu 24.04 x86-64\n' >&2
+  exit 1
+fi
+expect_version 'Ubuntu clang version 20.1.2 (0ubuntu1~24.04.3)' "$host_cxx" --version
+gcc_info=$("$host_cxx" -v -E -x c++ /dev/null 2>&1 >/dev/null)
+grep -E '^Selected GCC installation: .*x86_64-linux-gnu/14$' <<<"$gcc_info"
+expect_version '14.2.0-4ubuntu2~24.04.1' dpkg-query -W -f='${Version}' libstdc++-14-dev
+expect_version 'cmake version 3.28.3' cmake --version
+expect_version 'GNU Make 4.3' make --version
+expect_version '2.42' ld --version
+expect_version 'Python 3.12.3' python3 --version
+expect_version '7.2.4' cat "$rocm/.info/version"
+expect_version '22.0.0git' "$llvm_bin/llvm-config" --version
+expect_version 'roc-7.2.4 26084 f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$llvm_bin/clang++" --version
+expect_version 'AMD LLVM version 22.0.0git' "$llvm_bin/llvm-mc" --version
+expect_version 'AMD LLD 22.0.0' "$llvm_bin/ld.lld" --version
+expect_version '22.0.0.26084.70204-93~24.04' dpkg-query -W -f='${Version}' rocm-llvm-dev
+for package in hip-runtime-amd hip-dev; do
+  expect_version '7.2.53211.70204-93~24.04' dpkg-query -W -f='${Version}' "$package"
+done
+for package in hipblaslt hipblaslt-dev; do
+  expect_version '1.2.2.70204-93~24.04' dpkg-query -W -f='${Version}' "$package"
+done
+
+# Check for gfx90a and fetch the source.
+run_dir=$(mktemp -d "$HOME/tensilelite-gfx90a.XXXXXX")
+printf 'Run directory: %s\n' "$run_dir"
+"$rocm/bin/rocminfo" > "$run_dir/rocminfo.txt"
+grep -m1 -E 'Name:[[:space:]]+gfx90a([[:space:]]|$)' "$run_dir/rocminfo.txt"
+git init -q "$run_dir/src"
+git -C "$run_dir/src" fetch --depth=1 "$fork" "$revision"
+git -C "$run_dir/src" checkout --detach FETCH_HEAD
+cd "$run_dir/src"
+git rev-parse HEAD > "$run_dir/revision.txt"
+
+bench=projects/hipblaslt/tensilelite-codegen/bench
+manifest="$run_dir/matrix/manifest.json"
+gpu_args=(--rocm "$rocm" --compiler "$host_cxx" --device "$device")
+
+# Build all 48 K0 variants.
+python3 -B "$bench/gfx90a.py" build --rocm "$rocm" --compiler "$host_cxx" \
+  --output "$run_dir/matrix" --matrix \
+  --staging scalar --staging wide --staging wide-a --staging wide-b \
+  --backend-opt 2 --backend-opt 1
+
+# Verify both K1 launch formats and every K0 variant before timing.
+python3 -B "$bench/gfx90a-k1.py" "${gpu_args[@]}" --rounds 0 \
+  --generator "$run_dir/matrix/build/scalar/generator-llvm-ordinary" \
+  --output "$run_dir/k1-verify"
+python3 -B "$bench/gfx90a.py" verify "${gpu_args[@]}" \
+  --manifest "$manifest" --output "$run_dir/k0-verify"
+
+# Time all 48 K0 variants and installed hipBLASLt on all 15 workloads.
+python3 -B "$bench/gfx90a.py" run "${gpu_args[@]}" \
+  --manifest "$manifest" --output "$run_dir/k0-timing" \
+  --time-hipblaslt --warmups 10 --rounds 101
+
+printf 'Results: %s\n' "$run_dir"
+BASH
 ```
 
-Use `--llvm-bin /path/to/bin` when the ROCm tools live in a separate directory
-and `--llvm-config /path/to/llvm-config` when the development package is
-installed separately.
+The block stops on the first failure. K1 prints that its packed and external
+outputs match installed hipBLASLt and CPU GEMM. K0 reports 15 passing workloads
+with all 48 variants checked on each one. The timing command repeats those K0
+checks before it records the first sample.
 
-## Get the branch and build both images
+| Output | What it records |
+| --- | --- |
+| `revision.txt`, `rocminfo.txt` | Exact source commit and detected GPU agents |
+| `matrix/manifest.json` | Tool versions and hashes for the generator and linked code objects |
+| `k1-verify/verification.json` | Packed and external grouped results, GPU runtime and selected hipBLASLt solution |
+| `k0-verify/verification.json` | Correctness and selected hipBLASLt solution per workload |
+| `k0-timing/results.json`, `k0-timing/*.tsv` | Timing summaries and raw launch samples |
 
-```sh
-git clone --depth 1 --single-branch --branch codex/tensilelite-llvm-codegen \
-  https://github.com/davidd-amd/rocm-libraries.git rocm-libraries-k0
-cd rocm-libraries-k0
-
-rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
-host_cxx=/usr/bin/clang++-20
-runner=projects/hipblaslt/tensilelite-codegen/bench/gfx90a.py
-run_dir="$(mktemp -d "$PWD/k0-gfx90a.XXXXXX")"
-python3 -B "$runner" build --rocm "$rocm" --compiler "$host_cxx" \
-  --output "$run_dir/images"
-```
-
-In an existing checkout of this branch, update it with
-`git pull --ff-only https://github.com/davidd-amd/rocm-libraries.git codex/tensilelite-llvm-codegen`,
-then run the commands from `rocm=…` onward.
-
-The build writes `scalar.hsaco`, `wide.hsaco`, their assembly and object files,
-and `manifest.json` under `"$run_dir/images"`. Both variants use full device
-LTO. The wide build includes the guarded scalar fallback.
-
-## Build the K0 experiment matrix
+## Change the K0 experiment settings
 
 | Setting | Values |
 | --- | --- |
@@ -116,30 +174,28 @@ LTO. The wide build includes the guarded scalar fallback.
 | Device lowering | Full LTO with a separate tile-count helper, or per-module optimization with the helper in the module |
 | AMDGPU backend optimization | Level 2 by default, level 1 for comparison. LLVM IR optimization stays at level 2. |
 
-`build --matrix` generates 12 scalar and both-wide combinations. Select all
-four staging modes to generate 24 images.
+`build --matrix` with no staging or backend selection generates 12 scalar and
+both-wide combinations. Select all four staging modes to generate 24 images,
+or add both backend levels for the full 48. Use repeatable `--staging`,
+`--prefetch`, `--lto`, and `--backend-opt` to build a smaller set. Omit
+`--matrix` when choosing individual prefetch or LTO values. A plain `build`
+generates the scalar and both-wide pair with two-block prefetch, full device
+LTO and backend level 2. Each build checks the linked target, exports and
+argument layout.
 
-```sh
-python3 -B "$runner" build --rocm "$rocm" --compiler "$host_cxx" \
-  --output "$run_dir/matrix" --matrix \
-  --staging scalar --staging wide --staging wide-a --staging wide-b
-```
+Timing prefers the scalar image with prefetch 2, full device LTO and backend
+level 2 when that image is available. Use `--baseline PROFILE` to choose a
+different generated baseline listed in the manifest. Add `--case one-tile
+--case aligned --case odd-a-stride --case k-tail` to limit the timed workloads.
+K0 correctness still covers all 15 workloads before timing.
 
-Add `--backend-opt 2 --backend-opt 1` to build all 48 combinations. Use
-repeatable `--staging`, `--prefetch`, `--lto`, and `--backend-opt` to build a
-smaller set. Omit `--matrix` when choosing individual prefetch or LTO values.
-The build checks the linked target, exports and argument layout.
-The manifest records versions and paths for the tools used and hashes of each
-generator, assembly, object and linked image.
+## What the correctness checks cover
 
-Use `"$run_dir/matrix/manifest.json"` with the verification and timing commands
-below. Timing prefers the scalar image with prefetch 2, full device LTO and
-backend level 2 when that image is available. Use `--baseline PROFILE` to choose
-another generated baseline listed in the manifest.
+K1 runs three grouped GEMM problems in one launch. The runner compares both
+LLVM argument routes, packed and external, with the installed hipBLASLt
+grouped solution and an independent CPU GEMM.
 
-## Verify correctness first
-
-For each workload the runner requests the first heuristic solution from the
+For each K0 workload the runner requests the first heuristic solution from the
 installed hipBLASLt library with a 128 MiB workspace limit. It calls
 `hipblasLtMatmul` with the same FP16 inputs, FP32 outputs, leading dimensions,
 batch strides, alpha and beta as the LLVM launches. A and B use transpose
@@ -151,45 +207,10 @@ variant then has to match the installed output exactly, including untouched padd
 The 15 workloads cover aligned tiles, edges, K tails, misaligned inputs,
 strided batches, and active beta.
 
-Use `--device` to select the gfx90a HIP device index.
-
-```sh
-python3 -B "$runner" verify --rocm "$rocm" --compiler "$host_cxx" \
-  --manifest "$run_dir/images/manifest.json" --output "$run_dir/verify" \
-  --device 0
-```
-
-A successful untimed run reports 15 passes and writes `verification.json` plus
-one `.check.tsv` per workload. The logs record the installed library version
-and revision, chosen algorithm index, solution and kernel names, and
-workspace. A failed check exits nonzero and identifies the failing workload.
-An output mismatch includes the slot and both values.
-
-## Time the verified images
-
-Run this after correctness passes. The timing command repeats the entire
-hipBLASLt and CPU comparison on the same images and device before it starts any timer.
-Start with one tile, a full aligned grid, an odd stride and a K tail.
-
-```sh
-python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
-  --manifest "$run_dir/images/manifest.json" --output "$run_dir/smoke" \
-  --device 0 --warmups 5 --rounds 31 \
-  --case one-tile --case aligned --case odd-a-stride --case k-tail
-```
-
-Run all 15 built-in workloads with more samples using the same code objects.
-
-```sh
-python3 -B "$runner" run --rocm "$rocm" --compiler "$host_cxx" \
-  --manifest "$run_dir/images/manifest.json" --output "$run_dir/full" \
-  --device 0 --warmups 10 --rounds 101
-```
-
-Add `--time-hipblaslt` to include the installed hipBLASLt solution in each
-timing round. This mode records HIP events around the whole dispatch on the
-same stream for every profile. The runner checks that hipBLASLt selected the
-same solution during verification and timing.
+The K0 logs include one `.check.tsv` per workload with the installed library
+version and revision, algorithm index, solution and kernel names, and
+workspace. An output mismatch identifies the workload, output slot and
+both values.
 
 ## Read the result
 
@@ -198,9 +219,11 @@ same solution during verification and timing.
   produces an error for that workload and a nonzero exit.
 - **Timing.** The table shows median GPU time in microseconds and the median
   paired change for each profile relative to the baseline. A negative change
-  means the profile took less time. The runner shuffles launch order and also
-  times the baseline image under a second label to measure noise. Setup and copies take place outside
-  the timed launches. [HIP event timing](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.3/doxygen/html/group___execution.html)
+  means the profile took less time. The runner shuffles launch order and times
+  the baseline image under a second label to measure noise. With
+  `--time-hipblaslt`, HIP events bracket each full dispatch on the same stream
+  for every profile. The runner checks that hipBLASLt selected the same
+  solution during verification and timing. [HIP event timing](https://rocm.docs.amd.com/projects/HIP/en/docs-7.2.3/doxygen/html/group___execution.html)
 - **Decision.** “Wide faster” or “wide slower” means the middle half of paired
   results cleared the same-image range and zero in that run. Repeat with a new
   output directory before choosing a default. “Inconclusive” means the
@@ -219,9 +242,13 @@ round while holding the other settings fixed. It also reports how changing
 two settings together affects time. The same-image samples show the variation
 observed in that run.
 
+Set `run_dir` to the directory printed by the full comparison.
+
 ```sh
-python3 -B projects/hipblaslt/tensilelite-codegen/bench/analyze-gfx90a-k0.py \
-  --manifest "$run_dir/matrix/manifest.json" --run-dir "$run_dir/full" \
+run_dir=/path/to/tensilelite-gfx90a.XXXXXX
+bench="$run_dir/src/projects/hipblaslt/tensilelite-codegen/bench"
+python3 -B "$bench/analyze-gfx90a-k0.py" \
+  --manifest "$run_dir/matrix/manifest.json" --run-dir "$run_dir/k0-timing" \
   --case aligned --sort effect --limit 12
 ```
 
@@ -229,27 +256,23 @@ Use the same manifest for the timing and analysis commands. Add
 `--by-context` to see each combination of the held-constant settings, or use
 `--format tsv` to export the comparisons.
 
-## Verify grouped K1
+## Time grouped K1 separately
 
-Use a generator built by the K0 setup. The K1 runner builds a gfx90a code object,
-checks its linked launch metadata, then runs three grouped GEMM problems in one
-launch. It compares both LLVM argument routes, packed and external, with the
-installed hipBLASLt grouped solution and an independent CPU GEMM.
+Reuse the generator from the matrix and set `run_dir` to the directory printed
+by the full comparison. K1 repeats its correctness checks before timing.
 
 ```sh
-k1_runner=projects/hipblaslt/tensilelite-codegen/bench/gfx90a-k1.py
-python3 -B "$k1_runner" --rocm "$rocm" --compiler "$host_cxx" --device 0 \
-  --generator "$run_dir/images/build/scalar/generator-llvm-ordinary" \
-  --output "$run_dir/k1-verify"
+run_dir=/path/to/tensilelite-gfx90a.XXXXXX
+rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+bench="$run_dir/src/projects/hipblaslt/tensilelite-codegen/bench"
+LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  python3 -B "$bench/gfx90a-k1.py" --rocm "$rocm" \
+  --compiler /usr/bin/clang++-20 --device "${HIP_DEVICE:-0}" \
+  --generator "$run_dir/matrix/build/scalar/generator-llvm-ordinary" \
+  --output "$run_dir/k1-timing" --rounds 33 --warmups 5
 ```
 
-The output directory contains the assembly, linked image, GPU check log and
-`verification.json`. Pass `--build-only` on a CPU machine to generate and
-check the linked image and record that device verification is pending.
-
-To time grouped K1, repeat the command with a new output directory and add
-`--rounds 33 --warmups 5`. The runner repeats the correctness checks before
-timing. HIP events cover one grouped dispatch on the same stream for installed
-hipBLASLt and for each LLVM argument route. The TSV records each sample in
-microseconds. The JSON gives medians, quartiles and paired changes. The event
-interval starts after compilation and input copies.
+HIP events cover one grouped dispatch on the same stream for installed
+hipBLASLt and for each LLVM argument route. The output includes raw TSV
+samples and JSON medians, quartiles and paired changes. To check the linked
+K1 image on a CPU machine, use `--build-only` in place of the timing options.
