@@ -14,6 +14,10 @@ option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
+option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for gfx950 K0" OFF)
+if(TL_ENABLE_LLVM_K0_WIDE_STAGING AND NOT (TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT))
+    message(FATAL_ERROR "K0 wide staging requires TL_ENABLE_LLVM_ORDINARY and TL_ENABLE_LLVM_LDS_PILOT")
+endif()
 if(TL_ENABLE_LLVM_LTO AND NOT TL_ENABLE_LLVM_ORDINARY)
     message(FATAL_ERROR "TL_ENABLE_LLVM_LTO requires TL_ENABLE_LLVM_ORDINARY")
 endif()
@@ -101,6 +105,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
     if(TL_ENABLE_LLVM_LDS_PILOT)
         target_sources(llvm-ordinary PRIVATE llvm-lds-reduction.cpp)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
+        if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_K0_WIDE_STAGING)
+        endif()
     endif()
     target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)
@@ -215,6 +222,9 @@ if(BUILD_TESTING)
         set(TL_LLVM_READOBJ "")
     endif()
     if(TL_ENABLE_LLVM_ORDINARY)
+        if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
+            set(k0_wide_staging_check_args --k0-wide-staging)
+        endif()
         set(TL_LLVM_ORDINARY_MC "" CACHE FILEPATH "llvm-mc for the LLVM candidate's object checks")
         set(TL_LLVM_ORDINARY_READOBJ "" CACHE FILEPATH "llvm-readobj for the LLVM candidate's object checks")
         if(NOT TL_LLVM_ORDINARY_MC)
@@ -243,6 +253,7 @@ if(BUILD_TESTING)
         set_tests_properties(llvm-k0-routing PROPERTIES LABELS "integration;cpu")
         add_test(NAME llvm-ordinary-model COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_ordinary_model.py" ${lds_pilot_check_args}
+            ${k0_wide_staging_check_args}
             --program "$<TARGET_FILE:llvm-ordinary-model>" --llc "${TL_LLVM_LLC}"
             --linker "${TL_HOST_LINKER}")
         set_tests_properties(llvm-ordinary-model PROPERTIES LABELS "integration;cpu")
@@ -254,6 +265,7 @@ if(BUILD_TESTING)
             target_link_libraries(llvm-k0-replay-runtime PRIVATE Threads::Threads)
             add_test(NAME llvm-k0-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                ${k0_wide_staging_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
@@ -272,11 +284,12 @@ if(BUILD_TESTING)
                 --reference "${fixture_dir}/k0.s" --control-reference "${fixture_dir}/k0-16x16.s"
                 --k1-reference "${fixture_dir}/k1/kernel.s"
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}"
-                ${lds_pilot_check_args})
+                ${lds_pilot_check_args} ${k0_wide_staging_check_args})
             set_tests_properties(llvm-ordinary-kernel PROPERTIES LABELS "integration;cpu-assembly")
             if(TL_ENABLE_LLVM_LDS_PILOT)
                 add_test(NAME llvm-k0-yaml-prefetch COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py"
+                    ${k0_wide_staging_check_args}
                     --probe "$<TARGET_FILE:llvm-k0-yaml-probe>"
                     --program "$<TARGET_FILE:generator-llvm-ordinary>"
                     --reference "${fixture_dir}/k0.s"

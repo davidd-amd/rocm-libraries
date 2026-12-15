@@ -27,7 +27,7 @@ REPLACEMENTS = {
 }
 
 
-def host_ir(device_ir, kernarg_bytes=176):
+def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0):
     if "@tensilelite_tile_count" in device_ir:
         raise ValueError("The full LTO pipeline left an out-of-line device tile-count helper")
     # The GPU assigns the combined workgroup allocation an absolute LDS offset.
@@ -50,6 +50,14 @@ def host_ir(device_ir, kernarg_bytes=176):
     text = re.sub(r"^declare .*@cpu_mfma_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
+    if expected_wide_loads:
+        # Count executions of the eight-byte global operands in the CPU replay.
+        text, count = re.subn(
+            r"(?m)^(  %\S+ = load <4 x half>, ptr addrspace\(1\) .*?, align 8\b.*)$",
+            r"\1\n  call void @cpu_record_wide_load()", text)
+        if count != expected_wide_loads:
+            raise ValueError(f"Expected {expected_wide_loads} wide global sites, found {count}")
+        text += "\ndeclare void @cpu_record_wide_load()\n"
     adapters = (
         "declare void @cpu_mfma(ptr, ptr, ptr)\n"
         "define internal <4 x float> @cpu_mfma_vector("
@@ -204,6 +212,52 @@ def verify_long_reduction(library):
     print("Staggered 64×47×1031, two pointer-array batches, matches scalar GEMM", flush=True)
 
 
+def verify_wide_staging(library, mode):
+    launch = launcher(library, 256)
+    count = library.cpu_wide_load_count
+    count.argtypes = []
+    count.restype = ct.c_uint
+
+    def replay(packet, group, wide_blocks):
+        before = count()
+        launch(packet, group)
+        actual = count() - before
+        expected = wide_blocks * 2 * 256
+        if actual != expected:
+            raise ValueError(f"Expected {expected} wide loads in workgroup {group}, got {actual}")
+
+    for label, case, alignments, pointer_array, misalign, wide_blocks in (
+            ("aligned pointer-array batches", Case(32, 32, 160, 2), (4, 4), True, None, (5, 5)),
+            ("one complete tile and three M/N edges", Case(33, 33, 96, 1), (4, 4), False, None,
+             (3, 0, 0, 0)),
+            ("K tail", Case(32, 32, 161, 1), (4, 4), False, None, (0,)),
+            ("odd A stride", Case(32, 32, 160, 1), (1, 4), False, None, (0,)),
+            ("unaligned B stride", Case(32, 32, 160, 1), (4, 1), False, None, (0,)),
+            ("two-byte-aligned A", Case(32, 32, 160, 1), (4, 4), False, "a", (0,)),
+            ("two-byte-aligned B", Case(32, 32, 160, 1), (4, 4), False, "b", (0,))):
+        matrices = Matrices(case, operand_alignments=alignments)
+        packet = matrices.packed_args(len(wide_blocks), pointer_array=pointer_array)
+        if misalign:
+            operand = getattr(matrices, misalign)
+            shifted = ct.create_string_buffer(ct.sizeof(operand) + 2)
+            address = ct.addressof(shifted) + 2
+            if address % 8 != 2:
+                raise ValueError("The shifted operand must have only two-byte alignment")
+            ct.memmove(address, ct.addressof(operand), ct.sizeof(operand))
+            struct.pack_into("<Q", packet, 32 if misalign == "a" else 40, address)
+        for group, blocks in enumerate(wide_blocks):
+            replay(packet, group, blocks)
+        matrices.check_output()
+        print(f"PrefetchGlobalRead {mode}: {label} matches GEMM and expected load width", flush=True)
+
+    matrices = Matrices(Case(32, 32, 160, 1), operand_alignments=(4, 4))
+    workspace, packet = split_workspace_packet(matrices, gsu=2)
+    for group, blocks in enumerate((3, 2)):
+        replay(packet, group, blocks)
+    check_split_workspace(matrices, workspace, coalesced=False)
+    print(f"PrefetchGlobalRead {mode}: aligned split-K matches the workspace oracle", flush=True)
+
+
 def verify_grouped_k1(library):
     launch = launcher(library, 64)
     kernarg_bytes = 144
@@ -252,13 +306,13 @@ def verify_grouped_k1(library):
           flush=True)
 
 
-def compile_replay(args, work, selection, kernarg_bytes):
+def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=0):
     device = subprocess.check_output([args.program, "--optimized-device-ir", selection],
                                      text=True, env=dict(os.environ, PATH=""))
     ir = work / f"host-{selection}.ll"
     obj = ir.with_suffix(".o")
     shared = ir.with_suffix(".so")
-    ir.write_text(host_ir(device, kernarg_bytes))
+    ir.write_text(host_ir(device, kernarg_bytes, expected_wide_loads=expected_wide_loads))
     subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-verify-machineinstrs",
                     "-filetype=obj", ir, "-o", obj], check=True)
     subprocess.run([args.linker, "-shared", args.runtime, obj, "-o", shared], check=True)
@@ -273,8 +327,11 @@ def run_replay(args, work):
         return
 
     for mode in range(3):
-        library = compile_replay(args, work, str(mode), 176)
+        wide_sites = (6 if mode == 2 else 4) if args.k0_wide_staging else 0
+        library = compile_replay(args, work, str(mode), 176, expected_wide_loads=wide_sites)
         verify_matrix_cases(library, mode)
+        if args.k0_wide_staging:
+            verify_wide_staging(library, mode)
         if mode == 2:
             verify_long_reduction(library)
 
@@ -284,6 +341,7 @@ def main():
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
+    parser.add_argument("--k0-wide-staging", action="store_true")
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
         run_replay(parser.parse_args(), Path(work))
 

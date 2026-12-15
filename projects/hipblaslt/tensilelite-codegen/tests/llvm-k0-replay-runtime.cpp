@@ -3,6 +3,7 @@
 
 #include <pthread.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 
@@ -15,6 +16,7 @@ namespace {
 static pthread_barrier_t barrier;
 static float a_fragments[max_workgroup][fragment];
 static float b_fragments[max_workgroup][fragment];
+std::atomic<unsigned> wide_loads{0};
 thread_local const void* kernarg;
 thread_local std::uint32_t group;
 thread_local std::uint32_t lane;
@@ -28,6 +30,8 @@ std::uint32_t cpu_workitem_x(void) { return lane; }
 std::uint32_t cpu_workgroup_y(void) { return 0; }
 std::uint32_t cpu_workgroup_z(void) { return 0; }
 void cpu_barrier(void) { pthread_barrier_wait(&barrier); }
+void cpu_record_wide_load(void) { wide_loads.fetch_add(1, std::memory_order_relaxed); }
+unsigned cpu_wide_load_count(void) { return wide_loads.load(std::memory_order_relaxed); }
 
 void cpu_mfma(const _Float16 b[fragment], const _Float16 a[fragment], float accumulator[fragment]) {
     // One wave contributes each 16-element dot product from four source lanes.

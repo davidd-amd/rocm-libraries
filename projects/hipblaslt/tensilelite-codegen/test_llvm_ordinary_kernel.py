@@ -54,7 +54,7 @@ def kernel_descriptor(inspection):
 
 
 def verify_abi(args, source, reference, symbol, workgroup, directory, *,
-               argument_count=33, kernarg_bytes=176, k1=False):
+               argument_count=33, kernarg_bytes=176, k1=False, wide_staging=False):
     inspection = assemble(args, source, source.with_suffix('.o'))
     # Assemble the independent capture to compare the metadata actually emitted into ELF.
     original = assemble(args, reference, directory / 'original.o')
@@ -97,7 +97,9 @@ def verify_abi(args, source, reference, symbol, workgroup, directory, *,
             if compiled['lds'] != 6528 or compiled['lds'] != original_descriptor['lds']:
                 raise ValueError('K1 LDS allocation differs from the captured 6,528 bytes')
         else:
-            verify_lds_sequence(assembly, workgroup)
+            verify_lds_sequence(scalar_staging_assembly(assembly) if wide_staging else assembly, workgroup)
+            if wide_staging:
+                verify_wide_staging(assembly, mode=1)
             if compiled['lds'] != {256: 12672, 64: 6400}[workgroup]:
                 raise ValueError('unexpected pilot LDS allocation')
     vgprs, sgprs, agprs = (int(fields[name]) for name in ('vgpr_count', 'sgpr_count', 'agpr_count'))
@@ -111,6 +113,52 @@ def verify_abi(args, source, reference, symbol, workgroup, directory, *,
     if not re.search(r'^\s*v_mfma_f32_16x16x16_f16\s', assembly, re.M):
         raise ValueError('ordinary gfx950 GEMM output has no MFMA instruction')
     return vgprs, sgprs, agprs
+
+
+def scalar_staging_assembly(assembly):
+    scalar, marker, _ = assembly.partition('\tds_write_b64 ')
+    if not marker:
+        raise ValueError('missing the separate scalar and wide staging paths')
+    return scalar
+
+
+def verify_wide_staging(assembly, mode):
+    ops = [line.strip() for line in assembly.splitlines()]
+    writes = [i for i, op in enumerate(ops) if op.startswith('ds_write_b64 ')]
+    if len(writes) != 4:
+        raise ValueError('the wide path must publish two 64-bit values per K block')
+    loads = [i for i, op in enumerate(ops[:writes[-1]])
+             if re.fullmatch(r'global_load_dwordx2 v\[\d+:\d+\], v\[\d+:\d+\], off', op)]
+    if len(loads) != (6 if mode == 2 else 4) or sum(i < writes[0] for i in loads) != 2:
+        raise ValueError('the wide path must stage one 64-bit global load per matrix')
+    barriers = [i for i in range(writes[1] + 1, writes[2]) if ops[i] == 's_barrier']
+    if len(barriers) != 2 or 's_waitcnt lgkmcnt(0)' not in ops[writes[1] + 1:barriers[0]]:
+        raise ValueError('the wide path must publish and release LDS across all four waves')
+
+    mfmas = [i for i in range(*barriers) if ops[i].startswith('v_mfma_f32_16x16x16_f16 ')]
+    if len(mfmas) != 2:
+        raise ValueError('the wide path must issue both matrix multiplies')
+    for first, mfma in zip((barriers[0], mfmas[0]), mfmas):
+        reads = [i for i in range(first, mfma) if ops[i].startswith('ds_read_')]
+        if not reads or 's_waitcnt lgkmcnt(0)' not in ops[reads[-1] + 1:mfma]:
+            raise ValueError('the wide path must wait for both LDS fragments before each MFMA')
+
+    primed = [i for i in loads if writes[1] < i < barriers[0]]
+    fresh = [i for i in loads if barriers[0] < i < mfmas[0]]
+    after_mfma = [i for i in loads if barriers[1] < i < writes[2]]
+    if (len(primed), len(fresh), len(after_mfma)) != (2 if mode == 2 else 0, 2 if mode else 0,
+                                                    0 if mode else 2):
+        raise ValueError('the wide path must issue the requested prefetch groups')
+    if fresh and any('vmcnt(' in op for op in ops[fresh[0]:mfmas[-1]]):
+        raise ValueError('the wide path waits for fresh prefetches before the current MFMA')
+    for source, destination, latest in ((loads[:2], writes[:2], loads[1]),
+                                        (primed or fresh or after_mfma, writes[2:], loads[-1])):
+        fetched = sorted(ops[i].split()[1].rstrip(',') for i in source)
+        staged = sorted(ops[i].split(',')[1].split()[0] for i in destination)
+        if fetched != staged:
+            raise ValueError('the wide path did not publish the expected prefetched register pairs')
+        if 's_waitcnt vmcnt(0)' not in ops[latest + 1:destination[-1]]:
+            raise ValueError('the wide path published the final operand before its completion wait')
 
 
 def verify_lds_sequence(assembly, workgroup, *, queued=False):
@@ -184,7 +232,7 @@ def run_checks(args, work):
         object_file = output.with_suffix('.o')
         resources = verify_abi(args, output, reference, symbol, workgroup, case,
                                argument_count=argument_count, kernarg_bytes=kernarg_bytes,
-                               k1=request == 'k1')
+                               k1=request == 'k1', wide_staging=request == 'k0' and args.k0_wide_staging)
         for repeat in (1, 2):
             candidate = emit(args.program, request, case / f'run-{repeat}')
             assemble(args, candidate, candidate.with_suffix('.o'))
@@ -222,6 +270,7 @@ def main():
     for name in ('program', 'reference', 'control-reference', 'k1-reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument('--lds-pilot', action='store_true')
+    parser.add_argument('--k0-wide-staging', action='store_true')
     args = parser.parse_args()
     with TemporaryDirectory(prefix='tensilelite-llvm-ordinary-') as scratch:
         run_checks(args, Path(scratch))

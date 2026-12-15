@@ -11,7 +11,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from artifact_compare import require_equal_bytes
-from test_llvm_ordinary_kernel import assemble, verify_abi, verify_lds_sequence
+from test_llvm_ordinary_kernel import (
+    assemble, scalar_staging_assembly, verify_abi, verify_lds_sequence, verify_wide_staging,
+)
 
 
 K0_YAML = """\
@@ -28,7 +30,7 @@ Solutions:
 """
 
 
-def verify_prefetch(mode, assembly):
+def verify_prefetch(mode, assembly, *, carried_copies=False):
     # The pinned backend emits four half loads for A and four for B per tile.
     instructions = [line.strip() for line in assembly.splitlines()]
 
@@ -55,10 +57,20 @@ def verify_prefetch(mode, assembly):
         if len(primed) != 8 or len(ahead) != 8 or not barriers[1] < writes[8]:
             raise ValueError("prefetch 2: prologue or loop did not issue its extra group")
         saved = sorted(instructions[i].split()[1].rstrip(",") for i in primed)
+        if carried_copies:
+            # With both paths in the function, the allocator can copy the
+            # primed registers at the loop entry before the younger reads.
+            copies = {}
+            for op in instructions[primed[-1] + 1:ahead[0]]:
+                move = re.fullmatch(r"v_mov_b32_e32 (v\d+), (v\d+)", op)
+                if move and move[2] in saved:
+                    copies[move[2]] = move[1]
+            saved = sorted(copies.get(register, register) for register in saved)
         staged = sorted(instructions[i].split(",")[1].split()[0] for i in writes[8:])
         if saved != staged:
             raise ValueError("prefetch 2: first publication does not consume the primed registers")
-        if any("vmcnt(" in op for op in instructions[primed[0]:mfmas[-1]]):
+        first_read = ahead[0] if carried_copies else primed[0]
+        if any("vmcnt(" in op for op in instructions[first_read:mfmas[-1]]):
             raise ValueError("prefetch 2: an early global wait drains the queue before MFMA")
 
 
@@ -84,7 +96,11 @@ def run_checks(args, work):
             raise ValueError("YAML generation accepted an occupied output path")
         require_equal_bytes(assembly, published.read_bytes(), "output preserved after rejection")
         instructions = assembly.decode()
-        verify_prefetch(mode, instructions)
+        if args.k0_wide_staging:
+            verify_prefetch(mode, scalar_staging_assembly(instructions), carried_copies=True)
+            verify_wide_staging(instructions, mode)
+        else:
+            verify_prefetch(mode, instructions)
         abi = verify_abi(args, source, args.reference, symbol, 256, case)
         if ".amdhsa_group_segment_fixed_size 12672" not in instructions:
             raise ValueError(f"prefetch {mode}: changed the K0 LDS allocation")
@@ -122,6 +138,7 @@ def main():
     for name in ("probe", "program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
     parser.set_defaults(lds_pilot=False)
+    parser.add_argument("--k0-wide-staging", action="store_true")
     with TemporaryDirectory(prefix="tl-k0-yaml-prefetch-") as work:
         run_checks(parser.parse_args(), Path(work))
 

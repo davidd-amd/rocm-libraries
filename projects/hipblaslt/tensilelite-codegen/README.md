@@ -150,6 +150,20 @@ the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
 
+### K0 wide operand staging
+
+Add `-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON` to the CMake invocation to try the
+64-bit staging path for K0. The workgroup selects it after resolving the batch
+addresses. The path requires a complete output tile, K divisible by 32, eight-byte
+alignment for both matrix bases, and leading strides divisible by four FP16
+elements. Each lane moves four adjacent values per matrix into the padded LDS
+layout. Other tiles and launches use the guarded scalar staging loop.
+
+The assembly checks verify the widths of the global reads and LDS writes, their
+order relative to MFMA, and the cross-wave barriers. With device LTO enabled,
+the CPU replay also counts executions of the wide loads and checks both paths
+against the scalar GEMM and split-K workspace oracles. The option defaults off.
+
 ### Full device LTO
 
 Add these settings to the ROCm SDK configuration above.
