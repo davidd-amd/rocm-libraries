@@ -362,6 +362,33 @@ Use the same manifest for the timing and analysis commands. Add
 `--by-context` to see each combination of the held-constant settings, or use
 `--format tsv` to export the comparisons.
 
+## Full gfx90a matrix results
+
+The December 15, 2026 run built and tested all 48 combinations of operand
+staging, prefetch depth, device LTO, and backend optimization level at commit
+`31a59b7cfec` with the default LLVM scheduler. The build and GPU run took
+place in a container on one AMD Instinct MI210, using ROCm 7.2.4 LLVM 22
+for generation and TheRock ROCm 10.2 for GPU execution. Every profile passed
+all 15 correctness workloads. Timing used 10 warmup rounds, 101 measured
+rounds, shared batch sizes, reused buffers, and the installed hipBLASLt
+reference. [Timing table](results/gfx90a-k0-matrix-20261215.tsv)
+[Run metadata and code object hashes](results/gfx90a-k0-matrix-20261215.json)
+
+| Workload | Fastest generated profile | Paired time change vs. hipBLASLt |
+| --- | --- | ---: |
+| One tile | Wide, prefetch 0, LTO off, backend O1 | −3.0% |
+| Few tiles | Wide, prefetch 1, LTO off, backend O2 | −5.9% |
+| Aligned | Wide, prefetch 1, LTO off, backend O2 | +11.9% |
+| Large | Wide, prefetch 1, LTO off, backend O2 | +7.6% |
+| Odd A stride | Wide B, prefetch 1, LTO off, backend O2 | +14.3% |
+| K-tail | Wide A, prefetch 1, LTO off, backend O2 | +57.4% |
+
+For one tile, the middle half of paired changes crossed zero. For few tiles,
+it ranged from −6.3% to −5.5%. The other 13 workloads favored the installed
+solution. Prefetch 1 had the lowest generated median on 14 workloads.
+Staging only the aligned operand produced the lowest generated median on
+both odd-stride workloads. These are results from one run on one GPU.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed
