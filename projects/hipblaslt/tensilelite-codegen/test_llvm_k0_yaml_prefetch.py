@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Verify how the K0 YAML prefetch field changes the emitted gfx950 schedule."""
+"""Verify gfx950 prefetch schedules and the retargeted gfx90a launch contract."""
 
 import argparse
 import os
@@ -11,8 +11,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from artifact_compare import require_equal_bytes
+from test_k0_composition import metadata_contract, verify_object
 from test_llvm_ordinary_kernel import (
-    assemble, scalar_staging_assembly, verify_abi, verify_lds_sequence, verify_wide_staging,
+    assemble, kernel_descriptor, scalar_staging_assembly, verify_abi, verify_lds_sequence,
+    verify_wide_staging,
 )
 
 
@@ -133,14 +135,74 @@ def run_checks(args, work):
             raise ValueError(f"invalid YAML input {new!r} reached the application output")
 
 
+def run_gfx90a_checks(args, work):
+    reference = assemble(args, args.reference, work / "original.o")
+    expected = metadata_contract(reference)
+    symbol = expected["kernel"]["name"]
+    fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
+              "max_flat_workgroup_size", "wavefront_size")
+    descriptor_fields = {"arguments": 176, "lds": 12672, "user_sgprs": 16,
+                         "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
+                         "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0,
+                         "preload_length": 10, "preload_offset": 0}
+    solution = work / "solution.yaml"
+    env = dict(os.environ, PATH="")
+    outputs = set()
+    for mode in range(3):
+        solution.write_text(K0_YAML.replace("PrefetchGlobalRead: 1", f"PrefetchGlobalRead: {mode}"))
+        command = [args.program, "--emit-k0-yaml", solution, "--target", "gfx90a", "--output"]
+        source, repeated = (work / f"{name}-{mode}.s" for name in ("first", "repeat"))
+        subprocess.run([*command, source], check=True, env=env)
+        subprocess.run([*command, repeated], check=True, env=env)
+        assembly = source.read_bytes()
+        require_equal_bytes(assembly, repeated.read_bytes(), f"gfx90a prefetch {mode} assembly")
+        obj = source.with_suffix(".o")
+        repeated_object = repeated.with_suffix(".o")
+        inspection = assemble(args, source, obj, target="gfx90a")
+        assemble(args, repeated, repeated_object, target="gfx90a")
+        require_equal_bytes(obj.read_bytes(), repeated_object.read_bytes(), f"gfx90a prefetch {mode} ELF")
+        observed = metadata_contract(inspection)
+        if (observed["args"] != expected["args"] or observed["version"] != expected["version"]
+                or any(observed["kernel"][name] != expected["kernel"][name] for name in fields)):
+            raise ValueError("gfx90a changed K0's host argument layout or dispatch dimensions")
+        verify_object(inspection, symbol, target="gfx90a")
+        descriptor = kernel_descriptor(inspection)
+        for name, value in descriptor_fields.items():
+            if descriptor[name] != value:
+                raise ValueError(f"gfx90a descriptor {name} is {descriptor[name]}, expected {value}")
+        if b"v_mfma_f32_16x16x16f16 " not in assembly:
+            raise ValueError("No gfx90a FP16 matrix instruction in K0")
+        outputs.add(assembly)
+        print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
+    if len(outputs) != 3:
+        raise ValueError("gfx90a did not use PrefetchGlobalRead")
+
+    configured = work / "configured.s"
+    config = [args.program, "--emit-config"]
+    target = ["--target", "gfx90a", "--output"]
+    subprocess.run([*config, "k0", *target, configured], check=True, env=env)
+    require_equal_bytes((work / "first-1.s").read_bytes(), configured.read_bytes(), "gfx90a default prefetch")
+    for name in ("k1", "k0-16x16"):
+        output = work / f"unexpected-{name}.s"
+        run = subprocess.run([*config, name, *target, output], capture_output=True, env=env)
+        if run.returncode != 1 or output.exists() or b"Only LLVM K0 supports gfx90a" not in run.stderr:
+            raise ValueError(f"gfx90a accepted the unsupported {name} configuration")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("probe", "program", "reference", "llvm-mc", "llvm-readobj"):
+    for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
+    parser.add_argument("--probe", type=lambda path: Path(path).resolve())
+    parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.set_defaults(lds_pilot=False)
     parser.add_argument("--k0-wide-staging", action="store_true")
+    args = parser.parse_args()
+    if args.target == "gfx950" and args.probe is None:
+        parser.error("gfx950 schedule checks require --probe")
     with TemporaryDirectory(prefix="tl-k0-yaml-prefetch-") as work:
-        run_checks(parser.parse_args(), Path(work))
+        check = run_gfx90a_checks if args.target == "gfx90a" else run_checks
+        check(args, Path(work))
 
 
 if __name__ == "__main__":

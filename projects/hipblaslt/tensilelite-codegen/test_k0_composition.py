@@ -137,8 +137,8 @@ def descriptor_contract(text, symbol):
     return result
 
 
-def verify_object(info, symbol):
-    for field in ('Machine: EM_AMDGPU', 'EF_AMDGPU_MACH_AMDGCN_GFX950', 'NT_AMDGPU_METADATA'):
+def verify_object(info, symbol, *, target='gfx950'):
+    for field in ('Machine: EM_AMDGPU', f'EF_AMDGPU_MACH_AMDGCN_{target.upper()}', 'NT_AMDGPU_METADATA'):
         if field not in info:
             raise ValueError(f'K0 object lacks {field}')
     section = re.search(r'^    Name: \.text \([^\n]+\)\n(.*?)^  }$', info, re.M | re.S)

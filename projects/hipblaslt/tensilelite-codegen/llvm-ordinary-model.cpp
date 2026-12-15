@@ -120,13 +120,16 @@ int main(int argc, char** argv)
     llvm::Module module("ordinary-model", context);
     namespace app = tensilelite::app;
     const auto mode = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
-    if ((argc == 2 || argc == 3) && (mode == "--device-ir" || mode == "--optimized-device-ir")) {
+    const bool gfx90a = argc == 4 && mode == "--optimized-device-ir" &&
+                       std::string_view(argv[3]) == "gfx90a";
+    if ((argc == 2 || argc == 3 || gfx90a) &&
+        (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
         if (argc == 3 && std::string_view(argv[2]) == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
-        } else if (argc == 3) {
+        } else if (argc >= 3) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             unsigned mode = 0;
             if (llvm::StringRef(argv[2]).getAsInteger(10, mode) ||
@@ -138,7 +141,8 @@ int main(int argc, char** argv)
 #endif
         }
         if (mode == "--optimized-device-ir") {
-            ordinary::generate(id, config, &llvm::outs());
+            const auto processor = gfx90a ? kernel::target::gfx90a : kernel::target::gfx950;
+            ordinary::generate(processor, id, config, &llvm::outs());
             return 0;
         }
         tensilelite::codegen::set_module_target(module, tensilelite::codegen::amdgpu_triple);

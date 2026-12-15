@@ -116,18 +116,25 @@ if(TL_ENABLE_LLVM_ORDINARY)
     target_link_libraries(generator-llvm-ordinary PRIVATE llvm-ordinary)
     if(TL_ENABLE_LLVM_LTO)
         set(tile_count_cpp "${CMAKE_CURRENT_SOURCE_DIR}/app/device-tile-count.cpp")
-        set(tile_count_bc "${CMAKE_CURRENT_BINARY_DIR}/tile-count.bc")
-        set(tile_count_header "${CMAKE_CURRENT_BINARY_DIR}/tile-count-bitcode.hpp")
         set(embed_bitcode "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed-bitcode.cmake")
-        add_custom_command(OUTPUT "${tile_count_header}"
-            BYPRODUCTS "${tile_count_bc}"
-            COMMAND "${TL_LLVM_DEVICE_CLANG}" --target=amdgcn-amd-amdhsa -mcpu=gfx950
-                -nogpulib -O2 -flto=full -fvisibility=hidden -c "${tile_count_cpp}" -o "${tile_count_bc}"
-            COMMAND "${CMAKE_COMMAND}" "-DINPUT=${tile_count_bc}" "-DOUTPUT=${tile_count_header}"
-                -P "${embed_bitcode}"
-            DEPENDS "${tile_count_cpp}" "${embed_bitcode}" "${TL_LLVM_DEVICE_CLANG}"
-            VERBATIM)
-        target_sources(llvm-ordinary PRIVATE llvm-amdgpu-lto.cpp "${tile_count_header}")
+        set(tile_count_targets gfx950)
+        if(TL_ENABLE_LLVM_LDS_PILOT)
+            list(APPEND tile_count_targets gfx90a)
+        endif()
+        foreach(processor IN LISTS tile_count_targets)
+            set(tile_count_bc "${CMAKE_CURRENT_BINARY_DIR}/tile-count-${processor}.bc")
+            set(tile_count_header "${CMAKE_CURRENT_BINARY_DIR}/tile-count-${processor}-bitcode.hpp")
+            add_custom_command(OUTPUT "${tile_count_header}"
+                BYPRODUCTS "${tile_count_bc}"
+                COMMAND "${TL_LLVM_DEVICE_CLANG}" --target=amdgcn-amd-amdhsa "-mcpu=${processor}"
+                    -nogpulib -O2 -flto=full -fvisibility=hidden -c "${tile_count_cpp}" -o "${tile_count_bc}"
+                COMMAND "${CMAKE_COMMAND}" "-DINPUT=${tile_count_bc}" "-DOUTPUT=${tile_count_header}"
+                    "-DBITCODE_NAME=tile_count_${processor}_bitcode" -P "${embed_bitcode}"
+                DEPENDS "${tile_count_cpp}" "${embed_bitcode}" "${TL_LLVM_DEVICE_CLANG}"
+                VERBATIM)
+            target_sources(llvm-ordinary PRIVATE "${tile_count_header}")
+        endforeach()
+        target_sources(llvm-ordinary PRIVATE llvm-amdgpu-lto.cpp)
         target_include_directories(llvm-ordinary PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LTO)
     endif()
@@ -274,7 +281,13 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
+            add_test(NAME llvm-k0-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --target gfx90a
+                ${k0_wide_staging_check_args}
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay llvm-k0-gfx90a-linked-replay
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
@@ -294,7 +307,12 @@ if(BUILD_TESTING)
                     --program "$<TARGET_FILE:generator-llvm-ordinary>"
                     --reference "${fixture_dir}/k0.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                set_tests_properties(llvm-k0-yaml-prefetch PROPERTIES LABELS "integration;cpu-assembly")
+                add_test(NAME llvm-k0-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --target gfx90a
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
+                    PROPERTIES LABELS "integration;cpu-assembly")
             endif()
         endif()
     endif()

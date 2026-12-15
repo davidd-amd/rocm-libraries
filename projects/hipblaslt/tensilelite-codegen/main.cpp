@@ -18,9 +18,28 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <unistd.h>
 
 namespace {
+
+struct output_request {
+    const char* path;
+    tensilelite::kernel::target processor;
+};
+
+std::optional<output_request> parse_output_arguments(int argc, char** argv) {
+    using tensilelite::kernel::target;
+    if (argc == 5 && std::string_view(argv[3]) == "--output" && argv[4][0] != '\0')
+        return output_request{argv[4], target::gfx950};
+    if (argc != 7 || std::string_view(argv[3]) != "--target" ||
+        std::string_view(argv[5]) != "--output" || argv[6][0] == '\0')
+        return std::nullopt;
+    const std::string_view processor = argv[4];
+    if (processor == "gfx950") return output_request{argv[6], target::gfx950};
+    if (processor == "gfx90a") return output_request{argv[6], target::gfx90a};
+    return std::nullopt;
+}
 
 int write_new_kernel(const std::filesystem::path& destination,std::string_view source) {
     // Publish the closed file without replacing a path created by another process.
@@ -85,26 +104,34 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
         return emit_kernel(app::k0_16x16_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
-        if(argc!=5 || std::string_view(argv[3])!="--output" || argv[4][0]=='\0') {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 --output PATH\n";
+        const auto output = parse_output_arguments(argc, argv);
+        if (!output) {
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 [--target gfx950|gfx90a] --output PATH\n";
             return 2;
         }
+        const auto emit = [&](tensilelite::kernel::request request) {
+            request.processor = output->processor;
+            return emit_kernel(request, output->path);
+        };
         const std::string_view config=argv[2];
-        if(config=="k0") return emit_kernel(app::k0_request,argv[4]);
-        if(config=="k1") return emit_kernel(app::k1_request,argv[4]);
-        if(config=="k0-16x16") return emit_kernel(app::k0_16x16_request,argv[4]);
+        if(config=="k0") return emit(app::k0_request);
+        if(config=="k1") return emit(app::k1_request);
+        if(config=="k0-16x16") return emit(app::k0_16x16_request);
         std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
         return 2;
     }
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
-        if (argc != 5 || std::string_view(argv[3]) != "--output" || argv[4][0] == '\0') {
-            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH\n";
+        const auto output = parse_output_arguments(argc, argv);
+        if (!output) {
+            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a] --output PATH\n";
             return 2;
         }
         try {
-            return emit_kernel(app::load_k0_yaml(argv[2]), argv[4]);
+            auto request = app::load_k0_yaml(argv[2]);
+            request.processor = output->processor;
+            return emit_kernel(request, output->path);
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
             return 1;

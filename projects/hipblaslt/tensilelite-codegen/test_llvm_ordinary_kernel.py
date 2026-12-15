@@ -15,8 +15,8 @@ from artifact_compare import compare_artifact_sets, require_equal_bytes, sha256
 from test_k0_composition import descriptor_contract, metadata_contract, verify_object
 
 
-def assemble(args, source, object_file):
-    subprocess.run([args.llvm_mc, '-triple=amdgcn-amd-amdhsa', '-mcpu=gfx950', '-filetype=obj',
+def assemble(args, source, object_file, *, target='gfx950'):
+    subprocess.run([args.llvm_mc, '-triple=amdgcn-amd-amdhsa', f'-mcpu={target}', '-filetype=obj',
                     source, '-o', object_file], check=True)
     return subprocess.check_output([args.llvm_readobj, '--file-headers', '--sections', '--symbols',
                                     '--notes', '--relocations', '--hex-dump=.rodata', object_file],

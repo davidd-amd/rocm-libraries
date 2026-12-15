@@ -150,6 +150,25 @@ the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
 
+### K0 on gfx90a
+
+Build `generator-llvm-ordinary` with `TL_ENABLE_LLVM_ORDINARY=ON` and
+`TL_ENABLE_LLVM_LDS_PILOT=ON`. The target option reuses the K0 builders and
+preserves the 176-byte host argument layout. LLVM emits the gfx90a kernel
+descriptor with ten preloaded dwords.
+
+```sh
+"$build/generator-llvm-ordinary" --emit-config k0 --target gfx90a --output "$out/k0-gfx90a.s"
+"$amd_llvm_tools_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx90a -filetype=obj \
+    "$out/k0-gfx90a.s" -o "$out/k0-gfx90a.o"
+"$amd_llvm_tools_bin/ld.lld" -shared --no-undefined "$out/k0-gfx90a.o" -o "$out/k0-gfx90a.hsaco"
+```
+
+Use `--emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output PATH`
+to keep the saved K0 prefetch setting. The CTests named `llvm-k0-gfx90a-kernel`
+and `llvm-k0-gfx90a-linked-replay` check all three settings. The linked replay
+uses device LTO and runs on the CPU. Timing and device execution require gfx90a.
+
 ### K0 wide operand staging
 
 Add `-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON` to the CMake invocation to try the
@@ -172,8 +191,8 @@ Add these settings to the ROCm SDK configuration above.
 -DTL_ENABLE_LLVM_LTO=ON -DTL_LLVM_DEVICE_CLANG="$amd_llvm_tools_bin/clang++"
 ```
 
-The build uses ROCm Clang to compile the tile-count helper to gfx950 bitcode.
-It embeds that bitcode in the standalone executable. At generation time, the
+The build uses ROCm Clang to compile the tile-count helper for each enabled
+target and embeds the bitcode in the standalone executable. At generation time, the
 C++ builders produce the selected kernel's IR and LLVM's full LTO library
 inlines the helper before AMDGPU emits assembly. All three configurations use the
 same helper and the public `kernel::generate` request type.

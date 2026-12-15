@@ -14,8 +14,12 @@
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
-constexpr unsigned preload_words = 11;
 constexpr unsigned parameter_words = 12;
+
+constexpr unsigned preload_words(kernel::target processor) {
+    // gfx90a reserves four user SGPRs for the private-segment buffer.
+    return processor == kernel::target::gfx90a ? 10 : 11;
+}
 
 unsigned emitted_unsigned(llvm::StringRef assembly, llvm::StringRef field) {
     const auto value = assembly.split(field).second.split('\n').first.trim();
@@ -28,7 +32,7 @@ unsigned emitted_unsigned(llvm::StringRef assembly, llvm::StringRef field) {
 }
 
 llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
-                             const kernel::configuration& config) {
+                             const kernel::configuration& config, kernel::target processor) {
     const auto layout = config.launch_layout;
     validate_argument_layout(layout);
     constexpr unsigned parameter_bytes = parameter_words * 4;
@@ -37,13 +41,13 @@ llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
 
     auto& context = module.getContext();
     std::vector<llvm::Type*> parameters(parameter_words, llvm::Type::getInt32Ty(context));
-    // The non-preloaded dword at offset 44 aligns the anonymous tail to byte 48.
+    // Twelve dwords put the aligned anonymous tail at byte 48 on both targets.
     parameters.push_back(llvm::ArrayType::get(llvm::Type::getInt64Ty(context),
                                              (layout.segment_bytes - parameter_bytes) / 8));
     auto* signature = llvm::FunctionType::get(llvm::Type::getVoidTy(context), parameters, false);
     auto* function = llvm::Function::Create(signature, llvm::GlobalValue::ExternalLinkage, symbol, module);
     function->setCallingConv(llvm::CallingConv::AMDGPU_KERNEL);
-    for (unsigned index = 0; index < preload_words; ++index)
+    for (unsigned index = 0; index < preload_words(processor); ++index)
         function->addParamAttr(index, llvm::Attribute::InReg);
 
     function->addFnAttr("amdgpu-implicitarg-num-bytes", "0");
@@ -91,7 +95,7 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
 }
 
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
-                             const kernel::configuration& config) {
+                             const kernel::configuration& config, kernel::target processor) {
     const auto layout = config.launch_layout;
     const llvm::StringRef emitted(assembly);
     const auto symbol_directive = "\t.set " + std::string(symbol);
@@ -109,7 +113,7 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
         emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_y ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_z ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_vgpr_workitem_id ") != 0 ||
-        emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_length ") != preload_words ||
+        emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_length ") != preload_words(processor) ||
         emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_offset ") != 0 ||
         emitted_unsigned(emitted, "\t.amdhsa_kernarg_size ") != layout.segment_bytes ||
         emitted_unsigned(emitted, "\n    .kernarg_segment_size:") != layout.segment_bytes ||

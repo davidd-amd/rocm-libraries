@@ -196,7 +196,7 @@ void validate(const llvm_split_count_input& in) {
 
 std::string lower_llvm_split_count(const llvm_split_count_input& in) {
     validate(in);
-    auto machine = make_gfx950_machine();
+    auto machine = make_amdgpu_machine("gfx950");
     llvm::LLVMContext context;
     llvm::Module module(split_symbol, context);
     module.setDataLayout(machine->createDataLayout());

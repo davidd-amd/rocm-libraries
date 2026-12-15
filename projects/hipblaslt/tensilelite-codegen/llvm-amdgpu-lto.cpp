@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: MIT
 
 #include "llvm-amdgpu.hpp"
-#include "tile-count-bitcode.hpp"
+#include "tile-count-gfx950-bitcode.hpp"
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+#include "tile-count-gfx90a-bitcode.hpp"
+#endif
 
+#include <llvm/ADT/ArrayRef.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
 #include <llvm/IR/DiagnosticPrinter.h>
 #include <llvm/IR/Module.h>
@@ -17,6 +21,16 @@ namespace tensilelite::codegen {
 namespace {
 
 constexpr llvm::StringLiteral tile_count_name("tensilelite_tile_count");
+
+llvm::ArrayRef<unsigned char> tile_count_bitcode(llvm::StringRef processor) {
+    if (processor == "gfx950")
+        return tile_count_gfx950_bitcode;
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+    if (processor == "gfx90a")
+        return tile_count_gfx90a_bitcode;
+#endif
+    throw std::invalid_argument("No tile-count bitcode for " + processor.str());
+}
 
 void add_module(llvm::lto::LTO& linker, llvm::MemoryBufferRef buffer,
                 llvm::StringRef entry, bool kernel_module)
@@ -69,7 +83,7 @@ std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& 
     llvm::SmallVector<char, 0> kernel_bitcode, assembly;
     llvm::raw_svector_ostream bitcode_stream(kernel_bitcode);
     llvm::WriteBitcodeToFile(module, bitcode_stream);
-    const auto* helper = reinterpret_cast<const char*>(tile_count_bitcode);
+    const auto helper = tile_count_bitcode(machine.getTargetCPU());
 
     std::string diagnostics;
     llvm::lto::Config config;
@@ -98,7 +112,8 @@ std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& 
 
     llvm::lto::LTO linker(std::move(config));
     add_module(linker, {{kernel_bitcode.data(), kernel_bitcode.size()}, "kernel.bc"}, entry, true);
-    add_module(linker, {{helper, sizeof(tile_count_bitcode)}, "tile-count.bc"}, entry, false);
+    add_module(linker, {{reinterpret_cast<const char*>(helper.data()), helper.size()}, "tile-count.bc"},
+               entry, false);
     auto output = [&](unsigned task, const llvm::Twine&) ->
                       llvm::Expected<std::unique_ptr<llvm::CachedFileStream>> {
         if (task != 0)

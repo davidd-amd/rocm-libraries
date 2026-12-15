@@ -17,7 +17,7 @@ namespace tensilelite::codegen {
 inline constexpr char amdgpu_triple[] = "amdgcn-amd-amdhsa";
 
 void set_module_target(llvm::Module& module, llvm::StringRef triple);
-std::unique_ptr<llvm::TargetMachine> make_gfx950_machine();
+std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef processor);
 std::string compile_amdgpu_assembly(llvm::Module& module, llvm::TargetMachine& machine);
 llvm::Function* declare_tile_count(llvm::Module& module);
 std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& machine,

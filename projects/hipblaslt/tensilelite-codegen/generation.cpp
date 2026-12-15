@@ -14,8 +14,14 @@
 namespace tensilelite::kernel {
 
 result<generated> generate(const request& selection) {
-    if(selection.processor!=target::gfx950)
-        return diagnostic{error_code::unsupported_target,"Kernel requests require gfx950"};
+    if (selection.processor != target::gfx950) {
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+        if (selection.processor != target::gfx90a || selection.id != configuration_id::k0)
+            return diagnostic{error_code::unsupported_target,"Only LLVM K0 supports gfx90a"};
+#else
+        return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
+#endif
+    }
     if(selection.solution_index!=0)
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
 
@@ -63,7 +69,7 @@ result<generated> generate(const request& selection) {
 
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
-        return codegen::llvm_ordinary::generate(selection.id, config);
+        return codegen::llvm_ordinary::generate(selection.processor, selection.id, config);
 #else
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);

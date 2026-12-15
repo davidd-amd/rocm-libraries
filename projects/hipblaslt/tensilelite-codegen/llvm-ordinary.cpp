@@ -114,8 +114,8 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
 
 void build_kernel(llvm::Module& module, std::string_view symbol,
                   const kernel::configuration& config, llvm::Function* tile_count,
-                  kernel::configuration_id id) {
-    auto* entry = create_entry(module, symbol, config);
+                  kernel::configuration_id id, kernel::target processor) {
+    auto* entry = create_entry(module, symbol, config, processor);
     auto& context = module.getContext();
     auto* done = llvm::BasicBlock::Create(context, "done", entry);
     ir_builder ir(llvm::BasicBlock::Create(context, "entry", entry, done));
@@ -179,9 +179,10 @@ void optimize(llvm::Module& module, llvm::TargetMachine& machine) {
 }
 #endif
 
-kernel::generated generate(kernel::configuration_id id, const kernel::configuration& config,
+kernel::generated generate(kernel::target processor, kernel::configuration_id id,
+                           const kernel::configuration& config,
                            llvm::raw_ostream* optimized_ir) {
-    auto machine = make_gfx950_machine();
+    auto machine = make_amdgpu_machine(processor == kernel::target::gfx90a ? "gfx90a" : "gfx950");
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
@@ -201,21 +202,21 @@ kernel::generated generate(kernel::configuration_id id, const kernel::configurat
         throw std::invalid_argument("unsupported LLVM kernel configuration");
     }
 #ifdef TL_ENABLE_LLVM_LTO
-    build_kernel(module, symbol, config, declare_tile_count(module), id);
+    build_kernel(module, symbol, config, declare_tile_count(module), id, processor);
 #else
-    build_kernel(module, symbol, config, nullptr, id);
+    build_kernel(module, symbol, config, nullptr, id, processor);
 #endif
     std::string errors;
     llvm::raw_string_ostream diagnostics(errors);
     if (llvm::verifyModule(module, &diagnostics))
         throw std::runtime_error("invalid ordinary LLVM kernel: " + errors);
 #ifdef TL_ENABLE_LLVM_LTO
-    return attach_abi(compile_amdgpu_lto(module, *machine, symbol, optimized_ir), symbol, config);
+    return attach_abi(compile_amdgpu_lto(module, *machine, symbol, optimized_ir), symbol, config, processor);
 #else
     optimize(module, *machine);
     if (optimized_ir)
         module.print(*optimized_ir, nullptr);
-    return attach_abi(compile_amdgpu_assembly(module, *machine), symbol, config);
+    return attach_abi(compile_amdgpu_assembly(module, *machine), symbol, config, processor);
 #endif
 }
 

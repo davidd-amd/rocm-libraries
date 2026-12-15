@@ -53,16 +53,17 @@ struct reduction_step {
 
 void build_kernel(llvm::Module& module, std::string_view symbol, const kernel::configuration& config,
                   llvm::Function* tile_count = nullptr,
-                  kernel::configuration_id id = kernel::configuration_id::k0);
+                  kernel::configuration_id id = kernel::configuration_id::k0,
+                  kernel::target processor = kernel::target::gfx950);
 llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
-                             const kernel::configuration& config);
+                             const kernel::configuration& config, kernel::target processor);
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
                          llvm::Value* header, llvm::Value* packed_gsu,
                          unsigned maximum_alignment = 8);
 llvm::Value* launch_valid(ir_builder& ir, const arguments& args);
 llvm::Value* emit_effective_k(ir_builder& ir, llvm::Value* k, llvm::Value* alpha);
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
-                             const kernel::configuration& config);
+                             const kernel::configuration& config, kernel::target processor);
 
 llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
                                 llvm::Value* packed_wgm, llvm::Value* num_workgroups);

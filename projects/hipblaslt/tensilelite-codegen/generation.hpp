@@ -13,7 +13,7 @@
 
 namespace tensilelite::kernel {
 
-enum class target { gfx950 };
+enum class target { gfx950, gfx90a };
 enum class configuration_id { k0, k1, k0_16x16 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 

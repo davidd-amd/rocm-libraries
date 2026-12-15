@@ -307,8 +307,10 @@ def verify_grouped_k1(library):
 
 
 def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=0):
-    device = subprocess.check_output([args.program, "--optimized-device-ir", selection],
-                                     text=True, env=dict(os.environ, PATH=""))
+    command = [args.program, "--optimized-device-ir", selection]
+    if args.target == "gfx90a":
+        command.append(args.target)
+    device = subprocess.check_output(command, text=True, env=dict(os.environ, PATH=""))
     ir = work / f"host-{selection}.ll"
     obj = ir.with_suffix(".o")
     shared = ir.with_suffix(".so")
@@ -341,9 +343,13 @@ def main():
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
+    parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--k0-wide-staging", action="store_true")
+    args = parser.parse_args()
+    if args.k1 and args.target != "gfx950":
+        parser.error("K1 replay requires gfx950")
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
-        run_replay(parser.parse_args(), Path(work))
+        run_replay(args, Path(work))
 
 
 if __name__ == "__main__":

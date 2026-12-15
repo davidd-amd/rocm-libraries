@@ -25,7 +25,7 @@ void set_module_target(llvm::Module& module, llvm::StringRef triple) {
 #endif
 }
 
-std::unique_ptr<llvm::TargetMachine> make_gfx950_machine() {
+std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef processor) {
     static const auto* target = [] {
         unsigned major, minor, patch;
         LLVMGetVersion(&major, &minor, &patch);
@@ -46,8 +46,8 @@ std::unique_ptr<llvm::TargetMachine> make_gfx950_machine() {
     constexpr auto triple = amdgpu_triple;
 #endif
     std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
-        triple, "gfx950", "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt));
-    if (!machine) throw std::runtime_error("cannot create the LLVM gfx950 target machine");
+        triple, processor, "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt));
+    if (!machine) throw std::runtime_error("cannot create the LLVM target machine for " + processor.str());
     return machine;
 }
 
