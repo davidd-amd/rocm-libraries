@@ -4,15 +4,16 @@ Build both variants from the same K0 request with two-block prefetch. The build
 changes only the wide staging flag and checks both linked code objects against
 K0’s host launch layout. Verify all GPU outputs before timing either variant.
 
-The runner loads the code objects directly through HIP. Use
-`hipblaslt-bench` to measure end-to-end matmul after hipBLASLt’s solution library
-can select these kernels.
+The verifier runs the installed hipBLASLt solution and loads the LLVM code
+objects directly through HIP. The timing table compares scalar and wide LLVM
+K0 after verification.
 
 ## Prerequisites
 
-Use a Linux machine with a gfx90a device visible to HIP, ROCm’s HIP headers and
-linkable `libamdhip64.so`, a C++20 host compiler, CMake 3.20 or newer, and
-Python 3.10 or newer. The build uses the ROCm LLVM development SDK with
+Use a Linux machine with a gfx90a device visible to HIP, the installed hipBLASLt
+solution library for that device, the HIP and hipBLASLt headers and linkable
+`libamdhip64.so` and `libhipblaslt.so`, a C++20 host compiler, CMake 3.20 or
+newer, and Python 3.10 or newer. The build uses the ROCm LLVM development SDK with
 `llvm-config`, AMDGPU and LTO libraries, and the matching compiler and linker.
 ROCm 7.2.4 with LLVM 22 is the tested SDK.
 
@@ -43,10 +44,17 @@ LTO. The wide build includes the guarded scalar fallback.
 
 ## Verify correctness first
 
-Scalar K0 is the previous staging path. Both variants must produce the same
-FP32 values as an independent CPU GEMM. The 15 workloads cover aligned tiles,
-edges, K tails, misaligned inputs, strided batches, and active beta. Each check
-also verifies that the kernel left output padding untouched.
+For each workload the runner requests the first heuristic solution from the
+installed hipBLASLt library with a 128 MiB workspace limit. It calls
+`hipblasLtMatmul` with the same FP16 inputs, FP32 outputs, leading dimensions,
+batch strides, alpha and beta as the LLVM launches. A and B use transpose
+descriptors so hipBLASLt reads the existing row-major buffers.
+[hipBLASLt API](https://rocm.docs.amd.com/projects/hipBLASLt/en/docs-7.2.4/reference/api-reference.html)
+
+The installed result has to match the independent CPU GEMM. Scalar and wide
+then have to match the installed output exactly, including untouched padding.
+The 15 workloads cover aligned tiles, edges, K tails, misaligned inputs,
+strided batches, and active beta.
 
 Use `--device` to select the gfx90a HIP device index.
 
@@ -56,15 +64,16 @@ python3 -B "$runner" verify --rocm "$rocm" \
   --device 0
 ```
 
-A successful run reports 15 passes and writes `verification.json` plus one
-`.check.tsv` per workload. If a check fails, the command exits nonzero and
-identifies the failing workload and output slot. This command collects no
-timings.
+A successful untimed run reports 15 passes and writes `verification.json` plus
+one `.check.tsv` per workload. The logs record the installed library version
+and revision, chosen algorithm index, solution and kernel names, and
+workspace. A failed check exits nonzero and identifies the failing workload.
+An output mismatch includes the slot and both values.
 
 ## Time the verified images
 
 Run this after correctness passes. The timing command repeats the entire
-correctness suite on the same images and device before it starts any timer.
+hipBLASLt and CPU comparison on the same images and device before it starts any timer.
 Start with one tile, a full aligned grid, an odd stride and a K tail.
 
 ```sh

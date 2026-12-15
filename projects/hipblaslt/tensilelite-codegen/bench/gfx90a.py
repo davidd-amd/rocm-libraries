@@ -162,6 +162,16 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rou
     return log_path.read_text()
 
 
+def read_production(rows):
+    receipt = [row[1:] for row in rows if row[0] == "hipblaslt"]
+    if len(receipt) != 1 or len(receipt[0]) != 7:
+        raise ValueError("Missing the installed hipBLASLt solution from correctness verification")
+    version, revision, index, solution, kernel, limit, workspace = receipt[0]
+    return {"version": int(version), "revision": revision, "algorithm_index": int(index),
+            "solution_name": solution, "kernel_name": kernel, "workspace_limit_bytes": int(limit),
+            "workspace_bytes": int(workspace)}
+
+
 def verify_all(args, exe, symbol, modules, cases, manifest_hash):
     report = {"manifest_sha256": manifest_hash, "verified": {}, "failures": {}}
     for case in cases:
@@ -170,14 +180,24 @@ def verify_all(args, exe, symbol, modules, cases, manifest_hash):
             rows, data = read_verified(text, len(modules))
             if any(row[0] == "sample" for row in rows):
                 raise ValueError("Unexpected timing sample during correctness checks")
+            data["hipblaslt"] = read_production(rows)
             report["verified"][case] = data
-            print(f"{case:18s} scalar and wide match the CPU reference", flush=True)
+            index = data["hipblaslt"]["algorithm_index"]
+            print(f"{case:18s} scalar and wide match hipBLASLt (algo {index}) and CPU", flush=True)
         except ValueError as error:
             report["failures"][case] = str(error)
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
             break
     (args.output / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
     return bool(report["failures"])
+
+
+def library_directory(rocm, name):
+    for part in ("lib", "lib64"):
+        directory = rocm / part
+        if (directory / f"lib{name}.so").is_file():
+            return directory
+    raise ValueError(f"Missing lib{name}.so under {rocm}. Use the installed ROCm development libraries.")
 
 
 def run_benchmark(args):
@@ -191,15 +211,14 @@ def run_benchmark(args):
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
         modules[name] = image
-    library = next((args.rocm / name for name in ("lib", "lib64")
-                    if (args.rocm / name / "libamdhip64.so").is_file()), None)
-    if library is None:
-        raise ValueError(f"Missing libamdhip64.so under {args.rocm}. Use the ROCm HIP development install.")
+    link = []
+    for library in dict.fromkeys(library_directory(args.rocm, name) for name in ("hipblaslt", "amdhip64")):
+        link.extend(("-L", library, f"-Wl,-rpath,{library}"))
     args.output.mkdir(parents=True)
     exe = args.output / "k0-bench"
     checked(args.compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
             "-D__HIP_PLATFORM_AMD__", "-isystem", args.rocm / "include", BENCH / "k0-bench.cpp",
-            "-L", library, f"-Wl,-rpath,{library}", "-lamdhip64", "-o", exe)
+            *link, "-lhipblaslt", "-lamdhip64", "-o", exe)
     supported = subprocess.check_output([exe, "--list"], text=True).splitlines()
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
@@ -240,7 +259,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     prepare = commands.add_parser("build", help="compile both ahead-of-time variants and verify their ELF")
-    verify = commands.add_parser("verify", help="check all GPU outputs against the CPU reference")
+    verify = commands.add_parser("verify", help="check LLVM outputs against the installed hipBLASLt and CPU")
     benchmark = commands.add_parser("run", help="verify the workload suite before any GPU timing")
     for command in (prepare, verify, benchmark):
         command.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))

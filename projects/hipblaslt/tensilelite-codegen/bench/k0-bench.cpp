@@ -5,8 +5,11 @@
 
 #include <hip/hip_runtime.h>
 #include <hip/hip_ext.h>
+#include <hipblaslt/hipblaslt.h>
+#include <hipblaslt/hipblaslt-ext.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -23,10 +26,20 @@ void check(hipError_t status, const char* operation) {
         throw std::runtime_error(std::string(operation) + " failed: " + hipGetErrorString(status));
 }
 
+void check(hipblasStatus_t status, const char* operation) {
+    if (status != HIPBLAS_STATUS_SUCCESS)
+        throw std::runtime_error(std::string(operation) + " failed with hipBLASLt status "
+                                 + std::to_string(status));
+}
+
 struct buffer {
     void* address{};
-    explicit buffer(std::size_t bytes) { check(hipMalloc(&address, bytes), "hipMalloc"); }
-    ~buffer() { (void)hipFree(address); }
+    explicit buffer(std::size_t bytes) {
+        if (bytes) check(hipMalloc(&address, bytes), "hipMalloc");
+    }
+    ~buffer() {
+        if (address) (void)hipFree(address);
+    }
     buffer(const buffer&) = delete;
     buffer& operator=(const buffer&) = delete;
 };
@@ -48,6 +61,77 @@ struct kernel {
     std::string_view label;
     hipFunction_t function{};
 };
+
+struct hipblaslt_operation {
+    hipblasLtHandle_t handle{};
+    hipblasLtMatmulDesc_t descriptor{};
+    hipblasLtMatmulPreference_t preference{};
+    std::array<hipblasLtMatrixLayout_t, 4> layouts{};
+
+    ~hipblaslt_operation() {
+        for (auto layout : layouts)
+            if (layout) (void)hipblasLtMatrixLayoutDestroy(layout);
+        if (preference) (void)hipblasLtMatmulPreferenceDestroy(preference);
+        if (descriptor) (void)hipblasLtMatmulDescDestroy(descriptor);
+        if (handle) (void)hipblasLtDestroy(handle);
+    }
+};
+
+void run_hipblaslt(const k0_bench::launch_args& args, hipStream_t stream) {
+    hipblaslt_operation operation;
+    check(hipblasLtCreate(&operation.handle), "create hipBLASLt handle");
+    check(hipblasLtMatmulDescCreate(&operation.descriptor, HIPBLAS_COMPUTE_32F, HIP_R_32F),
+          "create hipBLASLt matmul descriptor");
+    // K0 stores A and B row-major. Column-major views with transpose flags reuse those buffers.
+    constexpr std::int32_t transpose = HIPBLAS_OP_T;
+    check(hipblasLtMatmulDescSetAttribute(operation.descriptor, HIPBLASLT_MATMUL_DESC_TRANSA,
+                                         &transpose, sizeof(transpose)), "set hipBLASLt transpose A");
+    check(hipblasLtMatmulDescSetAttribute(operation.descriptor, HIPBLASLT_MATMUL_DESC_TRANSB,
+                                         &transpose, sizeof(transpose)), "set hipBLASLt transpose B");
+    auto& [a, b, c, d] = operation.layouts;
+    check(hipblasLtMatrixLayoutCreate(&a, HIP_R_16F, args.k, args.m, args.stride_a), "describe hipBLASLt A");
+    check(hipblasLtMatrixLayoutCreate(&b, HIP_R_16F, args.n, args.k, args.stride_b), "describe hipBLASLt B");
+    check(hipblasLtMatrixLayoutCreate(&c, HIP_R_32F, args.m, args.n, args.stride_c), "describe hipBLASLt C");
+    check(hipblasLtMatrixLayoutCreate(&d, HIP_R_32F, args.m, args.n, args.stride_d), "describe hipBLASLt D");
+    if (args.batches > 1) {
+        const auto batches = static_cast<std::int32_t>(args.batches);
+        const std::array<std::int64_t, 4> strides{args.batch_a, args.batch_b, args.batch_c, args.batch_d};
+        for (std::size_t i = 0; i < strides.size(); ++i) {
+            check(hipblasLtMatrixLayoutSetAttribute(operation.layouts[i], HIPBLASLT_MATRIX_LAYOUT_BATCH_COUNT,
+                                                   &batches, sizeof(batches)), "set hipBLASLt batch count");
+            check(hipblasLtMatrixLayoutSetAttribute(operation.layouts[i], HIPBLASLT_MATRIX_LAYOUT_STRIDED_BATCH_OFFSET,
+                                                   &strides[i], sizeof(strides[i])), "set hipBLASLt batch stride");
+        }
+    }
+
+    constexpr std::uint64_t workspace_limit = 128 * 1024 * 1024;
+    check(hipblasLtMatmulPreferenceCreate(&operation.preference), "create hipBLASLt preference");
+    check(hipblasLtMatmulPreferenceSetAttribute(operation.preference, HIPBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
+                                               &workspace_limit, sizeof(workspace_limit)),
+          "set hipBLASLt workspace limit");
+    int version{};
+    std::array<char, 128> revision{};
+    check(hipblasLtGetVersion(operation.handle, &version), "read hipBLASLt version");
+    check(hipblasLtGetGitRevision(operation.handle, revision.data()), "read hipBLASLt revision");
+    hipblasLtMatmulHeuristicResult_t choice{};
+    int count{};
+    check(hipblasLtMatmulAlgoGetHeuristic(operation.handle, operation.descriptor, a, b, c, d,
+                                          operation.preference, 1, &choice, &count),
+          "query installed hipBLASLt for this workload");
+    if (count != 1 || choice.state != HIPBLAS_STATUS_SUCCESS || choice.workspaceSize > workspace_limit)
+        throw std::runtime_error("No installed hipBLASLt solution for this workload with a 128 MiB workspace limit");
+    std::cout << "hipblaslt\t" << version << '\t' << revision.data() << '\t'
+              << hipblaslt_ext::getIndexFromAlgo(choice.algo) << '\t'
+              << hipblaslt_ext::getSolutionNameFromAlgo(operation.handle, choice.algo) << '\t'
+              << hipblaslt_ext::getKernelNameFromAlgo(operation.handle, choice.algo) << '\t'
+              << workspace_limit << '\t' << choice.workspaceSize << '\n';
+    buffer workspace(choice.workspaceSize);
+    check(hipblasLtMatmul(operation.handle, operation.descriptor, &args.alpha,
+                          reinterpret_cast<const void*>(args.a), a, reinterpret_cast<const void*>(args.b), b,
+                          &args.beta, reinterpret_cast<const void*>(args.c), c, reinterpret_cast<void*>(args.d), d,
+                          &choice.algo, workspace.address, choice.workspaceSize, stream), "launch installed hipBLASLt");
+    check(hipStreamSynchronize(stream), "synchronize hipBLASLt");
+}
 
 int run(int argc, char** argv) {
     using k0_bench::threads;
@@ -124,14 +208,30 @@ int run(int argc, char** argv) {
     };
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     std::vector<float> result(data.expected.size());
-    auto verify = [&](const kernel& current) {
+    auto reset = [&] {
         check(hipMemcpy(d.address, pristine.data(), bytes_d, hipMemcpyHostToDevice), "reset D");
-        launch(current, false);
+    };
+    std::string_view reference = "CPU GEMM";
+    auto compare_output = [&](std::string_view name) {
         check(hipMemcpy(result.data(), d.address, bytes_d, hipMemcpyDeviceToHost), "read D");
         const auto diff = std::mismatch(result.begin(), result.end(), data.expected.begin());
         if (diff.first != result.end())
-            throw std::runtime_error(std::string(current.label) + " differs from the oracle at output slot "
-                                     + std::to_string(diff.first - result.begin()));
+            throw std::runtime_error(std::string(name) + " differs from " + std::string(reference)
+                                     + " at output slot " + std::to_string(diff.first - result.begin())
+                                     + ", got " + std::to_string(*diff.first) + ", expected "
+                                     + std::to_string(*diff.second));
+    };
+    if (rounds == 0) {
+        reset();
+        run_hipblaslt(args, hip.stream);
+        compare_output("installed hipBLASLt");
+        data.expected.swap(result);
+        reference = "installed hipBLASLt";
+    }
+    auto verify = [&](const kernel& current) {
+        reset();
+        launch(current, false);
+        compare_output(current.label);
     };
     for (const auto& current : kernels) verify(current);
 

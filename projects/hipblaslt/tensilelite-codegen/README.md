@@ -169,8 +169,9 @@ to keep the saved K0 prefetch setting. The CTests named `llvm-k0-gfx90a-kernel`
 and `llvm-k0-gfx90a-linked-replay` check all three settings. The linked replay
 uses device LTO and runs on the CPU. Timing and device execution require gfx90a.
 
-The GPU benchmark builds both staging variants, checks results against a CPU
-reference, and reports paired GPU timings. [gfx90a testing commands](bench/README.md)
+The GPU benchmark builds both staging variants, checks results against the
+installed hipBLASLt solution and a CPU reference, and reports paired GPU timings.
+[gfx90a testing commands](bench/README.md)
 
 ### K0 wide operand staging
 
