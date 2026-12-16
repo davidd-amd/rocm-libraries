@@ -812,6 +812,23 @@ the selected classes and both subregister outputs matched stock LLVM.
 [Alias probe](results/gfx90a-llvm-register-queries-20261216/MCRegisterInfo-probes.patch)
 [Superclass probe](results/gfx90a-llvm-register-queries-20261216/TargetRegisterInfo-probes.patch)
 
+### Reading the LLVM launch ABI from assembly
+
+Starting ABI field lookups at the kernel descriptor saved 0.84–1.38 ms
+of CPU time in that step for gfx90a K0 and K1. The paired totals for
+the whole generator ranged from a 1.79 ms saving to a 1.36 ms increase.
+The probe used 48 interleaved rounds per request and device LTO setting.
+
+The generator now searches for the descriptor once and reads the
+resource fields and metadata from there. Assembly without the descriptor
+marker is searched from the beginning. The final build matched stock
+assembly, ELF and linked code objects across 17 checks, including a
+second generation on each request. The matrix includes gfx90a, gfx942,
+gfx950 and gfx1100. All 12 LLVM CTests passed in each LTO build.
+
+[Paired CPU timings](results/llvm-abi-scan-20261216/probe-timings.tsv)
+[Final parity matrix](results/llvm-abi-scan-20261216/parity.tsv)
+
 ### Known-bit calculation in the LLVM IR optimizer
 
 Combining two small changes to `ValueTracking` saved 1.91–4.26 ms

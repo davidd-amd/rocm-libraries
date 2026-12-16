@@ -99,7 +99,10 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,
                              const kernel::configuration& config, kernel::target processor) {
     const auto layout = config.launch_layout;
-    const llvm::StringRef emitted(assembly);
+    // LLVM emits the descriptor and resource declarations after the instructions.
+    const auto descriptor = assembly.find("\n\t.amdhsa_kernel ");
+    const auto properties_offset = descriptor == std::string::npos ? 0 : descriptor;
+    const auto emitted = llvm::StringRef(assembly).drop_front(properties_offset);
     const auto symbol_directive = "\t.set " + std::string(symbol);
     const bool wave32 = processor == kernel::target::gfx1100;
     const ResourceUsage usage{
@@ -128,7 +131,7 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     // LLVM's formal parameters carry the preload contract. Publish the logical host fields
     // from the application layout and retain the target machine's resource declarations.
     constexpr std::string_view metadata_marker = "\t.amdgpu_metadata\n---\n";
-    const auto metadata = assembly.find(metadata_marker);
+    const auto metadata = assembly.find(metadata_marker, properties_offset);
     const auto args_at_start = assembly.find("\n  - .args:\n", metadata);
     const auto args = args_at_start == std::string::npos
         ? assembly.find("\n    .args:\n", metadata) : args_at_start;
