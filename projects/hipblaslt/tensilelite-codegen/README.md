@@ -220,15 +220,18 @@ for LGKM, where scalar loads can complete out of order. VMEM stores count
 toward outstanding VMEM operations.
 The adapter materializes needed wait markers and removes redundant
 markers before continuing code generation. It skips LLVM's stock wait
-pass. Emission takes one generator invocation and needs no Python,
-trace, or plan file.
+pass. Native mode rejects bundles, unmodeled memory and side effects,
+and soft waits with partial counters before planning. Emission takes
+one generator invocation and needs no Python, trace, or plan file.
 
 CTest compares packed waits and their instruction positions for the full
 kernel, then compares complete assembly and ELF bytes with stock LLVM
 and checks the host launch ABI. When configured with StinkyTofu's Python
 checker, it also compares the checker’s wide-loop plan with the adapter’s. For LGKM,
 the test compares each native wait site and count with the waits stock
-LLVM adds, including which barrier markers become real waits. The
+LLVM adds, including which barrier markers become real waits. A machine
+instruction fixture checks that a scalar consumer still needs
+`lgkmcnt(0)` after `lgkmcnt(1)` with two scalar loads outstanding. The
 analysis keeps all CFG edges and does not apply StinkyTofu's C++
 branch-fact pruning.
 

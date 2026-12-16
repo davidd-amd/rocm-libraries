@@ -100,8 +100,10 @@ def verify_case(args, work, env, command, label, expected, *, check_wide=False):
     run_env = dict(env, TL_K0_NATIVE_WAIT_PASS="1") if args.native else env
     trace = work / "wait-trace.json"
     audit_env = dict(run_env, TL_K0_WAIT_AUDIT=str(trace)) if args.native else run_env
-    result = subprocess.run([args.adapter, *command, adapted], check=True, env=audit_env,
+    result = subprocess.run([args.adapter, *command, adapted], env=audit_env,
                             stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise ValueError(f"Wait adapter failed for {label}: {result.stderr}")
     witness = f'wait pass-through gfx90a {expected["kernel"]["name"]} changed=1'
     witness_lines = [witness]
     if args.native:
@@ -141,16 +143,42 @@ def verify_case(args, work, env, command, label, expected, *, check_wide=False):
         verify_plan_controls_output(args, command, work, run_env, lgkm, adapted, "lgkm")
 
 
+def verify_native_fixtures(args, work, env):
+    command = [args.adapter, "--emit-config", "k1", "--target", "gfx90a", "--output"]
+    native_env = dict(env, TL_K0_NATIVE_WAIT_PASS="1")
+    for fixture in ("scalar-partial-wait", "vmem-store-depth"):
+        result = subprocess.run([*command, work / f"{fixture}.s"], capture_output=True, text=True,
+                                env=dict(native_env, TL_K0_NATIVE_WAIT_FIXTURE=fixture))
+        if result.returncode != 0 or f"Checked native wait fixture: {fixture}" not in result.stderr.splitlines():
+            raise ValueError(f"{fixture} failed: {result.stderr}")
+    cases = {
+        "BUNDLE": "Unsupported native wait bundle: BUNDLE",
+        "S_MEMTIME": "Unsupported native wait instruction: S_MEMTIME",
+        "S_DCACHE_INV": "Unsupported native wait instruction: S_DCACHE_INV",
+        "S_SCRATCH_LOAD_DWORD_IMM": "Unsupported native wait instruction: S_SCRATCH_LOAD_DWORD_IMM",
+        "BUFFER_LOAD_DWORD_OFFSET": "Unsupported native wait instruction: BUFFER_LOAD_DWORD_OFFSET",
+        "partial-lgkm-soft-wait": "Unsupported native soft wait counters",
+        "partial-vmem-soft-wait": "Unsupported native soft wait counters",
+    }
+    for fixture, diagnostic in cases.items():
+        result = subprocess.run([*command, work / f"{fixture}.s"], capture_output=True, text=True,
+                                env=dict(native_env, TL_K0_NATIVE_WAIT_FIXTURE=fixture))
+        if result.returncode == 0 or f"LLVM ERROR: {diagnostic}" not in result.stderr.splitlines():
+            raise ValueError(f"{fixture} did not fail with the expected diagnostic: {result.stderr}")
+    print("Checked scalar partial waits, VMEM store depth, and unsupported native instructions")
+
+
 def run_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
     env = dict(os.environ, PATH="")
     for name in ("TL_K0_WAIT_AUDIT", "TL_K0_STINKY_WAITS", "TL_K0_STINKY_LGKM", "TL_K0_STINKY_TIGHTEN",
-                 "TL_K0_NATIVE_WAIT_PASS"):
+                 "TL_K0_NATIVE_WAIT_PASS", "TL_K0_NATIVE_WAIT_FIXTURE"):
         env.pop(name, None)
     target = ["--target", "gfx90a", "--output"]
     if args.k1:
         verify_case(args, work, env, ["--emit-config", "k1", *target], "K1", expected)
+        verify_native_fixtures(args, work, env)
         return
 
     request = work / "solution.yaml"

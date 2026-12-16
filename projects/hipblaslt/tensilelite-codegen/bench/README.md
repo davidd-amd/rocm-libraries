@@ -515,13 +515,17 @@ reference. [Timing table](results/gfx90a-k0-matrix-20261215.tsv)
 | One tile | Wide, prefetch 0, LTO off, backend O1 | −3.0% |
 | Few tiles | Wide, prefetch 1, LTO off, backend O2 | −5.9% |
 | Aligned | Wide, prefetch 1, LTO off, backend O2 | +11.9% |
-| Large | Wide, prefetch 1, LTO off, backend O2 | +7.6% |
+| Large | Wide, prefetch 1, LTO off, backend O2 | +7.6% vs. `MT32x32x32_MI16x16x1` (algorithm `16093`) |
 | Odd A stride | Wide B, prefetch 1, LTO off, backend O2 | +14.3% |
 | K-tail | Wide A, prefetch 1, LTO off, backend O2 | +57.4% |
 
 For one tile, the middle half of paired changes crossed zero. For few tiles,
-it ranged from −6.3% to −5.5%. The other 13 workloads favored the installed
-solution. Prefetch 1 had the lowest generated median on 14 workloads.
+it ranged from −6.3% to −5.5% in the matrix run. In the early-publication and
+alternating-load runs, the same wide prefetch-1 code object measured +2.56%
+and +0.37% against hipBLASLt on few tiles. Those runs used 32 launches per
+sample, compared with 16 in the matrix run. The other 13 matrix workloads
+favored the installed solution. Prefetch 1 had the lowest generated median
+on 14 workloads.
 Staging only the aligned operand produced the lowest generated median on
 both odd-stride workloads. These are results from one run on one GPU.
 
@@ -544,7 +548,9 @@ Both estimates start at container log creation and include container startup.
 The build estimate ends when the script wrote the manifest. The full-run
 estimate ends at the last write to the analysis file.
 
-Median GPU time per launch, with LTO enabled for the generated profiles:
+Median GPU time per launch, with LTO enabled for the generated profiles.
+The hipBLASLt heuristic selected `MT32x32x32_MI16x16x1` (algorithm
+`16093`) for `large`.
 
 | Workload | Installed hipBLASLt | Prefetch 1 | Prefetch 2 | Prefetch 2, early publication |
 | --- | ---: | ---: | ---: | ---: |
@@ -590,7 +596,8 @@ Median GPU time per launch from 101 measured rounds, with LTO on for LLVM:
 On `large`, alternating loads reduced paired time relative to default
 prefetch 2 by **3.44%** with LTO on and **3.25%** with LTO off. Both settings
 improved on early publication by **2.37%**. The LTO-on alternating kernel
-still took **4.26% longer** than installed hipBLASLt on that workload.
+took **4.26% longer** than the installed hipBLASLt `MT32x32x32_MI16x16x1`
+solution (algorithm `16093`, version code `100500`, revision `8faffed0f`).
 On `short-k`, alternating loads increased time relative to default
 prefetch 2 by **1.88%** with LTO on and **2.22%** with LTO off. Changes on
 `k-tail` overlapped same-image timing variation. The paired median favored
@@ -606,6 +613,10 @@ variants each used 68 vector, 20 accumulator, and 112 scalar registers.
 The installed kernel used buffer loads and the generated kernels used
 global loads. [Dispatch resources](results/gfx90a-k0-alternating-20261215/dispatch-summary.json)
 [Installed code object](results/gfx90a-k0-alternating-20261215/hipblaslt-code-objects.json)
+
+The MI210 runs measured paired changes on one GPU. They did not record
+clocks or power state, so the absolute times cannot establish scaling
+across GPU models.
 
 ## gfx942 hipBLASLt smoke test on Alola
 
@@ -644,14 +655,18 @@ Median GPU time per launch in microseconds:
 
 The other gfx942 profile uses scalar staging with LTO on. Installed
 hipBLASLt was faster than both profiles on all four timed workloads.
+For `large` the heuristic selected `MT32x32x32_MI16x16x1` (algorithm
+`246054`, version code `100400`, revision `62d3a262`).
 [gfx942 timing results](results/gfx942-k0-alola-20261215/results.json)
 [gfx942 correctness](results/gfx942-k0-alola-20261215/verification.json)
 [gfx942 build manifest](results/gfx942-k0-alola-20261215/manifest.json)
 [gfx942 paired analysis](results/gfx942-k0-alola-20261215/analysis.tsv)
 
 The other gfx950 profile uses wide staging with LTO off. On `large`, it
-took **12.05% less time** than installed hipBLASLt by paired median. The
-middle half of paired changes ranged from −12.38% to −11.83%. Installed
+took **12.05% less time** by paired median than the installed hipBLASLt
+`MT32x32x32_MI16x16x1` solution (algorithm `62155`, version code `100400`,
+revision `9811f2ea`). The middle half of paired changes ranged from
+−12.38% to −11.83%. Installed
 hipBLASLt led on the other three workloads. These results cover one run
 per GPU.
 [gfx950 timing results](results/gfx950-k0-alola-20261215/results.json)
@@ -664,16 +679,22 @@ per GPU.
 Job `68881757` compared scalar and wide staging on MI300X (gfx942).
 Job `68881758` repeated the MI355X (gfx950) comparison in a fresh
 allocation on the original node. Job `68881751` ran the same gfx950 code
-objects on an MI350X. Both profiles
-used prefetch 2 with LTO off and passed all 15 workloads against CPU GEMM
+objects on an MI350X. The follow-up manifests match the generator hashes
+of the scalar and wide LTO-off profiles built from `a53a1345a703` for the
+initial Alola runs. The follow-up receipts do not record the runner's
+source commit. Both profiles used prefetch 2 with LTO off and passed all
+15 workloads against CPU GEMM
 and installed hipBLASLt in all three jobs. Timing used 10 warmup rounds and 31
 measured rounds.
 
-On `large`, wide LLVM staging reduced paired median GPU time by **13.13%**
-on MI300X and **14.55%** on the fresh MI355X run. The middle half of paired
-changes ranged from −14.15% to −12.21% on MI300X and from −14.99% to
-−14.17% on MI355X. On MI350X the paired median reduction was **15.13%**
-with a middle-half range of −16.25% to −13.72%. Installed hipBLASLt led on
+On `large`, wide LLVM staging reduced paired median GPU time against the
+installed hipBLASLt `MT32x32x32_MI16x16x1` solution by **13.13%** on MI300X
+(algorithm `246054`) and **14.55%** on the fresh MI355X run (algorithm
+`62155`). The middle half of paired changes ranged from −14.15% to
+−12.21% on MI300X and from −14.99% to
+−14.17% on MI355X. On MI350X the paired median reduction against that
+same gfx950 solution was **15.13%** with a middle-half range of −16.25%
+to −13.72%. Installed hipBLASLt led on
 the other three timed cases on each GPU.
 
 Median GPU time per launch in microseconds:

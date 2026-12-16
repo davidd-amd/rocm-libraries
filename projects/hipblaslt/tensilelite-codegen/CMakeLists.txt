@@ -105,7 +105,9 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
             endif()
             tl_llvm_config(tl_llvm_bindir --bindir)
             find_program(TL_LLVM_DEVICE_CLANG NAMES amdclang++ clang++
-                HINTS "${tl_llvm_bindir}" REQUIRED)
+                PATHS "${tl_llvm_bindir}" NO_DEFAULT_PATH)
+            find_program(TL_LLVM_DEVICE_CLANG NAMES amdclang++ clang++
+                REQUIRED)
             execute_process(COMMAND "${TL_LLVM_DEVICE_CLANG}" --version
                 OUTPUT_VARIABLE tl_device_clang_version COMMAND_ERROR_IS_FATAL ANY)
             string(REGEX MATCH "[0-9]+\.[0-9]+\.[0-9]+" tl_sdk_number "${tl_llvm_version}")

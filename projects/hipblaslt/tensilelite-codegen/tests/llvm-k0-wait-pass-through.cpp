@@ -5,6 +5,7 @@
 #include "../app/k1-symbol.hpp"
 
 #include <llvm/ADT/BitVector.h>
+#include <llvm/ADT/StringSwitch.h>
 #include <llvm/CodeGen/MachineFunctionPass.h>
 #include <llvm/CodeGen/MachineInstrBuilder.h>
 #include <llvm/CodeGen/TargetInstrInfo.h>
@@ -81,6 +82,45 @@ unsigned max_keep(counter kind) {
 
 unsigned decode_vmcnt(unsigned packed) {
     return (packed & 15) | ((packed >> 10) & 48);
+}
+
+void check_native_instructions(const llvm::MachineFunction& function) {
+    const auto& tii = *function.getSubtarget().getInstrInfo();
+    for (const auto& block : function) {
+        for (const auto& instruction : block.instrs()) {
+            const auto opcode = tii.getName(instruction.getOpcode());
+            if (instruction.isBundle() || instruction.isBundled())
+                llvm::report_fatal_error(llvm::Twine("Unsupported native wait bundle: ") + opcode);
+            if (opcode == "S_WAITCNT_soft") {
+                const auto packed = static_cast<unsigned>(instruction.getOperand(0).getImm());
+                const auto vmem = decode_vmcnt(packed);
+                const auto lgkm = (packed >> 8) & lgkmcnt_max;
+                if ((vmem != 0 && vmem != vmcnt_max) || (lgkm != 0 && lgkm != lgkmcnt_max)
+                    || ((packed >> 4) & 7) != 7)
+                    llvm::report_fatal_error("Unsupported native soft wait counters");
+                continue;
+            }
+            if (instruction.isMetaInstruction())
+                continue;
+            // Admit only the asynchronous operations modeled for K0/K1. Use
+            // LLVM's memory and side-effect flags to catch unfamiliar families.
+            const bool supported = llvm::StringSwitch<bool>(opcode)
+                .Cases("GLOBAL_LOAD_DWORD", "GLOBAL_LOAD_DWORDX2", "GLOBAL_LOAD_DWORDX2_SADDR",
+                       "GLOBAL_LOAD_USHORT", "GLOBAL_STORE_DWORD", true)
+                .Cases("DS_READ_B64_gfx9", "DS_READ_U16_gfx9", "DS_WRITE_B16_gfx9", "DS_WRITE_B64_gfx9", true)
+                .Cases("S_LOAD_DWORD_IMM", "S_LOAD_DWORD_SGPR_IMM", "S_LOAD_DWORDX2_IMM",
+                       "S_LOAD_DWORDX2_IMM_ec", "S_LOAD_DWORDX2_SGPR_IMM_ec",
+                       "S_LOAD_DWORDX4_IMM_ec", "S_LOAD_DWORDX8_IMM_ec", true)
+                .Cases("S_AND_SAVEEXEC_B64", "S_OR_SAVEEXEC_B64", true)
+                .Cases("S_BARRIER", "S_ENDPGM", "S_WAITCNT", "S_WAITCNT_lds_direct", true)
+                .Default(false);
+            if (!supported && (instruction.mayLoadOrStore() || instruction.hasUnmodeledSideEffects()
+                               || instruction.isInlineAsm() || instruction.isCall()
+                               || opcode.starts_with("S_WAIT") || opcode.starts_with("S_MEM")
+                               || opcode.starts_with("S_DCACHE") || opcode.starts_with("S_SCRATCH")))
+                llvm::report_fatal_error(llvm::Twine("Unsupported native wait instruction: ") + opcode);
+        }
+    }
 }
 
 bool is_wide_block(const llvm::MachineBasicBlock& block) {
@@ -390,6 +430,66 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
     llvm::report_fatal_error("LGKM or wide VMEM wait queues failed to converge");
 }
 
+// Exercise the planner on physical MachineInstrs at its normal pass boundary.
+// The fixture is removed before the real function is analyzed or emitted.
+void check_native_fixture(llvm::MachineFunction& function, llvm::StringRef fixture) {
+    auto& entry = function.front();
+    const auto original = entry.begin();
+    const auto& tii = *function.getSubtarget().getInstrInfo();
+    const auto& tri = *function.getSubtarget().getRegisterInfo();
+    const auto build = [&](llvm::StringRef name) {
+        for (unsigned opcode = 0; opcode < tii.getNumOpcodes(); ++opcode)
+            if (tii.getName(opcode) == name)
+                return llvm::BuildMI(entry, original, llvm::DebugLoc(), tii.get(opcode));
+        llvm::report_fatal_error(llvm::Twine("Missing fixture opcode: ") + name);
+    };
+    const bool scalar_partial = fixture == "scalar-partial-wait";
+    if (!scalar_partial && fixture != "vmem-store-depth") {
+        if (fixture == "partial-lgkm-soft-wait")
+            build("S_WAITCNT_soft").addImm(0xC17F);
+        else if (fixture == "partial-vmem-soft-wait")
+            build("S_WAITCNT_soft").addImm(0x0F71);
+        else
+            build(fixture);
+        check_native_instructions(function);
+        llvm::report_fatal_error("Native wait adapter accepted an unsupported fixture");
+    }
+
+    const auto reg = [&](llvm::StringRef name) {
+        for (unsigned number = 1; number < tri.getNumRegs(); ++number)
+            if (name == tri.getName(number))
+                return llvm::Register(number);
+        llvm::report_fatal_error(llvm::Twine("Missing fixture register: ") + name);
+    };
+    llvm::MachineInstr* consumer;
+    if (scalar_partial) {
+        const auto first = reg("SGPR0");
+        const auto second = reg("SGPR1");
+        const auto base = reg("SGPR4_SGPR5");
+        build("S_LOAD_DWORD_IMM").addReg(first, llvm::RegState::Define).addReg(base).addImm(0).addImm(0);
+        build("S_LOAD_DWORD_IMM").addReg(second, llvm::RegState::Define).addReg(base).addImm(4).addImm(0);
+        build("S_WAITCNT").addImm(0xC17F); // lgkmcnt(1)
+        consumer = build("S_MOV_B32").addReg(reg("SGPR2"), llvm::RegState::Define).addReg(first).getInstr();
+    } else {
+        const auto loaded = reg("VGPR0");
+        const auto address = reg("VGPR1_VGPR2");
+        build("GLOBAL_LOAD_DWORD").addReg(loaded, llvm::RegState::Define).addReg(address).addImm(0).addImm(0);
+        build("GLOBAL_STORE_DWORD").addReg(address).addReg(reg("VGPR3")).addImm(4).addImm(0);
+        consumer = build("V_MOV_B32_e32").addReg(reg("VGPR4"), llvm::RegState::Define).addReg(loaded).getInstr();
+        build("S_WAITCNT").addImm(0x0F70); // vmcnt(0)
+    }
+    check_native_instructions(function);
+    const auto plan = plan_waits(function, scalar_partial ? counter::lgkm : counter::vmem, true);
+    const unsigned required_count = scalar_partial ? 0 : 1;
+    if (std::none_of(plan.begin(), plan.end(), [&](const auto& site) {
+            return site.anchor == consumer && site.keep == required_count && !site.materialize_marker;
+        }))
+        llvm::report_fatal_error(scalar_partial ? "Scalar consumer requires lgkmcnt(0) after a partial wait"
+                                                : "VMEM consumer requires vmcnt(1) after an intervening store");
+    entry.erase(entry.begin(), original);
+    llvm::errs() << "Checked native wait fixture: " << fixture << '\n';
+}
+
 struct wait_audit {
     llvm::json::Array vmem, lgkm, lgkm_markers;
 };
@@ -494,6 +594,11 @@ private:
         if (vmem || lgkm) {
             if (function.getSubtarget().getCPU() != "gfx90a" || !(k0 || (native_only && k1)))
                 llvm::report_fatal_error("The wait adapter requires gfx90a K0 or K1");
+            if (native_only) {
+                if (const char* fixture = std::getenv("TL_K0_NATIVE_WAIT_FIXTURE"))
+                    check_native_fixture(function, fixture);
+                check_native_instructions(function);
+            }
             auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
             auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only) : std::vector<wait_site>{};
             if (vmem && plan.empty())
@@ -523,9 +628,6 @@ private:
                     auto& mi = *it++;
                     const auto name = tii.getName(mi.getOpcode());
                     if (name == "S_WAITCNT_soft") {
-                        const auto packed = static_cast<unsigned>(mi.getOperand(0).getImm());
-                        if (((packed >> 4) & 7) != 7)
-                            llvm::report_fatal_error("Unmodeled export wait");
                         mi.eraseFromParent();
                     } else if (name == "S_WAITCNT_lds_direct") {
                         // The supported kernel has no direct-to-LDS VMEM instructions.
