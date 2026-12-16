@@ -192,7 +192,9 @@ CMake looks for `llvm-bolt-19` and `merge-fdata-19` or their unversioned
 names. Set `TL_LLVM_BOLT` and `TL_LLVM_MERGE_FDATA` to absolute paths
 if needed. The target builds both generator pairs, trains on K0 and K1
 with device LTO off, and applies the merged profile to both adapters.
-Direct instrumentation of the LTO-on executable crashed with BOLT 19.1.1.
+Full instrumentation of the LTO-on executable crashed with BOLT 19.1.1.
+Restricting instrumentation to hot functions worked in a follow-up.
+The existing shared profile was as fast or faster in the paired comparisons.
 
 The target matches full assembly, ELF, linked HSACO, and launch ABI against
 stock LLVM before measuring CPU time. It verifies every timed assembly
@@ -200,7 +202,12 @@ with device LTO on and off across K0 prefetch 0, 1 and 2 and K1. For
 consistent comparisons, run it on an otherwise idle host. The default
 is 48 paired rounds. Set `TL_BOLT_BENCHMARK_ROUNDS` to change it.
 Each run prints a fresh directory under `$build_on/host-bolt/` containing
-the optimized binaries, logs and raw `timings.tsv`.
+the optimized binaries, checked artifacts and raw `timings.tsv`. The target
+reuses verified BOLT outputs when the adapter executables, BOLT tools and
+workflow script match. It reruns the stock comparisons and timings on every
+invocation. Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training
+profile and rebuild both optimized executables. In one rerun, artifact
+preparation took 57.12 seconds from scratch and 0.21 seconds with reuse.
 
 On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
 by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The
