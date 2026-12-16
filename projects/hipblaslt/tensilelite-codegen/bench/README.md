@@ -1436,6 +1436,42 @@ precision cases, each with 16,777,216 outputs and 28,696 canary slots per
 arm. The runner also passed the standard LLVM and hipBLASLt correctness
 check with the optional arm disabled.
 
+### Performance on MI350X
+
+Two separate allocations on one MI350X node ran the `4096³` single-batch comparison
+with FP16 inputs and an FP32 destination. All arms passed exact CPU
+comparison, including both FP32 precision cases and every destination
+canary, before 10 warmup rounds and 31 shuffled paired rounds. Each sample
+timed two launches with HIP stream events. The post-timing check passed
+after two more launches per arm.
+
+The benchmark used source from `bbde627e9ba`. It reused the wide prefetch-2,
+LTO-off LLVM K0 object from `a53a1345a703` with SHA-256
+`49972afeccf9d4cb8fca2c26d03500d1e6214d83cff4fb5037393566b716aefe`.
+The rocKE Python lowerer and the Clang 22 `-O2` recipe above produced object
+SHA-256 `88830a628230f9028717a5297198ae917f9b9b0adeeb46e514d9ecc82abf3a8d`.
+Installed hipBLASLt selected `MT32x32x32_MI16x16x1` in both allocations
+(algorithm `62155`, version code `100400`, revision `9811f2ea`).
+HIP reported runtime and driver version code `71460850`.
+
+| Paired GPU time | First allocation median (p25–p75) | Fresh allocation median (p25–p75) |
+| --- | ---: | ---: |
+| rocKE split-K vs wide LLVM K0 | +353.59% (+343.70% to +362.49%) | +357.32% (+337.41% to +365.97%) |
+| rocKE split-K vs selected hipBLASLt | +307.86% (+283.68% to +333.45%) | +302.33% (+284.67% to +333.45%) |
+| Wide LLVM K0 vs selected hipBLASLt | −10.00% (−15.83% to −5.38%) | −11.81% (−16.50% to −5.00%) |
+| Identical LLVM image vs wide LLVM K0 | −5.48% (−12.07% to −0.18%) | −4.12% (−9.87% to +0.75%) |
+
+Positive values indicate longer GPU time. The rocKE gap exceeded the
+identical-image control in both allocations. The wide LLVM K0 and
+hipBLASLt ranges overlapped the control's variation. These results cover the
+tested split-K tile and the named hipBLASLt solution on this workload.
+
+A separate 31-sample diagnostic inserted stream events between the three
+rocKE operations. The median per-sample shares were 93.4% for the GEMM,
+6.2% for the output copy and 0.4% for the workspace reset. The paired
+comparison includes all three device operations and amortizes the
+one-time host B repack and upload.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed
