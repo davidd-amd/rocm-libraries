@@ -16,6 +16,10 @@ option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM ge
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
 option(TL_ENABLE_HOST_BOLT "Enable the gfx90a host BOLT experiment" OFF)
+set(TL_LLVM_REGISTER_SOURCE "" CACHE PATH "Pinned ROCm LLVM source tree for register-analysis overlays")
+if(TL_LLVM_REGISTER_SOURCE AND NOT TL_ENABLE_HOST_BOLT)
+    message(FATAL_ERROR "TL_LLVM_REGISTER_SOURCE requires TL_ENABLE_HOST_BOLT")
+endif()
 set(TL_STINKYTOFU_WAIT_CHECKER "" CACHE FILEPATH "StinkyTofu waitcnt_check.py for the K0 wide-loop wait audit")
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
 if(TL_ENABLE_HOST_BOLT AND
@@ -386,16 +390,20 @@ if(BUILD_TESTING)
             if(TL_STINKYTOFU_WAIT_CHECKER)
                 set(wait_checker_args --checker "${TL_STINKYTOFU_WAIT_CHECKER}")
             endif()
-            # Compile the normal entry point again and replace only the wait-pass factory at link time.
-            add_prototype_executable(generator-llvm-wait-pass-through main.cpp)
-            target_sources(generator-llvm-wait-pass-through PRIVATE tests/llvm-k0-wait-pass-through.cpp)
-            target_compile_definitions(generator-llvm-wait-pass-through PRIVATE
-                TL_ENABLE_LLVM_ORDINARY TL_ENABLE_LLVM_LDS_PILOT)
             set_source_files_properties(tests/llvm-k0-wait-pass-through.cpp
                 PROPERTIES COMPILE_OPTIONS -fno-rtti)
-            target_link_libraries(generator-llvm-wait-pass-through PRIVATE llvm-ordinary llvm-k0-yaml)
-            target_link_options(generator-llvm-wait-pass-through PRIVATE
-                "LINKER:--wrap=_ZN4llvm26createSIInsertWaitcntsPassEv")
+            # Compile the normal entry point again and replace the wait-pass factory at link time.
+            function(tl_add_wait_adapter name)
+                add_prototype_executable(${name} main.cpp)
+                target_sources(${name} PRIVATE tests/llvm-k0-wait-pass-through.cpp)
+                target_compile_definitions(${name} PRIVATE TL_ENABLE_LLVM_ORDINARY TL_ENABLE_LLVM_LDS_PILOT)
+                target_link_libraries(${name} PRIVATE llvm-ordinary llvm-k0-yaml)
+                target_link_options(${name} PRIVATE "LINKER:--wrap=_ZN4llvm26createSIInsertWaitcntsPassEv")
+                if(TL_ENABLE_HOST_BOLT)
+                    target_link_options(${name} PRIVATE "LINKER:--emit-relocs")
+                endif()
+            endfunction()
+            tl_add_wait_adapter(generator-llvm-wait-pass-through)
             add_test(NAME llvm-k0-wait-pass-through COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_wait_pass_through.py"
                 --stock "$<TARGET_FILE:generator-llvm-ordinary>"
@@ -410,8 +418,10 @@ if(BUILD_TESTING)
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
             set_tests_properties(llvm-k0-wait-pass-through llvm-k1-wait-pass-through
                 PROPERTIES LABELS "integration;cpu-assembly")
+            if(TL_LLVM_REGISTER_SOURCE)
+                include(cmake/register-analysis.cmake)
+            endif()
             if(TL_ENABLE_HOST_BOLT)
-                target_link_options(generator-llvm-wait-pass-through PRIVATE "LINKER:--emit-relocs")
                 if(NOT TL_ENABLE_LLVM_LTO)
                     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bolt-lto-off-$<CONFIG>.txt"
                         CONTENT "${CMAKE_CURRENT_SOURCE_DIR}\n$<TARGET_FILE:generator-llvm-ordinary>\n$<TARGET_FILE:generator-llvm-wait-pass-through>\n")

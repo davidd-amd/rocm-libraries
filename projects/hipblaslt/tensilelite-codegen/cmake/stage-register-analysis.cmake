@@ -1,0 +1,33 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+cmake_minimum_required(VERSION 3.20)
+
+file(REMOVE "${OUTPUT_DIR}/ready")
+
+# ROCm LLVM f58b06dce1f9c15707c5f808fd002e18c2accf7e.
+function(stage source expected)
+    file(SHA256 "${LLVM_SOURCE}/${source}" actual)
+    if(NOT actual STREQUAL expected)
+        message(FATAL_ERROR "${source} does not match the pinned ROCm LLVM source")
+    endif()
+    foreach(version stock patched)
+        configure_file("${LLVM_SOURCE}/${source}" "${OUTPUT_DIR}/${version}/${source}" COPYONLY)
+    endforeach()
+endfunction()
+
+set(header_hash 3215e7f75770ad1840cf773a8a272d6355d12d595e185efab065bf06c16693f6)
+file(SHA256 "${LLVM_HEADERS}/llvm/CodeGen/LiveVariables.h" sdk_header_hash)
+if(NOT sdk_header_hash STREQUAL header_hash)
+    message(FATAL_ERROR "The ROCm LLVM SDK LiveVariables.h does not match the pinned source")
+endif()
+stage(llvm/include/llvm/CodeGen/LiveVariables.h "${header_hash}")
+stage(llvm/lib/CodeGen/LiveVariables.cpp c02a21af200d5e49db268467a5004a512444b2bbfd711b7b44dbbf219be96b4d)
+stage(llvm/lib/CodeGen/LiveIntervals.cpp 25d2bf60a0ce4c89141fe7cb70022678d2f2584477bc309af67bc5ac626d0dc8)
+
+foreach(change sparse-liveness sparse-interval-predecessors)
+    execute_process(COMMAND "${PATCH_COMMAND}" --batch --forward -p1 -i "${PATCH_DIR}/${change}.patch"
+        WORKING_DIRECTORY "${OUTPUT_DIR}/patched" COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+
+file(TOUCH "${OUTPUT_DIR}/ready")

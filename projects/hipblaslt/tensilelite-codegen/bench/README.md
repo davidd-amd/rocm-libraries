@@ -725,6 +725,29 @@ entire emitted files with `cmp`, assemble both using the pinned
 with `cmp` as well. The liveness probe patch uses the same file
 and should be applied to a separate copy of the pinned source.
 
+**Building all three register-analysis variants with CMake.** Use the
+same two wide-staging BOLT builds described above. Set
+`TL_LLVM_REGISTER_SOURCE` in both to the checked-out or exported ROCm
+LLVM source tree at `f58b06dce1f9c15707c5f808fd002e18c2accf7e`.
+
+```sh
+for build in "$build_off" "$build_on"; do
+  cmake -B "$build" -DTL_LLVM_REGISTER_SOURCE="$llvm_source"
+  cmake --build "$build" --target llvm-register-analysis-overlays
+done
+```
+
+The build copies and verifies three LLVM source files and applies the
+two standalone patches inside the build directory. The
+`generator-llvm-register-stock` control recompiles both stock
+translation units with the same flags as the two candidates.
+`generator-llvm-register-liveness` changes only physical-register
+liveness. `generator-llvm-register-both` also uses the predecessor bit
+vector. All three retain the wait adapter command line. These link-time
+overlays are for local measurements against the pinned static SDK.
+The liveness patch changes private LLVM declarations, so releasing it
+as part of an LLVM backend requires rebuilding the SDK with the patch.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
