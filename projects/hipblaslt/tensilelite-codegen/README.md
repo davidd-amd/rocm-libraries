@@ -184,13 +184,13 @@ LLVM 22 static SDK configuration. Use a separate build directory for each
 `TL_ENABLE_LLVM_LTO` setting. The CTest links a second copy of the normal
 generator entry point and uses the host linker's `--wrap` option to replace
 the AMDGPU wait-pass factory. The adapter runs on LLVM's machine function
-after register allocation. With wide staging enabled, CTest exercises the
-replacement wait pass. The scalar-only configuration tests delegation to
-the stock wait pass.
+after register allocation. CTest exercises the replacement wait pass for
+K1 and for K0 builds with wide staging enabled. Scalar-only K0 builds
+exercise delegation to the stock wait pass.
 
 ```sh
 cmake --build "$build" --target generator-llvm-ordinary generator-llvm-wait-pass-through
-ctest --test-dir "$build" --no-tests=error --output-on-failure -R '^llvm-k0-wait-pass-through$'
+ctest --test-dir "$build" --no-tests=error --output-on-failure -R '^llvm-k[01]-wait-pass-through$'
 ```
 
 For prefetch 0, 1 and 2, the test requires exactly one invocation of the
@@ -212,11 +212,12 @@ comparison. Enable both `TL_LLVM_K0_EARLY_LDS_PUBLISH` and
 `TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS` in a separate build to compare the
 alternating schedule.
 
-The adapter runs StinkyTofu-style queues on LLVM's `MachineFunction`.
-It reads CFG edges and physical register units and merges separate
-incoming queues. In adapter-only mode it plans both `vmcnt` and
-`lgkmcnt` across gfx90a K0, including the scalar fallback, output loads,
-and barriers. VMEM stores count toward outstanding VMEM operations.
+The adapter reads control-flow edges and physical register units from LLVM's
+`MachineFunction`. For whole-kernel VMEM analysis it merges possible load
+destinations at each wait-counter depth. That bounds the state even when
+many paths flow into the same block. It retains separate incoming queues
+for LGKM, where scalar loads can complete out of order. VMEM stores count
+toward outstanding VMEM operations.
 The adapter materializes needed wait markers and removes redundant
 markers before continuing code generation. It skips LLVM's stock wait
 pass. Emission takes one generator invocation and needs no Python,
@@ -270,6 +271,22 @@ cmp "$out/k0-stinky.s" "$out/k0-stock.s"
 To compare individual parts with LLVM still running its wait pass, use
 `TL_K0_STINKY_WAITS=1` for wide-path VMEM or `TL_K0_STINKY_LGKM=1`
 for whole-kernel LGKM.
+
+For K1, use the same adapter switch and the existing `--emit-config k1`
+request.
+
+```sh
+TL_K0_NATIVE_WAIT_PASS=1 "$build/generator-llvm-wait-pass-through" \
+  --emit-config k1 --target gfx90a --output "$out/k1-adapter.s"
+"$build/generator-llvm-ordinary" \
+  --emit-config k1 --target gfx90a --output "$out/k1-stock.s"
+cmp "$out/k1-adapter.s" "$out/k1-stock.s"
+```
+
+K1 matched all 20 stock waits with LTO on and off and preserved the
+144-byte argument segment, wave64, and ten preloaded argument words.
+The CPU checks compared the entire assembly, assembled ELF, and linked
+HSACO byte for byte.
 
 Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the first command to
 save diagnostic data for `k0_wait_queue_audit.py --trace … --checker …`.

@@ -393,7 +393,14 @@ if(BUILD_TESTING)
                 --adapter "$<TARGET_FILE:generator-llvm-wait-pass-through>" ${wait_mode_args} ${wait_checker_args}
                 --reference "${fixture_dir}/k0.s"
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-            set_tests_properties(llvm-k0-wait-pass-through PROPERTIES LABELS "integration;cpu-assembly")
+            add_test(NAME llvm-k1-wait-pass-through COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_wait_pass_through.py" --k1 --native
+                --stock "$<TARGET_FILE:generator-llvm-ordinary>"
+                --adapter "$<TARGET_FILE:generator-llvm-wait-pass-through>"
+                --reference "${fixture_dir}/k1/kernel.s"
+                --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+            set_tests_properties(llvm-k0-wait-pass-through llvm-k1-wait-pass-through
+                PROPERTIES LABELS "integration;cpu-assembly")
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B
