@@ -1,7 +1,9 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Emit the rocKE split-K candidate's LLVM IR for the gfx950 K0 comparison."""
+"""Emit the rocKE split-K candidate's LLVM IR for the K0 comparison."""
+
+import argparse
 
 from rocke.core.lower_llvm import lower_kernel_to_llvm
 from rocke.instances.common.gemm_universal import (
@@ -14,8 +16,11 @@ from rocke.instances.common.gemm_universal import (
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=("gfx942", "gfx950"), default="gfx950")
+    target = parser.parse_args().target
     spec = UniversalGemmSpec(
-        name="r1_gfx950_split2",
+        name=f"r1_{target}_split2",
         tile=TileSpec(
             tile_m=64, tile_n=64, tile_k=32, warp_m=2, warp_n=2, warp_k=1,
             warp_tile_m=16, warp_tile_n=16, warp_tile_k=16,
@@ -26,8 +31,8 @@ def main():
         data=DataSpec(dtype_a="fp16", dtype_b="fp16", dtype_c="fp16", dtype_acc="fp32", layout="RCR"),
         wave_size=64,
     )
-    kernel = build_universal_gemm(spec, arch="gfx950")
-    print(lower_kernel_to_llvm(kernel, arch="gfx950", llvm_flavor="llvm22"), end="")
+    kernel = build_universal_gemm(spec, arch=target)
+    print(lower_kernel_to_llvm(kernel, arch=target, llvm_flavor="llvm22"), end="")
 
 
 if __name__ == "__main__":

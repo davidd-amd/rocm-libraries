@@ -1415,13 +1415,13 @@ Median GPU time per launch in microseconds:
 
 [MI350X timing results](results/gfx950-k0-mi350x-repeat-20261215/results.json) · [Correctness](results/gfx950-k0-mi350x-repeat-20261215/verification.json) · [Build manifest](results/gfx950-k0-mi350x-repeat-20261215/manifest.json) · [Paired analysis](results/gfx950-k0-mi350x-repeat-20261215/analysis.tsv)
 
-## Compare the rocKE split-K prototype on gfx950
+## Compare the rocKE split-K prototype on gfx942 and gfx950
 
-The optional rocKE arm runs the single-batch `large` and `k-tail` cases
-with FP16 inputs, FP32 accumulation and output, and zero beta. Use a
-gfx950 ROCm container with an installed hipBLASLt catalog,
+The optional rocKE arm runs single-batch `large` on gfx942 and gfx950,
+and `k-tail` on gfx950. It uses FP16 inputs, FP32 accumulation and output, and zero beta. Use a
+matching ROCm container with an installed hipBLASLt catalog,
 the wide prefetch-2 LLVM K0 object built with device LTO off, and the
-rocKE gfx950 symbol compiled for 64×64×32 tiles and two K slices. The
+rocKE symbol compiled for 64×64×32 tiles and two K slices. The
 rocKE object uses three pointers followed by three 32-bit dimensions and
 accumulates into a dense FP32 buffer.
 
@@ -1432,11 +1432,12 @@ To build the rocKE object, use the Python package from rocKE revision
 
 ```sh
 bench=projects/hipblaslt/tensilelite-codegen/bench
+target=gfx950   # Use gfx942 for the other large comparison.
 PYTHONPATH="$rocke_python" ROCKE_BACKEND=python \
-  python3 -B "$bench/rocke-k0-gfx950.py" >rocke-k0.ll
-"$LLVM_BIN/clang++" -x ir -S --target=amdgcn-amd-amdhsa -mcpu=gfx950 \
+  python3 -B "$bench/rocke-k0-gfx950.py" --target "$target" >rocke-k0.ll
+"$LLVM_BIN/clang++" -x ir -S --target=amdgcn-amd-amdhsa -mcpu="$target" \
   -nogpulib -O2 rocke-k0.ll -o rocke-k0.s
-"$LLVM_BIN/llvm-mc" --triple=amdgcn-amd-amdhsa --mcpu=gfx950 \
+"$LLVM_BIN/llvm-mc" --triple=amdgcn-amd-amdhsa --mcpu="$target" \
   --filetype=obj rocke-k0.s -o rocke-k0.o
 "$LLVM_BIN/ld.lld" -shared rocke-k0.o -o rocke-k0.hsaco
 rocke_image=rocke-k0.hsaco
@@ -1457,7 +1458,7 @@ c++ -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
 
 umask 077
 LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-  ./k0-bench --target gfx950 --rocke "$rocke_image" "$rocke_symbol" \
+  ./k0-bench --target "$target" --rocke "$rocke_image" "$rocke_symbol" \
   0 10 31 large "$k0_symbol" wide "$k0_image" control "$k0_image" \
   --time-hipblaslt --batch-timing >comparison.tsv
 ```
@@ -1561,6 +1562,43 @@ Across 31 paired rounds, `compv4` took a median 4.15% less GPU time than
 not resolve the pipeline effect above the variation. The `compv4` arm
 took 4.78× the paired GPU time of wide LLVM K0 and 4.00× the named
 hipBLASLt solution recorded above, with reset and scatter included.
+
+### Performance on MI308X
+
+The gfx942 run used one MI308X and the same `4096³` FP16-input, FP32-output
+workload. All four arms passed exact CPU and padding checks before and
+after timing, including both FP32 sentinel placements before timing.
+The run used 10 warmup rounds, 31 paired rounds, and one launch per
+sample. The rocKE object had SHA-256
+`62967d7bf61df1e0bf4c17131fb8ffe9f2145f08e72339993bdbda08d25968f2`.
+Wide prefetch-2 LLVM used object
+`0b71ac2752cd6df4c3929ac680a9c9428307e49dbb269b0e498028cd09bb46e8`.
+Installed hipBLASLt selected `MT32x32x32_MI16x16x1` (algorithm
+`246054`, version code `100400`, revision `62d3a262`).
+
+| Paired GPU time | Median (p25–p75) |
+| --- | ---: |
+| rocKE split-K vs wide LLVM K0 | +371.26% (+370.44% to +371.50%) |
+| rocKE split-K vs selected hipBLASLt | +346.65% (+346.45% to +347.12%) |
+| Wide LLVM K0 vs selected hipBLASLt | −5.16% (−5.26% to −5.08%) |
+| Identical LLVM image vs wide LLVM K0 | −0.01% (−0.13% to +0.10%) |
+
+### Performance against a larger hipBLASLt tile on MI350X
+
+A separate `4096³` run asked the installed hipBLASLt heuristic for 32
+candidates under the same 128 MiB workspace cap. The first result was
+again algorithm `62155` with a 32×32 tile. The first returned candidate
+with both tile dimensions at least 64 was algorithm `63943`, with a
+256×256 tile and zero workspace, in version code `100400`, revision
+`9811f2ea`.
+
+The 256×256 kernel and both copies of the same wide LLVM K0 image passed
+exact checks against the CPU reference, including destination padding.
+Over 31 paired rounds after 10 warmup rounds, timing two launches per
+sample, the 256×256 kernel took **85.65% less GPU time** than wide LLVM K0
+(middle half 85.49% to 85.76% less). The duplicate LLVM image was 0.37%
+faster by paired median (middle half −1.07% to +1.04%). The earlier
+wide LLVM result applies to the 32×32 hipBLASLt solution.
 
 ## Time grouped K1 separately
 

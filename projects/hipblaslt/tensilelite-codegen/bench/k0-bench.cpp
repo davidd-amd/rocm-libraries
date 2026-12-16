@@ -272,8 +272,10 @@ int run(int argc, char** argv) {
     }
 
     if (rocke_image) {
-        if (target != "gfx950" || (spec->name != "large" && spec->name != "k-tail") || !time_hipblaslt)
-            throw std::invalid_argument("rocKE comparison requires gfx950 large or k-tail with --time-hipblaslt");
+        const bool large = spec->name == "large" && (target == "gfx942" || target == "gfx950");
+        const bool padded_tail = spec->name == "k-tail" && target == "gfx950";
+        if ((!large && !padded_tail) || !time_hipblaslt)
+            throw std::invalid_argument("rocKE comparison requires gfx942 large or gfx950 large/k-tail with --time-hipblaslt");
         for (int index = 6; index < image_args_end; index += 2)
             if (std::string_view(argv[index]) == "rocke")
                 throw std::invalid_argument("rocke is reserved for the rocKE timing profile");
