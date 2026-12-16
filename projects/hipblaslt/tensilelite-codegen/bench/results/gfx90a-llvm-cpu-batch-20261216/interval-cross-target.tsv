@@ -1,0 +1,9 @@
+device_lto	target	request	mode	assembly	elf	hsaco
+on	gfx942	k0	sparse	True	True	True
+on	gfx950	k0	sparse	True	True	True
+on	gfx950	k1	sparse	True	True	True
+on	gfx950	k0-16x16	sparse	True	True	True
+off	gfx942	k0	sparse	True	True	True
+off	gfx950	k0	sparse	True	True	True
+off	gfx950	k1	sparse	True	True	True
+off	gfx950	k0-16x16	sparse	True	True	True

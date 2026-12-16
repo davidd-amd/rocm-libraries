@@ -1,0 +1,59 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -19,6 +19,25 @@
+
+ #include "llvm/CodeGen/LiveInterval.h"
+ #include "LiveRangeUtils.h"
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++struct RangeFindProbe {
++  unsigned Mode = 0;
++  bool Counts = std::getenv("TL_RANGE_COUNTS") != nullptr;
++  unsigned Calls = 0, Empty = 0, Small = 0, InFirst = 0, PastLast = 0;
++  RangeFindProbe() {
++    if (const char *Name = std::getenv("TL_RANGE_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Name, nullptr, 10));
++  }
++  ~RangeFindProbe() {
++    if (Counts)
++      std::fprintf(stderr, "range counts %u %u %u %u %u\n", Calls, Empty,
++                   Small, InFirst, PastLast);
++  }
++};
++} // namespace
+ #include "RegisterCoalescer.h"
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -348,6 +367,30 @@
+ //===----------------------------------------------------------------------===//
+
+ LiveRange::iterator LiveRange::find(SlotIndex Pos) {
++  static thread_local RangeFindProbe Probe;
++  if (Probe.Counts) {
++    ++Probe.Calls;
++    Probe.Empty += empty();
++    Probe.Small += size() <= 4;
++    if (!empty()) {
++      Probe.InFirst += Pos < begin()->end;
++      Probe.PastLast += (end() - 1)->end <= Pos;
++    }
++  }
++  if (Probe.Mode == 1 && size() <= 4) {
++    auto I = begin();
++    while (I != end() && I->end <= Pos)
++      ++I;
++    return I;
++  }
++  if (Probe.Mode == 2) {
++    if (empty())
++      return end();
++    if (Pos < begin()->end)
++      return begin();
++    if ((end() - 1)->end <= Pos)
++      return end();
++  }
+   return llvm::partition_point(*this,
+                                [&](const Segment &X) { return X.end <= Pos; });
+ }

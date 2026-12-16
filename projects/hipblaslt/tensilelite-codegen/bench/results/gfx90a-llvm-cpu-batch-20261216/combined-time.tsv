@@ -1,0 +1,1281 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	both	76.636
+on	k0-pgr2	generation	0	schedule	78.828
+on	k0-pgr2	generation	0	emit	78.469
+on	k0-pgr2	generation	0	control	77.286
+on	k0-pgr2	generation	1	schedule	77.318
+on	k0-pgr2	generation	1	control	78.290
+on	k0-pgr2	generation	1	both	76.989
+on	k0-pgr2	generation	1	emit	82.178
+on	k0-pgr2	generation	2	both	78.104
+on	k0-pgr2	generation	2	emit	77.335
+on	k0-pgr2	generation	2	schedule	78.237
+on	k0-pgr2	generation	2	control	76.914
+on	k0-pgr2	generation	3	both	77.026
+on	k0-pgr2	generation	3	schedule	77.348
+on	k0-pgr2	generation	3	emit	78.064
+on	k0-pgr2	generation	3	control	78.326
+on	k0-pgr2	generation	4	control	77.822
+on	k0-pgr2	generation	4	schedule	79.174
+on	k0-pgr2	generation	4	both	82.522
+on	k0-pgr2	generation	4	emit	77.681
+on	k0-pgr2	generation	5	emit	79.092
+on	k0-pgr2	generation	5	schedule	80.768
+on	k0-pgr2	generation	5	control	81.895
+on	k0-pgr2	generation	5	both	82.115
+on	k0-pgr2	generation	6	control	80.762
+on	k0-pgr2	generation	6	emit	77.585
+on	k0-pgr2	generation	6	both	76.422
+on	k0-pgr2	generation	6	schedule	77.587
+on	k0-pgr2	generation	7	schedule	77.612
+on	k0-pgr2	generation	7	emit	76.783
+on	k0-pgr2	generation	7	both	83.404
+on	k0-pgr2	generation	7	control	82.601
+on	k0-pgr2	generation	8	both	78.571
+on	k0-pgr2	generation	8	control	79.375
+on	k0-pgr2	generation	8	schedule	81.541
+on	k0-pgr2	generation	8	emit	77.808
+on	k0-pgr2	generation	9	control	82.458
+on	k0-pgr2	generation	9	emit	81.406
+on	k0-pgr2	generation	9	both	77.838
+on	k0-pgr2	generation	9	schedule	78.342
+on	k0-pgr2	generation	10	schedule	77.648
+on	k0-pgr2	generation	10	both	77.302
+on	k0-pgr2	generation	10	emit	78.423
+on	k0-pgr2	generation	10	control	78.479
+on	k0-pgr2	generation	11	both	77.321
+on	k0-pgr2	generation	11	emit	77.793
+on	k0-pgr2	generation	11	schedule	77.704
+on	k0-pgr2	generation	11	control	78.036
+on	k0-pgr2	generation	12	emit	78.087
+on	k0-pgr2	generation	12	schedule	77.515
+on	k0-pgr2	generation	12	both	77.333
+on	k0-pgr2	generation	12	control	77.318
+on	k0-pgr2	generation	13	both	76.698
+on	k0-pgr2	generation	13	emit	77.469
+on	k0-pgr2	generation	13	schedule	77.313
+on	k0-pgr2	generation	13	control	78.410
+on	k0-pgr2	generation	14	schedule	77.444
+on	k0-pgr2	generation	14	emit	77.635
+on	k0-pgr2	generation	14	both	76.788
+on	k0-pgr2	generation	14	control	77.697
+on	k0-pgr2	generation	15	emit	77.771
+on	k0-pgr2	generation	15	control	78.085
+on	k0-pgr2	generation	15	both	77.403
+on	k0-pgr2	generation	15	schedule	77.114
+on	k0-pgr2	generation	16	control	77.401
+on	k0-pgr2	generation	16	both	76.789
+on	k0-pgr2	generation	16	emit	77.903
+on	k0-pgr2	generation	16	schedule	77.020
+on	k0-pgr2	generation	17	control	79.011
+on	k0-pgr2	generation	17	emit	78.440
+on	k0-pgr2	generation	17	schedule	81.409
+on	k0-pgr2	generation	17	both	77.632
+on	k0-pgr2	generation	18	both	77.440
+on	k0-pgr2	generation	18	emit	77.412
+on	k0-pgr2	generation	18	schedule	77.956
+on	k0-pgr2	generation	18	control	77.713
+on	k0-pgr2	generation	19	schedule	77.424
+on	k0-pgr2	generation	19	emit	78.205
+on	k0-pgr2	generation	19	both	76.661
+on	k0-pgr2	generation	19	control	78.899
+on	k0-pgr2	generation	20	schedule	79.005
+on	k0-pgr2	generation	20	control	78.813
+on	k0-pgr2	generation	20	both	78.357
+on	k0-pgr2	generation	20	emit	78.519
+on	k0-pgr2	generation	21	schedule	78.179
+on	k0-pgr2	generation	21	emit	78.998
+on	k0-pgr2	generation	21	control	79.474
+on	k0-pgr2	generation	21	both	81.370
+on	k0-pgr2	generation	22	control	81.115
+on	k0-pgr2	generation	22	both	81.066
+on	k0-pgr2	generation	22	schedule	80.713
+on	k0-pgr2	generation	22	emit	80.755
+on	k0-pgr2	generation	23	emit	80.566
+on	k0-pgr2	generation	23	both	82.359
+on	k0-pgr2	generation	23	schedule	80.080
+on	k0-pgr2	generation	23	control	80.115
+on	k0-pgr2	generation	24	control	80.439
+on	k0-pgr2	generation	24	both	80.352
+on	k0-pgr2	generation	24	schedule	82.108
+on	k0-pgr2	generation	24	emit	80.809
+on	k0-pgr2	generation	25	control	80.840
+on	k0-pgr2	generation	25	emit	80.350
+on	k0-pgr2	generation	25	schedule	80.928
+on	k0-pgr2	generation	25	both	80.061
+on	k0-pgr2	generation	26	schedule	80.493
+on	k0-pgr2	generation	26	emit	83.368
+on	k0-pgr2	generation	26	both	84.272
+on	k0-pgr2	generation	26	control	87.902
+on	k0-pgr2	generation	27	both	80.285
+on	k0-pgr2	generation	27	control	82.075
+on	k0-pgr2	generation	27	schedule	81.822
+on	k0-pgr2	generation	27	emit	80.922
+on	k0-pgr2	generation	28	schedule	80.441
+on	k0-pgr2	generation	28	control	82.325
+on	k0-pgr2	generation	28	emit	82.263
+on	k0-pgr2	generation	28	both	81.634
+on	k0-pgr2	generation	29	control	82.127
+on	k0-pgr2	generation	29	schedule	84.275
+on	k0-pgr2	generation	29	emit	82.509
+on	k0-pgr2	generation	29	both	82.628
+on	k0-pgr2	generation	30	emit	82.543
+on	k0-pgr2	generation	30	schedule	80.479
+on	k0-pgr2	generation	30	control	80.293
+on	k0-pgr2	generation	30	both	81.013
+on	k0-pgr2	generation	31	emit	82.268
+on	k0-pgr2	generation	31	both	82.048
+on	k0-pgr2	generation	31	control	82.565
+on	k0-pgr2	generation	31	schedule	81.418
+on	k0-pgr2	generation	32	schedule	80.490
+on	k0-pgr2	generation	32	both	82.051
+on	k0-pgr2	generation	32	emit	82.068
+on	k0-pgr2	generation	32	control	80.686
+on	k0-pgr2	generation	33	control	80.995
+on	k0-pgr2	generation	33	both	80.362
+on	k0-pgr2	generation	33	schedule	82.724
+on	k0-pgr2	generation	33	emit	81.028
+on	k0-pgr2	generation	34	schedule	80.737
+on	k0-pgr2	generation	34	control	81.584
+on	k0-pgr2	generation	34	emit	81.733
+on	k0-pgr2	generation	34	both	80.435
+on	k0-pgr2	generation	35	control	81.091
+on	k0-pgr2	generation	35	both	81.010
+on	k0-pgr2	generation	35	schedule	84.149
+on	k0-pgr2	generation	35	emit	81.286
+on	k0-pgr2	generation	36	schedule	83.348
+on	k0-pgr2	generation	36	both	80.717
+on	k0-pgr2	generation	36	control	81.206
+on	k0-pgr2	generation	36	emit	80.481
+on	k0-pgr2	generation	37	schedule	80.385
+on	k0-pgr2	generation	37	emit	81.012
+on	k0-pgr2	generation	37	both	81.091
+on	k0-pgr2	generation	37	control	82.095
+on	k0-pgr2	generation	38	control	83.060
+on	k0-pgr2	generation	38	schedule	80.543
+on	k0-pgr2	generation	38	emit	82.310
+on	k0-pgr2	generation	38	both	79.770
+on	k0-pgr2	generation	39	both	80.154
+on	k0-pgr2	generation	39	emit	81.086
+on	k0-pgr2	generation	39	control	81.928
+on	k0-pgr2	generation	39	schedule	80.654
+on	k0-pgr2	Instruction Scheduling	0	control	1.500
+on	k0-pgr2	Instruction Creation	0	control	0.800
+on	k0-pgr2	Instruction Scheduling	0	both	1.300
+on	k0-pgr2	Instruction Creation	0	both	0.600
+on	k0-pgr2	Instruction Scheduling	0	emit	1.500
+on	k0-pgr2	Instruction Creation	0	emit	0.600
+on	k0-pgr2	Instruction Scheduling	0	schedule	1.300
+on	k0-pgr2	Instruction Creation	0	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	1	control	1.500
+on	k0-pgr2	Instruction Creation	1	control	0.800
+on	k0-pgr2	Instruction Scheduling	1	emit	1.500
+on	k0-pgr2	Instruction Creation	1	emit	0.600
+on	k0-pgr2	Instruction Scheduling	1	both	1.200
+on	k0-pgr2	Instruction Creation	1	both	0.600
+on	k0-pgr2	Instruction Scheduling	1	schedule	1.300
+on	k0-pgr2	Instruction Creation	1	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	2	both	1.200
+on	k0-pgr2	Instruction Creation	2	both	0.600
+on	k0-pgr2	Instruction Scheduling	2	emit	1.500
+on	k0-pgr2	Instruction Creation	2	emit	0.600
+on	k0-pgr2	Instruction Scheduling	2	schedule	1.300
+on	k0-pgr2	Instruction Creation	2	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	2	control	1.500
+on	k0-pgr2	Instruction Creation	2	control	0.800
+on	k0-pgr2	Instruction Scheduling	3	control	1.500
+on	k0-pgr2	Instruction Creation	3	control	0.800
+on	k0-pgr2	Instruction Scheduling	3	emit	1.500
+on	k0-pgr2	Instruction Creation	3	emit	0.600
+on	k0-pgr2	Instruction Scheduling	3	schedule	1.300
+on	k0-pgr2	Instruction Creation	3	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	3	both	1.200
+on	k0-pgr2	Instruction Creation	3	both	0.600
+on	k0-pgr2	Instruction Scheduling	4	emit	1.500
+on	k0-pgr2	Instruction Creation	4	emit	0.600
+on	k0-pgr2	Instruction Scheduling	4	both	1.300
+on	k0-pgr2	Instruction Creation	4	both	0.600
+on	k0-pgr2	Instruction Scheduling	4	schedule	1.200
+on	k0-pgr2	Instruction Creation	4	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	4	control	1.500
+on	k0-pgr2	Instruction Creation	4	control	0.800
+on	k0-pgr2	Instruction Scheduling	5	schedule	1.300
+on	k0-pgr2	Instruction Creation	5	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	5	control	1.400
+on	k0-pgr2	Instruction Creation	5	control	0.800
+on	k0-pgr2	Instruction Scheduling	5	emit	1.500
+on	k0-pgr2	Instruction Creation	5	emit	0.600
+on	k0-pgr2	Instruction Scheduling	5	both	1.200
+on	k0-pgr2	Instruction Creation	5	both	0.600
+on	k0-pgr2	Instruction Scheduling	6	schedule	1.200
+on	k0-pgr2	Instruction Creation	6	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	6	both	1.200
+on	k0-pgr2	Instruction Creation	6	both	0.600
+on	k0-pgr2	Instruction Scheduling	6	emit	1.400
+on	k0-pgr2	Instruction Creation	6	emit	0.600
+on	k0-pgr2	Instruction Scheduling	6	control	1.500
+on	k0-pgr2	Instruction Creation	6	control	0.800
+on	k0-pgr2	Instruction Scheduling	7	emit	1.500
+on	k0-pgr2	Instruction Creation	7	emit	0.700
+on	k0-pgr2	Instruction Scheduling	7	schedule	1.300
+on	k0-pgr2	Instruction Creation	7	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	7	both	1.300
+on	k0-pgr2	Instruction Creation	7	both	0.600
+on	k0-pgr2	Instruction Scheduling	7	control	1.500
+on	k0-pgr2	Instruction Creation	7	control	0.800
+on	k0-pgr2	Instruction Scheduling	8	control	1.500
+on	k0-pgr2	Instruction Creation	8	control	0.800
+on	k0-pgr2	Instruction Scheduling	8	both	1.300
+on	k0-pgr2	Instruction Creation	8	both	0.600
+on	k0-pgr2	Instruction Scheduling	8	emit	1.500
+on	k0-pgr2	Instruction Creation	8	emit	0.700
+on	k0-pgr2	Instruction Scheduling	8	schedule	1.300
+on	k0-pgr2	Instruction Creation	8	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	9	schedule	1.300
+on	k0-pgr2	Instruction Creation	9	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	9	control	1.400
+on	k0-pgr2	Instruction Creation	9	control	0.800
+on	k0-pgr2	Instruction Scheduling	9	both	1.300
+on	k0-pgr2	Instruction Creation	9	both	0.600
+on	k0-pgr2	Instruction Scheduling	9	emit	1.500
+on	k0-pgr2	Instruction Creation	9	emit	0.600
+on	k0-pgr2	Instruction Scheduling	10	schedule	1.300
+on	k0-pgr2	Instruction Creation	10	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	10	emit	1.500
+on	k0-pgr2	Instruction Creation	10	emit	0.600
+on	k0-pgr2	Instruction Scheduling	10	control	1.400
+on	k0-pgr2	Instruction Creation	10	control	0.800
+on	k0-pgr2	Instruction Scheduling	10	both	1.200
+on	k0-pgr2	Instruction Creation	10	both	0.600
+on	k0-pgr2	Instruction Scheduling	11	control	1.500
+on	k0-pgr2	Instruction Creation	11	control	0.800
+on	k0-pgr2	Instruction Scheduling	11	emit	1.500
+on	k0-pgr2	Instruction Creation	11	emit	0.600
+on	k0-pgr2	Instruction Scheduling	11	schedule	1.300
+on	k0-pgr2	Instruction Creation	11	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	11	both	1.300
+on	k0-pgr2	Instruction Creation	11	both	0.600
+on	k0-pgr2	Instruction Scheduling	12	schedule	1.200
+on	k0-pgr2	Instruction Creation	12	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	12	emit	1.400
+on	k0-pgr2	Instruction Creation	12	emit	0.600
+on	k0-pgr2	Instruction Scheduling	12	control	1.500
+on	k0-pgr2	Instruction Creation	12	control	0.800
+on	k0-pgr2	Instruction Scheduling	12	both	1.300
+on	k0-pgr2	Instruction Creation	12	both	0.600
+on	k0-pgr2	Instruction Scheduling	13	emit	1.500
+on	k0-pgr2	Instruction Creation	13	emit	0.600
+on	k0-pgr2	Instruction Scheduling	13	control	1.600
+on	k0-pgr2	Instruction Creation	13	control	0.800
+on	k0-pgr2	Instruction Scheduling	13	schedule	1.300
+on	k0-pgr2	Instruction Creation	13	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	13	both	1.200
+on	k0-pgr2	Instruction Creation	13	both	0.600
+on	k0-pgr2	Instruction Scheduling	14	control	1.500
+on	k0-pgr2	Instruction Creation	14	control	0.800
+on	k0-pgr2	Instruction Scheduling	14	schedule	1.200
+on	k0-pgr2	Instruction Creation	14	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	14	emit	1.500
+on	k0-pgr2	Instruction Creation	14	emit	0.600
+on	k0-pgr2	Instruction Scheduling	14	both	1.300
+on	k0-pgr2	Instruction Creation	14	both	0.600
+on	k0-pgr2	Instruction Scheduling	15	schedule	1.200
+on	k0-pgr2	Instruction Creation	15	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	15	both	1.300
+on	k0-pgr2	Instruction Creation	15	both	0.600
+on	k0-pgr2	Instruction Scheduling	15	emit	1.500
+on	k0-pgr2	Instruction Creation	15	emit	0.600
+on	k0-pgr2	Instruction Scheduling	15	control	1.500
+on	k0-pgr2	Instruction Creation	15	control	0.800
+on	k0-pgr2	Instruction Scheduling	16	control	1.600
+on	k0-pgr2	Instruction Creation	16	control	0.800
+on	k0-pgr2	Instruction Scheduling	16	emit	1.500
+on	k0-pgr2	Instruction Creation	16	emit	0.600
+on	k0-pgr2	Instruction Scheduling	16	schedule	1.300
+on	k0-pgr2	Instruction Creation	16	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	16	both	1.300
+on	k0-pgr2	Instruction Creation	16	both	0.600
+on	k0-pgr2	Instruction Scheduling	17	schedule	1.300
+on	k0-pgr2	Instruction Creation	17	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	17	emit	1.500
+on	k0-pgr2	Instruction Creation	17	emit	0.700
+on	k0-pgr2	Instruction Scheduling	17	control	1.500
+on	k0-pgr2	Instruction Creation	17	control	0.800
+on	k0-pgr2	Instruction Scheduling	17	both	1.300
+on	k0-pgr2	Instruction Creation	17	both	0.600
+on	k0-pgr2	Instruction Scheduling	18	emit	1.500
+on	k0-pgr2	Instruction Creation	18	emit	0.600
+on	k0-pgr2	Instruction Scheduling	18	schedule	1.300
+on	k0-pgr2	Instruction Creation	18	schedule	0.800
+on	k0-pgr2	Instruction Scheduling	18	both	1.200
+on	k0-pgr2	Instruction Creation	18	both	0.600
+on	k0-pgr2	Instruction Scheduling	18	control	1.500
+on	k0-pgr2	Instruction Creation	18	control	0.800
+on	k0-pgr2	Instruction Scheduling	19	both	1.300
+on	k0-pgr2	Instruction Creation	19	both	0.600
+on	k0-pgr2	Instruction Scheduling	19	control	1.500
+on	k0-pgr2	Instruction Creation	19	control	0.800
+on	k0-pgr2	Instruction Scheduling	19	emit	1.500
+on	k0-pgr2	Instruction Creation	19	emit	0.700
+on	k0-pgr2	Instruction Scheduling	19	schedule	1.200
+on	k0-pgr2	Instruction Creation	19	schedule	0.800
+on	k1	generation	0	control	80.930
+on	k1	generation	0	emit	83.391
+on	k1	generation	0	both	81.171
+on	k1	generation	0	schedule	80.142
+on	k1	generation	1	both	78.791
+on	k1	generation	1	emit	80.054
+on	k1	generation	1	control	79.439
+on	k1	generation	1	schedule	79.165
+on	k1	generation	2	emit	78.549
+on	k1	generation	2	schedule	80.588
+on	k1	generation	2	both	79.840
+on	k1	generation	2	control	85.138
+on	k1	generation	3	control	79.717
+on	k1	generation	3	both	79.533
+on	k1	generation	3	emit	81.239
+on	k1	generation	3	schedule	118.025
+on	k1	generation	4	both	132.428
+on	k1	generation	4	schedule	135.555
+on	k1	generation	4	control	117.952
+on	k1	generation	4	emit	131.003
+on	k1	generation	5	schedule	130.354
+on	k1	generation	5	control	129.271
+on	k1	generation	5	emit	137.333
+on	k1	generation	5	both	132.658
+on	k1	generation	6	emit	130.997
+on	k1	generation	6	schedule	134.245
+on	k1	generation	6	both	131.079
+on	k1	generation	6	control	129.862
+on	k1	generation	7	schedule	128.705
+on	k1	generation	7	emit	132.263
+on	k1	generation	7	control	136.632
+on	k1	generation	7	both	130.826
+on	k1	generation	8	emit	135.811
+on	k1	generation	8	both	129.181
+on	k1	generation	8	schedule	132.023
+on	k1	generation	8	control	129.494
+on	k1	generation	9	control	79.820
+on	k1	generation	9	schedule	78.393
+on	k1	generation	9	both	78.232
+on	k1	generation	9	emit	78.429
+on	k1	generation	10	control	78.664
+on	k1	generation	10	both	78.136
+on	k1	generation	10	schedule	79.491
+on	k1	generation	10	emit	80.440
+on	k1	generation	11	control	79.984
+on	k1	generation	11	schedule	79.166
+on	k1	generation	11	emit	81.805
+on	k1	generation	11	both	80.623
+on	k1	generation	12	emit	80.506
+on	k1	generation	12	schedule	81.400
+on	k1	generation	12	both	80.009
+on	k1	generation	12	control	82.059
+on	k1	generation	13	emit	85.988
+on	k1	generation	13	schedule	85.548
+on	k1	generation	13	control	94.853
+on	k1	generation	13	both	93.415
+on	k1	generation	14	control	113.436
+on	k1	generation	14	both	84.049
+on	k1	generation	14	emit	88.218
+on	k1	generation	14	schedule	81.905
+on	k1	generation	15	control	80.299
+on	k1	generation	15	schedule	79.959
+on	k1	generation	15	emit	80.794
+on	k1	generation	15	both	80.598
+on	k1	generation	16	control	80.668
+on	k1	generation	16	both	80.579
+on	k1	generation	16	emit	83.756
+on	k1	generation	16	schedule	80.374
+on	k1	generation	17	control	82.901
+on	k1	generation	17	schedule	81.812
+on	k1	generation	17	emit	89.634
+on	k1	generation	17	both	83.842
+on	k1	generation	18	emit	91.277
+on	k1	generation	18	schedule	84.787
+on	k1	generation	18	control	86.694
+on	k1	generation	18	both	83.160
+on	k1	generation	19	schedule	88.288
+on	k1	generation	19	emit	98.547
+on	k1	generation	19	both	84.797
+on	k1	generation	19	control	89.978
+on	k1	generation	20	control	87.799
+on	k1	generation	20	emit	82.872
+on	k1	generation	20	schedule	81.159
+on	k1	generation	20	both	81.694
+on	k1	generation	21	emit	88.315
+on	k1	generation	21	control	88.236
+on	k1	generation	21	both	84.927
+on	k1	generation	21	schedule	82.674
+on	k1	generation	22	both	81.803
+on	k1	generation	22	emit	84.688
+on	k1	generation	22	schedule	83.076
+on	k1	generation	22	control	82.010
+on	k1	generation	23	both	81.878
+on	k1	generation	23	control	83.452
+on	k1	generation	23	schedule	86.063
+on	k1	generation	23	emit	85.780
+on	k1	generation	24	control	82.684
+on	k1	generation	24	emit	85.818
+on	k1	generation	24	schedule	87.049
+on	k1	generation	24	both	86.523
+on	k1	generation	25	control	89.457
+on	k1	generation	25	emit	87.736
+on	k1	generation	25	schedule	99.462
+on	k1	generation	25	both	96.161
+on	k1	generation	26	both	82.721
+on	k1	generation	26	emit	82.683
+on	k1	generation	26	schedule	81.605
+on	k1	generation	26	control	81.728
+on	k1	generation	27	schedule	80.872
+on	k1	generation	27	emit	81.691
+on	k1	generation	27	both	80.742
+on	k1	generation	27	control	82.624
+on	k1	generation	28	schedule	83.943
+on	k1	generation	28	both	106.217
+on	k1	generation	28	control	122.356
+on	k1	generation	28	emit	111.046
+on	k1	generation	29	schedule	84.355
+on	k1	generation	29	control	81.629
+on	k1	generation	29	both	80.513
+on	k1	generation	29	emit	81.144
+on	k1	generation	30	emit	81.205
+on	k1	generation	30	schedule	81.232
+on	k1	generation	30	both	81.605
+on	k1	generation	30	control	86.247
+on	k1	generation	31	emit	85.702
+on	k1	generation	31	both	80.957
+on	k1	generation	31	control	82.212
+on	k1	generation	31	schedule	80.842
+on	k1	generation	32	schedule	81.784
+on	k1	generation	32	both	80.327
+on	k1	generation	32	emit	79.861
+on	k1	generation	32	control	82.873
+on	k1	generation	33	control	82.058
+on	k1	generation	33	both	81.590
+on	k1	generation	33	schedule	81.280
+on	k1	generation	33	emit	118.866
+on	k1	generation	34	emit	158.933
+on	k1	generation	34	control	145.610
+on	k1	generation	34	schedule	135.485
+on	k1	generation	34	both	142.701
+on	k1	generation	35	control	142.388
+on	k1	generation	35	emit	107.574
+on	k1	generation	35	schedule	92.328
+on	k1	generation	35	both	101.025
+on	k1	generation	36	both	164.492
+on	k1	generation	36	schedule	164.964
+on	k1	generation	36	emit	99.588
+on	k1	generation	36	control	93.217
+on	k1	generation	37	both	88.862
+on	k1	generation	37	emit	85.323
+on	k1	generation	37	schedule	82.276
+on	k1	generation	37	control	79.978
+on	k1	generation	38	control	80.040
+on	k1	generation	38	both	77.949
+on	k1	generation	38	emit	78.036
+on	k1	generation	38	schedule	78.128
+on	k1	generation	39	both	77.712
+on	k1	generation	39	schedule	78.431
+on	k1	generation	39	emit	78.138
+on	k1	generation	39	control	79.191
+on	k1	Instruction Scheduling	0	control	1.600
+on	k1	Instruction Creation	0	control	0.900
+on	k1	Instruction Scheduling	0	emit	1.600
+on	k1	Instruction Creation	0	emit	0.800
+on	k1	Instruction Scheduling	0	schedule	1.300
+on	k1	Instruction Creation	0	schedule	0.800
+on	k1	Instruction Scheduling	0	both	1.200
+on	k1	Instruction Creation	0	both	0.600
+on	k1	Instruction Scheduling	1	emit	1.400
+on	k1	Instruction Creation	1	emit	0.600
+on	k1	Instruction Scheduling	1	both	1.200
+on	k1	Instruction Creation	1	both	0.600
+on	k1	Instruction Scheduling	1	control	1.400
+on	k1	Instruction Creation	1	control	0.800
+on	k1	Instruction Scheduling	1	schedule	1.200
+on	k1	Instruction Creation	1	schedule	0.800
+on	k1	Instruction Scheduling	2	emit	1.400
+on	k1	Instruction Creation	2	emit	0.600
+on	k1	Instruction Scheduling	2	control	1.400
+on	k1	Instruction Creation	2	control	0.700
+on	k1	Instruction Scheduling	2	schedule	1.200
+on	k1	Instruction Creation	2	schedule	0.700
+on	k1	Instruction Scheduling	2	both	1.200
+on	k1	Instruction Creation	2	both	0.600
+on	k1	Instruction Scheduling	3	schedule	1.200
+on	k1	Instruction Creation	3	schedule	0.800
+on	k1	Instruction Scheduling	3	both	1.200
+on	k1	Instruction Creation	3	both	0.600
+on	k1	Instruction Scheduling	3	emit	1.400
+on	k1	Instruction Creation	3	emit	0.600
+on	k1	Instruction Scheduling	3	control	1.400
+on	k1	Instruction Creation	3	control	0.800
+on	k1	Instruction Scheduling	4	both	1.200
+on	k1	Instruction Creation	4	both	0.600
+on	k1	Instruction Scheduling	4	emit	1.400
+on	k1	Instruction Creation	4	emit	0.600
+on	k1	Instruction Scheduling	4	control	1.400
+on	k1	Instruction Creation	4	control	0.800
+on	k1	Instruction Scheduling	4	schedule	1.200
+on	k1	Instruction Creation	4	schedule	0.800
+on	k1	Instruction Scheduling	5	emit	1.500
+on	k1	Instruction Creation	5	emit	0.700
+on	k1	Instruction Scheduling	5	control	1.400
+on	k1	Instruction Creation	5	control	0.800
+on	k1	Instruction Scheduling	5	both	1.300
+on	k1	Instruction Creation	5	both	0.600
+on	k1	Instruction Scheduling	5	schedule	1.300
+on	k1	Instruction Creation	5	schedule	0.800
+on	k1	Instruction Scheduling	6	both	1.200
+on	k1	Instruction Creation	6	both	0.600
+on	k1	Instruction Scheduling	6	control	1.400
+on	k1	Instruction Creation	6	control	0.800
+on	k1	Instruction Scheduling	6	emit	1.400
+on	k1	Instruction Creation	6	emit	0.600
+on	k1	Instruction Scheduling	6	schedule	1.200
+on	k1	Instruction Creation	6	schedule	0.700
+on	k1	Instruction Scheduling	7	emit	1.500
+on	k1	Instruction Creation	7	emit	0.700
+on	k1	Instruction Scheduling	7	schedule	1.200
+on	k1	Instruction Creation	7	schedule	0.700
+on	k1	Instruction Scheduling	7	both	1.200
+on	k1	Instruction Creation	7	both	0.600
+on	k1	Instruction Scheduling	7	control	1.400
+on	k1	Instruction Creation	7	control	0.800
+on	k1	Instruction Scheduling	8	both	1.200
+on	k1	Instruction Creation	8	both	0.600
+on	k1	Instruction Scheduling	8	emit	1.400
+on	k1	Instruction Creation	8	emit	0.600
+on	k1	Instruction Scheduling	8	control	1.500
+on	k1	Instruction Creation	8	control	0.800
+on	k1	Instruction Scheduling	8	schedule	1.200
+on	k1	Instruction Creation	8	schedule	0.700
+on	k1	Instruction Scheduling	9	schedule	1.200
+on	k1	Instruction Creation	9	schedule	0.700
+on	k1	Instruction Scheduling	9	emit	1.400
+on	k1	Instruction Creation	9	emit	0.600
+on	k1	Instruction Scheduling	9	control	1.400
+on	k1	Instruction Creation	9	control	0.800
+on	k1	Instruction Scheduling	9	both	1.200
+on	k1	Instruction Creation	9	both	0.600
+on	k1	Instruction Scheduling	10	control	1.400
+on	k1	Instruction Creation	10	control	0.800
+on	k1	Instruction Scheduling	10	both	1.200
+on	k1	Instruction Creation	10	both	0.600
+on	k1	Instruction Scheduling	10	schedule	1.200
+on	k1	Instruction Creation	10	schedule	0.700
+on	k1	Instruction Scheduling	10	emit	1.400
+on	k1	Instruction Creation	10	emit	0.600
+on	k1	Instruction Scheduling	11	both	1.200
+on	k1	Instruction Creation	11	both	0.600
+on	k1	Instruction Scheduling	11	schedule	1.400
+on	k1	Instruction Creation	11	schedule	0.800
+on	k1	Instruction Scheduling	11	control	1.500
+on	k1	Instruction Creation	11	control	0.800
+on	k1	Instruction Scheduling	11	emit	1.400
+on	k1	Instruction Creation	11	emit	0.700
+on	k1	Instruction Scheduling	12	control	1.500
+on	k1	Instruction Creation	12	control	0.800
+on	k1	Instruction Scheduling	12	emit	1.500
+on	k1	Instruction Creation	12	emit	0.600
+on	k1	Instruction Scheduling	12	both	1.300
+on	k1	Instruction Creation	12	both	0.600
+on	k1	Instruction Scheduling	12	schedule	1.300
+on	k1	Instruction Creation	12	schedule	0.800
+on	k1	Instruction Scheduling	13	emit	1.500
+on	k1	Instruction Creation	13	emit	0.700
+on	k1	Instruction Scheduling	13	both	1.200
+on	k1	Instruction Creation	13	both	0.600
+on	k1	Instruction Scheduling	13	control	1.500
+on	k1	Instruction Creation	13	control	0.800
+on	k1	Instruction Scheduling	13	schedule	1.300
+on	k1	Instruction Creation	13	schedule	0.800
+on	k1	Instruction Scheduling	14	both	1.300
+on	k1	Instruction Creation	14	both	0.700
+on	k1	Instruction Scheduling	14	schedule	1.300
+on	k1	Instruction Creation	14	schedule	0.800
+on	k1	Instruction Scheduling	14	emit	1.500
+on	k1	Instruction Creation	14	emit	0.700
+on	k1	Instruction Scheduling	14	control	1.500
+on	k1	Instruction Creation	14	control	0.800
+on	k1	Instruction Scheduling	15	both	1.300
+on	k1	Instruction Creation	15	both	0.600
+on	k1	Instruction Scheduling	15	emit	1.500
+on	k1	Instruction Creation	15	emit	0.700
+on	k1	Instruction Scheduling	15	schedule	1.200
+on	k1	Instruction Creation	15	schedule	0.800
+on	k1	Instruction Scheduling	15	control	1.500
+on	k1	Instruction Creation	15	control	0.800
+on	k1	Instruction Scheduling	16	schedule	1.300
+on	k1	Instruction Creation	16	schedule	0.800
+on	k1	Instruction Scheduling	16	control	1.500
+on	k1	Instruction Creation	16	control	0.800
+on	k1	Instruction Scheduling	16	both	1.200
+on	k1	Instruction Creation	16	both	0.600
+on	k1	Instruction Scheduling	16	emit	1.500
+on	k1	Instruction Creation	16	emit	0.700
+on	k1	Instruction Scheduling	17	emit	1.500
+on	k1	Instruction Creation	17	emit	0.700
+on	k1	Instruction Scheduling	17	control	1.500
+on	k1	Instruction Creation	17	control	0.800
+on	k1	Instruction Scheduling	17	schedule	1.200
+on	k1	Instruction Creation	17	schedule	0.700
+on	k1	Instruction Scheduling	17	both	1.200
+on	k1	Instruction Creation	17	both	0.600
+on	k1	Instruction Scheduling	18	emit	1.500
+on	k1	Instruction Creation	18	emit	0.700
+on	k1	Instruction Scheduling	18	both	1.300
+on	k1	Instruction Creation	18	both	0.600
+on	k1	Instruction Scheduling	18	schedule	1.200
+on	k1	Instruction Creation	18	schedule	0.700
+on	k1	Instruction Scheduling	18	control	1.500
+on	k1	Instruction Creation	18	control	0.800
+on	k1	Instruction Scheduling	19	schedule	1.200
+on	k1	Instruction Creation	19	schedule	0.800
+on	k1	Instruction Scheduling	19	emit	1.400
+on	k1	Instruction Creation	19	emit	0.600
+on	k1	Instruction Scheduling	19	both	1.300
+on	k1	Instruction Creation	19	both	0.600
+on	k1	Instruction Scheduling	19	control	1.400
+on	k1	Instruction Creation	19	control	0.800
+off	k0-pgr2	generation	0	emit	83.661
+off	k0-pgr2	generation	0	control	80.594
+off	k0-pgr2	generation	0	both	80.282
+off	k0-pgr2	generation	0	schedule	85.773
+off	k0-pgr2	generation	1	both	86.319
+off	k0-pgr2	generation	1	schedule	82.616
+off	k0-pgr2	generation	1	emit	81.896
+off	k0-pgr2	generation	1	control	83.110
+off	k0-pgr2	generation	2	schedule	85.355
+off	k0-pgr2	generation	2	control	89.485
+off	k0-pgr2	generation	2	emit	83.196
+off	k0-pgr2	generation	2	both	83.314
+off	k0-pgr2	generation	3	emit	82.686
+off	k0-pgr2	generation	3	schedule	81.374
+off	k0-pgr2	generation	3	both	80.847
+off	k0-pgr2	generation	3	control	80.285
+off	k0-pgr2	generation	4	emit	80.258
+off	k0-pgr2	generation	4	schedule	80.231
+off	k0-pgr2	generation	4	both	82.906
+off	k0-pgr2	generation	4	control	81.545
+off	k0-pgr2	generation	5	schedule	81.095
+off	k0-pgr2	generation	5	emit	83.916
+off	k0-pgr2	generation	5	both	84.872
+off	k0-pgr2	generation	5	control	83.105
+off	k0-pgr2	generation	6	control	81.542
+off	k0-pgr2	generation	6	both	81.917
+off	k0-pgr2	generation	6	schedule	87.047
+off	k0-pgr2	generation	6	emit	81.795
+off	k0-pgr2	generation	7	both	81.252
+off	k0-pgr2	generation	7	control	84.234
+off	k0-pgr2	generation	7	schedule	82.983
+off	k0-pgr2	generation	7	emit	91.547
+off	k0-pgr2	generation	8	control	88.840
+off	k0-pgr2	generation	8	both	90.543
+off	k0-pgr2	generation	8	schedule	87.853
+off	k0-pgr2	generation	8	emit	89.288
+off	k0-pgr2	generation	9	both	83.961
+off	k0-pgr2	generation	9	control	96.067
+off	k0-pgr2	generation	9	schedule	86.325
+off	k0-pgr2	generation	9	emit	90.980
+off	k0-pgr2	generation	10	emit	96.609
+off	k0-pgr2	generation	10	control	102.858
+off	k0-pgr2	generation	10	schedule	99.615
+off	k0-pgr2	generation	10	both	94.057
+off	k0-pgr2	generation	11	emit	93.742
+off	k0-pgr2	generation	11	both	94.374
+off	k0-pgr2	generation	11	control	87.259
+off	k0-pgr2	generation	11	schedule	85.114
+off	k0-pgr2	generation	12	schedule	87.800
+off	k0-pgr2	generation	12	emit	87.265
+off	k0-pgr2	generation	12	both	87.017
+off	k0-pgr2	generation	12	control	87.157
+off	k0-pgr2	generation	13	control	86.621
+off	k0-pgr2	generation	13	emit	80.843
+off	k0-pgr2	generation	13	both	79.747
+off	k0-pgr2	generation	13	schedule	85.117
+off	k0-pgr2	generation	14	both	82.909
+off	k0-pgr2	generation	14	schedule	84.075
+off	k0-pgr2	generation	14	emit	82.920
+off	k0-pgr2	generation	14	control	82.801
+off	k0-pgr2	generation	15	both	83.327
+off	k0-pgr2	generation	15	emit	83.040
+off	k0-pgr2	generation	15	control	83.805
+off	k0-pgr2	generation	15	schedule	81.139
+off	k0-pgr2	generation	16	control	79.535
+off	k0-pgr2	generation	16	both	79.072
+off	k0-pgr2	generation	16	schedule	79.043
+off	k0-pgr2	generation	16	emit	81.919
+off	k0-pgr2	generation	17	schedule	82.824
+off	k0-pgr2	generation	17	emit	86.165
+off	k0-pgr2	generation	17	both	81.086
+off	k0-pgr2	generation	17	control	80.752
+off	k0-pgr2	generation	18	control	81.146
+off	k0-pgr2	generation	18	schedule	80.904
+off	k0-pgr2	generation	18	emit	81.164
+off	k0-pgr2	generation	18	both	80.883
+off	k0-pgr2	generation	19	both	80.968
+off	k0-pgr2	generation	19	emit	81.969
+off	k0-pgr2	generation	19	schedule	85.205
+off	k0-pgr2	generation	19	control	101.016
+off	k0-pgr2	generation	20	both	84.840
+off	k0-pgr2	generation	20	schedule	83.197
+off	k0-pgr2	generation	20	control	84.037
+off	k0-pgr2	generation	20	emit	83.447
+off	k0-pgr2	generation	21	both	90.993
+off	k0-pgr2	generation	21	emit	86.766
+off	k0-pgr2	generation	21	control	86.161
+off	k0-pgr2	generation	21	schedule	84.506
+off	k0-pgr2	generation	22	control	85.237
+off	k0-pgr2	generation	22	both	85.419
+off	k0-pgr2	generation	22	schedule	85.790
+off	k0-pgr2	generation	22	emit	87.531
+off	k0-pgr2	generation	23	control	86.984
+off	k0-pgr2	generation	23	both	86.707
+off	k0-pgr2	generation	23	schedule	83.288
+off	k0-pgr2	generation	23	emit	84.588
+off	k0-pgr2	generation	24	both	83.267
+off	k0-pgr2	generation	24	control	124.737
+off	k0-pgr2	generation	24	schedule	129.916
+off	k0-pgr2	generation	24	emit	99.257
+off	k0-pgr2	generation	25	emit	83.063
+off	k0-pgr2	generation	25	schedule	82.834
+off	k0-pgr2	generation	25	both	80.460
+off	k0-pgr2	generation	25	control	79.925
+off	k0-pgr2	generation	26	emit	78.509
+off	k0-pgr2	generation	26	control	79.041
+off	k0-pgr2	generation	26	schedule	79.684
+off	k0-pgr2	generation	26	both	78.346
+off	k0-pgr2	generation	27	schedule	80.644
+off	k0-pgr2	generation	27	both	86.221
+off	k0-pgr2	generation	27	control	87.657
+off	k0-pgr2	generation	27	emit	84.278
+off	k0-pgr2	generation	28	both	85.980
+off	k0-pgr2	generation	28	control	93.174
+off	k0-pgr2	generation	28	schedule	91.033
+off	k0-pgr2	generation	28	emit	93.674
+off	k0-pgr2	generation	29	control	89.086
+off	k0-pgr2	generation	29	emit	89.454
+off	k0-pgr2	generation	29	both	86.435
+off	k0-pgr2	generation	29	schedule	84.868
+off	k0-pgr2	generation	30	emit	84.825
+off	k0-pgr2	generation	30	both	83.932
+off	k0-pgr2	generation	30	control	85.920
+off	k0-pgr2	generation	30	schedule	85.696
+off	k0-pgr2	generation	31	control	88.307
+off	k0-pgr2	generation	31	schedule	91.782
+off	k0-pgr2	generation	31	emit	92.266
+off	k0-pgr2	generation	31	both	90.327
+off	k0-pgr2	generation	32	both	88.304
+off	k0-pgr2	generation	32	emit	86.282
+off	k0-pgr2	generation	32	schedule	85.975
+off	k0-pgr2	generation	32	control	86.700
+off	k0-pgr2	generation	33	emit	84.571
+off	k0-pgr2	generation	33	schedule	85.639
+off	k0-pgr2	generation	33	control	86.572
+off	k0-pgr2	generation	33	both	83.655
+off	k0-pgr2	generation	34	control	86.997
+off	k0-pgr2	generation	34	emit	85.417
+off	k0-pgr2	generation	34	schedule	84.851
+off	k0-pgr2	generation	34	both	86.234
+off	k0-pgr2	generation	35	emit	87.628
+off	k0-pgr2	generation	35	control	86.971
+off	k0-pgr2	generation	35	both	86.770
+off	k0-pgr2	generation	35	schedule	86.436
+off	k0-pgr2	generation	36	both	86.329
+off	k0-pgr2	generation	36	schedule	86.577
+off	k0-pgr2	generation	36	emit	86.826
+off	k0-pgr2	generation	36	control	86.912
+off	k0-pgr2	generation	37	control	86.795
+off	k0-pgr2	generation	37	emit	85.441
+off	k0-pgr2	generation	37	both	84.682
+off	k0-pgr2	generation	37	schedule	84.114
+off	k0-pgr2	generation	38	both	86.740
+off	k0-pgr2	generation	38	control	89.544
+off	k0-pgr2	generation	38	schedule	89.163
+off	k0-pgr2	generation	38	emit	89.133
+off	k0-pgr2	generation	39	both	90.205
+off	k0-pgr2	generation	39	control	93.071
+off	k0-pgr2	generation	39	emit	92.413
+off	k0-pgr2	generation	39	schedule	99.719
+off	k0-pgr2	Instruction Scheduling	0	schedule	1.300
+off	k0-pgr2	Instruction Creation	0	schedule	0.800
+off	k0-pgr2	Instruction Scheduling	0	both	1.400
+off	k0-pgr2	Instruction Creation	0	both	0.700
+off	k0-pgr2	Instruction Scheduling	0	emit	1.600
+off	k0-pgr2	Instruction Creation	0	emit	0.700
+off	k0-pgr2	Instruction Scheduling	0	control	1.600
+off	k0-pgr2	Instruction Creation	0	control	0.800
+off	k0-pgr2	Instruction Scheduling	1	schedule	1.400
+off	k0-pgr2	Instruction Creation	1	schedule	0.800
+off	k0-pgr2	Instruction Scheduling	1	both	1.400
+off	k0-pgr2	Instruction Creation	1	both	0.700
+off	k0-pgr2	Instruction Scheduling	1	control	1.700
+off	k0-pgr2	Instruction Creation	1	control	0.900
+off	k0-pgr2	Instruction Scheduling	1	emit	1.800
+off	k0-pgr2	Instruction Creation	1	emit	0.800
+off	k0-pgr2	Instruction Scheduling	2	emit	1.600
+off	k0-pgr2	Instruction Creation	2	emit	0.700
+off	k0-pgr2	Instruction Scheduling	2	control	1.600
+off	k0-pgr2	Instruction Creation	2	control	0.900
+off	k0-pgr2	Instruction Scheduling	2	both	1.400
+off	k0-pgr2	Instruction Creation	2	both	0.700
+off	k0-pgr2	Instruction Scheduling	2	schedule	1.400
+off	k0-pgr2	Instruction Creation	2	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	3	emit	1.600
+off	k0-pgr2	Instruction Creation	3	emit	0.700
+off	k0-pgr2	Instruction Scheduling	3	control	1.600
+off	k0-pgr2	Instruction Creation	3	control	0.900
+off	k0-pgr2	Instruction Scheduling	3	schedule	1.600
+off	k0-pgr2	Instruction Creation	3	schedule	1.000
+off	k0-pgr2	Instruction Scheduling	3	both	1.600
+off	k0-pgr2	Instruction Creation	3	both	0.700
+off	k0-pgr2	Instruction Scheduling	4	schedule	1.500
+off	k0-pgr2	Instruction Creation	4	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	4	both	1.500
+off	k0-pgr2	Instruction Creation	4	both	0.700
+off	k0-pgr2	Instruction Scheduling	4	control	1.700
+off	k0-pgr2	Instruction Creation	4	control	1.000
+off	k0-pgr2	Instruction Scheduling	4	emit	1.800
+off	k0-pgr2	Instruction Creation	4	emit	0.800
+off	k0-pgr2	Instruction Scheduling	5	both	1.600
+off	k0-pgr2	Instruction Creation	5	both	0.800
+off	k0-pgr2	Instruction Scheduling	5	schedule	1.500
+off	k0-pgr2	Instruction Creation	5	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	5	control	1.700
+off	k0-pgr2	Instruction Creation	5	control	0.900
+off	k0-pgr2	Instruction Scheduling	5	emit	1.800
+off	k0-pgr2	Instruction Creation	5	emit	0.800
+off	k0-pgr2	Instruction Scheduling	6	both	1.500
+off	k0-pgr2	Instruction Creation	6	both	0.700
+off	k0-pgr2	Instruction Scheduling	6	schedule	1.600
+off	k0-pgr2	Instruction Creation	6	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	6	control	1.700
+off	k0-pgr2	Instruction Creation	6	control	0.900
+off	k0-pgr2	Instruction Scheduling	6	emit	1.700
+off	k0-pgr2	Instruction Creation	6	emit	0.800
+off	k0-pgr2	Instruction Scheduling	7	both	1.500
+off	k0-pgr2	Instruction Creation	7	both	0.700
+off	k0-pgr2	Instruction Scheduling	7	schedule	1.500
+off	k0-pgr2	Instruction Creation	7	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	7	emit	1.700
+off	k0-pgr2	Instruction Creation	7	emit	0.700
+off	k0-pgr2	Instruction Scheduling	7	control	1.700
+off	k0-pgr2	Instruction Creation	7	control	0.900
+off	k0-pgr2	Instruction Scheduling	8	emit	1.600
+off	k0-pgr2	Instruction Creation	8	emit	0.700
+off	k0-pgr2	Instruction Scheduling	8	both	1.400
+off	k0-pgr2	Instruction Creation	8	both	0.700
+off	k0-pgr2	Instruction Scheduling	8	control	1.700
+off	k0-pgr2	Instruction Creation	8	control	0.900
+off	k0-pgr2	Instruction Scheduling	8	schedule	1.500
+off	k0-pgr2	Instruction Creation	8	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	9	both	1.500
+off	k0-pgr2	Instruction Creation	9	both	0.700
+off	k0-pgr2	Instruction Scheduling	9	schedule	1.400
+off	k0-pgr2	Instruction Creation	9	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	9	emit	1.700
+off	k0-pgr2	Instruction Creation	9	emit	0.700
+off	k0-pgr2	Instruction Scheduling	9	control	1.600
+off	k0-pgr2	Instruction Creation	9	control	0.900
+off	k0-pgr2	Instruction Scheduling	10	schedule	1.400
+off	k0-pgr2	Instruction Creation	10	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	10	control	1.600
+off	k0-pgr2	Instruction Creation	10	control	0.900
+off	k0-pgr2	Instruction Scheduling	10	both	1.400
+off	k0-pgr2	Instruction Creation	10	both	0.700
+off	k0-pgr2	Instruction Scheduling	10	emit	1.600
+off	k0-pgr2	Instruction Creation	10	emit	0.700
+off	k0-pgr2	Instruction Scheduling	11	both	1.400
+off	k0-pgr2	Instruction Creation	11	both	0.600
+off	k0-pgr2	Instruction Scheduling	11	schedule	1.500
+off	k0-pgr2	Instruction Creation	11	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	11	emit	2.600
+off	k0-pgr2	Instruction Creation	11	emit	1.200
+off	k0-pgr2	Instruction Scheduling	11	control	2.900
+off	k0-pgr2	Instruction Creation	11	control	1.700
+off	k0-pgr2	Instruction Scheduling	12	schedule	2.400
+off	k0-pgr2	Instruction Creation	12	schedule	1.500
+off	k0-pgr2	Instruction Scheduling	12	both	2.100
+off	k0-pgr2	Instruction Creation	12	both	1.100
+off	k0-pgr2	Instruction Scheduling	12	control	2.600
+off	k0-pgr2	Instruction Creation	12	control	1.500
+off	k0-pgr2	Instruction Scheduling	12	emit	1.700
+off	k0-pgr2	Instruction Creation	12	emit	0.700
+off	k0-pgr2	Instruction Scheduling	13	schedule	1.400
+off	k0-pgr2	Instruction Creation	13	schedule	0.900
+off	k0-pgr2	Instruction Scheduling	13	emit	1.700
+off	k0-pgr2	Instruction Creation	13	emit	0.700
+off	k0-pgr2	Instruction Scheduling	13	control	1.600
+off	k0-pgr2	Instruction Creation	13	control	0.900
+off	k0-pgr2	Instruction Scheduling	13	both	1.500
+off	k0-pgr2	Instruction Creation	13	both	0.700
+off	k0-pgr2	Instruction Scheduling	14	schedule	1.500
+off	k0-pgr2	Instruction Creation	14	schedule	1.000
+off	k0-pgr2	Instruction Scheduling	14	control	1.700
+off	k0-pgr2	Instruction Creation	14	control	0.900
+off	k0-pgr2	Instruction Scheduling	14	emit	1.800
+off	k0-pgr2	Instruction Creation	14	emit	0.800
+off	k0-pgr2	Instruction Scheduling	14	both	1.400
+off	k0-pgr2	Instruction Creation	14	both	0.700
+off	k0-pgr2	Instruction Scheduling	15	both	1.400
+off	k0-pgr2	Instruction Creation	15	both	0.700
+off	k0-pgr2	Instruction Scheduling	15	control	1.700
+off	k0-pgr2	Instruction Creation	15	control	0.900
+off	k0-pgr2	Instruction Scheduling	15	emit	1.700
+off	k0-pgr2	Instruction Creation	15	emit	0.800
+off	k0-pgr2	Instruction Scheduling	15	schedule	1.500
+off	k0-pgr2	Instruction Creation	15	schedule	1.000
+off	k0-pgr2	Instruction Scheduling	16	control	2.400
+off	k0-pgr2	Instruction Creation	16	control	1.500
+off	k0-pgr2	Instruction Scheduling	16	schedule	1.500
+off	k0-pgr2	Instruction Creation	16	schedule	1.000
+off	k0-pgr2	Instruction Scheduling	16	both	2.300
+off	k0-pgr2	Instruction Creation	16	both	1.200
+off	k0-pgr2	Instruction Scheduling	16	emit	3.000
+off	k0-pgr2	Instruction Creation	16	emit	1.400
+off	k0-pgr2	Instruction Scheduling	17	control	3.100
+off	k0-pgr2	Instruction Creation	17	control	1.800
+off	k0-pgr2	Instruction Scheduling	17	both	2.400
+off	k0-pgr2	Instruction Creation	17	both	1.200
+off	k0-pgr2	Instruction Scheduling	17	schedule	2.500
+off	k0-pgr2	Instruction Creation	17	schedule	1.700
+off	k0-pgr2	Instruction Scheduling	17	emit	1.700
+off	k0-pgr2	Instruction Creation	17	emit	0.700
+off	k0-pgr2	Instruction Scheduling	18	emit	2.300
+off	k0-pgr2	Instruction Creation	18	emit	1.100
+off	k0-pgr2	Instruction Scheduling	18	schedule	1.900
+off	k0-pgr2	Instruction Creation	18	schedule	1.300
+off	k0-pgr2	Instruction Scheduling	18	both	1.800
+off	k0-pgr2	Instruction Creation	18	both	0.900
+off	k0-pgr2	Instruction Scheduling	18	control	2.300
+off	k0-pgr2	Instruction Creation	18	control	1.300
+off	k0-pgr2	Instruction Scheduling	19	control	3.100
+off	k0-pgr2	Instruction Creation	19	control	1.800
+off	k0-pgr2	Instruction Scheduling	19	schedule	1.800
+off	k0-pgr2	Instruction Creation	19	schedule	1.200
+off	k0-pgr2	Instruction Scheduling	19	emit	1.600
+off	k0-pgr2	Instruction Creation	19	emit	0.700
+off	k0-pgr2	Instruction Scheduling	19	both	1.400
+off	k0-pgr2	Instruction Creation	19	both	0.700
+off	k1	generation	0	both	105.369
+off	k1	generation	0	control	106.033
+off	k1	generation	0	emit	105.833
+off	k1	generation	0	schedule	102.609
+off	k1	generation	1	schedule	101.261
+off	k1	generation	1	control	101.884
+off	k1	generation	1	both	100.362
+off	k1	generation	1	emit	99.511
+off	k1	generation	2	emit	100.548
+off	k1	generation	2	control	97.154
+off	k1	generation	2	both	96.936
+off	k1	generation	2	schedule	97.834
+off	k1	generation	3	schedule	101.857
+off	k1	generation	3	control	97.596
+off	k1	generation	3	emit	99.319
+off	k1	generation	3	both	99.661
+off	k1	generation	4	emit	101.174
+off	k1	generation	4	both	100.164
+off	k1	generation	4	control	98.324
+off	k1	generation	4	schedule	105.301
+off	k1	generation	5	schedule	93.838
+off	k1	generation	5	both	87.996
+off	k1	generation	5	emit	89.039
+off	k1	generation	5	control	84.420
+off	k1	generation	6	both	89.703
+off	k1	generation	6	emit	94.574
+off	k1	generation	6	control	92.510
+off	k1	generation	6	schedule	93.621
+off	k1	generation	7	both	89.466
+off	k1	generation	7	control	89.341
+off	k1	generation	7	schedule	88.832
+off	k1	generation	7	emit	88.931
+off	k1	generation	8	emit	88.594
+off	k1	generation	8	control	90.347
+off	k1	generation	8	schedule	85.714
+off	k1	generation	8	both	84.919
+off	k1	generation	9	schedule	89.412
+off	k1	generation	9	emit	92.394
+off	k1	generation	9	control	93.248
+off	k1	generation	9	both	85.137
+off	k1	generation	10	control	87.172
+off	k1	generation	10	schedule	86.867
+off	k1	generation	10	emit	87.435
+off	k1	generation	10	both	88.175
+off	k1	generation	11	both	87.729
+off	k1	generation	11	schedule	115.037
+off	k1	generation	11	control	143.785
+off	k1	generation	11	emit	140.420
+off	k1	generation	12	control	130.652
+off	k1	generation	12	schedule	134.856
+off	k1	generation	12	emit	139.062
+off	k1	generation	12	both	133.974
+off	k1	generation	13	control	136.759
+off	k1	generation	13	emit	135.876
+off	k1	generation	13	schedule	135.414
+off	k1	generation	13	both	137.739
+off	k1	generation	14	both	137.887
+off	k1	generation	14	schedule	137.487
+off	k1	generation	14	control	138.898
+off	k1	generation	14	emit	146.904
+off	k1	generation	15	both	143.861
+off	k1	generation	15	emit	137.025
+off	k1	generation	15	schedule	141.541
+off	k1	generation	15	control	138.664
+off	k1	generation	16	control	142.035
+off	k1	generation	16	both	140.488
+off	k1	generation	16	schedule	89.923
+off	k1	generation	16	emit	91.739
+off	k1	generation	17	emit	89.305
+off	k1	generation	17	control	87.824
+off	k1	generation	17	both	87.279
+off	k1	generation	17	schedule	90.388
+off	k1	generation	18	emit	90.101
+off	k1	generation	18	schedule	89.526
+off	k1	generation	18	control	84.679
+off	k1	generation	18	both	88.082
+off	k1	generation	19	schedule	90.211
+off	k1	generation	19	emit	86.580
+off	k1	generation	19	both	88.570
+off	k1	generation	19	control	89.156
+off	k1	generation	20	emit	91.082
+off	k1	generation	20	both	86.390
+off	k1	generation	20	schedule	84.901
+off	k1	generation	20	control	85.218
+off	k1	generation	21	control	87.356
+off	k1	generation	21	emit	87.295
+off	k1	generation	21	schedule	85.852
+off	k1	generation	21	both	85.879
+off	k1	generation	22	both	87.300
+off	k1	generation	22	emit	89.050
+off	k1	generation	22	control	90.800
+off	k1	generation	22	schedule	87.295
+off	k1	generation	23	emit	85.386
+off	k1	generation	23	control	86.970
+off	k1	generation	23	schedule	85.747
+off	k1	generation	23	both	84.892
+off	k1	generation	24	control	85.480
+off	k1	generation	24	emit	86.013
+off	k1	generation	24	both	86.000
+off	k1	generation	24	schedule	86.540
+off	k1	generation	25	both	86.584
+off	k1	generation	25	control	89.117
+off	k1	generation	25	schedule	86.978
+off	k1	generation	25	emit	86.492
+off	k1	generation	26	schedule	85.105
+off	k1	generation	26	control	87.146
+off	k1	generation	26	emit	86.132
+off	k1	generation	26	both	87.065
+off	k1	generation	27	schedule	87.321
+off	k1	generation	27	emit	86.552
+off	k1	generation	27	control	86.577
+off	k1	generation	27	both	85.923
+off	k1	generation	28	emit	90.079
+off	k1	generation	28	schedule	92.225
+off	k1	generation	28	both	92.078
+off	k1	generation	28	control	88.984
+off	k1	generation	29	schedule	87.463
+off	k1	generation	29	emit	87.366
+off	k1	generation	29	both	86.243
+off	k1	generation	29	control	88.104
+off	k1	generation	30	both	87.245
+off	k1	generation	30	schedule	87.286
+off	k1	generation	30	emit	86.395
+off	k1	generation	30	control	87.912
+off	k1	generation	31	emit	88.205
+off	k1	generation	31	schedule	87.513
+off	k1	generation	31	both	86.319
+off	k1	generation	31	control	87.053
+off	k1	generation	32	schedule	85.769
+off	k1	generation	32	emit	82.913
+off	k1	generation	32	both	82.638
+off	k1	generation	32	control	82.917
+off	k1	generation	33	both	82.252
+off	k1	generation	33	control	91.576
+off	k1	generation	33	schedule	85.238
+off	k1	generation	33	emit	87.376
+off	k1	generation	34	control	89.610
+off	k1	generation	34	both	84.488
+off	k1	generation	34	emit	85.671
+off	k1	generation	34	schedule	83.782
+off	k1	generation	35	control	83.099
+off	k1	generation	35	schedule	82.604
+off	k1	generation	35	both	82.539
+off	k1	generation	35	emit	82.410
+off	k1	generation	36	schedule	85.423
+off	k1	generation	36	emit	85.265
+off	k1	generation	36	control	82.506
+off	k1	generation	36	both	83.949
+off	k1	generation	37	control	82.845
+off	k1	generation	37	emit	81.897
+off	k1	generation	37	schedule	81.803
+off	k1	generation	37	both	82.710
+off	k1	generation	38	control	82.603
+off	k1	generation	38	both	82.038
+off	k1	generation	38	emit	82.700
+off	k1	generation	38	schedule	83.340
+off	k1	generation	39	control	83.051
+off	k1	generation	39	schedule	82.531
+off	k1	generation	39	both	82.023
+off	k1	generation	39	emit	86.590
+off	k1	Instruction Scheduling	0	schedule	1.300
+off	k1	Instruction Creation	0	schedule	0.800
+off	k1	Instruction Scheduling	0	both	1.600
+off	k1	Instruction Creation	0	both	0.900
+off	k1	Instruction Scheduling	0	control	2.800
+off	k1	Instruction Creation	0	control	1.500
+off	k1	Instruction Scheduling	0	emit	3.100
+off	k1	Instruction Creation	0	emit	1.500
+off	k1	Instruction Scheduling	1	control	3.700
+off	k1	Instruction Creation	1	control	1.900
+off	k1	Instruction Scheduling	1	emit	1.800
+off	k1	Instruction Creation	1	emit	0.800
+off	k1	Instruction Scheduling	1	schedule	1.400
+off	k1	Instruction Creation	1	schedule	0.900
+off	k1	Instruction Scheduling	1	both	1.300
+off	k1	Instruction Creation	1	both	0.600
+off	k1	Instruction Scheduling	2	schedule	1.200
+off	k1	Instruction Creation	2	schedule	0.800
+off	k1	Instruction Scheduling	2	emit	1.500
+off	k1	Instruction Creation	2	emit	0.600
+off	k1	Instruction Scheduling	2	control	1.600
+off	k1	Instruction Creation	2	control	0.800
+off	k1	Instruction Scheduling	2	both	1.200
+off	k1	Instruction Creation	2	both	0.600
+off	k1	Instruction Scheduling	3	schedule	1.100
+off	k1	Instruction Creation	3	schedule	0.700
+off	k1	Instruction Scheduling	3	emit	1.400
+off	k1	Instruction Creation	3	emit	0.600
+off	k1	Instruction Scheduling	3	both	1.100
+off	k1	Instruction Creation	3	both	0.600
+off	k1	Instruction Scheduling	3	control	1.400
+off	k1	Instruction Creation	3	control	0.700
+off	k1	Instruction Scheduling	4	both	1.200
+off	k1	Instruction Creation	4	both	0.600
+off	k1	Instruction Scheduling	4	emit	1.500
+off	k1	Instruction Creation	4	emit	0.600
+off	k1	Instruction Scheduling	4	schedule	1.200
+off	k1	Instruction Creation	4	schedule	0.800
+off	k1	Instruction Scheduling	4	control	1.400
+off	k1	Instruction Creation	4	control	0.800
+off	k1	Instruction Scheduling	5	both	1.300
+off	k1	Instruction Creation	5	both	0.600
+off	k1	Instruction Scheduling	5	schedule	1.200
+off	k1	Instruction Creation	5	schedule	0.700
+off	k1	Instruction Scheduling	5	control	1.600
+off	k1	Instruction Creation	5	control	0.800
+off	k1	Instruction Scheduling	5	emit	1.600
+off	k1	Instruction Creation	5	emit	0.700
+off	k1	Instruction Scheduling	6	emit	1.500
+off	k1	Instruction Creation	6	emit	0.700
+off	k1	Instruction Scheduling	6	schedule	2.600
+off	k1	Instruction Creation	6	schedule	1.700
+off	k1	Instruction Scheduling	6	both	2.500
+off	k1	Instruction Creation	6	both	1.400
+off	k1	Instruction Scheduling	6	control	3.000
+off	k1	Instruction Creation	6	control	1.600
+off	k1	Instruction Scheduling	7	schedule	1.300
+off	k1	Instruction Creation	7	schedule	0.800
+off	k1	Instruction Scheduling	7	emit	1.700
+off	k1	Instruction Creation	7	emit	0.700
+off	k1	Instruction Scheduling	7	control	1.600
+off	k1	Instruction Creation	7	control	0.800
+off	k1	Instruction Scheduling	7	both	1.300
+off	k1	Instruction Creation	7	both	0.600
+off	k1	Instruction Scheduling	8	emit	1.600
+off	k1	Instruction Creation	8	emit	0.700
+off	k1	Instruction Scheduling	8	schedule	1.100
+off	k1	Instruction Creation	8	schedule	0.700
+off	k1	Instruction Scheduling	8	control	1.500
+off	k1	Instruction Creation	8	control	0.800
+off	k1	Instruction Scheduling	8	both	1.200
+off	k1	Instruction Creation	8	both	0.600
+off	k1	Instruction Scheduling	9	schedule	1.300
+off	k1	Instruction Creation	9	schedule	0.800
+off	k1	Instruction Scheduling	9	control	1.500
+off	k1	Instruction Creation	9	control	0.800
+off	k1	Instruction Scheduling	9	emit	1.500
+off	k1	Instruction Creation	9	emit	0.600
+off	k1	Instruction Scheduling	9	both	1.200
+off	k1	Instruction Creation	9	both	0.600
+off	k1	Instruction Scheduling	10	control	1.500
+off	k1	Instruction Creation	10	control	0.800
+off	k1	Instruction Scheduling	10	emit	1.600
+off	k1	Instruction Creation	10	emit	0.700
+off	k1	Instruction Scheduling	10	schedule	1.200
+off	k1	Instruction Creation	10	schedule	0.800
+off	k1	Instruction Scheduling	10	both	1.200
+off	k1	Instruction Creation	10	both	0.600
+off	k1	Instruction Scheduling	11	schedule	1.200
+off	k1	Instruction Creation	11	schedule	0.700
+off	k1	Instruction Scheduling	11	both	1.100
+off	k1	Instruction Creation	11	both	0.600
+off	k1	Instruction Scheduling	11	emit	1.500
+off	k1	Instruction Creation	11	emit	0.600
+off	k1	Instruction Scheduling	11	control	1.400
+off	k1	Instruction Creation	11	control	0.700
+off	k1	Instruction Scheduling	12	control	1.500
+off	k1	Instruction Creation	12	control	0.800
+off	k1	Instruction Scheduling	12	schedule	1.200
+off	k1	Instruction Creation	12	schedule	0.700
+off	k1	Instruction Scheduling	12	emit	1.500
+off	k1	Instruction Creation	12	emit	0.600
+off	k1	Instruction Scheduling	12	both	1.100
+off	k1	Instruction Creation	12	both	0.600
+off	k1	Instruction Scheduling	13	both	1.200
+off	k1	Instruction Creation	13	both	0.600
+off	k1	Instruction Scheduling	13	emit	1.400
+off	k1	Instruction Creation	13	emit	0.600
+off	k1	Instruction Scheduling	13	schedule	1.300
+off	k1	Instruction Creation	13	schedule	0.800
+off	k1	Instruction Scheduling	13	control	1.800
+off	k1	Instruction Creation	13	control	1.000
+off	k1	Instruction Scheduling	14	emit	1.500
+off	k1	Instruction Creation	14	emit	0.600
+off	k1	Instruction Scheduling	14	schedule	1.100
+off	k1	Instruction Creation	14	schedule	0.700
+off	k1	Instruction Scheduling	14	both	1.100
+off	k1	Instruction Creation	14	both	0.600
+off	k1	Instruction Scheduling	14	control	1.400
+off	k1	Instruction Creation	14	control	0.700
+off	k1	Instruction Scheduling	15	both	1.100
+off	k1	Instruction Creation	15	both	0.600
+off	k1	Instruction Scheduling	15	schedule	1.200
+off	k1	Instruction Creation	15	schedule	0.700
+off	k1	Instruction Scheduling	15	emit	1.400
+off	k1	Instruction Creation	15	emit	0.600
+off	k1	Instruction Scheduling	15	control	1.500
+off	k1	Instruction Creation	15	control	0.700
+off	k1	Instruction Scheduling	16	control	1.700
+off	k1	Instruction Creation	16	control	0.900
+off	k1	Instruction Scheduling	16	both	1.400
+off	k1	Instruction Creation	16	both	0.700
+off	k1	Instruction Scheduling	16	emit	1.500
+off	k1	Instruction Creation	16	emit	0.600
+off	k1	Instruction Scheduling	16	schedule	1.200
+off	k1	Instruction Creation	16	schedule	0.800
+off	k1	Instruction Scheduling	17	schedule	1.200
+off	k1	Instruction Creation	17	schedule	0.700
+off	k1	Instruction Scheduling	17	control	1.500
+off	k1	Instruction Creation	17	control	0.700
+off	k1	Instruction Scheduling	17	both	1.200
+off	k1	Instruction Creation	17	both	0.600
+off	k1	Instruction Scheduling	17	emit	1.400
+off	k1	Instruction Creation	17	emit	0.600
+off	k1	Instruction Scheduling	18	control	1.400
+off	k1	Instruction Creation	18	control	0.700
+off	k1	Instruction Scheduling	18	schedule	1.100
+off	k1	Instruction Creation	18	schedule	0.700
+off	k1	Instruction Scheduling	18	both	1.200
+off	k1	Instruction Creation	18	both	0.600
+off	k1	Instruction Scheduling	18	emit	1.400
+off	k1	Instruction Creation	18	emit	0.600
+off	k1	Instruction Scheduling	19	control	1.400
+off	k1	Instruction Creation	19	control	0.700
+off	k1	Instruction Scheduling	19	schedule	1.100
+off	k1	Instruction Creation	19	schedule	0.700
+off	k1	Instruction Scheduling	19	emit	1.600
+off	k1	Instruction Creation	19	emit	0.700
+off	k1	Instruction Scheduling	19	both	1.100
+off	k1	Instruction Creation	19	both	0.600

@@ -1,0 +1,101 @@
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -14,6 +14,26 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "llvm/CodeGen/LiveIntervals.h"
++#include "llvm/ADT/SmallBitVector.h"
++#include <cstdio>
++#include <cstdlib>
++
++namespace {
++struct ExtendProbe {
++  unsigned Mode = 0;
++  bool Count = std::getenv("TL_COALESCE_COUNTS") != nullptr;
++  unsigned Calls = 0, Pred = 0, Index = 0, NoInstr = 0, Hit = 0;
++  ExtendProbe() {
++    if (const char *Name = std::getenv("TL_COALESCE_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Name, nullptr, 10));
++  }
++  ~ExtendProbe() {
++    if (Count)
++      std::fprintf(stderr, "coalescer counts %u %u %u %u %u\n",
++                   Calls, Pred, Index, NoInstr, Hit);
++  }
++};
++} // namespace
+ #include <csignal>
+ extern "C" volatile std::sig_atomic_t tl_alloc_zone;
+ #include "llvm/ADT/ArrayRef.h"
+@@ -412,6 +432,44 @@
+   SmallPtrSet<VNInfo*, 8> UsedPHIs;
+   // Blocks that have already been added to WorkList as live-out.
+   SmallPtrSet<const MachineBasicBlock*, 16> LiveOut;
++  SmallBitVector LiveOutBlocks;
++  static thread_local ExtendProbe Probe;
++  if (Probe.Count)
++    ++Probe.Calls;
++  auto MarkLiveOut = [&](const MachineBasicBlock *Pred) {
++    if (Probe.Count)
++      ++Probe.Pred;
++    if (!(Probe.Mode & 1))
++      return LiveOut.insert(Pred).second;
++    if (LiveOutBlocks.empty())
++      LiveOutBlocks.resize(MF->getNumBlockIDs());
++    const unsigned Number = Pred->getNumber();
++    if (LiveOutBlocks.test(Number))
++      return false;
++    LiveOutBlocks.set(Number);
++    return true;
++  };
++  const MachineBasicBlock *PreviousBlock = nullptr;
++  SlotIndex PreviousStart, PreviousEnd;
++  auto GetBlock = [&](SlotIndex Index) -> const MachineBasicBlock * {
++    if (Probe.Count)
++      ++Probe.Index;
++    if (!(Probe.Mode & 2))
++      return Indexes->getMBBFromIndex(Index);
++    // An indexed instruction already gives its block through its parent.
++    if (const MachineInstr *MI = Indexes->getInstructionFromIndex(Index))
++      return MI->getParent();
++    if (Probe.Count)
++      ++Probe.NoInstr;
++    if (PreviousBlock && PreviousStart <= Index && Index < PreviousEnd) {
++      if (Probe.Count)
++        ++Probe.Hit;
++      return PreviousBlock;
++    }
++    PreviousBlock = Indexes->getMBBFromIndex(Index);
++    std::tie(PreviousStart, PreviousEnd) = Indexes->getMBBRange(PreviousBlock);
++    return PreviousBlock;
++  };
+
+   auto getSubRange = [](const LiveInterval &I, LaneBitmask M)
+         -> const LiveRange& {
+@@ -434,7 +492,7 @@
+     SlotIndex Idx = WorkList.back().first;
+     VNInfo *VNI = WorkList.back().second;
+     WorkList.pop_back();
+-    const MachineBasicBlock *MBB = Indexes->getMBBFromIndex(Idx.getPrevSlot());
++    const MachineBasicBlock *MBB = GetBlock(Idx.getPrevSlot());
+     SlotIndex BlockStart = Indexes->getMBBStartIdx(MBB);
+
+     // Extend the live range for VNI to be live at Idx.
+@@ -447,7 +505,7 @@
+         continue;
+       // The PHI is live, make sure the predecessors are live-out.
+       for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+-        if (!LiveOut.insert(Pred).second)
++        if (!MarkLiveOut(Pred))
+           continue;
+         SlotIndex Stop = Indexes->getMBBEndIdx(Pred);
+         // A predecessor is not required to have a live-out value for a PHI.
+@@ -463,7 +521,7 @@
+
+     // Make sure VNI is live-out from the predecessors.
+     for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+-      if (!LiveOut.insert(Pred).second)
++      if (!MarkLiveOut(Pred))
+         continue;
+       SlotIndex Stop = Indexes->getMBBEndIdx(Pred);
+       if (VNInfo *OldVNI = OldRange.getVNInfoBefore(Stop)) {

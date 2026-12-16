@@ -1,0 +1,285 @@
+--- a/llvm/lib/CodeGen/LiveVariables.cpp
++++ b/llvm/lib/CodeGen/LiveVariables.cpp
+@@ -26,6 +26,56 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "llvm/CodeGen/LiveVariables.h"
++#include "llvm/ADT/BitVector.h"
++#include <csignal>
++#include <cstdio>
++#include <cstdlib>
++
++extern "C" {
++volatile std::sig_atomic_t tl_alloc_zone = 0;
++}
++
++namespace {
++struct LiveProbe {
++  unsigned Mode = 0;
++  bool Count = std::getenv("TL_LIVE_COUNTS") != nullptr;
++  unsigned Blocks = 0, EndScan = 0, ResetSlots = 0, Distances = 0, MaskScan = 0;
++  LiveProbe() {
++    if (const char *Name = std::getenv("TL_LIVE_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Name, nullptr, 10));
++  }
++  ~LiveProbe() {
++    if (Count)
++      std::fprintf(stderr,"live counts %u %u %u %u %u\n", Blocks, EndScan,
++                   ResetSlots, Distances, MaskScan);
++  }
++};
++
++LiveProbe &liveProbe() {
++  static thread_local LiveProbe Probe;
++  return Probe;
++}
++
++struct LiveBlockState {
++  llvm::BitVector Touched;
++  unsigned Distance = 0;
++  LiveProbe &Probe = liveProbe();
++};
++
++thread_local LiveBlockState *ActiveLive = nullptr;
++struct SetLiveBlockState {
++  LiveBlockState *Previous;
++  explicit SetLiveBlockState(LiveBlockState &State) : Previous(ActiveLive) {
++    ActiveLive = &State;
++  }
++  ~SetLiveBlockState() { ActiveLive = Previous; }
++};
++
++void recordPhysReg(unsigned Reg) {
++  if (ActiveLive && (ActiveLive->Probe.Mode & 11))
++    ActiveLive->Touched.set(Reg);
++}
++} // namespace
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/DepthFirstIterator.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -261,8 +311,10 @@
+                                                   true/*IsImp*/));
+
+   // Remember this use.
+-  for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg))
++  for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
+     PhysRegUse[SubReg] = &MI;
++    recordPhysReg(SubReg);
++  }
+ }
+
+ /// FindLastRefOrPartRef - Return the last reference or partial reference of
+@@ -372,8 +424,10 @@
+         LastSubRef->addRegisterKilled(SubReg, TRI, true);
+       else {
+         LastRefOrPartRef->addRegisterKilled(SubReg, TRI, true);
+-        for (MCPhysReg SS : TRI->subregs_inclusive(SubReg))
++        for (MCPhysReg SS : TRI->subregs_inclusive(SubReg)) {
+           PhysRegUse[SS] = LastRefOrPartRef;
++          recordPhysReg(SS);
++        }
+       }
+       for (MCPhysReg SS : TRI->subregs(SubReg))
+         PartUses.erase(SS);
+@@ -408,7 +462,13 @@
+   // Call HandlePhysRegKill() for all live registers clobbered by Mask.
+   // Clobbered registers are always dead, sp there is no need to use
+   // HandlePhysRegDef().
+-  for (unsigned Reg = 1; Reg != NumRegs; ++Reg) {
++  const bool Sparse = ActiveLive && (ActiveLive->Probe.Mode & 8);
++  auto &Probe = liveProbe();
++  for (int Reg = Sparse ? ActiveLive->Touched.find_next(0) : 1;
++       Reg >= 1 && static_cast<unsigned>(Reg) < NumRegs;
++       Reg = Sparse ? ActiveLive->Touched.find_next(Reg) : Reg + 1) {
++    if (Probe.Count)
++      ++Probe.MaskScan;
+     // Skip dead regs.
+     if (!PhysRegDef[Reg] && !PhysRegUse[Reg])
+       continue;
+@@ -468,6 +528,7 @@
+     Register Reg = Defs.pop_back_val();
+     for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
+       PhysRegDef[SubReg] = &MI;
++      recordPhysReg(SubReg);
+       PhysRegUse[SubReg]  = nullptr;
+     }
+   }
+@@ -489,6 +550,8 @@
+   SmallVector<Register, 4> UseRegs;
+   SmallVector<Register, 4> DefRegs;
+   SmallVector<unsigned, 1> RegMasks;
++  const bool LazyDistance = ActiveLive && (ActiveLive->Probe.Mode & 4);
++  bool HasPhysicalOperand = false;
+   for (unsigned i = 0; i != NumOperandsToProcess; ++i) {
+     MachineOperand &MO = MI.getOperand(i);
+     if (MO.isRegMask()) {
+@@ -498,6 +561,8 @@
+     if (!MO.isReg() || !MO.getReg())
+       continue;
+     Register MOReg = MO.getReg();
++    if (LazyDistance && MOReg.isPhysical() && !MRI->isReserved(MOReg))
++      HasPhysicalOperand = true;
+     if (MO.isUse()) {
+       if (!(MOReg.isPhysical() && MRI->isReserved(MOReg)))
+         MO.setIsKill(false);
+@@ -513,6 +578,12 @@
+     }
+   }
+
++  if (HasPhysicalOperand) {
++    DistanceMap.insert(std::make_pair(&MI, ActiveLive->Distance));
++    if (ActiveLive->Probe.Count)
++      ++ActiveLive->Probe.Distances;
++  }
++
+   MachineBasicBlock *MBB = MI.getParent();
+   // Process all uses.
+   for (Register MOReg : UseRegs) {
+@@ -545,17 +616,26 @@
+     HandlePhysRegDef(LI.PhysReg, nullptr, Defs);
+   }
+
++  tl_alloc_zone = 2;
++  auto &Probe = liveProbe();
+   // Loop over all of the instructions, processing them.
+   DistanceMap.clear();
+   unsigned Dist = 0;
+   for (MachineInstr &MI : *MBB) {
+     if (MI.isDebugOrPseudoInstr())
+       continue;
+-    DistanceMap.insert(std::make_pair(&MI, Dist++));
++    if (ActiveLive && (Probe.Mode & 4)) {
++      ActiveLive->Distance = Dist++;
++    } else {
++      DistanceMap.insert(std::make_pair(&MI, Dist++));
++      if (Probe.Count)
++        ++Probe.Distances;
++    }
+
+     runOnInstr(MI, Defs, NumRegs);
+   }
+
++  tl_alloc_zone = 1;
+   // Handle any virtual assignments from PHI nodes which might be at the
+   // bottom of this basic block.  We check all of our successor blocks to see
+   // if they have PHI nodes, and if so, we simulate an assignment at the end
+@@ -584,9 +664,16 @@
+
+   // Loop over PhysRegDef / PhysRegUse, killing any registers that are
+   // available at the end of the basic block.
+-  for (unsigned i = 0; i != NumRegs; ++i)
++  tl_alloc_zone = 3;
++  const bool Sparse = ActiveLive && (Probe.Mode & 1);
++  for (int i = Sparse ? ActiveLive->Touched.find_first() : 0;
++       i >= 0 && static_cast<unsigned>(i) < NumRegs;
++       i = Sparse ? ActiveLive->Touched.find_next(i) : i + 1) {
++    if (Probe.Count)
++      ++Probe.EndScan;
+     if ((PhysRegDef[i] || PhysRegUse[i]) && !LiveOuts.count(i))
+       HandlePhysRegDef(i, nullptr, Defs);
++  }
+ }
+
+ void LiveVariables::analyze(MachineFunction &mf) {
+@@ -598,6 +685,12 @@
+   PhysRegDef.assign(NumRegs, nullptr);
+   PhysRegUse.assign(NumRegs, nullptr);
+   PHIVarInfo.resize(MF->getNumBlockIDs());
++  LiveBlockState BlockState;
++  SetLiveBlockState Guard(BlockState);
++  auto &Probe = BlockState.Probe;
++  if (Probe.Mode & 11)
++    BlockState.Touched.resize(NumRegs);
++  tl_alloc_zone = 1;
+
+   // FIXME: LiveIntervals will be updated to remove its dependence on
+   // LiveVariables to improve compilation time and eliminate bizarre pass
+@@ -615,10 +708,27 @@
+   df_iterator_default_set<MachineBasicBlock*,16> Visited;
+
+   for (MachineBasicBlock *MBB : depth_first_ext(Entry, Visited)) {
++    if (Probe.Count)
++      ++Probe.Blocks;
+     runOnBlock(MBB, NumRegs);
+
+-    PhysRegDef.assign(NumRegs, nullptr);
+-    PhysRegUse.assign(NumRegs, nullptr);
++    tl_alloc_zone = 4;
++    if (Probe.Mode & 2) {
++      for (int Reg = BlockState.Touched.find_first(); Reg >= 0;
++           Reg = BlockState.Touched.find_next(Reg)) {
++        PhysRegDef[Reg] = PhysRegUse[Reg] = nullptr;
++        if (Probe.Count)
++          ++Probe.ResetSlots;
++      }
++    } else {
++      PhysRegDef.assign(NumRegs, nullptr);
++      PhysRegUse.assign(NumRegs, nullptr);
++      if (Probe.Count)
++        Probe.ResetSlots += NumRegs;
++    }
++    if (Probe.Mode & 11)
++      BlockState.Touched.reset();
++    tl_alloc_zone = 1;
+   }
+
+   // Convert and transfer the dead / killed information we have gathered into
+@@ -643,6 +753,7 @@
+   PhysRegDef.clear();
+   PhysRegUse.clear();
+   PHIVarInfo.clear();
++  tl_alloc_zone = 0;
+ }
+
+ void LiveVariables::recomputeForSingleDefVirtReg(Register Reg) {
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -14,6 +14,8 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "llvm/CodeGen/LiveIntervals.h"
++#include <csignal>
++extern "C" volatile std::sig_atomic_t tl_alloc_zone;
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/DepthFirstIterator.h"
+ #include "llvm/ADT/SmallPtrSet.h"
+@@ -159,6 +161,7 @@
+ }
+
+ void LiveIntervals::analyze(MachineFunction &fn) {
++  tl_alloc_zone = 5;
+   MF = &fn;
+   MRI = &MF->getRegInfo();
+   TRI = MF->getSubtarget().getRegisterInfo();
+@@ -180,6 +183,7 @@
+     for (unsigned i = 0, e = TRI->getNumRegUnits(); i != e; ++i)
+       getRegUnit(i);
+   }
++  tl_alloc_zone = 0;
+ }
+
+ void LiveIntervals::print(raw_ostream &OS) const {
+--- a/llvm/lib/CodeGen/RegisterCoalescer.cpp
++++ b/llvm/lib/CodeGen/RegisterCoalescer.cpp
+@@ -13,6 +13,8 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "RegisterCoalescer.h"
++#include <csignal>
++extern "C" volatile std::sig_atomic_t tl_alloc_zone;
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/BitVector.h"
+ #include "llvm/ADT/DenseSet.h"
+@@ -4333,8 +4335,11 @@
+   RegClassInfo.runOnMachineFunction(fn);
+
+   // Join (coalesce) intervals if requested.
+-  if (EnableJoining)
++  if (EnableJoining) {
++    tl_alloc_zone = 6;
+     joinAllIntervals();
++    tl_alloc_zone = 0;
++  }
+
+   // After deleting a lot of copies, register classes may be less constrained.
+   // Removing sub-register operands may allow GR32_ABCD -> GR32 and DPR_VFP2 ->

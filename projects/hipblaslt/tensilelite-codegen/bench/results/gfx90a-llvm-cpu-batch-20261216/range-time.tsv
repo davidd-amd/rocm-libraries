@@ -1,0 +1,2241 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	both	101.790
+on	k0-pgr2	generation	0	short	90.480
+on	k0-pgr2	generation	0	sparse	85.229
+on	k0-pgr2	generation	0	control	88.749
+on	k0-pgr2	generation	0	bounds	91.596
+on	k0-pgr2	generation	1	both	102.368
+on	k0-pgr2	generation	1	short	94.245
+on	k0-pgr2	generation	1	bounds	107.153
+on	k0-pgr2	generation	1	control	103.766
+on	k0-pgr2	generation	1	sparse	106.717
+on	k0-pgr2	generation	2	control	101.045
+on	k0-pgr2	generation	2	short	101.458
+on	k0-pgr2	generation	2	both	101.388
+on	k0-pgr2	generation	2	sparse	103.726
+on	k0-pgr2	generation	2	bounds	95.645
+on	k0-pgr2	generation	3	both	99.910
+on	k0-pgr2	generation	3	control	99.132
+on	k0-pgr2	generation	3	bounds	96.557
+on	k0-pgr2	generation	3	sparse	94.728
+on	k0-pgr2	generation	3	short	94.067
+on	k0-pgr2	generation	4	short	102.061
+on	k0-pgr2	generation	4	control	104.086
+on	k0-pgr2	generation	4	sparse	93.274
+on	k0-pgr2	generation	4	both	99.486
+on	k0-pgr2	generation	4	bounds	107.686
+on	k0-pgr2	generation	5	both	96.555
+on	k0-pgr2	generation	5	sparse	94.062
+on	k0-pgr2	generation	5	bounds	99.262
+on	k0-pgr2	generation	5	short	99.658
+on	k0-pgr2	generation	5	control	98.144
+on	k0-pgr2	generation	6	sparse	90.430
+on	k0-pgr2	generation	6	control	91.825
+on	k0-pgr2	generation	6	both	87.962
+on	k0-pgr2	generation	6	short	95.171
+on	k0-pgr2	generation	6	bounds	94.350
+on	k0-pgr2	generation	7	short	96.312
+on	k0-pgr2	generation	7	both	90.076
+on	k0-pgr2	generation	7	control	97.834
+on	k0-pgr2	generation	7	bounds	90.246
+on	k0-pgr2	generation	7	sparse	94.038
+on	k0-pgr2	generation	8	sparse	96.036
+on	k0-pgr2	generation	8	both	92.764
+on	k0-pgr2	generation	8	short	94.968
+on	k0-pgr2	generation	8	bounds	95.483
+on	k0-pgr2	generation	8	control	92.862
+on	k0-pgr2	generation	9	bounds	91.001
+on	k0-pgr2	generation	9	both	88.947
+on	k0-pgr2	generation	9	control	90.725
+on	k0-pgr2	generation	9	sparse	86.742
+on	k0-pgr2	generation	9	short	92.498
+on	k0-pgr2	generation	10	short	94.058
+on	k0-pgr2	generation	10	both	88.000
+on	k0-pgr2	generation	10	sparse	87.112
+on	k0-pgr2	generation	10	control	97.833
+on	k0-pgr2	generation	10	bounds	109.574
+on	k0-pgr2	generation	11	both	103.581
+on	k0-pgr2	generation	11	bounds	112.661
+on	k0-pgr2	generation	11	control	99.268
+on	k0-pgr2	generation	11	sparse	97.888
+on	k0-pgr2	generation	11	short	90.625
+on	k0-pgr2	generation	12	control	95.865
+on	k0-pgr2	generation	12	bounds	94.248
+on	k0-pgr2	generation	12	short	111.666
+on	k0-pgr2	generation	12	sparse	92.684
+on	k0-pgr2	generation	12	both	89.574
+on	k0-pgr2	generation	13	sparse	88.402
+on	k0-pgr2	generation	13	both	87.082
+on	k0-pgr2	generation	13	short	101.874
+on	k0-pgr2	generation	13	control	89.655
+on	k0-pgr2	generation	13	bounds	87.402
+on	k0-pgr2	generation	14	short	87.662
+on	k0-pgr2	generation	14	bounds	128.421
+on	k0-pgr2	generation	14	sparse	103.395
+on	k0-pgr2	generation	14	control	87.303
+on	k0-pgr2	generation	14	both	82.845
+on	k0-pgr2	generation	15	sparse	91.498
+on	k0-pgr2	generation	15	short	107.129
+on	k0-pgr2	generation	15	both	90.443
+on	k0-pgr2	generation	15	control	110.093
+on	k0-pgr2	generation	15	bounds	209.662
+on	k0-pgr2	generation	16	sparse	131.691
+on	k0-pgr2	generation	16	bounds	248.795
+on	k0-pgr2	generation	16	short	1191.023
+on	k0-pgr2	generation	16	both	95.335
+on	k0-pgr2	generation	16	control	95.357
+on	k0-pgr2	generation	17	both	84.571
+on	k0-pgr2	generation	17	sparse	86.504
+on	k0-pgr2	generation	17	short	89.636
+on	k0-pgr2	generation	17	control	90.855
+on	k0-pgr2	generation	17	bounds	91.384
+on	k0-pgr2	generation	18	control	96.004
+on	k0-pgr2	generation	18	short	90.834
+on	k0-pgr2	generation	18	sparse	94.067
+on	k0-pgr2	generation	18	both	91.938
+on	k0-pgr2	generation	18	bounds	104.189
+on	k0-pgr2	generation	19	both	87.824
+on	k0-pgr2	generation	19	control	93.549
+on	k0-pgr2	generation	19	short	97.834
+on	k0-pgr2	generation	19	bounds	93.842
+on	k0-pgr2	generation	19	sparse	90.027
+on	k0-pgr2	generation	20	both	90.310
+on	k0-pgr2	generation	20	sparse	90.160
+on	k0-pgr2	generation	20	bounds	92.144
+on	k0-pgr2	generation	20	short	92.117
+on	k0-pgr2	generation	20	control	103.535
+on	k0-pgr2	generation	21	both	91.573
+on	k0-pgr2	generation	21	short	93.008
+on	k0-pgr2	generation	21	bounds	90.798
+on	k0-pgr2	generation	21	control	91.414
+on	k0-pgr2	generation	21	sparse	88.514
+on	k0-pgr2	generation	22	sparse	88.495
+on	k0-pgr2	generation	22	bounds	92.483
+on	k0-pgr2	generation	22	short	94.953
+on	k0-pgr2	generation	22	control	91.030
+on	k0-pgr2	generation	22	both	91.360
+on	k0-pgr2	generation	23	bounds	94.925
+on	k0-pgr2	generation	23	short	100.125
+on	k0-pgr2	generation	23	control	90.373
+on	k0-pgr2	generation	23	sparse	87.553
+on	k0-pgr2	generation	23	both	89.880
+on	k0-pgr2	generation	24	bounds	98.869
+on	k0-pgr2	generation	24	sparse	90.357
+on	k0-pgr2	generation	24	control	98.783
+on	k0-pgr2	generation	24	short	93.535
+on	k0-pgr2	generation	24	both	97.746
+on	k0-pgr2	generation	25	sparse	94.118
+on	k0-pgr2	generation	25	bounds	98.395
+on	k0-pgr2	generation	25	short	93.521
+on	k0-pgr2	generation	25	both	89.320
+on	k0-pgr2	generation	25	control	93.268
+on	k0-pgr2	generation	26	control	95.621
+on	k0-pgr2	generation	26	short	95.832
+on	k0-pgr2	generation	26	bounds	91.115
+on	k0-pgr2	generation	26	sparse	87.675
+on	k0-pgr2	generation	26	both	90.112
+on	k0-pgr2	generation	27	both	89.553
+on	k0-pgr2	generation	27	sparse	92.311
+on	k0-pgr2	generation	27	short	94.572
+on	k0-pgr2	generation	27	bounds	90.912
+on	k0-pgr2	generation	27	control	91.949
+on	k0-pgr2	generation	28	short	94.303
+on	k0-pgr2	generation	28	both	93.340
+on	k0-pgr2	generation	28	sparse	93.564
+on	k0-pgr2	generation	28	control	96.509
+on	k0-pgr2	generation	28	bounds	95.994
+on	k0-pgr2	generation	29	sparse	90.533
+on	k0-pgr2	generation	29	both	97.550
+on	k0-pgr2	generation	29	bounds	108.005
+on	k0-pgr2	generation	29	control	95.757
+on	k0-pgr2	generation	29	short	100.023
+on	k0-pgr2	generation	30	short	96.168
+on	k0-pgr2	generation	30	sparse	91.035
+on	k0-pgr2	generation	30	control	92.301
+on	k0-pgr2	generation	30	bounds	90.473
+on	k0-pgr2	generation	30	both	86.335
+on	k0-pgr2	generation	31	sparse	89.239
+on	k0-pgr2	generation	31	short	90.908
+on	k0-pgr2	generation	31	both	89.748
+on	k0-pgr2	generation	31	bounds	93.798
+on	k0-pgr2	generation	31	control	100.353
+on	k0-pgr2	Register Coalescer	0	both	6.200
+on	k0-pgr2	Greedy Register Allocator	0	both	3.200
+on	k0-pgr2	Live Interval Analysis	0	both	1.900
+on	k0-pgr2	Live Variable Analysis	0	both	0.800
+on	k0-pgr2	Register Coalescer	0	bounds	5.500
+on	k0-pgr2	Live Variable Analysis	0	bounds	4.200
+on	k0-pgr2	Greedy Register Allocator	0	bounds	2.400
+on	k0-pgr2	Live Interval Analysis	0	bounds	1.400
+on	k0-pgr2	Register Coalescer	0	short	5.500
+on	k0-pgr2	Live Variable Analysis	0	short	4.300
+on	k0-pgr2	Live Interval Analysis	0	short	1.500
+on	k0-pgr2	Greedy Register Allocator	0	short	2.300
+on	k0-pgr2	Register Coalescer	0	control	5.400
+on	k0-pgr2	Live Variable Analysis	0	control	4.200
+on	k0-pgr2	Live Interval Analysis	0	control	1.400
+on	k0-pgr2	Greedy Register Allocator	0	control	2.300
+on	k0-pgr2	Register Coalescer	0	sparse	5.600
+on	k0-pgr2	Live Interval Analysis	0	sparse	1.400
+on	k0-pgr2	Greedy Register Allocator	0	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	0	sparse	0.700
+on	k0-pgr2	Register Coalescer	1	both	4.900
+on	k0-pgr2	Live Interval Analysis	1	both	1.300
+on	k0-pgr2	Greedy Register Allocator	1	both	2.100
+on	k0-pgr2	Live Variable Analysis	1	both	0.700
+on	k0-pgr2	Register Coalescer	1	control	4.900
+on	k0-pgr2	Live Variable Analysis	1	control	4.100
+on	k0-pgr2	Live Interval Analysis	1	control	1.400
+on	k0-pgr2	Greedy Register Allocator	1	control	2.100
+on	k0-pgr2	Register Coalescer	1	short	4.800
+on	k0-pgr2	Live Variable Analysis	1	short	4.100
+on	k0-pgr2	Greedy Register Allocator	1	short	2.700
+on	k0-pgr2	Live Interval Analysis	1	short	1.300
+on	k0-pgr2	Register Coalescer	1	bounds	4.900
+on	k0-pgr2	Live Variable Analysis	1	bounds	4.000
+on	k0-pgr2	Greedy Register Allocator	1	bounds	2.200
+on	k0-pgr2	Live Interval Analysis	1	bounds	1.300
+on	k0-pgr2	Register Coalescer	1	sparse	5.000
+on	k0-pgr2	Live Interval Analysis	1	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	1	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	1	sparse	0.600
+on	k0-pgr2	Register Coalescer	2	control	5.100
+on	k0-pgr2	Live Variable Analysis	2	control	3.900
+on	k0-pgr2	Live Interval Analysis	2	control	1.300
+on	k0-pgr2	Greedy Register Allocator	2	control	2.200
+on	k0-pgr2	Register Coalescer	2	sparse	4.900
+on	k0-pgr2	Greedy Register Allocator	2	sparse	2.300
+on	k0-pgr2	Live Interval Analysis	2	sparse	1.300
+on	k0-pgr2	Live Variable Analysis	2	sparse	0.600
+on	k0-pgr2	Register Coalescer	2	both	5.600
+on	k0-pgr2	Greedy Register Allocator	2	both	2.400
+on	k0-pgr2	Live Interval Analysis	2	both	1.400
+on	k0-pgr2	Live Variable Analysis	2	both	0.700
+on	k0-pgr2	Register Coalescer	2	short	5.400
+on	k0-pgr2	Live Variable Analysis	2	short	4.000
+on	k0-pgr2	Live Interval Analysis	2	short	1.300
+on	k0-pgr2	Greedy Register Allocator	2	short	2.100
+on	k0-pgr2	Register Coalescer	2	bounds	5.300
+on	k0-pgr2	Live Variable Analysis	2	bounds	4.200
+on	k0-pgr2	Live Interval Analysis	2	bounds	1.600
+on	k0-pgr2	Greedy Register Allocator	2	bounds	2.200
+on	k0-pgr2	Register Coalescer	3	sparse	5.300
+on	k0-pgr2	Live Interval Analysis	3	sparse	1.500
+on	k0-pgr2	Greedy Register Allocator	3	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	3	sparse	0.600
+on	k0-pgr2	Register Coalescer	3	bounds	5.000
+on	k0-pgr2	Live Variable Analysis	3	bounds	4.400
+on	k0-pgr2	Live Interval Analysis	3	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	3	bounds	2.200
+on	k0-pgr2	Register Coalescer	3	control	5.100
+on	k0-pgr2	Live Variable Analysis	3	control	4.400
+on	k0-pgr2	Live Interval Analysis	3	control	1.400
+on	k0-pgr2	Greedy Register Allocator	3	control	2.200
+on	k0-pgr2	Register Coalescer	3	short	4.900
+on	k0-pgr2	Live Variable Analysis	3	short	4.000
+on	k0-pgr2	Greedy Register Allocator	3	short	2.400
+on	k0-pgr2	Live Interval Analysis	3	short	1.300
+on	k0-pgr2	Register Coalescer	3	both	5.100
+on	k0-pgr2	Greedy Register Allocator	3	both	2.300
+on	k0-pgr2	Live Interval Analysis	3	both	1.300
+on	k0-pgr2	Live Variable Analysis	3	both	0.600
+on	k0-pgr2	Register Coalescer	4	bounds	5.200
+on	k0-pgr2	Live Variable Analysis	4	bounds	3.900
+on	k0-pgr2	Greedy Register Allocator	4	bounds	2.200
+on	k0-pgr2	Live Interval Analysis	4	bounds	1.300
+on	k0-pgr2	Register Coalescer	4	both	5.300
+on	k0-pgr2	Greedy Register Allocator	4	both	2.700
+on	k0-pgr2	Live Interval Analysis	4	both	1.400
+on	k0-pgr2	Live Variable Analysis	4	both	0.700
+on	k0-pgr2	Register Coalescer	4	sparse	5.600
+on	k0-pgr2	Greedy Register Allocator	4	sparse	2.700
+on	k0-pgr2	Live Interval Analysis	4	sparse	1.500
+on	k0-pgr2	Live Variable Analysis	4	sparse	0.700
+on	k0-pgr2	Register Coalescer	4	short	4.900
+on	k0-pgr2	Live Variable Analysis	4	short	3.900
+on	k0-pgr2	Live Interval Analysis	4	short	1.300
+on	k0-pgr2	Greedy Register Allocator	4	short	2.200
+on	k0-pgr2	Register Coalescer	4	control	4.900
+on	k0-pgr2	Live Variable Analysis	4	control	4.400
+on	k0-pgr2	Greedy Register Allocator	4	control	2.300
+on	k0-pgr2	Live Interval Analysis	4	control	1.300
+on	k0-pgr2	Register Coalescer	5	control	4.700
+on	k0-pgr2	Live Variable Analysis	5	control	3.900
+on	k0-pgr2	Live Interval Analysis	5	control	1.300
+on	k0-pgr2	Greedy Register Allocator	5	control	1.900
+on	k0-pgr2	Register Coalescer	5	short	4.700
+on	k0-pgr2	Live Variable Analysis	5	short	3.900
+on	k0-pgr2	Live Interval Analysis	5	short	1.400
+on	k0-pgr2	Greedy Register Allocator	5	short	2.200
+on	k0-pgr2	Register Coalescer	5	sparse	4.900
+on	k0-pgr2	Live Interval Analysis	5	sparse	1.200
+on	k0-pgr2	Greedy Register Allocator	5	sparse	2.000
+on	k0-pgr2	Live Variable Analysis	5	sparse	0.600
+on	k0-pgr2	Register Coalescer	5	bounds	4.700
+on	k0-pgr2	Live Variable Analysis	5	bounds	3.800
+on	k0-pgr2	Live Interval Analysis	5	bounds	1.200
+on	k0-pgr2	Greedy Register Allocator	5	bounds	2.100
+on	k0-pgr2	Register Coalescer	5	both	4.800
+on	k0-pgr2	Greedy Register Allocator	5	both	2.200
+on	k0-pgr2	Live Interval Analysis	5	both	1.300
+on	k0-pgr2	Live Variable Analysis	5	both	0.600
+on	k0-pgr2	Register Coalescer	6	short	5.000
+on	k0-pgr2	Live Variable Analysis	6	short	4.300
+on	k0-pgr2	Live Interval Analysis	6	short	1.400
+on	k0-pgr2	Greedy Register Allocator	6	short	2.100
+on	k0-pgr2	Register Coalescer	6	bounds	5.200
+on	k0-pgr2	Live Variable Analysis	6	bounds	4.200
+on	k0-pgr2	Live Interval Analysis	6	bounds	1.400
+on	k0-pgr2	Greedy Register Allocator	6	bounds	2.300
+on	k0-pgr2	Register Coalescer	6	both	5.000
+on	k0-pgr2	Live Interval Analysis	6	both	1.400
+on	k0-pgr2	Greedy Register Allocator	6	both	2.300
+on	k0-pgr2	Live Variable Analysis	6	both	0.700
+on	k0-pgr2	Register Coalescer	6	sparse	5.400
+on	k0-pgr2	Greedy Register Allocator	6	sparse	2.400
+on	k0-pgr2	Live Interval Analysis	6	sparse	1.400
+on	k0-pgr2	Live Variable Analysis	6	sparse	0.700
+on	k0-pgr2	Register Coalescer	6	control	5.200
+on	k0-pgr2	Live Variable Analysis	6	control	4.100
+on	k0-pgr2	Live Interval Analysis	6	control	1.500
+on	k0-pgr2	Greedy Register Allocator	6	control	2.300
+on	k0-pgr2	Register Coalescer	7	control	4.800
+on	k0-pgr2	Live Variable Analysis	7	control	4.000
+on	k0-pgr2	Greedy Register Allocator	7	control	2.500
+on	k0-pgr2	Live Interval Analysis	7	control	1.300
+on	k0-pgr2	Register Coalescer	7	bounds	5.200
+on	k0-pgr2	Live Variable Analysis	7	bounds	4.500
+on	k0-pgr2	Greedy Register Allocator	7	bounds	2.400
+on	k0-pgr2	Live Interval Analysis	7	bounds	1.400
+on	k0-pgr2	Register Coalescer	7	short	5.000
+on	k0-pgr2	Live Variable Analysis	7	short	3.900
+on	k0-pgr2	Live Interval Analysis	7	short	1.600
+on	k0-pgr2	Greedy Register Allocator	7	short	2.000
+on	k0-pgr2	Register Coalescer	7	both	5.400
+on	k0-pgr2	Greedy Register Allocator	7	both	2.300
+on	k0-pgr2	Live Interval Analysis	7	both	1.300
+on	k0-pgr2	Live Variable Analysis	7	both	0.600
+on	k0-pgr2	Register Coalescer	7	sparse	4.900
+on	k0-pgr2	Greedy Register Allocator	7	sparse	2.300
+on	k0-pgr2	Live Interval Analysis	7	sparse	1.300
+on	k0-pgr2	Live Variable Analysis	7	sparse	0.600
+on	k0-pgr2	Register Coalescer	8	both	6.100
+on	k0-pgr2	Live Interval Analysis	8	both	2.100
+on	k0-pgr2	Greedy Register Allocator	8	both	2.400
+on	k0-pgr2	Live Variable Analysis	8	both	0.800
+on	k0-pgr2	Register Coalescer	8	bounds	6.000
+on	k0-pgr2	Live Variable Analysis	8	bounds	4.400
+on	k0-pgr2	Greedy Register Allocator	8	bounds	2.800
+on	k0-pgr2	Live Interval Analysis	8	bounds	1.600
+on	k0-pgr2	Register Coalescer	8	sparse	5.000
+on	k0-pgr2	Live Interval Analysis	8	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	8	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	8	sparse	0.900
+on	k0-pgr2	Register Coalescer	8	short	5.000
+on	k0-pgr2	Live Variable Analysis	8	short	3.800
+on	k0-pgr2	Live Interval Analysis	8	short	1.300
+on	k0-pgr2	Greedy Register Allocator	8	short	2.000
+on	k0-pgr2	Register Coalescer	8	control	5.000
+on	k0-pgr2	Live Variable Analysis	8	control	3.800
+on	k0-pgr2	Greedy Register Allocator	8	control	2.100
+on	k0-pgr2	Live Interval Analysis	8	control	1.200
+on	k0-pgr2	Register Coalescer	9	both	4.700
+on	k0-pgr2	Greedy Register Allocator	9	both	2.300
+on	k0-pgr2	Live Interval Analysis	9	both	1.300
+on	k0-pgr2	Live Variable Analysis	9	both	0.600
+on	k0-pgr2	Register Coalescer	9	short	4.900
+on	k0-pgr2	Live Variable Analysis	9	short	3.900
+on	k0-pgr2	Greedy Register Allocator	9	short	2.400
+on	k0-pgr2	Live Interval Analysis	9	short	1.300
+on	k0-pgr2	Register Coalescer	9	bounds	5.200
+on	k0-pgr2	Live Variable Analysis	9	bounds	4.000
+on	k0-pgr2	Live Interval Analysis	9	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	9	bounds	2.100
+on	k0-pgr2	Register Coalescer	9	sparse	4.900
+on	k0-pgr2	Live Interval Analysis	9	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	9	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	9	sparse	0.600
+on	k0-pgr2	Register Coalescer	9	control	4.800
+on	k0-pgr2	Live Variable Analysis	9	control	3.900
+on	k0-pgr2	Live Interval Analysis	9	control	1.300
+on	k0-pgr2	Greedy Register Allocator	9	control	2.200
+on	k0-pgr2	Register Coalescer	10	sparse	4.800
+on	k0-pgr2	Live Interval Analysis	10	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	10	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	10	sparse	0.700
+on	k0-pgr2	Register Coalescer	10	bounds	5.100
+on	k0-pgr2	Live Variable Analysis	10	bounds	4.100
+on	k0-pgr2	Greedy Register Allocator	10	bounds	2.400
+on	k0-pgr2	Live Interval Analysis	10	bounds	1.300
+on	k0-pgr2	Register Coalescer	10	short	4.900
+on	k0-pgr2	Live Variable Analysis	10	short	4.000
+on	k0-pgr2	Live Interval Analysis	10	short	1.300
+on	k0-pgr2	Greedy Register Allocator	10	short	2.100
+on	k0-pgr2	Register Coalescer	10	both	4.900
+on	k0-pgr2	Live Interval Analysis	10	both	1.300
+on	k0-pgr2	Greedy Register Allocator	10	both	2.100
+on	k0-pgr2	Live Variable Analysis	10	both	0.600
+on	k0-pgr2	Register Coalescer	10	control	4.900
+on	k0-pgr2	Live Variable Analysis	10	control	4.000
+on	k0-pgr2	Live Interval Analysis	10	control	1.300
+on	k0-pgr2	Greedy Register Allocator	10	control	2.100
+on	k0-pgr2	Register Coalescer	11	short	4.900
+on	k0-pgr2	Live Variable Analysis	11	short	4.000
+on	k0-pgr2	Live Interval Analysis	11	short	1.300
+on	k0-pgr2	Greedy Register Allocator	11	short	2.100
+on	k0-pgr2	Register Coalescer	11	bounds	4.900
+on	k0-pgr2	Live Variable Analysis	11	bounds	3.900
+on	k0-pgr2	Live Interval Analysis	11	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	11	bounds	2.100
+on	k0-pgr2	Register Coalescer	11	control	4.900
+on	k0-pgr2	Live Variable Analysis	11	control	3.900
+on	k0-pgr2	Live Interval Analysis	11	control	1.300
+on	k0-pgr2	Greedy Register Allocator	11	control	2.100
+on	k0-pgr2	Register Coalescer	11	both	4.600
+on	k0-pgr2	Live Interval Analysis	11	both	1.200
+on	k0-pgr2	Greedy Register Allocator	11	both	2.000
+on	k0-pgr2	Live Variable Analysis	11	both	0.600
+on	k0-pgr2	Register Coalescer	11	sparse	4.700
+on	k0-pgr2	Live Interval Analysis	11	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	11	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	11	sparse	0.600
+on	k0-pgr2	Register Coalescer	12	bounds	4.800
+on	k0-pgr2	Live Variable Analysis	12	bounds	3.900
+on	k0-pgr2	Live Interval Analysis	12	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	12	bounds	2.000
+on	k0-pgr2	Register Coalescer	12	short	5.000
+on	k0-pgr2	Live Variable Analysis	12	short	4.100
+on	k0-pgr2	Live Interval Analysis	12	short	1.300
+on	k0-pgr2	Greedy Register Allocator	12	short	2.100
+on	k0-pgr2	Register Coalescer	12	sparse	4.900
+on	k0-pgr2	Live Interval Analysis	12	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	12	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	12	sparse	0.600
+on	k0-pgr2	Register Coalescer	12	control	4.900
+on	k0-pgr2	Live Variable Analysis	12	control	4.000
+on	k0-pgr2	Live Interval Analysis	12	control	1.300
+on	k0-pgr2	Greedy Register Allocator	12	control	2.000
+on	k0-pgr2	Register Coalescer	12	both	5.000
+on	k0-pgr2	Live Interval Analysis	12	both	1.300
+on	k0-pgr2	Greedy Register Allocator	12	both	2.100
+on	k0-pgr2	Live Variable Analysis	12	both	0.600
+on	k0-pgr2	Register Coalescer	13	bounds	5.300
+on	k0-pgr2	Live Variable Analysis	13	bounds	4.200
+on	k0-pgr2	Live Interval Analysis	13	bounds	1.400
+on	k0-pgr2	Greedy Register Allocator	13	bounds	2.200
+on	k0-pgr2	Register Coalescer	13	sparse	4.800
+on	k0-pgr2	Live Interval Analysis	13	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	13	sparse	2.000
+on	k0-pgr2	Live Variable Analysis	13	sparse	0.600
+on	k0-pgr2	Register Coalescer	13	both	5.900
+on	k0-pgr2	Greedy Register Allocator	13	both	2.600
+on	k0-pgr2	Live Interval Analysis	13	both	1.500
+on	k0-pgr2	Live Variable Analysis	13	both	0.700
+on	k0-pgr2	Register Coalescer	13	control	6.000
+on	k0-pgr2	Live Variable Analysis	13	control	4.600
+on	k0-pgr2	Live Interval Analysis	13	control	1.700
+on	k0-pgr2	Greedy Register Allocator	13	control	2.700
+on	k0-pgr2	Register Coalescer	13	short	5.300
+on	k0-pgr2	Live Variable Analysis	13	short	5.000
+on	k0-pgr2	Live Interval Analysis	13	short	1.500
+on	k0-pgr2	Greedy Register Allocator	13	short	2.400
+on	k0-pgr2	Register Coalescer	14	short	4.700
+on	k0-pgr2	Live Variable Analysis	14	short	3.900
+on	k0-pgr2	Greedy Register Allocator	14	short	2.100
+on	k0-pgr2	Live Interval Analysis	14	short	1.300
+on	k0-pgr2	Register Coalescer	14	bounds	5.900
+on	k0-pgr2	Live Variable Analysis	14	bounds	4.100
+on	k0-pgr2	Live Interval Analysis	14	bounds	1.400
+on	k0-pgr2	Greedy Register Allocator	14	bounds	2.200
+on	k0-pgr2	Register Coalescer	14	control	5.200
+on	k0-pgr2	Live Variable Analysis	14	control	3.900
+on	k0-pgr2	Live Interval Analysis	14	control	1.300
+on	k0-pgr2	Greedy Register Allocator	14	control	2.100
+on	k0-pgr2	Register Coalescer	14	sparse	4.800
+on	k0-pgr2	Greedy Register Allocator	14	sparse	2.400
+on	k0-pgr2	Live Interval Analysis	14	sparse	1.300
+on	k0-pgr2	Live Variable Analysis	14	sparse	0.600
+on	k0-pgr2	Register Coalescer	14	both	5.000
+on	k0-pgr2	Live Interval Analysis	14	both	1.400
+on	k0-pgr2	Greedy Register Allocator	14	both	2.000
+on	k0-pgr2	Live Variable Analysis	14	both	0.600
+on	k0-pgr2	Register Coalescer	15	both	5.000
+on	k0-pgr2	Live Interval Analysis	15	both	1.300
+on	k0-pgr2	Greedy Register Allocator	15	both	2.200
+on	k0-pgr2	Live Variable Analysis	15	both	0.600
+on	k0-pgr2	Register Coalescer	15	short	4.900
+on	k0-pgr2	Live Variable Analysis	15	short	4.000
+on	k0-pgr2	Live Interval Analysis	15	short	1.300
+on	k0-pgr2	Greedy Register Allocator	15	short	2.100
+on	k0-pgr2	Register Coalescer	15	bounds	5.000
+on	k0-pgr2	Live Variable Analysis	15	bounds	4.000
+on	k0-pgr2	Live Interval Analysis	15	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	15	bounds	2.100
+on	k0-pgr2	Register Coalescer	15	sparse	5.000
+on	k0-pgr2	Live Interval Analysis	15	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	15	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	15	sparse	0.700
+on	k0-pgr2	Register Coalescer	15	control	5.000
+on	k0-pgr2	Live Variable Analysis	15	control	4.500
+on	k0-pgr2	Live Interval Analysis	15	control	1.300
+on	k0-pgr2	Greedy Register Allocator	15	control	2.100
+on	k0-pgr2	Register Coalescer	16	control	5.000
+on	k0-pgr2	Live Variable Analysis	16	control	4.500
+on	k0-pgr2	Live Interval Analysis	16	control	1.300
+on	k0-pgr2	Greedy Register Allocator	16	control	2.100
+on	k0-pgr2	Register Coalescer	16	both	5.000
+on	k0-pgr2	Greedy Register Allocator	16	both	2.300
+on	k0-pgr2	Live Interval Analysis	16	both	1.400
+on	k0-pgr2	Live Variable Analysis	16	both	0.900
+on	k0-pgr2	Register Coalescer	16	sparse	5.000
+on	k0-pgr2	Live Interval Analysis	16	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	16	sparse	2.200
+on	k0-pgr2	Live Variable Analysis	16	sparse	0.800
+on	k0-pgr2	Register Coalescer	16	bounds	5.700
+on	k0-pgr2	Live Variable Analysis	16	bounds	4.000
+on	k0-pgr2	Live Interval Analysis	16	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	16	bounds	2.100
+on	k0-pgr2	Register Coalescer	16	short	5.800
+on	k0-pgr2	Live Variable Analysis	16	short	4.100
+on	k0-pgr2	Live Interval Analysis	16	short	1.300
+on	k0-pgr2	Greedy Register Allocator	16	short	2.200
+on	k0-pgr2	Register Coalescer	17	sparse	5.300
+on	k0-pgr2	Live Interval Analysis	17	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	17	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	17	sparse	0.600
+on	k0-pgr2	Register Coalescer	17	bounds	5.100
+on	k0-pgr2	Live Variable Analysis	17	bounds	4.100
+on	k0-pgr2	Live Interval Analysis	17	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	17	bounds	2.100
+on	k0-pgr2	Register Coalescer	17	control	5.300
+on	k0-pgr2	Live Variable Analysis	17	control	4.100
+on	k0-pgr2	Live Interval Analysis	17	control	1.300
+on	k0-pgr2	Greedy Register Allocator	17	control	2.100
+on	k0-pgr2	Register Coalescer	17	both	5.000
+on	k0-pgr2	Live Interval Analysis	17	both	1.300
+on	k0-pgr2	Greedy Register Allocator	17	both	2.100
+on	k0-pgr2	Live Variable Analysis	17	both	0.700
+on	k0-pgr2	Register Coalescer	17	short	4.900
+on	k0-pgr2	Live Variable Analysis	17	short	4.000
+on	k0-pgr2	Live Interval Analysis	17	short	1.300
+on	k0-pgr2	Greedy Register Allocator	17	short	2.100
+on	k0-pgr2	Register Coalescer	18	bounds	4.900
+on	k0-pgr2	Live Variable Analysis	18	bounds	4.000
+on	k0-pgr2	Live Interval Analysis	18	bounds	1.400
+on	k0-pgr2	Greedy Register Allocator	18	bounds	2.200
+on	k0-pgr2	Register Coalescer	18	both	5.000
+on	k0-pgr2	Live Interval Analysis	18	both	1.300
+on	k0-pgr2	Greedy Register Allocator	18	both	2.300
+on	k0-pgr2	Live Variable Analysis	18	both	0.600
+on	k0-pgr2	Register Coalescer	18	control	4.900
+on	k0-pgr2	Live Variable Analysis	18	control	4.100
+on	k0-pgr2	Live Interval Analysis	18	control	1.300
+on	k0-pgr2	Greedy Register Allocator	18	control	2.100
+on	k0-pgr2	Register Coalescer	18	sparse	5.000
+on	k0-pgr2	Live Interval Analysis	18	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	18	sparse	2.000
+on	k0-pgr2	Live Variable Analysis	18	sparse	0.600
+on	k0-pgr2	Register Coalescer	18	short	4.800
+on	k0-pgr2	Live Variable Analysis	18	short	3.900
+on	k0-pgr2	Live Interval Analysis	18	short	1.300
+on	k0-pgr2	Greedy Register Allocator	18	short	2.100
+on	k0-pgr2	Register Coalescer	19	sparse	5.200
+on	k0-pgr2	Live Interval Analysis	19	sparse	1.300
+on	k0-pgr2	Greedy Register Allocator	19	sparse	2.100
+on	k0-pgr2	Live Variable Analysis	19	sparse	0.600
+on	k0-pgr2	Register Coalescer	19	both	5.200
+on	k0-pgr2	Live Interval Analysis	19	both	1.200
+on	k0-pgr2	Greedy Register Allocator	19	both	2.000
+on	k0-pgr2	Live Variable Analysis	19	both	0.600
+on	k0-pgr2	Register Coalescer	19	short	4.900
+on	k0-pgr2	Live Variable Analysis	19	short	3.900
+on	k0-pgr2	Live Interval Analysis	19	short	1.300
+on	k0-pgr2	Greedy Register Allocator	19	short	2.000
+on	k0-pgr2	Register Coalescer	19	control	4.800
+on	k0-pgr2	Live Variable Analysis	19	control	3.900
+on	k0-pgr2	Live Interval Analysis	19	control	1.200
+on	k0-pgr2	Greedy Register Allocator	19	control	2.000
+on	k0-pgr2	Register Coalescer	19	bounds	4.800
+on	k0-pgr2	Live Variable Analysis	19	bounds	4.000
+on	k0-pgr2	Live Interval Analysis	19	bounds	1.300
+on	k0-pgr2	Greedy Register Allocator	19	bounds	2.000
+on	k1	generation	0	control	97.846
+on	k1	generation	0	short	96.595
+on	k1	generation	0	sparse	93.019
+on	k1	generation	0	bounds	96.827
+on	k1	generation	0	both	91.269
+on	k1	generation	1	control	93.170
+on	k1	generation	1	sparse	92.776
+on	k1	generation	1	short	96.373
+on	k1	generation	1	bounds	107.038
+on	k1	generation	1	both	92.027
+on	k1	generation	2	short	96.578
+on	k1	generation	2	both	90.439
+on	k1	generation	2	control	91.507
+on	k1	generation	2	bounds	93.017
+on	k1	generation	2	sparse	88.858
+on	k1	generation	3	bounds	93.414
+on	k1	generation	3	control	92.448
+on	k1	generation	3	short	93.368
+on	k1	generation	3	sparse	86.975
+on	k1	generation	3	both	83.585
+on	k1	generation	4	control	86.062
+on	k1	generation	4	sparse	79.950
+on	k1	generation	4	both	80.105
+on	k1	generation	4	short	83.153
+on	k1	generation	4	bounds	82.974
+on	k1	generation	5	bounds	82.766
+on	k1	generation	5	short	82.846
+on	k1	generation	5	control	83.634
+on	k1	generation	5	both	80.674
+on	k1	generation	5	sparse	86.057
+on	k1	generation	6	control	86.185
+on	k1	generation	6	short	86.661
+on	k1	generation	6	bounds	92.553
+on	k1	generation	6	both	85.919
+on	k1	generation	6	sparse	86.503
+on	k1	generation	7	short	85.312
+on	k1	generation	7	bounds	85.949
+on	k1	generation	7	both	81.543
+on	k1	generation	7	sparse	81.827
+on	k1	generation	7	control	85.159
+on	k1	generation	8	control	85.163
+on	k1	generation	8	bounds	85.381
+on	k1	generation	8	both	81.308
+on	k1	generation	8	sparse	80.483
+on	k1	generation	8	short	84.907
+on	k1	generation	9	both	81.302
+on	k1	generation	9	sparse	81.208
+on	k1	generation	9	control	85.721
+on	k1	generation	9	bounds	85.376
+on	k1	generation	9	short	85.455
+on	k1	generation	10	control	85.915
+on	k1	generation	10	short	84.972
+on	k1	generation	10	sparse	81.620
+on	k1	generation	10	both	82.501
+on	k1	generation	10	bounds	86.449
+on	k1	generation	11	both	81.591
+on	k1	generation	11	short	85.531
+on	k1	generation	11	bounds	84.537
+on	k1	generation	11	control	86.001
+on	k1	generation	11	sparse	82.487
+on	k1	generation	12	control	86.525
+on	k1	generation	12	both	82.151
+on	k1	generation	12	short	85.196
+on	k1	generation	12	sparse	81.110
+on	k1	generation	12	bounds	84.712
+on	k1	generation	13	sparse	81.641
+on	k1	generation	13	both	84.376
+on	k1	generation	13	short	89.786
+on	k1	generation	13	control	91.725
+on	k1	generation	13	bounds	85.540
+on	k1	generation	14	sparse	81.934
+on	k1	generation	14	both	82.050
+on	k1	generation	14	bounds	85.835
+on	k1	generation	14	short	84.905
+on	k1	generation	14	control	85.608
+on	k1	generation	15	sparse	81.193
+on	k1	generation	15	control	84.864
+on	k1	generation	15	both	81.503
+on	k1	generation	15	short	85.917
+on	k1	generation	15	bounds	88.805
+on	k1	generation	16	short	91.760
+on	k1	generation	16	sparse	86.217
+on	k1	generation	16	both	85.446
+on	k1	generation	16	control	92.268
+on	k1	generation	16	bounds	88.697
+on	k1	generation	17	both	86.567
+on	k1	generation	17	control	85.469
+on	k1	generation	17	sparse	82.779
+on	k1	generation	17	bounds	85.610
+on	k1	generation	17	short	88.734
+on	k1	generation	18	both	82.653
+on	k1	generation	18	control	85.405
+on	k1	generation	18	bounds	85.974
+on	k1	generation	18	sparse	81.930
+on	k1	generation	18	short	85.254
+on	k1	generation	19	control	85.460
+on	k1	generation	19	sparse	81.542
+on	k1	generation	19	bounds	85.688
+on	k1	generation	19	short	87.741
+on	k1	generation	19	both	81.883
+on	k1	generation	20	control	86.532
+on	k1	generation	20	both	84.028
+on	k1	generation	20	short	84.992
+on	k1	generation	20	bounds	88.466
+on	k1	generation	20	sparse	86.339
+on	k1	generation	21	control	90.300
+on	k1	generation	21	bounds	92.473
+on	k1	generation	21	both	87.135
+on	k1	generation	21	sparse	84.296
+on	k1	generation	21	short	88.134
+on	k1	generation	22	bounds	85.349
+on	k1	generation	22	short	86.018
+on	k1	generation	22	both	86.530
+on	k1	generation	22	sparse	90.668
+on	k1	generation	22	control	84.609
+on	k1	generation	23	control	85.280
+on	k1	generation	23	both	81.363
+on	k1	generation	23	bounds	85.488
+on	k1	generation	23	short	84.923
+on	k1	generation	23	sparse	81.777
+on	k1	generation	24	both	81.766
+on	k1	generation	24	bounds	87.420
+on	k1	generation	24	short	88.582
+on	k1	generation	24	sparse	90.622
+on	k1	generation	24	control	93.486
+on	k1	generation	25	both	86.608
+on	k1	generation	25	control	88.764
+on	k1	generation	25	short	87.889
+on	k1	generation	25	bounds	87.187
+on	k1	generation	25	sparse	81.718
+on	k1	generation	26	control	86.961
+on	k1	generation	26	short	89.524
+on	k1	generation	26	both	84.776
+on	k1	generation	26	sparse	82.392
+on	k1	generation	26	bounds	88.156
+on	k1	generation	27	control	93.770
+on	k1	generation	27	short	93.878
+on	k1	generation	27	both	94.870
+on	k1	generation	27	bounds	92.967
+on	k1	generation	27	sparse	89.200
+on	k1	generation	28	bounds	89.376
+on	k1	generation	28	sparse	82.146
+on	k1	generation	28	control	85.318
+on	k1	generation	28	short	85.743
+on	k1	generation	28	both	85.187
+on	k1	generation	29	short	91.162
+on	k1	generation	29	bounds	95.120
+on	k1	generation	29	control	92.097
+on	k1	generation	29	both	88.713
+on	k1	generation	29	sparse	88.796
+on	k1	generation	30	short	93.919
+on	k1	generation	30	bounds	95.000
+on	k1	generation	30	sparse	87.740
+on	k1	generation	30	control	92.137
+on	k1	generation	30	both	87.166
+on	k1	generation	31	bounds	91.805
+on	k1	generation	31	both	85.747
+on	k1	generation	31	sparse	83.570
+on	k1	generation	31	short	85.667
+on	k1	generation	31	control	84.613
+on	k1	Register Coalescer	0	control	4.200
+on	k1	Live Variable Analysis	0	control	4.100
+on	k1	Live Interval Analysis	0	control	1.400
+on	k1	Greedy Register Allocator	0	control	2.100
+on	k1	Register Coalescer	0	both	4.500
+on	k1	Live Interval Analysis	0	both	1.400
+on	k1	Greedy Register Allocator	0	both	2.500
+on	k1	Live Variable Analysis	0	both	0.600
+on	k1	Live Variable Analysis	0	short	4.100
+on	k1	Register Coalescer	0	short	4.100
+on	k1	Live Interval Analysis	0	short	1.400
+on	k1	Greedy Register Allocator	0	short	2.100
+on	k1	Register Coalescer	0	sparse	4.200
+on	k1	Live Interval Analysis	0	sparse	1.400
+on	k1	Greedy Register Allocator	0	sparse	2.200
+on	k1	Live Variable Analysis	0	sparse	0.800
+on	k1	Register Coalescer	0	bounds	4.700
+on	k1	Live Variable Analysis	0	bounds	4.100
+on	k1	Live Interval Analysis	0	bounds	1.500
+on	k1	Greedy Register Allocator	0	bounds	2.200
+on	k1	Register Coalescer	1	bounds	4.400
+on	k1	Live Variable Analysis	1	bounds	4.300
+on	k1	Live Interval Analysis	1	bounds	1.400
+on	k1	Greedy Register Allocator	1	bounds	2.200
+on	k1	Register Coalescer	1	both	4.100
+on	k1	Live Interval Analysis	1	both	1.400
+on	k1	Greedy Register Allocator	1	both	2.100
+on	k1	Live Variable Analysis	1	both	0.600
+on	k1	Register Coalescer	1	control	4.300
+on	k1	Live Variable Analysis	1	control	4.200
+on	k1	Live Interval Analysis	1	control	1.400
+on	k1	Greedy Register Allocator	1	control	2.200
+on	k1	Register Coalescer	1	sparse	4.100
+on	k1	Live Interval Analysis	1	sparse	1.400
+on	k1	Greedy Register Allocator	1	sparse	2.300
+on	k1	Live Variable Analysis	1	sparse	0.700
+on	k1	Register Coalescer	1	short	4.300
+on	k1	Live Variable Analysis	1	short	4.300
+on	k1	Live Interval Analysis	1	short	1.600
+on	k1	Greedy Register Allocator	1	short	2.400
+on	k1	Register Coalescer	2	bounds	4.300
+on	k1	Live Variable Analysis	2	bounds	4.200
+on	k1	Live Interval Analysis	2	bounds	1.700
+on	k1	Greedy Register Allocator	2	bounds	2.200
+on	k1	Register Coalescer	2	both	4.100
+on	k1	Live Interval Analysis	2	both	1.400
+on	k1	Greedy Register Allocator	2	both	2.300
+on	k1	Live Variable Analysis	2	both	0.600
+on	k1	Live Variable Analysis	2	control	4.200
+on	k1	Register Coalescer	2	control	4.100
+on	k1	Live Interval Analysis	2	control	1.400
+on	k1	Greedy Register Allocator	2	control	2.200
+on	k1	Register Coalescer	2	short	4.300
+on	k1	Live Variable Analysis	2	short	4.300
+on	k1	Live Interval Analysis	2	short	1.400
+on	k1	Greedy Register Allocator	2	short	2.300
+on	k1	Register Coalescer	2	sparse	4.300
+on	k1	Greedy Register Allocator	2	sparse	2.800
+on	k1	Live Interval Analysis	2	sparse	1.400
+on	k1	Live Variable Analysis	2	sparse	0.700
+on	k1	Live Variable Analysis	3	bounds	4.300
+on	k1	Register Coalescer	3	bounds	4.200
+on	k1	Live Interval Analysis	3	bounds	1.400
+on	k1	Greedy Register Allocator	3	bounds	2.400
+on	k1	Register Coalescer	3	short	4.300
+on	k1	Live Variable Analysis	3	short	4.200
+on	k1	Live Interval Analysis	3	short	1.400
+on	k1	Greedy Register Allocator	3	short	2.100
+on	k1	Register Coalescer	3	both	4.200
+on	k1	Live Interval Analysis	3	both	1.400
+on	k1	Greedy Register Allocator	3	both	2.100
+on	k1	Live Variable Analysis	3	both	0.600
+on	k1	Register Coalescer	3	sparse	4.100
+on	k1	Live Interval Analysis	3	sparse	1.400
+on	k1	Greedy Register Allocator	3	sparse	2.500
+on	k1	Live Variable Analysis	3	sparse	0.700
+on	k1	Register Coalescer	3	control	4.400
+on	k1	Live Variable Analysis	3	control	4.300
+on	k1	Live Interval Analysis	3	control	1.500
+on	k1	Greedy Register Allocator	3	control	2.600
+on	k1	Register Coalescer	4	short	4.700
+on	k1	Live Variable Analysis	4	short	4.400
+on	k1	Live Interval Analysis	4	short	1.700
+on	k1	Greedy Register Allocator	4	short	2.500
+on	k1	Register Coalescer	4	control	5.300
+on	k1	Live Variable Analysis	4	control	4.400
+on	k1	Greedy Register Allocator	4	control	2.800
+on	k1	Live Interval Analysis	4	control	1.500
+on	k1	Register Coalescer	4	sparse	4.600
+on	k1	Live Interval Analysis	4	sparse	1.800
+on	k1	Greedy Register Allocator	4	sparse	2.800
+on	k1	Live Variable Analysis	4	sparse	0.600
+on	k1	Register Coalescer	4	both	4.900
+on	k1	Live Interval Analysis	4	both	1.500
+on	k1	Greedy Register Allocator	4	both	2.600
+on	k1	Live Variable Analysis	4	both	0.600
+on	k1	Register Coalescer	4	bounds	4.700
+on	k1	Live Variable Analysis	4	bounds	4.100
+on	k1	Greedy Register Allocator	4	bounds	2.500
+on	k1	Live Interval Analysis	4	bounds	1.400
+on	k1	Register Coalescer	5	short	4.100
+on	k1	Live Variable Analysis	5	short	4.000
+on	k1	Live Interval Analysis	5	short	1.400
+on	k1	Greedy Register Allocator	5	short	2.200
+on	k1	Register Coalescer	5	bounds	4.800
+on	k1	Live Variable Analysis	5	bounds	4.800
+on	k1	Live Interval Analysis	5	bounds	2.000
+on	k1	Greedy Register Allocator	5	bounds	2.500
+on	k1	Register Coalescer	5	control	4.400
+on	k1	Live Variable Analysis	5	control	4.200
+on	k1	Live Interval Analysis	5	control	1.700
+on	k1	Greedy Register Allocator	5	control	2.700
+on	k1	Register Coalescer	5	both	4.400
+on	k1	Live Interval Analysis	5	both	1.300
+on	k1	Greedy Register Allocator	5	both	2.100
+on	k1	Live Variable Analysis	5	both	0.600
+on	k1	Register Coalescer	5	sparse	3.900
+on	k1	Live Interval Analysis	5	sparse	1.400
+on	k1	Greedy Register Allocator	5	sparse	2.200
+on	k1	Live Variable Analysis	5	sparse	0.600
+on	k1	Register Coalescer	6	sparse	4.000
+on	k1	Live Interval Analysis	6	sparse	1.300
+on	k1	Greedy Register Allocator	6	sparse	2.300
+on	k1	Live Variable Analysis	6	sparse	0.600
+on	k1	Live Variable Analysis	6	control	4.100
+on	k1	Register Coalescer	6	control	4.100
+on	k1	Live Interval Analysis	6	control	1.400
+on	k1	Greedy Register Allocator	6	control	2.100
+on	k1	Register Coalescer	6	both	4.000
+on	k1	Live Interval Analysis	6	both	1.400
+on	k1	Greedy Register Allocator	6	both	2.200
+on	k1	Live Variable Analysis	6	both	0.600
+on	k1	Live Variable Analysis	6	short	4.200
+on	k1	Register Coalescer	6	short	4.100
+on	k1	Live Interval Analysis	6	short	1.400
+on	k1	Greedy Register Allocator	6	short	2.100
+on	k1	Register Coalescer	6	bounds	4.200
+on	k1	Live Variable Analysis	6	bounds	4.100
+on	k1	Live Interval Analysis	6	bounds	1.400
+on	k1	Greedy Register Allocator	6	bounds	2.100
+on	k1	Register Coalescer	7	both	4.400
+on	k1	Live Interval Analysis	7	both	1.500
+on	k1	Greedy Register Allocator	7	both	2.500
+on	k1	Live Variable Analysis	7	both	0.700
+on	k1	Register Coalescer	7	bounds	4.400
+on	k1	Live Variable Analysis	7	bounds	4.300
+on	k1	Live Interval Analysis	7	bounds	1.400
+on	k1	Greedy Register Allocator	7	bounds	2.400
+on	k1	Register Coalescer	7	sparse	4.200
+on	k1	Live Interval Analysis	7	sparse	1.400
+on	k1	Greedy Register Allocator	7	sparse	2.300
+on	k1	Live Variable Analysis	7	sparse	0.600
+on	k1	Live Variable Analysis	7	control	4.200
+on	k1	Register Coalescer	7	control	4.100
+on	k1	Live Interval Analysis	7	control	1.400
+on	k1	Greedy Register Allocator	7	control	2.200
+on	k1	Live Variable Analysis	7	short	4.200
+on	k1	Register Coalescer	7	short	4.100
+on	k1	Live Interval Analysis	7	short	1.400
+on	k1	Greedy Register Allocator	7	short	2.200
+on	k1	Live Variable Analysis	8	bounds	4.500
+on	k1	Register Coalescer	8	bounds	4.000
+on	k1	Live Interval Analysis	8	bounds	1.400
+on	k1	Greedy Register Allocator	8	bounds	2.100
+on	k1	Register Coalescer	8	short	4.300
+on	k1	Live Variable Analysis	8	short	4.100
+on	k1	Live Interval Analysis	8	short	1.600
+on	k1	Greedy Register Allocator	8	short	2.100
+on	k1	Register Coalescer	8	both	4.000
+on	k1	Live Interval Analysis	8	both	1.400
+on	k1	Greedy Register Allocator	8	both	2.100
+on	k1	Live Variable Analysis	8	both	0.600
+on	k1	Register Coalescer	8	sparse	4.300
+on	k1	Live Interval Analysis	8	sparse	1.300
+on	k1	Greedy Register Allocator	8	sparse	2.100
+on	k1	Live Variable Analysis	8	sparse	0.600
+on	k1	Live Variable Analysis	8	control	4.100
+on	k1	Register Coalescer	8	control	4.000
+on	k1	Greedy Register Allocator	8	control	2.300
+on	k1	Live Interval Analysis	8	control	1.400
+on	k1	Register Coalescer	9	bounds	4.100
+on	k1	Live Variable Analysis	9	bounds	4.000
+on	k1	Live Interval Analysis	9	bounds	1.400
+on	k1	Greedy Register Allocator	9	bounds	2.100
+on	k1	Register Coalescer	9	sparse	4.000
+on	k1	Live Interval Analysis	9	sparse	1.400
+on	k1	Greedy Register Allocator	9	sparse	2.100
+on	k1	Live Variable Analysis	9	sparse	0.600
+on	k1	Register Coalescer	9	both	4.200
+on	k1	Live Interval Analysis	9	both	1.400
+on	k1	Greedy Register Allocator	9	both	2.300
+on	k1	Live Variable Analysis	9	both	0.600
+on	k1	Live Variable Analysis	9	control	4.500
+on	k1	Register Coalescer	9	control	4.400
+on	k1	Greedy Register Allocator	9	control	2.600
+on	k1	Live Interval Analysis	9	control	1.400
+on	k1	Live Variable Analysis	9	short	4.400
+on	k1	Register Coalescer	9	short	4.400
+on	k1	Live Interval Analysis	9	short	1.500
+on	k1	Greedy Register Allocator	9	short	2.400
+on	k1	Register Coalescer	10	both	4.800
+on	k1	Live Interval Analysis	10	both	1.600
+on	k1	Greedy Register Allocator	10	both	2.700
+on	k1	Live Variable Analysis	10	both	0.900
+on	k1	Live Variable Analysis	10	short	4.100
+on	k1	Register Coalescer	10	short	4.100
+on	k1	Live Interval Analysis	10	short	1.400
+on	k1	Greedy Register Allocator	10	short	2.100
+on	k1	Register Coalescer	10	sparse	4.100
+on	k1	Live Interval Analysis	10	sparse	1.400
+on	k1	Greedy Register Allocator	10	sparse	2.200
+on	k1	Live Variable Analysis	10	sparse	0.600
+on	k1	Live Variable Analysis	10	control	4.000
+on	k1	Register Coalescer	10	control	4.000
+on	k1	Live Interval Analysis	10	control	1.300
+on	k1	Greedy Register Allocator	10	control	2.100
+on	k1	Live Variable Analysis	10	bounds	4.100
+on	k1	Register Coalescer	10	bounds	4.000
+on	k1	Live Interval Analysis	10	bounds	1.400
+on	k1	Greedy Register Allocator	10	bounds	2.100
+on	k1	Register Coalescer	11	both	4.000
+on	k1	Live Interval Analysis	11	both	1.300
+on	k1	Greedy Register Allocator	11	both	2.100
+on	k1	Live Variable Analysis	11	both	0.600
+on	k1	Live Variable Analysis	11	control	6.900
+on	k1	Register Coalescer	11	control	5.400
+on	k1	Live Interval Analysis	11	control	2.200
+on	k1	Greedy Register Allocator	11	control	2.300
+on	k1	Live Variable Analysis	11	bounds	4.100
+on	k1	Register Coalescer	11	bounds	4.100
+on	k1	Live Interval Analysis	11	bounds	1.400
+on	k1	Greedy Register Allocator	11	bounds	2.200
+on	k1	Live Variable Analysis	11	short	4.100
+on	k1	Register Coalescer	11	short	4.000
+on	k1	Live Interval Analysis	11	short	1.400
+on	k1	Greedy Register Allocator	11	short	2.100
+on	k1	Register Coalescer	11	sparse	4.000
+on	k1	Live Interval Analysis	11	sparse	1.400
+on	k1	Greedy Register Allocator	11	sparse	2.100
+on	k1	Live Variable Analysis	11	sparse	0.600
+on	k1	Register Coalescer	12	both	4.600
+on	k1	Live Interval Analysis	12	both	1.400
+on	k1	Greedy Register Allocator	12	both	2.200
+on	k1	Live Variable Analysis	12	both	0.700
+on	k1	Register Coalescer	12	sparse	4.500
+on	k1	Greedy Register Allocator	12	sparse	2.400
+on	k1	Live Interval Analysis	12	sparse	1.400
+on	k1	Live Variable Analysis	12	sparse	0.600
+on	k1	Live Variable Analysis	12	control	4.300
+on	k1	Register Coalescer	12	control	4.200
+on	k1	Live Interval Analysis	12	control	1.400
+on	k1	Greedy Register Allocator	12	control	2.300
+on	k1	Register Coalescer	12	bounds	4.700
+on	k1	Live Variable Analysis	12	bounds	4.600
+on	k1	Live Interval Analysis	12	bounds	1.500
+on	k1	Greedy Register Allocator	12	bounds	2.400
+on	k1	Register Coalescer	12	short	4.700
+on	k1	Live Variable Analysis	12	short	4.300
+on	k1	Live Interval Analysis	12	short	1.400
+on	k1	Greedy Register Allocator	12	short	2.200
+on	k1	Live Variable Analysis	13	short	4.200
+on	k1	Register Coalescer	13	short	4.200
+on	k1	Live Interval Analysis	13	short	1.400
+on	k1	Greedy Register Allocator	13	short	2.200
+on	k1	Live Variable Analysis	13	bounds	4.500
+on	k1	Register Coalescer	13	bounds	4.100
+on	k1	Greedy Register Allocator	13	bounds	2.500
+on	k1	Live Interval Analysis	13	bounds	1.400
+on	k1	Register Coalescer	13	both	4.000
+on	k1	Greedy Register Allocator	13	both	2.400
+on	k1	Live Interval Analysis	13	both	1.400
+on	k1	Live Variable Analysis	13	both	0.600
+on	k1	Live Variable Analysis	13	control	4.200
+on	k1	Register Coalescer	13	control	4.000
+on	k1	Live Interval Analysis	13	control	1.400
+on	k1	Greedy Register Allocator	13	control	2.100
+on	k1	Register Coalescer	13	sparse	4.000
+on	k1	Live Interval Analysis	13	sparse	1.400
+on	k1	Greedy Register Allocator	13	sparse	2.200
+on	k1	Live Variable Analysis	13	sparse	0.600
+on	k1	Register Coalescer	14	control	4.700
+on	k1	Live Variable Analysis	14	control	4.100
+on	k1	Live Interval Analysis	14	control	1.400
+on	k1	Greedy Register Allocator	14	control	2.200
+on	k1	Register Coalescer	14	short	4.500
+on	k1	Live Variable Analysis	14	short	4.100
+on	k1	Live Interval Analysis	14	short	1.300
+on	k1	Greedy Register Allocator	14	short	2.100
+on	k1	Register Coalescer	14	both	3.900
+on	k1	Live Interval Analysis	14	both	1.300
+on	k1	Greedy Register Allocator	14	both	2.400
+on	k1	Live Variable Analysis	14	both	0.600
+on	k1	Register Coalescer	14	sparse	4.100
+on	k1	Live Interval Analysis	14	sparse	1.400
+on	k1	Greedy Register Allocator	14	sparse	2.200
+on	k1	Live Variable Analysis	14	sparse	0.600
+on	k1	Live Variable Analysis	14	bounds	4.200
+on	k1	Register Coalescer	14	bounds	4.100
+on	k1	Live Interval Analysis	14	bounds	1.400
+on	k1	Greedy Register Allocator	14	bounds	2.200
+on	k1	Register Coalescer	15	sparse	4.100
+on	k1	Live Interval Analysis	15	sparse	1.400
+on	k1	Greedy Register Allocator	15	sparse	2.200
+on	k1	Live Variable Analysis	15	sparse	0.600
+on	k1	Live Variable Analysis	15	control	4.200
+on	k1	Register Coalescer	15	control	4.000
+on	k1	Live Interval Analysis	15	control	1.400
+on	k1	Greedy Register Allocator	15	control	2.300
+on	k1	Live Variable Analysis	15	short	6.200
+on	k1	Register Coalescer	15	short	4.500
+on	k1	Live Interval Analysis	15	short	2.000
+on	k1	Greedy Register Allocator	15	short	2.300
+on	k1	Register Coalescer	15	bounds	4.600
+on	k1	Live Variable Analysis	15	bounds	4.400
+on	k1	Live Interval Analysis	15	bounds	2.000
+on	k1	Greedy Register Allocator	15	bounds	3.700
+on	k1	Register Coalescer	15	both	8.000
+on	k1	Live Interval Analysis	15	both	2.800
+on	k1	Greedy Register Allocator	15	both	4.300
+on	k1	Live Variable Analysis	15	both	1.100
+on	k1	Live Variable Analysis	16	control	4.300
+on	k1	Register Coalescer	16	control	4.300
+on	k1	Live Interval Analysis	16	control	1.500
+on	k1	Greedy Register Allocator	16	control	2.800
+on	k1	Register Coalescer	16	sparse	4.200
+on	k1	Live Interval Analysis	16	sparse	1.400
+on	k1	Greedy Register Allocator	16	sparse	2.100
+on	k1	Live Variable Analysis	16	sparse	0.600
+on	k1	Live Variable Analysis	16	short	4.000
+on	k1	Register Coalescer	16	short	4.000
+on	k1	Live Interval Analysis	16	short	1.300
+on	k1	Greedy Register Allocator	16	short	2.100
+on	k1	Register Coalescer	16	both	4.100
+on	k1	Live Interval Analysis	16	both	1.400
+on	k1	Greedy Register Allocator	16	both	2.100
+on	k1	Live Variable Analysis	16	both	0.600
+on	k1	Register Coalescer	16	bounds	4.200
+on	k1	Live Variable Analysis	16	bounds	4.100
+on	k1	Live Interval Analysis	16	bounds	1.400
+on	k1	Greedy Register Allocator	16	bounds	2.100
+on	k1	Register Coalescer	17	control	4.300
+on	k1	Live Variable Analysis	17	control	4.100
+on	k1	Live Interval Analysis	17	control	1.400
+on	k1	Greedy Register Allocator	17	control	2.100
+on	k1	Live Variable Analysis	17	bounds	4.100
+on	k1	Register Coalescer	17	bounds	4.100
+on	k1	Live Interval Analysis	17	bounds	1.400
+on	k1	Greedy Register Allocator	17	bounds	2.100
+on	k1	Register Coalescer	17	both	4.000
+on	k1	Live Interval Analysis	17	both	1.400
+on	k1	Greedy Register Allocator	17	both	2.100
+on	k1	Live Variable Analysis	17	both	0.600
+on	k1	Live Variable Analysis	17	short	4.100
+on	k1	Register Coalescer	17	short	4.000
+on	k1	Live Interval Analysis	17	short	1.400
+on	k1	Greedy Register Allocator	17	short	2.100
+on	k1	Register Coalescer	17	sparse	4.000
+on	k1	Live Interval Analysis	17	sparse	1.300
+on	k1	Greedy Register Allocator	17	sparse	2.300
+on	k1	Live Variable Analysis	17	sparse	0.600
+on	k1	Live Variable Analysis	18	short	4.100
+on	k1	Register Coalescer	18	short	4.000
+on	k1	Live Interval Analysis	18	short	1.400
+on	k1	Greedy Register Allocator	18	short	2.100
+on	k1	Live Variable Analysis	18	bounds	4.100
+on	k1	Register Coalescer	18	bounds	4.100
+on	k1	Live Interval Analysis	18	bounds	1.400
+on	k1	Greedy Register Allocator	18	bounds	2.100
+on	k1	Register Coalescer	18	sparse	3.900
+on	k1	Greedy Register Allocator	18	sparse	2.400
+on	k1	Live Interval Analysis	18	sparse	1.300
+on	k1	Live Variable Analysis	18	sparse	0.600
+on	k1	Register Coalescer	18	control	4.100
+on	k1	Live Variable Analysis	18	control	4.100
+on	k1	Live Interval Analysis	18	control	1.400
+on	k1	Greedy Register Allocator	18	control	2.100
+on	k1	Register Coalescer	18	both	4.000
+on	k1	Live Interval Analysis	18	both	1.400
+on	k1	Greedy Register Allocator	18	both	2.100
+on	k1	Live Variable Analysis	18	both	0.600
+on	k1	Register Coalescer	19	short	4.300
+on	k1	Live Variable Analysis	19	short	4.100
+on	k1	Live Interval Analysis	19	short	1.400
+on	k1	Greedy Register Allocator	19	short	2.100
+on	k1	Register Coalescer	19	both	4.000
+on	k1	Live Interval Analysis	19	both	1.400
+on	k1	Greedy Register Allocator	19	both	2.100
+on	k1	Live Variable Analysis	19	both	0.600
+on	k1	Register Coalescer	19	sparse	4.100
+on	k1	Live Interval Analysis	19	sparse	1.400
+on	k1	Greedy Register Allocator	19	sparse	2.300
+on	k1	Live Variable Analysis	19	sparse	0.600
+on	k1	Register Coalescer	19	control	4.400
+on	k1	Live Variable Analysis	19	control	4.300
+on	k1	Live Interval Analysis	19	control	1.500
+on	k1	Greedy Register Allocator	19	control	2.800
+on	k1	Register Coalescer	19	bounds	4.900
+on	k1	Live Variable Analysis	19	bounds	4.200
+on	k1	Greedy Register Allocator	19	bounds	2.800
+on	k1	Live Interval Analysis	19	bounds	1.600
+off	k0-pgr2	generation	0	bounds	83.934
+off	k0-pgr2	generation	0	sparse	81.818
+off	k0-pgr2	generation	0	both	82.474
+off	k0-pgr2	generation	0	short	87.228
+off	k0-pgr2	generation	0	control	88.078
+off	k0-pgr2	generation	1	sparse	83.407
+off	k0-pgr2	generation	1	both	81.499
+off	k0-pgr2	generation	1	short	84.396
+off	k0-pgr2	generation	1	control	84.402
+off	k0-pgr2	generation	1	bounds	84.051
+off	k0-pgr2	generation	2	sparse	80.776
+off	k0-pgr2	generation	2	short	83.864
+off	k0-pgr2	generation	2	control	86.553
+off	k0-pgr2	generation	2	bounds	85.504
+off	k0-pgr2	generation	2	both	82.148
+off	k0-pgr2	generation	3	sparse	84.552
+off	k0-pgr2	generation	3	bounds	88.759
+off	k0-pgr2	generation	3	control	85.304
+off	k0-pgr2	generation	3	short	86.103
+off	k0-pgr2	generation	3	both	82.953
+off	k0-pgr2	generation	4	control	86.511
+off	k0-pgr2	generation	4	sparse	81.460
+off	k0-pgr2	generation	4	short	86.486
+off	k0-pgr2	generation	4	both	82.625
+off	k0-pgr2	generation	4	bounds	84.575
+off	k0-pgr2	generation	5	control	83.620
+off	k0-pgr2	generation	5	short	84.941
+off	k0-pgr2	generation	5	bounds	85.245
+off	k0-pgr2	generation	5	both	82.422
+off	k0-pgr2	generation	5	sparse	80.236
+off	k0-pgr2	generation	6	short	84.312
+off	k0-pgr2	generation	6	sparse	79.573
+off	k0-pgr2	generation	6	both	80.291
+off	k0-pgr2	generation	6	control	84.593
+off	k0-pgr2	generation	6	bounds	83.483
+off	k0-pgr2	generation	7	both	80.139
+off	k0-pgr2	generation	7	sparse	81.948
+off	k0-pgr2	generation	7	short	85.256
+off	k0-pgr2	generation	7	bounds	87.558
+off	k0-pgr2	generation	7	control	84.604
+off	k0-pgr2	generation	8	bounds	83.376
+off	k0-pgr2	generation	8	control	85.115
+off	k0-pgr2	generation	8	sparse	80.917
+off	k0-pgr2	generation	8	short	87.464
+off	k0-pgr2	generation	8	both	81.463
+off	k0-pgr2	generation	9	sparse	81.404
+off	k0-pgr2	generation	9	both	85.997
+off	k0-pgr2	generation	9	short	90.247
+off	k0-pgr2	generation	9	bounds	85.714
+off	k0-pgr2	generation	9	control	92.190
+off	k0-pgr2	generation	10	bounds	83.162
+off	k0-pgr2	generation	10	control	83.474
+off	k0-pgr2	generation	10	both	80.737
+off	k0-pgr2	generation	10	sparse	80.915
+off	k0-pgr2	generation	10	short	87.156
+off	k0-pgr2	generation	11	both	79.748
+off	k0-pgr2	generation	11	bounds	82.640
+off	k0-pgr2	generation	11	short	83.320
+off	k0-pgr2	generation	11	sparse	79.923
+off	k0-pgr2	generation	11	control	83.120
+off	k0-pgr2	generation	12	sparse	79.286
+off	k0-pgr2	generation	12	bounds	84.304
+off	k0-pgr2	generation	12	short	83.316
+off	k0-pgr2	generation	12	control	82.500
+off	k0-pgr2	generation	12	both	83.706
+off	k0-pgr2	generation	13	both	80.341
+off	k0-pgr2	generation	13	bounds	89.783
+off	k0-pgr2	generation	13	short	86.830
+off	k0-pgr2	generation	13	control	89.700
+off	k0-pgr2	generation	13	sparse	87.308
+off	k0-pgr2	generation	14	both	84.596
+off	k0-pgr2	generation	14	short	87.523
+off	k0-pgr2	generation	14	control	86.398
+off	k0-pgr2	generation	14	sparse	80.980
+off	k0-pgr2	generation	14	bounds	83.884
+off	k0-pgr2	generation	15	sparse	80.147
+off	k0-pgr2	generation	15	both	80.680
+off	k0-pgr2	generation	15	bounds	83.409
+off	k0-pgr2	generation	15	control	83.437
+off	k0-pgr2	generation	15	short	84.386
+off	k0-pgr2	generation	16	control	85.045
+off	k0-pgr2	generation	16	sparse	80.928
+off	k0-pgr2	generation	16	both	81.572
+off	k0-pgr2	generation	16	bounds	84.911
+off	k0-pgr2	generation	16	short	85.206
+off	k0-pgr2	generation	17	sparse	82.415
+off	k0-pgr2	generation	17	both	82.119
+off	k0-pgr2	generation	17	control	86.251
+off	k0-pgr2	generation	17	short	86.650
+off	k0-pgr2	generation	17	bounds	88.448
+off	k0-pgr2	generation	18	both	90.251
+off	k0-pgr2	generation	18	short	85.508
+off	k0-pgr2	generation	18	sparse	84.638
+off	k0-pgr2	generation	18	control	86.361
+off	k0-pgr2	generation	18	bounds	84.933
+off	k0-pgr2	generation	19	control	84.692
+off	k0-pgr2	generation	19	bounds	85.278
+off	k0-pgr2	generation	19	both	81.680
+off	k0-pgr2	generation	19	short	87.170
+off	k0-pgr2	generation	19	sparse	85.239
+off	k0-pgr2	generation	20	both	86.037
+off	k0-pgr2	generation	20	sparse	84.510
+off	k0-pgr2	generation	20	bounds	88.461
+off	k0-pgr2	generation	20	control	88.686
+off	k0-pgr2	generation	20	short	89.428
+off	k0-pgr2	generation	21	sparse	82.877
+off	k0-pgr2	generation	21	both	82.866
+off	k0-pgr2	generation	21	control	85.518
+off	k0-pgr2	generation	21	short	85.762
+off	k0-pgr2	generation	21	bounds	85.258
+off	k0-pgr2	generation	22	both	81.575
+off	k0-pgr2	generation	22	short	85.687
+off	k0-pgr2	generation	22	bounds	85.892
+off	k0-pgr2	generation	22	control	85.429
+off	k0-pgr2	generation	22	sparse	82.205
+off	k0-pgr2	generation	23	both	82.596
+off	k0-pgr2	generation	23	sparse	82.501
+off	k0-pgr2	generation	23	short	84.483
+off	k0-pgr2	generation	23	control	86.255
+off	k0-pgr2	generation	23	bounds	86.091
+off	k0-pgr2	generation	24	sparse	83.118
+off	k0-pgr2	generation	24	short	85.875
+off	k0-pgr2	generation	24	both	82.352
+off	k0-pgr2	generation	24	bounds	85.435
+off	k0-pgr2	generation	24	control	84.429
+off	k0-pgr2	generation	25	control	85.375
+off	k0-pgr2	generation	25	sparse	81.456
+off	k0-pgr2	generation	25	both	81.577
+off	k0-pgr2	generation	25	short	84.272
+off	k0-pgr2	generation	25	bounds	83.144
+off	k0-pgr2	generation	26	short	82.456
+off	k0-pgr2	generation	26	sparse	81.066
+off	k0-pgr2	generation	26	both	81.518
+off	k0-pgr2	generation	26	bounds	86.329
+off	k0-pgr2	generation	26	control	86.775
+off	k0-pgr2	generation	27	sparse	84.800
+off	k0-pgr2	generation	27	short	86.695
+off	k0-pgr2	generation	27	both	88.260
+off	k0-pgr2	generation	27	control	89.202
+off	k0-pgr2	generation	27	bounds	88.714
+off	k0-pgr2	generation	28	short	88.143
+off	k0-pgr2	generation	28	control	85.944
+off	k0-pgr2	generation	28	sparse	80.828
+off	k0-pgr2	generation	28	bounds	84.302
+off	k0-pgr2	generation	28	both	81.019
+off	k0-pgr2	generation	29	sparse	80.757
+off	k0-pgr2	generation	29	both	81.110
+off	k0-pgr2	generation	29	short	83.969
+off	k0-pgr2	generation	29	bounds	83.705
+off	k0-pgr2	generation	29	control	84.703
+off	k0-pgr2	generation	30	short	84.196
+off	k0-pgr2	generation	30	bounds	85.074
+off	k0-pgr2	generation	30	both	82.014
+off	k0-pgr2	generation	30	sparse	82.059
+off	k0-pgr2	generation	30	control	85.646
+off	k0-pgr2	generation	31	short	85.954
+off	k0-pgr2	generation	31	bounds	86.004
+off	k0-pgr2	generation	31	both	83.041
+off	k0-pgr2	generation	31	control	87.007
+off	k0-pgr2	generation	31	sparse	83.678
+off	k0-pgr2	Register Coalescer	0	control	4.900
+off	k0-pgr2	Live Variable Analysis	0	control	3.900
+off	k0-pgr2	Live Interval Analysis	0	control	1.200
+off	k0-pgr2	Greedy Register Allocator	0	control	2.000
+off	k0-pgr2	Register Coalescer	0	both	4.800
+off	k0-pgr2	Live Interval Analysis	0	both	1.100
+off	k0-pgr2	Greedy Register Allocator	0	both	1.900
+off	k0-pgr2	Live Variable Analysis	0	both	0.600
+off	k0-pgr2	Register Coalescer	0	short	4.700
+off	k0-pgr2	Live Variable Analysis	0	short	3.700
+off	k0-pgr2	Live Interval Analysis	0	short	1.200
+off	k0-pgr2	Greedy Register Allocator	0	short	2.000
+off	k0-pgr2	Register Coalescer	0	sparse	4.600
+off	k0-pgr2	Live Interval Analysis	0	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	0	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	0	sparse	0.600
+off	k0-pgr2	Register Coalescer	0	bounds	5.100
+off	k0-pgr2	Live Variable Analysis	0	bounds	3.700
+off	k0-pgr2	Live Interval Analysis	0	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	0	bounds	1.900
+off	k0-pgr2	Register Coalescer	1	sparse	4.500
+off	k0-pgr2	Live Interval Analysis	1	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	1	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	1	sparse	0.600
+off	k0-pgr2	Register Coalescer	1	control	4.800
+off	k0-pgr2	Live Variable Analysis	1	control	3.700
+off	k0-pgr2	Live Interval Analysis	1	control	1.200
+off	k0-pgr2	Greedy Register Allocator	1	control	1.900
+off	k0-pgr2	Register Coalescer	1	both	4.600
+off	k0-pgr2	Live Interval Analysis	1	both	1.100
+off	k0-pgr2	Greedy Register Allocator	1	both	2.000
+off	k0-pgr2	Live Variable Analysis	1	both	0.600
+off	k0-pgr2	Register Coalescer	1	short	4.800
+off	k0-pgr2	Live Variable Analysis	1	short	4.100
+off	k0-pgr2	Live Interval Analysis	1	short	1.200
+off	k0-pgr2	Greedy Register Allocator	1	short	1.900
+off	k0-pgr2	Register Coalescer	1	bounds	5.000
+off	k0-pgr2	Live Variable Analysis	1	bounds	4.000
+off	k0-pgr2	Greedy Register Allocator	1	bounds	2.300
+off	k0-pgr2	Live Interval Analysis	1	bounds	1.200
+off	k0-pgr2	Register Coalescer	2	both	5.000
+off	k0-pgr2	Live Interval Analysis	2	both	1.300
+off	k0-pgr2	Greedy Register Allocator	2	both	2.200
+off	k0-pgr2	Live Variable Analysis	2	both	0.600
+off	k0-pgr2	Register Coalescer	2	control	5.200
+off	k0-pgr2	Live Variable Analysis	2	control	4.100
+off	k0-pgr2	Greedy Register Allocator	2	control	2.300
+off	k0-pgr2	Live Interval Analysis	2	control	1.300
+off	k0-pgr2	Register Coalescer	2	sparse	5.100
+off	k0-pgr2	Greedy Register Allocator	2	sparse	2.200
+off	k0-pgr2	Live Interval Analysis	2	sparse	1.200
+off	k0-pgr2	Live Variable Analysis	2	sparse	0.600
+off	k0-pgr2	Register Coalescer	2	bounds	5.200
+off	k0-pgr2	Live Variable Analysis	2	bounds	3.700
+off	k0-pgr2	Greedy Register Allocator	2	bounds	2.200
+off	k0-pgr2	Live Interval Analysis	2	bounds	1.200
+off	k0-pgr2	Register Coalescer	2	short	4.600
+off	k0-pgr2	Live Variable Analysis	2	short	3.900
+off	k0-pgr2	Live Interval Analysis	2	short	1.200
+off	k0-pgr2	Greedy Register Allocator	2	short	1.900
+off	k0-pgr2	Register Coalescer	3	bounds	5.100
+off	k0-pgr2	Live Variable Analysis	3	bounds	3.800
+off	k0-pgr2	Live Interval Analysis	3	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	3	bounds	1.900
+off	k0-pgr2	Register Coalescer	3	both	4.600
+off	k0-pgr2	Live Interval Analysis	3	both	1.200
+off	k0-pgr2	Greedy Register Allocator	3	both	2.100
+off	k0-pgr2	Live Variable Analysis	3	both	0.600
+off	k0-pgr2	Register Coalescer	3	control	4.700
+off	k0-pgr2	Live Variable Analysis	3	control	3.700
+off	k0-pgr2	Greedy Register Allocator	3	control	2.100
+off	k0-pgr2	Live Interval Analysis	3	control	1.200
+off	k0-pgr2	Register Coalescer	3	sparse	4.600
+off	k0-pgr2	Live Interval Analysis	3	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	3	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	3	sparse	0.600
+off	k0-pgr2	Register Coalescer	3	short	4.700
+off	k0-pgr2	Live Variable Analysis	3	short	3.900
+off	k0-pgr2	Live Interval Analysis	3	short	1.200
+off	k0-pgr2	Greedy Register Allocator	3	short	1.900
+off	k0-pgr2	Register Coalescer	4	sparse	4.600
+off	k0-pgr2	Live Interval Analysis	4	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	4	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	4	sparse	0.600
+off	k0-pgr2	Register Coalescer	4	bounds	4.800
+off	k0-pgr2	Live Variable Analysis	4	bounds	3.700
+off	k0-pgr2	Live Interval Analysis	4	bounds	1.300
+off	k0-pgr2	Greedy Register Allocator	4	bounds	1.900
+off	k0-pgr2	Register Coalescer	4	control	4.700
+off	k0-pgr2	Live Variable Analysis	4	control	3.800
+off	k0-pgr2	Live Interval Analysis	4	control	1.200
+off	k0-pgr2	Greedy Register Allocator	4	control	1.900
+off	k0-pgr2	Register Coalescer	4	short	4.800
+off	k0-pgr2	Live Variable Analysis	4	short	3.700
+off	k0-pgr2	Live Interval Analysis	4	short	1.200
+off	k0-pgr2	Greedy Register Allocator	4	short	1.900
+off	k0-pgr2	Register Coalescer	4	both	4.500
+off	k0-pgr2	Live Interval Analysis	4	both	1.100
+off	k0-pgr2	Greedy Register Allocator	4	both	1.900
+off	k0-pgr2	Live Variable Analysis	4	both	0.600
+off	k0-pgr2	Register Coalescer	5	short	4.700
+off	k0-pgr2	Live Variable Analysis	5	short	3.700
+off	k0-pgr2	Live Interval Analysis	5	short	1.200
+off	k0-pgr2	Greedy Register Allocator	5	short	2.100
+off	k0-pgr2	Register Coalescer	5	control	4.800
+off	k0-pgr2	Live Variable Analysis	5	control	4.100
+off	k0-pgr2	Live Interval Analysis	5	control	1.300
+off	k0-pgr2	Greedy Register Allocator	5	control	2.200
+off	k0-pgr2	Register Coalescer	5	bounds	5.200
+off	k0-pgr2	Live Variable Analysis	5	bounds	3.700
+off	k0-pgr2	Greedy Register Allocator	5	bounds	2.100
+off	k0-pgr2	Live Interval Analysis	5	bounds	1.200
+off	k0-pgr2	Register Coalescer	5	sparse	4.600
+off	k0-pgr2	Greedy Register Allocator	5	sparse	2.000
+off	k0-pgr2	Live Interval Analysis	5	sparse	1.200
+off	k0-pgr2	Live Variable Analysis	5	sparse	0.700
+off	k0-pgr2	Register Coalescer	5	both	4.700
+off	k0-pgr2	Greedy Register Allocator	5	both	2.000
+off	k0-pgr2	Live Interval Analysis	5	both	1.200
+off	k0-pgr2	Live Variable Analysis	5	both	0.600
+off	k0-pgr2	Register Coalescer	6	sparse	4.800
+off	k0-pgr2	Greedy Register Allocator	6	sparse	2.000
+off	k0-pgr2	Live Interval Analysis	6	sparse	1.200
+off	k0-pgr2	Live Variable Analysis	6	sparse	0.600
+off	k0-pgr2	Register Coalescer	6	bounds	4.800
+off	k0-pgr2	Live Variable Analysis	6	bounds	3.800
+off	k0-pgr2	Live Interval Analysis	6	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	6	bounds	1.900
+off	k0-pgr2	Register Coalescer	6	control	4.700
+off	k0-pgr2	Live Variable Analysis	6	control	3.700
+off	k0-pgr2	Live Interval Analysis	6	control	1.200
+off	k0-pgr2	Greedy Register Allocator	6	control	1.900
+off	k0-pgr2	Register Coalescer	6	both	4.600
+off	k0-pgr2	Live Interval Analysis	6	both	1.200
+off	k0-pgr2	Greedy Register Allocator	6	both	1.900
+off	k0-pgr2	Live Variable Analysis	6	both	0.600
+off	k0-pgr2	Register Coalescer	6	short	4.800
+off	k0-pgr2	Live Variable Analysis	6	short	3.800
+off	k0-pgr2	Live Interval Analysis	6	short	1.200
+off	k0-pgr2	Greedy Register Allocator	6	short	1.900
+off	k0-pgr2	Register Coalescer	7	sparse	4.500
+off	k0-pgr2	Live Interval Analysis	7	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	7	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	7	sparse	0.600
+off	k0-pgr2	Register Coalescer	7	short	4.600
+off	k0-pgr2	Live Variable Analysis	7	short	3.700
+off	k0-pgr2	Live Interval Analysis	7	short	1.200
+off	k0-pgr2	Greedy Register Allocator	7	short	1.900
+off	k0-pgr2	Register Coalescer	7	control	5.200
+off	k0-pgr2	Live Variable Analysis	7	control	3.700
+off	k0-pgr2	Greedy Register Allocator	7	control	2.000
+off	k0-pgr2	Live Interval Analysis	7	control	1.200
+off	k0-pgr2	Register Coalescer	7	both	4.700
+off	k0-pgr2	Live Interval Analysis	7	both	1.200
+off	k0-pgr2	Greedy Register Allocator	7	both	1.900
+off	k0-pgr2	Live Variable Analysis	7	both	0.600
+off	k0-pgr2	Register Coalescer	7	bounds	4.600
+off	k0-pgr2	Live Variable Analysis	7	bounds	4.200
+off	k0-pgr2	Live Interval Analysis	7	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	7	bounds	1.900
+off	k0-pgr2	Register Coalescer	8	sparse	5.200
+off	k0-pgr2	Greedy Register Allocator	8	sparse	2.200
+off	k0-pgr2	Live Interval Analysis	8	sparse	1.200
+off	k0-pgr2	Live Variable Analysis	8	sparse	0.600
+off	k0-pgr2	Register Coalescer	8	short	4.800
+off	k0-pgr2	Live Variable Analysis	8	short	3.800
+off	k0-pgr2	Live Interval Analysis	8	short	1.200
+off	k0-pgr2	Greedy Register Allocator	8	short	2.000
+off	k0-pgr2	Register Coalescer	8	both	4.600
+off	k0-pgr2	Live Interval Analysis	8	both	1.200
+off	k0-pgr2	Greedy Register Allocator	8	both	1.900
+off	k0-pgr2	Live Variable Analysis	8	both	0.600
+off	k0-pgr2	Register Coalescer	8	control	5.300
+off	k0-pgr2	Live Variable Analysis	8	control	3.800
+off	k0-pgr2	Live Interval Analysis	8	control	1.200
+off	k0-pgr2	Greedy Register Allocator	8	control	2.000
+off	k0-pgr2	Register Coalescer	8	bounds	4.600
+off	k0-pgr2	Live Variable Analysis	8	bounds	4.100
+off	k0-pgr2	Greedy Register Allocator	8	bounds	2.100
+off	k0-pgr2	Live Interval Analysis	8	bounds	1.200
+off	k0-pgr2	Register Coalescer	9	sparse	4.600
+off	k0-pgr2	Live Interval Analysis	9	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	9	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	9	sparse	0.600
+off	k0-pgr2	Register Coalescer	9	bounds	4.600
+off	k0-pgr2	Live Variable Analysis	9	bounds	3.800
+off	k0-pgr2	Live Interval Analysis	9	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	9	bounds	1.900
+off	k0-pgr2	Register Coalescer	9	both	4.600
+off	k0-pgr2	Live Interval Analysis	9	both	1.200
+off	k0-pgr2	Greedy Register Allocator	9	both	2.000
+off	k0-pgr2	Live Variable Analysis	9	both	0.600
+off	k0-pgr2	Register Coalescer	9	control	4.700
+off	k0-pgr2	Live Variable Analysis	9	control	3.800
+off	k0-pgr2	Live Interval Analysis	9	control	1.200
+off	k0-pgr2	Greedy Register Allocator	9	control	1.900
+off	k0-pgr2	Register Coalescer	9	short	4.500
+off	k0-pgr2	Live Variable Analysis	9	short	3.700
+off	k0-pgr2	Live Interval Analysis	9	short	1.200
+off	k0-pgr2	Greedy Register Allocator	9	short	1.800
+off	k0-pgr2	Register Coalescer	10	control	4.600
+off	k0-pgr2	Live Variable Analysis	10	control	4.300
+off	k0-pgr2	Live Interval Analysis	10	control	1.200
+off	k0-pgr2	Greedy Register Allocator	10	control	1.900
+off	k0-pgr2	Register Coalescer	10	sparse	4.500
+off	k0-pgr2	Greedy Register Allocator	10	sparse	2.000
+off	k0-pgr2	Live Interval Analysis	10	sparse	1.200
+off	k0-pgr2	Live Variable Analysis	10	sparse	0.600
+off	k0-pgr2	Register Coalescer	10	both	4.500
+off	k0-pgr2	Greedy Register Allocator	10	both	1.900
+off	k0-pgr2	Live Interval Analysis	10	both	1.100
+off	k0-pgr2	Live Variable Analysis	10	both	0.600
+off	k0-pgr2	Register Coalescer	10	short	4.500
+off	k0-pgr2	Live Variable Analysis	10	short	3.700
+off	k0-pgr2	Greedy Register Allocator	10	short	2.100
+off	k0-pgr2	Live Interval Analysis	10	short	1.100
+off	k0-pgr2	Register Coalescer	10	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	10	bounds	3.700
+off	k0-pgr2	Live Interval Analysis	10	bounds	1.100
+off	k0-pgr2	Greedy Register Allocator	10	bounds	1.900
+off	k0-pgr2	Register Coalescer	11	control	4.500
+off	k0-pgr2	Live Variable Analysis	11	control	3.600
+off	k0-pgr2	Live Interval Analysis	11	control	1.200
+off	k0-pgr2	Greedy Register Allocator	11	control	2.200
+off	k0-pgr2	Register Coalescer	11	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	11	bounds	3.600
+off	k0-pgr2	Live Interval Analysis	11	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	11	bounds	1.900
+off	k0-pgr2	Register Coalescer	11	short	4.500
+off	k0-pgr2	Live Variable Analysis	11	short	3.600
+off	k0-pgr2	Live Interval Analysis	11	short	1.100
+off	k0-pgr2	Greedy Register Allocator	11	short	1.900
+off	k0-pgr2	Register Coalescer	11	both	4.400
+off	k0-pgr2	Live Interval Analysis	11	both	1.100
+off	k0-pgr2	Greedy Register Allocator	11	both	1.800
+off	k0-pgr2	Live Variable Analysis	11	both	0.600
+off	k0-pgr2	Register Coalescer	11	sparse	4.400
+off	k0-pgr2	Greedy Register Allocator	11	sparse	2.100
+off	k0-pgr2	Live Interval Analysis	11	sparse	1.100
+off	k0-pgr2	Live Variable Analysis	11	sparse	0.600
+off	k0-pgr2	Register Coalescer	12	sparse	5.400
+off	k0-pgr2	Live Interval Analysis	12	sparse	1.800
+off	k0-pgr2	Greedy Register Allocator	12	sparse	2.000
+off	k0-pgr2	Live Variable Analysis	12	sparse	0.600
+off	k0-pgr2	Register Coalescer	12	short	4.900
+off	k0-pgr2	Live Variable Analysis	12	short	3.700
+off	k0-pgr2	Live Interval Analysis	12	short	1.100
+off	k0-pgr2	Greedy Register Allocator	12	short	1.800
+off	k0-pgr2	Register Coalescer	12	control	4.500
+off	k0-pgr2	Live Variable Analysis	12	control	3.600
+off	k0-pgr2	Live Interval Analysis	12	control	1.100
+off	k0-pgr2	Greedy Register Allocator	12	control	1.800
+off	k0-pgr2	Register Coalescer	12	both	4.400
+off	k0-pgr2	Live Interval Analysis	12	both	1.100
+off	k0-pgr2	Greedy Register Allocator	12	both	1.900
+off	k0-pgr2	Live Variable Analysis	12	both	0.600
+off	k0-pgr2	Register Coalescer	12	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	12	bounds	3.700
+off	k0-pgr2	Greedy Register Allocator	12	bounds	2.100
+off	k0-pgr2	Live Interval Analysis	12	bounds	1.200
+off	k0-pgr2	Register Coalescer	13	sparse	4.400
+off	k0-pgr2	Live Interval Analysis	13	sparse	1.100
+off	k0-pgr2	Greedy Register Allocator	13	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	13	sparse	0.600
+off	k0-pgr2	Register Coalescer	13	bounds	4.600
+off	k0-pgr2	Live Variable Analysis	13	bounds	3.600
+off	k0-pgr2	Live Interval Analysis	13	bounds	1.100
+off	k0-pgr2	Greedy Register Allocator	13	bounds	1.800
+off	k0-pgr2	Register Coalescer	13	short	4.500
+off	k0-pgr2	Live Variable Analysis	13	short	3.600
+off	k0-pgr2	Greedy Register Allocator	13	short	2.100
+off	k0-pgr2	Live Interval Analysis	13	short	1.100
+off	k0-pgr2	Register Coalescer	13	control	4.500
+off	k0-pgr2	Live Variable Analysis	13	control	3.900
+off	k0-pgr2	Live Interval Analysis	13	control	1.200
+off	k0-pgr2	Greedy Register Allocator	13	control	1.800
+off	k0-pgr2	Register Coalescer	13	both	4.500
+off	k0-pgr2	Live Interval Analysis	13	both	1.100
+off	k0-pgr2	Greedy Register Allocator	13	both	1.900
+off	k0-pgr2	Live Variable Analysis	13	both	0.600
+off	k0-pgr2	Register Coalescer	14	control	4.500
+off	k0-pgr2	Live Variable Analysis	14	control	4.000
+off	k0-pgr2	Live Interval Analysis	14	control	1.200
+off	k0-pgr2	Greedy Register Allocator	14	control	1.800
+off	k0-pgr2	Register Coalescer	14	short	4.600
+off	k0-pgr2	Live Variable Analysis	14	short	3.700
+off	k0-pgr2	Live Interval Analysis	14	short	1.200
+off	k0-pgr2	Greedy Register Allocator	14	short	1.900
+off	k0-pgr2	Register Coalescer	14	sparse	4.900
+off	k0-pgr2	Live Interval Analysis	14	sparse	1.100
+off	k0-pgr2	Greedy Register Allocator	14	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	14	sparse	0.600
+off	k0-pgr2	Register Coalescer	14	both	4.500
+off	k0-pgr2	Live Interval Analysis	14	both	1.100
+off	k0-pgr2	Greedy Register Allocator	14	both	1.800
+off	k0-pgr2	Live Variable Analysis	14	both	0.600
+off	k0-pgr2	Register Coalescer	14	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	14	bounds	3.900
+off	k0-pgr2	Live Interval Analysis	14	bounds	1.300
+off	k0-pgr2	Greedy Register Allocator	14	bounds	1.900
+off	k0-pgr2	Register Coalescer	15	both	4.400
+off	k0-pgr2	Live Interval Analysis	15	both	1.100
+off	k0-pgr2	Greedy Register Allocator	15	both	2.000
+off	k0-pgr2	Live Variable Analysis	15	both	0.600
+off	k0-pgr2	Register Coalescer	15	control	5.100
+off	k0-pgr2	Live Variable Analysis	15	control	3.600
+off	k0-pgr2	Live Interval Analysis	15	control	1.200
+off	k0-pgr2	Greedy Register Allocator	15	control	2.000
+off	k0-pgr2	Register Coalescer	15	sparse	4.400
+off	k0-pgr2	Live Interval Analysis	15	sparse	1.100
+off	k0-pgr2	Greedy Register Allocator	15	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	15	sparse	0.600
+off	k0-pgr2	Register Coalescer	15	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	15	bounds	3.600
+off	k0-pgr2	Live Interval Analysis	15	bounds	1.100
+off	k0-pgr2	Greedy Register Allocator	15	bounds	1.900
+off	k0-pgr2	Register Coalescer	15	short	4.500
+off	k0-pgr2	Live Variable Analysis	15	short	4.000
+off	k0-pgr2	Live Interval Analysis	15	short	1.200
+off	k0-pgr2	Greedy Register Allocator	15	short	1.900
+off	k0-pgr2	Register Coalescer	16	bounds	4.600
+off	k0-pgr2	Live Variable Analysis	16	bounds	3.600
+off	k0-pgr2	Live Interval Analysis	16	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	16	bounds	1.900
+off	k0-pgr2	Register Coalescer	16	short	4.700
+off	k0-pgr2	Live Variable Analysis	16	short	3.700
+off	k0-pgr2	Live Interval Analysis	16	short	1.300
+off	k0-pgr2	Greedy Register Allocator	16	short	1.900
+off	k0-pgr2	Register Coalescer	16	control	4.500
+off	k0-pgr2	Live Variable Analysis	16	control	3.600
+off	k0-pgr2	Live Interval Analysis	16	control	1.100
+off	k0-pgr2	Greedy Register Allocator	16	control	1.900
+off	k0-pgr2	Register Coalescer	16	sparse	4.500
+off	k0-pgr2	Live Interval Analysis	16	sparse	1.100
+off	k0-pgr2	Greedy Register Allocator	16	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	16	sparse	0.500
+off	k0-pgr2	Register Coalescer	16	both	4.400
+off	k0-pgr2	Greedy Register Allocator	16	both	2.100
+off	k0-pgr2	Live Interval Analysis	16	both	1.100
+off	k0-pgr2	Live Variable Analysis	16	both	0.600
+off	k0-pgr2	Register Coalescer	17	short	4.500
+off	k0-pgr2	Live Variable Analysis	17	short	3.600
+off	k0-pgr2	Greedy Register Allocator	17	short	2.100
+off	k0-pgr2	Live Interval Analysis	17	short	1.100
+off	k0-pgr2	Register Coalescer	17	bounds	4.500
+off	k0-pgr2	Live Variable Analysis	17	bounds	4.100
+off	k0-pgr2	Live Interval Analysis	17	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	17	bounds	1.900
+off	k0-pgr2	Register Coalescer	17	sparse	4.900
+off	k0-pgr2	Live Interval Analysis	17	sparse	1.100
+off	k0-pgr2	Greedy Register Allocator	17	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	17	sparse	0.500
+off	k0-pgr2	Register Coalescer	17	both	4.500
+off	k0-pgr2	Live Interval Analysis	17	both	1.200
+off	k0-pgr2	Greedy Register Allocator	17	both	1.800
+off	k0-pgr2	Live Variable Analysis	17	both	0.600
+off	k0-pgr2	Register Coalescer	17	control	4.600
+off	k0-pgr2	Live Variable Analysis	17	control	3.600
+off	k0-pgr2	Live Interval Analysis	17	control	1.400
+off	k0-pgr2	Greedy Register Allocator	17	control	1.800
+off	k0-pgr2	Register Coalescer	18	control	4.700
+off	k0-pgr2	Live Variable Analysis	18	control	3.800
+off	k0-pgr2	Live Interval Analysis	18	control	1.300
+off	k0-pgr2	Greedy Register Allocator	18	control	1.900
+off	k0-pgr2	Register Coalescer	18	both	4.500
+off	k0-pgr2	Live Interval Analysis	18	both	1.100
+off	k0-pgr2	Greedy Register Allocator	18	both	2.000
+off	k0-pgr2	Live Variable Analysis	18	both	0.600
+off	k0-pgr2	Register Coalescer	18	bounds	4.800
+off	k0-pgr2	Live Variable Analysis	18	bounds	4.100
+off	k0-pgr2	Live Interval Analysis	18	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	18	bounds	1.900
+off	k0-pgr2	Register Coalescer	18	short	4.800
+off	k0-pgr2	Live Variable Analysis	18	short	3.800
+off	k0-pgr2	Live Interval Analysis	18	short	1.200
+off	k0-pgr2	Greedy Register Allocator	18	short	1.900
+off	k0-pgr2	Register Coalescer	18	sparse	4.800
+off	k0-pgr2	Live Interval Analysis	18	sparse	1.300
+off	k0-pgr2	Greedy Register Allocator	18	sparse	1.900
+off	k0-pgr2	Live Variable Analysis	18	sparse	0.600
+off	k0-pgr2	Register Coalescer	19	short	4.800
+off	k0-pgr2	Live Variable Analysis	19	short	3.800
+off	k0-pgr2	Live Interval Analysis	19	short	1.700
+off	k0-pgr2	Greedy Register Allocator	19	short	1.900
+off	k0-pgr2	Register Coalescer	19	control	5.200
+off	k0-pgr2	Live Variable Analysis	19	control	3.700
+off	k0-pgr2	Live Interval Analysis	19	control	1.200
+off	k0-pgr2	Greedy Register Allocator	19	control	1.900
+off	k0-pgr2	Register Coalescer	19	bounds	4.700
+off	k0-pgr2	Live Variable Analysis	19	bounds	3.700
+off	k0-pgr2	Live Interval Analysis	19	bounds	1.200
+off	k0-pgr2	Greedy Register Allocator	19	bounds	2.100
+off	k0-pgr2	Register Coalescer	19	both	4.700
+off	k0-pgr2	Live Interval Analysis	19	both	1.400
+off	k0-pgr2	Greedy Register Allocator	19	both	1.900
+off	k0-pgr2	Live Variable Analysis	19	both	0.600
+off	k0-pgr2	Register Coalescer	19	sparse	4.600
+off	k0-pgr2	Live Interval Analysis	19	sparse	1.200
+off	k0-pgr2	Greedy Register Allocator	19	sparse	2.100
+off	k0-pgr2	Live Variable Analysis	19	sparse	0.600
+off	k1	generation	0	bounds	86.595
+off	k1	generation	0	control	86.501
+off	k1	generation	0	both	84.255
+off	k1	generation	0	short	87.244
+off	k1	generation	0	sparse	82.411
+off	k1	generation	1	bounds	86.177
+off	k1	generation	1	short	86.655
+off	k1	generation	1	sparse	83.364
+off	k1	generation	1	both	82.467
+off	k1	generation	1	control	87.004
+off	k1	generation	2	short	86.748
+off	k1	generation	2	bounds	86.237
+off	k1	generation	2	sparse	82.635
+off	k1	generation	2	both	82.984
+off	k1	generation	2	control	87.274
+off	k1	generation	3	short	86.326
+off	k1	generation	3	sparse	82.683
+off	k1	generation	3	control	86.517
+off	k1	generation	3	bounds	86.202
+off	k1	generation	3	both	82.929
+off	k1	generation	4	short	86.247
+off	k1	generation	4	control	86.298
+off	k1	generation	4	sparse	82.400
+off	k1	generation	4	bounds	86.841
+off	k1	generation	4	both	83.154
+off	k1	generation	5	sparse	83.778
+off	k1	generation	5	bounds	87.394
+off	k1	generation	5	both	81.809
+off	k1	generation	5	control	84.928
+off	k1	generation	5	short	86.210
+off	k1	generation	6	short	85.760
+off	k1	generation	6	sparse	82.380
+off	k1	generation	6	bounds	90.566
+off	k1	generation	6	control	85.794
+off	k1	generation	6	both	85.191
+off	k1	generation	7	control	84.980
+off	k1	generation	7	short	84.245
+off	k1	generation	7	sparse	81.268
+off	k1	generation	7	both	80.463
+off	k1	generation	7	bounds	86.233
+off	k1	generation	8	short	86.655
+off	k1	generation	8	both	84.437
+off	k1	generation	8	bounds	88.645
+off	k1	generation	8	control	88.657
+off	k1	generation	8	sparse	83.000
+off	k1	generation	9	both	83.820
+off	k1	generation	9	control	87.826
+off	k1	generation	9	short	86.155
+off	k1	generation	9	bounds	89.003
+off	k1	generation	9	sparse	82.690
+off	k1	generation	10	control	87.729
+off	k1	generation	10	short	86.460
+off	k1	generation	10	sparse	84.068
+off	k1	generation	10	both	83.574
+off	k1	generation	10	bounds	87.989
+off	k1	generation	11	sparse	82.945
+off	k1	generation	11	both	84.136
+off	k1	generation	11	control	87.472
+off	k1	generation	11	bounds	85.837
+off	k1	generation	11	short	87.538
+off	k1	generation	12	control	88.678
+off	k1	generation	12	sparse	82.959
+off	k1	generation	12	bounds	86.542
+off	k1	generation	12	both	83.421
+off	k1	generation	12	short	88.564
+off	k1	generation	13	short	87.876
+off	k1	generation	13	sparse	84.045
+off	k1	generation	13	control	88.248
+off	k1	generation	13	bounds	87.764
+off	k1	generation	13	both	84.200
+off	k1	generation	14	control	88.588
+off	k1	generation	14	both	80.640
+off	k1	generation	14	short	83.799
+off	k1	generation	14	bounds	83.248
+off	k1	generation	14	sparse	80.284
+off	k1	generation	15	both	80.173
+off	k1	generation	15	bounds	83.331
+off	k1	generation	15	sparse	80.030
+off	k1	generation	15	control	82.884
+off	k1	generation	15	short	82.746
+off	k1	generation	16	sparse	79.380
+off	k1	generation	16	bounds	84.522
+off	k1	generation	16	short	84.990
+off	k1	generation	16	both	82.874
+off	k1	generation	16	control	86.283
+off	k1	generation	17	both	82.980
+off	k1	generation	17	sparse	83.647
+off	k1	generation	17	short	87.224
+off	k1	generation	17	control	123.273
+off	k1	generation	17	bounds	140.133
+off	k1	generation	18	both	113.939
+off	k1	generation	18	short	85.846
+off	k1	generation	18	bounds	87.157
+off	k1	generation	18	sparse	82.002
+off	k1	generation	18	control	86.287
+off	k1	generation	19	sparse	81.815
+off	k1	generation	19	both	81.452
+off	k1	generation	19	bounds	84.690
+off	k1	generation	19	control	85.673
+off	k1	generation	19	short	85.035
+off	k1	generation	20	control	84.721
+off	k1	generation	20	both	82.865
+off	k1	generation	20	sparse	82.286
+off	k1	generation	20	bounds	85.920
+off	k1	generation	20	short	85.736
+off	k1	generation	21	control	86.698
+off	k1	generation	21	bounds	89.089
+off	k1	generation	21	both	85.560
+off	k1	generation	21	sparse	86.988
+off	k1	generation	21	short	89.360
+off	k1	generation	22	sparse	84.152
+off	k1	generation	22	bounds	87.049
+off	k1	generation	22	short	87.183
+off	k1	generation	22	both	83.837
+off	k1	generation	22	control	86.656
+off	k1	generation	23	sparse	83.014
+off	k1	generation	23	both	82.919
+off	k1	generation	23	short	88.994
+off	k1	generation	23	bounds	90.990
+off	k1	generation	23	control	93.813
+off	k1	generation	24	both	83.633
+off	k1	generation	24	control	88.082
+off	k1	generation	24	sparse	83.756
+off	k1	generation	24	bounds	87.422
+off	k1	generation	24	short	93.733
+off	k1	generation	25	bounds	92.725
+off	k1	generation	25	short	95.263
+off	k1	generation	25	control	89.792
+off	k1	generation	25	sparse	91.162
+off	k1	generation	25	both	86.507
+off	k1	generation	26	short	91.619
+off	k1	generation	26	control	92.973
+off	k1	generation	26	sparse	87.289
+off	k1	generation	26	bounds	91.557
+off	k1	generation	26	both	82.790
+off	k1	generation	27	control	85.040
+off	k1	generation	27	both	81.392
+off	k1	generation	27	short	85.384
+off	k1	generation	27	sparse	81.918
+off	k1	generation	27	bounds	85.719
+off	k1	generation	28	control	88.692
+off	k1	generation	28	short	91.029
+off	k1	generation	28	sparse	88.101
+off	k1	generation	28	bounds	87.070
+off	k1	generation	28	both	84.366
+off	k1	generation	29	bounds	90.735
+off	k1	generation	29	control	91.434
+off	k1	generation	29	sparse	86.467
+off	k1	generation	29	both	85.771
+off	k1	generation	29	short	93.015
+off	k1	generation	30	short	94.640
+off	k1	generation	30	bounds	96.281
+off	k1	generation	30	sparse	93.271
+off	k1	generation	30	both	91.740
+off	k1	generation	30	control	85.603
+off	k1	generation	31	both	82.556
+off	k1	generation	31	sparse	82.144
+off	k1	generation	31	short	85.503
+off	k1	generation	31	control	86.590
+off	k1	generation	31	bounds	88.504
+off	k1	Register Coalescer	0	sparse	4.000
+off	k1	Live Interval Analysis	0	sparse	1.400
+off	k1	Greedy Register Allocator	0	sparse	2.200
+off	k1	Live Variable Analysis	0	sparse	0.600
+off	k1	Live Variable Analysis	0	control	4.200
+off	k1	Register Coalescer	0	control	3.900
+off	k1	Live Interval Analysis	0	control	1.500
+off	k1	Greedy Register Allocator	0	control	2.500
+off	k1	Live Variable Analysis	0	bounds	4.200
+off	k1	Register Coalescer	0	bounds	3.700
+off	k1	Live Interval Analysis	0	bounds	1.500
+off	k1	Greedy Register Allocator	0	bounds	2.200
+off	k1	Live Variable Analysis	0	short	4.100
+off	k1	Register Coalescer	0	short	3.500
+off	k1	Live Interval Analysis	0	short	1.400
+off	k1	Greedy Register Allocator	0	short	2.300
+off	k1	Register Coalescer	0	both	3.500
+off	k1	Live Interval Analysis	0	both	1.700
+off	k1	Greedy Register Allocator	0	both	2.500
+off	k1	Live Variable Analysis	0	both	0.600
+off	k1	Live Variable Analysis	1	control	4.000
+off	k1	Register Coalescer	1	control	3.800
+off	k1	Greedy Register Allocator	1	control	2.500
+off	k1	Live Interval Analysis	1	control	1.400
+off	k1	Live Variable Analysis	1	short	4.100
+off	k1	Register Coalescer	1	short	3.600
+off	k1	Live Interval Analysis	1	short	1.500
+off	k1	Greedy Register Allocator	1	short	2.400
+off	k1	Live Variable Analysis	1	bounds	4.000
+off	k1	Register Coalescer	1	bounds	3.500
+off	k1	Live Interval Analysis	1	bounds	1.400
+off	k1	Greedy Register Allocator	1	bounds	2.400
+off	k1	Register Coalescer	1	sparse	3.400
+off	k1	Live Interval Analysis	1	sparse	1.300
+off	k1	Greedy Register Allocator	1	sparse	2.300
+off	k1	Live Variable Analysis	1	sparse	0.600
+off	k1	Register Coalescer	1	both	3.500
+off	k1	Live Interval Analysis	1	both	1.400
+off	k1	Greedy Register Allocator	1	both	2.300
+off	k1	Live Variable Analysis	1	both	0.600
+off	k1	Live Variable Analysis	2	bounds	4.200
+off	k1	Register Coalescer	2	bounds	3.600
+off	k1	Live Interval Analysis	2	bounds	1.500
+off	k1	Greedy Register Allocator	2	bounds	2.300
+off	k1	Register Coalescer	2	both	3.600
+off	k1	Live Interval Analysis	2	both	1.800
+off	k1	Greedy Register Allocator	2	both	2.300
+off	k1	Live Variable Analysis	2	both	0.600
+off	k1	Register Coalescer	2	sparse	3.900
+off	k1	Live Interval Analysis	2	sparse	1.500
+off	k1	Greedy Register Allocator	2	sparse	2.500
+off	k1	Live Variable Analysis	2	sparse	0.700
+off	k1	Live Variable Analysis	2	short	4.100
+off	k1	Register Coalescer	2	short	3.600
+off	k1	Live Interval Analysis	2	short	1.400
+off	k1	Greedy Register Allocator	2	short	2.500
+off	k1	Live Variable Analysis	2	control	4.400
+off	k1	Register Coalescer	2	control	3.700
+off	k1	Live Interval Analysis	2	control	1.600
+off	k1	Greedy Register Allocator	2	control	2.400
+off	k1	Register Coalescer	3	both	3.300
+off	k1	Live Interval Analysis	3	both	1.300
+off	k1	Greedy Register Allocator	3	both	2.000
+off	k1	Live Variable Analysis	3	both	0.600
+off	k1	Live Variable Analysis	3	short	4.000
+off	k1	Register Coalescer	3	short	3.400
+off	k1	Live Interval Analysis	3	short	1.400
+off	k1	Greedy Register Allocator	3	short	2.000
+off	k1	Register Coalescer	3	sparse	3.400
+off	k1	Live Interval Analysis	3	sparse	1.400
+off	k1	Greedy Register Allocator	3	sparse	2.100
+off	k1	Live Variable Analysis	3	sparse	0.600
+off	k1	Live Variable Analysis	3	bounds	4.100
+off	k1	Register Coalescer	3	bounds	4.000
+off	k1	Live Interval Analysis	3	bounds	1.400
+off	k1	Greedy Register Allocator	3	bounds	2.400
+off	k1	Live Variable Analysis	3	control	4.100
+off	k1	Register Coalescer	3	control	3.500
+off	k1	Live Interval Analysis	3	control	1.400
+off	k1	Greedy Register Allocator	3	control	2.200
+off	k1	Live Variable Analysis	4	bounds	4.200
+off	k1	Register Coalescer	4	bounds	3.700
+off	k1	Greedy Register Allocator	4	bounds	3.000
+off	k1	Live Interval Analysis	4	bounds	1.500
+off	k1	Register Coalescer	4	both	3.500
+off	k1	Live Interval Analysis	4	both	1.400
+off	k1	Greedy Register Allocator	4	both	2.300
+off	k1	Live Variable Analysis	4	both	0.600
+off	k1	Live Variable Analysis	4	control	4.500
+off	k1	Register Coalescer	4	control	3.900
+off	k1	Live Interval Analysis	4	control	1.900
+off	k1	Greedy Register Allocator	4	control	2.500
+off	k1	Live Variable Analysis	4	short	4.400
+off	k1	Register Coalescer	4	short	3.800
+off	k1	Live Interval Analysis	4	short	1.500
+off	k1	Greedy Register Allocator	4	short	2.400
+off	k1	Register Coalescer	4	sparse	3.900
+off	k1	Live Interval Analysis	4	sparse	1.500
+off	k1	Greedy Register Allocator	4	sparse	2.300
+off	k1	Live Variable Analysis	4	sparse	0.600
+off	k1	Live Variable Analysis	5	control	4.300
+off	k1	Register Coalescer	5	control	3.800
+off	k1	Live Interval Analysis	5	control	1.600
+off	k1	Greedy Register Allocator	5	control	2.500
+off	k1	Register Coalescer	5	sparse	3.600
+off	k1	Greedy Register Allocator	5	sparse	2.500
+off	k1	Live Interval Analysis	5	sparse	1.400
+off	k1	Live Variable Analysis	5	sparse	0.600
+off	k1	Register Coalescer	5	both	3.500
+off	k1	Live Interval Analysis	5	both	1.400
+off	k1	Greedy Register Allocator	5	both	2.400
+off	k1	Live Variable Analysis	5	both	0.600
+off	k1	Live Variable Analysis	5	short	4.700
+off	k1	Register Coalescer	5	short	3.600
+off	k1	Live Interval Analysis	5	short	1.500
+off	k1	Greedy Register Allocator	5	short	2.600
+off	k1	Live Variable Analysis	5	bounds	4.300
+off	k1	Register Coalescer	5	bounds	3.700
+off	k1	Live Interval Analysis	5	bounds	1.500
+off	k1	Greedy Register Allocator	5	bounds	2.500
+off	k1	Register Coalescer	6	sparse	3.500
+off	k1	Live Interval Analysis	6	sparse	1.500
+off	k1	Greedy Register Allocator	6	sparse	2.200
+off	k1	Live Variable Analysis	6	sparse	0.600
+off	k1	Live Variable Analysis	6	bounds	4.100
+off	k1	Register Coalescer	6	bounds	3.500
+off	k1	Live Interval Analysis	6	bounds	1.400
+off	k1	Greedy Register Allocator	6	bounds	2.300
+off	k1	Live Variable Analysis	6	control	4.100
+off	k1	Register Coalescer	6	control	3.400
+off	k1	Live Interval Analysis	6	control	1.300
+off	k1	Greedy Register Allocator	6	control	2.200
+off	k1	Register Coalescer	6	both	6.800
+off	k1	Live Interval Analysis	6	both	2.600
+off	k1	Greedy Register Allocator	6	both	4.500
+off	k1	Live Variable Analysis	6	both	1.100
+off	k1	Register Coalescer	6	short	5.000
+off	k1	Live Variable Analysis	6	short	4.700
+off	k1	Greedy Register Allocator	6	short	3.400
+off	k1	Live Interval Analysis	6	short	1.800
+off	k1	Register Coalescer	7	sparse	3.300
+off	k1	Live Interval Analysis	7	sparse	1.300
+off	k1	Greedy Register Allocator	7	sparse	2.100
+off	k1	Live Variable Analysis	7	sparse	0.600
+off	k1	Live Variable Analysis	7	control	4.000
+off	k1	Register Coalescer	7	control	3.400
+off	k1	Live Interval Analysis	7	control	1.300
+off	k1	Greedy Register Allocator	7	control	2.100
+off	k1	Live Variable Analysis	7	short	4.000
+off	k1	Register Coalescer	7	short	3.300
+off	k1	Live Interval Analysis	7	short	1.300
+off	k1	Greedy Register Allocator	7	short	2.000
+off	k1	Live Variable Analysis	7	bounds	4.100
+off	k1	Register Coalescer	7	bounds	3.400
+off	k1	Live Interval Analysis	7	bounds	1.300
+off	k1	Greedy Register Allocator	7	bounds	2.200
+off	k1	Register Coalescer	7	both	3.300
+off	k1	Live Interval Analysis	7	both	1.300
+off	k1	Greedy Register Allocator	7	both	2.000
+off	k1	Live Variable Analysis	7	both	0.600
+off	k1	Live Variable Analysis	8	short	4.000
+off	k1	Register Coalescer	8	short	3.400
+off	k1	Live Interval Analysis	8	short	1.300
+off	k1	Greedy Register Allocator	8	short	2.000
+off	k1	Register Coalescer	8	sparse	3.400
+off	k1	Live Interval Analysis	8	sparse	1.300
+off	k1	Greedy Register Allocator	8	sparse	2.100
+off	k1	Live Variable Analysis	8	sparse	0.600
+off	k1	Live Variable Analysis	8	bounds	4.100
+off	k1	Register Coalescer	8	bounds	3.500
+off	k1	Live Interval Analysis	8	bounds	1.400
+off	k1	Greedy Register Allocator	8	bounds	2.200
+off	k1	Live Variable Analysis	8	control	4.000
+off	k1	Register Coalescer	8	control	3.400
+off	k1	Live Interval Analysis	8	control	1.300
+off	k1	Greedy Register Allocator	8	control	2.100
+off	k1	Register Coalescer	8	both	3.300
+off	k1	Live Interval Analysis	8	both	1.300
+off	k1	Greedy Register Allocator	8	both	2.000
+off	k1	Live Variable Analysis	8	both	0.600
+off	k1	Register Coalescer	9	sparse	3.400
+off	k1	Live Interval Analysis	9	sparse	1.300
+off	k1	Greedy Register Allocator	9	sparse	2.200
+off	k1	Live Variable Analysis	9	sparse	0.600
+off	k1	Live Variable Analysis	9	bounds	4.100
+off	k1	Register Coalescer	9	bounds	3.600
+off	k1	Live Interval Analysis	9	bounds	1.400
+off	k1	Greedy Register Allocator	9	bounds	2.200
+off	k1	Live Variable Analysis	9	control	4.100
+off	k1	Register Coalescer	9	control	3.500
+off	k1	Live Interval Analysis	9	control	1.400
+off	k1	Greedy Register Allocator	9	control	2.300
+off	k1	Register Coalescer	9	both	3.500
+off	k1	Live Interval Analysis	9	both	1.400
+off	k1	Greedy Register Allocator	9	both	2.200
+off	k1	Live Variable Analysis	9	both	0.700
+off	k1	Live Variable Analysis	9	short	4.300
+off	k1	Register Coalescer	9	short	3.600
+off	k1	Greedy Register Allocator	9	short	2.600
+off	k1	Live Interval Analysis	9	short	1.500
+off	k1	Live Variable Analysis	10	control	4.500
+off	k1	Register Coalescer	10	control	4.000
+off	k1	Live Interval Analysis	10	control	1.700
+off	k1	Greedy Register Allocator	10	control	2.500
+off	k1	Register Coalescer	10	both	3.800
+off	k1	Live Interval Analysis	10	both	1.500
+off	k1	Greedy Register Allocator	10	both	2.500
+off	k1	Live Variable Analysis	10	both	0.600
+off	k1	Register Coalescer	10	sparse	3.700
+off	k1	Live Interval Analysis	10	sparse	1.400
+off	k1	Greedy Register Allocator	10	sparse	2.300
+off	k1	Live Variable Analysis	10	sparse	0.700
+off	k1	Live Variable Analysis	10	bounds	4.400
+off	k1	Register Coalescer	10	bounds	3.800
+off	k1	Live Interval Analysis	10	bounds	1.700
+off	k1	Greedy Register Allocator	10	bounds	2.600
+off	k1	Live Variable Analysis	10	short	6.600
+off	k1	Register Coalescer	10	short	5.000
+off	k1	Live Interval Analysis	10	short	2.400
+off	k1	Greedy Register Allocator	10	short	2.700
+off	k1	Live Variable Analysis	11	control	4.500
+off	k1	Register Coalescer	11	control	3.800
+off	k1	Live Interval Analysis	11	control	1.700
+off	k1	Greedy Register Allocator	11	control	2.300
+off	k1	Live Variable Analysis	11	short	5.100
+off	k1	Register Coalescer	11	short	4.600
+off	k1	Live Interval Analysis	11	short	2.100
+off	k1	Greedy Register Allocator	11	short	2.500
+off	k1	Register Coalescer	11	both	3.900
+off	k1	Live Interval Analysis	11	both	1.600
+off	k1	Greedy Register Allocator	11	both	2.700
+off	k1	Live Variable Analysis	11	both	0.700
+off	k1	Live Variable Analysis	11	bounds	4.600
+off	k1	Register Coalescer	11	bounds	3.900
+off	k1	Live Interval Analysis	11	bounds	1.600
+off	k1	Greedy Register Allocator	11	bounds	2.500
+off	k1	Register Coalescer	11	sparse	4.100
+off	k1	Live Interval Analysis	11	sparse	1.700
+off	k1	Greedy Register Allocator	11	sparse	2.400
+off	k1	Live Variable Analysis	11	sparse	0.700
+off	k1	Live Variable Analysis	12	control	4.200
+off	k1	Register Coalescer	12	control	3.600
+off	k1	Live Interval Analysis	12	control	1.400
+off	k1	Greedy Register Allocator	12	control	2.200
+off	k1	Register Coalescer	12	sparse	3.600
+off	k1	Live Interval Analysis	12	sparse	1.400
+off	k1	Greedy Register Allocator	12	sparse	2.200
+off	k1	Live Variable Analysis	12	sparse	0.700
+off	k1	Live Variable Analysis	12	short	4.300
+off	k1	Register Coalescer	12	short	3.600
+off	k1	Live Interval Analysis	12	short	1.400
+off	k1	Greedy Register Allocator	12	short	2.200
+off	k1	Register Coalescer	12	both	3.600
+off	k1	Live Interval Analysis	12	both	1.400
+off	k1	Greedy Register Allocator	12	both	2.200
+off	k1	Live Variable Analysis	12	both	0.600
+off	k1	Live Variable Analysis	12	bounds	4.300
+off	k1	Register Coalescer	12	bounds	3.600
+off	k1	Live Interval Analysis	12	bounds	1.400
+off	k1	Greedy Register Allocator	12	bounds	2.400
+off	k1	Live Variable Analysis	13	bounds	4.200
+off	k1	Register Coalescer	13	bounds	3.600
+off	k1	Live Interval Analysis	13	bounds	1.400
+off	k1	Greedy Register Allocator	13	bounds	2.200
+off	k1	Live Variable Analysis	13	short	4.200
+off	k1	Register Coalescer	13	short	3.600
+off	k1	Live Interval Analysis	13	short	1.400
+off	k1	Greedy Register Allocator	13	short	2.200
+off	k1	Register Coalescer	13	sparse	3.600
+off	k1	Greedy Register Allocator	13	sparse	2.600
+off	k1	Live Interval Analysis	13	sparse	1.400
+off	k1	Live Variable Analysis	13	sparse	0.700
+off	k1	Register Coalescer	13	both	3.700
+off	k1	Greedy Register Allocator	13	both	2.500
+off	k1	Live Interval Analysis	13	both	1.400
+off	k1	Live Variable Analysis	13	both	0.600
+off	k1	Live Variable Analysis	13	control	4.300
+off	k1	Register Coalescer	13	control	4.000
+off	k1	Live Interval Analysis	13	control	1.700
+off	k1	Greedy Register Allocator	13	control	2.600
+off	k1	Live Variable Analysis	14	control	4.300
+off	k1	Register Coalescer	14	control	3.800
+off	k1	Live Interval Analysis	14	control	1.500
+off	k1	Greedy Register Allocator	14	control	2.500
+off	k1	Live Variable Analysis	14	bounds	4.200
+off	k1	Register Coalescer	14	bounds	3.700
+off	k1	Live Interval Analysis	14	bounds	1.500
+off	k1	Greedy Register Allocator	14	bounds	2.400
+off	k1	Register Coalescer	14	both	3.700
+off	k1	Live Interval Analysis	14	both	1.500
+off	k1	Greedy Register Allocator	14	both	2.400
+off	k1	Live Variable Analysis	14	both	0.600
+off	k1	Live Variable Analysis	14	short	4.100
+off	k1	Register Coalescer	14	short	3.700
+off	k1	Live Interval Analysis	14	short	1.400
+off	k1	Greedy Register Allocator	14	short	2.200
+off	k1	Register Coalescer	14	sparse	3.400
+off	k1	Live Interval Analysis	14	sparse	1.400
+off	k1	Greedy Register Allocator	14	sparse	2.400
+off	k1	Live Variable Analysis	14	sparse	0.600
+off	k1	Live Variable Analysis	15	control	4.200
+off	k1	Register Coalescer	15	control	3.800
+off	k1	Live Interval Analysis	15	control	1.500
+off	k1	Greedy Register Allocator	15	control	2.300
+off	k1	Register Coalescer	15	sparse	3.500
+off	k1	Live Interval Analysis	15	sparse	1.400
+off	k1	Greedy Register Allocator	15	sparse	2.400
+off	k1	Live Variable Analysis	15	sparse	0.600
+off	k1	Register Coalescer	15	both	3.400
+off	k1	Live Interval Analysis	15	both	1.300
+off	k1	Greedy Register Allocator	15	both	2.000
+off	k1	Live Variable Analysis	15	both	0.600
+off	k1	Live Variable Analysis	15	bounds	4.000
+off	k1	Register Coalescer	15	bounds	3.400
+off	k1	Live Interval Analysis	15	bounds	1.300
+off	k1	Greedy Register Allocator	15	bounds	2.000
+off	k1	Live Variable Analysis	15	short	4.000
+off	k1	Register Coalescer	15	short	3.600
+off	k1	Live Interval Analysis	15	short	1.300
+off	k1	Greedy Register Allocator	15	short	2.100
+off	k1	Live Variable Analysis	16	bounds	4.000
+off	k1	Register Coalescer	16	bounds	3.500
+off	k1	Live Interval Analysis	16	bounds	1.400
+off	k1	Greedy Register Allocator	16	bounds	2.200
+off	k1	Register Coalescer	16	sparse	3.400
+off	k1	Live Interval Analysis	16	sparse	1.400
+off	k1	Greedy Register Allocator	16	sparse	2.300
+off	k1	Live Variable Analysis	16	sparse	0.600
+off	k1	Live Variable Analysis	16	short	4.200
+off	k1	Register Coalescer	16	short	3.600
+off	k1	Live Interval Analysis	16	short	1.400
+off	k1	Greedy Register Allocator	16	short	2.200
+off	k1	Live Variable Analysis	16	control	5.000
+off	k1	Register Coalescer	16	control	3.700
+off	k1	Live Interval Analysis	16	control	1.500
+off	k1	Greedy Register Allocator	16	control	2.300
+off	k1	Register Coalescer	16	both	3.600
+off	k1	Live Interval Analysis	16	both	1.400
+off	k1	Greedy Register Allocator	16	both	2.200
+off	k1	Live Variable Analysis	16	both	0.600
+off	k1	Live Variable Analysis	17	short	4.200
+off	k1	Register Coalescer	17	short	3.500
+off	k1	Live Interval Analysis	17	short	1.400
+off	k1	Greedy Register Allocator	17	short	2.200
+off	k1	Register Coalescer	17	both	3.500
+off	k1	Live Interval Analysis	17	both	1.400
+off	k1	Greedy Register Allocator	17	both	2.200
+off	k1	Live Variable Analysis	17	both	0.600
+off	k1	Register Coalescer	17	sparse	3.500
+off	k1	Live Interval Analysis	17	sparse	1.400
+off	k1	Greedy Register Allocator	17	sparse	2.200
+off	k1	Live Variable Analysis	17	sparse	0.600
+off	k1	Live Variable Analysis	17	bounds	4.300
+off	k1	Register Coalescer	17	bounds	3.500
+off	k1	Live Interval Analysis	17	bounds	1.400
+off	k1	Greedy Register Allocator	17	bounds	2.200
+off	k1	Live Variable Analysis	17	control	4.200
+off	k1	Register Coalescer	17	control	3.500
+off	k1	Live Interval Analysis	17	control	1.400
+off	k1	Greedy Register Allocator	17	control	2.200
+off	k1	Register Coalescer	18	sparse	3.400
+off	k1	Live Interval Analysis	18	sparse	1.400
+off	k1	Greedy Register Allocator	18	sparse	2.200
+off	k1	Live Variable Analysis	18	sparse	0.600
+off	k1	Live Variable Analysis	18	short	4.200
+off	k1	Register Coalescer	18	short	3.600
+off	k1	Live Interval Analysis	18	short	1.400
+off	k1	Greedy Register Allocator	18	short	2.300
+off	k1	Live Variable Analysis	18	bounds	4.200
+off	k1	Register Coalescer	18	bounds	3.900
+off	k1	Greedy Register Allocator	18	bounds	2.900
+off	k1	Live Interval Analysis	18	bounds	1.400
+off	k1	Register Coalescer	18	both	4.300
+off	k1	Live Interval Analysis	18	both	1.300
+off	k1	Greedy Register Allocator	18	both	2.200
+off	k1	Live Variable Analysis	18	both	0.600
+off	k1	Live Variable Analysis	18	control	4.100
+off	k1	Register Coalescer	18	control	3.500
+off	k1	Live Interval Analysis	18	control	1.400
+off	k1	Greedy Register Allocator	18	control	2.300
+off	k1	Live Variable Analysis	19	control	4.100
+off	k1	Register Coalescer	19	control	3.500
+off	k1	Live Interval Analysis	19	control	1.400
+off	k1	Greedy Register Allocator	19	control	2.200
+off	k1	Live Variable Analysis	19	short	4.100
+off	k1	Register Coalescer	19	short	3.500
+off	k1	Live Interval Analysis	19	short	1.400
+off	k1	Greedy Register Allocator	19	short	2.100
+off	k1	Live Variable Analysis	19	bounds	4.100
+off	k1	Register Coalescer	19	bounds	3.500
+off	k1	Live Interval Analysis	19	bounds	1.400
+off	k1	Greedy Register Allocator	19	bounds	2.200
+off	k1	Register Coalescer	19	both	3.400
+off	k1	Live Interval Analysis	19	both	1.300
+off	k1	Greedy Register Allocator	19	both	2.200
+off	k1	Live Variable Analysis	19	both	0.600
+off	k1	Register Coalescer	19	sparse	3.400
+off	k1	Live Interval Analysis	19	sparse	1.300
+off	k1	Greedy Register Allocator	19	sparse	2.200
+off	k1	Live Variable Analysis	19	sparse	0.600

@@ -1,0 +1,3137 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	2	84.616
+on	k0-pgr2	generation	0	1	82.846
+on	k0-pgr2	generation	0	8	93.064
+on	k0-pgr2	generation	0	4	102.064
+on	k0-pgr2	generation	0	3	89.761
+on	k0-pgr2	generation	0	0	84.719
+on	k0-pgr2	generation	0	15	82.474
+on	k0-pgr2	generation	1	15	81.575
+on	k0-pgr2	generation	1	1	82.675
+on	k0-pgr2	generation	1	0	86.390
+on	k0-pgr2	generation	1	8	89.223
+on	k0-pgr2	generation	1	3	83.378
+on	k0-pgr2	generation	1	4	89.836
+on	k0-pgr2	generation	1	2	102.803
+on	k0-pgr2	generation	2	15	93.195
+on	k0-pgr2	generation	2	0	98.480
+on	k0-pgr2	generation	2	3	84.606
+on	k0-pgr2	generation	2	4	91.908
+on	k0-pgr2	generation	2	2	89.178
+on	k0-pgr2	generation	2	1	94.684
+on	k0-pgr2	generation	2	8	92.545
+on	k0-pgr2	generation	3	3	87.876
+on	k0-pgr2	generation	3	15	82.220
+on	k0-pgr2	generation	3	8	84.907
+on	k0-pgr2	generation	3	2	88.807
+on	k0-pgr2	generation	3	4	97.166
+on	k0-pgr2	generation	3	1	94.054
+on	k0-pgr2	generation	3	0	88.924
+on	k0-pgr2	generation	4	2	90.695
+on	k0-pgr2	generation	4	0	84.742
+on	k0-pgr2	generation	4	8	86.488
+on	k0-pgr2	generation	4	3	84.196
+on	k0-pgr2	generation	4	1	86.409
+on	k0-pgr2	generation	4	4	86.331
+on	k0-pgr2	generation	4	15	82.683
+on	k0-pgr2	generation	5	3	81.476
+on	k0-pgr2	generation	5	15	80.890
+on	k0-pgr2	generation	5	8	85.725
+on	k0-pgr2	generation	5	2	104.847
+on	k0-pgr2	generation	5	0	87.816
+on	k0-pgr2	generation	5	1	92.765
+on	k0-pgr2	generation	5	4	94.545
+on	k0-pgr2	generation	6	8	97.708
+on	k0-pgr2	generation	6	4	87.993
+on	k0-pgr2	generation	6	15	81.298
+on	k0-pgr2	generation	6	2	85.220
+on	k0-pgr2	generation	6	0	83.884
+on	k0-pgr2	generation	6	3	80.722
+on	k0-pgr2	generation	6	1	80.912
+on	k0-pgr2	generation	7	4	83.609
+on	k0-pgr2	generation	7	2	87.487
+on	k0-pgr2	generation	7	0	84.414
+on	k0-pgr2	generation	7	3	79.905
+on	k0-pgr2	generation	7	8	84.475
+on	k0-pgr2	generation	7	15	85.199
+on	k0-pgr2	generation	7	1	83.820
+on	k0-pgr2	generation	8	15	81.121
+on	k0-pgr2	generation	8	0	83.773
+on	k0-pgr2	generation	8	1	83.018
+on	k0-pgr2	generation	8	2	87.445
+on	k0-pgr2	generation	8	8	82.582
+on	k0-pgr2	generation	8	3	84.070
+on	k0-pgr2	generation	8	4	85.510
+on	k0-pgr2	generation	9	1	82.115
+on	k0-pgr2	generation	9	15	82.388
+on	k0-pgr2	generation	9	8	91.241
+on	k0-pgr2	generation	9	0	90.654
+on	k0-pgr2	generation	9	4	98.868
+on	k0-pgr2	generation	9	3	81.585
+on	k0-pgr2	generation	9	2	93.275
+on	k0-pgr2	generation	10	3	87.469
+on	k0-pgr2	generation	10	1	79.617
+on	k0-pgr2	generation	10	15	79.316
+on	k0-pgr2	generation	10	0	80.934
+on	k0-pgr2	generation	10	8	80.395
+on	k0-pgr2	generation	10	4	83.959
+on	k0-pgr2	generation	10	2	83.451
+on	k0-pgr2	generation	11	3	81.434
+on	k0-pgr2	generation	11	8	85.703
+on	k0-pgr2	generation	11	1	82.582
+on	k0-pgr2	generation	11	4	85.980
+on	k0-pgr2	generation	11	2	87.662
+on	k0-pgr2	generation	11	15	104.352
+on	k0-pgr2	generation	11	0	90.384
+on	k0-pgr2	generation	12	0	96.538
+on	k0-pgr2	generation	12	8	86.163
+on	k0-pgr2	generation	12	15	81.984
+on	k0-pgr2	generation	12	4	86.716
+on	k0-pgr2	generation	12	2	87.866
+on	k0-pgr2	generation	12	1	83.373
+on	k0-pgr2	generation	12	3	83.011
+on	k0-pgr2	generation	13	1	79.464
+on	k0-pgr2	generation	13	4	83.140
+on	k0-pgr2	generation	13	15	79.714
+on	k0-pgr2	generation	13	0	91.223
+on	k0-pgr2	generation	13	8	86.447
+on	k0-pgr2	generation	13	2	83.797
+on	k0-pgr2	generation	13	3	80.552
+on	k0-pgr2	generation	14	15	82.906
+on	k0-pgr2	generation	14	1	80.256
+on	k0-pgr2	generation	14	8	83.806
+on	k0-pgr2	generation	14	0	83.057
+on	k0-pgr2	generation	14	3	79.644
+on	k0-pgr2	generation	14	2	80.643
+on	k0-pgr2	generation	14	4	81.320
+on	k0-pgr2	generation	15	8	82.617
+on	k0-pgr2	generation	15	1	79.866
+on	k0-pgr2	generation	15	2	82.615
+on	k0-pgr2	generation	15	15	80.513
+on	k0-pgr2	generation	15	3	79.616
+on	k0-pgr2	generation	15	0	85.894
+on	k0-pgr2	generation	15	4	84.314
+on	k0-pgr2	generation	16	2	83.034
+on	k0-pgr2	generation	16	8	82.245
+on	k0-pgr2	generation	16	0	84.671
+on	k0-pgr2	generation	16	15	79.024
+on	k0-pgr2	generation	16	4	80.123
+on	k0-pgr2	generation	16	3	76.866
+on	k0-pgr2	generation	16	1	77.505
+on	k0-pgr2	generation	17	4	80.565
+on	k0-pgr2	generation	17	3	82.121
+on	k0-pgr2	generation	17	1	81.143
+on	k0-pgr2	generation	17	2	86.840
+on	k0-pgr2	generation	17	15	89.452
+on	k0-pgr2	generation	17	8	90.978
+on	k0-pgr2	generation	17	0	84.423
+on	k0-pgr2	generation	18	4	86.318
+on	k0-pgr2	generation	18	15	80.305
+on	k0-pgr2	generation	18	1	86.639
+on	k0-pgr2	generation	18	2	81.880
+on	k0-pgr2	generation	18	0	89.374
+on	k0-pgr2	generation	18	3	80.018
+on	k0-pgr2	generation	18	8	92.047
+on	k0-pgr2	generation	19	1	86.950
+on	k0-pgr2	generation	19	15	103.061
+on	k0-pgr2	generation	19	3	95.012
+on	k0-pgr2	generation	19	4	93.890
+on	k0-pgr2	generation	19	8	93.670
+on	k0-pgr2	generation	19	0	88.269
+on	k0-pgr2	generation	19	2	86.824
+on	k0-pgr2	generation	20	1	85.952
+on	k0-pgr2	generation	20	15	84.174
+on	k0-pgr2	generation	20	0	88.395
+on	k0-pgr2	generation	20	2	86.637
+on	k0-pgr2	generation	20	4	101.561
+on	k0-pgr2	generation	20	3	85.878
+on	k0-pgr2	generation	20	8	89.807
+on	k0-pgr2	generation	21	4	89.439
+on	k0-pgr2	generation	21	1	87.307
+on	k0-pgr2	generation	21	8	86.133
+on	k0-pgr2	generation	21	3	84.409
+on	k0-pgr2	generation	21	15	83.868
+on	k0-pgr2	generation	21	2	86.409
+on	k0-pgr2	generation	21	0	97.390
+on	k0-pgr2	generation	22	1	83.640
+on	k0-pgr2	generation	22	4	86.816
+on	k0-pgr2	generation	22	15	87.338
+on	k0-pgr2	generation	22	0	93.447
+on	k0-pgr2	generation	22	8	86.885
+on	k0-pgr2	generation	22	2	87.375
+on	k0-pgr2	generation	22	3	82.038
+on	k0-pgr2	generation	23	2	82.617
+on	k0-pgr2	generation	23	1	81.484
+on	k0-pgr2	generation	23	0	86.894
+on	k0-pgr2	generation	23	3	83.306
+on	k0-pgr2	generation	23	15	83.847
+on	k0-pgr2	generation	23	4	86.819
+on	k0-pgr2	generation	23	8	88.288
+on	k0-pgr2	generation	24	8	88.067
+on	k0-pgr2	generation	24	1	86.437
+on	k0-pgr2	generation	24	15	86.115
+on	k0-pgr2	generation	24	2	87.618
+on	k0-pgr2	generation	24	0	85.720
+on	k0-pgr2	generation	24	4	86.429
+on	k0-pgr2	generation	24	3	82.842
+on	k0-pgr2	generation	25	4	84.182
+on	k0-pgr2	generation	25	0	84.624
+on	k0-pgr2	generation	25	1	83.729
+on	k0-pgr2	generation	25	2	85.188
+on	k0-pgr2	generation	25	3	86.447
+on	k0-pgr2	generation	25	8	89.099
+on	k0-pgr2	generation	25	15	86.608
+on	k0-pgr2	generation	26	4	86.159
+on	k0-pgr2	generation	26	0	88.911
+on	k0-pgr2	generation	26	15	84.559
+on	k0-pgr2	generation	26	3	84.025
+on	k0-pgr2	generation	26	1	85.476
+on	k0-pgr2	generation	26	8	88.227
+on	k0-pgr2	generation	26	2	95.226
+on	k0-pgr2	generation	27	2	89.843
+on	k0-pgr2	generation	27	1	91.388
+on	k0-pgr2	generation	27	3	90.184
+on	k0-pgr2	generation	27	4	98.751
+on	k0-pgr2	generation	27	15	96.451
+on	k0-pgr2	generation	27	8	99.911
+on	k0-pgr2	generation	27	0	96.530
+on	k0-pgr2	generation	28	15	92.424
+on	k0-pgr2	generation	28	0	96.014
+on	k0-pgr2	generation	28	3	98.592
+on	k0-pgr2	generation	28	8	90.331
+on	k0-pgr2	generation	28	2	92.205
+on	k0-pgr2	generation	28	4	92.273
+on	k0-pgr2	generation	28	1	93.883
+on	k0-pgr2	generation	29	15	92.285
+on	k0-pgr2	generation	29	2	93.054
+on	k0-pgr2	generation	29	8	90.641
+on	k0-pgr2	generation	29	1	86.861
+on	k0-pgr2	generation	29	0	87.340
+on	k0-pgr2	generation	29	3	83.933
+on	k0-pgr2	generation	29	4	87.059
+on	k0-pgr2	generation	30	2	86.547
+on	k0-pgr2	generation	30	1	83.022
+on	k0-pgr2	generation	30	4	87.302
+on	k0-pgr2	generation	30	0	86.018
+on	k0-pgr2	generation	30	15	84.353
+on	k0-pgr2	generation	30	8	86.181
+on	k0-pgr2	generation	30	3	85.301
+on	k0-pgr2	generation	31	4	86.926
+on	k0-pgr2	generation	31	1	84.611
+on	k0-pgr2	generation	31	8	87.914
+on	k0-pgr2	generation	31	3	86.405
+on	k0-pgr2	generation	31	0	87.001
+on	k0-pgr2	generation	31	2	87.244
+on	k0-pgr2	generation	31	15	85.203
+on	k0-pgr2	Register Coalescer	0	2	6.600
+on	k0-pgr2	Live Variable Analysis	0	2	4.700
+on	k0-pgr2	Live Interval Analysis	0	2	2.100
+on	k0-pgr2	Greedy Register Allocator	0	2	3.300
+on	k0-pgr2	Register Coalescer	0	8	7.200
+on	k0-pgr2	Live Variable Analysis	0	8	4.600
+on	k0-pgr2	Live Interval Analysis	0	8	2.100
+on	k0-pgr2	Greedy Register Allocator	0	8	3.300
+on	k0-pgr2	Register Coalescer	0	15	6.900
+on	k0-pgr2	Greedy Register Allocator	0	15	3.300
+on	k0-pgr2	Live Interval Analysis	0	15	1.900
+on	k0-pgr2	Live Variable Analysis	0	15	0.800
+on	k0-pgr2	Register Coalescer	0	1	7.400
+on	k0-pgr2	Live Interval Analysis	0	1	2.100
+on	k0-pgr2	Greedy Register Allocator	0	1	3.300
+on	k0-pgr2	Live Variable Analysis	0	1	1.600
+on	k0-pgr2	Register Coalescer	0	0	7.400
+on	k0-pgr2	Live Variable Analysis	0	0	5.200
+on	k0-pgr2	Live Interval Analysis	0	0	2.200
+on	k0-pgr2	Greedy Register Allocator	0	0	3.300
+on	k0-pgr2	Register Coalescer	0	3	6.900
+on	k0-pgr2	Greedy Register Allocator	0	3	3.400
+on	k0-pgr2	Live Interval Analysis	0	3	1.700
+on	k0-pgr2	Live Variable Analysis	0	3	0.700
+on	k0-pgr2	Register Coalescer	0	4	10.200
+on	k0-pgr2	Live Variable Analysis	0	4	8.000
+on	k0-pgr2	Live Interval Analysis	0	4	3.000
+on	k0-pgr2	Greedy Register Allocator	0	4	3.900
+on	k0-pgr2	Register Coalescer	1	0	10.400
+on	k0-pgr2	Live Variable Analysis	1	0	7.400
+on	k0-pgr2	Live Interval Analysis	1	0	2.500
+on	k0-pgr2	Greedy Register Allocator	1	0	3.100
+on	k0-pgr2	Register Coalescer	1	4	6.900
+on	k0-pgr2	Live Variable Analysis	1	4	4.800
+on	k0-pgr2	Live Interval Analysis	1	4	1.700
+on	k0-pgr2	Greedy Register Allocator	1	4	2.800
+on	k0-pgr2	Register Coalescer	1	15	6.400
+on	k0-pgr2	Live Interval Analysis	1	15	1.600
+on	k0-pgr2	Greedy Register Allocator	1	15	2.600
+on	k0-pgr2	Live Variable Analysis	1	15	0.700
+on	k0-pgr2	Register Coalescer	1	2	5.800
+on	k0-pgr2	Live Variable Analysis	1	2	3.800
+on	k0-pgr2	Live Interval Analysis	1	2	1.500
+on	k0-pgr2	Greedy Register Allocator	1	2	2.400
+on	k0-pgr2	Register Coalescer	1	1	5.800
+on	k0-pgr2	Live Interval Analysis	1	1	1.400
+on	k0-pgr2	Greedy Register Allocator	1	1	2.200
+on	k0-pgr2	Live Variable Analysis	1	1	1.200
+on	k0-pgr2	Register Coalescer	1	3	6.000
+on	k0-pgr2	Live Interval Analysis	1	3	1.700
+on	k0-pgr2	Greedy Register Allocator	1	3	2.500
+on	k0-pgr2	Live Variable Analysis	1	3	0.700
+on	k0-pgr2	Register Coalescer	1	8	5.700
+on	k0-pgr2	Live Variable Analysis	1	8	5.100
+on	k0-pgr2	Live Interval Analysis	1	8	1.500
+on	k0-pgr2	Greedy Register Allocator	1	8	2.400
+on	k0-pgr2	Register Coalescer	2	2	6.600
+on	k0-pgr2	Live Variable Analysis	2	2	3.400
+on	k0-pgr2	Live Interval Analysis	2	2	1.400
+on	k0-pgr2	Greedy Register Allocator	2	2	2.400
+on	k0-pgr2	Register Coalescer	2	8	10.100
+on	k0-pgr2	Live Variable Analysis	2	8	6.900
+on	k0-pgr2	Live Interval Analysis	2	8	2.800
+on	k0-pgr2	Greedy Register Allocator	2	8	3.800
+on	k0-pgr2	Register Coalescer	2	3	6.400
+on	k0-pgr2	Greedy Register Allocator	2	3	4.000
+on	k0-pgr2	Live Interval Analysis	2	3	1.800
+on	k0-pgr2	Live Variable Analysis	2	3	1.100
+on	k0-pgr2	Register Coalescer	2	4	8.300
+on	k0-pgr2	Live Variable Analysis	2	4	7.500
+on	k0-pgr2	Live Interval Analysis	2	4	3.200
+on	k0-pgr2	Greedy Register Allocator	2	4	2.700
+on	k0-pgr2	Register Coalescer	2	0	6.000
+on	k0-pgr2	Live Variable Analysis	2	0	4.500
+on	k0-pgr2	Live Interval Analysis	2	0	1.500
+on	k0-pgr2	Greedy Register Allocator	2	0	2.400
+on	k0-pgr2	Register Coalescer	2	15	5.800
+on	k0-pgr2	Live Interval Analysis	2	15	1.400
+on	k0-pgr2	Greedy Register Allocator	2	15	2.300
+on	k0-pgr2	Live Variable Analysis	2	15	0.700
+on	k0-pgr2	Register Coalescer	2	1	7.300
+on	k0-pgr2	Live Variable Analysis	2	1	1.800
+on	k0-pgr2	Live Interval Analysis	2	1	1.700
+on	k0-pgr2	Greedy Register Allocator	2	1	2.500
+on	k0-pgr2	Register Coalescer	3	3	5.900
+on	k0-pgr2	Live Interval Analysis	3	3	1.500
+on	k0-pgr2	Greedy Register Allocator	3	3	2.400
+on	k0-pgr2	Live Variable Analysis	3	3	0.700
+on	k0-pgr2	Register Coalescer	3	15	6.300
+on	k0-pgr2	Live Interval Analysis	3	15	1.400
+on	k0-pgr2	Greedy Register Allocator	3	15	2.300
+on	k0-pgr2	Live Variable Analysis	3	15	0.600
+on	k0-pgr2	Register Coalescer	3	0	6.600
+on	k0-pgr2	Live Variable Analysis	3	0	6.200
+on	k0-pgr2	Live Interval Analysis	3	0	2.200
+on	k0-pgr2	Greedy Register Allocator	3	0	3.200
+on	k0-pgr2	Register Coalescer	3	4	5.700
+on	k0-pgr2	Live Variable Analysis	3	4	4.200
+on	k0-pgr2	Live Interval Analysis	3	4	1.400
+on	k0-pgr2	Greedy Register Allocator	3	4	2.200
+on	k0-pgr2	Register Coalescer	3	2	5.900
+on	k0-pgr2	Live Variable Analysis	3	2	3.700
+on	k0-pgr2	Live Interval Analysis	3	2	1.500
+on	k0-pgr2	Greedy Register Allocator	3	2	2.300
+on	k0-pgr2	Register Coalescer	3	8	5.900
+on	k0-pgr2	Live Variable Analysis	3	8	4.300
+on	k0-pgr2	Live Interval Analysis	3	8	1.500
+on	k0-pgr2	Greedy Register Allocator	3	8	2.300
+on	k0-pgr2	Register Coalescer	3	1	5.800
+on	k0-pgr2	Live Interval Analysis	3	1	1.500
+on	k0-pgr2	Greedy Register Allocator	3	1	2.200
+on	k0-pgr2	Live Variable Analysis	3	1	1.300
+on	k0-pgr2	Register Coalescer	4	1	6.100
+on	k0-pgr2	Live Interval Analysis	4	1	1.500
+on	k0-pgr2	Greedy Register Allocator	4	1	2.400
+on	k0-pgr2	Live Variable Analysis	4	1	1.200
+on	k0-pgr2	Register Coalescer	4	2	6.600
+on	k0-pgr2	Live Variable Analysis	4	2	3.800
+on	k0-pgr2	Live Interval Analysis	4	2	1.600
+on	k0-pgr2	Greedy Register Allocator	4	2	2.500
+on	k0-pgr2	Register Coalescer	4	15	6.800
+on	k0-pgr2	Live Interval Analysis	4	15	1.700
+on	k0-pgr2	Greedy Register Allocator	4	15	2.900
+on	k0-pgr2	Live Variable Analysis	4	15	0.700
+on	k0-pgr2	Register Coalescer	4	0	6.500
+on	k0-pgr2	Live Variable Analysis	4	0	5.200
+on	k0-pgr2	Greedy Register Allocator	4	0	3.400
+on	k0-pgr2	Live Interval Analysis	4	0	1.900
+on	k0-pgr2	Register Coalescer	4	3	6.600
+on	k0-pgr2	Greedy Register Allocator	4	3	2.700
+on	k0-pgr2	Live Interval Analysis	4	3	1.600
+on	k0-pgr2	Live Variable Analysis	4	3	0.700
+on	k0-pgr2	Register Coalescer	4	4	7.000
+on	k0-pgr2	Live Variable Analysis	4	4	4.400
+on	k0-pgr2	Live Interval Analysis	4	4	1.700
+on	k0-pgr2	Greedy Register Allocator	4	4	3.000
+on	k0-pgr2	Register Coalescer	4	8	8.000
+on	k0-pgr2	Live Variable Analysis	4	8	4.500
+on	k0-pgr2	Greedy Register Allocator	4	8	4.000
+on	k0-pgr2	Live Interval Analysis	4	8	1.600
+on	k0-pgr2	Register Coalescer	5	1	8.400
+on	k0-pgr2	Live Interval Analysis	5	1	2.500
+on	k0-pgr2	Greedy Register Allocator	5	1	4.200
+on	k0-pgr2	Live Variable Analysis	5	1	1.700
+on	k0-pgr2	Register Coalescer	5	4	11.800
+on	k0-pgr2	Live Variable Analysis	5	4	7.400
+on	k0-pgr2	Live Interval Analysis	5	4	3.800
+on	k0-pgr2	Greedy Register Allocator	5	4	5.500
+on	k0-pgr2	Register Coalescer	5	2	11.400
+on	k0-pgr2	Live Variable Analysis	5	2	6.800
+on	k0-pgr2	Live Interval Analysis	5	2	3.700
+on	k0-pgr2	Greedy Register Allocator	5	2	5.300
+on	k0-pgr2	Register Coalescer	5	0	9.100
+on	k0-pgr2	Live Variable Analysis	5	0	6.800
+on	k0-pgr2	Live Interval Analysis	5	0	3.300
+on	k0-pgr2	Greedy Register Allocator	5	0	4.300
+on	k0-pgr2	Register Coalescer	5	8	6.600
+on	k0-pgr2	Live Variable Analysis	5	8	4.800
+on	k0-pgr2	Live Interval Analysis	5	8	1.600
+on	k0-pgr2	Greedy Register Allocator	5	8	2.600
+on	k0-pgr2	Register Coalescer	5	3	6.200
+on	k0-pgr2	Greedy Register Allocator	5	3	2.800
+on	k0-pgr2	Live Interval Analysis	5	3	1.600
+on	k0-pgr2	Live Variable Analysis	5	3	0.800
+on	k0-pgr2	Register Coalescer	5	15	5.900
+on	k0-pgr2	Live Interval Analysis	5	15	1.500
+on	k0-pgr2	Greedy Register Allocator	5	15	2.400
+on	k0-pgr2	Live Variable Analysis	5	15	0.700
+on	k0-pgr2	Register Coalescer	6	3	5.900
+on	k0-pgr2	Live Interval Analysis	6	3	1.500
+on	k0-pgr2	Greedy Register Allocator	6	3	2.300
+on	k0-pgr2	Live Variable Analysis	6	3	0.700
+on	k0-pgr2	Register Coalescer	6	1	5.900
+on	k0-pgr2	Live Interval Analysis	6	1	1.500
+on	k0-pgr2	Greedy Register Allocator	6	1	2.400
+on	k0-pgr2	Live Variable Analysis	6	1	1.300
+on	k0-pgr2	Register Coalescer	6	8	5.900
+on	k0-pgr2	Live Variable Analysis	6	8	4.400
+on	k0-pgr2	Live Interval Analysis	6	8	1.500
+on	k0-pgr2	Greedy Register Allocator	6	8	2.400
+on	k0-pgr2	Register Coalescer	6	15	5.800
+on	k0-pgr2	Live Interval Analysis	6	15	1.400
+on	k0-pgr2	Greedy Register Allocator	6	15	2.400
+on	k0-pgr2	Live Variable Analysis	6	15	0.600
+on	k0-pgr2	Register Coalescer	6	4	5.800
+on	k0-pgr2	Live Variable Analysis	6	4	4.300
+on	k0-pgr2	Live Interval Analysis	6	4	1.500
+on	k0-pgr2	Greedy Register Allocator	6	4	2.400
+on	k0-pgr2	Register Coalescer	6	2	5.900
+on	k0-pgr2	Live Variable Analysis	6	2	3.800
+on	k0-pgr2	Live Interval Analysis	6	2	1.500
+on	k0-pgr2	Greedy Register Allocator	6	2	2.400
+on	k0-pgr2	Register Coalescer	6	0	5.800
+on	k0-pgr2	Live Variable Analysis	6	0	4.300
+on	k0-pgr2	Live Interval Analysis	6	0	1.400
+on	k0-pgr2	Greedy Register Allocator	6	0	2.300
+on	k0-pgr2	Register Coalescer	7	0	5.800
+on	k0-pgr2	Live Variable Analysis	7	0	4.200
+on	k0-pgr2	Live Interval Analysis	7	0	1.400
+on	k0-pgr2	Greedy Register Allocator	7	0	2.400
+on	k0-pgr2	Register Coalescer	7	15	5.800
+on	k0-pgr2	Live Interval Analysis	7	15	1.400
+on	k0-pgr2	Greedy Register Allocator	7	15	2.400
+on	k0-pgr2	Live Variable Analysis	7	15	0.700
+on	k0-pgr2	Register Coalescer	7	1	5.800
+on	k0-pgr2	Live Interval Analysis	7	1	1.400
+on	k0-pgr2	Greedy Register Allocator	7	1	2.400
+on	k0-pgr2	Live Variable Analysis	7	1	1.200
+on	k0-pgr2	Register Coalescer	7	2	8.600
+on	k0-pgr2	Live Variable Analysis	7	2	5.200
+on	k0-pgr2	Live Interval Analysis	7	2	3.100
+on	k0-pgr2	Greedy Register Allocator	7	2	2.700
+on	k0-pgr2	Register Coalescer	7	3	6.100
+on	k0-pgr2	Live Interval Analysis	7	3	1.600
+on	k0-pgr2	Greedy Register Allocator	7	3	3.000
+on	k0-pgr2	Live Variable Analysis	7	3	0.700
+on	k0-pgr2	Register Coalescer	7	4	9.900
+on	k0-pgr2	Live Variable Analysis	7	4	7.300
+on	k0-pgr2	Live Interval Analysis	7	4	2.600
+on	k0-pgr2	Greedy Register Allocator	7	4	2.900
+on	k0-pgr2	Register Coalescer	7	8	11.800
+on	k0-pgr2	Live Variable Analysis	7	8	8.500
+on	k0-pgr2	Live Interval Analysis	7	8	3.100
+on	k0-pgr2	Greedy Register Allocator	7	8	4.600
+on	k0-pgr2	Register Coalescer	8	8	11.300
+on	k0-pgr2	Live Variable Analysis	8	8	8.300
+on	k0-pgr2	Live Interval Analysis	8	8	3.000
+on	k0-pgr2	Greedy Register Allocator	8	8	4.400
+on	k0-pgr2	Register Coalescer	8	1	10.900
+on	k0-pgr2	Greedy Register Allocator	8	1	4.700
+on	k0-pgr2	Live Interval Analysis	8	1	2.700
+on	k0-pgr2	Live Variable Analysis	8	1	2.200
+on	k0-pgr2	Register Coalescer	8	15	10.500
+on	k0-pgr2	Live Interval Analysis	8	15	2.600
+on	k0-pgr2	Greedy Register Allocator	8	15	4.200
+on	k0-pgr2	Live Variable Analysis	8	15	1.000
+on	k0-pgr2	Register Coalescer	8	0	15.800
+on	k0-pgr2	Live Variable Analysis	8	0	10.800
+on	k0-pgr2	Live Interval Analysis	8	0	3.900
+on	k0-pgr2	Greedy Register Allocator	8	0	5.700
+on	k0-pgr2	Register Coalescer	8	2	8.300
+on	k0-pgr2	Live Variable Analysis	8	2	5.500
+on	k0-pgr2	Live Interval Analysis	8	2	2.100
+on	k0-pgr2	Greedy Register Allocator	8	2	3.100
+on	k0-pgr2	Register Coalescer	8	4	8.400
+on	k0-pgr2	Live Variable Analysis	8	4	5.900
+on	k0-pgr2	Live Interval Analysis	8	4	2.100
+on	k0-pgr2	Greedy Register Allocator	8	4	3.200
+on	k0-pgr2	Register Coalescer	8	3	8.200
+on	k0-pgr2	Live Interval Analysis	8	3	1.900
+on	k0-pgr2	Greedy Register Allocator	8	3	3.000
+on	k0-pgr2	Live Variable Analysis	8	3	0.900
+on	k0-pgr2	Register Coalescer	9	8	9.400
+on	k0-pgr2	Live Variable Analysis	9	8	6.000
+on	k0-pgr2	Greedy Register Allocator	9	8	3.900
+on	k0-pgr2	Live Interval Analysis	9	8	2.100
+on	k0-pgr2	Register Coalescer	9	15	12.800
+on	k0-pgr2	Live Interval Analysis	9	15	3.600
+on	k0-pgr2	Greedy Register Allocator	9	15	4.600
+on	k0-pgr2	Live Variable Analysis	9	15	1.300
+on	k0-pgr2	Register Coalescer	9	4	7.400
+on	k0-pgr2	Live Variable Analysis	9	4	5.200
+on	k0-pgr2	Live Interval Analysis	9	4	2.100
+on	k0-pgr2	Greedy Register Allocator	9	4	2.800
+on	k0-pgr2	Register Coalescer	9	1	8.000
+on	k0-pgr2	Live Interval Analysis	9	1	2.000
+on	k0-pgr2	Greedy Register Allocator	9	1	3.200
+on	k0-pgr2	Live Variable Analysis	9	1	1.800
+on	k0-pgr2	Register Coalescer	9	2	8.400
+on	k0-pgr2	Live Variable Analysis	9	2	5.400
+on	k0-pgr2	Live Interval Analysis	9	2	2.200
+on	k0-pgr2	Greedy Register Allocator	9	2	3.100
+on	k0-pgr2	Register Coalescer	9	0	8.300
+on	k0-pgr2	Live Variable Analysis	9	0	5.900
+on	k0-pgr2	Live Interval Analysis	9	0	2.000
+on	k0-pgr2	Greedy Register Allocator	9	0	3.100
+on	k0-pgr2	Register Coalescer	9	3	8.200
+on	k0-pgr2	Live Interval Analysis	9	3	2.000
+on	k0-pgr2	Greedy Register Allocator	9	3	3.200
+on	k0-pgr2	Live Variable Analysis	9	3	0.900
+on	k0-pgr2	Register Coalescer	10	2	8.000
+on	k0-pgr2	Live Variable Analysis	10	2	5.000
+on	k0-pgr2	Live Interval Analysis	10	2	2.000
+on	k0-pgr2	Greedy Register Allocator	10	2	3.200
+on	k0-pgr2	Register Coalescer	10	1	8.100
+on	k0-pgr2	Live Interval Analysis	10	1	2.100
+on	k0-pgr2	Greedy Register Allocator	10	1	3.400
+on	k0-pgr2	Live Variable Analysis	10	1	1.700
+on	k0-pgr2	Register Coalescer	10	0	8.800
+on	k0-pgr2	Live Variable Analysis	10	0	6.200
+on	k0-pgr2	Live Interval Analysis	10	0	2.200
+on	k0-pgr2	Greedy Register Allocator	10	0	3.400
+on	k0-pgr2	Register Coalescer	10	8	8.700
+on	k0-pgr2	Live Variable Analysis	10	8	6.200
+on	k0-pgr2	Live Interval Analysis	10	8	2.300
+on	k0-pgr2	Greedy Register Allocator	10	8	3.500
+on	k0-pgr2	Register Coalescer	10	4	8.700
+on	k0-pgr2	Live Variable Analysis	10	4	6.400
+on	k0-pgr2	Live Interval Analysis	10	4	2.300
+on	k0-pgr2	Greedy Register Allocator	10	4	3.700
+on	k0-pgr2	Register Coalescer	10	3	8.800
+on	k0-pgr2	Live Interval Analysis	10	3	2.000
+on	k0-pgr2	Greedy Register Allocator	10	3	2.900
+on	k0-pgr2	Live Variable Analysis	10	3	0.900
+on	k0-pgr2	Register Coalescer	10	15	8.500
+on	k0-pgr2	Live Interval Analysis	10	15	2.300
+on	k0-pgr2	Greedy Register Allocator	10	15	3.200
+on	k0-pgr2	Live Variable Analysis	10	15	0.900
+on	k0-pgr2	Register Coalescer	11	0	8.700
+on	k0-pgr2	Live Variable Analysis	11	0	6.600
+on	k0-pgr2	Live Interval Analysis	11	0	2.300
+on	k0-pgr2	Greedy Register Allocator	11	0	3.500
+on	k0-pgr2	Register Coalescer	11	1	8.500
+on	k0-pgr2	Live Interval Analysis	11	1	2.100
+on	k0-pgr2	Greedy Register Allocator	11	1	3.400
+on	k0-pgr2	Live Variable Analysis	11	1	1.800
+on	k0-pgr2	Register Coalescer	11	2	8.000
+on	k0-pgr2	Live Variable Analysis	11	2	5.900
+on	k0-pgr2	Live Interval Analysis	11	2	2.100
+on	k0-pgr2	Greedy Register Allocator	11	2	3.100
+on	k0-pgr2	Register Coalescer	11	15	8.200
+on	k0-pgr2	Live Interval Analysis	11	15	2.100
+on	k0-pgr2	Greedy Register Allocator	11	15	3.400
+on	k0-pgr2	Live Variable Analysis	11	15	0.900
+on	k0-pgr2	Register Coalescer	11	8	8.300
+on	k0-pgr2	Live Variable Analysis	11	8	6.500
+on	k0-pgr2	Live Interval Analysis	11	8	2.100
+on	k0-pgr2	Greedy Register Allocator	11	8	3.100
+on	k0-pgr2	Register Coalescer	11	4	8.200
+on	k0-pgr2	Live Variable Analysis	11	4	6.600
+on	k0-pgr2	Live Interval Analysis	11	4	2.100
+on	k0-pgr2	Greedy Register Allocator	11	4	3.400
+on	k0-pgr2	Register Coalescer	11	3	8.100
+on	k0-pgr2	Live Interval Analysis	11	3	2.400
+on	k0-pgr2	Greedy Register Allocator	11	3	3.200
+on	k0-pgr2	Live Variable Analysis	11	3	1.000
+on	k0-pgr2	Register Coalescer	12	8	8.000
+on	k0-pgr2	Live Variable Analysis	12	8	6.000
+on	k0-pgr2	Live Interval Analysis	12	8	2.000
+on	k0-pgr2	Greedy Register Allocator	12	8	2.900
+on	k0-pgr2	Register Coalescer	12	4	8.200
+on	k0-pgr2	Live Variable Analysis	12	4	6.400
+on	k0-pgr2	Live Interval Analysis	12	4	2.200
+on	k0-pgr2	Greedy Register Allocator	12	4	3.700
+on	k0-pgr2	Register Coalescer	12	2	9.200
+on	k0-pgr2	Live Variable Analysis	12	2	6.600
+on	k0-pgr2	Live Interval Analysis	12	2	2.300
+on	k0-pgr2	Greedy Register Allocator	12	2	3.200
+on	k0-pgr2	Register Coalescer	12	1	8.200
+on	k0-pgr2	Live Variable Analysis	12	1	3.700
+on	k0-pgr2	Live Interval Analysis	12	1	3.100
+on	k0-pgr2	Greedy Register Allocator	12	1	2.700
+on	k0-pgr2	Register Coalescer	12	15	8.100
+on	k0-pgr2	Live Interval Analysis	12	15	2.100
+on	k0-pgr2	Greedy Register Allocator	12	15	3.100
+on	k0-pgr2	Live Variable Analysis	12	15	0.900
+on	k0-pgr2	Register Coalescer	12	3	8.100
+on	k0-pgr2	Live Interval Analysis	12	3	2.000
+on	k0-pgr2	Greedy Register Allocator	12	3	3.100
+on	k0-pgr2	Live Variable Analysis	12	3	0.900
+on	k0-pgr2	Register Coalescer	12	0	8.000
+on	k0-pgr2	Live Variable Analysis	12	0	5.700
+on	k0-pgr2	Live Interval Analysis	12	0	2.000
+on	k0-pgr2	Greedy Register Allocator	12	0	2.900
+on	k0-pgr2	Register Coalescer	13	8	7.000
+on	k0-pgr2	Live Variable Analysis	13	8	5.000
+on	k0-pgr2	Live Interval Analysis	13	8	1.800
+on	k0-pgr2	Greedy Register Allocator	13	8	2.600
+on	k0-pgr2	Register Coalescer	13	0	7.500
+on	k0-pgr2	Live Variable Analysis	13	0	6.100
+on	k0-pgr2	Live Interval Analysis	13	0	1.900
+on	k0-pgr2	Greedy Register Allocator	13	0	2.900
+on	k0-pgr2	Register Coalescer	13	4	7.200
+on	k0-pgr2	Live Variable Analysis	13	4	5.300
+on	k0-pgr2	Live Interval Analysis	13	4	1.800
+on	k0-pgr2	Greedy Register Allocator	13	4	2.700
+on	k0-pgr2	Register Coalescer	13	1	8.100
+on	k0-pgr2	Live Interval Analysis	13	1	1.700
+on	k0-pgr2	Greedy Register Allocator	13	1	2.900
+on	k0-pgr2	Live Variable Analysis	13	1	1.400
+on	k0-pgr2	Register Coalescer	13	15	7.200
+on	k0-pgr2	Live Interval Analysis	13	15	1.700
+on	k0-pgr2	Greedy Register Allocator	13	15	2.800
+on	k0-pgr2	Live Variable Analysis	13	15	0.800
+on	k0-pgr2	Register Coalescer	13	2	7.400
+on	k0-pgr2	Live Variable Analysis	13	2	4.700
+on	k0-pgr2	Live Interval Analysis	13	2	2.000
+on	k0-pgr2	Greedy Register Allocator	13	2	2.700
+on	k0-pgr2	Register Coalescer	13	3	7.500
+on	k0-pgr2	Live Interval Analysis	13	3	1.800
+on	k0-pgr2	Greedy Register Allocator	13	3	2.700
+on	k0-pgr2	Live Variable Analysis	13	3	0.800
+on	k0-pgr2	Register Coalescer	14	3	5.600
+on	k0-pgr2	Greedy Register Allocator	14	3	2.900
+on	k0-pgr2	Live Interval Analysis	14	3	1.300
+on	k0-pgr2	Live Variable Analysis	14	3	0.600
+on	k0-pgr2	Register Coalescer	14	15	5.100
+on	k0-pgr2	Live Interval Analysis	14	15	1.300
+on	k0-pgr2	Greedy Register Allocator	14	15	2.100
+on	k0-pgr2	Live Variable Analysis	14	15	0.600
+on	k0-pgr2	Register Coalescer	14	1	5.400
+on	k0-pgr2	Live Interval Analysis	14	1	1.300
+on	k0-pgr2	Greedy Register Allocator	14	1	2.100
+on	k0-pgr2	Live Variable Analysis	14	1	1.100
+on	k0-pgr2	Register Coalescer	14	4	5.400
+on	k0-pgr2	Live Variable Analysis	14	4	4.000
+on	k0-pgr2	Live Interval Analysis	14	4	1.400
+on	k0-pgr2	Greedy Register Allocator	14	4	2.100
+on	k0-pgr2	Register Coalescer	14	8	5.500
+on	k0-pgr2	Live Variable Analysis	14	8	4.200
+on	k0-pgr2	Live Interval Analysis	14	8	1.500
+on	k0-pgr2	Greedy Register Allocator	14	8	2.500
+on	k0-pgr2	Register Coalescer	14	2	6.100
+on	k0-pgr2	Live Variable Analysis	14	2	3.600
+on	k0-pgr2	Live Interval Analysis	14	2	1.500
+on	k0-pgr2	Greedy Register Allocator	14	2	2.200
+on	k0-pgr2	Register Coalescer	14	0	5.400
+on	k0-pgr2	Live Variable Analysis	14	0	3.900
+on	k0-pgr2	Live Interval Analysis	14	0	2.000
+on	k0-pgr2	Greedy Register Allocator	14	0	2.200
+on	k0-pgr2	Register Coalescer	15	0	5.200
+on	k0-pgr2	Live Variable Analysis	15	0	4.100
+on	k0-pgr2	Live Interval Analysis	15	0	1.500
+on	k0-pgr2	Greedy Register Allocator	15	0	2.500
+on	k0-pgr2	Register Coalescer	15	15	6.000
+on	k0-pgr2	Live Interval Analysis	15	15	1.500
+on	k0-pgr2	Greedy Register Allocator	15	15	2.400
+on	k0-pgr2	Live Variable Analysis	15	15	0.600
+on	k0-pgr2	Register Coalescer	15	1	5.600
+on	k0-pgr2	Live Interval Analysis	15	1	2.200
+on	k0-pgr2	Greedy Register Allocator	15	1	2.400
+on	k0-pgr2	Live Variable Analysis	15	1	1.100
+on	k0-pgr2	Register Coalescer	15	8	5.400
+on	k0-pgr2	Live Variable Analysis	15	8	3.900
+on	k0-pgr2	Greedy Register Allocator	15	8	2.700
+on	k0-pgr2	Live Interval Analysis	15	8	1.400
+on	k0-pgr2	Register Coalescer	15	2	5.700
+on	k0-pgr2	Live Variable Analysis	15	2	3.800
+on	k0-pgr2	Greedy Register Allocator	15	2	3.100
+on	k0-pgr2	Live Interval Analysis	15	2	1.800
+on	k0-pgr2	Register Coalescer	15	3	5.500
+on	k0-pgr2	Greedy Register Allocator	15	3	2.500
+on	k0-pgr2	Live Interval Analysis	15	3	1.500
+on	k0-pgr2	Live Variable Analysis	15	3	0.700
+on	k0-pgr2	Register Coalescer	15	4	6.300
+on	k0-pgr2	Live Variable Analysis	15	4	4.100
+on	k0-pgr2	Greedy Register Allocator	15	4	2.900
+on	k0-pgr2	Live Interval Analysis	15	4	1.600
+on	k0-pgr2	Register Coalescer	16	8	5.500
+on	k0-pgr2	Live Variable Analysis	16	8	4.000
+on	k0-pgr2	Greedy Register Allocator	16	8	2.600
+on	k0-pgr2	Live Interval Analysis	16	8	1.400
+on	k0-pgr2	Register Coalescer	16	4	5.100
+on	k0-pgr2	Live Variable Analysis	16	4	3.800
+on	k0-pgr2	Greedy Register Allocator	16	4	2.400
+on	k0-pgr2	Live Interval Analysis	16	4	1.400
+on	k0-pgr2	Register Coalescer	16	1	5.000
+on	k0-pgr2	Greedy Register Allocator	16	1	2.200
+on	k0-pgr2	Live Interval Analysis	16	1	1.300
+on	k0-pgr2	Live Variable Analysis	16	1	1.100
+on	k0-pgr2	Register Coalescer	16	3	5.800
+on	k0-pgr2	Live Interval Analysis	16	3	1.600
+on	k0-pgr2	Greedy Register Allocator	16	3	2.600
+on	k0-pgr2	Live Variable Analysis	16	3	0.600
+on	k0-pgr2	Register Coalescer	16	0	6.200
+on	k0-pgr2	Live Variable Analysis	16	0	4.000
+on	k0-pgr2	Live Interval Analysis	16	0	1.400
+on	k0-pgr2	Greedy Register Allocator	16	0	2.400
+on	k0-pgr2	Register Coalescer	16	2	6.300
+on	k0-pgr2	Live Variable Analysis	16	2	3.800
+on	k0-pgr2	Live Interval Analysis	16	2	1.600
+on	k0-pgr2	Greedy Register Allocator	16	2	2.700
+on	k0-pgr2	Register Coalescer	16	15	5.500
+on	k0-pgr2	Live Interval Analysis	16	15	1.400
+on	k0-pgr2	Greedy Register Allocator	16	15	2.300
+on	k0-pgr2	Live Variable Analysis	16	15	0.600
+on	k0-pgr2	Register Coalescer	17	15	6.100
+on	k0-pgr2	Live Interval Analysis	17	15	1.600
+on	k0-pgr2	Greedy Register Allocator	17	15	2.500
+on	k0-pgr2	Live Variable Analysis	17	15	0.600
+on	k0-pgr2	Register Coalescer	17	3	5.500
+on	k0-pgr2	Live Interval Analysis	17	3	1.400
+on	k0-pgr2	Greedy Register Allocator	17	3	2.100
+on	k0-pgr2	Live Variable Analysis	17	3	0.600
+on	k0-pgr2	Register Coalescer	17	4	5.200
+on	k0-pgr2	Live Variable Analysis	17	4	3.800
+on	k0-pgr2	Live Interval Analysis	17	4	1.300
+on	k0-pgr2	Greedy Register Allocator	17	4	2.100
+on	k0-pgr2	Register Coalescer	17	2	5.100
+on	k0-pgr2	Live Variable Analysis	17	2	3.400
+on	k0-pgr2	Live Interval Analysis	17	2	1.300
+on	k0-pgr2	Greedy Register Allocator	17	2	2.200
+on	k0-pgr2	Register Coalescer	17	0	5.100
+on	k0-pgr2	Live Variable Analysis	17	0	3.900
+on	k0-pgr2	Live Interval Analysis	17	0	1.300
+on	k0-pgr2	Greedy Register Allocator	17	0	2.100
+on	k0-pgr2	Register Coalescer	17	8	5.000
+on	k0-pgr2	Live Variable Analysis	17	8	3.800
+on	k0-pgr2	Live Interval Analysis	17	8	1.300
+on	k0-pgr2	Greedy Register Allocator	17	8	1.900
+on	k0-pgr2	Register Coalescer	17	1	5.000
+on	k0-pgr2	Live Interval Analysis	17	1	1.400
+on	k0-pgr2	Greedy Register Allocator	17	1	1.900
+on	k0-pgr2	Live Variable Analysis	17	1	1.100
+on	k0-pgr2	Register Coalescer	18	1	5.100
+on	k0-pgr2	Live Interval Analysis	18	1	1.300
+on	k0-pgr2	Greedy Register Allocator	18	1	2.100
+on	k0-pgr2	Live Variable Analysis	18	1	1.000
+on	k0-pgr2	Register Coalescer	18	3	5.000
+on	k0-pgr2	Live Interval Analysis	18	3	1.300
+on	k0-pgr2	Greedy Register Allocator	18	3	2.100
+on	k0-pgr2	Live Variable Analysis	18	3	0.600
+on	k0-pgr2	Register Coalescer	18	4	5.000
+on	k0-pgr2	Live Variable Analysis	18	4	3.800
+on	k0-pgr2	Live Interval Analysis	18	4	1.300
+on	k0-pgr2	Greedy Register Allocator	18	4	2.000
+on	k0-pgr2	Register Coalescer	18	0	5.400
+on	k0-pgr2	Live Variable Analysis	18	0	3.900
+on	k0-pgr2	Live Interval Analysis	18	0	1.400
+on	k0-pgr2	Greedy Register Allocator	18	0	2.100
+on	k0-pgr2	Register Coalescer	18	2	5.500
+on	k0-pgr2	Live Variable Analysis	18	2	3.600
+on	k0-pgr2	Live Interval Analysis	18	2	1.500
+on	k0-pgr2	Greedy Register Allocator	18	2	2.100
+on	k0-pgr2	Register Coalescer	18	15	5.200
+on	k0-pgr2	Live Interval Analysis	18	15	1.300
+on	k0-pgr2	Greedy Register Allocator	18	15	2.100
+on	k0-pgr2	Live Variable Analysis	18	15	0.700
+on	k0-pgr2	Register Coalescer	18	8	5.800
+on	k0-pgr2	Live Variable Analysis	18	8	4.000
+on	k0-pgr2	Live Interval Analysis	18	8	1.500
+on	k0-pgr2	Greedy Register Allocator	18	8	2.400
+on	k0-pgr2	Register Coalescer	19	8	5.200
+on	k0-pgr2	Live Variable Analysis	19	8	3.800
+on	k0-pgr2	Live Interval Analysis	19	8	1.400
+on	k0-pgr2	Greedy Register Allocator	19	8	2.100
+on	k0-pgr2	Register Coalescer	19	3	5.200
+on	k0-pgr2	Live Interval Analysis	19	3	1.300
+on	k0-pgr2	Greedy Register Allocator	19	3	2.100
+on	k0-pgr2	Live Variable Analysis	19	3	0.600
+on	k0-pgr2	Register Coalescer	19	0	5.100
+on	k0-pgr2	Live Variable Analysis	19	0	3.800
+on	k0-pgr2	Live Interval Analysis	19	0	1.300
+on	k0-pgr2	Greedy Register Allocator	19	0	2.200
+on	k0-pgr2	Register Coalescer	19	15	5.000
+on	k0-pgr2	Live Interval Analysis	19	15	1.200
+on	k0-pgr2	Greedy Register Allocator	19	15	2.000
+on	k0-pgr2	Live Variable Analysis	19	15	0.600
+on	k0-pgr2	Register Coalescer	19	4	5.000
+on	k0-pgr2	Live Variable Analysis	19	4	3.800
+on	k0-pgr2	Live Interval Analysis	19	4	1.300
+on	k0-pgr2	Greedy Register Allocator	19	4	2.100
+on	k0-pgr2	Register Coalescer	19	2	5.100
+on	k0-pgr2	Live Variable Analysis	19	2	3.300
+on	k0-pgr2	Live Interval Analysis	19	2	1.300
+on	k0-pgr2	Greedy Register Allocator	19	2	2.100
+on	k0-pgr2	Register Coalescer	19	1	5.000
+on	k0-pgr2	Live Interval Analysis	19	1	1.300
+on	k0-pgr2	Greedy Register Allocator	19	1	2.000
+on	k0-pgr2	Live Variable Analysis	19	1	1.000
+on	k1	generation	0	0	100.490
+on	k1	generation	0	8	91.251
+on	k1	generation	0	2	87.729
+on	k1	generation	0	1	85.543
+on	k1	generation	0	4	94.081
+on	k1	generation	0	3	86.639
+on	k1	generation	0	15	89.048
+on	k1	generation	1	8	88.387
+on	k1	generation	1	2	87.690
+on	k1	generation	1	1	86.041
+on	k1	generation	1	3	85.612
+on	k1	generation	1	4	89.429
+on	k1	generation	1	0	88.131
+on	k1	generation	1	15	84.579
+on	k1	generation	2	0	88.625
+on	k1	generation	2	8	88.302
+on	k1	generation	2	4	89.049
+on	k1	generation	2	1	83.982
+on	k1	generation	2	15	82.470
+on	k1	generation	2	2	86.100
+on	k1	generation	2	3	85.283
+on	k1	generation	3	0	87.574
+on	k1	generation	3	1	86.965
+on	k1	generation	3	15	86.709
+on	k1	generation	3	2	87.947
+on	k1	generation	3	8	87.310
+on	k1	generation	3	3	84.641
+on	k1	generation	3	4	87.934
+on	k1	generation	4	2	85.872
+on	k1	generation	4	3	84.058
+on	k1	generation	4	0	88.037
+on	k1	generation	4	1	84.482
+on	k1	generation	4	15	84.616
+on	k1	generation	4	8	87.425
+on	k1	generation	4	4	90.097
+on	k1	generation	5	1	84.097
+on	k1	generation	5	4	87.765
+on	k1	generation	5	2	86.946
+on	k1	generation	5	0	87.851
+on	k1	generation	5	8	88.683
+on	k1	generation	5	3	84.751
+on	k1	generation	5	15	84.540
+on	k1	generation	6	3	84.582
+on	k1	generation	6	2	85.946
+on	k1	generation	6	8	85.949
+on	k1	generation	6	1	84.511
+on	k1	generation	6	0	89.598
+on	k1	generation	6	15	87.212
+on	k1	generation	6	4	91.227
+on	k1	generation	7	8	89.574
+on	k1	generation	7	4	88.781
+on	k1	generation	7	3	85.908
+on	k1	generation	7	0	90.216
+on	k1	generation	7	2	88.240
+on	k1	generation	7	1	85.241
+on	k1	generation	7	15	85.250
+on	k1	generation	8	8	88.465
+on	k1	generation	8	2	90.116
+on	k1	generation	8	15	86.294
+on	k1	generation	8	3	86.089
+on	k1	generation	8	4	87.419
+on	k1	generation	8	1	84.702
+on	k1	generation	8	0	86.747
+on	k1	generation	9	8	86.582
+on	k1	generation	9	2	86.372
+on	k1	generation	9	4	86.803
+on	k1	generation	9	0	86.613
+on	k1	generation	9	15	82.950
+on	k1	generation	9	3	85.192
+on	k1	generation	9	1	84.150
+on	k1	generation	10	8	86.258
+on	k1	generation	10	4	86.782
+on	k1	generation	10	0	88.707
+on	k1	generation	10	3	83.147
+on	k1	generation	10	1	85.520
+on	k1	generation	10	15	84.610
+on	k1	generation	10	2	93.368
+on	k1	generation	11	15	85.897
+on	k1	generation	11	4	93.614
+on	k1	generation	11	0	89.366
+on	k1	generation	11	2	87.369
+on	k1	generation	11	8	85.366
+on	k1	generation	11	1	82.558
+on	k1	generation	11	3	82.888
+on	k1	generation	12	1	84.967
+on	k1	generation	12	15	84.001
+on	k1	generation	12	3	85.554
+on	k1	generation	12	4	87.693
+on	k1	generation	12	8	85.976
+on	k1	generation	12	2	84.299
+on	k1	generation	12	0	85.545
+on	k1	generation	13	2	89.010
+on	k1	generation	13	8	88.794
+on	k1	generation	13	1	85.466
+on	k1	generation	13	4	87.314
+on	k1	generation	13	0	88.030
+on	k1	generation	13	15	86.444
+on	k1	generation	13	3	85.909
+on	k1	generation	14	4	88.561
+on	k1	generation	14	2	92.258
+on	k1	generation	14	3	83.378
+on	k1	generation	14	15	82.825
+on	k1	generation	14	1	83.950
+on	k1	generation	14	0	93.539
+on	k1	generation	14	8	91.830
+on	k1	generation	15	1	93.990
+on	k1	generation	15	8	98.828
+on	k1	generation	15	4	95.298
+on	k1	generation	15	2	95.393
+on	k1	generation	15	15	86.108
+on	k1	generation	15	3	85.976
+on	k1	generation	15	0	88.160
+on	k1	generation	16	4	89.093
+on	k1	generation	16	8	89.952
+on	k1	generation	16	3	89.427
+on	k1	generation	16	0	91.298
+on	k1	generation	16	15	87.149
+on	k1	generation	16	1	87.298
+on	k1	generation	16	2	88.635
+on	k1	generation	17	2	87.885
+on	k1	generation	17	4	89.366
+on	k1	generation	17	15	85.620
+on	k1	generation	17	0	88.035
+on	k1	generation	17	1	91.390
+on	k1	generation	17	8	93.001
+on	k1	generation	17	3	91.184
+on	k1	generation	18	8	88.912
+on	k1	generation	18	2	88.177
+on	k1	generation	18	4	89.437
+on	k1	generation	18	15	85.713
+on	k1	generation	18	3	84.790
+on	k1	generation	18	1	85.225
+on	k1	generation	18	0	89.160
+on	k1	generation	19	4	89.015
+on	k1	generation	19	0	92.740
+on	k1	generation	19	1	87.697
+on	k1	generation	19	15	91.081
+on	k1	generation	19	8	89.095
+on	k1	generation	19	3	86.600
+on	k1	generation	19	2	91.816
+on	k1	generation	20	3	88.579
+on	k1	generation	20	0	91.864
+on	k1	generation	20	1	89.041
+on	k1	generation	20	4	91.291
+on	k1	generation	20	8	90.363
+on	k1	generation	20	15	87.225
+on	k1	generation	20	2	92.995
+on	k1	generation	21	1	104.527
+on	k1	generation	21	2	93.838
+on	k1	generation	21	8	91.598
+on	k1	generation	21	0	89.722
+on	k1	generation	21	4	90.899
+on	k1	generation	21	15	103.079
+on	k1	generation	21	3	106.265
+on	k1	generation	22	3	111.366
+on	k1	generation	22	4	99.508
+on	k1	generation	22	15	80.108
+on	k1	generation	22	1	86.454
+on	k1	generation	22	8	90.549
+on	k1	generation	22	0	93.064
+on	k1	generation	22	2	88.922
+on	k1	generation	23	4	85.961
+on	k1	generation	23	1	83.084
+on	k1	generation	23	2	86.629
+on	k1	generation	23	0	87.934
+on	k1	generation	23	15	83.497
+on	k1	generation	23	8	86.456
+on	k1	generation	23	3	83.477
+on	k1	generation	24	0	87.556
+on	k1	generation	24	3	86.355
+on	k1	generation	24	4	88.248
+on	k1	generation	24	2	87.338
+on	k1	generation	24	8	88.917
+on	k1	generation	24	15	86.450
+on	k1	generation	24	1	86.729
+on	k1	generation	25	15	85.234
+on	k1	generation	25	4	87.837
+on	k1	generation	25	2	87.373
+on	k1	generation	25	3	84.739
+on	k1	generation	25	8	92.696
+on	k1	generation	25	1	90.767
+on	k1	generation	25	0	89.759
+on	k1	generation	26	8	89.943
+on	k1	generation	26	1	85.543
+on	k1	generation	26	3	87.397
+on	k1	generation	26	15	87.767
+on	k1	generation	26	2	90.663
+on	k1	generation	26	0	91.475
+on	k1	generation	26	4	90.710
+on	k1	generation	27	3	86.784
+on	k1	generation	27	8	90.197
+on	k1	generation	27	15	88.408
+on	k1	generation	27	1	89.110
+on	k1	generation	27	4	92.644
+on	k1	generation	27	2	93.118
+on	k1	generation	27	0	90.775
+on	k1	generation	28	0	88.199
+on	k1	generation	28	3	81.872
+on	k1	generation	28	1	84.537
+on	k1	generation	28	4	89.681
+on	k1	generation	28	15	84.008
+on	k1	generation	28	2	86.343
+on	k1	generation	28	8	86.229
+on	k1	generation	29	1	84.448
+on	k1	generation	29	15	85.295
+on	k1	generation	29	0	89.496
+on	k1	generation	29	4	96.500
+on	k1	generation	29	2	94.521
+on	k1	generation	29	3	86.363
+on	k1	generation	29	8	89.728
+on	k1	generation	30	4	91.162
+on	k1	generation	30	8	95.400
+on	k1	generation	30	1	88.123
+on	k1	generation	30	3	88.008
+on	k1	generation	30	2	91.282
+on	k1	generation	30	0	89.012
+on	k1	generation	30	15	83.654
+on	k1	generation	31	3	85.459
+on	k1	generation	31	4	88.485
+on	k1	generation	31	8	86.658
+on	k1	generation	31	15	82.995
+on	k1	generation	31	0	86.204
+on	k1	generation	31	1	83.792
+on	k1	generation	31	2	88.087
+on	k1	Register Coalescer	0	8	5.700
+on	k1	Live Variable Analysis	0	8	4.300
+on	k1	Live Interval Analysis	0	8	1.500
+on	k1	Greedy Register Allocator	0	8	2.300
+on	k1	Register Coalescer	0	0	5.200
+on	k1	Live Variable Analysis	0	0	4.700
+on	k1	Live Interval Analysis	0	0	1.500
+on	k1	Greedy Register Allocator	0	0	2.300
+on	k1	Register Coalescer	0	4	5.000
+on	k1	Live Variable Analysis	0	4	4.200
+on	k1	Live Interval Analysis	0	4	1.500
+on	k1	Greedy Register Allocator	0	4	2.300
+on	k1	Register Coalescer	0	1	4.300
+on	k1	Live Interval Analysis	0	1	1.400
+on	k1	Greedy Register Allocator	0	1	2.200
+on	k1	Live Variable Analysis	0	1	1.200
+on	k1	Register Coalescer	0	15	4.600
+on	k1	Live Interval Analysis	0	15	1.400
+on	k1	Greedy Register Allocator	0	15	2.200
+on	k1	Live Variable Analysis	0	15	0.600
+on	k1	Register Coalescer	0	2	4.400
+on	k1	Live Variable Analysis	0	2	4.200
+on	k1	Live Interval Analysis	0	2	1.400
+on	k1	Greedy Register Allocator	0	2	2.100
+on	k1	Register Coalescer	0	3	4.100
+on	k1	Live Interval Analysis	0	3	1.300
+on	k1	Greedy Register Allocator	0	3	2.100
+on	k1	Live Variable Analysis	0	3	0.600
+on	k1	Register Coalescer	1	2	4.100
+on	k1	Live Variable Analysis	1	2	3.500
+on	k1	Live Interval Analysis	1	2	1.400
+on	k1	Greedy Register Allocator	1	2	2.100
+on	k1	Register Coalescer	1	1	4.200
+on	k1	Live Interval Analysis	1	1	1.400
+on	k1	Greedy Register Allocator	1	1	2.000
+on	k1	Live Variable Analysis	1	1	1.100
+on	k1	Register Coalescer	1	8	4.300
+on	k1	Live Variable Analysis	1	8	4.100
+on	k1	Live Interval Analysis	1	8	1.400
+on	k1	Greedy Register Allocator	1	8	2.100
+on	k1	Register Coalescer	1	3	4.400
+on	k1	Live Interval Analysis	1	3	1.400
+on	k1	Greedy Register Allocator	1	3	2.200
+on	k1	Live Variable Analysis	1	3	0.600
+on	k1	Register Coalescer	1	15	4.100
+on	k1	Greedy Register Allocator	1	15	2.300
+on	k1	Live Interval Analysis	1	15	1.400
+on	k1	Live Variable Analysis	1	15	0.600
+on	k1	Register Coalescer	1	0	4.400
+on	k1	Live Variable Analysis	1	0	4.300
+on	k1	Live Interval Analysis	1	0	1.400
+on	k1	Greedy Register Allocator	1	0	2.100
+on	k1	Register Coalescer	1	4	4.400
+on	k1	Live Variable Analysis	1	4	4.000
+on	k1	Live Interval Analysis	1	4	1.400
+on	k1	Greedy Register Allocator	1	4	2.100
+on	k1	Register Coalescer	2	3	4.500
+on	k1	Live Interval Analysis	2	3	1.400
+on	k1	Greedy Register Allocator	2	3	2.300
+on	k1	Live Variable Analysis	2	3	0.600
+on	k1	Register Coalescer	2	4	4.200
+on	k1	Live Variable Analysis	2	4	3.900
+on	k1	Live Interval Analysis	2	4	1.400
+on	k1	Greedy Register Allocator	2	4	2.100
+on	k1	Register Coalescer	2	0	4.100
+on	k1	Live Variable Analysis	2	0	4.100
+on	k1	Live Interval Analysis	2	0	1.400
+on	k1	Greedy Register Allocator	2	0	2.100
+on	k1	Register Coalescer	2	1	4.400
+on	k1	Live Interval Analysis	2	1	1.300
+on	k1	Greedy Register Allocator	2	1	2.100
+on	k1	Live Variable Analysis	2	1	1.100
+on	k1	Register Coalescer	2	8	5.000
+on	k1	Live Variable Analysis	2	8	4.000
+on	k1	Live Interval Analysis	2	8	1.300
+on	k1	Greedy Register Allocator	2	8	2.100
+on	k1	Register Coalescer	2	15	4.100
+on	k1	Live Interval Analysis	2	15	1.300
+on	k1	Greedy Register Allocator	2	15	2.000
+on	k1	Live Variable Analysis	2	15	0.600
+on	k1	Register Coalescer	2	2	4.100
+on	k1	Live Variable Analysis	2	2	3.500
+on	k1	Live Interval Analysis	2	2	1.300
+on	k1	Greedy Register Allocator	2	2	2.100
+on	k1	Register Coalescer	3	3	4.100
+on	k1	Live Interval Analysis	3	3	1.300
+on	k1	Greedy Register Allocator	3	3	2.100
+on	k1	Live Variable Analysis	3	3	0.600
+on	k1	Register Coalescer	3	8	4.100
+on	k1	Live Variable Analysis	3	8	4.000
+on	k1	Live Interval Analysis	3	8	1.300
+on	k1	Greedy Register Allocator	3	8	2.100
+on	k1	Register Coalescer	3	4	4.200
+on	k1	Live Variable Analysis	3	4	4.000
+on	k1	Live Interval Analysis	3	4	1.400
+on	k1	Greedy Register Allocator	3	4	2.100
+on	k1	Register Coalescer	3	15	4.200
+on	k1	Live Interval Analysis	3	15	1.300
+on	k1	Greedy Register Allocator	3	15	2.100
+on	k1	Live Variable Analysis	3	15	0.600
+on	k1	Register Coalescer	3	1	4.200
+on	k1	Live Interval Analysis	3	1	1.400
+on	k1	Greedy Register Allocator	3	1	2.100
+on	k1	Live Variable Analysis	3	1	1.100
+on	k1	Register Coalescer	3	0	4.200
+on	k1	Live Variable Analysis	3	0	3.900
+on	k1	Live Interval Analysis	3	0	1.400
+on	k1	Greedy Register Allocator	3	0	2.100
+on	k1	Register Coalescer	3	2	4.200
+on	k1	Live Variable Analysis	3	2	3.400
+on	k1	Live Interval Analysis	3	2	1.300
+on	k1	Greedy Register Allocator	3	2	2.100
+on	k1	Register Coalescer	4	8	4.100
+on	k1	Live Variable Analysis	4	8	3.900
+on	k1	Live Interval Analysis	4	8	1.300
+on	k1	Greedy Register Allocator	4	8	2.200
+on	k1	Register Coalescer	4	4	4.200
+on	k1	Live Variable Analysis	4	4	3.900
+on	k1	Live Interval Analysis	4	4	1.300
+on	k1	Greedy Register Allocator	4	4	2.100
+on	k1	Register Coalescer	4	0	4.300
+on	k1	Live Variable Analysis	4	0	4.000
+on	k1	Live Interval Analysis	4	0	1.400
+on	k1	Greedy Register Allocator	4	0	2.100
+on	k1	Register Coalescer	4	1	4.100
+on	k1	Live Interval Analysis	4	1	1.400
+on	k1	Greedy Register Allocator	4	1	2.100
+on	k1	Live Variable Analysis	4	1	1.100
+on	k1	Register Coalescer	4	2	4.200
+on	k1	Live Variable Analysis	4	2	3.500
+on	k1	Live Interval Analysis	4	2	1.400
+on	k1	Greedy Register Allocator	4	2	2.100
+on	k1	Register Coalescer	4	3	4.100
+on	k1	Live Interval Analysis	4	3	1.300
+on	k1	Greedy Register Allocator	4	3	2.100
+on	k1	Live Variable Analysis	4	3	0.600
+on	k1	Register Coalescer	4	15	4.400
+on	k1	Live Interval Analysis	4	15	1.400
+on	k1	Greedy Register Allocator	4	15	2.100
+on	k1	Live Variable Analysis	4	15	0.600
+on	k1	Register Coalescer	5	15	4.100
+on	k1	Live Interval Analysis	5	15	1.300
+on	k1	Greedy Register Allocator	5	15	2.100
+on	k1	Live Variable Analysis	5	15	0.600
+on	k1	Register Coalescer	5	4	4.100
+on	k1	Live Variable Analysis	5	4	4.000
+on	k1	Live Interval Analysis	5	4	1.400
+on	k1	Greedy Register Allocator	5	4	2.100
+on	k1	Register Coalescer	5	3	4.300
+on	k1	Live Interval Analysis	5	3	1.300
+on	k1	Greedy Register Allocator	5	3	2.000
+on	k1	Live Variable Analysis	5	3	0.600
+on	k1	Register Coalescer	5	8	4.200
+on	k1	Live Variable Analysis	5	8	3.900
+on	k1	Live Interval Analysis	5	8	1.400
+on	k1	Greedy Register Allocator	5	8	2.100
+on	k1	Register Coalescer	5	0	4.100
+on	k1	Live Variable Analysis	5	0	3.900
+on	k1	Live Interval Analysis	5	0	1.300
+on	k1	Greedy Register Allocator	5	0	2.100
+on	k1	Register Coalescer	5	1	4.100
+on	k1	Live Interval Analysis	5	1	1.300
+on	k1	Greedy Register Allocator	5	1	2.100
+on	k1	Live Variable Analysis	5	1	1.100
+on	k1	Register Coalescer	5	2	4.200
+on	k1	Live Variable Analysis	5	2	3.400
+on	k1	Live Interval Analysis	5	2	1.300
+on	k1	Greedy Register Allocator	5	2	2.100
+on	k1	Register Coalescer	6	4	4.200
+on	k1	Live Variable Analysis	6	4	3.900
+on	k1	Live Interval Analysis	6	4	1.400
+on	k1	Greedy Register Allocator	6	4	2.100
+on	k1	Register Coalescer	6	15	4.200
+on	k1	Live Interval Analysis	6	15	1.300
+on	k1	Greedy Register Allocator	6	15	2.100
+on	k1	Live Variable Analysis	6	15	0.600
+on	k1	Register Coalescer	6	1	4.100
+on	k1	Live Interval Analysis	6	1	1.300
+on	k1	Greedy Register Allocator	6	1	2.100
+on	k1	Live Variable Analysis	6	1	1.100
+on	k1	Register Coalescer	6	0	4.800
+on	k1	Live Variable Analysis	6	0	4.200
+on	k1	Greedy Register Allocator	6	0	3.300
+on	k1	Live Interval Analysis	6	0	1.500
+on	k1	Register Coalescer	6	2	4.500
+on	k1	Live Variable Analysis	6	2	3.600
+on	k1	Live Interval Analysis	6	2	1.400
+on	k1	Greedy Register Allocator	6	2	2.200
+on	k1	Register Coalescer	6	3	4.400
+on	k1	Live Interval Analysis	6	3	1.400
+on	k1	Greedy Register Allocator	6	3	2.200
+on	k1	Live Variable Analysis	6	3	0.600
+on	k1	Register Coalescer	6	8	4.200
+on	k1	Live Variable Analysis	6	8	3.900
+on	k1	Live Interval Analysis	6	8	1.400
+on	k1	Greedy Register Allocator	6	8	2.100
+on	k1	Register Coalescer	7	3	4.200
+on	k1	Live Interval Analysis	7	3	1.400
+on	k1	Greedy Register Allocator	7	3	2.100
+on	k1	Live Variable Analysis	7	3	0.600
+on	k1	Register Coalescer	7	15	4.200
+on	k1	Live Interval Analysis	7	15	1.400
+on	k1	Greedy Register Allocator	7	15	2.100
+on	k1	Live Variable Analysis	7	15	0.600
+on	k1	Register Coalescer	7	4	4.100
+on	k1	Live Variable Analysis	7	4	3.900
+on	k1	Live Interval Analysis	7	4	1.300
+on	k1	Greedy Register Allocator	7	4	2.100
+on	k1	Register Coalescer	7	8	4.300
+on	k1	Live Variable Analysis	7	8	4.200
+on	k1	Live Interval Analysis	7	8	1.400
+on	k1	Greedy Register Allocator	7	8	2.300
+on	k1	Register Coalescer	7	1	4.100
+on	k1	Live Interval Analysis	7	1	1.300
+on	k1	Greedy Register Allocator	7	1	2.100
+on	k1	Live Variable Analysis	7	1	1.100
+on	k1	Register Coalescer	7	2	4.500
+on	k1	Live Variable Analysis	7	2	3.400
+on	k1	Live Interval Analysis	7	2	1.300
+on	k1	Greedy Register Allocator	7	2	2.100
+on	k1	Register Coalescer	7	0	4.100
+on	k1	Live Variable Analysis	7	0	4.000
+on	k1	Live Interval Analysis	7	0	1.300
+on	k1	Greedy Register Allocator	7	0	2.300
+on	k1	Register Coalescer	8	4	4.100
+on	k1	Live Variable Analysis	8	4	3.900
+on	k1	Live Interval Analysis	8	4	1.400
+on	k1	Greedy Register Allocator	8	4	2.100
+on	k1	Register Coalescer	8	1	4.200
+on	k1	Live Interval Analysis	8	1	1.600
+on	k1	Greedy Register Allocator	8	1	2.100
+on	k1	Live Variable Analysis	8	1	1.100
+on	k1	Register Coalescer	8	2	4.100
+on	k1	Live Variable Analysis	8	2	3.600
+on	k1	Live Interval Analysis	8	2	1.300
+on	k1	Greedy Register Allocator	8	2	2.100
+on	k1	Register Coalescer	8	0	4.200
+on	k1	Live Variable Analysis	8	0	3.900
+on	k1	Live Interval Analysis	8	0	1.400
+on	k1	Greedy Register Allocator	8	0	2.100
+on	k1	Register Coalescer	8	3	4.600
+on	k1	Live Interval Analysis	8	3	1.300
+on	k1	Greedy Register Allocator	8	3	2.100
+on	k1	Live Variable Analysis	8	3	0.600
+on	k1	Register Coalescer	8	8	4.200
+on	k1	Live Variable Analysis	8	8	4.000
+on	k1	Live Interval Analysis	8	8	1.300
+on	k1	Greedy Register Allocator	8	8	2.200
+on	k1	Register Coalescer	8	15	4.100
+on	k1	Live Interval Analysis	8	15	1.400
+on	k1	Greedy Register Allocator	8	15	2.100
+on	k1	Live Variable Analysis	8	15	0.600
+on	k1	Register Coalescer	9	3	4.100
+on	k1	Live Interval Analysis	9	3	1.300
+on	k1	Greedy Register Allocator	9	3	2.100
+on	k1	Live Variable Analysis	9	3	0.600
+on	k1	Register Coalescer	9	8	4.300
+on	k1	Live Variable Analysis	9	8	4.000
+on	k1	Live Interval Analysis	9	8	1.400
+on	k1	Greedy Register Allocator	9	8	2.100
+on	k1	Register Coalescer	9	4	4.400
+on	k1	Live Variable Analysis	9	4	4.000
+on	k1	Live Interval Analysis	9	4	1.400
+on	k1	Greedy Register Allocator	9	4	2.100
+on	k1	Live Variable Analysis	9	0	4.400
+on	k1	Register Coalescer	9	0	4.200
+on	k1	Live Interval Analysis	9	0	1.400
+on	k1	Greedy Register Allocator	9	0	2.100
+on	k1	Register Coalescer	9	2	4.300
+on	k1	Live Variable Analysis	9	2	3.500
+on	k1	Live Interval Analysis	9	2	1.400
+on	k1	Greedy Register Allocator	9	2	2.100
+on	k1	Register Coalescer	9	15	4.100
+on	k1	Live Interval Analysis	9	15	1.300
+on	k1	Greedy Register Allocator	9	15	2.200
+on	k1	Live Variable Analysis	9	15	0.600
+on	k1	Register Coalescer	9	1	4.200
+on	k1	Live Interval Analysis	9	1	1.400
+on	k1	Greedy Register Allocator	9	1	2.100
+on	k1	Live Variable Analysis	9	1	1.100
+on	k1	Register Coalescer	10	1	4.200
+on	k1	Live Interval Analysis	10	1	1.300
+on	k1	Greedy Register Allocator	10	1	2.100
+on	k1	Live Variable Analysis	10	1	1.100
+on	k1	Register Coalescer	10	0	4.500
+on	k1	Live Variable Analysis	10	0	3.900
+on	k1	Live Interval Analysis	10	0	1.400
+on	k1	Greedy Register Allocator	10	0	2.100
+on	k1	Register Coalescer	10	3	4.200
+on	k1	Live Interval Analysis	10	3	1.400
+on	k1	Greedy Register Allocator	10	3	2.200
+on	k1	Live Variable Analysis	10	3	0.600
+on	k1	Register Coalescer	10	2	4.300
+on	k1	Live Variable Analysis	10	2	3.500
+on	k1	Live Interval Analysis	10	2	1.400
+on	k1	Greedy Register Allocator	10	2	2.100
+on	k1	Register Coalescer	10	4	4.100
+on	k1	Live Variable Analysis	10	4	4.000
+on	k1	Live Interval Analysis	10	4	1.300
+on	k1	Greedy Register Allocator	10	4	2.200
+on	k1	Register Coalescer	10	15	4.100
+on	k1	Live Interval Analysis	10	15	1.300
+on	k1	Greedy Register Allocator	10	15	2.100
+on	k1	Live Variable Analysis	10	15	0.600
+on	k1	Register Coalescer	10	8	4.500
+on	k1	Live Variable Analysis	10	8	4.000
+on	k1	Live Interval Analysis	10	8	1.300
+on	k1	Greedy Register Allocator	10	8	2.100
+on	k1	Register Coalescer	11	3	4.200
+on	k1	Live Interval Analysis	11	3	1.400
+on	k1	Greedy Register Allocator	11	3	2.100
+on	k1	Live Variable Analysis	11	3	0.600
+on	k1	Register Coalescer	11	15	4.200
+on	k1	Live Interval Analysis	11	15	1.400
+on	k1	Greedy Register Allocator	11	15	2.100
+on	k1	Live Variable Analysis	11	15	0.600
+on	k1	Register Coalescer	11	1	4.500
+on	k1	Live Interval Analysis	11	1	1.500
+on	k1	Greedy Register Allocator	11	1	2.300
+on	k1	Live Variable Analysis	11	1	1.200
+on	k1	Register Coalescer	11	2	4.400
+on	k1	Live Variable Analysis	11	2	3.700
+on	k1	Live Interval Analysis	11	2	1.400
+on	k1	Greedy Register Allocator	11	2	2.200
+on	k1	Register Coalescer	11	4	4.300
+on	k1	Live Variable Analysis	11	4	4.000
+on	k1	Live Interval Analysis	11	4	1.400
+on	k1	Greedy Register Allocator	11	4	2.100
+on	k1	Register Coalescer	11	0	4.200
+on	k1	Live Variable Analysis	11	0	3.900
+on	k1	Live Interval Analysis	11	0	1.300
+on	k1	Greedy Register Allocator	11	0	2.100
+on	k1	Register Coalescer	11	8	4.200
+on	k1	Live Variable Analysis	11	8	3.900
+on	k1	Live Interval Analysis	11	8	1.600
+on	k1	Greedy Register Allocator	11	8	2.100
+on	k1	Register Coalescer	12	1	4.200
+on	k1	Live Interval Analysis	12	1	1.400
+on	k1	Greedy Register Allocator	12	1	2.300
+on	k1	Live Variable Analysis	12	1	1.100
+on	k1	Register Coalescer	12	4	4.200
+on	k1	Live Variable Analysis	12	4	3.900
+on	k1	Live Interval Analysis	12	4	1.400
+on	k1	Greedy Register Allocator	12	4	2.100
+on	k1	Register Coalescer	12	2	4.900
+on	k1	Live Variable Analysis	12	2	3.500
+on	k1	Live Interval Analysis	12	2	1.500
+on	k1	Greedy Register Allocator	12	2	2.100
+on	k1	Register Coalescer	12	15	4.100
+on	k1	Live Interval Analysis	12	15	1.300
+on	k1	Greedy Register Allocator	12	15	2.100
+on	k1	Live Variable Analysis	12	15	0.600
+on	k1	Register Coalescer	12	3	4.100
+on	k1	Live Interval Analysis	12	3	1.300
+on	k1	Greedy Register Allocator	12	3	2.000
+on	k1	Live Variable Analysis	12	3	0.600
+on	k1	Register Coalescer	12	8	4.500
+on	k1	Live Variable Analysis	12	8	3.900
+on	k1	Live Interval Analysis	12	8	1.300
+on	k1	Greedy Register Allocator	12	8	2.100
+on	k1	Register Coalescer	12	0	4.300
+on	k1	Live Variable Analysis	12	0	4.100
+on	k1	Live Interval Analysis	12	0	1.400
+on	k1	Greedy Register Allocator	12	0	2.100
+on	k1	Register Coalescer	13	1	4.200
+on	k1	Live Interval Analysis	13	1	1.400
+on	k1	Greedy Register Allocator	13	1	2.100
+on	k1	Live Variable Analysis	13	1	1.100
+on	k1	Register Coalescer	13	2	4.600
+on	k1	Live Variable Analysis	13	2	3.400
+on	k1	Live Interval Analysis	13	2	1.400
+on	k1	Greedy Register Allocator	13	2	2.100
+on	k1	Register Coalescer	13	8	4.100
+on	k1	Live Variable Analysis	13	8	3.900
+on	k1	Live Interval Analysis	13	8	1.300
+on	k1	Greedy Register Allocator	13	8	2.100
+on	k1	Register Coalescer	13	0	4.300
+on	k1	Live Variable Analysis	13	0	4.000
+on	k1	Live Interval Analysis	13	0	1.400
+on	k1	Greedy Register Allocator	13	0	2.100
+on	k1	Register Coalescer	13	4	4.200
+on	k1	Live Variable Analysis	13	4	4.000
+on	k1	Live Interval Analysis	13	4	1.400
+on	k1	Greedy Register Allocator	13	4	2.100
+on	k1	Register Coalescer	13	3	4.700
+on	k1	Live Interval Analysis	13	3	1.400
+on	k1	Greedy Register Allocator	13	3	2.400
+on	k1	Live Variable Analysis	13	3	0.600
+on	k1	Register Coalescer	13	15	4.200
+on	k1	Live Interval Analysis	13	15	1.400
+on	k1	Greedy Register Allocator	13	15	2.200
+on	k1	Live Variable Analysis	13	15	0.600
+on	k1	Register Coalescer	14	0	4.700
+on	k1	Live Variable Analysis	14	0	4.200
+on	k1	Live Interval Analysis	14	0	1.400
+on	k1	Greedy Register Allocator	14	0	2.300
+on	k1	Register Coalescer	14	4	4.300
+on	k1	Live Variable Analysis	14	4	4.000
+on	k1	Live Interval Analysis	14	4	1.400
+on	k1	Greedy Register Allocator	14	4	2.100
+on	k1	Register Coalescer	14	1	4.300
+on	k1	Live Variable Analysis	14	1	1.400
+on	k1	Live Interval Analysis	14	1	1.400
+on	k1	Greedy Register Allocator	14	1	2.100
+on	k1	Register Coalescer	14	3	4.300
+on	k1	Live Interval Analysis	14	3	1.400
+on	k1	Greedy Register Allocator	14	3	2.100
+on	k1	Live Variable Analysis	14	3	0.600
+on	k1	Register Coalescer	14	2	4.300
+on	k1	Live Variable Analysis	14	2	3.500
+on	k1	Live Interval Analysis	14	2	1.300
+on	k1	Greedy Register Allocator	14	2	2.100
+on	k1	Register Coalescer	14	15	4.200
+on	k1	Live Interval Analysis	14	15	1.300
+on	k1	Greedy Register Allocator	14	15	2.100
+on	k1	Live Variable Analysis	14	15	0.600
+on	k1	Register Coalescer	14	8	4.100
+on	k1	Live Variable Analysis	14	8	3.900
+on	k1	Live Interval Analysis	14	8	1.300
+on	k1	Greedy Register Allocator	14	8	2.100
+on	k1	Register Coalescer	15	4	4.300
+on	k1	Live Variable Analysis	15	4	3.900
+on	k1	Live Interval Analysis	15	4	1.300
+on	k1	Greedy Register Allocator	15	4	2.100
+on	k1	Register Coalescer	15	3	4.300
+on	k1	Live Interval Analysis	15	3	1.800
+on	k1	Greedy Register Allocator	15	3	2.100
+on	k1	Live Variable Analysis	15	3	0.600
+on	k1	Register Coalescer	15	1	4.200
+on	k1	Greedy Register Allocator	15	1	2.600
+on	k1	Live Interval Analysis	15	1	1.300
+on	k1	Live Variable Analysis	15	1	1.100
+on	k1	Register Coalescer	15	15	4.300
+on	k1	Live Interval Analysis	15	15	1.400
+on	k1	Greedy Register Allocator	15	15	2.100
+on	k1	Live Variable Analysis	15	15	0.600
+on	k1	Register Coalescer	15	8	4.500
+on	k1	Live Variable Analysis	15	8	4.200
+on	k1	Live Interval Analysis	15	8	1.400
+on	k1	Greedy Register Allocator	15	8	2.300
+on	k1	Live Variable Analysis	15	0	4.200
+on	k1	Register Coalescer	15	0	4.200
+on	k1	Live Interval Analysis	15	0	1.400
+on	k1	Greedy Register Allocator	15	0	2.100
+on	k1	Register Coalescer	15	2	4.200
+on	k1	Live Variable Analysis	15	2	3.500
+on	k1	Live Interval Analysis	15	2	1.300
+on	k1	Greedy Register Allocator	15	2	2.100
+on	k1	Live Variable Analysis	16	0	4.400
+on	k1	Register Coalescer	16	0	4.300
+on	k1	Live Interval Analysis	16	0	1.400
+on	k1	Greedy Register Allocator	16	0	2.300
+on	k1	Register Coalescer	16	4	4.300
+on	k1	Live Variable Analysis	16	4	3.900
+on	k1	Live Interval Analysis	16	4	1.300
+on	k1	Greedy Register Allocator	16	4	2.100
+on	k1	Register Coalescer	16	1	4.500
+on	k1	Live Interval Analysis	16	1	1.300
+on	k1	Greedy Register Allocator	16	1	2.100
+on	k1	Live Variable Analysis	16	1	1.100
+on	k1	Register Coalescer	16	8	4.200
+on	k1	Live Variable Analysis	16	8	4.000
+on	k1	Live Interval Analysis	16	8	1.300
+on	k1	Greedy Register Allocator	16	8	2.100
+on	k1	Register Coalescer	16	15	4.100
+on	k1	Live Interval Analysis	16	15	1.300
+on	k1	Greedy Register Allocator	16	15	2.100
+on	k1	Live Variable Analysis	16	15	0.600
+on	k1	Register Coalescer	16	3	4.500
+on	k1	Live Interval Analysis	16	3	1.300
+on	k1	Greedy Register Allocator	16	3	2.100
+on	k1	Live Variable Analysis	16	3	0.600
+on	k1	Register Coalescer	16	2	4.300
+on	k1	Live Variable Analysis	16	2	3.600
+on	k1	Live Interval Analysis	16	2	1.300
+on	k1	Greedy Register Allocator	16	2	2.400
+on	k1	Register Coalescer	17	3	4.300
+on	k1	Live Interval Analysis	17	3	1.400
+on	k1	Greedy Register Allocator	17	3	2.100
+on	k1	Live Variable Analysis	17	3	0.600
+on	k1	Register Coalescer	17	0	4.600
+on	k1	Live Variable Analysis	17	0	3.900
+on	k1	Live Interval Analysis	17	0	1.300
+on	k1	Greedy Register Allocator	17	0	2.100
+on	k1	Register Coalescer	17	15	4.200
+on	k1	Live Interval Analysis	17	15	1.400
+on	k1	Greedy Register Allocator	17	15	2.100
+on	k1	Live Variable Analysis	17	15	0.800
+on	k1	Register Coalescer	17	4	4.400
+on	k1	Live Variable Analysis	17	4	3.900
+on	k1	Live Interval Analysis	17	4	1.400
+on	k1	Greedy Register Allocator	17	4	2.100
+on	k1	Register Coalescer	17	1	5.000
+on	k1	Live Interval Analysis	17	1	1.400
+on	k1	Greedy Register Allocator	17	1	2.300
+on	k1	Live Variable Analysis	17	1	1.100
+on	k1	Register Coalescer	17	8	4.100
+on	k1	Live Variable Analysis	17	8	3.900
+on	k1	Greedy Register Allocator	17	8	2.400
+on	k1	Live Interval Analysis	17	8	1.300
+on	k1	Register Coalescer	17	2	4.100
+on	k1	Live Variable Analysis	17	2	3.400
+on	k1	Live Interval Analysis	17	2	1.300
+on	k1	Greedy Register Allocator	17	2	2.100
+on	k1	Register Coalescer	18	15	4.200
+on	k1	Live Interval Analysis	18	15	1.300
+on	k1	Greedy Register Allocator	18	15	2.100
+on	k1	Live Variable Analysis	18	15	0.600
+on	k1	Register Coalescer	18	0	4.100
+on	k1	Live Variable Analysis	18	0	3.900
+on	k1	Live Interval Analysis	18	0	1.300
+on	k1	Greedy Register Allocator	18	0	2.000
+on	k1	Register Coalescer	18	3	4.200
+on	k1	Live Interval Analysis	18	3	1.300
+on	k1	Greedy Register Allocator	18	3	2.100
+on	k1	Live Variable Analysis	18	3	0.600
+on	k1	Register Coalescer	18	4	4.300
+on	k1	Live Variable Analysis	18	4	3.900
+on	k1	Live Interval Analysis	18	4	1.400
+on	k1	Greedy Register Allocator	18	4	2.200
+on	k1	Register Coalescer	18	1	4.200
+on	k1	Live Interval Analysis	18	1	1.400
+on	k1	Greedy Register Allocator	18	1	2.200
+on	k1	Live Variable Analysis	18	1	1.100
+on	k1	Register Coalescer	18	8	4.200
+on	k1	Live Variable Analysis	18	8	3.900
+on	k1	Live Interval Analysis	18	8	1.300
+on	k1	Greedy Register Allocator	18	8	2.100
+on	k1	Register Coalescer	18	2	4.100
+on	k1	Live Variable Analysis	18	2	3.400
+on	k1	Live Interval Analysis	18	2	1.300
+on	k1	Greedy Register Allocator	18	2	2.100
+on	k1	Register Coalescer	19	8	4.100
+on	k1	Live Variable Analysis	19	8	4.000
+on	k1	Live Interval Analysis	19	8	1.400
+on	k1	Greedy Register Allocator	19	8	2.100
+on	k1	Register Coalescer	19	2	4.200
+on	k1	Live Variable Analysis	19	2	3.500
+on	k1	Live Interval Analysis	19	2	1.400
+on	k1	Greedy Register Allocator	19	2	2.500
+on	k1	Register Coalescer	19	0	4.400
+on	k1	Live Variable Analysis	19	0	4.300
+on	k1	Live Interval Analysis	19	0	1.500
+on	k1	Greedy Register Allocator	19	0	2.500
+on	k1	Register Coalescer	19	1	4.200
+on	k1	Live Interval Analysis	19	1	1.300
+on	k1	Greedy Register Allocator	19	1	2.100
+on	k1	Live Variable Analysis	19	1	1.100
+on	k1	Register Coalescer	19	4	4.300
+on	k1	Live Variable Analysis	19	4	3.900
+on	k1	Live Interval Analysis	19	4	1.400
+on	k1	Greedy Register Allocator	19	4	2.100
+on	k1	Register Coalescer	19	3	4.500
+on	k1	Live Interval Analysis	19	3	1.400
+on	k1	Greedy Register Allocator	19	3	2.200
+on	k1	Live Variable Analysis	19	3	0.600
+on	k1	Register Coalescer	19	15	4.300
+on	k1	Live Interval Analysis	19	15	1.400
+on	k1	Greedy Register Allocator	19	15	2.100
+on	k1	Live Variable Analysis	19	15	0.600
+off	k0-pgr2	generation	0	2	87.307
+off	k0-pgr2	generation	0	8	89.253
+off	k0-pgr2	generation	0	15	82.770
+off	k0-pgr2	generation	0	4	91.890
+off	k0-pgr2	generation	0	3	78.354
+off	k0-pgr2	generation	0	0	80.888
+off	k0-pgr2	generation	0	1	78.952
+off	k0-pgr2	generation	1	0	83.173
+off	k0-pgr2	generation	1	2	88.403
+off	k0-pgr2	generation	1	1	83.896
+off	k0-pgr2	generation	1	15	81.983
+off	k0-pgr2	generation	1	8	81.564
+off	k0-pgr2	generation	1	3	78.321
+off	k0-pgr2	generation	1	4	82.841
+off	k0-pgr2	generation	2	3	78.832
+off	k0-pgr2	generation	2	1	79.745
+off	k0-pgr2	generation	2	0	82.921
+off	k0-pgr2	generation	2	15	78.966
+off	k0-pgr2	generation	2	8	83.135
+off	k0-pgr2	generation	2	4	82.742
+off	k0-pgr2	generation	2	2	84.231
+off	k0-pgr2	generation	3	8	91.099
+off	k0-pgr2	generation	3	1	86.207
+off	k0-pgr2	generation	3	2	94.791
+off	k0-pgr2	generation	3	3	87.500
+off	k0-pgr2	generation	3	0	88.123
+off	k0-pgr2	generation	3	15	85.619
+off	k0-pgr2	generation	3	4	82.220
+off	k0-pgr2	generation	4	4	82.898
+off	k0-pgr2	generation	4	0	81.552
+off	k0-pgr2	generation	4	3	79.503
+off	k0-pgr2	generation	4	1	80.829
+off	k0-pgr2	generation	4	8	85.216
+off	k0-pgr2	generation	4	15	80.988
+off	k0-pgr2	generation	4	2	82.715
+off	k0-pgr2	generation	5	2	81.013
+off	k0-pgr2	generation	5	0	82.366
+off	k0-pgr2	generation	5	8	82.553
+off	k0-pgr2	generation	5	1	80.586
+off	k0-pgr2	generation	5	3	81.994
+off	k0-pgr2	generation	5	4	84.876
+off	k0-pgr2	generation	5	15	82.176
+off	k0-pgr2	generation	6	2	83.500
+off	k0-pgr2	generation	6	3	80.371
+off	k0-pgr2	generation	6	1	82.086
+off	k0-pgr2	generation	6	4	85.170
+off	k0-pgr2	generation	6	8	82.946
+off	k0-pgr2	generation	6	0	83.311
+off	k0-pgr2	generation	6	15	81.143
+off	k0-pgr2	generation	7	2	83.047
+off	k0-pgr2	generation	7	0	85.944
+off	k0-pgr2	generation	7	1	80.703
+off	k0-pgr2	generation	7	4	82.349
+off	k0-pgr2	generation	7	3	79.433
+off	k0-pgr2	generation	7	8	83.154
+off	k0-pgr2	generation	7	15	82.132
+off	k0-pgr2	generation	8	1	83.441
+off	k0-pgr2	generation	8	2	87.083
+off	k0-pgr2	generation	8	8	81.827
+off	k0-pgr2	generation	8	4	81.869
+off	k0-pgr2	generation	8	3	79.404
+off	k0-pgr2	generation	8	15	78.739
+off	k0-pgr2	generation	8	0	82.440
+off	k0-pgr2	generation	9	0	83.612
+off	k0-pgr2	generation	9	8	82.850
+off	k0-pgr2	generation	9	1	80.878
+off	k0-pgr2	generation	9	3	79.535
+off	k0-pgr2	generation	9	4	82.495
+off	k0-pgr2	generation	9	2	87.152
+off	k0-pgr2	generation	9	15	85.927
+off	k0-pgr2	generation	10	2	88.215
+off	k0-pgr2	generation	10	0	83.132
+off	k0-pgr2	generation	10	3	80.300
+off	k0-pgr2	generation	10	1	80.896
+off	k0-pgr2	generation	10	8	82.610
+off	k0-pgr2	generation	10	4	82.474
+off	k0-pgr2	generation	10	15	79.273
+off	k0-pgr2	generation	11	2	81.743
+off	k0-pgr2	generation	11	1	79.445
+off	k0-pgr2	generation	11	15	79.624
+off	k0-pgr2	generation	11	4	82.824
+off	k0-pgr2	generation	11	8	85.061
+off	k0-pgr2	generation	11	0	82.171
+off	k0-pgr2	generation	11	3	79.315
+off	k0-pgr2	generation	12	3	79.438
+off	k0-pgr2	generation	12	1	80.662
+off	k0-pgr2	generation	12	2	82.858
+off	k0-pgr2	generation	12	4	82.310
+off	k0-pgr2	generation	12	8	82.369
+off	k0-pgr2	generation	12	15	78.394
+off	k0-pgr2	generation	12	0	81.850
+off	k0-pgr2	generation	13	1	79.839
+off	k0-pgr2	generation	13	4	82.971
+off	k0-pgr2	generation	13	3	84.987
+off	k0-pgr2	generation	13	2	88.477
+off	k0-pgr2	generation	13	8	87.726
+off	k0-pgr2	generation	13	0	82.843
+off	k0-pgr2	generation	13	15	80.436
+off	k0-pgr2	generation	14	3	80.829
+off	k0-pgr2	generation	14	4	83.440
+off	k0-pgr2	generation	14	8	82.991
+off	k0-pgr2	generation	14	2	84.055
+off	k0-pgr2	generation	14	0	85.048
+off	k0-pgr2	generation	14	1	80.307
+off	k0-pgr2	generation	14	15	80.091
+off	k0-pgr2	generation	15	0	85.893
+off	k0-pgr2	generation	15	8	83.347
+off	k0-pgr2	generation	15	3	79.355
+off	k0-pgr2	generation	15	15	79.496
+off	k0-pgr2	generation	15	2	83.019
+off	k0-pgr2	generation	15	1	79.353
+off	k0-pgr2	generation	15	4	82.389
+off	k0-pgr2	generation	16	15	79.375
+off	k0-pgr2	generation	16	2	82.230
+off	k0-pgr2	generation	16	1	80.313
+off	k0-pgr2	generation	16	4	83.771
+off	k0-pgr2	generation	16	0	84.184
+off	k0-pgr2	generation	16	3	82.876
+off	k0-pgr2	generation	16	8	84.145
+off	k0-pgr2	generation	17	0	87.571
+off	k0-pgr2	generation	17	8	90.972
+off	k0-pgr2	generation	17	4	100.452
+off	k0-pgr2	generation	17	2	98.409
+off	k0-pgr2	generation	17	1	91.054
+off	k0-pgr2	generation	17	3	90.740
+off	k0-pgr2	generation	17	15	78.977
+off	k0-pgr2	generation	18	4	82.506
+off	k0-pgr2	generation	18	3	78.966
+off	k0-pgr2	generation	18	15	81.319
+off	k0-pgr2	generation	18	0	83.048
+off	k0-pgr2	generation	18	2	83.389
+off	k0-pgr2	generation	18	8	83.776
+off	k0-pgr2	generation	18	1	82.382
+off	k0-pgr2	generation	19	0	83.434
+off	k0-pgr2	generation	19	8	87.393
+off	k0-pgr2	generation	19	2	82.194
+off	k0-pgr2	generation	19	3	80.388
+off	k0-pgr2	generation	19	4	82.586
+off	k0-pgr2	generation	19	1	80.551
+off	k0-pgr2	generation	19	15	80.373
+off	k0-pgr2	generation	20	0	85.877
+off	k0-pgr2	generation	20	4	84.690
+off	k0-pgr2	generation	20	8	84.693
+off	k0-pgr2	generation	20	2	89.817
+off	k0-pgr2	generation	20	3	86.572
+off	k0-pgr2	generation	20	15	83.075
+off	k0-pgr2	generation	20	1	126.246
+off	k0-pgr2	generation	21	15	131.873
+off	k0-pgr2	generation	21	3	110.331
+off	k0-pgr2	generation	21	2	85.242
+off	k0-pgr2	generation	21	4	83.256
+off	k0-pgr2	generation	21	8	86.345
+off	k0-pgr2	generation	21	0	85.490
+off	k0-pgr2	generation	21	1	85.353
+off	k0-pgr2	generation	22	3	80.672
+off	k0-pgr2	generation	22	8	85.356
+off	k0-pgr2	generation	22	1	80.633
+off	k0-pgr2	generation	22	15	78.022
+off	k0-pgr2	generation	22	2	79.777
+off	k0-pgr2	generation	22	0	80.587
+off	k0-pgr2	generation	22	4	84.475
+off	k0-pgr2	generation	23	4	82.218
+off	k0-pgr2	generation	23	1	79.031
+off	k0-pgr2	generation	23	2	83.873
+off	k0-pgr2	generation	23	15	78.706
+off	k0-pgr2	generation	23	8	85.040
+off	k0-pgr2	generation	23	0	85.019
+off	k0-pgr2	generation	23	3	88.657
+off	k0-pgr2	generation	24	2	88.471
+off	k0-pgr2	generation	24	15	81.899
+off	k0-pgr2	generation	24	4	94.386
+off	k0-pgr2	generation	24	3	78.294
+off	k0-pgr2	generation	24	0	83.238
+off	k0-pgr2	generation	24	8	82.046
+off	k0-pgr2	generation	24	1	81.155
+off	k0-pgr2	generation	25	0	83.479
+off	k0-pgr2	generation	25	2	80.745
+off	k0-pgr2	generation	25	4	82.128
+off	k0-pgr2	generation	25	15	78.918
+off	k0-pgr2	generation	25	1	78.584
+off	k0-pgr2	generation	25	3	78.234
+off	k0-pgr2	generation	25	8	80.746
+off	k0-pgr2	generation	26	4	81.281
+off	k0-pgr2	generation	26	1	79.156
+off	k0-pgr2	generation	26	2	81.217
+off	k0-pgr2	generation	26	3	78.195
+off	k0-pgr2	generation	26	15	81.174
+off	k0-pgr2	generation	26	8	85.255
+off	k0-pgr2	generation	26	0	82.870
+off	k0-pgr2	generation	27	4	82.238
+off	k0-pgr2	generation	27	1	79.654
+off	k0-pgr2	generation	27	3	80.807
+off	k0-pgr2	generation	27	15	81.483
+off	k0-pgr2	generation	27	8	86.824
+off	k0-pgr2	generation	27	2	88.792
+off	k0-pgr2	generation	27	0	85.987
+off	k0-pgr2	generation	28	2	83.359
+off	k0-pgr2	generation	28	1	78.787
+off	k0-pgr2	generation	28	8	81.176
+off	k0-pgr2	generation	28	3	87.042
+off	k0-pgr2	generation	28	0	83.550
+off	k0-pgr2	generation	28	4	81.883
+off	k0-pgr2	generation	28	15	79.076
+off	k0-pgr2	generation	29	1	79.850
+off	k0-pgr2	generation	29	0	82.074
+off	k0-pgr2	generation	29	3	78.947
+off	k0-pgr2	generation	29	2	82.485
+off	k0-pgr2	generation	29	8	81.898
+off	k0-pgr2	generation	29	15	78.126
+off	k0-pgr2	generation	29	4	83.573
+off	k0-pgr2	generation	30	0	82.056
+off	k0-pgr2	generation	30	1	80.959
+off	k0-pgr2	generation	30	15	81.270
+off	k0-pgr2	generation	30	8	85.511
+off	k0-pgr2	generation	30	3	85.564
+off	k0-pgr2	generation	30	4	86.612
+off	k0-pgr2	generation	30	2	88.766
+off	k0-pgr2	generation	31	1	80.477
+off	k0-pgr2	generation	31	15	82.048
+off	k0-pgr2	generation	31	0	84.893
+off	k0-pgr2	generation	31	3	85.925
+off	k0-pgr2	generation	31	2	91.466
+off	k0-pgr2	generation	31	8	97.650
+off	k0-pgr2	generation	31	4	85.973
+off	k0-pgr2	Register Coalescer	0	3	4.900
+off	k0-pgr2	Greedy Register Allocator	0	3	2.100
+off	k0-pgr2	Live Interval Analysis	0	3	1.200
+off	k0-pgr2	Live Variable Analysis	0	3	0.600
+off	k0-pgr2	Register Coalescer	0	4	4.800
+off	k0-pgr2	Live Variable Analysis	0	4	3.600
+off	k0-pgr2	Live Interval Analysis	0	4	1.200
+off	k0-pgr2	Greedy Register Allocator	0	4	1.900
+off	k0-pgr2	Register Coalescer	0	1	4.700
+off	k0-pgr2	Live Interval Analysis	0	1	1.100
+off	k0-pgr2	Greedy Register Allocator	0	1	2.100
+off	k0-pgr2	Live Variable Analysis	0	1	1.000
+off	k0-pgr2	Register Coalescer	0	0	4.800
+off	k0-pgr2	Live Variable Analysis	0	0	3.600
+off	k0-pgr2	Live Interval Analysis	0	0	1.100
+off	k0-pgr2	Greedy Register Allocator	0	0	1.800
+off	k0-pgr2	Register Coalescer	0	8	5.300
+off	k0-pgr2	Live Variable Analysis	0	8	3.600
+off	k0-pgr2	Live Interval Analysis	0	8	1.200
+off	k0-pgr2	Greedy Register Allocator	0	8	1.900
+off	k0-pgr2	Register Coalescer	0	15	5.200
+off	k0-pgr2	Live Interval Analysis	0	15	1.200
+off	k0-pgr2	Greedy Register Allocator	0	15	1.900
+off	k0-pgr2	Live Variable Analysis	0	15	0.500
+off	k0-pgr2	Register Coalescer	0	2	4.800
+off	k0-pgr2	Live Variable Analysis	0	2	3.500
+off	k0-pgr2	Live Interval Analysis	0	2	1.200
+off	k0-pgr2	Greedy Register Allocator	0	2	1.900
+off	k0-pgr2	Register Coalescer	1	3	4.800
+off	k0-pgr2	Live Interval Analysis	1	3	1.100
+off	k0-pgr2	Greedy Register Allocator	1	3	1.900
+off	k0-pgr2	Live Variable Analysis	1	3	0.600
+off	k0-pgr2	Register Coalescer	1	8	4.800
+off	k0-pgr2	Live Variable Analysis	1	8	3.600
+off	k0-pgr2	Live Interval Analysis	1	8	1.100
+off	k0-pgr2	Greedy Register Allocator	1	8	1.800
+off	k0-pgr2	Register Coalescer	1	2	5.300
+off	k0-pgr2	Live Variable Analysis	1	2	3.200
+off	k0-pgr2	Live Interval Analysis	1	2	1.100
+off	k0-pgr2	Greedy Register Allocator	1	2	1.900
+off	k0-pgr2	Register Coalescer	1	0	4.800
+off	k0-pgr2	Live Variable Analysis	1	0	3.600
+off	k0-pgr2	Live Interval Analysis	1	0	1.100
+off	k0-pgr2	Greedy Register Allocator	1	0	1.900
+off	k0-pgr2	Register Coalescer	1	15	4.800
+off	k0-pgr2	Live Interval Analysis	1	15	1.200
+off	k0-pgr2	Greedy Register Allocator	1	15	1.900
+off	k0-pgr2	Live Variable Analysis	1	15	0.500
+off	k0-pgr2	Register Coalescer	1	1	5.000
+off	k0-pgr2	Live Interval Analysis	1	1	1.200
+off	k0-pgr2	Greedy Register Allocator	1	1	1.900
+off	k0-pgr2	Live Variable Analysis	1	1	1.000
+off	k0-pgr2	Register Coalescer	1	4	4.800
+off	k0-pgr2	Live Variable Analysis	1	4	3.600
+off	k0-pgr2	Live Interval Analysis	1	4	1.200
+off	k0-pgr2	Greedy Register Allocator	1	4	1.900
+off	k0-pgr2	Register Coalescer	2	2	4.800
+off	k0-pgr2	Live Variable Analysis	2	2	3.200
+off	k0-pgr2	Live Interval Analysis	2	2	1.100
+off	k0-pgr2	Greedy Register Allocator	2	2	1.900
+off	k0-pgr2	Register Coalescer	2	15	4.800
+off	k0-pgr2	Live Interval Analysis	2	15	1.200
+off	k0-pgr2	Greedy Register Allocator	2	15	1.900
+off	k0-pgr2	Live Variable Analysis	2	15	0.500
+off	k0-pgr2	Register Coalescer	2	8	4.800
+off	k0-pgr2	Live Variable Analysis	2	8	3.600
+off	k0-pgr2	Live Interval Analysis	2	8	1.100
+off	k0-pgr2	Greedy Register Allocator	2	8	1.900
+off	k0-pgr2	Register Coalescer	2	1	4.900
+off	k0-pgr2	Live Interval Analysis	2	1	1.100
+off	k0-pgr2	Greedy Register Allocator	2	1	1.900
+off	k0-pgr2	Live Variable Analysis	2	1	1.000
+off	k0-pgr2	Register Coalescer	2	0	4.800
+off	k0-pgr2	Live Variable Analysis	2	0	3.600
+off	k0-pgr2	Live Interval Analysis	2	0	1.100
+off	k0-pgr2	Greedy Register Allocator	2	0	1.900
+off	k0-pgr2	Register Coalescer	2	3	4.800
+off	k0-pgr2	Live Interval Analysis	2	3	1.100
+off	k0-pgr2	Greedy Register Allocator	2	3	1.900
+off	k0-pgr2	Live Variable Analysis	2	3	0.600
+off	k0-pgr2	Register Coalescer	2	4	5.000
+off	k0-pgr2	Live Variable Analysis	2	4	3.700
+off	k0-pgr2	Greedy Register Allocator	2	4	2.100
+off	k0-pgr2	Live Interval Analysis	2	4	1.200
+off	k0-pgr2	Register Coalescer	3	4	5.100
+off	k0-pgr2	Live Variable Analysis	3	4	3.700
+off	k0-pgr2	Live Interval Analysis	3	4	1.200
+off	k0-pgr2	Greedy Register Allocator	3	4	1.900
+off	k0-pgr2	Register Coalescer	3	15	4.900
+off	k0-pgr2	Live Interval Analysis	3	15	1.200
+off	k0-pgr2	Greedy Register Allocator	3	15	1.900
+off	k0-pgr2	Live Variable Analysis	3	15	0.600
+off	k0-pgr2	Register Coalescer	3	1	7.700
+off	k0-pgr2	Live Interval Analysis	3	1	1.800
+off	k0-pgr2	Live Variable Analysis	3	1	1.500
+off	k0-pgr2	Greedy Register Allocator	3	1	2.300
+off	k0-pgr2	Register Coalescer	3	3	4.900
+off	k0-pgr2	Live Interval Analysis	3	3	1.200
+off	k0-pgr2	Greedy Register Allocator	3	3	1.900
+off	k0-pgr2	Live Variable Analysis	3	3	0.600
+off	k0-pgr2	Register Coalescer	3	2	5.400
+off	k0-pgr2	Live Variable Analysis	3	2	3.500
+off	k0-pgr2	Live Interval Analysis	3	2	1.300
+off	k0-pgr2	Greedy Register Allocator	3	2	2.000
+off	k0-pgr2	Register Coalescer	3	0	4.900
+off	k0-pgr2	Live Variable Analysis	3	0	3.600
+off	k0-pgr2	Live Interval Analysis	3	0	1.200
+off	k0-pgr2	Greedy Register Allocator	3	0	1.900
+off	k0-pgr2	Register Coalescer	3	8	4.700
+off	k0-pgr2	Live Variable Analysis	3	8	3.600
+off	k0-pgr2	Live Interval Analysis	3	8	1.100
+off	k0-pgr2	Greedy Register Allocator	3	8	1.900
+off	k0-pgr2	Register Coalescer	4	15	4.800
+off	k0-pgr2	Live Interval Analysis	4	15	1.100
+off	k0-pgr2	Greedy Register Allocator	4	15	1.900
+off	k0-pgr2	Live Variable Analysis	4	15	0.600
+off	k0-pgr2	Register Coalescer	4	3	4.800
+off	k0-pgr2	Live Interval Analysis	4	3	1.100
+off	k0-pgr2	Greedy Register Allocator	4	3	1.900
+off	k0-pgr2	Live Variable Analysis	4	3	0.600
+off	k0-pgr2	Register Coalescer	4	4	5.000
+off	k0-pgr2	Live Variable Analysis	4	4	3.700
+off	k0-pgr2	Live Interval Analysis	4	4	1.200
+off	k0-pgr2	Greedy Register Allocator	4	4	1.900
+off	k0-pgr2	Register Coalescer	4	1	5.100
+off	k0-pgr2	Live Interval Analysis	4	1	1.200
+off	k0-pgr2	Greedy Register Allocator	4	1	2.100
+off	k0-pgr2	Live Variable Analysis	4	1	1.000
+off	k0-pgr2	Register Coalescer	4	8	5.100
+off	k0-pgr2	Live Variable Analysis	4	8	3.800
+off	k0-pgr2	Live Interval Analysis	4	8	1.200
+off	k0-pgr2	Greedy Register Allocator	4	8	1.900
+off	k0-pgr2	Register Coalescer	4	2	5.100
+off	k0-pgr2	Live Variable Analysis	4	2	3.300
+off	k0-pgr2	Live Interval Analysis	4	2	1.200
+off	k0-pgr2	Greedy Register Allocator	4	2	2.000
+off	k0-pgr2	Register Coalescer	4	0	7.900
+off	k0-pgr2	Live Variable Analysis	4	0	3.600
+off	k0-pgr2	Greedy Register Allocator	4	0	2.800
+off	k0-pgr2	Live Interval Analysis	4	0	1.800
+off	k0-pgr2	Register Coalescer	5	2	5.100
+off	k0-pgr2	Live Variable Analysis	5	2	3.400
+off	k0-pgr2	Live Interval Analysis	5	2	1.200
+off	k0-pgr2	Greedy Register Allocator	5	2	2.000
+off	k0-pgr2	Register Coalescer	5	3	5.900
+off	k0-pgr2	Greedy Register Allocator	5	3	2.000
+off	k0-pgr2	Live Interval Analysis	5	3	1.200
+off	k0-pgr2	Live Variable Analysis	5	3	0.600
+off	k0-pgr2	Register Coalescer	5	0	4.900
+off	k0-pgr2	Live Variable Analysis	5	0	3.600
+off	k0-pgr2	Live Interval Analysis	5	0	1.100
+off	k0-pgr2	Greedy Register Allocator	5	0	1.900
+off	k0-pgr2	Register Coalescer	5	8	4.800
+off	k0-pgr2	Live Variable Analysis	5	8	3.600
+off	k0-pgr2	Live Interval Analysis	5	8	1.100
+off	k0-pgr2	Greedy Register Allocator	5	8	1.900
+off	k0-pgr2	Register Coalescer	5	15	4.800
+off	k0-pgr2	Live Interval Analysis	5	15	1.100
+off	k0-pgr2	Greedy Register Allocator	5	15	1.900
+off	k0-pgr2	Live Variable Analysis	5	15	0.600
+off	k0-pgr2	Register Coalescer	5	4	4.800
+off	k0-pgr2	Live Variable Analysis	5	4	3.600
+off	k0-pgr2	Live Interval Analysis	5	4	1.200
+off	k0-pgr2	Greedy Register Allocator	5	4	1.900
+off	k0-pgr2	Register Coalescer	5	1	4.800
+off	k0-pgr2	Live Interval Analysis	5	1	1.100
+off	k0-pgr2	Greedy Register Allocator	5	1	1.900
+off	k0-pgr2	Live Variable Analysis	5	1	1.000
+off	k0-pgr2	Register Coalescer	6	8	4.800
+off	k0-pgr2	Live Variable Analysis	6	8	3.600
+off	k0-pgr2	Live Interval Analysis	6	8	1.100
+off	k0-pgr2	Greedy Register Allocator	6	8	2.100
+off	k0-pgr2	Register Coalescer	6	15	4.800
+off	k0-pgr2	Live Interval Analysis	6	15	1.100
+off	k0-pgr2	Greedy Register Allocator	6	15	1.900
+off	k0-pgr2	Live Variable Analysis	6	15	0.500
+off	k0-pgr2	Register Coalescer	6	2	4.900
+off	k0-pgr2	Live Variable Analysis	6	2	3.300
+off	k0-pgr2	Live Interval Analysis	6	2	1.200
+off	k0-pgr2	Greedy Register Allocator	6	2	1.900
+off	k0-pgr2	Register Coalescer	6	0	4.800
+off	k0-pgr2	Live Variable Analysis	6	0	3.600
+off	k0-pgr2	Live Interval Analysis	6	0	1.200
+off	k0-pgr2	Greedy Register Allocator	6	0	1.900
+off	k0-pgr2	Register Coalescer	6	4	4.800
+off	k0-pgr2	Live Variable Analysis	6	4	3.600
+off	k0-pgr2	Live Interval Analysis	6	4	1.200
+off	k0-pgr2	Greedy Register Allocator	6	4	1.900
+off	k0-pgr2	Register Coalescer	6	1	4.800
+off	k0-pgr2	Live Interval Analysis	6	1	1.100
+off	k0-pgr2	Greedy Register Allocator	6	1	1.900
+off	k0-pgr2	Live Variable Analysis	6	1	1.000
+off	k0-pgr2	Register Coalescer	6	3	4.800
+off	k0-pgr2	Live Interval Analysis	6	3	1.100
+off	k0-pgr2	Greedy Register Allocator	6	3	1.900
+off	k0-pgr2	Live Variable Analysis	6	3	0.600
+off	k0-pgr2	Register Coalescer	7	3	5.100
+off	k0-pgr2	Live Interval Analysis	7	3	1.200
+off	k0-pgr2	Greedy Register Allocator	7	3	1.900
+off	k0-pgr2	Live Variable Analysis	7	3	0.600
+off	k0-pgr2	Register Coalescer	7	2	5.000
+off	k0-pgr2	Live Variable Analysis	7	2	3.300
+off	k0-pgr2	Live Interval Analysis	7	2	1.200
+off	k0-pgr2	Greedy Register Allocator	7	2	1.900
+off	k0-pgr2	Register Coalescer	7	0	5.000
+off	k0-pgr2	Live Variable Analysis	7	0	3.800
+off	k0-pgr2	Greedy Register Allocator	7	0	2.800
+off	k0-pgr2	Live Interval Analysis	7	0	1.200
+off	k0-pgr2	Register Coalescer	7	4	5.000
+off	k0-pgr2	Live Variable Analysis	7	4	3.700
+off	k0-pgr2	Live Interval Analysis	7	4	1.200
+off	k0-pgr2	Greedy Register Allocator	7	4	1.900
+off	k0-pgr2	Register Coalescer	7	8	5.000
+off	k0-pgr2	Live Variable Analysis	7	8	3.800
+off	k0-pgr2	Live Interval Analysis	7	8	1.200
+off	k0-pgr2	Greedy Register Allocator	7	8	1.900
+off	k0-pgr2	Register Coalescer	7	1	4.800
+off	k0-pgr2	Live Interval Analysis	7	1	1.100
+off	k0-pgr2	Greedy Register Allocator	7	1	1.900
+off	k0-pgr2	Live Variable Analysis	7	1	1.000
+off	k0-pgr2	Register Coalescer	7	15	4.800
+off	k0-pgr2	Live Interval Analysis	7	15	1.100
+off	k0-pgr2	Greedy Register Allocator	7	15	1.900
+off	k0-pgr2	Live Variable Analysis	7	15	0.600
+off	k0-pgr2	Register Coalescer	8	0	4.800
+off	k0-pgr2	Live Variable Analysis	8	0	3.600
+off	k0-pgr2	Live Interval Analysis	8	0	1.100
+off	k0-pgr2	Greedy Register Allocator	8	0	1.900
+off	k0-pgr2	Register Coalescer	8	15	7.400
+off	k0-pgr2	Live Interval Analysis	8	15	1.700
+off	k0-pgr2	Greedy Register Allocator	8	15	2.700
+off	k0-pgr2	Live Variable Analysis	8	15	0.800
+off	k0-pgr2	Register Coalescer	8	1	7.400
+off	k0-pgr2	Live Interval Analysis	8	1	1.800
+off	k0-pgr2	Greedy Register Allocator	8	1	2.700
+off	k0-pgr2	Live Variable Analysis	8	1	1.500
+off	k0-pgr2	Register Coalescer	8	4	4.900
+off	k0-pgr2	Live Variable Analysis	8	4	3.600
+off	k0-pgr2	Live Interval Analysis	8	4	1.200
+off	k0-pgr2	Greedy Register Allocator	8	4	1.900
+off	k0-pgr2	Register Coalescer	8	3	4.900
+off	k0-pgr2	Live Interval Analysis	8	3	1.200
+off	k0-pgr2	Greedy Register Allocator	8	3	1.900
+off	k0-pgr2	Live Variable Analysis	8	3	0.600
+off	k0-pgr2	Register Coalescer	8	8	4.800
+off	k0-pgr2	Live Variable Analysis	8	8	3.600
+off	k0-pgr2	Live Interval Analysis	8	8	1.200
+off	k0-pgr2	Greedy Register Allocator	8	8	1.900
+off	k0-pgr2	Register Coalescer	8	2	4.900
+off	k0-pgr2	Live Variable Analysis	8	2	3.200
+off	k0-pgr2	Live Interval Analysis	8	2	1.100
+off	k0-pgr2	Greedy Register Allocator	8	2	1.900
+off	k0-pgr2	Register Coalescer	9	1	4.800
+off	k0-pgr2	Live Interval Analysis	9	1	1.200
+off	k0-pgr2	Greedy Register Allocator	9	1	1.900
+off	k0-pgr2	Live Variable Analysis	9	1	1.000
+off	k0-pgr2	Register Coalescer	9	8	4.800
+off	k0-pgr2	Live Variable Analysis	9	8	3.600
+off	k0-pgr2	Live Interval Analysis	9	8	1.100
+off	k0-pgr2	Greedy Register Allocator	9	8	1.900
+off	k0-pgr2	Register Coalescer	9	0	4.800
+off	k0-pgr2	Live Variable Analysis	9	0	3.600
+off	k0-pgr2	Live Interval Analysis	9	0	1.100
+off	k0-pgr2	Greedy Register Allocator	9	0	1.900
+off	k0-pgr2	Register Coalescer	9	4	4.800
+off	k0-pgr2	Live Variable Analysis	9	4	3.600
+off	k0-pgr2	Live Interval Analysis	9	4	1.100
+off	k0-pgr2	Greedy Register Allocator	9	4	1.900
+off	k0-pgr2	Register Coalescer	9	3	4.700
+off	k0-pgr2	Live Interval Analysis	9	3	1.100
+off	k0-pgr2	Greedy Register Allocator	9	3	1.900
+off	k0-pgr2	Live Variable Analysis	9	3	0.600
+off	k0-pgr2	Register Coalescer	9	15	5.100
+off	k0-pgr2	Live Interval Analysis	9	15	1.200
+off	k0-pgr2	Greedy Register Allocator	9	15	1.900
+off	k0-pgr2	Live Variable Analysis	9	15	0.600
+off	k0-pgr2	Register Coalescer	9	2	5.200
+off	k0-pgr2	Live Variable Analysis	9	2	3.400
+off	k0-pgr2	Live Interval Analysis	9	2	1.200
+off	k0-pgr2	Greedy Register Allocator	9	2	2.000
+off	k0-pgr2	Register Coalescer	10	0	5.000
+off	k0-pgr2	Live Variable Analysis	10	0	3.800
+off	k0-pgr2	Live Interval Analysis	10	0	1.200
+off	k0-pgr2	Greedy Register Allocator	10	0	1.900
+off	k0-pgr2	Register Coalescer	10	15	5.100
+off	k0-pgr2	Live Interval Analysis	10	15	1.200
+off	k0-pgr2	Greedy Register Allocator	10	15	1.900
+off	k0-pgr2	Live Variable Analysis	10	15	0.600
+off	k0-pgr2	Register Coalescer	10	2	5.200
+off	k0-pgr2	Live Variable Analysis	10	2	3.500
+off	k0-pgr2	Live Interval Analysis	10	2	1.200
+off	k0-pgr2	Greedy Register Allocator	10	2	2.000
+off	k0-pgr2	Register Coalescer	10	3	4.900
+off	k0-pgr2	Live Interval Analysis	10	3	1.200
+off	k0-pgr2	Greedy Register Allocator	10	3	1.900
+off	k0-pgr2	Live Variable Analysis	10	3	0.600
+off	k0-pgr2	Register Coalescer	10	8	4.800
+off	k0-pgr2	Live Variable Analysis	10	8	3.600
+off	k0-pgr2	Live Interval Analysis	10	8	1.100
+off	k0-pgr2	Greedy Register Allocator	10	8	1.900
+off	k0-pgr2	Register Coalescer	10	4	4.900
+off	k0-pgr2	Live Variable Analysis	10	4	3.600
+off	k0-pgr2	Live Interval Analysis	10	4	1.100
+off	k0-pgr2	Greedy Register Allocator	10	4	1.900
+off	k0-pgr2	Register Coalescer	10	1	4.800
+off	k0-pgr2	Live Interval Analysis	10	1	1.100
+off	k0-pgr2	Greedy Register Allocator	10	1	1.900
+off	k0-pgr2	Live Variable Analysis	10	1	1.000
+off	k0-pgr2	Register Coalescer	11	0	5.100
+off	k0-pgr2	Live Variable Analysis	11	0	3.800
+off	k0-pgr2	Live Interval Analysis	11	0	1.200
+off	k0-pgr2	Greedy Register Allocator	11	0	1.900
+off	k0-pgr2	Register Coalescer	11	4	5.000
+off	k0-pgr2	Live Variable Analysis	11	4	3.700
+off	k0-pgr2	Live Interval Analysis	11	4	1.200
+off	k0-pgr2	Greedy Register Allocator	11	4	1.900
+off	k0-pgr2	Register Coalescer	11	3	4.900
+off	k0-pgr2	Live Interval Analysis	11	3	1.200
+off	k0-pgr2	Greedy Register Allocator	11	3	2.000
+off	k0-pgr2	Live Variable Analysis	11	3	0.600
+off	k0-pgr2	Register Coalescer	11	15	4.800
+off	k0-pgr2	Live Interval Analysis	11	15	1.200
+off	k0-pgr2	Greedy Register Allocator	11	15	1.900
+off	k0-pgr2	Live Variable Analysis	11	15	0.600
+off	k0-pgr2	Register Coalescer	11	8	4.800
+off	k0-pgr2	Live Variable Analysis	11	8	3.600
+off	k0-pgr2	Live Interval Analysis	11	8	1.100
+off	k0-pgr2	Greedy Register Allocator	11	8	1.900
+off	k0-pgr2	Register Coalescer	11	2	5.000
+off	k0-pgr2	Live Variable Analysis	11	2	3.200
+off	k0-pgr2	Live Interval Analysis	11	2	1.200
+off	k0-pgr2	Greedy Register Allocator	11	2	1.900
+off	k0-pgr2	Register Coalescer	11	1	4.800
+off	k0-pgr2	Live Interval Analysis	11	1	1.100
+off	k0-pgr2	Greedy Register Allocator	11	1	1.900
+off	k0-pgr2	Live Variable Analysis	11	1	1.000
+off	k0-pgr2	Register Coalescer	12	1	4.700
+off	k0-pgr2	Live Interval Analysis	12	1	1.100
+off	k0-pgr2	Greedy Register Allocator	12	1	1.900
+off	k0-pgr2	Live Variable Analysis	12	1	1.000
+off	k0-pgr2	Register Coalescer	12	0	4.900
+off	k0-pgr2	Live Variable Analysis	12	0	3.600
+off	k0-pgr2	Live Interval Analysis	12	0	1.200
+off	k0-pgr2	Greedy Register Allocator	12	0	1.900
+off	k0-pgr2	Register Coalescer	12	2	4.800
+off	k0-pgr2	Live Variable Analysis	12	2	3.100
+off	k0-pgr2	Live Interval Analysis	12	2	1.100
+off	k0-pgr2	Greedy Register Allocator	12	2	1.900
+off	k0-pgr2	Register Coalescer	12	3	4.800
+off	k0-pgr2	Live Interval Analysis	12	3	1.100
+off	k0-pgr2	Greedy Register Allocator	12	3	1.900
+off	k0-pgr2	Live Variable Analysis	12	3	0.600
+off	k0-pgr2	Register Coalescer	12	4	5.000
+off	k0-pgr2	Live Variable Analysis	12	4	3.700
+off	k0-pgr2	Live Interval Analysis	12	4	1.200
+off	k0-pgr2	Greedy Register Allocator	12	4	1.900
+off	k0-pgr2	Register Coalescer	12	8	6.500
+off	k0-pgr2	Live Variable Analysis	12	8	3.700
+off	k0-pgr2	Live Interval Analysis	12	8	1.900
+off	k0-pgr2	Greedy Register Allocator	12	8	2.000
+off	k0-pgr2	Register Coalescer	12	15	5.000
+off	k0-pgr2	Live Interval Analysis	12	15	1.200
+off	k0-pgr2	Greedy Register Allocator	12	15	1.900
+off	k0-pgr2	Live Variable Analysis	12	15	0.600
+off	k0-pgr2	Register Coalescer	13	1	4.800
+off	k0-pgr2	Live Interval Analysis	13	1	1.100
+off	k0-pgr2	Greedy Register Allocator	13	1	1.900
+off	k0-pgr2	Live Variable Analysis	13	1	1.000
+off	k0-pgr2	Register Coalescer	13	4	4.900
+off	k0-pgr2	Live Variable Analysis	13	4	3.600
+off	k0-pgr2	Live Interval Analysis	13	4	1.200
+off	k0-pgr2	Greedy Register Allocator	13	4	1.900
+off	k0-pgr2	Register Coalescer	13	3	4.800
+off	k0-pgr2	Live Interval Analysis	13	3	1.100
+off	k0-pgr2	Greedy Register Allocator	13	3	1.900
+off	k0-pgr2	Live Variable Analysis	13	3	0.600
+off	k0-pgr2	Register Coalescer	13	15	4.800
+off	k0-pgr2	Live Interval Analysis	13	15	1.100
+off	k0-pgr2	Greedy Register Allocator	13	15	1.900
+off	k0-pgr2	Live Variable Analysis	13	15	0.600
+off	k0-pgr2	Register Coalescer	13	8	4.800
+off	k0-pgr2	Live Variable Analysis	13	8	3.600
+off	k0-pgr2	Live Interval Analysis	13	8	1.100
+off	k0-pgr2	Greedy Register Allocator	13	8	1.900
+off	k0-pgr2	Register Coalescer	13	0	4.800
+off	k0-pgr2	Live Variable Analysis	13	0	3.600
+off	k0-pgr2	Live Interval Analysis	13	0	1.200
+off	k0-pgr2	Greedy Register Allocator	13	0	1.900
+off	k0-pgr2	Register Coalescer	13	2	4.800
+off	k0-pgr2	Live Variable Analysis	13	2	3.200
+off	k0-pgr2	Live Interval Analysis	13	2	1.200
+off	k0-pgr2	Greedy Register Allocator	13	2	1.900
+off	k0-pgr2	Register Coalescer	14	8	4.900
+off	k0-pgr2	Live Variable Analysis	14	8	3.600
+off	k0-pgr2	Live Interval Analysis	14	8	1.200
+off	k0-pgr2	Greedy Register Allocator	14	8	1.900
+off	k0-pgr2	Register Coalescer	14	2	4.800
+off	k0-pgr2	Live Variable Analysis	14	2	3.200
+off	k0-pgr2	Live Interval Analysis	14	2	1.200
+off	k0-pgr2	Greedy Register Allocator	14	2	1.900
+off	k0-pgr2	Register Coalescer	14	1	4.800
+off	k0-pgr2	Live Interval Analysis	14	1	1.100
+off	k0-pgr2	Greedy Register Allocator	14	1	1.900
+off	k0-pgr2	Live Variable Analysis	14	1	1.000
+off	k0-pgr2	Register Coalescer	14	3	4.800
+off	k0-pgr2	Greedy Register Allocator	14	3	2.900
+off	k0-pgr2	Live Interval Analysis	14	3	1.200
+off	k0-pgr2	Live Variable Analysis	14	3	0.600
+off	k0-pgr2	Register Coalescer	14	4	4.800
+off	k0-pgr2	Live Variable Analysis	14	4	3.600
+off	k0-pgr2	Live Interval Analysis	14	4	1.100
+off	k0-pgr2	Greedy Register Allocator	14	4	1.900
+off	k0-pgr2	Register Coalescer	14	15	4.800
+off	k0-pgr2	Live Interval Analysis	14	15	1.100
+off	k0-pgr2	Greedy Register Allocator	14	15	1.900
+off	k0-pgr2	Live Variable Analysis	14	15	0.500
+off	k0-pgr2	Register Coalescer	14	0	4.900
+off	k0-pgr2	Live Variable Analysis	14	0	3.600
+off	k0-pgr2	Live Interval Analysis	14	0	1.200
+off	k0-pgr2	Greedy Register Allocator	14	0	1.900
+off	k0-pgr2	Register Coalescer	15	4	5.100
+off	k0-pgr2	Live Variable Analysis	15	4	3.600
+off	k0-pgr2	Live Interval Analysis	15	4	1.300
+off	k0-pgr2	Greedy Register Allocator	15	4	2.100
+off	k0-pgr2	Register Coalescer	15	3	4.800
+off	k0-pgr2	Live Interval Analysis	15	3	1.100
+off	k0-pgr2	Greedy Register Allocator	15	3	1.900
+off	k0-pgr2	Live Variable Analysis	15	3	0.600
+off	k0-pgr2	Register Coalescer	15	1	4.800
+off	k0-pgr2	Greedy Register Allocator	15	1	2.000
+off	k0-pgr2	Live Interval Analysis	15	1	1.100
+off	k0-pgr2	Live Variable Analysis	15	1	1.000
+off	k0-pgr2	Register Coalescer	15	15	5.000
+off	k0-pgr2	Live Interval Analysis	15	15	1.200
+off	k0-pgr2	Greedy Register Allocator	15	15	2.100
+off	k0-pgr2	Live Variable Analysis	15	15	0.600
+off	k0-pgr2	Register Coalescer	15	0	5.100
+off	k0-pgr2	Live Variable Analysis	15	0	3.800
+off	k0-pgr2	Live Interval Analysis	15	0	1.200
+off	k0-pgr2	Greedy Register Allocator	15	0	2.100
+off	k0-pgr2	Register Coalescer	15	2	5.300
+off	k0-pgr2	Live Variable Analysis	15	2	3.300
+off	k0-pgr2	Live Interval Analysis	15	2	1.200
+off	k0-pgr2	Greedy Register Allocator	15	2	1.900
+off	k0-pgr2	Register Coalescer	15	8	4.900
+off	k0-pgr2	Live Variable Analysis	15	8	3.700
+off	k0-pgr2	Live Interval Analysis	15	8	1.200
+off	k0-pgr2	Greedy Register Allocator	15	8	1.900
+off	k0-pgr2	Register Coalescer	16	2	5.000
+off	k0-pgr2	Live Variable Analysis	16	2	3.300
+off	k0-pgr2	Live Interval Analysis	16	2	1.200
+off	k0-pgr2	Greedy Register Allocator	16	2	2.100
+off	k0-pgr2	Register Coalescer	16	15	4.800
+off	k0-pgr2	Live Interval Analysis	16	15	1.200
+off	k0-pgr2	Greedy Register Allocator	16	15	1.900
+off	k0-pgr2	Live Variable Analysis	16	15	0.600
+off	k0-pgr2	Register Coalescer	16	4	4.900
+off	k0-pgr2	Live Variable Analysis	16	4	3.500
+off	k0-pgr2	Live Interval Analysis	16	4	1.200
+off	k0-pgr2	Greedy Register Allocator	16	4	1.900
+off	k0-pgr2	Register Coalescer	16	1	4.700
+off	k0-pgr2	Live Interval Analysis	16	1	1.100
+off	k0-pgr2	Greedy Register Allocator	16	1	1.900
+off	k0-pgr2	Live Variable Analysis	16	1	1.000
+off	k0-pgr2	Register Coalescer	16	3	4.800
+off	k0-pgr2	Live Interval Analysis	16	3	1.100
+off	k0-pgr2	Greedy Register Allocator	16	3	1.900
+off	k0-pgr2	Live Variable Analysis	16	3	0.600
+off	k0-pgr2	Register Coalescer	16	0	4.800
+off	k0-pgr2	Live Variable Analysis	16	0	3.500
+off	k0-pgr2	Live Interval Analysis	16	0	1.100
+off	k0-pgr2	Greedy Register Allocator	16	0	1.900
+off	k0-pgr2	Register Coalescer	16	8	4.700
+off	k0-pgr2	Live Variable Analysis	16	8	3.500
+off	k0-pgr2	Live Interval Analysis	16	8	1.100
+off	k0-pgr2	Greedy Register Allocator	16	8	1.900
+off	k0-pgr2	Register Coalescer	17	15	4.900
+off	k0-pgr2	Live Interval Analysis	17	15	1.200
+off	k0-pgr2	Greedy Register Allocator	17	15	1.900
+off	k0-pgr2	Live Variable Analysis	17	15	0.600
+off	k0-pgr2	Register Coalescer	17	3	4.900
+off	k0-pgr2	Greedy Register Allocator	17	3	2.200
+off	k0-pgr2	Live Interval Analysis	17	3	1.200
+off	k0-pgr2	Live Variable Analysis	17	3	0.600
+off	k0-pgr2	Register Coalescer	17	1	4.800
+off	k0-pgr2	Live Interval Analysis	17	1	1.100
+off	k0-pgr2	Greedy Register Allocator	17	1	1.900
+off	k0-pgr2	Live Variable Analysis	17	1	1.000
+off	k0-pgr2	Register Coalescer	17	2	4.900
+off	k0-pgr2	Live Variable Analysis	17	2	3.100
+off	k0-pgr2	Live Interval Analysis	17	2	1.200
+off	k0-pgr2	Greedy Register Allocator	17	2	1.900
+off	k0-pgr2	Register Coalescer	17	0	4.900
+off	k0-pgr2	Live Variable Analysis	17	0	3.600
+off	k0-pgr2	Live Interval Analysis	17	0	1.200
+off	k0-pgr2	Greedy Register Allocator	17	0	2.000
+off	k0-pgr2	Register Coalescer	17	8	5.100
+off	k0-pgr2	Live Variable Analysis	17	8	3.800
+off	k0-pgr2	Live Interval Analysis	17	8	1.300
+off	k0-pgr2	Greedy Register Allocator	17	8	1.900
+off	k0-pgr2	Register Coalescer	17	4	4.900
+off	k0-pgr2	Live Variable Analysis	17	4	3.600
+off	k0-pgr2	Live Interval Analysis	17	4	1.200
+off	k0-pgr2	Greedy Register Allocator	17	4	1.900
+off	k0-pgr2	Register Coalescer	18	1	9.400
+off	k0-pgr2	Greedy Register Allocator	18	1	3.700
+off	k0-pgr2	Live Interval Analysis	18	1	2.200
+off	k0-pgr2	Live Variable Analysis	18	1	1.900
+off	k0-pgr2	Register Coalescer	18	0	5.500
+off	k0-pgr2	Live Variable Analysis	18	0	4.100
+off	k0-pgr2	Greedy Register Allocator	18	0	2.700
+off	k0-pgr2	Live Interval Analysis	18	0	1.300
+off	k0-pgr2	Register Coalescer	18	2	5.600
+off	k0-pgr2	Live Variable Analysis	18	2	3.600
+off	k0-pgr2	Live Interval Analysis	18	2	1.400
+off	k0-pgr2	Greedy Register Allocator	18	2	2.200
+off	k0-pgr2	Register Coalescer	18	15	5.200
+off	k0-pgr2	Greedy Register Allocator	18	15	2.200
+off	k0-pgr2	Live Interval Analysis	18	15	1.200
+off	k0-pgr2	Live Variable Analysis	18	15	0.600
+off	k0-pgr2	Register Coalescer	18	3	5.200
+off	k0-pgr2	Live Interval Analysis	18	3	1.200
+off	k0-pgr2	Greedy Register Allocator	18	3	1.900
+off	k0-pgr2	Live Variable Analysis	18	3	0.600
+off	k0-pgr2	Register Coalescer	18	4	4.700
+off	k0-pgr2	Live Variable Analysis	18	4	3.500
+off	k0-pgr2	Live Interval Analysis	18	4	1.100
+off	k0-pgr2	Greedy Register Allocator	18	4	1.900
+off	k0-pgr2	Register Coalescer	18	8	4.700
+off	k0-pgr2	Live Variable Analysis	18	8	3.600
+off	k0-pgr2	Live Interval Analysis	18	8	1.100
+off	k0-pgr2	Greedy Register Allocator	18	8	1.900
+off	k0-pgr2	Register Coalescer	19	4	4.800
+off	k0-pgr2	Live Variable Analysis	19	4	3.600
+off	k0-pgr2	Live Interval Analysis	19	4	1.200
+off	k0-pgr2	Greedy Register Allocator	19	4	1.900
+off	k0-pgr2	Register Coalescer	19	15	4.800
+off	k0-pgr2	Live Interval Analysis	19	15	1.100
+off	k0-pgr2	Greedy Register Allocator	19	15	1.900
+off	k0-pgr2	Live Variable Analysis	19	15	0.600
+off	k0-pgr2	Register Coalescer	19	1	4.700
+off	k0-pgr2	Live Interval Analysis	19	1	1.100
+off	k0-pgr2	Greedy Register Allocator	19	1	1.900
+off	k0-pgr2	Live Variable Analysis	19	1	1.000
+off	k0-pgr2	Register Coalescer	19	2	4.800
+off	k0-pgr2	Live Variable Analysis	19	2	3.200
+off	k0-pgr2	Live Interval Analysis	19	2	1.200
+off	k0-pgr2	Greedy Register Allocator	19	2	1.800
+off	k0-pgr2	Register Coalescer	19	3	4.700
+off	k0-pgr2	Live Interval Analysis	19	3	1.100
+off	k0-pgr2	Greedy Register Allocator	19	3	1.900
+off	k0-pgr2	Live Variable Analysis	19	3	0.500
+off	k0-pgr2	Register Coalescer	19	8	5.100
+off	k0-pgr2	Live Variable Analysis	19	8	3.800
+off	k0-pgr2	Live Interval Analysis	19	8	1.200
+off	k0-pgr2	Greedy Register Allocator	19	8	1.900
+off	k0-pgr2	Register Coalescer	19	0	5.400
+off	k0-pgr2	Live Variable Analysis	19	0	3.800
+off	k0-pgr2	Greedy Register Allocator	19	0	2.100
+off	k0-pgr2	Live Interval Analysis	19	0	1.200
+off	k1	generation	0	1	81.684
+off	k1	generation	0	0	84.227
+off	k1	generation	0	4	84.007
+off	k1	generation	0	15	81.006
+off	k1	generation	0	2	83.656
+off	k1	generation	0	3	80.748
+off	k1	generation	0	8	84.171
+off	k1	generation	1	3	80.729
+off	k1	generation	1	2	90.737
+off	k1	generation	1	8	84.405
+off	k1	generation	1	1	80.760
+off	k1	generation	1	4	83.436
+off	k1	generation	1	15	80.574
+off	k1	generation	1	0	84.036
+off	k1	generation	2	4	83.395
+off	k1	generation	2	1	81.104
+off	k1	generation	2	15	80.643
+off	k1	generation	2	2	85.372
+off	k1	generation	2	0	85.593
+off	k1	generation	2	8	85.226
+off	k1	generation	2	3	89.871
+off	k1	generation	3	3	79.252
+off	k1	generation	3	0	82.346
+off	k1	generation	3	2	82.464
+off	k1	generation	3	8	87.570
+off	k1	generation	3	4	86.845
+off	k1	generation	3	1	83.337
+off	k1	generation	3	15	80.236
+off	k1	generation	4	0	83.022
+off	k1	generation	4	15	80.425
+off	k1	generation	4	4	83.224
+off	k1	generation	4	3	80.239
+off	k1	generation	4	8	91.712
+off	k1	generation	4	2	83.856
+off	k1	generation	4	1	84.021
+off	k1	generation	5	4	86.175
+off	k1	generation	5	2	88.868
+off	k1	generation	5	0	91.706
+off	k1	generation	5	1	85.975
+off	k1	generation	5	15	91.046
+off	k1	generation	5	8	97.585
+off	k1	generation	5	3	89.742
+off	k1	generation	6	3	87.276
+off	k1	generation	6	0	125.271
+off	k1	generation	6	4	127.385
+off	k1	generation	6	8	112.414
+off	k1	generation	6	15	89.471
+off	k1	generation	6	1	89.724
+off	k1	generation	6	2	93.230
+off	k1	generation	7	2	93.591
+off	k1	generation	7	1	92.241
+off	k1	generation	7	0	94.360
+off	k1	generation	7	15	89.316
+off	k1	generation	7	8	100.950
+off	k1	generation	7	4	91.052
+off	k1	generation	7	3	89.920
+off	k1	generation	8	3	88.847
+off	k1	generation	8	4	92.503
+off	k1	generation	8	1	88.193
+off	k1	generation	8	2	91.001
+off	k1	generation	8	8	92.656
+off	k1	generation	8	15	89.296
+off	k1	generation	8	0	91.152
+off	k1	generation	9	4	92.825
+off	k1	generation	9	0	91.839
+off	k1	generation	9	8	90.758
+off	k1	generation	9	2	91.420
+off	k1	generation	9	1	95.642
+off	k1	generation	9	15	88.919
+off	k1	generation	9	3	88.231
+off	k1	generation	10	2	92.066
+off	k1	generation	10	15	88.940
+off	k1	generation	10	4	91.744
+off	k1	generation	10	3	93.451
+off	k1	generation	10	1	105.963
+off	k1	generation	10	8	106.690
+off	k1	generation	10	0	100.331
+off	k1	generation	11	0	112.237
+off	k1	generation	11	15	88.702
+off	k1	generation	11	4	91.547
+off	k1	generation	11	8	92.520
+off	k1	generation	11	2	92.200
+off	k1	generation	11	1	88.665
+off	k1	generation	11	3	89.559
+off	k1	generation	12	3	89.781
+off	k1	generation	12	8	100.094
+off	k1	generation	12	1	86.339
+off	k1	generation	12	15	86.442
+off	k1	generation	12	4	94.558
+off	k1	generation	12	0	92.457
+off	k1	generation	12	2	93.701
+off	k1	generation	13	3	94.848
+off	k1	generation	13	2	106.353
+off	k1	generation	13	0	98.855
+off	k1	generation	13	15	93.639
+off	k1	generation	13	8	94.750
+off	k1	generation	13	1	93.710
+off	k1	generation	13	4	91.191
+off	k1	generation	14	0	93.682
+off	k1	generation	14	4	94.782
+off	k1	generation	14	15	90.885
+off	k1	generation	14	1	91.264
+off	k1	generation	14	2	92.671
+off	k1	generation	14	8	90.582
+off	k1	generation	14	3	86.993
+off	k1	generation	15	8	89.968
+off	k1	generation	15	3	87.267
+off	k1	generation	15	2	91.705
+off	k1	generation	15	0	89.677
+off	k1	generation	15	1	90.485
+off	k1	generation	15	4	90.755
+off	k1	generation	15	15	89.650
+off	k1	generation	16	8	97.165
+off	k1	generation	16	3	94.341
+off	k1	generation	16	15	98.135
+off	k1	generation	16	2	98.564
+off	k1	generation	16	4	99.613
+off	k1	generation	16	1	97.699
+off	k1	generation	16	0	95.337
+off	k1	generation	17	0	94.274
+off	k1	generation	17	8	94.681
+off	k1	generation	17	1	89.694
+off	k1	generation	17	2	92.417
+off	k1	generation	17	15	88.676
+off	k1	generation	17	4	92.422
+off	k1	generation	17	3	89.171
+off	k1	generation	18	0	92.780
+off	k1	generation	18	4	94.876
+off	k1	generation	18	3	88.968
+off	k1	generation	18	8	90.672
+off	k1	generation	18	15	84.672
+off	k1	generation	18	2	87.818
+off	k1	generation	18	1	85.401
+off	k1	generation	19	8	87.723
+off	k1	generation	19	3	85.710
+off	k1	generation	19	4	88.478
+off	k1	generation	19	0	88.977
+off	k1	generation	19	2	88.819
+off	k1	generation	19	15	85.172
+off	k1	generation	19	1	86.863
+off	k1	generation	20	15	84.169
+off	k1	generation	20	3	85.221
+off	k1	generation	20	8	87.484
+off	k1	generation	20	0	89.554
+off	k1	generation	20	1	84.753
+off	k1	generation	20	4	87.206
+off	k1	generation	20	2	88.429
+off	k1	generation	21	4	93.316
+off	k1	generation	21	2	92.396
+off	k1	generation	21	0	92.649
+off	k1	generation	21	8	91.499
+off	k1	generation	21	3	84.796
+off	k1	generation	21	1	85.750
+off	k1	generation	21	15	88.085
+off	k1	generation	22	3	83.990
+off	k1	generation	22	8	86.820
+off	k1	generation	22	1	83.591
+off	k1	generation	22	4	91.366
+off	k1	generation	22	2	89.614
+off	k1	generation	22	0	92.183
+off	k1	generation	22	15	82.665
+off	k1	generation	23	2	86.904
+off	k1	generation	23	15	80.807
+off	k1	generation	23	1	80.078
+off	k1	generation	23	0	84.042
+off	k1	generation	23	8	84.610
+off	k1	generation	23	4	85.895
+off	k1	generation	23	3	81.379
+off	k1	generation	24	4	84.842
+off	k1	generation	24	0	85.306
+off	k1	generation	24	15	82.694
+off	k1	generation	24	1	82.163
+off	k1	generation	24	8	85.859
+off	k1	generation	24	3	85.965
+off	k1	generation	24	2	86.939
+off	k1	generation	25	2	87.825
+off	k1	generation	25	8	87.886
+off	k1	generation	25	0	88.936
+off	k1	generation	25	15	83.889
+off	k1	generation	25	3	83.172
+off	k1	generation	25	4	88.328
+off	k1	generation	25	1	87.100
+off	k1	generation	26	0	89.669
+off	k1	generation	26	1	86.957
+off	k1	generation	26	2	91.934
+off	k1	generation	26	3	90.314
+off	k1	generation	26	15	92.127
+off	k1	generation	26	4	93.783
+off	k1	generation	26	8	88.135
+off	k1	generation	27	4	87.911
+off	k1	generation	27	3	85.348
+off	k1	generation	27	0	88.724
+off	k1	generation	27	2	87.633
+off	k1	generation	27	15	85.160
+off	k1	generation	27	1	87.149
+off	k1	generation	27	8	91.107
+off	k1	generation	28	15	91.035
+off	k1	generation	28	4	90.376
+off	k1	generation	28	3	89.765
+off	k1	generation	28	1	88.884
+off	k1	generation	28	2	90.642
+off	k1	generation	28	0	91.674
+off	k1	generation	28	8	91.803
+off	k1	generation	29	1	86.896
+off	k1	generation	29	3	87.663
+off	k1	generation	29	0	96.641
+off	k1	generation	29	15	100.483
+off	k1	generation	29	8	107.151
+off	k1	generation	29	2	101.422
+off	k1	generation	29	4	96.557
+off	k1	generation	30	4	94.674
+off	k1	generation	30	1	87.599
+off	k1	generation	30	3	87.779
+off	k1	generation	30	0	91.208
+off	k1	generation	30	8	102.527
+off	k1	generation	30	2	94.682
+off	k1	generation	30	15	92.078
+off	k1	generation	31	4	104.912
+off	k1	generation	31	15	95.884
+off	k1	generation	31	1	99.494
+off	k1	generation	31	3	100.290
+off	k1	generation	31	2	154.247
+off	k1	generation	31	0	121.969
+off	k1	generation	31	8	102.690
+off	k1	Register Coalescer	0	15	3.900
+off	k1	Live Interval Analysis	0	15	1.400
+off	k1	Greedy Register Allocator	0	15	2.300
+off	k1	Live Variable Analysis	0	15	0.600
+off	k1	Register Coalescer	0	2	4.700
+off	k1	Live Variable Analysis	0	2	4.200
+off	k1	Live Interval Analysis	0	2	1.800
+off	k1	Greedy Register Allocator	0	2	3.000
+off	k1	Register Coalescer	0	3	4.200
+off	k1	Greedy Register Allocator	0	3	2.800
+off	k1	Live Interval Analysis	0	3	1.600
+off	k1	Live Variable Analysis	0	3	0.700
+off	k1	Live Variable Analysis	0	8	4.400
+off	k1	Register Coalescer	0	8	4.100
+off	k1	Greedy Register Allocator	0	8	2.700
+off	k1	Live Interval Analysis	0	8	1.500
+off	k1	Register Coalescer	0	1	4.000
+off	k1	Live Interval Analysis	0	1	1.400
+off	k1	Greedy Register Allocator	0	1	2.400
+off	k1	Live Variable Analysis	0	1	1.200
+off	k1	Register Coalescer	0	4	4.300
+off	k1	Live Variable Analysis	0	4	4.200
+off	k1	Live Interval Analysis	0	4	1.500
+off	k1	Greedy Register Allocator	0	4	2.300
+off	k1	Live Variable Analysis	0	0	4.200
+off	k1	Register Coalescer	0	0	3.900
+off	k1	Live Interval Analysis	0	0	1.500
+off	k1	Greedy Register Allocator	0	0	2.500
+off	k1	Register Coalescer	1	3	3.800
+off	k1	Live Interval Analysis	1	3	1.400
+off	k1	Greedy Register Allocator	1	3	2.300
+off	k1	Live Variable Analysis	1	3	0.600
+off	k1	Live Variable Analysis	1	2	4.000
+off	k1	Register Coalescer	1	2	3.800
+off	k1	Live Interval Analysis	1	2	1.400
+off	k1	Greedy Register Allocator	1	2	2.300
+off	k1	Register Coalescer	1	1	4.200
+off	k1	Live Interval Analysis	1	1	1.400
+off	k1	Greedy Register Allocator	1	1	2.300
+off	k1	Live Variable Analysis	1	1	1.100
+off	k1	Live Variable Analysis	1	8	4.600
+off	k1	Register Coalescer	1	8	4.600
+off	k1	Live Interval Analysis	1	8	1.800
+off	k1	Greedy Register Allocator	1	8	2.600
+off	k1	Live Variable Analysis	1	0	4.700
+off	k1	Register Coalescer	1	0	4.100
+off	k1	Live Interval Analysis	1	0	1.600
+off	k1	Greedy Register Allocator	1	0	2.300
+off	k1	Register Coalescer	1	15	4.000
+off	k1	Live Interval Analysis	1	15	1.500
+off	k1	Greedy Register Allocator	1	15	2.400
+off	k1	Live Variable Analysis	1	15	0.700
+off	k1	Live Variable Analysis	1	4	4.300
+off	k1	Register Coalescer	1	4	4.000
+off	k1	Live Interval Analysis	1	4	1.500
+off	k1	Greedy Register Allocator	1	4	2.400
+off	k1	Register Coalescer	2	3	4.000
+off	k1	Greedy Register Allocator	2	3	3.100
+off	k1	Live Interval Analysis	2	3	1.500
+off	k1	Live Variable Analysis	2	3	0.800
+off	k1	Register Coalescer	2	1	4.500
+off	k1	Live Variable Analysis	2	1	4.200
+off	k1	Live Interval Analysis	2	1	2.800
+off	k1	Greedy Register Allocator	2	1	2.500
+off	k1	Live Variable Analysis	2	2	4.300
+off	k1	Register Coalescer	2	2	3.900
+off	k1	Live Interval Analysis	2	2	2.700
+off	k1	Greedy Register Allocator	2	2	2.200
+off	k1	Live Variable Analysis	2	8	4.500
+off	k1	Register Coalescer	2	8	4.500
+off	k1	Live Interval Analysis	2	8	1.900
+off	k1	Greedy Register Allocator	2	8	2.400
+off	k1	Register Coalescer	2	4	5.600
+off	k1	Live Variable Analysis	2	4	4.500
+off	k1	Live Interval Analysis	2	4	1.700
+off	k1	Greedy Register Allocator	2	4	2.700
+off	k1	Register Coalescer	2	15	3.900
+off	k1	Live Variable Analysis	2	15	2.000
+off	k1	Live Interval Analysis	2	15	1.400
+off	k1	Greedy Register Allocator	2	15	2.400
+off	k1	Live Variable Analysis	2	0	5.000
+off	k1	Register Coalescer	2	0	4.200
+off	k1	Live Interval Analysis	2	0	1.600
+off	k1	Greedy Register Allocator	2	0	2.500
+off	k1	Register Coalescer	3	3	4.000
+off	k1	Live Interval Analysis	3	3	1.500
+off	k1	Greedy Register Allocator	3	3	2.500
+off	k1	Live Variable Analysis	3	3	0.800
+off	k1	Live Variable Analysis	3	8	4.800
+off	k1	Register Coalescer	3	8	4.400
+off	k1	Live Interval Analysis	3	8	1.700
+off	k1	Greedy Register Allocator	3	8	2.500
+off	k1	Live Variable Analysis	3	0	4.900
+off	k1	Register Coalescer	3	0	4.200
+off	k1	Live Interval Analysis	3	0	1.600
+off	k1	Greedy Register Allocator	3	0	2.700
+off	k1	Live Variable Analysis	3	4	4.200
+off	k1	Register Coalescer	3	4	4.000
+off	k1	Live Interval Analysis	3	4	1.500
+off	k1	Greedy Register Allocator	3	4	2.500
+off	k1	Register Coalescer	3	1	4.300
+off	k1	Live Interval Analysis	3	1	1.500
+off	k1	Greedy Register Allocator	3	1	2.400
+off	k1	Live Variable Analysis	3	1	1.200
+off	k1	Register Coalescer	3	15	3.900
+off	k1	Live Interval Analysis	3	15	1.400
+off	k1	Greedy Register Allocator	3	15	2.400
+off	k1	Live Variable Analysis	3	15	0.600
+off	k1	Register Coalescer	3	2	3.900
+off	k1	Live Variable Analysis	3	2	3.700
+off	k1	Live Interval Analysis	3	2	1.500
+off	k1	Greedy Register Allocator	3	2	2.400
+off	k1	Register Coalescer	4	2	3.800
+off	k1	Live Variable Analysis	4	2	3.800
+off	k1	Live Interval Analysis	4	2	1.500
+off	k1	Greedy Register Allocator	4	2	2.500
+off	k1	Register Coalescer	4	15	3.900
+off	k1	Live Interval Analysis	4	15	1.500
+off	k1	Greedy Register Allocator	4	15	2.500
+off	k1	Live Variable Analysis	4	15	0.600
+off	k1	Register Coalescer	4	3	3.900
+off	k1	Live Interval Analysis	4	3	1.400
+off	k1	Greedy Register Allocator	4	3	2.300
+off	k1	Live Variable Analysis	4	3	0.600
+off	k1	Live Variable Analysis	4	4	4.400
+off	k1	Register Coalescer	4	4	4.000
+off	k1	Live Interval Analysis	4	4	1.500
+off	k1	Greedy Register Allocator	4	4	2.400
+off	k1	Live Variable Analysis	4	0	4.400
+off	k1	Register Coalescer	4	0	3.900
+off	k1	Live Interval Analysis	4	0	1.500
+off	k1	Greedy Register Allocator	4	0	2.300
+off	k1	Register Coalescer	4	1	5.600
+off	k1	Greedy Register Allocator	4	1	3.700
+off	k1	Live Interval Analysis	4	1	1.700
+off	k1	Live Variable Analysis	4	1	1.200
+off	k1	Register Coalescer	4	8	4.300
+off	k1	Live Variable Analysis	4	8	4.200
+off	k1	Live Interval Analysis	4	8	1.500
+off	k1	Greedy Register Allocator	4	8	2.300
+off	k1	Register Coalescer	5	15	3.800
+off	k1	Greedy Register Allocator	5	15	2.500
+off	k1	Live Interval Analysis	5	15	1.400
+off	k1	Live Variable Analysis	5	15	0.600
+off	k1	Live Variable Analysis	5	8	4.200
+off	k1	Register Coalescer	5	8	4.200
+off	k1	Live Interval Analysis	5	8	1.500
+off	k1	Greedy Register Allocator	5	8	2.400
+off	k1	Register Coalescer	5	3	3.800
+off	k1	Live Interval Analysis	5	3	1.400
+off	k1	Greedy Register Allocator	5	3	2.500
+off	k1	Live Variable Analysis	5	3	0.600
+off	k1	Register Coalescer	5	2	3.800
+off	k1	Live Variable Analysis	5	2	3.700
+off	k1	Live Interval Analysis	5	2	1.500
+off	k1	Greedy Register Allocator	5	2	2.400
+off	k1	Live Variable Analysis	5	4	4.400
+off	k1	Register Coalescer	5	4	4.200
+off	k1	Live Interval Analysis	5	4	1.700
+off	k1	Greedy Register Allocator	5	4	2.700
+off	k1	Live Variable Analysis	5	0	4.300
+off	k1	Register Coalescer	5	0	4.100
+off	k1	Live Interval Analysis	5	0	1.500
+off	k1	Greedy Register Allocator	5	0	2.500
+off	k1	Register Coalescer	5	1	4.600
+off	k1	Live Interval Analysis	5	1	1.600
+off	k1	Greedy Register Allocator	5	1	2.700
+off	k1	Live Variable Analysis	5	1	1.300
+off	k1	Register Coalescer	6	15	4.400
+off	k1	Greedy Register Allocator	6	15	3.000
+off	k1	Live Interval Analysis	6	15	1.600
+off	k1	Live Variable Analysis	6	15	0.700
+off	k1	Register Coalescer	6	1	3.900
+off	k1	Greedy Register Allocator	6	1	2.700
+off	k1	Live Interval Analysis	6	1	1.500
+off	k1	Live Variable Analysis	6	1	1.200
+off	k1	Register Coalescer	6	3	3.700
+off	k1	Greedy Register Allocator	6	3	2.400
+off	k1	Live Interval Analysis	6	3	1.400
+off	k1	Live Variable Analysis	6	3	0.700
+off	k1	Register Coalescer	6	2	3.900
+off	k1	Live Variable Analysis	6	2	3.700
+off	k1	Live Interval Analysis	6	2	1.700
+off	k1	Greedy Register Allocator	6	2	2.600
+off	k1	Live Variable Analysis	6	0	4.200
+off	k1	Register Coalescer	6	0	4.000
+off	k1	Live Interval Analysis	6	0	1.600
+off	k1	Greedy Register Allocator	6	0	2.700
+off	k1	Live Variable Analysis	6	8	4.100
+off	k1	Register Coalescer	6	8	4.000
+off	k1	Live Interval Analysis	6	8	1.500
+off	k1	Greedy Register Allocator	6	8	2.200
+off	k1	Live Variable Analysis	6	4	4.500
+off	k1	Register Coalescer	6	4	4.000
+off	k1	Live Interval Analysis	6	4	1.700
+off	k1	Greedy Register Allocator	6	4	2.700
+off	k1	Register Coalescer	7	2	4.400
+off	k1	Live Variable Analysis	7	2	4.200
+off	k1	Greedy Register Allocator	7	2	3.000
+off	k1	Live Interval Analysis	7	2	1.700
+off	k1	Register Coalescer	7	4	4.600
+off	k1	Live Variable Analysis	7	4	4.300
+off	k1	Live Interval Analysis	7	4	1.600
+off	k1	Greedy Register Allocator	7	4	2.600
+off	k1	Register Coalescer	7	3	3.900
+off	k1	Live Interval Analysis	7	3	1.500
+off	k1	Greedy Register Allocator	7	3	2.300
+off	k1	Live Variable Analysis	7	3	0.700
+off	k1	Register Coalescer	7	15	4.300
+off	k1	Greedy Register Allocator	7	15	2.800
+off	k1	Live Interval Analysis	7	15	1.500
+off	k1	Live Variable Analysis	7	15	0.600
+off	k1	Register Coalescer	7	1	4.200
+off	k1	Live Interval Analysis	7	1	1.600
+off	k1	Greedy Register Allocator	7	1	2.700
+off	k1	Live Variable Analysis	7	1	1.200
+off	k1	Live Variable Analysis	7	0	4.400
+off	k1	Register Coalescer	7	0	4.300
+off	k1	Live Interval Analysis	7	0	1.600
+off	k1	Greedy Register Allocator	7	0	2.500
+off	k1	Live Variable Analysis	7	8	4.500
+off	k1	Register Coalescer	7	8	4.400
+off	k1	Live Interval Analysis	7	8	1.600
+off	k1	Greedy Register Allocator	7	8	2.600
+off	k1	Live Variable Analysis	8	4	4.500
+off	k1	Register Coalescer	8	4	4.200
+off	k1	Live Interval Analysis	8	4	1.600
+off	k1	Greedy Register Allocator	8	4	2.500
+off	k1	Register Coalescer	8	3	4.100
+off	k1	Live Interval Analysis	8	3	1.700
+off	k1	Greedy Register Allocator	8	3	2.800
+off	k1	Live Variable Analysis	8	3	0.700
+off	k1	Live Variable Analysis	8	8	4.500
+off	k1	Register Coalescer	8	8	4.100
+off	k1	Live Interval Analysis	8	8	1.600
+off	k1	Greedy Register Allocator	8	8	2.500
+off	k1	Register Coalescer	8	1	4.100
+off	k1	Live Interval Analysis	8	1	1.600
+off	k1	Greedy Register Allocator	8	1	2.400
+off	k1	Live Variable Analysis	8	1	1.200
+off	k1	Register Coalescer	8	2	3.900
+off	k1	Live Variable Analysis	8	2	3.700
+off	k1	Live Interval Analysis	8	2	1.700
+off	k1	Greedy Register Allocator	8	2	2.300
+off	k1	Live Variable Analysis	8	0	4.300
+off	k1	Register Coalescer	8	0	3.900
+off	k1	Live Interval Analysis	8	0	1.500
+off	k1	Greedy Register Allocator	8	0	2.500
+off	k1	Register Coalescer	8	15	3.900
+off	k1	Live Interval Analysis	8	15	1.400
+off	k1	Greedy Register Allocator	8	15	2.200
+off	k1	Live Variable Analysis	8	15	0.600
+off	k1	Register Coalescer	9	2	4.300
+off	k1	Live Variable Analysis	9	2	4.000
+off	k1	Live Interval Analysis	9	2	1.600
+off	k1	Greedy Register Allocator	9	2	2.400
+off	k1	Live Variable Analysis	9	8	4.400
+off	k1	Register Coalescer	9	8	4.300
+off	k1	Live Interval Analysis	9	8	1.500
+off	k1	Greedy Register Allocator	9	8	2.500
+off	k1	Live Variable Analysis	9	4	4.800
+off	k1	Register Coalescer	9	4	4.200
+off	k1	Live Interval Analysis	9	4	1.700
+off	k1	Greedy Register Allocator	9	4	2.500
+off	k1	Register Coalescer	9	3	4.300
+off	k1	Live Interval Analysis	9	3	1.600
+off	k1	Greedy Register Allocator	9	3	2.600
+off	k1	Live Variable Analysis	9	3	0.700
+off	k1	Register Coalescer	9	1	4.200
+off	k1	Live Interval Analysis	9	1	1.600
+off	k1	Greedy Register Allocator	9	1	2.600
+off	k1	Live Variable Analysis	9	1	1.300
+off	k1	Live Variable Analysis	9	0	4.500
+off	k1	Register Coalescer	9	0	4.100
+off	k1	Live Interval Analysis	9	0	1.600
+off	k1	Greedy Register Allocator	9	0	2.400
+off	k1	Register Coalescer	9	15	3.900
+off	k1	Live Interval Analysis	9	15	1.500
+off	k1	Greedy Register Allocator	9	15	2.500
+off	k1	Live Variable Analysis	9	15	0.600
+off	k1	Register Coalescer	10	2	4.000
+off	k1	Live Variable Analysis	10	2	3.900
+off	k1	Live Interval Analysis	10	2	1.600
+off	k1	Greedy Register Allocator	10	2	2.500
+off	k1	Register Coalescer	10	1	4.000
+off	k1	Live Interval Analysis	10	1	1.500
+off	k1	Greedy Register Allocator	10	1	2.400
+off	k1	Live Variable Analysis	10	1	1.200
+off	k1	Live Variable Analysis	10	4	4.700
+off	k1	Register Coalescer	10	4	4.400
+off	k1	Live Interval Analysis	10	4	1.800
+off	k1	Greedy Register Allocator	10	4	2.800
+off	k1	Live Variable Analysis	10	0	4.400
+off	k1	Register Coalescer	10	0	4.300
+off	k1	Live Interval Analysis	10	0	1.600
+off	k1	Greedy Register Allocator	10	0	2.500
+off	k1	Register Coalescer	10	3	4.000
+off	k1	Live Interval Analysis	10	3	1.500
+off	k1	Greedy Register Allocator	10	3	2.500
+off	k1	Live Variable Analysis	10	3	0.700
+off	k1	Register Coalescer	10	15	4.000
+off	k1	Live Interval Analysis	10	15	1.500
+off	k1	Greedy Register Allocator	10	15	2.500
+off	k1	Live Variable Analysis	10	15	0.600
+off	k1	Live Variable Analysis	10	8	4.300
+off	k1	Register Coalescer	10	8	4.300
+off	k1	Live Interval Analysis	10	8	1.500
+off	k1	Greedy Register Allocator	10	8	2.600
+off	k1	Live Variable Analysis	11	8	4.400
+off	k1	Register Coalescer	11	8	4.000
+off	k1	Live Interval Analysis	11	8	1.700
+off	k1	Greedy Register Allocator	11	8	2.500
+off	k1	Register Coalescer	11	2	4.300
+off	k1	Live Variable Analysis	11	2	4.100
+off	k1	Live Interval Analysis	11	2	1.700
+off	k1	Greedy Register Allocator	11	2	2.600
+off	k1	Register Coalescer	11	3	4.700
+off	k1	Live Interval Analysis	11	3	1.700
+off	k1	Greedy Register Allocator	11	3	2.700
+off	k1	Live Variable Analysis	11	3	0.800
+off	k1	Live Variable Analysis	11	4	4.500
+off	k1	Register Coalescer	11	4	4.000
+off	k1	Live Interval Analysis	11	4	1.600
+off	k1	Greedy Register Allocator	11	4	2.600
+off	k1	Register Coalescer	11	1	4.200
+off	k1	Live Interval Analysis	11	1	1.700
+off	k1	Greedy Register Allocator	11	1	2.800
+off	k1	Live Variable Analysis	11	1	1.200
+off	k1	Live Variable Analysis	11	0	4.500
+off	k1	Register Coalescer	11	0	4.100
+off	k1	Live Interval Analysis	11	0	1.600
+off	k1	Greedy Register Allocator	11	0	2.600
+off	k1	Register Coalescer	11	15	3.900
+off	k1	Live Interval Analysis	11	15	1.500
+off	k1	Greedy Register Allocator	11	15	2.500
+off	k1	Live Variable Analysis	11	15	0.600
+off	k1	Register Coalescer	12	2	4.000
+off	k1	Live Variable Analysis	12	2	3.900
+off	k1	Live Interval Analysis	12	2	1.600
+off	k1	Greedy Register Allocator	12	2	2.600
+off	k1	Live Variable Analysis	12	0	5.200
+off	k1	Register Coalescer	12	0	4.500
+off	k1	Live Interval Analysis	12	0	1.700
+off	k1	Greedy Register Allocator	12	0	2.800
+off	k1	Live Variable Analysis	12	4	4.600
+off	k1	Register Coalescer	12	4	4.400
+off	k1	Live Interval Analysis	12	4	1.800
+off	k1	Greedy Register Allocator	12	4	2.700
+off	k1	Register Coalescer	12	3	4.000
+off	k1	Live Interval Analysis	12	3	1.600
+off	k1	Greedy Register Allocator	12	3	2.600
+off	k1	Live Variable Analysis	12	3	0.800
+off	k1	Live Variable Analysis	12	8	4.900
+off	k1	Register Coalescer	12	8	4.200
+off	k1	Greedy Register Allocator	12	8	2.900
+off	k1	Live Interval Analysis	12	8	1.600
+off	k1	Register Coalescer	12	1	4.100
+off	k1	Live Interval Analysis	12	1	1.500
+off	k1	Greedy Register Allocator	12	1	2.500
+off	k1	Live Variable Analysis	12	1	1.200
+off	k1	Register Coalescer	12	15	3.900
+off	k1	Live Interval Analysis	12	15	1.400
+off	k1	Greedy Register Allocator	12	15	2.300
+off	k1	Live Variable Analysis	12	15	0.600
+off	k1	Live Variable Analysis	13	8	4.400
+off	k1	Register Coalescer	13	8	4.000
+off	k1	Live Interval Analysis	13	8	1.500
+off	k1	Greedy Register Allocator	13	8	2.600
+off	k1	Register Coalescer	13	1	3.800
+off	k1	Live Interval Analysis	13	1	1.500
+off	k1	Greedy Register Allocator	13	1	2.200
+off	k1	Live Variable Analysis	13	1	1.200
+off	k1	Register Coalescer	13	3	3.900
+off	k1	Live Interval Analysis	13	3	1.500
+off	k1	Greedy Register Allocator	13	3	2.400
+off	k1	Live Variable Analysis	13	3	0.600
+off	k1	Register Coalescer	13	4	5.100
+off	k1	Live Variable Analysis	13	4	4.300
+off	k1	Live Interval Analysis	13	4	2.400
+off	k1	Greedy Register Allocator	13	4	2.400
+off	k1	Register Coalescer	13	2	4.000
+off	k1	Live Variable Analysis	13	2	3.700
+off	k1	Live Interval Analysis	13	2	1.600
+off	k1	Greedy Register Allocator	13	2	2.400
+off	k1	Register Coalescer	13	15	4.100
+off	k1	Live Interval Analysis	13	15	1.600
+off	k1	Greedy Register Allocator	13	15	2.400
+off	k1	Live Variable Analysis	13	15	0.700
+off	k1	Live Variable Analysis	13	0	4.100
+off	k1	Register Coalescer	13	0	3.700
+off	k1	Live Interval Analysis	13	0	1.400
+off	k1	Greedy Register Allocator	13	0	2.200
+off	k1	Register Coalescer	14	1	4.400
+off	k1	Greedy Register Allocator	14	1	2.800
+off	k1	Live Interval Analysis	14	1	1.600
+off	k1	Live Variable Analysis	14	1	1.500
+off	k1	Live Variable Analysis	14	4	4.400
+off	k1	Register Coalescer	14	4	4.300
+off	k1	Live Interval Analysis	14	4	1.500
+off	k1	Greedy Register Allocator	14	4	2.400
+off	k1	Live Variable Analysis	14	8	5.600
+off	k1	Register Coalescer	14	8	4.600
+off	k1	Live Interval Analysis	14	8	1.900
+off	k1	Greedy Register Allocator	14	8	2.500
+off	k1	Register Coalescer	14	15	3.900
+off	k1	Live Interval Analysis	14	15	1.400
+off	k1	Greedy Register Allocator	14	15	2.200
+off	k1	Live Variable Analysis	14	15	0.600
+off	k1	Live Variable Analysis	14	0	4.200
+off	k1	Register Coalescer	14	0	4.000
+off	k1	Live Interval Analysis	14	0	1.400
+off	k1	Greedy Register Allocator	14	0	2.300
+off	k1	Register Coalescer	14	2	3.800
+off	k1	Live Variable Analysis	14	2	3.700
+off	k1	Live Interval Analysis	14	2	1.400
+off	k1	Greedy Register Allocator	14	2	2.300
+off	k1	Register Coalescer	14	3	3.700
+off	k1	Live Interval Analysis	14	3	1.400
+off	k1	Greedy Register Allocator	14	3	2.300
+off	k1	Live Variable Analysis	14	3	0.600
+off	k1	Live Variable Analysis	15	4	4.200
+off	k1	Register Coalescer	15	4	3.900
+off	k1	Live Interval Analysis	15	4	1.500
+off	k1	Greedy Register Allocator	15	4	2.500
+off	k1	Register Coalescer	15	1	3.800
+off	k1	Live Interval Analysis	15	1	1.500
+off	k1	Greedy Register Allocator	15	1	2.400
+off	k1	Live Variable Analysis	15	1	1.100
+off	k1	Live Variable Analysis	15	0	4.300
+off	k1	Register Coalescer	15	0	4.000
+off	k1	Greedy Register Allocator	15	0	2.800
+off	k1	Live Interval Analysis	15	0	1.600
+off	k1	Register Coalescer	15	2	4.400
+off	k1	Live Variable Analysis	15	2	4.300
+off	k1	Live Interval Analysis	15	2	1.600
+off	k1	Greedy Register Allocator	15	2	2.800
+off	k1	Live Variable Analysis	15	8	4.400
+off	k1	Register Coalescer	15	8	4.100
+off	k1	Live Interval Analysis	15	8	1.600
+off	k1	Greedy Register Allocator	15	8	2.400
+off	k1	Register Coalescer	15	3	4.100
+off	k1	Live Interval Analysis	15	3	1.500
+off	k1	Greedy Register Allocator	15	3	2.500
+off	k1	Live Variable Analysis	15	3	0.700
+off	k1	Register Coalescer	15	15	4.200
+off	k1	Live Interval Analysis	15	15	1.600
+off	k1	Greedy Register Allocator	15	15	2.600
+off	k1	Live Variable Analysis	15	15	0.800
+off	k1	Register Coalescer	16	1	4.300
+off	k1	Live Interval Analysis	16	1	1.600
+off	k1	Greedy Register Allocator	16	1	2.500
+off	k1	Live Variable Analysis	16	1	1.300
+off	k1	Register Coalescer	16	3	4.100
+off	k1	Live Interval Analysis	16	3	1.500
+off	k1	Greedy Register Allocator	16	3	2.400
+off	k1	Live Variable Analysis	16	3	0.700
+off	k1	Register Coalescer	16	2	4.300
+off	k1	Live Variable Analysis	16	2	4.000
+off	k1	Live Interval Analysis	16	2	1.500
+off	k1	Greedy Register Allocator	16	2	2.400
+off	k1	Register Coalescer	16	15	4.000
+off	k1	Live Interval Analysis	16	15	1.500
+off	k1	Greedy Register Allocator	16	15	2.400
+off	k1	Live Variable Analysis	16	15	0.700
+off	k1	Live Variable Analysis	16	4	4.500
+off	k1	Register Coalescer	16	4	4.000
+off	k1	Live Interval Analysis	16	4	1.600
+off	k1	Greedy Register Allocator	16	4	2.800
+off	k1	Live Variable Analysis	16	8	4.400
+off	k1	Register Coalescer	16	8	4.000
+off	k1	Live Interval Analysis	16	8	1.500
+off	k1	Greedy Register Allocator	16	8	2.400
+off	k1	Live Variable Analysis	16	0	5.000
+off	k1	Register Coalescer	16	0	4.800
+off	k1	Live Interval Analysis	16	0	1.900
+off	k1	Greedy Register Allocator	16	0	2.500
+off	k1	Live Variable Analysis	17	8	4.300
+off	k1	Register Coalescer	17	8	4.200
+off	k1	Live Interval Analysis	17	8	1.600
+off	k1	Greedy Register Allocator	17	8	2.300
+off	k1	Register Coalescer	17	3	4.000
+off	k1	Live Interval Analysis	17	3	1.400
+off	k1	Greedy Register Allocator	17	3	2.300
+off	k1	Live Variable Analysis	17	3	0.600
+off	k1	Live Variable Analysis	17	4	4.400
+off	k1	Register Coalescer	17	4	4.200
+off	k1	Live Interval Analysis	17	4	1.500
+off	k1	Greedy Register Allocator	17	4	2.400
+off	k1	Live Variable Analysis	17	0	4.400
+off	k1	Register Coalescer	17	0	4.100
+off	k1	Live Interval Analysis	17	0	1.500
+off	k1	Greedy Register Allocator	17	0	2.300
+off	k1	Register Coalescer	17	15	4.000
+off	k1	Live Interval Analysis	17	15	1.500
+off	k1	Greedy Register Allocator	17	15	2.300
+off	k1	Live Variable Analysis	17	15	0.600
+off	k1	Register Coalescer	17	2	3.900
+off	k1	Live Variable Analysis	17	2	3.800
+off	k1	Live Interval Analysis	17	2	1.500
+off	k1	Greedy Register Allocator	17	2	2.400
+off	k1	Register Coalescer	17	1	3.900
+off	k1	Live Interval Analysis	17	1	1.500
+off	k1	Greedy Register Allocator	17	1	2.600
+off	k1	Live Variable Analysis	17	1	1.200
+off	k1	Live Variable Analysis	18	0	4.400
+off	k1	Register Coalescer	18	0	4.000
+off	k1	Live Interval Analysis	18	0	1.500
+off	k1	Greedy Register Allocator	18	0	2.400
+off	k1	Live Variable Analysis	18	8	4.400
+off	k1	Register Coalescer	18	8	3.900
+off	k1	Live Interval Analysis	18	8	1.500
+off	k1	Greedy Register Allocator	18	8	2.500
+off	k1	Register Coalescer	18	2	4.100
+off	k1	Live Variable Analysis	18	2	4.000
+off	k1	Live Interval Analysis	18	2	1.500
+off	k1	Greedy Register Allocator	18	2	2.400
+off	k1	Register Coalescer	18	1	3.900
+off	k1	Live Interval Analysis	18	1	1.500
+off	k1	Greedy Register Allocator	18	1	2.500
+off	k1	Live Variable Analysis	18	1	1.200
+off	k1	Register Coalescer	18	15	3.900
+off	k1	Live Interval Analysis	18	15	1.500
+off	k1	Greedy Register Allocator	18	15	2.300
+off	k1	Live Variable Analysis	18	15	0.600
+off	k1	Register Coalescer	18	3	4.000
+off	k1	Live Interval Analysis	18	3	1.600
+off	k1	Greedy Register Allocator	18	3	2.400
+off	k1	Live Variable Analysis	18	3	0.700
+off	k1	Live Variable Analysis	18	4	4.500
+off	k1	Register Coalescer	18	4	4.000
+off	k1	Live Interval Analysis	18	4	1.500
+off	k1	Greedy Register Allocator	18	4	2.500
+off	k1	Live Variable Analysis	19	8	4.500
+off	k1	Register Coalescer	19	8	4.000
+off	k1	Live Interval Analysis	19	8	1.500
+off	k1	Greedy Register Allocator	19	8	2.500
+off	k1	Live Variable Analysis	19	0	4.500
+off	k1	Register Coalescer	19	0	4.100
+off	k1	Live Interval Analysis	19	0	1.600
+off	k1	Greedy Register Allocator	19	0	2.400
+off	k1	Live Variable Analysis	19	4	4.600
+off	k1	Register Coalescer	19	4	4.200
+off	k1	Live Interval Analysis	19	4	1.600
+off	k1	Greedy Register Allocator	19	4	2.500
+off	k1	Register Coalescer	19	2	4.500
+off	k1	Live Variable Analysis	19	2	4.000
+off	k1	Live Interval Analysis	19	2	1.600
+off	k1	Greedy Register Allocator	19	2	2.500
+off	k1	Register Coalescer	19	3	4.500
+off	k1	Live Interval Analysis	19	3	1.700
+off	k1	Greedy Register Allocator	19	3	2.800
+off	k1	Live Variable Analysis	19	3	0.800
+off	k1	Register Coalescer	19	15	7.000
+off	k1	Live Interval Analysis	19	15	2.400
+off	k1	Greedy Register Allocator	19	15	3.600
+off	k1	Live Variable Analysis	19	15	0.900
+off	k1	Register Coalescer	19	1	4.000
+off	k1	Live Interval Analysis	19	1	1.500
+off	k1	Greedy Register Allocator	19	1	2.600
+off	k1	Live Variable Analysis	19	1	1.200

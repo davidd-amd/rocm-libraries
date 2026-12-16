@@ -1,0 +1,1153 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	clean	85.512
+on	k0-pgr2	generation	0	original	88.406
+on	k0-pgr2	generation	1	clean	85.353
+on	k0-pgr2	generation	1	original	86.524
+on	k0-pgr2	generation	2	clean	84.533
+on	k0-pgr2	generation	2	original	85.903
+on	k0-pgr2	generation	3	original	86.784
+on	k0-pgr2	generation	3	clean	85.221
+on	k0-pgr2	generation	4	clean	84.257
+on	k0-pgr2	generation	4	original	85.959
+on	k0-pgr2	generation	5	original	85.891
+on	k0-pgr2	generation	5	clean	85.287
+on	k0-pgr2	generation	6	original	87.919
+on	k0-pgr2	generation	6	clean	84.869
+on	k0-pgr2	generation	7	clean	84.071
+on	k0-pgr2	generation	7	original	85.604
+on	k0-pgr2	generation	8	clean	84.110
+on	k0-pgr2	generation	8	original	85.349
+on	k0-pgr2	generation	9	original	85.003
+on	k0-pgr2	generation	9	clean	84.172
+on	k0-pgr2	generation	10	original	84.905
+on	k0-pgr2	generation	10	clean	83.854
+on	k0-pgr2	generation	11	clean	85.027
+on	k0-pgr2	generation	11	original	87.035
+on	k0-pgr2	generation	12	original	89.791
+on	k0-pgr2	generation	12	clean	85.235
+on	k0-pgr2	generation	13	original	85.807
+on	k0-pgr2	generation	13	clean	85.654
+on	k0-pgr2	generation	14	original	85.943
+on	k0-pgr2	generation	14	clean	84.392
+on	k0-pgr2	generation	15	original	85.980
+on	k0-pgr2	generation	15	clean	84.831
+on	k0-pgr2	generation	16	clean	84.697
+on	k0-pgr2	generation	16	original	85.497
+on	k0-pgr2	generation	17	original	85.956
+on	k0-pgr2	generation	17	clean	86.443
+on	k0-pgr2	generation	18	clean	87.512
+on	k0-pgr2	generation	18	original	87.729
+on	k0-pgr2	generation	19	original	86.879
+on	k0-pgr2	generation	19	clean	85.220
+on	k0-pgr2	generation	20	original	85.989
+on	k0-pgr2	generation	20	clean	85.179
+on	k0-pgr2	generation	21	clean	85.435
+on	k0-pgr2	generation	21	original	86.034
+on	k0-pgr2	generation	22	clean	86.152
+on	k0-pgr2	generation	22	original	86.889
+on	k0-pgr2	generation	23	clean	85.598
+on	k0-pgr2	generation	23	original	89.721
+on	k0-pgr2	generation	24	original	88.915
+on	k0-pgr2	generation	24	clean	82.930
+on	k0-pgr2	generation	25	original	84.053
+on	k0-pgr2	generation	25	clean	82.237
+on	k0-pgr2	generation	26	clean	81.479
+on	k0-pgr2	generation	26	original	81.682
+on	k0-pgr2	generation	27	clean	80.781
+on	k0-pgr2	generation	27	original	81.711
+on	k0-pgr2	generation	28	original	81.514
+on	k0-pgr2	generation	28	clean	80.521
+on	k0-pgr2	generation	29	original	81.784
+on	k0-pgr2	generation	29	clean	80.547
+on	k0-pgr2	generation	30	clean	81.272
+on	k0-pgr2	generation	30	original	81.842
+on	k0-pgr2	generation	31	clean	80.305
+on	k0-pgr2	generation	31	original	82.130
+on	k0-pgr2	generation	32	clean	80.344
+on	k0-pgr2	generation	32	original	82.100
+on	k0-pgr2	generation	33	original	81.957
+on	k0-pgr2	generation	33	clean	80.781
+on	k0-pgr2	generation	34	original	80.898
+on	k0-pgr2	generation	34	clean	80.755
+on	k0-pgr2	generation	35	clean	79.967
+on	k0-pgr2	generation	35	original	83.269
+on	k0-pgr2	generation	36	clean	80.186
+on	k0-pgr2	generation	36	original	81.643
+on	k0-pgr2	generation	37	original	82.153
+on	k0-pgr2	generation	37	clean	80.143
+on	k0-pgr2	generation	38	clean	80.099
+on	k0-pgr2	generation	38	original	81.823
+on	k0-pgr2	generation	39	original	81.437
+on	k0-pgr2	generation	39	clean	80.144
+on	k0-pgr2	generation	40	original	81.463
+on	k0-pgr2	generation	40	clean	79.564
+on	k0-pgr2	generation	41	clean	79.958
+on	k0-pgr2	generation	41	original	82.368
+on	k0-pgr2	generation	42	clean	80.849
+on	k0-pgr2	generation	42	original	93.749
+on	k0-pgr2	generation	43	clean	82.838
+on	k0-pgr2	generation	43	original	80.870
+on	k0-pgr2	generation	44	clean	80.083
+on	k0-pgr2	generation	44	original	80.576
+on	k0-pgr2	generation	45	original	80.687
+on	k0-pgr2	generation	45	clean	79.325
+on	k0-pgr2	generation	46	clean	78.635
+on	k0-pgr2	generation	46	original	81.036
+on	k0-pgr2	generation	47	clean	78.864
+on	k0-pgr2	generation	47	original	82.401
+on	k0-pgr2	Register Coalescer	0	original	4.700
+on	k0-pgr2	Live Variable Analysis	0	original	2.300
+on	k0-pgr2	Live Interval Analysis	0	original	1.300
+on	k0-pgr2	Greedy Register Allocator	0	original	2.000
+on	k0-pgr2	Register Coalescer	0	clean	4.800
+on	k0-pgr2	Live Interval Analysis	0	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	0	clean	1.800
+on	k0-pgr2	Live Variable Analysis	0	clean	0.600
+on	k0-pgr2	Register Coalescer	1	clean	4.800
+on	k0-pgr2	Live Interval Analysis	1	clean	1.300
+on	k0-pgr2	Greedy Register Allocator	1	clean	1.800
+on	k0-pgr2	Live Variable Analysis	1	clean	0.600
+on	k0-pgr2	Register Coalescer	1	original	4.800
+on	k0-pgr2	Live Variable Analysis	1	original	2.300
+on	k0-pgr2	Live Interval Analysis	1	original	1.200
+on	k0-pgr2	Greedy Register Allocator	1	original	1.800
+on	k0-pgr2	Register Coalescer	2	original	4.800
+on	k0-pgr2	Live Variable Analysis	2	original	2.300
+on	k0-pgr2	Live Interval Analysis	2	original	1.200
+on	k0-pgr2	Greedy Register Allocator	2	original	1.900
+on	k0-pgr2	Register Coalescer	2	clean	4.900
+on	k0-pgr2	Live Interval Analysis	2	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	2	clean	2.100
+on	k0-pgr2	Live Variable Analysis	2	clean	0.600
+on	k0-pgr2	Register Coalescer	3	original	4.800
+on	k0-pgr2	Live Variable Analysis	3	original	2.300
+on	k0-pgr2	Live Interval Analysis	3	original	1.200
+on	k0-pgr2	Greedy Register Allocator	3	original	1.900
+on	k0-pgr2	Register Coalescer	3	clean	4.800
+on	k0-pgr2	Live Interval Analysis	3	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	3	clean	1.900
+on	k0-pgr2	Live Variable Analysis	3	clean	0.600
+on	k0-pgr2	Register Coalescer	4	clean	4.800
+on	k0-pgr2	Live Interval Analysis	4	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	4	clean	1.900
+on	k0-pgr2	Live Variable Analysis	4	clean	0.600
+on	k0-pgr2	Register Coalescer	4	original	4.700
+on	k0-pgr2	Live Variable Analysis	4	original	2.300
+on	k0-pgr2	Live Interval Analysis	4	original	1.200
+on	k0-pgr2	Greedy Register Allocator	4	original	1.900
+on	k0-pgr2	Register Coalescer	5	clean	4.900
+on	k0-pgr2	Live Interval Analysis	5	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	5	clean	1.900
+on	k0-pgr2	Live Variable Analysis	5	clean	0.600
+on	k0-pgr2	Register Coalescer	5	original	4.800
+on	k0-pgr2	Live Variable Analysis	5	original	2.300
+on	k0-pgr2	Live Interval Analysis	5	original	1.200
+on	k0-pgr2	Greedy Register Allocator	5	original	1.800
+on	k0-pgr2	Register Coalescer	6	clean	4.800
+on	k0-pgr2	Live Interval Analysis	6	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	6	clean	1.900
+on	k0-pgr2	Live Variable Analysis	6	clean	0.600
+on	k0-pgr2	Register Coalescer	6	original	4.800
+on	k0-pgr2	Live Variable Analysis	6	original	2.400
+on	k0-pgr2	Live Interval Analysis	6	original	1.200
+on	k0-pgr2	Greedy Register Allocator	6	original	1.900
+on	k0-pgr2	Register Coalescer	7	original	4.800
+on	k0-pgr2	Live Variable Analysis	7	original	2.300
+on	k0-pgr2	Live Interval Analysis	7	original	1.200
+on	k0-pgr2	Greedy Register Allocator	7	original	1.900
+on	k0-pgr2	Register Coalescer	7	clean	4.700
+on	k0-pgr2	Live Interval Analysis	7	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	7	clean	1.900
+on	k0-pgr2	Live Variable Analysis	7	clean	0.600
+on	k0-pgr2	Register Coalescer	8	clean	5.200
+on	k0-pgr2	Live Interval Analysis	8	clean	1.300
+on	k0-pgr2	Greedy Register Allocator	8	clean	2.000
+on	k0-pgr2	Live Variable Analysis	8	clean	0.600
+on	k0-pgr2	Register Coalescer	8	original	4.800
+on	k0-pgr2	Live Variable Analysis	8	original	2.300
+on	k0-pgr2	Live Interval Analysis	8	original	1.200
+on	k0-pgr2	Greedy Register Allocator	8	original	1.900
+on	k0-pgr2	Register Coalescer	9	original	4.800
+on	k0-pgr2	Live Variable Analysis	9	original	2.300
+on	k0-pgr2	Live Interval Analysis	9	original	1.300
+on	k0-pgr2	Greedy Register Allocator	9	original	1.900
+on	k0-pgr2	Register Coalescer	9	clean	4.800
+on	k0-pgr2	Live Interval Analysis	9	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	9	clean	1.900
+on	k0-pgr2	Live Variable Analysis	9	clean	0.600
+on	k0-pgr2	Register Coalescer	10	clean	4.900
+on	k0-pgr2	Live Interval Analysis	10	clean	1.300
+on	k0-pgr2	Greedy Register Allocator	10	clean	1.900
+on	k0-pgr2	Live Variable Analysis	10	clean	0.600
+on	k0-pgr2	Register Coalescer	10	original	4.800
+on	k0-pgr2	Live Variable Analysis	10	original	2.300
+on	k0-pgr2	Live Interval Analysis	10	original	1.200
+on	k0-pgr2	Greedy Register Allocator	10	original	1.900
+on	k0-pgr2	Register Coalescer	11	clean	4.800
+on	k0-pgr2	Live Interval Analysis	11	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	11	clean	1.900
+on	k0-pgr2	Live Variable Analysis	11	clean	0.500
+on	k0-pgr2	Register Coalescer	11	original	4.800
+on	k0-pgr2	Live Variable Analysis	11	original	2.300
+on	k0-pgr2	Live Interval Analysis	11	original	1.200
+on	k0-pgr2	Greedy Register Allocator	11	original	1.900
+on	k0-pgr2	Register Coalescer	12	original	4.800
+on	k0-pgr2	Live Variable Analysis	12	original	2.300
+on	k0-pgr2	Live Interval Analysis	12	original	1.200
+on	k0-pgr2	Greedy Register Allocator	12	original	1.900
+on	k0-pgr2	Register Coalescer	12	clean	4.800
+on	k0-pgr2	Live Interval Analysis	12	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	12	clean	1.900
+on	k0-pgr2	Live Variable Analysis	12	clean	0.600
+on	k0-pgr2	Register Coalescer	13	original	4.700
+on	k0-pgr2	Live Variable Analysis	13	original	2.300
+on	k0-pgr2	Live Interval Analysis	13	original	1.200
+on	k0-pgr2	Greedy Register Allocator	13	original	1.900
+on	k0-pgr2	Register Coalescer	13	clean	4.800
+on	k0-pgr2	Live Interval Analysis	13	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	13	clean	1.900
+on	k0-pgr2	Live Variable Analysis	13	clean	0.600
+on	k0-pgr2	Register Coalescer	14	original	4.800
+on	k0-pgr2	Live Variable Analysis	14	original	2.300
+on	k0-pgr2	Live Interval Analysis	14	original	1.300
+on	k0-pgr2	Greedy Register Allocator	14	original	1.900
+on	k0-pgr2	Register Coalescer	14	clean	4.800
+on	k0-pgr2	Live Interval Analysis	14	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	14	clean	1.900
+on	k0-pgr2	Live Variable Analysis	14	clean	0.600
+on	k0-pgr2	Register Coalescer	15	clean	4.800
+on	k0-pgr2	Live Interval Analysis	15	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	15	clean	1.900
+on	k0-pgr2	Live Variable Analysis	15	clean	0.600
+on	k0-pgr2	Register Coalescer	15	original	4.800
+on	k0-pgr2	Live Variable Analysis	15	original	2.300
+on	k0-pgr2	Live Interval Analysis	15	original	1.200
+on	k0-pgr2	Greedy Register Allocator	15	original	1.900
+on	k0-pgr2	Register Coalescer	16	original	4.800
+on	k0-pgr2	Live Variable Analysis	16	original	2.300
+on	k0-pgr2	Live Interval Analysis	16	original	1.200
+on	k0-pgr2	Greedy Register Allocator	16	original	1.900
+on	k0-pgr2	Register Coalescer	16	clean	4.700
+on	k0-pgr2	Live Interval Analysis	16	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	16	clean	1.900
+on	k0-pgr2	Live Variable Analysis	16	clean	0.600
+on	k0-pgr2	Register Coalescer	17	clean	4.700
+on	k0-pgr2	Live Interval Analysis	17	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	17	clean	1.900
+on	k0-pgr2	Live Variable Analysis	17	clean	0.600
+on	k0-pgr2	Register Coalescer	17	original	4.900
+on	k0-pgr2	Live Variable Analysis	17	original	2.400
+on	k0-pgr2	Live Interval Analysis	17	original	1.300
+on	k0-pgr2	Greedy Register Allocator	17	original	1.900
+on	k0-pgr2	Register Coalescer	18	original	4.800
+on	k0-pgr2	Live Variable Analysis	18	original	2.300
+on	k0-pgr2	Live Interval Analysis	18	original	1.200
+on	k0-pgr2	Greedy Register Allocator	18	original	1.800
+on	k0-pgr2	Register Coalescer	18	clean	4.700
+on	k0-pgr2	Live Interval Analysis	18	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	18	clean	1.900
+on	k0-pgr2	Live Variable Analysis	18	clean	0.600
+on	k0-pgr2	Register Coalescer	19	original	4.800
+on	k0-pgr2	Live Variable Analysis	19	original	2.300
+on	k0-pgr2	Live Interval Analysis	19	original	1.200
+on	k0-pgr2	Greedy Register Allocator	19	original	1.900
+on	k0-pgr2	Register Coalescer	19	clean	5.100
+on	k0-pgr2	Live Interval Analysis	19	clean	1.300
+on	k0-pgr2	Greedy Register Allocator	19	clean	1.900
+on	k0-pgr2	Live Variable Analysis	19	clean	0.600
+on	k0-pgr2	Register Coalescer	20	original	4.800
+on	k0-pgr2	Live Variable Analysis	20	original	2.300
+on	k0-pgr2	Live Interval Analysis	20	original	1.200
+on	k0-pgr2	Greedy Register Allocator	20	original	1.900
+on	k0-pgr2	Register Coalescer	20	clean	4.800
+on	k0-pgr2	Live Interval Analysis	20	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	20	clean	1.900
+on	k0-pgr2	Live Variable Analysis	20	clean	0.600
+on	k0-pgr2	Register Coalescer	21	original	4.800
+on	k0-pgr2	Live Variable Analysis	21	original	2.300
+on	k0-pgr2	Live Interval Analysis	21	original	1.200
+on	k0-pgr2	Greedy Register Allocator	21	original	1.900
+on	k0-pgr2	Register Coalescer	21	clean	4.800
+on	k0-pgr2	Live Interval Analysis	21	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	21	clean	1.900
+on	k0-pgr2	Live Variable Analysis	21	clean	0.600
+on	k0-pgr2	Register Coalescer	22	original	4.700
+on	k0-pgr2	Live Variable Analysis	22	original	2.300
+on	k0-pgr2	Live Interval Analysis	22	original	1.200
+on	k0-pgr2	Greedy Register Allocator	22	original	1.900
+on	k0-pgr2	Register Coalescer	22	clean	4.800
+on	k0-pgr2	Live Interval Analysis	22	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	22	clean	1.900
+on	k0-pgr2	Live Variable Analysis	22	clean	0.600
+on	k0-pgr2	Register Coalescer	23	original	4.800
+on	k0-pgr2	Live Variable Analysis	23	original	2.300
+on	k0-pgr2	Live Interval Analysis	23	original	1.200
+on	k0-pgr2	Greedy Register Allocator	23	original	1.900
+on	k0-pgr2	Register Coalescer	23	clean	4.800
+on	k0-pgr2	Live Interval Analysis	23	clean	1.200
+on	k0-pgr2	Greedy Register Allocator	23	clean	1.900
+on	k0-pgr2	Live Variable Analysis	23	clean	0.600
+on	k1	generation	0	original	80.894
+on	k1	generation	0	clean	79.184
+on	k1	generation	1	original	80.557
+on	k1	generation	1	clean	79.265
+on	k1	generation	2	clean	78.582
+on	k1	generation	2	original	81.194
+on	k1	generation	3	original	80.660
+on	k1	generation	3	clean	79.379
+on	k1	generation	4	clean	79.277
+on	k1	generation	4	original	81.027
+on	k1	generation	5	original	81.659
+on	k1	generation	5	clean	79.262
+on	k1	generation	6	original	81.187
+on	k1	generation	6	clean	79.143
+on	k1	generation	7	original	80.879
+on	k1	generation	7	clean	79.614
+on	k1	generation	8	clean	78.951
+on	k1	generation	8	original	80.640
+on	k1	generation	9	original	80.523
+on	k1	generation	9	clean	78.953
+on	k1	generation	10	clean	79.438
+on	k1	generation	10	original	80.226
+on	k1	generation	11	clean	80.651
+on	k1	generation	11	original	80.494
+on	k1	generation	12	original	80.850
+on	k1	generation	12	clean	81.588
+on	k1	generation	13	clean	80.700
+on	k1	generation	13	original	81.757
+on	k1	generation	14	clean	80.802
+on	k1	generation	14	original	85.085
+on	k1	generation	15	original	83.413
+on	k1	generation	15	clean	82.180
+on	k1	generation	16	original	81.455
+on	k1	generation	16	clean	79.391
+on	k1	generation	17	original	82.077
+on	k1	generation	17	clean	79.389
+on	k1	generation	18	original	80.423
+on	k1	generation	18	clean	78.891
+on	k1	generation	19	clean	79.188
+on	k1	generation	19	original	80.615
+on	k1	generation	20	original	83.859
+on	k1	generation	20	clean	79.598
+on	k1	generation	21	original	81.825
+on	k1	generation	21	clean	80.352
+on	k1	generation	22	original	81.144
+on	k1	generation	22	clean	80.075
+on	k1	generation	23	original	81.935
+on	k1	generation	23	clean	79.457
+on	k1	generation	24	clean	79.254
+on	k1	generation	24	original	81.288
+on	k1	generation	25	clean	79.841
+on	k1	generation	25	original	81.223
+on	k1	generation	26	clean	79.265
+on	k1	generation	26	original	81.844
+on	k1	generation	27	clean	79.407
+on	k1	generation	27	original	80.613
+on	k1	generation	28	clean	79.275
+on	k1	generation	28	original	80.522
+on	k1	generation	29	original	80.979
+on	k1	generation	29	clean	79.523
+on	k1	generation	30	original	81.217
+on	k1	generation	30	clean	79.173
+on	k1	generation	31	clean	78.655
+on	k1	generation	31	original	80.950
+on	k1	generation	32	clean	78.826
+on	k1	generation	32	original	81.605
+on	k1	generation	33	clean	79.016
+on	k1	generation	33	original	80.508
+on	k1	generation	34	original	80.203
+on	k1	generation	34	clean	79.294
+on	k1	generation	35	clean	80.144
+on	k1	generation	35	original	81.723
+on	k1	generation	36	original	81.288
+on	k1	generation	36	clean	79.500
+on	k1	generation	37	original	81.102
+on	k1	generation	37	clean	79.589
+on	k1	generation	38	original	81.256
+on	k1	generation	38	clean	79.942
+on	k1	generation	39	original	80.757
+on	k1	generation	39	clean	80.004
+on	k1	generation	40	original	80.564
+on	k1	generation	40	clean	79.552
+on	k1	generation	41	clean	79.624
+on	k1	generation	41	original	81.560
+on	k1	generation	42	clean	82.554
+on	k1	generation	42	original	85.652
+on	k1	generation	43	clean	81.188
+on	k1	generation	43	original	82.143
+on	k1	generation	44	original	80.961
+on	k1	generation	44	clean	79.219
+on	k1	generation	45	clean	78.959
+on	k1	generation	45	original	80.778
+on	k1	generation	46	original	80.553
+on	k1	generation	46	clean	80.300
+on	k1	generation	47	original	81.412
+on	k1	generation	47	clean	80.102
+on	k1	Register Coalescer	0	original	4.100
+on	k1	Live Variable Analysis	0	original	2.500
+on	k1	Live Interval Analysis	0	original	1.300
+on	k1	Greedy Register Allocator	0	original	2.100
+on	k1	Register Coalescer	0	clean	4.100
+on	k1	Live Interval Analysis	0	clean	1.400
+on	k1	Greedy Register Allocator	0	clean	2.100
+on	k1	Live Variable Analysis	0	clean	0.600
+on	k1	Register Coalescer	1	original	4.200
+on	k1	Live Variable Analysis	1	original	2.500
+on	k1	Live Interval Analysis	1	original	1.400
+on	k1	Greedy Register Allocator	1	original	2.200
+on	k1	Register Coalescer	1	clean	4.100
+on	k1	Live Interval Analysis	1	clean	1.300
+on	k1	Greedy Register Allocator	1	clean	2.100
+on	k1	Live Variable Analysis	1	clean	0.600
+on	k1	Register Coalescer	2	original	4.800
+on	k1	Live Variable Analysis	2	original	2.500
+on	k1	Live Interval Analysis	2	original	1.500
+on	k1	Greedy Register Allocator	2	original	2.100
+on	k1	Register Coalescer	2	clean	4.200
+on	k1	Live Interval Analysis	2	clean	1.400
+on	k1	Greedy Register Allocator	2	clean	2.200
+on	k1	Live Variable Analysis	2	clean	0.600
+on	k1	Register Coalescer	3	clean	4.300
+on	k1	Live Interval Analysis	3	clean	1.400
+on	k1	Greedy Register Allocator	3	clean	2.100
+on	k1	Live Variable Analysis	3	clean	0.600
+on	k1	Register Coalescer	3	original	4.200
+on	k1	Live Variable Analysis	3	original	2.600
+on	k1	Live Interval Analysis	3	original	1.400
+on	k1	Greedy Register Allocator	3	original	2.000
+on	k1	Register Coalescer	4	original	4.200
+on	k1	Live Variable Analysis	4	original	2.500
+on	k1	Live Interval Analysis	4	original	1.400
+on	k1	Greedy Register Allocator	4	original	2.100
+on	k1	Register Coalescer	4	clean	4.300
+on	k1	Live Interval Analysis	4	clean	1.400
+on	k1	Greedy Register Allocator	4	clean	2.000
+on	k1	Live Variable Analysis	4	clean	0.600
+on	k1	Register Coalescer	5	clean	4.300
+on	k1	Live Interval Analysis	5	clean	1.400
+on	k1	Greedy Register Allocator	5	clean	2.100
+on	k1	Live Variable Analysis	5	clean	0.600
+on	k1	Register Coalescer	5	original	4.400
+on	k1	Live Variable Analysis	5	original	2.700
+on	k1	Live Interval Analysis	5	original	1.500
+on	k1	Greedy Register Allocator	5	original	2.200
+on	k1	Register Coalescer	6	original	4.400
+on	k1	Live Variable Analysis	6	original	2.600
+on	k1	Live Interval Analysis	6	original	1.400
+on	k1	Greedy Register Allocator	6	original	2.000
+on	k1	Register Coalescer	6	clean	4.300
+on	k1	Live Interval Analysis	6	clean	1.400
+on	k1	Greedy Register Allocator	6	clean	2.100
+on	k1	Live Variable Analysis	6	clean	0.600
+on	k1	Register Coalescer	7	clean	4.200
+on	k1	Live Interval Analysis	7	clean	1.400
+on	k1	Greedy Register Allocator	7	clean	2.100
+on	k1	Live Variable Analysis	7	clean	0.600
+on	k1	Register Coalescer	7	original	4.200
+on	k1	Live Variable Analysis	7	original	2.500
+on	k1	Live Interval Analysis	7	original	1.400
+on	k1	Greedy Register Allocator	7	original	2.100
+on	k1	Register Coalescer	8	clean	4.600
+on	k1	Live Interval Analysis	8	clean	1.400
+on	k1	Greedy Register Allocator	8	clean	2.100
+on	k1	Live Variable Analysis	8	clean	0.600
+on	k1	Register Coalescer	8	original	4.200
+on	k1	Live Variable Analysis	8	original	2.500
+on	k1	Live Interval Analysis	8	original	1.400
+on	k1	Greedy Register Allocator	8	original	2.100
+on	k1	Register Coalescer	9	clean	4.100
+on	k1	Live Interval Analysis	9	clean	1.400
+on	k1	Greedy Register Allocator	9	clean	2.100
+on	k1	Live Variable Analysis	9	clean	0.600
+on	k1	Register Coalescer	9	original	4.100
+on	k1	Live Variable Analysis	9	original	2.600
+on	k1	Live Interval Analysis	9	original	1.400
+on	k1	Greedy Register Allocator	9	original	2.000
+on	k1	Register Coalescer	10	clean	4.100
+on	k1	Live Interval Analysis	10	clean	1.300
+on	k1	Greedy Register Allocator	10	clean	2.100
+on	k1	Live Variable Analysis	10	clean	0.600
+on	k1	Register Coalescer	10	original	4.200
+on	k1	Live Variable Analysis	10	original	2.500
+on	k1	Live Interval Analysis	10	original	1.400
+on	k1	Greedy Register Allocator	10	original	2.100
+on	k1	Register Coalescer	11	clean	4.200
+on	k1	Live Interval Analysis	11	clean	1.400
+on	k1	Greedy Register Allocator	11	clean	2.100
+on	k1	Live Variable Analysis	11	clean	0.600
+on	k1	Register Coalescer	11	original	4.200
+on	k1	Live Variable Analysis	11	original	2.500
+on	k1	Live Interval Analysis	11	original	1.400
+on	k1	Greedy Register Allocator	11	original	2.100
+on	k1	Register Coalescer	12	original	4.200
+on	k1	Live Variable Analysis	12	original	2.500
+on	k1	Live Interval Analysis	12	original	1.400
+on	k1	Greedy Register Allocator	12	original	2.200
+on	k1	Register Coalescer	12	clean	4.200
+on	k1	Live Interval Analysis	12	clean	1.400
+on	k1	Greedy Register Allocator	12	clean	2.100
+on	k1	Live Variable Analysis	12	clean	0.600
+on	k1	Register Coalescer	13	clean	4.200
+on	k1	Live Interval Analysis	13	clean	1.400
+on	k1	Greedy Register Allocator	13	clean	2.200
+on	k1	Live Variable Analysis	13	clean	0.600
+on	k1	Register Coalescer	13	original	4.200
+on	k1	Live Variable Analysis	13	original	2.500
+on	k1	Live Interval Analysis	13	original	1.400
+on	k1	Greedy Register Allocator	13	original	2.100
+on	k1	Register Coalescer	14	original	4.200
+on	k1	Live Variable Analysis	14	original	2.500
+on	k1	Live Interval Analysis	14	original	1.400
+on	k1	Greedy Register Allocator	14	original	2.100
+on	k1	Register Coalescer	14	clean	4.200
+on	k1	Live Interval Analysis	14	clean	1.300
+on	k1	Greedy Register Allocator	14	clean	2.100
+on	k1	Live Variable Analysis	14	clean	0.600
+on	k1	Register Coalescer	15	original	4.300
+on	k1	Live Variable Analysis	15	original	2.500
+on	k1	Live Interval Analysis	15	original	1.400
+on	k1	Greedy Register Allocator	15	original	2.100
+on	k1	Register Coalescer	15	clean	4.100
+on	k1	Live Interval Analysis	15	clean	1.400
+on	k1	Greedy Register Allocator	15	clean	2.100
+on	k1	Live Variable Analysis	15	clean	0.600
+on	k1	Register Coalescer	16	clean	4.100
+on	k1	Live Interval Analysis	16	clean	1.400
+on	k1	Greedy Register Allocator	16	clean	2.100
+on	k1	Live Variable Analysis	16	clean	0.600
+on	k1	Register Coalescer	16	original	4.200
+on	k1	Live Variable Analysis	16	original	2.500
+on	k1	Live Interval Analysis	16	original	1.400
+on	k1	Greedy Register Allocator	16	original	2.200
+on	k1	Register Coalescer	17	original	4.200
+on	k1	Live Variable Analysis	17	original	2.500
+on	k1	Live Interval Analysis	17	original	1.300
+on	k1	Greedy Register Allocator	17	original	2.100
+on	k1	Register Coalescer	17	clean	4.100
+on	k1	Live Interval Analysis	17	clean	1.300
+on	k1	Greedy Register Allocator	17	clean	2.100
+on	k1	Live Variable Analysis	17	clean	0.600
+on	k1	Register Coalescer	18	clean	4.200
+on	k1	Live Interval Analysis	18	clean	1.300
+on	k1	Greedy Register Allocator	18	clean	2.100
+on	k1	Live Variable Analysis	18	clean	0.700
+on	k1	Register Coalescer	18	original	4.200
+on	k1	Live Variable Analysis	18	original	2.500
+on	k1	Live Interval Analysis	18	original	1.400
+on	k1	Greedy Register Allocator	18	original	2.100
+on	k1	Register Coalescer	19	clean	4.200
+on	k1	Live Interval Analysis	19	clean	1.400
+on	k1	Greedy Register Allocator	19	clean	2.100
+on	k1	Live Variable Analysis	19	clean	0.600
+on	k1	Register Coalescer	19	original	4.200
+on	k1	Live Variable Analysis	19	original	2.500
+on	k1	Live Interval Analysis	19	original	1.900
+on	k1	Greedy Register Allocator	19	original	2.100
+on	k1	Register Coalescer	20	original	4.200
+on	k1	Live Variable Analysis	20	original	2.500
+on	k1	Live Interval Analysis	20	original	1.400
+on	k1	Greedy Register Allocator	20	original	2.100
+on	k1	Register Coalescer	20	clean	4.200
+on	k1	Live Interval Analysis	20	clean	1.300
+on	k1	Greedy Register Allocator	20	clean	2.100
+on	k1	Live Variable Analysis	20	clean	0.600
+on	k1	Register Coalescer	21	original	4.500
+on	k1	Live Variable Analysis	21	original	2.500
+on	k1	Live Interval Analysis	21	original	1.500
+on	k1	Greedy Register Allocator	21	original	2.100
+on	k1	Register Coalescer	21	clean	4.200
+on	k1	Live Interval Analysis	21	clean	1.400
+on	k1	Greedy Register Allocator	21	clean	2.100
+on	k1	Live Variable Analysis	21	clean	0.600
+on	k1	Register Coalescer	22	original	4.300
+on	k1	Live Variable Analysis	22	original	2.500
+on	k1	Live Interval Analysis	22	original	1.400
+on	k1	Greedy Register Allocator	22	original	2.200
+on	k1	Register Coalescer	22	clean	4.400
+on	k1	Live Interval Analysis	22	clean	1.400
+on	k1	Greedy Register Allocator	22	clean	2.200
+on	k1	Live Variable Analysis	22	clean	0.600
+on	k1	Register Coalescer	23	original	4.400
+on	k1	Live Variable Analysis	23	original	2.600
+on	k1	Live Interval Analysis	23	original	1.500
+on	k1	Greedy Register Allocator	23	original	2.100
+on	k1	Register Coalescer	23	clean	4.300
+on	k1	Greedy Register Allocator	23	clean	2.300
+on	k1	Live Interval Analysis	23	clean	1.400
+on	k1	Live Variable Analysis	23	clean	0.600
+off	k0-pgr2	generation	0	original	80.575
+off	k0-pgr2	generation	0	clean	78.869
+off	k0-pgr2	generation	1	clean	78.939
+off	k0-pgr2	generation	1	original	80.519
+off	k0-pgr2	generation	2	original	80.895
+off	k0-pgr2	generation	2	clean	78.616
+off	k0-pgr2	generation	3	original	80.706
+off	k0-pgr2	generation	3	clean	78.619
+off	k0-pgr2	generation	4	clean	78.941
+off	k0-pgr2	generation	4	original	81.480
+off	k0-pgr2	generation	5	clean	78.697
+off	k0-pgr2	generation	5	original	80.669
+off	k0-pgr2	generation	6	original	80.036
+off	k0-pgr2	generation	6	clean	78.727
+off	k0-pgr2	generation	7	original	80.811
+off	k0-pgr2	generation	7	clean	78.881
+off	k0-pgr2	generation	8	original	80.601
+off	k0-pgr2	generation	8	clean	78.725
+off	k0-pgr2	generation	9	original	80.448
+off	k0-pgr2	generation	9	clean	79.835
+off	k0-pgr2	generation	10	clean	79.029
+off	k0-pgr2	generation	10	original	81.065
+off	k0-pgr2	generation	11	clean	79.876
+off	k0-pgr2	generation	11	original	81.006
+off	k0-pgr2	generation	12	clean	79.375
+off	k0-pgr2	generation	12	original	80.760
+off	k0-pgr2	generation	13	clean	79.541
+off	k0-pgr2	generation	13	original	80.453
+off	k0-pgr2	generation	14	original	80.741
+off	k0-pgr2	generation	14	clean	79.098
+off	k0-pgr2	generation	15	clean	79.155
+off	k0-pgr2	generation	15	original	80.895
+off	k0-pgr2	generation	16	clean	79.024
+off	k0-pgr2	generation	16	original	81.231
+off	k0-pgr2	generation	17	original	81.721
+off	k0-pgr2	generation	17	clean	79.602
+off	k0-pgr2	generation	18	clean	78.918
+off	k0-pgr2	generation	18	original	80.685
+off	k0-pgr2	generation	19	original	80.774
+off	k0-pgr2	generation	19	clean	78.780
+off	k0-pgr2	generation	20	clean	78.840
+off	k0-pgr2	generation	20	original	80.549
+off	k0-pgr2	generation	21	clean	78.985
+off	k0-pgr2	generation	21	original	81.372
+off	k0-pgr2	generation	22	clean	78.831
+off	k0-pgr2	generation	22	original	80.828
+off	k0-pgr2	generation	23	original	81.398
+off	k0-pgr2	generation	23	clean	79.552
+off	k0-pgr2	generation	24	original	80.199
+off	k0-pgr2	generation	24	clean	78.657
+off	k0-pgr2	generation	25	clean	79.052
+off	k0-pgr2	generation	25	original	80.248
+off	k0-pgr2	generation	26	original	80.876
+off	k0-pgr2	generation	26	clean	79.118
+off	k0-pgr2	generation	27	original	80.458
+off	k0-pgr2	generation	27	clean	80.865
+off	k0-pgr2	generation	28	clean	79.234
+off	k0-pgr2	generation	28	original	80.834
+off	k0-pgr2	generation	29	clean	79.040
+off	k0-pgr2	generation	29	original	81.634
+off	k0-pgr2	generation	30	clean	79.154
+off	k0-pgr2	generation	30	original	80.553
+off	k0-pgr2	generation	31	clean	78.985
+off	k0-pgr2	generation	31	original	80.092
+off	k0-pgr2	generation	32	clean	79.030
+off	k0-pgr2	generation	32	original	80.486
+off	k0-pgr2	generation	33	original	80.334
+off	k0-pgr2	generation	33	clean	79.042
+off	k0-pgr2	generation	34	clean	79.454
+off	k0-pgr2	generation	34	original	80.996
+off	k0-pgr2	generation	35	original	80.574
+off	k0-pgr2	generation	35	clean	80.480
+off	k0-pgr2	generation	36	original	80.383
+off	k0-pgr2	generation	36	clean	79.181
+off	k0-pgr2	generation	37	clean	78.930
+off	k0-pgr2	generation	37	original	80.727
+off	k0-pgr2	generation	38	original	80.988
+off	k0-pgr2	generation	38	clean	78.521
+off	k0-pgr2	generation	39	original	80.681
+off	k0-pgr2	generation	39	clean	78.630
+off	k0-pgr2	generation	40	clean	78.638
+off	k0-pgr2	generation	40	original	80.512
+off	k0-pgr2	generation	41	clean	78.737
+off	k0-pgr2	generation	41	original	80.855
+off	k0-pgr2	generation	42	clean	79.986
+off	k0-pgr2	generation	42	original	80.594
+off	k0-pgr2	generation	43	original	80.687
+off	k0-pgr2	generation	43	clean	79.354
+off	k0-pgr2	generation	44	original	80.955
+off	k0-pgr2	generation	44	clean	78.906
+off	k0-pgr2	generation	45	clean	79.560
+off	k0-pgr2	generation	45	original	80.374
+off	k0-pgr2	generation	46	clean	78.988
+off	k0-pgr2	generation	46	original	80.472
+off	k0-pgr2	generation	47	clean	78.896
+off	k0-pgr2	generation	47	original	80.981
+off	k0-pgr2	Register Coalescer	0	original	4.900
+off	k0-pgr2	Live Variable Analysis	0	original	2.300
+off	k0-pgr2	Live Interval Analysis	0	original	1.200
+off	k0-pgr2	Greedy Register Allocator	0	original	1.900
+off	k0-pgr2	Register Coalescer	0	clean	4.700
+off	k0-pgr2	Live Interval Analysis	0	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	0	clean	1.900
+off	k0-pgr2	Live Variable Analysis	0	clean	0.600
+off	k0-pgr2	Register Coalescer	1	original	4.800
+off	k0-pgr2	Live Variable Analysis	1	original	2.300
+off	k0-pgr2	Live Interval Analysis	1	original	1.200
+off	k0-pgr2	Greedy Register Allocator	1	original	1.800
+off	k0-pgr2	Register Coalescer	1	clean	4.700
+off	k0-pgr2	Live Interval Analysis	1	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	1	clean	1.900
+off	k0-pgr2	Live Variable Analysis	1	clean	0.500
+off	k0-pgr2	Register Coalescer	2	original	4.800
+off	k0-pgr2	Live Variable Analysis	2	original	2.300
+off	k0-pgr2	Live Interval Analysis	2	original	1.100
+off	k0-pgr2	Greedy Register Allocator	2	original	1.900
+off	k0-pgr2	Register Coalescer	2	clean	4.800
+off	k0-pgr2	Live Interval Analysis	2	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	2	clean	1.900
+off	k0-pgr2	Live Variable Analysis	2	clean	0.600
+off	k0-pgr2	Register Coalescer	3	original	4.800
+off	k0-pgr2	Live Variable Analysis	3	original	2.300
+off	k0-pgr2	Live Interval Analysis	3	original	1.200
+off	k0-pgr2	Greedy Register Allocator	3	original	1.900
+off	k0-pgr2	Register Coalescer	3	clean	4.800
+off	k0-pgr2	Live Interval Analysis	3	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	3	clean	1.800
+off	k0-pgr2	Live Variable Analysis	3	clean	0.500
+off	k0-pgr2	Register Coalescer	4	original	4.800
+off	k0-pgr2	Live Variable Analysis	4	original	2.200
+off	k0-pgr2	Live Interval Analysis	4	original	1.200
+off	k0-pgr2	Greedy Register Allocator	4	original	1.900
+off	k0-pgr2	Register Coalescer	4	clean	4.700
+off	k0-pgr2	Live Interval Analysis	4	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	4	clean	1.900
+off	k0-pgr2	Live Variable Analysis	4	clean	0.600
+off	k0-pgr2	Register Coalescer	5	original	4.800
+off	k0-pgr2	Live Variable Analysis	5	original	2.300
+off	k0-pgr2	Live Interval Analysis	5	original	1.100
+off	k0-pgr2	Greedy Register Allocator	5	original	1.900
+off	k0-pgr2	Register Coalescer	5	clean	4.800
+off	k0-pgr2	Live Interval Analysis	5	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	5	clean	1.900
+off	k0-pgr2	Live Variable Analysis	5	clean	0.600
+off	k0-pgr2	Register Coalescer	6	clean	4.800
+off	k0-pgr2	Live Interval Analysis	6	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	6	clean	1.900
+off	k0-pgr2	Live Variable Analysis	6	clean	0.600
+off	k0-pgr2	Register Coalescer	6	original	4.800
+off	k0-pgr2	Live Variable Analysis	6	original	2.300
+off	k0-pgr2	Live Interval Analysis	6	original	1.200
+off	k0-pgr2	Greedy Register Allocator	6	original	1.900
+off	k0-pgr2	Register Coalescer	7	clean	4.800
+off	k0-pgr2	Live Interval Analysis	7	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	7	clean	1.900
+off	k0-pgr2	Live Variable Analysis	7	clean	0.600
+off	k0-pgr2	Register Coalescer	7	original	4.900
+off	k0-pgr2	Live Variable Analysis	7	original	2.300
+off	k0-pgr2	Live Interval Analysis	7	original	1.200
+off	k0-pgr2	Greedy Register Allocator	7	original	1.900
+off	k0-pgr2	Register Coalescer	8	original	4.800
+off	k0-pgr2	Live Variable Analysis	8	original	2.200
+off	k0-pgr2	Live Interval Analysis	8	original	1.200
+off	k0-pgr2	Greedy Register Allocator	8	original	1.900
+off	k0-pgr2	Register Coalescer	8	clean	4.900
+off	k0-pgr2	Live Interval Analysis	8	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	8	clean	2.000
+off	k0-pgr2	Live Variable Analysis	8	clean	0.600
+off	k0-pgr2	Register Coalescer	9	original	4.800
+off	k0-pgr2	Live Variable Analysis	9	original	2.300
+off	k0-pgr2	Live Interval Analysis	9	original	1.200
+off	k0-pgr2	Greedy Register Allocator	9	original	1.800
+off	k0-pgr2	Register Coalescer	9	clean	4.800
+off	k0-pgr2	Live Interval Analysis	9	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	9	clean	1.900
+off	k0-pgr2	Live Variable Analysis	9	clean	0.600
+off	k0-pgr2	Register Coalescer	10	clean	4.700
+off	k0-pgr2	Live Interval Analysis	10	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	10	clean	1.900
+off	k0-pgr2	Live Variable Analysis	10	clean	0.600
+off	k0-pgr2	Register Coalescer	10	original	4.900
+off	k0-pgr2	Live Variable Analysis	10	original	2.300
+off	k0-pgr2	Live Interval Analysis	10	original	1.200
+off	k0-pgr2	Greedy Register Allocator	10	original	1.900
+off	k0-pgr2	Register Coalescer	11	original	4.800
+off	k0-pgr2	Live Variable Analysis	11	original	2.300
+off	k0-pgr2	Greedy Register Allocator	11	original	2.200
+off	k0-pgr2	Live Interval Analysis	11	original	1.100
+off	k0-pgr2	Register Coalescer	11	clean	4.800
+off	k0-pgr2	Live Interval Analysis	11	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	11	clean	1.900
+off	k0-pgr2	Live Variable Analysis	11	clean	0.700
+off	k0-pgr2	Register Coalescer	12	clean	4.700
+off	k0-pgr2	Live Interval Analysis	12	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	12	clean	1.900
+off	k0-pgr2	Live Variable Analysis	12	clean	0.500
+off	k0-pgr2	Register Coalescer	12	original	4.800
+off	k0-pgr2	Live Variable Analysis	12	original	2.300
+off	k0-pgr2	Live Interval Analysis	12	original	1.200
+off	k0-pgr2	Greedy Register Allocator	12	original	1.900
+off	k0-pgr2	Register Coalescer	13	original	4.800
+off	k0-pgr2	Live Variable Analysis	13	original	2.300
+off	k0-pgr2	Live Interval Analysis	13	original	1.200
+off	k0-pgr2	Greedy Register Allocator	13	original	1.900
+off	k0-pgr2	Register Coalescer	13	clean	4.700
+off	k0-pgr2	Live Interval Analysis	13	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	13	clean	1.900
+off	k0-pgr2	Live Variable Analysis	13	clean	0.600
+off	k0-pgr2	Register Coalescer	14	original	4.800
+off	k0-pgr2	Live Variable Analysis	14	original	2.300
+off	k0-pgr2	Live Interval Analysis	14	original	1.100
+off	k0-pgr2	Greedy Register Allocator	14	original	1.900
+off	k0-pgr2	Register Coalescer	14	clean	4.900
+off	k0-pgr2	Live Interval Analysis	14	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	14	clean	1.900
+off	k0-pgr2	Live Variable Analysis	14	clean	0.600
+off	k0-pgr2	Register Coalescer	15	original	5.000
+off	k0-pgr2	Live Variable Analysis	15	original	2.200
+off	k0-pgr2	Live Interval Analysis	15	original	1.200
+off	k0-pgr2	Greedy Register Allocator	15	original	1.900
+off	k0-pgr2	Register Coalescer	15	clean	4.800
+off	k0-pgr2	Live Interval Analysis	15	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	15	clean	1.900
+off	k0-pgr2	Live Variable Analysis	15	clean	0.600
+off	k0-pgr2	Register Coalescer	16	clean	4.800
+off	k0-pgr2	Live Interval Analysis	16	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	16	clean	1.800
+off	k0-pgr2	Live Variable Analysis	16	clean	0.500
+off	k0-pgr2	Register Coalescer	16	original	4.800
+off	k0-pgr2	Live Variable Analysis	16	original	2.300
+off	k0-pgr2	Greedy Register Allocator	16	original	2.000
+off	k0-pgr2	Live Interval Analysis	16	original	1.100
+off	k0-pgr2	Register Coalescer	17	original	4.800
+off	k0-pgr2	Live Variable Analysis	17	original	2.300
+off	k0-pgr2	Live Interval Analysis	17	original	1.200
+off	k0-pgr2	Greedy Register Allocator	17	original	1.900
+off	k0-pgr2	Register Coalescer	17	clean	4.700
+off	k0-pgr2	Live Interval Analysis	17	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	17	clean	1.900
+off	k0-pgr2	Live Variable Analysis	17	clean	0.600
+off	k0-pgr2	Register Coalescer	18	original	4.800
+off	k0-pgr2	Live Variable Analysis	18	original	2.300
+off	k0-pgr2	Live Interval Analysis	18	original	1.100
+off	k0-pgr2	Greedy Register Allocator	18	original	1.900
+off	k0-pgr2	Register Coalescer	18	clean	4.800
+off	k0-pgr2	Live Interval Analysis	18	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	18	clean	1.900
+off	k0-pgr2	Live Variable Analysis	18	clean	0.600
+off	k0-pgr2	Register Coalescer	19	original	4.800
+off	k0-pgr2	Live Variable Analysis	19	original	2.200
+off	k0-pgr2	Live Interval Analysis	19	original	1.200
+off	k0-pgr2	Greedy Register Allocator	19	original	1.900
+off	k0-pgr2	Register Coalescer	19	clean	4.700
+off	k0-pgr2	Live Interval Analysis	19	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	19	clean	1.900
+off	k0-pgr2	Live Variable Analysis	19	clean	0.600
+off	k0-pgr2	Register Coalescer	20	original	4.800
+off	k0-pgr2	Live Variable Analysis	20	original	2.300
+off	k0-pgr2	Live Interval Analysis	20	original	1.200
+off	k0-pgr2	Greedy Register Allocator	20	original	1.900
+off	k0-pgr2	Register Coalescer	20	clean	4.900
+off	k0-pgr2	Live Interval Analysis	20	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	20	clean	1.900
+off	k0-pgr2	Live Variable Analysis	20	clean	0.600
+off	k0-pgr2	Register Coalescer	21	clean	4.800
+off	k0-pgr2	Live Interval Analysis	21	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	21	clean	1.900
+off	k0-pgr2	Live Variable Analysis	21	clean	0.600
+off	k0-pgr2	Register Coalescer	21	original	4.800
+off	k0-pgr2	Live Variable Analysis	21	original	2.300
+off	k0-pgr2	Live Interval Analysis	21	original	1.200
+off	k0-pgr2	Greedy Register Allocator	21	original	1.800
+off	k0-pgr2	Register Coalescer	22	original	4.800
+off	k0-pgr2	Live Variable Analysis	22	original	2.300
+off	k0-pgr2	Live Interval Analysis	22	original	1.100
+off	k0-pgr2	Greedy Register Allocator	22	original	1.900
+off	k0-pgr2	Register Coalescer	22	clean	4.700
+off	k0-pgr2	Live Interval Analysis	22	clean	1.100
+off	k0-pgr2	Greedy Register Allocator	22	clean	1.900
+off	k0-pgr2	Live Variable Analysis	22	clean	0.500
+off	k0-pgr2	Register Coalescer	23	clean	4.800
+off	k0-pgr2	Live Interval Analysis	23	clean	1.200
+off	k0-pgr2	Greedy Register Allocator	23	clean	1.900
+off	k0-pgr2	Live Variable Analysis	23	clean	0.600
+off	k0-pgr2	Register Coalescer	23	original	4.800
+off	k0-pgr2	Live Variable Analysis	23	original	2.300
+off	k0-pgr2	Live Interval Analysis	23	original	1.200
+off	k0-pgr2	Greedy Register Allocator	23	original	1.900
+off	k1	generation	0	original	81.905
+off	k1	generation	0	clean	80.175
+off	k1	generation	1	original	80.847
+off	k1	generation	1	clean	80.063
+off	k1	generation	2	clean	79.402
+off	k1	generation	2	original	81.570
+off	k1	generation	3	original	81.631
+off	k1	generation	3	clean	79.731
+off	k1	generation	4	clean	79.578
+off	k1	generation	4	original	80.945
+off	k1	generation	5	clean	79.665
+off	k1	generation	5	original	83.389
+off	k1	generation	6	original	81.840
+off	k1	generation	6	clean	80.251
+off	k1	generation	7	original	81.791
+off	k1	generation	7	clean	80.242
+off	k1	generation	8	original	81.899
+off	k1	generation	8	clean	80.579
+off	k1	generation	9	original	81.194
+off	k1	generation	9	clean	79.835
+off	k1	generation	10	clean	79.501
+off	k1	generation	10	original	81.118
+off	k1	generation	11	original	81.088
+off	k1	generation	11	clean	81.153
+off	k1	generation	12	original	83.812
+off	k1	generation	12	clean	80.594
+off	k1	generation	13	original	81.595
+off	k1	generation	13	clean	79.268
+off	k1	generation	14	original	81.420
+off	k1	generation	14	clean	79.911
+off	k1	generation	15	original	82.955
+off	k1	generation	15	clean	80.319
+off	k1	generation	16	original	81.993
+off	k1	generation	16	clean	80.017
+off	k1	generation	17	clean	79.236
+off	k1	generation	17	original	83.000
+off	k1	generation	18	original	81.648
+off	k1	generation	18	clean	80.425
+off	k1	generation	19	original	82.122
+off	k1	generation	19	clean	80.339
+off	k1	generation	20	clean	79.659
+off	k1	generation	20	original	81.193
+off	k1	generation	21	clean	80.836
+off	k1	generation	21	original	80.499
+off	k1	generation	22	clean	79.380
+off	k1	generation	22	original	81.462
+off	k1	generation	23	original	81.366
+off	k1	generation	23	clean	80.500
+off	k1	generation	24	clean	79.671
+off	k1	generation	24	original	81.783
+off	k1	generation	25	clean	79.554
+off	k1	generation	25	original	81.139
+off	k1	generation	26	original	81.200
+off	k1	generation	26	clean	80.076
+off	k1	generation	27	clean	79.729
+off	k1	generation	27	original	80.842
+off	k1	generation	28	clean	79.875
+off	k1	generation	28	original	81.099
+off	k1	generation	29	clean	79.891
+off	k1	generation	29	original	81.395
+off	k1	generation	30	original	81.516
+off	k1	generation	30	clean	79.330
+off	k1	generation	31	clean	79.148
+off	k1	generation	31	original	81.497
+off	k1	generation	32	clean	79.177
+off	k1	generation	32	original	81.487
+off	k1	generation	33	original	81.034
+off	k1	generation	33	clean	79.799
+off	k1	generation	34	clean	79.955
+off	k1	generation	34	original	81.292
+off	k1	generation	35	clean	79.931
+off	k1	generation	35	original	81.367
+off	k1	generation	36	original	82.780
+off	k1	generation	36	clean	80.854
+off	k1	generation	37	original	82.029
+off	k1	generation	37	clean	80.459
+off	k1	generation	38	original	81.659
+off	k1	generation	38	clean	80.072
+off	k1	generation	39	original	81.669
+off	k1	generation	39	clean	80.524
+off	k1	generation	40	original	81.478
+off	k1	generation	40	clean	80.038
+off	k1	generation	41	clean	79.425
+off	k1	generation	41	original	81.901
+off	k1	generation	42	original	81.632
+off	k1	generation	42	clean	80.151
+off	k1	generation	43	original	81.344
+off	k1	generation	43	clean	79.662
+off	k1	generation	44	original	81.826
+off	k1	generation	44	clean	79.524
+off	k1	generation	45	clean	80.758
+off	k1	generation	45	original	81.476
+off	k1	generation	46	original	81.479
+off	k1	generation	46	clean	79.501
+off	k1	generation	47	clean	80.431
+off	k1	generation	47	original	81.391
+off	k1	Register Coalescer	0	original	3.500
+off	k1	Live Variable Analysis	0	original	2.500
+off	k1	Live Interval Analysis	0	original	1.300
+off	k1	Greedy Register Allocator	0	original	2.000
+off	k1	Register Coalescer	0	clean	3.500
+off	k1	Live Interval Analysis	0	clean	1.400
+off	k1	Greedy Register Allocator	0	clean	2.000
+off	k1	Live Variable Analysis	0	clean	0.600
+off	k1	Register Coalescer	1	clean	3.400
+off	k1	Live Interval Analysis	1	clean	1.300
+off	k1	Greedy Register Allocator	1	clean	1.900
+off	k1	Live Variable Analysis	1	clean	0.600
+off	k1	Register Coalescer	1	original	3.600
+off	k1	Live Variable Analysis	1	original	2.500
+off	k1	Live Interval Analysis	1	original	1.300
+off	k1	Greedy Register Allocator	1	original	2.000
+off	k1	Register Coalescer	2	original	3.500
+off	k1	Live Variable Analysis	2	original	2.500
+off	k1	Live Interval Analysis	2	original	1.400
+off	k1	Greedy Register Allocator	2	original	2.100
+off	k1	Register Coalescer	2	clean	3.500
+off	k1	Live Interval Analysis	2	clean	1.300
+off	k1	Greedy Register Allocator	2	clean	2.000
+off	k1	Live Variable Analysis	2	clean	0.600
+off	k1	Register Coalescer	3	original	3.700
+off	k1	Live Variable Analysis	3	original	2.400
+off	k1	Live Interval Analysis	3	original	1.400
+off	k1	Greedy Register Allocator	3	original	2.100
+off	k1	Register Coalescer	3	clean	3.500
+off	k1	Live Interval Analysis	3	clean	1.400
+off	k1	Greedy Register Allocator	3	clean	2.000
+off	k1	Live Variable Analysis	3	clean	0.600
+off	k1	Register Coalescer	4	original	3.800
+off	k1	Live Variable Analysis	4	original	2.600
+off	k1	Live Interval Analysis	4	original	1.400
+off	k1	Greedy Register Allocator	4	original	2.100
+off	k1	Register Coalescer	4	clean	3.500
+off	k1	Live Interval Analysis	4	clean	1.400
+off	k1	Greedy Register Allocator	4	clean	2.100
+off	k1	Live Variable Analysis	4	clean	0.600
+off	k1	Register Coalescer	5	original	3.500
+off	k1	Live Variable Analysis	5	original	2.500
+off	k1	Live Interval Analysis	5	original	1.300
+off	k1	Greedy Register Allocator	5	original	2.000
+off	k1	Register Coalescer	5	clean	3.500
+off	k1	Live Interval Analysis	5	clean	1.300
+off	k1	Greedy Register Allocator	5	clean	2.000
+off	k1	Live Variable Analysis	5	clean	0.600
+off	k1	Register Coalescer	6	original	3.600
+off	k1	Live Variable Analysis	6	original	2.500
+off	k1	Live Interval Analysis	6	original	1.400
+off	k1	Greedy Register Allocator	6	original	2.100
+off	k1	Register Coalescer	6	clean	3.500
+off	k1	Live Interval Analysis	6	clean	1.400
+off	k1	Greedy Register Allocator	6	clean	1.900
+off	k1	Live Variable Analysis	6	clean	0.600
+off	k1	Register Coalescer	7	original	3.600
+off	k1	Live Variable Analysis	7	original	2.500
+off	k1	Live Interval Analysis	7	original	1.400
+off	k1	Greedy Register Allocator	7	original	2.000
+off	k1	Register Coalescer	7	clean	3.400
+off	k1	Live Interval Analysis	7	clean	1.300
+off	k1	Greedy Register Allocator	7	clean	2.000
+off	k1	Live Variable Analysis	7	clean	0.600
+off	k1	Register Coalescer	8	clean	3.400
+off	k1	Live Interval Analysis	8	clean	1.300
+off	k1	Greedy Register Allocator	8	clean	2.000
+off	k1	Live Variable Analysis	8	clean	0.600
+off	k1	Register Coalescer	8	original	3.600
+off	k1	Live Variable Analysis	8	original	2.500
+off	k1	Live Interval Analysis	8	original	1.400
+off	k1	Greedy Register Allocator	8	original	2.100
+off	k1	Register Coalescer	9	original	3.500
+off	k1	Live Variable Analysis	9	original	2.500
+off	k1	Live Interval Analysis	9	original	1.400
+off	k1	Greedy Register Allocator	9	original	2.000
+off	k1	Register Coalescer	9	clean	3.600
+off	k1	Live Interval Analysis	9	clean	1.400
+off	k1	Greedy Register Allocator	9	clean	2.000
+off	k1	Live Variable Analysis	9	clean	0.700
+off	k1	Register Coalescer	10	original	3.500
+off	k1	Live Variable Analysis	10	original	2.500
+off	k1	Live Interval Analysis	10	original	1.400
+off	k1	Greedy Register Allocator	10	original	2.000
+off	k1	Register Coalescer	10	clean	3.500
+off	k1	Live Interval Analysis	10	clean	1.400
+off	k1	Greedy Register Allocator	10	clean	2.000
+off	k1	Live Variable Analysis	10	clean	0.600
+off	k1	Register Coalescer	11	original	3.600
+off	k1	Live Variable Analysis	11	original	2.500
+off	k1	Live Interval Analysis	11	original	1.300
+off	k1	Greedy Register Allocator	11	original	2.200
+off	k1	Register Coalescer	11	clean	3.500
+off	k1	Live Interval Analysis	11	clean	1.300
+off	k1	Greedy Register Allocator	11	clean	2.000
+off	k1	Live Variable Analysis	11	clean	0.600
+off	k1	Register Coalescer	12	original	3.500
+off	k1	Live Variable Analysis	12	original	2.500
+off	k1	Live Interval Analysis	12	original	1.400
+off	k1	Greedy Register Allocator	12	original	2.200
+off	k1	Register Coalescer	12	clean	3.500
+off	k1	Live Interval Analysis	12	clean	1.300
+off	k1	Greedy Register Allocator	12	clean	1.900
+off	k1	Live Variable Analysis	12	clean	0.600
+off	k1	Register Coalescer	13	original	3.500
+off	k1	Live Variable Analysis	13	original	2.500
+off	k1	Live Interval Analysis	13	original	1.300
+off	k1	Greedy Register Allocator	13	original	2.100
+off	k1	Register Coalescer	13	clean	3.500
+off	k1	Live Interval Analysis	13	clean	1.400
+off	k1	Greedy Register Allocator	13	clean	2.000
+off	k1	Live Variable Analysis	13	clean	0.700
+off	k1	Register Coalescer	14	original	3.500
+off	k1	Live Variable Analysis	14	original	2.500
+off	k1	Live Interval Analysis	14	original	1.300
+off	k1	Greedy Register Allocator	14	original	2.100
+off	k1	Register Coalescer	14	clean	3.800
+off	k1	Live Interval Analysis	14	clean	1.400
+off	k1	Greedy Register Allocator	14	clean	2.200
+off	k1	Live Variable Analysis	14	clean	0.600
+off	k1	Register Coalescer	15	clean	3.500
+off	k1	Live Interval Analysis	15	clean	1.300
+off	k1	Greedy Register Allocator	15	clean	2.000
+off	k1	Live Variable Analysis	15	clean	0.600
+off	k1	Register Coalescer	15	original	3.500
+off	k1	Live Variable Analysis	15	original	2.500
+off	k1	Live Interval Analysis	15	original	1.400
+off	k1	Greedy Register Allocator	15	original	2.100
+off	k1	Register Coalescer	16	clean	3.500
+off	k1	Live Interval Analysis	16	clean	1.400
+off	k1	Greedy Register Allocator	16	clean	2.000
+off	k1	Live Variable Analysis	16	clean	0.600
+off	k1	Register Coalescer	16	original	3.600
+off	k1	Live Variable Analysis	16	original	2.500
+off	k1	Live Interval Analysis	16	original	1.400
+off	k1	Greedy Register Allocator	16	original	2.000
+off	k1	Register Coalescer	17	original	3.500
+off	k1	Live Variable Analysis	17	original	2.500
+off	k1	Live Interval Analysis	17	original	1.400
+off	k1	Greedy Register Allocator	17	original	2.100
+off	k1	Register Coalescer	17	clean	3.500
+off	k1	Live Interval Analysis	17	clean	1.300
+off	k1	Greedy Register Allocator	17	clean	1.900
+off	k1	Live Variable Analysis	17	clean	0.600
+off	k1	Register Coalescer	18	original	3.500
+off	k1	Live Variable Analysis	18	original	2.500
+off	k1	Live Interval Analysis	18	original	1.300
+off	k1	Greedy Register Allocator	18	original	2.100
+off	k1	Register Coalescer	18	clean	3.500
+off	k1	Live Interval Analysis	18	clean	1.300
+off	k1	Greedy Register Allocator	18	clean	2.000
+off	k1	Live Variable Analysis	18	clean	0.600
+off	k1	Register Coalescer	19	original	3.500
+off	k1	Live Variable Analysis	19	original	2.500
+off	k1	Live Interval Analysis	19	original	1.300
+off	k1	Greedy Register Allocator	19	original	2.000
+off	k1	Register Coalescer	19	clean	3.500
+off	k1	Live Interval Analysis	19	clean	1.300
+off	k1	Greedy Register Allocator	19	clean	2.000
+off	k1	Live Variable Analysis	19	clean	0.600
+off	k1	Register Coalescer	20	clean	3.500
+off	k1	Live Interval Analysis	20	clean	1.400
+off	k1	Greedy Register Allocator	20	clean	2.200
+off	k1	Live Variable Analysis	20	clean	0.600
+off	k1	Register Coalescer	20	original	3.500
+off	k1	Live Variable Analysis	20	original	2.500
+off	k1	Live Interval Analysis	20	original	1.300
+off	k1	Greedy Register Allocator	20	original	2.000
+off	k1	Register Coalescer	21	clean	3.500
+off	k1	Live Interval Analysis	21	clean	1.400
+off	k1	Greedy Register Allocator	21	clean	2.100
+off	k1	Live Variable Analysis	21	clean	0.600
+off	k1	Register Coalescer	21	original	3.500
+off	k1	Live Variable Analysis	21	original	2.400
+off	k1	Live Interval Analysis	21	original	1.400
+off	k1	Greedy Register Allocator	21	original	2.000
+off	k1	Register Coalescer	22	clean	3.500
+off	k1	Live Interval Analysis	22	clean	1.300
+off	k1	Greedy Register Allocator	22	clean	2.000
+off	k1	Live Variable Analysis	22	clean	0.600
+off	k1	Register Coalescer	22	original	3.500
+off	k1	Live Variable Analysis	22	original	2.500
+off	k1	Live Interval Analysis	22	original	1.300
+off	k1	Greedy Register Allocator	22	original	2.000
+off	k1	Register Coalescer	23	clean	3.400
+off	k1	Live Interval Analysis	23	clean	1.300
+off	k1	Greedy Register Allocator	23	clean	2.200
+off	k1	Live Variable Analysis	23	clean	0.600
+off	k1	Register Coalescer	23	original	3.500
+off	k1	Live Variable Analysis	23	original	2.500
+off	k1	Live Interval Analysis	23	original	1.400
+off	k1	Greedy Register Allocator	23	original	2.100

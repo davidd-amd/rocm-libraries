@@ -1,0 +1,46 @@
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -16,6 +16,7 @@
+ #include "llvm/CodeGen/LiveIntervals.h"
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/DepthFirstIterator.h"
++#include "llvm/ADT/SmallBitVector.h"
+ #include "llvm/ADT/SmallPtrSet.h"
+ #include "llvm/ADT/SmallVector.h"
+ #include "llvm/ADT/iterator_range.h"
+@@ -407,7 +408,16 @@
+   // Keep track of the PHIs that are in use.
+   SmallPtrSet<VNInfo*, 8> UsedPHIs;
+   // Blocks that have already been added to WorkList as live-out.
+-  SmallPtrSet<const MachineBasicBlock*, 16> LiveOut;
++  SmallBitVector LiveOut;
++  auto MarkLiveOut = [&](const MachineBasicBlock *Pred) {
++    if (LiveOut.empty())
++      LiveOut.resize(MF->getNumBlockIDs());
++    const unsigned Number = Pred->getNumber();
++    if (LiveOut.test(Number))
++      return false;
++    LiveOut.set(Number);
++    return true;
++  };
+
+   auto getSubRange = [](const LiveInterval &I, LaneBitmask M)
+         -> const LiveRange& {
+@@ -443,7 +453,7 @@
+         continue;
+       // The PHI is live, make sure the predecessors are live-out.
+       for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+-        if (!LiveOut.insert(Pred).second)
++        if (!MarkLiveOut(Pred))
+           continue;
+         SlotIndex Stop = Indexes->getMBBEndIdx(Pred);
+         // A predecessor is not required to have a live-out value for a PHI.
+@@ -459,7 +469,7 @@
+
+     // Make sure VNI is live-out from the predecessors.
+     for (const MachineBasicBlock *Pred : MBB->predecessors()) {
+-      if (!LiveOut.insert(Pred).second)
++      if (!MarkLiveOut(Pred))
+         continue;
+       SlotIndex Stop = Indexes->getMBBEndIdx(Pred);
+       if (VNInfo *OldVNI = OldRange.getVNInfoBefore(Stop)) {

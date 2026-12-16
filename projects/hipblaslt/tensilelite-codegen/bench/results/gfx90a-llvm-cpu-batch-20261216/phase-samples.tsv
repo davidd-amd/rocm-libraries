@@ -1,0 +1,335 @@
+lto	request	stage	symbol	samples
+on	k0-pgr2	live-variable end-of-block scan	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	241
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	92
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	47
+on	k0-pgr2	live-variable reset	std::vector<llvm::MachineInstr*, std::allocator<llvm::MachineInstr*>>::_M_fill_assign(unsigned long, llvm::MachineInstr* const&)	43
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	42
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	37
+on	k0-pgr2	coalescer interval joining	runtime/library	31
+on	k0-pgr2	live-interval analysis	runtime/library	25
+on	k0-pgr2	coalescer interval joining	llvm::TargetRegisterInfo::getCommonSuperRegClass(llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, unsigned int&, unsigned int&) const (.localalias)	23
+on	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	22
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::computeAssignment(unsigned int, (anonymous namespace)::JoinVals&)	19
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::extendInBlock(llvm::SlotIndex, llvm::SlotIndex)	14
+on	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::findReachingDefs(llvm::LiveRange&, llvm::MachineBasicBlock&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>) (.localalias)	12
+on	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::Grow(unsigned int) (.localalias)	10
+on	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::resetLiveOutMap() (.localalias)	10
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval::SubRange&, llvm::Register)	9
+on	k0-pgr2	live-interval analysis	llvm::LiveRange::extendInBlock(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex)	8
+on	k0-pgr2	live-interval analysis	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	7
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::updateRegDefsUses(llvm::Register, llvm::Register, unsigned int)	7
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::intervalIsInOneMBB(llvm::LiveInterval const&) const	7
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::joinCopy(llvm::MachineInstr*, bool&, llvm::SmallPtrSetImpl<llvm::MachineInstr*>&)	7
+on	k0-pgr2	live-interval analysis	llvm::LiveIntervalCalc::extendToUses(llvm::LiveRange&, llvm::Register, llvm::LaneBitmask, llvm::LiveInterval*) (.localalias)	7
+on	k0-pgr2	coalescer interval joining	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	6
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::find(llvm::SlotIndex)	5
+on	k0-pgr2	live-interval analysis	int llvm::array_pod_sort_comparator<unsigned int>(void const*, void const*)	5
+on	k0-pgr2	live-interval analysis	createDeadDef(llvm::SlotIndexes&, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LiveRange&, llvm::MachineOperand const&)	5
+on	k0-pgr2	live-variable instruction walk	runtime/library	5
+on	k0-pgr2	coalescer interval joining	llvm::MachineRegisterInfo::clearKillFlags(llvm::Register) const	5
+on	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::VarInfo::VarInfo(llvm::LiveVariables::VarInfo const&)	5
+on	k0-pgr2	live-interval analysis	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	4
+on	k0-pgr2	live-interval analysis	llvm::LiveIntervalCalc::calculate(llvm::LiveInterval&, bool)	4
+on	k0-pgr2	coalescer interval joining	llvm::LiveRangeUpdater::flush() (.part.0)	4
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::addUndefFlag(llvm::LiveInterval const&, llvm::SlotIndex, llvm::MachineOperand&, unsigned int)	4
+on	k0-pgr2	live-interval analysis	llvm::LiveIntervals::computeVirtRegs()	4
+on	k0-pgr2	live-variable instruction walk	llvm::MachineRegisterInfo::getVRegDef(llvm::Register) const	3
+on	k0-pgr2	coalescer interval joining	llvm::LiveRange::join(llvm::LiveRange&, int const*, int const*, llvm::SmallVectorImpl<llvm::VNInfo*>&)	3
+on	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::runOnInstr(llvm::MachineInstr&, llvm::SmallVectorImpl<llvm::Register>&, unsigned int)	3
+on	k0-pgr2	coalescer interval joining	llvm::MachineInstr::readsWritesVirtualRegister(llvm::Register, llvm::SmallVectorImpl<unsigned int>*) const	3
+on	k0-pgr2	coalescer interval joining	std::_Function_handler<void (llvm::LiveInterval::SubRange&), (anonymous namespace)::RegisterCoalescer::mergeSubRangeInto(llvm::LiveInterval&, llvm::LiveRange const&, llvm::LaneBitmask, llvm::CoalescerPair&, unsigned int)::$_0>::_M_invoke(std::_Any_data const&, llvm::LiveInterval::SubRange&)	3
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::pruneValues((anonymous namespace)::JoinVals&, llvm::SmallVectorImpl<llvm::SlotIndex>&, bool)	3
+on	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::doFind(void const*) const	3
+on	k0-pgr2	coalescer interval joining	llvm::CoalescerPair::setRegisters(llvm::MachineInstr const*)	3
+on	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegUse(llvm::Register, llvm::MachineBasicBlock*, llvm::MachineInstr&)	3
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::run(llvm::MachineFunction&)	3
+on	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegDef(llvm::Register, llvm::MachineInstr&)	2
+on	k0-pgr2	live-variable end-of-block scan	llvm::MachineInstr::addRegisterKilled(llvm::Register, llvm::TargetRegisterInfo const*, bool)	2
+on	k0-pgr2	live-interval analysis	llvm::MachineInstr::opIsRegDef(llvm::MachineOperand const&)	2
+on	k0-pgr2	coalescer interval joining	llvm::RegisterClassInfo::compute(llvm::TargetRegisterClass const*) const (.localalias)	2
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval*, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	2
+on	k0-pgr2	live-variable setup and edge uses	llvm::MachineInstr::addRegisterKilled(llvm::Register, llvm::TargetRegisterInfo const*, bool)	2
+on	k0-pgr2	live-interval analysis	(anonymous namespace)::CalcLiveRangeUtilBase<(anonymous namespace)::CalcLiveRangeUtilVector, llvm::LiveRange::Segment*, llvm::SmallVector<llvm::LiveRange::Segment, 2u>>::createDeadDef(llvm::SlotIndex, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>*, llvm::VNInfo*)	2
+on	k0-pgr2	live-interval analysis	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	2
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::JoinVals(llvm::LiveRange&, llvm::Register, unsigned int, llvm::LaneBitmask, llvm::SmallVectorImpl<llvm::VNInfo*>&, llvm::CoalescerPair const&, llvm::LiveIntervals*, llvm::TargetRegisterInfo const*, bool, bool)	2
+on	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	2
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::pruneSubRegValues(llvm::LiveInterval&, llvm::LaneBitmask&)	2
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::resolveConflicts((anonymous namespace)::JoinVals&)	2
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::eraseInstrs(llvm::SmallPtrSetImpl<llvm::MachineInstr*>&, llvm::SmallVectorImpl<llvm::Register>&, llvm::LiveInterval*)	2
+on	k0-pgr2	live-variable instruction walk	llvm::MachineBasicBlock** llvm::SmallVectorImpl<llvm::MachineBasicBlock*>::insert<std::reverse_iterator<llvm::MachineBasicBlock**>, void>(llvm::MachineBasicBlock**, std::reverse_iterator<llvm::MachineBasicBlock**>, std::reverse_iterator<llvm::MachineBasicBlock**>)	2
+on	k0-pgr2	coalescer interval joining	llvm::SlotIndexes::removeMachineInstrFromMaps(llvm::MachineInstr&, bool)	2
+on	k0-pgr2	coalescer interval joining	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	1
+on	k0-pgr2	live-interval analysis	llvm::SmallVectorBase<unsigned int>::grow_pod(void*, unsigned long, unsigned long)	1
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::computeDeadValues(llvm::LiveInterval&, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	1
+on	k0-pgr2	coalescer interval joining	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	1
+on	k0-pgr2	live-interval analysis	llvm::LiveInterval::removeEmptySubRanges() (.localalias)	1
+on	k0-pgr2	coalescer interval joining	llvm::CoalescerPair::isCoalescable(llvm::MachineInstr const*) const	1
+on	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandlePhysRegKill(llvm::Register, llvm::MachineInstr*)	1
+on	k0-pgr2	live-variable instruction walk	llvm::SmallVectorTemplateBase<llvm::LiveVariables::VarInfo, false>::moveElementsForGrow(llvm::LiveVariables::VarInfo*)	1
+on	k0-pgr2	coalescer interval joining	llvm::df_iterator<llvm::MachineBasicBlock*, llvm::df_iterator_default_set<llvm::MachineBasicBlock*, 9u>, true, llvm::GraphTraits<llvm::MachineBasicBlock*>>::toNext()	1
+on	k0-pgr2	live-variable end-of-block scan	std::pair<llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>*, bool> llvm::DenseMapBase<llvm::DenseMap<llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>, llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>::lookupOrInsertIntoBucket<llvm::MachineInstr* const&>(llvm::MachineInstr* const&)	1
+on	k0-pgr2	coalescer interval joining	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	1
+on	k0-pgr2	live-variable end-of-block scan	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	1
+on	k0-pgr2	live-variable setup and edge uses	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	1
+on	k0-pgr2	coalescer interval joining	unmapped	1
+on	k0-pgr2	live-interval analysis	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	1
+on	k0-pgr2	live-interval analysis	llvm::MachineRegisterInfo::getMaxLaneMaskForVReg(llvm::Register) const	1
+on	k0-pgr2	live-interval analysis	llvm::MachineInstr::setRegisterDefReadUndef(llvm::Register, bool)	1
+on	k0-pgr2	coalescer interval joining	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	1
+on	k0-pgr2	live-interval analysis	llvm::LiveIntervals::computeDeadValues(llvm::LiveInterval&, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	1
+on	k0-pgr2	live-variable end-of-block scan	llvm::MachineInstr::addRegisterDead(llvm::Register, llvm::TargetRegisterInfo const*, bool)	1
+on	k0-pgr2	live-interval analysis	bool llvm::any_of<llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)>(llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)) (.isra.0)	1
+on	k0-pgr2	coalescer interval joining	llvm::MachineRegisterInfo::isConstantPhysReg(llvm::MCRegister) const	1
+on	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::followCopyChain(llvm::VNInfo const*) const	1
+on	k0-pgr2	coalescer interval joining	llvm::LiveRangeCalc::findReachingDefs(llvm::LiveRange&, llvm::MachineBasicBlock&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>) (.localalias)	1
+on	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::pruneValue(llvm::LiveRange&, llvm::SlotIndex, llvm::SmallVectorImpl<llvm::SlotIndex>*)	1
+on	k0-pgr2	live-variable setup and edge uses	llvm::LiveVariables::analyze(llvm::MachineFunction&)	1
+on	k0-pgr2	coalescer interval joining	llvm::MachineFunction::deleteMachineInstr(llvm::MachineInstr*)	1
+on	k0-pgr2	coalescer interval joining	llvm::SIInstrInfo::getRegClass(llvm::MCInstrDesc const&, unsigned int, llvm::TargetRegisterInfo const*) const	1
+on	k0-pgr2	live-interval analysis	llvm::LiveIntervals::computeRegMasks()	1
+on	k1	live-variable end-of-block scan	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	246
+on	k1	coalescer interval joining	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	68
+on	k1	live-variable reset	std::vector<llvm::MachineInstr*, std::allocator<llvm::MachineInstr*>>::_M_fill_assign(unsigned long, llvm::MachineInstr* const&)	42
+on	k1	coalescer interval joining	llvm::TargetRegisterInfo::getCommonSuperRegClass(llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, unsigned int&, unsigned int&) const (.localalias)	41
+on	k1	coalescer interval joining	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	40
+on	k1	coalescer interval joining	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	37
+on	k1	live-interval analysis	runtime/library	34
+on	k1	coalescer interval joining	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	32
+on	k1	coalescer interval joining	runtime/library	17
+on	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	14
+on	k1	live-interval analysis	llvm::LiveRangeCalc::findReachingDefs(llvm::LiveRange&, llvm::MachineBasicBlock&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>) (.localalias)	13
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::computeAssignment(unsigned int, (anonymous namespace)::JoinVals&)	13
+on	k1	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegUse(llvm::Register, llvm::MachineBasicBlock*, llvm::MachineInstr&)	10
+on	k1	live-interval analysis	llvm::LiveRangeCalc::resetLiveOutMap() (.localalias)	9
+on	k1	live-interval analysis	llvm::LiveIntervalCalc::extendToUses(llvm::LiveRange&, llvm::Register, llvm::LaneBitmask, llvm::LiveInterval*) (.localalias)	9
+on	k1	live-interval analysis	llvm::LiveRange::extendInBlock(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex)	8
+on	k1	coalescer interval joining	llvm::LiveRange::extendInBlock(llvm::SlotIndex, llvm::SlotIndex)	8
+on	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::updateRegDefsUses(llvm::Register, llvm::Register, unsigned int)	8
+on	k1	coalescer interval joining	llvm::LiveRange::find(llvm::SlotIndex)	7
+on	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::joinCopy(llvm::MachineInstr*, bool&, llvm::SmallPtrSetImpl<llvm::MachineInstr*>&)	6
+on	k1	live-interval analysis	llvm::LiveIntervalCalc::calculate(llvm::LiveInterval&, bool)	6
+on	k1	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval::SubRange&, llvm::Register)	6
+on	k1	live-interval analysis	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	6
+on	k1	coalescer interval joining	llvm::LiveIntervals::intervalIsInOneMBB(llvm::LiveInterval const&) const	5
+on	k1	live-variable instruction walk	llvm::LiveVariables::runOnInstr(llvm::MachineInstr&, llvm::SmallVectorImpl<llvm::Register>&, unsigned int)	5
+on	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::Grow(unsigned int) (.localalias)	5
+on	k1	live-interval analysis	llvm::LiveIntervals::computeVirtRegs()	4
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::JoinVals(llvm::LiveRange&, llvm::Register, unsigned int, llvm::LaneBitmask, llvm::SmallVectorImpl<llvm::VNInfo*>&, llvm::CoalescerPair const&, llvm::LiveIntervals*, llvm::TargetRegisterInfo const*, bool, bool)	4
+on	k1	coalescer interval joining	llvm::LiveRangeUpdater::flush() (.part.0)	4
+on	k1	live-variable instruction walk	llvm::SmallVectorTemplateBase<llvm::LiveVariables::VarInfo, false>::moveElementsForGrow(llvm::LiveVariables::VarInfo*)	4
+on	k1	live-variable instruction walk	runtime/library	4
+on	k1	coalescer interval joining	llvm::RegisterClassInfo::compute(llvm::TargetRegisterClass const*) const (.localalias)	4
+on	k1	coalescer interval joining	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	4
+on	k1	live-interval analysis	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	3
+on	k1	live-interval analysis	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	3
+on	k1	live-interval analysis	createDeadDef(llvm::SlotIndexes&, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LiveRange&, llvm::MachineOperand const&)	3
+on	k1	coalescer interval joining	llvm::CoalescerPair::setRegisters(llvm::MachineInstr const*)	3
+on	k1	live-interval analysis	int llvm::array_pod_sort_comparator<unsigned int>(void const*, void const*)	3
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::resolveConflicts((anonymous namespace)::JoinVals&)	3
+on	k1	coalescer interval joining	llvm::LiveRange::join(llvm::LiveRange&, int const*, int const*, llvm::SmallVectorImpl<llvm::VNInfo*>&)	3
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneValues((anonymous namespace)::JoinVals&, llvm::SmallVectorImpl<llvm::SlotIndex>&, bool)	3
+on	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::run(llvm::MachineFunction&)	3
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneSubRegValues(llvm::LiveInterval&, llvm::LaneBitmask&)	3
+on	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::copyCoalesceWorkList(llvm::MutableArrayRef<llvm::MachineInstr*>)	3
+on	k1	live-variable instruction walk	llvm::LiveVariables::VarInfo::VarInfo(llvm::LiveVariables::VarInfo const&)	2
+on	k1	live-interval analysis	llvm::LiveIntervals::computeRegMasks()	2
+on	k1	live-variable setup and edge uses	llvm::MachineInstr::addRegisterKilled(llvm::Register, llvm::TargetRegisterInfo const*, bool)	2
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::eraseInstrs(llvm::SmallPtrSetImpl<llvm::MachineInstr*>&, llvm::SmallVectorImpl<llvm::Register>&, llvm::LiveInterval*)	2
+on	k1	live-interval analysis	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	2
+on	k1	coalescer interval joining	llvm::AMDGPUGenRegisterInfo::composeSubRegIndicesImpl(unsigned int, unsigned int) const	2
+on	k1	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegDef(llvm::Register, llvm::MachineInstr&)	2
+on	k1	live-interval analysis	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	2
+on	k1	live-interval analysis	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	2
+on	k1	coalescer interval joining	llvm::MachineInstr::readsWritesVirtualRegister(llvm::Register, llvm::SmallVectorImpl<unsigned int>*) const	2
+on	k1	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval*, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	1
+on	k1	live-interval analysis	llvm::LiveRangeUpdater::mergeSpills() (.localalias)	1
+on	k1	coalescer interval joining	llvm::SlotIndexes::removeMachineInstrFromMaps(llvm::MachineInstr&, bool)	1
+on	k1	live-variable instruction walk	llvm::MachineInstr::findRegisterDefOperandIdx(llvm::Register, llvm::TargetRegisterInfo const*, bool, bool) const (.localalias)	1
+on	k1	live-variable end-of-block scan	llvm::LiveVariables::analyze(llvm::MachineFunction&)	1
+on	k1	live-interval analysis	llvm::LiveIntervals::analyze(llvm::MachineFunction&)	1
+on	k1	live-variable end-of-block scan	std::pair<llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>*, bool> llvm::DenseMapBase<llvm::DenseMap<llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>, llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>::lookupOrInsertIntoBucket<llvm::MachineInstr* const&>(llvm::MachineInstr* const&)	1
+on	k1	live-interval analysis	llvm::MachineRegisterInfo::getMaxLaneMaskForVReg(llvm::Register) const	1
+on	k1	coalescer interval joining	llvm::SIRegisterInfo::shouldCoalesce(llvm::MachineInstr*, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, llvm::LiveIntervals&) const	1
+on	k1	live-variable end-of-block scan	std::pair<llvm::SmallSetIterator<unsigned int, 32u, std::less<unsigned int>>, bool> llvm::SmallSet<unsigned int, 32u, std::less<unsigned int>>::insertImpl<unsigned int>(unsigned int&&)	1
+on	k1	live-variable instruction walk	std::pair<llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>*, bool> llvm::DenseMapBase<llvm::DenseMap<llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>, llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>::lookupOrInsertIntoBucket<llvm::MachineInstr*, unsigned int>(llvm::MachineInstr*&&, unsigned int&&)	1
+on	k1	live-interval analysis	llvm::MachineInstr::opIsRegDef(llvm::MachineOperand const&)	1
+on	k1	live-interval analysis	llvm::GCNSubtarget::getRegisterInfo() const	1
+on	k1	coalescer interval joining	llvm::GCNSubtarget::getRegisterInfo() const	1
+on	k1	live-interval analysis	llvm::MachineInstr::setRegisterDefReadUndef(llvm::Register, bool)	1
+on	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::doFind(void const*) const	1
+on	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::addUndefFlag(llvm::LiveInterval const&, llvm::SlotIndex, llvm::MachineOperand&, unsigned int)	1
+on	k1	coalescer interval joining	llvm::MachineRegisterInfo::removeRegOperandFromUseList(llvm::MachineOperand*)	1
+on	k1	live-variable instruction walk	llvm::SmallVectorImpl<llvm::LiveVariables::VarInfo>::append(unsigned long, llvm::LiveVariables::VarInfo const&)	1
+on	k1	live-variable setup and edge uses	llvm::MachineInstr::addRegisterDead(llvm::Register, llvm::TargetRegisterInfo const*, bool)	1
+on	k1	coalescer interval joining	unmapped	1
+on	k1	coalescer interval joining	llvm::SmallPtrSetImpl<llvm::MachineInstr*>::insert(llvm::MachineInstr*)	1
+on	k1	live-interval analysis	llvm::LiveRangeCalc::updateSSA() (.localalias)	1
+on	k1	live-variable setup and edge uses	llvm::LiveVariables::analyzePHINodes(llvm::MachineFunction const&)	1
+on	k1	live-interval analysis	llvm::MachineInstr::addRegisterDead(llvm::Register, llvm::TargetRegisterInfo const*, bool)	1
+on	k1	coalescer interval joining	llvm::MachineRegisterInfo::clearKillFlags(llvm::Register) const	1
+on	k1	live-variable setup and edge uses	llvm::MachineBasicBlock** llvm::SmallVectorImpl<llvm::MachineBasicBlock*>::insert<std::reverse_iterator<llvm::MachineBasicBlock**>, void>(llvm::MachineBasicBlock**, std::reverse_iterator<llvm::MachineBasicBlock**>, std::reverse_iterator<llvm::MachineBasicBlock**>)	1
+on	k1	coalescer interval joining	llvm::LiveInterval::clearSubRanges()	1
+on	k1	live-variable instruction walk	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	1
+on	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneMainSegments(llvm::LiveInterval&, bool&)	1
+on	k1	live-variable instruction walk	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	1
+on	k1	live-variable setup and edge uses	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	1
+on	k1	coalescer interval joining	llvm::LiveRange::assign(llvm::LiveRange const&, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&)	1
+on	k1	coalescer interval joining	llvm::LiveIntervals::pruneValue(llvm::LiveRange&, llvm::SlotIndex, llvm::SmallVectorImpl<llvm::SlotIndex>*)	1
+on	k1	live-interval analysis	llvm::LiveRangeCalc::reset(llvm::MachineFunction const*, llvm::SlotIndexes*, llvm::MachineDominatorTree*, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>*)	1
+off	k0-pgr2	live-variable end-of-block scan	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	221
+off	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	76
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	49
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	47
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	43
+off	k0-pgr2	live-variable reset	std::vector<llvm::MachineInstr*, std::allocator<llvm::MachineInstr*>>::_M_fill_assign(unsigned long, llvm::MachineInstr* const&)	42
+off	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	28
+off	k0-pgr2	coalescer interval joining	runtime/library	22
+off	k0-pgr2	live-interval analysis	runtime/library	22
+off	k0-pgr2	coalescer interval joining	llvm::TargetRegisterInfo::getCommonSuperRegClass(llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, unsigned int&, unsigned int&) const (.localalias)	20
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::extendInBlock(llvm::SlotIndex, llvm::SlotIndex)	20
+off	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::Grow(unsigned int) (.localalias)	11
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::computeAssignment(unsigned int, (anonymous namespace)::JoinVals&)	9
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::resetLiveOutMap() (.localalias)	9
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::findReachingDefs(llvm::LiveRange&, llvm::MachineBasicBlock&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>) (.localalias)	8
+off	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval::SubRange&, llvm::Register)	8
+off	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegUse(llvm::Register, llvm::MachineBasicBlock*, llvm::MachineInstr&)	7
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::find(llvm::SlotIndex)	7
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	6
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::joinCopy(llvm::MachineInstr*, bool&, llvm::SmallPtrSetImpl<llvm::MachineInstr*>&)	6
+off	k0-pgr2	live-variable instruction walk	llvm::SmallVectorTemplateBase<llvm::LiveVariables::VarInfo, false>::moveElementsForGrow(llvm::LiveVariables::VarInfo*)	5
+off	k0-pgr2	live-interval analysis	llvm::LiveIntervalCalc::calculate(llvm::LiveInterval&, bool)	5
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::join(llvm::LiveRange&, int const*, int const*, llvm::SmallVectorImpl<llvm::VNInfo*>&)	5
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::updateRegDefsUses(llvm::Register, llvm::Register, unsigned int)	5
+off	k0-pgr2	live-interval analysis	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	5
+off	k0-pgr2	coalescer interval joining	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	5
+off	k0-pgr2	live-variable setup and edge uses	llvm::MachineInstr::addRegisterKilled(llvm::Register, llvm::TargetRegisterInfo const*, bool)	5
+off	k0-pgr2	live-interval analysis	llvm::LiveRange::extendInBlock(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex)	5
+off	k0-pgr2	coalescer interval joining	llvm::SmallPtrSetImplBase::doFind(void const*) const	5
+off	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::VarInfo::VarInfo(llvm::LiveVariables::VarInfo const&)	4
+off	k0-pgr2	live-interval analysis	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	4
+off	k0-pgr2	live-interval analysis	createDeadDef(llvm::SlotIndexes&, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LiveRange&, llvm::MachineOperand const&)	4
+off	k0-pgr2	live-interval analysis	llvm::LiveIntervals::computeRegMasks()	4
+off	k0-pgr2	live-interval analysis	int llvm::array_pod_sort_comparator<unsigned int>(void const*, void const*)	4
+off	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::runOnInstr(llvm::MachineInstr&, llvm::SmallVectorImpl<llvm::Register>&, unsigned int)	4
+off	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval*, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	4
+off	k0-pgr2	coalescer interval joining	llvm::SmallVectorBase<unsigned int>::grow_pod(void*, unsigned long, unsigned long)	3
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::pruneMainSegments(llvm::LiveInterval&, bool&)	3
+off	k0-pgr2	live-interval analysis	llvm::LiveInterval::computeSubRangeUndefs(llvm::SmallVectorImpl<llvm::SlotIndex>&, llvm::LaneBitmask, llvm::MachineRegisterInfo const&, llvm::SlotIndexes const&) const	3
+off	k0-pgr2	live-interval analysis	llvm::LiveIntervalCalc::extendToUses(llvm::LiveRange&, llvm::Register, llvm::LaneBitmask, llvm::LiveInterval*) (.localalias)	3
+off	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegDef(llvm::Register, llvm::MachineInstr&)	2
+off	k0-pgr2	coalescer interval joining	llvm::MachineRegisterInfo::clearKillFlags(llvm::Register) const	2
+off	k0-pgr2	coalescer interval joining	llvm::CoalescerPair::setRegisters(llvm::MachineInstr const*)	2
+off	k0-pgr2	coalescer interval joining	llvm::TargetRegisterInfo::getMatchingSuperRegClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*, unsigned int) const (.localalias)	2
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::run(llvm::MachineFunction&)	2
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::JoinVals(llvm::LiveRange&, llvm::Register, unsigned int, llvm::LaneBitmask, llvm::SmallVectorImpl<llvm::VNInfo*>&, llvm::CoalescerPair const&, llvm::LiveIntervals*, llvm::TargetRegisterInfo const*, bool, bool)	2
+off	k0-pgr2	coalescer interval joining	llvm::MachineInstr::readsWritesVirtualRegister(llvm::Register, llvm::SmallVectorImpl<unsigned int>*) const	2
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::pruneSubRegValues(llvm::LiveInterval&, llvm::LaneBitmask&)	2
+off	k0-pgr2	coalescer interval joining	llvm::SlotIndexes::removeMachineInstrFromMaps(llvm::MachineInstr&, bool)	2
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	2
+off	k0-pgr2	coalescer interval joining	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	2
+off	k0-pgr2	live-interval analysis	llvm::SmallVectorBase<unsigned int>::grow_pod(void*, unsigned long, unsigned long)	2
+off	k0-pgr2	coalescer interval joining	llvm::MachineFunction::deleteMachineInstr(llvm::MachineInstr*)	1
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeUpdater::flush() (.part.0)	1
+off	k0-pgr2	coalescer interval joining	llvm::LiveRange::extendInBlock(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex)	1
+off	k0-pgr2	live-variable instruction walk	llvm::MachineBasicBlock** llvm::SmallVectorImpl<llvm::MachineBasicBlock*>::insert<std::reverse_iterator<llvm::MachineBasicBlock**>, void>(llvm::MachineBasicBlock**, std::reverse_iterator<llvm::MachineBasicBlock**>, std::reverse_iterator<llvm::MachineBasicBlock**>)	1
+off	k0-pgr2	coalescer interval joining	compareMBBPriority((anonymous namespace)::MBBPriorityInfo const*, (anonymous namespace)::MBBPriorityInfo const*)	1
+off	k0-pgr2	live-interval analysis	(anonymous namespace)::CalcLiveRangeUtilBase<(anonymous namespace)::CalcLiveRangeUtilVector, llvm::LiveRange::Segment*, llvm::SmallVector<llvm::LiveRange::Segment, 2u>>::createDeadDef(llvm::SlotIndex, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>*, llvm::VNInfo*)	1
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::reset(llvm::MachineFunction const*, llvm::SlotIndexes*, llvm::MachineDominatorTree*, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>*)	1
+off	k0-pgr2	live-variable instruction walk	llvm::DenseMap<llvm::MachineInstr*, unsigned int, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, unsigned int>>::shrink_and_clear()	1
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::addUndefFlag(llvm::LiveInterval const&, llvm::SlotIndex, llvm::MachineOperand&, unsigned int)	1
+off	k0-pgr2	live-variable setup and edge uses	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	1
+off	k0-pgr2	coalescer interval joining	std::_Function_handler<void (llvm::LiveInterval::SubRange&), (anonymous namespace)::RegisterCoalescer::mergeSubRangeInto(llvm::LiveInterval&, llvm::LiveRange const&, llvm::LaneBitmask, llvm::CoalescerPair&, unsigned int)::$_0>::_M_manager(std::_Any_data&, std::_Any_data const&, std::_Manager_operation)	1
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::applyTerminalRule(llvm::MachineInstr const&) const	1
+off	k0-pgr2	live-interval analysis	llvm::GCNSubtarget::getRegisterInfo() const	1
+off	k0-pgr2	coalescer interval joining	llvm::CoalescerPair::isCoalescable(llvm::MachineInstr const*) const	1
+off	k0-pgr2	coalescer interval joining	llvm::RegisterClassInfo::compute(llvm::TargetRegisterClass const*) const (.localalias)	1
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::adjustCopiesBackFrom(llvm::CoalescerPair const&, llvm::MachineInstr*)	1
+off	k0-pgr2	live-variable reset	llvm::LiveVariables::analyze(llvm::MachineFunction&)	1
+off	k0-pgr2	live-interval analysis	bool llvm::any_of<llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)>(llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)) (.isra.0)	1
+off	k0-pgr2	coalescer interval joining	std::_Rb_tree<llvm::LiveRange::Segment, llvm::LiveRange::Segment, std::_Identity<llvm::LiveRange::Segment>, std::less<llvm::LiveRange::Segment>, std::allocator<llvm::LiveRange::Segment>>::_M_erase(std::_Rb_tree_node<llvm::LiveRange::Segment>*) (.isra.0)	1
+off	k0-pgr2	coalescer interval joining	llvm::SIRegisterInfo::shouldCoalesce(llvm::MachineInstr*, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, llvm::LiveIntervals&) const	1
+off	k0-pgr2	live-interval analysis	llvm::LiveRangeCalc::updateSSA() (.localalias)	1
+off	k0-pgr2	live-variable instruction walk	llvm::LiveVariables::HandlePhysRegKill(llvm::Register, llvm::MachineInstr*)	1
+off	k0-pgr2	live-variable instruction walk	runtime/library	1
+off	k0-pgr2	coalescer interval joining	(anonymous namespace)::JoinVals::eraseInstrs(llvm::SmallPtrSetImpl<llvm::MachineInstr*>&, llvm::SmallVectorImpl<llvm::Register>&, llvm::LiveInterval*)	1
+off	k0-pgr2	coalescer interval joining	llvm::LiveIntervals::intervalIsInOneMBB(llvm::LiveInterval const&) const	1
+off	k1	live-variable end-of-block scan	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	246
+off	k1	live-variable reset	std::vector<llvm::MachineInstr*, std::allocator<llvm::MachineInstr*>>::_M_fill_assign(unsigned long, llvm::MachineInstr* const&)	53
+off	k1	coalescer interval joining	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	47
+off	k1	coalescer interval joining	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	38
+off	k1	coalescer interval joining	llvm::TargetRegisterInfo::getCommonSuperRegClass(llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, unsigned int&, unsigned int&) const (.localalias)	36
+off	k1	live-interval analysis	runtime/library	34
+off	k1	coalescer interval joining	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	29
+off	k1	coalescer interval joining	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	23
+off	k1	live-interval analysis	llvm::LiveRangeCalc::findReachingDefs(llvm::LiveRange&, llvm::MachineBasicBlock&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>) (.localalias)	23
+off	k1	coalescer interval joining	runtime/library	15
+off	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	12
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::computeAssignment(unsigned int, (anonymous namespace)::JoinVals&)	12
+off	k1	coalescer interval joining	llvm::LiveRange::extendInBlock(llvm::SlotIndex, llvm::SlotIndex)	10
+off	k1	live-interval analysis	llvm::LiveRangeCalc::resetLiveOutMap() (.localalias)	8
+off	k1	live-interval analysis	int llvm::array_pod_sort_comparator<unsigned int>(void const*, void const*)	8
+off	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::Grow(unsigned int) (.localalias)	7
+off	k1	coalescer interval joining	llvm::CoalescerPair::setRegisters(llvm::MachineInstr const*)	7
+off	k1	live-variable instruction walk	llvm::SmallVectorTemplateBase<llvm::LiveVariables::VarInfo, false>::moveElementsForGrow(llvm::LiveVariables::VarInfo*)	6
+off	k1	live-interval analysis	llvm::LiveRange::extendInBlock(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex)	6
+off	k1	live-interval analysis	llvm::LiveIntervalCalc::extendToUses(llvm::LiveRange&, llvm::Register, llvm::LaneBitmask, llvm::LiveInterval*) (.localalias)	6
+off	k1	coalescer interval joining	llvm::LiveRange::find(llvm::SlotIndex)	6
+off	k1	live-interval analysis	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	5
+off	k1	live-variable instruction walk	runtime/library	5
+off	k1	coalescer interval joining	llvm::LiveRangeUpdater::add(llvm::LiveRange::Segment) (.localalias)	5
+off	k1	live-interval analysis	llvm::LiveIntervals::computeVirtRegs()	5
+off	k1	live-interval analysis	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	5
+off	k1	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegDef(llvm::Register, llvm::MachineInstr&)	4
+off	k1	live-interval analysis	llvm::LiveIntervals::computeRegMasks()	4
+off	k1	coalescer interval joining	llvm::LiveIntervals::intervalIsInOneMBB(llvm::LiveInterval const&) const	4
+off	k1	live-variable instruction walk	llvm::LiveVariables::HandleVirtRegUse(llvm::Register, llvm::MachineBasicBlock*, llvm::MachineInstr&)	4
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::JoinVals(llvm::LiveRange&, llvm::Register, unsigned int, llvm::LaneBitmask, llvm::SmallVectorImpl<llvm::VNInfo*>&, llvm::CoalescerPair const&, llvm::LiveIntervals*, llvm::TargetRegisterInfo const*, bool, bool)	4
+off	k1	live-interval analysis	llvm::LiveIntervalCalc::calculate(llvm::LiveInterval&, bool)	4
+off	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::updateRegDefsUses(llvm::Register, llvm::Register, unsigned int)	4
+off	k1	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval::SubRange&, llvm::Register)	3
+off	k1	coalescer interval joining	llvm::AMDGPUGenRegisterInfo::composeSubRegIndicesImpl(unsigned int, unsigned int) const	3
+off	k1	live-variable setup and edge uses	llvm::LiveVariables::analyze(llvm::MachineFunction&)	3
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneMainSegments(llvm::LiveInterval&, bool&)	3
+off	k1	coalescer interval joining	llvm::LiveRangeUpdater::flush() (.part.0)	3
+off	k1	coalescer interval joining	llvm::SmallPtrSetImplBase::doFind(void const*) const	3
+off	k1	live-interval analysis	bool llvm::any_of<llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)>(llvm::ArrayRef<llvm::SlotIndex>&, llvm::LiveRange::isUndefIn(llvm::ArrayRef<llvm::SlotIndex>, llvm::SlotIndex, llvm::SlotIndex) const::'lambda'(llvm::SlotIndex)) (.isra.0)	3
+off	k1	live-variable instruction walk	llvm::LiveVariables::runOnInstr(llvm::MachineInstr&, llvm::SmallVectorImpl<llvm::Register>&, unsigned int)	3
+off	k1	live-interval analysis	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	3
+off	k1	live-interval analysis	createDeadDef(llvm::SlotIndexes&, llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LiveRange&, llvm::MachineOperand const&)	2
+off	k1	live-interval analysis	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	2
+off	k1	coalescer interval joining	llvm::MachineRegisterInfo::clearKillFlags(llvm::Register) const	2
+off	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::copyCoalesceWorkList(llvm::MutableArrayRef<llvm::MachineInstr*>)	2
+off	k1	coalescer interval joining	llvm::MachineInstr::readsWritesVirtualRegister(llvm::Register, llvm::SmallVectorImpl<unsigned int>*) const	2
+off	k1	coalescer interval joining	llvm::LiveRange::join(llvm::LiveRange&, int const*, int const*, llvm::SmallVectorImpl<llvm::VNInfo*>&)	2
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneValues((anonymous namespace)::JoinVals&, llvm::SmallVectorImpl<llvm::SlotIndex>&, bool)	2
+off	k1	coalescer interval joining	std::_Function_handler<void (llvm::LiveInterval::SubRange&), (anonymous namespace)::RegisterCoalescer::mergeSubRangeInto(llvm::LiveInterval&, llvm::LiveRange const&, llvm::LaneBitmask, llvm::CoalescerPair&, unsigned int)::$_0>::_M_invoke(std::_Any_data const&, llvm::LiveInterval::SubRange&)	2
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::pruneSubRegValues(llvm::LiveInterval&, llvm::LaneBitmask&)	2
+off	k1	live-variable instruction walk	llvm::LiveVariables::HandlePhysRegDef(llvm::Register, llvm::MachineInstr*, llvm::SmallVectorImpl<llvm::Register>&)	2
+off	k1	live-interval analysis	llvm::LiveIntervals::computeDeadValues(llvm::LiveInterval&, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	2
+off	k1	live-variable instruction walk	llvm::LiveVariables::VarInfo::VarInfo(llvm::LiveVariables::VarInfo const&)	2
+off	k1	live-variable instruction walk	llvm::LiveVariables::runOnBlock(llvm::MachineBasicBlock*, unsigned int)	2
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::eraseInstrs(llvm::SmallPtrSetImpl<llvm::MachineInstr*>&, llvm::SmallVectorImpl<llvm::Register>&, llvm::LiveInterval*)	2
+off	k1	live-variable instruction walk	llvm::LiveVariables::HandlePhysRegKill(llvm::Register, llvm::MachineInstr*)	1
+off	k1	coalescer interval joining	llvm::LiveRangeCalc::extend(llvm::LiveRange&, llvm::SlotIndex, llvm::Register, llvm::ArrayRef<llvm::SlotIndex>)	1
+off	k1	coalescer interval joining	llvm::SIRegisterInfo::shouldCoalesce(llvm::MachineInstr*, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, unsigned int, llvm::TargetRegisterClass const*, llvm::LiveIntervals&) const	1
+off	k1	live-interval analysis	llvm::LiveInterval::computeSubRangeUndefs(llvm::SmallVectorImpl<llvm::SlotIndex>&, llvm::LaneBitmask, llvm::MachineRegisterInfo const&, llvm::SlotIndexes const&) const	1
+off	k1	live-interval analysis	llvm::LiveRangeCalc::updateSSA() (.localalias)	1
+off	k1	coalescer interval joining	llvm::LiveIntervals::shrinkToUses(llvm::LiveInterval*, llvm::SmallVectorImpl<llvm::MachineInstr*>*)	1
+off	k1	live-variable setup and edge uses	llvm::MachineRegisterInfo::getVRegDef(llvm::Register) const	1
+off	k1	live-variable end-of-block scan	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	1
+off	k1	coalescer interval joining	llvm::RegisterClassInfo::compute(llvm::TargetRegisterClass const*) const (.localalias)	1
+off	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::joinCopy(llvm::MachineInstr*, bool&, llvm::SmallPtrSetImpl<llvm::MachineInstr*>&)	1
+off	k1	live-variable end-of-block scan	llvm::MachineInstr::addRegisterKilled(llvm::Register, llvm::TargetRegisterInfo const*, bool)	1
+off	k1	coalescer interval joining	llvm::LiveIntervalCalc::createDeadDefs(llvm::LiveRange&, llvm::Register)	1
+off	k1	coalescer interval joining	llvm::LiveInterval::refineSubRanges(llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>&, llvm::LaneBitmask, std::function<void (llvm::LiveInterval::SubRange&)>, llvm::SlotIndexes const&, llvm::TargetRegisterInfo const&, unsigned int)	1
+off	k1	coalescer interval joining	(anonymous namespace)::RegisterCoalescer::run(llvm::MachineFunction&)	1
+off	k1	live-variable setup and edge uses	llvm::LiveVariables::analyzePHINodes(llvm::MachineFunction const&)	1
+off	k1	coalescer interval joining	(anonymous namespace)::JoinVals::resolveConflicts((anonymous namespace)::JoinVals&)	1
+off	k1	live-variable instruction walk	llvm::MachineBasicBlock** llvm::SmallVectorImpl<llvm::MachineBasicBlock*>::insert<std::reverse_iterator<llvm::MachineBasicBlock**>, void>(llvm::MachineBasicBlock**, std::reverse_iterator<llvm::MachineBasicBlock**>, std::reverse_iterator<llvm::MachineBasicBlock**>)	1
+off	k1	coalescer interval joining	llvm::ilist_traits<llvm::MachineInstr>::removeNodeFromList(llvm::MachineInstr*)	1
+off	k1	live-variable end-of-block scan	llvm::LiveVariables::HandlePhysRegDef(llvm::Register, llvm::MachineInstr*, llvm::SmallVectorImpl<llvm::Register>&)	1
+off	k1	coalescer interval joining	llvm::LiveRangeUpdater::mergeSpills() (.localalias)	1
+off	k1	coalescer interval joining	llvm::MachineRegisterInfo::removeRegOperandFromUseList(llvm::MachineOperand*)	1
+off	k1	coalescer interval joining	llvm::MachineInstr::getMF() const	1
+off	k1	coalescer interval joining	llvm::LiveInterval::clearSubRanges()	1
+off	k1	live-interval analysis	llvm::MachineInstr::setRegisterDefReadUndef(llvm::Register, bool)	1

@@ -571,6 +571,160 @@ host object overlays and linked ahead of the SDK SelectionDAG archive.
 [Register-class timings](results/gfx90a-selectiondag-instruction-emission-20261216/register-class-timings.tsv)
 [Confirmation timings](results/gfx90a-selectiondag-instruction-emission-20261216/confirmation-timings.tsv)
 
+### Local LLVM CPU batch on gfx90a
+
+The standalone LLVM patch saved 1.94–3.24 ms of CPU time per gfx90a
+generation request with BOLT. The patch visits only physical registers
+written in the current block. Their definitions and uses still produce
+the same assembly and linked code objects.
+
+Median paired savings per generation request are shown below. The
+combined build uses runtime probe controls. The standalone build uses
+the clean LLVM patch. K0 uses wide staging with prefetch 2 here. The
+parity matrices also cover K0 prefetch 0 and 1.
+
+| gfx90a request | Device LTO | Combined probes, BOLT | Standalone liveness, BOLT | Standalone liveness, no BOLT |
+| --- | --- | ---: | ---: | ---: |
+| K0 prefetch 2 | on | 5.27 ms | 2.80 ms | 2.08 ms |
+| K0 prefetch 2 | off | 4.76 ms | 1.94 ms | 1.81 ms |
+| K1 | on | 5.28 ms | 3.24 ms | 2.38 ms |
+| K1 | off | 5.45 ms | 2.05 ms | 1.71 ms |
+
+Each standalone BOLT executable uses the profile from its own source
+variant, trained with K0 prefetch 1 and K1 and device LTO off. The
+instrumented LTO-on builds crashed during profile collection, so the
+same variant-specific profiles were used for the LTO-on optimization.
+A repeat using a shared probe profile saved 1.37–1.72 ms per request.
+[Standalone timings with variant-specific BOLT profiles](results/gfx90a-llvm-cpu-batch-20261216/clean-fresh-bolt-time.tsv)
+[Standalone timings without BOLT](results/gfx90a-llvm-cpu-batch-20261216/clean-no-bolt-time.tsv)
+[Standalone timings with one shared BOLT profile](results/gfx90a-llvm-cpu-batch-20261216/clean-time.tsv)
+[All paired timing summaries](results/gfx90a-llvm-cpu-batch-20261216/timing-summary.tsv)
+
+Runs used a Ryzen AI 7 PRO 350, host Clang 20.1.2, BOLT 19.1.1
+and the ROCm 7.2.4 SDK at the LLVM revision listed above. Whole
+generation figures use child CPU time. LLVM pass figures come from a
+separate run with `-time-passes`. Modes run in randomized order within
+each round, after three warm-up rounds, and each timed output is
+compared with its stock assembly. LTO refers to device helper bitcode
+linking. BOLT optimizes the host generator executable.
+
+**Scheduling and emission together.** The combined mode saved
+0.39–1.19 ms of total CPU time in this sweep. Scheduling saved
+0.20–0.30 ms and instruction creation saved 0.20 ms. All 32 output
+comparisons passed across both LTO settings and four modes.
+[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/combined-time.tsv)
+[Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/combined-verify.tsv)
+
+**Physical-register liveness.** LLVM's `LiveVariables` pass scans
+all supported register slots at each block exit and resets both
+register arrays between blocks. Tracking the slots written in a block
+lets it keep the same ascending scan order while visiting 323–405
+slots per request instead of 4.06–4.51 million. The distinct controls
+test a sparse end scan (1), sparse reset (2), distance-map entries only
+for physical-register instructions (4), and a sparse register-mask scan
+(8). Add the values to combine them. The timed kernels exercised no
+register-mask scans. All 16 modes passed the 128-case assembly screen.
+The seven timed modes also passed 56 comparisons of complete assembly,
+assembled ELF, linked HSACO and a second generation. Using the sparse
+end scan and reset together saved 2.84–3.45 ms for the complete
+generation request by paired median. This is the combination in the
+standalone patch. The patch keeps the stock register-mask scan.
+The probe control evaluates the mode and counter checks during its
+full register scan. The separate executable removes those checks
+and is the baseline for reporting standalone patch savings.
+
+The seven existing CPU integration tests for gfx90a linked replay,
+wait-pass parity, prefetch variants, and kernel generation passed with
+LTO on and off.
+[Pinned LiveVariables source](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/LiveVariables.cpp)
+[Operation counts](results/gfx90a-llvm-cpu-batch-20261216/live-counts.tsv)
+[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/live-time.tsv)
+[Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/live-verify.tsv)
+[Liveness probe patch](results/gfx90a-llvm-cpu-batch-20261216/liveness-probes.patch)
+[Standalone sparse liveness patch](results/gfx90a-llvm-cpu-batch-20261216/sparse-liveness.patch)
+
+The baseline samples located 965 of 1,280 liveness samples in the
+end-of-block scan. The samples came from the BOLT control, using 80
+fresh processes per request and a 1 ms CPU sampling interval. Of
+1,515 samples taken during interval joining, 283 landed inside
+`LiveIntervals::extendSegmentsToUses`. Another 76 landed in
+`SmallPtrSetImplBase::insert_imp_big` while that phase was active.
+[Phase samples by symbol](results/gfx90a-llvm-cpu-batch-20261216/phase-samples.tsv)
+
+**Live-range lookups.** The second register-analysis build tested the same
+result as LLVM's binary lookup with a linear scan for at most four
+segments, or early exits before the first segment ends and past the last
+segment. It also tested the short scan together with sparse liveness.
+The lookup deltas changed sign by request, and the middle half of
+measurements crossed zero in every case. The sparse mode's savings
+stayed roughly the same with the short scan enabled.
+
+All 40 gfx90a comparisons passed. The selected probes also matched
+stock assembly, assembled ELF and linked HSACO for K0 on gfx942 and
+gfx950 and K1 on gfx950 in 30 additional CPU comparisons.
+[Range probe patch](results/gfx90a-llvm-cpu-batch-20261216/live-range-probes.patch)
+[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/range-time.tsv)
+[Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/range-verify.tsv)
+[Cross-target parity](results/gfx90a-llvm-cpu-batch-20261216/cross-target.tsv)
+
+**Interval joining.** Two probes replaced the set of visited predecessor
+blocks with a bit vector keyed by block number, or cached the last
+block for slot indexes without a machine instruction.
+Modes 1 and 2 enable the respective probes and mode 3 combines them.
+The cache found zero reusable lookups in these requests. All 32 gfx90a
+comparisons passed. Apply this probe after `liveness-probes.patch` to
+retain the interval-joining sample markers.
+[Operation counts](results/gfx90a-llvm-cpu-batch-20261216/coalesce-counts.tsv)
+[Probe patch](results/gfx90a-llvm-cpu-batch-20261216/coalescer-probes.patch)
+[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/coalesce-time.tsv)
+[Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/coalesce-verify.tsv)
+
+The standalone predecessor bit vector saved 0.35–0.60 ms in the
+coalescer and 0.39–0.99 ms per generation request without BOLT.
+Both builds already include sparse liveness. The middle half of the
+generation deltas crossed zero in three of four cases. The pass
+timing is the clearer signal. This patch passed the coalescing
+verifier and complete stock parity on gfx90a. It also matched
+the eight gfx942 and gfx950 comparisons, including the 16x16 control.
+[Standalone predecessor patch](results/gfx90a-llvm-cpu-batch-20261216/sparse-interval-predecessors.patch)
+[Standalone timings](results/gfx90a-llvm-cpu-batch-20261216/clean-interval-time.tsv)
+[Standalone gfx90a parity](results/gfx90a-llvm-cpu-batch-20261216/clean-interval-verify.tsv)
+[Standalone cross-target parity](results/gfx90a-llvm-cpu-batch-20261216/interval-cross-target.tsv)
+
+**Combined scheduling, emission and liveness.** The optimized
+scheduling and emission paths ran alongside sparse liveness in
+the same executable. Savings persisted with every output identical
+to the stock assembly, ELF and HSACO across 32 full comparisons.
+The middle half of paired CPU savings stayed above 3.2 ms in all
+four timed cases.
+[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/cumulative-time.tsv)
+[Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/cumulative-verify.tsv)
+
+**Checking the standalone patch.** The standalone build also passed
+LLVM's `-verify-machineinstrs`. We compared its machine IR with the
+control immediately after `livevars`, where LLVM records the kill and
+dead flags this change could affect. The 16 dumps matched byte for
+byte and `-verify-coalescing` passed on the same requests. The matrix
+covers both device LTO settings, gfx90a K0 at all three prefetch values
+and K1, gfx942 K0, and gfx950 K0, K1 and the 16x16 control.
+[Machine IR checks](results/gfx90a-llvm-cpu-batch-20261216/machine-ir.tsv)
+[Standalone cross-target parity](results/gfx90a-llvm-cpu-batch-20261216/clean-cross-target.tsv)
+
+**Replaying the standalone patch.** Apply only `sparse-liveness.patch`
+from the batch to a ROCm LLVM checkout at
+`f58b06dce1f9c15707c5f808fd002e18c2accf7e`. The patch applies to
+`llvm/lib/CodeGen/LiveVariables.cpp` and its private helper declarations
+in `llvm/include/llvm/CodeGen/LiveVariables.h`. Rebuild `LLVMCodeGen`
+with the SDK's release settings and link a separate copy of the
+TensileLite generator against that library. Keep an otherwise
+identical stock build. The local run compiled and linked just the
+replacement object ahead of the unchanged SDK archives. Compare the
+entire emitted files with `cmp`, assemble both using the pinned
+`llvm-mc` for the request's target, and link them with
+`ld.lld -shared --no-undefined`. Compare the objects and linked images
+with `cmp` as well. The liveness probe patch uses the same file
+and should be applied to a separate copy of the pinned source.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
