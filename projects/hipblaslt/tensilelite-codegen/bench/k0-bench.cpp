@@ -141,7 +141,6 @@ void hipblaslt_operation::launch(const k0_bench::launch_args& args, hipStream_t 
 }
 
 int run(int argc, char** argv) {
-    using k0_bench::threads;
     using clock = std::chrono::steady_clock;
     if (argc == 2 && std::string_view(argv[1]) == "--list") {
         for (const auto& item : k0_bench::workloads)
@@ -154,8 +153,9 @@ int run(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
-    if (target != "gfx90a" && target != "gfx942" && target != "gfx950")
-        throw std::invalid_argument("expected --target gfx90a, gfx942, or gfx950");
+    if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100")
+        throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, or gfx1100");
+    const auto threads = target == "gfx1100" ? k0_bench::threads / 2 : k0_bench::threads;
     const bool batch_timing = argc > 1 && std::string_view(argv[argc - 1]) == "--batch-timing";
     const int timing_args_end = argc - batch_timing;
     const bool time_hipblaslt = timing_args_end > 1

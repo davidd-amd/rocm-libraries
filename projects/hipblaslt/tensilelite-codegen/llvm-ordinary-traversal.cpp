@@ -165,10 +165,9 @@ llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
 traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
-                         llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count)
+                         llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count, unsigned wave_size)
 {
     const auto [tile_m, tile_n] = config.macro_tile;
-    constexpr unsigned wave_size = 64;
     constexpr unsigned elements_per_lane = 4;
     if (config.mfma != std::array{matrix_tile, matrix_tile, matrix_tile} ||
         tile_m == 0 || tile_n == 0 || tile_m % matrix_tile || tile_n % matrix_tile ||
@@ -205,6 +204,9 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_tile));
     auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_tile));
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
+    const bool wave32 = wave_size == 32;
+    auto* output_column_offset = wave32 ? lane_group : lane_group_base;
+    auto* operand_k_offset = wave32 ? ir.getInt32(0) : lane_group_base;
     const auto wave_base = [&](llvm::Value* tile, unsigned tile_size, llvm::Value* wave_index) {
         return ir.CreateAdd(ir.CreateMul(tile, ir.getInt32(tile_size)),
                             ir.CreateMul(wave_index, ir.getInt32(matrix_tile)));
@@ -214,9 +216,9 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     return {batch,
             ir.CreateAdd(row_base, lane_coordinate, "row"),
             ir.CreateAdd(column_base, lane_coordinate, "operand.column"),
-            ir.CreateAdd(column_base, lane_group_base, "output.column"),
-            lane_group_base,
-            split_index, count, tile_x, tile_y, groups_m};
+            ir.CreateAdd(column_base, output_column_offset, "output.column"),
+            operand_k_offset,
+            split_index, count, tile_x, tile_y, groups_m, wave32 ? 2u : 1u};
 }
 
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,

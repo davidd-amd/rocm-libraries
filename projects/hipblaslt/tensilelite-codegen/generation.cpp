@@ -19,9 +19,10 @@ result<generated> generate(const request& selection) {
         const bool supported =
             (selection.processor == target::gfx90a &&
              (selection.id == configuration_id::k0 || selection.id == configuration_id::k1)) ||
-            (selection.processor == target::gfx942 && selection.id == configuration_id::k0);
+            ((selection.processor == target::gfx942 || selection.processor == target::gfx1100) &&
+             selection.id == configuration_id::k0);
         if (!supported)
-            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1, gfx942 supports LLVM K0"};
+            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1, gfx942 and gfx1100 support LLVM K0"};
 #else
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
@@ -59,6 +60,13 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Unsupported "+std::string(name)+" "+std::string(invalid)};
 
+    if (selection.processor == target::gfx1100) {
+#ifdef TL_ENABLE_LLVM_LTO
+        return diagnostic{error_code::unsupported_target,"gfx1100 K0 requires device LTO off"};
+#endif
+        if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
+            return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
+    }
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = selection.id == configuration_id::k0 &&

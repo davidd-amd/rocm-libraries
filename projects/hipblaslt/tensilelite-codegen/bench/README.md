@@ -196,6 +196,27 @@ report time per launch. `launches_per_sample` records how many launches
 contributed to each sample. The early-publication, alternating-load, and
 experimental machine-scheduler comparisons apply to gfx90a.
 
+## Try the gfx1100 wave32 K0 prototype
+
+The experimental gfx1100 path uses four 32-lane wavefronts per K0 tile and
+emits an FP16 wave matrix multiply-accumulate (WMMA) instruction with FP32
+accumulation. It shares K0 argument routing and output handling with the
+CDNA path. Start with scalar loads, prefetch 0, and device LTO off.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+run_dir=/out/k0-gfx1100
+python3 -B "$bench/gfx90a.py" build --target gfx1100 \
+  --rocm "${ROCM_PATH:-/opt/rocm}" --llvm-bin "$LLVM_BIN" --jobs 2 \
+  --output "$run_dir/images" --staging scalar --prefetch 0 --lto off
+```
+
+The build checks the linked gfx1100 ELF target, wave32 descriptor, and
+128-thread launch metadata. Use the K0 `run` command above with this manifest
+on a gfx1100 GPU in a container with a gfx1100 hipBLASLt catalog. The Markham
+WMMA probe (job `68881406`) and the dependent K0 comparison (job `68881825`)
+are queued. GPU correctness and performance remain pending.
+
 ## Change the K0 experiment settings
 
 | Setting | Values |

@@ -18,6 +18,8 @@ constexpr unsigned parameter_words = 12;
 
 constexpr unsigned preload_words(kernel::target processor) {
     // gfx90a reserves four user SGPRs for the private-segment buffer.
+    if (processor == kernel::target::gfx1100)
+        return 0;
     return processor == kernel::target::gfx90a ? 10 : 11;
 }
 
@@ -99,10 +101,11 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     const auto layout = config.launch_layout;
     const llvm::StringRef emitted(assembly);
     const auto symbol_directive = "\t.set " + std::string(symbol);
+    const bool wave32 = processor == kernel::target::gfx1100;
     const ResourceUsage usage{
         emitted_unsigned(emitted, symbol_directive + ".numbered_sgpr,"),
         emitted_unsigned(emitted, symbol_directive + ".num_vgpr,"),
-        emitted_unsigned(emitted, "\t.amdhsa_accum_offset "),
+        wave32 ? 0 : emitted_unsigned(emitted, "\t.amdhsa_accum_offset "),
         emitted_unsigned(emitted, symbol_directive + ".num_agpr,")
     };
     const unsigned lds = emitted_unsigned(emitted, "\t.amdhsa_group_segment_fixed_size ");
@@ -113,12 +116,12 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
         emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_y ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_sgpr_workgroup_id_z ") != 1 ||
         emitted_unsigned(emitted, "\t.amdhsa_system_vgpr_workitem_id ") != 0 ||
-        emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_length ") != preload_words(processor) ||
-        emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_offset ") != 0 ||
+        (!wave32 && (emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_length ") != preload_words(processor) ||
+                     emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_preload_offset ") != 0)) ||
         emitted_unsigned(emitted, "\t.amdhsa_kernarg_size ") != layout.segment_bytes ||
         emitted_unsigned(emitted, "\n    .kernarg_segment_size:") != layout.segment_bytes ||
         emitted_unsigned(emitted, "\n    .kernarg_segment_align:") != layout.segment_alignment ||
-        emitted_unsigned(emitted, "\n    .wavefront_size:") != 64 ||
+        emitted_unsigned(emitted, "\n    .wavefront_size:") != (wave32 ? 32u : 64u) ||
         workgroup != config.max_workgroup_size)
         throw std::runtime_error("LLVM output does not match the GEMM launch ABI");
 
@@ -126,13 +129,18 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     // from the application layout and retain the target machine's resource declarations.
     constexpr std::string_view metadata_marker = "\t.amdgpu_metadata\n---\n";
     const auto metadata = assembly.find(metadata_marker);
-    const auto args = assembly.find("\n    .args:\n", metadata);
+    const auto args_at_start = assembly.find("\n  - .args:\n", metadata);
+    const auto args = args_at_start == std::string::npos
+        ? assembly.find("\n    .args:\n", metadata) : args_at_start;
     const auto args_end = assembly.find("\n    .group_segment_fixed_size:", args);
     if (metadata == std::string::npos || args == std::string::npos || args_end == std::string::npos)
         throw std::runtime_error("missing LLVM argument metadata");
     std::ostringstream fields;
     argument_metadata(fields, layout, ArgumentMetadataStyle::Reference);
-    assembly.replace(args + 1, args_end - args, fields.str());
+    auto logical_fields = fields.str();
+    if (args == args_at_start)
+        logical_fields.replace(0, 4, "  - ");
+    assembly.replace(args + 1, args_end - args, logical_fields);
     assembly.insert(metadata + metadata_marker.size(), "custom.config:\n  InternalSupportParams:\n    KernArgsVersion: 3\n");
 
     return {{std::string(symbol),

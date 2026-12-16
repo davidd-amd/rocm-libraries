@@ -40,6 +40,7 @@ struct arguments {
 struct traversal {
     llvm::Value *batch, *row, *operand_column, *output_column, *k_lane;
     llvm::Value *split_index, *split_count, *tile_x, *tile_y, *groups_x;
+    unsigned output_column_stride = 1;
 };
 
 struct split_plan {
@@ -71,7 +72,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
                          llvm::Value* packed_gsu = nullptr, llvm::Value* packed_wgm = nullptr,
-                         llvm::Function* tile_count = nullptr);
+                         llvm::Function* tile_count = nullptr, unsigned wave_size = 64);
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
                            llvm::Value* packed_stagger = nullptr);

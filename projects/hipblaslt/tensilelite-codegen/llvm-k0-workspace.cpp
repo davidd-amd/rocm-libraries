@@ -44,7 +44,7 @@ void emit_workspace_output(ir_builder& ir, const extents& size, const traversal&
     const auto count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
     for (unsigned element = 0; element < count; ++element) {
         auto* store = llvm::BasicBlock::Create(ir.getContext(), "workspace.store", function);
-        auto* column = ir.CreateAdd(column_start, ir.getInt64(element));
+        auto* column = ir.CreateAdd(column_start, ir.getInt64(element * lane.output_column_stride));
         ir.CreateCondBr(ir.CreateICmpULT(column, columns), store, done);
 
         ir.SetInsertPoint(store);

@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Build and compare K0 experiment variants on gfx90a, gfx942, and gfx950."""
+"""Build and compare LLVM K0 experiment variants on supported AMDGPU targets."""
 
 import argparse
 from hashlib import sha256
@@ -20,7 +20,7 @@ import sys
 BENCH = Path(__file__).resolve().parent
 SOURCE = BENCH.parent
 TARGET = "gfx90a"
-TARGETS = (TARGET, "gfx942", "gfx950")
+TARGETS = (TARGET, "gfx942", "gfx950", "gfx1100")
 SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
 WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b"}
@@ -80,13 +80,18 @@ def inspect_image(llvm, image, reference, target):
     if "SharedObject" not in info or f"EF_AMDGPU_MACH_AMDGCN_{target.upper()}" not in info:
         raise ValueError(f"{image.name} is missing the linked {target} ELF target")
     actual = metadata_contract(info)
+    expected_kernel = reference["kernel"]
+    if target == "gfx1100":
+        expected_kernel = expected_kernel | {"max_flat_workgroup_size": "128", "wavefront_size": "32"}
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
     if (actual["args"] != reference["args"] or actual["version"] != reference["version"]
-            or any(actual["kernel"][key] != reference["kernel"][key] for key in fields)):
+            or any(actual["kernel"][key] != expected_kernel[key] for key in fields)):
         raise ValueError(f"{image.name} differs from the original K0 launch layout")
     descriptor = kernel_descriptor(info)
-    preload_length = 10 if target == TARGET else 11
+    if target == "gfx1100" and descriptor["wave32"] != 1:
+        raise ValueError(f"{image.name} lacks the wave32 descriptor flag")
+    preload_length = {"gfx90a": 10, "gfx1100": 0}.get(target, 11)
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
     symbol = actual["kernel"]["name"]
@@ -516,6 +521,8 @@ def main():
                 parser.error("--jobs must be positive")
             if args.matrix and (args.prefetch or args.lto):
                 parser.error("--matrix selects all prefetch and LTO combinations")
+            if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
+                parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
@@ -525,6 +532,8 @@ def main():
                 parser.error("--compare-early-publish requires --staging wide and prefetch 2")
             if args.compare_alternating and not args.compare_early_publish:
                 parser.error("--compare-alternating requires --compare-early-publish")
+            if args.compare_wide_k_tail and args.target != TARGET:
+                parser.error("--compare-wide-k-tail requires --target gfx90a")
             prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
             if args.compare_wide_k_tail and (set(args.staging or ()) != {"wide"} or 1 not in prefetches):
                 parser.error("--compare-wide-k-tail requires --staging wide and prefetch 1")
