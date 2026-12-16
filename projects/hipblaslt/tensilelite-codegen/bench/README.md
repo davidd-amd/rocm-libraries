@@ -165,6 +165,85 @@ checks before it records the first sample.
 | `k0-verify/verification.json` | Correctness and selected hipBLASLt solution per workload |
 | `k0-timing/results.json`, `k0-timing/*.tsv` | Timing summaries and raw launch samples |
 
+## Profile-guided optimization of the host generator
+
+This CPU-only experiment optimizes the x86-64 generator executable with
+LLVM BOLT 19.1.1. The ROCm LLVM libraries still run the same IR and AMDGPU
+passes. Use both the ordinary generator and the wait adapter to check
+exact output with device LTO on and off.
+[BOLT usage and requirements](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/bolt/README.md#usage)
+
+Configure two Release build directories using the pinned ROCm SDK and the
+[standalone build settings](../README.md#k0-k1-and-the-1616-control-built-with-rocm-llvm).
+Enable `TL_VERIFY_LLVM_WAIT_PASS_ADAPTER` and `TL_ENABLE_LLVM_K0_WIDE_STAGING`
+in both. Use the same toolchain and K0 settings in both directories.
+The opt-in setting adds host relocations to the wait adapter. From the
+codegen directory, point `build_off` and `build_on` to those
+directories and rerun configuration with the settings below.
+
+```sh
+cmake -S . -B "$build_off" -DTL_ENABLE_HOST_BOLT=ON -DTL_ENABLE_LLVM_LTO=OFF
+cmake -S . -B "$build_on" -DTL_ENABLE_HOST_BOLT=ON -DTL_ENABLE_LLVM_LTO=ON \
+  -DTL_BOLT_LTO_OFF_BUILD="$build_off"
+cmake --build "$build_on" --target gfx90a-host-bolt
+```
+
+CMake looks for `llvm-bolt-19` and `merge-fdata-19` or their unversioned
+names. Set `TL_LLVM_BOLT` and `TL_LLVM_MERGE_FDATA` to absolute paths
+if needed. The target builds both generator pairs, trains on K0 and K1
+with device LTO off, and applies the merged profile to both adapters.
+Direct instrumentation of the LTO-on executable crashed with BOLT 19.1.1.
+
+The target matches full assembly, ELF, linked HSACO, and launch ABI against
+stock LLVM before measuring CPU time. It verifies every timed assembly
+with device LTO on and off across K0 prefetch 0, 1 and 2 and K1. For
+consistent comparisons, run it on an otherwise idle host. The default
+is 48 paired rounds. Set `TL_BOLT_BENCHMARK_ROUNDS` to change it.
+Each run prints a fresh directory under `$build_on/host-bolt/` containing
+the optimized binaries, logs and raw `timings.tsv`.
+
+On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
+by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The
+comparison used 48 interleaved rounds per request and timed each complete
+CLI process. Both adapter binaries ran with LLVM's wait pass disabled.
+
+| gfx90a request | Device LTO | Original host binary | BOLT host binary |
+| --- | --- | ---: | ---: |
+| K0 prefetch 2 | On | 98.85 ms | 87.92 ms |
+| K1 | On | 93.18 ms | 83.29 ms |
+| K0 prefetch 2 | Off | 114.85 ms | 101.13 ms |
+| K1 | Off | 120.50 ms | 106.68 ms |
+
+The BOLT executables also matched the independent stock LLVM generator's
+full assembly, assembled ELF and linked HSACO for K0 prefetch 0, 1 and 2
+and for K1. The default build still emits the original host executable.
+
+### Where BOLT reduced CPU time
+
+Separate phase-instrumented builds used the same LLVM pipeline and BOLT
+profile. The table shows the median paired CPU-time reduction from
+18 interleaved rounds per case.
+
+| gfx90a request | Device LTO | IR optimization | AMDGPU backend |
+| --- | --- | ---: | ---: |
+| K0 prefetch 2 | On | 21.0% | 14.3% |
+| K1 | On | 18.3% | 10.5% |
+| K0 prefetch 2 | Off | 17.0% | 7.8% |
+| K1 | Off | 17.2% | 8.6% |
+
+The backend still took the most CPU time. LLVM pass timings identified
+SelectionDAG instruction selection among its largest passes. A BOLT
+build with function ordering disabled took 0.7–1.2 ms longer than the
+existing layout across the four profiled cases. Alternative layouts,
+huge pages, early IR simplification, and narrower DAG combiner settings
+showed no consistent CPU gain. Disabling the DAG combiner changed every
+tested assembly file, so the workflow keeps the existing LLVM passes
+and BOLT settings.
+
+The uninstrumented CMake target rerun measured a 9.3–12.7% end-to-end
+CPU reduction over 48 pairs per case. K0 prefetch 0, 1 and 2 and K1 again
+matched stock LLVM through assembly, ELF and linked HSACO in both builds.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

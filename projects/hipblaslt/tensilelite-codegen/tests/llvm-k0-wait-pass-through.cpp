@@ -222,7 +222,7 @@ struct vmem_scoreboard {
 
     void merge(const vmem_scoreboard& other) {
         if (depths.size() < other.depths.size())
-            depths.resize(other.depths.size(), llvm::BitVector(other.depths.front().size()));
+            depths.resize(other.depths.size());
         for (size_t i = 0; i < other.depths.size(); ++i)
             depths[i] |= other.depths[i];
     }
@@ -231,19 +231,18 @@ struct vmem_scoreboard {
 };
 
 vmem_scoreboard transfer_vmem(const std::vector<machine_op>& body, vmem_scoreboard pending,
-                              std::vector<wait_site>* plan = nullptr) {
+                              std::vector<wait_site>& plan) {
     auto& depths = pending.depths;
     for (const auto& op : body) {
         unsigned keep = op.existing_wait;
         if (keep != vmcnt_max) {
-            if (op.materialize_marker && plan && depths.size() > keep)
-                plan->push_back({op.instruction, op.ordinal, keep, true});
+            if (op.materialize_marker && depths.size() > keep)
+                plan.push_back({op.instruction, op.ordinal, keep, true});
         } else {
             for (unsigned depth = 0; depth < depths.size(); ++depth)
                 if (op.touched.anyCommon(depths[depth])) {
                     keep = depth;
-                    if (plan)
-                        plan->push_back({op.instruction, op.ordinal, keep});
+                    plan.push_back({op.instruction, op.ordinal, keep});
                     break;
                 }
         }
@@ -319,7 +318,7 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
                        || opcode.starts_with("S_SENDMSG")))
                 llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction: ") + opcode);
             const bool read = vmem ? load : scalar || lds_read;
-            machine_op op{&instruction, llvm::BitVector(tri.getNumRegUnits()),
+            machine_op op{&instruction, llvm::BitVector(read ? tri.getNumRegUnits() : 0),
                           llvm::BitVector(tri.getNumRegUnits()), ordinal++, limit, !vmem && scalar,
                           read || (vmem ? store : lds_write)};
             for (const auto& operand : instruction.operands()) {
@@ -354,24 +353,34 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
             }
             return pending;
         };
+        // A block needs another pass only when a predecessor's exit state changes.
+        llvm::BitVector dirty(function.getNumBlockIDs());
+        dirty.set(entry.getNumber());
+        std::vector<std::vector<wait_site>> block_plans(function.getNumBlockIDs());
         for (unsigned iteration = 0; iteration < 256; ++iteration) {
-            bool changed = false;
             for (const auto& block : function) {
+                if (!dirty.test(block.getNumber()))
+                    continue;
+                dirty.reset(block.getNumber());
                 auto pending = incoming(block);
                 if (!pending)
                     continue;
-                auto outgoing = transfer_vmem(bodies.at(&block), std::move(*pending));
+                auto& block_plan = block_plans[block.getNumber()];
+                block_plan.clear();
+                auto outgoing = transfer_vmem(bodies.at(&block), std::move(*pending), block_plan);
                 auto [exit, fresh] = exits.try_emplace(&block);
                 if (fresh || exit->second != outgoing) {
                     exit->second = std::move(outgoing);
-                    changed = true;
+                    for (const auto* successor : block.successors())
+                        dirty.set(successor->getNumber());
                 }
             }
-            if (!changed) {
+            if (dirty.none()) {
                 std::vector<wait_site> plan;
-                for (const auto& block : function)
-                    if (auto pending = incoming(block))
-                        transfer_vmem(bodies.at(&block), std::move(*pending), &plan);
+                for (const auto& block : function) {
+                    const auto& block_plan = block_plans[block.getNumber()];
+                    plan.insert(plan.end(), block_plan.begin(), block_plan.end());
+                }
                 return plan;
             }
         }
