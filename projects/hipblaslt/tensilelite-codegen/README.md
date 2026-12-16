@@ -177,6 +177,73 @@ installed hipBLASLt solution and a CPU reference before recording paired timings
 The K1 runner uses the installed hipBLASLt grouped API for its GPU comparison.
 [gfx90a testing commands](bench/README.md)
 
+### Verify wait-pass substitution on gfx90a
+
+On Linux, add `-DTL_VERIFY_LLVM_WAIT_PASS_ADAPTER=ON` to the pinned ROCm 7.2.4
+LLVM 22 static SDK configuration. Use a separate build directory for each
+`TL_ENABLE_LLVM_LTO` setting. The CTest links a second copy of the normal
+generator entry point and uses the host linker's `--wrap` option to replace
+the AMDGPU wait-pass factory. The adapter runs on LLVM's machine function
+after register allocation and delegates to the original wait pass with the
+active pass manager's analyses.
+
+```sh
+cmake --build "$build" --target generator-llvm-ordinary generator-llvm-wait-pass-through
+ctest --test-dir "$build" --no-tests=error --output-on-failure -R '^llvm-k0-wait-pass-through$'
+```
+
+For prefetch 0, 1 and 2, the test requires exactly one invocation of the
+adapter on K0, compares complete assembly and ELF bytes against the stock
+LLVM generator, and checks repeatability. The ABI check reads the assembled
+descriptor and compares the argument records with the original reference.
+It requires a 176-byte argument segment, wave64, and ten words preloaded
+at offset zero. The link hook depends on a private LLVM factory in the
+pinned static SDK. It is scoped to the opt-in test executable.
+
+### Compare StinkyTofu wait queues with LLVM
+
+For the opt-in wait-pass test above, also enable `TL_ENABLE_LLVM_K0_WIDE_STAGING`
+and set `TL_STINKYTOFU_WAIT_CHECKER` to a path to
+`shared/stinkytofu/tools/waitcnt-check/waitcnt_check.py`. This audit uses the
+checker from ROCm Libraries commit
+`e5f73a02845b4d3458fb4cf7c590de2e0357948c`. Use `ctest -V` to see the
+comparison. Enable both `TL_LLVM_K0_EARLY_LDS_PUBLISH` and
+`TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS` in a separate build to compare the
+alternating schedule.
+
+The adapter records K0's machine blocks, successor edges, and physical
+register units immediately before and after LLVM inserts waits. The CPU
+test imports StinkyTofu's checker and uses its per-predecessor queues,
+merge, trim and wait-depth calculation. The gfx90a adapter decodes packed
+`vmcnt` and tracks outstanding global loads that overlap a register use or
+overwrite. It includes the prologue paths and back edges that can reach
+the analyzed loop. It keeps all CFG edges and does not apply StinkyTofu's
+C++ branch-fact pruning. This audit covers VMEM register hazards on the
+captured wide path. LDS and scalar memory hazards and a general gfx90a
+target model are outside its scope.
+
+With ROCm 7.2.4 LLVM, the checker matched all 30 recorded VMEM wait sites
+across the standard and alternating schedules with device LTO on and off.
+
+| Wide K0 schedule | VMEM sites per build | Waits before the two steady-loop LDS stores |
+| --- | ---: | --- |
+| Standard | 6 | `vmcnt(1)` then `vmcnt(0)` |
+| Alternating | 9 | `vmcnt(3)` then `vmcnt(2)` |
+
+The test disables a stock wait in the captured trace and requires the
+checker to find the exposed register dependency. The code generator still
+emits LLVM's waits. The same test checks full assembly and ELF equality
+with stock LLVM, plus the host launch ABI.
+
+To save a comparison from a single build, use a fresh output directory.
+
+```sh
+TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json" "$build/generator-llvm-wait-pass-through" \
+  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-wait-audit.s"
+python3 -B k0_wait_queue_audit.py --trace "$out/k0-wait-trace.json" \
+  --checker "$stinkytofu_wait_checker"
+```
+
 ### K0 wide operand staging
 
 Add `-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON` to the CMake invocation to try the

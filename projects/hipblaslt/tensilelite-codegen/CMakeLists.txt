@@ -14,9 +14,22 @@ option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
+option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
+set(TL_STINKYTOFU_WAIT_CHECKER "" CACHE FILEPATH "StinkyTofu waitcnt_check.py for the K0 wide-loop wait audit")
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
 option(TL_LLVM_K0_EARLY_LDS_PUBLISH "Publish the next gfx90a K0 wide tile before computing the current tile" OFF)
 option(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS "Alternate two early-publish loop bodies for gfx90a K0" OFF)
+option(TL_LLVM_K0_WIDE_K_TAIL "Use wide loads for complete K blocks before a scalar tail on gfx90a K0" OFF)
+if(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER AND
+        NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
+             AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG AND CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    message(FATAL_ERROR "Wait pass verification requires Linux, the static ROCm SDK, and LLVM LDS assembly tests")
+endif()
+if(TL_STINKYTOFU_WAIT_CHECKER AND
+        NOT (TL_VERIFY_LLVM_WAIT_PASS_ADAPTER AND TL_ENABLE_LLVM_K0_WIDE_STAGING
+             AND EXISTS "${TL_STINKYTOFU_WAIT_CHECKER}"))
+    message(FATAL_ERROR "The StinkyTofu audit requires the wait adapter, wide staging and waitcnt_check.py")
+endif()
 set(TL_LLVM_BACKEND_OPT_LEVEL 2 CACHE STRING "AMDGPU backend optimization level (1 or 2)")
 set_property(CACHE TL_LLVM_BACKEND_OPT_LEVEL PROPERTY STRINGS 1 2)
 if(NOT TL_LLVM_BACKEND_OPT_LEVEL MATCHES "^[12]$")
@@ -41,6 +54,12 @@ if(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
         message(FATAL_ERROR "Alternating load registers requires early LDS publication")
     endif()
     list(APPEND k0_early_publish_check_args --alternate-load-registers)
+endif()
+if(TL_LLVM_K0_WIDE_K_TAIL)
+    if(NOT TL_ENABLE_LLVM_K0_WIDE_STAGING OR NOT TL_LLVM_K0_WIDE_OPERAND STREQUAL "both")
+        message(FATAL_ERROR "Wide K-tail staging requires both-wide LLVM K0 staging")
+    endif()
+    set(k0_wide_k_tail_check_args --wide-k-tail)
 endif()
 if(TL_ENABLE_LLVM_LTO AND NOT TL_ENABLE_LLVM_ORDINARY)
     message(FATAL_ERROR "TL_ENABLE_LLVM_LTO requires TL_ENABLE_LLVM_ORDINARY")
@@ -136,6 +155,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
         if(TL_LLVM_K0_EARLY_LDS_PUBLISH)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_EARLY_LDS_PUBLISH)
+        endif()
+        if(TL_LLVM_K0_WIDE_K_TAIL)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_WIDE_K_TAIL)
         endif()
         if(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
@@ -334,6 +356,7 @@ if(BUILD_TESTING)
             add_test(NAME llvm-k0-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --target gfx90a
                 ${replay_pipeline_args} ${k0_wide_staging_check_args} ${k0_early_publish_check_args}
+                ${k0_wide_k_tail_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
@@ -346,6 +369,28 @@ if(BUILD_TESTING)
             set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
                 llvm-k0-gfx90a-linked-replay llvm-k1-gfx90a-linked-replay
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
+        endif()
+        if(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER)
+            if(TL_STINKYTOFU_WAIT_CHECKER)
+                set(wait_checker_args --checker "${TL_STINKYTOFU_WAIT_CHECKER}")
+            endif()
+            # Compile the normal entry point again and replace only the wait-pass factory at link time.
+            add_prototype_executable(generator-llvm-wait-pass-through main.cpp)
+            target_sources(generator-llvm-wait-pass-through PRIVATE tests/llvm-k0-wait-pass-through.cpp)
+            target_compile_definitions(generator-llvm-wait-pass-through PRIVATE
+                TL_ENABLE_LLVM_ORDINARY TL_ENABLE_LLVM_LDS_PILOT)
+            set_source_files_properties(tests/llvm-k0-wait-pass-through.cpp
+                PROPERTIES COMPILE_OPTIONS -fno-rtti)
+            target_link_libraries(generator-llvm-wait-pass-through PRIVATE llvm-ordinary llvm-k0-yaml)
+            target_link_options(generator-llvm-wait-pass-through PRIVATE
+                "LINKER:--wrap=_ZN4llvm26createSIInsertWaitcntsPassEv")
+            add_test(NAME llvm-k0-wait-pass-through COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_wait_pass_through.py"
+                --stock "$<TARGET_FILE:generator-llvm-ordinary>"
+                --adapter "$<TARGET_FILE:generator-llvm-wait-pass-through>" ${wait_checker_args}
+                --reference "${fixture_dir}/k0.s"
+                --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+            set_tests_properties(llvm-k0-wait-pass-through PROPERTIES LABELS "integration;cpu-assembly")
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B

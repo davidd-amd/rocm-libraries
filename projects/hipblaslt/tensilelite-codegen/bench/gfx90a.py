@@ -103,7 +103,7 @@ def build(args):
     schedulers = tuple(dict.fromkeys(args.scheduler or ("default",)))
     legacy = (args.target == TARGET and staging == DEFAULT_STAGING and prefetches == (2,)
               and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",)
-              and not args.compare_early_publish)
+              and not args.compare_early_publish and not args.compare_wide_k_tail)
     named_backend = backend_levels != (2,)
     named_scheduler = schedulers != ("default",)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
@@ -137,12 +137,17 @@ def build(args):
         placements.append("early")
     if args.compare_alternating:
         placements.append("alternating")
+    if args.compare_wide_k_tail:
+        placements.append("wide-k-tail")
+    publish_modes = ("early", "alternating")
     for mode, lto, backend, placement in itertools.product(staging, lto_modes, backend_levels, placements):
         tree_name = mode if lto == "on" else f"{mode}-lto-off"
         if backend != 2:
             tree_name += f"-backend-o{backend}"
-        if placement != "default":
+        if placement in publish_modes:
             tree_name += f"-{placement}-publish"
+        elif placement == "wide-k-tail":
+            tree_name += "-wide-k-tail"
         tree = (args.build_dir or args.output / "build") / tree_name
         device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
         checked("cmake", "-S", SOURCE, "-B", tree,
@@ -151,7 +156,8 @@ def build(args):
                 "-DTL_ENABLE_LLVM_ORDINARY=ON", "-DTL_ENABLE_LLVM_LDS_PILOT=ON",
                 f"-DTL_ENABLE_LLVM_LTO={lto.upper()}", f"-DTL_LLVM_CONFIG={config}", *device_clang,
                 f"-DTL_LLVM_BACKEND_OPT_LEVEL={backend}",
-                f"-DTL_LLVM_K0_EARLY_LDS_PUBLISH={'OFF' if placement == 'default' else 'ON'}",
+                f"-DTL_LLVM_K0_EARLY_LDS_PUBLISH={'ON' if placement in publish_modes else 'OFF'}",
+                f"-DTL_LLVM_K0_WIDE_K_TAIL={'ON' if placement == 'wide-k-tail' else 'OFF'}",
                 f"-DTL_LLVM_K0_ALTERNATE_LOAD_REGISTERS={'ON' if placement == 'alternating' else 'OFF'}",
                 f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
                 f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}")
@@ -159,22 +165,25 @@ def build(args):
         generator = tree / "generator-llvm-ordinary"
         generator_hash = digest(generator)
         for (prefetch, request), scheduler in itertools.product(requests.items(), schedulers):
-            if placement != "default" and prefetch != 2:
+            if (placement in publish_modes and prefetch != 2
+                    or placement == "wide-k-tail" and prefetch != 1):
                 continue
             name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
             if named_backend:
                 name += f"-backend-o{backend}"
             if named_scheduler:
                 name += f"-sched-{scheduler}"
-            if placement != "default":
+            if placement in publish_modes:
                 name += f"-{placement}-publish"
+            elif placement == "wide-k-tail":
+                name += "-wide-k-tail"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
             checked(generator, "--emit-k0-yaml", request, "--target", args.target, "--output", assembly,
                     "--scheduler", scheduler)
             instructions = assembly.read_text()
             if bool(re.search(r"(?m)^\s*ds_write_b64\s", instructions)) != (mode in WIDE_OPERAND):
                 raise ValueError(f"{name} has an unexpected LDS staging width")
-            if placement != "default":
+            if placement in publish_modes:
                 verify_early_publish(instructions, alternating=placement == "alternating")
             checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={args.target}",
                     "-filetype=obj", assembly, "-o", obj)
@@ -187,7 +196,9 @@ def build(args):
             if named_scheduler:
                 profile["scheduler"] = scheduler
             if args.compare_early_publish:
-                profile["lds_publish"] = placement
+                profile["lds_publish"] = placement if placement in publish_modes else "default"
+            if args.compare_wide_k_tail:
+                profile["k_tail"] = "wide-blocks" if placement == "wide-k-tail" else "default"
             manifest["profiles"][name] = profile
     if not legacy:
         names = manifest["profiles"]
@@ -196,6 +207,8 @@ def build(args):
             default += "-sched-default"
         if args.compare_early_publish and not named_backend and not named_scheduler:
             default = "wide-p2-lto-on"
+        if args.compare_wide_k_tail and not args.compare_early_publish and not named_backend and not named_scheduler:
+            default = "wide-p1-lto-on"
         manifest["baseline"] = default if default in names else next(iter(names))
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Built and checked {len(manifest['profiles'])} {args.target} code objects in {args.output}")
@@ -482,6 +495,8 @@ def main():
                          help="add early LDS publication for both-wide gfx90a K0 with prefetch 2")
     prepare.add_argument("--compare-alternating", action="store_true",
                          help="add alternating loop phases to the early LDS publication comparison")
+    prepare.add_argument("--compare-wide-k-tail", action="store_true",
+                         help="add wide full-K blocks with a scalar tail for gfx90a K0 with prefetch 1")
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
@@ -510,6 +525,9 @@ def main():
                 parser.error("--compare-early-publish requires --staging wide and prefetch 2")
             if args.compare_alternating and not args.compare_early_publish:
                 parser.error("--compare-alternating requires --compare-early-publish")
+            prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
+            if args.compare_wide_k_tail and (set(args.staging or ()) != {"wide"} or 1 not in prefetches):
+                parser.error("--compare-wide-k-tail requires --staging wide and prefetch 1")
             build(args)
         else:
             if args.device < 0:

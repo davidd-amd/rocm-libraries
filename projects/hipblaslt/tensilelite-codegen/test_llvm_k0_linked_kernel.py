@@ -134,9 +134,13 @@ def check_split_workspace(matrices, workspace, coalesced):
     case = matrices.case
     plane = case.m * case.n * case.batches
     full_blocks = case.k // 32
-    blocks = ([range(full_blocks // 2), range(full_blocks // 2, full_blocks)] if coalesced
-              else [range(0, full_blocks, 2), range(1, full_blocks, 2)])
-    tail_owner = 1 if coalesced else 0
+    if coalesced:
+        first_slice_end = (full_blocks + 1) // 2
+        blocks = [range(first_slice_end), range(first_slice_end, full_blocks)]
+        tail_owner = min(1, full_blocks)
+    else:
+        blocks = [range(0, full_blocks, 2), range(1, full_blocks, 2)]
+        tail_owner = full_blocks % 2
     for split, batch, column, row in itertools.product(
             range(2), range(case.batches), range(case.n), range(case.m)):
         reduction = [k for block in blocks[split] for k in range(32 * block, 32 * block + 32)]
@@ -220,7 +224,7 @@ def verify_long_reduction(library):
     print("Staggered 64×47×1031, two pointer-array batches, matches scalar GEMM", flush=True)
 
 
-def verify_wide_staging(library, mode, operand, *, phase_boundaries=False):
+def verify_wide_staging(library, mode, operand, *, phase_boundaries=False, wide_k_tail=False):
     launch = launcher(library, 256)
     count = library.cpu_wide_load_count
     count.argtypes = []
@@ -245,7 +249,7 @@ def verify_wide_staging(library, mode, operand, *, phase_boundaries=False):
              (5, *b_unaligned)),
             ("one complete tile and three M/N edges", Case(33, 33, 96, 1), (4, 4), False, None,
              (3, 0, 0, 0)),
-            ("K tail", Case(32, 32, 161, 1), (4, 4), False, None, (0,)),
+            ("K tail", Case(32, 32, 161, 1), (4, 4), False, None, (5 if wide_k_tail else 0,)),
             ("odd A stride", Case(32, 32, 160, 1), (1, 4), False, None, a_unaligned),
             ("unaligned B stride", Case(32, 32, 160, 1), (4, 1), False, None, b_unaligned),
             ("two-byte-aligned A", Case(32, 32, 160, 1), (4, 4), False, "a", a_unaligned),
@@ -255,6 +259,12 @@ def verify_wide_staging(library, mode, operand, *, phase_boundaries=False):
             (f"{blocks} aligned K blocks, pointer array {pointer_array}",
              Case(32, 32, 32 * blocks, 2, beta=2), (4, 4), pointer_array, None, (blocks, blocks))
             for blocks, pointer_array in itertools.product((1, 2, 3, 4, 6), (False, True)))
+    if wide_k_tail:
+        fixtures += tuple(
+            (f"K={k}, pointer array {pointer_array}",
+             Case(32, 32, k, 2, beta=2), (4, 4), pointer_array, None, (k // 32,) * 2)
+            for k, pointer_array in itertools.product((1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 97, 1025),
+                                                      (False, True)))
     for label, case, alignments, pointer_array, misalign, wide_blocks in fixtures:
         matrices = Matrices(case, operand_alignments=alignments)
         packet = matrices.packed_args(len(wide_blocks), pointer_array=pointer_array)
@@ -277,12 +287,16 @@ def verify_wide_staging(library, mode, operand, *, phase_boundaries=False):
         matrices.check_output()
         print(f"PrefetchGlobalRead {mode}: {label} matches GEMM and expected load width", flush=True)
 
-    matrices = Matrices(Case(32, 32, 160, 1), operand_alignments=(4, 4))
-    workspace, packet = split_workspace_packet(matrices, gsu=2)
-    for group, blocks in enumerate((3, 2)):
-        replay(packet, group, blocks)
-    check_split_workspace(matrices, workspace, coalesced=False)
-    print(f"PrefetchGlobalRead {mode}: aligned split-K matches the workspace oracle", flush=True)
+    split_depths = (160, 161) if wide_k_tail else (160,)
+    for k, coalesced in itertools.product(split_depths, (False, True)):
+        matrices = Matrices(Case(32, 32, k, 1), operand_alignments=(4, 4))
+        gsu = 2 | (0x8000 if coalesced else 0)
+        workspace, packet = split_workspace_packet(matrices, gsu)
+        for group, blocks in enumerate((3, 2)):
+            replay(packet, group, blocks)
+        check_split_workspace(matrices, workspace, coalesced)
+        print(f"PrefetchGlobalRead {mode}: split-K (K={k}, coalesced={coalesced}) matches the workspace oracle",
+              flush=True)
 
 
 def verify_grouped_k1(library):
@@ -367,7 +381,8 @@ def run_replay(args, work):
         verify_matrix_cases(library, mode)
         if args.k0_wide_staging:
             verify_wide_staging(library, mode, args.k0_wide_operand,
-                                phase_boundaries=mode == 2 and args.alternate_load_registers)
+                                phase_boundaries=mode == 2 and args.alternate_load_registers,
+                                wide_k_tail=mode == 1 and args.wide_k_tail)
         if mode == 2:
             verify_long_reduction(library)
 
@@ -382,6 +397,7 @@ def main():
     parser.add_argument("--k0-wide-staging", action="store_true")
     parser.add_argument("--early-lds-publish", action="store_true")
     parser.add_argument("--alternate-load-registers", action="store_true")
+    parser.add_argument("--wide-k-tail", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:

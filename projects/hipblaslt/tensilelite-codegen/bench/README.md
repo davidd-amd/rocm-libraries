@@ -309,6 +309,50 @@ images. The assembly check requires partial waits after the younger loads
 in the steady loop, in addition to the prologue. The GPU runner applies the
 same correctness gate to every image.
 
+## Compare wide loads on K tails
+
+For aligned operands and full M/N tiles, the default K0 kernel uses scalar
+loads for the entire reduction if K is not a multiple of 32. The opt-in
+candidate uses wide loads for every complete block and bounds-checked scalar
+loads for the remainder. The `k-tail` case has K=1025, so the candidate can
+use wide loads for 32 of its 33 blocks. The candidate uses prefetch 1 so it
+can be compared with the same loop schedule, with device LTO on and off.
+
+From the repository root, use the same pinned toolchain as the other gfx90a
+experiments. The run verifies all 15 workloads against installed hipBLASLt and
+CPU GEMM before collecting timings for the four selected workloads.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+host_cxx="${CXX:-/usr/bin/clang++-20}"
+device="${HIP_DEVICE:-0}"
+run_dir=$(mktemp -d "$HOME/k0-wide-k-tail.XXXXXX")
+python3 -B "$bench/gfx90a.py" build --rocm "$rocm" --compiler "$host_cxx" \
+  --llvm-bin "${LLVM_BIN:-$rocm/lib/llvm/bin}" --output "$run_dir/images" \
+  --staging wide --prefetch 1 --lto on --lto off --compare-wide-k-tail &&
+python3 -B "$bench/gfx90a.py" run --rocm "$rocm" --compiler "$host_cxx" --device "$device" \
+  --manifest "$run_dir/images/manifest.json" --output "$run_dir/timing" \
+  --baseline wide-p1-lto-on --time-hipblaslt --batch-timing --warmups 10 --rounds 101 \
+  --case k-tail --case aligned --case large --case short-k
+```
+
+Run the paired analysis to compare `k_tail default->wide-blocks` at each
+LTO setting. Use the K-tail result to measure improvement and the other
+three workloads to check for overhead from the extra branch.
+
+```sh
+python3 -B "$bench/analyze-gfx90a-k0.py" --manifest "$run_dir/images/manifest.json" \
+  --run-dir "$run_dir/timing" --by-context
+```
+
+CPU replay checks GEMM output and counts the wide reads for both strided and
+pointer-array batches at selected K values from 1 to 1025. It covers cases on
+either side of block boundaries and a separate split-K workspace case.
+All four images preserve the launch ABI. The emitted kernel metadata reports
+64 VGPRs, 4 AGPRs and zero scratch for all four. The control uses 82 SGPRs and
+the candidate uses 87 with LTO off or 88 with LTO on. Hardware timing is pending.
+
 ## What the correctness checks cover
 
 K1 runs three grouped GEMM problems in one launch. The runner compares both

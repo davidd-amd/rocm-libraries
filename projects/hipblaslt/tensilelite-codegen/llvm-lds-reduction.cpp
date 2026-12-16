@@ -60,9 +60,10 @@ std::array<llvm::Value*, 2> staging_first_elements(ir_builder& ir, llvm::Value* 
     return {a, b};
 }
 
-prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config, const extents& size,
-               const traversal& lane, const matrix_view& a, const matrix_view& b,
-               llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths) {
+prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& config, const extents& size,
+                             const traversal& lane, const matrix_view& a, const matrix_view& b,
+                             llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
+                             bool partial_k = false) {
     const auto [rows, columns] = config.macro_tile;
     const auto depth = config.depth_u;
     auto* row_base = ir.CreateMul(lane.tile_x, ir.getInt32(rows));
@@ -92,6 +93,18 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
                 side ? free64 : k);
             if (scalar) {
                 tile[side].push_back(load_operand(ir, matrix.base, address, valid));
+            } else if (partial_k) {
+                // The wide-path guard already proves a complete M/N tile.
+                auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
+                llvm::Value* fragment = llvm::PoisonValue::get(group);
+                for (unsigned element = 0; element < elements_per_load; ++element) {
+                    auto* offset = ir.getInt64(element);
+                    auto* element_k = side == 0 ? ir.CreateAdd(k, offset) : k;
+                    auto* in_bounds = ir.CreateICmpULT(element_k, ir.CreateZExt(size.k, wide));
+                    auto* value = load_operand(ir, matrix.base, ir.CreateAdd(address, offset), in_bounds);
+                    fragment = ir.CreateInsertElement(fragment, value, ir.getInt32(element));
+                }
+                tile[side].push_back(fragment);
             } else {
                 auto* address_ptr = ir.CreateGEP(ir.getHalfTy(), matrix.base, address);
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
@@ -103,6 +116,39 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
     fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
     fetch_matrix(1, columns, depth * columns, b, column_base, size.n);
     return tile;
+}
+
+prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config, const extents& size,
+                             const traversal& lane, const matrix_view& a, const matrix_view& b,
+                             llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
+                             bool wide_k_tail = false) {
+    if (!wide_k_tail)
+        return load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths);
+
+    auto* function = ir.GetInsertBlock()->getParent();
+    auto* full = llvm::BasicBlock::Create(ir.getContext(), "lds.full.k", function);
+    auto* tail = llvm::BasicBlock::Create(ir.getContext(), "lds.partial.k", function);
+    auto* ready = llvm::BasicBlock::Create(ir.getContext(), "lds.k.ready", function);
+    auto* end_k = ir.CreateAdd(start_k, ir.getInt64(config.depth_u));
+    ir.CreateCondBr(ir.CreateICmpULE(end_k, ir.CreateZExt(size.k, ir.getInt64Ty())), full, tail);
+    ir.SetInsertPoint(full);
+    auto complete = load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths);
+    ir.CreateBr(ready);
+    ir.SetInsertPoint(tail);
+    auto partial = load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths, true);
+    auto* tail_end = ir.GetInsertBlock();
+    ir.CreateBr(ready);
+    ir.SetInsertPoint(ready);
+    for (unsigned side = 0; side < complete.size(); ++side) {
+        for (unsigned part = 0; part < complete[side].size(); ++part) {
+            auto*& value = complete[side][part];
+            auto* selected = ir.CreatePHI(value->getType(), 2);
+            selected->addIncoming(value, full);
+            selected->addIncoming(partial[side][part], tail_end);
+            value = selected;
+        }
+    }
+    return complete;
 }
 
 void publish_lds(ir_builder& ir, const kernel::configuration& config,
@@ -123,8 +169,8 @@ void stage_tile(ir_builder& ir, const kernel::configuration& config,
                 const OrdinaryLdsLayout& layout, const extents& size,
                 const traversal& lane, const matrix_view& a, const matrix_view& b,
                 llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank,
-                const staging_widths& widths) {
-    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, widths);
+                const staging_widths& widths, bool wide_k_tail = false) {
+    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, widths, wide_k_tail);
     publish_lds(ir, config, layout, tile, workitem, bank, widths);
 }
 
@@ -209,7 +255,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  const traversal& lane, const matrix_view& a, const matrix_view& b,
                                  const split_plan& split, llvm::Value* workitem, llvm::Value* storage,
                                  kernel::global_read_prefetch mode, const staging_widths& widths,
-                                 lds_publication publication = lds_publication::normal) {
+                                 lds_publication publication = lds_publication::normal,
+                                 bool wide_k_tail = false) {
     const bool early_publish = publication != lds_publication::normal;
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
@@ -253,7 +300,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         auto* skipped = ir.GetInsertBlock();
         ir.CreateCondBr(step.active, issue, ready);
         ir.SetInsertPoint(issue);
-        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths);
+        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths, wide_k_tail);
         if (older)
             publish_lds(ir, config, layout, *older, workitem, destination, widths);
         return join_prefetch(std::move(tile), skipped, ready);
@@ -263,7 +310,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
 
     ir.SetInsertPoint(initial);
     if (!early_publish)
-        stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
+        stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths, wide_k_tail);
     prefetched_tile carried;
     if (queued_block) {
         // Prime the register queue with block 1 after placing block 0 in LDS.
@@ -398,7 +445,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
 llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& config,
                                    const extents& size, const traversal& lane,
                                    const matrix_view& a, const matrix_view& b,
-                                   const staging_widths& widths) {
+                                   const staging_widths& widths, bool wide_k_tail) {
     const auto whole_tile = [&](llvm::Value* tile, unsigned width, llvm::Value* extent) {
         return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
     };
@@ -410,7 +457,8 @@ llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& 
         return ir.CreateAnd(base_aligned, stride_aligned);
     };
     // Each active staging step starts at a DepthU boundary, including split-K and stagger.
-    auto* whole_k = ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(config.depth_u)), ir.getInt32(0));
+    auto* whole_k = wide_k_tail ? ir.getTrue()
+        : ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(config.depth_u)), ir.getInt32(0));
     auto* whole_m = whole_tile(lane.tile_x, config.macro_tile[0], size.m);
     auto* whole_n = whole_tile(lane.tile_y, config.macro_tile[1], size.n);
     // Only the widened operands require an aligned base and stride.
@@ -432,7 +480,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
-                               lds_publication publication) {
+                               lds_publication publication, bool wide_k_tail) {
     if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
@@ -463,11 +511,12 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     auto* wide = llvm::BasicBlock::Create(context, "staging.wide", function);
     auto* scalar = llvm::BasicBlock::Create(context, "staging.scalar", function);
     auto* join = llvm::BasicBlock::Create(context, "staging.done", function);
-    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b, wide_widths), wide, scalar);
+    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b, wide_widths, wide_k_tail),
+                    wide, scalar);
 
     ir.SetInsertPoint(wide);
     auto* wide_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, publication);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, publication, wide_k_tail);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 
