@@ -230,18 +230,31 @@ across the standard and alternating schedules with device LTO on and off.
 | Standard | 6 | `vmcnt(1)` then `vmcnt(0)` |
 | Alternating | 9 | `vmcnt(3)` then `vmcnt(2)` |
 
-The test disables a stock wait in the captured trace and requires the
-checker to find the exposed register dependency. The code generator still
-emits LLVM's waits. The same test checks full assembly and ELF equality
-with stock LLVM, plus the host launch ABI.
+The test computes a plan from the pre-pass snapshot alone. On a second
+generation of the same request, the adapter verifies the snapshot and
+inserts the plan's actual `S_WAITCNT` instructions before LLVM's wait
+pass runs. LLVM still processes the function and inserts the remaining
+waits, including LDS and scalar waits. The same test compares complete
+assembly and ELF bytes with stock LLVM and checks the host launch ABI.
 
-To save a comparison from a single build, use a fresh output directory.
+The test disables a stock wait in a captured trace to check that the
+checker detects the resulting dependency. It also tightens one inserted
+wait and requires exactly that wait to change in the generated assembly.
+The audit and insertion path are opt-in test tools.
+
+To save a comparison and emit a planned K0, use a fresh output directory
+and a K0 request with `PrefetchGlobalRead: 2`.
 
 ```sh
 TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json" "$build/generator-llvm-wait-pass-through" \
   --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-wait-audit.s"
 python3 -B k0_wait_queue_audit.py --trace "$out/k0-wait-trace.json" \
   --checker "$stinkytofu_wait_checker"
+python3 -B k0_wait_queue_audit.py --trace "$out/k0-wait-trace.json" \
+  --checker "$stinkytofu_wait_checker" --plan "$out/k0-wait-plan.json"
+TL_K0_WAIT_PLAN="$out/k0-wait-plan.json" "$build/generator-llvm-wait-pass-through" \
+  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-wait-planned.s"
+cmp "$out/k0-wait-audit.s" "$out/k0-wait-planned.s"
 ```
 
 ### K0 wide operand staging

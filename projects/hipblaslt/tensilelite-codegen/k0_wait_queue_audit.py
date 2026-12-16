@@ -130,6 +130,15 @@ def analyze(checker, blocks, *, insert):
     return decisions
 
 
+def make_plan(checker, before):
+    decisions = analyze(checker, before, insert=True)
+    waits = [[bb, ordinal, needed] for (bb, ordinal), (needed, _) in sorted(decisions.items())
+             if needed is not None]
+    if not waits:
+        raise ValueError("The K0 wide loop has no modeled VMEM waits to insert")
+    return {"before": before, "waits": waits}
+
+
 def compare(checker, trace):
     def instructions_by_position(blocks):
         return {(block["id"], ordinal): (block["name"], record)
@@ -186,8 +195,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checker", type=Path, required=True)
     parser.add_argument("--trace", type=Path, required=True)
+    parser.add_argument("--plan", type=Path, help="write the wait plan computed from the pre-pass snapshot")
     args = parser.parse_args()
-    compare(load_checker(args.checker), json.loads(args.trace.read_text()))
+    checker = load_checker(args.checker)
+    trace = json.loads(args.trace.read_text())
+    if args.plan:
+        args.plan.write_text(json.dumps(make_plan(checker, trace["before"])))
+    else:
+        compare(checker, trace)
 
 
 if __name__ == "__main__":
