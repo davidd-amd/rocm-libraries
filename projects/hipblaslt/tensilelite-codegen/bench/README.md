@@ -594,6 +594,46 @@ per GPU.
 [gfx950 build manifest](results/gfx950-k0-alola-20261215/manifest.json)
 [gfx950 paired analysis](results/gfx950-k0-alola-20261215/analysis.tsv)
 
+## Wide-staging follow-up on Alola
+
+Job `68881757` compared scalar and wide staging on MI300X (gfx942).
+Job `68881758` repeated the MI355X (gfx950) comparison in a fresh
+allocation on the original node. Job `68881751` ran the same gfx950 code
+objects on an MI350X. Both profiles
+used prefetch 2 with LTO off and passed all 15 workloads against CPU GEMM
+and installed hipBLASLt in all three jobs. Timing used 10 warmup rounds and 31
+measured rounds.
+
+On `large`, wide LLVM staging reduced paired median GPU time by **13.13%**
+on MI300X and **14.55%** on the fresh MI355X run. The middle half of paired
+changes ranged from −14.15% to −12.21% on MI300X and from −14.99% to
+−14.17% on MI355X. On MI350X the paired median reduction was **15.13%**
+with a middle-half range of −16.25% to −13.72%. Installed hipBLASLt led on
+the other three timed cases on each GPU.
+
+Median GPU time per launch in microseconds:
+
+| GPU | Workload | Installed hipBLASLt | Scalar LLVM | Wide LLVM |
+| --- | --- | ---: | ---: | ---: |
+| MI300X | `aligned` | 22.59 | 39.28 | 24.21 |
+| MI300X | `short-k` | 6.15 | 7.91 | 7.61 |
+| MI300X | `k-tail` | 23.91 | 40.52 | 40.04 |
+| MI300X | `large` | 1,168.26 | 1,812.63 | 1,016.80 |
+| MI355X | `aligned` | 18.99 | 34.00 | 20.82 |
+| MI355X | `short-k` | 5.05 | 6.75 | 6.44 |
+| MI355X | `k-tail` | 19.95 | 34.83 | 34.52 |
+| MI355X | `large` | 809.80 | 1,316.13 | 692.57 |
+| MI350X | `aligned` | 21.99 | 39.41 | 23.92 |
+| MI350X | `short-k` | 5.50 | 7.27 | 6.92 |
+| MI350X | `k-tail` | 23.15 | 40.31 | 39.95 |
+| MI350X | `large` | 929.88 | 1,534.29 | 793.84 |
+
+[MI300X timing results](results/gfx942-k0-wide-alola-20261215/results.json) · [Correctness](results/gfx942-k0-wide-alola-20261215/verification.json) · [Build manifest](results/gfx942-k0-wide-alola-20261215/manifest.json) · [Paired analysis](results/gfx942-k0-wide-alola-20261215/analysis.tsv)
+
+[MI355X timing results](results/gfx950-k0-mi355x-repeat-20261215/results.json) · [Correctness](results/gfx950-k0-mi355x-repeat-20261215/verification.json) · [Build manifest](results/gfx950-k0-mi355x-repeat-20261215/manifest.json) · [Paired analysis](results/gfx950-k0-mi355x-repeat-20261215/analysis.tsv)
+
+[MI350X timing results](results/gfx950-k0-mi350x-repeat-20261215/results.json) · [Correctness](results/gfx950-k0-mi350x-repeat-20261215/verification.json) · [Build manifest](results/gfx950-k0-mi350x-repeat-20261215/manifest.json) · [Paired analysis](results/gfx950-k0-mi350x-repeat-20261215/analysis.tsv)
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed
