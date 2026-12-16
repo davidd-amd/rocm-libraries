@@ -15,8 +15,15 @@ option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 2
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
+option(TL_ENABLE_HOST_BOLT "Enable the gfx90a host BOLT experiment" OFF)
 set(TL_STINKYTOFU_WAIT_CHECKER "" CACHE FILEPATH "StinkyTofu waitcnt_check.py for the K0 wide-loop wait audit")
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
+if(TL_ENABLE_HOST_BOLT AND
+        NOT (TL_VERIFY_LLVM_WAIT_PASS_ADAPTER AND TL_ENABLE_LLVM_K0_WIDE_STAGING
+             AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux"
+             AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" AND NOT CMAKE_CROSSCOMPILING))
+    message(FATAL_ERROR "Host BOLT requires a native Linux x86-64 build with the wait adapter and wide K0 staging")
+endif()
 option(TL_LLVM_K0_EARLY_LDS_PUBLISH "Publish the next gfx90a K0 wide tile before computing the current tile" OFF)
 option(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS "Alternate two early-publish loop bodies for gfx90a K0" OFF)
 option(TL_LLVM_K0_WIDE_K_TAIL "Use wide loads for complete K blocks before a scalar tail on gfx90a K0" OFF)
@@ -401,6 +408,15 @@ if(BUILD_TESTING)
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
             set_tests_properties(llvm-k0-wait-pass-through llvm-k1-wait-pass-through
                 PROPERTIES LABELS "integration;cpu-assembly")
+            if(TL_ENABLE_HOST_BOLT)
+                target_link_options(generator-llvm-wait-pass-through PRIVATE "LINKER:--emit-relocs")
+                if(NOT TL_ENABLE_LLVM_LTO)
+                    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/bolt-lto-off-$<CONFIG>.txt"
+                        CONTENT "${CMAKE_CURRENT_SOURCE_DIR}\n$<TARGET_FILE:generator-llvm-ordinary>\n$<TARGET_FILE:generator-llvm-wait-pass-through>\n")
+                else()
+                    include(cmake/host-bolt.cmake)
+                endif()
+            endif()
         endif()
         if(TL_ENABLE_ASSEMBLY_CHECKS)
             add_test(NAME llvm-ordinary-kernel COMMAND "${Python3_EXECUTABLE}" -B

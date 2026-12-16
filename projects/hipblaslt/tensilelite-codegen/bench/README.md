@@ -173,67 +173,46 @@ passes. Use both the ordinary generator and the wait adapter to check
 exact output with device LTO on and off.
 [BOLT usage and requirements](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/bolt/README.md#usage)
 
-Use the pinned ROCm SDK and the [standalone build settings](../README.md#k0-k1-and-the-1616-control-built-with-rocm-llvm).
-Build two Release directories with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.
-In both, enable `TL_VERIFY_LLVM_WAIT_PASS_ADAPTER` and
-`TL_ENABLE_LLVM_K0_WIDE_STAGING`, use backend optimization level 2, and
-append `-Wl,--emit-relocs` to the host executable linker flags. Keep the
-host symbol table. Build `generator-llvm-ordinary` and
-`generator-llvm-wait-pass-through` in each directory.
+Configure two Release build directories using the pinned ROCm SDK and the
+[standalone build settings](../README.md#k0-k1-and-the-1616-control-built-with-rocm-llvm).
+Enable `TL_VERIFY_LLVM_WAIT_PASS_ADAPTER` and `TL_ENABLE_LLVM_K0_WIDE_STAGING`
+in both. Use the same toolchain and K0 settings in both directories.
+The opt-in setting adds host relocations to the wait adapter. From the
+codegen directory, point `build_off` and `build_on` to those
+directories and rerun configuration with the settings below.
 
-The instrumented LTO-on executable crashed with this BOLT version. The
-commands collect a combined K0 and K1 profile from the LTO-off executable
-and apply it to both builds. Run them from the codegen directory, with
-`build_off`, `build_on`, `bolt_bin`, and `amd_llvm_tools_bin` set to
-absolute paths.
-
-```bash
-(
-  set -euo pipefail
-  out=$(mktemp -d)
-  printf 'Experiment directory %s\n' "$out"
-  adapter=generator-llvm-wait-pass-through
-  stock=generator-llvm-ordinary
-  "$bolt_bin/llvm-bolt" "$build_off/$adapter" -instrument \
-    -instrumentation-file="$out/train.fdata" -o "$out/train"
-  for kernel in k0 k1; do
-    TL_K0_NATIVE_WAIT_PASS=1 "$out/train" --emit-config "$kernel" \
-      --target gfx90a --output "$out/train-$kernel.s"
-    mv "$out/train.fdata" "$out/train-$kernel.fdata"
-  done
-  "$bolt_bin/merge-fdata" "$out/train-k0.fdata" "$out/train-k1.fdata" > "$out/merged.fdata"
-
-  for lto in off on; do
-    build=$build_off
-    if [[ "$lto" == on ]]; then build=$build_on; fi
-    "$bolt_bin/llvm-bolt" "$build/$adapter" -data="$out/merged.fdata" \
-      -reorder-blocks=ext-tsp -reorder-functions=hfsort \
-      -split-functions -split-all-cold -split-eh -o "$out/adapter-$lto"
-    checks=(--native --stock "$build/$stock" --adapter "$out/adapter-$lto" \
-      --llvm-mc "$amd_llvm_tools_bin/llvm-mc" --llvm-readobj "$amd_llvm_tools_bin/llvm-readobj")
-    python3 -B test_llvm_k0_wait_pass_through.py "${checks[@]}" --reference tests/fixtures/k0.s
-    python3 -B test_llvm_k0_wait_pass_through.py "${checks[@]}" --k1 --reference tests/fixtures/k1/kernel.s
-  done
-)
+```sh
+cmake -S . -B "$build_off" -DTL_ENABLE_HOST_BOLT=ON -DTL_ENABLE_LLVM_LTO=OFF
+cmake -S . -B "$build_on" -DTL_ENABLE_HOST_BOLT=ON -DTL_ENABLE_LLVM_LTO=ON \
+  -DTL_BOLT_LTO_OFF_BUILD="$build_off"
+cmake --build "$build_on" --target gfx90a-host-bolt
 ```
 
-The checks compare every assembly byte, assemble the full kernels, and
-verify repeatability and the launch ABI. K0 prefetch 0 and 2 are held out
-of training. Measure CPU time using fresh processes with the same
-request and flags, interleaving the original and optimized host binaries.
+CMake looks for `llvm-bolt-19` and `merge-fdata-19` or their unversioned
+names. Set `TL_LLVM_BOLT` and `TL_LLVM_MERGE_FDATA` to absolute paths
+if needed. The target builds both generator pairs, trains on K0 and K1
+with device LTO off, and applies the merged profile to both adapters.
+Direct instrumentation of the LTO-on executable crashed with BOLT 19.1.1.
 
+The target matches full assembly, ELF, linked HSACO, and launch ABI against
+stock LLVM before measuring CPU time. It verifies every timed assembly
+with device LTO on and off across K0 prefetch 0, 1 and 2 and K1. For
+consistent comparisons, run it on an otherwise idle host. The default
+is 48 paired rounds. Set `TL_BOLT_BENCHMARK_ROUNDS` to change it.
+Each run prints a fresh directory under `$build_on/host-bolt/` containing
+the optimized binaries, logs and raw `timings.tsv`.
 
 On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
-by 10.1–10.4% with device LTO on and 11.7–12.5% with it off. The
+by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The
 comparison used 48 interleaved rounds per request and timed each complete
 CLI process. Both adapter binaries ran with LLVM's wait pass disabled.
 
 | gfx90a request | Device LTO | Original host binary | BOLT host binary |
 | --- | --- | ---: | ---: |
-| K0 prefetch 2 | On | 89.1 ms | 80.0 ms |
-| K1 | On | 90.1 ms | 81.0 ms |
-| K0 prefetch 2 | Off | 90.3 ms | 79.8 ms |
-| K1 | Off | 92.7 ms | 81.8 ms |
+| K0 prefetch 2 | On | 98.85 ms | 87.92 ms |
+| K1 | On | 93.18 ms | 83.29 ms |
+| K0 prefetch 2 | Off | 114.85 ms | 101.13 ms |
+| K1 | Off | 120.50 ms | 106.68 ms |
 
 The BOLT executables also matched the independent stock LLVM generator's
 full assembly, assembled ELF and linked HSACO for K0 prefetch 0, 1 and 2
