@@ -1367,6 +1367,75 @@ Median GPU time per launch in microseconds:
 
 [MI350X timing results](results/gfx950-k0-mi350x-repeat-20261215/results.json) · [Correctness](results/gfx950-k0-mi350x-repeat-20261215/verification.json) · [Build manifest](results/gfx950-k0-mi350x-repeat-20261215/manifest.json) · [Paired analysis](results/gfx950-k0-mi350x-repeat-20261215/analysis.tsv)
 
+## Compare the rocKE split-K prototype on gfx950
+
+The optional rocKE arm runs the single-batch `large` case
+(`M=N=K=4096`) with FP16 inputs, FP32 accumulation and output, and zero
+beta. Use a gfx950 ROCm container with an installed hipBLASLt catalog,
+the wide prefetch-2 LLVM K0 object built with device LTO off, and the
+rocKE gfx950 symbol compiled for 64×64×32 tiles and two K slices. The
+rocKE object uses three pointers followed by three 32-bit dimensions and
+accumulates into a dense FP32 buffer.
+
+To build the rocKE object, use the Python package from rocKE revision
+`f96070e5e14b180c5a01b5b445a705fe96ef243a` and AMD Clang 22. Set
+`rocke_python` to that checkout's `rocke/platform/python` directory and
+`LLVM_BIN` to the matching compiler's `bin` directory.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+PYTHONPATH="$rocke_python" ROCKE_BACKEND=python \
+  python3 -B "$bench/rocke-k0-gfx950.py" >rocke-k0.ll
+"$LLVM_BIN/clang++" -x ir -S --target=amdgcn-amd-amdhsa -mcpu=gfx950 \
+  -nogpulib -O2 rocke-k0.ll -o rocke-k0.s
+"$LLVM_BIN/llvm-mc" --triple=amdgcn-amd-amdhsa --mcpu=gfx950 \
+  --filetype=obj rocke-k0.s -o rocke-k0.o
+"$LLVM_BIN/ld.lld" -shared rocke-k0.o -o rocke-k0.hsaco
+rocke_image=rocke-k0.hsaco
+rocke_symbol=$(sed -n 's/^define amdgpu_kernel void @\([^ (]*\).*/\1/p' rocke-k0.ll)
+```
+
+Build the existing benchmark executable inside the container. Set
+`ROCM_PATH` to the installed SDK path and set `k0_image`, `k0_symbol`,
+`rocke_image`, and `rocke_symbol` to the code objects and their entry
+points. Save the run log in an access-controlled directory.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+rocm="${ROCM_PATH:-/opt/rocm}"
+c++ -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$rocm/include" "$bench/k0-bench.cpp" \
+  -L"$rocm/lib" -L"$rocm/lib64" -lhipblaslt -lamdhip64 -o k0-bench
+
+umask 077
+LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  ./k0-bench --target gfx950 --rocke "$rocke_image" "$rocke_symbol" \
+  0 10 31 large "$k0_symbol" wide "$k0_image" control "$k0_image" \
+  --time-hipblaslt --batch-timing >comparison.tsv
+```
+
+The rocKE arm computes `Dᵀ = Bᵀ · Aᵀ`, reusing the original A buffer. The
+runner repacks B once and reports its host packing and upload time
+separately. Each timed rocKE launch includes zeroing the split-K
+accumulator and copying the dense result into D with its original
+4,103-element leading dimension. All arms share the number of launches
+per sample and the device-event timing method. The duplicate LLVM image
+shows timing variation within an allocation.
+
+Before sampling, the runner checks every FP32 output and padding slot
+against the CPU reference with exact equality. An off-diagonal precision
+fixture requires `2049.0` after two consecutive launches, with the
+second term first in the same K slice and then in the other slice. FP16
+rounding would produce `2048.0`. After sampling, the runner checks a
+multi-launch batch again and records the actual hipBLASLt algorithm and
+kernel name.
+
+The initial on-device check used an unoptimized rocKE object to exercise
+the dispatch and output path on MI350X. All four arms passed both
+precision cases, each with 16,777,216 outputs and 28,696 canary slots per
+arm. The runner also passed the standard LLVM and hipBLASLt correctness
+check with the optional arm disabled.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

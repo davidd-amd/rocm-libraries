@@ -12,6 +12,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -61,6 +62,63 @@ struct launch_context {
 struct kernel {
     std::string_view label;
     hipFunction_t function{};
+};
+
+// The qualified rocKE object implements row-major RCR, split-K 2 and FP32 output.
+constexpr unsigned rocke_tile = 64;
+constexpr unsigned rocke_k_tile = 32;
+constexpr unsigned rocke_splits = 2;
+
+constexpr bool valid_rocke_k(unsigned k) {
+    return k != 0 && k % (rocke_splits * rocke_k_tile) == 0;
+}
+
+static_assert(valid_rocke_k(4096));
+static_assert(!valid_rocke_k(1025));
+static_assert(!valid_rocke_k(32));
+
+struct rocke_operation {
+    buffer packed_b, dense_d;
+    hipFunction_t function{};
+    static constexpr unsigned threads = 256;
+
+    explicit rocke_operation(const k0_bench::launch_args& args)
+        : packed_b(std::size_t(args.n) * args.k * sizeof(std::uint16_t)),
+          dense_d(std::size_t(args.m) * args.n * sizeof(float)) {}
+
+    void upload_b(const k0_bench::launch_args& args, const std::vector<std::uint16_t>& b) {
+        std::vector<std::uint16_t> packed(std::size_t(args.n) * args.k);
+        for (unsigned column = 0; column < args.n; ++column)
+            for (unsigned k = 0; k < args.k; ++k)
+                packed[std::size_t(column) * args.k + k] = b[std::size_t(k) * args.stride_b + column];
+        check(hipMemcpy(packed_b.address, packed.data(), packed.size() * sizeof(packed[0]),
+                        hipMemcpyHostToDevice), "upload repacked rocKE B");
+    }
+
+    void launch(const k0_bench::launch_args& args, hipStream_t stream) {
+        // D^T = B^T A^T reuses K0 A as the RHS. Pass (N, M, K).
+        const std::array<std::uint64_t, 3> pointers{
+            reinterpret_cast<std::uintptr_t>(packed_b.address),
+            args.a, reinterpret_cast<std::uintptr_t>(dense_d.address)};
+        const std::array<std::int32_t, 3> dims{
+            static_cast<std::int32_t>(args.n), static_cast<std::int32_t>(args.m),
+            static_cast<std::int32_t>(args.k)};
+        alignas(8) std::array<std::byte, 36> packed{};
+        static_assert(sizeof(pointers) + sizeof(dims) == sizeof(packed));
+        std::memcpy(packed.data(), pointers.data(), sizeof(pointers));
+        std::memcpy(packed.data() + sizeof(pointers), dims.data(), sizeof(dims));
+        std::size_t size = packed.size();
+        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packed.data(),
+                      HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
+        const auto row_bytes = std::size_t(args.m) * sizeof(float);
+        check(hipMemsetAsync(dense_d.address, 0, row_bytes * args.n, stream), "reset rocKE split-K");
+        check(hipModuleLaunchKernel(function, (args.m + rocke_tile - 1) / rocke_tile,
+                                    (args.n + rocke_tile - 1) / rocke_tile, rocke_splits,
+                                    threads, 1, 1, 0, stream, nullptr, extra), "launch rocKE GEMM");
+        check(hipMemcpy2DAsync(reinterpret_cast<void*>(args.d), args.stride_d * sizeof(float),
+                               dense_d.address, row_bytes, row_bytes, args.n, hipMemcpyDeviceToDevice,
+                               stream), "scatter rocKE FP32 output to padded D");
+    }
 };
 
 struct hipblaslt_operation {
@@ -153,6 +211,14 @@ int run(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
+    const char* rocke_image = nullptr;
+    const char* rocke_symbol = nullptr;
+    if (argc >= 4 && std::string_view(argv[1]) == "--rocke") {
+        rocke_image = argv[2];
+        rocke_symbol = argv[3];
+        argc -= 3;
+        argv += 3;
+    }
     if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100")
         throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, or gfx1100");
     const auto threads = target == "gfx1100" ? k0_bench::threads / 2 : k0_bench::threads;
@@ -163,7 +229,7 @@ int run(int argc, char** argv) {
     const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected [--target TARGET] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "expected [--target TARGET] [--rocke IMAGE SYMBOL] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
             "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
@@ -180,6 +246,14 @@ int run(int argc, char** argv) {
         for (int index = 6; index < image_args_end; index += 2)
             if (std::string_view(argv[index]) == "hipblaslt")
                 throw std::invalid_argument("hipblaslt is reserved for the installed library timing profile");
+    }
+
+    if (rocke_image) {
+        if (target != "gfx950" || spec->name != "large" || !time_hipblaslt)
+            throw std::invalid_argument("rocKE comparison requires gfx950 large and --time-hipblaslt");
+        for (int index = 6; index < image_args_end; index += 2)
+            if (std::string_view(argv[index]) == "rocke")
+                throw std::invalid_argument("rocke is reserved for the rocKE timing profile");
     }
 
     check(hipSetDevice(device), "hipSetDevice");
@@ -219,6 +293,7 @@ int run(int argc, char** argv) {
               << '\t' << args.groups << '\n';
 
     std::optional<hipblaslt_operation> production;
+    std::optional<rocke_operation> rocke;
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create benchmark stream");
     std::vector<kernel> kernels;
@@ -229,11 +304,24 @@ int run(int argc, char** argv) {
         auto& current = kernels.emplace_back(kernel{argv[index]});
         check(hipModuleGetFunction(&current.function, module, argv[5]), "look up K0 symbol");
     }
+    if (rocke_image) {
+        if (args.batches != 1 || args.stride_a != args.k || args.alpha != 1 || args.beta != 0
+            || !valid_rocke_k(args.k))
+            throw std::invalid_argument("rocKE requires one batch, dense A, alpha 1, beta 0 and whole split-K tiles");
+        rocke.emplace(args);
+        hipModule_t module{};
+        check(hipModuleLoad(&module, rocke_image), "load rocKE code object");
+        hip.modules.push_back(module);
+        check(hipModuleGetFunction(&rocke->function, module, rocke_symbol), "look up rocKE symbol");
+        kernels.push_back({"rocke", rocke->function});
+    }
     std::size_t size = sizeof(args);
     void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                   HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
     auto enqueue = [&](const kernel& current, bool direct_events) {
-        if (current.function) {
+        if (rocke && current.function == rocke->function) {
+            rocke->launch(args, hip.stream);
+        } else if (current.function) {
             check(hipExtModuleLaunchKernel(current.function, args.groups * threads, 1, 1, threads, 1, 1,
                                            0, hip.stream, nullptr, extra,
                                            direct_events ? hip.start : nullptr, direct_events ? hip.stop : nullptr, 0),
@@ -265,14 +353,52 @@ int run(int argc, char** argv) {
                                      + ", got " + std::to_string(*diff.first) + ", expected "
                                      + std::to_string(*diff.second));
     };
-    auto verify = [&](const kernel& current) {
+    auto verify = [&](const kernel& current, int count = 1) {
         reset();
-        launch(current, false);
+        launch(current, false, count);
         compare_output(current.function ? current.label : "installed hipBLASLt");
     };
     const kernel installed{"hipblaslt"};
-    if (rounds == 0 || time_hipblaslt) {
+    if (rocke) {
         production.emplace().initialize(args);
+        constexpr unsigned row = 1, column = 4;
+        std::vector<std::uint16_t> sentinel_a(data.a.size()), sentinel_b(data.b.size());
+        std::vector<float> sentinel_d(data.expected.size(), k0_bench::unwritten);
+        for (unsigned n = 0; n < args.n; ++n)
+            std::fill_n(sentinel_d.begin() + std::size_t(n) * args.stride_d, args.m, 0.0f);
+        const auto slot = std::size_t(column) * args.stride_d + row;
+        sentinel_d[slot] = 2049.0f;
+        volatile _Float16 narrowed = static_cast<_Float16>(sentinel_d[slot]);
+        if (static_cast<float>(narrowed) != 2048.0f)
+            throw std::runtime_error("FP16 narrowing control failed");
+        data.expected.swap(sentinel_d);
+        for (const unsigned second_term : {1u, args.k / rocke_splits}) {
+            sentinel_a[std::size_t(row) * args.stride_a] = 0x6800; // FP16 2048.
+            sentinel_a[std::size_t(row) * args.stride_a + second_term] = k0_bench::half_bits(1);
+            sentinel_b[column] = k0_bench::half_bits(1);
+            const auto b_slot = std::size_t(second_term) * args.stride_b + column;
+            sentinel_b[b_slot] = k0_bench::half_bits(1);
+            check(hipMemcpy(matrix_a, sentinel_a.data(), bytes_a, hipMemcpyHostToDevice), "upload sentinel A");
+            check(hipMemcpy(matrix_b, sentinel_b.data(), bytes_b, hipMemcpyHostToDevice), "upload sentinel B");
+            rocke->upload_b(args, sentinel_b);
+            verify(installed, 2);
+            for (const auto& current : kernels) verify(current, 2);
+            std::cout << "precision\t" << second_term << '\t' << args.m * args.n << '\t'
+                      << data.expected.size() - std::size_t(args.m) * args.n << '\t'
+                      << kernels.size() + 1 << '\n';
+            sentinel_a[std::size_t(row) * args.stride_a + second_term] = 0;
+            sentinel_b[b_slot] = 0;
+        }
+        data.expected.swap(sentinel_d);
+        check(hipMemcpy(matrix_a, data.a.data(), bytes_a, hipMemcpyHostToDevice), "restore A");
+        check(hipMemcpy(matrix_b, data.b.data(), bytes_b, hipMemcpyHostToDevice), "restore B");
+        const auto begin = clock::now();
+        rocke->upload_b(args, data.b);
+        std::cout << "rocke_b_setup_host_us\t"
+                  << std::chrono::duration<double, std::micro>(clock::now() - begin).count() << '\n';
+    }
+    if (rounds == 0 || time_hipblaslt) {
+        if (!production) production.emplace().initialize(args);
         verify(installed);
         data.expected.swap(result);
         reference = "installed hipBLASLt";
@@ -322,7 +448,10 @@ int run(int argc, char** argv) {
                       << '\t' << 1000.0 * elapsed_ms() / launches << '\t' << host_us / launches << '\n';
         }
     }
-    for (const auto& current : kernels) verify(current);
+    for (const auto& current : kernels) {
+        const int count = rocke ? std::max(2, launches) : 1;
+        verify(current, count);
+    }
     std::cout << "verified\t" << kernels.size() << '\n';
     return 0;
 }
