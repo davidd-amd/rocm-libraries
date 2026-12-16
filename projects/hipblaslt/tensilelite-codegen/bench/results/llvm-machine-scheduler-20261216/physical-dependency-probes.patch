@@ -1,0 +1,121 @@
+--- a/llvm/lib/CodeGen/ScheduleDAGInstrs.cpp
++++ b/llvm/lib/CodeGen/ScheduleDAGInstrs.cpp
+@@ -1,2 +1,4 @@
++#include <cstdio>
++#include <cstdlib>
+ //===---- ScheduleDAGInstrs.cpp - MachineInstr Rescheduling ---------------===//
+ //
+@@ -61,4 +63,27 @@
+ using namespace llvm;
+
++namespace {
++struct PhysicalDepProbe {
++  unsigned Mode = 0;
++  const bool Count = std::getenv("TL_MI_SCHED_COUNTS") != nullptr;
++  unsigned Data = 0, SameData = 0, Output = 0, SameOutput = 0;
++  PhysicalDepProbe() {
++    if (const char *Value = std::getenv("TL_MI_SCHED_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Value, nullptr, 10));
++  }
++  ~PhysicalDepProbe() {
++    if (Count)
++      std::fprintf(stderr, "mi-scheduler counts %u %u %u %u\n",
++                   Data, SameData, Output, SameOutput);
++  }
++};
++
++PhysicalDepProbe &physicalDepsProbe() {
++  static thread_local PhysicalDepProbe Probe;
++  return Probe;
++}
++} // namespace
++
++
+ #define DEBUG_TYPE "machine-scheduler"
+
+@@ -270,4 +295,6 @@
+   bool ImplicitPseudoDef = (OperIdx >= DefMIDesc.getNumOperands() &&
+                             !DefMIDesc.hasImplicitDefOfPhysReg(Reg));
++  auto &Probe = physicalDepsProbe();
++  SmallVector<std::pair<SUnit *, int>, 8> Seen;
+   for (MCRegUnit Unit : TRI->regunits(Reg)) {
+     for (RegUnit2SUnitsMap::iterator I = Uses.find(Unit); I != Uses.end();
+@@ -281,4 +308,16 @@
+       MachineInstr *UseInstr = nullptr;
+       int UseOpIdx = I->OpIdx;
++      if (Probe.Count || (Probe.Mode & 2)) {
++        const auto Key = std::make_pair(UseSU, UseOpIdx);
++        const bool Duplicate = llvm::is_contained(Seen, Key);
++        if (!Duplicate)
++          Seen.push_back(Key);
++        if (Probe.Count) {
++          ++Probe.Data;
++          Probe.SameData += Duplicate;
++        }
++        if (Duplicate && (Probe.Mode & 2))
++          continue;
++      }
+       bool ImplicitPseudoUse = false;
+       SDep Dep;
+@@ -321,4 +360,9 @@
+     return;
+
++  auto &Probe = physicalDepsProbe();
++  const auto CapturedUnits = TRI->regunits(Reg);
++  auto units = [&] { return (Probe.Mode & 1) ? CapturedUnits : TRI->regunits(Reg); };
++  SmallVector<std::pair<SUnit *, int>, 8> Seen;
++
+   const TargetSubtargetInfo &ST = MF.getSubtarget();
+
+@@ -330,5 +374,5 @@
+   //       there's no cost for reusing registers.
+   SDep::Kind Kind = MO.isUse() ? SDep::Anti : SDep::Output;
+-  for (MCRegUnit Unit : TRI->regunits(Reg)) {
++  for (MCRegUnit Unit : units()) {
+     for (RegUnit2SUnitsMap::iterator I = Defs.find(Unit); I != Defs.end();
+          ++I) {
+@@ -340,4 +384,16 @@
+       if (DefSU != SU &&
+           (Kind != SDep::Output || !MO.isDead() || !DefMO.isDead())) {
++        if (Probe.Count || (Probe.Mode & 4)) {
++          const auto Key = std::make_pair(DefSU, I->OpIdx);
++          const bool Duplicate = llvm::is_contained(Seen, Key);
++          if (!Duplicate)
++            Seen.push_back(Key);
++          if (Probe.Count) {
++            ++Probe.Output;
++            Probe.SameOutput += Duplicate;
++          }
++          if (Duplicate && (Probe.Mode & 4))
++            continue;
++        }
+         SDep Dep(SU, Kind, DefMO.getReg());
+         if (Kind != SDep::Anti) {
+@@ -357,5 +413,5 @@
+     // retrieve the existing SUnits list for this register's uses.
+     // Push this SUnit on the use list.
+-    for (MCRegUnit Unit : TRI->regunits(Reg))
++    for (MCRegUnit Unit : units())
+       Uses.insert(PhysRegSUOper(SU, OperIdx, Unit));
+     if (RemoveKillFlags)
+@@ -365,5 +421,5 @@
+
+     // Clear previous uses and defs of this register and its subregisters.
+-    for (MCRegUnit Unit : TRI->regunits(Reg)) {
++    for (MCRegUnit Unit : units()) {
+       Uses.eraseAll(Unit);
+       if (!MO.isDead())
+@@ -377,5 +433,5 @@
+       // the block. Instead, we leave only one call at the back of the
+       // DefList.
+-      for (MCRegUnit Unit : TRI->regunits(Reg)) {
++      for (MCRegUnit Unit : units()) {
+         RegUnit2SUnitsMap::RangePair P = Defs.equal_range(Unit);
+         RegUnit2SUnitsMap::iterator B = P.first;
+@@ -391,5 +447,5 @@
+
+     // Defs are pushed in the order they are visited and never reordered.
+-    for (MCRegUnit Unit : TRI->regunits(Reg))
++    for (MCRegUnit Unit : units())
+       Defs.insert(PhysRegSUOper(SU, OperIdx, Unit));
+   }
