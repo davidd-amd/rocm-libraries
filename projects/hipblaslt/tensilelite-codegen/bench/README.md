@@ -469,6 +469,48 @@ on all 15 workloads. With LTO off, the early variant had a lower median on
 `few-tiles`, where the middle half of paired changes crossed zero.
 [Timing results](results/gfx90a-k0-early-publish-20261215/results.json)
 
+## gfx90a alternating-load results
+
+The December 15, 2026 run tested commit
+`af265644a079dc2ad9f2412d47ea0fdd1f6664ef` on one MI210, using the same
+container as the early-publication run. Both new alternating-load profiles
+and the six controls passed all 15 workloads against CPU GEMM and installed
+hipBLASLt. The six control code objects matched the earlier build byte for byte.
+The eight-profile build took **120.783 sec**, correctness and benchmarking
+together took **93.502 sec**, and analysis took **0.424 sec**. The timings
+measure the commands inside the running container. [Build manifest](results/gfx90a-k0-alternating-20261215/manifest.json)
+[Correctness results](results/gfx90a-k0-alternating-20261215/verification.json)
+[Stage durations](results/gfx90a-k0-alternating-20261215/elapsed.log)
+
+Median GPU time per launch from 101 measured rounds, with LTO on for LLVM:
+
+| Workload | Installed hipBLASLt | Prefetch 2 | Early publication | Alternating loads |
+| --- | ---: | ---: | ---: | ---: |
+| Aligned | 340.28 µs | 383.92 µs | 384.28 µs | 375.04 µs |
+| Large | 33.48 ms | 36.15 ms | 35.75 ms | 34.90 ms |
+| Short K | 17.38 µs | 20.57 µs | 21.18 µs | 20.93 µs |
+| K-tail | 788.64 µs | 1,312.47 µs | 1,303.83 µs | 1,301.43 µs |
+
+On `large`, alternating loads reduced paired time relative to default
+prefetch 2 by **3.44%** with LTO on and **3.25%** with LTO off. Both settings
+improved on early publication by **2.37%**. The LTO-on alternating kernel
+still took **4.26% longer** than installed hipBLASLt on that workload.
+On `short-k`, alternating loads increased time relative to default
+prefetch 2 by **1.88%** with LTO on and **2.22%** with LTO off. Changes on
+`k-tail` overlapped same-image timing variation. The paired median favored
+installed hipBLASLt across all 15 workloads for both alternating profiles.
+[Paired analysis](results/gfx90a-k0-alternating-20261215/analysis.tsv)
+[Timing results](results/gfx90a-k0-alternating-20261215/results.json)
+
+ROCprof traces on `large`, `short-k`, and `k-tail` confirmed that installed
+hipBLASLt and all three LTO-on prefetch-2 variants launched 256-thread
+workgroups with 12,672 bytes of LDS and zero scratch. The installed kernel
+used 32 vector, 8 accumulator, and 96 scalar registers. The three LLVM
+variants each used 68 vector, 20 accumulator, and 112 scalar registers.
+The installed kernel used buffer loads and the generated kernels used
+global loads. [Dispatch resources](results/gfx90a-k0-alternating-20261215/dispatch-summary.json)
+[Installed code object](results/gfx90a-k0-alternating-20261215/hipblaslt-code-objects.json)
+
 ## gfx942 hipBLASLt smoke test on Alola
 
 Slurm job `68879297` compiled and ran an FP32 GEMM inside the

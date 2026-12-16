@@ -1,0 +1,153 @@
+{
+  "target": "gfx90a",
+  "llvm": "22.0.0git",
+  "requests": {
+    "1": {
+      "file": "k0-prefetch1.yaml",
+      "sha256": "4bd52b221695ef8d7e12746442b45bb670dd9876a4aee585709a658906551d07"
+    },
+    "2": {
+      "file": "k0-prefetch2.yaml",
+      "sha256": "c4ec0f78104f3a5cc9ab5551dee9881c9862b8a04cfa93c1eb7046251549beb9"
+    }
+  },
+  "symbol": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKWS0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
+  "toolchain": {
+    "host": {
+      "os": "Linux",
+      "machine": "x86_64",
+      "python": "3.12.3"
+    },
+    "rocm": "/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_devel",
+    "tools": {
+      "cmake": {
+        "path": "/usr/bin/cmake",
+        "version": "cmake version 3.28.3"
+      },
+      "host_cxx": {
+        "path": "/usr/bin/c++",
+        "version": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
+      },
+      "llvm_config": {
+        "path": "/opt/rocm-llvm22/bin/llvm-config",
+        "version": "22.0.0git"
+      },
+      "llvm_mc": {
+        "path": "/opt/rocm-llvm22/bin/llvm-mc",
+        "version": "AMD LLVM version 22.0.0git"
+      },
+      "llvm_readobj": {
+        "path": "/opt/rocm-llvm22/bin/llvm-readobj",
+        "version": "AMD LLVM version 22.0.0git"
+      },
+      "ld_lld": {
+        "path": "/opt/rocm-llvm22/bin/ld.lld",
+        "version": "AMD LLD 22.0.0 (/longer_pathname_so_that_rpms_can_support_packaging_the_debug_info_for_all_os_profiles/src/llvm-project/llvm f58b06dce1f9c15707c5f808fd002e18c2accf7e) (compatible with GNU linkers)"
+      },
+      "device_clang": {
+        "path": "/opt/rocm-llvm22/bin/clang++",
+        "version": "AMD clang version 22.0.0git (https://github.com/RadeonOpenCompute/llvm-project roc-7.2.4 26084 f58b06dce1f9c15707c5f808fd002e18c2accf7e)"
+      }
+    },
+    "rocm_version": "10.2.0"
+  },
+  "profiles": {
+    "wide-p1-lto-on": {
+      "file": "wide-p1-lto-on.hsaco",
+      "sha256": "b94054a6e9b854fea9a93daa8f347b727927f3cea4ed1e1c8ba5d426aa00f682",
+      "assembly_sha256": "569105dc3e855fc794486c5bf5dfe2fd8896309475911cf1435ffb347bfff6a8",
+      "object_sha256": "f10f86897615a004a2d8006d064c04b207310c4c8ea201a2b2779c327cb816bc",
+      "generator_sha256": "f2ba9370defc95f1a16160f8d0f13eb12e1f2bb361d1b9a677d11022c622ca88",
+      "staging": "wide",
+      "prefetch": 1,
+      "lto": "on",
+      "backend_opt": 2,
+      "lds_publish": "default"
+    },
+    "wide-p2-lto-on": {
+      "file": "wide-p2-lto-on.hsaco",
+      "sha256": "5520207f37bb031ea959a183553d6e31ab56495f5679cbbddad3f325bf21b8eb",
+      "assembly_sha256": "4629c3010577bfc41dc142067a8bc0eb4f60a3ac8ee558af687378541b4432b8",
+      "object_sha256": "b5b5cef42c7d4368e69d790a7638da089b0268e93735d8601826b64ce7a7305f",
+      "generator_sha256": "f2ba9370defc95f1a16160f8d0f13eb12e1f2bb361d1b9a677d11022c622ca88",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "on",
+      "backend_opt": 2,
+      "lds_publish": "default"
+    },
+    "wide-p2-lto-on-early-publish": {
+      "file": "wide-p2-lto-on-early-publish.hsaco",
+      "sha256": "22494311a52fb51fcb3d2e0ecf6a5cb9c507d65e6812d5a597bd3c290b7c4c9d",
+      "assembly_sha256": "f7304a0f4773d1d30d3755cd98aa15a8ee6e1b61cf2c175edbb5e118996b2acd",
+      "object_sha256": "bc627519aeb36cf5b8b9f1a9cb862f05f7473875fd4784d56ef1a4e9f2073345",
+      "generator_sha256": "d6ec50f38195ea230cb16ac09ed39d83909160c1e1f3b76a307611456145227c",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "on",
+      "backend_opt": 2,
+      "lds_publish": "early"
+    },
+    "wide-p2-lto-on-alternating-publish": {
+      "file": "wide-p2-lto-on-alternating-publish.hsaco",
+      "sha256": "3fe224faef3be71ea1e8b093c0c6b43781e581ec394220a5ce1499ac11f36756",
+      "assembly_sha256": "b24719b583c60ab1ecf8fe10bd3e96fd5f6f155e9fb86c15e1a44eb3a35040d4",
+      "object_sha256": "6752897a2dc08b4114ecc0cbc5b5d43aa8e7d120db04a4322beff5beb4ebeb85",
+      "generator_sha256": "d17de2308699c7a40d5295004a075068755c98343bcb004d5c7e4f8d4ed2b0cb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "on",
+      "backend_opt": 2,
+      "lds_publish": "alternating"
+    },
+    "wide-p1-lto-off": {
+      "file": "wide-p1-lto-off.hsaco",
+      "sha256": "55228b936b074a765c2fc96a0e7e1840070a33bbb2a6b08e124c68667af9ab94",
+      "assembly_sha256": "b905e5b4aa3eaa0e04550a7a5581ddddfe1227ccaede2011bf8888be408bcb37",
+      "object_sha256": "511ae7601064a0367ac148cd262dfdf92d3d231062bb471649b29ed40fecc8c3",
+      "generator_sha256": "94dd483ef4ec0a084b1a5dc906318aff597319985671bb970f2fde64e928af66",
+      "staging": "wide",
+      "prefetch": 1,
+      "lto": "off",
+      "backend_opt": 2,
+      "lds_publish": "default"
+    },
+    "wide-p2-lto-off": {
+      "file": "wide-p2-lto-off.hsaco",
+      "sha256": "e51be611d43fe2f3e7592a30909a870507044fdaae0b1c46709b9e11b4782f3b",
+      "assembly_sha256": "037d6ffdfc9c9c8348d63b01e6cb8df6a59c4a7cef7abc09367bc2524db6fd92",
+      "object_sha256": "96b7244c741f84b587ab8844312bb43d002f91835e17890d5238ff1492820679",
+      "generator_sha256": "94dd483ef4ec0a084b1a5dc906318aff597319985671bb970f2fde64e928af66",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "lds_publish": "default"
+    },
+    "wide-p2-lto-off-early-publish": {
+      "file": "wide-p2-lto-off-early-publish.hsaco",
+      "sha256": "3d27324478914816b70bdb47cc4258c2671e71dd9725bd818ed25d710f909d5f",
+      "assembly_sha256": "e4962b6d9f838b8860313b6a9d09ccccc43934b6ab695428cbdce28db8e4c7cf",
+      "object_sha256": "cc568991d3095a6c839619de6adbc7e81dcf4dc3cc1bf863ea9640621ac34265",
+      "generator_sha256": "e6038da7e49550da18cbfb9a0b60a4612416edc1631477d24806850906a88439",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "lds_publish": "early"
+    },
+    "wide-p2-lto-off-alternating-publish": {
+      "file": "wide-p2-lto-off-alternating-publish.hsaco",
+      "sha256": "c4f710f9ecdeae4d6adaa1549213fa92da38ce31e039727723d1f483b2bab539",
+      "assembly_sha256": "1b83bab130bfbb860428c5ec74b2bc4186ba8e4dc83cbf3b19733b561d1933cb",
+      "object_sha256": "92b010239a83ee7a4ed75f954f8f742e25a66f54924578e2024db99c3124b189",
+      "generator_sha256": "4c0d9893faf995d708712adb7bcce2af7dc64f1c92a6674a89725b92728bccbb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "lds_publish": "alternating"
+    }
+  },
+  "baseline": "wide-p2-lto-on"
+}
