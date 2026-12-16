@@ -15,8 +15,12 @@ assembly, object files and linked code objects, including repeat
 generation. The matrix covers K0 prefetch 0, 1 and 2 and K1 with device
 LTO on and off.
 
-These are counts of work and output checks. The CPU timing test is
-tracked separately.
+A non-BOLT timing run used 12 paired generation rounds and eight
+separate rounds for the machine-scheduler phase in each K0 and K1 case.
+The median deltas varied across kernels and LTO settings. All candidate
+generation medians rose slightly for K1 with LTO on, so these probes
+remain experiments.
+[Paired CPU timings](timings.tsv)
 
 [Operation counts](counts.tsv) · [Parity matrix](parity.tsv) ·
 [LLVM probe patch](physical-dependency-probes.patch)
