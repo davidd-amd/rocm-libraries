@@ -1,0 +1,85 @@
+--- a/llvm/lib/CodeGen/LiveVariables.cpp
++++ b/llvm/lib/CodeGen/LiveVariables.cpp
+@@ -27,4 +27,5 @@
+
+ #include "llvm/CodeGen/LiveVariables.h"
++#include "llvm/ADT/BitVector.h"
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/DepthFirstIterator.h"
+@@ -538,4 +539,10 @@
+
+ void LiveVariables::runOnBlock(MachineBasicBlock *MBB, unsigned NumRegs) {
++  BitVector Touched(NumRegs);
++  bool HasRegMask = false;
++  auto MarkRegister = [&](MCRegister Reg) {
++    for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg))
++      Touched.set(SubReg);
++  };
+   // Mark live-in registers as live-in.
+   SmallVector<Register, 4> Defs;
+@@ -543,4 +550,5 @@
+     assert(LI.PhysReg.isPhysical() &&
+            "Cannot have a live-in virtual register!");
++    MarkRegister(LI.PhysReg);
+     HandlePhysRegDef(LI.PhysReg, nullptr, Defs);
+   }
+@@ -554,4 +562,16 @@
+     DistanceMap.insert(std::make_pair(&MI, Dist++));
+
++    // Every physical definition or use can also update its subregisters.
++    // Keep the dense finalization for clobber masks.
++    if (!HasRegMask) {
++      for (const MachineOperand &MO : MI.operands()) {
++        if (MO.isRegMask()) {
++          HasRegMask = true;
++          break;
++        }
++        if (MO.isReg() && MO.getReg().isPhysical())
++          MarkRegister(MO.getReg().asMCReg());
++      }
++    }
+     runOnInstr(MI, Defs, NumRegs);
+   }
+@@ -583,9 +603,30 @@
+   }
+
+-  // Loop over PhysRegDef / PhysRegUse, killing any registers that are
+-  // available at the end of the basic block.
+-  for (unsigned i = 0; i != NumRegs; ++i)
+-    if ((PhysRegDef[i] || PhysRegUse[i]) && !LiveOuts.count(i))
+-      HandlePhysRegDef(i, nullptr, Defs);
++  // Finalize in the same register order and retain the full path for masks.
++  if (HasRegMask) {
++    for (unsigned Reg = 0; Reg != NumRegs; ++Reg)
++      if ((PhysRegDef[Reg] || PhysRegUse[Reg]) && !LiveOuts.count(Reg))
++        HandlePhysRegDef(Reg, nullptr, Defs);
++    PhysRegDef.assign(NumRegs, nullptr);
++    PhysRegUse.assign(NumRegs, nullptr);
++    return;
++  }
++
++#ifndef NDEBUG
++  auto CheckTouched = [&] {
++    for (unsigned Reg = 0; Reg != NumRegs; ++Reg)
++      assert(((!PhysRegDef[Reg] && !PhysRegUse[Reg]) || Touched.test(Reg)) &&
++             "Physical use or definition is outside the tracked registers");
++  };
++  CheckTouched();
++#endif
++  for (int Reg = Touched.find_first(); Reg >= 0; Reg = Touched.find_next(Reg))
++    if ((PhysRegDef[Reg] || PhysRegUse[Reg]) && !LiveOuts.count(Reg))
++      HandlePhysRegDef(Reg, nullptr, Defs);
++#ifndef NDEBUG
++  CheckTouched();
++#endif
++  for (int Reg = Touched.find_first(); Reg >= 0; Reg = Touched.find_next(Reg))
++    PhysRegDef[Reg] = PhysRegUse[Reg] = nullptr;
+ }
+
+@@ -617,6 +658,3 @@
+   for (MachineBasicBlock *MBB : depth_first_ext(Entry, Visited)) {
+     runOnBlock(MBB, NumRegs);
+-
+-    PhysRegDef.assign(NumRegs, nullptr);
+-    PhysRegUse.assign(NumRegs, nullptr);
+   }

@@ -1,0 +1,1281 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	abi-direct	122.345
+on	k0-pgr2	generation	0	reg-live	120.805
+on	k0-pgr2	generation	0	abi-tls	120.194
+on	k0-pgr2	generation	0	reg-stock	123.238
+on	k0-pgr2	generation	1	reg-live	119.804
+on	k0-pgr2	generation	1	reg-stock	120.163
+on	k0-pgr2	generation	1	abi-direct	118.043
+on	k0-pgr2	generation	1	abi-tls	122.459
+on	k0-pgr2	generation	2	abi-direct	122.201
+on	k0-pgr2	generation	2	abi-tls	126.211
+on	k0-pgr2	generation	2	reg-live	141.307
+on	k0-pgr2	generation	2	reg-stock	137.258
+on	k0-pgr2	generation	3	abi-direct	128.763
+on	k0-pgr2	generation	3	reg-live	124.151
+on	k0-pgr2	generation	3	abi-tls	123.373
+on	k0-pgr2	generation	3	reg-stock	138.141
+on	k0-pgr2	generation	4	reg-stock	124.121
+on	k0-pgr2	generation	4	reg-live	112.905
+on	k0-pgr2	generation	4	abi-direct	141.349
+on	k0-pgr2	generation	4	abi-tls	156.385
+on	k0-pgr2	generation	5	abi-tls	139.781
+on	k0-pgr2	generation	5	reg-live	122.966
+on	k0-pgr2	generation	5	reg-stock	137.603
+on	k0-pgr2	generation	5	abi-direct	134.375
+on	k0-pgr2	generation	6	reg-stock	143.563
+on	k0-pgr2	generation	6	abi-tls	132.476
+on	k0-pgr2	generation	6	abi-direct	125.044
+on	k0-pgr2	generation	6	reg-live	125.497
+on	k0-pgr2	generation	7	reg-live	126.654
+on	k0-pgr2	generation	7	abi-tls	117.338
+on	k0-pgr2	generation	7	abi-direct	119.075
+on	k0-pgr2	generation	7	reg-stock	132.179
+on	k0-pgr2	generation	8	abi-direct	137.062
+on	k0-pgr2	generation	8	reg-stock	140.115
+on	k0-pgr2	generation	8	reg-live	140.992
+on	k0-pgr2	generation	8	abi-tls	151.935
+on	k0-pgr2	generation	9	reg-stock	140.611
+on	k0-pgr2	generation	9	abi-tls	135.154
+on	k0-pgr2	generation	9	abi-direct	138.630
+on	k0-pgr2	generation	9	reg-live	130.562
+on	k0-pgr2	generation	10	reg-live	130.487
+on	k0-pgr2	generation	10	abi-direct	156.595
+on	k0-pgr2	generation	10	abi-tls	176.605
+on	k0-pgr2	generation	10	reg-stock	129.821
+on	k0-pgr2	generation	11	abi-direct	124.264
+on	k0-pgr2	generation	11	abi-tls	121.719
+on	k0-pgr2	generation	11	reg-live	120.291
+on	k0-pgr2	generation	11	reg-stock	121.085
+on	k0-pgr2	generation	12	abi-tls	122.888
+on	k0-pgr2	generation	12	reg-live	122.963
+on	k0-pgr2	generation	12	abi-direct	119.847
+on	k0-pgr2	generation	12	reg-stock	127.963
+on	k0-pgr2	generation	13	abi-direct	122.617
+on	k0-pgr2	generation	13	abi-tls	125.730
+on	k0-pgr2	generation	13	reg-live	131.381
+on	k0-pgr2	generation	13	reg-stock	130.581
+on	k0-pgr2	generation	14	reg-live	132.113
+on	k0-pgr2	generation	14	abi-tls	144.556
+on	k0-pgr2	generation	14	abi-direct	141.187
+on	k0-pgr2	generation	14	reg-stock	151.613
+on	k0-pgr2	generation	15	abi-tls	157.844
+on	k0-pgr2	generation	15	reg-stock	150.790
+on	k0-pgr2	generation	15	abi-direct	140.553
+on	k0-pgr2	generation	15	reg-live	138.054
+on	k0-pgr2	generation	16	reg-stock	139.414
+on	k0-pgr2	generation	16	abi-direct	134.073
+on	k0-pgr2	generation	16	abi-tls	130.959
+on	k0-pgr2	generation	16	reg-live	123.705
+on	k0-pgr2	generation	17	reg-stock	133.950
+on	k0-pgr2	generation	17	abi-tls	129.352
+on	k0-pgr2	generation	17	reg-live	128.051
+on	k0-pgr2	generation	17	abi-direct	135.755
+on	k0-pgr2	generation	18	abi-direct	140.252
+on	k0-pgr2	generation	18	abi-tls	127.914
+on	k0-pgr2	generation	18	reg-live	124.800
+on	k0-pgr2	generation	18	reg-stock	131.273
+on	k0-pgr2	generation	19	reg-live	122.335
+on	k0-pgr2	generation	19	abi-tls	124.419
+on	k0-pgr2	generation	19	abi-direct	120.244
+on	k0-pgr2	generation	19	reg-stock	124.129
+on	k0-pgr2	generation	20	reg-live	120.478
+on	k0-pgr2	generation	20	reg-stock	128.411
+on	k0-pgr2	generation	20	abi-direct	129.680
+on	k0-pgr2	generation	20	abi-tls	137.050
+on	k0-pgr2	generation	21	reg-live	149.641
+on	k0-pgr2	generation	21	abi-tls	138.317
+on	k0-pgr2	generation	21	reg-stock	143.734
+on	k0-pgr2	generation	21	abi-direct	145.911
+on	k0-pgr2	generation	22	reg-stock	150.725
+on	k0-pgr2	generation	22	abi-direct	136.230
+on	k0-pgr2	generation	22	reg-live	137.458
+on	k0-pgr2	generation	22	abi-tls	176.594
+on	k0-pgr2	generation	23	abi-tls	139.861
+on	k0-pgr2	generation	23	abi-direct	127.568
+on	k0-pgr2	generation	23	reg-live	120.965
+on	k0-pgr2	generation	23	reg-stock	121.637
+on	k0-pgr2	generation	24	reg-stock	122.040
+on	k0-pgr2	generation	24	abi-direct	120.451
+on	k0-pgr2	generation	24	reg-live	121.241
+on	k0-pgr2	generation	24	abi-tls	123.893
+on	k0-pgr2	generation	25	reg-stock	123.134
+on	k0-pgr2	generation	25	abi-tls	115.532
+on	k0-pgr2	generation	25	reg-live	116.403
+on	k0-pgr2	generation	25	abi-direct	117.561
+on	k0-pgr2	generation	26	reg-live	130.496
+on	k0-pgr2	generation	26	abi-tls	117.927
+on	k0-pgr2	generation	26	abi-direct	115.670
+on	k0-pgr2	generation	26	reg-stock	120.593
+on	k0-pgr2	generation	27	abi-direct	121.588
+on	k0-pgr2	generation	27	reg-stock	126.763
+on	k0-pgr2	generation	27	reg-live	124.046
+on	k0-pgr2	generation	27	abi-tls	128.213
+on	k0-pgr2	generation	28	reg-live	127.678
+on	k0-pgr2	generation	28	reg-stock	131.614
+on	k0-pgr2	generation	28	abi-tls	124.657
+on	k0-pgr2	generation	28	abi-direct	125.850
+on	k0-pgr2	generation	29	reg-stock	132.220
+on	k0-pgr2	generation	29	reg-live	124.826
+on	k0-pgr2	generation	29	abi-tls	123.477
+on	k0-pgr2	generation	29	abi-direct	120.951
+on	k0-pgr2	generation	30	abi-tls	119.235
+on	k0-pgr2	generation	30	reg-live	119.773
+on	k0-pgr2	generation	30	reg-stock	121.988
+on	k0-pgr2	generation	30	abi-direct	122.889
+on	k0-pgr2	generation	31	abi-tls	121.044
+on	k0-pgr2	generation	31	abi-direct	116.671
+on	k0-pgr2	generation	31	reg-stock	119.087
+on	k0-pgr2	generation	31	reg-live	114.556
+on	k0-pgr2	Register Coalescer	0	reg-stock	6.900
+on	k0-pgr2	Live Variable Analysis	0	reg-stock	3.900
+on	k0-pgr2	Live Interval Analysis	0	reg-stock	1.800
+on	k0-pgr2	Greedy Register Allocator	0	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	0	abi-direct	6.900
+on	k0-pgr2	Live Interval Analysis	0	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	0	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	0	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	0	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	0	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	0	reg-live	2.600
+on	k0-pgr2	Live Variable Analysis	0	reg-live	0.800
+on	k0-pgr2	Register Coalescer	0	abi-tls	7.000
+on	k0-pgr2	Live Interval Analysis	0	abi-tls	1.800
+on	k0-pgr2	Greedy Register Allocator	0	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	0	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	1	reg-live	6.800
+on	k0-pgr2	Live Interval Analysis	1	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	1	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	1	reg-live	0.800
+on	k0-pgr2	Register Coalescer	1	abi-direct	6.800
+on	k0-pgr2	Live Interval Analysis	1	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	1	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	1	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	1	reg-stock	7.000
+on	k0-pgr2	Live Variable Analysis	1	reg-stock	3.900
+on	k0-pgr2	Live Interval Analysis	1	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	1	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	1	abi-tls	6.800
+on	k0-pgr2	Live Interval Analysis	1	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	1	abi-tls	2.600
+on	k0-pgr2	Live Variable Analysis	1	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	2	reg-live	6.900
+on	k0-pgr2	Live Interval Analysis	2	reg-live	1.800
+on	k0-pgr2	Greedy Register Allocator	2	reg-live	2.600
+on	k0-pgr2	Live Variable Analysis	2	reg-live	0.800
+on	k0-pgr2	Register Coalescer	2	abi-tls	6.900
+on	k0-pgr2	Live Interval Analysis	2	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	2	abi-tls	2.800
+on	k0-pgr2	Live Variable Analysis	2	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	2	abi-direct	6.900
+on	k0-pgr2	Live Interval Analysis	2	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	2	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	2	abi-direct	0.900
+on	k0-pgr2	Register Coalescer	2	reg-stock	6.900
+on	k0-pgr2	Live Variable Analysis	2	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	2	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	2	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	3	reg-stock	6.900
+on	k0-pgr2	Live Variable Analysis	3	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	3	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	3	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	3	reg-live	6.900
+on	k0-pgr2	Live Interval Analysis	3	reg-live	1.800
+on	k0-pgr2	Greedy Register Allocator	3	reg-live	2.800
+on	k0-pgr2	Live Variable Analysis	3	reg-live	0.800
+on	k0-pgr2	Register Coalescer	3	abi-tls	6.800
+on	k0-pgr2	Live Interval Analysis	3	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	3	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	3	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	3	abi-direct	6.900
+on	k0-pgr2	Live Interval Analysis	3	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	3	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	3	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	4	abi-direct	6.800
+on	k0-pgr2	Live Interval Analysis	4	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	4	abi-direct	2.800
+on	k0-pgr2	Live Variable Analysis	4	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	4	abi-tls	6.900
+on	k0-pgr2	Live Interval Analysis	4	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	4	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	4	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	4	reg-stock	7.100
+on	k0-pgr2	Live Variable Analysis	4	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	4	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	4	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	4	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	4	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	4	reg-live	2.800
+on	k0-pgr2	Live Variable Analysis	4	reg-live	0.800
+on	k0-pgr2	Register Coalescer	5	abi-direct	6.900
+on	k0-pgr2	Live Interval Analysis	5	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	5	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	5	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	5	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	5	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	5	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	5	reg-live	0.800
+on	k0-pgr2	Register Coalescer	5	reg-stock	7.100
+on	k0-pgr2	Live Variable Analysis	5	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	5	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	5	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	5	abi-tls	6.900
+on	k0-pgr2	Live Interval Analysis	5	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	5	abi-tls	2.800
+on	k0-pgr2	Live Variable Analysis	5	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	6	reg-stock	7.100
+on	k0-pgr2	Live Variable Analysis	6	reg-stock	3.900
+on	k0-pgr2	Live Interval Analysis	6	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	6	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	6	abi-direct	7.000
+on	k0-pgr2	Live Interval Analysis	6	abi-direct	1.800
+on	k0-pgr2	Greedy Register Allocator	6	abi-direct	2.800
+on	k0-pgr2	Live Variable Analysis	6	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	6	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	6	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	6	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	6	reg-live	0.800
+on	k0-pgr2	Register Coalescer	6	abi-tls	7.000
+on	k0-pgr2	Live Interval Analysis	6	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	6	abi-tls	2.800
+on	k0-pgr2	Live Variable Analysis	6	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	7	reg-live	6.900
+on	k0-pgr2	Live Interval Analysis	7	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	7	reg-live	2.800
+on	k0-pgr2	Live Variable Analysis	7	reg-live	0.800
+on	k0-pgr2	Register Coalescer	7	abi-direct	6.900
+on	k0-pgr2	Live Interval Analysis	7	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	7	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	7	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	7	reg-stock	6.800
+on	k0-pgr2	Live Variable Analysis	7	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	7	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	7	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	7	abi-tls	7.000
+on	k0-pgr2	Live Interval Analysis	7	abi-tls	1.800
+on	k0-pgr2	Greedy Register Allocator	7	abi-tls	2.800
+on	k0-pgr2	Live Variable Analysis	7	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	8	reg-stock	7.100
+on	k0-pgr2	Live Variable Analysis	8	reg-stock	3.900
+on	k0-pgr2	Live Interval Analysis	8	reg-stock	1.800
+on	k0-pgr2	Greedy Register Allocator	8	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	8	abi-direct	7.000
+on	k0-pgr2	Live Interval Analysis	8	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	8	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	8	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	8	abi-tls	6.900
+on	k0-pgr2	Live Interval Analysis	8	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	8	abi-tls	2.600
+on	k0-pgr2	Live Variable Analysis	8	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	8	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	8	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	8	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	8	reg-live	0.800
+on	k0-pgr2	Register Coalescer	9	reg-stock	6.900
+on	k0-pgr2	Live Variable Analysis	9	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	9	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	9	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	9	abi-tls	7.100
+on	k0-pgr2	Live Interval Analysis	9	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	9	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	9	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	9	abi-direct	7.000
+on	k0-pgr2	Live Interval Analysis	9	abi-direct	1.800
+on	k0-pgr2	Greedy Register Allocator	9	abi-direct	2.800
+on	k0-pgr2	Live Variable Analysis	9	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	9	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	9	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	9	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	9	reg-live	0.800
+on	k0-pgr2	Register Coalescer	10	abi-direct	7.200
+on	k0-pgr2	Live Interval Analysis	10	abi-direct	1.800
+on	k0-pgr2	Greedy Register Allocator	10	abi-direct	2.900
+on	k0-pgr2	Live Variable Analysis	10	abi-direct	0.900
+on	k0-pgr2	Register Coalescer	10	abi-tls	7.100
+on	k0-pgr2	Live Interval Analysis	10	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	10	abi-tls	2.900
+on	k0-pgr2	Live Variable Analysis	10	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	10	reg-live	6.900
+on	k0-pgr2	Live Interval Analysis	10	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	10	reg-live	2.800
+on	k0-pgr2	Live Variable Analysis	10	reg-live	0.800
+on	k0-pgr2	Register Coalescer	10	reg-stock	7.000
+on	k0-pgr2	Live Variable Analysis	10	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	10	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	10	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	11	reg-stock	6.900
+on	k0-pgr2	Live Variable Analysis	11	reg-stock	3.800
+on	k0-pgr2	Live Interval Analysis	11	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	11	reg-stock	2.600
+on	k0-pgr2	Register Coalescer	11	abi-tls	7.000
+on	k0-pgr2	Live Interval Analysis	11	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	11	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	11	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	11	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	11	reg-live	1.800
+on	k0-pgr2	Greedy Register Allocator	11	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	11	reg-live	0.800
+on	k0-pgr2	Register Coalescer	11	abi-direct	6.700
+on	k0-pgr2	Live Interval Analysis	11	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	11	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	11	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	12	abi-tls	6.800
+on	k0-pgr2	Live Interval Analysis	12	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	12	abi-tls	2.600
+on	k0-pgr2	Live Variable Analysis	12	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	12	abi-direct	6.600
+on	k0-pgr2	Live Interval Analysis	12	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	12	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	12	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	12	reg-live	6.600
+on	k0-pgr2	Live Interval Analysis	12	reg-live	1.700
+on	k0-pgr2	Greedy Register Allocator	12	reg-live	2.600
+on	k0-pgr2	Live Variable Analysis	12	reg-live	0.800
+on	k0-pgr2	Register Coalescer	12	reg-stock	6.600
+on	k0-pgr2	Live Variable Analysis	12	reg-stock	3.700
+on	k0-pgr2	Live Interval Analysis	12	reg-stock	1.600
+on	k0-pgr2	Greedy Register Allocator	12	reg-stock	2.600
+on	k0-pgr2	Register Coalescer	13	reg-live	6.700
+on	k0-pgr2	Live Interval Analysis	13	reg-live	1.600
+on	k0-pgr2	Greedy Register Allocator	13	reg-live	2.600
+on	k0-pgr2	Live Variable Analysis	13	reg-live	0.800
+on	k0-pgr2	Register Coalescer	13	reg-stock	6.600
+on	k0-pgr2	Live Variable Analysis	13	reg-stock	3.700
+on	k0-pgr2	Live Interval Analysis	13	reg-stock	1.600
+on	k0-pgr2	Greedy Register Allocator	13	reg-stock	2.600
+on	k0-pgr2	Register Coalescer	13	abi-tls	6.800
+on	k0-pgr2	Live Interval Analysis	13	abi-tls	1.600
+on	k0-pgr2	Greedy Register Allocator	13	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	13	abi-tls	0.700
+on	k0-pgr2	Register Coalescer	13	abi-direct	6.600
+on	k0-pgr2	Live Interval Analysis	13	abi-direct	1.600
+on	k0-pgr2	Greedy Register Allocator	13	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	13	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	14	reg-live	7.000
+on	k0-pgr2	Live Interval Analysis	14	reg-live	1.600
+on	k0-pgr2	Greedy Register Allocator	14	reg-live	2.600
+on	k0-pgr2	Live Variable Analysis	14	reg-live	0.700
+on	k0-pgr2	Register Coalescer	14	abi-direct	6.600
+on	k0-pgr2	Live Interval Analysis	14	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	14	abi-direct	2.600
+on	k0-pgr2	Live Variable Analysis	14	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	14	abi-tls	8.000
+on	k0-pgr2	Live Interval Analysis	14	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	14	abi-tls	2.800
+on	k0-pgr2	Live Variable Analysis	14	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	14	reg-stock	6.800
+on	k0-pgr2	Live Variable Analysis	14	reg-stock	3.900
+on	k0-pgr2	Live Interval Analysis	14	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	14	reg-stock	2.700
+on	k0-pgr2	Register Coalescer	15	abi-tls	6.700
+on	k0-pgr2	Live Interval Analysis	15	abi-tls	1.700
+on	k0-pgr2	Greedy Register Allocator	15	abi-tls	2.700
+on	k0-pgr2	Live Variable Analysis	15	abi-tls	0.800
+on	k0-pgr2	Register Coalescer	15	reg-live	6.600
+on	k0-pgr2	Live Interval Analysis	15	reg-live	1.600
+on	k0-pgr2	Greedy Register Allocator	15	reg-live	2.700
+on	k0-pgr2	Live Variable Analysis	15	reg-live	0.800
+on	k0-pgr2	Register Coalescer	15	abi-direct	6.700
+on	k0-pgr2	Live Interval Analysis	15	abi-direct	1.700
+on	k0-pgr2	Greedy Register Allocator	15	abi-direct	2.700
+on	k0-pgr2	Live Variable Analysis	15	abi-direct	0.800
+on	k0-pgr2	Register Coalescer	15	reg-stock	6.600
+on	k0-pgr2	Live Variable Analysis	15	reg-stock	3.700
+on	k0-pgr2	Live Interval Analysis	15	reg-stock	1.700
+on	k0-pgr2	Greedy Register Allocator	15	reg-stock	2.700
+on	k1	generation	0	reg-stock	116.720
+on	k1	generation	0	abi-tls	113.885
+on	k1	generation	0	reg-live	110.519
+on	k1	generation	0	abi-direct	110.389
+on	k1	generation	1	reg-live	109.581
+on	k1	generation	1	abi-tls	109.022
+on	k1	generation	1	reg-stock	113.448
+on	k1	generation	1	abi-direct	110.233
+on	k1	generation	2	abi-tls	109.561
+on	k1	generation	2	reg-stock	112.596
+on	k1	generation	2	reg-live	108.969
+on	k1	generation	2	abi-direct	109.659
+on	k1	generation	3	reg-stock	112.696
+on	k1	generation	3	reg-live	109.056
+on	k1	generation	3	abi-tls	108.932
+on	k1	generation	3	abi-direct	112.067
+on	k1	generation	4	reg-live	108.846
+on	k1	generation	4	abi-direct	109.580
+on	k1	generation	4	abi-tls	109.836
+on	k1	generation	4	reg-stock	114.343
+on	k1	generation	5	reg-stock	113.476
+on	k1	generation	5	abi-tls	109.944
+on	k1	generation	5	reg-live	109.897
+on	k1	generation	5	abi-direct	109.633
+on	k1	generation	6	reg-live	109.279
+on	k1	generation	6	abi-tls	108.633
+on	k1	generation	6	reg-stock	115.409
+on	k1	generation	6	abi-direct	110.129
+on	k1	generation	7	abi-tls	111.359
+on	k1	generation	7	reg-live	110.623
+on	k1	generation	7	abi-direct	111.034
+on	k1	generation	7	reg-stock	118.053
+on	k1	generation	8	abi-direct	181.440
+on	k1	generation	8	reg-stock	179.769
+on	k1	generation	8	abi-tls	159.529
+on	k1	generation	8	reg-live	175.883
+on	k1	generation	9	abi-tls	171.881
+on	k1	generation	9	reg-live	169.525
+on	k1	generation	9	reg-stock	178.835
+on	k1	generation	9	abi-direct	175.780
+on	k1	generation	10	reg-live	177.415
+on	k1	generation	10	abi-tls	174.580
+on	k1	generation	10	abi-direct	182.404
+on	k1	generation	10	reg-stock	186.858
+on	k1	generation	11	reg-stock	185.429
+on	k1	generation	11	reg-live	157.439
+on	k1	generation	11	abi-tls	118.862
+on	k1	generation	11	abi-direct	120.560
+on	k1	generation	12	reg-stock	119.620
+on	k1	generation	12	abi-tls	117.460
+on	k1	generation	12	abi-direct	119.420
+on	k1	generation	12	reg-live	112.059
+on	k1	generation	13	abi-direct	117.354
+on	k1	generation	13	abi-tls	116.808
+on	k1	generation	13	reg-stock	131.091
+on	k1	generation	13	reg-live	122.585
+on	k1	generation	14	abi-tls	116.665
+on	k1	generation	14	reg-live	114.512
+on	k1	generation	14	abi-direct	113.528
+on	k1	generation	14	reg-stock	118.417
+on	k1	generation	15	reg-stock	117.511
+on	k1	generation	15	abi-direct	114.858
+on	k1	generation	15	abi-tls	114.782
+on	k1	generation	15	reg-live	113.393
+on	k1	generation	16	abi-direct	117.395
+on	k1	generation	16	reg-live	112.957
+on	k1	generation	16	reg-stock	117.250
+on	k1	generation	16	abi-tls	114.036
+on	k1	generation	17	reg-live	113.961
+on	k1	generation	17	reg-stock	117.515
+on	k1	generation	17	abi-tls	115.261
+on	k1	generation	17	abi-direct	116.527
+on	k1	generation	18	abi-tls	116.778
+on	k1	generation	18	reg-live	114.701
+on	k1	generation	18	abi-direct	117.267
+on	k1	generation	18	reg-stock	119.392
+on	k1	generation	19	reg-live	114.592
+on	k1	generation	19	abi-tls	115.422
+on	k1	generation	19	reg-stock	117.349
+on	k1	generation	19	abi-direct	114.737
+on	k1	generation	20	abi-tls	114.724
+on	k1	generation	20	abi-direct	117.667
+on	k1	generation	20	reg-live	147.543
+on	k1	generation	20	reg-stock	126.321
+on	k1	generation	21	reg-stock	122.328
+on	k1	generation	21	reg-live	122.835
+on	k1	generation	21	abi-direct	116.691
+on	k1	generation	21	abi-tls	114.392
+on	k1	generation	22	reg-stock	117.773
+on	k1	generation	22	abi-direct	116.396
+on	k1	generation	22	reg-live	114.944
+on	k1	generation	22	abi-tls	114.004
+on	k1	generation	23	reg-stock	120.078
+on	k1	generation	23	reg-live	119.975
+on	k1	generation	23	abi-tls	119.650
+on	k1	generation	23	abi-direct	119.112
+on	k1	generation	24	abi-tls	116.602
+on	k1	generation	24	reg-live	117.286
+on	k1	generation	24	abi-direct	118.571
+on	k1	generation	24	reg-stock	120.197
+on	k1	generation	25	abi-tls	117.679
+on	k1	generation	25	reg-live	120.243
+on	k1	generation	25	reg-stock	125.012
+on	k1	generation	25	abi-direct	120.183
+on	k1	generation	26	reg-stock	121.300
+on	k1	generation	26	abi-direct	132.718
+on	k1	generation	26	abi-tls	125.791
+on	k1	generation	26	reg-live	126.745
+on	k1	generation	27	reg-stock	129.660
+on	k1	generation	27	reg-live	125.586
+on	k1	generation	27	abi-tls	127.375
+on	k1	generation	27	abi-direct	128.381
+on	k1	generation	28	reg-stock	133.091
+on	k1	generation	28	abi-direct	131.009
+on	k1	generation	28	abi-tls	127.880
+on	k1	generation	28	reg-live	122.356
+on	k1	generation	29	reg-stock	131.291
+on	k1	generation	29	reg-live	127.230
+on	k1	generation	29	abi-tls	125.809
+on	k1	generation	29	abi-direct	177.519
+on	k1	generation	30	abi-tls	204.877
+on	k1	generation	30	reg-live	173.048
+on	k1	generation	30	reg-stock	195.876
+on	k1	generation	30	abi-direct	174.621
+on	k1	generation	31	reg-live	109.758
+on	k1	generation	31	abi-tls	110.514
+on	k1	generation	31	abi-direct	202.036
+on	k1	generation	31	reg-stock	213.393
+on	k1	Register Coalescer	0	abi-direct	7.200
+on	k1	Greedy Register Allocator	0	abi-direct	3.900
+on	k1	Live Interval Analysis	0	abi-direct	2.300
+on	k1	Live Variable Analysis	0	abi-direct	1.000
+on	k1	Register Coalescer	0	reg-stock	6.800
+on	k1	Live Variable Analysis	0	reg-stock	4.600
+on	k1	Live Interval Analysis	0	reg-stock	2.400
+on	k1	Greedy Register Allocator	0	reg-stock	3.800
+on	k1	Register Coalescer	0	reg-live	7.000
+on	k1	Live Interval Analysis	0	reg-live	2.300
+on	k1	Greedy Register Allocator	0	reg-live	3.900
+on	k1	Live Variable Analysis	0	reg-live	0.900
+on	k1	Register Coalescer	0	abi-tls	7.300
+on	k1	Live Interval Analysis	0	abi-tls	2.300
+on	k1	Greedy Register Allocator	0	abi-tls	3.800
+on	k1	Live Variable Analysis	0	abi-tls	0.900
+on	k1	Register Coalescer	1	reg-stock	12.100
+on	k1	Live Variable Analysis	1	reg-stock	8.500
+on	k1	Live Interval Analysis	1	reg-stock	4.300
+on	k1	Greedy Register Allocator	1	reg-stock	6.200
+on	k1	Register Coalescer	1	abi-tls	14.700
+on	k1	Live Interval Analysis	1	abi-tls	5.100
+on	k1	Greedy Register Allocator	1	abi-tls	8.300
+on	k1	Live Variable Analysis	1	abi-tls	1.800
+on	k1	Register Coalescer	1	reg-live	13.300
+on	k1	Live Interval Analysis	1	reg-live	5.400
+on	k1	Greedy Register Allocator	1	reg-live	8.300
+on	k1	Live Variable Analysis	1	reg-live	2.000
+on	k1	Register Coalescer	1	abi-direct	6.200
+on	k1	Live Interval Analysis	1	abi-direct	2.000
+on	k1	Greedy Register Allocator	1	abi-direct	3.300
+on	k1	Live Variable Analysis	1	abi-direct	0.900
+on	k1	Register Coalescer	2	reg-stock	6.600
+on	k1	Live Variable Analysis	2	reg-stock	4.300
+on	k1	Live Interval Analysis	2	reg-stock	2.200
+on	k1	Greedy Register Allocator	2	reg-stock	3.300
+on	k1	Register Coalescer	2	abi-tls	6.300
+on	k1	Live Interval Analysis	2	abi-tls	2.000
+on	k1	Greedy Register Allocator	2	abi-tls	3.400
+on	k1	Live Variable Analysis	2	abi-tls	0.800
+on	k1	Register Coalescer	2	reg-live	5.900
+on	k1	Live Interval Analysis	2	reg-live	1.900
+on	k1	Greedy Register Allocator	2	reg-live	2.900
+on	k1	Live Variable Analysis	2	reg-live	0.800
+on	k1	Register Coalescer	2	abi-direct	5.900
+on	k1	Live Interval Analysis	2	abi-direct	1.800
+on	k1	Greedy Register Allocator	2	abi-direct	3.000
+on	k1	Live Variable Analysis	2	abi-direct	0.800
+on	k1	Register Coalescer	3	abi-direct	6.300
+on	k1	Live Interval Analysis	3	abi-direct	2.000
+on	k1	Greedy Register Allocator	3	abi-direct	2.800
+on	k1	Live Variable Analysis	3	abi-direct	0.900
+on	k1	Register Coalescer	3	abi-tls	6.300
+on	k1	Live Interval Analysis	3	abi-tls	1.900
+on	k1	Greedy Register Allocator	3	abi-tls	3.300
+on	k1	Live Variable Analysis	3	abi-tls	0.900
+on	k1	Register Coalescer	3	reg-live	6.300
+on	k1	Live Interval Analysis	3	reg-live	2.000
+on	k1	Greedy Register Allocator	3	reg-live	3.300
+on	k1	Live Variable Analysis	3	reg-live	0.800
+on	k1	Register Coalescer	3	reg-stock	6.400
+on	k1	Live Variable Analysis	3	reg-stock	4.500
+on	k1	Live Interval Analysis	3	reg-stock	2.000
+on	k1	Greedy Register Allocator	3	reg-stock	3.100
+on	k1	Register Coalescer	4	reg-live	6.400
+on	k1	Live Interval Analysis	4	reg-live	2.000
+on	k1	Greedy Register Allocator	4	reg-live	3.100
+on	k1	Live Variable Analysis	4	reg-live	0.800
+on	k1	Register Coalescer	4	abi-tls	6.400
+on	k1	Live Interval Analysis	4	abi-tls	2.000
+on	k1	Greedy Register Allocator	4	abi-tls	3.100
+on	k1	Live Variable Analysis	4	abi-tls	0.800
+on	k1	Register Coalescer	4	abi-direct	6.400
+on	k1	Live Interval Analysis	4	abi-direct	2.000
+on	k1	Greedy Register Allocator	4	abi-direct	3.100
+on	k1	Live Variable Analysis	4	abi-direct	0.900
+on	k1	Register Coalescer	4	reg-stock	6.500
+on	k1	Live Variable Analysis	4	reg-stock	4.400
+on	k1	Live Interval Analysis	4	reg-stock	2.000
+on	k1	Greedy Register Allocator	4	reg-stock	3.100
+on	k1	Register Coalescer	5	reg-live	6.400
+on	k1	Live Interval Analysis	5	reg-live	2.000
+on	k1	Greedy Register Allocator	5	reg-live	3.100
+on	k1	Live Variable Analysis	5	reg-live	0.800
+on	k1	Register Coalescer	5	abi-direct	6.400
+on	k1	Live Interval Analysis	5	abi-direct	2.000
+on	k1	Greedy Register Allocator	5	abi-direct	3.100
+on	k1	Live Variable Analysis	5	abi-direct	0.900
+on	k1	Register Coalescer	5	reg-stock	6.600
+on	k1	Live Variable Analysis	5	reg-stock	4.400
+on	k1	Live Interval Analysis	5	reg-stock	2.000
+on	k1	Greedy Register Allocator	5	reg-stock	3.100
+on	k1	Register Coalescer	5	abi-tls	6.400
+on	k1	Live Interval Analysis	5	abi-tls	2.000
+on	k1	Greedy Register Allocator	5	abi-tls	3.200
+on	k1	Live Variable Analysis	5	abi-tls	0.800
+on	k1	Register Coalescer	6	reg-live	6.700
+on	k1	Live Interval Analysis	6	reg-live	2.000
+on	k1	Greedy Register Allocator	6	reg-live	3.800
+on	k1	Live Variable Analysis	6	reg-live	0.800
+on	k1	Register Coalescer	6	reg-stock	6.400
+on	k1	Live Variable Analysis	6	reg-stock	4.300
+on	k1	Live Interval Analysis	6	reg-stock	2.000
+on	k1	Greedy Register Allocator	6	reg-stock	3.100
+on	k1	Register Coalescer	6	abi-direct	7.000
+on	k1	Live Interval Analysis	6	abi-direct	2.000
+on	k1	Greedy Register Allocator	6	abi-direct	3.100
+on	k1	Live Variable Analysis	6	abi-direct	0.900
+on	k1	Register Coalescer	6	abi-tls	7.200
+on	k1	Live Interval Analysis	6	abi-tls	2.000
+on	k1	Greedy Register Allocator	6	abi-tls	3.100
+on	k1	Live Variable Analysis	6	abi-tls	0.900
+on	k1	Register Coalescer	7	abi-tls	6.600
+on	k1	Live Interval Analysis	7	abi-tls	2.000
+on	k1	Greedy Register Allocator	7	abi-tls	3.100
+on	k1	Live Variable Analysis	7	abi-tls	0.800
+on	k1	Register Coalescer	7	reg-live	6.400
+on	k1	Live Interval Analysis	7	reg-live	2.000
+on	k1	Greedy Register Allocator	7	reg-live	3.100
+on	k1	Live Variable Analysis	7	reg-live	0.900
+on	k1	Register Coalescer	7	abi-direct	6.300
+on	k1	Live Interval Analysis	7	abi-direct	2.000
+on	k1	Greedy Register Allocator	7	abi-direct	3.200
+on	k1	Live Variable Analysis	7	abi-direct	0.900
+on	k1	Register Coalescer	7	reg-stock	6.300
+on	k1	Live Variable Analysis	7	reg-stock	4.400
+on	k1	Live Interval Analysis	7	reg-stock	2.000
+on	k1	Greedy Register Allocator	7	reg-stock	3.100
+on	k1	Register Coalescer	8	abi-tls	6.500
+on	k1	Live Interval Analysis	8	abi-tls	2.000
+on	k1	Greedy Register Allocator	8	abi-tls	3.400
+on	k1	Live Variable Analysis	8	abi-tls	0.900
+on	k1	Register Coalescer	8	abi-direct	6.400
+on	k1	Live Interval Analysis	8	abi-direct	2.000
+on	k1	Greedy Register Allocator	8	abi-direct	3.100
+on	k1	Live Variable Analysis	8	abi-direct	0.900
+on	k1	Register Coalescer	8	reg-stock	6.300
+on	k1	Live Variable Analysis	8	reg-stock	4.700
+on	k1	Live Interval Analysis	8	reg-stock	2.100
+on	k1	Greedy Register Allocator	8	reg-stock	3.100
+on	k1	Register Coalescer	8	reg-live	6.200
+on	k1	Live Interval Analysis	8	reg-live	2.000
+on	k1	Greedy Register Allocator	8	reg-live	2.900
+on	k1	Live Variable Analysis	8	reg-live	0.800
+on	k1	Register Coalescer	9	reg-live	6.300
+on	k1	Live Interval Analysis	9	reg-live	2.000
+on	k1	Greedy Register Allocator	9	reg-live	3.100
+on	k1	Live Variable Analysis	9	reg-live	0.800
+on	k1	Register Coalescer	9	abi-direct	6.400
+on	k1	Live Interval Analysis	9	abi-direct	2.000
+on	k1	Greedy Register Allocator	9	abi-direct	3.100
+on	k1	Live Variable Analysis	9	abi-direct	0.900
+on	k1	Register Coalescer	9	abi-tls	6.300
+on	k1	Live Interval Analysis	9	abi-tls	2.000
+on	k1	Greedy Register Allocator	9	abi-tls	3.100
+on	k1	Live Variable Analysis	9	abi-tls	0.900
+on	k1	Register Coalescer	9	reg-stock	6.400
+on	k1	Live Variable Analysis	9	reg-stock	4.400
+on	k1	Live Interval Analysis	9	reg-stock	2.000
+on	k1	Greedy Register Allocator	9	reg-stock	3.100
+on	k1	Register Coalescer	10	reg-stock	6.400
+on	k1	Live Variable Analysis	10	reg-stock	4.400
+on	k1	Live Interval Analysis	10	reg-stock	2.000
+on	k1	Greedy Register Allocator	10	reg-stock	3.100
+on	k1	Register Coalescer	10	abi-direct	6.300
+on	k1	Live Interval Analysis	10	abi-direct	2.000
+on	k1	Greedy Register Allocator	10	abi-direct	3.200
+on	k1	Live Variable Analysis	10	abi-direct	0.900
+on	k1	Register Coalescer	10	reg-live	6.300
+on	k1	Live Interval Analysis	10	reg-live	2.000
+on	k1	Greedy Register Allocator	10	reg-live	3.100
+on	k1	Live Variable Analysis	10	reg-live	0.900
+on	k1	Register Coalescer	10	abi-tls	6.500
+on	k1	Live Interval Analysis	10	abi-tls	2.000
+on	k1	Greedy Register Allocator	10	abi-tls	3.100
+on	k1	Live Variable Analysis	10	abi-tls	0.800
+on	k1	Register Coalescer	11	abi-tls	6.300
+on	k1	Live Interval Analysis	11	abi-tls	2.000
+on	k1	Greedy Register Allocator	11	abi-tls	3.100
+on	k1	Live Variable Analysis	11	abi-tls	0.900
+on	k1	Register Coalescer	11	reg-stock	6.400
+on	k1	Live Variable Analysis	11	reg-stock	4.400
+on	k1	Live Interval Analysis	11	reg-stock	2.000
+on	k1	Greedy Register Allocator	11	reg-stock	3.100
+on	k1	Register Coalescer	11	reg-live	6.300
+on	k1	Live Interval Analysis	11	reg-live	2.000
+on	k1	Greedy Register Allocator	11	reg-live	3.100
+on	k1	Live Variable Analysis	11	reg-live	0.800
+on	k1	Register Coalescer	11	abi-direct	6.200
+on	k1	Live Interval Analysis	11	abi-direct	2.000
+on	k1	Greedy Register Allocator	11	abi-direct	3.100
+on	k1	Live Variable Analysis	11	abi-direct	0.900
+on	k1	Register Coalescer	12	reg-stock	6.200
+on	k1	Live Variable Analysis	12	reg-stock	4.200
+on	k1	Live Interval Analysis	12	reg-stock	1.900
+on	k1	Greedy Register Allocator	12	reg-stock	3.200
+on	k1	Register Coalescer	12	abi-tls	6.300
+on	k1	Live Interval Analysis	12	abi-tls	2.000
+on	k1	Greedy Register Allocator	12	abi-tls	3.100
+on	k1	Live Variable Analysis	12	abi-tls	0.800
+on	k1	Register Coalescer	12	reg-live	6.400
+on	k1	Live Interval Analysis	12	reg-live	2.000
+on	k1	Greedy Register Allocator	12	reg-live	3.100
+on	k1	Live Variable Analysis	12	reg-live	0.800
+on	k1	Register Coalescer	12	abi-direct	6.400
+on	k1	Live Interval Analysis	12	abi-direct	2.000
+on	k1	Greedy Register Allocator	12	abi-direct	3.100
+on	k1	Live Variable Analysis	12	abi-direct	0.900
+on	k1	Register Coalescer	13	abi-direct	6.200
+on	k1	Live Interval Analysis	13	abi-direct	2.000
+on	k1	Greedy Register Allocator	13	abi-direct	3.100
+on	k1	Live Variable Analysis	13	abi-direct	0.900
+on	k1	Register Coalescer	13	reg-live	6.500
+on	k1	Live Interval Analysis	13	reg-live	2.000
+on	k1	Greedy Register Allocator	13	reg-live	3.400
+on	k1	Live Variable Analysis	13	reg-live	0.800
+on	k1	Register Coalescer	13	abi-tls	6.300
+on	k1	Greedy Register Allocator	13	abi-tls	3.600
+on	k1	Live Interval Analysis	13	abi-tls	2.000
+on	k1	Live Variable Analysis	13	abi-tls	0.800
+on	k1	Register Coalescer	13	reg-stock	6.500
+on	k1	Live Variable Analysis	13	reg-stock	4.400
+on	k1	Live Interval Analysis	13	reg-stock	2.200
+on	k1	Greedy Register Allocator	13	reg-stock	3.100
+on	k1	Register Coalescer	14	abi-direct	6.400
+on	k1	Live Interval Analysis	14	abi-direct	2.000
+on	k1	Greedy Register Allocator	14	abi-direct	3.300
+on	k1	Live Variable Analysis	14	abi-direct	0.900
+on	k1	Register Coalescer	14	abi-tls	6.400
+on	k1	Live Interval Analysis	14	abi-tls	2.000
+on	k1	Greedy Register Allocator	14	abi-tls	3.300
+on	k1	Live Variable Analysis	14	abi-tls	0.900
+on	k1	Register Coalescer	14	reg-live	6.300
+on	k1	Live Interval Analysis	14	reg-live	2.000
+on	k1	Greedy Register Allocator	14	reg-live	3.100
+on	k1	Live Variable Analysis	14	reg-live	0.800
+on	k1	Register Coalescer	14	reg-stock	6.400
+on	k1	Live Variable Analysis	14	reg-stock	4.400
+on	k1	Live Interval Analysis	14	reg-stock	2.000
+on	k1	Greedy Register Allocator	14	reg-stock	3.300
+on	k1	Register Coalescer	15	reg-stock	6.500
+on	k1	Live Variable Analysis	15	reg-stock	4.400
+on	k1	Live Interval Analysis	15	reg-stock	2.100
+on	k1	Greedy Register Allocator	15	reg-stock	3.100
+on	k1	Register Coalescer	15	abi-direct	6.900
+on	k1	Greedy Register Allocator	15	abi-direct	4.100
+on	k1	Live Interval Analysis	15	abi-direct	2.100
+on	k1	Live Variable Analysis	15	abi-direct	0.900
+on	k1	Register Coalescer	15	abi-tls	6.500
+on	k1	Live Interval Analysis	15	abi-tls	2.100
+on	k1	Greedy Register Allocator	15	abi-tls	3.300
+on	k1	Live Variable Analysis	15	abi-tls	0.800
+on	k1	Register Coalescer	15	reg-live	6.500
+on	k1	Live Interval Analysis	15	reg-live	2.000
+on	k1	Greedy Register Allocator	15	reg-live	3.200
+on	k1	Live Variable Analysis	15	reg-live	0.800
+off	k0-pgr2	generation	0	reg-stock	121.040
+off	k0-pgr2	generation	0	abi-direct	118.287
+off	k0-pgr2	generation	0	reg-live	118.499
+off	k0-pgr2	generation	0	abi-tls	117.720
+off	k0-pgr2	generation	1	reg-stock	123.480
+off	k0-pgr2	generation	1	abi-tls	118.404
+off	k0-pgr2	generation	1	reg-live	121.912
+off	k0-pgr2	generation	1	abi-direct	118.320
+off	k0-pgr2	generation	2	abi-tls	119.921
+off	k0-pgr2	generation	2	abi-direct	144.427
+off	k0-pgr2	generation	2	reg-stock	127.294
+off	k0-pgr2	generation	2	reg-live	125.612
+off	k0-pgr2	generation	3	abi-tls	127.222
+off	k0-pgr2	generation	3	reg-stock	126.616
+off	k0-pgr2	generation	3	reg-live	125.642
+off	k0-pgr2	generation	3	abi-direct	146.848
+off	k0-pgr2	generation	4	reg-live	123.946
+off	k0-pgr2	generation	4	abi-direct	123.648
+off	k0-pgr2	generation	4	abi-tls	128.532
+off	k0-pgr2	generation	4	reg-stock	141.948
+off	k0-pgr2	generation	5	abi-direct	127.041
+off	k0-pgr2	generation	5	abi-tls	131.306
+off	k0-pgr2	generation	5	reg-stock	123.427
+off	k0-pgr2	generation	5	reg-live	135.304
+off	k0-pgr2	generation	6	abi-tls	129.152
+off	k0-pgr2	generation	6	reg-stock	126.352
+off	k0-pgr2	generation	6	abi-direct	140.595
+off	k0-pgr2	generation	6	reg-live	154.446
+off	k0-pgr2	generation	7	abi-direct	122.330
+off	k0-pgr2	generation	7	reg-stock	120.481
+off	k0-pgr2	generation	7	abi-tls	115.781
+off	k0-pgr2	generation	7	reg-live	125.746
+off	k0-pgr2	generation	8	abi-tls	118.254
+off	k0-pgr2	generation	8	reg-live	118.778
+off	k0-pgr2	generation	8	abi-direct	117.103
+off	k0-pgr2	generation	8	reg-stock	118.877
+off	k0-pgr2	generation	9	abi-direct	126.006
+off	k0-pgr2	generation	9	abi-tls	122.680
+off	k0-pgr2	generation	9	reg-stock	121.642
+off	k0-pgr2	generation	9	reg-live	118.004
+off	k0-pgr2	generation	10	reg-live	118.633
+off	k0-pgr2	generation	10	abi-tls	124.523
+off	k0-pgr2	generation	10	reg-stock	145.110
+off	k0-pgr2	generation	10	abi-direct	115.080
+off	k0-pgr2	generation	11	reg-stock	124.141
+off	k0-pgr2	generation	11	abi-direct	117.494
+off	k0-pgr2	generation	11	reg-live	118.500
+off	k0-pgr2	generation	11	abi-tls	121.335
+off	k0-pgr2	generation	12	abi-direct	121.696
+off	k0-pgr2	generation	12	reg-live	120.498
+off	k0-pgr2	generation	12	reg-stock	145.987
+off	k0-pgr2	generation	12	abi-tls	126.486
+off	k0-pgr2	generation	13	reg-stock	125.735
+off	k0-pgr2	generation	13	abi-tls	121.864
+off	k0-pgr2	generation	13	abi-direct	135.333
+off	k0-pgr2	generation	13	reg-live	131.403
+off	k0-pgr2	generation	14	abi-tls	134.156
+off	k0-pgr2	generation	14	abi-direct	167.817
+off	k0-pgr2	generation	14	reg-stock	170.804
+off	k0-pgr2	generation	14	reg-live	142.462
+off	k0-pgr2	generation	15	abi-direct	130.612
+off	k0-pgr2	generation	15	reg-live	140.070
+off	k0-pgr2	generation	15	abi-tls	120.782
+off	k0-pgr2	generation	15	reg-stock	130.477
+off	k0-pgr2	generation	16	abi-direct	146.945
+off	k0-pgr2	generation	16	abi-tls	173.973
+off	k0-pgr2	generation	16	reg-live	154.149
+off	k0-pgr2	generation	16	reg-stock	148.088
+off	k0-pgr2	generation	17	reg-live	160.252
+off	k0-pgr2	generation	17	reg-stock	207.111
+off	k0-pgr2	generation	17	abi-direct	173.315
+off	k0-pgr2	generation	17	abi-tls	199.840
+off	k0-pgr2	generation	18	abi-tls	199.585
+off	k0-pgr2	generation	18	reg-stock	177.472
+off	k0-pgr2	generation	18	reg-live	174.131
+off	k0-pgr2	generation	18	abi-direct	196.807
+off	k0-pgr2	generation	19	abi-tls	193.563
+off	k0-pgr2	generation	19	abi-direct	198.710
+off	k0-pgr2	generation	19	reg-live	193.477
+off	k0-pgr2	generation	19	reg-stock	175.518
+off	k0-pgr2	generation	20	reg-live	172.615
+off	k0-pgr2	generation	20	abi-tls	205.810
+off	k0-pgr2	generation	20	abi-direct	183.256
+off	k0-pgr2	generation	20	reg-stock	175.242
+off	k0-pgr2	generation	21	reg-live	180.415
+off	k0-pgr2	generation	21	abi-tls	189.791
+off	k0-pgr2	generation	21	abi-direct	194.054
+off	k0-pgr2	generation	21	reg-stock	208.286
+off	k0-pgr2	generation	22	abi-tls	208.248
+off	k0-pgr2	generation	22	reg-live	215.843
+off	k0-pgr2	generation	22	reg-stock	208.682
+off	k0-pgr2	generation	22	abi-direct	209.431
+off	k0-pgr2	generation	23	abi-tls	223.064
+off	k0-pgr2	generation	23	abi-direct	210.240
+off	k0-pgr2	generation	23	reg-stock	210.894
+off	k0-pgr2	generation	23	reg-live	219.225
+off	k0-pgr2	generation	24	abi-tls	227.497
+off	k0-pgr2	generation	24	reg-stock	235.287
+off	k0-pgr2	generation	24	abi-direct	218.961
+off	k0-pgr2	generation	24	reg-live	214.691
+off	k0-pgr2	generation	25	abi-direct	223.613
+off	k0-pgr2	generation	25	reg-live	219.324
+off	k0-pgr2	generation	25	abi-tls	219.913
+off	k0-pgr2	generation	25	reg-stock	225.526
+off	k0-pgr2	generation	26	reg-live	226.723
+off	k0-pgr2	generation	26	reg-stock	223.374
+off	k0-pgr2	generation	26	abi-tls	215.429
+off	k0-pgr2	generation	26	abi-direct	246.825
+off	k0-pgr2	generation	27	abi-tls	227.475
+off	k0-pgr2	generation	27	reg-live	217.337
+off	k0-pgr2	generation	27	abi-direct	216.577
+off	k0-pgr2	generation	27	reg-stock	216.839
+off	k0-pgr2	generation	28	abi-tls	202.816
+off	k0-pgr2	generation	28	reg-live	185.863
+off	k0-pgr2	generation	28	abi-direct	189.036
+off	k0-pgr2	generation	28	reg-stock	200.900
+off	k0-pgr2	generation	29	reg-live	191.342
+off	k0-pgr2	generation	29	abi-tls	194.392
+off	k0-pgr2	generation	29	abi-direct	202.972
+off	k0-pgr2	generation	29	reg-stock	213.096
+off	k0-pgr2	generation	30	reg-stock	217.178
+off	k0-pgr2	generation	30	abi-direct	193.079
+off	k0-pgr2	generation	30	reg-live	193.586
+off	k0-pgr2	generation	30	abi-tls	195.934
+off	k0-pgr2	generation	31	abi-direct	183.637
+off	k0-pgr2	generation	31	reg-stock	189.635
+off	k0-pgr2	generation	31	reg-live	155.110
+off	k0-pgr2	generation	31	abi-tls	150.961
+off	k0-pgr2	Register Coalescer	0	abi-tls	9.300
+off	k0-pgr2	Live Interval Analysis	0	abi-tls	1.900
+off	k0-pgr2	Greedy Register Allocator	0	abi-tls	3.100
+off	k0-pgr2	Live Variable Analysis	0	abi-tls	0.800
+off	k0-pgr2	Register Coalescer	0	abi-direct	8.100
+off	k0-pgr2	Greedy Register Allocator	0	abi-direct	3.100
+off	k0-pgr2	Live Interval Analysis	0	abi-direct	1.700
+off	k0-pgr2	Live Variable Analysis	0	abi-direct	0.900
+off	k0-pgr2	Register Coalescer	0	reg-stock	9.700
+off	k0-pgr2	Live Variable Analysis	0	reg-stock	5.700
+off	k0-pgr2	Live Interval Analysis	0	reg-stock	2.700
+off	k0-pgr2	Greedy Register Allocator	0	reg-stock	3.600
+off	k0-pgr2	Register Coalescer	0	reg-live	7.500
+off	k0-pgr2	Greedy Register Allocator	0	reg-live	3.100
+off	k0-pgr2	Live Interval Analysis	0	reg-live	1.800
+off	k0-pgr2	Live Variable Analysis	0	reg-live	0.900
+off	k0-pgr2	Register Coalescer	1	reg-live	7.100
+off	k0-pgr2	Live Interval Analysis	1	reg-live	1.800
+off	k0-pgr2	Greedy Register Allocator	1	reg-live	2.700
+off	k0-pgr2	Live Variable Analysis	1	reg-live	0.800
+off	k0-pgr2	Register Coalescer	1	abi-tls	10.000
+off	k0-pgr2	Live Interval Analysis	1	abi-tls	2.700
+off	k0-pgr2	Greedy Register Allocator	1	abi-tls	4.000
+off	k0-pgr2	Live Variable Analysis	1	abi-tls	1.000
+off	k0-pgr2	Register Coalescer	1	abi-direct	7.900
+off	k0-pgr2	Live Interval Analysis	1	abi-direct	2.500
+off	k0-pgr2	Greedy Register Allocator	1	abi-direct	3.500
+off	k0-pgr2	Live Variable Analysis	1	abi-direct	0.800
+off	k0-pgr2	Register Coalescer	1	reg-stock	7.400
+off	k0-pgr2	Live Variable Analysis	1	reg-stock	4.100
+off	k0-pgr2	Greedy Register Allocator	1	reg-stock	2.900
+off	k0-pgr2	Live Interval Analysis	1	reg-stock	1.700
+off	k0-pgr2	Register Coalescer	2	reg-stock	8.200
+off	k0-pgr2	Live Variable Analysis	2	reg-stock	4.100
+off	k0-pgr2	Live Interval Analysis	2	reg-stock	1.800
+off	k0-pgr2	Greedy Register Allocator	2	reg-stock	2.900
+off	k0-pgr2	Register Coalescer	2	abi-tls	11.100
+off	k0-pgr2	Live Interval Analysis	2	abi-tls	2.000
+off	k0-pgr2	Greedy Register Allocator	2	abi-tls	3.200
+off	k0-pgr2	Live Variable Analysis	2	abi-tls	1.100
+off	k0-pgr2	Register Coalescer	2	abi-direct	7.200
+off	k0-pgr2	Live Interval Analysis	2	abi-direct	1.700
+off	k0-pgr2	Greedy Register Allocator	2	abi-direct	2.700
+off	k0-pgr2	Live Variable Analysis	2	abi-direct	0.800
+off	k0-pgr2	Register Coalescer	2	reg-live	7.400
+off	k0-pgr2	Live Interval Analysis	2	reg-live	1.800
+off	k0-pgr2	Greedy Register Allocator	2	reg-live	3.000
+off	k0-pgr2	Live Variable Analysis	2	reg-live	0.900
+off	k0-pgr2	Register Coalescer	3	abi-direct	7.400
+off	k0-pgr2	Live Interval Analysis	3	abi-direct	1.700
+off	k0-pgr2	Greedy Register Allocator	3	abi-direct	2.700
+off	k0-pgr2	Live Variable Analysis	3	abi-direct	0.800
+off	k0-pgr2	Register Coalescer	3	reg-live	7.400
+off	k0-pgr2	Greedy Register Allocator	3	reg-live	2.800
+off	k0-pgr2	Live Interval Analysis	3	reg-live	1.700
+off	k0-pgr2	Live Variable Analysis	3	reg-live	0.800
+off	k0-pgr2	Register Coalescer	3	abi-tls	7.500
+off	k0-pgr2	Live Interval Analysis	3	abi-tls	1.800
+off	k0-pgr2	Greedy Register Allocator	3	abi-tls	2.800
+off	k0-pgr2	Live Variable Analysis	3	abi-tls	0.800
+off	k0-pgr2	Register Coalescer	3	reg-stock	7.600
+off	k0-pgr2	Live Variable Analysis	3	reg-stock	4.100
+off	k0-pgr2	Live Interval Analysis	3	reg-stock	1.800
+off	k0-pgr2	Greedy Register Allocator	3	reg-stock	2.800
+off	k0-pgr2	Register Coalescer	4	abi-direct	7.700
+off	k0-pgr2	Live Interval Analysis	4	abi-direct	1.800
+off	k0-pgr2	Greedy Register Allocator	4	abi-direct	2.900
+off	k0-pgr2	Live Variable Analysis	4	abi-direct	0.900
+off	k0-pgr2	Register Coalescer	4	abi-tls	7.500
+off	k0-pgr2	Live Interval Analysis	4	abi-tls	1.800
+off	k0-pgr2	Greedy Register Allocator	4	abi-tls	2.900
+off	k0-pgr2	Live Variable Analysis	4	abi-tls	0.900
+off	k0-pgr2	Register Coalescer	4	reg-stock	7.600
+off	k0-pgr2	Live Variable Analysis	4	reg-stock	4.100
+off	k0-pgr2	Live Interval Analysis	4	reg-stock	1.800
+off	k0-pgr2	Greedy Register Allocator	4	reg-stock	2.900
+off	k0-pgr2	Register Coalescer	4	reg-live	7.400
+off	k0-pgr2	Greedy Register Allocator	4	reg-live	3.000
+off	k0-pgr2	Live Interval Analysis	4	reg-live	1.700
+off	k0-pgr2	Live Variable Analysis	4	reg-live	0.800
+off	k0-pgr2	Register Coalescer	5	reg-stock	7.800
+off	k0-pgr2	Live Variable Analysis	5	reg-stock	4.100
+off	k0-pgr2	Live Interval Analysis	5	reg-stock	2.000
+off	k0-pgr2	Greedy Register Allocator	5	reg-stock	3.100
+off	k0-pgr2	Register Coalescer	5	abi-direct	7.700
+off	k0-pgr2	Live Interval Analysis	5	abi-direct	1.900
+off	k0-pgr2	Greedy Register Allocator	5	abi-direct	3.000
+off	k0-pgr2	Live Variable Analysis	5	abi-direct	1.300
+off	k0-pgr2	Register Coalescer	5	reg-live	8.400
+off	k0-pgr2	Live Interval Analysis	5	reg-live	2.600
+off	k0-pgr2	Greedy Register Allocator	5	reg-live	2.900
+off	k0-pgr2	Live Variable Analysis	5	reg-live	0.900
+off	k0-pgr2	Register Coalescer	5	abi-tls	7.500
+off	k0-pgr2	Live Interval Analysis	5	abi-tls	1.700
+off	k0-pgr2	Greedy Register Allocator	5	abi-tls	2.900
+off	k0-pgr2	Live Variable Analysis	5	abi-tls	0.800
+off	k0-pgr2	Register Coalescer	6	reg-live	7.700
+off	k0-pgr2	Live Interval Analysis	6	reg-live	1.800
+off	k0-pgr2	Greedy Register Allocator	6	reg-live	2.900
+off	k0-pgr2	Live Variable Analysis	6	reg-live	0.800
+off	k0-pgr2	Register Coalescer	6	abi-tls	8.100
+off	k0-pgr2	Live Interval Analysis	6	abi-tls	1.800
+off	k0-pgr2	Greedy Register Allocator	6	abi-tls	2.900
+off	k0-pgr2	Live Variable Analysis	6	abi-tls	0.800
+off	k0-pgr2	Register Coalescer	6	abi-direct	7.700
+off	k0-pgr2	Greedy Register Allocator	6	abi-direct	2.900
+off	k0-pgr2	Live Interval Analysis	6	abi-direct	1.700
+off	k0-pgr2	Live Variable Analysis	6	abi-direct	0.900
+off	k0-pgr2	Register Coalescer	6	reg-stock	7.700
+off	k0-pgr2	Live Variable Analysis	6	reg-stock	4.200
+off	k0-pgr2	Greedy Register Allocator	6	reg-stock	3.100
+off	k0-pgr2	Live Interval Analysis	6	reg-stock	1.800
+off	k0-pgr2	Register Coalescer	7	reg-stock	7.700
+off	k0-pgr2	Live Variable Analysis	7	reg-stock	4.400
+off	k0-pgr2	Live Interval Analysis	7	reg-stock	1.900
+off	k0-pgr2	Greedy Register Allocator	7	reg-stock	3.100
+off	k0-pgr2	Register Coalescer	7	reg-live	8.400
+off	k0-pgr2	Live Interval Analysis	7	reg-live	1.800
+off	k0-pgr2	Greedy Register Allocator	7	reg-live	3.000
+off	k0-pgr2	Live Variable Analysis	7	reg-live	0.900
+off	k0-pgr2	Register Coalescer	7	abi-tls	7.500
+off	k0-pgr2	Greedy Register Allocator	7	abi-tls	3.200
+off	k0-pgr2	Live Interval Analysis	7	abi-tls	1.800
+off	k0-pgr2	Live Variable Analysis	7	abi-tls	0.800
+off	k0-pgr2	Register Coalescer	7	abi-direct	7.800
+off	k0-pgr2	Live Interval Analysis	7	abi-direct	1.800
+off	k0-pgr2	Greedy Register Allocator	7	abi-direct	2.900
+off	k0-pgr2	Live Variable Analysis	7	abi-direct	0.900
+off	k0-pgr2	Register Coalescer	8	abi-direct	7.600
+off	k0-pgr2	Live Interval Analysis	8	abi-direct	1.800
+off	k0-pgr2	Greedy Register Allocator	8	abi-direct	2.900
+off	k0-pgr2	Live Variable Analysis	8	abi-direct	0.900
+off	k0-pgr2	Register Coalescer	8	abi-tls	8.200
+off	k0-pgr2	Live Interval Analysis	8	abi-tls	1.900
+off	k0-pgr2	Greedy Register Allocator	8	abi-tls	3.000
+off	k0-pgr2	Live Variable Analysis	8	abi-tls	0.900
+off	k0-pgr2	Register Coalescer	8	reg-live	8.000
+off	k0-pgr2	Greedy Register Allocator	8	reg-live	3.400
+off	k0-pgr2	Live Interval Analysis	8	reg-live	1.800
+off	k0-pgr2	Live Variable Analysis	8	reg-live	0.800
+off	k0-pgr2	Register Coalescer	8	reg-stock	9.100
+off	k0-pgr2	Live Variable Analysis	8	reg-stock	4.500
+off	k0-pgr2	Live Interval Analysis	8	reg-stock	2.200
+off	k0-pgr2	Greedy Register Allocator	8	reg-stock	3.200
+off	k0-pgr2	Register Coalescer	9	abi-direct	13.100
+off	k0-pgr2	Live Interval Analysis	9	abi-direct	3.500
+off	k0-pgr2	Greedy Register Allocator	9	abi-direct	5.500
+off	k0-pgr2	Live Variable Analysis	9	abi-direct	1.500
+off	k0-pgr2	Register Coalescer	9	reg-live	13.100
+off	k0-pgr2	Greedy Register Allocator	9	reg-live	4.800
+off	k0-pgr2	Live Interval Analysis	9	reg-live	3.000
+off	k0-pgr2	Live Variable Analysis	9	reg-live	1.300
+off	k0-pgr2	Register Coalescer	9	reg-stock	13.600
+off	k0-pgr2	Live Variable Analysis	9	reg-stock	6.400
+off	k0-pgr2	Live Interval Analysis	9	reg-stock	3.100
+off	k0-pgr2	Greedy Register Allocator	9	reg-stock	4.300
+off	k0-pgr2	Register Coalescer	9	abi-tls	11.800
+off	k0-pgr2	Live Interval Analysis	9	abi-tls	2.900
+off	k0-pgr2	Greedy Register Allocator	9	abi-tls	3.900
+off	k0-pgr2	Live Variable Analysis	9	abi-tls	1.000
+off	k0-pgr2	Register Coalescer	10	abi-direct	11.100
+off	k0-pgr2	Greedy Register Allocator	10	abi-direct	4.400
+off	k0-pgr2	Live Interval Analysis	10	abi-direct	2.900
+off	k0-pgr2	Live Variable Analysis	10	abi-direct	1.100
+off	k0-pgr2	Register Coalescer	10	abi-tls	11.000
+off	k0-pgr2	Greedy Register Allocator	10	abi-tls	4.100
+off	k0-pgr2	Live Interval Analysis	10	abi-tls	2.300
+off	k0-pgr2	Live Variable Analysis	10	abi-tls	1.200
+off	k0-pgr2	Register Coalescer	10	reg-stock	10.200
+off	k0-pgr2	Live Variable Analysis	10	reg-stock	6.400
+off	k0-pgr2	Greedy Register Allocator	10	reg-stock	4.500
+off	k0-pgr2	Live Interval Analysis	10	reg-stock	2.200
+off	k0-pgr2	Register Coalescer	10	reg-live	11.900
+off	k0-pgr2	Live Interval Analysis	10	reg-live	3.100
+off	k0-pgr2	Greedy Register Allocator	10	reg-live	5.000
+off	k0-pgr2	Live Variable Analysis	10	reg-live	1.200
+off	k0-pgr2	Register Coalescer	11	reg-stock	13.300
+off	k0-pgr2	Live Variable Analysis	11	reg-stock	7.100
+off	k0-pgr2	Greedy Register Allocator	11	reg-stock	6.400
+off	k0-pgr2	Live Interval Analysis	11	reg-stock	2.900
+off	k0-pgr2	Register Coalescer	11	abi-direct	12.100
+off	k0-pgr2	Live Interval Analysis	11	abi-direct	3.100
+off	k0-pgr2	Live Variable Analysis	11	abi-direct	1.600
+off	k0-pgr2	Greedy Register Allocator	11	abi-direct	4.300
+off	k0-pgr2	Register Coalescer	11	reg-live	11.600
+off	k0-pgr2	Live Interval Analysis	11	reg-live	3.000
+off	k0-pgr2	Greedy Register Allocator	11	reg-live	4.600
+off	k0-pgr2	Live Variable Analysis	11	reg-live	1.400
+off	k0-pgr2	Register Coalescer	11	abi-tls	12.900
+off	k0-pgr2	Live Interval Analysis	11	abi-tls	3.300
+off	k0-pgr2	Greedy Register Allocator	11	abi-tls	4.600
+off	k0-pgr2	Live Variable Analysis	11	abi-tls	1.200
+off	k0-pgr2	Register Coalescer	12	reg-stock	12.300
+off	k0-pgr2	Live Variable Analysis	12	reg-stock	7.600
+off	k0-pgr2	Greedy Register Allocator	12	reg-stock	4.900
+off	k0-pgr2	Live Interval Analysis	12	reg-stock	3.500
+off	k0-pgr2	Register Coalescer	12	abi-direct	12.200
+off	k0-pgr2	Greedy Register Allocator	12	abi-direct	5.200
+off	k0-pgr2	Live Interval Analysis	12	abi-direct	3.400
+off	k0-pgr2	Live Variable Analysis	12	abi-direct	1.500
+off	k0-pgr2	Register Coalescer	12	reg-live	13.300
+off	k0-pgr2	Live Interval Analysis	12	reg-live	3.500
+off	k0-pgr2	Greedy Register Allocator	12	reg-live	5.000
+off	k0-pgr2	Live Variable Analysis	12	reg-live	1.500
+off	k0-pgr2	Register Coalescer	12	abi-tls	11.600
+off	k0-pgr2	Live Interval Analysis	12	abi-tls	3.100
+off	k0-pgr2	Greedy Register Allocator	12	abi-tls	4.600
+off	k0-pgr2	Live Variable Analysis	12	abi-tls	1.300
+off	k0-pgr2	Register Coalescer	13	abi-direct	11.100
+off	k0-pgr2	Live Interval Analysis	13	abi-direct	3.100
+off	k0-pgr2	Live Variable Analysis	13	abi-direct	1.500
+off	k0-pgr2	Greedy Register Allocator	13	abi-direct	4.800
+off	k0-pgr2	Register Coalescer	13	reg-stock	12.200
+off	k0-pgr2	Live Variable Analysis	13	reg-stock	7.500
+off	k0-pgr2	Live Interval Analysis	13	reg-stock	3.300
+off	k0-pgr2	Greedy Register Allocator	13	reg-stock	4.500
+off	k0-pgr2	Register Coalescer	13	reg-live	12.200
+off	k0-pgr2	Live Interval Analysis	13	reg-live	3.600
+off	k0-pgr2	Greedy Register Allocator	13	reg-live	5.100
+off	k0-pgr2	Live Variable Analysis	13	reg-live	1.200
+off	k0-pgr2	Register Coalescer	13	abi-tls	11.900
+off	k0-pgr2	Greedy Register Allocator	13	abi-tls	4.200
+off	k0-pgr2	Live Variable Analysis	13	abi-tls	1.300
+off	k0-pgr2	Live Interval Analysis	13	abi-tls	3.000
+off	k0-pgr2	Register Coalescer	14	abi-tls	12.500
+off	k0-pgr2	Greedy Register Allocator	14	abi-tls	5.700
+off	k0-pgr2	Live Interval Analysis	14	abi-tls	3.300
+off	k0-pgr2	Live Variable Analysis	14	abi-tls	1.200
+off	k0-pgr2	Register Coalescer	14	reg-live	11.900
+off	k0-pgr2	Live Interval Analysis	14	reg-live	2.900
+off	k0-pgr2	Live Variable Analysis	14	reg-live	1.200
+off	k0-pgr2	Greedy Register Allocator	14	reg-live	4.500
+off	k0-pgr2	Register Coalescer	14	abi-direct	11.300
+off	k0-pgr2	Live Interval Analysis	14	abi-direct	3.100
+off	k0-pgr2	Greedy Register Allocator	14	abi-direct	4.100
+off	k0-pgr2	Live Variable Analysis	14	abi-direct	1.300
+off	k0-pgr2	Register Coalescer	14	reg-stock	12.700
+off	k0-pgr2	Live Variable Analysis	14	reg-stock	7.300
+off	k0-pgr2	Greedy Register Allocator	14	reg-stock	5.000
+off	k0-pgr2	Live Interval Analysis	14	reg-stock	3.300
+off	k0-pgr2	Register Coalescer	15	abi-tls	10.600
+off	k0-pgr2	Greedy Register Allocator	15	abi-tls	5.800
+off	k0-pgr2	Live Interval Analysis	15	abi-tls	2.700
+off	k0-pgr2	Live Variable Analysis	15	abi-tls	1.100
+off	k0-pgr2	Register Coalescer	15	reg-stock	10.900
+off	k0-pgr2	Live Variable Analysis	15	reg-stock	6.500
+off	k0-pgr2	Live Interval Analysis	15	reg-stock	2.900
+off	k0-pgr2	Greedy Register Allocator	15	reg-stock	4.000
+off	k0-pgr2	Register Coalescer	15	reg-live	12.400
+off	k0-pgr2	Live Interval Analysis	15	reg-live	2.500
+off	k0-pgr2	Greedy Register Allocator	15	reg-live	5.000
+off	k0-pgr2	Live Variable Analysis	15	reg-live	1.100
+off	k0-pgr2	Register Coalescer	15	abi-direct	10.700
+off	k0-pgr2	Live Interval Analysis	15	abi-direct	2.800
+off	k0-pgr2	Greedy Register Allocator	15	abi-direct	4.100
+off	k0-pgr2	Live Variable Analysis	15	abi-direct	1.100
+off	k1	generation	0	abi-tls	191.654
+off	k1	generation	0	abi-direct	191.003
+off	k1	generation	0	reg-stock	189.074
+off	k1	generation	0	reg-live	194.078
+off	k1	generation	1	reg-stock	198.375
+off	k1	generation	1	reg-live	182.000
+off	k1	generation	1	abi-tls	199.659
+off	k1	generation	1	abi-direct	188.794
+off	k1	generation	2	abi-direct	188.762
+off	k1	generation	2	abi-tls	175.876
+off	k1	generation	2	reg-live	171.725
+off	k1	generation	2	reg-stock	184.919
+off	k1	generation	3	abi-tls	190.088
+off	k1	generation	3	reg-live	182.627
+off	k1	generation	3	reg-stock	189.697
+off	k1	generation	3	abi-direct	190.014
+off	k1	generation	4	reg-stock	189.525
+off	k1	generation	4	abi-tls	183.754
+off	k1	generation	4	reg-live	192.422
+off	k1	generation	4	abi-direct	181.223
+off	k1	generation	5	abi-tls	195.482
+off	k1	generation	5	reg-stock	205.690
+off	k1	generation	5	abi-direct	187.722
+off	k1	generation	5	reg-live	195.302
+off	k1	generation	6	abi-direct	199.080
+off	k1	generation	6	reg-live	188.910
+off	k1	generation	6	abi-tls	191.682
+off	k1	generation	6	reg-stock	196.774
+off	k1	generation	7	reg-stock	199.993
+off	k1	generation	7	abi-tls	196.357
+off	k1	generation	7	abi-direct	204.217
+off	k1	generation	7	reg-live	210.394
+off	k1	generation	8	abi-direct	215.165
+off	k1	generation	8	reg-stock	226.617
+off	k1	generation	8	reg-live	200.669
+off	k1	generation	8	abi-tls	228.621
+off	k1	generation	9	abi-direct	226.315
+off	k1	generation	9	reg-stock	215.904
+off	k1	generation	9	abi-tls	201.994
+off	k1	generation	9	reg-live	222.241
+off	k1	generation	10	reg-live	194.994
+off	k1	generation	10	abi-direct	200.438
+off	k1	generation	10	reg-stock	201.448
+off	k1	generation	10	abi-tls	197.860
+off	k1	generation	11	abi-direct	211.104
+off	k1	generation	11	reg-stock	223.824
+off	k1	generation	11	reg-live	209.599
+off	k1	generation	11	abi-tls	196.520
+off	k1	generation	12	abi-tls	200.428
+off	k1	generation	12	reg-stock	205.279
+off	k1	generation	12	reg-live	201.160
+off	k1	generation	12	abi-direct	180.638
+off	k1	generation	13	reg-live	181.081
+off	k1	generation	13	abi-direct	189.730
+off	k1	generation	13	abi-tls	194.940
+off	k1	generation	13	reg-stock	194.512
+off	k1	generation	14	reg-live	183.988
+off	k1	generation	14	abi-direct	185.210
+off	k1	generation	14	reg-stock	193.884
+off	k1	generation	14	abi-tls	189.169
+off	k1	generation	15	abi-tls	187.144
+off	k1	generation	15	reg-stock	193.557
+off	k1	generation	15	abi-direct	187.910
+off	k1	generation	15	reg-live	187.322
+off	k1	generation	16	abi-tls	182.790
+off	k1	generation	16	reg-stock	197.572
+off	k1	generation	16	reg-live	191.020
+off	k1	generation	16	abi-direct	189.140
+off	k1	generation	17	reg-live	188.695
+off	k1	generation	17	abi-direct	206.834
+off	k1	generation	17	reg-stock	194.598
+off	k1	generation	17	abi-tls	193.634
+off	k1	generation	18	abi-direct	191.676
+off	k1	generation	18	reg-live	189.273
+off	k1	generation	18	reg-stock	199.032
+off	k1	generation	18	abi-tls	187.536
+off	k1	generation	19	abi-direct	191.097
+off	k1	generation	19	reg-live	191.830
+off	k1	generation	19	reg-stock	207.596
+off	k1	generation	19	abi-tls	198.484
+off	k1	generation	20	abi-direct	201.543
+off	k1	generation	20	reg-live	199.610
+off	k1	generation	20	abi-tls	201.825
+off	k1	generation	20	reg-stock	194.191
+off	k1	generation	21	abi-tls	196.017
+off	k1	generation	21	abi-direct	189.995
+off	k1	generation	21	reg-stock	202.711
+off	k1	generation	21	reg-live	192.547
+off	k1	generation	22	abi-direct	191.762
+off	k1	generation	22	reg-live	189.479
+off	k1	generation	22	abi-tls	193.290
+off	k1	generation	22	reg-stock	197.145
+off	k1	generation	23	reg-live	189.111
+off	k1	generation	23	reg-stock	207.876
+off	k1	generation	23	abi-direct	196.277
+off	k1	generation	23	abi-tls	197.207
+off	k1	generation	24	abi-direct	192.818
+off	k1	generation	24	reg-live	191.342
+off	k1	generation	24	abi-tls	198.526
+off	k1	generation	24	reg-stock	207.128
+off	k1	generation	25	reg-live	190.888
+off	k1	generation	25	abi-direct	193.671
+off	k1	generation	25	reg-stock	202.960
+off	k1	generation	25	abi-tls	191.809
+off	k1	generation	26	reg-live	195.652
+off	k1	generation	26	abi-tls	195.979
+off	k1	generation	26	reg-stock	197.184
+off	k1	generation	26	abi-direct	197.605
+off	k1	generation	27	reg-live	192.123
+off	k1	generation	27	reg-stock	197.380
+off	k1	generation	27	abi-tls	182.340
+off	k1	generation	27	abi-direct	193.863
+off	k1	generation	28	abi-direct	182.706
+off	k1	generation	28	reg-stock	193.154
+off	k1	generation	28	abi-tls	191.811
+off	k1	generation	28	reg-live	204.898
+off	k1	generation	29	reg-stock	210.866
+off	k1	generation	29	reg-live	201.888
+off	k1	generation	29	abi-direct	195.651
+off	k1	generation	29	abi-tls	198.125
+off	k1	generation	30	reg-stock	193.299
+off	k1	generation	30	abi-direct	198.620
+off	k1	generation	30	reg-live	190.717
+off	k1	generation	30	abi-tls	194.788
+off	k1	generation	31	abi-tls	188.636
+off	k1	generation	31	reg-live	193.474
+off	k1	generation	31	abi-direct	212.881
+off	k1	generation	31	reg-stock	204.383
