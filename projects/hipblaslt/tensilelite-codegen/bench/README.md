@@ -442,6 +442,12 @@ GPU events. [Build and run options](#compare-early-loads-and-partial-waits)
 [Build manifest](results/gfx90a-k0-early-publish-20261215/manifest.json)
 [Correctness results](results/gfx90a-k0-early-publish-20261215/verification.json)
 
+Local wall time was approximately **2 min 36 sec** through the six-profile
+build and **3 min 54 sec** through correctness, benchmarking, and analysis.
+Both estimates start at container log creation and include container startup.
+The build estimate ends when the script wrote the manifest. The full-run
+estimate ends at the last write to the analysis file.
+
 Median GPU time per launch, with LTO enabled for the generated profiles:
 
 | Workload | Installed hipBLASLt | Prefetch 1 | Prefetch 2 | Prefetch 2, early publication |
@@ -449,6 +455,7 @@ Median GPU time per launch, with LTO enabled for the generated profiles:
 | Aligned | 339.20 µs | 384.08 µs | 379.96 µs | 378.32 µs |
 | Large | 33.50 ms | 36.21 ms | 36.13 ms | 35.77 ms |
 | Short K | 17.22 µs | 20.16 µs | 20.43 µs | 21.13 µs |
+| K-tail | 790.08 µs | 1,237.91 µs | 1,313.27 µs | 1,304.95 µs |
 
 In matched prefetch-2 comparisons, 26 of 30 early-publication results overlapped
 the timing variation measured by running the same kernel image twice. Across
@@ -469,7 +476,9 @@ Slurm job `68879297` compiled and ran an FP32 GEMM inside the
 installed hipBLASLt library produced an exact CPU match for all 16,384
 outputs of a 128 × 128 × 128 GEMM with neither input transposed. This
 test exercised the container's installed gfx942 library. The LLVM K0
-comparisons above used gfx90a. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
+comparisons above used gfx90a. Slurm recorded **1 min 11 sec** for the job and
+**1 min 8 sec** for the container step, which includes container setup,
+smoke-test compilation, and execution. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
 
 ## Time grouped K1 separately
 
