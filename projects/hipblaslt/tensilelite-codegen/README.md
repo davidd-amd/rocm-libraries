@@ -288,8 +288,49 @@ K1 matched all 20 stock waits with LTO on and off and preserved the
 The CPU checks compared the entire assembly, assembled ELF, and linked
 HSACO byte for byte.
 
-Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the first command to
-save diagnostic data for `k0_wait_queue_audit.py --trace … --checker …`.
+Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the K0 adapter
+command above to save diagnostic data for
+`k0_wait_queue_audit.py --trace … --checker …`.
+
+### Run adapter-generated K1 on gfx90a
+
+Use the [pinned toolchain and GPU environment](bench/README.md#match-the-build-environment-on-gfx90a).
+Start with the CTest command above. From the codegen directory, run the
+following in Bash with `build` set to the adapter build directory. The
+CPU step assembles and links both kernels and checks their launch ABI.
+The GPU step checks packed and external grouped launches against CPU GEMM
+and installed hipBLASLt for the same inputs.
+
+```bash
+(
+  set -euo pipefail
+  rocm="${ROCM_PATH:-/opt/rocm-7.2.4}"
+  out=$(mktemp -d)
+  args=(--rocm "$rocm" --llvm-bin "$rocm/lib/llvm/bin" --compiler /usr/bin/clang++-20)
+  runner=(python3 -B bench/gfx90a-k1.py)
+  stock="$build/generator-llvm-ordinary"
+  adapter="$build/generator-llvm-wait-pass-through"
+
+  "${runner[@]}" "${args[@]}" --generator "$stock" --output "$out/stock" --build-only
+  TL_K0_NATIVE_WAIT_PASS=1 "${runner[@]}" "${args[@]}" --generator "$adapter" \
+    --output "$out/adapter" --build-only
+  for ext in s o hsaco; do
+    cmp "$out/stock/k1.$ext" "$out/adapter/k1.$ext"
+  done
+
+  export LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  TL_K0_NATIVE_WAIT_PASS=1 "${runner[@]}" "${args[@]}" --generator "$adapter" \
+    --output "$out/gpu" --device "${HIP_DEVICE:-0}" --rounds 0
+  printf 'Results in %s\n' "$out"
+)
+```
+
+Save `gpu/verification.json` and `gpu/k1.check.tsv` from the printed
+directory. With matching HSACO bytes, the stock and adapter both send
+the same code to the GPU. To measure the effect of the wait-pass
+replacement itself, compare CPU generation time using the same request
+and build flags. GPU timing becomes relevant when a wait or schedule
+experiment changes the emitted kernel.
 
 ### K0 wide operand staging
 
