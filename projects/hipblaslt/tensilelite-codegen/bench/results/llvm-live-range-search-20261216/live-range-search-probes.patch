@@ -1,0 +1,91 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -19,4 +19,8 @@
+
+ #include "llvm/CodeGen/LiveInterval.h"
++#include "llvm/ADT/bit.h"
++#include "llvm/Support/ErrorHandling.h"
++#include <cstdlib>
++#include <cstdio>
+ #include "LiveRangeUtils.h"
+ #include "RegisterCoalescer.h"
+@@ -348,6 +352,77 @@
+ //===----------------------------------------------------------------------===//
+
++namespace {
++struct SearchProbe {
++  unsigned Mode = 0;
++  const bool Count = std::getenv("TL_SEARCH_COUNTS") != nullptr;
++  const bool Audit = std::getenv("TL_SEARCH_AUDIT") != nullptr;
++  unsigned Finds[6] = {};
++  SearchProbe() {
++    if (const char *Value = std::getenv("TL_SEARCH_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Value, nullptr, 10));
++  }
++  ~SearchProbe() {
++    if (Count)
++      std::fprintf(stderr, "search counts %u %u %u %u %u %u\n",
++                   Finds[0], Finds[1], Finds[2], Finds[3], Finds[4], Finds[5]);
++  }
++};
++} // namespace
++
+ LiveRange::iterator LiveRange::find(SlotIndex Pos) {
+-  return llvm::partition_point(*this,
+-                               [&](const Segment &X) { return X.end <= Pos; });
++  static thread_local SearchProbe Probe;
++  auto First = begin();
++  const auto Last = end();
++  const size_t Size = Last - First;
++  auto Before = [&](const Segment &X) { return X.end <= Pos; };
++  auto Stock = [&] { return llvm::partition_point(*this, Before); };
++  if (Probe.Count)
++    ++Probe.Finds[std::min<size_t>(Size, 5)];
++  if (!Probe.Mode)
++    return Stock();
++  auto Search = [&] {
++    if (Probe.Mode & 2) {
++      switch (Size) {
++      case 0: return First;
++      case 1: return First + Before(First[0]);
++      case 2: return First + Before(First[0]) + Before(First[1]);
++      case 3: return First + Before(First[0]) + Before(First[1]) + Before(First[2]);
++      case 4:
++        return First + Before(First[0]) + Before(First[1]) +
++               Before(First[2]) + Before(First[3]);
++      default: break;
++      }
++    }
++    if (Probe.Mode & 4) {
++      if (!Size)
++        return First;
++      size_t Step = llvm::bit_floor(Size);
++      if (Step != Size && Before(First[Step])) {
++        const size_t Remaining = Size - Step - 1;
++        if (!Remaining)
++          return Last;
++        Step = llvm::bit_ceil(Remaining);
++        First = Last - Step;
++      }
++      for (Step /= 2; Step != 0; Step /= 2)
++        First = Before(First[Step]) ? First + Step : First;
++      return First + Before(*First);
++    }
++    if (Probe.Mode & 1) {
++      size_t Count = Size;
++      while (Count) {
++        const size_t Half = Count / 2;
++        const auto Middle = First + Half;
++        const bool Right = Before(*Middle);
++        First = Right ? Middle + 1 : First;
++        Count = Right ? Count - Half - 1 : Half;
++      }
++      return First;
++    }
++    return Stock();
++  };
++  const auto Result = Search();
++  if (Probe.Audit && Result != Stock())
++    report_fatal_error("live range lookup differs from the SDK search");
++  return Result;
+ }
