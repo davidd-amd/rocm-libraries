@@ -1,0 +1,126 @@
+--- a/projects/hipblaslt/tensilelite-codegen/tests/llvm-k0-wait-pass-through.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/tests/llvm-k0-wait-pass-through.cpp
+@@ -267,7 +267,15 @@
+     auto& entry = function.front();
+-    std::set<const llvm::MachineBasicBlock*> scope;
++    const auto block_count = function.getNumBlockIDs();
++    llvm::BitVector scope(block_count);
+     std::vector<const llvm::MachineBasicBlock*> work;
++    const auto add_to_scope = [&](const llvm::MachineBasicBlock& block) {
++        const auto index = block.getNumber();
++        if (!scope.test(index)) {
++            scope.set(index);
++            work.push_back(&block);
++        }
++    };
+     for (const auto& block : function)
+-        if ((!wide_only || is_wide_block(block)) && scope.insert(&block).second)
+-            work.push_back(&block);
++        if (!wide_only || is_wide_block(block))
++            add_to_scope(block);
+     if (work.empty())
+@@ -276,12 +284,11 @@
+         for (const auto* pred : work[index]->predecessors())
+-            if (scope.insert(pred).second)
+-                work.push_back(pred);
+-    if (!scope.contains(&entry))
++            add_to_scope(*pred);
++    if (!scope.test(entry.getNumber()))
+         llvm::report_fatal_error("The K0 wide staging path is unreachable");
+
+-    std::map<const llvm::MachineBasicBlock*, std::vector<machine_op>> bodies;
++    std::vector<std::vector<machine_op>> bodies(block_count);
+     for (auto& block : function) {
+-        if (!scope.contains(&block))
++        if (!scope.test(block.getNumber()))
+             continue;
+-        auto& body = bodies[&block];
++        auto& body = bodies[block.getNumber()];
+         unsigned ordinal = 0;
+@@ -340,3 +347,3 @@
+     if (vmem && full) {
+-        std::map<const llvm::MachineBasicBlock*, vmem_scoreboard> exits;
++        std::vector<std::optional<vmem_scoreboard>> exits(block_count);
+         const auto incoming = [&](const llvm::MachineBasicBlock& block) -> std::optional<vmem_scoreboard> {
+@@ -346,7 +353,7 @@
+             for (const auto* pred : block.predecessors()) {
+-                if (const auto it = exits.find(pred); it != exits.end()) {
++                if (const auto& exit = exits[pred->getNumber()]) {
+                     if (pending)
+-                        pending->merge(it->second);
++                        pending->merge(*exit);
+                     else
+-                        pending = it->second;
++                        pending = exit;
+                 }
+@@ -369,6 +376,6 @@
+                 block_plan.clear();
+-                auto outgoing = transfer_vmem(bodies.at(&block), std::move(*pending), block_plan);
+-                auto [exit, fresh] = exits.try_emplace(&block);
+-                if (fresh || exit->second != outgoing) {
+-                    exit->second = std::move(outgoing);
++                auto outgoing = transfer_vmem(bodies[block.getNumber()], std::move(*pending), block_plan);
++                auto& exit = exits[block.getNumber()];
++                if (!exit || *exit != outgoing) {
++                    exit = std::move(outgoing);
+                     for (const auto* successor : block.successors())
+@@ -389,3 +396,3 @@
+
+-    std::map<const llvm::MachineBasicBlock*, queues> exits;
++    std::vector<std::optional<queues>> exits(block_count);
+     const auto incoming = [&](const llvm::MachineBasicBlock& block) {
+@@ -395,6 +402,6 @@
+         for (const auto* pred : block.predecessors()) {
+-            const auto exit = exits.find(pred);
+-            if (exit == exits.end())
+-                continue;
+-            for (const auto& old : exit->second) {
++            const auto& exit = exits[pred->getNumber()];
++            if (!exit)
++                continue;
++            for (const auto& old : *exit) {
+                 predecessor_queue seeded{pred, old.operations};
+@@ -410,4 +417,4 @@
+         for (const auto& block : function) {
+-            const auto body = bodies.find(&block);
+-            if (body == bodies.end())
++            const auto index = block.getNumber();
++            if (!scope.test(index))
+                 continue;
+@@ -416,6 +423,6 @@
+                 continue;
+-            auto outgoing = transfer(body->second, std::move(pending), limit);
+-            auto [exit, fresh] = exits.try_emplace(&block);
+-            if (fresh || exit->second != outgoing) {
+-                exit->second = std::move(outgoing);
++            auto outgoing = transfer(bodies[index], std::move(pending), limit);
++            auto& exit = exits[index];
++            if (!exit || *exit != outgoing) {
++                exit = std::move(outgoing);
+                 changed = true;
+@@ -429,3 +436,3 @@
+                 continue;
+-            if (!exits.contains(&block)) {
++            if (!exits[block.getNumber()]) {
+                 if (wide_only)
+@@ -434,3 +441,3 @@
+             }
+-            transfer(bodies.at(&block), incoming(block), limit, &plan);
++            transfer(bodies[block.getNumber()], incoming(block), limit, &plan);
+         }
+@@ -610,4 +617,15 @@
+             }
++            timespec begin{};
++            const bool time_waits = std::getenv("TL_WAIT_TIMING") != nullptr;
++            if (time_waits)
++                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &begin);
+             auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
+             auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only) : std::vector<wait_site>{};
++            if (time_waits) {
++                timespec end{};
++                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
++                const auto milliseconds = (end.tv_sec - begin.tv_sec) * 1000.0 +
++                    1e-6 * (end.tv_nsec - begin.tv_nsec);
++                std::fprintf(stderr, "wait planning CPU %.5f ms\n", milliseconds);
++            }
+             if (vmem && plan.empty())

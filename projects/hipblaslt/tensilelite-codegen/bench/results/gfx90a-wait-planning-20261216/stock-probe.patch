@@ -1,0 +1,18 @@
+--- a/projects/hipblaslt/tensilelite-codegen/tests/llvm-k0-wait-pass-through.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/tests/llvm-k0-wait-pass-through.cpp
+@@ -610,4 +610,15 @@
+             }
++            timespec begin{};
++            const bool time_waits = std::getenv("TL_WAIT_TIMING") != nullptr;
++            if (time_waits)
++                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &begin);
+             auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
+             auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only) : std::vector<wait_site>{};
++            if (time_waits) {
++                timespec end{};
++                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
++                const auto milliseconds = (end.tv_sec - begin.tv_sec) * 1000.0 +
++                    1e-6 * (end.tv_nsec - begin.tv_nsec);
++                std::fprintf(stderr, "wait planning CPU %.5f ms\n", milliseconds);
++            }
+             if (vmem && plan.empty())

@@ -1,0 +1,705 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-both	146.699
+on	k0-pgr2	generation	0	wait-sparse	151.066
+on	k0-pgr2	generation	0	wait-blocks	157.739
+on	k0-pgr2	generation	0	wait-stock	166.783
+on	k0-pgr2	generation	1	wait-sparse	160.362
+on	k0-pgr2	generation	1	wait-stock	169.098
+on	k0-pgr2	generation	1	wait-both	177.954
+on	k0-pgr2	generation	1	wait-blocks	175.159
+on	k0-pgr2	generation	2	wait-both	163.628
+on	k0-pgr2	generation	2	wait-blocks	164.047
+on	k0-pgr2	generation	2	wait-sparse	158.761
+on	k0-pgr2	generation	2	wait-stock	165.204
+on	k0-pgr2	generation	3	wait-both	164.238
+on	k0-pgr2	generation	3	wait-sparse	160.895
+on	k0-pgr2	generation	3	wait-blocks	157.785
+on	k0-pgr2	generation	3	wait-stock	176.365
+on	k0-pgr2	generation	4	wait-stock	165.637
+on	k0-pgr2	generation	4	wait-sparse	149.566
+on	k0-pgr2	generation	4	wait-both	155.660
+on	k0-pgr2	generation	4	wait-blocks	168.800
+on	k0-pgr2	generation	5	wait-blocks	166.505
+on	k0-pgr2	generation	5	wait-sparse	169.625
+on	k0-pgr2	generation	5	wait-stock	171.757
+on	k0-pgr2	generation	5	wait-both	163.636
+on	k0-pgr2	generation	6	wait-stock	174.628
+on	k0-pgr2	generation	6	wait-blocks	170.075
+on	k0-pgr2	generation	6	wait-both	182.491
+on	k0-pgr2	generation	6	wait-sparse	192.439
+on	k0-pgr2	generation	7	wait-sparse	180.564
+on	k0-pgr2	generation	7	wait-blocks	167.343
+on	k0-pgr2	generation	7	wait-both	168.262
+on	k0-pgr2	generation	7	wait-stock	181.576
+on	k0-pgr2	generation	8	wait-both	175.232
+on	k0-pgr2	generation	8	wait-stock	171.002
+on	k0-pgr2	generation	8	wait-sparse	174.755
+on	k0-pgr2	generation	8	wait-blocks	188.447
+on	k0-pgr2	generation	9	wait-stock	173.405
+on	k0-pgr2	generation	9	wait-blocks	158.512
+on	k0-pgr2	generation	9	wait-both	158.906
+on	k0-pgr2	generation	9	wait-sparse	160.018
+on	k0-pgr2	generation	10	wait-sparse	170.836
+on	k0-pgr2	generation	10	wait-both	172.373
+on	k0-pgr2	generation	10	wait-blocks	176.544
+on	k0-pgr2	generation	10	wait-stock	172.238
+on	k0-pgr2	generation	11	wait-both	160.051
+on	k0-pgr2	generation	11	wait-blocks	167.692
+on	k0-pgr2	generation	11	wait-sparse	162.770
+on	k0-pgr2	generation	11	wait-stock	177.888
+on	k0-pgr2	generation	12	wait-blocks	179.811
+on	k0-pgr2	generation	12	wait-sparse	164.285
+on	k0-pgr2	generation	12	wait-both	164.127
+on	k0-pgr2	generation	12	wait-stock	163.106
+on	k0-pgr2	generation	13	wait-both	162.352
+on	k0-pgr2	generation	13	wait-blocks	160.649
+on	k0-pgr2	generation	13	wait-sparse	164.683
+on	k0-pgr2	generation	13	wait-stock	171.703
+on	k0-pgr2	generation	14	wait-sparse	162.131
+on	k0-pgr2	generation	14	wait-blocks	165.268
+on	k0-pgr2	generation	14	wait-both	164.058
+on	k0-pgr2	generation	14	wait-stock	156.481
+on	k0-pgr2	generation	15	wait-blocks	152.092
+on	k0-pgr2	generation	15	wait-stock	153.437
+on	k0-pgr2	generation	15	wait-both	161.244
+on	k0-pgr2	generation	15	wait-sparse	160.417
+on	k0-pgr2	generation	16	wait-stock	166.218
+on	k0-pgr2	generation	16	wait-both	165.265
+on	k0-pgr2	generation	16	wait-blocks	170.278
+on	k0-pgr2	generation	16	wait-sparse	161.323
+on	k0-pgr2	generation	17	wait-stock	171.601
+on	k0-pgr2	generation	17	wait-blocks	168.680
+on	k0-pgr2	generation	17	wait-sparse	169.284
+on	k0-pgr2	generation	17	wait-both	169.357
+on	k0-pgr2	generation	18	wait-both	181.154
+on	k0-pgr2	generation	18	wait-blocks	171.616
+on	k0-pgr2	generation	18	wait-sparse	187.281
+on	k0-pgr2	generation	18	wait-stock	180.742
+on	k0-pgr2	generation	19	wait-sparse	167.816
+on	k0-pgr2	generation	19	wait-blocks	162.323
+on	k0-pgr2	generation	19	wait-both	164.316
+on	k0-pgr2	generation	19	wait-stock	175.133
+on	k0-pgr2	generation	20	wait-sparse	171.564
+on	k0-pgr2	generation	20	wait-stock	176.541
+on	k0-pgr2	generation	20	wait-both	177.238
+on	k0-pgr2	generation	20	wait-blocks	186.382
+on	k0-pgr2	generation	21	wait-sparse	183.972
+on	k0-pgr2	generation	21	wait-blocks	172.918
+on	k0-pgr2	generation	21	wait-stock	187.306
+on	k0-pgr2	generation	21	wait-both	169.910
+on	k0-pgr2	generation	22	wait-stock	193.750
+on	k0-pgr2	generation	22	wait-both	180.685
+on	k0-pgr2	generation	22	wait-sparse	184.427
+on	k0-pgr2	generation	22	wait-blocks	178.018
+on	k0-pgr2	generation	23	wait-blocks	176.598
+on	k0-pgr2	generation	23	wait-both	171.631
+on	k0-pgr2	generation	23	wait-sparse	179.320
+on	k0-pgr2	generation	23	wait-stock	188.904
+on	k0-pgr2	wait planning	0	wait-both	1.077
+on	k0-pgr2	wait planning	0	wait-stock	2.461
+on	k0-pgr2	wait planning	0	wait-sparse	1.644
+on	k0-pgr2	wait planning	0	wait-blocks	1.907
+on	k0-pgr2	wait planning	1	wait-sparse	1.456
+on	k0-pgr2	wait planning	1	wait-stock	2.220
+on	k0-pgr2	wait planning	1	wait-blocks	2.579
+on	k0-pgr2	wait planning	1	wait-both	1.147
+on	k0-pgr2	wait planning	2	wait-stock	2.582
+on	k0-pgr2	wait planning	2	wait-sparse	1.931
+on	k0-pgr2	wait planning	2	wait-blocks	2.726
+on	k0-pgr2	wait planning	2	wait-both	1.999
+on	k0-pgr2	wait planning	3	wait-blocks	2.350
+on	k0-pgr2	wait planning	3	wait-sparse	1.352
+on	k0-pgr2	wait planning	3	wait-stock	2.514
+on	k0-pgr2	wait planning	3	wait-both	1.109
+on	k0-pgr2	wait planning	4	wait-blocks	2.074
+on	k0-pgr2	wait planning	4	wait-both	1.078
+on	k0-pgr2	wait planning	4	wait-stock	2.219
+on	k0-pgr2	wait planning	4	wait-sparse	1.433
+on	k0-pgr2	wait planning	5	wait-sparse	1.540
+on	k0-pgr2	wait planning	5	wait-both	1.292
+on	k0-pgr2	wait planning	5	wait-blocks	1.606
+on	k0-pgr2	wait planning	5	wait-stock	2.681
+on	k0-pgr2	wait planning	6	wait-stock	2.777
+on	k0-pgr2	wait planning	6	wait-both	1.333
+on	k0-pgr2	wait planning	6	wait-sparse	1.453
+on	k0-pgr2	wait planning	6	wait-blocks	2.639
+on	k0-pgr2	wait planning	7	wait-sparse	2.016
+on	k0-pgr2	wait planning	7	wait-stock	2.416
+on	k0-pgr2	wait planning	7	wait-blocks	1.946
+on	k0-pgr2	wait planning	7	wait-both	1.181
+on	k0-pgr2	wait planning	8	wait-stock	2.705
+on	k0-pgr2	wait planning	8	wait-both	1.389
+on	k0-pgr2	wait planning	8	wait-sparse	1.682
+on	k0-pgr2	wait planning	8	wait-blocks	2.593
+on	k0-pgr2	wait planning	9	wait-sparse	2.088
+on	k0-pgr2	wait planning	9	wait-both	1.235
+on	k0-pgr2	wait planning	9	wait-stock	2.078
+on	k0-pgr2	wait planning	9	wait-blocks	1.866
+on	k0-pgr2	wait planning	10	wait-sparse	1.703
+on	k0-pgr2	wait planning	10	wait-blocks	2.057
+on	k0-pgr2	wait planning	10	wait-both	1.322
+on	k0-pgr2	wait planning	10	wait-stock	3.264
+on	k0-pgr2	wait planning	11	wait-stock	2.203
+on	k0-pgr2	wait planning	11	wait-sparse	1.508
+on	k0-pgr2	wait planning	11	wait-blocks	2.427
+on	k0-pgr2	wait planning	11	wait-both	1.234
+on	k0-pgr2	wait planning	12	wait-both	1.173
+on	k0-pgr2	wait planning	12	wait-blocks	1.813
+on	k0-pgr2	wait planning	12	wait-stock	2.613
+on	k0-pgr2	wait planning	12	wait-sparse	1.669
+on	k0-pgr2	wait planning	13	wait-both	1.114
+on	k0-pgr2	wait planning	13	wait-sparse	1.498
+on	k0-pgr2	wait planning	13	wait-stock	1.576
+on	k0-pgr2	wait planning	13	wait-blocks	2.346
+on	k0-pgr2	wait planning	14	wait-stock	2.288
+on	k0-pgr2	wait planning	14	wait-both	1.327
+on	k0-pgr2	wait planning	14	wait-sparse	1.525
+on	k0-pgr2	wait planning	14	wait-blocks	2.332
+on	k0-pgr2	wait planning	15	wait-sparse	1.619
+on	k0-pgr2	wait planning	15	wait-both	1.208
+on	k0-pgr2	wait planning	15	wait-stock	2.462
+on	k0-pgr2	wait planning	15	wait-blocks	2.203
+on	k0-pgr2	wait planning	16	wait-stock	2.771
+on	k0-pgr2	wait planning	16	wait-both	1.195
+on	k0-pgr2	wait planning	16	wait-blocks	2.209
+on	k0-pgr2	wait planning	16	wait-sparse	1.903
+on	k0-pgr2	wait planning	17	wait-stock	3.099
+on	k0-pgr2	wait planning	17	wait-blocks	2.474
+on	k0-pgr2	wait planning	17	wait-both	1.333
+on	k0-pgr2	wait planning	17	wait-sparse	2.234
+on	k0-pgr2	wait planning	18	wait-both	1.271
+on	k0-pgr2	wait planning	18	wait-blocks	1.855
+on	k0-pgr2	wait planning	18	wait-sparse	1.559
+on	k0-pgr2	wait planning	18	wait-stock	2.458
+on	k0-pgr2	wait planning	19	wait-stock	2.282
+on	k0-pgr2	wait planning	19	wait-blocks	2.380
+on	k0-pgr2	wait planning	19	wait-sparse	1.541
+on	k0-pgr2	wait planning	19	wait-both	1.188
+on	k1	generation	0	wait-blocks	179.242
+on	k1	generation	0	wait-sparse	179.478
+on	k1	generation	0	wait-both	171.249
+on	k1	generation	0	wait-stock	180.624
+on	k1	generation	1	wait-stock	175.808
+on	k1	generation	1	wait-both	169.013
+on	k1	generation	1	wait-blocks	172.957
+on	k1	generation	1	wait-sparse	181.601
+on	k1	generation	2	wait-sparse	186.825
+on	k1	generation	2	wait-stock	194.461
+on	k1	generation	2	wait-both	200.992
+on	k1	generation	2	wait-blocks	180.252
+on	k1	generation	3	wait-sparse	190.966
+on	k1	generation	3	wait-blocks	207.958
+on	k1	generation	3	wait-stock	191.742
+on	k1	generation	3	wait-both	190.359
+on	k1	generation	4	wait-stock	212.194
+on	k1	generation	4	wait-blocks	193.419
+on	k1	generation	4	wait-sparse	206.069
+on	k1	generation	4	wait-both	184.612
+on	k1	generation	5	wait-sparse	197.646
+on	k1	generation	5	wait-blocks	179.584
+on	k1	generation	5	wait-stock	171.585
+on	k1	generation	5	wait-both	165.109
+on	k1	generation	6	wait-blocks	174.963
+on	k1	generation	6	wait-stock	175.384
+on	k1	generation	6	wait-sparse	178.613
+on	k1	generation	6	wait-both	176.461
+on	k1	generation	7	wait-stock	175.764
+on	k1	generation	7	wait-sparse	169.908
+on	k1	generation	7	wait-blocks	170.817
+on	k1	generation	7	wait-both	161.708
+on	k1	generation	8	wait-sparse	176.934
+on	k1	generation	8	wait-both	167.661
+on	k1	generation	8	wait-blocks	176.429
+on	k1	generation	8	wait-stock	168.255
+on	k1	generation	9	wait-stock	171.473
+on	k1	generation	9	wait-blocks	186.002
+on	k1	generation	9	wait-sparse	181.661
+on	k1	generation	9	wait-both	186.539
+on	k1	generation	10	wait-sparse	173.258
+on	k1	generation	10	wait-blocks	172.696
+on	k1	generation	10	wait-stock	186.987
+on	k1	generation	10	wait-both	183.754
+on	k1	generation	11	wait-blocks	186.349
+on	k1	generation	11	wait-sparse	188.772
+on	k1	generation	11	wait-both	193.168
+on	k1	generation	11	wait-stock	199.941
+on	k1	generation	12	wait-both	190.758
+on	k1	generation	12	wait-stock	199.835
+on	k1	generation	12	wait-blocks	187.461
+on	k1	generation	12	wait-sparse	190.369
+on	k1	generation	13	wait-blocks	178.025
+on	k1	generation	13	wait-sparse	169.629
+on	k1	generation	13	wait-stock	175.518
+on	k1	generation	13	wait-both	159.036
+on	k1	generation	14	wait-sparse	174.638
+on	k1	generation	14	wait-blocks	165.685
+on	k1	generation	14	wait-both	171.992
+on	k1	generation	14	wait-stock	184.714
+on	k1	generation	15	wait-stock	177.490
+on	k1	generation	15	wait-sparse	175.746
+on	k1	generation	15	wait-blocks	166.583
+on	k1	generation	15	wait-both	159.389
+on	k1	generation	16	wait-stock	164.455
+on	k1	generation	16	wait-blocks	172.412
+on	k1	generation	16	wait-both	162.701
+on	k1	generation	16	wait-sparse	154.156
+on	k1	generation	17	wait-both	162.141
+on	k1	generation	17	wait-blocks	171.723
+on	k1	generation	17	wait-stock	173.616
+on	k1	generation	17	wait-sparse	166.891
+on	k1	generation	18	wait-blocks	175.267
+on	k1	generation	18	wait-sparse	170.014
+on	k1	generation	18	wait-both	169.228
+on	k1	generation	18	wait-stock	174.680
+on	k1	generation	19	wait-stock	176.759
+on	k1	generation	19	wait-both	173.361
+on	k1	generation	19	wait-blocks	183.365
+on	k1	generation	19	wait-sparse	184.295
+on	k1	generation	20	wait-both	183.701
+on	k1	generation	20	wait-sparse	177.657
+on	k1	generation	20	wait-stock	183.637
+on	k1	generation	20	wait-blocks	177.460
+on	k1	generation	21	wait-sparse	185.475
+on	k1	generation	21	wait-stock	185.440
+on	k1	generation	21	wait-blocks	182.898
+on	k1	generation	21	wait-both	173.807
+on	k1	generation	22	wait-blocks	177.470
+on	k1	generation	22	wait-sparse	182.031
+on	k1	generation	22	wait-both	183.138
+on	k1	generation	22	wait-stock	184.869
+on	k1	generation	23	wait-sparse	178.130
+on	k1	generation	23	wait-blocks	178.958
+on	k1	generation	23	wait-stock	183.486
+on	k1	generation	23	wait-both	178.810
+on	k1	wait planning	0	wait-stock	4.764
+on	k1	wait planning	0	wait-sparse	3.340
+on	k1	wait planning	0	wait-blocks	2.796
+on	k1	wait planning	0	wait-both	2.123
+on	k1	wait planning	1	wait-blocks	3.382
+on	k1	wait planning	1	wait-sparse	2.681
+on	k1	wait planning	1	wait-both	1.851
+on	k1	wait planning	1	wait-stock	3.893
+on	k1	wait planning	2	wait-blocks	3.476
+on	k1	wait planning	2	wait-sparse	2.284
+on	k1	wait planning	2	wait-stock	4.410
+on	k1	wait planning	2	wait-both	2.163
+on	k1	wait planning	3	wait-stock	4.245
+on	k1	wait planning	3	wait-both	2.159
+on	k1	wait planning	3	wait-blocks	3.724
+on	k1	wait planning	3	wait-sparse	3.499
+on	k1	wait planning	4	wait-stock	3.854
+on	k1	wait planning	4	wait-sparse	3.352
+on	k1	wait planning	4	wait-blocks	4.214
+on	k1	wait planning	4	wait-both	2.327
+on	k1	wait planning	5	wait-stock	4.871
+on	k1	wait planning	5	wait-both	2.605
+on	k1	wait planning	5	wait-blocks	3.567
+on	k1	wait planning	5	wait-sparse	2.407
+on	k1	wait planning	6	wait-stock	5.203
+on	k1	wait planning	6	wait-sparse	3.366
+on	k1	wait planning	6	wait-blocks	4.168
+on	k1	wait planning	6	wait-both	2.713
+on	k1	wait planning	7	wait-blocks	3.930
+on	k1	wait planning	7	wait-sparse	2.465
+on	k1	wait planning	7	wait-stock	4.372
+on	k1	wait planning	7	wait-both	1.967
+on	k1	wait planning	8	wait-sparse	2.273
+on	k1	wait planning	8	wait-blocks	5.917
+on	k1	wait planning	8	wait-both	1.990
+on	k1	wait planning	8	wait-stock	3.665
+on	k1	wait planning	9	wait-stock	4.411
+on	k1	wait planning	9	wait-blocks	2.941
+on	k1	wait planning	9	wait-sparse	2.691
+on	k1	wait planning	9	wait-both	2.237
+on	k1	wait planning	10	wait-blocks	2.917
+on	k1	wait planning	10	wait-stock	4.340
+on	k1	wait planning	10	wait-both	2.480
+on	k1	wait planning	10	wait-sparse	2.612
+on	k1	wait planning	11	wait-both	2.423
+on	k1	wait planning	11	wait-blocks	3.432
+on	k1	wait planning	11	wait-sparse	2.799
+on	k1	wait planning	11	wait-stock	4.248
+on	k1	wait planning	12	wait-both	2.353
+on	k1	wait planning	12	wait-stock	4.202
+on	k1	wait planning	12	wait-sparse	2.720
+on	k1	wait planning	12	wait-blocks	3.357
+on	k1	wait planning	13	wait-stock	3.937
+on	k1	wait planning	13	wait-blocks	2.853
+on	k1	wait planning	13	wait-sparse	2.877
+on	k1	wait planning	13	wait-both	2.219
+on	k1	wait planning	14	wait-stock	4.779
+on	k1	wait planning	14	wait-blocks	3.699
+on	k1	wait planning	14	wait-sparse	1.969
+on	k1	wait planning	14	wait-both	2.361
+on	k1	wait planning	15	wait-both	2.495
+on	k1	wait planning	15	wait-blocks	2.876
+on	k1	wait planning	15	wait-sparse	2.424
+on	k1	wait planning	15	wait-stock	4.748
+on	k1	wait planning	16	wait-sparse	2.074
+on	k1	wait planning	16	wait-blocks	2.869
+on	k1	wait planning	16	wait-both	2.611
+on	k1	wait planning	16	wait-stock	3.778
+on	k1	wait planning	17	wait-sparse	2.490
+on	k1	wait planning	17	wait-both	1.679
+on	k1	wait planning	17	wait-stock	3.840
+on	k1	wait planning	17	wait-blocks	3.631
+on	k1	wait planning	18	wait-sparse	2.291
+on	k1	wait planning	18	wait-stock	5.785
+on	k1	wait planning	18	wait-both	2.237
+on	k1	wait planning	18	wait-blocks	3.035
+on	k1	wait planning	19	wait-blocks	3.869
+on	k1	wait planning	19	wait-sparse	2.296
+on	k1	wait planning	19	wait-both	2.080
+on	k1	wait planning	19	wait-stock	4.739
+off	k0-pgr2	generation	0	wait-blocks	199.991
+off	k0-pgr2	generation	0	wait-stock	204.113
+off	k0-pgr2	generation	0	wait-sparse	191.651
+off	k0-pgr2	generation	0	wait-both	185.705
+off	k0-pgr2	generation	1	wait-stock	210.552
+off	k0-pgr2	generation	1	wait-blocks	195.712
+off	k0-pgr2	generation	1	wait-sparse	134.687
+off	k0-pgr2	generation	1	wait-both	109.410
+off	k0-pgr2	generation	2	wait-both	104.244
+off	k0-pgr2	generation	2	wait-sparse	106.838
+off	k0-pgr2	generation	2	wait-blocks	106.015
+off	k0-pgr2	generation	2	wait-stock	104.332
+off	k0-pgr2	generation	3	wait-both	103.146
+off	k0-pgr2	generation	3	wait-blocks	109.086
+off	k0-pgr2	generation	3	wait-sparse	111.415
+off	k0-pgr2	generation	3	wait-stock	106.139
+off	k0-pgr2	generation	4	wait-stock	105.881
+off	k0-pgr2	generation	4	wait-both	104.983
+off	k0-pgr2	generation	4	wait-blocks	106.790
+off	k0-pgr2	generation	4	wait-sparse	107.900
+off	k0-pgr2	generation	5	wait-both	111.827
+off	k0-pgr2	generation	5	wait-sparse	111.222
+off	k0-pgr2	generation	5	wait-blocks	128.223
+off	k0-pgr2	generation	5	wait-stock	130.263
+off	k0-pgr2	generation	6	wait-stock	121.768
+off	k0-pgr2	generation	6	wait-both	125.041
+off	k0-pgr2	generation	6	wait-sparse	126.323
+off	k0-pgr2	generation	6	wait-blocks	122.240
+off	k0-pgr2	generation	7	wait-both	127.326
+off	k0-pgr2	generation	7	wait-stock	148.140
+off	k0-pgr2	generation	7	wait-sparse	127.224
+off	k0-pgr2	generation	7	wait-blocks	127.926
+off	k0-pgr2	generation	8	wait-stock	130.225
+off	k0-pgr2	generation	8	wait-both	122.732
+off	k0-pgr2	generation	8	wait-sparse	130.246
+off	k0-pgr2	generation	8	wait-blocks	132.370
+off	k0-pgr2	generation	9	wait-stock	120.758
+off	k0-pgr2	generation	9	wait-blocks	128.310
+off	k0-pgr2	generation	9	wait-sparse	140.106
+off	k0-pgr2	generation	9	wait-both	148.168
+off	k0-pgr2	generation	10	wait-blocks	127.444
+off	k0-pgr2	generation	10	wait-both	140.633
+off	k0-pgr2	generation	10	wait-stock	124.530
+off	k0-pgr2	generation	10	wait-sparse	128.319
+off	k0-pgr2	generation	11	wait-blocks	153.201
+off	k0-pgr2	generation	11	wait-stock	175.717
+off	k0-pgr2	generation	11	wait-sparse	181.063
+off	k0-pgr2	generation	11	wait-both	166.457
+off	k0-pgr2	generation	12	wait-sparse	144.614
+off	k0-pgr2	generation	12	wait-both	168.227
+off	k0-pgr2	generation	12	wait-blocks	140.707
+off	k0-pgr2	generation	12	wait-stock	152.420
+off	k0-pgr2	generation	13	wait-both	130.454
+off	k0-pgr2	generation	13	wait-blocks	130.958
+off	k0-pgr2	generation	13	wait-stock	140.452
+off	k0-pgr2	generation	13	wait-sparse	132.152
+off	k0-pgr2	generation	14	wait-blocks	120.214
+off	k0-pgr2	generation	14	wait-stock	160.820
+off	k0-pgr2	generation	14	wait-both	117.050
+off	k0-pgr2	generation	14	wait-sparse	122.518
+off	k0-pgr2	generation	15	wait-both	120.764
+off	k0-pgr2	generation	15	wait-stock	114.232
+off	k0-pgr2	generation	15	wait-blocks	122.561
+off	k0-pgr2	generation	15	wait-sparse	150.537
+off	k0-pgr2	generation	16	wait-blocks	120.790
+off	k0-pgr2	generation	16	wait-sparse	122.075
+off	k0-pgr2	generation	16	wait-both	121.611
+off	k0-pgr2	generation	16	wait-stock	124.968
+off	k0-pgr2	generation	17	wait-both	166.088
+off	k0-pgr2	generation	17	wait-blocks	118.344
+off	k0-pgr2	generation	17	wait-stock	110.423
+off	k0-pgr2	generation	17	wait-sparse	111.080
+off	k0-pgr2	generation	18	wait-sparse	109.644
+off	k0-pgr2	generation	18	wait-blocks	108.910
+off	k0-pgr2	generation	18	wait-stock	106.553
+off	k0-pgr2	generation	18	wait-both	104.260
+off	k0-pgr2	generation	19	wait-stock	104.650
+off	k0-pgr2	generation	19	wait-both	111.238
+off	k0-pgr2	generation	19	wait-sparse	106.666
+off	k0-pgr2	generation	19	wait-blocks	103.008
+off	k0-pgr2	generation	20	wait-both	109.766
+off	k0-pgr2	generation	20	wait-sparse	104.359
+off	k0-pgr2	generation	20	wait-stock	102.855
+off	k0-pgr2	generation	20	wait-blocks	102.823
+off	k0-pgr2	generation	21	wait-stock	101.619
+off	k0-pgr2	generation	21	wait-blocks	100.935
+off	k0-pgr2	generation	21	wait-both	103.486
+off	k0-pgr2	generation	21	wait-sparse	101.973
+off	k0-pgr2	generation	22	wait-blocks	99.439
+off	k0-pgr2	generation	22	wait-both	102.669
+off	k0-pgr2	generation	22	wait-stock	102.715
+off	k0-pgr2	generation	22	wait-sparse	104.187
+off	k0-pgr2	generation	23	wait-both	102.023
+off	k0-pgr2	generation	23	wait-sparse	103.449
+off	k0-pgr2	generation	23	wait-blocks	102.192
+off	k0-pgr2	generation	23	wait-stock	102.825
+off	k0-pgr2	wait planning	0	wait-blocks	1.179
+off	k0-pgr2	wait planning	0	wait-both	0.908
+off	k0-pgr2	wait planning	0	wait-sparse	0.944
+off	k0-pgr2	wait planning	0	wait-stock	1.703
+off	k0-pgr2	wait planning	1	wait-sparse	0.944
+off	k0-pgr2	wait planning	1	wait-blocks	1.214
+off	k0-pgr2	wait planning	1	wait-both	0.808
+off	k0-pgr2	wait planning	1	wait-stock	1.420
+off	k0-pgr2	wait planning	2	wait-sparse	0.885
+off	k0-pgr2	wait planning	2	wait-blocks	1.159
+off	k0-pgr2	wait planning	2	wait-both	0.775
+off	k0-pgr2	wait planning	2	wait-stock	1.346
+off	k0-pgr2	wait planning	3	wait-blocks	1.155
+off	k0-pgr2	wait planning	3	wait-sparse	0.911
+off	k0-pgr2	wait planning	3	wait-stock	1.287
+off	k0-pgr2	wait planning	3	wait-both	0.709
+off	k0-pgr2	wait planning	4	wait-blocks	1.208
+off	k0-pgr2	wait planning	4	wait-both	0.757
+off	k0-pgr2	wait planning	4	wait-stock	1.333
+off	k0-pgr2	wait planning	4	wait-sparse	0.898
+off	k0-pgr2	wait planning	5	wait-blocks	1.142
+off	k0-pgr2	wait planning	5	wait-stock	1.339
+off	k0-pgr2	wait planning	5	wait-both	0.748
+off	k0-pgr2	wait planning	5	wait-sparse	0.936
+off	k0-pgr2	wait planning	6	wait-both	0.719
+off	k0-pgr2	wait planning	6	wait-sparse	1.091
+off	k0-pgr2	wait planning	6	wait-blocks	1.173
+off	k0-pgr2	wait planning	6	wait-stock	1.305
+off	k0-pgr2	wait planning	7	wait-sparse	0.898
+off	k0-pgr2	wait planning	7	wait-stock	1.292
+off	k0-pgr2	wait planning	7	wait-blocks	1.117
+off	k0-pgr2	wait planning	7	wait-both	0.706
+off	k0-pgr2	wait planning	8	wait-blocks	1.707
+off	k0-pgr2	wait planning	8	wait-sparse	1.049
+off	k0-pgr2	wait planning	8	wait-both	0.792
+off	k0-pgr2	wait planning	8	wait-stock	1.496
+off	k0-pgr2	wait planning	9	wait-blocks	1.184
+off	k0-pgr2	wait planning	9	wait-sparse	0.893
+off	k0-pgr2	wait planning	9	wait-both	0.752
+off	k0-pgr2	wait planning	9	wait-stock	2.280
+off	k0-pgr2	wait planning	10	wait-sparse	1.523
+off	k0-pgr2	wait planning	10	wait-blocks	1.603
+off	k0-pgr2	wait planning	10	wait-both	0.719
+off	k0-pgr2	wait planning	10	wait-stock	1.319
+off	k0-pgr2	wait planning	11	wait-stock	1.302
+off	k0-pgr2	wait planning	11	wait-both	0.698
+off	k0-pgr2	wait planning	11	wait-sparse	0.868
+off	k0-pgr2	wait planning	11	wait-blocks	1.111
+off	k0-pgr2	wait planning	12	wait-both	0.720
+off	k0-pgr2	wait planning	12	wait-stock	1.407
+off	k0-pgr2	wait planning	12	wait-sparse	0.964
+off	k0-pgr2	wait planning	12	wait-blocks	1.386
+off	k0-pgr2	wait planning	13	wait-stock	1.424
+off	k0-pgr2	wait planning	13	wait-both	0.761
+off	k0-pgr2	wait planning	13	wait-sparse	0.948
+off	k0-pgr2	wait planning	13	wait-blocks	1.367
+off	k0-pgr2	wait planning	14	wait-both	0.744
+off	k0-pgr2	wait planning	14	wait-stock	2.127
+off	k0-pgr2	wait planning	14	wait-sparse	1.945
+off	k0-pgr2	wait planning	14	wait-blocks	2.602
+off	k0-pgr2	wait planning	15	wait-blocks	2.668
+off	k0-pgr2	wait planning	15	wait-stock	1.309
+off	k0-pgr2	wait planning	15	wait-sparse	0.873
+off	k0-pgr2	wait planning	15	wait-both	0.723
+off	k0-pgr2	wait planning	16	wait-blocks	1.324
+off	k0-pgr2	wait planning	16	wait-both	0.757
+off	k0-pgr2	wait planning	16	wait-stock	2.820
+off	k0-pgr2	wait planning	16	wait-sparse	0.915
+off	k0-pgr2	wait planning	17	wait-sparse	0.875
+off	k0-pgr2	wait planning	17	wait-blocks	1.141
+off	k0-pgr2	wait planning	17	wait-both	0.742
+off	k0-pgr2	wait planning	17	wait-stock	1.290
+off	k0-pgr2	wait planning	18	wait-stock	1.226
+off	k0-pgr2	wait planning	18	wait-blocks	1.083
+off	k0-pgr2	wait planning	18	wait-both	0.657
+off	k0-pgr2	wait planning	18	wait-sparse	0.878
+off	k0-pgr2	wait planning	19	wait-both	0.650
+off	k0-pgr2	wait planning	19	wait-sparse	0.964
+off	k0-pgr2	wait planning	19	wait-blocks	1.185
+off	k0-pgr2	wait planning	19	wait-stock	1.317
+off	k1	generation	0	wait-stock	97.495
+off	k1	generation	0	wait-sparse	94.451
+off	k1	generation	0	wait-blocks	95.122
+off	k1	generation	0	wait-both	105.767
+off	k1	generation	1	wait-both	99.871
+off	k1	generation	1	wait-blocks	95.464
+off	k1	generation	1	wait-sparse	97.319
+off	k1	generation	1	wait-stock	97.195
+off	k1	generation	2	wait-both	95.649
+off	k1	generation	2	wait-sparse	97.467
+off	k1	generation	2	wait-stock	99.259
+off	k1	generation	2	wait-blocks	96.562
+off	k1	generation	3	wait-both	96.407
+off	k1	generation	3	wait-blocks	103.810
+off	k1	generation	3	wait-stock	98.913
+off	k1	generation	3	wait-sparse	96.995
+off	k1	generation	4	wait-stock	99.630
+off	k1	generation	4	wait-both	97.686
+off	k1	generation	4	wait-sparse	99.406
+off	k1	generation	4	wait-blocks	96.824
+off	k1	generation	5	wait-stock	99.313
+off	k1	generation	5	wait-both	97.836
+off	k1	generation	5	wait-sparse	98.572
+off	k1	generation	5	wait-blocks	106.439
+off	k1	generation	6	wait-both	97.589
+off	k1	generation	6	wait-stock	96.642
+off	k1	generation	6	wait-sparse	96.616
+off	k1	generation	6	wait-blocks	96.285
+off	k1	generation	7	wait-blocks	97.483
+off	k1	generation	7	wait-sparse	98.629
+off	k1	generation	7	wait-both	98.093
+off	k1	generation	7	wait-stock	98.747
+off	k1	generation	8	wait-blocks	100.114
+off	k1	generation	8	wait-stock	113.735
+off	k1	generation	8	wait-sparse	105.994
+off	k1	generation	8	wait-both	115.985
+off	k1	generation	9	wait-sparse	129.220
+off	k1	generation	9	wait-both	107.754
+off	k1	generation	9	wait-stock	104.824
+off	k1	generation	9	wait-blocks	100.642
+off	k1	generation	10	wait-both	98.355
+off	k1	generation	10	wait-stock	102.043
+off	k1	generation	10	wait-sparse	120.650
+off	k1	generation	10	wait-blocks	97.430
+off	k1	generation	11	wait-stock	100.105
+off	k1	generation	11	wait-blocks	143.909
+off	k1	generation	11	wait-both	168.062
+off	k1	generation	11	wait-sparse	171.170
+off	k1	generation	12	wait-blocks	170.410
+off	k1	generation	12	wait-both	128.213
+off	k1	generation	12	wait-stock	158.150
+off	k1	generation	12	wait-sparse	133.336
+off	k1	generation	13	wait-stock	100.876
+off	k1	generation	13	wait-sparse	94.798
+off	k1	generation	13	wait-blocks	92.671
+off	k1	generation	13	wait-both	94.418
+off	k1	generation	14	wait-both	96.254
+off	k1	generation	14	wait-blocks	96.022
+off	k1	generation	14	wait-sparse	99.422
+off	k1	generation	14	wait-stock	101.599
+off	k1	generation	15	wait-blocks	96.385
+off	k1	generation	15	wait-sparse	99.049
+off	k1	generation	15	wait-stock	97.528
+off	k1	generation	15	wait-both	118.147
+off	k1	generation	16	wait-stock	147.220
+off	k1	generation	16	wait-blocks	185.307
+off	k1	generation	16	wait-sparse	208.151
+off	k1	generation	16	wait-both	95.324
+off	k1	generation	17	wait-blocks	92.877
+off	k1	generation	17	wait-stock	94.938
+off	k1	generation	17	wait-both	93.430
+off	k1	generation	17	wait-sparse	94.537
+off	k1	generation	18	wait-both	93.530
+off	k1	generation	18	wait-sparse	95.146
+off	k1	generation	18	wait-blocks	94.080
+off	k1	generation	18	wait-stock	97.522
+off	k1	generation	19	wait-stock	183.194
+off	k1	generation	19	wait-blocks	117.930
+off	k1	generation	19	wait-both	100.412
+off	k1	generation	19	wait-sparse	104.383
+off	k1	generation	20	wait-both	98.928
+off	k1	generation	20	wait-stock	100.010
+off	k1	generation	20	wait-sparse	104.158
+off	k1	generation	20	wait-blocks	104.947
+off	k1	generation	21	wait-both	117.434
+off	k1	generation	21	wait-stock	111.066
+off	k1	generation	21	wait-blocks	103.773
+off	k1	generation	21	wait-sparse	99.018
+off	k1	generation	22	wait-sparse	100.885
+off	k1	generation	22	wait-both	98.272
+off	k1	generation	22	wait-stock	99.790
+off	k1	generation	22	wait-blocks	99.500
+off	k1	generation	23	wait-both	99.274
+off	k1	generation	23	wait-stock	99.358
+off	k1	generation	23	wait-sparse	99.160
+off	k1	generation	23	wait-blocks	116.843
+off	k1	wait planning	0	wait-blocks	1.636
+off	k1	wait planning	0	wait-stock	1.791
+off	k1	wait planning	0	wait-both	1.082
+off	k1	wait planning	0	wait-sparse	1.231
+off	k1	wait planning	1	wait-blocks	1.639
+off	k1	wait planning	1	wait-stock	1.703
+off	k1	wait planning	1	wait-sparse	1.299
+off	k1	wait planning	1	wait-both	1.117
+off	k1	wait planning	2	wait-sparse	1.266
+off	k1	wait planning	2	wait-both	1.134
+off	k1	wait planning	2	wait-stock	1.819
+off	k1	wait planning	2	wait-blocks	1.680
+off	k1	wait planning	3	wait-both	1.240
+off	k1	wait planning	3	wait-sparse	1.404
+off	k1	wait planning	3	wait-stock	1.954
+off	k1	wait planning	3	wait-blocks	1.805
+off	k1	wait planning	4	wait-both	1.188
+off	k1	wait planning	4	wait-sparse	1.330
+off	k1	wait planning	4	wait-stock	1.797
+off	k1	wait planning	4	wait-blocks	1.689
+off	k1	wait planning	5	wait-both	1.074
+off	k1	wait planning	5	wait-sparse	1.436
+off	k1	wait planning	5	wait-blocks	1.763
+off	k1	wait planning	5	wait-stock	1.977
+off	k1	wait planning	6	wait-blocks	1.637
+off	k1	wait planning	6	wait-both	1.134
+off	k1	wait planning	6	wait-stock	2.267
+off	k1	wait planning	6	wait-sparse	1.289
+off	k1	wait planning	7	wait-both	1.162
+off	k1	wait planning	7	wait-sparse	1.196
+off	k1	wait planning	7	wait-blocks	1.754
+off	k1	wait planning	7	wait-stock	1.816
+off	k1	wait planning	8	wait-sparse	1.224
+off	k1	wait planning	8	wait-stock	1.792
+off	k1	wait planning	8	wait-both	1.066
+off	k1	wait planning	8	wait-blocks	1.726
+off	k1	wait planning	9	wait-both	1.584
+off	k1	wait planning	9	wait-sparse	1.262
+off	k1	wait planning	9	wait-blocks	1.681
+off	k1	wait planning	9	wait-stock	1.733
+off	k1	wait planning	10	wait-sparse	1.290
+off	k1	wait planning	10	wait-both	1.101
+off	k1	wait planning	10	wait-stock	1.924
+off	k1	wait planning	10	wait-blocks	2.006
+off	k1	wait planning	11	wait-sparse	1.443
+off	k1	wait planning	11	wait-blocks	2.019
+off	k1	wait planning	11	wait-stock	2.682
+off	k1	wait planning	11	wait-both	1.224
+off	k1	wait planning	12	wait-sparse	1.370
+off	k1	wait planning	12	wait-stock	1.888
+off	k1	wait planning	12	wait-blocks	1.771
+off	k1	wait planning	12	wait-both	1.102
+off	k1	wait planning	13	wait-both	1.056
+off	k1	wait planning	13	wait-stock	1.848
+off	k1	wait planning	13	wait-blocks	1.649
+off	k1	wait planning	13	wait-sparse	1.880
+off	k1	wait planning	14	wait-stock	4.722
+off	k1	wait planning	14	wait-sparse	3.220
+off	k1	wait planning	14	wait-both	2.778
+off	k1	wait planning	14	wait-blocks	2.764
+off	k1	wait planning	15	wait-stock	4.132
+off	k1	wait planning	15	wait-both	1.634
+off	k1	wait planning	15	wait-sparse	2.988
+off	k1	wait planning	15	wait-blocks	2.453
+off	k1	wait planning	16	wait-blocks	2.634
+off	k1	wait planning	16	wait-sparse	2.370
+off	k1	wait planning	16	wait-both	2.428
+off	k1	wait planning	16	wait-stock	2.349
+off	k1	wait planning	17	wait-stock	2.361
+off	k1	wait planning	17	wait-sparse	1.538
+off	k1	wait planning	17	wait-blocks	1.754
+off	k1	wait planning	17	wait-both	1.136
+off	k1	wait planning	18	wait-stock	1.976
+off	k1	wait planning	18	wait-both	1.375
+off	k1	wait planning	18	wait-sparse	1.440
+off	k1	wait planning	18	wait-blocks	1.975
+off	k1	wait planning	19	wait-stock	2.257
+off	k1	wait planning	19	wait-blocks	2.520
+off	k1	wait planning	19	wait-sparse	1.696
+off	k1	wait planning	19	wait-both	1.268
