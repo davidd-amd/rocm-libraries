@@ -231,8 +231,12 @@ checker, it also compares the checker’s wide-loop plan with the adapter’s. F
 the test compares each native wait site and count with the waits stock
 LLVM adds, including which barrier markers become real waits. A machine
 instruction fixture checks that a scalar consumer still needs
-`lgkmcnt(0)` after `lgkmcnt(1)` with two scalar loads outstanding. The
-analysis keeps all CFG edges and does not apply StinkyTofu's C++
+`lgkmcnt(0)` after `lgkmcnt(1)` with two scalar loads outstanding.
+Another fixture requires `vmcnt(1)` when a store follows the load whose
+result the next instruction consumes. Rejection tests check the diagnostic
+for a bundle, unsupported memory and side-effecting instructions, and
+partial soft waits on either counter. The analysis keeps all CFG edges
+and does not apply StinkyTofu's C++
 branch-fact pruning.
 
 On gfx90a LDS and scalar memory share `lgkmcnt`. The adapter can wait for

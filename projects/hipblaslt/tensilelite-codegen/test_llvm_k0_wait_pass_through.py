@@ -157,6 +157,7 @@ def verify_native_fixtures(args, work, env):
         "S_DCACHE_INV": "Unsupported native wait instruction: S_DCACHE_INV",
         "S_SCRATCH_LOAD_DWORD_IMM": "Unsupported native wait instruction: S_SCRATCH_LOAD_DWORD_IMM",
         "BUFFER_LOAD_DWORD_OFFSET": "Unsupported native wait instruction: BUFFER_LOAD_DWORD_OFFSET",
+        "S_SETREG_IMM32_B32": "Unsupported native wait instruction: S_SETREG_IMM32_B32",
         "partial-lgkm-soft-wait": "Unsupported native soft wait counters",
         "partial-vmem-soft-wait": "Unsupported native soft wait counters",
     }
