@@ -50,7 +50,7 @@ def lgkm_sites(blocks):
     return sites
 
 
-def verify_lgkm(args, command, work, env, mode, native):
+def verify_lgkm(args, command, work, env, mode, native, barriers):
     # Capture stock LLVM at the same machine pass to account for inherited barrier waits.
     trace = work / f"stock-trace-{mode}.json"
     subprocess.run([args.adapter, *command, work / f"stock-audit-{mode}.s"], check=True,
@@ -61,8 +61,11 @@ def verify_lgkm(args, command, work, env, mode, native):
                 if keep < before.get((bb, ordinal), (15, None))[0]]
     if sorted(native) != expected:
         raise ValueError(f"Native LGKM plan differs from the newly inserted LLVM waits: {native} vs {expected}")
-    barriers = sum(opcode == "S_BARRIER" and point in before for point, (_, opcode) in after.items())
-    print(f"Native LGKM plan matched {len(expected)} new LLVM wait sites; {barriers} inherited barrier waits")
+    expected_barriers = [[bb, ordinal, keep] for (bb, ordinal), (keep, opcode) in sorted(after.items())
+                         if opcode == "S_BARRIER" and (bb, ordinal) in before]
+    if len(expected_barriers) != 2 or sorted(barriers) != expected_barriers:
+        raise ValueError(f"Native barrier decisions differ from stock LLVM: {barriers} vs {expected_barriers}")
+    print(f"Native LGKM plan matched {len(expected)} data waits and both barrier waits")
 
 
 def run_checks(args, work):
@@ -90,8 +93,9 @@ def run_checks(args, work):
         if args.checker:
             captured = json.loads(trace.read_text())
             lgkm = captured["inserted_lgkm"]
-            verify_lgkm(args, command, work, env, mode, lgkm)
-            witness_lines.insert(0, f"K0 LGKM waits inserted={len(lgkm)}")
+            barriers = captured["barriers"]
+            verify_lgkm(args, command, work, env, mode, lgkm, barriers)
+            witness_lines.insert(0, f"K0 LGKM waits inserted={len(lgkm)} barrier waits materialized={len(barriers)}")
         if planned:
             checker = load_checker(args.checker)
             emitted = captured["inserted"]

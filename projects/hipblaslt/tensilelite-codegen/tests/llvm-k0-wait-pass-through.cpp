@@ -13,7 +13,6 @@
 #include <llvm/Support/raw_ostream.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -88,6 +87,7 @@ struct wait_site {
     llvm::MachineInstr* anchor;
     unsigned ordinal;
     unsigned keep;
+    bool barrier = false;
 };
 
 struct machine_op {
@@ -98,6 +98,7 @@ struct machine_op {
     unsigned existing_wait = vmcnt_max;
     bool scalar_memory = false;
     bool produces = false;
+    bool barrier_marker = false;
 };
 
 // Port of StinkyTofu's PerPredQueue, mergeFromPredecessors and waitToDrain
@@ -127,6 +128,11 @@ queues transfer(const std::vector<machine_op>& body, queues pending, unsigned li
                 std::vector<wait_site>* plan = nullptr) {
     for (const auto& op : body) {
         if (op.existing_wait != limit) {
+            if (op.barrier_marker && plan &&
+                std::any_of(pending.begin(), pending.end(), [](const auto& queue) {
+                    return !queue.operations.empty();
+                }))
+                plan->push_back({op.instruction, op.ordinal, op.existing_wait, true});
             drain(pending, op.existing_wait);
             continue;
         }
@@ -195,9 +201,16 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
             if (instruction.isMetaInstruction() || opcode == "S_WAITCNT_lds_direct")
                 continue;
             if (opcode == "S_WAITCNT" || opcode == "S_WAITCNT_soft") {
-                const auto keep = decode_vmcnt(instruction.getOperand(0).getImm());
-                if (keep != limit)
-                    body.push_back({&instruction, {}, {}, 0, keep});
+                const auto packed = static_cast<unsigned>(instruction.getOperand(0).getImm());
+                const auto keep = vmem ? decode_vmcnt(packed) : (packed >> 8) & lgkmcnt_max;
+                if (keep != limit) {
+                    const auto next = instruction.getNextNode();
+                    const auto barrier = next && tii.getName(next->getOpcode()) == "S_WAITCNT_lds_direct"
+                        ? next->getNextNode() : nullptr;
+                    const bool marker = !vmem && opcode == "S_WAITCNT_soft" && keep == 0 &&
+                        barrier && tii.getName(barrier->getOpcode()) == "S_BARRIER";
+                    body.push_back({&instruction, {}, {}, ordinal, keep, false, false, marker});
+                }
                 continue;
             }
             const bool load = opcode.starts_with("GLOBAL_LOAD_") && !opcode.contains("LDS");
@@ -286,9 +299,12 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
     llvm::report_fatal_error("K0 wait queues failed to converge");
 }
 
-std::array<llvm::json::Array, 2> insert_waits(llvm::MachineFunction& function,
-                                            const std::vector<wait_site>& vmem,
-                                            const std::vector<wait_site>& lgkm) {
+struct wait_audit {
+    llvm::json::Array vmem, lgkm, barriers;
+};
+
+wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_site>& vmem,
+                        const std::vector<wait_site>& lgkm) {
     const auto& tii = *function.getSubtarget().getInstrInfo();
     unsigned opcode = 0;
     while (opcode < tii.getNumOpcodes() && tii.getName(opcode) != "S_WAITCNT")
@@ -296,17 +312,23 @@ std::array<llvm::json::Array, 2> insert_waits(llvm::MachineFunction& function,
     if (opcode == tii.getNumOpcodes())
         llvm::report_fatal_error("Cannot find the gfx90a wait opcode");
 
-    std::array<llvm::json::Array, 2> audit;
+    wait_audit audit;
     std::map<llvm::MachineInstr*, unsigned> packed_waits;
     for (const auto& site : vmem) {
         // Leave expcnt and lgkmcnt at their maxima.
         packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
-        audit[0].push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
+        audit.vmem.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
     }
     for (const auto& site : lgkm) {
+        if (site.barrier) {
+            // Keep the marker's packed counters and position. Only materialize the wait.
+            site.anchor->setDesc(tii.get(opcode));
+            audit.barriers.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
+            continue;
+        }
         auto [packed, unused] = packed_waits.try_emplace(site.anchor, 0xCF7F);
         packed->second = (packed->second & ~0x0F00u) | (site.keep << 8);
-        audit[1].push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
+        audit.lgkm.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
     }
     for (const auto& [anchor, packed] : packed_waits)
         llvm::BuildMI(*anchor->getParent(), *anchor, anchor->getDebugLoc(), tii.get(opcode)).addImm(packed);
@@ -356,7 +378,7 @@ private:
         llvm::json::Array before;
         if (audit)
             before = snapshot(function);
-        std::array<llvm::json::Array, 2> inserted;
+        wait_audit inserted;
         const bool vmem = std::getenv("TL_K0_STINKY_WAITS");
         const bool lgkm = std::getenv("TL_K0_STINKY_LGKM");
         if (vmem || lgkm) {
@@ -369,7 +391,7 @@ private:
             if (const char* tighten = std::getenv("TL_K0_STINKY_TIGHTEN")) {
                 auto& chosen = llvm::StringRef(tighten) == "lgkm" ? lgkm_plan : plan;
                 const auto site = std::find_if(chosen.begin(), chosen.end(),
-                                               [](const auto& wait) { return wait.keep > 0; });
+                                               [](const auto& wait) { return wait.keep > 0 && !wait.barrier; });
                 if (site == chosen.end())
                     llvm::report_fatal_error("No partial K0 wait to tighten");
                 site->keep = 0;
@@ -378,11 +400,12 @@ private:
                 llvm::report_fatal_error("K0 has no LGKM waits to insert");
             inserted = insert_waits(function, plan, lgkm_plan);
             if (vmem)
-                llvm::errs() << "StinkyTofu planned waits inserted=" << inserted[0].size() << '\n';
+                llvm::errs() << "StinkyTofu planned waits inserted=" << inserted.vmem.size() << '\n';
             if (lgkm)
-                llvm::errs() << "K0 LGKM waits inserted=" << inserted[1].size() << '\n';
+                llvm::errs() << "K0 LGKM waits inserted=" << inserted.lgkm.size()
+                             << " barrier waits materialized=" << inserted.barriers.size() << '\n';
         }
-        const bool inserted_waits = !inserted[0].empty() || !inserted[1].empty();
+        const bool inserted_waits = !inserted.vmem.empty() || !inserted.lgkm.empty() || !inserted.barriers.empty();
         const bool changed = stock->runOnFunction(function.getFunction());
         if (audit) {
             std::error_code error;
@@ -390,8 +413,9 @@ private:
             if (error)
                 llvm::report_fatal_error("Cannot write the K0 wait audit");
             report << llvm::json::Value(llvm::json::Object{{"before", std::move(before)},
-                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted[0])},
-                                                        {"inserted_lgkm", std::move(inserted[1])}}) << '\n';
+                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted.vmem)},
+                                                        {"inserted_lgkm", std::move(inserted.lgkm)},
+                                                        {"barriers", std::move(inserted.barriers)}}) << '\n';
             report.close();
             if (report.has_error())
                 llvm::report_fatal_error("Cannot finish the K0 wait audit");

@@ -225,9 +225,9 @@ plan with the native plan. It also compares complete assembly and ELF
 bytes with stock LLVM and checks the host launch ABI. The reference
 checker revision above pins the independent VMEM comparison. For LGKM,
 the test compares each native wait site and count with the waits stock
-LLVM adds. It accounts separately for barrier waits already marked
-before the pass. The analysis keeps all CFG edges and does not apply
-StinkyTofu's C++ branch-fact pruning.
+LLVM adds, including which barrier markers become real waits. The
+analysis keeps all CFG edges and does not apply StinkyTofu's C++
+branch-fact pruning.
 
 On gfx90a LDS and scalar memory share `lgkmcnt`. The adapter can wait for
 a specific result by queue depth on an LDS-only path. It picks the newest
@@ -243,12 +243,15 @@ partial wait cannot identify which scalar result has returned.
 
 The whole-function LGKM check matched 20 newly inserted waits with LTO on
 and 21 with LTO off for prefetch 0, 1, and the standard prefetch-2 build.
-The alternating prefetch-2 build matched 26 and 27, respectively. Two
-inherited barrier wait sites remained in each build.
+The alternating prefetch-2 build matched 26 and 27, respectively.
+In every build the adapter also materialized two `lgkmcnt(0)` barrier
+waits. At each pre-barrier marker it checks for outstanding operations
+on any incoming path. The adapter turns the marker into a real wait
+when needed and leaves the workgroup barrier instruction in place.
 
 The test disables a stock wait in a captured trace to verify the checker
-detects the exposed dependency. It also tightens one planned wait per counter and requires exactly that
-instruction to change in the generated assembly.
+detects the exposed dependency. It also tightens one planned wait per
+counter and requires exactly that instruction to change in the assembly.
 
 From the codegen directory, try single-pass insertion with a fresh output
 directory and a request with `PrefetchGlobalRead: 2`.
