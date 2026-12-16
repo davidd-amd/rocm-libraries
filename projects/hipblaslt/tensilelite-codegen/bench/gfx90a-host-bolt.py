@@ -8,6 +8,7 @@ import csv
 from hashlib import sha256
 import os
 from pathlib import Path
+from random import Random
 import resource
 from shutil import copy2
 import statistics
@@ -38,8 +39,10 @@ def companion_build(args):
         command.extend(("--config", args.config))
     # The Python process does not forward the parent make jobserver's file descriptors.
     env = {key: value for key, value in os.environ.items() if key not in ("MAKEFLAGS", "MFLAGS")}
-    subprocess.run([*command, "--target", "generator-llvm-ordinary", "generator-llvm-wait-pass-through"],
-                   check=True, env=env)
+    targets = ["generator-llvm-ordinary", "generator-llvm-wait-pass-through"]
+    if args.register_on:
+        targets.append("llvm-register-analysis-overlays")
+    subprocess.run([*command, "--target", *targets], check=True, env=env)
     return Path(stock), Path(adapter)
 
 
@@ -117,7 +120,7 @@ def prepare_artifacts(args, builds, work, native):
     return cache
 
 
-def verify(args, stock, optimized, work, requests, native):
+def verify(args, stock, optimized, work, requests, native, candidate_name="bolt"):
     checker = [sys.executable, "-B", SOURCE / "test_llvm_k0_wait_pass_through.py", "--native",
                "--stock", stock, "--adapter", optimized, "--llvm-mc", args.llvm_mc,
                "--llvm-readobj", args.llvm_readobj, "--reference"]
@@ -126,13 +129,13 @@ def verify(args, stock, optimized, work, requests, native):
     for name, request in requests.items():
         command = [*request, "--target", "gfx90a", "--output"]
         stock_asm = work / f"{name}-stock.s"
-        candidate_asm = work / f"{name}-bolt.s"
+        candidate_asm = work / f"{name}-{candidate_name}.s"
         subprocess.run([stock, *command, stock_asm], check=True, env=native)
         subprocess.run([optimized, *command, candidate_asm], check=True, env=native)
         expected = stock_asm.read_bytes()
         require_equal_bytes(expected, candidate_asm.read_bytes(), f"{work.name} {name} assembly")
 
-        repeated_asm = work / f"{name}-bolt-repeat.s"
+        repeated_asm = work / f"{name}-{candidate_name}-repeat.s"
         subprocess.run([optimized, *command, repeated_asm], check=True, env=native)
         require_equal_bytes(expected, repeated_asm.read_bytes(), f"{work.name} {name} repeat assembly")
 
@@ -159,6 +162,29 @@ def child_cpu_ms():
     return 1000 * (usage.ru_utime + usage.ru_stime)
 
 
+def time_generation(executable, command, assembly, expected, native, label):
+    before = child_cpu_ms()
+    subprocess.run([executable, *command], check=True, env=native,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elapsed = child_cpu_ms() - before
+    require_equal_bytes(expected, assembly.read_bytes(), label)
+    assembly.unlink()
+    return elapsed
+
+
+def prepare_verified(args, builds, work, requests, native):
+    cache = prepare_artifacts(args, builds, work, native)
+    timing_builds = []
+    for label, stock, adapter in builds:
+        case_dir = work / label
+        optimized = case_dir / "generator-bolt"
+        verify(args, stock, optimized, case_dir, requests, native)
+        timing_builds.append((label, adapter, optimized))
+    if cache is not None:
+        publish_cache(work, cache)
+    return timing_builds
+
+
 def benchmark(args, builds, requests, work, native):
     with (work / "timings.tsv").open("w") as output:
         writer = csv.writer(output, delimiter="\t", lineterminator="\n")
@@ -174,12 +200,8 @@ def benchmark(args, builds, requests, work, native):
                     order = (baseline, optimized) if trial % 2 == 0 else (optimized, baseline)
                     cpu = {}
                     for executable in order:
-                        before = child_cpu_ms()
-                        subprocess.run([executable, *command], check=True, env=native,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                        cpu[executable] = child_cpu_ms() - before
-                        require_equal_bytes(expected, assembly.read_bytes(), f"{label} {name} timed assembly")
-                        assembly.unlink()
+                        cpu[executable] = time_generation(executable, command, assembly, expected, native,
+                                                          f"{label} {name} timed assembly")
                     if trial >= 4:
                         samples.append((cpu[baseline], cpu[optimized]))
                         writer.writerow((label, name, trial - 3, *(f"{x:.3f}" for x in samples[-1])))
@@ -187,6 +209,58 @@ def benchmark(args, builds, requests, work, native):
                 reduction = statistics.median(100 * (1 - new / old) for old, new in samples)
                 print(f"{label} {name}: {baseline_ms:.2f} ms -> {bolt_ms:.2f} ms ({reduction:+.1f}% reduction)",
                       flush=True)
+
+
+REGISTER_VARIANTS = ("stock", "liveness", "both")
+
+
+def register_variants(args, stock_off, requests, work, native):
+    manifest = args.lto_off_build / f"register-analysis-{args.config}.txt"
+    source, *paths = manifest.read_text().splitlines()
+    if Path(source).resolve() != SOURCE:
+        raise ValueError("Use register analysis builds from the same codegen source directory")
+
+    generators = {label: {} for label in ("lto-off", "lto-on")}
+    for variant, off, on in zip(REGISTER_VARIANTS, map(Path, paths), args.register_on, strict=True):
+        if off.resolve() == on.resolve():
+            raise ValueError(f"Register variant {variant} must use different LTO-on and LTO-off builds")
+        builds = (("lto-off", stock_off, off), ("lto-on", args.stock_on, on))
+        variant_dir = work / variant
+        variant_dir.mkdir()
+        for label, stock, adapter in builds:
+            plain_dir = variant_dir / f"{label}-plain"
+            plain_dir.mkdir()
+            verify(args, stock, adapter, plain_dir, requests, native, candidate_name="overlay")
+        for label, raw, optimized in prepare_verified(args, builds, variant_dir, requests, native):
+            generators[label]["off", variant] = raw
+            generators[label]["on", variant] = optimized
+
+    rng = Random(114)
+    with (work / "register-timings.tsv").open("w") as output:
+        table = csv.writer(output, delimiter="\t", lineterminator="\n")
+        table.writerow(("device_lto", "bolt", "request", "round", *REGISTER_VARIANTS))
+        for label, executables in generators.items():
+            for state in ("off", "on"):
+                for name, request in requests.items():
+                    expected = (work / "stock" / label / f"{name}-stock.s").read_bytes()
+                    assembly = work / "register-timed.s"
+                    command = [*request, "--target", "gfx90a", "--output", assembly]
+                    deltas = {variant: [] for variant in REGISTER_VARIANTS[1:]}
+                    for trial in range(-4, args.rounds):
+                        order = list(REGISTER_VARIANTS)
+                        rng.shuffle(order)
+                        times = {variant: time_generation(executables[state, variant], command, assembly,
+                                                          expected, native, f"{label} {state} {name} {variant}")
+                                 for variant in order}
+                        if trial >= 0:
+                            table.writerow((label, state, name, trial + 1,
+                                            *(f"{times[variant]:.3f}" for variant in REGISTER_VARIANTS)))
+                            for variant, differences in deltas.items():
+                                differences.append(times[variant] - times["stock"])
+                    output.flush()
+                    phase = f"{label}, BOLT {state}, {name}"
+                    print(f"{phase}: " + ", ".join(f"{variant} {statistics.median(deltas[variant]):+.2f} ms"
+                                                  for variant in REGISTER_VARIANTS[1:]), flush=True)
 
 
 def main():
@@ -197,6 +271,8 @@ def main():
     parser.add_argument("--config", default="")
     parser.add_argument("--rounds", type=int, required=True)
     parser.add_argument("--reuse-artifacts", action="store_true")
+    parser.add_argument("--register-on", nargs=3, metavar=("STOCK", "LIVENESS", "BOTH"),
+                        type=lambda path: Path(path).absolute())
     args = parser.parse_args()
     if args.rounds < 2:
         parser.error("--rounds must be at least 2")
@@ -215,17 +291,12 @@ def main():
             yaml.write_text(K0_YAML.replace("PrefetchGlobalRead: 1", f"PrefetchGlobalRead: {mode}"))
             requests[name] = ["--emit-k0-yaml", yaml]
         requests["k1"] = ["--emit-config", "k1"]
-        builds = (("lto-off", stock_off, adapter_off), ("lto-on", args.stock_on, args.adapter_on))
-        cache = prepare_artifacts(args, builds, work, native)
-        timing_builds = []
-        for label, stock, adapter in builds:
-            case_dir = work / label
-            optimized = case_dir / "generator-bolt"
-            verify(args, stock, optimized, case_dir, requests, native)
-            timing_builds.append((label, adapter, optimized))
-        if cache is not None:
-            publish_cache(work, cache)
-        benchmark(args, timing_builds, requests, work, native)
+        if args.register_on:
+            register_variants(args, stock_off, requests, work, native)
+        else:
+            builds = (("lto-off", stock_off, adapter_off), ("lto-on", args.stock_on, args.adapter_on))
+            timing_builds = prepare_verified(args, builds, work, requests, native)
+            benchmark(args, timing_builds, requests, work, native)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"gfx90a BOLT workflow failed. {error}\n")
 

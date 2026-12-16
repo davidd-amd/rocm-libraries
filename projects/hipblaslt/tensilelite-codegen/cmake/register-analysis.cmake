@@ -68,3 +68,8 @@ target_sources(generator-llvm-register-both PRIVATE
 
 add_custom_target(llvm-register-analysis-overlays
     DEPENDS generator-llvm-register-stock generator-llvm-register-liveness generator-llvm-register-both)
+
+if(NOT TL_ENABLE_LLVM_LTO)
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/register-analysis-$<CONFIG>.txt"
+        CONTENT "${CMAKE_CURRENT_SOURCE_DIR}\n$<TARGET_FILE:generator-llvm-register-stock>\n$<TARGET_FILE:generator-llvm-register-liveness>\n$<TARGET_FILE:generator-llvm-register-both>\n")
+endif()

@@ -781,6 +781,31 @@ overlays are for local measurements against the pinned static SDK.
 The liveness patch changes private LLVM declarations, so releasing it
 as part of an LLVM backend requires rebuilding the SDK with the patch.
 
+Run the complete comparison from the LTO-on build directory.
+
+```sh
+cmake --build "$build_on" --target gfx90a-register-analysis
+```
+
+The target builds both LTO configurations and checks K0 prefetch 0, 1
+and 2 and K1 against the independent stock generator. It trains each
+overlay separately with device LTO off, checks the resulting BOLT builds,
+then measures all three variants in randomized order within each paired
+round. The output directory printed by the target contains
+`register-timings.tsv` with the CPU milliseconds for all variants, with
+and without BOLT. `TL_BOLT_BENCHMARK_ROUNDS` sets the number of rounds.
+
+The eight-round CMake check passed all 48 assembly, ELF and linked
+code-object comparisons, including repeat generation. It recorded 128
+timing rows covering both LTO settings and both BOLT settings.
+[Parity](results/gfx90a-llvm-register-followup-20261216/cmake-register-parity.tsv)
+[Timing rows](results/gfx90a-llvm-register-followup-20261216/cmake-register-timings.tsv)
+
+Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
+[physical register dependencies in the machine scheduler](results/llvm-machine-scheduler-20261216/README.md),
+[live-range searches](results/llvm-live-range-search-20261216/README.md),
+and [gfx90a wait planning](results/gfx90a-wait-planning-20261216/README.md).
+
 ### Register aliases and common super-register classes
 
 LLVM looked up roughly 15,000 register alias lists per gfx90a request.
@@ -848,14 +873,16 @@ All 64 gfx90a checks matched stock assembly, ELF and linked code
 objects, with a second generation in both LTO configurations. The
 64 optimized IR comparisons covered gfx90a and gfx950. A separate
 known-bits test compared 500 IR values, up to seven query contexts per
-value and integer widths up to 256 bits. These patches remain
-experiments. A shared-executable timing run would help distinguish
-changes in optimizer work from the effects of BOLT layout.
+value and integer widths up to 256 bits. A follow-up in one executable
+per LTO setting showed mixed optimizer timings without BOLT. The
+separately linked BOLT figures capture the full build effect, including
+layout, so the known-bits changes remain experimental.
 
 [Timings with BOLT](results/gfx90a-llvm-knownbits-20261216/clean-fresh-bolt-time.tsv)
 [Timings without BOLT](results/gfx90a-llvm-knownbits-20261216/clean-no-bolt-time.tsv)
 [Optimized IR parity](results/gfx90a-llvm-knownbits-20261216/value-ir.tsv)
 [Combined patch](results/gfx90a-llvm-knownbits-20261216/both.patch)
+[Shared-executable comparison](results/gfx90a-llvm-knownbits-20261216/shared-executable.md)
 
 ## Run K0 on gfx942 or gfx950
 
