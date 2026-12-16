@@ -286,6 +286,53 @@ the BOLT CMake workflow passed the assembly, ELF, HSACO and launch ABI
 checks for both LTO modes and all four requests. The 48-pair CPU timing
 rerun measured a 9.8–11.8% cut from BOLT across the eight cases.
 
+### Rechecking node legality after DAG legalization
+
+The post-legalization combiner recalculated the maximum legal store width
+once per DAG, but none of the tested DAGs queried it. It also invoked
+the legalizer on every node it visited. Across K0 prefetch 0, 1 and 2
+and K1, each request made 6,410–8,508 calls without a reported node
+replacement or updated node. Between 949 and 1,260 calls per request
+visited register or target-constant nodes, which the legalizer accepts
+immediately.
+[Pinned ROCm DAG combiner](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp)
+[Pinned ROCm DAG legalizer](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/LegalizeDAG.cpp)
+
+A separate host executable tested three changes alone and in combination.
+The combiner calculated the store-width limit on first use, skipped the
+legalizer for the two leaf opcodes, or used DAG mutation notifications
+to recheck only inserted or updated nodes. The last change reduced
+legalizer calls by 80–84% with the same DAG traversal. Each mode used
+the same executable within each device LTO build. Both executables used
+a fresh BOLT profile trained on K0 and K1 across all six modes.
+
+None of the changes consistently reduced generation CPU time. The table
+shows the median paired CPU-time difference from the control across 24
+randomized rounds per request on a Ryzen AI 7 PRO 350. Negative values
+mean less CPU time. Across 12 separate rounds with nested LLVM timers,
+the median paired change in the post-legalization pass itself was at
+most 0.1 ms in either direction.
+
+| Post-legalization change | K0 prefetch 2, LTO on | K0 prefetch 2, LTO off | K1, LTO on | K1, LTO off |
+| --- | ---: | ---: | ---: | ---: |
+| Compute store limit on first use | −0.13 ms | −0.36 ms | −0.13 ms | +0.13 ms |
+| Skip register and target-constant legalization | −0.09 ms | +0.36 ms | −0.19 ms | −0.22 ms |
+| Compute store limit on first use and skip leaves | +0.12 ms | −0.37 ms | −0.42 ms | +0.06 ms |
+| Recheck inserted or updated nodes | +0.29 ms | +0.24 ms | −1.46 ms | +0.27 ms |
+| Recheck inserted or updated nodes and compute store limit on first use | +0.41 ms | +0.77 ms | −0.14 ms | −0.36 ms |
+
+In a separate 48-pair K1 rerun, rechecking inserted or updated nodes
+saved 1.21 ms with LTO on and cost 1.84 ms with LTO off. The change was
+faster in 26 of 48 rounds with LTO on and 14 of 48 rounds with LTO off.
+The generator continues to use the SDK combiner. On revision
+`3e727d885ff`, the separate 48-pair CMake workflow measured a 10.9–12.0%
+CPU reduction from BOLT itself across the eight kernel and LTO combinations.
+
+All six modes, including the control, produced repeatable full assembly
+for K0 prefetch 0, 1 and 2 and K1 with LTO on and off. Each matched the
+independent stock LLVM generator byte for byte through assembly, ELF and
+linked HSACO. Launch ABI and machine wait checks also passed.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
