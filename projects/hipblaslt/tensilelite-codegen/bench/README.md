@@ -259,6 +259,33 @@ The uninstrumented CMake target rerun measured a 9.3–12.7% end-to-end
 CPU reduction over 48 pairs per case. K0 prefetch 0, 1 and 2 and K1 again
 matched stock LLVM through assembly, ELF and linked HSACO in both builds.
 
+### SelectionDAG time after BOLT
+
+LLVM's nested SelectionDAG timers on the BOLT host binary attributed
+3.3–3.8 ms to the two main combine passes per request. The later pass
+was the largest single phase. The table reports median CPU time over
+24 fresh processes per case, using the ROCm 7.2.4 SDK.
+
+| gfx90a request | Device LTO | Before type legalization | After DAG legalization | DAG scheduling | Pattern matching phase | All named DAG phases |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| K0 prefetch 2 | On | 1.60 ms | 2.00 ms | 1.40 ms | 1.30 ms | 8.20 ms |
+| K1 | On | 1.45 ms | 2.30 ms | 1.40 ms | 1.30 ms | 8.20 ms |
+| K0 prefetch 2 | Off | 1.50 ms | 2.00 ms | 1.40 ms | 1.30 ms | 7.90 ms |
+| K1 | Off | 1.30 ms | 2.00 ms | 1.40 ms | 1.30 ms | 7.80 ms |
+
+CPU symbol samples highlighted the instruction matcher, known-bit queries,
+legalization, and topological ordering. Skipping either main combine pass
+changed all eight outputs. Skipping combines on small DAGs, limiting
+predecessor searches, and disabling individual load and store transforms
+preserved the bytes without a consistent speedup. The source-order
+scheduler also preserved the bytes and showed no consistent speedup.
+The other five scheduler settings changed all eight outputs.
+
+The stock settings remain in the generator. On revision `dfee6affe7a`,
+the BOLT CMake workflow passed the assembly, ELF, HSACO and launch ABI
+checks for both LTO modes and all four requests. The 48-pair CPU timing
+rerun measured a 9.8–11.8% cut from BOLT across the eight cases.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
