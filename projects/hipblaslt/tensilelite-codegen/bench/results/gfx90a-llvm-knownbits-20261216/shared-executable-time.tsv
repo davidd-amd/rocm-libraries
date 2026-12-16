@@ -1,0 +1,513 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	both	185.768
+on	k0-pgr2	generation	0	context	166.052
+on	k0-pgr2	generation	0	lazy	167.855
+on	k0-pgr2	generation	0	0	152.631
+on	k0-pgr2	generation	1	context	179.331
+on	k0-pgr2	generation	1	0	156.084
+on	k0-pgr2	generation	1	both	158.489
+on	k0-pgr2	generation	1	lazy	143.834
+on	k0-pgr2	generation	2	both	143.722
+on	k0-pgr2	generation	2	lazy	162.648
+on	k0-pgr2	generation	2	context	188.528
+on	k0-pgr2	generation	2	0	185.825
+on	k0-pgr2	generation	3	both	165.033
+on	k0-pgr2	generation	3	context	168.269
+on	k0-pgr2	generation	3	lazy	154.169
+on	k0-pgr2	generation	3	0	151.793
+on	k0-pgr2	generation	4	0	195.869
+on	k0-pgr2	generation	4	context	163.431
+on	k0-pgr2	generation	4	both	169.514
+on	k0-pgr2	generation	4	lazy	151.488
+on	k0-pgr2	generation	5	lazy	164.153
+on	k0-pgr2	generation	5	context	195.501
+on	k0-pgr2	generation	5	0	168.783
+on	k0-pgr2	generation	5	both	153.316
+on	k0-pgr2	generation	6	0	166.727
+on	k0-pgr2	generation	6	lazy	187.456
+on	k0-pgr2	generation	6	both	142.898
+on	k0-pgr2	generation	6	context	141.615
+on	k0-pgr2	generation	7	context	145.055
+on	k0-pgr2	generation	7	lazy	139.560
+on	k0-pgr2	generation	7	both	138.148
+on	k0-pgr2	generation	7	0	164.038
+on	k0-pgr2	generation	8	both	134.881
+on	k0-pgr2	generation	8	0	142.061
+on	k0-pgr2	generation	8	context	130.847
+on	k0-pgr2	generation	8	lazy	133.328
+on	k0-pgr2	generation	9	0	134.159
+on	k0-pgr2	generation	9	lazy	131.618
+on	k0-pgr2	generation	9	both	134.306
+on	k0-pgr2	generation	9	context	129.778
+on	k0-pgr2	generation	10	context	131.925
+on	k0-pgr2	generation	10	both	134.205
+on	k0-pgr2	generation	10	lazy	133.926
+on	k0-pgr2	generation	10	0	133.211
+on	k0-pgr2	generation	11	both	134.467
+on	k0-pgr2	generation	11	lazy	133.122
+on	k0-pgr2	generation	11	context	145.025
+on	k0-pgr2	generation	11	0	129.208
+on	k0-pgr2	generation	12	lazy	129.450
+on	k0-pgr2	generation	12	context	162.751
+on	k0-pgr2	generation	12	both	146.523
+on	k0-pgr2	generation	12	0	135.652
+on	k0-pgr2	generation	13	both	134.792
+on	k0-pgr2	generation	13	lazy	142.984
+on	k0-pgr2	generation	13	context	139.500
+on	k0-pgr2	generation	13	0	143.683
+on	k0-pgr2	generation	14	context	147.951
+on	k0-pgr2	generation	14	lazy	150.318
+on	k0-pgr2	generation	14	both	149.484
+on	k0-pgr2	generation	14	0	142.919
+on	k0-pgr2	generation	15	lazy	137.952
+on	k0-pgr2	generation	15	0	133.382
+on	k0-pgr2	generation	15	both	139.132
+on	k0-pgr2	generation	15	context	137.407
+on	k0-pgr2	IR optimize	0	context	38.834
+on	k0-pgr2	IR optimize	0	lazy	39.416
+on	k0-pgr2	IR optimize	0	both	39.584
+on	k0-pgr2	IR optimize	0	0	39.526
+on	k0-pgr2	IR optimize	1	context	48.718
+on	k0-pgr2	IR optimize	1	0	41.689
+on	k0-pgr2	IR optimize	1	both	43.239
+on	k0-pgr2	IR optimize	1	lazy	43.683
+on	k0-pgr2	IR optimize	2	context	38.530
+on	k0-pgr2	IR optimize	2	lazy	67.621
+on	k0-pgr2	IR optimize	2	0	67.445
+on	k0-pgr2	IR optimize	2	both	74.015
+on	k0-pgr2	IR optimize	3	0	39.423
+on	k0-pgr2	IR optimize	3	both	39.699
+on	k0-pgr2	IR optimize	3	context	39.365
+on	k0-pgr2	IR optimize	3	lazy	37.842
+on	k0-pgr2	IR optimize	4	lazy	37.366
+on	k0-pgr2	IR optimize	4	both	38.135
+on	k0-pgr2	IR optimize	4	context	41.454
+on	k0-pgr2	IR optimize	4	0	38.859
+on	k0-pgr2	IR optimize	5	0	40.567
+on	k0-pgr2	IR optimize	5	both	42.323
+on	k0-pgr2	IR optimize	5	context	41.554
+on	k0-pgr2	IR optimize	5	lazy	51.605
+on	k0-pgr2	IR optimize	6	0	74.772
+on	k0-pgr2	IR optimize	6	lazy	77.152
+on	k0-pgr2	IR optimize	6	context	44.030
+on	k0-pgr2	IR optimize	6	both	38.315
+on	k0-pgr2	IR optimize	7	context	38.968
+on	k0-pgr2	IR optimize	7	lazy	38.102
+on	k0-pgr2	IR optimize	7	both	42.311
+on	k0-pgr2	IR optimize	7	0	54.152
+on	k0-pgr2	IR optimize	8	both	37.701
+on	k0-pgr2	IR optimize	8	0	39.014
+on	k0-pgr2	IR optimize	8	context	36.671
+on	k0-pgr2	IR optimize	8	lazy	36.186
+on	k0-pgr2	IR optimize	9	context	35.321
+on	k0-pgr2	IR optimize	9	0	39.498
+on	k0-pgr2	IR optimize	9	lazy	36.212
+on	k0-pgr2	IR optimize	9	both	39.193
+on	k0-pgr2	IR optimize	10	0	37.287
+on	k0-pgr2	IR optimize	10	context	39.410
+on	k0-pgr2	IR optimize	10	lazy	35.857
+on	k0-pgr2	IR optimize	10	both	36.364
+on	k0-pgr2	IR optimize	11	lazy	36.491
+on	k0-pgr2	IR optimize	11	context	37.393
+on	k0-pgr2	IR optimize	11	0	36.674
+on	k0-pgr2	IR optimize	11	both	35.426
+on	k0-pgr2	IR optimize	12	lazy	35.924
+on	k0-pgr2	IR optimize	12	both	36.505
+on	k0-pgr2	IR optimize	12	0	36.831
+on	k0-pgr2	IR optimize	12	context	34.256
+on	k0-pgr2	IR optimize	13	context	35.023
+on	k0-pgr2	IR optimize	13	both	36.033
+on	k0-pgr2	IR optimize	13	lazy	36.851
+on	k0-pgr2	IR optimize	13	0	35.492
+on	k0-pgr2	IR optimize	14	0	36.051
+on	k0-pgr2	IR optimize	14	both	35.801
+on	k0-pgr2	IR optimize	14	context	37.668
+on	k0-pgr2	IR optimize	14	lazy	36.759
+on	k0-pgr2	IR optimize	15	context	35.100
+on	k0-pgr2	IR optimize	15	0	36.571
+on	k0-pgr2	IR optimize	15	lazy	35.633
+on	k0-pgr2	IR optimize	15	both	37.545
+on	k1	generation	0	0	138.994
+on	k1	generation	0	context	134.556
+on	k1	generation	0	lazy	168.198
+on	k1	generation	0	both	142.627
+on	k1	generation	1	both	132.654
+on	k1	generation	1	lazy	126.900
+on	k1	generation	1	0	133.304
+on	k1	generation	1	context	133.427
+on	k1	generation	2	both	125.526
+on	k1	generation	2	context	144.640
+on	k1	generation	2	0	223.423
+on	k1	generation	2	lazy	223.634
+on	k1	generation	3	0	193.890
+on	k1	generation	3	both	140.545
+on	k1	generation	3	context	148.650
+on	k1	generation	3	lazy	135.590
+on	k1	generation	4	context	121.191
+on	k1	generation	4	both	120.074
+on	k1	generation	4	0	122.165
+on	k1	generation	4	lazy	123.382
+on	k1	generation	5	0	130.806
+on	k1	generation	5	both	128.546
+on	k1	generation	5	lazy	124.966
+on	k1	generation	5	context	123.397
+on	k1	generation	6	0	162.997
+on	k1	generation	6	lazy	213.528
+on	k1	generation	6	both	269.606
+on	k1	generation	6	context	167.891
+on	k1	generation	7	both	168.107
+on	k1	generation	7	lazy	173.960
+on	k1	generation	7	context	170.398
+on	k1	generation	7	0	167.254
+on	k1	generation	8	0	243.648
+on	k1	generation	8	lazy	134.537
+on	k1	generation	8	context	132.213
+on	k1	generation	8	both	129.625
+on	k1	generation	9	lazy	127.694
+on	k1	generation	9	both	136.642
+on	k1	generation	9	context	140.318
+on	k1	generation	9	0	137.616
+on	k1	generation	10	context	130.639
+on	k1	generation	10	0	125.848
+on	k1	generation	10	lazy	125.842
+on	k1	generation	10	both	127.024
+on	k1	generation	11	context	128.843
+on	k1	generation	11	both	127.984
+on	k1	generation	11	lazy	126.186
+on	k1	generation	11	0	130.860
+on	k1	generation	12	lazy	127.474
+on	k1	generation	12	context	126.449
+on	k1	generation	12	both	128.876
+on	k1	generation	12	0	128.951
+on	k1	generation	13	0	124.620
+on	k1	generation	13	both	127.127
+on	k1	generation	13	lazy	129.412
+on	k1	generation	13	context	131.045
+on	k1	generation	14	context	124.364
+on	k1	generation	14	0	122.698
+on	k1	generation	14	both	126.159
+on	k1	generation	14	lazy	127.311
+on	k1	generation	15	context	126.901
+on	k1	generation	15	lazy	125.978
+on	k1	generation	15	0	132.978
+on	k1	generation	15	both	129.293
+on	k1	IR optimize	0	0	33.118
+on	k1	IR optimize	0	context	35.176
+on	k1	IR optimize	0	lazy	35.720
+on	k1	IR optimize	0	both	35.360
+on	k1	IR optimize	1	context	33.512
+on	k1	IR optimize	1	both	34.730
+on	k1	IR optimize	1	lazy	34.383
+on	k1	IR optimize	1	0	33.372
+on	k1	IR optimize	2	0	34.345
+on	k1	IR optimize	2	lazy	34.286
+on	k1	IR optimize	2	context	34.654
+on	k1	IR optimize	2	both	36.059
+on	k1	IR optimize	3	context	34.441
+on	k1	IR optimize	3	lazy	36.872
+on	k1	IR optimize	3	0	35.260
+on	k1	IR optimize	3	both	38.671
+on	k1	IR optimize	4	lazy	40.468
+on	k1	IR optimize	4	context	42.012
+on	k1	IR optimize	4	both	39.954
+on	k1	IR optimize	4	0	37.531
+on	k1	IR optimize	5	both	34.200
+on	k1	IR optimize	5	0	35.228
+on	k1	IR optimize	5	lazy	34.473
+on	k1	IR optimize	5	context	34.175
+on	k1	IR optimize	6	lazy	65.578
+on	k1	IR optimize	6	context	83.245
+on	k1	IR optimize	6	0	83.268
+on	k1	IR optimize	6	both	70.354
+on	k1	IR optimize	7	context	67.971
+on	k1	IR optimize	7	lazy	59.280
+on	k1	IR optimize	7	both	63.386
+on	k1	IR optimize	7	0	67.185
+on	k1	IR optimize	8	0	48.211
+on	k1	IR optimize	8	context	43.743
+on	k1	IR optimize	8	lazy	44.196
+on	k1	IR optimize	8	both	38.364
+on	k1	IR optimize	9	0	38.538
+on	k1	IR optimize	9	lazy	38.629
+on	k1	IR optimize	9	both	43.123
+on	k1	IR optimize	9	context	38.389
+on	k1	IR optimize	10	both	40.862
+on	k1	IR optimize	10	lazy	43.696
+on	k1	IR optimize	10	0	37.114
+on	k1	IR optimize	10	context	34.055
+on	k1	IR optimize	11	lazy	34.514
+on	k1	IR optimize	11	context	37.169
+on	k1	IR optimize	11	both	37.099
+on	k1	IR optimize	11	0	35.597
+on	k1	IR optimize	12	0	36.042
+on	k1	IR optimize	12	both	35.514
+on	k1	IR optimize	12	lazy	36.548
+on	k1	IR optimize	12	context	37.413
+on	k1	IR optimize	13	both	34.902
+on	k1	IR optimize	13	context	40.149
+on	k1	IR optimize	13	0	39.894
+on	k1	IR optimize	13	lazy	35.951
+on	k1	IR optimize	14	context	35.831
+on	k1	IR optimize	14	0	34.178
+on	k1	IR optimize	14	lazy	45.904
+on	k1	IR optimize	14	both	33.853
+on	k1	IR optimize	15	lazy	33.666
+on	k1	IR optimize	15	context	33.978
+on	k1	IR optimize	15	both	47.934
+on	k1	IR optimize	15	0	36.353
+off	k0-pgr2	generation	0	0	133.499
+off	k0-pgr2	generation	0	both	126.586
+off	k0-pgr2	generation	0	context	135.003
+off	k0-pgr2	generation	0	lazy	132.405
+off	k0-pgr2	generation	1	0	134.339
+off	k0-pgr2	generation	1	context	134.300
+off	k0-pgr2	generation	1	lazy	127.864
+off	k0-pgr2	generation	1	both	157.038
+off	k0-pgr2	generation	2	lazy	154.545
+off	k0-pgr2	generation	2	context	131.329
+off	k0-pgr2	generation	2	both	137.732
+off	k0-pgr2	generation	2	0	130.322
+off	k0-pgr2	generation	3	lazy	138.672
+off	k0-pgr2	generation	3	context	141.378
+off	k0-pgr2	generation	3	0	136.081
+off	k0-pgr2	generation	3	both	164.500
+off	k0-pgr2	generation	4	0	141.805
+off	k0-pgr2	generation	4	both	141.101
+off	k0-pgr2	generation	4	lazy	144.035
+off	k0-pgr2	generation	4	context	149.139
+off	k0-pgr2	generation	5	0	138.874
+off	k0-pgr2	generation	5	context	159.426
+off	k0-pgr2	generation	5	lazy	140.658
+off	k0-pgr2	generation	5	both	133.936
+off	k0-pgr2	generation	6	0	131.401
+off	k0-pgr2	generation	6	both	141.179
+off	k0-pgr2	generation	6	lazy	129.948
+off	k0-pgr2	generation	6	context	131.749
+off	k0-pgr2	generation	7	0	161.167
+off	k0-pgr2	generation	7	context	124.166
+off	k0-pgr2	generation	7	lazy	137.694
+off	k0-pgr2	generation	7	both	166.083
+off	k0-pgr2	generation	8	lazy	146.793
+off	k0-pgr2	generation	8	context	142.661
+off	k0-pgr2	generation	8	0	134.094
+off	k0-pgr2	generation	8	both	132.543
+off	k0-pgr2	generation	9	context	160.274
+off	k0-pgr2	generation	9	lazy	138.402
+off	k0-pgr2	generation	9	both	140.112
+off	k0-pgr2	generation	9	0	125.411
+off	k0-pgr2	generation	10	0	121.386
+off	k0-pgr2	generation	10	lazy	121.013
+off	k0-pgr2	generation	10	context	138.616
+off	k0-pgr2	generation	10	both	160.585
+off	k0-pgr2	generation	11	lazy	141.166
+off	k0-pgr2	generation	11	0	148.065
+off	k0-pgr2	generation	11	both	154.682
+off	k0-pgr2	generation	11	context	161.934
+off	k0-pgr2	generation	12	both	149.429
+off	k0-pgr2	generation	12	lazy	134.492
+off	k0-pgr2	generation	12	context	132.103
+off	k0-pgr2	generation	12	0	152.003
+off	k0-pgr2	generation	13	both	172.512
+off	k0-pgr2	generation	13	0	133.001
+off	k0-pgr2	generation	13	context	137.645
+off	k0-pgr2	generation	13	lazy	133.896
+off	k0-pgr2	generation	14	0	123.974
+off	k0-pgr2	generation	14	lazy	130.623
+off	k0-pgr2	generation	14	context	146.099
+off	k0-pgr2	generation	14	both	140.673
+off	k0-pgr2	generation	15	0	140.517
+off	k0-pgr2	generation	15	lazy	136.042
+off	k0-pgr2	generation	15	context	122.931
+off	k0-pgr2	generation	15	both	129.368
+off	k0-pgr2	IR optimize	0	context	58.651
+off	k0-pgr2	IR optimize	0	0	41.119
+off	k0-pgr2	IR optimize	0	both	40.798
+off	k0-pgr2	IR optimize	0	lazy	40.362
+off	k0-pgr2	IR optimize	1	lazy	42.653
+off	k0-pgr2	IR optimize	1	context	43.863
+off	k0-pgr2	IR optimize	1	both	39.939
+off	k0-pgr2	IR optimize	1	0	41.476
+off	k0-pgr2	IR optimize	2	lazy	39.082
+off	k0-pgr2	IR optimize	2	both	39.319
+off	k0-pgr2	IR optimize	2	0	39.262
+off	k0-pgr2	IR optimize	2	context	40.151
+off	k0-pgr2	IR optimize	3	context	39.805
+off	k0-pgr2	IR optimize	3	both	39.739
+off	k0-pgr2	IR optimize	3	lazy	77.519
+off	k0-pgr2	IR optimize	3	0	68.634
+off	k0-pgr2	IR optimize	4	0	64.916
+off	k0-pgr2	IR optimize	4	both	71.516
+off	k0-pgr2	IR optimize	4	context	68.542
+off	k0-pgr2	IR optimize	4	lazy	68.597
+off	k0-pgr2	IR optimize	5	lazy	74.173
+off	k0-pgr2	IR optimize	5	0	69.193
+off	k0-pgr2	IR optimize	5	context	72.955
+off	k0-pgr2	IR optimize	5	both	79.963
+off	k0-pgr2	IR optimize	6	0	79.554
+off	k0-pgr2	IR optimize	6	lazy	82.815
+off	k0-pgr2	IR optimize	6	context	62.633
+off	k0-pgr2	IR optimize	6	both	42.036
+off	k0-pgr2	IR optimize	7	both	40.129
+off	k0-pgr2	IR optimize	7	context	39.904
+off	k0-pgr2	IR optimize	7	lazy	41.895
+off	k0-pgr2	IR optimize	7	0	39.614
+off	k0-pgr2	IR optimize	8	both	39.871
+off	k0-pgr2	IR optimize	8	lazy	40.133
+off	k0-pgr2	IR optimize	8	context	40.742
+off	k0-pgr2	IR optimize	8	0	40.455
+off	k0-pgr2	IR optimize	9	0	40.017
+off	k0-pgr2	IR optimize	9	both	40.227
+off	k0-pgr2	IR optimize	9	lazy	43.715
+off	k0-pgr2	IR optimize	9	context	41.439
+off	k0-pgr2	IR optimize	10	both	39.863
+off	k0-pgr2	IR optimize	10	context	40.011
+off	k0-pgr2	IR optimize	10	lazy	40.841
+off	k0-pgr2	IR optimize	10	0	40.615
+off	k0-pgr2	IR optimize	11	0	40.287
+off	k0-pgr2	IR optimize	11	both	40.283
+off	k0-pgr2	IR optimize	11	context	40.207
+off	k0-pgr2	IR optimize	11	lazy	40.616
+off	k0-pgr2	IR optimize	12	both	40.302
+off	k0-pgr2	IR optimize	12	0	39.796
+off	k0-pgr2	IR optimize	12	context	39.826
+off	k0-pgr2	IR optimize	12	lazy	40.799
+off	k0-pgr2	IR optimize	13	0	40.466
+off	k0-pgr2	IR optimize	13	both	40.748
+off	k0-pgr2	IR optimize	13	context	40.658
+off	k0-pgr2	IR optimize	13	lazy	41.938
+off	k0-pgr2	IR optimize	14	0	40.357
+off	k0-pgr2	IR optimize	14	lazy	40.450
+off	k0-pgr2	IR optimize	14	context	40.288
+off	k0-pgr2	IR optimize	14	both	39.756
+off	k0-pgr2	IR optimize	15	lazy	39.544
+off	k0-pgr2	IR optimize	15	both	39.560
+off	k0-pgr2	IR optimize	15	0	41.542
+off	k0-pgr2	IR optimize	15	context	44.745
+off	k1	generation	0	lazy	118.881
+off	k1	generation	0	0	126.702
+off	k1	generation	0	both	126.147
+off	k1	generation	0	context	156.410
+off	k1	generation	1	both	183.565
+off	k1	generation	1	0	124.741
+off	k1	generation	1	lazy	130.249
+off	k1	generation	1	context	125.416
+off	k1	generation	2	lazy	128.316
+off	k1	generation	2	context	154.437
+off	k1	generation	2	both	132.141
+off	k1	generation	2	0	121.142
+off	k1	generation	3	both	123.312
+off	k1	generation	3	lazy	121.652
+off	k1	generation	3	0	122.072
+off	k1	generation	3	context	123.417
+off	k1	generation	4	context	121.415
+off	k1	generation	4	lazy	122.363
+off	k1	generation	4	0	251.288
+off	k1	generation	4	both	220.777
+off	k1	generation	5	0	228.474
+off	k1	generation	5	both	206.723
+off	k1	generation	5	context	125.342
+off	k1	generation	5	lazy	274.777
+off	k1	generation	6	both	190.613
+off	k1	generation	6	context	118.789
+off	k1	generation	6	0	120.028
+off	k1	generation	6	lazy	118.952
+off	k1	generation	7	0	129.566
+off	k1	generation	7	lazy	125.047
+off	k1	generation	7	both	120.527
+off	k1	generation	7	context	119.847
+off	k1	generation	8	lazy	118.525
+off	k1	generation	8	both	117.107
+off	k1	generation	8	0	121.645
+off	k1	generation	8	context	122.880
+off	k1	generation	9	both	122.729
+off	k1	generation	9	context	126.094
+off	k1	generation	9	lazy	128.125
+off	k1	generation	9	0	123.395
+off	k1	generation	10	both	249.026
+off	k1	generation	10	lazy	277.283
+off	k1	generation	10	context	180.256
+off	k1	generation	10	0	127.137
+off	k1	generation	11	context	132.772
+off	k1	generation	11	0	121.860
+off	k1	generation	11	both	123.625
+off	k1	generation	11	lazy	127.779
+off	k1	generation	12	lazy	160.962
+off	k1	generation	12	0	149.220
+off	k1	generation	12	context	144.998
+off	k1	generation	12	both	132.588
+off	k1	generation	13	lazy	144.398
+off	k1	generation	13	both	153.037
+off	k1	generation	13	context	139.348
+off	k1	generation	13	0	125.240
+off	k1	generation	14	context	121.646
+off	k1	generation	14	lazy	127.004
+off	k1	generation	14	both	121.664
+off	k1	generation	14	0	121.237
+off	k1	generation	15	context	122.221
+off	k1	generation	15	lazy	122.004
+off	k1	generation	15	both	119.551
+off	k1	generation	15	0	124.906
+off	k1	IR optimize	0	both	39.853
+off	k1	IR optimize	0	context	41.070
+off	k1	IR optimize	0	lazy	40.070
+off	k1	IR optimize	0	0	39.669
+off	k1	IR optimize	1	context	40.136
+off	k1	IR optimize	1	0	39.960
+off	k1	IR optimize	1	lazy	39.663
+off	k1	IR optimize	1	both	38.167
+off	k1	IR optimize	2	lazy	38.169
+off	k1	IR optimize	2	context	41.259
+off	k1	IR optimize	2	both	40.397
+off	k1	IR optimize	2	0	38.357
+off	k1	IR optimize	3	lazy	40.143
+off	k1	IR optimize	3	context	39.089
+off	k1	IR optimize	3	both	39.022
+off	k1	IR optimize	3	0	41.645
+off	k1	IR optimize	4	context	39.356
+off	k1	IR optimize	4	lazy	39.858
+off	k1	IR optimize	4	both	41.026
+off	k1	IR optimize	4	0	42.146
+off	k1	IR optimize	5	0	39.614
+off	k1	IR optimize	5	both	38.901
+off	k1	IR optimize	5	context	42.002
+off	k1	IR optimize	5	lazy	40.773
+off	k1	IR optimize	6	both	56.790
+off	k1	IR optimize	6	0	42.996
+off	k1	IR optimize	6	context	40.642
+off	k1	IR optimize	6	lazy	41.352
+off	k1	IR optimize	7	0	42.833
+off	k1	IR optimize	7	both	40.420
+off	k1	IR optimize	7	context	42.105
+off	k1	IR optimize	7	lazy	45.598
+off	k1	IR optimize	8	both	42.252
+off	k1	IR optimize	8	0	43.693
+off	k1	IR optimize	8	context	41.844
+off	k1	IR optimize	8	lazy	41.055
+off	k1	IR optimize	9	lazy	40.384
+off	k1	IR optimize	9	0	42.116
+off	k1	IR optimize	9	context	48.061
+off	k1	IR optimize	9	both	66.870
+off	k1	IR optimize	10	lazy	57.423
+off	k1	IR optimize	10	both	47.514
+off	k1	IR optimize	10	0	44.614
+off	k1	IR optimize	10	context	52.209
+off	k1	IR optimize	11	context	42.481
+off	k1	IR optimize	11	lazy	48.489
+off	k1	IR optimize	11	both	49.541
+off	k1	IR optimize	11	0	42.551
+off	k1	IR optimize	12	0	51.697
+off	k1	IR optimize	12	lazy	52.941
+off	k1	IR optimize	12	both	41.722
+off	k1	IR optimize	12	context	40.095
+off	k1	IR optimize	13	both	42.458
+off	k1	IR optimize	13	context	42.070
+off	k1	IR optimize	13	lazy	41.519
+off	k1	IR optimize	13	0	44.831
+off	k1	IR optimize	14	both	45.409
+off	k1	IR optimize	14	lazy	44.491
+off	k1	IR optimize	14	0	42.871
+off	k1	IR optimize	14	context	44.034
+off	k1	IR optimize	15	0	41.220
+off	k1	IR optimize	15	both	56.687
+off	k1	IR optimize	15	context	44.972
+off	k1	IR optimize	15	lazy	41.420
