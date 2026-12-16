@@ -371,6 +371,9 @@ if(BUILD_TESTING)
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
         endif()
         if(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER)
+            if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
+                set(wait_mode_args --native)
+            endif()
             if(TL_STINKYTOFU_WAIT_CHECKER)
                 set(wait_checker_args --checker "${TL_STINKYTOFU_WAIT_CHECKER}")
             endif()
@@ -387,7 +390,7 @@ if(BUILD_TESTING)
             add_test(NAME llvm-k0-wait-pass-through COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_wait_pass_through.py"
                 --stock "$<TARGET_FILE:generator-llvm-ordinary>"
-                --adapter "$<TARGET_FILE:generator-llvm-wait-pass-through>" ${wait_checker_args}
+                --adapter "$<TARGET_FILE:generator-llvm-wait-pass-through>" ${wait_mode_args} ${wait_checker_args}
                 --reference "${fixture_dir}/k0.s"
                 --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
             set_tests_properties(llvm-k0-wait-pass-through PROPERTIES LABELS "integration;cpu-assembly")

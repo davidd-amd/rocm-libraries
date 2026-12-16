@@ -184,8 +184,9 @@ LLVM 22 static SDK configuration. Use a separate build directory for each
 `TL_ENABLE_LLVM_LTO` setting. The CTest links a second copy of the normal
 generator entry point and uses the host linker's `--wrap` option to replace
 the AMDGPU wait-pass factory. The adapter runs on LLVM's machine function
-after register allocation and delegates to the original wait pass with the
-active pass manager's analyses.
+after register allocation. With wide staging enabled, CTest exercises the
+replacement wait pass. The scalar-only configuration tests delegation to
+the stock wait pass.
 
 ```sh
 cmake --build "$build" --target generator-llvm-ordinary generator-llvm-wait-pass-through
@@ -213,17 +214,18 @@ alternating schedule.
 
 The adapter runs StinkyTofu-style queues on LLVM's `MachineFunction`.
 It reads CFG edges and physical register units and merges separate
-incoming queues. It plans `vmcnt` for the wide path and `lgkmcnt` for
-LDS and scalar-memory register dependencies across K0. It inserts the
-resulting `S_WAITCNT` instructions into the same machine function before
-LLVM processes the remaining waits. This happens within one generator
-invocation and needs no Python, trace, or plan file for emission.
+incoming queues. In adapter-only mode it plans both `vmcnt` and
+`lgkmcnt` across gfx90a K0, including the scalar fallback, output loads,
+and barriers. VMEM stores count toward outstanding VMEM operations.
+The adapter materializes needed wait markers and removes redundant
+markers before continuing code generation. It skips LLVM's stock wait
+pass. Emission takes one generator invocation and needs no Python,
+trace, or plan file.
 
-The optional CTest captures the pre-insertion machine function and the
-native decisions, imports StinkyTofu's Python checker, and compares its
-plan with the native plan. It also compares complete assembly and ELF
-bytes with stock LLVM and checks the host launch ABI. The reference
-checker revision above pins the independent VMEM comparison. For LGKM,
+CTest compares packed waits and their instruction positions for the full
+kernel, then compares complete assembly and ELF bytes with stock LLVM
+and checks the host launch ABI. When configured with StinkyTofu's Python
+checker, it also compares the checker’s wide-loop plan with the adapter’s. For LGKM,
 the test compares each native wait site and count with the waits stock
 LLVM adds, including which barrier markers become real waits. The
 analysis keeps all CFG edges and does not apply StinkyTofu's C++
@@ -236,7 +238,7 @@ A scalar-memory operation in the queue forces a full drain because a
 partial wait cannot identify which scalar result has returned.
 [LLVM wait-count handling](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.0/llvm/lib/Target/AMDGPU/SIInsertWaitcnts.cpp)
 
-| Wide K0 schedule | Native VMEM sites per build | Waits before the two steady-loop LDS stores |
+| Wide K0 schedule | VMEM wait sites in wide blocks | Waits before the two steady-loop LDS stores |
 | --- | ---: | --- |
 | Standard | 6 | `vmcnt(1)` then `vmcnt(0)` |
 | Alternating | 9 | `vmcnt(3)` then `vmcnt(2)` |
@@ -253,19 +255,21 @@ The test disables a stock wait in a captured trace to verify the checker
 detects the exposed dependency. It also tightens one planned wait per
 counter and requires exactly that instruction to change in the assembly.
 
-From the codegen directory, try single-pass insertion with a fresh output
-directory and a request with `PrefetchGlobalRead: 2`.
+From the codegen directory, run the adapter-only wait pass with a fresh
+output directory and the same K0 request for the two executables.
+The CTest covers `PrefetchGlobalRead` values 0, 1, and 2.
 
 ```sh
-TL_K0_STINKY_WAITS=1 TL_K0_STINKY_LGKM=1 "$build/generator-llvm-wait-pass-through" \
+TL_K0_NATIVE_WAIT_PASS=1 "$build/generator-llvm-wait-pass-through" \
   --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stinky.s"
 "$build/generator-llvm-ordinary" \
   --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stock.s"
 cmp "$out/k0-stinky.s" "$out/k0-stock.s"
 ```
 
-To exercise just the whole-kernel LGKM path, set `TL_K0_STINKY_LGKM=1`
-alone. The CTest checks it at prefetch 0, 1, and 2.
+To compare individual parts with LLVM still running its wait pass, use
+`TL_K0_STINKY_WAITS=1` for wide-path VMEM or `TL_K0_STINKY_LGKM=1`
+for whole-kernel LGKM.
 
 Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the first command to
 save diagnostic data for `k0_wait_queue_audit.py --trace … --checker …`.

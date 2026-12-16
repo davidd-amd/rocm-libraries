@@ -1,6 +1,8 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "../app/k0-symbol.hpp"
+
 #include <llvm/ADT/BitVector.h>
 #include <llvm/CodeGen/MachineFunctionPass.h>
 #include <llvm/CodeGen/MachineInstrBuilder.h>
@@ -87,7 +89,7 @@ struct wait_site {
     llvm::MachineInstr* anchor;
     unsigned ordinal;
     unsigned keep;
-    bool barrier = false;
+    bool materialize_marker = false;
 };
 
 struct machine_op {
@@ -98,7 +100,7 @@ struct machine_op {
     unsigned existing_wait = vmcnt_max;
     bool scalar_memory = false;
     bool produces = false;
-    bool barrier_marker = false;
+    bool materialize_marker = false;
 };
 
 // Port of StinkyTofu's PerPredQueue, mergeFromPredecessors and waitToDrain
@@ -128,7 +130,7 @@ queues transfer(const std::vector<machine_op>& body, queues pending, unsigned li
                 std::vector<wait_site>* plan = nullptr) {
     for (const auto& op : body) {
         if (op.existing_wait != limit) {
-            if (op.barrier_marker && plan &&
+            if (op.materialize_marker && plan &&
                 std::any_of(pending.begin(), pending.end(), [](const auto& queue) {
                     return !queue.operations.empty();
                 }))
@@ -170,16 +172,17 @@ queues transfer(const std::vector<machine_op>& body, queues pending, unsigned li
     return pending;
 }
 
-std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind) {
+std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind, bool full = false) {
     const auto limit = max_keep(kind);
     const bool vmem = kind == counter::vmem;
+    const bool wide_only = vmem && !full;
     const auto& tii = *function.getSubtarget().getInstrInfo();
     const auto& tri = *function.getSubtarget().getRegisterInfo();
     auto& entry = function.front();
     std::set<const llvm::MachineBasicBlock*> scope;
     std::vector<const llvm::MachineBasicBlock*> work;
     for (const auto& block : function)
-        if ((!vmem || is_wide_block(block)) && scope.insert(&block).second)
+        if ((!wide_only || is_wide_block(block)) && scope.insert(&block).second)
             work.push_back(&block);
     if (work.empty())
         llvm::report_fatal_error("The K0 wait adapter requires a wide staging path");
@@ -207,8 +210,8 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
                     const auto next = instruction.getNextNode();
                     const auto barrier = next && tii.getName(next->getOpcode()) == "S_WAITCNT_lds_direct"
                         ? next->getNextNode() : nullptr;
-                    const bool marker = !vmem && opcode == "S_WAITCNT_soft" && keep == 0 &&
-                        barrier && tii.getName(barrier->getOpcode()) == "S_BARRIER";
+                    const bool marker = opcode == "S_WAITCNT_soft" && keep == 0 &&
+                        (vmem ? full : barrier && tii.getName(barrier->getOpcode()) == "S_BARRIER");
                     body.push_back({&instruction, {}, {}, ordinal, keep, false, false, marker});
                 }
                 continue;
@@ -217,7 +220,8 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
             const bool scalar = opcode.starts_with("S_LOAD_") || opcode.starts_with("S_BUFFER_LOAD_");
             const bool lds_read = opcode.starts_with("DS_READ_");
             const bool lds_write = opcode.starts_with("DS_WRITE_");
-            if (vmem && !load && (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
+            const bool store = full && opcode.starts_with("GLOBAL_STORE_");
+            if (vmem && !load && !store && (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
                        || opcode.starts_with("TBUFFER_") || opcode.starts_with("FLAT_")
                        || opcode.starts_with("IMAGE_") || opcode.starts_with("SCRATCH_")
                        || opcode.starts_with("DS_DIRECT") || opcode.starts_with("S_SENDMSG")))
@@ -230,7 +234,7 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
             const bool read = vmem ? load : scalar || lds_read;
             machine_op op{&instruction, llvm::BitVector(tri.getNumRegUnits()),
                           llvm::BitVector(tri.getNumRegUnits()), ordinal++, limit, !vmem && scalar,
-                          read || (!vmem && lds_write)};
+                          read || (vmem ? store : lds_write)};
             for (const auto& operand : instruction.operands()) {
                 if (!operand.isReg() || !operand.getReg() || (operand.isUse() && operand.isUndef()))
                     continue;
@@ -285,10 +289,10 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind)
             continue;
         std::vector<wait_site> plan;
         for (const auto& block : function) {
-            if (vmem && !is_wide_block(block))
+            if (wide_only && !is_wide_block(block))
                 continue;
             if (!exits.contains(&block)) {
-                if (vmem)
+                if (wide_only)
                     llvm::report_fatal_error("The analysis did not visit a K0 wide block");
                 continue;
             }
@@ -316,11 +320,14 @@ wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_
     std::map<llvm::MachineInstr*, unsigned> packed_waits;
     for (const auto& site : vmem) {
         // Leave expcnt and lgkmcnt at their maxima.
-        packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
+        if (site.materialize_marker)
+            site.anchor->setDesc(tii.get(opcode));
+        else
+            packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
         audit.vmem.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
     }
     for (const auto& site : lgkm) {
-        if (site.barrier) {
+        if (site.materialize_marker) {
             // Keep the marker's packed counters and position. Only materialize the wait.
             site.anchor->setDesc(tii.get(opcode));
             audit.barriers.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
@@ -337,6 +344,7 @@ wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_
 
 class wait_pass_through final : public llvm::MachineFunctionPass {
     std::unique_ptr<llvm::FunctionPass> stock;
+    const bool native_only = std::getenv("TL_K0_NATIVE_WAIT_PASS");
 
 public:
     explicit wait_pass_through(llvm::FunctionPass* pass)
@@ -346,23 +354,28 @@ public:
     llvm::StringRef getPassName() const override { return "TensileLite wait pass-through"; }
 
     bool doInitialization(llvm::Module& module) override {
+        if (native_only)
+            return MachineFunctionPass::doInitialization(module);
         // Each legacy pass owns its resolver. Both query the same pass manager.
         stock->setResolver(new llvm::AnalysisResolver(getResolver()->getPMDataManager()));
         const bool wrapper_changed = MachineFunctionPass::doInitialization(module);
         const bool stock_changed = stock->doInitialization(module);
         return wrapper_changed || stock_changed;
     }
-    bool doFinalization(llvm::Module& module) override { return stock->doFinalization(module); }
-    void releaseMemory() override { stock->releaseMemory(); }
+    bool doFinalization(llvm::Module& module) override {
+        return !native_only && stock->doFinalization(module);
+    }
+    void releaseMemory() override {
+        if (!native_only)
+            stock->releaseMemory();
+    }
 
 private:
     void getAnalysisUsage(llvm::AnalysisUsage& usage) const override {
         stock->getAnalysisUsage(usage);
     }
 
-    bool runOnMachineFunction(llvm::MachineFunction& function) override {
-        if (!function.getProperties().hasNoVRegs())
-            llvm::report_fatal_error("Wait pass encountered virtual registers");
+    bool run_stock(llvm::MachineFunction& function) {
         auto& resolver = *stock->getResolver();
         resolver.clearAnalysisImpls();
         llvm::AnalysisUsage usage;
@@ -373,25 +386,32 @@ private:
                 llvm::report_fatal_error("Missing required analysis in the wait adapter");
             resolver.addAnalysisImplsPair(id, analysis);
         }
+        return stock->runOnFunction(function.getFunction());
+    }
+
+    bool runOnMachineFunction(llvm::MachineFunction& function) override {
+        if (!function.getProperties().hasNoVRegs())
+            llvm::report_fatal_error("Wait pass encountered virtual registers");
         const char* audit_path = std::getenv("TL_K0_WAIT_AUDIT");
         const bool audit = audit_path && function.getSubtarget().getCPU() == "gfx90a";
         llvm::json::Array before;
         if (audit)
             before = snapshot(function);
         wait_audit inserted;
-        const bool vmem = std::getenv("TL_K0_STINKY_WAITS");
-        const bool lgkm = std::getenv("TL_K0_STINKY_LGKM");
+        const bool vmem = native_only || std::getenv("TL_K0_STINKY_WAITS");
+        const bool lgkm = native_only || std::getenv("TL_K0_STINKY_LGKM");
         if (vmem || lgkm) {
-            if (function.getSubtarget().getCPU() != "gfx90a")
-                llvm::report_fatal_error("K0 wait insertion requires gfx90a");
-            auto plan = vmem ? plan_waits(function, counter::vmem) : std::vector<wait_site>{};
+            if (function.getSubtarget().getCPU() != "gfx90a"
+                || function.getName() != llvm::StringRef(tensilelite::codegen::k0::kernel_symbol))
+                llvm::report_fatal_error("The wait adapter requires gfx90a K0");
+            auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
             auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm) : std::vector<wait_site>{};
             if (vmem && plan.empty())
-                llvm::report_fatal_error("The K0 wide path has no VMEM waits to insert");
+                llvm::report_fatal_error("No K0 VMEM waits to insert");
             if (const char* tighten = std::getenv("TL_K0_STINKY_TIGHTEN")) {
                 auto& chosen = llvm::StringRef(tighten) == "lgkm" ? lgkm_plan : plan;
                 const auto site = std::find_if(chosen.begin(), chosen.end(),
-                                               [](const auto& wait) { return wait.keep > 0 && !wait.barrier; });
+                                               [](const auto& wait) { return wait.keep > 0 && !wait.materialize_marker; });
                 if (site == chosen.end())
                     llvm::report_fatal_error("No partial K0 wait to tighten");
                 site->keep = 0;
@@ -406,7 +426,26 @@ private:
                              << " barrier waits materialized=" << inserted.barriers.size() << '\n';
         }
         const bool inserted_waits = !inserted.vmem.empty() || !inserted.lgkm.empty() || !inserted.barriers.empty();
-        const bool changed = stock->runOnFunction(function.getFunction());
+        if (native_only) {
+            const auto& tii = *function.getSubtarget().getInstrInfo();
+            for (auto& block : function) {
+                for (auto it = block.begin(); it != block.end();) {
+                    auto& mi = *it++;
+                    const auto name = tii.getName(mi.getOpcode());
+                    if (name == "S_WAITCNT_soft") {
+                        const auto packed = static_cast<unsigned>(mi.getOperand(0).getImm());
+                        if (((packed >> 4) & 7) != 7)
+                            llvm::report_fatal_error("Unmodeled export wait in K0");
+                        mi.eraseFromParent();
+                    } else if (name == "S_WAITCNT_lds_direct") {
+                        // The supported kernel has no direct-to-LDS VMEM instructions.
+                        mi.eraseFromParent();
+                    }
+                }
+            }
+            llvm::errs() << "K0 stock LLVM wait pass skipped" << '\n';
+        }
+        const bool changed = !native_only && run_stock(function);
         if (audit) {
             std::error_code error;
             llvm::raw_fd_ostream report(audit_path, error);
@@ -415,13 +454,15 @@ private:
             report << llvm::json::Value(llvm::json::Object{{"before", std::move(before)},
                                                         {"after", snapshot(function)}, {"inserted", std::move(inserted.vmem)},
                                                         {"inserted_lgkm", std::move(inserted.lgkm)},
-                                                        {"barriers", std::move(inserted.barriers)}}) << '\n';
+                                                        {"barriers", std::move(inserted.barriers)},
+                                                        {"stock_wait_pass_ran", !native_only}}) << '\n';
             report.close();
             if (report.has_error())
                 llvm::report_fatal_error("Cannot finish the K0 wait audit");
         }
-        llvm::errs() << "wait pass-through " << function.getSubtarget().getCPU() << ' '
-                     << function.getName() << " changed=" << changed << '\n';
+        if (!native_only)
+            llvm::errs() << "wait pass-through " << function.getSubtarget().getCPU() << ' '
+                         << function.getName() << " changed=" << changed << '\n';
         return changed || inserted_waits;
     }
 };

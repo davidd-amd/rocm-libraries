@@ -50,12 +50,37 @@ def lgkm_sites(blocks):
     return sites
 
 
-def verify_lgkm(args, command, work, env, mode, native, barriers):
+def machine_waits(blocks):
+    waits = []
+    for block in blocks:
+        ordinal = 0
+        for instruction in block["body"]:
+            if instruction["op"] in ("S_WAITCNT_soft", "S_WAITCNT_lds_direct"):
+                raise ValueError("Wait marker survived the machine wait pass")
+            if "packed_wait" in instruction:
+                waits.append((block["id"], ordinal, instruction["packed_wait"]))
+            else:
+                ordinal += 1
+    return waits
+
+
+def verify_waits(args, command, work, env, mode, native_trace, witness, stock_assembly):
     # Capture stock LLVM at the same machine pass to account for inherited barrier waits.
     trace = work / f"stock-trace-{mode}.json"
-    subprocess.run([args.adapter, *command, work / f"stock-audit-{mode}.s"], check=True,
-                   env=dict(env, TL_K0_WAIT_AUDIT=str(trace)), stderr=subprocess.PIPE)
+    stock_audit_assembly = work / f"stock-audit-{mode}.s"
+    result = subprocess.run([args.adapter, *command, stock_audit_assembly], check=True,
+                            env=dict(env, TL_K0_WAIT_AUDIT=str(trace)), stderr=subprocess.PIPE, text=True)
+    if result.stderr.splitlines() != [witness] or stock_audit_assembly.read_bytes() != stock_assembly.read_bytes():
+        raise ValueError(f"The pass-through adapter differs from the stock executable for PGR {mode}")
     stock = json.loads(trace.read_text())
+    if not stock["stock_wait_pass_ran"] or native_trace["stock_wait_pass_ran"]:
+        raise ValueError("Expected only the stock reference to run LLVM's wait pass")
+    expected_machine_waits = machine_waits(stock["after"])
+    native_machine_waits = machine_waits(native_trace["after"])
+    if native_machine_waits != expected_machine_waits:
+        raise ValueError(f"Native machine waits differ from stock LLVM: "
+                         f"{native_machine_waits} vs {expected_machine_waits}")
+    native, barriers = (native_trace[key] for key in ("inserted_lgkm", "barriers"))
     before, after = (lgkm_sites(stock[phase]) for phase in ("before", "after"))
     expected = [[bb, ordinal, keep] for (bb, ordinal), (keep, opcode) in sorted(after.items())
                 if keep < before.get((bb, ordinal), (15, None))[0]]
@@ -65,7 +90,8 @@ def verify_lgkm(args, command, work, env, mode, native, barriers):
                          if opcode == "S_BARRIER" and (bb, ordinal) in before]
     if len(expected_barriers) != 2 or sorted(barriers) != expected_barriers:
         raise ValueError(f"Native barrier decisions differ from stock LLVM: {barriers} vs {expected_barriers}")
-    print(f"Native LGKM plan matched {len(expected)} data waits and both barrier waits")
+    print(f"Adapter-only mode matched all {len(expected_machine_waits)} packed machine waits, "
+          f"including {len(expected)} LGKM data waits and both barrier waits")
 
 
 def run_checks(args, work):
@@ -74,7 +100,8 @@ def run_checks(args, work):
     witness = f'wait pass-through gfx90a {expected["kernel"]["name"]} changed=1'
     request = work / "solution.yaml"
     env = dict(os.environ, PATH="")
-    for name in ("TL_K0_WAIT_AUDIT", "TL_K0_STINKY_WAITS", "TL_K0_STINKY_LGKM", "TL_K0_STINKY_TIGHTEN"):
+    for name in ("TL_K0_WAIT_AUDIT", "TL_K0_STINKY_WAITS", "TL_K0_STINKY_LGKM", "TL_K0_STINKY_TIGHTEN",
+                 "TL_K0_NATIVE_WAIT_PASS"):
         env.pop(name, None)
     for mode in range(3):
         request.write_text(K0_YAML.replace("PrefetchGlobalRead: 1", f"PrefetchGlobalRead: {mode}"))
@@ -82,27 +109,30 @@ def run_checks(args, work):
         stock, adapted, repeated = (work / f"{name}-{mode}.s" for name in ("stock", "adapted", "repeat"))
         subprocess.run([args.stock, *command, stock], check=True, env=env)
         planned = bool(args.checker and mode == 2)
-        run_env = dict(env, TL_K0_STINKY_WAITS="1") if planned else env
+        run_env = dict(env, TL_K0_NATIVE_WAIT_PASS="1") if args.native else env
         trace = work / "wait-trace.json"
-        if args.checker:
-            run_env = dict(run_env, TL_K0_STINKY_LGKM="1")
-        audit_env = dict(run_env, TL_K0_WAIT_AUDIT=str(trace)) if args.checker else run_env
+        audit_env = dict(run_env, TL_K0_WAIT_AUDIT=str(trace)) if args.native else run_env
         result = subprocess.run([args.adapter, *command, adapted], check=True, env=audit_env,
                                 stderr=subprocess.PIPE, text=True)
         witness_lines = [witness]
-        if args.checker:
+        if args.native:
             captured = json.loads(trace.read_text())
             lgkm = captured["inserted_lgkm"]
             barriers = captured["barriers"]
-            verify_lgkm(args, command, work, env, mode, lgkm, barriers)
-            witness_lines.insert(0, f"K0 LGKM waits inserted={len(lgkm)} barrier waits materialized={len(barriers)}")
+            emitted = captured["inserted"]
+            verify_waits(args, command, work, env, mode, captured, witness, stock)
+            witness_lines = [
+                f"StinkyTofu planned waits inserted={len(emitted)}",
+                f"K0 LGKM waits inserted={len(lgkm)} barrier waits materialized={len(barriers)}",
+                "K0 stock LLVM wait pass skipped",
+            ]
         if planned:
             checker = load_checker(args.checker)
-            emitted = captured["inserted"]
+            wide_blocks = {b["id"] for b in captured["before"] if b["name"].endswith((".wide", ".wide.odd"))}
+            emitted_wide = sorted(site for site in emitted if site[0] in wide_blocks)
             plan = make_plan(checker, captured["before"])
-            if sorted(emitted) != plan:
-                raise ValueError(f"Native wait plan differs from the StinkyTofu checker: {emitted} vs {plan}")
-            witness_lines.insert(0, f"StinkyTofu planned waits inserted={len(plan)}")
+            if emitted_wide != plan:
+                raise ValueError(f"Native wide wait plan differs from the StinkyTofu checker: {emitted_wide} vs {plan}")
             verify_checker(checker, captured)
         if result.stderr.splitlines() != witness_lines:
             raise ValueError(f"Unexpected wait adapter result for PGR {mode}: {result.stderr!r}")
@@ -114,7 +144,7 @@ def run_checks(args, work):
         verify_gfx90a_pair(args, adapted, repeated, expected, 176, 12672)
         print(f"K0 PGR {mode}: preserved full assembly, ELF, and the gfx90a launch ABI")
         if planned:
-            print(f"The adapter inserted {len(plan)} waits in one generation and matched the StinkyTofu checker")
+            print(f"The adapter matched the StinkyTofu checker at {len(plan)} wide-loop wait sites")
             verify_plan_controls_output(args, command, work, run_env, emitted, adapted, "vmem")
             verify_plan_controls_output(args, command, work, run_env, lgkm, adapted, "lgkm")
 
@@ -123,8 +153,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("stock", "adapter", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
+    parser.add_argument("--native", action="store_true")
     parser.add_argument("--checker", type=lambda path: Path(path).resolve())
     args = parser.parse_args()
+    if args.checker and not args.native:
+        parser.error("--checker requires --native")
     with TemporaryDirectory(prefix="tensilelite-wait-adapter-") as work:
         run_checks(args, Path(work))
 
