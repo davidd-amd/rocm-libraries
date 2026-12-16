@@ -1,0 +1,75 @@
+{
+  "target": "gfx942",
+  "llvm": "22.0.0git",
+  "requests": {
+    "2": {
+      "file": "k0-prefetch2.yaml",
+      "sha256": "c4ec0f78104f3a5cc9ab5551dee9881c9862b8a04cfa93c1eb7046251549beb9"
+    }
+  },
+  "symbol": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKWS0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
+  "toolchain": {
+    "host": {
+      "os": "Linux",
+      "machine": "x86_64",
+      "python": "3.12.3"
+    },
+    "rocm": "/opt/rocm-venv/lib/python3.12/site-packages/_rocm_sdk_devel",
+    "tools": {
+      "cmake": {
+        "path": "/usr/bin/cmake",
+        "version": "cmake version 3.28.3"
+      },
+      "host_cxx": {
+        "path": "/usr/bin/c++",
+        "version": "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0"
+      },
+      "llvm_config": {
+        "path": "/opt/rocm-llvm22/bin/llvm-config",
+        "version": "22.0.0git"
+      },
+      "llvm_mc": {
+        "path": "/opt/rocm-llvm22/bin/llvm-mc",
+        "version": "AMD LLVM version 22.0.0git"
+      },
+      "llvm_readobj": {
+        "path": "/opt/rocm-llvm22/bin/llvm-readobj",
+        "version": "AMD LLVM version 22.0.0git"
+      },
+      "ld_lld": {
+        "path": "/opt/rocm-llvm22/bin/ld.lld",
+        "version": "AMD LLD 22.0.0 (/longer_pathname_so_that_rpms_can_support_packaging_the_debug_info_for_all_os_profiles/src/llvm-project/llvm f58b06dce1f9c15707c5f808fd002e18c2accf7e) (compatible with GNU linkers)"
+      },
+      "device_clang": {
+        "path": "/opt/rocm-llvm22/bin/clang++",
+        "version": "AMD clang version 22.0.0git (https://github.com/RadeonOpenCompute/llvm-project roc-7.2.4 26084 f58b06dce1f9c15707c5f808fd002e18c2accf7e)"
+      }
+    },
+    "rocm_version": "10.2.0"
+  },
+  "profiles": {
+    "scalar-p2-lto-on": {
+      "file": "scalar-p2-lto-on.hsaco",
+      "sha256": "a40804774f00dc3ec5ab2ad03e63d0f0e337d4a84b69f60fb62236411ac96f71",
+      "assembly_sha256": "13b7c3d252384bda912a7a243dc8343a324f0932da8a3eeae2e7c55ad565ceb0",
+      "object_sha256": "be6dee469fbbb834787adf6a85cc3e8786e45f6364ca091845639273ded3e076",
+      "generator_sha256": "597113eac6a37795f09c6b8ae82ce29ca3e67ded1bd236e2a1a8835d7964f241",
+      "staging": "scalar",
+      "prefetch": 2,
+      "lto": "on",
+      "backend_opt": 2
+    },
+    "scalar-p2-lto-off": {
+      "file": "scalar-p2-lto-off.hsaco",
+      "sha256": "df55444478e5dc94913d681893c7e7d40cf565cc8b550b10560ab940bf1013d9",
+      "assembly_sha256": "ace73cd32ba1b4bb00af1bc18d297045c55213abc6678298a8fe05191725b103",
+      "object_sha256": "ce647784a98ac353d54aac2aa715cb36cd7bae3f2b5ca091e2f5f3ebb8fd7776",
+      "generator_sha256": "05d8971bca8823ba5a5b89a2fa75cd2868ace9cca9911c2894bbf1eed7f9d83c",
+      "staging": "scalar",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2
+    }
+  },
+  "baseline": "scalar-p2-lto-on"
+}

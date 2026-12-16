@@ -1,0 +1,9 @@
+case	contrast	contexts	rounds	median_pct	p25_pct	p75_pct	aa_band_pct	signal
+aligned	hipblaslt->scalar-p2-lto-off	1	31	79.5278786557553	78.86541689185131	79.80294227609252	0.3025789731930157	positive beyond A/A
+k-tail	hipblaslt->scalar-p2-lto-off	1	31	74.20338755855228	73.93768389849407	74.72996749207744	0.42433436195570273	positive beyond A/A
+large	hipblaslt->scalar-p2-lto-off	1	31	61.531038962011706	60.871431536109725	62.20796448904278	0.6717927473602349	positive beyond A/A
+large	staging scalar->wide [prefetch=2, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-45.59433129952393	-45.82381923753578	-45.32993238024864	0.6717927473602349	negative beyond A/A
+aligned	staging scalar->wide [prefetch=2, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-38.85451162539554	-38.958420475678714	-38.74851660178117	0.3025789731930157	negative beyond A/A
+short-k	hipblaslt->scalar-p2-lto-off	1	31	33.721595673954795	33.27233362197071	33.98428256944029	0.5650515072739378	positive beyond A/A
+short-k	staging scalar->wide [prefetch=2, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-4.614916025296036	-4.7618832923798795	-4.518275515871214	0.5650515072739378	negative beyond A/A
+k-tail	staging scalar->wide [prefetch=2, lto=off, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-0.7493967692389834	-0.8869291930968014	-0.5838589809374738	0.42433436195570273	negative beyond A/A

@@ -1,0 +1,495 @@
+{
+  "manifest_sha256": "c6307d5af6bed0615e6884ffed862c55cf619f10d3f4b45dd7d019247835655b",
+  "rounds": 31,
+  "warmups": 10,
+  "host_toolchain": {
+    "compiler": {
+      "path": "/opt/rh/gcc-toolset-13/root/usr/bin/c++",
+      "version": "c++ (GCC) 13.3.1 20240611 (Red Hat 13.3.1-2)"
+    },
+    "rocm": "/opt/rocm-pkg"
+  },
+  "results": {
+    "aligned": {
+      "device": {
+        "name": "AMD Instinct MI355X",
+        "target": "gfx950:sramecc+:xnack-",
+        "compute_units": "256",
+        "driver": "71460850",
+        "runtime": "71460850"
+      },
+      "problem": {
+        "name": "aligned",
+        "m": "1024",
+        "n": "1024",
+        "k": "1024",
+        "batches": "1",
+        "stride_a": "1024",
+        "stride_b": "1024",
+        "beta": "0",
+        "a_base_offset_bytes": "0",
+        "b_base_offset_bytes": "0",
+        "workgroups": "1024"
+      },
+      "launches_per_sample": 32,
+      "paired_change_vs_hipblaslt_percent": {
+        "scalar-p2-lto-off": {
+          "median": 79.52787865575534,
+          "p25": 78.86543706894969,
+          "p75": 79.80295081040995
+        },
+        "wide-p2-lto-off": {
+          "median": 9.711855654200608,
+          "p25": 9.450859196732441,
+          "p75": 9.85796568948828
+        },
+        "baseline-repeat": {
+          "median": 79.09448810424504,
+          "p25": 78.71480910746834,
+          "p75": 79.55585275787212
+        }
+      },
+      "timings": {
+        "scalar-p2-lto-off": {
+          "device_us": {
+            "median": 33.941436559,
+            "p25": 33.90082903205,
+            "p75": 33.9902192354
+          },
+          "launch_and_sync_us": {
+            "median": 34.3743125,
+            "p25": 34.3325625,
+            "p75": 34.413359375
+          },
+          "paired_change_percent": {
+            "median": 0.0,
+            "p25": 0.0,
+            "p75": 0.0
+          }
+        },
+        "wide-p2-lto-off": {
+          "device_us": {
+            "median": 20.743906498,
+            "p25": 20.7351250574,
+            "p75": 20.78200038525
+          },
+          "launch_and_sync_us": {
+            "median": 21.181125,
+            "p25": 21.15628125,
+            "p75": 21.219250000000002
+          },
+          "paired_change_percent": {
+            "median": -38.85451162539554,
+            "p25": -38.95842023029044,
+            "p75": -38.74851579507991
+          }
+        },
+        "baseline-repeat": {
+          "device_us": {
+            "median": 33.9202173054,
+            "p25": 33.87145325545,
+            "p75": 33.96581299605
+          },
+          "launch_and_sync_us": {
+            "median": 34.353375,
+            "p25": 34.294921875,
+            "p75": 34.389296875
+          },
+          "paired_change_percent": {
+            "median": -0.1474787613517603,
+            "p25": -0.25916230605400603,
+            "p75": 0.06448419848706921
+          }
+        },
+        "hipblaslt": {
+          "device_us": {
+            "median": 18.9126245677,
+            "p25": 18.8926095143,
+            "p75": 18.9638594165
+          },
+          "launch_and_sync_us": {
+            "median": 19.31303125,
+            "p25": 19.289281250000002,
+            "p75": 19.361171875
+          },
+          "paired_change_percent": {
+            "median": -44.29834477588298,
+            "p25": -44.383554862561226,
+            "p75": -44.092036896619774
+          }
+        }
+      },
+      "hipblaslt": {
+        "version": 100400,
+        "revision": "9811f2ea",
+        "algorithm_index": 62155,
+        "solution_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSU1_GSUAMB_GSUC0_GSUWGMRR0_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SU32_SUM1_SUS256_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGM8_WGMXCC1_WGMXCCGn1",
+        "kernel_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1",
+        "workspace_limit_bytes": 134217728,
+        "workspace_bytes": 0
+      }
+    },
+    "short-k": {
+      "device": {
+        "name": "AMD Instinct MI355X",
+        "target": "gfx950:sramecc+:xnack-",
+        "compute_units": "256",
+        "driver": "71460850",
+        "runtime": "71460850"
+      },
+      "problem": {
+        "name": "short-k",
+        "m": "1024",
+        "n": "1024",
+        "k": "32",
+        "batches": "1",
+        "stride_a": "32",
+        "stride_b": "1024",
+        "beta": "0",
+        "a_base_offset_bytes": "0",
+        "b_base_offset_bytes": "0",
+        "workgroups": "1024"
+      },
+      "launches_per_sample": 256,
+      "paired_change_vs_hipblaslt_percent": {
+        "scalar-p2-lto-off": {
+          "median": 33.72159567395481,
+          "p25": 33.27233538621328,
+          "p75": 33.98428603155914
+        },
+        "wide-p2-lto-off": {
+          "median": 27.52691985536959,
+          "p25": 27.15488304887026,
+          "p75": 27.82194987409714
+        },
+        "baseline-repeat": {
+          "median": 33.788288717786585,
+          "p25": 33.343652101208704,
+          "p75": 34.062814100739274
+        }
+      },
+      "timings": {
+        "scalar-p2-lto-off": {
+          "device_us": {
+            "median": 6.7411325872,
+            "p25": 6.72925589605,
+            "p75": 6.748476531350001
+          },
+          "launch_and_sync_us": {
+            "median": 6.7961875,
+            "p25": 6.784996093749999,
+            "p75": 6.8012285156
+          },
+          "paired_change_percent": {
+            "median": 0.0,
+            "p25": 0.0,
+            "p75": 0.0
+          }
+        },
+        "wide-p2-lto-off": {
+          "device_us": {
+            "median": 6.4237853512,
+            "p25": 6.4201913774,
+            "p75": 6.435115123199999
+          },
+          "launch_and_sync_us": {
+            "median": 6.4831875,
+            "p25": 6.474847656250001,
+            "p75": 6.488265625
+          },
+          "paired_change_percent": {
+            "median": -4.614916025296035,
+            "p25": -4.761882970389253,
+            "p75": -4.5182755071628335
+          }
+        },
+        "baseline-repeat": {
+          "device_us": {
+            "median": 6.7376950756,
+            "p25": 6.7264433019,
+            "p75": 6.749726599100001
+          },
+          "launch_and_sync_us": {
+            "median": 6.79228125,
+            "p25": 6.77699023435,
+            "p75": 6.805796875
+          },
+          "paired_change_percent": {
+            "median": -0.08815440824134768,
+            "p25": -0.3543343193325055,
+            "p75": 0.29618846017057665
+          }
+        },
+        "hipblaslt": {
+          "device_us": {
+            "median": 5.0387810916,
+            "p25": 5.0303398166,
+            "p75": 5.0479962956
+          },
+          "launch_and_sync_us": {
+            "median": 5.0921992188,
+            "p25": 5.08749218755,
+            "p75": 5.0991738281500005
+          },
+          "paired_change_percent": {
+            "median": -25.217763446508744,
+            "p25": -25.36437807013172,
+            "p75": -24.965670964058205
+          }
+        }
+      },
+      "hipblaslt": {
+        "version": 100400,
+        "revision": "9811f2ea",
+        "algorithm_index": 62155,
+        "solution_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSU1_GSUAMB_GSUC0_GSUWGMRR0_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SU32_SUM1_SUS256_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGM8_WGMXCC1_WGMXCCGn1",
+        "kernel_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1",
+        "workspace_limit_bytes": 134217728,
+        "workspace_bytes": 0
+      }
+    },
+    "k-tail": {
+      "device": {
+        "name": "AMD Instinct MI355X",
+        "target": "gfx950:sramecc+:xnack-",
+        "compute_units": "256",
+        "driver": "71460850",
+        "runtime": "71460850"
+      },
+      "problem": {
+        "name": "k-tail",
+        "m": "1024",
+        "n": "1024",
+        "k": "1025",
+        "batches": "1",
+        "stride_a": "1028",
+        "stride_b": "1024",
+        "beta": "0",
+        "a_base_offset_bytes": "0",
+        "b_base_offset_bytes": "0",
+        "workgroups": "1024"
+      },
+      "launches_per_sample": 32,
+      "paired_change_vs_hipblaslt_percent": {
+        "scalar-p2-lto-off": {
+          "median": 74.20338755855227,
+          "p25": 73.9376839284466,
+          "p75": 74.73000076205776
+        },
+        "wide-p2-lto-off": {
+          "median": 72.8808412025771,
+          "p25": 72.51437802132628,
+          "p75": 73.36001039187528
+        },
+        "baseline-repeat": {
+          "median": 74.44295839934665,
+          "p25": 73.83256456686522,
+          "p75": 74.83491632882217
+        }
+      },
+      "timings": {
+        "scalar-p2-lto-off": {
+          "device_us": {
+            "median": 34.7039066255,
+            "p25": 34.665811806899995,
+            "p75": 34.75956246255
+          },
+          "launch_and_sync_us": {
+            "median": 35.12771875,
+            "p25": 35.08209375,
+            "p75": 35.206140625
+          },
+          "paired_change_percent": {
+            "median": 0.0,
+            "p25": 0.0,
+            "p75": 0.0
+          }
+        },
+        "wide-p2-lto-off": {
+          "device_us": {
+            "median": 34.4389043748,
+            "p25": 34.362686798,
+            "p75": 34.49079580605
+          },
+          "launch_and_sync_us": {
+            "median": 34.8655625,
+            "p25": 34.80928125,
+            "p75": 34.921156249999996
+          },
+          "paired_change_percent": {
+            "median": -0.749396769239008,
+            "p25": -0.8869289983718942,
+            "p75": -0.5838539483239258
+          }
+        },
+        "baseline-repeat": {
+          "device_us": {
+            "median": 34.7064360976,
+            "p25": 34.670187160400005,
+            "p75": 34.7601715475
+          },
+          "launch_and_sync_us": {
+            "median": 35.13021875,
+            "p25": 35.100218749999996,
+            "p75": 35.18834375
+          },
+          "paired_change_percent": {
+            "median": -0.0539059036419931,
+            "p25": -0.22291821545156743,
+            "p75": 0.185653124287799
+          }
+        },
+        "hipblaslt": {
+          "device_us": {
+            "median": 19.9113432318,
+            "p25": 19.85571905975,
+            "p75": 19.96698509905
+          },
+          "launch_and_sync_us": {
+            "median": 20.31678125,
+            "p25": 20.28490625,
+            "p75": 20.34928125
+          },
+          "paired_change_percent": {
+            "median": -42.59583501704951,
+            "p25": -42.76882181338912,
+            "p75": -42.50814557495322
+          }
+        }
+      },
+      "hipblaslt": {
+        "version": 100400,
+        "revision": "9811f2ea",
+        "algorithm_index": 62155,
+        "solution_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSU1_GSUAMB_GSUC0_GSUWGMRR0_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SU32_SUM1_SUS256_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGM8_WGMXCC1_WGMXCCGn1",
+        "kernel_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1",
+        "workspace_limit_bytes": 134217728,
+        "workspace_bytes": 0
+      }
+    },
+    "large": {
+      "device": {
+        "name": "AMD Instinct MI355X",
+        "target": "gfx950:sramecc+:xnack-",
+        "compute_units": "256",
+        "driver": "71460850",
+        "runtime": "71460850"
+      },
+      "problem": {
+        "name": "large",
+        "m": "4096",
+        "n": "4096",
+        "k": "4096",
+        "batches": "1",
+        "stride_a": "4096",
+        "stride_b": "4096",
+        "beta": "0",
+        "a_base_offset_bytes": "0",
+        "b_base_offset_bytes": "0",
+        "workgroups": "16384"
+      },
+      "launches_per_sample": 1,
+      "paired_change_vs_hipblaslt_percent": {
+        "scalar-p2-lto-off": {
+          "median": 61.53103896201164,
+          "p25": 60.87143479252387,
+          "p75": 62.207965232006366
+        },
+        "wide-p2-lto-off": {
+          "median": -12.053440756005095,
+          "p25": -12.383071479397806,
+          "p75": -11.825320190890926
+        },
+        "baseline-repeat": {
+          "median": 61.19394860818594,
+          "p25": 60.66641380903471,
+          "p75": 62.02169205154578
+        }
+      },
+      "timings": {
+        "scalar-p2-lto-off": {
+          "device_us": {
+            "median": 1308.4470033646,
+            "p25": 1302.7274608612001,
+            "p75": 1316.32751226425
+          },
+          "launch_and_sync_us": {
+            "median": 1318.213,
+            "p25": 1311.753,
+            "p75": 1325.233
+          },
+          "paired_change_percent": {
+            "median": 0.0,
+            "p25": 0.0,
+            "p75": 0.0
+          }
+        },
+        "wide-p2-lto-off": {
+          "device_us": {
+            "median": 712.4040126801,
+            "p25": 711.2239897251,
+            "p75": 712.90451288225
+          },
+          "launch_and_sync_us": {
+            "median": 721.645,
+            "p25": 720.49,
+            "p75": 722.26
+          },
+          "paired_change_percent": {
+            "median": -45.59433129952394,
+            "p25": -45.823819237534934,
+            "p75": -45.32993185218708
+          }
+        },
+        "baseline-repeat": {
+          "device_us": {
+            "median": 1307.0080280304,
+            "p25": 1302.34700441365,
+            "p75": 1310.44697761535
+          },
+          "launch_and_sync_us": {
+            "median": 1316.194,
+            "p25": 1311.893,
+            "p75": 1319.6779999999999
+          },
+          "paired_change_percent": {
+            "median": -0.23964181415797592,
+            "p25": -0.5119283496183291,
+            "p75": 0.3348241936263485
+          }
+        },
+        "hipblaslt": {
+          "device_us": {
+            "median": 808.6450099945,
+            "p25": 807.46448040005,
+            "p75": 813.7040138245
+          },
+          "launch_and_sync_us": {
+            "median": 818.453,
+            "p25": 817.203,
+            "p75": 823.313
+          },
+          "paired_change_percent": {
+            "median": -38.0923934851198,
+            "p25": -38.350745739869936,
+            "p75": -37.83855774181529
+          }
+        }
+      },
+      "hipblaslt": {
+        "version": 100400,
+        "revision": "9811f2ea",
+        "algorithm_index": 62155,
+        "solution_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSU1_GSUAMB_GSUC0_GSUWGMRR0_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SU32_SUM1_SUS256_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGM8_WGMXCC1_WGMXCCGn1",
+        "kernel_name": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_CB0_CD1_1_CLR1_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PGL0_PGR2_PLR1_PKA1_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1",
+        "workspace_limit_bytes": 134217728,
+        "workspace_bytes": 0
+      }
+    }
+  },
+  "failures": {},
+  "baseline": "scalar-p2-lto-off",
+  "same_image_control": "baseline-repeat",
+  "production_profile": "hipblaslt",
+  "timing_mode": "batched-stream-events"
+}

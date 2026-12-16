@@ -165,6 +165,37 @@ checks before it records the first sample.
 | `k0-verify/verification.json` | Correctness and selected hipBLASLt solution per workload |
 | `k0-timing/results.json`, `k0-timing/*.tsv` | Timing summaries and raw launch samples |
 
+## Run K0 on gfx942 or gfx950
+
+Use a container with a ROCm LLVM development SDK to build the images. Run
+them in a container with HIP and an installed hipBLASLt catalog for the
+same GPU target. The run checks the device against the manifest before
+loading the code objects. The same analyzer reads results for all three
+targets.
+
+```sh
+bench=projects/hipblaslt/tensilelite-codegen/bench
+target=gfx942                       # or gfx950
+run_dir=/out/k0-$target              # writable output mounted in both containers
+rocm="${ROCM_PATH:-/opt/rocm}"
+llvm_bin="${LLVM_BIN:-$rocm/lib/llvm/bin}"
+python3 -B "$bench/gfx90a.py" build --target "$target" --rocm "$rocm" \
+  --llvm-bin "$llvm_bin" --jobs 2 --output "$run_dir/images" \
+  --staging scalar --prefetch 2 --lto on --lto off
+python3 -B "$bench/gfx90a.py" run --rocm "$rocm" \
+  --manifest "$run_dir/images/manifest.json" --output "$run_dir/timing" \
+  --time-hipblaslt --batch-timing --warmups 10 --rounds 31 \
+  --case aligned --case short-k --case k-tail --case large
+python3 -B "$bench/analyze-gfx90a-k0.py" --manifest "$run_dir/images/manifest.json" \
+  --run-dir "$run_dir/timing" --by-context
+```
+
+The example checks all 15 workloads for correctness before timing the four
+selected cases. The `device_us` and `launch_and_sync_us` values already
+report time per launch. `launches_per_sample` records how many launches
+contributed to each sample. The early-publication, alternating-load, and
+experimental machine-scheduler comparisons apply to gfx90a.
+
 ## Change the K0 experiment settings
 
 | Setting | Values |
@@ -452,9 +483,9 @@ Median GPU time per launch, with LTO enabled for the generated profiles:
 
 | Workload | Installed hipBLASLt | Prefetch 1 | Prefetch 2 | Prefetch 2, early publication |
 | --- | ---: | ---: | ---: | ---: |
-| Aligned | 339.20 µs | 384.08 µs | 379.96 µs | 378.32 µs |
+| Aligned | 678.40 µs | 768.16 µs | 759.91 µs | 756.64 µs |
 | Large | 33.50 ms | 36.21 ms | 36.13 ms | 35.77 ms |
-| Short K | 17.22 µs | 20.16 µs | 20.43 µs | 21.13 µs |
+| Short K | 137.74 µs | 161.30 µs | 163.42 µs | 169.04 µs |
 | K-tail | 790.08 µs | 1,237.91 µs | 1,313.27 µs | 1,304.95 µs |
 
 In matched prefetch-2 comparisons, 26 of 30 early-publication results overlapped
@@ -486,9 +517,9 @@ Median GPU time per launch from 101 measured rounds, with LTO on for LLVM:
 
 | Workload | Installed hipBLASLt | Prefetch 2 | Early publication | Alternating loads |
 | --- | ---: | ---: | ---: | ---: |
-| Aligned | 340.28 µs | 383.92 µs | 384.28 µs | 375.04 µs |
+| Aligned | 680.56 µs | 767.84 µs | 768.56 µs | 750.08 µs |
 | Large | 33.48 ms | 36.15 ms | 35.75 ms | 34.90 ms |
-| Short K | 17.38 µs | 20.57 µs | 21.18 µs | 20.93 µs |
+| Short K | 139.06 µs | 164.54 µs | 169.48 µs | 167.48 µs |
 | K-tail | 788.64 µs | 1,312.47 µs | 1,303.83 µs | 1,301.43 µs |
 
 On `large`, alternating loads reduced paired time relative to default
@@ -521,6 +552,47 @@ test exercised the container's installed gfx942 library. The LLVM K0
 comparisons above used gfx90a. Slurm recorded **1 min 11 sec** for the job and
 **1 min 8 sec** for the container step, which includes container setup,
 smoke-test compilation, and execution. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
+
+## gfx942 and gfx950 LLVM K0 results on Alola
+
+Slurm jobs `68881399` and `68881412` ran on one Markham MI300X (gfx942)
+and one MI355X (gfx950), respectively. The runs used the generator and runner
+code in commit `a53a1345a7030ae4084d1eae05e0574aa12447f6`. The pinned
+ROCm 7.2.4 LLVM 22 container built the code objects. Staged ROCm containers
+compiled the benchmark and ran it against their installed hipBLASLt catalogs.
+Both profiles on each GPU passed all 15 correctness workloads against
+CPU GEMM and hipBLASLt. The four selected workloads used 10 warmup rounds
+and 31 measured rounds.
+
+Median GPU time per launch in microseconds:
+
+| GPU target | Workload | Installed hipBLASLt | Scalar, LTO off | Other generated profile |
+| --- | --- | ---: | ---: | ---: |
+| gfx942 | `aligned` | 23.06 | 39.98 | 39.80 |
+| gfx942 | `short-k` | 5.98 | 7.97 | 8.16 |
+| gfx942 | `k-tail` | 24.37 | 41.13 | 40.77 |
+| gfx942 | `large` | 1,177.32 | 1,831.86 | 1,817.47 |
+| gfx950 | `aligned` | 18.91 | 33.94 | 20.74 |
+| gfx950 | `short-k` | 5.04 | 6.74 | 6.42 |
+| gfx950 | `k-tail` | 19.91 | 34.70 | 34.44 |
+| gfx950 | `large` | 808.65 | 1,308.45 | 712.40 |
+
+The other gfx942 profile uses scalar staging with LTO on. Installed
+hipBLASLt was faster than both profiles on all four timed workloads.
+[gfx942 timing results](results/gfx942-k0-alola-20261215/results.json)
+[gfx942 correctness](results/gfx942-k0-alola-20261215/verification.json)
+[gfx942 build manifest](results/gfx942-k0-alola-20261215/manifest.json)
+[gfx942 paired analysis](results/gfx942-k0-alola-20261215/analysis.tsv)
+
+The other gfx950 profile uses wide staging with LTO off. On `large`, it
+took **12.05% less time** than installed hipBLASLt by paired median. The
+middle half of paired changes ranged from −12.38% to −11.83%. Installed
+hipBLASLt led on the other three workloads. These results cover one run
+per GPU.
+[gfx950 timing results](results/gfx950-k0-alola-20261215/results.json)
+[gfx950 correctness](results/gfx950-k0-alola-20261215/verification.json)
+[gfx950 build manifest](results/gfx950-k0-alola-20261215/manifest.json)
+[gfx950 paired analysis](results/gfx950-k0-alola-20261215/analysis.tsv)
 
 ## Time grouped K1 separately
 

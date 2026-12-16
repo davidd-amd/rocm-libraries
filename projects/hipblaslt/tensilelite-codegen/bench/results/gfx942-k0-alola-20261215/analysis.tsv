@@ -1,0 +1,9 @@
+case	contrast	contexts	rounds	median_pct	p25_pct	p75_pct	aa_band_pct	signal
+aligned	hipblaslt->scalar-p2-lto-on	1	31	72.54915951229069	69.69961174574382	74.61389696208136	2.1177015790427602	positive beyond A/A
+k-tail	hipblaslt->scalar-p2-lto-on	1	31	67.49514050254115	65.02411248670937	69.6556075249773	2.444747116870241	positive beyond A/A
+large	hipblaslt->scalar-p2-lto-on	1	31	54.94668405766705	53.88171775589209	56.38479613909626	1.608510518631772	positive beyond A/A
+short-k	hipblaslt->scalar-p2-lto-on	1	31	37.06547570520517	34.890019007188656	37.86923225961349	0.33185927112286295	positive beyond A/A
+short-k	lto off->on [staging=scalar, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	31	2.4991157770824683	2.291998557585948	2.7440510966585276	0.33185927112286295	positive beyond A/A
+large	lto off->on [staging=scalar, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-0.514298734246081	-1.9806273221996642	0.3432719761010659	1.608510518631772	overlaps A/A
+k-tail	lto off->on [staging=scalar, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-0.46309470905285766	-1.7479570030351672	0.9239610078143603	2.444747116870241	overlaps A/A
+aligned	lto off->on [staging=scalar, prefetch=2, backend_opt=2, scheduler=default, lds_publish=default]	1	31	-0.394219032339734	-1.633993728039906	0.9427864960788009	2.1177015790427602	overlaps A/A
