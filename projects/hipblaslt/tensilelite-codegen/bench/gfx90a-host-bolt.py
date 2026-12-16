@@ -124,20 +124,34 @@ def verify(args, stock, optimized, work, requests, native):
     subprocess.run([*checker, SOURCE / "tests/fixtures/k0.s"], check=True)
     subprocess.run([*checker, SOURCE / "tests/fixtures/k1/kernel.s", "--k1"], check=True)
     for name, request in requests.items():
-        images = []
-        for role, generator in (("stock", stock), ("bolt", optimized)):
-            prefix = work / f"{name}-{role}"
-            asm = prefix.with_suffix(".s")
-            obj = prefix.with_suffix(".o")
-            image = prefix.with_suffix(".hsaco")
-            subprocess.run([generator, *request, "--target", "gfx90a", "--output", asm],
-                           check=True, env=native)
+        command = [*request, "--target", "gfx90a", "--output"]
+        stock_asm = work / f"{name}-stock.s"
+        candidate_asm = work / f"{name}-bolt.s"
+        subprocess.run([stock, *command, stock_asm], check=True, env=native)
+        subprocess.run([optimized, *command, candidate_asm], check=True, env=native)
+        expected = stock_asm.read_bytes()
+        require_equal_bytes(expected, candidate_asm.read_bytes(), f"{work.name} {name} assembly")
+
+        repeated_asm = work / f"{name}-bolt-repeat.s"
+        subprocess.run([optimized, *command, repeated_asm], check=True, env=native)
+        require_equal_bytes(expected, repeated_asm.read_bytes(), f"{work.name} {name} repeat assembly")
+
+        for asm in (stock_asm, candidate_asm):
             subprocess.run([args.llvm_mc, "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx90a",
-                            "-filetype=obj", asm, "-o", obj], check=True)
-            subprocess.run([args.lld, "-shared", "--no-undefined", obj, "-o", image], check=True)
-            images.append(image.read_bytes())
-        require_equal_bytes(*images, f"{work.name} {name} linked HSACO")
-    print(f"{work.name}: full assembly, ELF and linked HSACO matched stock LLVM", flush=True)
+                            "-filetype=obj", asm, "-o", asm.with_suffix(".o")], check=True)
+        stock_obj = stock_asm.with_suffix(".o")
+        candidate_obj = candidate_asm.with_suffix(".o")
+        require_equal_bytes(stock_obj.read_bytes(), candidate_obj.read_bytes(),
+                            f"{work.name} {name} assembled ELF")
+
+        for obj in (stock_obj, candidate_obj):
+            subprocess.run([args.lld, "-shared", "--no-undefined", obj,
+                            "-o", obj.with_suffix(".hsaco")], check=True)
+        require_equal_bytes(stock_obj.with_suffix(".hsaco").read_bytes(),
+                            candidate_obj.with_suffix(".hsaco").read_bytes(),
+                            f"{work.name} {name} linked HSACO")
+    print(f"{work.name}: repeatable assembly, ELF and linked HSACO matched stock LLVM for every request",
+          flush=True)
 
 
 def child_cpu_ms():
