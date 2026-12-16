@@ -218,6 +218,32 @@ The BOLT executables also matched the independent stock LLVM generator's
 full assembly, assembled ELF and linked HSACO for K0 prefetch 0, 1 and 2
 and for K1. The default build still emits the original host executable.
 
+### Where BOLT reduced CPU time
+
+Separate phase-instrumented builds used the same LLVM pipeline and BOLT
+profile. The table shows the median paired CPU-time reduction from
+18 interleaved rounds per case.
+
+| gfx90a request | Device LTO | IR optimization | AMDGPU backend |
+| --- | --- | ---: | ---: |
+| K0 prefetch 2 | On | 21.0% | 14.3% |
+| K1 | On | 18.3% | 10.5% |
+| K0 prefetch 2 | Off | 17.0% | 7.8% |
+| K1 | Off | 17.2% | 8.6% |
+
+The backend still took the most CPU time. LLVM pass timings identified
+SelectionDAG instruction selection among its largest passes. A BOLT
+build with function ordering disabled took 0.7–1.2 ms longer than the
+existing layout across the four profiled cases. Alternative layouts,
+huge pages, early IR simplification, and narrower DAG combiner settings
+showed no consistent CPU gain. Disabling the DAG combiner changed every
+tested assembly file, so the workflow keeps the existing LLVM passes
+and BOLT settings.
+
+The uninstrumented CMake target rerun measured a 9.3–12.7% end-to-end
+CPU reduction over 48 pairs per case. K0 prefetch 0, 1 and 2 and K1 again
+matched stock LLVM through assembly, ELF and linked HSACO in both builds.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
