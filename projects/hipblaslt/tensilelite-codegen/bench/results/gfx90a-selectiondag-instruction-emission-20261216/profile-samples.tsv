@@ -1,0 +1,181 @@
+lto	request	stage	symbol	samples
+on	k0-pgr2	insertion and postprocessing	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	34
+on	k0-pgr2	emitter setup and special nodes	llvm::AMDGPUGenRegisterInfo::getSubClassWithSubReg(llvm::TargetRegisterClass const*, unsigned int) const	6
+on	k0-pgr2	emitter setup and special nodes	runtime/library	6
+on	k0-pgr2	virtual-register definitions	llvm::InstrEmitter::CreateVirtualRegisters(llvm::SDNode*, llvm::MachineInstrBuilder&, llvm::MCInstrDesc const&, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	5
+on	k0-pgr2	virtual-register definitions	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	5
+on	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	4
+on	k0-pgr2	operand construction	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	4
+on	k0-pgr2	operand construction	llvm::InstrEmitter::AddRegisterOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	4
+on	k0-pgr2	operand construction	llvm::InstrEmitter::AddOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	3
+on	k0-pgr2	insertion and postprocessing	llvm::AMDGPU::getNamedOperandIdx(unsigned short, llvm::AMDGPU::OpName)	3
+on	k0-pgr2	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)	3
+on	k0-pgr2	emitter setup and special nodes	llvm::InstrEmitter::EmitSpecialNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+on	k0-pgr2	virtual-register definitions	llvm::SIRegisterInfo::getEquivalentVGPRClass(llvm::TargetRegisterClass const*) const	2
+on	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::MachineInstr(llvm::MachineFunction&, llvm::MCInstrDesc const&, llvm::DebugLoc, bool)	2
+on	k0-pgr2	operand construction	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	2
+on	k0-pgr2	insertion and postprocessing	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	2
+on	k0-pgr2	emitter setup and special nodes	llvm::TargetRegisterInfo::getMatchingSuperRegClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*, unsigned int) const (.localalias)	2
+on	k0-pgr2	emitter setup and special nodes	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	2
+on	k0-pgr2	virtual-register definitions	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	2
+on	k0-pgr2	operand construction	llvm::MachineRegisterInfo::constrainRegClass(llvm::Register, llvm::TargetRegisterClass const*, unsigned int)	2
+on	k0-pgr2	emitter setup and special nodes	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	2
+on	k0-pgr2	virtual-register definitions	llvm::SIRegisterInfo::isDivergentRegClass(llvm::TargetRegisterClass const*) const	2
+on	k0-pgr2	insertion and postprocessing	llvm::MachineInstr::addRegOperandsToUseLists(llvm::MachineRegisterInfo&)	2
+on	k0-pgr2	insertion and postprocessing	llvm::SIRegisterInfo::getRegClassForReg(llvm::MachineRegisterInfo const&, llvm::Register) const	2
+on	k0-pgr2	emitter setup and special nodes	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	1
+on	k0-pgr2	emitter setup and special nodes	llvm::InstrEmitter::AddRegisterOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	1
+on	k0-pgr2	emitter setup and special nodes	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+on	k0-pgr2	insertion and postprocessing	llvm::SITargetLowering::AdjustInstrPostInstrSelection(llvm::MachineInstr&, llvm::SDNode*) const	1
+on	k0-pgr2	insertion and postprocessing	llvm::InstrEmitter::EmitCopyFromReg(llvm::SDValue, bool, llvm::Register, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+on	k0-pgr2	insertion and postprocessing	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	1
+on	k0-pgr2	operand construction	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	1
+on	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::addImplicitDefUseOperands(llvm::MachineFunction&) (.localalias)	1
+on	k0-pgr2	operand construction	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+on	k0-pgr2	virtual-register definitions	runtime/library	1
+on	k0-pgr2	emitter setup and special nodes	llvm::TargetMachine::usesPhysRegsForValues() const	1
+on	k0-pgr2	virtual-register definitions	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	1
+on	k0-pgr2	insertion and postprocessing	llvm::SIInstrInfo::legalizeOperandsVOP3(llvm::MachineRegisterInfo&, llvm::MachineInstr&) const	1
+on	k0-pgr2	insertion and postprocessing	llvm::ilist_traits<llvm::MachineInstr>::addNodeToList(llvm::MachineInstr*)	1
+on	k0-pgr2	operand construction	llvm::SIRegisterInfo::getRegClass(unsigned int) const	1
+on	k0-pgr2	emitter setup and special nodes	llvm::MachineFunction::CreateMachineInstr(llvm::MCInstrDesc const&, llvm::DebugLoc, bool) (.localalias)	1
+on	k0-pgr2	virtual-register definitions	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	1
+on	k0-pgr2	metadata and insertion tracking	llvm::MachineInstr::isCandidateForAdditionalCallInfo(llvm::MachineInstr::QueryType) const	1
+on	k0-pgr2	emitter setup and special nodes	llvm::BuildMI(llvm::MachineFunction&, llvm::MIMetadata const&, llvm::MCInstrDesc const&, llvm::Register)	1
+on	k0-pgr2	schedule traversal	llvm::GCNSubtarget::getInstrInfo() const	1
+on	k0-pgr2	emitter setup and special nodes	llvm::BuildMI(llvm::MachineFunction&, llvm::MIMetadata const&, llvm::MCInstrDesc const&)	1
+on	k1	insertion and postprocessing	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	27
+on	k1	operand construction	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	12
+on	k1	emitter setup and special nodes	runtime/library	11
+on	k1	emitter setup and special nodes	llvm::MachineInstr::MachineInstr(llvm::MachineFunction&, llvm::MCInstrDesc const&, llvm::DebugLoc, bool)	8
+on	k1	emitter setup and special nodes	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	8
+on	k1	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)	6
+on	k1	virtual-register definitions	llvm::InstrEmitter::CreateVirtualRegisters(llvm::SDNode*, llvm::MachineInstrBuilder&, llvm::MCInstrDesc const&, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	4
+on	k1	operand construction	llvm::InstrEmitter::AddOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	4
+on	k1	virtual-register definitions	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	4
+on	k1	insertion and postprocessing	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	4
+on	k1	operand construction	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	4
+on	k1	emitter setup and special nodes	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	4
+on	k1	insertion and postprocessing	llvm::AMDGPU::getNamedOperandIdx(unsigned short, llvm::AMDGPU::OpName)	4
+on	k1	operand construction	runtime/library	3
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+on	k1	operand construction	llvm::InstrEmitter::AddRegisterOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	3
+on	k1	operand construction	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+on	k1	emitter setup and special nodes	llvm::MachineFunction::CreateMachineInstr(llvm::MCInstrDesc const&, llvm::DebugLoc, bool) (.localalias)	2
+on	k1	virtual-register definitions	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	2
+on	k1	emitter setup and special nodes	llvm::BuildMI(llvm::MachineFunction&, llvm::MIMetadata const&, llvm::MCInstrDesc const&)	2
+on	k1	virtual-register definitions	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	2
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitSpecialNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	2
+on	k1	insertion and postprocessing	llvm::SIInstrInfo::findUsedSGPR(llvm::MachineInstr const&, int*) const	2
+on	k1	virtual-register definitions	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	2
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitRegSequence(llvm::SDNode*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool)	2
+on	k1	virtual-register definitions	llvm::SIRegisterInfo::getRegClass(unsigned int) const	2
+on	k1	emitter setup and special nodes	llvm::AMDGPUGenRegisterInfo::getSubClassWithSubReg(llvm::TargetRegisterClass const*, unsigned int) const	2
+on	k1	virtual-register definitions	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	2
+on	k1	insertion and postprocessing	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	2
+on	k1	insertion and postprocessing	llvm::SIInstrInfo::legalizeOperandsVOP3(llvm::MachineRegisterInfo&, llvm::MachineInstr&) const	2
+on	k1	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)::$_0::operator()(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&) const	1
+on	k1	insertion and postprocessing	llvm::SIInstrInfo::legalizeOpWithMove(llvm::MachineInstr&, unsigned int) const	1
+on	k1	virtual-register definitions	llvm::MachineRegisterInfo::createIncompleteVirtualRegister(llvm::StringRef) (.localalias)	1
+on	k1	emitter setup and special nodes	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	1
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::ConstrainForSubReg(llvm::Register, unsigned int, llvm::MVT, bool, llvm::DebugLoc const&)	1
+on	k1	metadata and insertion tracking	llvm::MachineInstr::isCandidateForAdditionalCallInfo(llvm::MachineInstr::QueryType) const	1
+on	k1	metadata and insertion tracking	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)::$_0::operator()(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&) const	1
+on	k1	operand construction	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+on	k1	operand construction	llvm::BuildMI(llvm::MachineBasicBlock&, llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>, llvm::MIMetadata const&, llvm::MCInstrDesc const&, llvm::Register)	1
+on	k1	virtual-register definitions	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	1
+on	k1	insertion and postprocessing	bool llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::LookupBucketFor<llvm::SDValue>(llvm::SDValue const&, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*&)	1
+on	k1	emitter setup and special nodes	llvm::BuildMI(llvm::MachineBasicBlock&, llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>, llvm::MIMetadata const&, llvm::MCInstrDesc const&, llvm::Register)	1
+on	k1	virtual-register definitions	llvm::SIRegisterInfo::isDivergentRegClass(llvm::TargetRegisterClass const*) const	1
+on	k1	insertion and postprocessing	llvm::MachineInstr::addRegOperandsToUseLists(llvm::MachineRegisterInfo&)	1
+on	k1	insertion and postprocessing	llvm::TargetRegisterInfo::getAllocatableClass(llvm::TargetRegisterClass const*) const (.part.0.isra.0)	1
+on	k1	virtual-register definitions	runtime/library	1
+on	k1	emitter setup and special nodes	llvm::TargetRegisterInfo::getMatchingSuperRegClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*, unsigned int) const (.localalias)	1
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitSubregNode(llvm::SDNode*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool)	1
+on	k1	emitter setup and special nodes	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+on	k1	insertion and postprocessing	llvm::MachineInstr::MachineInstr(llvm::MachineFunction&, llvm::MCInstrDesc const&, llvm::DebugLoc, bool)	1
+off	k0-pgr2	insertion and postprocessing	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	25
+off	k0-pgr2	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)	12
+off	k0-pgr2	virtual-register definitions	runtime/library	9
+off	k0-pgr2	operand construction	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	6
+off	k0-pgr2	emitter setup and special nodes	llvm::AMDGPUGenRegisterInfo::getSubClassWithSubReg(llvm::TargetRegisterClass const*, unsigned int) const	5
+off	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	5
+off	k0-pgr2	virtual-register definitions	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	4
+off	k0-pgr2	operand construction	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	4
+off	k0-pgr2	emitter setup and special nodes	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	4
+off	k0-pgr2	virtual-register definitions	llvm::InstrEmitter::CreateVirtualRegisters(llvm::SDNode*, llvm::MachineInstrBuilder&, llvm::MCInstrDesc const&, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	4
+off	k0-pgr2	virtual-register definitions	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	4
+off	k0-pgr2	operand construction	llvm::InstrEmitter::AddRegisterOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	3
+off	k0-pgr2	emitter setup and special nodes	runtime/library	3
+off	k0-pgr2	virtual-register definitions	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	3
+off	k0-pgr2	operand construction	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+off	k0-pgr2	operand construction	llvm::InstrEmitter::AddOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	3
+off	k0-pgr2	insertion and postprocessing	llvm::AMDGPU::getNamedOperandIdx(unsigned short, llvm::AMDGPU::OpName)	3
+off	k0-pgr2	operand construction	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	3
+off	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::addImplicitDefUseOperands(llvm::MachineFunction&) (.localalias)	3
+off	k0-pgr2	insertion and postprocessing	llvm::SIInstrInfo::findUsedSGPR(llvm::MachineInstr const&, int*) const	2
+off	k0-pgr2	virtual-register definitions	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	2
+off	k0-pgr2	insertion and postprocessing	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	2
+off	k0-pgr2	operand construction	runtime/library	2
+off	k0-pgr2	virtual-register definitions	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	2
+off	k0-pgr2	emitter setup and special nodes	llvm::InstrEmitter::EmitSpecialNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	2
+off	k0-pgr2	emitter setup and special nodes	llvm::MachineInstr::MachineInstr(llvm::MachineFunction&, llvm::MCInstrDesc const&, llvm::DebugLoc, bool)	2
+off	k0-pgr2	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)::$_0::operator()(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&) const	1
+off	k0-pgr2	virtual-register definitions	llvm::SIInstrInfo::getRegClass(llvm::MCInstrDesc const&, unsigned int, llvm::TargetRegisterInfo const*) const	1
+off	k0-pgr2	virtual-register definitions	llvm::SITargetLowering::getRegClassFor(llvm::MVT, bool) const	1
+off	k0-pgr2	operand construction	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	1
+off	k0-pgr2	emitter setup and special nodes	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	1
+off	k0-pgr2	metadata and insertion tracking	llvm::MachineInstr::isCandidateForAdditionalCallInfo(llvm::MachineInstr::QueryType) const	1
+off	k0-pgr2	operand construction	llvm::SIInstrInfo::getRegClass(llvm::MCInstrDesc const&, unsigned int, llvm::TargetRegisterInfo const*) const	1
+off	k0-pgr2	emitter setup and special nodes	llvm::MachineFunction::CreateMachineInstr(llvm::MCInstrDesc const&, llvm::DebugLoc, bool) (.localalias)	1
+off	k0-pgr2	virtual-register definitions	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	1
+off	k0-pgr2	insertion and postprocessing	llvm::SIInstrInfo::legalizeOperandsVOP3(llvm::MachineRegisterInfo&, llvm::MachineInstr&) const	1
+off	k0-pgr2	emitter setup and special nodes	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	1
+off	k0-pgr2	emitter setup and special nodes	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	1
+off	k0-pgr2	operand construction	llvm::MachineRegisterInfo::constrainRegClass(llvm::Register, llvm::TargetRegisterClass const*, unsigned int)	1
+off	k1	insertion and postprocessing	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	31
+off	k1	emitter setup and special nodes	llvm::MachineInstr::MachineInstr(llvm::MachineFunction&, llvm::MCInstrDesc const&, llvm::DebugLoc, bool)	7
+off	k1	operand construction	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	6
+off	k1	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)	5
+off	k1	virtual-register definitions	llvm::InstrEmitter::CreateVirtualRegisters(llvm::SDNode*, llvm::MachineInstrBuilder&, llvm::MCInstrDesc const&, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	4
+off	k1	operand construction	llvm::InstrEmitter::AddOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	3
+off	k1	emitter setup and special nodes	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	3
+off	k1	emitter setup and special nodes	llvm::MachineInstr::addImplicitDefUseOperands(llvm::MachineFunction&) (.localalias)	3
+off	k1	schedule traversal	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)::$_0::operator()(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&) const	3
+off	k1	insertion and postprocessing	llvm::MachineRegisterInfo::addRegOperandToUseList(llvm::MachineOperand*)	3
+off	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+off	k1	operand construction	llvm::InstrEmitter::getVR(llvm::SDValue, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	3
+off	k1	emitter setup and special nodes	runtime/library	3
+off	k1	metadata and insertion tracking	llvm::ScheduleDAGSDNodes::EmitSchedule(llvm::MachineInstrBundleIterator<llvm::MachineInstr, false>&)::$_0::operator()(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&) const	3
+off	k1	insertion and postprocessing	llvm::AMDGPU::getNamedOperandIdx(unsigned short, llvm::AMDGPU::OpName)	3
+off	k1	insertion and postprocessing	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	2
+off	k1	virtual-register definitions	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	2
+off	k1	virtual-register definitions	std::pair<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*, bool> llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::lookupOrInsertIntoBucket<llvm::SDValue, llvm::Register>(llvm::SDValue&&, llvm::Register&&)	2
+off	k1	virtual-register definitions	runtime/library	2
+off	k1	virtual-register definitions	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	2
+off	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitSpecialNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	2
+off	k1	operand construction	llvm::InstrEmitter::AddRegisterOperand(llvm::MachineInstrBuilder&, llvm::SDValue, unsigned int, llvm::MCInstrDesc const*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool, bool)	2
+off	k1	virtual-register definitions	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	2
+off	k1	emitter setup and special nodes	llvm::DenseMapBase<llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>, llvm::SDValue, llvm::Register, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::moveFromOldBuckets(llvm::iterator_range<llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>*>)	2
+off	k1	insertion and postprocessing	llvm::SIInstrInfo::findUsedSGPR(llvm::MachineInstr const&, int*) const	1
+off	k1	operand construction	runtime/library	1
+off	k1	operand construction	llvm::SIRegisterInfo::getProperlyAlignedRC(llvm::TargetRegisterClass const*) const	1
+off	k1	emitter setup and special nodes	llvm::MachineInstr::addOperand(llvm::MachineFunction&, llvm::MachineOperand const&) (.localalias)	1
+off	k1	emitter setup and special nodes	llvm::MachineRegisterInfo::createIncompleteVirtualRegister(llvm::StringRef) (.localalias)	1
+off	k1	operand construction	llvm::InstrEmitter::EmitMachineNode(llvm::SDNode*, bool, bool, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+off	k1	insertion and postprocessing	llvm::InstrEmitter::EmitCopyFromReg(llvm::SDValue, bool, llvm::Register, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&)	1
+off	k1	schedule traversal	llvm::GCNSubtarget::getInstrInfo() const	1
+off	k1	emitter setup and special nodes	llvm::InstrEmitter::EmitRegSequence(llvm::SDNode*, llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>&, bool, bool)	1
+off	k1	operand construction	llvm::ilist_traits<llvm::MachineInstr>::addNodeToList(llvm::MachineInstr*)	1
+off	k1	emitter setup and special nodes	llvm::MachineInstr::addRegOperandsToUseLists(llvm::MachineRegisterInfo&)	1
+off	k1	insertion and postprocessing	llvm::ilist_traits<llvm::MachineInstr>::addNodeToList(llvm::MachineInstr*)	1
+off	k1	emitter setup and special nodes	llvm::AMDGPUGenRegisterInfo::getSubClassWithSubReg(llvm::TargetRegisterClass const*, unsigned int) const	1
+off	k1	insertion and postprocessing	llvm::SIRegisterInfo::getRegClassForReg(llvm::MachineRegisterInfo const&, llvm::Register) const	1
+off	k1	insertion and postprocessing	llvm::MachineFunction::CreateMachineInstr(llvm::MCInstrDesc const&, llvm::DebugLoc, bool) (.localalias)	1
+off	k1	emitter setup and special nodes	llvm::TargetRegisterInfo::getMatchingSuperRegClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*, unsigned int) const (.localalias)	1
+off	k1	emitter setup and special nodes	llvm::TargetMachine::usesPhysRegsForValues() const	1
+off	k1	operand construction	llvm::TargetRegisterInfo::getCommonSubClass(llvm::TargetRegisterClass const*, llvm::TargetRegisterClass const*) const	1
+off	k1	operand construction	llvm::MachineInstr::addRegOperandsToUseLists(llvm::MachineRegisterInfo&)	1
+off	k1	emitter setup and special nodes	llvm::MachineFunction::CreateMachineInstr(llvm::MCInstrDesc const&, llvm::DebugLoc, bool) (.localalias)	1
+off	k1	emitter setup and special nodes	llvm::SmallDenseMap<llvm::SDValue, llvm::Register, 16u, llvm::DenseMapInfo<llvm::SDValue, void>, llvm::detail::DenseMapPair<llvm::SDValue, llvm::Register>>::grow(unsigned int)	1
+off	k1	virtual-register definitions	non-virtual thunk to llvm::SIMachineFunctionInfo::MRI_NoteNewVirtualRegister(llvm::Register)	1

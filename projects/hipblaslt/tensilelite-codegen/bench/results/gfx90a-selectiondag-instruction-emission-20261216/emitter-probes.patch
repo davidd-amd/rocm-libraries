@@ -1,0 +1,202 @@
+--- a/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp
+@@ -13,6 +13,7 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "InstrEmitter.h"
++#include "EmissionProbe.h"
+ #include "SDNodeDbgValue.h"
+ #include "llvm/BinaryFormat/Dwarf.h"
+ #include "llvm/CodeGen/MachineConstantPool.h"
+@@ -407,22 +408,31 @@
+     MIB.addFPImm(F->getConstantFPValue());
+   } else if (RegisterSDNode *R = dyn_cast<RegisterSDNode>(Op)) {
+     Register VReg = R->getReg();
+-    MVT OpVT = Op.getSimpleValueType();
+-    const TargetRegisterClass *IIRC =
+-        II ? TRI->getAllocatableClass(TII->getRegClass(*II, IIOpNum, TRI))
+-           : nullptr;
+-    const TargetRegisterClass *OpRC =
+-        TLI->isTypeLegal(OpVT)
+-            ? TLI->getRegClassFor(OpVT,
+-                                  Op.getNode()->isDivergent() ||
+-                                      (IIRC && TRI->isDivergentRegClass(IIRC)))
+-            : nullptr;
+-
+-    if (OpRC && IIRC && OpRC != IIRC && VReg.isVirtual()) {
+-      Register NewVReg = MRI->createVirtualRegister(IIRC);
+-      BuildMI(*MBB, InsertPos, Op.getNode()->getDebugLoc(),
+-               TII->get(TargetOpcode::COPY), NewVReg).addReg(VReg);
+-      VReg = NewVReg;
++    auto &Probe = emissionProbe();
++    const bool IsVirtual = VReg.isVirtual();
++    const bool SkipClasses = (Probe.Mode & 1) && !IsVirtual;
++    if (Probe.Count && !IsVirtual) {
++      ++Probe.PhysicalOperands;
++      Probe.SkippedRegisterClasses += SkipClasses;
++    }
++    if (!SkipClasses) {
++      MVT OpVT = Op.getSimpleValueType();
++      const TargetRegisterClass *IIRC =
++          II ? TRI->getAllocatableClass(TII->getRegClass(*II, IIOpNum, TRI))
++             : nullptr;
++      const TargetRegisterClass *OpRC =
++          TLI->isTypeLegal(OpVT)
++              ? TLI->getRegClassFor(OpVT,
++                                    Op.getNode()->isDivergent() ||
++                                        (IIRC && TRI->isDivergentRegClass(IIRC)))
++              : nullptr;
++
++      if (OpRC && IIRC && OpRC != IIRC && IsVirtual) {
++        Register NewVReg = MRI->createVirtualRegister(IIRC);
++        BuildMI(*MBB, InsertPos, Op.getNode()->getDebugLoc(),
++                 TII->get(TargetOpcode::COPY), NewVReg).addReg(VReg);
++        VReg = NewVReg;
++      }
+     }
+     // Turn additional physreg operands into implicit uses on non-variadic
+     // instructions. This is used by call and return instructions passing
+@@ -1052,8 +1062,19 @@
+            "#operands for dag node doesn't match .td file!");
+ #endif
+
+-  // Create the new machine instruction.
+-  MachineInstrBuilder MIB = BuildMI(*MF, Node->getDebugLoc(), II);
++  auto &Probe = emissionProbe();
++  const unsigned ImplicitRegs = II.implicit_defs().size() + II.implicit_uses().size();
++  const bool DeferImplicit = (Probe.Mode & 2) && ImplicitRegs &&
++      !II.isVariadic() && !ScratchRegs && !NumImpUses &&
++      NumDefs <= NumResults && NodeOperands + NumDefs == II.getNumOperands();
++  MachineInstrBuilder MIB =
++      DeferImplicit ? MachineInstrBuilder(*MF, MF->CreateMachineInstr(
++                          II, Node->getDebugLoc(), /*NoImplicit=*/true))
++                    : BuildMI(*MF, Node->getDebugLoc(), II);
++  if (Probe.Count && DeferImplicit) {
++    ++Probe.DeferredInstructions;
++    Probe.AvoidedShifts += ImplicitRegs * II.getNumOperands();
++  }
+
+   // Transfer IR flags from the SDNode to the MachineInstr
+   MachineInstr *MI = MIB.getInstr();
+@@ -1116,6 +1137,9 @@
+     AddOperand(MIB, Node->getOperand(i), i-NumSkip+NumDefs, &II,
+                VRBaseMap, /*IsDebug=*/false, IsClone, IsCloned);
+
++  if (DeferImplicit)
++    MIB->addImplicitDefUseOperands(*MF);
++
+   // Add scratch registers as implicit def and early clobber
+   if (ScratchRegs)
+     for (unsigned i = 0; ScratchRegs[i]; ++i)
+--- a/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
+@@ -14,4 +14,5 @@
+ #include "ScheduleDAGSDNodes.h"
+ #include "InstrEmitter.h"
++#include "EmissionProbe.h"
+ #include "SDNodeDbgValue.h"
+ #include "llvm/ADT/DenseMap.h"
+@@ -851,4 +852,15 @@
+   SmallSet<Register, 8> Seen;
+   bool HasDbg = DAG->hasDebugValues();
++  auto &Probe = emissionProbe();
++  if ((Probe.Mode & 4) && Sequence.size() >= 16) {
++    VRBaseMap.reserve(Sequence.size());
++    if (Probe.Count)
++      ++Probe.ReservedBlocks;
++  }
++  const bool DirectEmit = (Probe.Mode & 8) && !HasDbg &&
++      !DAG->hasNodeExtraInfo() && !DAG->getTarget().Options.EmitCallSiteInfo &&
++      !DAG->getTarget().Options.EmitCallGraphSection;
++  if (Probe.Count && DirectEmit)
++    ++Probe.DirectBlocks;
+
+   // Emit a node, and determine where its first instruction is for debuginfo.
+@@ -857,4 +869,11 @@
+       [&](SDNode *Node, bool IsClone, bool IsCloned,
+           InstrEmitter::VRBaseMapType &VRBaseMap) -> MachineInstr * {
++    if (DirectEmit) {
++      Emitter.EmitNode(Node, IsClone, IsCloned, VRBaseMap);
++      if (Probe.Count)
++        ++Probe.DirectNodes;
++      return nullptr;
++    }
++
+     // Fetch instruction prior to this, or end() if nonexistant.
+     auto GetPrevInsn = [&](MachineBasicBlock::iterator I) {
+@@ -951,7 +970,8 @@
+         ProcessSourceNode(N, DAG, Emitter, VRBaseMap, Orders, Seen, NewInsn);
+
+-      if (MDNode *MD = DAG->getHeapAllocSite(N))
+-        if (NewInsn && NewInsn->isCall())
+-          NewInsn->setHeapAllocMarker(MF, MD);
++      if (!DirectEmit)
++        if (MDNode *MD = DAG->getHeapAllocSite(N))
++          if (NewInsn && NewInsn->isCall())
++            NewInsn->setHeapAllocMarker(MF, MD);
+
+       GluedNodes.pop_back();
+@@ -964,8 +984,8 @@
+                         NewInsn);
+
+-    if (MDNode *MD = DAG->getHeapAllocSite(SU->getNode())) {
+-      if (NewInsn && NewInsn->isCall())
+-        NewInsn->setHeapAllocMarker(MF, MD);
+-    }
++    if (!DirectEmit)
++      if (MDNode *MD = DAG->getHeapAllocSite(SU->getNode()))
++        if (NewInsn && NewInsn->isCall())
++          NewInsn->setHeapAllocMarker(MF, MD);
+   }
+
+@@ -1088,4 +1108,6 @@
+     }
+   }
++  if (Probe.Count)
++    Probe.MapBytes += VRBaseMap.getMemorySize();
+   return InsertBB;
+ }
+--- /dev/null
++++ b/llvm/lib/CodeGen/SelectionDAG/EmissionProbe.h
+@@ -0,0 +1,29 @@
++#pragma once
++#include <cstdio>
++#include <cstdlib>
++
++struct EmissionProbe {
++  unsigned Mode = 0;
++  bool Count = std::getenv("TL_EMIT_COUNTS") != nullptr;
++  unsigned DeferredInstructions = 0, AvoidedShifts = 0;
++  unsigned PhysicalOperands = 0, SkippedRegisterClasses = 0;
++  unsigned ReservedBlocks = 0, MapBytes = 0;
++  unsigned DirectBlocks = 0, DirectNodes = 0;
++
++  EmissionProbe() {
++    if (const char *Env = std::getenv("TL_EMIT_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Env, nullptr, 10));
++  }
++  ~EmissionProbe() {
++    if (Count)
++      std::fprintf(stderr, "emission counts %u %u %u %u %u %u %u %u\n",
++                   DeferredInstructions, AvoidedShifts, PhysicalOperands,
++                   SkippedRegisterClasses, ReservedBlocks, MapBytes,
++                   DirectBlocks, DirectNodes);
++  }
++};
++
++inline EmissionProbe &emissionProbe() {
++  static thread_local EmissionProbe Probe;
++  return Probe;
++}
+--- a/llvm/include/llvm/CodeGen/SelectionDAG.h
++++ b/llvm/include/llvm/CodeGen/SelectionDAG.h
+@@ -2512,6 +2512,9 @@
+     auto I = SDEI.find(Node);
+     return I != SDEI.end() ? std::move(I->second).CSInfo : CallSiteInfo();
+   }
++  /// Whether any node carries extra emission metadata.
++  bool hasNodeExtraInfo() const { return !SDEI.empty(); }
++
+   /// Set HeapAllocSite to be associated with Node.
+   void addHeapAllocSite(const SDNode *Node, MDNode *MD) {
+     SDEI[Node].HeapAllocSite = MD;

@@ -1,0 +1,106 @@
+--- a/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp
+@@ -14,6 +14,8 @@
+
+ #include "InstrEmitter.h"
+ #include "EmissionProbe.h"
++#include <array>
++#include <cstdint>
+ #include "SDNodeDbgValue.h"
+ #include "llvm/BinaryFormat/Dwarf.h"
+ #include "llvm/CodeGen/MachineConstantPool.h"
+@@ -80,6 +82,42 @@
+   return N;
+ }
+
++namespace {
++struct EmitRegisterClassCacheEntry {
++  std::uint64_t Block = 0;
++  unsigned Reg = 0;
++  MVT Type;
++  const TargetRegisterClass *Class = nullptr;
++};
++
++thread_local std::uint64_t EmitBlockEpoch = 0;
++} // namespace
++
++void beginEmitRegisterClassCache() { ++EmitBlockEpoch; }
++
++static const TargetRegisterClass *
++getEmitPhysicalRegisterClass(const TargetRegisterInfo &TRI, Register Reg,
++                             MVT VT, EmissionProbe &Probe) {
++  if (Probe.Mode & 32) {
++    static thread_local std::array<EmitRegisterClassCacheEntry, 64> Cache{};
++    auto &Entry = Cache[(Reg.id() * 31 + VT.SimpleTy) % Cache.size()];
++    if (Entry.Block == EmitBlockEpoch && Entry.Reg == Reg.id() &&
++        Entry.Type == VT && Entry.Class) {
++      if (Probe.Count)
++        ++Probe.ClassCacheHits;
++      return Entry.Class;
++    }
++    Entry = {EmitBlockEpoch, Reg.id(), VT, TRI.getMinimalPhysRegClass(Reg, VT)};
++    if (Probe.Count)
++      ++Probe.ClassLookups;
++    return Entry.Class;
++  }
++
++  if (Probe.Count)
++    ++Probe.ClassLookups;
++  return TRI.getMinimalPhysRegClass(Reg, VT);
++}
++
+ /// EmitCopyFromReg - Generate machine code for an CopyFromReg node or an
+ /// implicit physical register output.
+ void InstrEmitter::EmitCopyFromReg(SDValue Op, bool IsClone, Register SrcReg,
+@@ -147,7 +185,11 @@
+   }
+
+   const TargetRegisterClass *SrcRC = nullptr, *DstRC = nullptr;
+-  SrcRC = TRI->getMinimalPhysRegClass(SrcReg, VT);
++  auto &Probe = emissionProbe();
++  if (Probe.Count)
++    ++Probe.PhysicalCopies;
++  if (!(Probe.Mode & 16) || MatchReg || (!VRBase && !UseRC))
++    SrcRC = getEmitPhysicalRegisterClass(*TRI, SrcReg, VT, Probe);
+
+   // Figure out the register class to create for the destreg.
+   if (VRBase) {
+--- a/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
+@@ -14,6 +14,8 @@
+ #include "ScheduleDAGSDNodes.h"
+ #include "InstrEmitter.h"
+ #include "EmissionProbe.h"
++
++void beginEmitRegisterClassCache();
+ #include "SDNodeDbgValue.h"
+ #include "llvm/ADT/DenseMap.h"
+ #include "llvm/ADT/SmallPtrSet.h"
+@@ -852,6 +854,8 @@
+   SmallSet<Register, 8> Seen;
+   bool HasDbg = DAG->hasDebugValues();
+   auto &Probe = emissionProbe();
++  if (Probe.Mode & 32)
++    beginEmitRegisterClassCache();
+   if ((Probe.Mode & 4) && Sequence.size() >= 16) {
+     VRBaseMap.reserve(Sequence.size());
+     if (Probe.Count)
+--- a/llvm/lib/CodeGen/SelectionDAG/EmissionProbe.h
++++ b/llvm/lib/CodeGen/SelectionDAG/EmissionProbe.h
+@@ -10,4 +10,5 @@
+   unsigned ReservedBlocks = 0, MapBytes = 0;
+   unsigned DirectBlocks = 0, DirectNodes = 0;
++  unsigned PhysicalCopies = 0, ClassLookups = 0, ClassCacheHits = 0;
+
+   EmissionProbe() {
+@@ -17,8 +18,8 @@
+   ~EmissionProbe() {
+     if (Count)
+-      std::fprintf(stderr, "emission counts %u %u %u %u %u %u %u %u\n",
++      std::fprintf(stderr, "emission counts %u %u %u %u %u %u %u %u %u %u %u\n",
+                    DeferredInstructions, AvoidedShifts, PhysicalOperands,
+                    SkippedRegisterClasses, ReservedBlocks, MapBytes,
+-                   DirectBlocks, DirectNodes);
++                   DirectBlocks, DirectNodes, PhysicalCopies, ClassLookups, ClassCacheHits);
+   }
+ };

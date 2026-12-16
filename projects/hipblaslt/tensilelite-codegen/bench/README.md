@@ -484,6 +484,93 @@ and `TL_MATCH_MODE=alternative` enables in-place scope snapshots.
 [Operation counts](results/gfx90a-selectiondag-pattern-matching-20261216/operation-counts.tsv)
 [Paired timings](results/gfx90a-selectiondag-pattern-matching-20261216/timings.tsv)
 
+### SelectionDAG instruction emission on gfx90a
+
+The BOLT profile covered 128 fresh processes each for K0 prefetch 2
+and K1 with device LTO on and off. Instruction insertion and
+postprocessing accounted for 171 of 539 samples (32%). The hottest
+named routine was `getMinimalPhysRegClass` with 117 samples (22% of
+emission). In this phase, `EmitCopyFromReg` calls it to choose the class
+of a new virtual register or decide whether to keep a physical
+register. It also calls it when the destination class is already known
+and the copy is required regardless of the source class.
+[Pinned ROCm instruction emitter](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/InstrEmitter.cpp)
+
+The local batch tested six changes. It used `TL_EMIT_MODE` to select
+individual changes and combinations. Add the mode values to combine
+changes, or use 0 for the control.
+
+| Mode | Change |
+| ---: | --- |
+| 1 | Skip register-class queries for physical operands where only virtual operands can require a copy. |
+| 2 | Append the descriptor's implicit registers after explicit operands for fixed-arity instructions that meet the guard. |
+| 4 | Reserve the virtual-register map for larger blocks before emission. |
+| 8 | Skip insertion tracking when the DAG has no debug values or extra node metadata and call tracking is disabled. |
+| 16 | Resolve the source register class only when it affects the copy or destination register. |
+| 32 | Cache physical register-class lookups by register and value type within each block. |
+
+The lookup guard alone reduced the hottest routine's calls by
+29–35%. The cache alone reduced them by 51–53%. Together they took
+the four timed requests from 90–109 calls to 39–47 calls, a 57–59%
+reduction. Deferring implicit operands applied to 1,191–1,304
+instructions per timed request. The counter estimates that those
+instructions avoid moving 5,237–5,943 implicit operands during
+explicit operand insertion. The register-map counter records final
+table capacity in bytes summed over all blocks.
+
+Timing used BOLT 19.1.1 and separate training profiles for the two
+probe builds. Each mode was compared to its own control in the same
+executable. The tests used 28 paired generation rounds and 16 separate
+instruction-creation timer rounds per request. Negative values mean
+less CPU time.
+
+Combining the first four changes saved a median 0.10 ms in the
+instruction-creation timer in all four cases. Whole-command effects
+varied from 1.06 ms faster to 0.12 ms slower. Reserving the register map
+saved 0.05–0.10 ms in emission but increased the final table capacity.
+
+| gfx90a request | Device LTO | Cache, emission | Cache, whole command | All six changes, emission | All six changes, whole command |
+| --- | --- | ---: | ---: | ---: | ---: |
+| K0 prefetch 2 | On | −0.10 ms | +0.49 ms | −0.20 ms | +0.50 ms |
+| K0 prefetch 2 | Off | −0.10 ms | +0.12 ms | −0.20 ms | −0.31 ms |
+| K1 | On | −0.10 ms | −0.05 ms | −0.10 ms | −0.40 ms |
+| K1 | Off | −0.10 ms | +0.19 ms | −0.10 ms | −0.63 ms |
+
+The per-block cache saved 0.10 ms inside instruction creation in all
+four cases. The full combination saved 0.10–0.20 ms. Neither showed
+an end-to-end gain in every case in this sweep.
+
+A confirmation sweep used 40 generation pairs and 24 instruction-
+creation timer pairs per request. It reproduced a 0.10 ms emission
+saving for the cache and a 0.10–0.20 ms saving for the full combination.
+The full combination reduced generation time in three cases and added
+0.59 ms for K1 with LTO off. The cache also had mixed whole-command
+results. Both changes remain bench probes.
+
+On revision `1590fcecabd`, the standard `gfx90a-host-bolt` target
+passed. The probes passed 216 initial assembly comparisons across
+the two sweeps and 104 BOLT checks of assembly, assembled ELF, linked
+HSACO and repeatability. Each sweep covered K0 prefetch 0, 1 and 2
+and K1 with device LTO on and off. The matched assembly hashes are
+in the parity table. An additional 54 CPU comparisons covered
+K0 on gfx942 and gfx950 and K1 on gfx950. The seven targeted CTest
+checks passed in both builds, including linked CPU replay, prefetch
+and wait-pass checks. Launch ABI and machine waits also matched stock
+LLVM for modes 16, 48 and 63.
+[Complete BOLT parity matrix](results/gfx90a-selectiondag-instruction-emission-20261216/bolt-parity.tsv)
+[Cross-target parity checks](results/gfx90a-selectiondag-instruction-emission-20261216/cross-target-parity.tsv)
+
+The first probe patch targets the pinned AMD LLVM source. Apply the
+register-class patch on top to test modes 16 and 32. Both were built as
+host object overlays and linked ahead of the SDK SelectionDAG archive.
+`TL_EMIT_COUNTS=1` prints the operation counts.
+[Emission probe patch](results/gfx90a-selectiondag-instruction-emission-20261216/emitter-probes.patch)
+[Register-class probe patch](results/gfx90a-selectiondag-instruction-emission-20261216/register-class-probes.patch)
+[Profile samples](results/gfx90a-selectiondag-instruction-emission-20261216/profile-samples.tsv)
+[Emission timings](results/gfx90a-selectiondag-instruction-emission-20261216/emitter-timings.tsv)
+[Register-class timings](results/gfx90a-selectiondag-instruction-emission-20261216/register-class-timings.tsv)
+[Confirmation timings](results/gfx90a-selectiondag-instruction-emission-20261216/confirmation-timings.tsv)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
