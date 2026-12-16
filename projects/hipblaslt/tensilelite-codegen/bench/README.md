@@ -431,6 +431,59 @@ pinned SDK scheduler by default.
 [Confirmation timings](results/gfx90a-selectiondag-scheduling-20261216/confirmation-timings.tsv)
 [Operation counts](results/gfx90a-selectiondag-scheduling-20261216/operation-counts.tsv)
 
+### SelectionDAG pattern matching on gfx90a
+
+Bytecode dispatch and pattern tests were the largest part of the
+generated matcher, accounting for 160 of 463 matcher samples (35%).
+Machine-node emission accounted for 119 samples. Backtracking and scope
+management contributed another 118. The profile covered 80
+BOLT-optimized processes each for K0 prefetch 2 and K1 with device LTO
+on and off. It also captured 101 samples in instruction selection
+outside the generated matcher.
+[Pinned ROCm SelectionDAG matcher](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/SelectionDAGISel.cpp#L3255)
+
+The first probe cached nested opcode and value-type switch destinations
+in a 128-entry thread-local table. It decoded 65–75% fewer switch
+entries for the four timed requests. The second probe built
+backtracking snapshots directly in the scope stack, avoiding
+5,131–5,308 extra snapshot copies per request. Both probes used the
+same generated pattern tables and preserved the order of pattern tests.
+
+Neither probe consistently improved CPU generation time. The table
+shows median paired differences from the control in the same
+executable. Negative values mean less CPU time. The tests used a
+fresh BOLT 19.1.1 profile trained on both kernels in all three modes,
+with 32 generation rounds and 16 separate instruction-selection timer
+rounds per request on a Ryzen AI 7 PRO 350.
+
+| gfx90a request | Device LTO | Switch cache, selection | Switch cache, whole command | In-place scope, selection | In-place scope, whole command |
+| --- | --- | ---: | ---: | ---: | ---: |
+| K0 prefetch 2 | On | +0.10 ms | −0.50 ms | 0.00 ms | −0.06 ms |
+| K0 prefetch 2 | Off | +0.10 ms | +0.56 ms | +0.05 ms | +0.10 ms |
+| K1 | On | +0.05 ms | +0.33 ms | −0.05 ms | −0.34 ms |
+| K1 | Off | 0.00 ms | −0.18 ms | 0.00 ms | −0.16 ms |
+
+The selection timer includes selection work outside the interpreter.
+The switch cache showed no improvement in that timer across the four
+requests. Both changes are available as benchmark probes.
+
+The `gfx90a-host-bolt` CMake target reran on revision `5e24de587a0`.
+Both probes and the control matched independent stock LLVM byte for
+byte for K0 prefetch 0, 1 and 2 and for K1, with device LTO on and off.
+The comparisons covered full assembly, assembled ELF and linked
+HSACO. Repeatability, launch ABI and machine wait checks also passed.
+
+The replay patch applies to the pinned ROCm LLVM source. The probes
+were built by linking the rebuilt `SelectionDAGISel` object into the
+host wait adapter before the SDK's SelectionDAG archive. The control
+is the default mode. `TL_MATCH_MODE=candidate` enables the switch cache
+and `TL_MATCH_MODE=alternative` enables in-place scope snapshots.
+`TL_MATCH_COUNTS=1` records operation counts.
+[Probe patch](results/gfx90a-selectiondag-pattern-matching-20261216/llvm-matcher-probes.patch)
+[Profile samples](results/gfx90a-selectiondag-pattern-matching-20261216/profile-samples.tsv)
+[Operation counts](results/gfx90a-selectiondag-pattern-matching-20261216/operation-counts.tsv)
+[Paired timings](results/gfx90a-selectiondag-pattern-matching-20261216/timings.tsv)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

@@ -1,0 +1,226 @@
+lto	request	stage	symbol	samples
+on	k0-pgr2	bytecode dispatch and tests	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	24
+on	k0-pgr2	backtracking	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	15
+on	k0-pgr2	machine-node emission	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	9
+on	k0-pgr2	scope handling	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	7
+on	k0-pgr2	machine-node emission	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	5
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAG::AssignTopologicalOrder()	5
+on	k0-pgr2	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	5
+on	k0-pgr2	machine-node emission	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	3
+on	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::CheckComplexPattern(llvm::SDNode*, llvm::SDNode*, llvm::SDValue, unsigned int, llvm::SmallVectorImpl<std::pair<llvm::SDValue, llvm::SDNode*>>&)	3
+on	k0-pgr2	machine-node emission	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	3
+on	k0-pgr2	selection outside matcher	llvm::AMDGPUDAGToDAGISel::Select(llvm::SDNode*)	3
+on	k0-pgr2	matcher setup	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	3
+on	k0-pgr2	scope handling	void llvm::SmallVectorImpl<llvm::SDValue>::append<llvm::SDValue*, void>(llvm::SDValue*, llvm::SDValue*)	2
+on	k0-pgr2	backtracking	runtime/library	2
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAG::getConstant(llvm::ConstantInt const&, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	2
+on	k0-pgr2	bytecode dispatch and tests	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	2
+on	k0-pgr2	matcher setup	llvm::SelectionDAG::RemoveDeadNodes(llvm::SmallVectorImpl<llvm::SDNode*>&) (.localalias)	2
+on	k0-pgr2	machine-node emission	llvm::SelectionDAG::RemoveDeadNodes(llvm::SmallVectorImpl<llvm::SDNode*>&) (.localalias)	2
+on	k0-pgr2	scope handling	llvm::AMDGPUDAGToDAGISel::isVGPRImm(llvm::SDNode const*) const	2
+on	k0-pgr2	machine-node emission	llvm::SelectionDAGISel::UpdateChains(llvm::SDNode*, llvm::SDValue, llvm::SmallVectorImpl<llvm::SDNode*>&, bool)	1
+on	k0-pgr2	bytecode dispatch and tests	llvm::Function::getDataLayout() const	1
+on	k0-pgr2	matcher setup	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k0-pgr2	machine-node emission	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k0-pgr2	machine-node emission	llvm::hashing::detail::hash_state::mix(char const*)	1
+on	k0-pgr2	selection outside matcher	runtime/library	1
+on	k0-pgr2	selection outside matcher	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	1
+on	k0-pgr2	selection outside matcher	llvm::SITargetLowering::PostISelFolding(llvm::MachineSDNode*, llvm::SelectionDAG&) const	1
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAG::getVTList(llvm::EVT) (.localalias)	1
+on	k0-pgr2	complex patterns	llvm::SmallVectorTemplateBase<unsigned int, true>::push_back(unsigned int)	1
+on	k0-pgr2	complex patterns	llvm::SelectionDAG::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, llvm::SDLoc const&, void*&) (.localalias)	1
+on	k0-pgr2	selection outside matcher	llvm::AMDGPUDAGToDAGISel::PostprocessISelDAG()	1
+on	k0-pgr2	complex patterns	llvm::SelectionDAG::computeKnownBits(llvm::SDValue, unsigned int) const (.localalias)	1
+on	k0-pgr2	selection outside matcher	llvm::SmallVectorTemplateBase<unsigned int, true>::push_back(unsigned int)	1
+on	k0-pgr2	machine-node emission	llvm::FoldingSetBase::RemoveNode(llvm::FoldingSetBase::Node*)	1
+on	k0-pgr2	complex patterns	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	1
+on	k0-pgr2	matcher setup	llvm::SelectionDAG::RemoveDeadNode(llvm::SDNode*) (.localalias)	1
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+on	k0-pgr2	selection outside matcher	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+on	k0-pgr2	matcher setup	std::_Rb_tree<llvm::EVT, std::pair<llvm::EVT const, llvm::SDNode*>, std::_Select1st<std::pair<llvm::EVT const, llvm::SDNode*>>, llvm::EVT::compareRawBits, std::allocator<std::pair<llvm::EVT const, llvm::SDNode*>>>::equal_range(llvm::EVT const&)	1
+on	k0-pgr2	bytecode dispatch and tests	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	1
+on	k0-pgr2	machine-node emission	llvm::FoldingSetBase::InsertNode(llvm::FoldingSetBase::Node*, void*, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	1
+on	k0-pgr2	bytecode dispatch and tests	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectMUBUF(llvm::SDValue, llvm::SDValue&, llvm::SDValue&, llvm::SDValue&, llvm::SDValue&, llvm::SDValue&, llvm::SDValue&, llvm::SDValue&) const	1
+on	k0-pgr2	machine-node emission	llvm::SelectionDAG::RemoveNodeFromCSEMaps(llvm::SDNode*) (.localalias)	1
+on	k0-pgr2	scope handling	runtime/library	1
+on	k0-pgr2	scope handling	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	1
+on	k0-pgr2	bytecode dispatch and tests	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	1
+on	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectVOP3ModsImpl(llvm::SDValue, llvm::SDValue&, unsigned int&, bool, bool) const	1
+on	k0-pgr2	bytecode dispatch and tests	llvm::MemSDNode::classof(llvm::SDNode const*)	1
+on	k0-pgr2	bytecode dispatch and tests	llvm::MachineFunction::getDataLayout() const	1
+on	k0-pgr2	machine-node emission	llvm::SelectionDAG::getVTList(llvm::EVT) (.localalias)	1
+on	k0-pgr2	scope handling	llvm::SmallVectorTemplateBase<(anonymous namespace)::MatchScope, false>::push_back((anonymous namespace)::MatchScope const&)	1
+on	k0-pgr2	complex patterns	llvm::APInt::clearUnusedBits()	1
+on	k0-pgr2	selection outside matcher	llvm::FoldingSetNodeID::operator==(llvm::FoldingSetNodeID const&) const	1
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	1
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+on	k0-pgr2	bytecode dispatch and tests	llvm::SmallVectorTemplateBase<std::pair<llvm::SDValue, llvm::SDNode*>, true>::push_back(std::pair<llvm::SDValue, llvm::SDNode*> const&)	1
+on	k0-pgr2	selection outside matcher	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	1
+on	k0-pgr2	machine-node emission	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k0-pgr2	selection outside matcher	llvm::SelectionDAGISel::DoInstructionSelection()	1
+on	k1	bytecode dispatch and tests	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	27
+on	k1	backtracking	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	17
+on	k1	scope handling	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	10
+on	k1	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	10
+on	k1	machine-node emission	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	9
+on	k1	selection outside matcher	llvm::SelectionDAG::AssignTopologicalOrder()	7
+on	k1	machine-node emission	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	5
+on	k1	selection outside matcher	llvm::SelectionDAGISel::DoInstructionSelection()	4
+on	k1	selection outside matcher	llvm::AMDGPUDAGToDAGISel::Select(llvm::SDNode*)	4
+on	k1	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckPatternPredicate(unsigned int) const	4
+on	k1	selection outside matcher	llvm::SITargetLowering::PostISelFolding(llvm::MachineSDNode*, llvm::SelectionDAG&) const	4
+on	k1	matcher setup	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	4
+on	k1	machine-node emission	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	4
+on	k1	scope handling	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	3
+on	k1	scope handling	llvm::AMDGPUDAGToDAGISel::CheckPatternPredicate(unsigned int) const	3
+on	k1	machine-node emission	llvm::SelectionDAGISel::UpdateChains(llvm::SDNode*, llvm::SDValue, llvm::SmallVectorImpl<llvm::SDNode*>&, bool)	2
+on	k1	selection outside matcher	llvm::SIRegisterInfo::getSubRegFromChannel(unsigned int, unsigned int)	2
+on	k1	machine-node emission	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	2
+on	k1	complex patterns	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	2
+on	k1	backtracking	runtime/library	2
+on	k1	scope handling	llvm::SmallVectorTemplateBase<(anonymous namespace)::MatchScope, false>::push_back((anonymous namespace)::MatchScope const&)	2
+on	k1	machine-node emission	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	2
+on	k1	complex patterns	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	1
+on	k1	machine-node emission	llvm::FoldingSet<llvm::SDNode>::NodeEquals(llvm::FoldingSetBase const*, llvm::FoldingSetBase::Node*, llvm::FoldingSetNodeID const&, unsigned int, llvm::FoldingSetNodeID&)	1
+on	k1	bytecode dispatch and tests	(anonymous namespace)::ISelUpdater::NodeInserted(llvm::SDNode*)	1
+on	k1	machine-node emission	llvm::SelectionDAG::RemoveNodeFromCSEMaps(llvm::SDNode*) (.localalias)	1
+on	k1	bytecode dispatch and tests	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k1	selection outside matcher	llvm::SIInstrInfo::isInlineConstant(llvm::APInt const&) const	1
+on	k1	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectVOP3ModsImpl(llvm::SDValue, llvm::SDValue&, unsigned int&, bool, bool) const	1
+on	k1	bytecode dispatch and tests	AddNodeIDNode(llvm::FoldingSetNodeID&, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.constprop.0.isra.0)	1
+on	k1	machine-node emission	llvm::hashing::detail::hash_state::mix(char const*)	1
+on	k1	scope handling	llvm::AMDGPUDAGToDAGISel::isVGPRImm(llvm::SDNode const*) const	1
+on	k1	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectFlatOffsetImpl(llvm::SDNode*, llvm::SDValue, llvm::SDValue&, llvm::SDValue&, unsigned long) const	1
+on	k1	bytecode dispatch and tests	llvm::ConstantInt::get(llvm::LLVMContext&, llvm::APInt const&) (.localalias)	1
+on	k1	machine-node emission	llvm::SelectionDAG::ReplaceAllUsesWith(llvm::SDValue, llvm::SDValue) (.localalias)	1
+on	k1	complex patterns	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+on	k1	machine-node emission	llvm::SelectionDAGISel::EnforceNodeIdInvariant(llvm::SDNode*)	1
+on	k1	scope handling	runtime/library	1
+on	k1	bytecode dispatch and tests	llvm::SelectionDAG::getNode(unsigned int, llvm::SDLoc const&, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>)	1
+on	k1	selection outside matcher	llvm::AMDGPUDAGToDAGISel::SelectMUL_LOHI(llvm::SDNode*)	1
+on	k1	selection outside matcher	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	1
+on	k1	selection outside matcher	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+on	k1	bytecode dispatch and tests	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+on	k1	bytecode dispatch and tests	llvm::SDNode::getValueTypeList(llvm::MVT) (.localalias)	1
+on	k1	machine-node emission	runtime/library	1
+on	k1	complex patterns	llvm::AMDGPUDAGToDAGISel::CheckComplexPattern(llvm::SDNode*, llvm::SDNode*, llvm::SDValue, unsigned int, llvm::SmallVectorImpl<std::pair<llvm::SDValue, llvm::SDNode*>>&)	1
+on	k1	complex patterns	_ZN4llvm7hashing6detail23hash_combine_range_implIKjEENSt9enable_ifIXsrNS1_16is_hashable_dataIT_EE5valueENS_9hash_codeEE4typeEPS6_SB_	1
+on	k1	machine-node emission	llvm::SelectionDAGTargetInfo::mayRaiseFPException(unsigned int) const (.localalias)	1
+on	k1	machine-node emission	llvm::SelectionDAGISel::MorphNode(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>, unsigned int)	1
+on	k1	selection outside matcher	llvm::HandleSDNode::~HandleSDNode()	1
+on	k1	selection outside matcher	llvm::SelectionDAG::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, llvm::SDLoc const&, void*&) (.localalias)	1
+on	k1	bytecode dispatch and tests	llvm::SmallVectorTemplateBase<unsigned int, true>::push_back(unsigned int)	1
+on	k1	machine-node emission	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+on	k1	selection outside matcher	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	1
+on	k1	selection outside matcher	llvm::SelectionDAGISel::EnforceNodeIdInvariant(llvm::SDNode*)	1
+on	k1	bytecode dispatch and tests	llvm::SelectionDAG::getConstant(llvm::ConstantInt const&, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	1
+on	k1	machine-node emission	llvm::SelectionDAGTargetInfo::isTargetStrictFPOpcode(unsigned int) const	1
+on	k1	machine-node emission	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+on	k1	complex patterns	llvm::SelectionDAG::getConstant(llvm::ConstantInt const&, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	1
+on	k1	selection outside matcher	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+on	k1	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckNodePredicateWithOperands(llvm::SDValue, unsigned int, llvm::ArrayRef<llvm::SDValue>) const	1
+on	k1	bytecode dispatch and tests	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k0-pgr2	bytecode dispatch and tests	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	27
+off	k0-pgr2	backtracking	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	12
+off	k0-pgr2	selection outside matcher	llvm::SelectionDAG::AssignTopologicalOrder()	10
+off	k0-pgr2	machine-node emission	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	6
+off	k0-pgr2	scope handling	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	5
+off	k0-pgr2	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	5
+off	k0-pgr2	matcher setup	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	5
+off	k0-pgr2	backtracking	runtime/library	4
+off	k0-pgr2	machine-node emission	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	4
+off	k0-pgr2	machine-node emission	runtime/library	4
+off	k0-pgr2	selection outside matcher	llvm::AMDGPUDAGToDAGISel::PostprocessISelDAG()	3
+off	k0-pgr2	scope handling	void llvm::SmallVectorImpl<llvm::SDValue>::append<llvm::SDValue*, void>(llvm::SDValue*, llvm::SDValue*)	3
+off	k0-pgr2	machine-node emission	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	3
+off	k0-pgr2	machine-node emission	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	2
+off	k0-pgr2	complex patterns	llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::grow(unsigned int)	2
+off	k0-pgr2	selection outside matcher	llvm::AMDGPUDAGToDAGISel::Select(llvm::SDNode*)	2
+off	k0-pgr2	selection outside matcher	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	2
+off	k0-pgr2	selection outside matcher	llvm::hashing::detail::hash_state::mix(char const*)	2
+off	k0-pgr2	matcher setup	runtime/library	2
+off	k0-pgr2	machine-node emission	llvm::FoldingSetNodeID::operator==(llvm::FoldingSetNodeID const&) const	1
+off	k0-pgr2	selection outside matcher	llvm::SelectionDAGISel::DoInstructionSelection()	1
+off	k0-pgr2	selection outside matcher	llvm::ConstantInt::get(llvm::LLVMContext&, llvm::APInt const&) (.localalias)	1
+off	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectVOP3Mods(llvm::SDValue, llvm::SDValue&, llvm::SDValue&) const	1
+off	k0-pgr2	bytecode dispatch and tests	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+off	k0-pgr2	selection outside matcher	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	1
+off	k0-pgr2	bytecode dispatch and tests	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k0-pgr2	selection outside matcher	llvm::SIRegisterInfo::getSubRegFromChannel(unsigned int, unsigned int)	1
+off	k0-pgr2	selection outside matcher	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+off	k0-pgr2	selection outside matcher	llvm::SITargetLowering::PostISelFolding(llvm::MachineSDNode*, llvm::SelectionDAG&) const	1
+off	k0-pgr2	scope handling	llvm::AMDGPUDAGToDAGISel::isVGPRImm(llvm::SDNode const*) const	1
+off	k0-pgr2	scope handling	llvm::AMDGPUSubtarget::useRealTrue16Insts() const	1
+off	k0-pgr2	complex patterns	llvm::DenseMapInfo<llvm::APInt, void>::getHashValue(llvm::APInt const&)	1
+off	k0-pgr2	selection outside matcher	llvm::SelectionDAG::RemoveDeadNodes()	1
+off	k0-pgr2	bytecode dispatch and tests	llvm::FoldingSet<llvm::SDNode>::NodeEquals(llvm::FoldingSetBase const*, llvm::FoldingSetBase::Node*, llvm::FoldingSetNodeID const&, unsigned int, llvm::FoldingSetNodeID&)	1
+off	k0-pgr2	machine-node emission	llvm::SelectionDAG::RemoveDeadNodes(llvm::SmallVectorImpl<llvm::SDNode*>&) (.localalias)	1
+off	k0-pgr2	complex patterns	bool llvm::DenseMapBase<llvm::DenseMap<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>, llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>, llvm::DenseMapInfo<llvm::APInt, void>, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>>::LookupBucketFor<llvm::APInt>(llvm::APInt const&, llvm::detail::DenseMapPair<llvm::APInt, std::unique_ptr<llvm::ConstantInt, std::default_delete<llvm::ConstantInt>>>*&)	1
+off	k0-pgr2	machine-node emission	_ZN4llvm7hashing6detail23hash_combine_range_implIKjEENSt9enable_ifIXsrNS1_16is_hashable_dataIT_EE5valueENS_9hash_codeEE4typeEPS6_SB_	1
+off	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectFlatOffsetImpl(llvm::SDNode*, llvm::SDValue, llvm::SDValue&, llvm::SDValue&, unsigned long) const	1
+off	k0-pgr2	machine-node emission	llvm::SelectionDAGISel::MorphNode(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>, unsigned int)	1
+off	k0-pgr2	matcher setup	llvm::SelectionDAG::AddModifiedNodeToCSEMaps(llvm::SDNode*) (.localalias)	1
+off	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::SelectScaleOffset(llvm::SDNode*, llvm::SDValue&, bool) const	1
+off	k0-pgr2	bytecode dispatch and tests	runtime/library	1
+off	k0-pgr2	selection outside matcher	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+off	k0-pgr2	machine-node emission	llvm::SelectionDAG::DeallocateNode(llvm::SDNode*) (.localalias)	1
+off	k0-pgr2	machine-node emission	llvm::SelectionDAGISel::EnforceNodeIdInvariant(llvm::SDNode*)	1
+off	k0-pgr2	machine-node emission	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k0-pgr2	complex patterns	llvm::SelectionDAG::getConstant(llvm::ConstantInt const&, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	1
+off	k0-pgr2	complex patterns	llvm::SelectionDAG::getConstant(unsigned long, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	1
+off	k0-pgr2	selection outside matcher	llvm::Value::getContext() const	1
+off	k0-pgr2	machine-node emission	llvm::AMDGPUTargetLowering::isSDNodeAlwaysUniform(llvm::SDNode const*) const	1
+off	k0-pgr2	selection outside matcher	llvm::FoldingSet<llvm::SDNode>::NodeEquals(llvm::FoldingSetBase const*, llvm::FoldingSetBase::Node*, llvm::FoldingSetNodeID const&, unsigned int, llvm::FoldingSetNodeID&)	1
+off	k0-pgr2	complex patterns	llvm::AMDGPUDAGToDAGISel::CheckComplexPattern(llvm::SDNode*, llvm::SDNode*, llvm::SDValue, unsigned int, llvm::SmallVectorImpl<std::pair<llvm::SDValue, llvm::SDNode*>>&)	1
+off	k0-pgr2	selection outside matcher	llvm::Value::getMetadataImpl(unsigned int) const (.localalias)	1
+off	k0-pgr2	selection outside matcher	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k0-pgr2	bytecode dispatch and tests	llvm::SelectionDAG::getConstant(llvm::ConstantInt const&, llvm::SDLoc const&, llvm::EVT, bool, bool) (.localalias)	1
+off	k1	bytecode dispatch and tests	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	24
+off	k1	backtracking	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	10
+off	k1	machine-node emission	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	8
+off	k1	scope handling	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	5
+off	k1	selection outside matcher	llvm::AMDGPUDAGToDAGISel::Select(llvm::SDNode*)	5
+off	k1	machine-node emission	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	4
+off	k1	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckNodePredicate(llvm::SDValue, unsigned int) const	4
+off	k1	scope handling	llvm::SmallVectorTemplateBase<(anonymous namespace)::MatchScope, false>::push_back((anonymous namespace)::MatchScope const&)	4
+off	k1	machine-node emission	llvm::FoldingSetBase::RemoveNode(llvm::FoldingSetBase::Node*)	3
+off	k1	matcher setup	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	3
+off	k1	machine-node emission	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	2
+off	k1	machine-node emission	llvm::SelectionDAG::RemoveDeadNodes(llvm::SmallVectorImpl<llvm::SDNode*>&) (.localalias)	2
+off	k1	selection outside matcher	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	2
+off	k1	selection outside matcher	llvm::SelectionDAG::UpdateNodeOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>)	2
+off	k1	bytecode dispatch and tests	llvm::AMDGPUDAGToDAGISel::CheckPatternPredicate(unsigned int) const	2
+off	k1	selection outside matcher	llvm::SelectionDAG::AssignTopologicalOrder()	2
+off	k1	selection outside matcher	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	2
+off	k1	matcher setup	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	2
+off	k1	machine-node emission	llvm::hashing::detail::hash_state::mix(char const*)	1
+off	k1	complex patterns	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+off	k1	matcher setup	std::_Rb_tree<llvm::EVT, std::pair<llvm::EVT const, llvm::SDNode*>, std::_Select1st<std::pair<llvm::EVT const, llvm::SDNode*>>, llvm::EVT::compareRawBits, std::allocator<std::pair<llvm::EVT const, llvm::SDNode*>>>::_M_erase(std::_Rb_tree_node<std::pair<llvm::EVT const, llvm::SDNode*>>*) (.isra.0)	1
+off	k1	matcher setup	llvm::SelectionDAG::MorphNodeTo(llvm::SDNode*, unsigned int, llvm::SDVTList, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+off	k1	bytecode dispatch and tests	llvm::SelectionDAG::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, llvm::SDLoc const&, void*&) (.localalias)	1
+off	k1	machine-node emission	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	1
+off	k1	backtracking	runtime/library	1
+off	k1	selection outside matcher	llvm::StringMapImpl::LookupBucketFor(llvm::StringRef, unsigned int)	1
+off	k1	matcher setup	runtime/library	1
+off	k1	scope handling	unmapped	1
+off	k1	complex patterns	matchExtFromI32orI32(llvm::SDValue, bool, llvm::SelectionDAG const*)	1
+off	k1	matcher setup	llvm::SelectionDAG::DeallocateNode(llvm::SDNode*) (.localalias)	1
+off	k1	scope handling	void llvm::SmallVectorImpl<llvm::SDValue>::append<llvm::SDValue*, void>(llvm::SDValue*, llvm::SDValue*)	1
+off	k1	machine-node emission	std::_Function_handler<void (llvm::SDNode*, llvm::SDNode*), llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)::$_0>::_M_invoke(std::_Any_data const&, llvm::SDNode*&&, llvm::SDNode*&&)	1
+off	k1	complex patterns	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k1	selection outside matcher	AddNodeIDCustom(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k1	bytecode dispatch and tests	llvm::detail::IEEEFloat::getExactLog2Abs() const (.localalias)	1
+off	k1	machine-node emission	llvm::SelectionDAG::RemoveNodeFromCSEMaps(llvm::SDNode*) (.localalias)	1
+off	k1	complex patterns	llvm::FoldingSet<llvm::SDNode>::NodeEquals(llvm::FoldingSetBase const*, llvm::FoldingSetBase::Node*, llvm::FoldingSetNodeID const&, unsigned int, llvm::FoldingSetNodeID&)	1
+off	k1	machine-node emission	AddNodeIDNode(llvm::FoldingSetNodeID&, llvm::SDNode const*)	1
+off	k1	machine-node emission	llvm::FoldingSetBase::InsertNode(llvm::FoldingSetBase::Node*, void*, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	1
+off	k1	selection outside matcher	llvm::SelectionDAG::DeallocateNode(llvm::SDNode*) (.localalias)	1
+off	k1	selection outside matcher	llvm::FoldingSetBase::RemoveNode(llvm::FoldingSetBase::Node*)	1
+off	k1	matcher setup	llvm::SelectionDAG::ReplaceAllUsesOfValueWith(llvm::SDValue, llvm::SDValue) (.localalias)	1
+off	k1	matcher setup	llvm::SelectionDAGISel::EnforceNodeIdInvariant(llvm::SDNode*)	1
+off	k1	matcher setup	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	1
+off	k1	machine-node emission	runtime/library	1
+off	k1	machine-node emission	llvm::SelectionDAG::createOperands(llvm::SDNode*, llvm::ArrayRef<llvm::SDValue>) (.localalias)	1
+off	k1	complex patterns	llvm::FoldingSetNodeID::operator==(llvm::FoldingSetNodeID const&) const	1
+off	k1	bytecode dispatch and tests	llvm::detail::IEEEFloat::bitcastToAPInt() const (.localalias)	1

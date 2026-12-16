@@ -1,0 +1,160 @@
+--- a/llvm/lib/CodeGen/SelectionDAG/SelectionDAGISel.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/SelectionDAGISel.cpp
+@@ -14,4 +14,49 @@
+ #include "ScheduleDAGSDNodes.h"
+ #include "SelectionDAGBuilder.h"
++#include <array>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++namespace {
++struct MatcherProbe {
++  unsigned Mode = 0;
++  bool Count = std::getenv("TL_MATCH_COUNTS") != nullptr;
++  unsigned OpcodeSwitches = 0, TypeSwitches = 0, CacheHits = 0;
++  unsigned Scopes = 0, ScopeCopies = 0;
++  unsigned OpcodeCases = 0, TypeCases = 0;
++
++  MatcherProbe() {
++    const char *Name = std::getenv("TL_MATCH_MODE");
++    if (Name && std::strcmp(Name, "candidate") == 0)
++      Mode = 1;
++    if (Name && std::strcmp(Name, "alternative") == 0)
++      Mode = 2;
++  }
++
++  ~MatcherProbe() {
++    if (Count)
++      std::fprintf(stderr, "matcher counts %u %u %u %u %u %u %u\n",
++                   OpcodeSwitches, TypeSwitches, CacheHits, Scopes,
++                   ScopeCopies, OpcodeCases, TypeCases);
++  }
++};
++
++struct MatchSwitchEntry {
++  const unsigned char *Table = nullptr;
++  unsigned Index = 0;
++  unsigned Input = 0;
++  unsigned Next = 0;
++  bool Found = false;
++};
++
++MatchSwitchEntry &matchSwitchEntry(const unsigned char *Table,
++                                  unsigned Index, unsigned Input) {
++  static thread_local std::array<MatchSwitchEntry, 128> Cache{};
++  const auto Hash = (reinterpret_cast<uintptr_t>(Table) >> 6) ^
++                    (Index * 33u) ^ (Input * 17u);
++  return Cache[Hash % Cache.size()];
++}
++} // namespace
+ #include "llvm/ADT/APInt.h"
+ #include "llvm/ADT/DenseMap.h"
+@@ -3410,4 +3455,5 @@
+   }
+
++  static thread_local MatcherProbe Probe;
+   while (true) {
+     assert(MatcherIndex < TableSize && "Invalid index");
+@@ -3466,13 +3512,24 @@
+       // Push a MatchScope which indicates where to go if the first child fails
+       // to match.
+-      MatchScope NewEntry;
+-      NewEntry.FailIndex = FailIndex;
+-      NewEntry.NodeStack.append(NodeStack.begin(), NodeStack.end());
+-      NewEntry.NumRecordedNodes = RecordedNodes.size();
+-      NewEntry.NumMatchedMemRefs = MatchedMemRefs.size();
+-      NewEntry.InputChain = InputChain;
+-      NewEntry.InputGlue = InputGlue;
+-      NewEntry.HasChainNodesMatched = !ChainNodesMatched.empty();
+-      MatchScopes.push_back(NewEntry);
++      auto SaveScope = [&](MatchScope &NewEntry) {
++        NewEntry.FailIndex = FailIndex;
++        NewEntry.NodeStack.append(NodeStack.begin(), NodeStack.end());
++        NewEntry.NumRecordedNodes = RecordedNodes.size();
++        NewEntry.NumMatchedMemRefs = MatchedMemRefs.size();
++        NewEntry.InputChain = InputChain;
++        NewEntry.InputGlue = InputGlue;
++        NewEntry.HasChainNodesMatched = !ChainNodesMatched.empty();
++      };
++      if (Probe.Mode == 2) {
++        SaveScope(MatchScopes.emplace_back());
++      } else {
++        MatchScope NewEntry;
++        SaveScope(NewEntry);
++        MatchScopes.push_back(NewEntry);
++      }
++      if (Probe.Count) {
++        ++Probe.Scopes;
++        Probe.ScopeCopies += Probe.Mode != 2;
++      }
+       continue;
+     }
+@@ -3676,6 +3733,25 @@
+       unsigned CurNodeOpcode = N.getOpcode();
+       unsigned SwitchStart = MatcherIndex-1; (void)SwitchStart;
++      if (Probe.Count)
++        ++Probe.OpcodeSwitches;
++      MatchSwitchEntry *Entry = nullptr;
++      unsigned Input = 0;
++      if (Probe.Mode == 1) {
++        Input = CurNodeOpcode;
++        Entry = &matchSwitchEntry(MatcherTable, SwitchStart, Input);
++        if (Entry->Table == MatcherTable && Entry->Index == SwitchStart &&
++            Entry->Input == Input) {
++          if (Probe.Count)
++            ++Probe.CacheHits;
++          MatcherIndex = Entry->Next;
++          if (Entry->Found)
++            continue;
++          break;
++        }
++      }
+       unsigned CaseSize;
+       while (true) {
++        if (Probe.Count)
++          ++Probe.OpcodeCases;
+         // Get the size of this case.
+         CaseSize = MatcherTable[MatcherIndex++];
+@@ -3695,4 +3771,7 @@
+       }
+
++      if (Entry)
++        *Entry = {MatcherTable, SwitchStart, Input, MatcherIndex, CaseSize != 0};
++
+       // If no cases matched, bail out.
+       if (CaseSize == 0) break;
+@@ -3707,6 +3786,25 @@
+       MVT CurNodeVT = N.getSimpleValueType();
+       unsigned SwitchStart = MatcherIndex-1; (void)SwitchStart;
++      if (Probe.Count)
++        ++Probe.TypeSwitches;
++      MatchSwitchEntry *Entry = nullptr;
++      unsigned Input = 0;
++      if (Probe.Mode == 1) {
++        Input = CurNodeVT.SimpleTy | (unsigned(TLI->getPointerTy(CurDAG->getDataLayout()).SimpleTy) << 16);
++        Entry = &matchSwitchEntry(MatcherTable, SwitchStart, Input);
++        if (Entry->Table == MatcherTable && Entry->Index == SwitchStart &&
++            Entry->Input == Input) {
++          if (Probe.Count)
++            ++Probe.CacheHits;
++          MatcherIndex = Entry->Next;
++          if (Entry->Found)
++            continue;
++          break;
++        }
++      }
+       unsigned CaseSize;
+       while (true) {
++        if (Probe.Count)
++          ++Probe.TypeCases;
+         // Get the size of this case.
+         CaseSize = MatcherTable[MatcherIndex++];
+@@ -3727,4 +3825,7 @@
+       }
+
++      if (Entry)
++        *Entry = {MatcherTable, SwitchStart, Input, MatcherIndex, CaseSize != 0};
++
+       // If no cases matched, bail out.
+       if (CaseSize == 0) break;
