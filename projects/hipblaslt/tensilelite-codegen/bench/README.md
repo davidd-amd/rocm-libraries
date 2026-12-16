@@ -333,6 +333,49 @@ for K0 prefetch 0, 1 and 2 and K1 with LTO on and off. Each matched the
 independent stock LLVM generator byte for byte through assembly, ELF and
 linked HSACO. Launch ABI and machine wait checks also passed.
 
+### DAG combiner before type legalization
+
+Generic combines accounted for 506 of 628 CPU samples collected inside
+the first combiner pass, or 76–84% per request. The sample set covers 80
+fresh processes each for gfx90a K0 prefetch 2 and K1 with device LTO on
+and off, using BOLT-optimized host executables. The two most frequently
+sampled generic routines were `SimplifyDemandedBits` (49 samples) and
+`computeKnownBits` (29 samples).
+[Pinned ROCm DAG combiner](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/DAGCombiner.cpp)
+
+`SimplifyDemandedBits` copies the input masks that track which bits and
+vector lanes may be read. It replaces both masks with all-ones masks
+when it has to account for multiple uses. The first probe borrowed the
+input masks and created replacements only for the multiple-use case.
+The second probe also reused any input mask that was already all ones.
+Both experiments were scoped to the first DAG combiner pass.
+[Pinned ROCm demanded-bit analysis](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp#L1161)
+
+Neither probe consistently reduced generation CPU time. The table shows
+the median paired difference from the control over 32 randomized rounds
+per request. All modes ran in the same executable within each device
+LTO build. Both executables used a fresh BOLT 19.1.1 profile trained on
+K0 and K1 in all three modes. Negative changes mean less CPU time.
+
+| gfx90a request | Device LTO | Control early pass | Borrow masks | Also reuse all-ones masks |
+| --- | --- | ---: | ---: | ---: |
+| K0 prefetch 2 | On | 1.7 ms | +0.130 ms | −0.143 ms |
+| K0 prefetch 2 | Off | 1.5 ms | +0.353 ms | +0.378 ms |
+| K1 | On | 1.6 ms | +0.060 ms | −0.070 ms |
+| K1 | Off | 1.4 ms | −0.645 ms | +0.412 ms |
+
+The two rightmost columns measure the complete generation command.
+In 16 separate pass-timed rounds per request, the median paired change
+within the first combine pass was 0.0 ms at the timer's 0.1 ms reporting
+resolution for both probes in all four cases. The generator continues
+to use the ROCm SDK combiner.
+
+The BOLT CMake target reran on revision `2c52261bfba`. The BOLT wait
+adapter and both probes produced repeatable output for K0 prefetch 0,
+1 and 2 and for K1, with device LTO on and off. Full assembly, assembled
+ELF, and linked HSACO matched the independent stock LLVM generator byte
+for byte. Launch ABI and machine-wait checks also passed.
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run
