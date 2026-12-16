@@ -211,43 +211,58 @@ comparison. Enable both `TL_LLVM_K0_EARLY_LDS_PUBLISH` and
 `TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS` in a separate build to compare the
 alternating schedule.
 
-The adapter ports StinkyTofu's in-order VMEM queue logic to LLVM's
-`MachineFunction`. It reads actual CFG edges and physical register units,
-merges separate incoming queues, and derives the tightest safe `vmcnt`
-at each register read or overwrite. It inserts the resulting
-`S_WAITCNT` instructions into the same machine function before LLVM's
-wait pass, which processes the remaining waits. This happens within one
-generator invocation and uses no Python, trace, or plan file during
-ordinary experimental emission.
+The adapter runs StinkyTofu-style queues on LLVM's `MachineFunction`.
+It reads CFG edges and physical register units and merges separate
+incoming queues. It plans `vmcnt` for the wide path and `lgkmcnt` for
+LDS and scalar-memory register dependencies across K0. It inserts the
+resulting `S_WAITCNT` instructions into the same machine function before
+LLVM processes the remaining waits. This happens within one generator
+invocation and needs no Python, trace, or plan file for emission.
 
 The optional CTest captures the pre-insertion machine function and the
 native decisions, imports StinkyTofu's Python checker, and compares its
 plan with the native plan. It also compares complete assembly and ELF
 bytes with stock LLVM and checks the host launch ABI. The reference
-checker revision above pins the independent comparison. The port keeps
-all CFG edges, including the loop's back edges, and covers VMEM register
-hazards on the wide path. LDS and scalar memory hazards still rely on
-LLVM. This experiment does not use StinkyTofu's C++ branch-fact pruning.
+checker revision above pins the independent VMEM comparison. For LGKM,
+the test compares each native wait site and count with the waits stock
+LLVM adds. It accounts separately for barrier waits already marked
+before the pass. The analysis keeps all CFG edges and does not apply
+StinkyTofu's C++ branch-fact pruning.
+
+On gfx90a LDS and scalar memory share `lgkmcnt`. The adapter can wait for
+a specific result by queue depth on an LDS-only path. It picks the newest
+producer when an instruction consumes multiple outstanding results.
+A scalar-memory operation in the queue forces a full drain because a
+partial wait cannot identify which scalar result has returned.
+[LLVM wait-count handling](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.0/llvm/lib/Target/AMDGPU/SIInsertWaitcnts.cpp)
 
 | Wide K0 schedule | Native VMEM sites per build | Waits before the two steady-loop LDS stores |
 | --- | ---: | --- |
 | Standard | 6 | `vmcnt(1)` then `vmcnt(0)` |
 | Alternating | 9 | `vmcnt(3)` then `vmcnt(2)` |
 
+The whole-function LGKM check matched 20 newly inserted waits with LTO on
+and 21 with LTO off for prefetch 0, 1, and the standard prefetch-2 build.
+The alternating prefetch-2 build matched 26 and 27, respectively. Two
+inherited barrier wait sites remained in each build.
+
 The test disables a stock wait in a captured trace to verify the checker
-detects the exposed dependency. It also tightens one native planned wait
-and requires exactly that instruction to change in the generated assembly.
+detects the exposed dependency. It also tightens one planned wait per counter and requires exactly that
+instruction to change in the generated assembly.
 
 From the codegen directory, try single-pass insertion with a fresh output
 directory and a request with `PrefetchGlobalRead: 2`.
 
 ```sh
-TL_K0_STINKY_WAITS=1 "$build/generator-llvm-wait-pass-through" \
+TL_K0_STINKY_WAITS=1 TL_K0_STINKY_LGKM=1 "$build/generator-llvm-wait-pass-through" \
   --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stinky.s"
 "$build/generator-llvm-ordinary" \
   --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stock.s"
 cmp "$out/k0-stinky.s" "$out/k0-stock.s"
 ```
+
+To exercise just the whole-kernel LGKM path, set `TL_K0_STINKY_LGKM=1`
+alone. The CTest checks it at prefetch 0, 1, and 2.
 
 Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the first command to
 save diagnostic data for `k0_wait_queue_audit.py --trace … --checker …`.

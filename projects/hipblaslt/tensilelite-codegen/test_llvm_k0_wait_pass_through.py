@@ -16,21 +16,53 @@ from test_llvm_k0_yaml_prefetch import K0_YAML, verify_gfx90a_pair
 from test_llvm_ordinary_kernel import assemble
 
 
-def verify_plan_controls_output(args, command, work, env, plan, source):
+def verify_plan_controls_output(args, command, work, env, plan, source, counter):
     # Tighten one wait so the generated assembly distinguishes insertion from pass-through.
     old_keep = next(row[2] for row in plan if row[2] > 0)
-    output = work / "tightened.s"
+    output = work / f"tightened-{counter}.s"
     subprocess.run([args.adapter, *command, output], check=True,
-                   env=dict(env, TL_K0_STINKY_WAITS="1", TL_K0_STINKY_TIGHTEN="1"), stderr=subprocess.PIPE)
+                   env=dict(env, TL_K0_STINKY_TIGHTEN=counter), stderr=subprocess.PIPE)
     paired = zip(source.read_text().splitlines(), output.read_text().splitlines(), strict=True)
     changes = [(old, new) for old, new in paired if old != new]
     if len(changes) != 1:
         raise ValueError("Tightening one planned wait should change exactly one assembly line")
     old, new = changes[0]
-    if not old.lstrip().startswith("s_waitcnt") or f"vmcnt({old_keep})" not in old or (
-            new != old.replace(f"vmcnt({old_keep})", "vmcnt(0)", 1)):
+    field = "lgkmcnt" if counter == "lgkm" else "vmcnt"
+    if not old.lstrip().startswith("s_waitcnt") or f"{field}({old_keep})" not in old or (
+            new != old.replace(f"{field}({old_keep})", f"{field}(0)", 1)):
         raise ValueError(f"The wait plan did not control the expected machine instruction: {changes}")
-    print(f"Tightening one planned wait changed only vmcnt({old_keep}) to vmcnt(0)")
+    print(f"Tightening one planned wait changed only {field}({old_keep}) to {field}(0)")
+
+
+def lgkm_sites(blocks):
+    sites = {}
+    for block in blocks:
+        ordinal = 0
+        keep = 15
+        for instruction in block["body"]:
+            if "packed_wait" in instruction:
+                keep = min(keep, (instruction["packed_wait"] >> 8) & 15)
+            elif instruction["op"] != "S_WAITCNT_lds_direct":
+                if keep < 15:
+                    sites[block["id"], ordinal] = (keep, instruction["op"])
+                ordinal += 1
+                keep = 15
+    return sites
+
+
+def verify_lgkm(args, command, work, env, mode, native):
+    # Capture stock LLVM at the same machine pass to account for inherited barrier waits.
+    trace = work / f"stock-trace-{mode}.json"
+    subprocess.run([args.adapter, *command, work / f"stock-audit-{mode}.s"], check=True,
+                   env=dict(env, TL_K0_WAIT_AUDIT=str(trace)), stderr=subprocess.PIPE)
+    stock = json.loads(trace.read_text())
+    before, after = (lgkm_sites(stock[phase]) for phase in ("before", "after"))
+    expected = [[bb, ordinal, keep] for (bb, ordinal), (keep, opcode) in sorted(after.items())
+                if keep < before.get((bb, ordinal), (15, None))[0]]
+    if sorted(native) != expected:
+        raise ValueError(f"Native LGKM plan differs from the newly inserted LLVM waits: {native} vs {expected}")
+    barriers = sum(opcode == "S_BARRIER" and point in before for point, (_, opcode) in after.items())
+    print(f"Native LGKM plan matched {len(expected)} new LLVM wait sites; {barriers} inherited barrier waits")
 
 
 def run_checks(args, work):
@@ -39,7 +71,7 @@ def run_checks(args, work):
     witness = f'wait pass-through gfx90a {expected["kernel"]["name"]} changed=1'
     request = work / "solution.yaml"
     env = dict(os.environ, PATH="")
-    for name in ("TL_K0_WAIT_AUDIT", "TL_K0_STINKY_WAITS", "TL_K0_STINKY_TIGHTEN"):
+    for name in ("TL_K0_WAIT_AUDIT", "TL_K0_STINKY_WAITS", "TL_K0_STINKY_LGKM", "TL_K0_STINKY_TIGHTEN"):
         env.pop(name, None)
     for mode in range(3):
         request.write_text(K0_YAML.replace("PrefetchGlobalRead: 1", f"PrefetchGlobalRead: {mode}"))
@@ -49,13 +81,19 @@ def run_checks(args, work):
         planned = bool(args.checker and mode == 2)
         run_env = dict(env, TL_K0_STINKY_WAITS="1") if planned else env
         trace = work / "wait-trace.json"
-        audit_env = dict(run_env, TL_K0_WAIT_AUDIT=str(trace)) if planned else run_env
+        if args.checker:
+            run_env = dict(run_env, TL_K0_STINKY_LGKM="1")
+        audit_env = dict(run_env, TL_K0_WAIT_AUDIT=str(trace)) if args.checker else run_env
         result = subprocess.run([args.adapter, *command, adapted], check=True, env=audit_env,
                                 stderr=subprocess.PIPE, text=True)
         witness_lines = [witness]
+        if args.checker:
+            captured = json.loads(trace.read_text())
+            lgkm = captured["inserted_lgkm"]
+            verify_lgkm(args, command, work, env, mode, lgkm)
+            witness_lines.insert(0, f"K0 LGKM waits inserted={len(lgkm)}")
         if planned:
             checker = load_checker(args.checker)
-            captured = json.loads(trace.read_text())
             emitted = captured["inserted"]
             plan = make_plan(checker, captured["before"])
             if sorted(emitted) != plan:
@@ -73,7 +111,8 @@ def run_checks(args, work):
         print(f"K0 PGR {mode}: preserved full assembly, ELF, and the gfx90a launch ABI")
         if planned:
             print(f"The adapter inserted {len(plan)} waits in one generation and matched the StinkyTofu checker")
-            verify_plan_controls_output(args, command, work, env, emitted, adapted)
+            verify_plan_controls_output(args, command, work, run_env, emitted, adapted, "vmem")
+            verify_plan_controls_output(args, command, work, run_env, lgkm, adapted, "lgkm")
 
 
 def main():

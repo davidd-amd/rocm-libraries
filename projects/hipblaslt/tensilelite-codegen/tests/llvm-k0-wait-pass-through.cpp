@@ -13,6 +13,7 @@
 #include <llvm/Support/raw_ostream.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -67,7 +68,13 @@ llvm::json::Array snapshot(const llvm::MachineFunction& function) {
     return blocks;
 }
 
+enum class counter { vmem, lgkm };
 constexpr unsigned vmcnt_max = 63;
+constexpr unsigned lgkmcnt_max = 15;
+
+unsigned max_keep(counter kind) {
+    return kind == counter::vmem ? vmcnt_max : lgkmcnt_max;
+}
 
 unsigned decode_vmcnt(unsigned packed) {
     return (packed & 15) | ((packed >> 10) & 48);
@@ -89,62 +96,84 @@ struct machine_op {
     llvm::BitVector touched;
     unsigned ordinal = 0;
     unsigned existing_wait = vmcnt_max;
+    bool scalar_memory = false;
+    bool produces = false;
 };
 
 // Port of StinkyTofu's PerPredQueue, mergeFromPredecessors and waitToDrain
-// for in-order VMEM loads. LLVM owns the CFG and physical register units.
+// for gfx90a counters. LLVM owns the CFG and physical register units.
 struct predecessor_queue {
     const llvm::MachineBasicBlock* predecessor = nullptr;
-    std::vector<const machine_op*> loads;
+    std::vector<const machine_op*> operations;
     bool operator==(const predecessor_queue&) const = default;
 };
 
 using queues = std::vector<predecessor_queue>;
 
-void drain(queues& pending, unsigned keep) {
-    for (auto& queue : pending)
-        if (queue.loads.size() > keep)
-            queue.loads.erase(queue.loads.begin(), queue.loads.end() - keep);
+// Scalar returns can retire out of order on the same gfx90a LGKM counter.
+// A nonzero wait cannot identify completed producers on such a path.
+bool has_scalar_memory(const predecessor_queue& queue) {
+    return std::any_of(queue.operations.begin(), queue.operations.end(),
+                       [](const auto* op) { return op->scalar_memory; });
 }
 
-queues transfer(const std::vector<machine_op>& body, queues pending, std::vector<wait_site>* plan = nullptr) {
+void drain(queues& pending, unsigned keep) {
+    for (auto& queue : pending)
+        if (queue.operations.size() > keep && (keep == 0 || !has_scalar_memory(queue)))
+            queue.operations.erase(queue.operations.begin(), queue.operations.end() - keep);
+}
+
+queues transfer(const std::vector<machine_op>& body, queues pending, unsigned limit,
+                std::vector<wait_site>* plan = nullptr) {
     for (const auto& op : body) {
-        if (op.existing_wait != vmcnt_max) {
+        if (op.existing_wait != limit) {
             drain(pending, op.existing_wait);
             continue;
         }
-        unsigned keep = vmcnt_max;
+        unsigned keep = limit;
         for (const auto& queue : pending) {
-            const auto producer = std::find_if(queue.loads.begin(), queue.loads.end(), [&](const auto* load) {
-                return op.touched.anyCommon(load->load_defs);
-            });
-            if (producer != queue.loads.end())
-                keep = std::min(keep, unsigned(queue.loads.end() - producer - 1));
+            // A consumer can read several LDS results. Waiting for the newest
+            // matching producer also drains any older result on this path.
+            const auto producer = std::find_if(queue.operations.rbegin(), queue.operations.rend(),
+                                               [&](const auto* pending_op) {
+                                                   return op.touched.anyCommon(pending_op->load_defs);
+                                               });
+            if (producer != queue.operations.rend())
+                keep = std::min(keep, has_scalar_memory(queue) ? 0u
+                                           : unsigned(producer - queue.operations.rbegin()));
         }
-        if (keep != vmcnt_max) {
+        if (keep != limit) {
             drain(pending, keep);
             if (plan)
                 plan->push_back({op.instruction, op.ordinal, keep});
         }
-        if (op.load_defs.any()) {
+        if (op.produces) {
             for (auto& queue : pending) {
-                if (queue.loads.size() >= vmcnt_max)
-                    llvm::report_fatal_error("VMEM queue saturation is outside the K0 wait adapter");
-                queue.loads.push_back(&op);
+                if (queue.operations.size() >= limit) {
+                    // K0 can issue more LDS stores than the counter holds.
+                    // An oldest store has no register result for this analysis.
+                    if (limit != lgkmcnt_max || op.scalar_memory || has_scalar_memory(queue)
+                        || queue.operations.front()->load_defs.any())
+                        llvm::report_fatal_error("Queue saturation is outside the K0 wait adapter");
+                    queue.operations.erase(queue.operations.begin());
+                }
+                queue.operations.push_back(&op);
             }
         }
     }
     return pending;
 }
 
-std::vector<wait_site> plan_wide_waits(llvm::MachineFunction& function) {
+std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind) {
+    const auto limit = max_keep(kind);
+    const bool vmem = kind == counter::vmem;
     const auto& tii = *function.getSubtarget().getInstrInfo();
     const auto& tri = *function.getSubtarget().getRegisterInfo();
     auto& entry = function.front();
     std::set<const llvm::MachineBasicBlock*> scope;
     std::vector<const llvm::MachineBasicBlock*> work;
     for (const auto& block : function)
-        if (is_wide_block(block) && scope.insert(&block).second)
+        if ((!vmem || is_wide_block(block)) && scope.insert(&block).second)
             work.push_back(&block);
     if (work.empty())
         llvm::report_fatal_error("The K0 wait adapter requires a wide staging path");
@@ -167,30 +196,40 @@ std::vector<wait_site> plan_wide_waits(llvm::MachineFunction& function) {
                 continue;
             if (opcode == "S_WAITCNT" || opcode == "S_WAITCNT_soft") {
                 const auto keep = decode_vmcnt(instruction.getOperand(0).getImm());
-                if (keep != vmcnt_max)
+                if (keep != limit)
                     body.push_back({&instruction, {}, {}, 0, keep});
                 continue;
             }
             const bool load = opcode.starts_with("GLOBAL_LOAD_") && !opcode.contains("LDS");
-            if (!load && (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
+            const bool scalar = opcode.starts_with("S_LOAD_") || opcode.starts_with("S_BUFFER_LOAD_");
+            const bool lds_read = opcode.starts_with("DS_READ_");
+            const bool lds_write = opcode.starts_with("DS_WRITE_");
+            if (vmem && !load && (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
                        || opcode.starts_with("TBUFFER_") || opcode.starts_with("FLAT_")
                        || opcode.starts_with("IMAGE_") || opcode.starts_with("SCRATCH_")
                        || opcode.starts_with("DS_DIRECT") || opcode.starts_with("S_SENDMSG")))
                 llvm::report_fatal_error(llvm::Twine("Unsupported async instruction in K0 wide path: ") + opcode);
+            if (!vmem && ((opcode.starts_with("DS_") && !lds_read && !lds_write)
+                       || opcode.starts_with("FLAT_") || opcode.starts_with("S_STORE_")
+                       || opcode.starts_with("S_BUFFER_STORE_") || opcode.starts_with("S_ATOMIC_")
+                       || opcode.starts_with("S_SENDMSG")))
+                llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction in K0: ") + opcode);
+            const bool read = vmem ? load : scalar || lds_read;
             machine_op op{&instruction, llvm::BitVector(tri.getNumRegUnits()),
-                          llvm::BitVector(tri.getNumRegUnits()), ordinal++};
+                          llvm::BitVector(tri.getNumRegUnits()), ordinal++, limit, !vmem && scalar,
+                          read || (!vmem && lds_write)};
             for (const auto& operand : instruction.operands()) {
                 if (!operand.isReg() || !operand.getReg() || (operand.isUse() && operand.isUndef()))
                     continue;
                 const auto reg = physical_register(operand, tri);
                 for (const auto unit : tri.regunits(reg)) {
                     op.touched.set(static_cast<unsigned>(unit));
-                    if (load && operand.isDef())
+                    if (read && operand.isDef())
                         op.load_defs.set(static_cast<unsigned>(unit));
                 }
             }
-            if (load && op.load_defs.none())
-                llvm::report_fatal_error("Global load without a physical destination in the K0 wait adapter");
+            if (read && op.load_defs.none())
+                llvm::report_fatal_error("Load without a physical destination in the K0 wait adapter");
             body.push_back(std::move(op));
         }
     }
@@ -205,7 +244,7 @@ std::vector<wait_site> plan_wide_waits(llvm::MachineFunction& function) {
             if (exit == exits.end())
                 continue;
             for (const auto& old : exit->second) {
-                predecessor_queue seeded{pred, old.loads};
+                predecessor_queue seeded{pred, old.operations};
                 if (std::find(pending.begin(), pending.end(), seeded) == pending.end())
                     pending.push_back(std::move(seeded));
             }
@@ -222,7 +261,7 @@ std::vector<wait_site> plan_wide_waits(llvm::MachineFunction& function) {
             auto pending = incoming(block);
             if (pending.empty())
                 continue;
-            auto outgoing = transfer(body->second, std::move(pending));
+            auto outgoing = transfer(body->second, std::move(pending), limit);
             auto [exit, fresh] = exits.try_emplace(&block);
             if (fresh || exit->second != outgoing) {
                 exit->second = std::move(outgoing);
@@ -233,18 +272,23 @@ std::vector<wait_site> plan_wide_waits(llvm::MachineFunction& function) {
             continue;
         std::vector<wait_site> plan;
         for (const auto& block : function) {
-            if (!is_wide_block(block))
+            if (vmem && !is_wide_block(block))
                 continue;
-            if (!exits.contains(&block))
-                llvm::report_fatal_error("The analysis did not visit a K0 wide block");
-            transfer(bodies.at(&block), incoming(block), &plan);
+            if (!exits.contains(&block)) {
+                if (vmem)
+                    llvm::report_fatal_error("The analysis did not visit a K0 wide block");
+                continue;
+            }
+            transfer(bodies.at(&block), incoming(block), limit, &plan);
         }
         return plan;
     }
     llvm::report_fatal_error("K0 wait queues failed to converge");
 }
 
-llvm::json::Array insert_wide_waits(llvm::MachineFunction& function, const std::vector<wait_site>& plan) {
+std::array<llvm::json::Array, 2> insert_waits(llvm::MachineFunction& function,
+                                            const std::vector<wait_site>& vmem,
+                                            const std::vector<wait_site>& lgkm) {
     const auto& tii = *function.getSubtarget().getInstrInfo();
     unsigned opcode = 0;
     while (opcode < tii.getNumOpcodes() && tii.getName(opcode) != "S_WAITCNT")
@@ -252,14 +296,20 @@ llvm::json::Array insert_wide_waits(llvm::MachineFunction& function, const std::
     if (opcode == tii.getNumOpcodes())
         llvm::report_fatal_error("Cannot find the gfx90a wait opcode");
 
-    llvm::json::Array audit;
-    for (const auto& site : plan) {
-        auto& block = *site.anchor->getParent();
+    std::array<llvm::json::Array, 2> audit;
+    std::map<llvm::MachineInstr*, unsigned> packed_waits;
+    for (const auto& site : vmem) {
         // Leave expcnt and lgkmcnt at their maxima.
-        const unsigned packed = 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10);
-        llvm::BuildMI(block, *site.anchor, site.anchor->getDebugLoc(), tii.get(opcode)).addImm(packed);
-        audit.push_back(llvm::json::Array{block.getNumber(), site.ordinal, site.keep});
+        packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
+        audit[0].push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
     }
+    for (const auto& site : lgkm) {
+        auto [packed, unused] = packed_waits.try_emplace(site.anchor, 0xCF7F);
+        packed->second = (packed->second & ~0x0F00u) | (site.keep << 8);
+        audit[1].push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
+    }
+    for (const auto& [anchor, packed] : packed_waits)
+        llvm::BuildMI(*anchor->getParent(), *anchor, anchor->getDebugLoc(), tii.get(opcode)).addImm(packed);
     return audit;
 }
 
@@ -306,23 +356,33 @@ private:
         llvm::json::Array before;
         if (audit)
             before = snapshot(function);
-        llvm::json::Array inserted;
-        if (std::getenv("TL_K0_STINKY_WAITS")) {
+        std::array<llvm::json::Array, 2> inserted;
+        const bool vmem = std::getenv("TL_K0_STINKY_WAITS");
+        const bool lgkm = std::getenv("TL_K0_STINKY_LGKM");
+        if (vmem || lgkm) {
             if (function.getSubtarget().getCPU() != "gfx90a")
                 llvm::report_fatal_error("K0 wait insertion requires gfx90a");
-            auto plan = plan_wide_waits(function);
-            if (plan.empty())
+            auto plan = vmem ? plan_waits(function, counter::vmem) : std::vector<wait_site>{};
+            auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm) : std::vector<wait_site>{};
+            if (vmem && plan.empty())
                 llvm::report_fatal_error("The K0 wide path has no VMEM waits to insert");
-            if (std::getenv("TL_K0_STINKY_TIGHTEN")) {
-                const auto site = std::find_if(plan.begin(), plan.end(), [](const auto& wait) { return wait.keep > 0; });
-                if (site == plan.end())
+            if (const char* tighten = std::getenv("TL_K0_STINKY_TIGHTEN")) {
+                auto& chosen = llvm::StringRef(tighten) == "lgkm" ? lgkm_plan : plan;
+                const auto site = std::find_if(chosen.begin(), chosen.end(),
+                                               [](const auto& wait) { return wait.keep > 0; });
+                if (site == chosen.end())
                     llvm::report_fatal_error("No partial K0 wait to tighten");
                 site->keep = 0;
             }
-            inserted = insert_wide_waits(function, plan);
-            llvm::errs() << "StinkyTofu planned waits inserted=" << inserted.size() << '\n';
+            if (lgkm && lgkm_plan.empty())
+                llvm::report_fatal_error("K0 has no LGKM waits to insert");
+            inserted = insert_waits(function, plan, lgkm_plan);
+            if (vmem)
+                llvm::errs() << "StinkyTofu planned waits inserted=" << inserted[0].size() << '\n';
+            if (lgkm)
+                llvm::errs() << "K0 LGKM waits inserted=" << inserted[1].size() << '\n';
         }
-        const bool inserted_waits = !inserted.empty();
+        const bool inserted_waits = !inserted[0].empty() || !inserted[1].empty();
         const bool changed = stock->runOnFunction(function.getFunction());
         if (audit) {
             std::error_code error;
@@ -330,7 +390,8 @@ private:
             if (error)
                 llvm::report_fatal_error("Cannot write the K0 wait audit");
             report << llvm::json::Value(llvm::json::Object{{"before", std::move(before)},
-                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted)}}) << '\n';
+                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted[0])},
+                                                        {"inserted_lgkm", std::move(inserted[1])}}) << '\n';
             report.close();
             if (report.has_error())
                 llvm::report_fatal_error("Cannot finish the K0 wait audit");
