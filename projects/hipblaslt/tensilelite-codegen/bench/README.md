@@ -194,7 +194,8 @@ if needed. The target builds both generator pairs, trains on K0 and K1
 with device LTO off, and applies the merged profile to both adapters.
 Full instrumentation of the LTO-on executable crashed with BOLT 19.1.1.
 Restricting instrumentation to hot functions worked in a follow-up.
-The existing shared profile was as fast or faster in the paired comparisons.
+Direct and supplemented profiles both preserved the output bytes.
+Across two timing runs, neither showed a consistent gain over the shared profile.
 
 The target matches full assembly, ELF, linked HSACO, and launch ABI against
 stock LLVM before measuring CPU time. It verifies every timed assembly
