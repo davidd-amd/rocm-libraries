@@ -5,6 +5,7 @@
 #include "tile-count-gfx950-bitcode.hpp"
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
 #include "tile-count-gfx90a-bitcode.hpp"
+#include "tile-count-gfx942-bitcode.hpp"
 #endif
 
 #include <llvm/ADT/ArrayRef.h>
@@ -28,6 +29,8 @@ llvm::ArrayRef<unsigned char> tile_count_bitcode(llvm::StringRef processor) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     if (processor == "gfx90a")
         return tile_count_gfx90a_bitcode;
+    if (processor == "gfx942")
+        return tile_count_gfx942_bitcode;
 #endif
     throw std::invalid_argument("No tile-count bitcode for " + processor.str());
 }

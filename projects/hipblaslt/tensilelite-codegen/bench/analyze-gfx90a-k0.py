@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Analyze matched gfx90a K0 device timings after the correctness gate."""
+"""Analyze matched K0 device timings after the correctness gate."""
 
 import argparse
 import csv
@@ -12,7 +12,7 @@ from pathlib import Path
 import statistics
 import sys
 
-from gfx90a import (DEFAULT_STAGING, SCHEDULERS, TARGET, digest, distribution, parse_samples,
+from gfx90a import (DEFAULT_STAGING, SCHEDULERS, TARGET, TARGETS, digest, distribution, parse_samples,
                     read_production, read_samples, read_verified)
 
 LEVELS = {
@@ -30,9 +30,9 @@ FIELDS = ("case", "contrast", "contexts", "rounds", "median_pct", "p25_pct",
 def configurations(manifest):
     profiles = manifest["profiles"]
     legacy = "baseline" not in manifest
-    if (manifest["target"] != TARGET or not profiles
-            or (legacy and (manifest["prefetch"] != 2 or set(profiles) != set(DEFAULT_STAGING)))):
-        raise ValueError("Expected a gfx90a K0 build manifest")
+    if (manifest["target"] not in TARGETS or not profiles
+            or (legacy and (manifest["target"] != TARGET or manifest["prefetch"] != 2 or set(profiles) != set(DEFAULT_STAGING)))):
+        raise ValueError("Expected a K0 build manifest")
     settings = {}
     for name, profile in profiles.items():
         values = ((name, manifest["prefetch"], "on", 2, "default", "default") if legacy else
@@ -102,24 +102,24 @@ def load_report(path, manifest_sha):
     return report
 
 
-def read_case(directory, case, verified, timed, rounds, profiles, baseline, generated_count, time_production):
+def read_case(directory, case, verified, timed, rounds, profiles, baseline, generated_count, time_production, target):
     if Path(case).name != case or case in ("", ".", ".."):
         raise ValueError(f"Invalid workload name {case!r}")
     production = verified["hipblaslt"]
     if not all(production[field] for field in ("revision", "solution_name", "kernel_name")):
         raise ValueError(f"{case} has no installed hipBLASLt solution receipt")
     check_text = (directory / f"{case}.check.tsv").read_text()
-    check_rows, check_identity = read_verified(check_text, generated_count)
+    check_rows, check_identity = read_verified(check_text, generated_count, target)
     if any(row[0] == "sample" for row in check_rows) or read_production(check_rows) != production:
         raise ValueError(f"{case} has no matching untimed correctness receipt")
     text = (directory / f"{case}.tsv").read_text()
-    samples, identity = read_samples(text, rounds, profiles)
+    samples, identity = read_samples(text, rounds, profiles, target)
     if identity.pop("launches_per_sample", None) != timed.get("launches_per_sample"):
         raise ValueError(f"Launch count differs across the {case} timing records")
     if (identity != check_identity
             or any(timed[field] != identity[field] or verified[field] != identity[field] for field in identity)):
         raise ValueError(f"Workload or device identity differs across the {case} records")
-    if timed["timings"] != parse_samples(text, rounds, profiles, baseline)["timings"]:
+    if timed["timings"] != parse_samples(text, rounds, profiles, baseline, target)["timings"]:
         raise ValueError(f"{case} raw samples do not match results.json")
     if time_production:
         raw_production = read_production([line.split("\t") for line in text.splitlines()])
@@ -201,7 +201,8 @@ def analyze(args):
     rows = []
     for case in cases:
         samples = read_case(args.run_dir, case, verification[case], timing["results"][case],
-                            rounds, profiles, baseline, len(settings), production is not None)
+                            rounds, profiles, baseline, len(settings), production is not None,
+                            manifest["target"])
         control = [(samples[index, baseline], samples[index, repeat]) for index in range(rounds)]
         noise = (distribution([abs(right - left) for left, right in control])["p75"]
                  if all(None not in pair for pair in control) else None)

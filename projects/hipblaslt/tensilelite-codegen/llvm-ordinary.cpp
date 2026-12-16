@@ -224,7 +224,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                            const kernel::configuration& config,
                            llvm::raw_ostream* optimized_ir, kernel::llvm_scheduler scheduler,
                            const compilation_pipeline& pipeline) {
-    const auto cpu = processor == kernel::target::gfx90a ? "gfx90a" : "gfx950";
+    const char* cpu;
+    switch (processor) {
+    case kernel::target::gfx90a: cpu = "gfx90a"; break;
+    case kernel::target::gfx942: cpu = "gfx942"; break;
+    case kernel::target::gfx950: cpu = "gfx950"; break;
+    default: throw std::invalid_argument("unsupported LLVM processor");
+    }
     auto machine = pipeline.make_machine(cpu, llvm::CodeGenOptLevel::TL_LLVM_BACKEND_OPT);
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);

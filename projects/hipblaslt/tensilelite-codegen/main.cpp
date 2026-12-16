@@ -38,6 +38,7 @@ std::optional<output_request> parse_output_arguments(int argc, char** argv) {
     const std::string_view processor = argv[4];
     if (processor == "gfx950") return output_request{argv[6], target::gfx950};
     if (processor == "gfx90a") return output_request{argv[6], target::gfx90a};
+    if (processor == "gfx942") return output_request{argv[6], target::gfx942};
     return std::nullopt;
 }
 
@@ -106,7 +107,7 @@ int main(int argc,char** argv) {
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
         const auto output = parse_output_arguments(argc, argv);
         if (!output) {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 [--target gfx950|gfx90a] --output PATH\n";
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 [--target gfx950|gfx90a|gfx942] --output PATH\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -126,7 +127,7 @@ int main(int argc,char** argv) {
         const bool has_scheduler = argc >= 7 && std::string_view(argv[argc - 2]) == "--scheduler";
         const auto output = parse_output_arguments(argc - (has_scheduler ? 2 : 0), argv);
         if (!output) {
-            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a]"
+            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942]"
                          " --output PATH [--scheduler default|max-ilp|iterative-minreg]\n";
             return 2;
         }

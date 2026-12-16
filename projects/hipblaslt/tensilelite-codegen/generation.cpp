@@ -16,9 +16,12 @@ namespace tensilelite::kernel {
 result<generated> generate(const request& selection) {
     if (selection.processor != target::gfx950) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-        if (selection.processor != target::gfx90a ||
-            (selection.id != configuration_id::k0 && selection.id != configuration_id::k1))
-            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1"};
+        const bool supported =
+            (selection.processor == target::gfx90a &&
+             (selection.id == configuration_id::k0 || selection.id == configuration_id::k1)) ||
+            (selection.processor == target::gfx942 && selection.id == configuration_id::k0);
+        if (!supported)
+            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1, gfx942 supports LLVM K0"};
 #else
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif

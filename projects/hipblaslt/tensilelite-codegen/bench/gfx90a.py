@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Build and compare K0 experiment variants on gfx90a."""
+"""Build and compare K0 experiment variants on gfx90a, gfx942, and gfx950."""
 
 import argparse
 from hashlib import sha256
@@ -20,6 +20,7 @@ import sys
 BENCH = Path(__file__).resolve().parent
 SOURCE = BENCH.parent
 TARGET = "gfx90a"
+TARGETS = (TARGET, "gfx942", "gfx950")
 SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
 WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b"}
@@ -71,13 +72,13 @@ def build_toolchain(args, llvm, config, *, device_clang):
     return toolchain
 
 
-def inspect_image(llvm, image, reference):
+def inspect_image(llvm, image, reference, target):
     info = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
     ], text=True)
-    if "SharedObject" not in info or "EF_AMDGPU_MACH_AMDGCN_GFX90A" not in info:
-        raise ValueError(f"{image.name} is missing the linked gfx90a ELF target")
+    if "SharedObject" not in info or f"EF_AMDGPU_MACH_AMDGCN_{target.upper()}" not in info:
+        raise ValueError(f"{image.name} is missing the linked {target} ELF target")
     actual = metadata_contract(info)
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -85,8 +86,9 @@ def inspect_image(llvm, image, reference):
             or any(actual["kernel"][key] != reference["kernel"][key] for key in fields)):
         raise ValueError(f"{image.name} differs from the original K0 launch layout")
     descriptor = kernel_descriptor(info)
-    if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, 10, 0):
-        raise ValueError(f"{image.name} has an unexpected gfx90a kernel descriptor")
+    preload_length = 10 if target == TARGET else 11
+    if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
+        raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
     symbol = actual["kernel"]["name"]
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
     if any(f"Name: {entry} (" not in exports for entry in (symbol, symbol + ".kd")):
@@ -99,7 +101,7 @@ def build(args):
     lto_modes = tuple(dict.fromkeys(args.lto or (("on", "off") if args.matrix else ("on",))))
     backend_levels = tuple(dict.fromkeys(args.backend_opt or (2,)))
     schedulers = tuple(dict.fromkeys(args.scheduler or ("default",)))
-    legacy = (staging == DEFAULT_STAGING and prefetches == (2,)
+    legacy = (args.target == TARGET and staging == DEFAULT_STAGING and prefetches == (2,)
               and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",)
               and not args.compare_early_publish)
     named_backend = backend_levels != (2,)
@@ -112,7 +114,7 @@ def build(args):
     args.output.mkdir(parents=True)
     template = BENCH / "k0-prefetch2.yaml"
     requests = {}
-    manifest = {"target": TARGET}
+    manifest = {"target": args.target}
     if legacy:
         manifest.update(prefetch=2, llvm=version, request_sha256=digest(template))
         requests[2] = template
@@ -167,17 +169,17 @@ def build(args):
             if placement != "default":
                 name += f"-{placement}-publish"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
-            checked(generator, "--emit-k0-yaml", request, "--target", TARGET, "--output", assembly,
+            checked(generator, "--emit-k0-yaml", request, "--target", args.target, "--output", assembly,
                     "--scheduler", scheduler)
             instructions = assembly.read_text()
             if bool(re.search(r"(?m)^\s*ds_write_b64\s", instructions)) != (mode in WIDE_OPERAND):
                 raise ValueError(f"{name} has an unexpected LDS staging width")
             if placement != "default":
                 verify_early_publish(instructions, alternating=placement == "alternating")
-            checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={TARGET}",
+            checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={args.target}",
                     "-filetype=obj", assembly, "-o", obj)
             checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
-            inspect_image(llvm, image, reference)
+            inspect_image(llvm, image, reference, args.target)
             profile = {"file": image.name, "sha256": digest(image), "assembly_sha256": digest(assembly),
                        "object_sha256": digest(obj), "generator_sha256": generator_hash}
             if not legacy:
@@ -196,7 +198,7 @@ def build(args):
             default = "wide-p2-lto-on"
         manifest["baseline"] = default if default in names else next(iter(names))
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"Built and checked {len(manifest['profiles'])} gfx90a code objects in {args.output}")
+    print(f"Built and checked {len(manifest['profiles'])} {args.target} code objects in {args.output}")
 
 
 def distribution(values):
@@ -204,14 +206,14 @@ def distribution(values):
     return {"median": statistics.median(values), "p25": lower, "p75": upper}
 
 
-def read_verified(text, image_count):
+def read_verified(text, image_count, target=TARGET):
     rows = [line.split("\t") for line in text.splitlines()]
     device = [row[1:] for row in rows if row[0] == "device"]
     problem = [row[1:] for row in rows if row[0] == "problem"]
     verified = [row[1:] for row in rows if row[0] == "verified"]
-    if (len(device) != 1 or len(device[0]) != 5 or device[0][1].split(":", 1)[0] != TARGET
+    if (len(device) != 1 or len(device[0]) != 5 or device[0][1].split(":", 1)[0] != target
             or len(problem) != 1 or verified != [[str(image_count)]]):
-        raise ValueError("Missing gfx90a device identity, workload, or output verification")
+        raise ValueError(f"Missing {target} device identity, workload, or output verification")
     device_fields = ("name", "target", "compute_units", "driver", "runtime")
     problem_fields = ("name", "m", "n", "k", "batches", "stride_a", "stride_b", "beta",
                       "a_base_offset_bytes", "b_base_offset_bytes", "workgroups")
@@ -219,8 +221,8 @@ def read_verified(text, image_count):
                   "problem": dict(zip(problem_fields, problem[0], strict=True))}
 
 
-def read_samples(text, rounds, profiles):
-    rows, result = read_verified(text, len(profiles))
+def read_samples(text, rounds, profiles, target=TARGET):
+    rows, result = read_verified(text, len(profiles), target)
     batch = [row[1:] for row in rows if row[0] == "launches_per_sample"]
     if batch:
         if len(batch) != 1 or len(batch[0]) != 1 or int(batch[0][0]) < 1:
@@ -241,8 +243,8 @@ def read_samples(text, rounds, profiles):
     return samples, result
 
 
-def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar"):
-    samples, result = read_samples(text, rounds, profiles)
+def parse_samples(text, rounds, profiles=PROFILES, baseline="scalar", target=TARGET):
+    samples, result = read_samples(text, rounds, profiles, target)
     reference = [samples[n, baseline][0] for n in range(rounds)]
     production = None
     if "hipblaslt" in profiles:
@@ -280,7 +282,7 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
     return f"{reference_us:9.3f} {profile_us:9.3f} {change['median']:+8.2f}%    {decision}"
 
 
-def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rounds=0,
+def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmups=0, rounds=0,
                  time_hipblaslt=False, batch_timing=False, launcher=()):
     module_args = [value for pair in modules.items() for value in pair]
     if time_hipblaslt:
@@ -288,7 +290,8 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, warmups=0, rou
     if batch_timing:
         module_args.append("--batch-timing")
     with log_path.open("w") as log:
-        proc = subprocess.run([*launcher, exe, str(device), str(warmups), str(rounds), case, symbol, *module_args],
+        proc = subprocess.run([*launcher, exe, "--target", target, str(device), str(warmups), str(rounds),
+                               case, symbol, *module_args],
                               cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
         raise ValueError(proc.stderr.strip() or f"Benchmark exited {proc.returncode}")
@@ -305,14 +308,14 @@ def read_production(rows):
             "workspace_bytes": int(workspace)}
 
 
-def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *, launcher=()):
+def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *, target, launcher=()):
     report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
             text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv",
-                                launcher=launcher)
-            rows, data = read_verified(text, len(modules))
+                                target=target, launcher=launcher)
+            rows, data = read_verified(text, len(modules), target)
             if any(row[0] in ("sample", "launches_per_sample") for row in rows):
                 raise ValueError("Unexpected timing data during correctness checks")
             data["hipblaslt"] = read_production(rows)
@@ -338,11 +341,12 @@ def library_directory(rocm, name):
 def run_benchmark(args):
     manifest = json.loads(args.manifest.read_text())
     profiles = manifest.get("profiles", {})
+    target = manifest.get("target")
     legacy = "baseline" not in manifest
-    if (manifest.get("target") != TARGET or not profiles
+    if (target not in TARGETS or not profiles
             or set(profiles).intersection(("scalar-repeat", "baseline-repeat", "hipblaslt"))
-            or (legacy and (manifest.get("prefetch") != 2 or set(profiles) != set(DEFAULT_STAGING)))):
-        raise ValueError("Expected the gfx90a benchmark manifest from the build command")
+            or (legacy and (target != TARGET or manifest.get("prefetch") != 2 or set(profiles) != set(DEFAULT_STAGING)))):
+        raise ValueError("Expected a K0 benchmark manifest from the build command")
     baseline = getattr(args, "baseline", None) or manifest.get("baseline", "scalar")
     if baseline not in profiles:
         raise ValueError(f"Unknown baseline {baseline!r}. Available profiles: {', '.join(profiles)}")
@@ -372,13 +376,14 @@ def run_benchmark(args):
         launcher = (args.rocm / "bin/rocprofv3", "--kernel-trace", "--output-format", "csv", "json",
                     "--output-directory", args.output / "rocprof", "--")
         report = verify_all(args, exe, manifest["symbol"], modules, cases, manifest_hash, host_toolchain,
-                            launcher=launcher)
+                            target=target, launcher=launcher)
         if report["failures"]:
             return True
         if not any((args.output / "rocprof").rglob("*kernel_trace.csv")):
             raise ValueError("ROCprof did not write a kernel dispatch trace")
         return False
-    verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain)
+    verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain,
+                              target=target)
     if verification["failures"]:
         return True
     if args.action == "verify":
@@ -401,9 +406,9 @@ def run_benchmark(args):
     for case in cases:
         try:
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
-                                warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
+                                target=target, warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
                                 batch_timing=args.batch_timing)
-            result = parse_samples(text, args.rounds, timing_profiles, baseline)
+            result = parse_samples(text, args.rounds, timing_profiles, baseline, target)
             if args.batch_timing and "launches_per_sample" not in result:
                 raise ValueError("Missing launch count for batched timing")
             proven = verification["verified"][case]
@@ -457,6 +462,7 @@ def main():
         command.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))
         command.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
         command.add_argument("--output", type=path, required=True)
+    prepare.add_argument("--target", choices=TARGETS, default=TARGET)
     prepare.add_argument("--llvm-bin", type=path)
     prepare.add_argument("--llvm-config", type=path)
     prepare.add_argument("--build-dir", type=path)
@@ -495,6 +501,10 @@ def main():
                 parser.error("--jobs must be positive")
             if args.matrix and (args.prefetch or args.lto):
                 parser.error("--matrix selects all prefetch and LTO combinations")
+            if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
+                parser.error("experimental schedulers require --target gfx90a")
+            if args.compare_early_publish and args.target != TARGET:
+                parser.error("--compare-early-publish requires --target gfx90a")
             if args.compare_early_publish and (
                     set(args.staging or ()) != {"wide"} or 2 not in (args.prefetch or (2,))):
                 parser.error("--compare-early-publish requires --staging wide and prefetch 2")
@@ -508,7 +518,7 @@ def main():
                 parser.error("use at least two rounds and a nonnegative warmup count")
             raise SystemExit(run_benchmark(args))
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"gfx90a K0 benchmark failed. {error}\n")
+        parser.exit(1, f"K0 benchmark failed. {error}\n")
 
 
 if __name__ == "__main__":

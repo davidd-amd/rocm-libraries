@@ -148,6 +148,14 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
+    std::string_view target = "gfx90a";
+    if (argc >= 3 && std::string_view(argv[1]) == "--target") {
+        target = argv[2];
+        argc -= 2;
+        argv += 2;
+    }
+    if (target != "gfx90a" && target != "gfx942" && target != "gfx950")
+        throw std::invalid_argument("expected --target gfx90a, gfx942, or gfx950");
     const bool batch_timing = argc > 1 && std::string_view(argv[argc - 1]) == "--batch-timing";
     const int timing_args_end = argc - batch_timing;
     const bool time_hipblaslt = timing_args_end > 1
@@ -155,7 +163,7 @@ int run(int argc, char** argv) {
     const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "expected [--target TARGET] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
             "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
@@ -178,8 +186,9 @@ int run(int argc, char** argv) {
     hipDeviceProp_t props{};
     check(hipGetDeviceProperties(&props, device), "hipGetDeviceProperties");
     const std::string_view arch(props.gcnArchName);
-    if (arch.substr(0, arch.find(':')) != "gfx90a")
-        throw std::runtime_error("This K0 benchmark requires gfx90a, found " + std::string(props.gcnArchName));
+    if (arch.substr(0, arch.find(':')) != target)
+        throw std::runtime_error("This K0 benchmark requires " + std::string(target) + ", found "
+                                 + props.gcnArchName);
     int driver{}, runtime{};
     check(hipDriverGetVersion(&driver), "hipDriverGetVersion");
     check(hipRuntimeGetVersion(&runtime), "hipRuntimeGetVersion");
