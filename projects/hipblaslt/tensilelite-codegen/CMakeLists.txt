@@ -17,6 +17,7 @@ option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator"
 option(TL_ENABLE_LLVM_K0_WIDE_STAGING "Try aligned 64-bit operand staging for LLVM K0" OFF)
 option(TL_LLVM_K0_EARLY_LDS_PUBLISH "Publish the next gfx90a K0 wide tile before computing the current tile" OFF)
 option(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS "Alternate two early-publish loop bodies for gfx90a K0" OFF)
+option(TL_LLVM_K0_WIDE_K_TAIL "Use wide loads for complete K blocks before a scalar tail on gfx90a K0" OFF)
 set(TL_LLVM_BACKEND_OPT_LEVEL 2 CACHE STRING "AMDGPU backend optimization level (1 or 2)")
 set_property(CACHE TL_LLVM_BACKEND_OPT_LEVEL PROPERTY STRINGS 1 2)
 if(NOT TL_LLVM_BACKEND_OPT_LEVEL MATCHES "^[12]$")
@@ -41,6 +42,12 @@ if(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
         message(FATAL_ERROR "Alternating load registers requires early LDS publication")
     endif()
     list(APPEND k0_early_publish_check_args --alternate-load-registers)
+endif()
+if(TL_LLVM_K0_WIDE_K_TAIL)
+    if(NOT TL_ENABLE_LLVM_K0_WIDE_STAGING OR NOT TL_LLVM_K0_WIDE_OPERAND STREQUAL "both")
+        message(FATAL_ERROR "Wide K-tail staging requires both-wide LLVM K0 staging")
+    endif()
+    set(k0_wide_k_tail_check_args --wide-k-tail)
 endif()
 if(TL_ENABLE_LLVM_LTO AND NOT TL_ENABLE_LLVM_ORDINARY)
     message(FATAL_ERROR "TL_ENABLE_LLVM_LTO requires TL_ENABLE_LLVM_ORDINARY")
@@ -136,6 +143,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
         if(TL_LLVM_K0_EARLY_LDS_PUBLISH)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_EARLY_LDS_PUBLISH)
+        endif()
+        if(TL_LLVM_K0_WIDE_K_TAIL)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_WIDE_K_TAIL)
         endif()
         if(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
@@ -334,6 +344,7 @@ if(BUILD_TESTING)
             add_test(NAME llvm-k0-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                 "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --target gfx90a
                 ${replay_pipeline_args} ${k0_wide_staging_check_args} ${k0_early_publish_check_args}
+                ${k0_wide_k_tail_check_args}
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")

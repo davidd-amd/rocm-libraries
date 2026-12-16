@@ -22,6 +22,7 @@ LEVELS = {
     "backend_opt": (2, 1),
     "scheduler": SCHEDULERS,
     "lds_publish": ("default", "early", "alternating"),
+    "k_tail": ("default", "wide-blocks"),
 }
 FIELDS = ("case", "contrast", "contexts", "rounds", "median_pct", "p25_pct",
           "p75_pct", "aa_band_pct", "signal")
@@ -35,9 +36,10 @@ def configurations(manifest):
         raise ValueError("Expected a gfx90a K0 build manifest")
     settings = {}
     for name, profile in profiles.items():
-        values = ((name, manifest["prefetch"], "on", 2, "default", "default") if legacy else
+        values = ((name, manifest["prefetch"], "on", 2, "default", "default", "default") if legacy else
                   (profile["staging"], profile["prefetch"], profile["lto"], profile.get("backend_opt", 2),
-                   profile.get("scheduler", "default"), profile.get("lds_publish", "default")))
+                   profile.get("scheduler", "default"), profile.get("lds_publish", "default"),
+                   profile.get("k_tail", "default")))
         for (axis, allowed), value in zip(LEVELS.items(), values, strict=True):
             if type(value) is not type(allowed[0]) or value not in allowed:
                 raise ValueError(f"{name} has an invalid {axis} value {value!r}")
