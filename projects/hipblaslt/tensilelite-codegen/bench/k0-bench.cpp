@@ -68,9 +68,16 @@ struct kernel {
 constexpr unsigned rocke_tile = 64;
 constexpr unsigned rocke_k_tile = 32;
 constexpr unsigned rocke_splits = 2;
+constexpr unsigned rocke_k_multiple = rocke_splits * rocke_k_tile;
+
+constexpr unsigned aligned_rocke_k(unsigned logical_k) {
+    return (logical_k + rocke_k_multiple - 1) / rocke_k_multiple * rocke_k_multiple;
+}
+
+static_assert(aligned_rocke_k(1025) == 1088);
 
 constexpr bool valid_rocke_k(unsigned k) {
-    return k != 0 && k % (rocke_splits * rocke_k_tile) == 0;
+    return k != 0 && k % rocke_k_multiple == 0;
 }
 
 static_assert(valid_rocke_k(4096));
@@ -78,19 +85,34 @@ static_assert(!valid_rocke_k(1025));
 static_assert(!valid_rocke_k(32));
 
 struct rocke_operation {
+    const unsigned physical_k;
     buffer packed_b, dense_d;
+    std::optional<buffer> padded_a;
     hipFunction_t function{};
     static constexpr unsigned threads = 256;
 
     explicit rocke_operation(const k0_bench::launch_args& args)
-        : packed_b(std::size_t(args.n) * args.k * sizeof(std::uint16_t)),
-          dense_d(std::size_t(args.m) * args.n * sizeof(float)) {}
+        : physical_k(aligned_rocke_k(args.k)),
+          packed_b(std::size_t(args.n) * physical_k * sizeof(std::uint16_t)),
+          dense_d(std::size_t(args.m) * args.n * sizeof(float)) {
+        if (physical_k != args.k)
+            padded_a.emplace(std::size_t(args.m) * physical_k * sizeof(std::uint16_t));
+    }
 
-    void upload_b(const k0_bench::launch_args& args, const std::vector<std::uint16_t>& b) {
-        std::vector<std::uint16_t> packed(std::size_t(args.n) * args.k);
+    void upload_inputs(const k0_bench::launch_args& args, const std::vector<std::uint16_t>& a,
+                       const std::vector<std::uint16_t>& b) {
+        if (padded_a) {
+            std::vector<std::uint16_t> padded(std::size_t(args.m) * physical_k);
+            for (unsigned row = 0; row < args.m; ++row)
+                std::copy_n(a.begin() + std::size_t(row) * args.stride_a, args.k,
+                            padded.begin() + std::size_t(row) * physical_k);
+            check(hipMemcpy(padded_a->address, padded.data(), padded.size() * sizeof(padded[0]),
+                            hipMemcpyHostToDevice), "upload K-padded rocKE A");
+        }
+        std::vector<std::uint16_t> packed(std::size_t(args.n) * physical_k);
         for (unsigned column = 0; column < args.n; ++column)
             for (unsigned k = 0; k < args.k; ++k)
-                packed[std::size_t(column) * args.k + k] = b[std::size_t(k) * args.stride_b + column];
+                packed[std::size_t(column) * physical_k + k] = b[std::size_t(k) * args.stride_b + column];
         check(hipMemcpy(packed_b.address, packed.data(), packed.size() * sizeof(packed[0]),
                         hipMemcpyHostToDevice), "upload repacked rocKE B");
     }
@@ -99,10 +121,11 @@ struct rocke_operation {
         // D^T = B^T A^T reuses K0 A as the RHS. Pass (N, M, K).
         const std::array<std::uint64_t, 3> pointers{
             reinterpret_cast<std::uintptr_t>(packed_b.address),
-            args.a, reinterpret_cast<std::uintptr_t>(dense_d.address)};
+            padded_a ? reinterpret_cast<std::uintptr_t>(padded_a->address) : args.a,
+            reinterpret_cast<std::uintptr_t>(dense_d.address)};
         const std::array<std::int32_t, 3> dims{
             static_cast<std::int32_t>(args.n), static_cast<std::int32_t>(args.m),
-            static_cast<std::int32_t>(args.k)};
+            static_cast<std::int32_t>(physical_k)};
         alignas(8) std::array<std::byte, 36> packed{};
         static_assert(sizeof(pointers) + sizeof(dims) == sizeof(packed));
         std::memcpy(packed.data(), pointers.data(), sizeof(pointers));
@@ -249,8 +272,8 @@ int run(int argc, char** argv) {
     }
 
     if (rocke_image) {
-        if (target != "gfx950" || spec->name != "large" || !time_hipblaslt)
-            throw std::invalid_argument("rocKE comparison requires gfx950 large and --time-hipblaslt");
+        if (target != "gfx950" || (spec->name != "large" && spec->name != "k-tail") || !time_hipblaslt)
+            throw std::invalid_argument("rocKE comparison requires gfx950 large or k-tail with --time-hipblaslt");
         for (int index = 6; index < image_args_end; index += 2)
             if (std::string_view(argv[index]) == "rocke")
                 throw std::invalid_argument("rocke is reserved for the rocKE timing profile");
@@ -305,9 +328,10 @@ int run(int argc, char** argv) {
         check(hipModuleGetFunction(&current.function, module, argv[5]), "look up K0 symbol");
     }
     if (rocke_image) {
-        if (args.batches != 1 || args.stride_a != args.k || args.alpha != 1 || args.beta != 0
-            || !valid_rocke_k(args.k))
-            throw std::invalid_argument("rocKE requires one batch, dense A, alpha 1, beta 0 and whole split-K tiles");
+        const bool padded_tail = spec->name == "k-tail" && args.k != aligned_rocke_k(args.k);
+        if (args.batches != 1 || args.alpha != 1 || args.beta != 0
+            || !(padded_tail || (args.stride_a == args.k && valid_rocke_k(args.k))))
+            throw std::invalid_argument("rocKE requires one batch, alpha 1, beta 0 and whole split-K tiles");
         rocke.emplace(args);
         hipModule_t module{};
         check(hipModuleLoad(&module, rocke_image), "load rocKE code object");
@@ -372,7 +396,16 @@ int run(int argc, char** argv) {
         if (static_cast<float>(narrowed) != 2048.0f)
             throw std::runtime_error("FP16 narrowing control failed");
         data.expected.swap(sentinel_d);
-        for (const unsigned second_term : {1u, args.k / rocke_splits}) {
+        std::vector<unsigned> second_terms{1, rocke->physical_k / rocke_splits};
+        if (rocke->padded_a) {
+            for (unsigned r = 0; r < args.m; ++r)
+                std::fill_n(sentinel_a.begin() + std::size_t(r) * args.stride_a + args.k,
+                            args.stride_a - args.k, k0_bench::half_bits(5));
+            std::fill(sentinel_b.begin() + std::size_t(args.k) * args.stride_b,
+                      sentinel_b.end(), k0_bench::half_bits(-5));
+            second_terms.push_back(args.k - 1);
+        }
+        for (const unsigned second_term : second_terms) {
             sentinel_a[std::size_t(row) * args.stride_a] = 0x6800; // FP16 2048.
             sentinel_a[std::size_t(row) * args.stride_a + second_term] = k0_bench::half_bits(1);
             sentinel_b[column] = k0_bench::half_bits(1);
@@ -380,7 +413,7 @@ int run(int argc, char** argv) {
             sentinel_b[b_slot] = k0_bench::half_bits(1);
             check(hipMemcpy(matrix_a, sentinel_a.data(), bytes_a, hipMemcpyHostToDevice), "upload sentinel A");
             check(hipMemcpy(matrix_b, sentinel_b.data(), bytes_b, hipMemcpyHostToDevice), "upload sentinel B");
-            rocke->upload_b(args, sentinel_b);
+            rocke->upload_inputs(args, sentinel_a, sentinel_b);
             verify(installed, 2);
             for (const auto& current : kernels) verify(current, 2);
             std::cout << "precision\t" << second_term << '\t' << args.m * args.n << '\t'
@@ -393,9 +426,13 @@ int run(int argc, char** argv) {
         check(hipMemcpy(matrix_a, data.a.data(), bytes_a, hipMemcpyHostToDevice), "restore A");
         check(hipMemcpy(matrix_b, data.b.data(), bytes_b, hipMemcpyHostToDevice), "restore B");
         const auto begin = clock::now();
-        rocke->upload_b(args, data.b);
-        std::cout << "rocke_b_setup_host_us\t"
-                  << std::chrono::duration<double, std::micro>(clock::now() - begin).count() << '\n';
+        rocke->upload_inputs(args, data.a, data.b);
+        const auto setup_us = std::chrono::duration<double, std::micro>(clock::now() - begin).count();
+        if (rocke->padded_a)
+            std::cout << "rocke_physical_k\t" << rocke->physical_k << '\n'
+                      << "rocke_input_setup_host_us\t" << setup_us << '\n';
+        else
+            std::cout << "rocke_b_setup_host_us\t" << setup_us << '\n';
     }
     if (rounds == 0 || time_hipblaslt) {
         if (!production) production.emplace().initialize(args);

@@ -860,9 +860,12 @@ python3 -B "$bench/gfx90a.py" build --target gfx1100 \
 
 The build checks the linked gfx1100 ELF target, wave32 descriptor, and
 128-thread launch metadata. Use the K0 `run` command above with this manifest
-on a gfx1100 GPU in a container with a gfx1100 hipBLASLt catalog. The Markham
-WMMA probe (job `68881406`) and the dependent K0 comparison (job `68881825`)
-are queued. GPU correctness and performance remain pending.
+on a gfx1100 GPU in a container with a gfx1100 hipBLASLt catalog. Two
+device probes stopped during runtime initialization. The HIP runtime in
+the staged gfx950 image reported no device. On another node, the ROCm
+7.2.4 image saw `/dev/kfd` and render devices, then `rocminfo` failed
+with `HSA_STATUS_ERROR_OUT_OF_RESOURCES`. The gfx1100 GPU correctness
+and performance checks remain pending.
 
 ## Change the K0 experiment settings
 
@@ -1369,9 +1372,9 @@ Median GPU time per launch in microseconds:
 
 ## Compare the rocKE split-K prototype on gfx950
 
-The optional rocKE arm runs the single-batch `large` case
-(`M=N=K=4096`) with FP16 inputs, FP32 accumulation and output, and zero
-beta. Use a gfx950 ROCm container with an installed hipBLASLt catalog,
+The optional rocKE arm runs the single-batch `large` and `k-tail` cases
+with FP16 inputs, FP32 accumulation and output, and zero beta. Use a
+gfx950 ROCm container with an installed hipBLASLt catalog,
 the wide prefetch-2 LLVM K0 object built with device LTO off, and the
 rocKE gfx950 symbol compiled for 64×64×32 tiles and two K slices. The
 rocKE object uses three pointers followed by three 32-bit dimensions and
@@ -1414,11 +1417,12 @@ LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   --time-hipblaslt --batch-timing >comparison.tsv
 ```
 
-The rocKE arm computes `Dᵀ = Bᵀ · Aᵀ`, reusing the original A buffer. The
-runner repacks B once and reports its host packing and upload time
-separately. Each timed rocKE launch includes zeroing the split-K
+The rocKE arm computes `Dᵀ = Bᵀ · Aᵀ`. The `large` case reuses the
+original A buffer, repacks B once for timing, and reports B packing and
+upload separately. Replace `large` with `k-tail` to test the padded K
+route. Each timed rocKE launch includes zeroing the split-K
 accumulator and copying the dense result into D with its original
-4,103-element leading dimension. All arms share the number of launches
+leading dimension (4,103 for `large`). All arms share the number of launches
 per sample and the device-event timing method. The duplicate LLVM image
 shows timing variation within an allocation.
 
@@ -1471,6 +1475,47 @@ rocKE operations. The median per-sample shares were 93.4% for the GEMM,
 6.2% for the output copy and 0.4% for the workspace reset. The paired
 comparison includes all three device operations and amortizes the
 one-time host B repack and upload.
+
+### Performance for the padded K-tail case on MI350X
+
+The `k-tail` workload has logical dimensions `1024 × 1024 × 1025`.
+The rocKE split-K path pads both FP16 operands with 63 zero terms per
+row, producing two 544-term K slices for a physical K of 1088. This
+adds 6.15% to the K work. The runner reports the one-time A padding,
+B repack, and input upload together as `rocke_input_setup_host_us`. The
+device samples include workspace reset, GEMM, and padded output copy.
+
+One MI350X allocation used the same code objects and hipBLASLt solution
+as the large runs. All four arms passed exact checks for 1,048,576
+outputs and 7,192 padding canaries. The last of three FP32 sentinel
+cases placed its second term at the final logical K position. The run
+used 10 warmup rounds, 31 paired rounds, and 32 launches per sample.
+
+| Paired GPU time | Median (p25–p75) |
+| --- | ---: |
+| Padded rocKE split-K vs wide LLVM K0 | +121.55% (+120.86% to +122.11%) |
+| Padded rocKE split-K vs selected hipBLASLt | +278.54% (+276.20% to +280.69%) |
+| Wide LLVM K0 vs selected hipBLASLt | +70.81% (+69.77% to +71.90%) |
+| Identical LLVM image vs wide LLVM K0 | −0.03% (−0.43% to +0.65%) |
+
+The selected hipBLASLt solution, `MT32x32x32_MI16x16x1` (algorithm
+`62155`, version code `100400`, revision `9811f2ea`), led on this shape.
+
+### Double-buffered rocKE pipeline diagnostic on MI350X
+
+A separate `large` run changed only the rocKE pipeline from `mem` to
+`compv4` in the emitter. Both rocKE objects used the same 64×64×32 tile,
+split-K count, Python lowerer and Clang 22 `-O2` settings. All five arms
+passed exact output, canary, and FP32 sentinel checks in the measured
+allocation. The `compv4` object had SHA-256
+`448d9bd51a5a6cb4a97af4257bfd21959e3f60f67f2f53b24aa7812d42961225`.
+
+Across 31 paired rounds, `compv4` took a median 4.15% less GPU time than
+`mem` (middle half 3.34% to 6.20% less). The duplicate LLVM image was
+5.40% slower by median (middle half +0.23% to +12.33%), so this run did
+not resolve the pipeline effect above the variation. The `compv4` arm
+took 4.78× the paired GPU time of wide LLVM K0 and 4.00× the named
+hipBLASLt solution recorded above, with reset and scatter included.
 
 ## Time grouped K1 separately
 
