@@ -1,0 +1,100 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -12,4 +12,8 @@
+
+ #include "llvm/MC/MCRegisterInfo.h"
++#include "llvm/ADT/BitVector.h"
++#include <cstdio>
++#include <cstdlib>
++#include <limits>
+ #include "llvm/ADT/DenseMap.h"
+ #include "llvm/ADT/Twine.h"
+@@ -84,14 +88,73 @@
+ } // namespace
+
++
++namespace {
++struct AliasProbe {
++  unsigned Mode = 0;
++  const bool Count = std::getenv("TL_REGISTER_QUERY_COUNTS") != nullptr;
++  unsigned Queries = 0, Misses = 0, Visits = 0, Entries = 0;
++  size_t Capacity = 0;
++  std::vector<unsigned> Marks;
++  unsigned Generation = 0;
++
++  AliasProbe() {
++    if (const char *Value = std::getenv("TL_ALIAS_MODE"))
++      Mode = static_cast<unsigned>(std::strtoul(Value, nullptr, 10));
++  }
++
++  ~AliasProbe() {
++    if (Count)
++      std::fprintf(stderr, "alias counts %u %u %u %u %zu\n",
++                   Queries, Misses, Visits, Entries, Capacity);
++  }
++};
++} // namespace
++
+ ArrayRef<MCPhysReg> MCRegisterInfo::getCachedAliasesOf(MCRegister R) const {
++  static thread_local AliasProbe Probe;
++  if (Probe.Count)
++    ++Probe.Queries;
+   auto &Aliases = RegAliasesCache[R.id()];
+   if (!Aliases.empty())
+     return Aliases;
+
+-  for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
+-    Aliases.push_back(*It);
++  if (Probe.Count) {
++    ++Probe.Misses;
++    for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
++      ++Probe.Visits;
++  }
++
++  if (Probe.Mode & 2) {
++    if (Probe.Marks.size() < getNumRegs())
++      Probe.Marks.resize(getNumRegs());
++    if (++Probe.Generation == 0) {
++      llvm::fill(Probe.Marks, 0);
++      ++Probe.Generation;
++    }
++    for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It) {
++      const MCPhysReg Alias = *It;
++      auto &Mark = Probe.Marks[Alias];
++      if (Mark != Probe.Generation) {
++        Mark = Probe.Generation;
++        Aliases.push_back(Alias);
++      }
++    }
++  } else if (Probe.Mode & 1) {
++    BitVector Seen(getNumRegs());
++    for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It) {
++      const MCPhysReg Alias = *It;
++      if (!Seen.test(Alias)) {
++        Seen.set(Alias);
++        Aliases.push_back(Alias);
++      }
++    }
++  } else {
++    for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
++      Aliases.push_back(*It);
++  }
+
+   sort(Aliases);
+-  Aliases.erase(unique(Aliases), Aliases.end());
++  if (!(Probe.Mode & 3))
++    Aliases.erase(unique(Aliases), Aliases.end());
+   assert(!llvm::is_contained(Aliases, R) &&
+          "MCRegAliasIteratorImpl includes Self!");
+@@ -101,5 +164,10 @@
+   // tells us to not recompute the alias set.
+   Aliases.push_back(R.id());
+-  Aliases.shrink_to_fit();
++  if (!(Probe.Mode & 4))
++    Aliases.shrink_to_fit();
++  if (Probe.Count) {
++    Probe.Entries += Aliases.size();
++    Probe.Capacity += Aliases.capacity();
++  }
+   return Aliases;
+ }

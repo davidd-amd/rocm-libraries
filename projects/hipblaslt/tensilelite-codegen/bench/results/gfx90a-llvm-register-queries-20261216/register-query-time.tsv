@@ -1,0 +1,2465 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	2	97.098
+on	k0-pgr2	generation	0	1	98.469
+on	k0-pgr2	generation	0	0-compose	109.946
+on	k0-pgr2	generation	0	6	93.874
+on	k0-pgr2	generation	0	4	97.546
+on	k0-pgr2	generation	0	0	98.094
+on	k0-pgr2	generation	0	6-compose	98.655
+on	k0-pgr2	generation	1	6-compose	101.207
+on	k0-pgr2	generation	1	1	103.554
+on	k0-pgr2	generation	1	0	105.445
+on	k0-pgr2	generation	1	0-compose	101.182
+on	k0-pgr2	generation	1	4	102.267
+on	k0-pgr2	generation	1	6	102.301
+on	k0-pgr2	generation	1	2	99.765
+on	k0-pgr2	generation	2	6-compose	98.936
+on	k0-pgr2	generation	2	0	99.917
+on	k0-pgr2	generation	2	4	102.457
+on	k0-pgr2	generation	2	6	101.125
+on	k0-pgr2	generation	2	2	102.350
+on	k0-pgr2	generation	2	1	106.316
+on	k0-pgr2	generation	2	0-compose	100.029
+on	k0-pgr2	generation	3	4	98.230
+on	k0-pgr2	generation	3	6-compose	96.801
+on	k0-pgr2	generation	3	0-compose	94.996
+on	k0-pgr2	generation	3	2	95.415
+on	k0-pgr2	generation	3	6	94.635
+on	k0-pgr2	generation	3	1	92.154
+on	k0-pgr2	generation	3	0	93.173
+on	k0-pgr2	generation	4	2	91.105
+on	k0-pgr2	generation	4	0	94.707
+on	k0-pgr2	generation	4	0-compose	94.105
+on	k0-pgr2	generation	4	4	93.367
+on	k0-pgr2	generation	4	1	94.694
+on	k0-pgr2	generation	4	6	93.164
+on	k0-pgr2	generation	4	6-compose	92.121
+on	k0-pgr2	generation	5	4	92.558
+on	k0-pgr2	generation	5	6-compose	92.320
+on	k0-pgr2	generation	5	0-compose	92.848
+on	k0-pgr2	generation	5	2	91.681
+on	k0-pgr2	generation	5	0	92.447
+on	k0-pgr2	generation	5	1	93.202
+on	k0-pgr2	generation	5	6	90.055
+on	k0-pgr2	generation	6	0-compose	90.203
+on	k0-pgr2	generation	6	6	90.154
+on	k0-pgr2	generation	6	6-compose	90.557
+on	k0-pgr2	generation	6	2	90.072
+on	k0-pgr2	generation	6	0	89.195
+on	k0-pgr2	generation	6	4	92.163
+on	k0-pgr2	generation	6	1	89.756
+on	k0-pgr2	generation	7	6	89.711
+on	k0-pgr2	generation	7	2	92.318
+on	k0-pgr2	generation	7	0	95.531
+on	k0-pgr2	generation	7	4	94.022
+on	k0-pgr2	generation	7	0-compose	93.360
+on	k0-pgr2	generation	7	6-compose	94.118
+on	k0-pgr2	generation	7	1	92.267
+on	k0-pgr2	generation	8	6-compose	91.232
+on	k0-pgr2	generation	8	0	93.794
+on	k0-pgr2	generation	8	1	93.509
+on	k0-pgr2	generation	8	2	93.187
+on	k0-pgr2	generation	8	0-compose	94.023
+on	k0-pgr2	generation	8	4	93.268
+on	k0-pgr2	generation	8	6	97.162
+on	k0-pgr2	generation	9	1	94.603
+on	k0-pgr2	generation	9	6-compose	95.718
+on	k0-pgr2	generation	9	0-compose	95.184
+on	k0-pgr2	generation	9	0	94.738
+on	k0-pgr2	generation	9	6	94.307
+on	k0-pgr2	generation	9	4	94.993
+on	k0-pgr2	generation	9	2	93.711
+on	k0-pgr2	generation	10	4	94.163
+on	k0-pgr2	generation	10	1	98.483
+on	k0-pgr2	generation	10	6-compose	116.562
+on	k0-pgr2	generation	10	0	101.899
+on	k0-pgr2	generation	10	0-compose	92.750
+on	k0-pgr2	generation	10	6	89.891
+on	k0-pgr2	generation	10	2	90.516
+on	k0-pgr2	generation	11	4	90.595
+on	k0-pgr2	generation	11	0-compose	91.064
+on	k0-pgr2	generation	11	1	91.321
+on	k0-pgr2	generation	11	6	90.894
+on	k0-pgr2	generation	11	2	91.665
+on	k0-pgr2	generation	11	6-compose	91.710
+on	k0-pgr2	generation	11	0	93.229
+on	k0-pgr2	generation	12	0	91.653
+on	k0-pgr2	generation	12	0-compose	92.323
+on	k0-pgr2	generation	12	6-compose	92.343
+on	k0-pgr2	generation	12	6	90.596
+on	k0-pgr2	generation	12	2	91.515
+on	k0-pgr2	generation	12	1	92.915
+on	k0-pgr2	generation	12	4	92.392
+on	k0-pgr2	generation	13	1	92.333
+on	k0-pgr2	generation	13	6	92.646
+on	k0-pgr2	generation	13	6-compose	94.433
+on	k0-pgr2	generation	13	0	95.152
+on	k0-pgr2	generation	13	0-compose	92.461
+on	k0-pgr2	generation	13	2	92.676
+on	k0-pgr2	generation	13	4	92.325
+on	k0-pgr2	generation	14	6-compose	90.427
+on	k0-pgr2	generation	14	1	91.623
+on	k0-pgr2	generation	14	0-compose	92.229
+on	k0-pgr2	generation	14	0	92.178
+on	k0-pgr2	generation	14	4	93.075
+on	k0-pgr2	generation	14	2	91.994
+on	k0-pgr2	generation	14	6	94.140
+on	k0-pgr2	generation	15	0-compose	93.646
+on	k0-pgr2	generation	15	1	98.893
+on	k0-pgr2	generation	15	2	100.350
+on	k0-pgr2	generation	15	6-compose	95.576
+on	k0-pgr2	generation	15	4	96.760
+on	k0-pgr2	generation	15	0	100.216
+on	k0-pgr2	generation	15	6	96.799
+on	k0-pgr2	generation	16	2	95.920
+on	k0-pgr2	generation	16	0-compose	98.458
+on	k0-pgr2	generation	16	0	100.220
+on	k0-pgr2	generation	16	6-compose	98.752
+on	k0-pgr2	generation	16	6	101.492
+on	k0-pgr2	generation	16	4	100.171
+on	k0-pgr2	generation	16	1	98.944
+on	k0-pgr2	generation	17	6	96.976
+on	k0-pgr2	generation	17	4	96.717
+on	k0-pgr2	generation	17	1	96.652
+on	k0-pgr2	generation	17	2	97.481
+on	k0-pgr2	generation	17	6-compose	97.295
+on	k0-pgr2	generation	17	0-compose	97.867
+on	k0-pgr2	generation	17	0	97.222
+on	k0-pgr2	generation	18	6	99.086
+on	k0-pgr2	generation	18	6-compose	95.150
+on	k0-pgr2	generation	18	1	94.977
+on	k0-pgr2	generation	18	2	93.751
+on	k0-pgr2	generation	18	0	93.136
+on	k0-pgr2	generation	18	4	92.265
+on	k0-pgr2	generation	18	0-compose	92.602
+on	k0-pgr2	generation	19	1	91.947
+on	k0-pgr2	generation	19	6-compose	91.725
+on	k0-pgr2	generation	19	4	96.476
+on	k0-pgr2	generation	19	6	95.139
+on	k0-pgr2	generation	19	0-compose	98.593
+on	k0-pgr2	generation	19	0	93.439
+on	k0-pgr2	generation	19	2	91.428
+on	k0-pgr2	generation	20	1	95.037
+on	k0-pgr2	generation	20	6-compose	93.820
+on	k0-pgr2	generation	20	0	94.859
+on	k0-pgr2	generation	20	2	91.481
+on	k0-pgr2	generation	20	6	91.538
+on	k0-pgr2	generation	20	4	94.691
+on	k0-pgr2	generation	20	0-compose	95.527
+on	k0-pgr2	generation	21	6	95.058
+on	k0-pgr2	generation	21	1	104.898
+on	k0-pgr2	generation	21	0-compose	98.109
+on	k0-pgr2	generation	21	4	97.538
+on	k0-pgr2	generation	21	6-compose	104.862
+on	k0-pgr2	generation	21	2	95.743
+on	k0-pgr2	generation	21	0	92.748
+on	k0-pgr2	generation	22	1	93.451
+on	k0-pgr2	generation	22	6	95.123
+on	k0-pgr2	generation	22	6-compose	104.099
+on	k0-pgr2	generation	22	0	94.624
+on	k0-pgr2	generation	22	0-compose	93.568
+on	k0-pgr2	generation	22	2	93.146
+on	k0-pgr2	generation	22	4	95.804
+on	k0-pgr2	generation	23	2	92.578
+on	k0-pgr2	generation	23	1	106.357
+on	k0-pgr2	generation	23	0	94.467
+on	k0-pgr2	generation	23	4	93.847
+on	k0-pgr2	generation	23	6-compose	94.225
+on	k0-pgr2	generation	23	6	101.521
+on	k0-pgr2	generation	23	0-compose	91.336
+on	k0-pgr2	generation	24	0-compose	91.336
+on	k0-pgr2	generation	24	1	92.262
+on	k0-pgr2	generation	24	6-compose	91.644
+on	k0-pgr2	generation	24	2	93.678
+on	k0-pgr2	generation	24	0	95.385
+on	k0-pgr2	generation	24	6	95.694
+on	k0-pgr2	generation	24	4	95.359
+on	k0-pgr2	generation	25	6	98.778
+on	k0-pgr2	generation	25	0	94.990
+on	k0-pgr2	generation	25	1	99.800
+on	k0-pgr2	generation	25	2	94.883
+on	k0-pgr2	generation	25	4	95.685
+on	k0-pgr2	generation	25	0-compose	95.117
+on	k0-pgr2	generation	25	6-compose	95.072
+on	k0-pgr2	generation	26	6	94.654
+on	k0-pgr2	generation	26	0	102.511
+on	k0-pgr2	generation	26	6-compose	93.094
+on	k0-pgr2	generation	26	4	99.728
+on	k0-pgr2	generation	26	1	103.343
+on	k0-pgr2	generation	26	0-compose	109.994
+on	k0-pgr2	generation	26	2	102.020
+on	k0-pgr2	generation	27	2	95.676
+on	k0-pgr2	generation	27	1	99.541
+on	k0-pgr2	generation	27	4	99.417
+on	k0-pgr2	generation	27	6	101.156
+on	k0-pgr2	generation	27	6-compose	101.364
+on	k0-pgr2	generation	27	0-compose	96.825
+on	k0-pgr2	generation	27	0	95.944
+on	k0-pgr2	generation	28	6-compose	93.703
+on	k0-pgr2	generation	28	0	95.836
+on	k0-pgr2	generation	28	4	95.682
+on	k0-pgr2	generation	28	0-compose	95.718
+on	k0-pgr2	generation	28	2	93.008
+on	k0-pgr2	generation	28	6	93.423
+on	k0-pgr2	generation	28	1	93.945
+on	k0-pgr2	generation	29	6-compose	98.921
+on	k0-pgr2	generation	29	2	102.746
+on	k0-pgr2	generation	29	0-compose	103.462
+on	k0-pgr2	generation	29	1	101.818
+on	k0-pgr2	generation	29	0	105.635
+on	k0-pgr2	generation	29	4	104.528
+on	k0-pgr2	generation	29	6	97.677
+on	k0-pgr2	generation	30	2	95.666
+on	k0-pgr2	generation	30	1	97.354
+on	k0-pgr2	generation	30	6	107.518
+on	k0-pgr2	generation	30	0	112.234
+on	k0-pgr2	generation	30	6-compose	119.965
+on	k0-pgr2	generation	30	0-compose	132.154
+on	k0-pgr2	generation	30	4	153.604
+on	k0-pgr2	generation	31	6	123.120
+on	k0-pgr2	generation	31	1	118.041
+on	k0-pgr2	generation	31	0-compose	93.636
+on	k0-pgr2	generation	31	4	91.940
+on	k0-pgr2	generation	31	0	94.191
+on	k0-pgr2	generation	31	2	97.347
+on	k0-pgr2	generation	31	6-compose	98.932
+on	k0-pgr2	generation	32	0-compose	99.751
+on	k0-pgr2	generation	32	2	104.061
+on	k0-pgr2	generation	32	1	103.652
+on	k0-pgr2	generation	32	4	106.274
+on	k0-pgr2	generation	32	6-compose	131.047
+on	k0-pgr2	generation	32	6	106.935
+on	k0-pgr2	generation	32	0	108.594
+on	k0-pgr2	generation	33	2	102.566
+on	k0-pgr2	generation	33	6	98.859
+on	k0-pgr2	generation	33	6-compose	98.224
+on	k0-pgr2	generation	33	0-compose	99.607
+on	k0-pgr2	generation	33	1	99.449
+on	k0-pgr2	generation	33	0	101.906
+on	k0-pgr2	generation	33	4	98.099
+on	k0-pgr2	generation	34	2	120.916
+on	k0-pgr2	generation	34	4	103.852
+on	k0-pgr2	generation	34	6-compose	115.639
+on	k0-pgr2	generation	34	0	143.214
+on	k0-pgr2	generation	34	0-compose	102.450
+on	k0-pgr2	generation	34	6	106.698
+on	k0-pgr2	generation	34	1	98.633
+on	k0-pgr2	generation	35	2	98.074
+on	k0-pgr2	generation	35	0-compose	95.197
+on	k0-pgr2	generation	35	6-compose	93.613
+on	k0-pgr2	generation	35	1	97.387
+on	k0-pgr2	generation	35	0	94.481
+on	k0-pgr2	generation	35	4	99.858
+on	k0-pgr2	generation	35	6	90.599
+on	k0-pgr2	generation	36	0	92.644
+on	k0-pgr2	generation	36	6	92.031
+on	k0-pgr2	generation	36	6-compose	93.413
+on	k0-pgr2	generation	36	2	93.730
+on	k0-pgr2	generation	36	1	94.293
+on	k0-pgr2	generation	36	4	100.299
+on	k0-pgr2	generation	36	0-compose	103.942
+on	k0-pgr2	generation	37	2	124.161
+on	k0-pgr2	generation	37	0-compose	129.997
+on	k0-pgr2	generation	37	4	113.509
+on	k0-pgr2	generation	37	6	103.270
+on	k0-pgr2	generation	37	0	121.606
+on	k0-pgr2	generation	37	6-compose	105.606
+on	k0-pgr2	generation	37	1	111.734
+on	k0-pgr2	generation	38	4	96.553
+on	k0-pgr2	generation	38	6-compose	100.148
+on	k0-pgr2	generation	38	0	130.200
+on	k0-pgr2	generation	38	6	119.782
+on	k0-pgr2	generation	38	2	105.291
+on	k0-pgr2	generation	38	0-compose	121.912
+on	k0-pgr2	generation	38	1	108.910
+on	k0-pgr2	generation	39	1	114.090
+on	k0-pgr2	generation	39	2	112.404
+on	k0-pgr2	generation	39	6-compose	100.602
+on	k0-pgr2	generation	39	0	107.040
+on	k0-pgr2	generation	39	4	109.122
+on	k0-pgr2	generation	39	6	104.670
+on	k0-pgr2	generation	39	0-compose	114.729
+on	k0-pgr2	Register Coalescer	0	0-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	0	0-compose	2.400
+on	k0-pgr2	Register Coalescer	0	1	4.900
+on	k0-pgr2	Greedy Register Allocator	0	1	2.400
+on	k0-pgr2	Register Coalescer	0	6-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	0	6-compose	2.400
+on	k0-pgr2	Register Coalescer	0	0	4.800
+on	k0-pgr2	Greedy Register Allocator	0	0	2.400
+on	k0-pgr2	Register Coalescer	0	2	4.800
+on	k0-pgr2	Greedy Register Allocator	0	2	2.300
+on	k0-pgr2	Register Coalescer	0	6	4.900
+on	k0-pgr2	Greedy Register Allocator	0	6	2.200
+on	k0-pgr2	Register Coalescer	0	4	4.900
+on	k0-pgr2	Greedy Register Allocator	0	4	2.200
+on	k0-pgr2	Register Coalescer	1	0-compose	5.000
+on	k0-pgr2	Greedy Register Allocator	1	0-compose	2.200
+on	k0-pgr2	Register Coalescer	1	6-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	1	6-compose	2.200
+on	k0-pgr2	Register Coalescer	1	6	5.200
+on	k0-pgr2	Greedy Register Allocator	1	6	2.400
+on	k0-pgr2	Register Coalescer	1	1	4.900
+on	k0-pgr2	Greedy Register Allocator	1	1	2.200
+on	k0-pgr2	Register Coalescer	1	2	5.000
+on	k0-pgr2	Greedy Register Allocator	1	2	2.400
+on	k0-pgr2	Register Coalescer	1	0	5.900
+on	k0-pgr2	Greedy Register Allocator	1	0	2.800
+on	k0-pgr2	Register Coalescer	1	4	5.200
+on	k0-pgr2	Greedy Register Allocator	1	4	2.500
+on	k0-pgr2	Register Coalescer	2	2	5.900
+on	k0-pgr2	Greedy Register Allocator	2	2	3.100
+on	k0-pgr2	Register Coalescer	2	1	5.300
+on	k0-pgr2	Greedy Register Allocator	2	1	2.600
+on	k0-pgr2	Register Coalescer	2	0	5.500
+on	k0-pgr2	Greedy Register Allocator	2	0	2.700
+on	k0-pgr2	Register Coalescer	2	0-compose	5.200
+on	k0-pgr2	Greedy Register Allocator	2	0-compose	2.400
+on	k0-pgr2	Register Coalescer	2	6	5.600
+on	k0-pgr2	Greedy Register Allocator	2	6	2.500
+on	k0-pgr2	Register Coalescer	2	4	5.200
+on	k0-pgr2	Greedy Register Allocator	2	4	2.500
+on	k0-pgr2	Register Coalescer	2	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	2	6-compose	2.600
+on	k0-pgr2	Register Coalescer	3	0	5.000
+on	k0-pgr2	Greedy Register Allocator	3	0	2.400
+on	k0-pgr2	Register Coalescer	3	1	4.900
+on	k0-pgr2	Greedy Register Allocator	3	1	2.200
+on	k0-pgr2	Register Coalescer	3	2	5.000
+on	k0-pgr2	Greedy Register Allocator	3	2	2.500
+on	k0-pgr2	Register Coalescer	3	6-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	3	6-compose	2.200
+on	k0-pgr2	Register Coalescer	3	0-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	3	0-compose	2.400
+on	k0-pgr2	Register Coalescer	3	6	5.000
+on	k0-pgr2	Greedy Register Allocator	3	6	2.500
+on	k0-pgr2	Register Coalescer	3	4	5.500
+on	k0-pgr2	Greedy Register Allocator	3	4	2.300
+on	k0-pgr2	Register Coalescer	4	0-compose	5.600
+on	k0-pgr2	Greedy Register Allocator	4	0-compose	2.500
+on	k0-pgr2	Register Coalescer	4	6	5.200
+on	k0-pgr2	Greedy Register Allocator	4	6	2.300
+on	k0-pgr2	Register Coalescer	4	2	5.400
+on	k0-pgr2	Greedy Register Allocator	4	2	3.600
+on	k0-pgr2	Register Coalescer	4	1	5.000
+on	k0-pgr2	Greedy Register Allocator	4	1	2.300
+on	k0-pgr2	Register Coalescer	4	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	4	6-compose	2.400
+on	k0-pgr2	Register Coalescer	4	4	5.600
+on	k0-pgr2	Greedy Register Allocator	4	4	2.600
+on	k0-pgr2	Register Coalescer	4	0	5.100
+on	k0-pgr2	Greedy Register Allocator	4	0	2.400
+on	k0-pgr2	Register Coalescer	5	0-compose	5.200
+on	k0-pgr2	Greedy Register Allocator	5	0-compose	2.500
+on	k0-pgr2	Register Coalescer	5	0	5.100
+on	k0-pgr2	Greedy Register Allocator	5	0	2.600
+on	k0-pgr2	Register Coalescer	5	6	7.800
+on	k0-pgr2	Greedy Register Allocator	5	6	3.400
+on	k0-pgr2	Register Coalescer	5	1	5.100
+on	k0-pgr2	Greedy Register Allocator	5	1	2.400
+on	k0-pgr2	Register Coalescer	5	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	5	6-compose	2.200
+on	k0-pgr2	Register Coalescer	5	2	5.100
+on	k0-pgr2	Greedy Register Allocator	5	2	2.400
+on	k0-pgr2	Register Coalescer	5	4	5.200
+on	k0-pgr2	Greedy Register Allocator	5	4	2.700
+on	k0-pgr2	Register Coalescer	6	4	5.200
+on	k0-pgr2	Greedy Register Allocator	6	4	2.800
+on	k0-pgr2	Register Coalescer	6	6-compose	5.100
+on	k0-pgr2	Greedy Register Allocator	6	6-compose	2.600
+on	k0-pgr2	Register Coalescer	6	1	6.000
+on	k0-pgr2	Greedy Register Allocator	6	1	3.000
+on	k0-pgr2	Register Coalescer	6	6	5.300
+on	k0-pgr2	Greedy Register Allocator	6	6	2.700
+on	k0-pgr2	Register Coalescer	6	0-compose	5.100
+on	k0-pgr2	Greedy Register Allocator	6	0-compose	2.700
+on	k0-pgr2	Register Coalescer	6	2	5.400
+on	k0-pgr2	Greedy Register Allocator	6	2	2.700
+on	k0-pgr2	Register Coalescer	6	0	5.600
+on	k0-pgr2	Greedy Register Allocator	6	0	2.900
+on	k0-pgr2	Register Coalescer	7	0	6.000
+on	k0-pgr2	Greedy Register Allocator	7	0	2.800
+on	k0-pgr2	Register Coalescer	7	6-compose	6.200
+on	k0-pgr2	Greedy Register Allocator	7	6-compose	2.700
+on	k0-pgr2	Register Coalescer	7	1	5.600
+on	k0-pgr2	Greedy Register Allocator	7	1	2.900
+on	k0-pgr2	Register Coalescer	7	0-compose	5.600
+on	k0-pgr2	Greedy Register Allocator	7	0-compose	3.200
+on	k0-pgr2	Register Coalescer	7	2	5.900
+on	k0-pgr2	Greedy Register Allocator	7	2	2.800
+on	k0-pgr2	Register Coalescer	7	4	5.300
+on	k0-pgr2	Greedy Register Allocator	7	4	2.800
+on	k0-pgr2	Register Coalescer	7	6	5.200
+on	k0-pgr2	Greedy Register Allocator	7	6	3.500
+on	k0-pgr2	Register Coalescer	8	0-compose	5.100
+on	k0-pgr2	Greedy Register Allocator	8	0-compose	2.700
+on	k0-pgr2	Register Coalescer	8	6	5.900
+on	k0-pgr2	Greedy Register Allocator	8	6	2.700
+on	k0-pgr2	Register Coalescer	8	1	6.500
+on	k0-pgr2	Greedy Register Allocator	8	1	2.800
+on	k0-pgr2	Register Coalescer	8	4	5.400
+on	k0-pgr2	Greedy Register Allocator	8	4	2.700
+on	k0-pgr2	Register Coalescer	8	0	5.500
+on	k0-pgr2	Greedy Register Allocator	8	0	2.400
+on	k0-pgr2	Register Coalescer	8	2	5.700
+on	k0-pgr2	Greedy Register Allocator	8	2	2.800
+on	k0-pgr2	Register Coalescer	8	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	8	6-compose	2.500
+on	k0-pgr2	Register Coalescer	9	6-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	9	6-compose	2.500
+on	k0-pgr2	Register Coalescer	9	4	5.000
+on	k0-pgr2	Greedy Register Allocator	9	4	2.500
+on	k0-pgr2	Register Coalescer	9	6	5.000
+on	k0-pgr2	Greedy Register Allocator	9	6	2.100
+on	k0-pgr2	Register Coalescer	9	2	5.000
+on	k0-pgr2	Greedy Register Allocator	9	2	2.200
+on	k0-pgr2	Register Coalescer	9	0	4.900
+on	k0-pgr2	Greedy Register Allocator	9	0	2.100
+on	k0-pgr2	Register Coalescer	9	0-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	9	0-compose	2.300
+on	k0-pgr2	Register Coalescer	9	1	5.400
+on	k0-pgr2	Greedy Register Allocator	9	1	2.400
+on	k0-pgr2	Register Coalescer	10	1	4.900
+on	k0-pgr2	Greedy Register Allocator	10	1	2.200
+on	k0-pgr2	Register Coalescer	10	4	5.000
+on	k0-pgr2	Greedy Register Allocator	10	4	2.200
+on	k0-pgr2	Register Coalescer	10	6	4.900
+on	k0-pgr2	Greedy Register Allocator	10	6	2.200
+on	k0-pgr2	Register Coalescer	10	0	5.400
+on	k0-pgr2	Greedy Register Allocator	10	0	2.200
+on	k0-pgr2	Register Coalescer	10	2	6.000
+on	k0-pgr2	Greedy Register Allocator	10	2	2.500
+on	k0-pgr2	Register Coalescer	10	6-compose	5.600
+on	k0-pgr2	Greedy Register Allocator	10	6-compose	2.200
+on	k0-pgr2	Register Coalescer	10	0-compose	5.200
+on	k0-pgr2	Greedy Register Allocator	10	0-compose	2.600
+on	k0-pgr2	Register Coalescer	11	0-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	11	0-compose	2.200
+on	k0-pgr2	Register Coalescer	11	4	5.400
+on	k0-pgr2	Greedy Register Allocator	11	4	2.300
+on	k0-pgr2	Register Coalescer	11	0	5.500
+on	k0-pgr2	Greedy Register Allocator	11	0	2.200
+on	k0-pgr2	Register Coalescer	11	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	11	6-compose	2.400
+on	k0-pgr2	Register Coalescer	11	6	5.800
+on	k0-pgr2	Greedy Register Allocator	11	6	2.500
+on	k0-pgr2	Register Coalescer	11	2	5.200
+on	k0-pgr2	Greedy Register Allocator	11	2	2.500
+on	k0-pgr2	Register Coalescer	11	1	5.600
+on	k0-pgr2	Greedy Register Allocator	11	1	2.800
+on	k0-pgr2	Register Coalescer	12	0-compose	6.800
+on	k0-pgr2	Greedy Register Allocator	12	0-compose	3.800
+on	k0-pgr2	Register Coalescer	12	4	6.000
+on	k0-pgr2	Greedy Register Allocator	12	4	3.800
+on	k0-pgr2	Register Coalescer	12	2	7.200
+on	k0-pgr2	Greedy Register Allocator	12	2	3.700
+on	k0-pgr2	Register Coalescer	12	1	6.700
+on	k0-pgr2	Greedy Register Allocator	12	1	2.900
+on	k0-pgr2	Register Coalescer	12	6-compose	5.300
+on	k0-pgr2	Greedy Register Allocator	12	6-compose	2.800
+on	k0-pgr2	Register Coalescer	12	0	5.900
+on	k0-pgr2	Greedy Register Allocator	12	0	2.800
+on	k0-pgr2	Register Coalescer	12	6	5.900
+on	k0-pgr2	Greedy Register Allocator	12	6	3.200
+on	k0-pgr2	Register Coalescer	13	0-compose	6.100
+on	k0-pgr2	Greedy Register Allocator	13	0-compose	3.800
+on	k0-pgr2	Register Coalescer	13	1	6.500
+on	k0-pgr2	Greedy Register Allocator	13	1	3.000
+on	k0-pgr2	Register Coalescer	13	0	5.500
+on	k0-pgr2	Greedy Register Allocator	13	0	2.700
+on	k0-pgr2	Register Coalescer	13	6	7.700
+on	k0-pgr2	Greedy Register Allocator	13	6	2.900
+on	k0-pgr2	Register Coalescer	13	6-compose	6.400
+on	k0-pgr2	Greedy Register Allocator	13	6-compose	3.000
+on	k0-pgr2	Register Coalescer	13	2	6.000
+on	k0-pgr2	Greedy Register Allocator	13	2	2.900
+on	k0-pgr2	Register Coalescer	13	4	5.700
+on	k0-pgr2	Greedy Register Allocator	13	4	2.700
+on	k0-pgr2	Register Coalescer	14	0-compose	5.600
+on	k0-pgr2	Greedy Register Allocator	14	0-compose	2.600
+on	k0-pgr2	Register Coalescer	14	1	6.000
+on	k0-pgr2	Greedy Register Allocator	14	1	2.900
+on	k0-pgr2	Register Coalescer	14	6	6.300
+on	k0-pgr2	Greedy Register Allocator	14	6	2.900
+on	k0-pgr2	Register Coalescer	14	6-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	14	6-compose	2.400
+on	k0-pgr2	Register Coalescer	14	0	5.700
+on	k0-pgr2	Greedy Register Allocator	14	0	2.400
+on	k0-pgr2	Register Coalescer	14	2	5.400
+on	k0-pgr2	Greedy Register Allocator	14	2	2.500
+on	k0-pgr2	Register Coalescer	14	4	5.000
+on	k0-pgr2	Greedy Register Allocator	14	4	2.200
+on	k0-pgr2	Register Coalescer	15	0	5.700
+on	k0-pgr2	Greedy Register Allocator	15	0	2.700
+on	k0-pgr2	Register Coalescer	15	0-compose	5.300
+on	k0-pgr2	Greedy Register Allocator	15	0-compose	2.700
+on	k0-pgr2	Register Coalescer	15	2	5.800
+on	k0-pgr2	Greedy Register Allocator	15	2	2.500
+on	k0-pgr2	Register Coalescer	15	1	5.800
+on	k0-pgr2	Greedy Register Allocator	15	1	2.600
+on	k0-pgr2	Register Coalescer	15	6	8.400
+on	k0-pgr2	Greedy Register Allocator	15	6	2.900
+on	k0-pgr2	Register Coalescer	15	4	5.700
+on	k0-pgr2	Greedy Register Allocator	15	4	2.600
+on	k0-pgr2	Register Coalescer	15	6-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	15	6-compose	2.100
+on	k0-pgr2	Register Coalescer	16	0-compose	5.600
+on	k0-pgr2	Greedy Register Allocator	16	0-compose	2.900
+on	k0-pgr2	Register Coalescer	16	2	5.300
+on	k0-pgr2	Greedy Register Allocator	16	2	2.400
+on	k0-pgr2	Register Coalescer	16	1	5.400
+on	k0-pgr2	Greedy Register Allocator	16	1	2.600
+on	k0-pgr2	Register Coalescer	16	4	5.200
+on	k0-pgr2	Greedy Register Allocator	16	4	2.500
+on	k0-pgr2	Register Coalescer	16	6	5.000
+on	k0-pgr2	Greedy Register Allocator	16	6	2.400
+on	k0-pgr2	Register Coalescer	16	0	5.600
+on	k0-pgr2	Greedy Register Allocator	16	0	2.500
+on	k0-pgr2	Register Coalescer	16	6-compose	5.000
+on	k0-pgr2	Greedy Register Allocator	16	6-compose	2.800
+on	k0-pgr2	Register Coalescer	17	0	5.000
+on	k0-pgr2	Greedy Register Allocator	17	0	2.400
+on	k0-pgr2	Register Coalescer	17	0-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	17	0-compose	2.300
+on	k0-pgr2	Register Coalescer	17	6	5.000
+on	k0-pgr2	Greedy Register Allocator	17	6	2.100
+on	k0-pgr2	Register Coalescer	17	1	5.000
+on	k0-pgr2	Greedy Register Allocator	17	1	2.400
+on	k0-pgr2	Register Coalescer	17	6-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	17	6-compose	2.200
+on	k0-pgr2	Register Coalescer	17	2	4.600
+on	k0-pgr2	Greedy Register Allocator	17	2	2.400
+on	k0-pgr2	Register Coalescer	17	4	4.700
+on	k0-pgr2	Greedy Register Allocator	17	4	2.300
+on	k0-pgr2	Register Coalescer	18	0	4.800
+on	k0-pgr2	Greedy Register Allocator	18	0	2.200
+on	k0-pgr2	Register Coalescer	18	1	4.700
+on	k0-pgr2	Greedy Register Allocator	18	1	2.500
+on	k0-pgr2	Register Coalescer	18	6-compose	4.800
+on	k0-pgr2	Greedy Register Allocator	18	6-compose	2.500
+on	k0-pgr2	Register Coalescer	18	2	4.800
+on	k0-pgr2	Greedy Register Allocator	18	2	2.400
+on	k0-pgr2	Register Coalescer	18	0-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	18	0-compose	2.500
+on	k0-pgr2	Register Coalescer	18	4	4.700
+on	k0-pgr2	Greedy Register Allocator	18	4	2.500
+on	k0-pgr2	Register Coalescer	18	6	5.000
+on	k0-pgr2	Greedy Register Allocator	18	6	2.700
+on	k0-pgr2	Register Coalescer	19	2	4.900
+on	k0-pgr2	Greedy Register Allocator	19	2	2.300
+on	k0-pgr2	Register Coalescer	19	4	5.100
+on	k0-pgr2	Greedy Register Allocator	19	4	3.000
+on	k0-pgr2	Register Coalescer	19	0	4.700
+on	k0-pgr2	Greedy Register Allocator	19	0	2.300
+on	k0-pgr2	Register Coalescer	19	1	4.900
+on	k0-pgr2	Greedy Register Allocator	19	1	2.500
+on	k0-pgr2	Register Coalescer	19	6-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	19	6-compose	2.200
+on	k0-pgr2	Register Coalescer	19	0-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	19	0-compose	2.400
+on	k0-pgr2	Register Coalescer	19	6	4.800
+on	k0-pgr2	Greedy Register Allocator	19	6	2.200
+on	k0-pgr2	Register Coalescer	20	1	4.600
+on	k0-pgr2	Greedy Register Allocator	20	1	2.100
+on	k0-pgr2	Register Coalescer	20	6	4.600
+on	k0-pgr2	Greedy Register Allocator	20	6	2.100
+on	k0-pgr2	Register Coalescer	20	2	4.900
+on	k0-pgr2	Greedy Register Allocator	20	2	2.200
+on	k0-pgr2	Register Coalescer	20	0	5.300
+on	k0-pgr2	Greedy Register Allocator	20	0	2.400
+on	k0-pgr2	Register Coalescer	20	0-compose	4.900
+on	k0-pgr2	Greedy Register Allocator	20	0-compose	2.400
+on	k0-pgr2	Register Coalescer	20	4	5.000
+on	k0-pgr2	Greedy Register Allocator	20	4	2.600
+on	k0-pgr2	Register Coalescer	20	6-compose	4.400
+on	k0-pgr2	Greedy Register Allocator	20	6-compose	2.100
+on	k0-pgr2	Register Coalescer	21	4	4.700
+on	k0-pgr2	Greedy Register Allocator	21	4	2.100
+on	k0-pgr2	Register Coalescer	21	2	5.100
+on	k0-pgr2	Greedy Register Allocator	21	2	2.200
+on	k0-pgr2	Register Coalescer	21	0-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	21	0-compose	2.200
+on	k0-pgr2	Register Coalescer	21	1	4.700
+on	k0-pgr2	Greedy Register Allocator	21	1	2.200
+on	k0-pgr2	Register Coalescer	21	0	4.800
+on	k0-pgr2	Greedy Register Allocator	21	0	2.300
+on	k0-pgr2	Register Coalescer	21	6-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	21	6-compose	2.200
+on	k0-pgr2	Register Coalescer	21	6	5.000
+on	k0-pgr2	Greedy Register Allocator	21	6	2.100
+on	k0-pgr2	Register Coalescer	22	0-compose	4.700
+on	k0-pgr2	Greedy Register Allocator	22	0-compose	2.200
+on	k0-pgr2	Register Coalescer	22	6	4.900
+on	k0-pgr2	Greedy Register Allocator	22	6	2.400
+on	k0-pgr2	Register Coalescer	22	4	5.100
+on	k0-pgr2	Greedy Register Allocator	22	4	2.200
+on	k0-pgr2	Register Coalescer	22	0	4.700
+on	k0-pgr2	Greedy Register Allocator	22	0	2.300
+on	k0-pgr2	Register Coalescer	22	2	4.700
+on	k0-pgr2	Greedy Register Allocator	22	2	2.300
+on	k0-pgr2	Register Coalescer	22	1	4.700
+on	k0-pgr2	Greedy Register Allocator	22	1	2.100
+on	k0-pgr2	Register Coalescer	22	6-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	22	6-compose	2.100
+on	k0-pgr2	Register Coalescer	23	0-compose	4.600
+on	k0-pgr2	Greedy Register Allocator	23	0-compose	2.200
+on	k0-pgr2	Register Coalescer	23	2	8.600
+on	k0-pgr2	Greedy Register Allocator	23	2	4.100
+on	k0-pgr2	Register Coalescer	23	6-compose	8.300
+on	k0-pgr2	Greedy Register Allocator	23	6-compose	3.600
+on	k0-pgr2	Register Coalescer	23	4	5.000
+on	k0-pgr2	Greedy Register Allocator	23	4	3.600
+on	k0-pgr2	Register Coalescer	23	6	4.700
+on	k0-pgr2	Greedy Register Allocator	23	6	2.100
+on	k0-pgr2	Register Coalescer	23	1	4.600
+on	k0-pgr2	Greedy Register Allocator	23	1	2.200
+on	k0-pgr2	Register Coalescer	23	0	4.700
+on	k0-pgr2	Greedy Register Allocator	23	0	2.100
+on	k1	generation	0	1	91.155
+on	k1	generation	0	6-compose	95.608
+on	k1	generation	0	4	99.269
+on	k1	generation	0	6	96.255
+on	k1	generation	0	0-compose	90.808
+on	k1	generation	0	2	88.553
+on	k1	generation	0	0	92.579
+on	k1	generation	1	2	91.208
+on	k1	generation	1	0-compose	94.785
+on	k1	generation	1	1	94.220
+on	k1	generation	1	6	89.797
+on	k1	generation	1	0	90.599
+on	k1	generation	1	6-compose	92.511
+on	k1	generation	1	4	91.689
+on	k1	generation	2	6	93.308
+on	k1	generation	2	2	90.900
+on	k1	generation	2	4	93.368
+on	k1	generation	2	6-compose	89.805
+on	k1	generation	2	1	94.136
+on	k1	generation	2	0	117.835
+on	k1	generation	2	0-compose	114.870
+on	k1	generation	3	1	105.553
+on	k1	generation	3	0-compose	112.446
+on	k1	generation	3	6	158.208
+on	k1	generation	3	2	124.739
+on	k1	generation	3	6-compose	105.294
+on	k1	generation	3	4	173.060
+on	k1	generation	3	0	112.522
+on	k1	generation	4	6	103.892
+on	k1	generation	4	0-compose	110.926
+on	k1	generation	4	4	115.134
+on	k1	generation	4	0	122.233
+on	k1	generation	4	6-compose	111.588
+on	k1	generation	4	1	105.068
+on	k1	generation	4	2	104.492
+on	k1	generation	5	2	105.669
+on	k1	generation	5	6	112.752
+on	k1	generation	5	6-compose	109.316
+on	k1	generation	5	0	149.226
+on	k1	generation	5	1	121.541
+on	k1	generation	5	0-compose	120.559
+on	k1	generation	5	4	224.651
+on	k1	generation	6	0-compose	175.347
+on	k1	generation	6	2	106.970
+on	k1	generation	6	6	102.202
+on	k1	generation	6	6-compose	108.842
+on	k1	generation	6	4	131.826
+on	k1	generation	6	1	104.712
+on	k1	generation	6	0	105.142
+on	k1	generation	7	6	104.100
+on	k1	generation	7	0	104.267
+on	k1	generation	7	1	105.697
+on	k1	generation	7	6-compose	105.538
+on	k1	generation	7	0-compose	104.258
+on	k1	generation	7	4	108.024
+on	k1	generation	7	2	113.642
+on	k1	generation	8	4	104.382
+on	k1	generation	8	0	108.838
+on	k1	generation	8	1	102.831
+on	k1	generation	8	6	102.720
+on	k1	generation	8	0-compose	104.444
+on	k1	generation	8	6-compose	103.358
+on	k1	generation	8	2	101.506
+on	k1	generation	9	1	101.606
+on	k1	generation	9	2	101.625
+on	k1	generation	9	0-compose	107.190
+on	k1	generation	9	0	105.255
+on	k1	generation	9	6	107.051
+on	k1	generation	9	6-compose	116.551
+on	k1	generation	9	4	116.800
+on	k1	generation	10	4	119.933
+on	k1	generation	10	6	106.585
+on	k1	generation	10	6-compose	120.193
+on	k1	generation	10	1	138.650
+on	k1	generation	10	0-compose	118.842
+on	k1	generation	10	0	138.886
+on	k1	generation	10	2	161.814
+on	k1	generation	11	6	160.775
+on	k1	generation	11	1	157.110
+on	k1	generation	11	2	142.813
+on	k1	generation	11	0	148.852
+on	k1	generation	11	6-compose	173.906
+on	k1	generation	11	0-compose	281.796
+on	k1	generation	11	4	351.823
+on	k1	generation	12	0	179.803
+on	k1	generation	12	4	144.360
+on	k1	generation	12	6	120.769
+on	k1	generation	12	2	121.612
+on	k1	generation	12	0-compose	115.663
+on	k1	generation	12	6-compose	116.764
+on	k1	generation	12	1	115.137
+on	k1	generation	13	6-compose	115.557
+on	k1	generation	13	6	115.426
+on	k1	generation	13	2	120.280
+on	k1	generation	13	4	125.247
+on	k1	generation	13	0-compose	119.358
+on	k1	generation	13	1	131.934
+on	k1	generation	13	0	133.486
+on	k1	generation	14	0-compose	116.212
+on	k1	generation	14	1	115.419
+on	k1	generation	14	4	111.325
+on	k1	generation	14	6-compose	113.701
+on	k1	generation	14	2	124.988
+on	k1	generation	14	0	130.844
+on	k1	generation	14	6	127.085
+on	k1	generation	15	4	122.194
+on	k1	generation	15	0-compose	121.619
+on	k1	generation	15	6-compose	123.590
+on	k1	generation	15	1	126.022
+on	k1	generation	15	6	120.773
+on	k1	generation	15	2	123.583
+on	k1	generation	15	0	125.196
+on	k1	generation	16	0	134.420
+on	k1	generation	16	4	135.314
+on	k1	generation	16	1	180.334
+on	k1	generation	16	6	168.815
+on	k1	generation	16	6-compose	171.465
+on	k1	generation	16	2	140.337
+on	k1	generation	16	0-compose	114.976
+on	k1	generation	17	1	115.635
+on	k1	generation	17	6-compose	112.246
+on	k1	generation	17	0	119.086
+on	k1	generation	17	6	108.635
+on	k1	generation	17	2	104.091
+on	k1	generation	17	4	105.032
+on	k1	generation	17	0-compose	114.671
+on	k1	generation	18	6	103.762
+on	k1	generation	18	0-compose	102.504
+on	k1	generation	18	1	108.756
+on	k1	generation	18	4	102.070
+on	k1	generation	18	2	102.366
+on	k1	generation	18	0	103.433
+on	k1	generation	18	6-compose	101.427
+on	k1	generation	19	4	102.599
+on	k1	generation	19	6	103.718
+on	k1	generation	19	0-compose	105.315
+on	k1	generation	19	6-compose	102.843
+on	k1	generation	19	0	104.856
+on	k1	generation	19	1	107.359
+on	k1	generation	19	2	105.043
+on	k1	generation	20	6-compose	111.963
+on	k1	generation	20	0	104.198
+on	k1	generation	20	6	104.637
+on	k1	generation	20	2	103.983
+on	k1	generation	20	4	107.804
+on	k1	generation	20	1	105.780
+on	k1	generation	20	0-compose	103.032
+on	k1	generation	21	1	104.271
+on	k1	generation	21	6-compose	102.116
+on	k1	generation	21	2	102.747
+on	k1	generation	21	6	103.197
+on	k1	generation	21	0-compose	103.968
+on	k1	generation	21	4	106.103
+on	k1	generation	21	0	107.605
+on	k1	generation	22	0-compose	111.283
+on	k1	generation	22	1	130.517
+on	k1	generation	22	0	117.033
+on	k1	generation	22	4	107.260
+on	k1	generation	22	6-compose	109.538
+on	k1	generation	22	6	128.626
+on	k1	generation	22	2	109.587
+on	k1	generation	23	0-compose	112.948
+on	k1	generation	23	0	146.831
+on	k1	generation	23	6	120.683
+on	k1	generation	23	1	107.840
+on	k1	generation	23	6-compose	106.929
+on	k1	generation	23	2	106.568
+on	k1	generation	23	4	106.146
+on	k1	generation	24	2	104.419
+on	k1	generation	24	1	102.836
+on	k1	generation	24	0-compose	104.911
+on	k1	generation	24	4	108.117
+on	k1	generation	24	6-compose	105.034
+on	k1	generation	24	0	112.655
+on	k1	generation	24	6	103.985
+on	k1	generation	25	4	104.132
+on	k1	generation	25	6	131.059
+on	k1	generation	25	0	106.413
+on	k1	generation	25	1	102.539
+on	k1	generation	25	0-compose	107.279
+on	k1	generation	25	6-compose	111.135
+on	k1	generation	25	2	106.053
+on	k1	generation	26	4	110.996
+on	k1	generation	26	0-compose	110.535
+on	k1	generation	26	6	112.173
+on	k1	generation	26	6-compose	106.922
+on	k1	generation	26	1	110.801
+on	k1	generation	26	0	105.822
+on	k1	generation	26	2	106.550
+on	k1	generation	27	0-compose	109.680
+on	k1	generation	27	6	109.990
+on	k1	generation	27	0	105.756
+on	k1	generation	27	1	108.138
+on	k1	generation	27	2	107.009
+on	k1	generation	27	4	106.269
+on	k1	generation	27	6-compose	105.502
+on	k1	generation	28	6-compose	105.519
+on	k1	generation	28	6	107.932
+on	k1	generation	28	4	106.658
+on	k1	generation	28	0-compose	110.590
+on	k1	generation	28	0	108.972
+on	k1	generation	28	1	116.857
+on	k1	generation	28	2	102.580
+on	k1	generation	29	6	106.330
+on	k1	generation	29	6-compose	106.966
+on	k1	generation	29	1	106.821
+on	k1	generation	29	0	110.579
+on	k1	generation	29	2	136.963
+on	k1	generation	29	4	111.512
+on	k1	generation	29	0-compose	110.117
+on	k1	generation	30	4	104.561
+on	k1	generation	30	6-compose	140.074
+on	k1	generation	30	6	132.286
+on	k1	generation	30	0-compose	143.602
+on	k1	generation	30	1	159.103
+on	k1	generation	30	2	163.309
+on	k1	generation	30	0	130.305
+on	k1	generation	31	6	138.208
+on	k1	generation	31	1	114.670
+on	k1	generation	31	2	109.690
+on	k1	generation	31	0	112.064
+on	k1	generation	31	4	109.227
+on	k1	generation	31	0-compose	107.305
+on	k1	generation	31	6-compose	116.815
+on	k1	generation	32	4	119.191
+on	k1	generation	32	0-compose	121.351
+on	k1	generation	32	6	120.789
+on	k1	generation	32	0	122.225
+on	k1	generation	32	2	114.018
+on	k1	generation	32	6-compose	110.792
+on	k1	generation	32	1	106.616
+on	k1	generation	33	1	105.364
+on	k1	generation	33	0	104.992
+on	k1	generation	33	4	104.551
+on	k1	generation	33	2	104.909
+on	k1	generation	33	6	107.920
+on	k1	generation	33	6-compose	105.895
+on	k1	generation	33	0-compose	106.445
+on	k1	generation	34	4	107.729
+on	k1	generation	34	6-compose	104.141
+on	k1	generation	34	1	106.602
+on	k1	generation	34	2	109.400
+on	k1	generation	34	6	106.226
+on	k1	generation	34	0	106.655
+on	k1	generation	34	0-compose	105.911
+on	k1	generation	35	1	104.816
+on	k1	generation	35	6	103.374
+on	k1	generation	35	2	103.583
+on	k1	generation	35	6-compose	103.630
+on	k1	generation	35	4	104.848
+on	k1	generation	35	0-compose	104.585
+on	k1	generation	35	0	106.625
+on	k1	generation	36	1	101.354
+on	k1	generation	36	2	99.330
+on	k1	generation	36	0-compose	103.926
+on	k1	generation	36	0	114.335
+on	k1	generation	36	6	110.478
+on	k1	generation	36	4	115.260
+on	k1	generation	36	6-compose	145.373
+on	k1	generation	37	0	120.494
+on	k1	generation	37	6	102.937
+on	k1	generation	37	1	104.702
+on	k1	generation	37	4	103.272
+on	k1	generation	37	2	100.846
+on	k1	generation	37	6-compose	104.173
+on	k1	generation	37	0-compose	105.321
+on	k1	generation	38	6	103.956
+on	k1	generation	38	4	103.411
+on	k1	generation	38	1	102.125
+on	k1	generation	38	6-compose	107.652
+on	k1	generation	38	0-compose	101.820
+on	k1	generation	38	0	104.519
+on	k1	generation	38	2	107.020
+on	k1	generation	39	0	104.034
+on	k1	generation	39	6	101.833
+on	k1	generation	39	1	103.102
+on	k1	generation	39	0-compose	103.483
+on	k1	generation	39	6-compose	106.552
+on	k1	generation	39	4	103.334
+on	k1	generation	39	2	112.069
+on	k1	Register Coalescer	0	1	9.800
+on	k1	Greedy Register Allocator	0	1	7.700
+on	k1	Register Coalescer	0	0-compose	5.400
+on	k1	Greedy Register Allocator	0	0-compose	3.500
+on	k1	Register Coalescer	0	2	7.400
+on	k1	Greedy Register Allocator	0	2	3.800
+on	k1	Register Coalescer	0	0	5.700
+on	k1	Greedy Register Allocator	0	0	3.600
+on	k1	Register Coalescer	0	6-compose	5.500
+on	k1	Greedy Register Allocator	0	6-compose	3.500
+on	k1	Register Coalescer	0	4	5.700
+on	k1	Greedy Register Allocator	0	4	3.900
+on	k1	Register Coalescer	0	6	6.300
+on	k1	Greedy Register Allocator	0	6	3.800
+on	k1	Register Coalescer	1	4	8.000
+on	k1	Greedy Register Allocator	1	4	4.600
+on	k1	Register Coalescer	1	6	6.200
+on	k1	Greedy Register Allocator	1	6	3.200
+on	k1	Register Coalescer	1	0-compose	5.600
+on	k1	Greedy Register Allocator	1	0-compose	4.400
+on	k1	Register Coalescer	1	2	9.300
+on	k1	Greedy Register Allocator	1	2	5.300
+on	k1	Register Coalescer	1	0	9.900
+on	k1	Greedy Register Allocator	1	0	5.400
+on	k1	Register Coalescer	1	6-compose	6.700
+on	k1	Greedy Register Allocator	1	6-compose	3.100
+on	k1	Register Coalescer	1	1	5.300
+on	k1	Greedy Register Allocator	1	1	3.100
+on	k1	Register Coalescer	2	0-compose	5.300
+on	k1	Greedy Register Allocator	2	0-compose	3.500
+on	k1	Register Coalescer	2	1	5.700
+on	k1	Greedy Register Allocator	2	1	3.500
+on	k1	Register Coalescer	2	6	5.900
+on	k1	Greedy Register Allocator	2	6	3.100
+on	k1	Register Coalescer	2	0	4.900
+on	k1	Greedy Register Allocator	2	0	3.200
+on	k1	Register Coalescer	2	2	4.900
+on	k1	Greedy Register Allocator	2	2	2.800
+on	k1	Register Coalescer	2	4	4.700
+on	k1	Greedy Register Allocator	2	4	3.000
+on	k1	Register Coalescer	2	6-compose	4.300
+on	k1	Greedy Register Allocator	2	6-compose	2.600
+on	k1	Register Coalescer	3	2	4.600
+on	k1	Greedy Register Allocator	3	2	2.800
+on	k1	Register Coalescer	3	0-compose	4.500
+on	k1	Greedy Register Allocator	3	0-compose	2.600
+on	k1	Register Coalescer	3	6-compose	4.700
+on	k1	Greedy Register Allocator	3	6-compose	2.700
+on	k1	Register Coalescer	3	6	4.900
+on	k1	Greedy Register Allocator	3	6	2.600
+on	k1	Register Coalescer	3	4	8.500
+on	k1	Greedy Register Allocator	3	4	4.500
+on	k1	Register Coalescer	3	0	8.400
+on	k1	Greedy Register Allocator	3	0	4.700
+on	k1	Register Coalescer	3	1	5.100
+on	k1	Greedy Register Allocator	3	1	2.900
+on	k1	Register Coalescer	4	0	4.600
+on	k1	Greedy Register Allocator	4	0	2.700
+on	k1	Register Coalescer	4	2	4.700
+on	k1	Greedy Register Allocator	4	2	2.800
+on	k1	Register Coalescer	4	1	5.300
+on	k1	Greedy Register Allocator	4	1	2.900
+on	k1	Register Coalescer	4	6-compose	4.900
+on	k1	Greedy Register Allocator	4	6-compose	3.500
+on	k1	Register Coalescer	4	0-compose	5.800
+on	k1	Greedy Register Allocator	4	0-compose	3.900
+on	k1	Register Coalescer	4	4	6.000
+on	k1	Greedy Register Allocator	4	4	3.800
+on	k1	Register Coalescer	4	6	6.300
+on	k1	Greedy Register Allocator	4	6	4.100
+on	k1	Register Coalescer	5	4	5.500
+on	k1	Greedy Register Allocator	5	4	3.400
+on	k1	Register Coalescer	5	1	6.000
+on	k1	Greedy Register Allocator	5	1	3.800
+on	k1	Register Coalescer	5	0	6.100
+on	k1	Greedy Register Allocator	5	0	3.800
+on	k1	Register Coalescer	5	6-compose	5.400
+on	k1	Greedy Register Allocator	5	6-compose	3.300
+on	k1	Register Coalescer	5	0-compose	6.100
+on	k1	Greedy Register Allocator	5	0-compose	4.000
+on	k1	Register Coalescer	5	6	5.500
+on	k1	Greedy Register Allocator	5	6	3.300
+on	k1	Register Coalescer	5	2	5.600
+on	k1	Greedy Register Allocator	5	2	3.500
+on	k1	Register Coalescer	6	0-compose	5.300
+on	k1	Greedy Register Allocator	6	0-compose	3.500
+on	k1	Register Coalescer	6	1	6.800
+on	k1	Greedy Register Allocator	6	1	3.700
+on	k1	Register Coalescer	6	2	5.600
+on	k1	Greedy Register Allocator	6	2	3.600
+on	k1	Register Coalescer	6	4	7.500
+on	k1	Greedy Register Allocator	6	4	5.200
+on	k1	Register Coalescer	6	0	10.300
+on	k1	Greedy Register Allocator	6	0	5.600
+on	k1	Register Coalescer	6	6-compose	7.800
+on	k1	Greedy Register Allocator	6	6-compose	4.500
+on	k1	Register Coalescer	6	6	5.600
+on	k1	Greedy Register Allocator	6	6	4.800
+on	k1	Register Coalescer	7	6	5.100
+on	k1	Greedy Register Allocator	7	6	4.300
+on	k1	Register Coalescer	7	0	6.000
+on	k1	Greedy Register Allocator	7	0	3.300
+on	k1	Register Coalescer	7	4	5.500
+on	k1	Greedy Register Allocator	7	4	3.700
+on	k1	Register Coalescer	7	1	5.800
+on	k1	Greedy Register Allocator	7	1	4.400
+on	k1	Register Coalescer	7	0-compose	5.300
+on	k1	Greedy Register Allocator	7	0-compose	3.400
+on	k1	Register Coalescer	7	6-compose	6.100
+on	k1	Greedy Register Allocator	7	6-compose	3.400
+on	k1	Register Coalescer	7	2	6.300
+on	k1	Greedy Register Allocator	7	2	3.700
+on	k1	Register Coalescer	8	2	5.200
+on	k1	Greedy Register Allocator	8	2	3.400
+on	k1	Register Coalescer	8	0	6.700
+on	k1	Greedy Register Allocator	8	0	4.200
+on	k1	Register Coalescer	8	0-compose	5.100
+on	k1	Greedy Register Allocator	8	0-compose	3.400
+on	k1	Register Coalescer	8	1	8.900
+on	k1	Greedy Register Allocator	8	1	3.500
+on	k1	Register Coalescer	8	4	10.100
+on	k1	Greedy Register Allocator	8	4	5.600
+on	k1	Register Coalescer	8	6	9.600
+on	k1	Greedy Register Allocator	8	6	6.000
+on	k1	Register Coalescer	8	6-compose	5.500
+on	k1	Greedy Register Allocator	8	6-compose	3.300
+on	k1	Register Coalescer	9	2	5.400
+on	k1	Greedy Register Allocator	9	2	3.500
+on	k1	Register Coalescer	9	4	5.900
+on	k1	Greedy Register Allocator	9	4	3.100
+on	k1	Register Coalescer	9	1	6.400
+on	k1	Greedy Register Allocator	9	1	3.300
+on	k1	Register Coalescer	9	6	5.600
+on	k1	Greedy Register Allocator	9	6	3.200
+on	k1	Register Coalescer	9	0-compose	5.700
+on	k1	Greedy Register Allocator	9	0-compose	6.200
+on	k1	Register Coalescer	9	0	5.300
+on	k1	Greedy Register Allocator	9	0	3.200
+on	k1	Register Coalescer	9	6-compose	4.900
+on	k1	Greedy Register Allocator	9	6-compose	3.000
+on	k1	Register Coalescer	10	2	6.000
+on	k1	Greedy Register Allocator	10	2	3.300
+on	k1	Register Coalescer	10	0	8.200
+on	k1	Greedy Register Allocator	10	0	3.600
+on	k1	Register Coalescer	10	1	6.700
+on	k1	Greedy Register Allocator	10	1	3.800
+on	k1	Register Coalescer	10	6	5.600
+on	k1	Greedy Register Allocator	10	6	3.400
+on	k1	Register Coalescer	10	4	6.200
+on	k1	Greedy Register Allocator	10	4	3.900
+on	k1	Register Coalescer	10	0-compose	5.100
+on	k1	Greedy Register Allocator	10	0-compose	3.400
+on	k1	Register Coalescer	10	6-compose	5.100
+on	k1	Greedy Register Allocator	10	6-compose	3.400
+on	k1	Register Coalescer	11	1	7.800
+on	k1	Greedy Register Allocator	11	1	3.400
+on	k1	Register Coalescer	11	2	6.200
+on	k1	Greedy Register Allocator	11	2	4.300
+on	k1	Register Coalescer	11	0-compose	5.500
+on	k1	Greedy Register Allocator	11	0-compose	4.000
+on	k1	Register Coalescer	11	6	6.600
+on	k1	Greedy Register Allocator	11	6	3.600
+on	k1	Register Coalescer	11	4	7.900
+on	k1	Greedy Register Allocator	11	4	3.400
+on	k1	Register Coalescer	11	6-compose	8.900
+on	k1	Greedy Register Allocator	11	6-compose	3.200
+on	k1	Register Coalescer	11	0	5.800
+on	k1	Greedy Register Allocator	11	0	3.500
+on	k1	Register Coalescer	12	0	6.100
+on	k1	Greedy Register Allocator	12	0	3.400
+on	k1	Register Coalescer	12	0-compose	5.200
+on	k1	Greedy Register Allocator	12	0-compose	3.600
+on	k1	Register Coalescer	12	1	5.900
+on	k1	Greedy Register Allocator	12	1	3.600
+on	k1	Register Coalescer	12	4	6.400
+on	k1	Greedy Register Allocator	12	4	3.800
+on	k1	Register Coalescer	12	6	5.900
+on	k1	Greedy Register Allocator	12	6	3.700
+on	k1	Register Coalescer	12	2	5.800
+on	k1	Greedy Register Allocator	12	2	3.800
+on	k1	Register Coalescer	12	6-compose	5.300
+on	k1	Greedy Register Allocator	12	6-compose	3.400
+on	k1	Register Coalescer	13	2	6.900
+on	k1	Greedy Register Allocator	13	2	3.500
+on	k1	Register Coalescer	13	0	5.800
+on	k1	Greedy Register Allocator	13	0	3.300
+on	k1	Register Coalescer	13	4	6.400
+on	k1	Greedy Register Allocator	13	4	3.400
+on	k1	Register Coalescer	13	1	7.000
+on	k1	Greedy Register Allocator	13	1	3.400
+on	k1	Register Coalescer	13	0-compose	5.300
+on	k1	Greedy Register Allocator	13	0-compose	3.700
+on	k1	Register Coalescer	13	6	5.500
+on	k1	Greedy Register Allocator	13	6	3.300
+on	k1	Register Coalescer	13	6-compose	5.400
+on	k1	Greedy Register Allocator	13	6-compose	3.400
+on	k1	Register Coalescer	14	2	5.300
+on	k1	Greedy Register Allocator	14	2	3.200
+on	k1	Register Coalescer	14	1	5.600
+on	k1	Greedy Register Allocator	14	1	3.100
+on	k1	Register Coalescer	14	6-compose	8.300
+on	k1	Greedy Register Allocator	14	6-compose	5.300
+on	k1	Register Coalescer	14	6	5.600
+on	k1	Greedy Register Allocator	14	6	3.100
+on	k1	Register Coalescer	14	0-compose	5.200
+on	k1	Greedy Register Allocator	14	0-compose	3.100
+on	k1	Register Coalescer	14	0	7.300
+on	k1	Greedy Register Allocator	14	0	5.000
+on	k1	Register Coalescer	14	4	9.000
+on	k1	Greedy Register Allocator	14	4	5.100
+on	k1	Register Coalescer	15	4	5.500
+on	k1	Greedy Register Allocator	15	4	3.500
+on	k1	Register Coalescer	15	1	5.300
+on	k1	Greedy Register Allocator	15	1	3.100
+on	k1	Register Coalescer	15	2	5.300
+on	k1	Greedy Register Allocator	15	2	2.900
+on	k1	Register Coalescer	15	6	5.400
+on	k1	Greedy Register Allocator	15	6	3.100
+on	k1	Register Coalescer	15	0-compose	5.300
+on	k1	Greedy Register Allocator	15	0-compose	3.000
+on	k1	Register Coalescer	15	6-compose	5.000
+on	k1	Greedy Register Allocator	15	6-compose	2.900
+on	k1	Register Coalescer	15	0	5.600
+on	k1	Greedy Register Allocator	15	0	3.700
+on	k1	Register Coalescer	16	1	5.200
+on	k1	Greedy Register Allocator	16	1	2.900
+on	k1	Register Coalescer	16	6	5.000
+on	k1	Greedy Register Allocator	16	6	3.000
+on	k1	Register Coalescer	16	4	5.600
+on	k1	Greedy Register Allocator	16	4	3.000
+on	k1	Register Coalescer	16	2	5.000
+on	k1	Greedy Register Allocator	16	2	3.000
+on	k1	Register Coalescer	16	0-compose	4.900
+on	k1	Greedy Register Allocator	16	0-compose	4.200
+on	k1	Register Coalescer	16	0	4.800
+on	k1	Greedy Register Allocator	16	0	3.100
+on	k1	Register Coalescer	16	6-compose	4.600
+on	k1	Greedy Register Allocator	16	6-compose	2.800
+on	k1	Register Coalescer	17	4	4.900
+on	k1	Greedy Register Allocator	17	4	3.000
+on	k1	Register Coalescer	17	6	5.100
+on	k1	Greedy Register Allocator	17	6	2.800
+on	k1	Register Coalescer	17	0-compose	4.600
+on	k1	Greedy Register Allocator	17	0-compose	3.100
+on	k1	Register Coalescer	17	2	5.100
+on	k1	Greedy Register Allocator	17	2	2.800
+on	k1	Register Coalescer	17	0	5.000
+on	k1	Greedy Register Allocator	17	0	2.800
+on	k1	Register Coalescer	17	1	4.900
+on	k1	Greedy Register Allocator	17	1	2.900
+on	k1	Register Coalescer	17	6-compose	4.700
+on	k1	Greedy Register Allocator	17	6-compose	2.800
+on	k1	Register Coalescer	18	0	5.300
+on	k1	Greedy Register Allocator	18	0	2.900
+on	k1	Register Coalescer	18	0-compose	4.700
+on	k1	Greedy Register Allocator	18	0-compose	3.100
+on	k1	Register Coalescer	18	4	5.400
+on	k1	Greedy Register Allocator	18	4	3.000
+on	k1	Register Coalescer	18	6-compose	4.700
+on	k1	Greedy Register Allocator	18	6-compose	2.800
+on	k1	Register Coalescer	18	2	5.200
+on	k1	Greedy Register Allocator	18	2	3.100
+on	k1	Register Coalescer	18	1	4.800
+on	k1	Greedy Register Allocator	18	1	2.800
+on	k1	Register Coalescer	18	6	5.000
+on	k1	Greedy Register Allocator	18	6	2.800
+on	k1	Register Coalescer	19	6-compose	4.500
+on	k1	Greedy Register Allocator	19	6-compose	2.800
+on	k1	Register Coalescer	19	2	4.900
+on	k1	Greedy Register Allocator	19	2	2.900
+on	k1	Register Coalescer	19	1	4.800
+on	k1	Greedy Register Allocator	19	1	2.800
+on	k1	Register Coalescer	19	6	5.300
+on	k1	Greedy Register Allocator	19	6	3.000
+on	k1	Register Coalescer	19	0	8.500
+on	k1	Greedy Register Allocator	19	0	4.300
+on	k1	Register Coalescer	19	4	5.700
+on	k1	Greedy Register Allocator	19	4	3.100
+on	k1	Register Coalescer	19	0-compose	5.300
+on	k1	Greedy Register Allocator	19	0-compose	4.200
+on	k1	Register Coalescer	20	0	5.900
+on	k1	Greedy Register Allocator	20	0	4.100
+on	k1	Register Coalescer	20	0-compose	5.600
+on	k1	Greedy Register Allocator	20	0-compose	4.300
+on	k1	Register Coalescer	20	6	5.400
+on	k1	Greedy Register Allocator	20	6	3.300
+on	k1	Register Coalescer	20	2	5.300
+on	k1	Greedy Register Allocator	20	2	3.700
+on	k1	Register Coalescer	20	1	5.500
+on	k1	Greedy Register Allocator	20	1	2.800
+on	k1	Register Coalescer	20	4	4.900
+on	k1	Greedy Register Allocator	20	4	3.000
+on	k1	Register Coalescer	20	6-compose	4.500
+on	k1	Greedy Register Allocator	20	6-compose	2.900
+on	k1	Register Coalescer	21	6	4.900
+on	k1	Greedy Register Allocator	21	6	2.800
+on	k1	Register Coalescer	21	4	4.900
+on	k1	Greedy Register Allocator	21	4	2.800
+on	k1	Register Coalescer	21	6-compose	4.600
+on	k1	Greedy Register Allocator	21	6-compose	2.900
+on	k1	Register Coalescer	21	0	5.800
+on	k1	Greedy Register Allocator	21	0	3.600
+on	k1	Register Coalescer	21	2	4.900
+on	k1	Greedy Register Allocator	21	2	2.700
+on	k1	Register Coalescer	21	0-compose	4.900
+on	k1	Greedy Register Allocator	21	0-compose	3.000
+on	k1	Register Coalescer	21	1	5.000
+on	k1	Greedy Register Allocator	21	1	3.600
+on	k1	Register Coalescer	22	0	5.100
+on	k1	Greedy Register Allocator	22	0	3.200
+on	k1	Register Coalescer	22	0-compose	4.600
+on	k1	Greedy Register Allocator	22	0-compose	2.700
+on	k1	Register Coalescer	22	2	4.800
+on	k1	Greedy Register Allocator	22	2	2.900
+on	k1	Register Coalescer	22	4	4.900
+on	k1	Greedy Register Allocator	22	4	3.100
+on	k1	Register Coalescer	22	6	4.900
+on	k1	Greedy Register Allocator	22	6	2.900
+on	k1	Register Coalescer	22	1	4.900
+on	k1	Greedy Register Allocator	22	1	2.900
+on	k1	Register Coalescer	22	6-compose	4.600
+on	k1	Greedy Register Allocator	22	6-compose	2.800
+on	k1	Register Coalescer	23	0	4.700
+on	k1	Greedy Register Allocator	23	0	2.600
+on	k1	Register Coalescer	23	6	5.300
+on	k1	Greedy Register Allocator	23	6	2.700
+on	k1	Register Coalescer	23	0-compose	4.400
+on	k1	Greedy Register Allocator	23	0-compose	3.200
+on	k1	Register Coalescer	23	2	4.900
+on	k1	Greedy Register Allocator	23	2	2.800
+on	k1	Register Coalescer	23	4	5.000
+on	k1	Greedy Register Allocator	23	4	2.900
+on	k1	Register Coalescer	23	6-compose	4.500
+on	k1	Greedy Register Allocator	23	6-compose	2.900
+on	k1	Register Coalescer	23	1	4.800
+on	k1	Greedy Register Allocator	23	1	3.300
+off	k0-pgr2	generation	0	2	103.215
+off	k0-pgr2	generation	0	6-compose	110.481
+off	k0-pgr2	generation	0	6	102.106
+off	k0-pgr2	generation	0	4	107.107
+off	k0-pgr2	generation	0	0	106.391
+off	k0-pgr2	generation	0	0-compose	108.171
+off	k0-pgr2	generation	0	1	116.560
+off	k0-pgr2	generation	1	0	112.187
+off	k0-pgr2	generation	1	2	107.636
+off	k0-pgr2	generation	1	6	108.366
+off	k0-pgr2	generation	1	6-compose	106.294
+off	k0-pgr2	generation	1	1	109.923
+off	k0-pgr2	generation	1	4	110.161
+off	k0-pgr2	generation	1	0-compose	112.427
+off	k0-pgr2	generation	2	6	106.497
+off	k0-pgr2	generation	2	1	101.520
+off	k0-pgr2	generation	2	2	103.252
+off	k0-pgr2	generation	2	4	107.543
+off	k0-pgr2	generation	2	6-compose	106.083
+off	k0-pgr2	generation	2	0-compose	107.740
+off	k0-pgr2	generation	2	0	108.092
+off	k0-pgr2	generation	3	6	108.467
+off	k0-pgr2	generation	3	1	107.278
+off	k0-pgr2	generation	3	4	109.571
+off	k0-pgr2	generation	3	6-compose	107.348
+off	k0-pgr2	generation	3	0-compose	111.215
+off	k0-pgr2	generation	3	2	109.723
+off	k0-pgr2	generation	3	0	107.304
+off	k0-pgr2	generation	4	2	106.269
+off	k0-pgr2	generation	4	1	106.843
+off	k0-pgr2	generation	4	0-compose	109.883
+off	k0-pgr2	generation	4	4	114.148
+off	k0-pgr2	generation	4	0	109.286
+off	k0-pgr2	generation	4	6	106.413
+off	k0-pgr2	generation	4	6-compose	109.697
+off	k0-pgr2	generation	5	1	114.236
+off	k0-pgr2	generation	5	0	111.050
+off	k0-pgr2	generation	5	4	107.431
+off	k0-pgr2	generation	5	2	111.190
+off	k0-pgr2	generation	5	0-compose	114.315
+off	k0-pgr2	generation	5	6-compose	107.015
+off	k0-pgr2	generation	5	6	106.200
+off	k0-pgr2	generation	6	0	108.108
+off	k0-pgr2	generation	6	1	106.767
+off	k0-pgr2	generation	6	6-compose	103.131
+off	k0-pgr2	generation	6	0-compose	107.749
+off	k0-pgr2	generation	6	4	112.777
+off	k0-pgr2	generation	6	6	118.413
+off	k0-pgr2	generation	6	2	107.432
+off	k0-pgr2	generation	7	1	109.796
+off	k0-pgr2	generation	7	6-compose	108.780
+off	k0-pgr2	generation	7	0	110.869
+off	k0-pgr2	generation	7	4	109.698
+off	k0-pgr2	generation	7	2	111.983
+off	k0-pgr2	generation	7	0-compose	109.540
+off	k0-pgr2	generation	7	6	119.402
+off	k0-pgr2	generation	8	1	111.417
+off	k0-pgr2	generation	8	6-compose	111.193
+off	k0-pgr2	generation	8	4	106.992
+off	k0-pgr2	generation	8	6	106.015
+off	k0-pgr2	generation	8	0-compose	111.490
+off	k0-pgr2	generation	8	0	104.591
+off	k0-pgr2	generation	8	2	107.787
+off	k0-pgr2	generation	9	6	107.707
+off	k0-pgr2	generation	9	4	112.596
+off	k0-pgr2	generation	9	1	107.613
+off	k0-pgr2	generation	9	0	118.091
+off	k0-pgr2	generation	9	2	106.764
+off	k0-pgr2	generation	9	0-compose	106.637
+off	k0-pgr2	generation	9	6-compose	108.514
+off	k0-pgr2	generation	10	6-compose	106.670
+off	k0-pgr2	generation	10	2	103.589
+off	k0-pgr2	generation	10	0-compose	112.031
+off	k0-pgr2	generation	10	0	105.775
+off	k0-pgr2	generation	10	1	106.144
+off	k0-pgr2	generation	10	4	115.901
+off	k0-pgr2	generation	10	6	102.314
+off	k0-pgr2	generation	11	4	105.486
+off	k0-pgr2	generation	11	6	102.748
+off	k0-pgr2	generation	11	1	105.344
+off	k0-pgr2	generation	11	0	152.252
+off	k0-pgr2	generation	11	0-compose	118.454
+off	k0-pgr2	generation	11	6-compose	119.042
+off	k0-pgr2	generation	11	2	127.725
+off	k0-pgr2	generation	12	4	166.711
+off	k0-pgr2	generation	12	0-compose	163.424
+off	k0-pgr2	generation	12	2	125.897
+off	k0-pgr2	generation	12	0	108.872
+off	k0-pgr2	generation	12	6-compose	107.331
+off	k0-pgr2	generation	12	1	108.710
+off	k0-pgr2	generation	12	6	111.841
+off	k0-pgr2	generation	13	2	121.353
+off	k0-pgr2	generation	13	6-compose	104.969
+off	k0-pgr2	generation	13	0-compose	107.178
+off	k0-pgr2	generation	13	1	107.140
+off	k0-pgr2	generation	13	0	108.792
+off	k0-pgr2	generation	13	4	116.700
+off	k0-pgr2	generation	13	6	106.522
+off	k0-pgr2	generation	14	6	104.681
+off	k0-pgr2	generation	14	6-compose	102.361
+off	k0-pgr2	generation	14	1	115.039
+off	k0-pgr2	generation	14	4	104.008
+off	k0-pgr2	generation	14	2	100.486
+off	k0-pgr2	generation	14	0	107.512
+off	k0-pgr2	generation	14	0-compose	105.026
+off	k0-pgr2	generation	15	6-compose	100.786
+off	k0-pgr2	generation	15	4	102.579
+off	k0-pgr2	generation	15	6	103.531
+off	k0-pgr2	generation	15	1	102.548
+off	k0-pgr2	generation	15	0-compose	107.892
+off	k0-pgr2	generation	15	2	112.757
+off	k0-pgr2	generation	15	0	107.234
+off	k0-pgr2	generation	16	2	105.202
+off	k0-pgr2	generation	16	4	104.433
+off	k0-pgr2	generation	16	0	102.230
+off	k0-pgr2	generation	16	0-compose	102.857
+off	k0-pgr2	generation	16	6-compose	103.289
+off	k0-pgr2	generation	16	6	103.738
+off	k0-pgr2	generation	16	1	108.333
+off	k0-pgr2	generation	17	0-compose	111.451
+off	k0-pgr2	generation	17	6-compose	100.864
+off	k0-pgr2	generation	17	2	108.787
+off	k0-pgr2	generation	17	0	101.937
+off	k0-pgr2	generation	17	6	102.735
+off	k0-pgr2	generation	17	1	104.110
+off	k0-pgr2	generation	17	4	103.516
+off	k0-pgr2	generation	18	4	103.886
+off	k0-pgr2	generation	18	2	103.288
+off	k0-pgr2	generation	18	0	102.314
+off	k0-pgr2	generation	18	6	111.568
+off	k0-pgr2	generation	18	0-compose	101.302
+off	k0-pgr2	generation	18	1	102.594
+off	k0-pgr2	generation	18	6-compose	102.905
+off	k0-pgr2	generation	19	0	103.662
+off	k0-pgr2	generation	19	6-compose	102.239
+off	k0-pgr2	generation	19	1	101.200
+off	k0-pgr2	generation	19	6	100.377
+off	k0-pgr2	generation	19	4	139.712
+off	k0-pgr2	generation	19	0-compose	151.604
+off	k0-pgr2	generation	19	2	131.964
+off	k0-pgr2	generation	20	1	135.374
+off	k0-pgr2	generation	20	0-compose	141.725
+off	k0-pgr2	generation	20	0	123.962
+off	k0-pgr2	generation	20	6	118.290
+off	k0-pgr2	generation	20	4	111.437
+off	k0-pgr2	generation	20	6-compose	111.124
+off	k0-pgr2	generation	20	2	111.134
+off	k0-pgr2	generation	21	0	103.715
+off	k0-pgr2	generation	21	6-compose	101.110
+off	k0-pgr2	generation	21	2	105.065
+off	k0-pgr2	generation	21	4	99.583
+off	k0-pgr2	generation	21	0-compose	98.699
+off	k0-pgr2	generation	21	6	99.714
+off	k0-pgr2	generation	21	1	105.075
+off	k0-pgr2	generation	22	0	100.593
+off	k0-pgr2	generation	22	6	102.105
+off	k0-pgr2	generation	22	4	100.739
+off	k0-pgr2	generation	22	6-compose	103.692
+off	k0-pgr2	generation	22	0-compose	102.300
+off	k0-pgr2	generation	22	2	99.790
+off	k0-pgr2	generation	22	1	102.749
+off	k0-pgr2	generation	23	1	106.799
+off	k0-pgr2	generation	23	0	104.992
+off	k0-pgr2	generation	23	2	102.531
+off	k0-pgr2	generation	23	4	102.881
+off	k0-pgr2	generation	23	6	110.378
+off	k0-pgr2	generation	23	0-compose	104.159
+off	k0-pgr2	generation	23	6-compose	102.029
+off	k0-pgr2	generation	24	1	101.445
+off	k0-pgr2	generation	24	6	103.987
+off	k0-pgr2	generation	24	4	102.655
+off	k0-pgr2	generation	24	6-compose	100.356
+off	k0-pgr2	generation	24	0-compose	102.317
+off	k0-pgr2	generation	24	0	102.392
+off	k0-pgr2	generation	24	2	103.722
+off	k0-pgr2	generation	25	0-compose	103.031
+off	k0-pgr2	generation	25	2	101.554
+off	k0-pgr2	generation	25	1	102.535
+off	k0-pgr2	generation	25	4	99.279
+off	k0-pgr2	generation	25	6	100.580
+off	k0-pgr2	generation	25	6-compose	99.762
+off	k0-pgr2	generation	25	0	98.798
+off	k0-pgr2	generation	26	6	95.208
+off	k0-pgr2	generation	26	4	96.827
+off	k0-pgr2	generation	26	1	96.589
+off	k0-pgr2	generation	26	6-compose	99.557
+off	k0-pgr2	generation	26	0	98.840
+off	k0-pgr2	generation	26	2	104.051
+off	k0-pgr2	generation	26	0-compose	100.400
+off	k0-pgr2	generation	27	2	96.642
+off	k0-pgr2	generation	27	6-compose	102.487
+off	k0-pgr2	generation	27	6	100.219
+off	k0-pgr2	generation	27	1	100.558
+off	k0-pgr2	generation	27	4	102.825
+off	k0-pgr2	generation	27	0	101.658
+off	k0-pgr2	generation	27	0-compose	104.726
+off	k0-pgr2	generation	28	6-compose	102.790
+off	k0-pgr2	generation	28	4	104.786
+off	k0-pgr2	generation	28	1	102.489
+off	k0-pgr2	generation	28	2	101.459
+off	k0-pgr2	generation	28	0	104.511
+off	k0-pgr2	generation	28	0-compose	106.837
+off	k0-pgr2	generation	28	6	103.872
+off	k0-pgr2	generation	29	1	103.104
+off	k0-pgr2	generation	29	0	106.879
+off	k0-pgr2	generation	29	2	102.202
+off	k0-pgr2	generation	29	6-compose	99.609
+off	k0-pgr2	generation	29	4	102.425
+off	k0-pgr2	generation	29	6	105.054
+off	k0-pgr2	generation	29	0-compose	104.841
+off	k0-pgr2	generation	30	6	107.637
+off	k0-pgr2	generation	30	6-compose	108.328
+off	k0-pgr2	generation	30	1	108.727
+off	k0-pgr2	generation	30	2	106.193
+off	k0-pgr2	generation	30	4	104.443
+off	k0-pgr2	generation	30	0-compose	104.690
+off	k0-pgr2	generation	30	0	106.922
+off	k0-pgr2	generation	31	6-compose	102.529
+off	k0-pgr2	generation	31	0	103.500
+off	k0-pgr2	generation	31	6	118.250
+off	k0-pgr2	generation	31	4	112.888
+off	k0-pgr2	generation	31	1	117.697
+off	k0-pgr2	generation	31	2	117.287
+off	k0-pgr2	generation	31	0-compose	118.700
+off	k0-pgr2	generation	32	6-compose	116.278
+off	k0-pgr2	generation	32	0	116.440
+off	k0-pgr2	generation	32	4	112.683
+off	k0-pgr2	generation	32	2	107.204
+off	k0-pgr2	generation	32	1	109.613
+off	k0-pgr2	generation	32	6	129.798
+off	k0-pgr2	generation	32	0-compose	136.312
+off	k0-pgr2	generation	33	0	109.465
+off	k0-pgr2	generation	33	4	106.815
+off	k0-pgr2	generation	33	1	103.495
+off	k0-pgr2	generation	33	6	103.784
+off	k0-pgr2	generation	33	6-compose	101.042
+off	k0-pgr2	generation	33	2	101.420
+off	k0-pgr2	generation	33	0-compose	103.770
+off	k0-pgr2	generation	34	1	105.503
+off	k0-pgr2	generation	34	0	102.296
+off	k0-pgr2	generation	34	6	101.086
+off	k0-pgr2	generation	34	6-compose	109.550
+off	k0-pgr2	generation	34	2	101.096
+off	k0-pgr2	generation	34	4	101.321
+off	k0-pgr2	generation	34	0-compose	99.649
+off	k0-pgr2	generation	35	4	99.374
+off	k0-pgr2	generation	35	2	101.034
+off	k0-pgr2	generation	35	0-compose	101.492
+off	k0-pgr2	generation	35	1	101.685
+off	k0-pgr2	generation	35	6	103.798
+off	k0-pgr2	generation	35	6-compose	106.752
+off	k0-pgr2	generation	35	0	103.805
+off	k0-pgr2	generation	36	6	107.179
+off	k0-pgr2	generation	36	1	106.008
+off	k0-pgr2	generation	36	6-compose	110.774
+off	k0-pgr2	generation	36	2	104.373
+off	k0-pgr2	generation	36	0	105.657
+off	k0-pgr2	generation	36	0-compose	103.093
+off	k0-pgr2	generation	36	4	104.617
+off	k0-pgr2	generation	37	4	101.934
+off	k0-pgr2	generation	37	0	111.765
+off	k0-pgr2	generation	37	2	102.142
+off	k0-pgr2	generation	37	0-compose	103.332
+off	k0-pgr2	generation	37	6	102.249
+off	k0-pgr2	generation	37	1	102.842
+off	k0-pgr2	generation	37	6-compose	103.962
+off	k0-pgr2	generation	38	0	107.302
+off	k0-pgr2	generation	38	6-compose	103.126
+off	k0-pgr2	generation	38	6	101.234
+off	k0-pgr2	generation	38	4	104.153
+off	k0-pgr2	generation	38	0-compose	102.843
+off	k0-pgr2	generation	38	2	99.769
+off	k0-pgr2	generation	38	1	101.058
+off	k0-pgr2	generation	39	6	100.163
+off	k0-pgr2	generation	39	2	103.680
+off	k0-pgr2	generation	39	0	103.694
+off	k0-pgr2	generation	39	1	101.246
+off	k0-pgr2	generation	39	6-compose	103.168
+off	k0-pgr2	generation	39	0-compose	105.118
+off	k0-pgr2	generation	39	4	110.027
+off	k0-pgr2	Register Coalescer	0	6	5.500
+off	k0-pgr2	Greedy Register Allocator	0	6	2.600
+off	k0-pgr2	Register Coalescer	0	0	5.900
+off	k0-pgr2	Greedy Register Allocator	0	0	2.400
+off	k0-pgr2	Register Coalescer	0	0-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	0	0-compose	2.400
+off	k0-pgr2	Register Coalescer	0	2	5.300
+off	k0-pgr2	Greedy Register Allocator	0	2	2.400
+off	k0-pgr2	Register Coalescer	0	1	5.700
+off	k0-pgr2	Greedy Register Allocator	0	1	2.800
+off	k0-pgr2	Register Coalescer	0	6-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	0	6-compose	2.700
+off	k0-pgr2	Register Coalescer	0	4	5.700
+off	k0-pgr2	Greedy Register Allocator	0	4	2.700
+off	k0-pgr2	Register Coalescer	1	2	5.300
+off	k0-pgr2	Greedy Register Allocator	1	2	2.600
+off	k0-pgr2	Register Coalescer	1	6-compose	5.100
+off	k0-pgr2	Greedy Register Allocator	1	6-compose	2.500
+off	k0-pgr2	Register Coalescer	1	6	5.700
+off	k0-pgr2	Greedy Register Allocator	1	6	2.800
+off	k0-pgr2	Register Coalescer	1	4	5.500
+off	k0-pgr2	Greedy Register Allocator	1	4	2.500
+off	k0-pgr2	Register Coalescer	1	1	5.300
+off	k0-pgr2	Greedy Register Allocator	1	1	2.600
+off	k0-pgr2	Register Coalescer	1	0-compose	5.200
+off	k0-pgr2	Greedy Register Allocator	1	0-compose	2.700
+off	k0-pgr2	Register Coalescer	1	0	6.000
+off	k0-pgr2	Greedy Register Allocator	1	0	2.500
+off	k0-pgr2	Register Coalescer	2	0	5.600
+off	k0-pgr2	Greedy Register Allocator	2	0	2.500
+off	k0-pgr2	Register Coalescer	2	6-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	2	6-compose	2.700
+off	k0-pgr2	Register Coalescer	2	6	5.700
+off	k0-pgr2	Greedy Register Allocator	2	6	2.500
+off	k0-pgr2	Register Coalescer	2	0-compose	5.000
+off	k0-pgr2	Greedy Register Allocator	2	0-compose	2.200
+off	k0-pgr2	Register Coalescer	2	2	5.300
+off	k0-pgr2	Greedy Register Allocator	2	2	2.800
+off	k0-pgr2	Register Coalescer	2	1	5.400
+off	k0-pgr2	Greedy Register Allocator	2	1	2.700
+off	k0-pgr2	Register Coalescer	2	4	5.900
+off	k0-pgr2	Greedy Register Allocator	2	4	2.700
+off	k0-pgr2	Register Coalescer	3	4	5.500
+off	k0-pgr2	Greedy Register Allocator	3	4	2.900
+off	k0-pgr2	Register Coalescer	3	0-compose	5.800
+off	k0-pgr2	Greedy Register Allocator	3	0-compose	2.500
+off	k0-pgr2	Register Coalescer	3	1	5.100
+off	k0-pgr2	Greedy Register Allocator	3	1	2.400
+off	k0-pgr2	Register Coalescer	3	6-compose	5.200
+off	k0-pgr2	Greedy Register Allocator	3	6-compose	2.400
+off	k0-pgr2	Register Coalescer	3	6	5.300
+off	k0-pgr2	Greedy Register Allocator	3	6	2.400
+off	k0-pgr2	Register Coalescer	3	0	5.800
+off	k0-pgr2	Greedy Register Allocator	3	0	4.000
+off	k0-pgr2	Register Coalescer	3	2	7.800
+off	k0-pgr2	Greedy Register Allocator	3	2	2.800
+off	k0-pgr2	Register Coalescer	4	4	6.200
+off	k0-pgr2	Greedy Register Allocator	4	4	3.100
+off	k0-pgr2	Register Coalescer	4	2	5.500
+off	k0-pgr2	Greedy Register Allocator	4	2	2.600
+off	k0-pgr2	Register Coalescer	4	0	8.300
+off	k0-pgr2	Greedy Register Allocator	4	0	2.700
+off	k0-pgr2	Register Coalescer	4	6-compose	5.400
+off	k0-pgr2	Greedy Register Allocator	4	6-compose	2.700
+off	k0-pgr2	Register Coalescer	4	0-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	4	0-compose	2.500
+off	k0-pgr2	Register Coalescer	4	1	5.800
+off	k0-pgr2	Greedy Register Allocator	4	1	2.600
+off	k0-pgr2	Register Coalescer	4	6	5.400
+off	k0-pgr2	Greedy Register Allocator	4	6	2.700
+off	k0-pgr2	Register Coalescer	5	0	5.500
+off	k0-pgr2	Greedy Register Allocator	5	0	2.600
+off	k0-pgr2	Register Coalescer	5	6	5.400
+off	k0-pgr2	Greedy Register Allocator	5	6	2.500
+off	k0-pgr2	Register Coalescer	5	6-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	5	6-compose	2.500
+off	k0-pgr2	Register Coalescer	5	1	6.100
+off	k0-pgr2	Greedy Register Allocator	5	1	2.500
+off	k0-pgr2	Register Coalescer	5	2	5.500
+off	k0-pgr2	Greedy Register Allocator	5	2	2.500
+off	k0-pgr2	Register Coalescer	5	0-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	5	0-compose	2.700
+off	k0-pgr2	Register Coalescer	5	4	5.800
+off	k0-pgr2	Greedy Register Allocator	5	4	2.900
+off	k0-pgr2	Register Coalescer	6	0-compose	5.600
+off	k0-pgr2	Greedy Register Allocator	6	0-compose	2.800
+off	k0-pgr2	Register Coalescer	6	4	5.600
+off	k0-pgr2	Greedy Register Allocator	6	4	2.500
+off	k0-pgr2	Register Coalescer	6	2	5.600
+off	k0-pgr2	Greedy Register Allocator	6	2	2.600
+off	k0-pgr2	Register Coalescer	6	0	5.800
+off	k0-pgr2	Greedy Register Allocator	6	0	2.600
+off	k0-pgr2	Register Coalescer	6	1	5.600
+off	k0-pgr2	Greedy Register Allocator	6	1	2.400
+off	k0-pgr2	Register Coalescer	6	6	5.700
+off	k0-pgr2	Greedy Register Allocator	6	6	2.500
+off	k0-pgr2	Register Coalescer	6	6-compose	5.400
+off	k0-pgr2	Greedy Register Allocator	6	6-compose	2.600
+off	k0-pgr2	Register Coalescer	7	0-compose	7.300
+off	k0-pgr2	Greedy Register Allocator	7	0-compose	3.700
+off	k0-pgr2	Register Coalescer	7	4	5.600
+off	k0-pgr2	Greedy Register Allocator	7	4	3.000
+off	k0-pgr2	Register Coalescer	7	6-compose	8.000
+off	k0-pgr2	Greedy Register Allocator	7	6-compose	3.500
+off	k0-pgr2	Register Coalescer	7	2	8.300
+off	k0-pgr2	Greedy Register Allocator	7	2	3.500
+off	k0-pgr2	Register Coalescer	7	6	9.200
+off	k0-pgr2	Greedy Register Allocator	7	6	3.900
+off	k0-pgr2	Register Coalescer	7	1	9.500
+off	k0-pgr2	Greedy Register Allocator	7	1	3.800
+off	k0-pgr2	Register Coalescer	7	0	8.700
+off	k0-pgr2	Greedy Register Allocator	7	0	3.600
+off	k0-pgr2	Register Coalescer	8	0	8.600
+off	k0-pgr2	Greedy Register Allocator	8	0	3.800
+off	k0-pgr2	Register Coalescer	8	0-compose	5.900
+off	k0-pgr2	Greedy Register Allocator	8	0-compose	2.900
+off	k0-pgr2	Register Coalescer	8	1	5.800
+off	k0-pgr2	Greedy Register Allocator	8	1	2.600
+off	k0-pgr2	Register Coalescer	8	2	5.700
+off	k0-pgr2	Greedy Register Allocator	8	2	2.700
+off	k0-pgr2	Register Coalescer	8	6-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	8	6-compose	2.400
+off	k0-pgr2	Register Coalescer	8	6	5.500
+off	k0-pgr2	Greedy Register Allocator	8	6	2.500
+off	k0-pgr2	Register Coalescer	8	4	5.900
+off	k0-pgr2	Greedy Register Allocator	8	4	2.500
+off	k0-pgr2	Register Coalescer	9	0	5.600
+off	k0-pgr2	Greedy Register Allocator	9	0	2.500
+off	k0-pgr2	Register Coalescer	9	6	5.500
+off	k0-pgr2	Greedy Register Allocator	9	6	2.500
+off	k0-pgr2	Register Coalescer	9	4	5.700
+off	k0-pgr2	Greedy Register Allocator	9	4	2.800
+off	k0-pgr2	Register Coalescer	9	0-compose	5.700
+off	k0-pgr2	Greedy Register Allocator	9	0-compose	2.600
+off	k0-pgr2	Register Coalescer	9	6-compose	7.000
+off	k0-pgr2	Greedy Register Allocator	9	6-compose	2.500
+off	k0-pgr2	Register Coalescer	9	2	6.400
+off	k0-pgr2	Greedy Register Allocator	9	2	3.000
+off	k0-pgr2	Register Coalescer	9	1	6.300
+off	k0-pgr2	Greedy Register Allocator	9	1	2.900
+off	k0-pgr2	Register Coalescer	10	0-compose	5.700
+off	k0-pgr2	Greedy Register Allocator	10	0-compose	4.300
+off	k0-pgr2	Register Coalescer	10	4	9.400
+off	k0-pgr2	Greedy Register Allocator	10	4	4.200
+off	k0-pgr2	Register Coalescer	10	6	8.900
+off	k0-pgr2	Greedy Register Allocator	10	6	4.100
+off	k0-pgr2	Register Coalescer	10	0	9.900
+off	k0-pgr2	Greedy Register Allocator	10	0	3.700
+off	k0-pgr2	Register Coalescer	10	2	8.000
+off	k0-pgr2	Greedy Register Allocator	10	2	3.400
+off	k0-pgr2	Register Coalescer	10	6-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	10	6-compose	2.500
+off	k0-pgr2	Register Coalescer	10	1	6.400
+off	k0-pgr2	Greedy Register Allocator	10	1	2.900
+off	k0-pgr2	Register Coalescer	11	6-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	11	6-compose	2.700
+off	k0-pgr2	Register Coalescer	11	4	7.100
+off	k0-pgr2	Greedy Register Allocator	11	4	2.800
+off	k0-pgr2	Register Coalescer	11	0-compose	5.600
+off	k0-pgr2	Greedy Register Allocator	11	0-compose	3.000
+off	k0-pgr2	Register Coalescer	11	0	6.100
+off	k0-pgr2	Greedy Register Allocator	11	0	3.000
+off	k0-pgr2	Register Coalescer	11	1	5.700
+off	k0-pgr2	Greedy Register Allocator	11	1	2.700
+off	k0-pgr2	Register Coalescer	11	6	5.700
+off	k0-pgr2	Greedy Register Allocator	11	6	2.700
+off	k0-pgr2	Register Coalescer	11	2	5.600
+off	k0-pgr2	Greedy Register Allocator	11	2	2.600
+off	k0-pgr2	Register Coalescer	12	6	6.000
+off	k0-pgr2	Greedy Register Allocator	12	6	2.500
+off	k0-pgr2	Register Coalescer	12	2	5.900
+off	k0-pgr2	Greedy Register Allocator	12	2	2.600
+off	k0-pgr2	Register Coalescer	12	0	5.800
+off	k0-pgr2	Greedy Register Allocator	12	0	2.700
+off	k0-pgr2	Register Coalescer	12	0-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	12	0-compose	2.500
+off	k0-pgr2	Register Coalescer	12	4	5.500
+off	k0-pgr2	Greedy Register Allocator	12	4	2.900
+off	k0-pgr2	Register Coalescer	12	1	6.000
+off	k0-pgr2	Greedy Register Allocator	12	1	2.800
+off	k0-pgr2	Register Coalescer	12	6-compose	5.400
+off	k0-pgr2	Greedy Register Allocator	12	6-compose	2.800
+off	k0-pgr2	Register Coalescer	13	4	6.300
+off	k0-pgr2	Greedy Register Allocator	13	4	2.500
+off	k0-pgr2	Register Coalescer	13	0-compose	5.700
+off	k0-pgr2	Greedy Register Allocator	13	0-compose	2.700
+off	k0-pgr2	Register Coalescer	13	1	6.300
+off	k0-pgr2	Greedy Register Allocator	13	1	2.600
+off	k0-pgr2	Register Coalescer	13	6	6.100
+off	k0-pgr2	Greedy Register Allocator	13	6	2.400
+off	k0-pgr2	Register Coalescer	13	2	5.600
+off	k0-pgr2	Greedy Register Allocator	13	2	2.700
+off	k0-pgr2	Register Coalescer	13	0	5.800
+off	k0-pgr2	Greedy Register Allocator	13	0	2.900
+off	k0-pgr2	Register Coalescer	13	6-compose	5.700
+off	k0-pgr2	Greedy Register Allocator	13	6-compose	2.500
+off	k0-pgr2	Register Coalescer	14	2	5.800
+off	k0-pgr2	Greedy Register Allocator	14	2	2.700
+off	k0-pgr2	Register Coalescer	14	6-compose	5.200
+off	k0-pgr2	Greedy Register Allocator	14	6-compose	2.800
+off	k0-pgr2	Register Coalescer	14	1	5.500
+off	k0-pgr2	Greedy Register Allocator	14	1	2.700
+off	k0-pgr2	Register Coalescer	14	0	6.300
+off	k0-pgr2	Greedy Register Allocator	14	0	2.500
+off	k0-pgr2	Register Coalescer	14	0-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	14	0-compose	2.400
+off	k0-pgr2	Register Coalescer	14	6	5.700
+off	k0-pgr2	Greedy Register Allocator	14	6	2.500
+off	k0-pgr2	Register Coalescer	14	4	5.800
+off	k0-pgr2	Greedy Register Allocator	14	4	3.000
+off	k0-pgr2	Register Coalescer	15	6	5.800
+off	k0-pgr2	Greedy Register Allocator	15	6	2.500
+off	k0-pgr2	Register Coalescer	15	0	5.700
+off	k0-pgr2	Greedy Register Allocator	15	0	2.500
+off	k0-pgr2	Register Coalescer	15	6-compose	5.900
+off	k0-pgr2	Greedy Register Allocator	15	6-compose	2.700
+off	k0-pgr2	Register Coalescer	15	1	5.600
+off	k0-pgr2	Greedy Register Allocator	15	1	2.800
+off	k0-pgr2	Register Coalescer	15	0-compose	6.900
+off	k0-pgr2	Greedy Register Allocator	15	0-compose	2.900
+off	k0-pgr2	Register Coalescer	15	4	6.200
+off	k0-pgr2	Greedy Register Allocator	15	4	2.500
+off	k0-pgr2	Register Coalescer	15	2	5.800
+off	k0-pgr2	Greedy Register Allocator	15	2	2.700
+off	k0-pgr2	Register Coalescer	16	2	5.700
+off	k0-pgr2	Greedy Register Allocator	16	2	2.700
+off	k0-pgr2	Register Coalescer	16	0-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	16	0-compose	2.700
+off	k0-pgr2	Register Coalescer	16	0	5.600
+off	k0-pgr2	Greedy Register Allocator	16	0	3.000
+off	k0-pgr2	Register Coalescer	16	6-compose	6.200
+off	k0-pgr2	Greedy Register Allocator	16	6-compose	2.700
+off	k0-pgr2	Register Coalescer	16	4	5.700
+off	k0-pgr2	Greedy Register Allocator	16	4	2.700
+off	k0-pgr2	Register Coalescer	16	6	5.700
+off	k0-pgr2	Greedy Register Allocator	16	6	2.900
+off	k0-pgr2	Register Coalescer	16	1	5.900
+off	k0-pgr2	Greedy Register Allocator	16	1	3.900
+off	k0-pgr2	Register Coalescer	17	0	5.600
+off	k0-pgr2	Greedy Register Allocator	17	0	2.500
+off	k0-pgr2	Register Coalescer	17	1	5.700
+off	k0-pgr2	Greedy Register Allocator	17	1	2.900
+off	k0-pgr2	Register Coalescer	17	2	5.600
+off	k0-pgr2	Greedy Register Allocator	17	2	2.600
+off	k0-pgr2	Register Coalescer	17	4	5.800
+off	k0-pgr2	Greedy Register Allocator	17	4	2.900
+off	k0-pgr2	Register Coalescer	17	6-compose	7.100
+off	k0-pgr2	Greedy Register Allocator	17	6-compose	3.000
+off	k0-pgr2	Register Coalescer	17	6	6.000
+off	k0-pgr2	Greedy Register Allocator	17	6	3.100
+off	k0-pgr2	Register Coalescer	17	0-compose	6.400
+off	k0-pgr2	Greedy Register Allocator	17	0-compose	2.900
+off	k0-pgr2	Register Coalescer	18	6	7.600
+off	k0-pgr2	Greedy Register Allocator	18	6	2.700
+off	k0-pgr2	Register Coalescer	18	4	5.700
+off	k0-pgr2	Greedy Register Allocator	18	4	2.600
+off	k0-pgr2	Register Coalescer	18	0	6.500
+off	k0-pgr2	Greedy Register Allocator	18	0	2.900
+off	k0-pgr2	Register Coalescer	18	2	5.900
+off	k0-pgr2	Greedy Register Allocator	18	2	2.700
+off	k0-pgr2	Register Coalescer	18	6-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	18	6-compose	2.500
+off	k0-pgr2	Register Coalescer	18	1	5.800
+off	k0-pgr2	Greedy Register Allocator	18	1	2.500
+off	k0-pgr2	Register Coalescer	18	0-compose	5.700
+off	k0-pgr2	Greedy Register Allocator	18	0-compose	3.100
+off	k0-pgr2	Register Coalescer	19	6-compose	5.600
+off	k0-pgr2	Greedy Register Allocator	19	6-compose	2.500
+off	k0-pgr2	Register Coalescer	19	6	5.300
+off	k0-pgr2	Greedy Register Allocator	19	6	2.500
+off	k0-pgr2	Register Coalescer	19	4	5.300
+off	k0-pgr2	Greedy Register Allocator	19	4	2.400
+off	k0-pgr2	Register Coalescer	19	1	5.500
+off	k0-pgr2	Greedy Register Allocator	19	1	2.600
+off	k0-pgr2	Register Coalescer	19	2	5.700
+off	k0-pgr2	Greedy Register Allocator	19	2	2.500
+off	k0-pgr2	Register Coalescer	19	0	5.400
+off	k0-pgr2	Greedy Register Allocator	19	0	2.700
+off	k0-pgr2	Register Coalescer	19	0-compose	5.900
+off	k0-pgr2	Greedy Register Allocator	19	0-compose	2.700
+off	k0-pgr2	Register Coalescer	20	1	5.700
+off	k0-pgr2	Greedy Register Allocator	20	1	2.500
+off	k0-pgr2	Register Coalescer	20	4	5.400
+off	k0-pgr2	Greedy Register Allocator	20	4	2.500
+off	k0-pgr2	Register Coalescer	20	0	6.200
+off	k0-pgr2	Greedy Register Allocator	20	0	2.700
+off	k0-pgr2	Register Coalescer	20	6-compose	5.900
+off	k0-pgr2	Greedy Register Allocator	20	6-compose	2.600
+off	k0-pgr2	Register Coalescer	20	0-compose	5.400
+off	k0-pgr2	Greedy Register Allocator	20	0-compose	2.900
+off	k0-pgr2	Register Coalescer	20	2	6.300
+off	k0-pgr2	Greedy Register Allocator	20	2	2.700
+off	k0-pgr2	Register Coalescer	20	6	5.700
+off	k0-pgr2	Greedy Register Allocator	20	6	2.500
+off	k0-pgr2	Register Coalescer	21	6	5.400
+off	k0-pgr2	Greedy Register Allocator	21	6	2.800
+off	k0-pgr2	Register Coalescer	21	1	6.400
+off	k0-pgr2	Greedy Register Allocator	21	1	2.900
+off	k0-pgr2	Register Coalescer	21	4	5.700
+off	k0-pgr2	Greedy Register Allocator	21	4	2.700
+off	k0-pgr2	Register Coalescer	21	0	6.400
+off	k0-pgr2	Greedy Register Allocator	21	0	2.600
+off	k0-pgr2	Register Coalescer	21	0-compose	5.600
+off	k0-pgr2	Greedy Register Allocator	21	0-compose	2.600
+off	k0-pgr2	Register Coalescer	21	2	6.600
+off	k0-pgr2	Greedy Register Allocator	21	2	3.200
+off	k0-pgr2	Register Coalescer	21	6-compose	5.600
+off	k0-pgr2	Greedy Register Allocator	21	6-compose	2.500
+off	k0-pgr2	Register Coalescer	22	6	5.700
+off	k0-pgr2	Greedy Register Allocator	22	6	2.600
+off	k0-pgr2	Register Coalescer	22	6-compose	5.400
+off	k0-pgr2	Greedy Register Allocator	22	6-compose	2.600
+off	k0-pgr2	Register Coalescer	22	1	5.700
+off	k0-pgr2	Greedy Register Allocator	22	1	3.000
+off	k0-pgr2	Register Coalescer	22	4	6.000
+off	k0-pgr2	Greedy Register Allocator	22	4	2.700
+off	k0-pgr2	Register Coalescer	22	2	6.100
+off	k0-pgr2	Greedy Register Allocator	22	2	2.600
+off	k0-pgr2	Register Coalescer	22	0	5.800
+off	k0-pgr2	Greedy Register Allocator	22	0	2.500
+off	k0-pgr2	Register Coalescer	22	0-compose	5.300
+off	k0-pgr2	Greedy Register Allocator	22	0-compose	2.600
+off	k0-pgr2	Register Coalescer	23	6-compose	5.800
+off	k0-pgr2	Greedy Register Allocator	23	6-compose	2.700
+off	k0-pgr2	Register Coalescer	23	0	5.400
+off	k0-pgr2	Greedy Register Allocator	23	0	2.400
+off	k0-pgr2	Register Coalescer	23	4	5.400
+off	k0-pgr2	Greedy Register Allocator	23	4	2.500
+off	k0-pgr2	Register Coalescer	23	2	5.200
+off	k0-pgr2	Greedy Register Allocator	23	2	2.600
+off	k0-pgr2	Register Coalescer	23	1	5.800
+off	k0-pgr2	Greedy Register Allocator	23	1	2.500
+off	k0-pgr2	Register Coalescer	23	0-compose	5.500
+off	k0-pgr2	Greedy Register Allocator	23	0-compose	2.600
+off	k0-pgr2	Register Coalescer	23	6	5.700
+off	k0-pgr2	Greedy Register Allocator	23	6	3.000
+off	k1	generation	0	4	110.242
+off	k1	generation	0	2	140.702
+off	k1	generation	0	1	128.160
+off	k1	generation	0	0-compose	122.525
+off	k1	generation	0	0	141.306
+off	k1	generation	0	6-compose	134.394
+off	k1	generation	0	6	112.306
+off	k1	generation	1	4	107.908
+off	k1	generation	1	1	103.550
+off	k1	generation	1	2	104.509
+off	k1	generation	1	0-compose	104.829
+off	k1	generation	1	6	101.884
+off	k1	generation	1	6-compose	99.758
+off	k1	generation	1	0	101.502
+off	k1	generation	2	4	104.902
+off	k1	generation	2	0-compose	102.516
+off	k1	generation	2	0	104.150
+off	k1	generation	2	6	105.168
+off	k1	generation	2	1	106.661
+off	k1	generation	2	6-compose	106.231
+off	k1	generation	2	2	105.347
+off	k1	generation	3	2	102.798
+off	k1	generation	3	6-compose	103.510
+off	k1	generation	3	4	113.063
+off	k1	generation	3	6	109.132
+off	k1	generation	3	0	132.847
+off	k1	generation	3	1	128.603
+off	k1	generation	3	0-compose	122.358
+off	k1	generation	4	6-compose	113.014
+off	k1	generation	4	0-compose	110.189
+off	k1	generation	4	4	107.909
+off	k1	generation	4	2	105.663
+off	k1	generation	4	6	108.825
+off	k1	generation	4	0	112.947
+off	k1	generation	4	1	111.600
+off	k1	generation	5	6-compose	108.100
+off	k1	generation	5	1	114.803
+off	k1	generation	5	4	108.169
+off	k1	generation	5	2	106.878
+off	k1	generation	5	0	109.977
+off	k1	generation	5	0-compose	106.498
+off	k1	generation	5	6	110.895
+off	k1	generation	6	2	105.882
+off	k1	generation	6	6	107.889
+off	k1	generation	6	4	111.428
+off	k1	generation	6	6-compose	104.947
+off	k1	generation	6	1	103.127
+off	k1	generation	6	0	102.436
+off	k1	generation	6	0-compose	100.001
+off	k1	generation	7	6	102.524
+off	k1	generation	7	4	104.502
+off	k1	generation	7	0-compose	102.574
+off	k1	generation	7	1	100.587
+off	k1	generation	7	2	101.362
+off	k1	generation	7	0	102.482
+off	k1	generation	7	6-compose	105.525
+off	k1	generation	8	2	109.784
+off	k1	generation	8	0-compose	104.696
+off	k1	generation	8	6	97.847
+off	k1	generation	8	4	103.171
+off	k1	generation	8	1	103.968
+off	k1	generation	8	0	105.805
+off	k1	generation	8	6-compose	105.720
+off	k1	generation	9	2	107.479
+off	k1	generation	9	1	106.417
+off	k1	generation	9	6	104.609
+off	k1	generation	9	0	111.156
+off	k1	generation	9	4	108.304
+off	k1	generation	9	6-compose	107.741
+off	k1	generation	9	0-compose	108.008
+off	k1	generation	10	0-compose	106.102
+off	k1	generation	10	2	109.425
+off	k1	generation	10	4	107.909
+off	k1	generation	10	6	105.817
+off	k1	generation	10	1	104.859
+off	k1	generation	10	0	106.069
+off	k1	generation	10	6-compose	104.699
+off	k1	generation	11	2	106.099
+off	k1	generation	11	0	109.399
+off	k1	generation	11	6	108.412
+off	k1	generation	11	4	104.989
+off	k1	generation	11	0-compose	106.374
+off	k1	generation	11	1	103.833
+off	k1	generation	11	6-compose	102.225
+off	k1	generation	12	0-compose	104.805
+off	k1	generation	12	1	103.870
+off	k1	generation	12	4	103.511
+off	k1	generation	12	6	107.981
+off	k1	generation	12	2	108.878
+off	k1	generation	12	6-compose	106.639
+off	k1	generation	12	0	108.423
+off	k1	generation	13	1	105.568
+off	k1	generation	13	6	104.621
+off	k1	generation	13	0-compose	104.292
+off	k1	generation	13	6-compose	105.613
+off	k1	generation	13	0	108.643
+off	k1	generation	13	2	106.773
+off	k1	generation	13	4	108.204
+off	k1	generation	14	6	106.566
+off	k1	generation	14	1	107.178
+off	k1	generation	14	0	106.404
+off	k1	generation	14	2	106.224
+off	k1	generation	14	0-compose	106.466
+off	k1	generation	14	4	105.936
+off	k1	generation	14	6-compose	107.275
+off	k1	generation	15	1	108.111
+off	k1	generation	15	4	110.810
+off	k1	generation	15	2	111.472
+off	k1	generation	15	6-compose	102.332
+off	k1	generation	15	6	112.701
+off	k1	generation	15	0-compose	108.528
+off	k1	generation	15	0	109.552
+off	k1	generation	16	0-compose	116.519
+off	k1	generation	16	4	105.572
+off	k1	generation	16	6	103.331
+off	k1	generation	16	0	102.935
+off	k1	generation	16	6-compose	108.808
+off	k1	generation	16	2	107.532
+off	k1	generation	16	1	103.762
+off	k1	generation	17	0	102.818
+off	k1	generation	17	0-compose	102.025
+off	k1	generation	17	2	110.956
+off	k1	generation	17	1	109.075
+off	k1	generation	17	6-compose	102.496
+off	k1	generation	17	4	103.709
+off	k1	generation	17	6	108.161
+off	k1	generation	18	0-compose	111.551
+off	k1	generation	18	0	118.613
+off	k1	generation	18	6	114.186
+off	k1	generation	18	2	109.857
+off	k1	generation	18	4	108.496
+off	k1	generation	18	6-compose	106.285
+off	k1	generation	18	1	106.545
+off	k1	generation	19	6	105.030
+off	k1	generation	19	2	106.115
+off	k1	generation	19	6-compose	103.582
+off	k1	generation	19	1	104.732
+off	k1	generation	19	0	106.190
+off	k1	generation	19	0-compose	106.843
+off	k1	generation	19	4	108.322
+off	k1	generation	20	6-compose	105.500
+off	k1	generation	20	6	108.309
+off	k1	generation	20	4	108.262
+off	k1	generation	20	0-compose	111.200
+off	k1	generation	20	0	111.188
+off	k1	generation	20	2	109.087
+off	k1	generation	20	1	107.691
+off	k1	generation	21	4	107.548
+off	k1	generation	21	0-compose	108.534
+off	k1	generation	21	6	108.587
+off	k1	generation	21	1	106.065
+off	k1	generation	21	0	104.619
+off	k1	generation	21	6-compose	104.884
+off	k1	generation	21	2	118.412
+off	k1	generation	22	0-compose	111.948
+off	k1	generation	22	1	109.516
+off	k1	generation	22	0	113.317
+off	k1	generation	22	2	105.076
+off	k1	generation	22	4	104.859
+off	k1	generation	22	6	107.718
+off	k1	generation	22	6-compose	104.562
+off	k1	generation	23	6	102.568
+off	k1	generation	23	0-compose	110.572
+off	k1	generation	23	6-compose	99.854
+off	k1	generation	23	1	103.340
+off	k1	generation	23	4	97.057
+off	k1	generation	23	2	91.853
+off	k1	generation	23	0	89.144
+off	k1	generation	24	1	90.692
+off	k1	generation	24	4	89.593
+off	k1	generation	24	6	90.699
+off	k1	generation	24	6-compose	89.313
+off	k1	generation	24	2	102.595
+off	k1	generation	24	0	95.248
+off	k1	generation	24	0-compose	95.975
+off	k1	generation	25	6	92.462
+off	k1	generation	25	4	96.616
+off	k1	generation	25	0	95.141
+off	k1	generation	25	1	93.855
+off	k1	generation	25	6-compose	96.319
+off	k1	generation	25	0-compose	95.537
+off	k1	generation	25	2	95.467
+off	k1	generation	26	6	94.985
+off	k1	generation	26	6-compose	98.667
+off	k1	generation	26	0	98.401
+off	k1	generation	26	0-compose	93.181
+off	k1	generation	26	1	90.049
+off	k1	generation	26	4	89.790
+off	k1	generation	26	2	93.602
+off	k1	generation	27	2	96.112
+off	k1	generation	27	6-compose	95.236
+off	k1	generation	27	4	97.228
+off	k1	generation	27	1	95.589
+off	k1	generation	27	6	97.633
+off	k1	generation	27	0	96.988
+off	k1	generation	27	0-compose	98.612
+off	k1	generation	28	6-compose	98.513
+off	k1	generation	28	6	96.604
+off	k1	generation	28	0-compose	98.068
+off	k1	generation	28	2	96.976
+off	k1	generation	28	0	95.656
+off	k1	generation	28	1	93.455
+off	k1	generation	28	4	96.085
+off	k1	generation	29	0	98.541
+off	k1	generation	29	6	96.990
+off	k1	generation	29	2	95.689
+off	k1	generation	29	6-compose	95.058
+off	k1	generation	29	1	94.613
+off	k1	generation	29	0-compose	93.866
+off	k1	generation	29	4	92.584
+off	k1	generation	30	4	93.516
+off	k1	generation	30	6	94.643
+off	k1	generation	30	0	95.565
+off	k1	generation	30	1	94.339
+off	k1	generation	30	2	97.136
+off	k1	generation	30	6-compose	93.837
+off	k1	generation	30	0-compose	95.250
+off	k1	generation	31	2	93.228
+off	k1	generation	31	6	91.849
+off	k1	generation	31	4	92.303
+off	k1	generation	31	0-compose	93.486
+off	k1	generation	31	6-compose	93.655
+off	k1	generation	31	0	94.052
+off	k1	generation	31	1	93.457
+off	k1	generation	32	0	95.041
+off	k1	generation	32	1	95.215
+off	k1	generation	32	6	95.128
+off	k1	generation	32	0-compose	95.006
+off	k1	generation	32	4	95.781
+off	k1	generation	32	6-compose	94.341
+off	k1	generation	32	2	94.476
+off	k1	generation	33	1	94.434
+off	k1	generation	33	6	93.905
+off	k1	generation	33	0-compose	95.613
+off	k1	generation	33	4	95.355
+off	k1	generation	33	0	96.994
+off	k1	generation	33	2	95.206
+off	k1	generation	33	6-compose	93.206
+off	k1	generation	34	2	94.055
+off	k1	generation	34	4	93.797
+off	k1	generation	34	6-compose	93.095
+off	k1	generation	34	6	95.125
+off	k1	generation	34	0	96.063
+off	k1	generation	34	0-compose	95.297
+off	k1	generation	34	1	95.904
+off	k1	generation	35	0	95.855
+off	k1	generation	35	2	96.787
+off	k1	generation	35	6	96.863
+off	k1	generation	35	0-compose	95.659
+off	k1	generation	35	1	94.753
+off	k1	generation	35	4	96.373
+off	k1	generation	35	6-compose	95.766
+off	k1	generation	36	0-compose	98.318
+off	k1	generation	36	4	127.950
+off	k1	generation	36	6-compose	154.535
+off	k1	generation	36	6	150.460
+off	k1	generation	36	0	153.593
+off	k1	generation	36	1	145.088
+off	k1	generation	36	2	149.471
+off	k1	generation	37	6	144.196
+off	k1	generation	37	0-compose	142.069
+off	k1	generation	37	6-compose	129.218
+off	k1	generation	37	4	131.540
+off	k1	generation	37	1	146.267
+off	k1	generation	37	2	148.415
+off	k1	generation	37	0	146.051
+off	k1	generation	38	0-compose	147.444
+off	k1	generation	38	4	151.922
+off	k1	generation	38	0	152.231
+off	k1	generation	38	2	130.202
+off	k1	generation	38	6	158.454
+off	k1	generation	38	6-compose	146.832
+off	k1	generation	38	1	144.204
+off	k1	generation	39	2	136.271
+off	k1	generation	39	1	141.604
+off	k1	generation	39	6	133.374
+off	k1	generation	39	0	142.921
+off	k1	generation	39	4	144.323
+off	k1	generation	39	0-compose	143.106
+off	k1	generation	39	6-compose	140.467
+off	k1	Register Coalescer	0	2	5.800
+off	k1	Greedy Register Allocator	0	2	3.800
+off	k1	Register Coalescer	0	1	6.400
+off	k1	Greedy Register Allocator	0	1	3.600
+off	k1	Register Coalescer	0	6-compose	5.200
+off	k1	Greedy Register Allocator	0	6-compose	4.000
+off	k1	Register Coalescer	0	0-compose	4.700
+off	k1	Greedy Register Allocator	0	0-compose	3.600
+off	k1	Register Coalescer	0	4	5.900
+off	k1	Greedy Register Allocator	0	4	3.900
+off	k1	Register Coalescer	0	0	5.700
+off	k1	Greedy Register Allocator	0	0	3.700
+off	k1	Register Coalescer	0	6	5.800
+off	k1	Greedy Register Allocator	0	6	3.600
+off	k1	Register Coalescer	1	6-compose	5.700
+off	k1	Greedy Register Allocator	1	6-compose	3.400
+off	k1	Register Coalescer	1	0	6.000
+off	k1	Greedy Register Allocator	1	0	3.800
+off	k1	Register Coalescer	1	1	6.000
+off	k1	Greedy Register Allocator	1	1	3.900
+off	k1	Register Coalescer	1	4	6.200
+off	k1	Greedy Register Allocator	1	4	4.100
+off	k1	Register Coalescer	1	6	6.300
+off	k1	Greedy Register Allocator	1	6	3.700
+off	k1	Register Coalescer	1	2	6.900
+off	k1	Greedy Register Allocator	1	2	3.800
+off	k1	Register Coalescer	1	0-compose	5.300
+off	k1	Greedy Register Allocator	1	0-compose	3.900
+off	k1	Register Coalescer	2	0	5.700
+off	k1	Greedy Register Allocator	2	0	4.000
+off	k1	Register Coalescer	2	6-compose	5.300
+off	k1	Greedy Register Allocator	2	6-compose	4.100
+off	k1	Register Coalescer	2	0-compose	5.200
+off	k1	Greedy Register Allocator	2	0-compose	4.000
+off	k1	Register Coalescer	2	2	6.000
+off	k1	Greedy Register Allocator	2	2	3.900
+off	k1	Register Coalescer	2	1	6.200
+off	k1	Greedy Register Allocator	2	1	4.200
+off	k1	Register Coalescer	2	6	6.000
+off	k1	Greedy Register Allocator	2	6	5.000
+off	k1	Register Coalescer	2	4	7.500
+off	k1	Greedy Register Allocator	2	4	4.100
+off	k1	Register Coalescer	3	4	5.900
+off	k1	Greedy Register Allocator	3	4	4.100
+off	k1	Register Coalescer	3	2	6.200
+off	k1	Greedy Register Allocator	3	2	3.900
+off	k1	Register Coalescer	3	6-compose	5.600
+off	k1	Greedy Register Allocator	3	6-compose	4.200
+off	k1	Register Coalescer	3	0	6.700
+off	k1	Greedy Register Allocator	3	0	4.700
+off	k1	Register Coalescer	3	6	8.600
+off	k1	Greedy Register Allocator	3	6	4.900
+off	k1	Register Coalescer	3	0-compose	6.100
+off	k1	Greedy Register Allocator	3	0-compose	3.500
+off	k1	Register Coalescer	3	1	6.400
+off	k1	Greedy Register Allocator	3	1	4.200
+off	k1	Register Coalescer	4	6-compose	5.700
+off	k1	Greedy Register Allocator	4	6-compose	4.300
+off	k1	Register Coalescer	4	6	8.900
+off	k1	Greedy Register Allocator	4	6	4.900
+off	k1	Register Coalescer	4	1	6.400
+off	k1	Greedy Register Allocator	4	1	4.200
+off	k1	Register Coalescer	4	0-compose	8.400
+off	k1	Greedy Register Allocator	4	0-compose	7.400
+off	k1	Register Coalescer	4	0	6.500
+off	k1	Greedy Register Allocator	4	0	4.900
+off	k1	Register Coalescer	4	4	9.000
+off	k1	Greedy Register Allocator	4	4	6.200
+off	k1	Register Coalescer	4	2	6.400
+off	k1	Greedy Register Allocator	4	2	3.500
+off	k1	Register Coalescer	5	2	6.000
+off	k1	Greedy Register Allocator	5	2	4.100
+off	k1	Register Coalescer	5	0	7.800
+off	k1	Greedy Register Allocator	5	0	6.900
+off	k1	Register Coalescer	5	6	6.300
+off	k1	Greedy Register Allocator	5	6	4.100
+off	k1	Register Coalescer	5	0-compose	6.100
+off	k1	Greedy Register Allocator	5	0-compose	4.700
+off	k1	Register Coalescer	5	4	6.100
+off	k1	Greedy Register Allocator	5	4	4.200
+off	k1	Register Coalescer	5	1	6.200
+off	k1	Greedy Register Allocator	5	1	3.700
+off	k1	Register Coalescer	5	6-compose	5.200
+off	k1	Greedy Register Allocator	5	6-compose	4.000
+off	k1	Register Coalescer	6	0	5.800
+off	k1	Greedy Register Allocator	6	0	3.900
+off	k1	Register Coalescer	6	2	6.700
+off	k1	Greedy Register Allocator	6	2	4.400
+off	k1	Register Coalescer	6	6	6.600
+off	k1	Greedy Register Allocator	6	6	4.000
+off	k1	Register Coalescer	6	1	5.700
+off	k1	Greedy Register Allocator	6	1	3.900
+off	k1	Register Coalescer	6	0-compose	5.300
+off	k1	Greedy Register Allocator	6	0-compose	4.000
+off	k1	Register Coalescer	6	4	6.400
+off	k1	Greedy Register Allocator	6	4	3.900
+off	k1	Register Coalescer	6	6-compose	5.000
+off	k1	Greedy Register Allocator	6	6-compose	5.200
+off	k1	Register Coalescer	7	6	5.500
+off	k1	Greedy Register Allocator	7	6	3.700
+off	k1	Register Coalescer	7	6-compose	5.400
+off	k1	Greedy Register Allocator	7	6-compose	4.100
+off	k1	Register Coalescer	7	0-compose	4.600
+off	k1	Greedy Register Allocator	7	0-compose	3.800
+off	k1	Register Coalescer	7	2	6.900
+off	k1	Greedy Register Allocator	7	2	5.700
+off	k1	Register Coalescer	7	1	7.800
+off	k1	Greedy Register Allocator	7	1	5.200
+off	k1	Register Coalescer	7	4	6.800
+off	k1	Greedy Register Allocator	7	4	4.700
+off	k1	Register Coalescer	7	0	6.200
+off	k1	Greedy Register Allocator	7	0	4.700
+off	k1	Register Coalescer	8	1	6.000
+off	k1	Greedy Register Allocator	8	1	4.500
+off	k1	Register Coalescer	8	6	6.000
+off	k1	Greedy Register Allocator	8	6	4.700
+off	k1	Register Coalescer	8	2	8.200
+off	k1	Greedy Register Allocator	8	2	5.600
+off	k1	Register Coalescer	8	6-compose	6.200
+off	k1	Greedy Register Allocator	8	6-compose	4.900
+off	k1	Register Coalescer	8	0	5.900
+off	k1	Greedy Register Allocator	8	0	4.800
+off	k1	Register Coalescer	8	4	7.000
+off	k1	Greedy Register Allocator	8	4	5.100
+off	k1	Register Coalescer	8	0-compose	6.400
+off	k1	Greedy Register Allocator	8	0-compose	6.700
+off	k1	Register Coalescer	9	4	7.200
+off	k1	Greedy Register Allocator	9	4	5.800
+off	k1	Register Coalescer	9	0-compose	8.700
+off	k1	Greedy Register Allocator	9	0-compose	4.400
+off	k1	Register Coalescer	9	6	6.200
+off	k1	Greedy Register Allocator	9	6	4.300
+off	k1	Register Coalescer	9	2	6.500
+off	k1	Greedy Register Allocator	9	2	4.300
+off	k1	Register Coalescer	9	6-compose	4.500
+off	k1	Greedy Register Allocator	9	6-compose	3.700
+off	k1	Register Coalescer	9	1	6.500
+off	k1	Greedy Register Allocator	9	1	3.800
+off	k1	Register Coalescer	9	0	5.500
+off	k1	Greedy Register Allocator	9	0	3.600
+off	k1	Register Coalescer	10	1	6.200
+off	k1	Greedy Register Allocator	10	1	4.000
+off	k1	Register Coalescer	10	6-compose	4.500
+off	k1	Greedy Register Allocator	10	6-compose	3.500
+off	k1	Register Coalescer	10	0	5.300
+off	k1	Greedy Register Allocator	10	0	3.500
+off	k1	Register Coalescer	10	6	6.000
+off	k1	Greedy Register Allocator	10	6	4.100
+off	k1	Register Coalescer	10	2	4.900
+off	k1	Greedy Register Allocator	10	2	3.800
+off	k1	Register Coalescer	10	4	5.700
+off	k1	Greedy Register Allocator	10	4	4.300
+off	k1	Register Coalescer	10	0-compose	5.400
+off	k1	Greedy Register Allocator	10	0-compose	4.000
+off	k1	Register Coalescer	11	0	6.800
+off	k1	Greedy Register Allocator	11	0	4.000
+off	k1	Register Coalescer	11	1	5.800
+off	k1	Greedy Register Allocator	11	1	4.000
+off	k1	Register Coalescer	11	2	6.000
+off	k1	Greedy Register Allocator	11	2	3.800
+off	k1	Register Coalescer	11	6-compose	5.300
+off	k1	Greedy Register Allocator	11	6-compose	4.100
+off	k1	Register Coalescer	11	4	7.700
+off	k1	Greedy Register Allocator	11	4	5.600
+off	k1	Register Coalescer	11	0-compose	7.700
+off	k1	Greedy Register Allocator	11	0-compose	5.800
+off	k1	Register Coalescer	11	6	8.300
+off	k1	Greedy Register Allocator	11	6	5.600
+off	k1	Register Coalescer	12	6-compose	7.000
+off	k1	Greedy Register Allocator	12	6-compose	5.700
+off	k1	Register Coalescer	12	6	7.300
+off	k1	Greedy Register Allocator	12	6	5.200
+off	k1	Register Coalescer	12	1	7.300
+off	k1	Greedy Register Allocator	12	1	5.200
+off	k1	Register Coalescer	12	0-compose	6.300
+off	k1	Greedy Register Allocator	12	0-compose	5.200
+off	k1	Register Coalescer	12	2	8.200
+off	k1	Greedy Register Allocator	12	2	5.700
+off	k1	Register Coalescer	12	0	6.800
+off	k1	Greedy Register Allocator	12	0	4.800
+off	k1	Register Coalescer	12	4	7.600
+off	k1	Greedy Register Allocator	12	4	5.300
+off	k1	Register Coalescer	13	4	7.900
+off	k1	Greedy Register Allocator	13	4	5.300
+off	k1	Register Coalescer	13	6-compose	5.900
+off	k1	Greedy Register Allocator	13	6-compose	5.100
+off	k1	Register Coalescer	13	2	6.400
+off	k1	Greedy Register Allocator	13	2	4.500
+off	k1	Register Coalescer	13	1	7.500
+off	k1	Greedy Register Allocator	13	1	4.800
+off	k1	Register Coalescer	13	0	6.100
+off	k1	Greedy Register Allocator	13	0	4.200
+off	k1	Register Coalescer	13	6	5.700
+off	k1	Greedy Register Allocator	13	6	3.900
+off	k1	Register Coalescer	13	0-compose	6.100
+off	k1	Greedy Register Allocator	13	0-compose	3.700
+off	k1	Register Coalescer	14	6-compose	5.400
+off	k1	Greedy Register Allocator	14	6-compose	3.900
+off	k1	Register Coalescer	14	6	5.800
+off	k1	Greedy Register Allocator	14	6	3.900
+off	k1	Register Coalescer	14	0-compose	4.900
+off	k1	Greedy Register Allocator	14	0-compose	3.900
+off	k1	Register Coalescer	14	4	5.400
+off	k1	Greedy Register Allocator	14	4	3.900
+off	k1	Register Coalescer	14	1	5.800
+off	k1	Greedy Register Allocator	14	1	4.000
+off	k1	Register Coalescer	14	0	5.700
+off	k1	Greedy Register Allocator	14	0	3.900
+off	k1	Register Coalescer	14	2	6.600
+off	k1	Greedy Register Allocator	14	2	4.300
+off	k1	Register Coalescer	15	0	8.200
+off	k1	Greedy Register Allocator	15	0	4.800
+off	k1	Register Coalescer	15	2	7.400
+off	k1	Greedy Register Allocator	15	2	5.200
+off	k1	Register Coalescer	15	1	7.400
+off	k1	Greedy Register Allocator	15	1	5.100
+off	k1	Register Coalescer	15	6-compose	7.600
+off	k1	Greedy Register Allocator	15	6-compose	5.600
+off	k1	Register Coalescer	15	4	7.400
+off	k1	Greedy Register Allocator	15	4	5.000
+off	k1	Register Coalescer	15	6	7.300
+off	k1	Greedy Register Allocator	15	6	5.400
+off	k1	Register Coalescer	15	0-compose	9.000
+off	k1	Greedy Register Allocator	15	0-compose	6.600
+off	k1	Register Coalescer	16	2	8.800
+off	k1	Greedy Register Allocator	16	2	6.500
+off	k1	Register Coalescer	16	6-compose	8.100
+off	k1	Greedy Register Allocator	16	6-compose	6.100
+off	k1	Register Coalescer	16	4	8.500
+off	k1	Greedy Register Allocator	16	4	6.200
+off	k1	Register Coalescer	16	0-compose	6.700
+off	k1	Greedy Register Allocator	16	0-compose	6.300
+off	k1	Register Coalescer	16	1	7.600
+off	k1	Greedy Register Allocator	16	1	5.700
+off	k1	Register Coalescer	16	6	8.000
+off	k1	Greedy Register Allocator	16	6	5.400
+off	k1	Register Coalescer	16	0	7.700
+off	k1	Greedy Register Allocator	16	0	5.700
+off	k1	Register Coalescer	17	6	7.700
+off	k1	Greedy Register Allocator	17	6	5.300
+off	k1	Register Coalescer	17	1	7.700
+off	k1	Greedy Register Allocator	17	1	5.600
+off	k1	Register Coalescer	17	0-compose	7.100
+off	k1	Greedy Register Allocator	17	0-compose	5.400
+off	k1	Register Coalescer	17	6-compose	6.800
+off	k1	Greedy Register Allocator	17	6-compose	5.400
+off	k1	Register Coalescer	17	2	7.200
+off	k1	Greedy Register Allocator	17	2	5.000
+off	k1	Register Coalescer	17	4	6.400
+off	k1	Greedy Register Allocator	17	4	4.800
+off	k1	Register Coalescer	17	0	5.800
+off	k1	Greedy Register Allocator	17	0	4.500
+off	k1	Register Coalescer	18	0-compose	6.300
+off	k1	Greedy Register Allocator	18	0-compose	4.400
+off	k1	Register Coalescer	18	2	7.700
+off	k1	Greedy Register Allocator	18	2	5.200
+off	k1	Register Coalescer	18	4	8.100
+off	k1	Greedy Register Allocator	18	4	5.400
+off	k1	Register Coalescer	18	1	7.300
+off	k1	Greedy Register Allocator	18	1	5.100
+off	k1	Register Coalescer	18	0	7.600
+off	k1	Greedy Register Allocator	18	0	5.800
+off	k1	Register Coalescer	18	6-compose	6.100
+off	k1	Greedy Register Allocator	18	6-compose	4.700
+off	k1	Register Coalescer	18	6	7.600
+off	k1	Greedy Register Allocator	18	6	5.100
+off	k1	Register Coalescer	19	1	7.900
+off	k1	Greedy Register Allocator	19	1	5.400
+off	k1	Register Coalescer	19	6	9.000
+off	k1	Greedy Register Allocator	19	6	6.300
+off	k1	Register Coalescer	19	0	7.300
+off	k1	Greedy Register Allocator	19	0	5.000
+off	k1	Register Coalescer	19	4	6.200
+off	k1	Greedy Register Allocator	19	4	4.200
+off	k1	Register Coalescer	19	2	6.100
+off	k1	Greedy Register Allocator	19	2	4.100
+off	k1	Register Coalescer	19	0-compose	5.600
+off	k1	Greedy Register Allocator	19	0-compose	4.300
+off	k1	Register Coalescer	19	6-compose	5.700
+off	k1	Greedy Register Allocator	19	6-compose	4.400
+off	k1	Register Coalescer	20	6	6.500
+off	k1	Greedy Register Allocator	20	6	4.600
+off	k1	Register Coalescer	20	2	6.500
+off	k1	Greedy Register Allocator	20	2	5.000
+off	k1	Register Coalescer	20	1	6.600
+off	k1	Greedy Register Allocator	20	1	5.000
+off	k1	Register Coalescer	20	4	6.600
+off	k1	Greedy Register Allocator	20	4	5.200
+off	k1	Register Coalescer	20	6-compose	5.700
+off	k1	Greedy Register Allocator	20	6-compose	4.500
+off	k1	Register Coalescer	20	0	6.300
+off	k1	Greedy Register Allocator	20	0	4.600
+off	k1	Register Coalescer	20	0-compose	5.600
+off	k1	Greedy Register Allocator	20	0-compose	5.000
+off	k1	Register Coalescer	21	2	6.200
+off	k1	Greedy Register Allocator	21	2	4.700
+off	k1	Register Coalescer	21	0	7.200
+off	k1	Greedy Register Allocator	21	0	5.200
+off	k1	Register Coalescer	21	1	7.000
+off	k1	Greedy Register Allocator	21	1	5.200
+off	k1	Register Coalescer	21	6	7.100
+off	k1	Greedy Register Allocator	21	6	5.000
+off	k1	Register Coalescer	21	6-compose	5.700
+off	k1	Greedy Register Allocator	21	6-compose	4.800
+off	k1	Register Coalescer	21	0-compose	5.300
+off	k1	Greedy Register Allocator	21	0-compose	4.800
+off	k1	Register Coalescer	21	4	5.900
+off	k1	Greedy Register Allocator	21	4	5.600
+off	k1	Register Coalescer	22	0-compose	5.400
+off	k1	Greedy Register Allocator	22	0-compose	3.500
+off	k1	Register Coalescer	22	2	6.000
+off	k1	Greedy Register Allocator	22	2	4.100
+off	k1	Register Coalescer	22	6-compose	5.500
+off	k1	Greedy Register Allocator	22	6-compose	4.300
+off	k1	Register Coalescer	22	6	5.900
+off	k1	Greedy Register Allocator	22	6	4.000
+off	k1	Register Coalescer	22	4	6.100
+off	k1	Greedy Register Allocator	22	4	3.700
+off	k1	Register Coalescer	22	0	6.200
+off	k1	Greedy Register Allocator	22	0	4.100
+off	k1	Register Coalescer	22	1	6.100
+off	k1	Greedy Register Allocator	22	1	4.000
+off	k1	Register Coalescer	23	0	6.400
+off	k1	Greedy Register Allocator	23	0	4.100
+off	k1	Register Coalescer	23	6	6.500
+off	k1	Greedy Register Allocator	23	6	4.300
+off	k1	Register Coalescer	23	4	6.100
+off	k1	Greedy Register Allocator	23	4	4.100
+off	k1	Register Coalescer	23	0-compose	5.400
+off	k1	Greedy Register Allocator	23	0-compose	4.100
+off	k1	Register Coalescer	23	6-compose	6.300
+off	k1	Greedy Register Allocator	23	6-compose	4.200
+off	k1	Register Coalescer	23	1	5.900
+off	k1	Greedy Register Allocator	23	1	3.800
+off	k1	Register Coalescer	23	2	6.800
+off	k1	Greedy Register Allocator	23	2	4.500

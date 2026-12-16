@@ -1,0 +1,63 @@
+--- a/llvm/lib/CodeGen/TargetRegisterInfo.cpp
++++ b/llvm/lib/CodeGen/TargetRegisterInfo.cpp
+@@ -11,6 +11,8 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "llvm/CodeGen/TargetRegisterInfo.h"
++#include <cstdio>
++#include <cstdlib>
+ #include "llvm/ADT/ArrayRef.h"
+ #include "llvm/ADT/BitVector.h"
+ #include "llvm/ADT/STLExtras.h"
+@@ -350,11 +352,27 @@
+   return nullptr;
+ }
+
++namespace {
++struct SuperProbe {
++  const bool Reverse = std::getenv("TL_SUPERREG_COMPOSE_FIRST") != nullptr;
++  const bool Count = std::getenv("TL_REGISTER_QUERY_COUNTS") != nullptr;
++  unsigned Calls = 0, Pairs = 0, MaskChecks = 0;
++
++  ~SuperProbe() {
++    if (Count)
++      std::fprintf(stderr, "superreg counts %u %u %u\n", Calls, Pairs, MaskChecks);
++  }
++};
++} // namespace
++
+ const TargetRegisterClass *TargetRegisterInfo::
+ getCommonSuperRegClass(const TargetRegisterClass *RCA, unsigned SubA,
+                        const TargetRegisterClass *RCB, unsigned SubB,
+                        unsigned &PreA, unsigned &PreB) const {
+   assert(RCA && SubA && RCB && SubB && "Invalid arguments");
++  static thread_local SuperProbe Probe;
++  if (Probe.Count)
++    ++Probe.Calls;
+
+   // Search all pairs of sub-register indices that project into RCA and RCB
+   // respectively. This is quadratic, but usually the sets are very small. On
+@@ -384,15 +402,21 @@
+   for (SuperRegClassIterator IA(RCA, this, true); IA.isValid(); ++IA) {
+     unsigned FinalA = composeSubRegIndices(IA.getSubReg(), SubA);
+     for (SuperRegClassIterator IB(RCB, this, true); IB.isValid(); ++IB) {
++      if (Probe.Count)
++        ++Probe.Pairs;
++      if (Probe.Reverse && FinalA != composeSubRegIndices(IB.getSubReg(), SubB))
++        continue;
++
+       // Check if a common super-register class exists for this index pair.
++      if (Probe.Count)
++        ++Probe.MaskChecks;
+       const TargetRegisterClass *RC =
+         firstCommonClass(IA.getMask(), IB.getMask(), this);
+       if (!RC || getRegSizeInBits(*RC) < MinSize)
+         continue;
+
+       // The indexes must compose identically: PreA+SubA == PreB+SubB.
+-      unsigned FinalB = composeSubRegIndices(IB.getSubReg(), SubB);
+-      if (FinalA != FinalB)
++      if (!Probe.Reverse && FinalA != composeSubRegIndices(IB.getSubReg(), SubB))
+         continue;
+
+       // Is RC a better candidate than BestRC?

@@ -781,6 +781,37 @@ overlays are for local measurements against the pinned static SDK.
 The liveness patch changes private LLVM declarations, so releasing it
 as part of an LLVM backend requires rebuilding the SDK with the patch.
 
+### Register aliases and common super-register classes
+
+LLVM looked up roughly 15,000 register alias lists per gfx90a request.
+About 750 were new. The cache builder visited approximately twice as
+many aliases as it kept because its iterator can return the same
+register through multiple subregister paths. Marking each alias as it
+is collected and keeping the resulting vector capacity saved
+**0.96–1.60 ms** by paired median in the BOLT probe. The middle half of
+the timing deltas crossed zero in all four cases. The combined mode
+uses a per-thread marking array and about 6,000 additional 16-bit
+capacity slots per tested request.
+
+Checking whether the subregister indices compose to the same value
+before intersecting register-class masks removed 96.1–96.7% of mask
+intersections. The coalescer's median CPU time fell 0.15–0.65 ms,
+while the generation deltas varied by kernel. These probes motivate
+the separately linked clean trials.
+
+All twelve modes passed 96 gfx90a comparisons of repeatable assembly,
+assembled ELF and linked HSACO. A direct LLVM test also compared every
+alias list and 18,000 sampled superclass queries on gfx90a, gfx942,
+gfx950 and x86-64. Register ordering, the alias lists' self entries,
+the selected classes and both subregister outputs matched stock LLVM.
+[CPU and pass timing summary](results/gfx90a-llvm-register-queries-20261216/summary.tsv)
+[Operation counts](results/gfx90a-llvm-register-queries-20261216/register-query-counts.tsv)
+[gfx90a parity](results/gfx90a-llvm-register-queries-20261216/register-query-verify.tsv)
+[Direct register-query parity](results/gfx90a-llvm-register-queries-20261216/register-query-exhaustive.tsv)
+[Register-query test driver](results/gfx90a-llvm-register-queries-20261216/register-mir-check.cpp)
+[Alias probe](results/gfx90a-llvm-register-queries-20261216/MCRegisterInfo-probes.patch)
+[Superclass probe](results/gfx90a-llvm-register-queries-20261216/TargetRegisterInfo-probes.patch)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

@@ -1,0 +1,73 @@
+lto	request	phase	mode	median_delta_ms	delta_q1_ms	delta_q3_ms
+off	k0-pgr2	Greedy Register Allocator	0-compose	0.050	-0.200	0.200
+off	k0-pgr2	Greedy Register Allocator	1	0.100	-0.225	0.300
+off	k0-pgr2	Greedy Register Allocator	2	-0.050	-0.200	0.125
+off	k0-pgr2	Greedy Register Allocator	4	0.050	-0.300	0.300
+off	k0-pgr2	Greedy Register Allocator	6	0.000	-0.200	0.200
+off	k0-pgr2	Greedy Register Allocator	6-compose	-0.050	-0.300	0.125
+off	k0-pgr2	Register Coalescer	0-compose	-0.500	-0.800	0.000
+off	k0-pgr2	Register Coalescer	1	-0.150	-0.700	0.225
+off	k0-pgr2	Register Coalescer	2	-0.200	-0.525	0.100
+off	k0-pgr2	Register Coalescer	4	-0.200	-0.550	0.200
+off	k0-pgr2	Register Coalescer	6	-0.100	-0.500	0.125
+off	k0-pgr2	Register Coalescer	6-compose	-0.400	-0.825	-0.025
+off	k0-pgr2	generation	0-compose	0.419	-2.252	3.427
+off	k0-pgr2	generation	1	-1.010	-2.452	2.160
+off	k0-pgr2	generation	2	-1.002	-4.718	2.503
+off	k0-pgr2	generation	4	-0.762	-3.533	2.219
+off	k0-pgr2	generation	6	-1.517	-3.732	1.515
+off	k0-pgr2	generation	6-compose	-1.482	-4.376	0.845
+off	k1	Greedy Register Allocator	0-compose	0.050	-0.525	0.650
+off	k1	Greedy Register Allocator	1	0.050	-0.150	0.400
+off	k1	Greedy Register Allocator	2	0.300	-0.275	0.500
+off	k1	Greedy Register Allocator	4	0.250	0.000	0.525
+off	k1	Greedy Register Allocator	6	0.000	-0.125	0.600
+off	k1	Greedy Register Allocator	6-compose	0.100	-0.425	0.325
+off	k1	Register Coalescer	0-compose	-0.650	-1.000	0.200
+off	k1	Register Coalescer	1	0.050	-0.225	0.625
+off	k1	Register Coalescer	2	0.250	-0.425	0.900
+off	k1	Register Coalescer	4	0.450	-0.300	0.825
+off	k1	Register Coalescer	6	0.250	-0.025	0.725
+off	k1	Register Coalescer	6-compose	-0.650	-1.025	-0.275
+off	k1	generation	0-compose	-0.908	-3.514	0.115
+off	k1	generation	1	-1.420	-4.007	0.185
+off	k1	generation	2	-0.585	-3.149	2.031
+off	k1	generation	4	-1.053	-4.944	1.294
+off	k1	generation	6	-0.962	-3.567	0.713
+off	k1	generation	6-compose	-1.748	-4.191	0.265
+on	k0-pgr2	Greedy Register Allocator	0-compose	0.050	-0.100	0.300
+on	k0-pgr2	Greedy Register Allocator	1	0.050	-0.100	0.225
+on	k0-pgr2	Greedy Register Allocator	2	0.050	-0.100	0.300
+on	k0-pgr2	Greedy Register Allocator	4	0.000	-0.100	0.225
+on	k0-pgr2	Greedy Register Allocator	6	0.000	-0.200	0.300
+on	k0-pgr2	Greedy Register Allocator	6-compose	-0.050	-0.200	0.125
+on	k0-pgr2	Register Coalescer	0-compose	-0.150	-0.400	0.000
+on	k0-pgr2	Register Coalescer	1	0.000	-0.125	0.225
+on	k0-pgr2	Register Coalescer	2	0.000	-0.225	0.300
+on	k0-pgr2	Register Coalescer	4	-0.100	-0.325	0.125
+on	k0-pgr2	Register Coalescer	6	0.100	-0.075	0.225
+on	k0-pgr2	Register Coalescer	6-compose	-0.250	-0.600	-0.100
+on	k0-pgr2	generation	0-compose	0.081	-2.205	0.913
+on	k0-pgr2	generation	1	-0.562	-2.548	1.359
+on	k0-pgr2	generation	2	-0.881	-2.970	0.626
+on	k0-pgr2	generation	4	-0.336	-2.398	1.406
+on	k0-pgr2	generation	6	-1.601	-3.533	1.320
+on	k0-pgr2	generation	6-compose	-0.924	-2.860	1.076
+on	k1	Greedy Register Allocator	0-compose	0.150	-0.625	0.325
+on	k1	Greedy Register Allocator	1	-0.050	-0.850	0.200
+on	k1	Greedy Register Allocator	2	-0.200	-0.800	0.200
+on	k1	Greedy Register Allocator	4	-0.100	-0.250	0.300
+on	k1	Greedy Register Allocator	6	-0.100	-0.800	0.100
+on	k1	Greedy Register Allocator	6-compose	-0.300	-0.825	0.000
+on	k1	Register Coalescer	0-compose	-0.500	-1.725	-0.300
+on	k1	Register Coalescer	1	-0.200	-0.975	0.725
+on	k1	Register Coalescer	2	-0.300	-1.050	0.125
+on	k1	Register Coalescer	4	-0.050	-0.675	0.600
+on	k1	Register Coalescer	6	-0.250	-1.100	0.375
+on	k1	Register Coalescer	6-compose	-0.600	-1.250	-0.200
+on	k1	generation	0-compose	-1.905	-8.410	0.561
+on	k1	generation	1	-1.488	-7.682	2.412
+on	k1	generation	2	-2.708	-8.214	1.397
+on	k1	generation	4	-1.640	-7.384	1.078
+on	k1	generation	6	-1.287	-6.756	2.218
+on	k1	generation	6-compose	-2.263	-8.377	3.055
