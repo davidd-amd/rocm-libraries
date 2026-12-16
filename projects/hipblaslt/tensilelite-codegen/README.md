@@ -211,51 +211,46 @@ comparison. Enable both `TL_LLVM_K0_EARLY_LDS_PUBLISH` and
 `TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS` in a separate build to compare the
 alternating schedule.
 
-The adapter records K0's machine blocks, successor edges, and physical
-register units immediately before and after LLVM inserts waits. The CPU
-test imports StinkyTofu's checker and uses its per-predecessor queues,
-merge, trim and wait-depth calculation. The gfx90a adapter decodes packed
-`vmcnt` and tracks outstanding global loads that overlap a register use or
-overwrite. It includes the prologue paths and back edges that can reach
-the analyzed loop. It keeps all CFG edges and does not apply StinkyTofu's
-C++ branch-fact pruning. This audit covers VMEM register hazards on the
-captured wide path. LDS and scalar memory hazards and a general gfx90a
-target model are outside its scope.
+The adapter ports StinkyTofu's in-order VMEM queue logic to LLVM's
+`MachineFunction`. It reads actual CFG edges and physical register units,
+merges separate incoming queues, and derives the tightest safe `vmcnt`
+at each register read or overwrite. It inserts the resulting
+`S_WAITCNT` instructions into the same machine function before LLVM's
+wait pass, which processes the remaining waits. This happens within one
+generator invocation and uses no Python, trace, or plan file during
+ordinary experimental emission.
 
-With ROCm 7.2.4 LLVM, the checker matched all 30 recorded VMEM wait sites
-across the standard and alternating schedules with device LTO on and off.
+The optional CTest captures the pre-insertion machine function and the
+native decisions, imports StinkyTofu's Python checker, and compares its
+plan with the native plan. It also compares complete assembly and ELF
+bytes with stock LLVM and checks the host launch ABI. The reference
+checker revision above pins the independent comparison. The port keeps
+all CFG edges, including the loop's back edges, and covers VMEM register
+hazards on the wide path. LDS and scalar memory hazards still rely on
+LLVM. This experiment does not use StinkyTofu's C++ branch-fact pruning.
 
-| Wide K0 schedule | VMEM sites per build | Waits before the two steady-loop LDS stores |
+| Wide K0 schedule | Native VMEM sites per build | Waits before the two steady-loop LDS stores |
 | --- | ---: | --- |
 | Standard | 6 | `vmcnt(1)` then `vmcnt(0)` |
 | Alternating | 9 | `vmcnt(3)` then `vmcnt(2)` |
 
-The test computes a plan from the pre-pass snapshot alone. On a second
-generation of the same request, the adapter verifies the snapshot and
-inserts the plan's actual `S_WAITCNT` instructions before LLVM's wait
-pass runs. LLVM still processes the function and inserts the remaining
-waits, including LDS and scalar waits. The same test compares complete
-assembly and ELF bytes with stock LLVM and checks the host launch ABI.
+The test disables a stock wait in a captured trace to verify the checker
+detects the exposed dependency. It also tightens one native planned wait
+and requires exactly that instruction to change in the generated assembly.
 
-The test disables a stock wait in a captured trace to check that the
-checker detects the resulting dependency. It also tightens one inserted
-wait and requires exactly that wait to change in the generated assembly.
-The audit and insertion path are opt-in test tools.
-
-To save a comparison and emit a planned K0, use a fresh output directory
-and a K0 request with `PrefetchGlobalRead: 2`.
+From the codegen directory, try single-pass insertion with a fresh output
+directory and a request with `PrefetchGlobalRead: 2`.
 
 ```sh
-TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json" "$build/generator-llvm-wait-pass-through" \
-  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-wait-audit.s"
-python3 -B k0_wait_queue_audit.py --trace "$out/k0-wait-trace.json" \
-  --checker "$stinkytofu_wait_checker"
-python3 -B k0_wait_queue_audit.py --trace "$out/k0-wait-trace.json" \
-  --checker "$stinkytofu_wait_checker" --plan "$out/k0-wait-plan.json"
-TL_K0_WAIT_PLAN="$out/k0-wait-plan.json" "$build/generator-llvm-wait-pass-through" \
-  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-wait-planned.s"
-cmp "$out/k0-wait-audit.s" "$out/k0-wait-planned.s"
+TL_K0_STINKY_WAITS=1 "$build/generator-llvm-wait-pass-through" \
+  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stinky.s"
+"$build/generator-llvm-ordinary" \
+  --emit-k0-yaml "$k0_solution_yaml" --target gfx90a --output "$out/k0-stock.s"
+cmp "$out/k0-stinky.s" "$out/k0-stock.s"
 ```
+
+Add `TL_K0_WAIT_AUDIT="$out/k0-wait-trace.json"` to the first command to
+save diagnostic data for `k0_wait_queue_audit.py --trace … --checker …`.
 
 ### K0 wide operand staging
 
