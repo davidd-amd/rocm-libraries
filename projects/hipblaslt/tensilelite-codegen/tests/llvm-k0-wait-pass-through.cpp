@@ -182,7 +182,7 @@ struct vmem_scoreboard {
 
     void merge(const vmem_scoreboard& other) {
         if (depths.size() < other.depths.size())
-            depths.resize(other.depths.size(), llvm::BitVector(other.depths.front().size()));
+            depths.resize(other.depths.size());
         for (size_t i = 0; i < other.depths.size(); ++i)
             depths[i] |= other.depths[i];
     }
@@ -279,7 +279,7 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
                        || opcode.starts_with("S_SENDMSG")))
                 llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction: ") + opcode);
             const bool read = vmem ? load : scalar || lds_read;
-            machine_op op{&instruction, llvm::BitVector(tri.getNumRegUnits()),
+            machine_op op{&instruction, llvm::BitVector(read ? tri.getNumRegUnits() : 0),
                           llvm::BitVector(tri.getNumRegUnits()), ordinal++, limit, !vmem && scalar,
                           read || (vmem ? store : lds_write)};
             for (const auto& operand : instruction.operands()) {
