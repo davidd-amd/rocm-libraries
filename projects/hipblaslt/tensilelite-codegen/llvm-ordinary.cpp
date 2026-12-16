@@ -148,11 +148,17 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool early_publish = processor == kernel::target::gfx90a
         && id == kernel::configuration_id::k0 && staging == staging_mode::wide
         && prefetch == kernel::global_read_prefetch::two_blocks_ahead;
+#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
+    constexpr auto experimental_publication = lds_publication::alternating;
 #else
-    constexpr bool early_publish = false;
+    constexpr auto experimental_publication = lds_publication::early;
+#endif
+    const auto publication = early_publish ? experimental_publication : lds_publication::normal;
+#else
+    constexpr auto publication = lds_publication::normal;
 #endif
     auto* acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
-                                   prefetch, staging, early_publish);
+                                   prefetch, staging, publication);
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif

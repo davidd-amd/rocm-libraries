@@ -220,7 +220,7 @@ def verify_long_reduction(library):
     print("Staggered 64×47×1031, two pointer-array batches, matches scalar GEMM", flush=True)
 
 
-def verify_wide_staging(library, mode, operand):
+def verify_wide_staging(library, mode, operand, *, phase_boundaries=False):
     launch = launcher(library, 256)
     count = library.cpu_wide_load_count
     count.argtypes = []
@@ -237,7 +237,7 @@ def verify_wide_staging(library, mode, operand):
 
     a_unaligned = (0,) if "a" in wide_operands else (5,)
     b_unaligned = (0,) if "b" in wide_operands else (5,)
-    for label, case, alignments, pointer_array, misalign, wide_blocks in (
+    fixtures = (
             ("aligned pointer-array batches", Case(32, 32, 160, 2), (4, 4), True, None, (5, 5)),
             ("unaligned A in the second pointer-array batch", Case(32, 32, 160, 2), (4, 4), True, "a",
              (5, *a_unaligned)),
@@ -249,7 +249,13 @@ def verify_wide_staging(library, mode, operand):
             ("odd A stride", Case(32, 32, 160, 1), (1, 4), False, None, a_unaligned),
             ("unaligned B stride", Case(32, 32, 160, 1), (4, 1), False, None, b_unaligned),
             ("two-byte-aligned A", Case(32, 32, 160, 1), (4, 4), False, "a", a_unaligned),
-            ("two-byte-aligned B", Case(32, 32, 160, 1), (4, 4), False, "b", b_unaligned)):
+            ("two-byte-aligned B", Case(32, 32, 160, 1), (4, 4), False, "b", b_unaligned))
+    if phase_boundaries:
+        fixtures += tuple(
+            (f"{blocks} aligned K blocks, pointer array {pointer_array}",
+             Case(32, 32, 32 * blocks, 2, beta=2), (4, 4), pointer_array, None, (blocks, blocks))
+            for blocks, pointer_array in itertools.product((1, 2, 3, 4, 6), (False, True)))
+    for label, case, alignments, pointer_array, misalign, wide_blocks in fixtures:
         matrices = Matrices(case, operand_alignments=alignments)
         packet = matrices.packed_args(len(wide_blocks), pointer_array=pointer_array)
         if misalign:
@@ -355,10 +361,13 @@ def run_replay(args, work):
         wide_sites = (3 if mode == 2 else 2) * wide_operands if args.k0_wide_staging else 0
         if mode == 2 and args.early_lds_publish:
             wide_sites += 2  # Single-tile and primed entry paths each issue the first tile.
+        if mode == 2 and args.alternate_load_registers:
+            wide_sites += 2  # Each loop phase has its own pair of issuing loads.
         library = compile_replay(args, work, str(mode), 176, expected_wide_loads=wide_sites)
         verify_matrix_cases(library, mode)
         if args.k0_wide_staging:
-            verify_wide_staging(library, mode, args.k0_wide_operand)
+            verify_wide_staging(library, mode, args.k0_wide_operand,
+                                phase_boundaries=mode == 2 and args.alternate_load_registers)
         if mode == 2:
             verify_long_reduction(library)
 
@@ -372,6 +381,7 @@ def main():
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")
     parser.add_argument("--early-lds-publish", action="store_true")
+    parser.add_argument("--alternate-load-registers", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:

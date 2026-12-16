@@ -164,20 +164,25 @@ def verify_gfx90a_pair(args, source, repeated, expected, argument_bytes, lds_byt
     return assembly
 
 
-def verify_early_publish(assembly):
+def verify_early_publish(assembly, *, alternating=False):
     # The first two loads feed LDS while the last two remain outstanding.
     relevant = re.findall(
         r"(?m)^\s*(global_load_dwordx2|global_load_ushort|global_load_dword|ds_write_b64|"
         r"v_mfma_f32_16x16x16f16|s_waitcnt vmcnt\(\d+\))(?=\s|$)", assembly)
-    prologue = ["global_load_dwordx2"] * 4 + [
-        "s_waitcnt vmcnt(3)", "ds_write_b64", "s_waitcnt vmcnt(2)", "ds_write_b64"]
-    def contains(sequence):
-        return any(relevant[i:i + len(sequence)] == sequence for i in range(len(relevant)))
+    partial = ["s_waitcnt vmcnt(3)", "ds_write_b64", "s_waitcnt vmcnt(2)", "ds_write_b64"]
+    prologue = ["global_load_dwordx2"] * 4 + partial
 
-    if not contains(prologue):
+    def occurrences(sequence):
+        return sum(relevant[i:i + len(sequence)] == sequence for i in range(len(relevant)))
+
+    if not occurrences(prologue):
         raise ValueError("gfx90a early LDS publication is missing partial prologue waits")
+    if alternating:
+        if occurrences(["global_load_dwordx2"] * 2 + partial) < 2:
+            raise ValueError("gfx90a alternating publication is missing partial waits after the younger reads")
+        return
     # The assembler can lay out the two drain-path stores before the shared MFMA.
-    if not any(contains(["global_load_dwordx2"] * 2 + ["ds_write_b64"] * stores
+    if not any(occurrences(["global_load_dwordx2"] * 2 + ["ds_write_b64"] * stores
                         + ["v_mfma_f32_16x16x16f16"]) for stores in (2, 4)):
         raise ValueError("gfx90a early LDS publication is missing steady-loop overlap")
 
@@ -204,7 +209,7 @@ def run_gfx90a_checks(args, work):
         subprocess.run([*command, repeated], check=True, env=env)
         assembly = verify_gfx90a_pair(args, source, repeated, expected, 176, 12672)
         if mode == 2 and args.early_lds_publish:
-            verify_early_publish(assembly.decode())
+            verify_early_publish(assembly.decode(), alternating=args.alternate_load_registers)
         outputs.add(assembly)
         print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
     if len(outputs) != 3:
@@ -231,6 +236,7 @@ def main():
     parser.set_defaults(lds_pilot=False)
     parser.add_argument("--k0-wide-staging", action="store_true")
     parser.add_argument("--early-lds-publish", action="store_true")
+    parser.add_argument("--alternate-load-registers", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     parser.add_argument("--backend-opt-level", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()

@@ -3,6 +3,10 @@
 
 #include "llvm-lds-reduction.hpp"
 
+#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
+#include <llvm/Transforms/Utils/Cloning.h>
+#endif
+
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 
 #include <algorithm>
@@ -166,12 +170,47 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
 
 namespace {
 
+#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
+void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
+                                llvm::BasicBlock* entry, llvm::BasicBlock* latch,
+                                llvm::BasicBlock* exiting, llvm::PHINode* result) {
+    auto* header = phase.front();
+    llvm::ValueToValueMapTy copies;
+    for (auto* block : phase)
+        copies[block] = llvm::CloneBasicBlock(block, copies, ".odd", header->getParent());
+    for (auto* block : phase)
+        for (auto& instruction : *llvm::cast<llvm::BasicBlock>(copies.lookup(block)))
+            llvm::RemapInstruction(&instruction, copies,
+                                   llvm::RF_NoModuleLevelChanges | llvm::RF_IgnoreMissingLocals);
+
+    auto* next = llvm::cast<llvm::BasicBlock>(copies.lookup(header));
+    auto* next_latch = llvm::cast<llvm::BasicBlock>(copies.lookup(latch));
+    latch->getTerminator()->replaceUsesOfWith(header, next);
+    next_latch->getTerminator()->replaceUsesOfWith(next, header);
+    // An entry begins in the even phase. Each backedge then feeds its carried values to the other phase.
+    for (auto& phi : header->phis()) {
+        const auto edge = phi.getBasicBlockIndex(latch);
+        auto* carried = phi.getIncomingValue(edge);
+        auto* next_phi = llvm::cast<llvm::PHINode>(copies.lookup(&phi));
+        auto* next_carried = next_phi->getIncomingValueForBlock(next_latch);
+        next_phi->removeIncomingValue(entry, false);
+        next_phi->removeIncomingValue(next_latch, false);
+        next_phi->addIncoming(carried, latch);
+        phi.setIncomingBlock(edge, next_latch);
+        phi.setIncomingValue(edge, next_carried);
+    }
+    result->addIncoming(copies.lookup(result->getIncomingValueForBlock(exiting)),
+                        llvm::cast<llvm::BasicBlock>(copies.lookup(exiting)));
+}
+#endif
+
 llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& config,
                                  const OrdinaryLdsLayout& layout, const extents& size,
                                  const traversal& lane, const matrix_view& a, const matrix_view& b,
                                  const split_plan& split, llvm::Value* workitem, llvm::Value* storage,
                                  kernel::global_read_prefetch mode, const staging_widths& widths,
-                                 bool early_publish = false) {
+                                 lds_publication publication = lds_publication::normal) {
+    const bool early_publish = publication != lds_publication::normal;
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     auto* entry = ir.GetInsertBlock();
@@ -186,6 +225,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* prefetch = prefetch_next ? block("lds.prefetch") : nullptr;
     auto* compute = block("lds.compute");
     auto* publish = block("lds.publish");
+    llvm::BasicBlock* check_drain = nullptr;
+    llvm::BasicBlock* drain = nullptr;
     auto* second = block("lds.second.mfma");
     auto* release = block("lds.release");
     auto* done = block("lds.done");
@@ -279,8 +320,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             : upcoming;
         if (early_publish) {
             auto* next_bank = lds_bank(ir, layout, storage, next_index);
-            auto* check_drain = block("lds.check.drain");
-            auto* drain = block("lds.drain");
+            check_drain = block("lds.check.drain");
+            drain = block("lds.drain");
             // The top barrier releases the previous readers of the other bank.
             // Issue the younger reads before publishing the carried tile to that bank.
             queued = fetch_if_active(to_fetch, prefetch, check_drain, &carried, next_bank);
@@ -346,6 +387,11 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* final = ir.CreatePHI(accumulator_type, 2);
     final->addIncoming(llvm::Constant::getNullValue(accumulator_type), entry);
     final->addIncoming(result, release);
+#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
+    if (publication == lds_publication::alternating)
+        alternate_reduction_phases({loop, prefetch, check_drain, drain, compute, second, release, publish},
+                                   staged, published, release, final);
+#endif
     return final;
 }
 
@@ -386,7 +432,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
-                               bool early_publish) {
+                               lds_publication publication) {
     if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
@@ -421,7 +467,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     ir.SetInsertPoint(wide);
     auto* wide_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, early_publish);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, publication);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 

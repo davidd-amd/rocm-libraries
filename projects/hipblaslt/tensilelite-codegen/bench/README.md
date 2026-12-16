@@ -271,6 +271,13 @@ Use the analyzer with `--by-context` to compare early and default publication
 at the same LTO setting. Compare those changes with the repeated-image
 variation and the paired time against hipBLASLt.
 
+Add `--compare-alternating` to the build command to compare a second candidate.
+It alternates two copies of the early loop body so LLVM can keep each tile's
+load registers live into the next phase. The comparison then includes eight
+images. The assembly check requires partial waits after the younger loads
+in the steady loop, in addition to the prologue. The GPU runner applies the
+same correctness gate to every image.
+
 ## What the correctness checks cover
 
 K1 runs three grouped GEMM problems in one launch. The runner compares both

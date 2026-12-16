@@ -21,7 +21,7 @@ LEVELS = {
     "lto": ("off", "on"),
     "backend_opt": (2, 1),
     "scheduler": SCHEDULERS,
-    "lds_publish": ("default", "early"),
+    "lds_publish": ("default", "early", "alternating"),
 }
 FIELDS = ("case", "contrast", "contexts", "rounds", "median_pct", "p25_pct",
           "p75_pct", "aa_band_pct", "signal")
