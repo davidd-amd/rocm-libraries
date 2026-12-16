@@ -725,6 +725,39 @@ entire emitted files with `cmp`, assemble both using the pinned
 with `cmp` as well. The liveness probe patch uses the same file
 and should be applied to a separate copy of the pinned source.
 
+### Both register-analysis patches in one BOLT build
+
+The two standalone patches together saved **2.66–4.04 ms** per
+gfx90a request with BOLT and **2.49–3.64 ms** without it. The control
+recompiled the two original LLVM translation units with the same host
+flags. Each candidate used its own BOLT profile from K0 prefetch 1 and
+K1 with device LTO off, then applied that profile to both LTO builds.
+
+| gfx90a request | Device LTO | Sparse liveness only, BOLT | Both patches, BOLT | Both patches, no BOLT |
+| --- | --- | ---: | ---: | ---: |
+| K0 prefetch 2 | On | 3.31 ms | 4.01 ms | 2.59 ms |
+| K0 prefetch 2 | Off | 2.45 ms | 3.58 ms | 2.49 ms |
+| K1 | On | 3.41 ms | 4.04 ms | 3.50 ms |
+| K1 | Off | 2.08 ms | 2.66 ms | 3.64 ms |
+
+The figures are paired median savings over 60 rounds per case.
+The 24 pass-timed rounds attributed 2.40–2.65 ms of the combined BOLT
+change to liveness analysis and 0.40–0.65 ms to register coalescing. All
+48 gfx90a checks matched stock assembly, ELF and linked HSACO, including
+a second generation and LLVM's machine verifier. A separate matrix of
+48 checks covered gfx942 K0 and gfx950 K0, K1 and the 16x16 control.
+
+The stock BOLT profile had 984 samples in `LiveVariables::runOnBlock`,
+compared with 45 in the combined build in 400 whole-program profiling
+runs per build. Known-bit calculations, register aliases, and
+super-register-class matching account for more of the remaining
+samples.
+[Paired CPU and pass timings](results/gfx90a-llvm-register-followup-20261216/summary.tsv)
+[gfx90a BOLT parity](results/gfx90a-llvm-register-followup-20261216/clean-fresh-bolt-verify.tsv)
+[gfx942 and gfx950 parity](results/gfx90a-llvm-register-followup-20261216/reg-cross-target.tsv)
+[Stock CPU symbols](results/gfx90a-llvm-register-followup-20261216/stock-whole-samples.tsv)
+[Patched CPU symbols](results/gfx90a-llvm-register-followup-20261216/patched-whole-samples.tsv)
+
 **Building all three register-analysis variants with CMake.** Use the
 same two wide-staging BOLT builds described above. Set
 `TL_LLVM_REGISTER_SOURCE` in both to the checked-out or exported ROCm
