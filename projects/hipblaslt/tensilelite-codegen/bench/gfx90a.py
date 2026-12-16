@@ -44,6 +44,30 @@ def digest(path):
     return result.hexdigest()
 
 
+def commit_id(value):
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value):
+        raise argparse.ArgumentTypeError("expected a full Git commit ID")
+    return value
+
+
+def source_metadata(archive_commit):
+    # Staged cluster archives can have no .git directory. Check that Git
+    # tracks this script before using a repository found above the archive.
+    git = ["git", "-C", BENCH]
+    try:
+        subprocess.check_output([*git, "ls-files", "--error-unmatch", "--", "gfx90a.py"],
+                                stderr=subprocess.DEVNULL)
+        commit = subprocess.check_output([*git, "rev-parse", "--verify", "HEAD^{commit}"],
+                                         text=True, stderr=subprocess.DEVNULL).strip()
+        dirty = bool(subprocess.check_output(
+            ["git", "-C", SOURCE, "status", "--porcelain", "--untracked-files=no", "--", "."]))
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return archive_commit, None
+    if archive_commit is not None and archive_commit != commit:
+        raise ValueError("--source-commit differs from the benchmark checkout's HEAD")
+    return commit, dirty
+
+
 def tool_version(command):
     executable = shutil.which(os.fspath(command))
     if executable is None:
@@ -101,6 +125,7 @@ def inspect_image(llvm, image, reference, target):
 
 
 def build(args):
+    source_commit, source_dirty = source_metadata(args.source_commit)
     staging = tuple(dict.fromkeys(args.staging or DEFAULT_STAGING))
     prefetches = tuple(dict.fromkeys(args.prefetch or ((0, 1, 2) if args.matrix else (2,))))
     lto_modes = tuple(dict.fromkeys(args.lto or (("on", "off") if args.matrix else ("on",))))
@@ -119,7 +144,7 @@ def build(args):
     args.output.mkdir(parents=True)
     template = BENCH / "k0-prefetch2.yaml"
     requests = {}
-    manifest = {"target": args.target}
+    manifest = {"target": args.target, "source_commit": source_commit, "source_dirty": source_dirty}
     if legacy:
         manifest.update(prefetch=2, llvm=version, request_sha256=digest(template))
         requests[2] = template
@@ -368,6 +393,7 @@ def run_benchmark(args):
     baseline = getattr(args, "baseline", None) or manifest.get("baseline", "scalar")
     if baseline not in profiles:
         raise ValueError(f"Unknown baseline {baseline!r}. Available profiles: {', '.join(profiles)}")
+    runner_commit, runner_dirty = source_metadata(args.source_commit) if args.action == "run" else (None, None)
     modules = {}
     for name, item in profiles.items():
         image = args.manifest.parent / item["file"]
@@ -412,6 +438,8 @@ def run_benchmark(args):
     repeat = "scalar-repeat" if legacy_timing else "baseline-repeat"
     modules[repeat] = modules[baseline]
     results = {"manifest_sha256": manifest_hash, "rounds": args.rounds, "warmups": args.warmups,
+               "source_commit": manifest.get("source_commit"), "source_dirty": manifest.get("source_dirty"),
+               "runner_source_commit": runner_commit, "runner_source_dirty": runner_dirty,
                "host_toolchain": host_toolchain, "results": {}, "failures": {}}
     if not legacy_timing:
         results.update(baseline=baseline, same_image_control=repeat)
@@ -485,6 +513,9 @@ def main():
     prepare.add_argument("--llvm-config", type=path)
     prepare.add_argument("--build-dir", type=path)
     prepare.add_argument("--jobs", type=int, default=4)
+    for command in (prepare, benchmark):
+        command.add_argument("--source-commit", type=commit_id,
+                             help="full Git commit ID when running from a staged source archive")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")

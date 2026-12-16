@@ -160,10 +160,17 @@ checks before it records the first sample.
 | Output | What it records |
 | --- | --- |
 | `revision.txt`, `rocminfo.txt` | Exact source commit and detected GPU agents |
-| `matrix/manifest.json` | Tool versions and hashes for the generator and linked code objects |
+| `matrix/manifest.json` | Build source commit, tool versions, and hashes for the generator and linked code objects |
 | `k1-verify/verification.json` | Packed and external grouped results, GPU runtime and selected hipBLASLt solution |
 | `k0-verify/verification.json` | Correctness and selected hipBLASLt solution per workload |
-| `k0-timing/results.json`, `k0-timing/*.tsv` | Timing summaries and raw launch samples |
+| `k0-timing/results.json`, `k0-timing/*.tsv` | Build and runner source commits, timing summaries, and raw launch samples |
+
+`gfx90a.py build` records the checkout's `source_commit` and whether the
+codegen directory has tracked edits in `source_dirty`. The `run` command
+copies those fields from the build manifest and records its own checkout
+as `runner_source_commit` and `runner_source_dirty`. For a staged archive,
+pass the full revision as `--source-commit` to each command. The dirty
+state is unknown for archives, and older manifests may lack build provenance.
 
 ## Profile-guided optimization of the host generator
 
