@@ -376,6 +376,61 @@ adapter and both probes produced repeatable output for K0 prefetch 0,
 ELF, and linked HSACO matched the independent stock LLVM generator byte
 for byte. Launch ABI and machine-wait checks also passed.
 
+### SelectionDAG scheduling on gfx90a
+
+Per-block setup and cleanup accounted for 181 of 500 CPU samples inside
+SelectionDAG scheduling, or 31–45% per request. The sample set covers
+80 fresh BOLT-optimized processes each for K0 prefetch 2 and K1 with
+device LTO on and off. The next largest groups were the bottom-up
+scheduling loop (94 samples), creation of scheduling units (90), and
+insertion of dependency edges (84). The most sampled named function
+was `getMinimalPhysRegClass` (55 samples).
+[Pinned ROCm list scheduler](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGRRList.cpp)
+[Pinned ROCm scheduling graph builder](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp)
+
+The scheduler allocates and zeroes two 21,260-entry arrays per block to
+track live physical registers. One probe deferred allocation until it
+had to store a live register or supply a dense array to a caller.
+For K0 prefetch 2 and K1, that cut the number of arrays allocated by
+74–81%. A separate probe cached copy costs by physical register and
+value type within each block. That eliminated 49–52% of register-class
+lookups for the same requests.
+
+The table shows the median paired CPU-time difference from the control.
+Negative values mean less CPU time. The tests used the same executable
+within each LTO build and a fresh BOLT 19.1.1 profile trained on both
+kernels in all three modes. There were 16 scheduling-timer rounds and
+32 end-to-end rounds per request on a Ryzen AI 7 PRO 350.
+
+| gfx90a request | Device LTO | Lazy arrays, scheduling | Lazy arrays, whole command | Cache copy costs, scheduling | Cache copy costs, whole command |
+| --- | --- | ---: | ---: | ---: | ---: |
+| K0 prefetch 2 | On | −0.20 ms | −0.23 ms | −0.10 ms | −0.11 ms |
+| K0 prefetch 2 | Off | −0.30 ms | −0.26 ms | 0.00 ms | +0.10 ms |
+| K1 | On | −0.30 ms | −0.43 ms | −0.10 ms | −0.02 ms |
+| K1 | Off | −0.25 ms | −0.46 ms | 0.00 ms | −0.13 ms |
+
+A second sweep of 48 end-to-end pairs and 24 scheduling-timer pairs per
+request confirmed a 0.20–0.35 ms saving inside scheduling for lazy
+allocation. The full generation command saved 0.20–0.60 ms in three
+cases and took 0.34 ms longer for K1 with LTO off. Copy-cost caching
+showed no consistent end-to-end improvement in the first sweep.
+
+The `gfx90a-host-bolt` CMake target reran on revision `bdc5487f4c3`.
+The BOLT adapter and both probes produced repeatable assembly for
+K0 prefetch 0, 1 and 2 and K1 with device LTO on and off. Full assembly,
+assembled ELF, and linked HSACO matched stock LLVM byte for byte.
+The launch ABI and machine wait checks also passed.
+
+The replay patch targets the pinned ROCm LLVM sources. It selects the
+control by default, lazy arrays with `TL_SCHED_MODE=candidate`, and
+copy-cost caching with `TL_SCHED_MODE=alternative`. Set
+`TL_SCHED_COUNTS=1` for operation counts. Codegen continues to use the
+pinned SDK scheduler by default.
+[Probe patch](results/gfx90a-selectiondag-scheduling-20261216/llvm-scheduler-probes.patch)
+[Paired timings](results/gfx90a-selectiondag-scheduling-20261216/timings.tsv)
+[Confirmation timings](results/gfx90a-selectiondag-scheduling-20261216/confirmation-timings.tsv)
+[Operation counts](results/gfx90a-selectiondag-scheduling-20261216/operation-counts.tsv)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

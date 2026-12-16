@@ -1,0 +1,295 @@
+--- a/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGRRList.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGRRList.cpp
+@@ -48,6 +48,84 @@
+ #include "llvm/Support/ErrorHandling.h"
+ #include "llvm/Support/raw_ostream.h"
+ #include <algorithm>
++#include <cstdlib>
++#include <cstring>
++#include <cstdio>
++
++unsigned tlSchedMode() {
++  static const unsigned Mode = [] {
++    const char *Name = std::getenv("TL_SCHED_MODE");
++    if (Name && std::strcmp(Name, "candidate") == 0)
++      return 1u;
++    if (Name && std::strcmp(Name, "alternative") == 0)
++      return 2u;
++    return 0u;
++  }();
++  return Mode;
++}
++
++struct ScheduleProbeCounts {
++  bool Enabled = std::getenv("TL_SCHED_COUNTS") != nullptr;
++  unsigned Blocks = 0, Arrays = 0, Slots = 0;
++  unsigned RegQueries = 0, RegMisses = 0;
++
++  ~ScheduleProbeCounts() {
++    if (Enabled)
++      std::fprintf(stderr, "schedule counts %u %u %u %u %u\n",
++                   Blocks, Arrays, Slots, RegQueries, RegMisses);
++  }
++};
++
++ScheduleProbeCounts &tlSchedCounts() {
++  static ScheduleProbeCounts Counts;
++  return Counts;
++}
++void tlSchedRegQuery(bool Miss) {
++  auto &Counts = tlSchedCounts();
++  if (Counts.Enabled) {
++    ++Counts.RegQueries;
++    Counts.RegMisses += Miss;
++  }
++}
++
++namespace {
++class SchedLiveRegSlots {
++  mutable std::unique_ptr<llvm::SUnit *[]> Data;
++  unsigned Count = 0;
++
++public:
++  void reset(unsigned Slots, bool Lazy) {
++    Data.reset();
++    Count = Slots;
++    if (!Lazy)
++      get();
++  }
++
++  llvm::SUnit *operator[](unsigned Index) const {
++    assert(Index < Count);
++    return Data ? Data[Index] : nullptr;
++  }
++
++  void set(unsigned Index, llvm::SUnit *Value) {
++    assert(Index < Count);
++    if (Value || Data)
++      get()[Index] = Value;
++  }
++
++  llvm::SUnit **get() const {
++    if (!Data) {
++      Data = std::make_unique<llvm::SUnit *[]>(Count);
++      auto &Counts = tlSchedCounts();
++      if (Counts.Enabled) {
++        ++Counts.Arrays;
++        Counts.Slots += Count;
++      }
++    }
++    return Data.get();
++  }
++};
++} // namespace
++
+ #include <cassert>
+ #include <cstdint>
+ #include <cstdlib>
+@@ -166,8 +244,8 @@
+   /// that are "live". These nodes must be scheduled before any other nodes that
+   /// modifies the registers can be scheduled.
+   unsigned NumLiveRegs = 0u;
+-  std::unique_ptr<SUnit*[]> LiveRegDefs;
+-  std::unique_ptr<SUnit*[]> LiveRegGens;
++  SchedLiveRegSlots LiveRegDefs;
++  SchedLiveRegSlots LiveRegGens;
+
+   // Collect interferences between physical register use/defs.
+   // Each interference is an SUnit and set of physical registers.
+@@ -364,8 +442,13 @@
+   NumLiveRegs = 0;
+   // Allocate slots for each physical register, plus one for a special register
+   // to track the virtual resource of a calling sequence.
+-  LiveRegDefs.reset(new SUnit*[TRI->getNumRegs() + 1]());
+-  LiveRegGens.reset(new SUnit*[TRI->getNumRegs() + 1]());
++  const bool Lazy = tlSchedMode() == 1;
++  const unsigned Slots = TRI->getNumRegs() + 1;
++  LiveRegDefs.reset(Slots, Lazy);
++  LiveRegGens.reset(Slots, Lazy);
++  auto &Counts = tlSchedCounts();
++  if (Counts.Enabled)
++    ++Counts.Blocks;
+   CallSeqEndForStart.clear();
+   assert(Interferences.empty() && LRegsMap.empty() && "stale Interferences");
+
+@@ -565,10 +648,10 @@
+       SUnit *RegDef = LiveRegDefs[Pred.getReg()]; (void)RegDef;
+       assert((!RegDef || RegDef == SU || RegDef == Pred.getSUnit()) &&
+              "interference on register dependence");
+-      LiveRegDefs[Pred.getReg()] = Pred.getSUnit();
++      LiveRegDefs.set(Pred.getReg(), Pred.getSUnit());
+       if (!LiveRegGens[Pred.getReg()]) {
+         ++NumLiveRegs;
+-        LiveRegGens[Pred.getReg()] = SU;
++        LiveRegGens.set(Pred.getReg(), SU);
+       }
+     }
+   }
+@@ -590,8 +673,8 @@
+         CallSeqEndForStart[Def] = SU;
+
+         ++NumLiveRegs;
+-        LiveRegDefs[CallResource] = Def;
+-        LiveRegGens[CallResource] = SU;
++        LiveRegDefs.set(CallResource, Def);
++        LiveRegGens.set(CallResource, SU);
+         break;
+       }
+ }
+@@ -774,8 +857,8 @@
+     if (Succ.isAssignedRegDep() && LiveRegDefs[Succ.getReg()] == SU) {
+       assert(NumLiveRegs > 0 && "NumLiveRegs is already zero!");
+       --NumLiveRegs;
+-      LiveRegDefs[Succ.getReg()] = nullptr;
+-      LiveRegGens[Succ.getReg()] = nullptr;
++      LiveRegDefs.set(Succ.getReg(), nullptr);
++      LiveRegGens.set(Succ.getReg(), nullptr);
+       releaseInterferences(Succ.getReg());
+     }
+   }
+@@ -789,8 +872,8 @@
+           SUNode->getMachineOpcode() == TII->getCallFrameSetupOpcode()) {
+         assert(NumLiveRegs > 0 && "NumLiveRegs is already zero!");
+         --NumLiveRegs;
+-        LiveRegDefs[CallResource] = nullptr;
+-        LiveRegGens[CallResource] = nullptr;
++        LiveRegDefs.set(CallResource, nullptr);
++        LiveRegGens.set(CallResource, nullptr);
+         releaseInterferences(CallResource);
+       }
+     }
+@@ -845,8 +928,8 @@
+       assert(LiveRegDefs[Pred.getReg()] == Pred.getSUnit() &&
+              "Physical register dependency violated?");
+       --NumLiveRegs;
+-      LiveRegDefs[Pred.getReg()] = nullptr;
+-      LiveRegGens[Pred.getReg()] = nullptr;
++      LiveRegDefs.set(Pred.getReg(), nullptr);
++      LiveRegGens.set(Pred.getReg(), nullptr);
+       releaseInterferences(Pred.getReg());
+     }
+   }
+@@ -863,8 +946,8 @@
+       assert(!LiveRegDefs[CallResource]);
+       assert(!LiveRegGens[CallResource]);
+       ++NumLiveRegs;
+-      LiveRegDefs[CallResource] = SU;
+-      LiveRegGens[CallResource] = SeqEnd;
++      LiveRegDefs.set(CallResource, SU);
++      LiveRegGens.set(CallResource, SeqEnd);
+     }
+   }
+
+@@ -879,8 +962,8 @@
+         assert(LiveRegDefs[CallResource]);
+         assert(LiveRegGens[CallResource]);
+         --NumLiveRegs;
+-        LiveRegDefs[CallResource] = nullptr;
+-        LiveRegGens[CallResource] = nullptr;
++        LiveRegDefs.set(CallResource, nullptr);
++        LiveRegGens.set(CallResource, nullptr);
+         releaseInterferences(CallResource);
+       }
+     }
+@@ -892,17 +975,17 @@
+         ++NumLiveRegs;
+       // This becomes the nearest def. Note that an earlier def may still be
+       // pending if this is a two-address node.
+-      LiveRegDefs[Reg] = SU;
++      LiveRegDefs.set(Reg, SU);
+
+       // Update LiveRegGen only if was empty before this unscheduling.
+       // This is to avoid incorrect updating LiveRegGen set in previous run.
+       if (!LiveRegGens[Reg]) {
+         // Find the successor with the lowest height.
+-        LiveRegGens[Reg] = Succ.getSUnit();
++        LiveRegGens.set(Reg, Succ.getSUnit());
+         for (auto &Succ2 : SU->Succs) {
+           if (Succ2.isAssignedRegDep() && Succ2.getReg() == Reg &&
+               Succ2.getSUnit()->getHeight() < LiveRegGens[Reg]->getHeight())
+-            LiveRegGens[Reg] = Succ2.getSUnit();
++            LiveRegGens.set(Reg, Succ2.getSUnit());
+         }
+       }
+     }
+@@ -1590,7 +1673,7 @@
+
+     LLVM_DEBUG(dbgs() << "    Adding an edge from SU #" << NewDef->NodeNum
+                       << " to SU #" << TrySU->NodeNum << "\n");
+-    LiveRegDefs[Reg] = NewDef;
++    LiveRegDefs.set(Reg, NewDef);
+     AddPredQueued(NewDef, SDep(TrySU, SDep::Artificial));
+     TrySU->isAvailable = false;
+     CurSU = NewDef;
+--- a/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
++++ b/llvm/lib/CodeGen/SelectionDAG/ScheduleDAGSDNodes.cpp
+@@ -12,6 +12,10 @@
+ //===----------------------------------------------------------------------===//
+
+ #include "ScheduleDAGSDNodes.h"
++#include <array>
++
++unsigned tlSchedMode();
++void tlSchedRegQuery(bool Miss);
+ #include "InstrEmitter.h"
+ #include "SDNodeDbgValue.h"
+ #include "llvm/ADT/DenseMap.h"
+@@ -108,10 +112,18 @@
+ /// CheckForPhysRegDependency - Check if the dependency between def and use of
+ /// a specified operand is a physical register dependency. If so, returns the
+ /// register and the cost of copying the register.
++struct SchedCopyCost {
++  MCRegister Register;
++  MVT Type;
++  int Cost = 0;
++};
++using SchedCopyCosts = std::array<SchedCopyCost, 16>;
++
+ static void CheckForPhysRegDependency(SDNode *Def, SDNode *User, unsigned Op,
+                                       const TargetRegisterInfo *TRI,
+                                       const TargetInstrInfo *TII,
+-                                      MCRegister &PhysReg, int &Cost) {
++                                      MCRegister &PhysReg, int &Cost,
++                                      SchedCopyCosts *Cache) {
+   if (Op != 2 || User->getOpcode() != ISD::CopyToReg)
+     return;
+
+@@ -130,9 +142,18 @@
+   }
+
+   if (PhysReg) {
+-    const TargetRegisterClass *RC =
+-        TRI->getMinimalPhysRegClass(Reg, Def->getSimpleValueType(ResNo));
++    MVT Type = Def->getSimpleValueType(ResNo);
++    SchedCopyCost *Entry = Cache ? &(*Cache)[(Reg.id() * 31 + Type.SimpleTy) % Cache->size()] : nullptr;
++    if (Entry && Entry->Register.id() == Reg.id() && Entry->Type == Type) {
++      Cost = Entry->Cost;
++      tlSchedRegQuery(false);
++      return;
++    }
++    const TargetRegisterClass *RC = TRI->getMinimalPhysRegClass(Reg, Type);
+     Cost = RC->expensiveOrImpossibleToCopy() ? -1 : RC->getCopyCost();
++    if (Entry)
++      *Entry = {Reg, Type, Cost};
++    tlSchedRegQuery(true);
+   }
+ }
+
+@@ -441,6 +462,8 @@
+   // Check to see if the scheduler cares about latencies.
+   bool UnitLatencies = forceUnitLatencies();
+
++  SchedCopyCosts CopyCosts = {};
++  SchedCopyCosts *Cache = tlSchedMode() == 2 ? &CopyCosts : nullptr;
+   // Pass 2: add the preds, succs, etc.
+   for (SUnit &SU : SUnits) {
+     SDNode *MainNode = SU.getNode();
+@@ -486,7 +509,7 @@
+         MCRegister PhysReg;
+         int Cost = 1;
+         // Determine if this is a physical register dependency.
+-        CheckForPhysRegDependency(OpN, N, i, TRI, TII, PhysReg, Cost);
++        CheckForPhysRegDependency(OpN, N, i, TRI, TII, PhysReg, Cost, Cache);
+         assert((!PhysReg || !isChain) && "Chain dependence via physreg data?");
+         // FIXME: See ScheduleDAGSDNodes::EmitCopyFromReg. For now, scheduler
+         // emits a copy from the physical register to a virtual register unless
