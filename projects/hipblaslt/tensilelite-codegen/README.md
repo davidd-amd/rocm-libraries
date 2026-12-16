@@ -177,6 +177,29 @@ installed hipBLASLt solution and a CPU reference before recording paired timings
 The K1 runner uses the installed hipBLASLt grouped API for its GPU comparison.
 [gfx90a testing commands](bench/README.md)
 
+### Verify wait-pass substitution on gfx90a
+
+On Linux, add `-DTL_VERIFY_LLVM_WAIT_PASS_ADAPTER=ON` to the pinned ROCm 7.2.4
+LLVM 22 static SDK configuration. Use a separate build directory for each
+`TL_ENABLE_LLVM_LTO` setting. The CTest links a second copy of the normal
+generator entry point and uses the host linker's `--wrap` option to replace
+the AMDGPU wait-pass factory. The adapter runs on LLVM's machine function
+after register allocation and delegates to the original wait pass with the
+active pass manager's analyses.
+
+```sh
+cmake --build "$build" --target generator-llvm-ordinary generator-llvm-wait-pass-through
+ctest --test-dir "$build" --no-tests=error --output-on-failure -R '^llvm-k0-wait-pass-through$'
+```
+
+For prefetch 0, 1 and 2, the test requires exactly one invocation of the
+adapter on K0, compares complete assembly and ELF bytes against the stock
+LLVM generator, and checks repeatability. The ABI check reads the assembled
+descriptor and compares the argument records with the original reference.
+It requires a 176-byte argument segment, wave64, and ten words preloaded
+at offset zero. The link hook depends on a private LLVM factory in the
+pinned static SDK. It is scoped to the opt-in test executable.
+
 ### K0 wide operand staging
 
 Add `-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON` to the CMake invocation to try the
