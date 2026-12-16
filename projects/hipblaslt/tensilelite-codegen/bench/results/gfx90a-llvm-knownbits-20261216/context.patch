@@ -1,0 +1,8 @@
+--- a/llvm/lib/Analysis/ValueTracking.cpp
++++ b/llvm/lib/Analysis/ValueTracking.cpp
+@@ -2378,3 +2378,4 @@
+   // Check whether we can determine known bits from context such as assumes.
+-  computeKnownBitsFromContext(V, Known, Q, Depth);
++  if (Q.CC || (Q.CxtI && (Q.AC || (Q.DC && Q.DT))))
++    computeKnownBitsFromContext(V, Known, Q, Depth);
+ }

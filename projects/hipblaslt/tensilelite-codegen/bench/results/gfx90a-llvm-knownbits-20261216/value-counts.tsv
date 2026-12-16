@@ -1,0 +1,5 @@
+lto	request	knownbit_calls	context_calls	context_possible	operator_calls	operators_using_temp	wide_operators	wide_operators_using_temp
+on	k0-pgr2	240850	141131	134706	137194	85780	0	0
+on	k1	235513	140248	132966	136803	81875	0	0
+off	k0-pgr2	279534	165313	159543	159043	99294	0	0
+off	k1	284082	170416	163301	165938	101241	0	0

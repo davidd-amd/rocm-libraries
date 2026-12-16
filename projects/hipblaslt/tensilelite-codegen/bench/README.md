@@ -812,6 +812,34 @@ the selected classes and both subregister outputs matched stock LLVM.
 [Alias probe](results/gfx90a-llvm-register-queries-20261216/MCRegisterInfo-probes.patch)
 [Superclass probe](results/gfx90a-llvm-register-queries-20261216/TargetRegisterInfo-probes.patch)
 
+### Known-bit calculation in the LLVM IR optimizer
+
+Combining two small changes to `ValueTracking` saved 1.91–4.26 ms
+of median paired CPU generation time in separately trained BOLT
+executables. Without BOLT, the combined changes ranged from a 1.23 ms
+saving to a 0.28 ms increase. The measurements include code layout
+differences between the separately linked executables.
+
+One change constructs the secondary bit mask in the operator cases
+that use it. The other skips the context query when the caller has
+supplied neither injected conditions nor the analyses needed to refine
+the result. The counters found no operators wider than 64 bits in K0
+and K1. They also showed that 5,770–7,282 context queries per timed
+request had no applicable context.
+
+All 64 gfx90a checks matched stock assembly, ELF and linked code
+objects, with a second generation in both LTO configurations. The
+64 optimized IR comparisons covered gfx90a and gfx950. A separate
+known-bits test compared 500 IR values, up to seven query contexts per
+value and integer widths up to 256 bits. These patches remain
+experiments. A shared-executable timing run would help distinguish
+changes in optimizer work from the effects of BOLT layout.
+
+[Timings with BOLT](results/gfx90a-llvm-knownbits-20261216/clean-fresh-bolt-time.tsv)
+[Timings without BOLT](results/gfx90a-llvm-knownbits-20261216/clean-no-bolt-time.tsv)
+[Optimized IR parity](results/gfx90a-llvm-knownbits-20261216/value-ir.tsv)
+[Combined patch](results/gfx90a-llvm-knownbits-20261216/both.patch)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

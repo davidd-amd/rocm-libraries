@@ -1,0 +1,103 @@
+--- a/llvm/lib/Analysis/ValueTracking.cpp
++++ b/llvm/lib/Analysis/ValueTracking.cpp
+@@ -1240,3 +1240,2 @@
+
+-  KnownBits Known2(BitWidth);
+   switch (I->getOpcode()) {
+@@ -1248,3 +1247,4 @@
+     break;
+-  case Instruction::And:
++  case Instruction::And: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
+@@ -1254,3 +1254,5 @@
+     break;
+-  case Instruction::Or:
++  }
++  case Instruction::Or: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
+@@ -1260,3 +1262,5 @@
+     break;
+-  case Instruction::Xor:
++  }
++  case Instruction::Xor: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(1), DemandedElts, Known, Q, Depth + 1);
+@@ -1266,3 +1270,5 @@
+     break;
++  }
+   case Instruction::Mul: {
++    KnownBits Known2(BitWidth);
+     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
+@@ -1274,2 +1280,3 @@
+   case Instruction::UDiv: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+@@ -1281,2 +1288,3 @@
+   case Instruction::SDiv: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+@@ -1457,2 +1465,3 @@
+   case Instruction::Shl: {
++    KnownBits Known2(BitWidth);
+     bool NUW = Q.IIQ.hasNoUnsignedWrap(cast<OverflowingBinaryOperator>(I));
+@@ -1472,2 +1481,3 @@
+   case Instruction::LShr: {
++    KnownBits Known2(BitWidth);
+     bool Exact = Q.IIQ.isExact(cast<BinaryOperator>(I));
+@@ -1486,2 +1496,3 @@
+   case Instruction::AShr: {
++    KnownBits Known2(BitWidth);
+     bool Exact = Q.IIQ.isExact(cast<BinaryOperator>(I));
+@@ -1496,2 +1507,3 @@
+   case Instruction::Sub: {
++    KnownBits Known2(BitWidth);
+     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
+@@ -1503,2 +1515,3 @@
+   case Instruction::Add: {
++    KnownBits Known2(BitWidth);
+     bool NSW = Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(I));
+@@ -1509,3 +1522,4 @@
+   }
+-  case Instruction::SRem:
++  case Instruction::SRem: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+@@ -1515,3 +1529,5 @@
+
+-  case Instruction::URem:
++  }
++  case Instruction::URem: {
++    KnownBits Known2(BitWidth);
+     computeKnownBits(I->getOperand(0), DemandedElts, Known, Q, Depth + 1);
+@@ -1520,2 +1536,3 @@
+     break;
++  }
+   case Instruction::Alloca:
+@@ -1613,2 +1630,3 @@
+   case Instruction::PHI: {
++    KnownBits Known2(BitWidth);
+     const PHINode *P = cast<PHINode>(I);
+@@ -1833,2 +1851,3 @@
+   case Instruction::Invoke: {
++    KnownBits Known2(BitWidth);
+     // If range metadata is attached to this call, set known bits from that,
+@@ -2095,2 +2114,3 @@
+   case Instruction::ShuffleVector: {
++    KnownBits Known2(BitWidth);
+     auto *Shuf = dyn_cast<ShuffleVectorInst>(I);
+@@ -2124,2 +2144,3 @@
+   case Instruction::InsertElement: {
++    KnownBits Known2(BitWidth);
+     if (isa<ScalableVectorType>(I->getType())) {
+@@ -2172,3 +2193,4 @@
+   }
+-  case Instruction::ExtractValue:
++  case Instruction::ExtractValue: {
++    KnownBits Known2(BitWidth);
+     if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I->getOperand(0))) {
+@@ -2200,2 +2222,3 @@
+     break;
++  }
+   case Instruction::Freeze:
