@@ -1,0 +1,74 @@
+--- a/llvm/lib/CodeGen/LiveVariables.cpp
++++ b/llvm/lib/CodeGen/LiveVariables.cpp
+@@ -27,4 +27,6 @@
+
+ #include "llvm/CodeGen/LiveVariables.h"
++#include "llvm/ADT/BitVector.h"
++#include "llvm/Support/SaveAndRestore.h"
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/DepthFirstIterator.h"
+@@ -41,4 +43,9 @@
+ using namespace llvm;
+
++namespace {
++// Scope the write tracker to a single analysis on the invoking thread.
++thread_local BitVector *TouchedRegisterSlots = nullptr;
++} // namespace
++
+ AnalysisKey LiveVariablesAnalysis::Key;
+
+@@ -262,6 +269,8 @@
+
+   // Remember this use.
+-  for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg))
++  for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
+     PhysRegUse[SubReg] = &MI;
++    TouchedRegisterSlots->set(SubReg);
++  }
+ }
+
+@@ -373,6 +382,8 @@
+       else {
+         LastRefOrPartRef->addRegisterKilled(SubReg, TRI, true);
+-        for (MCPhysReg SS : TRI->subregs_inclusive(SubReg))
++        for (MCPhysReg SS : TRI->subregs_inclusive(SubReg)) {
+           PhysRegUse[SS] = LastRefOrPartRef;
++          TouchedRegisterSlots->set(SS);
++        }
+       }
+       for (MCPhysReg SS : TRI->subregs(SubReg))
+@@ -469,4 +480,5 @@
+     for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
+       PhysRegDef[SubReg] = &MI;
++      TouchedRegisterSlots->set(SubReg);
+       PhysRegUse[SubReg]  = nullptr;
+     }
+@@ -583,7 +595,8 @@
+   }
+
+-  // Loop over PhysRegDef / PhysRegUse, killing any registers that are
+-  // available at the end of the basic block.
+-  for (unsigned i = 0; i != NumRegs; ++i)
++  // Visit only touched registers, retaining ascending order. Visiting a
++  // register can make a later subregister live, so read the next bit after
++  // handling the current register.
++  for (int i = TouchedRegisterSlots->find_first(); i >= 0; i = TouchedRegisterSlots->find_next(i))
+     if ((PhysRegDef[i] || PhysRegUse[i]) && !LiveOuts.count(i))
+       HandlePhysRegDef(i, nullptr, Defs);
+@@ -599,4 +612,6 @@
+   PhysRegUse.assign(NumRegs, nullptr);
+   PHIVarInfo.resize(MF->getNumBlockIDs());
++  BitVector Touched(NumRegs);
++  SaveAndRestore<BitVector *> Tracking(TouchedRegisterSlots, &Touched);
+
+   // FIXME: LiveIntervals will be updated to remove its dependence on
+@@ -618,5 +633,7 @@
+     runOnBlock(MBB, NumRegs);
+
+-    PhysRegDef.assign(NumRegs, nullptr);
+-    PhysRegUse.assign(NumRegs, nullptr);
++    for (int Reg = Touched.find_first(); Reg >= 0;
++         Reg = Touched.find_next(Reg))
++      PhysRegDef[Reg] = PhysRegUse[Reg] = nullptr;
++    Touched.reset();
+   }
