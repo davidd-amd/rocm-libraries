@@ -220,6 +220,9 @@ BOLT tools and artifact producer match. Editing the timing or test
 workflow keeps those artifacts available. On the test host, preparation
 took **64.37 seconds cold and 0.21 seconds warm**. Both runs repeated
 all eight stock artifact checks and used 32 paired timing rounds per case.
+A final rerun reused the same binaries in 0.38 seconds, repeated all
+eight checks and measured BOLT CPU generation savings of 6.40–9.88 ms.
+[Final warm timing results](results/gfx90a-bolt-cache-20261216/post-reuse-host-summary.tsv)
 [Artifact hashes](results/gfx90a-bolt-cache-20261216/verification.tsv) ·
 [Timings](results/gfx90a-bolt-cache-20261216/timings.tsv) ·
 [CPU activity](results/gfx90a-bolt-cache-20261216/timing-context.tsv)

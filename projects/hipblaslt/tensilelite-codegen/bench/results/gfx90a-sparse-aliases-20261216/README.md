@@ -1,23 +1,25 @@
 # Sparse LLVM register alias lookup
 
 The sparse alias build matched stock LLVM across all 80 checks in
-each of two CMake runs. Both runs covered every gfx90a K0 prefetch mode
-and K1 with BOLT and device LTO on and off. The repeatable timing gain
-was K0 prefetch 0 with both disabled, saving 1.13–1.31 ms by paired
-median. Other timing results varied by run, so the sparse path remains
-opt-in.
+each of three CMake runs. Every run covered gfx90a K0 prefetch 0, 1
+and 2 and K1 with BOLT and device LTO on and off. Timing gains were
+specific to the request and build. For K0 prefetch 0 with both
+disabled, the first two runs saved 1.13–1.31 ms by paired median and
+the third interval included zero. The sparse path remains opt-in.
 
 | CMake comparison | Cases with a positive timing interval | Cases with a negative interval |
 | --- | --- | --- |
 | Initial, CPU 2 | BOLT off, LTO off, K0 prefetch 0 and 1 | None |
 | Warm repeat, CPU 6 | BOLT off, LTO off, K0 prefetch 0 and 2 | BOLT off, LTO on, K0 prefetch 1 |
+| Shared stock reference, CPU 6 | BOLT on, LTO off, K0 prefetch 1. BOLT off, LTO on, K0 prefetch 2. BOLT on, LTO on, K0 prefetch 0. | BOLT off, LTO on, K0 prefetch 0 |
 
 The warm run reused all five BOLT artifact sets in 0.21–0.28 s per
-variant. The ten optimized host binaries and all 80 parity rows had
-the same hashes across the two runs.
+variant. The ten optimized host binaries had the same hashes in those
+first two runs. All 80 parity rows had the same hashes in all three runs.
 
 [Full parity](cmake-parity.tsv) · [Initial estimates](cmake-summary.tsv) ·
-[Warm estimates](warm-cmake-summary.tsv) · [Warm cache hashes](warm-cache-artifacts.tsv)
+[Warm estimates](warm-cmake-summary.tsv) · [Shared-reference estimates](shared-reference-cmake-summary.tsv) ·
+[Warm cache hashes](warm-cache-artifacts.tsv)
 
 ## What changed
 
@@ -85,6 +87,15 @@ A single-executable comparison kept the same linking and BOLT layout for
 both alias algorithms and found four cases with positive timing intervals.
 Two alternative ways of initializing the sparse words or writing the
 results showed mixed timings. [Measurements and patches](refinements/README.md)
+
+A focused run with the original CMake binaries used 96 pairs per
+case and timed only the combined and sparse variants. With BOLT on,
+all eight intervals included zero. With BOLT off, K0 prefetch 1
+and 2 saved 0.55–0.58 ms with device LTO off and took 0.32–0.67 ms
+longer with device LTO on. Every timed run matched stock assembly.
+
+[Focused BOLT results](focused-bolt-summary.tsv) ·
+[Focused plain results](focused-plain-summary.tsv)
 
 ## Reproduce the CMake comparison
 
