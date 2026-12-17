@@ -43,14 +43,25 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
         if end is None:
             raise ValueError(f'gfx1250 prefetch {prefetch} is missing a queued WMMA')
         phase = ops[start:end]
-        if [op for op in phase if op.startswith('s_wait_loadcnt')] != [
+        def positions(prefix):
+            return [i for i, op in enumerate(phase) if op.startswith(prefix)]
+
+        waits = positions('s_wait_loadcnt')
+        if [phase[i] for i in waits] != [
                 f's_wait_loadcnt 0x{group_loads * (prefetch - group):x}']:
             raise ValueError(f'gfx1250 prefetch {prefetch} drained a younger group before WMMA')
-        published = sorted(register_and_offset(op, 2) for op in phase if op.startswith('ds_store_b128 '))
+        stores = positions('ds_store_b128 ')
+        published = sorted(register_and_offset(phase[i], 2) for i in stores)
         if published != b_fragment:
             raise ValueError(f'gfx1250 prefetch {prefetch} published the wrong B slice for group {group}')
-        if phase.count('s_wait_dscnt 0x0') != 2 or phase.count('s_barrier_wait -1') != barriers:
+        lds_waits = positions('s_wait_dscnt 0x0')
+        reads = positions('ds_load_u16 ')
+        barrier_waits = positions('s_barrier_wait -1')
+        if (len(lds_waits) != 2 or len(reads) != 16 or len(barrier_waits) != barriers
+                or not waits[0] < stores[0] <= stores[-1] < lds_waits[0] < reads[0] <= reads[-1] < lds_waits[1]):
             raise ValueError(f'gfx1250 prefetch {prefetch} is missing LDS publication or release')
+        if barriers and not (lds_waits[0] < barrier_waits[0] < reads[0] and lds_waits[1] < barrier_waits[1]):
+            raise ValueError(f'gfx1250 prefetch {prefetch} did not synchronize after the LDS waits')
         start = end + 1
 
 
