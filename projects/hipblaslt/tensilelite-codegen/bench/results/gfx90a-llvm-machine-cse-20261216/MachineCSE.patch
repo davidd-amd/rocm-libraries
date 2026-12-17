@@ -1,0 +1,28 @@
+--- a/llvm/lib/CodeGen/MachineCSE.cpp
++++ b/llvm/lib/CodeGen/MachineCSE.cpp
+@@ -538 +538,9 @@
+-    bool FoundCSE = VNT.count(&MI);
++    unsigned ValueNumber = 0;
++    auto FindCSE = [&](MachineInstr *Key) {
++      auto It = VNT.begin(Key);
++      if (It == VNT.end())
++        return false;
++      ValueNumber = *It;
++      return true;
++    };
++    bool FoundCSE = FindCSE(&MI);
+@@ -549 +557 @@
+-        FoundCSE = VNT.count(&MI);
++        FoundCSE = FindCSE(&MI);
+@@ -558 +566 @@
+-        FoundCSE = VNT.count(NewMI);
++        FoundCSE = FindCSE(NewMI);
+@@ -561,0 +570,2 @@
++          if (FoundCSE)
++            ValueNumber = VNT.lookup(&MI);
+@@ -586 +596 @@
+-        unsigned CSVN = VNT.lookup(&MI);
++        unsigned CSVN = ValueNumber;
+@@ -600 +610 @@
+-    unsigned CSVN = VNT.lookup(&MI);
++    unsigned CSVN = ValueNumber;

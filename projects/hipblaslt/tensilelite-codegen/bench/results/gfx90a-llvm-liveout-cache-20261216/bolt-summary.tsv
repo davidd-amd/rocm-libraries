@@ -1,0 +1,9 @@
+lto	case	candidate	median_saved_ms	ci_low	ci_high
+off	k0-pgr0	sparse-liveout-end	0.0885	-0.2490	0.4680
+off	k0-pgr1	sparse-liveout-end	0.0790	-0.2540	0.3700
+off	k0-pgr2	sparse-liveout-end	0.1365	-0.2200	0.5450
+off	k1	sparse-liveout-end	-0.7210	-1.1630	-0.2910
+on	k0-pgr0	sparse-liveout-end	0.6355	0.4030	1.0500
+on	k0-pgr1	sparse-liveout-end	0.6675	0.2155	1.2690
+on	k0-pgr2	sparse-liveout-end	0.5630	-0.2538	1.6020
+on	k1	sparse-liveout-end	0.3440	-0.0940	0.9955

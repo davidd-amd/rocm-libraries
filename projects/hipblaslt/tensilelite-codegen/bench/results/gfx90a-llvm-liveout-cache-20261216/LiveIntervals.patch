@@ -1,0 +1,24 @@
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -437,0 +438,15 @@
++  // Live-out slots from distinct predecessors can fall in the same
++  // segment. The old live range remains immutable throughout the walk.
++  auto Previous = OldRange.end();
++  auto GetLiveOutValue = [&](SlotIndex End) -> VNInfo * {
++    // The slot immediately before End is in [start, end) exactly when
++    // End is in (start, end]. A hit needs no slot-list traversal.
++    bool Found = Previous != OldRange.end() &&
++                 Previous->start < End && End <= Previous->end;
++    if (!Found)
++      Previous = OldRange.FindSegmentContaining(End.getPrevSlot());
++    VNInfo *Value = Previous == OldRange.end() ? nullptr : Previous->valno;
++    return Value;
++  };
++
++
+@@ -460 +475 @@
+-        if (VNInfo *PVNI = OldRange.getVNInfoBefore(Stop))
++        if (VNInfo *PVNI = GetLiveOutValue(Stop))
+@@ -475 +490 @@
+-      if (VNInfo *OldVNI = OldRange.getVNInfoBefore(Stop)) {
++      if (VNInfo *OldVNI = GetLiveOutValue(Stop)) {

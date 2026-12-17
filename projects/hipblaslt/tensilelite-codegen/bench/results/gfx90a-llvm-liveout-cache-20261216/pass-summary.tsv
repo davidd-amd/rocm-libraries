@@ -1,0 +1,17 @@
+lto	request	variant	saved_ms	low_95_ms	high_95_ms
+off	k0-pgr0	liveout-cache	0.300	0.150	0.550
+off	k0-pgr0	liveout-end	0.100	0.000	0.400
+off	k0-pgr1	liveout-cache	0.350	0.100	0.500
+off	k0-pgr1	liveout-end	0.100	0.000	0.400
+off	k0-pgr2	liveout-cache	0.200	0.100	0.400
+off	k0-pgr2	liveout-end	0.300	0.000	0.500
+off	k1	liveout-cache	0.200	-0.050	0.300
+off	k1	liveout-end	0.050	-0.100	0.200
+on	k0-pgr0	liveout-cache	0.200	0.100	0.300
+on	k0-pgr0	liveout-end	0.200	0.200	0.300
+on	k0-pgr1	liveout-cache	0.050	-0.100	0.200
+on	k0-pgr1	liveout-end	0.200	0.100	0.250
+on	k0-pgr2	liveout-cache	0.200	0.200	0.300
+on	k0-pgr2	liveout-end	0.300	0.200	0.400
+on	k1	liveout-cache	0.300	0.100	0.400
+on	k1	liveout-end	0.300	0.300	0.500

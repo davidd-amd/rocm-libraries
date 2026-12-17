@@ -1,0 +1,8 @@
+on	k0-pgr0	0	TL_MACHINE_CSE first_lookups=4793 hits=355 reused_value_numbers=374
+on	k0-pgr1	0	TL_MACHINE_CSE first_lookups=4748 hits=352 reused_value_numbers=369
+on	k0-pgr2	0	TL_MACHINE_CSE first_lookups=5465 hits=419 reused_value_numbers=438
+on	k1	0	TL_MACHINE_CSE first_lookups=5598 hits=418 reused_value_numbers=436
+off	k0-pgr0	0	TL_MACHINE_CSE first_lookups=4624 hits=358 reused_value_numbers=375
+off	k0-pgr1	0	TL_MACHINE_CSE first_lookups=4638 hits=362 reused_value_numbers=379
+off	k0-pgr2	0	TL_MACHINE_CSE first_lookups=5315 hits=426 reused_value_numbers=445
+off	k1	0	TL_MACHINE_CSE first_lookups=5534 hits=437 reused_value_numbers=455

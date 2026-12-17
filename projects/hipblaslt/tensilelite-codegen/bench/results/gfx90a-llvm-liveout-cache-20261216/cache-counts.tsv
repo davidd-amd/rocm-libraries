@@ -1,0 +1,8 @@
+on	k0-pgr0	0	TL_LIVEOUT_RANGE calls=51004 hits=40780
+on	k0-pgr1	0	TL_LIVEOUT_RANGE calls=53272 hits=42881
+on	k0-pgr2	0	TL_LIVEOUT_RANGE calls=62843 hits=51786
+on	k1	0	TL_LIVEOUT_RANGE calls=47977 hits=40425
+off	k0-pgr0	0	TL_LIVEOUT_RANGE calls=50796 hits=40074
+off	k0-pgr1	0	TL_LIVEOUT_RANGE calls=53186 hits=42210
+off	k0-pgr2	0	TL_LIVEOUT_RANGE calls=62360 hits=50908
+off	k1	0	TL_LIVEOUT_RANGE calls=34544 hits=28472

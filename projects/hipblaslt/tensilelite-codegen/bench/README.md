@@ -868,6 +868,11 @@ cases. The block lookup cache had zero hits. Both experiments preserved
 register-coalescing output and final code bytes across gfx90a, gfx942
 and gfx950. [Results and patches](results/gfx90a-live-range-worklists-20261216/README.md)
 
+The later [predecessor live-out cache](results/gfx90a-llvm-liveout-cache-20261216/README.md)
+shortened register coalescing but gave mixed full-generation BOLT results.
+[MachineCSE lookup reuse](results/gfx90a-llvm-machine-cse-20261216/README.md)
+removed repeated lookups with no clear BOLT gain.
+
 ### Register aliases and common super-register classes
 
 LLVM looked up roughly 15,000 register alias lists per gfx90a request.
