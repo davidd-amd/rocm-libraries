@@ -1,0 +1,76 @@
+--- a/projects/hipblaslt/tensilelite-codegen/app/k0-configuration.hpp
++++ b/projects/hipblaslt/tensilelite-codegen/app/k0-configuration.hpp
+@@ -9,7 +9,7 @@
+ namespace tensilelite::app {
+
+ inline constexpr kernel::configuration k0_configuration{
+-    {32,32},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout};
++    {32,64},32,{32,16,1},{16,16,16},512,k0_launch_argument_layout};
+ inline constexpr kernel::request k0_request{kernel::target::gfx950,0,k0_configuration};
+
+ constexpr std::string_view invalid_k0_configuration_field(const kernel::configuration& config) {
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-ordinary.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-ordinary.cpp
+@@ -142,7 +142,7 @@
+     const auto intervals = is_k1 ? app::k1_lds_padding_intervals : ordinary_lds_padding_intervals;
+     const auto layout = make_ordinary_lds_layout(config, intervals);
+     const auto prefetch = config.prefetch_global_read.value_or(
+-        is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
++        is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::two_blocks_ahead);
+     const auto staging = id == kernel::configuration_id::k0
+         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
+ #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-lds-reduction.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-lds-reduction.cpp
+@@ -496,8 +496,8 @@
+         return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
+                                    storage, mode, scalar_widths);
+
+-    const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : wide_staging_elements,
+-                                     staging == staging_mode::wide_a ? 1 : wide_staging_elements};
++    const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : config.macro_tile[1] == 64 ? 2 : wide_staging_elements,
++                                     staging == staging_mode::wide_a ? 1 : config.macro_tile[0] == 64 ? 2 : wide_staging_elements};
+     static_assert(ordinary_lds_alignment % wide_staging_bytes == 0);
+     static_assert(ordinary_lds_padding_bytes[0] % wide_staging_bytes == 0);
+     static_assert(ordinary_lds_padding_bytes[1] % wide_staging_bytes == 0);
+--- a/projects/hipblaslt/tensilelite-codegen/bench/k0-bench.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/bench/k0-bench.cpp
+@@ -376,14 +376,34 @@
+         kernels.push_back({"rocke", rocke->function});
+     }
+     std::size_t size = sizeof(args);
+-    void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
+-                  HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
++    const auto geometry = [&](unsigned m, unsigned n) {
++        auto packed = args;
++        packed.groups = ((args.m + m - 1) / m) * ((args.n + n - 1) / n) * args.batches;
++        return packed;
++    };
++    auto tile64x32_args = geometry(64, 32);
++    auto tile32x64_args = geometry(32, 64);
++    auto tile64x64_args = geometry(64, 64);
+     auto enqueue = [&](const kernel& current, bool direct_events) {
+         if (rocke && current.function == rocke->function) {
+             rocke->launch(args, hip.stream);
+         } else if (current.function) {
+-            check(hipExtModuleLaunchKernel(current.function, args.groups * threads, 1, 1, threads, 1, 1,
+-                                           0, hip.stream, nullptr, extra,
++            auto* packed = &args;
++            auto local_threads = threads;
++            if (current.label.starts_with("llvm-64x32")) {
++                packed = &tile64x32_args;
++                local_threads = 512;
++            } else if (current.label == "llvm-32x64-both") {
++                packed = &tile32x64_args;
++                local_threads = 512;
++            } else if (current.label == "llvm-64x64-both") {
++                packed = &tile64x64_args;
++                local_threads = 1024;
++            }
++            void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packed,
++                          HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
++            check(hipExtModuleLaunchKernel(current.function, packed->groups * local_threads,
++                                           1, 1, local_threads, 1, 1, 0, hip.stream, nullptr, extra,
+                                            direct_events ? hip.start : nullptr, direct_events ? hip.stop : nullptr, 0),
+                   "launch K0");
+         } else {

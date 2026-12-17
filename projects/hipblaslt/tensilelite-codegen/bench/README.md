@@ -1698,6 +1698,29 @@ and 10 warmup rounds. The duplicate LLVM image was 0.38% slower by paired
 median (middle half −1.00% to +1.40%). This run used an MI300X and the
 earlier gfx942 rocKE comparison used an MI308X.
 
+A fresh MI300X allocation explicitly selected algorithm `252336` and
+passed all 15 correctness cases. It reproduced the advantage at
+**78.10% less paired GPU time** than wide LLVM (middle half 77.93% to
+78.31% less). The same-image control had a paired median of −0.13%
+(middle half −1.30% to +0.80%). The separate four-arm run in that
+allocation also verified the gfx942 rocKE 64×64 object, including
+both FP32 sentinel placements. In that run rocKE took 3.85× the wide
+LLVM time and 17.47× the time of algorithm `252336` by paired median.
+
+On gfx950, an exact `large` correctness check with algorithm `64013`
+also passed. That solution required 44 MiB of workspace, within the
+same 128 MiB cap.
+
+### Local gfx90a catalog coverage
+
+On one local MI210, the container with the gfx90a ROCm 10.2 SDK returned
+one candidate when asked for 32. Enumerating the installed catalog for
+the exact transpose and data-type combination and checking workload
+support also yielded one solution. Algorithm `16093`
+(`MT32x32x32_MI16x16x1`, version code `100500`, revision `8faffed0f`)
+passed CPU and padding verification with wide LLVM on `large`. That
+installed catalog supplied no larger-tile comparison for these layouts.
+
 ### Performance with a larger rocKE tile on MI350X
 
 For the gfx950 `large` case, use `--tile 128` with the rocKE emitter
@@ -1727,6 +1750,63 @@ sentinels and exact correctness for a 128×128 `compv4` variant and a
 than 128×128 `mem`, respectively. The duplicate LLVM control's middle
 half ranged from −2.72% to +3.06% in that diagnostic. The 256×128
 variant still took 2.64× wide LLVM K0 and 17.41× hipBLASLt.
+
+### Performance of diagnostic LLVM geometries on MI350X
+
+The scratch generator kept depth 32, prefetch 2, device LTO off, and one
+16×16×16 MFMA tile per wave. It used 256 threads for 32×32, 512 for
+64×32 and 32×64, and 1,024 for 64×64. The 32×32 wide-both reference
+rebuilt from the same generator and toolchain with identical bytes.
+The harness set the workgroup count for each tile while preserving the
+176-byte argument segment. All five diagnostic profiles passed all 15
+workloads against the CPU reference and installed hipBLASLt.
+
+On `large`, 64×32 with A-only staging took 10.83% less paired GPU time
+than 32×32 with A-only staging. Widening B to two FP16 elements per
+load then reduced the 64×32 profile's time by another 17.31% in a
+separate paired run. In the final comparison, the compiler used four
+or two FP16 elements per wide load to fit the number of participating
+threads.
+
+| LLVM tile | FP16 values per A/B load | Paired change vs 32×32 wide-both, median (p25–p75) |
+| --- | --- | ---: |
+| 32×32 | 4 / 1 | +51.55% (+49.36% to +53.38%) |
+| 64×32 | 4 / 1 | +33.88% (+32.75% to +35.46%) |
+| 64×32 | 4 / 2 | +10.37% (+9.86% to +11.42%) |
+| 32×64 | 2 / 4 | −2.34% (−3.47% to −1.25%) |
+| 64×64 | 2 / 2 | +3.04% (+1.80% to +4.94%) |
+
+The fresh `large` allocation used a duplicate of the 32×32 wide-both
+object as its control. The 32×64 profile took **2.68% less paired GPU
+time** (middle half 1.69% to 3.46% less) across 31 rounds with two
+launches per sample, after 10 warmup rounds. The duplicate control's
+paired median was +0.29% (middle half −0.72% to +1.38%). The selected
+256×256 hipBLASLt solution, algorithm `63943`, took 85.60% less time
+than 32×32 wide-both in that allocation.
+
+The 32×64 object had SHA-256
+`628f729a4632c3f35818d0f87550ad42a44c98fdd44d02b61aa5de382ed06c63`.
+Its experimental configuration came from `094b13b6f55`.
+
+A further allocation checked the other timed shapes against the
+same 32×32 reference. Each row used 31 paired rounds after 10 warmups.
+Both images and hipBLASLt algorithm `62155` passed exact output and
+padding verification. The aligned change overlaps the control.
+
+| Workload | Launches per sample | 32×64 change, median (p25–p75) | Identical control, median (p25–p75) |
+| --- | ---: | ---: | ---: |
+| `aligned` | 64 | −0.65% (−1.01% to −0.40%) | −0.18% (−0.56% to +0.06%) |
+| `short-k` | 256 | −1.29% (−1.55% to −1.13%) | +0.02% (−0.14% to +0.31%) |
+| `k-tail` | 32 | −4.16% (−4.38% to −3.63%) | +0.09% (−0.27% to +0.61%) |
+
+Apply the experiment patch to an isolated checkout of `094b13b6f55`.
+Build `generator-llvm-ordinary` with `TL_ENABLE_LLVM_ORDINARY=ON`,
+`TL_ENABLE_LLVM_LDS_PILOT=ON`, and `TL_ENABLE_LLVM_K0_WIDE_STAGING=ON`.
+Use the pinned LLVM 22 SDK with LTO off and assemble and link the output
+of `--emit-config k0 --target gfx950`. Pass the linked object to the
+standalone benchmark with label `llvm-32x64-both` and load two copies
+of the 32×32 wide-both reference under separate labels.
+[Experiment patch](results/gfx950-llvm-geometry-20261217/llvm-32x64.patch)
 
 ## Time grouped K1 separately
 
