@@ -2414,6 +2414,13 @@ workgroup tile boundaries, K from 1 through 64, and four input memory
 layouts. The layouts include aligned bases, odd strides, and independently
 shifted A and B bases. Every dispatch compares D and its padding.
 
+Use `--fractional-grid` to run 11,664 additional cases with deterministic
+fractional FP16 inputs and matrix addresses above 4 GiB. The oracle
+uses independent fixed-point dot products, with exact FP32 sums for
+the generated inputs. It covers one or two batches, negative alpha,
+beta zero or one, and K values through 513. It verifies every output
+and all D padding.
+
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
 workgroup. It preserves the captured 144-byte launch layout and
 196-byte external record stride. In rocJitsu, both the packed and

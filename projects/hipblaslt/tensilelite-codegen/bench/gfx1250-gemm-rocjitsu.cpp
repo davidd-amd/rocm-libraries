@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -132,15 +133,19 @@ struct gemm_replay_options
     bool pointer_array = false;
     bool wrong_second_a = false;
     bool print_summary = true;
+    bool high_addresses = false;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
-                const k0_bench::workload& workload, gemm_replay_options options = {})
+                const k0_bench::workload& workload, const k0_bench::problem& data,
+                gemm_replay_options options)
 {
-    const k0_bench::problem data(workload);
     auto packet = data.args;
-    const auto strided_a = a_base + workload.shift_a * sizeof(std::uint16_t);
-    const auto strided_b = b_base + workload.shift_b * sizeof(std::uint16_t);
+    const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
+    const auto strided_a = a_base + address_offset + workload.shift_a * sizeof(std::uint16_t);
+    const auto strided_b = b_base + address_offset + workload.shift_b * sizeof(std::uint16_t);
+    const auto strided_c = c_base + address_offset;
+    const auto strided_d = d_base + address_offset;
     const std::array bases{a_base, b_base, c_base, d_base};
     constexpr std::array tables{0x600000UL, 0x610000UL, 0x620000UL, 0x630000UL};
     const auto batch_span = [](auto& data, unsigned batch, unsigned batches) {
@@ -158,8 +163,8 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     } else {
         packet.a = packet.alpha == 0 ? 0 : strided_a;
         packet.b = packet.alpha == 0 ? 0 : strided_b;
-        packet.c = packet.beta == 0 ? 0 : c_base;
-        packet.d = d_base;
+        packet.c = packet.beta == 0 ? 0 : strided_c;
+        packet.d = strided_d;
     }
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
@@ -168,8 +173,8 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         if (!options.pointer_array) {
             upload(std::as_bytes(std::span(data.a)), strided_a);
             upload(std::as_bytes(std::span(data.b)), strided_b);
-            upload(std::as_bytes(std::span(data.c)), c_base);
-            upload(std::as_bytes(std::span(pristine)), d_base);
+            upload(std::as_bytes(std::span(data.c)), strided_c);
+            upload(std::as_bytes(std::span(pristine)), strided_d);
             return;
         }
         for (unsigned matrix = 0; matrix < bases.size(); ++matrix) {
@@ -188,7 +193,7 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         for (unsigned batch = 0; batch < packet.batches; ++batch) {
             auto batch_output = batch_span(output, batch, packet.batches);
             const auto base = options.pointer_array ? matrix_address(3, batch)
-                                           : d_base + batch * batch_output.size_bytes();
+                                           : strided_d + batch * batch_output.size_bytes();
             for (std::size_t i = 0; i < batch_output.size(); ++i)
                 batch_output[i] = read(base + i * sizeof(float));
         }
@@ -207,6 +212,12 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         std::cout << workload.name << " matched " << cells << " CPU GEMM cells and preserved "
                   << output.size() - cells << " padding slots\n";
     return true;
+}
+
+bool check_gemm(const char* profile, const char* image, const char* symbol,
+                const k0_bench::workload& workload, gemm_replay_options options = {})
+{
+    return check_gemm(profile, image, symbol, workload, k0_bench::problem(workload), options);
 }
 
 void check_operand_grid(const char* profile, const char* image, const char* symbol)
@@ -230,6 +241,70 @@ void check_operand_grid(const char* profile, const char* image, const char* symb
                     ++dispatches;
                 }
     std::cout << dispatches << " gfx1250 operand-grid cases matched CPU GEMM and D padding\n";
+}
+
+k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt19937& random)
+{
+    k0_bench::problem data(workload);
+    const auto& args = data.args;
+    std::vector<int> a(data.a.size()), b(data.b.size());
+    const auto coefficient = [&] { return static_cast<int>((random() >> 7) % 63) - 31; };
+    const auto fp16 = [](int numerator, float scale) {
+        return std::bit_cast<std::uint16_t>(static_cast<_Float16>(numerator * scale));
+    };
+    for (unsigned batch = 0; batch < args.batches; ++batch) {
+        for (unsigned row = 0; row < args.m; ++row)
+            for (unsigned k = 0; k < args.k; ++k) {
+                const auto slot = batch * args.batch_a + row * args.stride_a + k;
+                a[slot] = coefficient();
+                data.a[slot] = fp16(a[slot], 1.0f / 32);
+            }
+        for (unsigned k = 0; k < args.k; ++k)
+            for (unsigned col = 0; col < args.n; ++col) {
+                const auto slot = batch * args.batch_b + k * args.stride_b + col;
+                b[slot] = coefficient();
+                data.b[slot] = fp16(b[slot], 1.0f / 64);
+            }
+        for (unsigned col = 0; col < args.n; ++col)
+            for (unsigned row = 0; row < args.m; ++row) {
+                const auto d = batch * args.batch_d + col * args.stride_d + row;
+                const auto c = batch * args.batch_c + col * args.stride_c + row;
+                int dot = 0;
+                for (unsigned k = 0; k < args.k; ++k)
+                    dot += a[batch * args.batch_a + row * args.stride_a + k] *
+                           b[batch * args.batch_b + k * args.stride_b + col];
+                // The numerator fits in FP32 exactly for every K in the fixture.
+                data.expected[d] = args.alpha * (dot / 2048.0f) + args.beta * data.c[c];
+            }
+    }
+    return data;
+}
+
+void check_fractional_grid(const char* profile, const char* image, const char* symbol)
+{
+    constexpr std::array extents{7u, 8u, 9u, 15u, 16u, 17u, 31u, 32u, 33u};
+    constexpr std::array long_k{95u, 96u, 97u, 127u, 128u, 129u, 257u, 513u};
+    std::size_t dispatches = 0;
+    std::mt19937 random(1250);
+    const auto check_k = [&](unsigned k) {
+        for (unsigned m : extents)
+            for (unsigned n : extents)
+                for (unsigned layout = 0; layout < 2; ++layout) {
+                    const auto name = "fractional " + std::to_string(m) + "x" + std::to_string(n) +
+                                      "x" + std::to_string(k) + " layout " + std::to_string(layout);
+                    const k0_bench::workload workload{name, m, n, k, 1 + layout,
+                        layout, layout, layout, 0, float(layout), -0.5f};
+                    const auto data = fractional_problem(workload, random);
+                    check_gemm(profile, image, symbol, workload, data,
+                               {.print_summary = false, .high_addresses = true});
+                    ++dispatches;
+                }
+    };
+    for (unsigned k = 1; k <= 64; ++k)
+        check_k(k);
+    for (unsigned k : long_k)
+        check_k(k);
+    std::cout << dispatches << " seeded fractional gfx1250 cases above 4 GiB matched CPU GEMM and D padding\n";
 }
 
 // Offsets after byte 128 are the runtime-managed fields in the original gfx1250 image.
@@ -526,6 +601,10 @@ int main(int argc, char** argv)
             check_operand_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--fractional-grid") {
+            check_fractional_grid(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--k1") {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
@@ -538,7 +617,7 @@ int main(int argc, char** argv)
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
-                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --conversion-image IMAGE]");
+                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         for (const auto& workload : k0_bench::pointer_array_workloads)
