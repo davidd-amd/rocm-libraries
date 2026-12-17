@@ -2285,8 +2285,8 @@ The shared LLVM generator builds gfx1250 K0 with four Wave32 waves per
 of a wave read K offsets 0–7 and 16–23, or 8–15 and 24–31, respectively.
 Each lane stores eight consecutive columns in its output row. The kernel
 keeps the original K0 argument records and uses 128 work-items per
-workgroup. This configuration uses scalar operand loads with no LDS
-prefetch and device LTO off.
+workgroup. The scalar configuration uses no LDS prefetch and supports
+both device LTO settings.
 
 The CPU checks were run with host Clang 20.1.2 and the ROCm 7.2.4 AMD LLVM
 22.0.0git SDK. The gfx1250 CTest checks repeatability, the WMMA instruction,
@@ -2388,6 +2388,16 @@ workspace.
 "$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
   build-gfx1250/k0.hsaco "$symbol" --conversion-image "$original_gfx1250_helpers"
 ```
+
+Use a separate CMake build directory and `-DTL_ENABLE_LLVM_LTO=ON` to
+build the same requests with device LTO. Set `TL_LLVM_DEVICE_CLANG` to
+the AMD Clang from the matching LLVM SDK. The link consumes the gfx1250
+tile-count helper bitcode and inlines it into both kernels. The LTO-on
+and LTO-off images match the same CPU outputs in rocJitsu, including
+split-K conversion and both grouped routes. With the pinned SDK at O2,
+the linked metadata reports 74 → 70 SGPRs for K0 and 72 → 66 for K1.
+VGPR counts remain 70 and 68 respectively. GPU timings are needed to
+determine whether the change affects runtime.
 
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
 workgroup. It preserves the captured 144-byte launch layout and

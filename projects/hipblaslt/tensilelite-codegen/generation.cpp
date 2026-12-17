@@ -75,7 +75,8 @@ result<generated> generate(const request& selection) {
     if (selection.processor == target::gfx1100 || selection.processor == target::gfx1250) {
         const std::string processor = selection.processor == target::gfx1250 ? "gfx1250" : "gfx1100";
 #ifdef TL_ENABLE_LLVM_LTO
-        return diagnostic{error_code::unsupported_target,processor + " " + std::string(name) + " requires device LTO off"};
+        if (selection.processor == target::gfx1100)
+            return diagnostic{error_code::unsupported_target,"gfx1100 K0 requires device LTO off"};
 #endif
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
             return diagnostic{error_code::invalid_configuration,processor + " K0 requires PrefetchGlobalRead 0"};
