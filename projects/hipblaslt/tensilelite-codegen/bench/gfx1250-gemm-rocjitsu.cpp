@@ -17,6 +17,7 @@
 #include <cmath>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -706,11 +707,18 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
 
 enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias };
 
+struct grouped_mapping {
+    unsigned prefix;
+    int block;
+    workgroup_mapping stripe;
+};
+
 struct grouped_replay_options {
     grouped_case mode = grouped_case::gemm;
     std::mt19937* fractional_rng = nullptr;
     bool high_addresses = false;
     bool print_summary = true;
+    std::optional<grouped_mapping> mapping = std::nullopt;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -761,11 +769,36 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         inputs.push_back(packet);
     }
     const k1_bench::grouped_launch grouped(inputs, route);
-    const auto packet = grouped.arguments(record_base);
+    auto packet = grouped.arguments(record_base);
+    auto physical_groups = grouped.groups;
+    std::vector<std::vector<bool>> active_tiles;
+    if (options.mapping) {
+        const auto [prefix, block, stripe] = *options.mapping;
+        physical_groups = prefix;
+        packet.mapping = static_cast<std::uint16_t>(block) | (stripe.xcc << 16) | (stripe.chunk << 22);
+        const auto order = interleaved_groups(grouped.groups, stripe.xcc, stripe.chunk);
+        std::vector<bool> active_groups(grouped.groups, false);
+        for (unsigned i = 0; i < prefix; ++i)
+            active_groups[order[i]] = true;
+        unsigned record_start = 0;
+        for (const auto& input : inputs) {
+            constexpr auto tile = k1_bench::config.macro_tile;
+            const auto rows = (input.m + tile[0] - 1) / tile[0];
+            const auto columns = (input.n + tile[1] - 1) / tile[1];
+            const auto mapped = mapped_tiles(rows, columns, block);
+            auto& active = active_tiles.emplace_back(rows * columns * input.batches, false);
+            for (unsigned batch = 0; batch < input.batches; ++batch) {
+                const auto batch_start = batch * rows * columns;
+                for (unsigned group = 0; group < mapped.size(); ++group)
+                    active[batch_start + mapped[group]] = active_groups[record_start + batch_start + group];
+            }
+            record_start += active.size();
+        }
+    }
     std::size_t cells = 0;
     std::size_t padding = 0;
     bool second_record_failed = false;
-    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), grouped.groups,
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), physical_groups,
            k1_bench::config.max_workgroup_size / 2, [&](const auto& upload) {
         upload(std::span(grouped.records), record_base);
         for (std::size_t i = 0; i < workloads.size(); ++i) {
@@ -786,7 +819,20 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     }, [&](const auto& read) {
         for (std::size_t i = 0; i < workloads.size(); ++i)
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
-                const float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
+                float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
+                if (options.mapping && expected != k0_bench::unwritten) {
+                    constexpr auto tile = k1_bench::config.macro_tile;
+                    const auto& input = inputs[i];
+                    const auto rows = (input.m + tile[0] - 1) / tile[0];
+                    const auto columns = (input.n + tile[1] - 1) / tile[1];
+                    const auto batch = slot / input.batch_d;
+                    const auto cell = slot % input.batch_d;
+                    const auto row = cell % input.stride_d;
+                    const auto column = cell / input.stride_d;
+                    const auto group = (batch * columns + column / tile[1]) * rows + row / tile[0];
+                    if (!active_tiles[i][group])
+                        expected = k0_bench::unwritten;
+                }
                 const float observed = read(address(i, 3) + slot * sizeof(float));
                 const bool is_padding = expected == k0_bench::unwritten;
                 if (observed != expected) {
@@ -885,6 +931,34 @@ void check_grouped_record_boundaries(const char* profile, const char* image, con
     }
 }
 
+void check_grouped_mapping(const char* profile, const char* image, const char* symbol)
+{
+    constexpr k0_bench::workload records[]{
+        {"empty-first", 0, 17, 32},
+        {"aligned-rectangle", 48, 32, 96},
+        {"empty-between", 17, 0, 64},
+        {"batched-edge-rectangle", 17, 33, 65, 2, 0, 1, 0, 0, 1},
+        {"partial-k-beta", 19, 31, 97, 1, 4, 0, 0, 0, 2},
+    };
+    unsigned groups = 0;
+    for (const auto& record : records)
+        groups += k1_bench::workgroups(k0_bench::problem(record).args);
+    constexpr workgroup_mapping stripes[]{{1, 0}, {2, 0}, {4, 0}, {2, 4}, {4, 8}};
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        unsigned launches = 0;
+        for (int block : {-3, -2, 0, 2, 3})
+            for (auto stripe : stripes)
+                for (unsigned prefix = 1; prefix <= groups; ++prefix) {
+                    check_grouped(profile, image, symbol, records, route,
+                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .print_summary = false,
+                         .mapping = grouped_mapping{prefix, block, stripe}});
+                    ++launches;
+                }
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 partial mapping: "
+                  << launches << " launches wrote exactly the expected output tiles\n";
+    }
+}
+
 }
 
 int main(int argc, char** argv)
@@ -910,6 +984,10 @@ int main(int argc, char** argv)
             check_grouped_record_boundaries(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-mapping-grid") {
+            check_grouped_mapping(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
             check_mapping(argv[1], argv[2], argv[3]);
             return 0;
@@ -931,7 +1009,8 @@ int main(int argc, char** argv)
         if (argc != 4 && !convert)
             throw std::invalid_argument(
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
-                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --mapping-grid | --conversion-image IMAGE]");
+                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --k1-mapping-grid | "
+                "--mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

@@ -2507,6 +2507,7 @@ sim="$rocjitsu_src/configs/gfx1250_mi455x.json"
 "$replay" "$sim" "$image" "$symbol" --k1
 "$replay" "$sim" "$image" "$symbol" --k1-prefetch-grid
 "$replay" "$sim" "$image" "$symbol" --k1-record-boundaries
+"$replay" "$sim" "$image" "$symbol" --k1-mapping-grid
 ```
 
 The grouped grid uses the same seeded inputs through the packed and external
@@ -2518,6 +2519,10 @@ and its padding against CPU GEMM.
 The record-boundary check grows the group to 129 records. Empty M and N
 records sit next to active records to exercise repeated workgroup offsets
 in the packed table and in the external scan.
+
+The mapping grid launches prefixes of the full workgroup grid and checks
+exactly which tiles each prefix can write. It exercises positive and
+negative block mapping and XCC stripes across grouped record boundaries.
 
 ### Prepare gfx1250 images for a hardware comparison
 
