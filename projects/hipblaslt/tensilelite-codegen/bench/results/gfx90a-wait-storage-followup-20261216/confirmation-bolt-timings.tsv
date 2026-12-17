@@ -1,0 +1,737 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-followup	102.305
+on	k0-pgr2	generation	0	wait-both	104.807
+on	k0-pgr2	generation	1	wait-followup	99.584
+on	k0-pgr2	generation	1	wait-both	103.621
+on	k0-pgr2	generation	2	wait-followup	98.844
+on	k0-pgr2	generation	2	wait-both	104.081
+on	k0-pgr2	generation	3	wait-both	94.890
+on	k0-pgr2	generation	3	wait-followup	93.909
+on	k0-pgr2	generation	4	wait-followup	95.333
+on	k0-pgr2	generation	4	wait-both	104.716
+on	k0-pgr2	generation	5	wait-both	95.500
+on	k0-pgr2	generation	5	wait-followup	96.173
+on	k0-pgr2	generation	6	wait-both	101.181
+on	k0-pgr2	generation	6	wait-followup	100.111
+on	k0-pgr2	generation	7	wait-followup	95.636
+on	k0-pgr2	generation	7	wait-both	97.699
+on	k0-pgr2	generation	8	wait-followup	97.460
+on	k0-pgr2	generation	8	wait-both	102.972
+on	k0-pgr2	generation	9	wait-both	109.170
+on	k0-pgr2	generation	9	wait-followup	99.170
+on	k0-pgr2	generation	10	wait-both	98.803
+on	k0-pgr2	generation	10	wait-followup	95.844
+on	k0-pgr2	generation	11	wait-followup	96.969
+on	k0-pgr2	generation	11	wait-both	98.285
+on	k0-pgr2	generation	12	wait-both	96.046
+on	k0-pgr2	generation	12	wait-followup	94.383
+on	k0-pgr2	generation	13	wait-both	94.844
+on	k0-pgr2	generation	13	wait-followup	98.345
+on	k0-pgr2	generation	14	wait-both	100.663
+on	k0-pgr2	generation	14	wait-followup	96.276
+on	k0-pgr2	generation	15	wait-both	98.867
+on	k0-pgr2	generation	15	wait-followup	99.472
+on	k0-pgr2	generation	16	wait-followup	100.365
+on	k0-pgr2	generation	16	wait-both	96.732
+on	k0-pgr2	generation	17	wait-both	95.416
+on	k0-pgr2	generation	17	wait-followup	98.384
+on	k0-pgr2	generation	18	wait-followup	99.941
+on	k0-pgr2	generation	18	wait-both	96.447
+on	k0-pgr2	generation	19	wait-both	96.420
+on	k0-pgr2	generation	19	wait-followup	97.051
+on	k0-pgr2	generation	20	wait-both	97.943
+on	k0-pgr2	generation	20	wait-followup	98.028
+on	k0-pgr2	generation	21	wait-followup	101.269
+on	k0-pgr2	generation	21	wait-both	107.372
+on	k0-pgr2	generation	22	wait-followup	98.369
+on	k0-pgr2	generation	22	wait-both	115.646
+on	k0-pgr2	generation	23	wait-followup	100.880
+on	k0-pgr2	generation	23	wait-both	106.292
+on	k0-pgr2	generation	24	wait-both	100.982
+on	k0-pgr2	generation	24	wait-followup	101.846
+on	k0-pgr2	generation	25	wait-both	98.081
+on	k0-pgr2	generation	25	wait-followup	96.318
+on	k0-pgr2	generation	26	wait-followup	100.666
+on	k0-pgr2	generation	26	wait-both	100.854
+on	k0-pgr2	generation	27	wait-followup	98.766
+on	k0-pgr2	generation	27	wait-both	95.205
+on	k0-pgr2	generation	28	wait-both	98.305
+on	k0-pgr2	generation	28	wait-followup	98.600
+on	k0-pgr2	generation	29	wait-both	100.953
+on	k0-pgr2	generation	29	wait-followup	97.768
+on	k0-pgr2	generation	30	wait-followup	97.631
+on	k0-pgr2	generation	30	wait-both	98.255
+on	k0-pgr2	generation	31	wait-followup	98.710
+on	k0-pgr2	generation	31	wait-both	98.509
+on	k0-pgr2	generation	32	wait-followup	96.668
+on	k0-pgr2	generation	32	wait-both	97.426
+on	k0-pgr2	generation	33	wait-both	98.626
+on	k0-pgr2	generation	33	wait-followup	97.082
+on	k0-pgr2	generation	34	wait-both	97.755
+on	k0-pgr2	generation	34	wait-followup	98.584
+on	k0-pgr2	generation	35	wait-followup	96.461
+on	k0-pgr2	generation	35	wait-both	96.975
+on	k0-pgr2	generation	36	wait-followup	97.846
+on	k0-pgr2	generation	36	wait-both	97.008
+on	k0-pgr2	generation	37	wait-both	96.695
+on	k0-pgr2	generation	37	wait-followup	96.085
+on	k0-pgr2	generation	38	wait-followup	95.595
+on	k0-pgr2	generation	38	wait-both	96.514
+on	k0-pgr2	generation	39	wait-both	98.777
+on	k0-pgr2	generation	39	wait-followup	97.560
+on	k0-pgr2	generation	40	wait-both	98.092
+on	k0-pgr2	generation	40	wait-followup	98.529
+on	k0-pgr2	generation	41	wait-followup	101.135
+on	k0-pgr2	generation	41	wait-both	98.072
+on	k0-pgr2	generation	42	wait-followup	96.796
+on	k0-pgr2	generation	42	wait-both	98.716
+on	k0-pgr2	generation	43	wait-followup	97.481
+on	k0-pgr2	generation	43	wait-both	101.210
+on	k0-pgr2	generation	44	wait-followup	101.738
+on	k0-pgr2	generation	44	wait-both	101.041
+on	k0-pgr2	generation	45	wait-both	100.793
+on	k0-pgr2	generation	45	wait-followup	96.088
+on	k0-pgr2	generation	46	wait-followup	96.647
+on	k0-pgr2	generation	46	wait-both	97.851
+on	k0-pgr2	generation	47	wait-followup	96.353
+on	k0-pgr2	generation	47	wait-both	96.571
+on	k0-pgr2	generation	48	wait-both	96.706
+on	k0-pgr2	generation	48	wait-followup	95.953
+on	k0-pgr2	generation	49	wait-both	95.261
+on	k0-pgr2	generation	49	wait-followup	94.283
+on	k0-pgr2	generation	50	wait-both	95.888
+on	k0-pgr2	generation	50	wait-followup	97.645
+on	k0-pgr2	generation	51	wait-both	97.849
+on	k0-pgr2	generation	51	wait-followup	93.794
+on	k0-pgr2	generation	52	wait-followup	94.746
+on	k0-pgr2	generation	52	wait-both	95.514
+on	k0-pgr2	generation	53	wait-both	96.057
+on	k0-pgr2	generation	53	wait-followup	97.558
+on	k0-pgr2	generation	54	wait-both	98.113
+on	k0-pgr2	generation	54	wait-followup	96.171
+on	k0-pgr2	generation	55	wait-followup	95.850
+on	k0-pgr2	generation	55	wait-both	96.631
+on	k0-pgr2	generation	56	wait-followup	95.867
+on	k0-pgr2	generation	56	wait-both	98.221
+on	k0-pgr2	generation	57	wait-followup	101.027
+on	k0-pgr2	generation	57	wait-both	97.130
+on	k0-pgr2	generation	58	wait-both	96.912
+on	k0-pgr2	generation	58	wait-followup	97.258
+on	k0-pgr2	generation	59	wait-followup	96.495
+on	k0-pgr2	generation	59	wait-both	96.912
+on	k0-pgr2	generation	60	wait-both	95.889
+on	k0-pgr2	generation	60	wait-followup	95.007
+on	k0-pgr2	generation	61	wait-followup	96.508
+on	k0-pgr2	generation	61	wait-both	98.404
+on	k0-pgr2	generation	62	wait-followup	94.973
+on	k0-pgr2	generation	62	wait-both	96.417
+on	k0-pgr2	generation	63	wait-both	94.783
+on	k0-pgr2	generation	63	wait-followup	94.287
+on	k0-pgr2	wait planning	0	wait-both	0.849
+on	k0-pgr2	wait planning	0	wait-followup	0.618
+on	k0-pgr2	wait planning	1	wait-followup	0.629
+on	k0-pgr2	wait planning	1	wait-both	0.859
+on	k0-pgr2	wait planning	2	wait-both	0.851
+on	k0-pgr2	wait planning	2	wait-followup	0.594
+on	k0-pgr2	wait planning	3	wait-both	0.819
+on	k0-pgr2	wait planning	3	wait-followup	0.604
+on	k0-pgr2	wait planning	4	wait-both	0.867
+on	k0-pgr2	wait planning	4	wait-followup	0.647
+on	k0-pgr2	wait planning	5	wait-both	0.871
+on	k0-pgr2	wait planning	5	wait-followup	0.620
+on	k0-pgr2	wait planning	6	wait-both	0.900
+on	k0-pgr2	wait planning	6	wait-followup	0.630
+on	k0-pgr2	wait planning	7	wait-both	0.893
+on	k0-pgr2	wait planning	7	wait-followup	0.668
+on	k0-pgr2	wait planning	8	wait-followup	0.635
+on	k0-pgr2	wait planning	8	wait-both	1.056
+on	k0-pgr2	wait planning	9	wait-followup	0.871
+on	k0-pgr2	wait planning	9	wait-both	0.899
+on	k0-pgr2	wait planning	10	wait-followup	0.641
+on	k0-pgr2	wait planning	10	wait-both	0.964
+on	k0-pgr2	wait planning	11	wait-both	1.109
+on	k0-pgr2	wait planning	11	wait-followup	0.672
+on	k0-pgr2	wait planning	12	wait-both	0.880
+on	k0-pgr2	wait planning	12	wait-followup	0.651
+on	k0-pgr2	wait planning	13	wait-followup	0.869
+on	k0-pgr2	wait planning	13	wait-both	0.864
+on	k0-pgr2	wait planning	14	wait-both	0.882
+on	k0-pgr2	wait planning	14	wait-followup	0.643
+on	k0-pgr2	wait planning	15	wait-followup	0.668
+on	k0-pgr2	wait planning	15	wait-both	0.959
+on	k0-pgr2	wait planning	16	wait-both	0.903
+on	k0-pgr2	wait planning	16	wait-followup	0.617
+on	k0-pgr2	wait planning	17	wait-both	0.878
+on	k0-pgr2	wait planning	17	wait-followup	0.620
+on	k0-pgr2	wait planning	18	wait-both	0.866
+on	k0-pgr2	wait planning	18	wait-followup	0.621
+on	k0-pgr2	wait planning	19	wait-followup	0.607
+on	k0-pgr2	wait planning	19	wait-both	0.850
+on	k0-pgr2	wait planning	20	wait-both	0.835
+on	k0-pgr2	wait planning	20	wait-followup	0.609
+on	k0-pgr2	wait planning	21	wait-followup	0.612
+on	k0-pgr2	wait planning	21	wait-both	0.845
+on	k0-pgr2	wait planning	22	wait-followup	0.593
+on	k0-pgr2	wait planning	22	wait-both	0.856
+on	k0-pgr2	wait planning	23	wait-both	0.852
+on	k0-pgr2	wait planning	23	wait-followup	0.616
+on	k0-pgr2	wait planning	24	wait-followup	0.669
+on	k0-pgr2	wait planning	24	wait-both	0.868
+on	k0-pgr2	wait planning	25	wait-followup	0.697
+on	k0-pgr2	wait planning	25	wait-both	0.914
+on	k0-pgr2	wait planning	26	wait-both	0.894
+on	k0-pgr2	wait planning	26	wait-followup	0.650
+on	k0-pgr2	wait planning	27	wait-both	0.847
+on	k0-pgr2	wait planning	27	wait-followup	0.630
+on	k1	generation	0	wait-both	97.343
+on	k1	generation	0	wait-followup	96.293
+on	k1	generation	1	wait-both	97.474
+on	k1	generation	1	wait-followup	97.327
+on	k1	generation	2	wait-both	100.304
+on	k1	generation	2	wait-followup	99.528
+on	k1	generation	3	wait-both	97.609
+on	k1	generation	3	wait-followup	95.934
+on	k1	generation	4	wait-followup	95.781
+on	k1	generation	4	wait-both	97.982
+on	k1	generation	5	wait-followup	100.161
+on	k1	generation	5	wait-both	96.886
+on	k1	generation	6	wait-followup	96.349
+on	k1	generation	6	wait-both	97.901
+on	k1	generation	7	wait-followup	97.247
+on	k1	generation	7	wait-both	102.333
+on	k1	generation	8	wait-followup	100.024
+on	k1	generation	8	wait-both	110.047
+on	k1	generation	9	wait-both	102.222
+on	k1	generation	9	wait-followup	99.587
+on	k1	generation	10	wait-both	100.637
+on	k1	generation	10	wait-followup	100.572
+on	k1	generation	11	wait-followup	95.569
+on	k1	generation	11	wait-both	98.735
+on	k1	generation	12	wait-followup	98.362
+on	k1	generation	12	wait-both	99.372
+on	k1	generation	13	wait-followup	96.960
+on	k1	generation	13	wait-both	101.538
+on	k1	generation	14	wait-both	103.771
+on	k1	generation	14	wait-followup	102.590
+on	k1	generation	15	wait-followup	97.193
+on	k1	generation	15	wait-both	98.820
+on	k1	generation	16	wait-both	98.474
+on	k1	generation	16	wait-followup	98.138
+on	k1	generation	17	wait-both	99.307
+on	k1	generation	17	wait-followup	98.115
+on	k1	generation	18	wait-both	101.516
+on	k1	generation	18	wait-followup	100.208
+on	k1	generation	19	wait-both	101.565
+on	k1	generation	19	wait-followup	97.458
+on	k1	generation	20	wait-both	94.402
+on	k1	generation	20	wait-followup	95.017
+on	k1	generation	21	wait-followup	95.677
+on	k1	generation	21	wait-both	98.105
+on	k1	generation	22	wait-followup	96.665
+on	k1	generation	22	wait-both	96.264
+on	k1	generation	23	wait-followup	96.428
+on	k1	generation	23	wait-both	99.631
+on	k1	generation	24	wait-both	97.539
+on	k1	generation	24	wait-followup	97.872
+on	k1	generation	25	wait-followup	98.243
+on	k1	generation	25	wait-both	99.956
+on	k1	generation	26	wait-both	100.726
+on	k1	generation	26	wait-followup	103.680
+on	k1	generation	27	wait-both	100.701
+on	k1	generation	27	wait-followup	101.667
+on	k1	generation	28	wait-followup	96.566
+on	k1	generation	28	wait-both	97.950
+on	k1	generation	29	wait-both	95.947
+on	k1	generation	29	wait-followup	97.372
+on	k1	generation	30	wait-both	95.677
+on	k1	generation	30	wait-followup	94.437
+on	k1	generation	31	wait-both	95.834
+on	k1	generation	31	wait-followup	95.730
+on	k1	generation	32	wait-both	96.747
+on	k1	generation	32	wait-followup	95.822
+on	k1	generation	33	wait-both	97.511
+on	k1	generation	33	wait-followup	95.526
+on	k1	generation	34	wait-followup	96.687
+on	k1	generation	34	wait-both	99.359
+on	k1	generation	35	wait-both	98.085
+on	k1	generation	35	wait-followup	95.989
+on	k1	generation	36	wait-followup	95.817
+on	k1	generation	36	wait-both	98.311
+on	k1	generation	37	wait-both	98.561
+on	k1	generation	37	wait-followup	95.720
+on	k1	generation	38	wait-followup	95.241
+on	k1	generation	38	wait-both	99.394
+on	k1	generation	39	wait-followup	97.382
+on	k1	generation	39	wait-both	97.110
+on	k1	generation	40	wait-followup	98.829
+on	k1	generation	40	wait-both	100.197
+on	k1	generation	41	wait-followup	97.602
+on	k1	generation	41	wait-both	93.534
+on	k1	generation	42	wait-followup	88.011
+on	k1	generation	42	wait-both	89.816
+on	k1	generation	43	wait-both	89.577
+on	k1	generation	43	wait-followup	88.684
+on	k1	generation	44	wait-followup	89.002
+on	k1	generation	44	wait-both	92.294
+on	k1	generation	45	wait-both	94.882
+on	k1	generation	45	wait-followup	91.775
+on	k1	generation	46	wait-both	92.296
+on	k1	generation	46	wait-followup	92.418
+on	k1	generation	47	wait-followup	90.833
+on	k1	generation	47	wait-both	91.237
+on	k1	generation	48	wait-both	90.548
+on	k1	generation	48	wait-followup	90.700
+on	k1	generation	49	wait-followup	90.602
+on	k1	generation	49	wait-both	91.606
+on	k1	generation	50	wait-followup	89.007
+on	k1	generation	50	wait-both	92.521
+on	k1	generation	51	wait-both	87.862
+on	k1	generation	51	wait-followup	87.287
+on	k1	generation	52	wait-both	89.812
+on	k1	generation	52	wait-followup	88.250
+on	k1	generation	53	wait-both	93.163
+on	k1	generation	53	wait-followup	88.156
+on	k1	generation	54	wait-both	91.087
+on	k1	generation	54	wait-followup	90.295
+on	k1	generation	55	wait-followup	90.258
+on	k1	generation	55	wait-both	96.317
+on	k1	generation	56	wait-followup	95.536
+on	k1	generation	56	wait-both	97.487
+on	k1	generation	57	wait-both	98.888
+on	k1	generation	57	wait-followup	101.826
+on	k1	generation	58	wait-both	95.675
+on	k1	generation	58	wait-followup	93.641
+on	k1	generation	59	wait-followup	96.106
+on	k1	generation	59	wait-both	97.186
+on	k1	generation	60	wait-both	95.443
+on	k1	generation	60	wait-followup	94.753
+on	k1	generation	61	wait-both	99.280
+on	k1	generation	61	wait-followup	92.358
+on	k1	generation	62	wait-followup	98.633
+on	k1	generation	62	wait-both	101.148
+on	k1	generation	63	wait-followup	94.328
+on	k1	generation	63	wait-both	97.509
+on	k1	wait planning	0	wait-both	1.637
+on	k1	wait planning	0	wait-followup	0.934
+on	k1	wait planning	1	wait-followup	0.961
+on	k1	wait planning	1	wait-both	1.472
+on	k1	wait planning	2	wait-followup	1.059
+on	k1	wait planning	2	wait-both	1.357
+on	k1	wait planning	3	wait-followup	1.676
+on	k1	wait planning	3	wait-both	1.376
+on	k1	wait planning	4	wait-followup	0.868
+on	k1	wait planning	4	wait-both	1.287
+on	k1	wait planning	5	wait-both	1.296
+on	k1	wait planning	5	wait-followup	0.929
+on	k1	wait planning	6	wait-followup	0.897
+on	k1	wait planning	6	wait-both	1.399
+on	k1	wait planning	7	wait-followup	1.010
+on	k1	wait planning	7	wait-both	1.327
+on	k1	wait planning	8	wait-both	1.265
+on	k1	wait planning	8	wait-followup	1.115
+on	k1	wait planning	9	wait-followup	0.975
+on	k1	wait planning	9	wait-both	1.311
+on	k1	wait planning	10	wait-both	1.200
+on	k1	wait planning	10	wait-followup	1.002
+on	k1	wait planning	11	wait-followup	0.996
+on	k1	wait planning	11	wait-both	1.171
+on	k1	wait planning	12	wait-followup	0.896
+on	k1	wait planning	12	wait-both	1.289
+on	k1	wait planning	13	wait-followup	1.086
+on	k1	wait planning	13	wait-both	1.459
+on	k1	wait planning	14	wait-both	1.218
+on	k1	wait planning	14	wait-followup	0.934
+on	k1	wait planning	15	wait-both	1.258
+on	k1	wait planning	15	wait-followup	0.869
+on	k1	wait planning	16	wait-followup	0.925
+on	k1	wait planning	16	wait-both	1.100
+on	k1	wait planning	17	wait-both	1.262
+on	k1	wait planning	17	wait-followup	0.868
+on	k1	wait planning	18	wait-both	1.452
+on	k1	wait planning	18	wait-followup	1.082
+on	k1	wait planning	19	wait-followup	0.892
+on	k1	wait planning	19	wait-both	1.391
+on	k1	wait planning	20	wait-followup	0.888
+on	k1	wait planning	20	wait-both	1.147
+on	k1	wait planning	21	wait-followup	0.843
+on	k1	wait planning	21	wait-both	1.146
+on	k1	wait planning	22	wait-followup	0.901
+on	k1	wait planning	22	wait-both	1.161
+on	k1	wait planning	23	wait-followup	0.837
+on	k1	wait planning	23	wait-both	1.127
+on	k1	wait planning	24	wait-both	1.143
+on	k1	wait planning	24	wait-followup	0.816
+on	k1	wait planning	25	wait-followup	0.800
+on	k1	wait planning	25	wait-both	1.136
+on	k1	wait planning	26	wait-both	1.108
+on	k1	wait planning	26	wait-followup	0.814
+on	k1	wait planning	27	wait-both	1.103
+on	k1	wait planning	27	wait-followup	0.796
+off	k0-pgr2	generation	0	wait-followup	91.592
+off	k0-pgr2	generation	0	wait-both	92.879
+off	k0-pgr2	generation	1	wait-followup	94.406
+off	k0-pgr2	generation	1	wait-both	90.419
+off	k0-pgr2	generation	2	wait-followup	89.993
+off	k0-pgr2	generation	2	wait-both	89.807
+off	k0-pgr2	generation	3	wait-both	90.217
+off	k0-pgr2	generation	3	wait-followup	89.344
+off	k0-pgr2	generation	4	wait-both	89.511
+off	k0-pgr2	generation	4	wait-followup	91.984
+off	k0-pgr2	generation	5	wait-followup	89.830
+off	k0-pgr2	generation	5	wait-both	89.722
+off	k0-pgr2	generation	6	wait-followup	86.134
+off	k0-pgr2	generation	6	wait-both	90.507
+off	k0-pgr2	generation	7	wait-followup	86.635
+off	k0-pgr2	generation	7	wait-both	87.609
+off	k0-pgr2	generation	8	wait-both	89.418
+off	k0-pgr2	generation	8	wait-followup	90.711
+off	k0-pgr2	generation	9	wait-followup	89.616
+off	k0-pgr2	generation	9	wait-both	91.520
+off	k0-pgr2	generation	10	wait-both	90.158
+off	k0-pgr2	generation	10	wait-followup	92.454
+off	k0-pgr2	generation	11	wait-both	93.532
+off	k0-pgr2	generation	11	wait-followup	91.358
+off	k0-pgr2	generation	12	wait-both	95.809
+off	k0-pgr2	generation	12	wait-followup	90.459
+off	k0-pgr2	generation	13	wait-both	91.369
+off	k0-pgr2	generation	13	wait-followup	89.183
+off	k0-pgr2	generation	14	wait-both	88.227
+off	k0-pgr2	generation	14	wait-followup	88.091
+off	k0-pgr2	generation	15	wait-both	89.406
+off	k0-pgr2	generation	15	wait-followup	88.546
+off	k0-pgr2	generation	16	wait-both	90.699
+off	k0-pgr2	generation	16	wait-followup	88.632
+off	k0-pgr2	generation	17	wait-followup	87.986
+off	k0-pgr2	generation	17	wait-both	92.336
+off	k0-pgr2	generation	18	wait-followup	90.564
+off	k0-pgr2	generation	18	wait-both	89.983
+off	k0-pgr2	generation	19	wait-both	89.273
+off	k0-pgr2	generation	19	wait-followup	88.988
+off	k0-pgr2	generation	20	wait-both	89.443
+off	k0-pgr2	generation	20	wait-followup	88.634
+off	k0-pgr2	generation	21	wait-followup	90.706
+off	k0-pgr2	generation	21	wait-both	92.263
+off	k0-pgr2	generation	22	wait-both	89.921
+off	k0-pgr2	generation	22	wait-followup	87.967
+off	k0-pgr2	generation	23	wait-followup	90.317
+off	k0-pgr2	generation	23	wait-both	88.582
+off	k0-pgr2	generation	24	wait-both	88.310
+off	k0-pgr2	generation	24	wait-followup	87.936
+off	k0-pgr2	generation	25	wait-both	88.334
+off	k0-pgr2	generation	25	wait-followup	90.189
+off	k0-pgr2	generation	26	wait-both	91.208
+off	k0-pgr2	generation	26	wait-followup	90.477
+off	k0-pgr2	generation	27	wait-followup	90.343
+off	k0-pgr2	generation	27	wait-both	92.237
+off	k0-pgr2	generation	28	wait-both	90.181
+off	k0-pgr2	generation	28	wait-followup	89.834
+off	k0-pgr2	generation	29	wait-both	89.611
+off	k0-pgr2	generation	29	wait-followup	90.060
+off	k0-pgr2	generation	30	wait-both	89.120
+off	k0-pgr2	generation	30	wait-followup	91.099
+off	k0-pgr2	generation	31	wait-both	92.522
+off	k0-pgr2	generation	31	wait-followup	92.428
+off	k0-pgr2	generation	32	wait-followup	91.614
+off	k0-pgr2	generation	32	wait-both	93.587
+off	k0-pgr2	generation	33	wait-both	91.992
+off	k0-pgr2	generation	33	wait-followup	90.661
+off	k0-pgr2	generation	34	wait-followup	93.353
+off	k0-pgr2	generation	34	wait-both	92.432
+off	k0-pgr2	generation	35	wait-followup	91.769
+off	k0-pgr2	generation	35	wait-both	91.409
+off	k0-pgr2	generation	36	wait-followup	91.277
+off	k0-pgr2	generation	36	wait-both	90.427
+off	k0-pgr2	generation	37	wait-both	89.866
+off	k0-pgr2	generation	37	wait-followup	90.262
+off	k0-pgr2	generation	38	wait-both	90.489
+off	k0-pgr2	generation	38	wait-followup	90.835
+off	k0-pgr2	generation	39	wait-both	92.343
+off	k0-pgr2	generation	39	wait-followup	94.224
+off	k0-pgr2	generation	40	wait-followup	91.924
+off	k0-pgr2	generation	40	wait-both	91.521
+off	k0-pgr2	generation	41	wait-both	91.538
+off	k0-pgr2	generation	41	wait-followup	90.712
+off	k0-pgr2	generation	42	wait-followup	92.455
+off	k0-pgr2	generation	42	wait-both	95.223
+off	k0-pgr2	generation	43	wait-followup	92.696
+off	k0-pgr2	generation	43	wait-both	97.554
+off	k0-pgr2	generation	44	wait-both	93.693
+off	k0-pgr2	generation	44	wait-followup	92.344
+off	k0-pgr2	generation	45	wait-both	95.507
+off	k0-pgr2	generation	45	wait-followup	89.752
+off	k0-pgr2	generation	46	wait-both	91.075
+off	k0-pgr2	generation	46	wait-followup	90.665
+off	k0-pgr2	generation	47	wait-both	90.925
+off	k0-pgr2	generation	47	wait-followup	90.113
+off	k0-pgr2	generation	48	wait-followup	90.838
+off	k0-pgr2	generation	48	wait-both	89.585
+off	k0-pgr2	generation	49	wait-both	93.818
+off	k0-pgr2	generation	49	wait-followup	89.956
+off	k0-pgr2	generation	50	wait-both	93.317
+off	k0-pgr2	generation	50	wait-followup	90.407
+off	k0-pgr2	generation	51	wait-both	90.360
+off	k0-pgr2	generation	51	wait-followup	89.753
+off	k0-pgr2	generation	52	wait-both	90.784
+off	k0-pgr2	generation	52	wait-followup	92.792
+off	k0-pgr2	generation	53	wait-both	92.352
+off	k0-pgr2	generation	53	wait-followup	93.001
+off	k0-pgr2	generation	54	wait-both	92.863
+off	k0-pgr2	generation	54	wait-followup	93.242
+off	k0-pgr2	generation	55	wait-followup	91.634
+off	k0-pgr2	generation	55	wait-both	93.290
+off	k0-pgr2	generation	56	wait-both	90.216
+off	k0-pgr2	generation	56	wait-followup	91.352
+off	k0-pgr2	generation	57	wait-both	94.684
+off	k0-pgr2	generation	57	wait-followup	88.704
+off	k0-pgr2	generation	58	wait-followup	87.735
+off	k0-pgr2	generation	58	wait-both	90.189
+off	k0-pgr2	generation	59	wait-followup	89.655
+off	k0-pgr2	generation	59	wait-both	91.488
+off	k0-pgr2	generation	60	wait-followup	92.815
+off	k0-pgr2	generation	60	wait-both	88.960
+off	k0-pgr2	generation	61	wait-both	91.242
+off	k0-pgr2	generation	61	wait-followup	90.339
+off	k0-pgr2	generation	62	wait-followup	88.879
+off	k0-pgr2	generation	62	wait-both	91.700
+off	k0-pgr2	generation	63	wait-followup	90.930
+off	k0-pgr2	generation	63	wait-both	89.269
+off	k0-pgr2	wait planning	0	wait-followup	0.511
+off	k0-pgr2	wait planning	0	wait-both	0.726
+off	k0-pgr2	wait planning	1	wait-both	0.701
+off	k0-pgr2	wait planning	1	wait-followup	0.500
+off	k0-pgr2	wait planning	2	wait-followup	0.514
+off	k0-pgr2	wait planning	2	wait-both	0.731
+off	k0-pgr2	wait planning	3	wait-followup	0.516
+off	k0-pgr2	wait planning	3	wait-both	0.774
+off	k0-pgr2	wait planning	4	wait-both	0.715
+off	k0-pgr2	wait planning	4	wait-followup	0.545
+off	k0-pgr2	wait planning	5	wait-followup	0.516
+off	k0-pgr2	wait planning	5	wait-both	0.719
+off	k0-pgr2	wait planning	6	wait-followup	0.517
+off	k0-pgr2	wait planning	6	wait-both	0.713
+off	k0-pgr2	wait planning	7	wait-both	0.695
+off	k0-pgr2	wait planning	7	wait-followup	0.519
+off	k0-pgr2	wait planning	8	wait-both	0.674
+off	k0-pgr2	wait planning	8	wait-followup	0.540
+off	k0-pgr2	wait planning	9	wait-both	0.945
+off	k0-pgr2	wait planning	9	wait-followup	0.509
+off	k0-pgr2	wait planning	10	wait-both	0.775
+off	k0-pgr2	wait planning	10	wait-followup	0.522
+off	k0-pgr2	wait planning	11	wait-both	0.721
+off	k0-pgr2	wait planning	11	wait-followup	0.509
+off	k0-pgr2	wait planning	12	wait-followup	0.550
+off	k0-pgr2	wait planning	12	wait-both	0.714
+off	k0-pgr2	wait planning	13	wait-both	0.728
+off	k0-pgr2	wait planning	13	wait-followup	0.516
+off	k0-pgr2	wait planning	14	wait-both	0.726
+off	k0-pgr2	wait planning	14	wait-followup	0.541
+off	k0-pgr2	wait planning	15	wait-both	0.734
+off	k0-pgr2	wait planning	15	wait-followup	0.529
+off	k0-pgr2	wait planning	16	wait-followup	0.520
+off	k0-pgr2	wait planning	16	wait-both	0.724
+off	k0-pgr2	wait planning	17	wait-both	0.734
+off	k0-pgr2	wait planning	17	wait-followup	0.540
+off	k0-pgr2	wait planning	18	wait-followup	0.494
+off	k0-pgr2	wait planning	18	wait-both	0.662
+off	k0-pgr2	wait planning	19	wait-both	0.682
+off	k0-pgr2	wait planning	19	wait-followup	0.513
+off	k0-pgr2	wait planning	20	wait-both	0.706
+off	k0-pgr2	wait planning	20	wait-followup	0.497
+off	k0-pgr2	wait planning	21	wait-followup	0.532
+off	k0-pgr2	wait planning	21	wait-both	0.695
+off	k0-pgr2	wait planning	22	wait-both	0.709
+off	k0-pgr2	wait planning	22	wait-followup	0.518
+off	k0-pgr2	wait planning	23	wait-followup	0.524
+off	k0-pgr2	wait planning	23	wait-both	0.716
+off	k0-pgr2	wait planning	24	wait-both	0.718
+off	k0-pgr2	wait planning	24	wait-followup	0.550
+off	k0-pgr2	wait planning	25	wait-both	0.675
+off	k0-pgr2	wait planning	25	wait-followup	0.510
+off	k0-pgr2	wait planning	26	wait-both	0.693
+off	k0-pgr2	wait planning	26	wait-followup	0.566
+off	k0-pgr2	wait planning	27	wait-both	0.710
+off	k0-pgr2	wait planning	27	wait-followup	0.493
+off	k1	generation	0	wait-both	93.790
+off	k1	generation	0	wait-followup	88.284
+off	k1	generation	1	wait-both	91.234
+off	k1	generation	1	wait-followup	89.702
+off	k1	generation	2	wait-both	90.887
+off	k1	generation	2	wait-followup	93.137
+off	k1	generation	3	wait-both	90.604
+off	k1	generation	3	wait-followup	88.114
+off	k1	generation	4	wait-both	89.953
+off	k1	generation	4	wait-followup	89.791
+off	k1	generation	5	wait-both	92.096
+off	k1	generation	5	wait-followup	88.531
+off	k1	generation	6	wait-followup	86.636
+off	k1	generation	6	wait-both	91.547
+off	k1	generation	7	wait-followup	91.306
+off	k1	generation	7	wait-both	91.343
+off	k1	generation	8	wait-both	90.577
+off	k1	generation	8	wait-followup	90.429
+off	k1	generation	9	wait-both	92.653
+off	k1	generation	9	wait-followup	91.644
+off	k1	generation	10	wait-both	92.030
+off	k1	generation	10	wait-followup	91.042
+off	k1	generation	11	wait-followup	90.709
+off	k1	generation	11	wait-both	91.928
+off	k1	generation	12	wait-followup	93.432
+off	k1	generation	12	wait-both	92.346
+off	k1	generation	13	wait-followup	91.241
+off	k1	generation	13	wait-both	93.010
+off	k1	generation	14	wait-followup	92.102
+off	k1	generation	14	wait-both	92.983
+off	k1	generation	15	wait-followup	92.231
+off	k1	generation	15	wait-both	92.842
+off	k1	generation	16	wait-followup	93.441
+off	k1	generation	16	wait-both	93.142
+off	k1	generation	17	wait-followup	92.351
+off	k1	generation	17	wait-both	94.288
+off	k1	generation	18	wait-both	93.489
+off	k1	generation	18	wait-followup	93.089
+off	k1	generation	19	wait-followup	90.650
+off	k1	generation	19	wait-both	91.064
+off	k1	generation	20	wait-followup	90.677
+off	k1	generation	20	wait-both	91.969
+off	k1	generation	21	wait-followup	91.063
+off	k1	generation	21	wait-both	93.432
+off	k1	generation	22	wait-followup	91.207
+off	k1	generation	22	wait-both	92.091
+off	k1	generation	23	wait-followup	93.019
+off	k1	generation	23	wait-both	94.574
+off	k1	generation	24	wait-both	92.952
+off	k1	generation	24	wait-followup	91.952
+off	k1	generation	25	wait-followup	91.970
+off	k1	generation	25	wait-both	92.456
+off	k1	generation	26	wait-followup	94.875
+off	k1	generation	26	wait-both	92.791
+off	k1	generation	27	wait-followup	92.273
+off	k1	generation	27	wait-both	90.765
+off	k1	generation	28	wait-both	92.306
+off	k1	generation	28	wait-followup	91.446
+off	k1	generation	29	wait-followup	91.470
+off	k1	generation	29	wait-both	92.863
+off	k1	generation	30	wait-followup	90.701
+off	k1	generation	30	wait-both	91.654
+off	k1	generation	31	wait-both	91.440
+off	k1	generation	31	wait-followup	92.181
+off	k1	generation	32	wait-both	92.597
+off	k1	generation	32	wait-followup	96.743
+off	k1	generation	33	wait-both	96.048
+off	k1	generation	33	wait-followup	92.088
+off	k1	generation	34	wait-both	93.646
+off	k1	generation	34	wait-followup	90.862
+off	k1	generation	35	wait-followup	92.000
+off	k1	generation	35	wait-both	93.672
+off	k1	generation	36	wait-both	94.419
+off	k1	generation	36	wait-followup	94.558
+off	k1	generation	37	wait-followup	93.115
+off	k1	generation	37	wait-both	94.759
+off	k1	generation	38	wait-both	93.622
+off	k1	generation	38	wait-followup	91.908
+off	k1	generation	39	wait-both	95.707
+off	k1	generation	39	wait-followup	92.719
+off	k1	generation	40	wait-followup	91.906
+off	k1	generation	40	wait-both	92.399
+off	k1	generation	41	wait-followup	88.506
+off	k1	generation	41	wait-both	88.105
+off	k1	generation	42	wait-both	87.997
+off	k1	generation	42	wait-followup	91.853
+off	k1	generation	43	wait-followup	115.283
+off	k1	generation	43	wait-both	89.208
+off	k1	generation	44	wait-both	88.989
+off	k1	generation	44	wait-followup	89.561
+off	k1	generation	45	wait-followup	88.564
+off	k1	generation	45	wait-both	90.502
+off	k1	generation	46	wait-both	89.379
+off	k1	generation	46	wait-followup	92.983
+off	k1	generation	47	wait-both	90.149
+off	k1	generation	47	wait-followup	95.020
+off	k1	generation	48	wait-both	97.121
+off	k1	generation	48	wait-followup	95.348
+off	k1	generation	49	wait-followup	95.692
+off	k1	generation	49	wait-both	98.718
+off	k1	generation	50	wait-both	100.173
+off	k1	generation	50	wait-followup	98.333
+off	k1	generation	51	wait-both	99.932
+off	k1	generation	51	wait-followup	99.566
+off	k1	generation	52	wait-followup	95.059
+off	k1	generation	52	wait-both	96.712
+off	k1	generation	53	wait-followup	92.876
+off	k1	generation	53	wait-both	94.069
+off	k1	generation	54	wait-both	92.254
+off	k1	generation	54	wait-followup	92.104
+off	k1	generation	55	wait-followup	93.776
+off	k1	generation	55	wait-both	92.119
+off	k1	generation	56	wait-followup	91.890
+off	k1	generation	56	wait-both	92.322
+off	k1	generation	57	wait-followup	91.337
+off	k1	generation	57	wait-both	92.143
+off	k1	generation	58	wait-followup	93.969
+off	k1	generation	58	wait-both	92.103
+off	k1	generation	59	wait-followup	92.834
+off	k1	generation	59	wait-both	92.579
+off	k1	generation	60	wait-followup	92.923
+off	k1	generation	60	wait-both	93.989
+off	k1	generation	61	wait-followup	92.449
+off	k1	generation	61	wait-both	92.310
+off	k1	generation	62	wait-both	93.020
+off	k1	generation	62	wait-followup	91.765
+off	k1	generation	63	wait-followup	92.084
+off	k1	generation	63	wait-both	92.834
+off	k1	wait planning	0	wait-both	1.164
+off	k1	wait planning	0	wait-followup	0.881
+off	k1	wait planning	1	wait-followup	0.807
+off	k1	wait planning	1	wait-both	1.153
+off	k1	wait planning	2	wait-both	1.165
+off	k1	wait planning	2	wait-followup	0.851
+off	k1	wait planning	3	wait-followup	0.773
+off	k1	wait planning	3	wait-both	1.176
+off	k1	wait planning	4	wait-followup	0.838
+off	k1	wait planning	4	wait-both	1.141
+off	k1	wait planning	5	wait-both	1.153
+off	k1	wait planning	5	wait-followup	0.809
+off	k1	wait planning	6	wait-both	1.149
+off	k1	wait planning	6	wait-followup	0.841
+off	k1	wait planning	7	wait-followup	0.842
+off	k1	wait planning	7	wait-both	1.215
+off	k1	wait planning	8	wait-followup	0.816
+off	k1	wait planning	8	wait-both	1.170
+off	k1	wait planning	9	wait-followup	0.888
+off	k1	wait planning	9	wait-both	1.123
+off	k1	wait planning	10	wait-both	1.124
+off	k1	wait planning	10	wait-followup	0.804
+off	k1	wait planning	11	wait-followup	0.737
+off	k1	wait planning	11	wait-both	1.133
+off	k1	wait planning	12	wait-followup	0.772
+off	k1	wait planning	12	wait-both	1.153
+off	k1	wait planning	13	wait-both	1.729
+off	k1	wait planning	13	wait-followup	0.791
+off	k1	wait planning	14	wait-followup	0.863
+off	k1	wait planning	14	wait-both	1.182
+off	k1	wait planning	15	wait-followup	0.809
+off	k1	wait planning	15	wait-both	1.125
+off	k1	wait planning	16	wait-followup	0.970
+off	k1	wait planning	16	wait-both	1.124
+off	k1	wait planning	17	wait-both	1.173
+off	k1	wait planning	17	wait-followup	0.825
+off	k1	wait planning	18	wait-both	1.181
+off	k1	wait planning	18	wait-followup	0.830
+off	k1	wait planning	19	wait-both	1.146
+off	k1	wait planning	19	wait-followup	0.870
+off	k1	wait planning	20	wait-both	1.272
+off	k1	wait planning	20	wait-followup	0.914
+off	k1	wait planning	21	wait-both	1.253
+off	k1	wait planning	21	wait-followup	0.929
+off	k1	wait planning	22	wait-followup	0.899
+off	k1	wait planning	22	wait-both	1.280
+off	k1	wait planning	23	wait-both	1.257
+off	k1	wait planning	23	wait-followup	1.053
+off	k1	wait planning	24	wait-both	1.299
+off	k1	wait planning	24	wait-followup	0.871
+off	k1	wait planning	25	wait-both	1.279
+off	k1	wait planning	25	wait-followup	0.879
+off	k1	wait planning	26	wait-both	1.291
+off	k1	wait planning	26	wait-followup	0.912
+off	k1	wait planning	27	wait-both	1.273
+off	k1	wait planning	27	wait-followup	0.897

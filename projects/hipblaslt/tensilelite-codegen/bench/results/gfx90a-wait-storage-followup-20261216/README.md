@@ -34,3 +34,40 @@ LLVM. Each patch applies independently after the
 
 [Storage and host compiler flags](transfer-summary.tsv) ·
 [VMEM scan](visible-summary.tsv) · [Instruction decoding](decode-summary.tsv)
+
+## Combined change
+
+The adapter now reserves space for each block's instructions, skips
+VMEM depth scans when the touched registers cannot match a pending
+definition, and revisits a block's LGKM queues when a predecessor's
+exit state changes. The VMEM filter can keep stale bits after a
+partial wait. Those bits can trigger an extra search and the exact
+per-depth check still decides which waits to insert.
+
+The confirmation run measured **0.20–0.35 ms less planner CPU time**.
+The full-command medians fell by **0.67–1.38 ms**. All four planner
+intervals and three full-command intervals were above zero. The full
+K0 prefetch 2 comparison with device LTO off included zero.
+
+| gfx90a request | Device LTO | Planner saving | Full command saving |
+| --- | --- | ---: | ---: |
+| K0 prefetch 2 | On | 0.24 ms | 0.83 ms |
+| K0 prefetch 2 | Off | 0.20 ms | 0.67 ms |
+| K1 | On | 0.32 ms | 1.38 ms |
+| K1 | Off | 0.35 ms | 0.87 ms |
+
+The first fresh BOLT run used 48 end-to-end and 36 phase pairs.
+The confirmation used 64 and 28 pairs per configuration. The
+comparison uses the compact adapter before these three changes.
+
+The combined change passed all 24 LLVM CTests across both device-LTO
+builds. The final CMake `gfx90a-host-bolt` target passed the machine
+wait, launch ABI, repeatability and byte-for-byte stock LLVM checks
+for K0 prefetch 0, 1 and 2 and K1 in both device-LTO builds. The
+older partial-wait modes produced identical assembly and audit traces
+in 18 further comparisons against the compact adapter.
+
+[First BOLT comparison](combined-bolt-summary.tsv) ·
+[Confirmation](confirmation-bolt-summary.tsv) ·
+[Stock parity](combined-clean-fresh-bolt-verify.tsv) ·
+[Partial-wait parity](combined-legacy-parity.tsv)

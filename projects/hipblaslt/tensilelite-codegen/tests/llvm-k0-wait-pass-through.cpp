@@ -239,12 +239,16 @@ struct vmem_scoreboard {
 vmem_scoreboard transfer_vmem(const std::vector<machine_op>& body, vmem_scoreboard pending,
                               std::vector<wait_site>& plan) {
     auto& depths = pending.depths;
+    // A conservative union skips depth scans when no pending result can match.
+    llvm::BitVector maybe_pending;
+    for (const auto& definitions : depths)
+        maybe_pending |= definitions;
     for (const auto& op : body) {
         unsigned keep = op.existing_wait;
         if (keep != vmcnt_max) {
             if (op.materialize_marker && depths.size() > keep)
                 plan.push_back({op.instruction, op.ordinal, keep, true});
-        } else {
+        } else if (!depths.empty() && op.touches(maybe_pending)) {
             for (unsigned depth = 0; depth < depths.size(); ++depth)
                 if (op.touches(depths[depth])) {
                     keep = depth;
@@ -252,9 +256,13 @@ vmem_scoreboard transfer_vmem(const std::vector<machine_op>& body, vmem_scoreboa
                     break;
                 }
         }
-        if (depths.size() > keep)
+        if (depths.size() > keep) {
             depths.resize(keep);
+            if (keep == 0)
+                maybe_pending.reset();
+        }
         if (op.produces) {
+            maybe_pending |= op.load_defs;
             // Issuing a new operation at capacity requires the oldest to retire.
             if (depths.size() == vmcnt_max)
                 depths.pop_back();
@@ -297,6 +305,7 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
         if (!scope.test(block.getNumber()))
             continue;
         auto& body = bodies[block.getNumber()];
+        body.reserve(block.size());
         unsigned ordinal = 0;
         for (auto& instruction : block) {
             const auto opcode = tii.getName(instruction.getOpcode());
@@ -418,12 +427,14 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
         return pending;
     };
 
+    llvm::BitVector dirty(block_count);
+    dirty.set(entry.getNumber());
     for (unsigned iteration = 0; iteration < 256; ++iteration) {
-        bool changed = false;
         for (const auto& block : function) {
             const auto index = block.getNumber();
-            if (!scope.test(index))
+            if (!dirty.test(index))
                 continue;
+            dirty.reset(index);
             auto pending = incoming(block);
             if (pending.empty())
                 continue;
@@ -431,10 +442,12 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
             auto& exit = exits[index];
             if (!exit || *exit != outgoing) {
                 exit = std::move(outgoing);
-                changed = true;
+                for (const auto* successor : block.successors())
+                    if (scope.test(successor->getNumber()))
+                        dirty.set(successor->getNumber());
             }
         }
-        if (changed)
+        if (dirty.any())
             continue;
         std::vector<wait_site> plan;
         for (const auto& block : function) {
