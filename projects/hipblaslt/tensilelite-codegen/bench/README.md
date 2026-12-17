@@ -67,6 +67,8 @@ LLVM diagnostics and rocKE split-K keep their separate launch and
 benchmark paths. [Larger tiles](#performance-of-diagnostic-llvm-geometries-on-mi350x)
 · [rocKE comparison](#compare-the-rocke-split-k-prototype-on-gfx942-and-gfx950)
 
+The full gfx90a K0 compiler matrix has an offline assembly and launch ABI audit for all four O1/O2 and device LTO combinations. [Results and replay](results/gfx90a-k0-compiler-matrix-20261217/README.md)
+
 ## Paired K0 and K1 GPU runs
 
 Use the same ROCm SDK for generating the code object and checking its
