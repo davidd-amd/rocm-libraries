@@ -1335,8 +1335,47 @@ done
 
 Each run reports `verified` equal to 1 on an emulated AMD Radeon Pro
 W7900. These eight functional checks produced no timing samples.
-The 15-workload correctness run on physical gfx1100 and the timing
-comparison against a gfx1100 hipBLASLt catalog are still pending.
+
+A build from `0f99d99496e` reproduced the same HSACO SHA-256. All 15
+standard workloads passed the CPU GEMM and padding checks on that
+image. To repeat the suite, use the names printed by `k0-bench --list`
+in the loop above. The 4096³ workload hit the initial 180-second
+process limit. It passed with an eight-CPU container, rocJitsu
+`--cpu-thread-budget 9`, and a 42-minute process limit.
+
+The runner from `2dd2e045fec` passed nine additional route fixtures on
+the same object. These covered disjoint pointer-array allocations,
+including a staggered launch, interleaved and coalesced split
+workspaces with and without empty partitions, and the direct epilogue
+with null unused operands and active beta. The split-workspace checks
+compare partial sums and padding. Final split-K conversion is a
+separate check using the original gfx90a converter.
+
+The same rocJitsu revision's `rj_waitcheck --target gfx1100 --summary-only
+--check-counter-parity` analyzed one kernel with 1,529 instructions and
+74 modeled memory events. It reported zero wait diagnostics. All 28
+wait fields matched the modeled requirements.
+
+### Compare with the public gfx1100 hipBLASLt catalog
+
+The public ROCm 7.2.4 Ubuntu 24.04 package supplies hipBLASLt 1.2.2,
+revision `dabb6df2b9`, and its gfx1100 catalog. Use the matching
+`librocroller.so.1` and keep `TensileLiteLibrary_lazy_Mapping.dat` with the
+catalog so the runner can look up explicit algorithm indices.
+[Download hipBLASLt 1.2.2 for ROCm 7.2.4](https://repo.radeon.com/rocm/apt/7.2.4/pool/main/h/hipblaslt/hipblaslt_1.2.2.70204-93~24.04_amd64.deb)
+
+| Workload on the emulated W7900 | hipBLASLt algorithm | Macro tile | Evidence |
+| --- | ---: | --- | --- |
+| `one-tile` | 1144 | 16 × 64 | Heuristic result passed the CPU and LLVM K0 checks |
+| `aligned`, `short-k`, `k-tail` | 1140 | 128 × 48 | Heuristic results passed the CPU and LLVM K0 checks |
+| `large` | 1137 | 64 × 96 | First heuristic result, with zero workspace |
+| `large` | 1143 | 32 × 32 | Explicitly supported, with zero workspace |
+
+Algorithms `1137` and `1143` also passed the `few-tiles` comparison when
+selected by index. The 32 × 32 tile gives the physical `large` run a
+comparison alongside the default heuristic. Record the actual solution
+from each physical run. Hardware correctness and timing on gfx1100
+remain pending.
 
 ## Change the K0 experiment settings
 
