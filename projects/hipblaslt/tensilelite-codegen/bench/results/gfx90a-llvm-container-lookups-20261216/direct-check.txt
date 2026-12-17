@@ -1,0 +1,6 @@
+TL_FOLDINGSET lookups=300000 empty=13178 probes=522334 hits=236571
+TL_SMALLPTRSET insert=345818 no_tombstones=59285 hits=42751 grows=331 rehash_entries=152132
+pointer_set	4	300000
+pointer_set	8	300000
+pointer_set	32	300000
+folding_set	4096	300000

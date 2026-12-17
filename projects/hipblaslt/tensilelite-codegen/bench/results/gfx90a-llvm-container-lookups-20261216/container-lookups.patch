@@ -1,0 +1,48 @@
+--- a/llvm/lib/Support/SmallPtrSet.cpp
++++ b/llvm/lib/Support/SmallPtrSet.cpp
+@@ -53 +53,11 @@
+-  const void **Bucket = const_cast<const void**>(FindBucketFor(Ptr));
++  const void **Bucket;
++  if (NumTombstones == 0) {
++    unsigned Mask = CurArraySize - 1;
++    unsigned Offset = DenseMapInfo<void *>::getHashValue(Ptr) & Mask;
++    unsigned Step = 1;
++    while (CurArray[Offset] != getEmptyMarker() && CurArray[Offset] != Ptr)
++      Offset = (Offset + Step++) & Mask;
++    Bucket = CurArray + Offset;
++  } else {
++    Bucket = const_cast<const void **>(FindBucketFor(Ptr));
++  }
+@@ -128,2 +138,10 @@
+-    if (Bucket != getTombstoneMarker() && Bucket != getEmptyMarker())
+-      *const_cast<void **>(FindBucketFor(Bucket)) = const_cast<void *>(Bucket);
++    const void *Entry = Bucket;
++    if (Entry == getTombstoneMarker() || Entry == getEmptyMarker())
++      continue;
++    // The destination never has tombstones or duplicate entries.
++    const unsigned Mask = NewSize - 1;
++    unsigned Offset = DenseMapInfo<void *>::getHashValue(Entry) & Mask;
++    unsigned Step = 1;
++    while (NewBuckets[Offset] != getEmptyMarker())
++      Offset = (Offset + Step++) & Mask;
++    NewBuckets[Offset] = Entry;
+--- a/llvm/lib/Support/FoldingSet.cpp
++++ b/llvm/lib/Support/FoldingSet.cpp
+@@ -283,0 +284,6 @@
++  Node *NodeInBucket = GetNextPtr(Probe);
++  if (!NodeInBucket) {
++    InsertPos = Bucket;
++    return nullptr;
++  }
++
+@@ -285 +290,0 @@
+-
+@@ -287 +292 @@
+-  while (Node *NodeInBucket = GetNextPtr(Probe)) {
++  do {
+@@ -291,3 +296,2 @@
+-
+-    Probe = NodeInBucket->getNextInBucket();
+-  }
++    NodeInBucket = GetNextPtr(NodeInBucket->getNextInBucket());
++  } while (NodeInBucket);

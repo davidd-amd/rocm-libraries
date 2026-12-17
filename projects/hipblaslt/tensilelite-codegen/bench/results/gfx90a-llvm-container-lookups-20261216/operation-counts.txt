@@ -1,0 +1,96 @@
+on	k0-pgr0	0	TL_FOLDINGSET lookups=55070 empty=14131 probes=67261 hits=25313
+on	k0-pgr0	0	TL_SMALLPTRSET insert=75755 no_tombstones=69814 hits=25526 grows=1858 rehash_entries=49158
+on	k0-pgr0	1	TL_FOLDINGSET lookups=55070 empty=13978 probes=65922 hits=25313
+on	k0-pgr0	1	TL_SMALLPTRSET insert=75755 no_tombstones=69274 hits=25526 grows=1859 rehash_entries=49246
+on	k0-pgr0	2	TL_FOLDINGSET lookups=55070 empty=14054 probes=66134 hits=25313
+on	k0-pgr0	2	TL_SMALLPTRSET insert=75755 no_tombstones=69481 hits=25526 grows=1859 rehash_entries=49248
+on	k0-pgr0	3	TL_FOLDINGSET lookups=55070 empty=13918 probes=65140 hits=25313
+on	k0-pgr0	3	TL_SMALLPTRSET insert=75755 no_tombstones=69373 hits=25526 grows=1858 rehash_entries=49191
+on	k0-pgr0	4	TL_FOLDINGSET lookups=55070 empty=14019 probes=64795 hits=25313
+on	k0-pgr0	4	TL_SMALLPTRSET insert=75755 no_tombstones=69211 hits=25526 grows=1859 rehash_entries=49243
+on	k0-pgr0	7	TL_FOLDINGSET lookups=55070 empty=14044 probes=67921 hits=25313
+on	k0-pgr0	7	TL_SMALLPTRSET insert=75755 no_tombstones=70287 hits=25526 grows=1859 rehash_entries=49296
+on	k0-pgr1	0	TL_FOLDINGSET lookups=53856 empty=14065 probes=60880 hits=24284
+on	k0-pgr1	0	TL_SMALLPTRSET insert=76362 no_tombstones=70892 hits=25612 grows=1848 rehash_entries=48730
+on	k0-pgr1	1	TL_FOLDINGSET lookups=53856 empty=14078 probes=65730 hits=24284
+on	k0-pgr1	1	TL_SMALLPTRSET insert=76362 no_tombstones=71348 hits=25612 grows=1849 rehash_entries=48824
+on	k0-pgr1	2	TL_FOLDINGSET lookups=53856 empty=14188 probes=64268 hits=24284
+on	k0-pgr1	2	TL_SMALLPTRSET insert=76362 no_tombstones=71349 hits=25612 grows=1848 rehash_entries=48736
+on	k0-pgr1	3	TL_FOLDINGSET lookups=53856 empty=14328 probes=62786 hits=24284
+on	k0-pgr1	3	TL_SMALLPTRSET insert=76362 no_tombstones=71335 hits=25612 grows=1848 rehash_entries=48745
+on	k0-pgr1	4	TL_FOLDINGSET lookups=53856 empty=14144 probes=62764 hits=24284
+on	k0-pgr1	4	TL_SMALLPTRSET insert=76362 no_tombstones=71721 hits=25612 grows=1848 rehash_entries=48734
+on	k0-pgr1	7	TL_FOLDINGSET lookups=53856 empty=14072 probes=63896 hits=24284
+on	k0-pgr1	7	TL_SMALLPTRSET insert=76362 no_tombstones=71008 hits=25612 grows=1848 rehash_entries=48738
+on	k0-pgr2	0	TL_FOLDINGSET lookups=55433 empty=15928 probes=61085 hits=24074
+on	k0-pgr2	0	TL_SMALLPTRSET insert=88844 no_tombstones=83354 hits=29845 grows=2002 rehash_entries=55979
+on	k0-pgr2	1	TL_FOLDINGSET lookups=55433 empty=16118 probes=62458 hits=24074
+on	k0-pgr2	1	TL_SMALLPTRSET insert=88804 no_tombstones=83576 hits=29805 grows=2002 rehash_entries=55988
+on	k0-pgr2	2	TL_FOLDINGSET lookups=55433 empty=16226 probes=60282 hits=24074
+on	k0-pgr2	2	TL_SMALLPTRSET insert=88804 no_tombstones=83769 hits=29805 grows=2001 rehash_entries=55893
+on	k0-pgr2	3	TL_FOLDINGSET lookups=55433 empty=16035 probes=62565 hits=24074
+on	k0-pgr2	3	TL_SMALLPTRSET insert=88844 no_tombstones=83977 hits=29845 grows=2002 rehash_entries=55980
+on	k0-pgr2	4	TL_FOLDINGSET lookups=55433 empty=15970 probes=59440 hits=24074
+on	k0-pgr2	4	TL_SMALLPTRSET insert=88804 no_tombstones=83986 hits=29805 grows=2001 rehash_entries=55893
+on	k0-pgr2	7	TL_FOLDINGSET lookups=55433 empty=15970 probes=61067 hits=24074
+on	k0-pgr2	7	TL_SMALLPTRSET insert=88824 no_tombstones=83052 hits=29825 grows=2001 rehash_entries=55893
+on	k1	0	TL_FOLDINGSET lookups=57672 empty=15297 probes=69889 hits=25444
+on	k1	0	TL_SMALLPTRSET insert=102507 no_tombstones=96815 hits=32970 grows=2166 rehash_entries=69314
+on	k1	1	TL_FOLDINGSET lookups=57672 empty=15353 probes=68582 hits=25444
+on	k1	1	TL_SMALLPTRSET insert=102507 no_tombstones=96431 hits=32970 grows=2165 rehash_entries=69252
+on	k1	2	TL_FOLDINGSET lookups=57672 empty=15224 probes=69665 hits=25444
+on	k1	2	TL_SMALLPTRSET insert=102505 no_tombstones=97801 hits=32968 grows=2166 rehash_entries=69331
+on	k1	3	TL_FOLDINGSET lookups=57672 empty=15271 probes=69201 hits=25444
+on	k1	3	TL_SMALLPTRSET insert=102507 no_tombstones=97862 hits=32970 grows=2165 rehash_entries=69184
+on	k1	4	TL_FOLDINGSET lookups=57672 empty=15348 probes=68251 hits=25444
+on	k1	4	TL_SMALLPTRSET insert=102505 no_tombstones=97022 hits=32968 grows=2166 rehash_entries=69308
+on	k1	7	TL_FOLDINGSET lookups=57672 empty=15140 probes=70179 hits=25444
+on	k1	7	TL_SMALLPTRSET insert=102507 no_tombstones=97065 hits=32970 grows=2165 rehash_entries=69169
+off	k0-pgr0	0	TL_FOLDINGSET lookups=51826 empty=13688 probes=62370 hits=22655
+off	k0-pgr0	0	TL_SMALLPTRSET insert=80442 no_tombstones=72838 hits=26226 grows=1754 rehash_entries=55980
+off	k0-pgr0	1	TL_FOLDINGSET lookups=51826 empty=13783 probes=60610 hits=22655
+off	k0-pgr0	1	TL_SMALLPTRSET insert=80448 no_tombstones=73521 hits=26228 grows=1756 rehash_entries=56001
+off	k0-pgr0	2	TL_FOLDINGSET lookups=51826 empty=13880 probes=58766 hits=22655
+off	k0-pgr0	2	TL_SMALLPTRSET insert=80465 no_tombstones=72924 hits=26236 grows=1757 rehash_entries=55926
+off	k0-pgr0	3	TL_FOLDINGSET lookups=51826 empty=13701 probes=62494 hits=22655
+off	k0-pgr0	3	TL_SMALLPTRSET insert=80458 no_tombstones=74185 hits=26228 grows=1757 rehash_entries=56006
+off	k0-pgr0	4	TL_FOLDINGSET lookups=51826 empty=13723 probes=61248 hits=22655
+off	k0-pgr0	4	TL_SMALLPTRSET insert=80439 no_tombstones=72991 hits=26222 grows=1755 rehash_entries=56011
+off	k0-pgr0	7	TL_FOLDINGSET lookups=51826 empty=13926 probes=60330 hits=22655
+off	k0-pgr0	7	TL_SMALLPTRSET insert=80442 no_tombstones=73132 hits=26226 grows=1753 rehash_entries=55838
+off	k0-pgr1	0	TL_FOLDINGSET lookups=52305 empty=13889 probes=62212 hits=22936
+off	k0-pgr1	0	TL_SMALLPTRSET insert=82506 no_tombstones=75525 hits=26788 grows=1853 rehash_entries=58194
+off	k0-pgr1	1	TL_FOLDINGSET lookups=52305 empty=13931 probes=61143 hits=22936
+off	k0-pgr1	1	TL_SMALLPTRSET insert=82475 no_tombstones=75717 hits=26777 grows=1850 rehash_entries=58059
+off	k0-pgr1	2	TL_FOLDINGSET lookups=52305 empty=13857 probes=61241 hits=22936
+off	k0-pgr1	2	TL_SMALLPTRSET insert=82480 no_tombstones=74985 hits=26774 grows=1851 rehash_entries=58197
+off	k0-pgr1	3	TL_FOLDINGSET lookups=52305 empty=13866 probes=61996 hits=22936
+off	k0-pgr1	3	TL_SMALLPTRSET insert=82500 no_tombstones=74560 hits=26786 grows=1852 rehash_entries=58292
+off	k0-pgr1	4	TL_FOLDINGSET lookups=52305 empty=13990 probes=62583 hits=22936
+off	k0-pgr1	4	TL_SMALLPTRSET insert=82473 no_tombstones=74470 hits=26770 grows=1853 rehash_entries=58217
+off	k0-pgr1	7	TL_FOLDINGSET lookups=52305 empty=13834 probes=60847 hits=22936
+off	k0-pgr1	7	TL_SMALLPTRSET insert=82470 no_tombstones=74233 hits=26761 grows=1853 rehash_entries=58212
+off	k0-pgr2	0	TL_FOLDINGSET lookups=52707 empty=15605 probes=60062 hits=21939
+off	k0-pgr2	0	TL_SMALLPTRSET insert=95588 no_tombstones=87999 hits=30811 grows=2073 rehash_entries=66948
+off	k0-pgr2	1	TL_FOLDINGSET lookups=52707 empty=15642 probes=59004 hits=21939
+off	k0-pgr2	1	TL_SMALLPTRSET insert=95542 no_tombstones=87802 hits=30736 grows=2075 rehash_entries=67034
+off	k0-pgr2	2	TL_FOLDINGSET lookups=52707 empty=15610 probes=56930 hits=21939
+off	k0-pgr2	2	TL_SMALLPTRSET insert=95544 no_tombstones=87428 hits=30739 grows=2076 rehash_entries=67085
+off	k0-pgr2	3	TL_FOLDINGSET lookups=52707 empty=15400 probes=58214 hits=21939
+off	k0-pgr2	3	TL_SMALLPTRSET insert=95553 no_tombstones=88180 hits=30755 grows=2075 rehash_entries=67003
+off	k0-pgr2	4	TL_FOLDINGSET lookups=52707 empty=15557 probes=57904 hits=21939
+off	k0-pgr2	4	TL_SMALLPTRSET insert=95497 no_tombstones=87263 hits=30721 grows=2073 rehash_entries=66991
+off	k0-pgr2	7	TL_FOLDINGSET lookups=52707 empty=15531 probes=57301 hits=21939
+off	k0-pgr2	7	TL_SMALLPTRSET insert=95542 no_tombstones=88397 hits=30736 grows=2074 rehash_entries=66914
+off	k1	0	TL_FOLDINGSET lookups=54695 empty=14663 probes=66711 hits=23367
+off	k1	0	TL_SMALLPTRSET insert=107692 no_tombstones=101703 hits=34153 grows=2242 rehash_entries=77561
+off	k1	1	TL_FOLDINGSET lookups=54695 empty=14575 probes=66595 hits=23367
+off	k1	1	TL_SMALLPTRSET insert=107721 no_tombstones=101063 hits=34159 grows=2244 rehash_entries=77724
+off	k1	2	TL_FOLDINGSET lookups=54695 empty=14515 probes=68102 hits=23367
+off	k1	2	TL_SMALLPTRSET insert=107712 no_tombstones=101552 hits=34159 grows=2243 rehash_entries=77713
+off	k1	3	TL_FOLDINGSET lookups=54695 empty=14827 probes=68168 hits=23367
+off	k1	3	TL_SMALLPTRSET insert=107787 no_tombstones=101350 hits=34184 grows=2248 rehash_entries=77651
+off	k1	4	TL_FOLDINGSET lookups=54695 empty=14469 probes=69113 hits=23367
+off	k1	4	TL_SMALLPTRSET insert=107740 no_tombstones=101459 hits=34165 grows=2248 rehash_entries=77821
+off	k1	7	TL_FOLDINGSET lookups=54695 empty=14541 probes=67289 hits=23367
+off	k1	7	TL_SMALLPTRSET insert=107721 no_tombstones=101831 hits=34159 grows=2245 rehash_entries=77813
