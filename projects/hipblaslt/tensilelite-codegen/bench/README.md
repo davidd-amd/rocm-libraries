@@ -227,6 +227,11 @@ all eight stock artifact checks and used 32 paired timing rounds per case.
 Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training profile and
 rebuild both optimized executables.
 
+A four-request training experiment included all K0 prefetch settings
+and K1. It measured device-LTO-on savings in K0 prefetch 2 and K1
+across two separate timing batches.
+[Profile coverage measurements](results/gfx90a-bolt-profile-coverage-20261216/README.md)
+
 On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
 by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The
 comparison used 48 interleaved rounds per request and timed each complete
