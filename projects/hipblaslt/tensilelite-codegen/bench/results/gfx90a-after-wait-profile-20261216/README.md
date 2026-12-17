@@ -24,11 +24,20 @@ executable symbols. These counts show where the sampled instructions
 executed. Inlined code, calls into libraries and time spent in a
 routine's callees can appear under other symbols.
 
-To capture the same format on the x86-64 host, compile `sample-cpu.c`
-as a shared library with `cc -O2 -shared -fPIC -ldl`, preload it into
-the BOLT generator, and set `TL_DAG_SAMPLE_PATH` to a scratch file.
-It appends instruction addresses relative to the executable load
-address. Zero represents addresses outside the executable. Resolve
-the addresses with `llvm-nm -n -S -C --defined-only`.
+To capture the same format on an x86-64 host, set `generator` to a
+`generator-bolt` executable emitted by the CMake target and choose
+an available logical CPU in `cpu`. Run from this report directory.
+
+```sh
+cc -O2 -shared -fPIC sample-cpu.c -o sample-cpu.so -ldl
+taskset -c "$cpu" env LD_PRELOAD="$PWD/sample-cpu.so" \
+    TL_DAG_SAMPLE_PATH="$PWD/samples.bin" TL_K0_NATIVE_WAIT_PASS=1 \
+    "$generator" --emit-config k1 --target gfx90a --output k1.s
+llvm-nm -n -S -C --defined-only "$generator" > symbols.txt
+```
+
+`taskset` starts the generator with the sampling library preloaded.
+The sampler appends instruction addresses relative to the executable
+load address. Zero represents addresses outside the executable.
 
 [Grouped sample counts](summary.tsv) · [Per-symbol counts](symbol-samples.tsv)
