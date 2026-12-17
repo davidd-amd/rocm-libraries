@@ -366,6 +366,19 @@ def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=
 def run_replay(args, work):
     ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
     ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
+    if args.k0_32x64:
+        library = compile_replay(args, work, "32x64", 176)
+        launch = launcher(library, 512)
+        cases = (Case(32, 64, 160, 1), Case(33, 65, 97, 2, beta=1), Case(1, 1, 3, 1))
+        for case in cases:
+            matrices = Matrices(case)
+            groups = ((case.m + 31) // 32) * ((case.n + 63) // 64) * case.batches
+            packet = matrices.packed_args(groups)
+            for group in range(groups):
+                launch(packet, group)
+            matrices.check_output()
+        print("32x64: full tile, multi-tile edge and batch, and short tail match CPU GEMM", flush=True)
+        return
     if args.k1:
         verify_grouped_k1(compile_replay(args, work, "k1", 144))
         return
@@ -392,6 +405,7 @@ def main():
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
+    parser.add_argument("--k0-32x64", action="store_true")
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")

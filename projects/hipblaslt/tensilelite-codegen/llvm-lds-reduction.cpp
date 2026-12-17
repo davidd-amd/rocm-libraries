@@ -495,7 +495,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
                                    storage, mode, scalar_widths);
 
-    const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : wide_staging_elements,
+    const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
+    const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : width_a,
                                      staging == staging_mode::wide_a ? 1 : wide_staging_elements};
     static_assert(ordinary_lds_alignment % wide_staging_bytes == 0);
     if ((wide_widths[0] > 1 && (layout.padding_intervals[0] % wide_staging_bytes ||

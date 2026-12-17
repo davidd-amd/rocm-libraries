@@ -108,7 +108,7 @@ int main(int argc,char** argv) {
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
         const auto output = parse_output_arguments(argc, argv);
         if (!output) {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16 [--target gfx950|gfx90a|gfx942|gfx1100] --output PATH\n";
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64 [--target gfx950|gfx90a|gfx942|gfx1100] --output PATH\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -119,6 +119,7 @@ int main(int argc,char** argv) {
         if(config=="k0") return emit(app::k0_request);
         if(config=="k1") return emit(app::k1_request);
         if(config=="k0-16x16") return emit(app::k0_16x16_request);
+        if(config=="k0-32x64") return emit(app::k0_32x64_request);
         std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
         return 2;
     }

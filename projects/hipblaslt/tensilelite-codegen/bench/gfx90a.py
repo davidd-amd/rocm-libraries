@@ -101,7 +101,11 @@ def build_toolchain(args, llvm, config, *, device_clang):
     return toolchain
 
 
-def inspect_image(llvm, image, reference, target, *, lds_layout="padded"):
+K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
+K0_WIDE_TILE_LDS = 14976
+
+
+def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geometry=None):
     info = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -112,6 +116,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded"):
     expected_kernel = reference["kernel"]
     if target == "gfx1100":
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": "128", "wavefront_size": "32"}
+    if geometry == K0_WIDE_TILE:
+        expected_kernel = expected_kernel | {"max_flat_workgroup_size": "512"}
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
     if (actual["args"] != reference["args"] or actual["version"] != reference["version"]
@@ -123,7 +129,9 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded"):
     preload_length = {"gfx90a": 10, "gfx1100": 0}.get(target, 11)
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    if target != "gfx1100" and descriptor["lds"] != (8192 if lds_layout == "compact" else 12672):
+    expected_lds = (K0_WIDE_TILE_LDS if geometry == K0_WIDE_TILE
+                    else 8192 if lds_layout == "compact" else 12672)
+    if target != "gfx1100" and descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
     symbol = actual["kernel"]["name"]
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
@@ -201,6 +209,8 @@ def build(args):
             requests[prefetch] = request
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
+    if args.include_32x64:
+        manifest["geometry_schema"] = 1
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -290,7 +300,23 @@ def build(args):
                 profile["lds_publish"] = placement if placement in publish_modes else "default"
             if args.compare_wide_k_tail:
                 profile["k_tail"] = "wide-blocks" if placement == "wide-k-tail" else "default"
+            if args.include_32x64:
+                profile["geometry"] = {"macro_tile": [32, 32], "threads": 256}
             manifest["profiles"][name] = profile
+            if args.include_32x64:
+                wide_name = name + "-32x64"
+                outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
+                wide_command = [generator, "--emit-config", "k0-32x64", "--target", args.target]
+                publish_image(wide_command, llvm, args.target, outputs)
+                wide_descriptor = inspect_image(llvm, outputs[2], reference, args.target, geometry=K0_WIDE_TILE)
+                wide_hashes = tuple(digest(file) for file in outputs)
+                wide_profile = dict(profile, file=outputs[2].name, sha256=wide_hashes[2],
+                                    assembly_sha256=wide_hashes[0], object_sha256=wide_hashes[1],
+                                    geometry=K0_WIDE_TILE, lds_bytes=wide_descriptor["lds"])
+                if args.generation_rounds:
+                    wide_profile["generation"] = measure_generation(wide_command, llvm, args.target,
+                                                                   outputs, wide_hashes, args.generation_rounds)
+                manifest["profiles"][wide_name] = wide_profile
     if not legacy:
         names = manifest["profiles"]
         default = "scalar-p2-lto-on-backend-o2" if named_backend else "scalar-p2-lto-on"
@@ -390,14 +416,19 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmup
                  time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=(), cpu_only=False):
     reference_args = ["--cpu-only"] if cpu_only else []
     library_args = [] if hipblaslt_algorithm is None else ["--hipblaslt-algorithm", str(hipblaslt_algorithm)]
-    module_args = [value for pair in modules.items() for value in pair]
+    images = {name: item if isinstance(item, tuple) else (item, None) for name, item in modules.items()}
+    geometry_args = ["--image-geometry", ",".join(
+        f"{name}:{','.join(map(str, geometry['macro_tile']))},{geometry['threads']}"
+        for name, (_, geometry) in images.items() if geometry)] if any(
+            geometry for _, geometry in images.values()) else []
+    module_args = [value for name, (image, _) in images.items() for value in (name, image)]
     if time_hipblaslt:
         module_args.append("--time-hipblaslt")
     if batch_timing:
         module_args.append("--batch-timing")
     with log_path.open("w") as log:
         proc = subprocess.run([*launcher, exe, "--target", target, *reference_args, *library_args, str(device), str(warmups), str(rounds),
-                               case, symbol, *module_args],
+                               case, symbol, *geometry_args, *module_args],
                               cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
         raise ValueError(proc.stderr.strip() or f"Benchmark exited {proc.returncode}")
@@ -494,11 +525,22 @@ def run_benchmark(args):
         raise ValueError(f"Unknown baseline {baseline!r}. Available profiles: {', '.join(profiles)}")
     runner_commit, runner_dirty = source_metadata(args.source_commit) if args.action == "run" else (None, None)
     modules = {}
+    schema = manifest.get("geometry_schema")
+    if schema is not None and (schema != 1 or target != "gfx950"):
+        raise ValueError("Unsupported geometry schema or target")
+    reference = metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text()) if schema else None
     for name, item in profiles.items():
         image = args.manifest.parent / item["file"]
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
-        modules[name] = image
+        geometry = item.get("geometry")
+        if schema:
+            if geometry not in ({"macro_tile": [32, 32], "threads": 256}, K0_WIDE_TILE):
+                raise ValueError(f"Unsupported or missing geometry for {name}")
+            inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry)
+        elif geometry is not None:
+            raise ValueError(f"Geometry schema missing for {name}")
+        modules[name] = (image, geometry if geometry == K0_WIDE_TILE else None)
     link = []
     for library in dict.fromkeys(library_directory(args.rocm, name) for name in ("hipblaslt", "amdhip64")):
         link.extend(("-L", library, f"-Wl,-rpath,{library}"))
@@ -622,6 +664,7 @@ def main():
     for command in (prepare, benchmark):
         command.add_argument("--source-commit", type=commit_id,
                              help="full Git commit ID (required for staged source archives)")
+    prepare.add_argument("--include-32x64", action="store_true", help="include the gfx950 32x64 geometry diagnostic")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")
@@ -683,6 +726,11 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
+            if args.include_32x64 and (
+                args.target != "gfx950" or args.staging != ["wide"] or args.prefetch != [2]
+                or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail
+            ):
+                parser.error("--include-32x64 requires gfx950, --staging wide, --prefetch 2 and padded default publication")
             staging = args.staging or DEFAULT_STAGING
             prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
             if args.compare_early_publish and ("wide" not in staging or 2 not in prefetches):

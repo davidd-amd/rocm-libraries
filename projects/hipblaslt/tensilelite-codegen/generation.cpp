@@ -27,7 +27,12 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
     }
-    if(selection.solution_index!=0)
+    bool wide_tile = false;
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    wide_tile = selection.id == configuration_id::k0 && selection.processor == target::gfx950
+                && selection.solution_index == app::k0_32x64_request.solution_index;
+#endif
+    if(selection.solution_index!=0 && !wide_tile)
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
 
     const configuration* expected;
@@ -37,7 +42,7 @@ result<generated> generate(const request& selection) {
     std::string_view name;
     switch(selection.id) {
     case configuration_id::k0:
-        expected=&app::k0_configuration;
+        expected=wide_tile ? &app::k0_32x64_configuration : &app::k0_configuration;
         name="K0";
         break;
     case configuration_id::k1:
@@ -67,6 +72,9 @@ result<generated> generate(const request& selection) {
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
             return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
     }
+    if (wide_tile && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
+        return diagnostic{error_code::invalid_configuration,"K0 32x64 requires PrefetchGlobalRead 2"};
+
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = selection.id == configuration_id::k0 &&

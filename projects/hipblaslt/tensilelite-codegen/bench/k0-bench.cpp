@@ -21,6 +21,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 
 namespace {
 
@@ -63,6 +64,7 @@ struct launch_context {
 struct kernel {
     std::string_view label;
     hipFunction_t function{};
+    bool wide_tile{};
 };
 
 // The qualified rocKE object implements row-major RCR, split-K 2 and FP32 output.
@@ -294,6 +296,28 @@ int run(int argc, char** argv) {
     if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100")
         throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, or gfx1100");
     const auto threads = target == "gfx1100" ? k0_bench::threads / 2 : k0_bench::threads;
+    std::unordered_set<std::string_view> wide_tiles;
+    if (argc > 7 && std::string_view(argv[6]) == "--image-geometry") {
+        if (target != "gfx950") throw std::invalid_argument("32x64 diagnostics require gfx950");
+        std::string_view geometries(argv[7]);
+        while (!geometries.empty()) {
+            const auto end = geometries.find(",512");
+            if (end == std::string_view::npos)
+                throw std::invalid_argument("missing workgroup size for geometry");
+            const auto item = geometries.substr(0, end + 4);
+            constexpr std::string_view suffix = ":32,64,512";
+            if (!item.ends_with(suffix) || item.size() == suffix.size()
+                || !wide_tiles.insert(item.substr(0, item.size() - suffix.size())).second)
+                throw std::invalid_argument("invalid or repeated 32x64 geometry");
+            geometries.remove_prefix(item.size());
+            if (!geometries.empty()) {
+                if (geometries.front() != ',') throw std::invalid_argument("invalid geometry delimiter");
+                geometries.remove_prefix(1);
+            }
+        }
+        for (int i = 8; i < argc; ++i) argv[i - 2] = argv[i];
+        argc -= 2;
+    }
     const bool batch_timing = argc > 1 && std::string_view(argv[argc - 1]) == "--batch-timing";
     const int timing_args_end = argc - batch_timing;
     const bool time_hipblaslt = timing_args_end > 1
@@ -382,8 +406,10 @@ int run(int argc, char** argv) {
         check(hipModuleLoad(&module, argv[index + 1]), "load AOT code object");
         hip.modules.push_back(module);
         auto& current = kernels.emplace_back(kernel{argv[index]});
+        current.wide_tile = wide_tiles.erase(current.label) != 0;
         check(hipModuleGetFunction(&current.function, module, argv[5]), "look up K0 symbol");
     }
+    if (!wide_tiles.empty()) throw std::invalid_argument("geometry names an unloaded image");
     if (rocke_image) {
         const bool padded_tail = spec->name == "k-tail" && args.k != aligned_rocke_k(args.k);
         if (args.batches != 1 || args.alpha != 1 || args.beta != 0
@@ -396,14 +422,21 @@ int run(int argc, char** argv) {
         check(hipModuleGetFunction(&rocke->function, module, rocke_symbol), "look up rocKE symbol");
         kernels.push_back({"rocke", rocke->function});
     }
+    auto wide_packet = args;
+    wide_packet.groups = ((args.m + 31) / 32) * ((args.n + 63) / 64) * args.batches;
     std::size_t size = sizeof(args);
-    void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
-                  HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
+    void* ordinary_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
+                           HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
+    void* wide_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &wide_packet,
+                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
     auto enqueue = [&](const kernel& current, bool direct_events) {
         if (rocke && current.function == rocke->function) {
             rocke->launch(args, hip.stream);
         } else if (current.function) {
-            check(hipExtModuleLaunchKernel(current.function, args.groups * threads, 1, 1, threads, 1, 1,
+            const auto local = current.wide_tile ? 512u : threads;
+            const auto groups = current.wide_tile ? wide_packet.groups : args.groups;
+            auto* extra = current.wide_tile ? wide_extra : ordinary_extra;
+            check(hipExtModuleLaunchKernel(current.function, groups * local, 1, 1, local, 1, 1,
                                            0, hip.stream, nullptr, extra,
                                            direct_events ? hip.start : nullptr, direct_events ? hip.stop : nullptr, 0),
                   "launch K0");

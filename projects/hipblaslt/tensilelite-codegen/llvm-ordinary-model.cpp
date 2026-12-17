@@ -132,6 +132,12 @@ int main(int argc, char** argv)
         if (argc >= 3 && std::string_view(argv[2]) == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
+        } else if (argc == 3 && std::string_view(argv[2]) == "32x64") {
+#ifdef TL_ENABLE_LLVM_LDS_PILOT
+            config = app::k0_32x64_configuration;
+#else
+            return 2;
+#endif
         } else if (argc >= 3) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             unsigned mode = 0;

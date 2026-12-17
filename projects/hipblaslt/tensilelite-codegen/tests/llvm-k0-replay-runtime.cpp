@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-enum { wavefront = 64, max_workgroup = 256, fragment = 4 };
+enum { wavefront = 64, max_workgroup = 512, fragment = 4 };
 
 extern "C" void cpu_kernel_lane(const void* kernarg);
 

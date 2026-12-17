@@ -67,6 +67,43 @@ LLVM diagnostics and rocKE split-K keep their separate launch and
 benchmark paths. [Larger tiles](#performance-of-diagnostic-llvm-geometries-on-mi350x)
 · [rocKE comparison](#compare-the-rocke-split-k-prototype-on-gfx942-and-gfx950)
 
+## Paired K0 and K1 GPU runs
+
+Use the same ROCm SDK for generating the code object and checking its
+launch metadata. On the GPU host, set `ROCM_PATH` and `CXX` as described
+below. In a transferred bundle, run `sha256sum -c SHA256SUMS` before HIP
+loads any images.
+
+```sh
+python3 bench/gfx90a.py verify --manifest "$k0_manifest" --output "$out/k0-check"
+python3 bench/gpu-run.py k0 screen --manifest "$k0_manifest" --output "$out/k0-screen"
+python3 bench/gpu-run.py k1 screen --manifest "$k1_manifest" --output "$out/k1-screen"
+```
+
+Use `--cpu-reference` on `gpu-run.py` and `--cpu-only` on
+`gfx90a.py verify` when the installed catalog cannot supply a comparator.
+Both modes launch every selected generated kernel on the GPU. Use
+`confirm` in a separate session for the holdout and larger sample count.
+Structured receipts identify the exact image manifest and preserve the
+same-image repeat. K1 saves packed and external route samples separately
+and checks every image before and after timing. K1 manifests use
+`version: 1`, `target`, `baseline` and a `profiles` object. Each profile
+names a relative `file` and its `sha256`. Preserve the build-only
+generation receipt with each profile for later cost comparison.
+
+To build the opt-in gfx950 32×64 K0 diagnostic alongside the ordinary
+32×32 control, use:
+
+```sh
+python3 bench/gfx90a.py build --target gfx950 --staging wide --prefetch 2 \
+  --lto off --include-32x64 --generation-rounds 5 --output "$out/gfx950-geometry"
+```
+
+The manifest declares the geometry of each image. The runner checks the
+linked argument layout and workgroup size before launch. The candidate
+uses a 512-thread workgroup and keeps the 176-byte launch packet. The
+default K0 generation request still selects 32×32.
+
 ## CPU generation and code reuse on gfx950
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)
