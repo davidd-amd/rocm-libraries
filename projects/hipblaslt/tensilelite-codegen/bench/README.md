@@ -1210,6 +1210,57 @@ returned `EINVAL` for render node 128 in both the ROCm 7.2.4 image
 GPU correctness and timing still require an allocation where ROCm can
 initialize and report a gfx1100 agent.
 
+### Check gfx1100 K0 with rocJitsu
+
+rocJitsu 0.3.0 from `ROCm/rocm-systems` at
+`e87e18890e8f55caf444e6d7051c2a9e33c67b49` executed the same linked object
+using the functional `gfx1100_w7900.json` configuration. The runs used
+the pinned ROCm 7.2.4 LLVM 22 container without GPU devices. The benchmark
+from `b30f3491f6980bbf2239c54e87ee2ef97c403799` passed `one-tile` and
+`few-tiles` against the CPU GEMM reference, including output padding.
+A scratch copy of the runner with six compact workload definitions
+added also passed on the same object.
+
+| Workload | M × N × K | Batches |
+| --- | --- | ---: |
+| One tile | 32 × 32 × 32 | 1 |
+| Few tiles | 64 × 96 × 64 | 1 |
+| M edge | 33 × 32 × 32 | 1 |
+| N edge | 32 × 33 × 32 | 1 |
+| K tail | 32 × 32 × 33 | 1 |
+| Batch stride | 33 × 35 × 33 | 2 |
+| Odd leading dimensions and shifted operands | 33 × 35 × 33 | 1 |
+| Beta 1 | 33 × 35 × 33 | 1 |
+
+Inside the container, point `rocjitsu_bin` at the built simulator and
+`rocjitsu_src` at the pinned `rocm-systems` checkout. Compile the
+benchmark from the tested TensileLite revision, then run the two
+existing workloads with zero timing rounds.
+
+```sh
+set -eu
+rocm=${ROCM_PATH:-/opt/rocm}
+export LD_LIBRARY_PATH="$rocm/lib:$rocm/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+images="$run_dir/images"
+printf '%s  %s\n' f03cc68cc465d03b77fbee268ee276ddcebe4a3b51876fdcd4fc8bf8079c9e18 \
+  "$images/scalar-p0-lto-off.hsaco" | sha256sum -c -
+c++ -std=c++20 -O2 -D__HIP_PLATFORM_AMD__ -isystem "$rocm/include" \
+  "$bench/k0-bench.cpp" -L"$rocm/lib" -L"$rocm/lib64" \
+  -lhipblaslt -lamdhip64 -o "$run_dir/k0-bench"
+symbol=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["symbol"])' \
+  "$images/manifest.json")
+for workload in one-tile few-tiles; do
+  "$rocjitsu_bin" --config "$rocjitsu_src/emulation/rocjitsu/configs/gfx1100_w7900.json" \
+    -- "$run_dir/k0-bench" --target gfx1100 --cpu-only 0 0 0 "$workload" \
+    "$symbol" scalar "$images/scalar-p0-lto-off.hsaco"
+done
+```
+
+Each run reports `verified` equal to 1 on an emulated AMD Radeon Pro
+W7900. These eight functional checks produced no timing samples.
+The 15-workload correctness run on physical gfx1100 and the timing
+comparison against a gfx1100 hipBLASLt catalog are still pending.
+
 ## Change the K0 experiment settings
 
 | Setting | Values |
