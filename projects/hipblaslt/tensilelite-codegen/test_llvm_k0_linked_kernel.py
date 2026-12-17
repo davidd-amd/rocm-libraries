@@ -379,6 +379,18 @@ def verify_split_workspace_fixture(library):
           "wrong workspace offset fails.", flush=True)
 
 
+def verify_direct_epilogue_fixture(library):
+    launch = launcher(library, 256)
+    for alpha, beta in ((1, 0), (0, 2), (1, 2)):
+        matrices = Matrices(Case(33, 17, 65, 2, alpha=alpha, beta=beta))
+        packet = matrices.packed_args(4)
+        for group in range(4):
+            launch(packet, group)
+        matrices.check_output()
+    print("K0 direct epilogue: null C at beta zero, null A/B at alpha zero, and active beta "
+          "match the scalar oracle with padded outputs.", flush=True)
+
+
 def verify_grouped_k1(library):
     launch = launcher(library, 64)
     kernarg_bytes = 144
@@ -492,6 +504,7 @@ def run_replay(args, work):
         if mode == 2:
             verify_distinct_pointer_batches(library)
             verify_split_workspace_fixture(library)
+            verify_direct_epilogue_fixture(library)
             verify_long_reduction(library)
 
 

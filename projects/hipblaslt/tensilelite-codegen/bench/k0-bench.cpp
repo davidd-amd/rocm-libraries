@@ -312,6 +312,11 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--list-direct-epilogue") {
+        for (const auto& item : k0_bench::direct_epilogue_workloads)
+            std::cout << item.name << '\n';
+        return 0;
+    }
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
         target = argv[2];
@@ -394,23 +399,32 @@ int run(int argc, char** argv) {
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
     const int rounds = std::stoi(argv[3]);
-    const auto* spec = std::ranges::find(k0_bench::workloads, std::string_view(argv[4]),
-                                        &k0_bench::workload::name);
-    bool pointer_array = false, split_workspace = false;
-    if (spec == std::end(k0_bench::workloads)) {
-        spec = std::ranges::find(k0_bench::pointer_array_workloads, std::string_view(argv[4]),
-                                 &k0_bench::workload::name);
-        pointer_array = spec != std::end(k0_bench::pointer_array_workloads);
-        if (!pointer_array) {
-            spec = std::ranges::find(k0_bench::split_workspace_workloads, std::string_view(argv[4]),
-                                     &k0_bench::workload::name);
-            split_workspace = spec != std::end(k0_bench::split_workspace_workloads);
-            if (!split_workspace) throw std::invalid_argument("unknown K0 workload");
+    enum class fixture { ordinary, pointer_array, split_workspace, direct_epilogue };
+    using workload_span = std::span<const k0_bench::workload>;
+    const std::array fixtures{
+        std::pair{fixture::ordinary, workload_span{k0_bench::workloads}},
+        std::pair{fixture::pointer_array, workload_span{k0_bench::pointer_array_workloads}},
+        std::pair{fixture::split_workspace, workload_span{k0_bench::split_workspace_workloads}},
+        std::pair{fixture::direct_epilogue, workload_span{k0_bench::direct_epilogue_workloads}},
+    };
+    const auto name = std::string_view(argv[4]);
+    const k0_bench::workload* spec = nullptr;
+    auto selected = fixture::ordinary;
+    for (const auto& [kind, workloads] : fixtures) {
+        const auto match = std::ranges::find(workloads, name, &k0_bench::workload::name);
+        if (match != workloads.end()) {
+            spec = &*match;
+            selected = kind;
+            break;
         }
     }
+    if (!spec) throw std::invalid_argument("unknown K0 workload");
+    const bool pointer_array = selected == fixture::pointer_array;
+    const bool split_workspace = selected == fixture::split_workspace;
+    const bool direct_epilogue = selected == fixture::direct_epilogue;
     if (device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("invalid device or repetition count");
-    if ((pointer_array || split_workspace) && (rounds != 0 || rocke_image || !wide_tiles.empty()))
+    if (selected != fixture::ordinary && (rounds != 0 || rocke_image || !wide_tiles.empty()))
         throw std::invalid_argument("route fixtures require ordinary geometry and correctness-only mode");
     if (cpu_only && (time_hipblaslt || hipblaslt_algorithm || rocke_image))
         throw std::invalid_argument("--cpu-only cannot be combined with hipBLASLt or rocKE options");
@@ -471,6 +485,12 @@ int run(int argc, char** argv) {
     check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload C");
     std::optional<matrix_batches> array_a, array_b, array_c, array_d;
     auto kernel_args = args;
+    if (direct_epilogue) {
+        if (args.alpha == 0) kernel_args.a = kernel_args.b = 0;
+        if (args.beta == 0) kernel_args.c = 0;
+        std::cout << "epilogue\t" << args.alpha << '\t' << args.beta << '\t'
+                  << (kernel_args.a == 0) << '\t' << (kernel_args.c == 0) << '\n';
+    }
     if (pointer_array) {
         const auto offsets = k0_bench::pointer_array_byte_offsets;
         array_a.emplace(args.batches, bytes_a / args.batches, offsets[0]);

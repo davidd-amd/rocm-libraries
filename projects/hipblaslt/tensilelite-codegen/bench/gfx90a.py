@@ -554,6 +554,8 @@ def run_benchmark(args):
     list_mode = "--list-pointer-array" if pointer_array else "--list"
     if getattr(args, "split_workspace", False):
         list_mode = "--list-split-workspace"
+    if getattr(args, "direct_epilogue", False):
+        list_mode = "--list-direct-epilogue"
     supported = subprocess.check_output([exe, list_mode], text=True).splitlines()
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
@@ -696,6 +698,8 @@ def main():
                           help="verify separate per-batch matrix allocations and byte offsets")
     fixtures.add_argument("--split-workspace", action="store_true",
                           help="verify split-K planes on the GPU and apply the final epilogue on the CPU")
+    fixtures.add_argument("--direct-epilogue", action="store_true",
+                          help="verify null C at beta zero and null A/B at alpha zero")
     for command in (verify, benchmark):
         command.add_argument("--cpu-only", action="store_true",
                              help="check GPU output against CPU GEMM without an installed solution")

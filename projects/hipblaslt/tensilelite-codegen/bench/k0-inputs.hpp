@@ -25,7 +25,7 @@ struct workload {
     unsigned m, n, k, batches = 1;
     unsigned extra_stride_a = 0, extra_stride_b = 0;
     unsigned shift_a = 0, shift_b = 0; // FP16 elements.
-    float beta = 0;
+    float beta = 0, alpha = 1;
 };
 
 inline constexpr workload workloads[] = {
@@ -56,6 +56,12 @@ inline constexpr workload split_workspace_workloads[] = {
     {"split-workspace-coalesced", 33, 5, 201, 2, 0, 0, 0, 0, 2},
     {"split-workspace-empty-interleaved", 33, 5, 17, 2, 0, 0, 0, 0, 2},
     {"split-workspace-empty-coalesced", 33, 5, 17, 2, 0, 0, 0, 0, 2},
+};
+
+inline constexpr workload direct_epilogue_workloads[] = {
+    {"direct-epilogue-null-c", 33, 17, 65, 2},
+    {"direct-epilogue-null-ab", 33, 17, 65, 2, 0, 0, 0, 0, 2, 0},
+    {"direct-epilogue-beta-active", 33, 17, 65, 2, 0, 0, 0, 0, 2},
 };
 
 // Offsets are from the independent original K0 ELF metadata. The final words
@@ -138,6 +144,7 @@ struct problem {
         args.batch_b = args.stride_b * size.k + 12;
         args.batch_c = args.stride_c * size.n + 16;
         args.batch_d = args.stride_d * size.n + 24;
+        args.alpha = size.alpha;
         args.beta = size.beta;
         a.assign(args.batch_a * size.batches, half_bits(5));
         b.assign(args.batch_b * size.batches, half_bits(-5));
@@ -163,7 +170,7 @@ struct problem {
                     const auto c_index = batch * args.batch_c + col * args.stride_c + row;
                     const auto d_index = batch * args.batch_d + col * args.stride_d + row;
                     c[c_index] = c_value(batch, row, col);
-                    expected[d_index] = dot[row % 9][col % 11] + args.beta * c[c_index];
+                    expected[d_index] = args.alpha * dot[row % 9][col % 11] + args.beta * c[c_index];
                 }
         }
     }

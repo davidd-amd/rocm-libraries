@@ -129,6 +129,18 @@ This fixture exercises the GPU workspace producer and models the final
 conversion on the CPU. Timing the actual conversion companion requires
 qualifying its installed image and GPU dispatch separately.
 
+### Verify K0 direct epilogues with unused operands
+
+Use `--direct-epilogue` to check beta zero with null C, alpha zero with
+null A and B, and active beta with separate C/D layouts. All three use
+partial tiles, two batches and output-padding sentinels. The installed
+reference receives valid buffers for the same mathematical operation.
+
+```sh
+python3 bench/gfx90a.py verify --manifest "$k0_manifest" \
+  --direct-epilogue --device "${HIP_DEVICE:-0}" --output "$out/k0-direct-epilogue"
+```
+
 For a separate grouped holdout, run the same K1 image matrix with
 `--skewed-records`. Its nine records cover 116 workgroups, with individual
 records spanning one to 60 workgroups. It exercises partial tiles, later
