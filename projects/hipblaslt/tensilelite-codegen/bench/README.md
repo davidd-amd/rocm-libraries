@@ -229,6 +229,9 @@ eight checks and measured BOLT CPU generation savings of 6.40–9.88 ms.
 
 Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training profile and
 rebuild both optimized executables.
+The opt-out check rebuilt both BOLT binaries in 68.08 seconds and
+repeated all eight parity checks with 16 timing rounds per case.
+[Opt-out verification](results/gfx90a-bolt-cache-20261216/opt-out-verification.tsv)
 
 A four-request training experiment included all K0 prefetch settings
 and K1. It measured device-LTO-on savings in K0 prefetch 2 and K1
