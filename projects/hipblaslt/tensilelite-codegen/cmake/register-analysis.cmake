@@ -15,9 +15,22 @@ set(register_patch_dir "${CMAKE_CURRENT_SOURCE_DIR}/bench/results/gfx90a-llvm-cp
 set(register_variables llvm/lib/CodeGen/LiveVariables.cpp)
 set(register_intervals llvm/lib/CodeGen/LiveIntervals.cpp)
 set(register_header llvm/include/llvm/CodeGen/LiveVariables.h)
+set(register_inputs "${register_variables}" "${register_intervals}" "${register_header}")
+set(register_table_patch_dir "${CMAKE_CURRENT_SOURCE_DIR}/bench/results/gfx90a-llvm-register-tables-20261216")
+if(TL_LLVM_REGISTER_TABLES)
+    set(register_aliases llvm/lib/MC/MCRegisterInfo.cpp)
+    set(register_classes llvm/lib/CodeGen/TargetRegisterInfo.cpp)
+    list(APPEND register_inputs "${register_aliases}" "${register_classes}")
+    set(register_table_patches "${register_table_patch_dir}/alias-local.patch"
+        "${register_table_patch_dir}/superclass-composition.patch")
+endif()
+set(register_source_inputs)
+foreach(source IN LISTS register_inputs)
+    list(APPEND register_source_inputs "${TL_LLVM_REGISTER_SOURCE}/${source}")
+endforeach()
 set(register_sources)
 foreach(version stock patched)
-    foreach(source IN ITEMS ${register_variables} ${register_intervals} ${register_header})
+    foreach(source IN LISTS register_inputs)
         list(APPEND register_sources "${register_source_stage}/${version}/${source}")
     endforeach()
 endforeach()
@@ -29,11 +42,12 @@ add_custom_command(OUTPUT "${register_stage_ready}" ${register_sources}
         "-DOUTPUT_DIR=${register_source_stage}"
         "-DPATCH_COMMAND=${TL_LLVM_REGISTER_PATCH}"
         "-DPATCH_DIR=${register_patch_dir}"
+        "-DREGISTER_TABLES=${TL_LLVM_REGISTER_TABLES}"
+        "-DTABLE_PATCH_DIR=${register_table_patch_dir}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stage-register-analysis.cmake"
     DEPENDS
-        "${TL_LLVM_REGISTER_SOURCE}/${register_variables}"
-        "${TL_LLVM_REGISTER_SOURCE}/${register_intervals}"
-        "${TL_LLVM_REGISTER_SOURCE}/${register_header}"
+        ${register_source_inputs}
+        ${register_table_patches}
         "${TL_LLVM_INCLUDE_DIR}/llvm/CodeGen/LiveVariables.h"
         "${register_patch_dir}/sparse-liveness.patch"
         "${register_patch_dir}/sparse-interval-predecessors.patch"
@@ -66,10 +80,31 @@ tl_add_wait_adapter(generator-llvm-register-both)
 target_sources(generator-llvm-register-both PRIVATE
     $<TARGET_OBJECTS:llvm-register-variables-sparse> $<TARGET_OBJECTS:llvm-register-intervals-sparse>)
 
-add_custom_target(llvm-register-analysis-overlays
-    DEPENDS generator-llvm-register-stock generator-llvm-register-liveness generator-llvm-register-both)
+set(register_targets generator-llvm-register-stock generator-llvm-register-liveness generator-llvm-register-both)
+if(TL_LLVM_REGISTER_TABLES)
+    tl_register_analysis_object(llvm-register-aliases-stock stock "${register_aliases}")
+    tl_register_analysis_object(llvm-register-classes-stock stock "${register_classes}")
+    tl_register_analysis_object(llvm-register-aliases-patched patched "${register_aliases}")
+    tl_register_analysis_object(llvm-register-classes-patched patched "${register_classes}")
+    foreach(target IN LISTS register_targets)
+        target_sources(${target} PRIVATE
+            $<TARGET_OBJECTS:llvm-register-aliases-stock> $<TARGET_OBJECTS:llvm-register-classes-stock>)
+    endforeach()
+    tl_add_wait_adapter(generator-llvm-register-combined)
+    target_sources(generator-llvm-register-combined PRIVATE
+        $<TARGET_OBJECTS:llvm-register-variables-sparse> $<TARGET_OBJECTS:llvm-register-intervals-sparse>
+        $<TARGET_OBJECTS:llvm-register-aliases-patched> $<TARGET_OBJECTS:llvm-register-classes-patched>)
+    list(APPEND register_targets generator-llvm-register-combined)
+endif()
 
+add_custom_target(llvm-register-analysis-overlays DEPENDS ${register_targets})
+set(register_programs)
+set(register_manifest "${CMAKE_CURRENT_SOURCE_DIR}\n")
+foreach(target IN LISTS register_targets)
+    list(APPEND register_programs "$<TARGET_FILE:${target}>")
+    string(APPEND register_manifest "$<TARGET_FILE:${target}>\n")
+endforeach()
 if(NOT TL_ENABLE_LLVM_LTO)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/register-analysis-$<CONFIG>.txt"
-        CONTENT "${CMAKE_CURRENT_SOURCE_DIR}\n$<TARGET_FILE:generator-llvm-register-stock>\n$<TARGET_FILE:generator-llvm-register-liveness>\n$<TARGET_FILE:generator-llvm-register-both>\n")
+        CONTENT "${register_manifest}")
 endif()

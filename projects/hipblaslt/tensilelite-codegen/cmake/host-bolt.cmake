@@ -32,8 +32,7 @@ if(TL_LLVM_REGISTER_SOURCE)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/bench/gfx90a-host-bolt.py"
             --cmake "${CMAKE_COMMAND}" --lto-off-build "${TL_BOLT_LTO_OFF_BUILD}" "--config=$<CONFIG>"
             --stock-on "$<TARGET_FILE:generator-llvm-ordinary>" --adapter-on "$<TARGET_FILE:generator-llvm-wait-pass-through>"
-            --register-on "$<TARGET_FILE:generator-llvm-register-stock>"
-                "$<TARGET_FILE:generator-llvm-register-liveness>" "$<TARGET_FILE:generator-llvm-register-both>"
+            --register-on ${register_programs}
             --bolt "${TL_LLVM_BOLT}" --merge-fdata "${TL_LLVM_MERGE_FDATA}"
             --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}" --lld "${TL_BOLT_LLD}"
             ${bolt_cache_args}

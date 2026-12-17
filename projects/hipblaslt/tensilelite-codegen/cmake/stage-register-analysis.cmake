@@ -30,4 +30,13 @@ foreach(change sparse-liveness sparse-interval-predecessors)
         WORKING_DIRECTORY "${OUTPUT_DIR}/patched" COMMAND_ERROR_IS_FATAL ANY)
 endforeach()
 
+if(REGISTER_TABLES)
+    stage(llvm/lib/MC/MCRegisterInfo.cpp 682eb849fc43612eca7f317b6cc1884c3191cdf89de010a5594db1ee3897153f)
+    stage(llvm/lib/CodeGen/TargetRegisterInfo.cpp 54bceeaed5052228bc1e84ecb5fe390d351e92669787a103d1bc1ca2aa9c0857)
+    foreach(change alias-local superclass-composition)
+        execute_process(COMMAND "${PATCH_COMMAND}" --batch --forward -p1 -i "${TABLE_PATCH_DIR}/${change}.patch"
+            WORKING_DIRECTORY "${OUTPUT_DIR}/patched" COMMAND_ERROR_IS_FATAL ANY)
+    endforeach()
+endif()
+
 file(TOUCH "${OUTPUT_DIR}/ready")

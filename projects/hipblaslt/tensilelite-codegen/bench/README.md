@@ -804,6 +804,26 @@ timing rows covering both LTO settings and both BOLT settings.
 [Parity](results/gfx90a-llvm-register-followup-20261216/cmake-register-parity.tsv)
 [Timing rows](results/gfx90a-llvm-register-followup-20261216/cmake-register-timings.tsv)
 
+**Adding the register-table patches.** Set `TL_LLVM_REGISTER_TABLES=ON`
+in both builds to include a fourth variant. The stock control,
+liveness-only variant, and liveness-plus-intervals variant all
+recompile the original register-table sources.
+The combined executable links the liveness and interval changes plus
+the local alias mask and cached superclass composition. Every variant
+uses the same final wait adapter.
+
+```sh
+for build in "$build_off" "$build_on"; do
+  cmake -B "$build" -DTL_LLVM_REGISTER_SOURCE="$llvm_source" \
+    -DTL_LLVM_REGISTER_TABLES=ON
+done
+cmake -B "$build_on" -DTL_BOLT_BENCHMARK_ROUNDS=32
+cmake --build "$build_on" --target gfx90a-register-analysis
+```
+
+The 32-round comparison checked the combined variant and all three
+controls against stock LLVM. [Combined register patches with the final wait adapter](results/gfx90a-llvm-combined-registers-20261216/README.md)
+
 Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
 [physical register dependencies in the machine scheduler](results/llvm-machine-scheduler-20261216/README.md),
 [live-range searches](results/llvm-live-range-search-20261216/README.md),

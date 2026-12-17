@@ -220,8 +220,14 @@ def register_variants(args, stock_off, requests, work, native):
     if Path(source).resolve() != SOURCE:
         raise ValueError("Use register analysis builds from the same codegen source directory")
 
+    variants = REGISTER_VARIANTS
+    if len(args.register_on) == len(variants) + 1:
+        variants += ("combined",)
+    if len(paths) != len(variants) or len(args.register_on) != len(variants):
+        raise ValueError("Configure the same register-analysis variants in both LTO builds")
+
     generators = {label: {} for label in ("lto-off", "lto-on")}
-    for variant, off, on in zip(REGISTER_VARIANTS, map(Path, paths), args.register_on, strict=True):
+    for variant, off, on in zip(variants, map(Path, paths), args.register_on, strict=True):
         if off.resolve() == on.resolve():
             raise ValueError(f"Register variant {variant} must use different LTO-on and LTO-off builds")
         builds = (("lto-off", stock_off, off), ("lto-on", args.stock_on, on))
@@ -238,29 +244,29 @@ def register_variants(args, stock_off, requests, work, native):
     rng = Random(114)
     with (work / "register-timings.tsv").open("w") as output:
         table = csv.writer(output, delimiter="\t", lineterminator="\n")
-        table.writerow(("device_lto", "bolt", "request", "round", *REGISTER_VARIANTS))
+        table.writerow(("device_lto", "bolt", "request", "round", *variants))
         for label, executables in generators.items():
             for state in ("off", "on"):
                 for name, request in requests.items():
                     expected = (work / "stock" / label / f"{name}-stock.s").read_bytes()
                     assembly = work / "register-timed.s"
                     command = [*request, "--target", "gfx90a", "--output", assembly]
-                    deltas = {variant: [] for variant in REGISTER_VARIANTS[1:]}
+                    deltas = {variant: [] for variant in variants[1:]}
                     for trial in range(-4, args.rounds):
-                        order = list(REGISTER_VARIANTS)
+                        order = list(variants)
                         rng.shuffle(order)
                         times = {variant: time_generation(executables[state, variant], command, assembly,
                                                           expected, native, f"{label} {state} {name} {variant}")
                                  for variant in order}
                         if trial >= 0:
                             table.writerow((label, state, name, trial + 1,
-                                            *(f"{times[variant]:.3f}" for variant in REGISTER_VARIANTS)))
+                                            *(f"{times[variant]:.3f}" for variant in variants)))
                             for variant, differences in deltas.items():
                                 differences.append(times[variant] - times["stock"])
                     output.flush()
                     phase = f"{label}, BOLT {state}, {name}"
                     print(f"{phase}: " + ", ".join(f"{variant} {statistics.median(deltas[variant]):+.2f} ms"
-                                                  for variant in REGISTER_VARIANTS[1:]), flush=True)
+                                                  for variant in variants[1:]), flush=True)
 
 
 def main():
@@ -271,7 +277,7 @@ def main():
     parser.add_argument("--config", default="")
     parser.add_argument("--rounds", type=int, required=True)
     parser.add_argument("--reuse-artifacts", action="store_true")
-    parser.add_argument("--register-on", nargs=3, metavar=("STOCK", "LIVENESS", "BOTH"),
+    parser.add_argument("--register-on", nargs="+", metavar="PROGRAM",
                         type=lambda path: Path(path).absolute())
     args = parser.parse_args()
     if args.rounds < 2:
