@@ -1,0 +1,1025 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	alias-both	99.601
+on	k0-pgr2	generation	0	alias-stock	101.706
+on	k0-pgr2	generation	1	alias-both	95.838
+on	k0-pgr2	generation	1	alias-stock	97.852
+on	k0-pgr2	generation	2	alias-both	95.478
+on	k0-pgr2	generation	2	alias-stock	100.570
+on	k0-pgr2	generation	3	alias-stock	97.692
+on	k0-pgr2	generation	3	alias-both	96.294
+on	k0-pgr2	generation	4	alias-both	95.583
+on	k0-pgr2	generation	4	alias-stock	96.937
+on	k0-pgr2	generation	5	alias-stock	97.091
+on	k0-pgr2	generation	5	alias-both	90.474
+on	k0-pgr2	generation	6	alias-stock	91.410
+on	k0-pgr2	generation	6	alias-both	89.570
+on	k0-pgr2	generation	7	alias-both	89.466
+on	k0-pgr2	generation	7	alias-stock	93.093
+on	k0-pgr2	generation	8	alias-both	90.674
+on	k0-pgr2	generation	8	alias-stock	93.221
+on	k0-pgr2	generation	9	alias-stock	95.683
+on	k0-pgr2	generation	9	alias-both	89.687
+on	k0-pgr2	generation	10	alias-stock	94.661
+on	k0-pgr2	generation	10	alias-both	90.911
+on	k0-pgr2	generation	11	alias-both	91.354
+on	k0-pgr2	generation	11	alias-stock	92.957
+on	k0-pgr2	generation	12	alias-stock	91.827
+on	k0-pgr2	generation	12	alias-both	88.547
+on	k0-pgr2	generation	13	alias-stock	91.950
+on	k0-pgr2	generation	13	alias-both	91.013
+on	k0-pgr2	generation	14	alias-stock	92.573
+on	k0-pgr2	generation	14	alias-both	90.352
+on	k0-pgr2	generation	15	alias-stock	94.085
+on	k0-pgr2	generation	15	alias-both	93.738
+on	k0-pgr2	generation	16	alias-both	88.921
+on	k0-pgr2	generation	16	alias-stock	91.411
+on	k0-pgr2	generation	17	alias-stock	91.896
+on	k0-pgr2	generation	17	alias-both	89.861
+on	k0-pgr2	generation	18	alias-both	87.578
+on	k0-pgr2	generation	18	alias-stock	90.545
+on	k0-pgr2	generation	19	alias-stock	92.067
+on	k0-pgr2	generation	19	alias-both	89.250
+on	k0-pgr2	generation	20	alias-stock	93.814
+on	k0-pgr2	generation	20	alias-both	92.912
+on	k0-pgr2	generation	21	alias-both	98.208
+on	k0-pgr2	generation	21	alias-stock	99.793
+on	k0-pgr2	generation	22	alias-both	93.687
+on	k0-pgr2	generation	22	alias-stock	97.997
+on	k0-pgr2	generation	23	alias-both	91.757
+on	k0-pgr2	generation	23	alias-stock	92.004
+on	k0-pgr2	generation	24	alias-stock	90.688
+on	k0-pgr2	generation	24	alias-both	91.773
+on	k0-pgr2	generation	25	alias-stock	92.649
+on	k0-pgr2	generation	25	alias-both	90.284
+on	k0-pgr2	generation	26	alias-both	89.405
+on	k0-pgr2	generation	26	alias-stock	93.466
+on	k0-pgr2	generation	27	alias-both	89.164
+on	k0-pgr2	generation	27	alias-stock	91.052
+on	k0-pgr2	generation	28	alias-stock	91.861
+on	k0-pgr2	generation	28	alias-both	89.173
+on	k0-pgr2	generation	29	alias-stock	91.417
+on	k0-pgr2	generation	29	alias-both	88.964
+on	k0-pgr2	generation	30	alias-both	89.415
+on	k0-pgr2	generation	30	alias-stock	91.221
+on	k0-pgr2	generation	31	alias-both	88.427
+on	k0-pgr2	generation	31	alias-stock	91.303
+on	k0-pgr2	generation	32	alias-both	91.472
+on	k0-pgr2	generation	32	alias-stock	93.814
+on	k0-pgr2	generation	33	alias-stock	93.329
+on	k0-pgr2	generation	33	alias-both	90.634
+on	k0-pgr2	generation	34	alias-stock	91.327
+on	k0-pgr2	generation	34	alias-both	88.794
+on	k0-pgr2	generation	35	alias-both	88.878
+on	k0-pgr2	generation	35	alias-stock	91.716
+on	k0-pgr2	generation	36	alias-both	88.692
+on	k0-pgr2	generation	36	alias-stock	91.236
+on	k0-pgr2	generation	37	alias-stock	91.816
+on	k0-pgr2	generation	37	alias-both	91.510
+on	k0-pgr2	generation	38	alias-both	91.542
+on	k0-pgr2	generation	38	alias-stock	97.185
+on	k0-pgr2	generation	39	alias-stock	96.204
+on	k0-pgr2	generation	39	alias-both	94.349
+on	k0-pgr2	generation	40	alias-stock	93.307
+on	k0-pgr2	generation	40	alias-both	88.949
+on	k0-pgr2	generation	41	alias-both	89.091
+on	k0-pgr2	generation	41	alias-stock	91.696
+on	k0-pgr2	generation	42	alias-both	90.009
+on	k0-pgr2	generation	42	alias-stock	92.348
+on	k0-pgr2	generation	43	alias-both	89.546
+on	k0-pgr2	generation	43	alias-stock	90.603
+on	k0-pgr2	generation	44	alias-both	89.038
+on	k0-pgr2	generation	44	alias-stock	91.883
+on	k0-pgr2	generation	45	alias-stock	90.993
+on	k0-pgr2	generation	45	alias-both	89.199
+on	k0-pgr2	generation	46	alias-both	88.745
+on	k0-pgr2	generation	46	alias-stock	90.658
+on	k0-pgr2	generation	47	alias-both	89.173
+on	k0-pgr2	generation	47	alias-stock	90.982
+on	k0-pgr2	generation	48	alias-stock	92.139
+on	k0-pgr2	generation	48	alias-both	88.022
+on	k0-pgr2	generation	49	alias-stock	91.129
+on	k0-pgr2	generation	49	alias-both	90.078
+on	k0-pgr2	generation	50	alias-stock	91.533
+on	k0-pgr2	generation	50	alias-both	89.162
+on	k0-pgr2	generation	51	alias-stock	91.747
+on	k0-pgr2	generation	51	alias-both	89.654
+on	k0-pgr2	generation	52	alias-both	89.002
+on	k0-pgr2	generation	52	alias-stock	92.772
+on	k0-pgr2	generation	53	alias-stock	94.112
+on	k0-pgr2	generation	53	alias-both	92.595
+on	k0-pgr2	generation	54	alias-stock	100.906
+on	k0-pgr2	generation	54	alias-both	92.118
+on	k0-pgr2	generation	55	alias-both	90.141
+on	k0-pgr2	generation	55	alias-stock	91.641
+on	k0-pgr2	generation	56	alias-both	93.041
+on	k0-pgr2	generation	56	alias-stock	92.357
+on	k0-pgr2	generation	57	alias-both	90.225
+on	k0-pgr2	generation	57	alias-stock	91.857
+on	k0-pgr2	generation	58	alias-stock	92.753
+on	k0-pgr2	generation	58	alias-both	90.892
+on	k0-pgr2	generation	59	alias-both	91.522
+on	k0-pgr2	generation	59	alias-stock	90.465
+on	k0-pgr2	generation	60	alias-stock	92.834
+on	k0-pgr2	generation	60	alias-both	97.530
+on	k0-pgr2	generation	61	alias-both	95.291
+on	k0-pgr2	generation	61	alias-stock	97.877
+on	k0-pgr2	generation	62	alias-both	94.066
+on	k0-pgr2	generation	62	alias-stock	92.374
+on	k0-pgr2	generation	63	alias-stock	92.124
+on	k0-pgr2	generation	63	alias-both	89.691
+on	k0-pgr2	generation	64	alias-stock	92.401
+on	k0-pgr2	generation	64	alias-both	91.166
+on	k0-pgr2	generation	65	alias-stock	92.728
+on	k0-pgr2	generation	65	alias-both	90.090
+on	k0-pgr2	generation	66	alias-both	94.961
+on	k0-pgr2	generation	66	alias-stock	90.376
+on	k0-pgr2	generation	67	alias-stock	90.656
+on	k0-pgr2	generation	67	alias-both	87.726
+on	k0-pgr2	generation	68	alias-both	92.343
+on	k0-pgr2	generation	68	alias-stock	92.836
+on	k0-pgr2	generation	69	alias-stock	93.262
+on	k0-pgr2	generation	69	alias-both	94.060
+on	k0-pgr2	generation	70	alias-stock	94.824
+on	k0-pgr2	generation	70	alias-both	90.448
+on	k0-pgr2	generation	71	alias-stock	94.701
+on	k0-pgr2	generation	71	alias-both	90.294
+on	k0-pgr2	Register Coalescer	0	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	0	alias-both	2.300
+on	k0-pgr2	Register Coalescer	0	alias-stock	5.000
+on	k0-pgr2	Greedy Register Allocator	0	alias-stock	2.300
+on	k0-pgr2	Register Coalescer	1	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	1	alias-both	2.300
+on	k0-pgr2	Register Coalescer	1	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	1	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	2	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	2	alias-both	2.300
+on	k0-pgr2	Register Coalescer	2	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	2	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	3	alias-stock	5.000
+on	k0-pgr2	Greedy Register Allocator	3	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	3	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	3	alias-both	2.300
+on	k0-pgr2	Register Coalescer	4	alias-stock	5.200
+on	k0-pgr2	Greedy Register Allocator	4	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	4	alias-both	5.000
+on	k0-pgr2	Greedy Register Allocator	4	alias-both	2.400
+on	k0-pgr2	Register Coalescer	5	alias-both	7.800
+on	k0-pgr2	Greedy Register Allocator	5	alias-both	2.700
+on	k0-pgr2	Register Coalescer	5	alias-stock	5.000
+on	k0-pgr2	Greedy Register Allocator	5	alias-stock	2.300
+on	k0-pgr2	Register Coalescer	6	alias-stock	5.200
+on	k0-pgr2	Greedy Register Allocator	6	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	6	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	6	alias-both	2.200
+on	k0-pgr2	Register Coalescer	7	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	7	alias-both	2.200
+on	k0-pgr2	Register Coalescer	7	alias-stock	4.700
+on	k0-pgr2	Greedy Register Allocator	7	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	8	alias-stock	4.800
+on	k0-pgr2	Greedy Register Allocator	8	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	8	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	8	alias-both	2.200
+on	k0-pgr2	Register Coalescer	9	alias-stock	5.100
+on	k0-pgr2	Greedy Register Allocator	9	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	9	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	9	alias-both	2.200
+on	k0-pgr2	Register Coalescer	10	alias-stock	4.800
+on	k0-pgr2	Greedy Register Allocator	10	alias-stock	2.300
+on	k0-pgr2	Register Coalescer	10	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	10	alias-both	2.100
+on	k0-pgr2	Register Coalescer	11	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	11	alias-both	2.200
+on	k0-pgr2	Register Coalescer	11	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	11	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	12	alias-stock	4.800
+on	k0-pgr2	Greedy Register Allocator	12	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	12	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	12	alias-both	2.100
+on	k0-pgr2	Register Coalescer	13	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	13	alias-both	2.200
+on	k0-pgr2	Register Coalescer	13	alias-stock	4.700
+on	k0-pgr2	Greedy Register Allocator	13	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	14	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	14	alias-both	2.200
+on	k0-pgr2	Register Coalescer	14	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	14	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	15	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	15	alias-stock	2.300
+on	k0-pgr2	Register Coalescer	15	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	15	alias-both	2.200
+on	k0-pgr2	Register Coalescer	16	alias-both	4.900
+on	k0-pgr2	Greedy Register Allocator	16	alias-both	2.400
+on	k0-pgr2	Register Coalescer	16	alias-stock	5.800
+on	k0-pgr2	Greedy Register Allocator	16	alias-stock	2.600
+on	k0-pgr2	Register Coalescer	17	alias-both	5.000
+on	k0-pgr2	Greedy Register Allocator	17	alias-both	2.500
+on	k0-pgr2	Register Coalescer	17	alias-stock	5.200
+on	k0-pgr2	Greedy Register Allocator	17	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	18	alias-stock	5.100
+on	k0-pgr2	Greedy Register Allocator	18	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	18	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	18	alias-both	2.400
+on	k0-pgr2	Register Coalescer	19	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	19	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	19	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	19	alias-both	2.100
+on	k0-pgr2	Register Coalescer	20	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	20	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	20	alias-both	4.900
+on	k0-pgr2	Greedy Register Allocator	20	alias-both	2.200
+on	k0-pgr2	Register Coalescer	21	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	21	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	21	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	21	alias-both	2.200
+on	k0-pgr2	Register Coalescer	22	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	22	alias-both	2.200
+on	k0-pgr2	Register Coalescer	22	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	22	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	23	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	23	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	23	alias-both	4.800
+on	k0-pgr2	Greedy Register Allocator	23	alias-both	2.200
+on	k0-pgr2	Register Coalescer	24	alias-stock	4.800
+on	k0-pgr2	Greedy Register Allocator	24	alias-stock	2.200
+on	k0-pgr2	Register Coalescer	24	alias-both	4.600
+on	k0-pgr2	Greedy Register Allocator	24	alias-both	2.200
+on	k0-pgr2	Register Coalescer	25	alias-stock	5.200
+on	k0-pgr2	Greedy Register Allocator	25	alias-stock	2.400
+on	k0-pgr2	Register Coalescer	25	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	25	alias-both	2.200
+on	k0-pgr2	Register Coalescer	26	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	26	alias-stock	2.100
+on	k0-pgr2	Register Coalescer	26	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	26	alias-both	2.400
+on	k0-pgr2	Register Coalescer	27	alias-both	4.700
+on	k0-pgr2	Greedy Register Allocator	27	alias-both	2.200
+on	k0-pgr2	Register Coalescer	27	alias-stock	4.900
+on	k0-pgr2	Greedy Register Allocator	27	alias-stock	2.200
+on	k1	generation	0	alias-both	89.180
+on	k1	generation	0	alias-stock	91.522
+on	k1	generation	1	alias-stock	92.645
+on	k1	generation	1	alias-both	89.962
+on	k1	generation	2	alias-stock	91.692
+on	k1	generation	2	alias-both	89.732
+on	k1	generation	3	alias-both	89.428
+on	k1	generation	3	alias-stock	92.476
+on	k1	generation	4	alias-both	89.795
+on	k1	generation	4	alias-stock	92.271
+on	k1	generation	5	alias-both	93.190
+on	k1	generation	5	alias-stock	98.056
+on	k1	generation	6	alias-stock	92.743
+on	k1	generation	6	alias-both	91.342
+on	k1	generation	7	alias-both	90.237
+on	k1	generation	7	alias-stock	92.802
+on	k1	generation	8	alias-stock	93.172
+on	k1	generation	8	alias-both	91.840
+on	k1	generation	9	alias-stock	94.664
+on	k1	generation	9	alias-both	91.893
+on	k1	generation	10	alias-stock	95.914
+on	k1	generation	10	alias-both	93.091
+on	k1	generation	11	alias-stock	95.133
+on	k1	generation	11	alias-both	91.457
+on	k1	generation	12	alias-stock	94.959
+on	k1	generation	12	alias-both	92.620
+on	k1	generation	13	alias-both	94.648
+on	k1	generation	13	alias-stock	96.666
+on	k1	generation	14	alias-both	88.729
+on	k1	generation	14	alias-stock	90.538
+on	k1	generation	15	alias-both	87.886
+on	k1	generation	15	alias-stock	94.295
+on	k1	generation	16	alias-stock	91.219
+on	k1	generation	16	alias-both	91.802
+on	k1	generation	17	alias-both	91.117
+on	k1	generation	17	alias-stock	94.524
+on	k1	generation	18	alias-stock	91.834
+on	k1	generation	18	alias-both	89.702
+on	k1	generation	19	alias-stock	92.016
+on	k1	generation	19	alias-both	90.145
+on	k1	generation	20	alias-both	90.108
+on	k1	generation	20	alias-stock	91.946
+on	k1	generation	21	alias-stock	93.154
+on	k1	generation	21	alias-both	88.911
+on	k1	generation	22	alias-stock	91.844
+on	k1	generation	22	alias-both	90.627
+on	k1	generation	23	alias-stock	91.633
+on	k1	generation	23	alias-both	88.834
+on	k1	generation	24	alias-stock	91.593
+on	k1	generation	24	alias-both	88.953
+on	k1	generation	25	alias-stock	91.212
+on	k1	generation	25	alias-both	88.842
+on	k1	generation	26	alias-both	88.647
+on	k1	generation	26	alias-stock	92.484
+on	k1	generation	27	alias-stock	91.097
+on	k1	generation	27	alias-both	88.801
+on	k1	generation	28	alias-both	91.886
+on	k1	generation	28	alias-stock	91.793
+on	k1	generation	29	alias-stock	91.402
+on	k1	generation	29	alias-both	88.798
+on	k1	generation	30	alias-both	89.905
+on	k1	generation	30	alias-stock	91.827
+on	k1	generation	31	alias-both	88.211
+on	k1	generation	31	alias-stock	91.428
+on	k1	generation	32	alias-both	90.599
+on	k1	generation	32	alias-stock	91.979
+on	k1	generation	33	alias-both	89.079
+on	k1	generation	33	alias-stock	92.654
+on	k1	generation	34	alias-both	94.975
+on	k1	generation	34	alias-stock	96.259
+on	k1	generation	35	alias-stock	96.493
+on	k1	generation	35	alias-both	94.910
+on	k1	generation	36	alias-both	94.309
+on	k1	generation	36	alias-stock	93.334
+on	k1	generation	37	alias-stock	91.450
+on	k1	generation	37	alias-both	89.544
+on	k1	generation	38	alias-stock	91.055
+on	k1	generation	38	alias-both	88.712
+on	k1	generation	39	alias-both	89.638
+on	k1	generation	39	alias-stock	92.062
+on	k1	generation	40	alias-stock	91.149
+on	k1	generation	40	alias-both	88.470
+on	k1	generation	41	alias-both	88.776
+on	k1	generation	41	alias-stock	91.283
+on	k1	generation	42	alias-both	87.981
+on	k1	generation	42	alias-stock	91.240
+on	k1	generation	43	alias-stock	91.918
+on	k1	generation	43	alias-both	87.887
+on	k1	generation	44	alias-stock	90.598
+on	k1	generation	44	alias-both	89.349
+on	k1	generation	45	alias-stock	91.244
+on	k1	generation	45	alias-both	87.920
+on	k1	generation	46	alias-stock	91.598
+on	k1	generation	46	alias-both	88.486
+on	k1	generation	47	alias-both	88.912
+on	k1	generation	47	alias-stock	91.092
+on	k1	generation	48	alias-both	88.467
+on	k1	generation	48	alias-stock	92.450
+on	k1	generation	49	alias-stock	91.023
+on	k1	generation	49	alias-both	88.182
+on	k1	generation	50	alias-stock	91.558
+on	k1	generation	50	alias-both	88.126
+on	k1	generation	51	alias-both	87.885
+on	k1	generation	51	alias-stock	90.631
+on	k1	generation	52	alias-stock	90.468
+on	k1	generation	52	alias-both	91.133
+on	k1	generation	53	alias-stock	91.741
+on	k1	generation	53	alias-both	88.738
+on	k1	generation	54	alias-both	89.902
+on	k1	generation	54	alias-stock	90.933
+on	k1	generation	55	alias-both	87.962
+on	k1	generation	55	alias-stock	91.132
+on	k1	generation	56	alias-stock	90.437
+on	k1	generation	56	alias-both	89.136
+on	k1	generation	57	alias-stock	92.346
+on	k1	generation	57	alias-both	89.489
+on	k1	generation	58	alias-stock	101.097
+on	k1	generation	58	alias-both	91.715
+on	k1	generation	59	alias-stock	94.495
+on	k1	generation	59	alias-both	91.466
+on	k1	generation	60	alias-both	94.324
+on	k1	generation	60	alias-stock	99.008
+on	k1	generation	61	alias-both	95.880
+on	k1	generation	61	alias-stock	94.342
+on	k1	generation	62	alias-both	93.005
+on	k1	generation	62	alias-stock	103.152
+on	k1	generation	63	alias-both	91.101
+on	k1	generation	63	alias-stock	94.353
+on	k1	generation	64	alias-stock	95.737
+on	k1	generation	64	alias-both	99.506
+on	k1	generation	65	alias-both	98.701
+on	k1	generation	65	alias-stock	97.595
+on	k1	generation	66	alias-both	96.692
+on	k1	generation	66	alias-stock	98.701
+on	k1	generation	67	alias-stock	93.980
+on	k1	generation	67	alias-both	93.857
+on	k1	generation	68	alias-both	91.556
+on	k1	generation	68	alias-stock	93.308
+on	k1	generation	69	alias-stock	92.837
+on	k1	generation	69	alias-both	90.522
+on	k1	generation	70	alias-both	90.042
+on	k1	generation	70	alias-stock	93.468
+on	k1	generation	71	alias-both	94.779
+on	k1	generation	71	alias-stock	93.593
+on	k1	Register Coalescer	0	alias-both	4.100
+on	k1	Greedy Register Allocator	0	alias-both	3.700
+on	k1	Register Coalescer	0	alias-stock	4.500
+on	k1	Greedy Register Allocator	0	alias-stock	2.600
+on	k1	Register Coalescer	1	alias-stock	4.700
+on	k1	Greedy Register Allocator	1	alias-stock	2.800
+on	k1	Register Coalescer	1	alias-both	4.000
+on	k1	Greedy Register Allocator	1	alias-both	2.500
+on	k1	Register Coalescer	2	alias-stock	4.500
+on	k1	Greedy Register Allocator	2	alias-stock	2.600
+on	k1	Register Coalescer	2	alias-both	4.200
+on	k1	Greedy Register Allocator	2	alias-both	2.500
+on	k1	Register Coalescer	3	alias-both	3.900
+on	k1	Greedy Register Allocator	3	alias-both	2.600
+on	k1	Register Coalescer	3	alias-stock	4.400
+on	k1	Greedy Register Allocator	3	alias-stock	2.400
+on	k1	Register Coalescer	4	alias-both	4.000
+on	k1	Greedy Register Allocator	4	alias-both	2.400
+on	k1	Register Coalescer	4	alias-stock	4.300
+on	k1	Greedy Register Allocator	4	alias-stock	2.400
+on	k1	Register Coalescer	5	alias-both	4.000
+on	k1	Greedy Register Allocator	5	alias-both	2.400
+on	k1	Register Coalescer	5	alias-stock	4.300
+on	k1	Greedy Register Allocator	5	alias-stock	2.500
+on	k1	Register Coalescer	6	alias-both	3.900
+on	k1	Greedy Register Allocator	6	alias-both	2.300
+on	k1	Register Coalescer	6	alias-stock	4.400
+on	k1	Greedy Register Allocator	6	alias-stock	2.600
+on	k1	Register Coalescer	7	alias-both	4.200
+on	k1	Greedy Register Allocator	7	alias-both	2.600
+on	k1	Register Coalescer	7	alias-stock	4.400
+on	k1	Greedy Register Allocator	7	alias-stock	2.400
+on	k1	Register Coalescer	8	alias-stock	4.300
+on	k1	Greedy Register Allocator	8	alias-stock	2.300
+on	k1	Register Coalescer	8	alias-both	4.000
+on	k1	Greedy Register Allocator	8	alias-both	2.500
+on	k1	Register Coalescer	9	alias-both	4.100
+on	k1	Greedy Register Allocator	9	alias-both	2.700
+on	k1	Register Coalescer	9	alias-stock	4.200
+on	k1	Greedy Register Allocator	9	alias-stock	2.400
+on	k1	Register Coalescer	10	alias-stock	4.200
+on	k1	Greedy Register Allocator	10	alias-stock	2.500
+on	k1	Register Coalescer	10	alias-both	3.900
+on	k1	Greedy Register Allocator	10	alias-both	2.400
+on	k1	Register Coalescer	11	alias-stock	4.200
+on	k1	Greedy Register Allocator	11	alias-stock	2.300
+on	k1	Register Coalescer	11	alias-both	3.900
+on	k1	Greedy Register Allocator	11	alias-both	2.900
+on	k1	Register Coalescer	12	alias-both	3.900
+on	k1	Greedy Register Allocator	12	alias-both	2.400
+on	k1	Register Coalescer	12	alias-stock	4.200
+on	k1	Greedy Register Allocator	12	alias-stock	2.400
+on	k1	Register Coalescer	13	alias-stock	4.200
+on	k1	Greedy Register Allocator	13	alias-stock	2.600
+on	k1	Register Coalescer	13	alias-both	4.100
+on	k1	Greedy Register Allocator	13	alias-both	2.700
+on	k1	Register Coalescer	14	alias-stock	4.500
+on	k1	Greedy Register Allocator	14	alias-stock	2.600
+on	k1	Register Coalescer	14	alias-both	5.000
+on	k1	Greedy Register Allocator	14	alias-both	2.500
+on	k1	Register Coalescer	15	alias-both	3.900
+on	k1	Greedy Register Allocator	15	alias-both	2.600
+on	k1	Register Coalescer	15	alias-stock	4.300
+on	k1	Greedy Register Allocator	15	alias-stock	2.400
+on	k1	Register Coalescer	16	alias-both	3.900
+on	k1	Greedy Register Allocator	16	alias-both	2.400
+on	k1	Register Coalescer	16	alias-stock	4.300
+on	k1	Greedy Register Allocator	16	alias-stock	2.400
+on	k1	Register Coalescer	17	alias-both	3.900
+on	k1	Greedy Register Allocator	17	alias-both	2.400
+on	k1	Register Coalescer	17	alias-stock	4.200
+on	k1	Greedy Register Allocator	17	alias-stock	2.300
+on	k1	Register Coalescer	18	alias-stock	4.300
+on	k1	Greedy Register Allocator	18	alias-stock	2.400
+on	k1	Register Coalescer	18	alias-both	3.900
+on	k1	Greedy Register Allocator	18	alias-both	2.400
+on	k1	Register Coalescer	19	alias-stock	4.100
+on	k1	Greedy Register Allocator	19	alias-stock	2.300
+on	k1	Register Coalescer	19	alias-both	3.700
+on	k1	Greedy Register Allocator	19	alias-both	2.300
+on	k1	Register Coalescer	20	alias-both	3.700
+on	k1	Greedy Register Allocator	20	alias-both	2.300
+on	k1	Register Coalescer	20	alias-stock	4.100
+on	k1	Greedy Register Allocator	20	alias-stock	2.300
+on	k1	Register Coalescer	21	alias-both	3.700
+on	k1	Greedy Register Allocator	21	alias-both	2.300
+on	k1	Register Coalescer	21	alias-stock	4.000
+on	k1	Greedy Register Allocator	21	alias-stock	2.300
+on	k1	Register Coalescer	22	alias-both	4.600
+on	k1	Greedy Register Allocator	22	alias-both	2.400
+on	k1	Register Coalescer	22	alias-stock	4.100
+on	k1	Greedy Register Allocator	22	alias-stock	2.300
+on	k1	Register Coalescer	23	alias-stock	4.000
+on	k1	Greedy Register Allocator	23	alias-stock	2.100
+on	k1	Register Coalescer	23	alias-both	3.700
+on	k1	Greedy Register Allocator	23	alias-both	2.300
+on	k1	Register Coalescer	24	alias-both	3.700
+on	k1	Greedy Register Allocator	24	alias-both	2.300
+on	k1	Register Coalescer	24	alias-stock	4.100
+on	k1	Greedy Register Allocator	24	alias-stock	2.300
+on	k1	Register Coalescer	25	alias-stock	4.200
+on	k1	Greedy Register Allocator	25	alias-stock	2.300
+on	k1	Register Coalescer	25	alias-both	3.800
+on	k1	Greedy Register Allocator	25	alias-both	2.700
+on	k1	Register Coalescer	26	alias-stock	4.300
+on	k1	Greedy Register Allocator	26	alias-stock	2.500
+on	k1	Register Coalescer	26	alias-both	3.800
+on	k1	Greedy Register Allocator	26	alias-both	2.300
+on	k1	Register Coalescer	27	alias-stock	4.300
+on	k1	Greedy Register Allocator	27	alias-stock	2.300
+on	k1	Register Coalescer	27	alias-both	4.000
+on	k1	Greedy Register Allocator	27	alias-both	2.200
+off	k0-pgr2	generation	0	alias-stock	100.378
+off	k0-pgr2	generation	0	alias-both	94.287
+off	k0-pgr2	generation	1	alias-both	91.294
+off	k0-pgr2	generation	1	alias-stock	94.659
+off	k0-pgr2	generation	2	alias-both	90.486
+off	k0-pgr2	generation	2	alias-stock	90.419
+off	k0-pgr2	generation	3	alias-stock	89.952
+off	k0-pgr2	generation	3	alias-both	86.968
+off	k0-pgr2	generation	4	alias-stock	88.744
+off	k0-pgr2	generation	4	alias-both	86.614
+off	k0-pgr2	generation	5	alias-both	86.240
+off	k0-pgr2	generation	5	alias-stock	90.763
+off	k0-pgr2	generation	6	alias-stock	88.544
+off	k0-pgr2	generation	6	alias-both	85.055
+off	k0-pgr2	generation	7	alias-both	86.104
+off	k0-pgr2	generation	7	alias-stock	90.051
+off	k0-pgr2	generation	8	alias-stock	88.591
+off	k0-pgr2	generation	8	alias-both	87.341
+off	k0-pgr2	generation	9	alias-stock	89.596
+off	k0-pgr2	generation	9	alias-both	87.092
+off	k0-pgr2	generation	10	alias-stock	89.999
+off	k0-pgr2	generation	10	alias-both	89.139
+off	k0-pgr2	generation	11	alias-both	93.087
+off	k0-pgr2	generation	11	alias-stock	93.478
+off	k0-pgr2	generation	12	alias-stock	92.997
+off	k0-pgr2	generation	12	alias-both	90.008
+off	k0-pgr2	generation	13	alias-stock	95.400
+off	k0-pgr2	generation	13	alias-both	91.030
+off	k0-pgr2	generation	14	alias-stock	90.453
+off	k0-pgr2	generation	14	alias-both	89.093
+off	k0-pgr2	generation	15	alias-stock	90.259
+off	k0-pgr2	generation	15	alias-both	88.765
+off	k0-pgr2	generation	16	alias-both	88.283
+off	k0-pgr2	generation	16	alias-stock	94.014
+off	k0-pgr2	generation	17	alias-stock	93.304
+off	k0-pgr2	generation	17	alias-both	91.830
+off	k0-pgr2	generation	18	alias-both	88.546
+off	k0-pgr2	generation	18	alias-stock	93.444
+off	k0-pgr2	generation	19	alias-both	87.690
+off	k0-pgr2	generation	19	alias-stock	90.731
+off	k0-pgr2	generation	20	alias-both	88.627
+off	k0-pgr2	generation	20	alias-stock	90.544
+off	k0-pgr2	generation	21	alias-stock	90.975
+off	k0-pgr2	generation	21	alias-both	89.295
+off	k0-pgr2	generation	22	alias-stock	92.590
+off	k0-pgr2	generation	22	alias-both	88.944
+off	k0-pgr2	generation	23	alias-stock	90.981
+off	k0-pgr2	generation	23	alias-both	90.822
+off	k0-pgr2	generation	24	alias-both	91.196
+off	k0-pgr2	generation	24	alias-stock	92.183
+off	k0-pgr2	generation	25	alias-stock	92.070
+off	k0-pgr2	generation	25	alias-both	89.086
+off	k0-pgr2	generation	26	alias-both	93.727
+off	k0-pgr2	generation	26	alias-stock	92.020
+off	k0-pgr2	generation	27	alias-both	89.554
+off	k0-pgr2	generation	27	alias-stock	96.151
+off	k0-pgr2	generation	28	alias-stock	91.010
+off	k0-pgr2	generation	28	alias-both	87.464
+off	k0-pgr2	generation	29	alias-stock	89.923
+off	k0-pgr2	generation	29	alias-both	89.630
+off	k0-pgr2	generation	30	alias-stock	90.090
+off	k0-pgr2	generation	30	alias-both	88.202
+off	k0-pgr2	generation	31	alias-stock	90.579
+off	k0-pgr2	generation	31	alias-both	88.301
+off	k0-pgr2	generation	32	alias-both	89.164
+off	k0-pgr2	generation	32	alias-stock	91.580
+off	k0-pgr2	generation	33	alias-stock	97.458
+off	k0-pgr2	generation	33	alias-both	92.285
+off	k0-pgr2	generation	34	alias-stock	93.941
+off	k0-pgr2	generation	34	alias-both	91.301
+off	k0-pgr2	generation	35	alias-stock	95.036
+off	k0-pgr2	generation	35	alias-both	88.040
+off	k0-pgr2	generation	36	alias-stock	90.796
+off	k0-pgr2	generation	36	alias-both	88.300
+off	k0-pgr2	generation	37	alias-stock	90.477
+off	k0-pgr2	generation	37	alias-both	88.749
+off	k0-pgr2	generation	38	alias-stock	90.755
+off	k0-pgr2	generation	38	alias-both	88.846
+off	k0-pgr2	generation	39	alias-both	89.495
+off	k0-pgr2	generation	39	alias-stock	92.207
+off	k0-pgr2	generation	40	alias-stock	93.043
+off	k0-pgr2	generation	40	alias-both	89.882
+off	k0-pgr2	generation	41	alias-stock	90.592
+off	k0-pgr2	generation	41	alias-both	88.619
+off	k0-pgr2	generation	42	alias-both	88.270
+off	k0-pgr2	generation	42	alias-stock	88.373
+off	k0-pgr2	generation	43	alias-both	87.095
+off	k0-pgr2	generation	43	alias-stock	90.034
+off	k0-pgr2	generation	44	alias-both	89.473
+off	k0-pgr2	generation	44	alias-stock	91.436
+off	k0-pgr2	generation	45	alias-stock	93.234
+off	k0-pgr2	generation	45	alias-both	89.683
+off	k0-pgr2	generation	46	alias-both	91.059
+off	k0-pgr2	generation	46	alias-stock	91.278
+off	k0-pgr2	generation	47	alias-both	90.247
+off	k0-pgr2	generation	47	alias-stock	94.354
+off	k0-pgr2	generation	48	alias-stock	91.563
+off	k0-pgr2	generation	48	alias-both	91.894
+off	k0-pgr2	generation	49	alias-both	94.388
+off	k0-pgr2	generation	49	alias-stock	98.876
+off	k0-pgr2	generation	50	alias-both	94.167
+off	k0-pgr2	generation	50	alias-stock	95.725
+off	k0-pgr2	generation	51	alias-both	94.501
+off	k0-pgr2	generation	51	alias-stock	89.939
+off	k0-pgr2	generation	52	alias-stock	88.572
+off	k0-pgr2	generation	52	alias-both	87.299
+off	k0-pgr2	generation	53	alias-both	88.347
+off	k0-pgr2	generation	53	alias-stock	88.927
+off	k0-pgr2	generation	54	alias-both	87.008
+off	k0-pgr2	generation	54	alias-stock	89.332
+off	k0-pgr2	generation	55	alias-stock	90.372
+off	k0-pgr2	generation	55	alias-both	87.856
+off	k0-pgr2	generation	56	alias-both	87.461
+off	k0-pgr2	generation	56	alias-stock	90.135
+off	k0-pgr2	generation	57	alias-both	90.031
+off	k0-pgr2	generation	57	alias-stock	90.500
+off	k0-pgr2	generation	58	alias-stock	89.928
+off	k0-pgr2	generation	58	alias-both	88.146
+off	k0-pgr2	generation	59	alias-stock	91.097
+off	k0-pgr2	generation	59	alias-both	88.428
+off	k0-pgr2	generation	60	alias-stock	91.090
+off	k0-pgr2	generation	60	alias-both	89.287
+off	k0-pgr2	generation	61	alias-stock	90.676
+off	k0-pgr2	generation	61	alias-both	88.056
+off	k0-pgr2	generation	62	alias-stock	90.076
+off	k0-pgr2	generation	62	alias-both	89.339
+off	k0-pgr2	generation	63	alias-both	88.882
+off	k0-pgr2	generation	63	alias-stock	90.915
+off	k0-pgr2	generation	64	alias-stock	88.961
+off	k0-pgr2	generation	64	alias-both	88.710
+off	k0-pgr2	generation	65	alias-stock	91.841
+off	k0-pgr2	generation	65	alias-both	89.061
+off	k0-pgr2	generation	66	alias-stock	93.025
+off	k0-pgr2	generation	66	alias-both	88.411
+off	k0-pgr2	generation	67	alias-both	88.346
+off	k0-pgr2	generation	67	alias-stock	90.961
+off	k0-pgr2	generation	68	alias-stock	93.283
+off	k0-pgr2	generation	68	alias-both	89.938
+off	k0-pgr2	generation	69	alias-both	88.891
+off	k0-pgr2	generation	69	alias-stock	91.092
+off	k0-pgr2	generation	70	alias-stock	90.598
+off	k0-pgr2	generation	70	alias-both	88.226
+off	k0-pgr2	generation	71	alias-stock	90.722
+off	k0-pgr2	generation	71	alias-both	90.665
+off	k0-pgr2	Register Coalescer	0	alias-stock	4.900
+off	k0-pgr2	Greedy Register Allocator	0	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	0	alias-both	4.700
+off	k0-pgr2	Greedy Register Allocator	0	alias-both	2.100
+off	k0-pgr2	Register Coalescer	1	alias-stock	4.900
+off	k0-pgr2	Greedy Register Allocator	1	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	1	alias-both	4.800
+off	k0-pgr2	Greedy Register Allocator	1	alias-both	2.300
+off	k0-pgr2	Register Coalescer	2	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	2	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	2	alias-both	4.800
+off	k0-pgr2	Greedy Register Allocator	2	alias-both	2.200
+off	k0-pgr2	Register Coalescer	3	alias-stock	5.000
+off	k0-pgr2	Greedy Register Allocator	3	alias-stock	2.600
+off	k0-pgr2	Register Coalescer	3	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	3	alias-both	2.200
+off	k0-pgr2	Register Coalescer	4	alias-stock	4.900
+off	k0-pgr2	Greedy Register Allocator	4	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	4	alias-both	4.800
+off	k0-pgr2	Greedy Register Allocator	4	alias-both	2.200
+off	k0-pgr2	Register Coalescer	5	alias-stock	5.000
+off	k0-pgr2	Greedy Register Allocator	5	alias-stock	2.300
+off	k0-pgr2	Register Coalescer	5	alias-both	4.800
+off	k0-pgr2	Greedy Register Allocator	5	alias-both	2.200
+off	k0-pgr2	Register Coalescer	6	alias-both	4.700
+off	k0-pgr2	Greedy Register Allocator	6	alias-both	2.200
+off	k0-pgr2	Register Coalescer	6	alias-stock	5.000
+off	k0-pgr2	Greedy Register Allocator	6	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	7	alias-stock	4.900
+off	k0-pgr2	Greedy Register Allocator	7	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	7	alias-both	4.800
+off	k0-pgr2	Greedy Register Allocator	7	alias-both	2.100
+off	k0-pgr2	Register Coalescer	8	alias-stock	4.900
+off	k0-pgr2	Greedy Register Allocator	8	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	8	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	8	alias-both	2.400
+off	k0-pgr2	Register Coalescer	9	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	9	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	9	alias-both	5.100
+off	k0-pgr2	Greedy Register Allocator	9	alias-both	2.200
+off	k0-pgr2	Register Coalescer	10	alias-stock	5.300
+off	k0-pgr2	Greedy Register Allocator	10	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	10	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	10	alias-both	2.200
+off	k0-pgr2	Register Coalescer	11	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	11	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	11	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	11	alias-both	2.200
+off	k0-pgr2	Register Coalescer	12	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	12	alias-stock	2.300
+off	k0-pgr2	Register Coalescer	12	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	12	alias-both	2.200
+off	k0-pgr2	Register Coalescer	13	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	13	alias-both	2.200
+off	k0-pgr2	Register Coalescer	13	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	13	alias-stock	2.300
+off	k0-pgr2	Register Coalescer	14	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	14	alias-both	2.200
+off	k0-pgr2	Register Coalescer	14	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	14	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	15	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	15	alias-stock	2.500
+off	k0-pgr2	Register Coalescer	15	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	15	alias-both	2.300
+off	k0-pgr2	Register Coalescer	16	alias-stock	5.200
+off	k0-pgr2	Greedy Register Allocator	16	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	16	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	16	alias-both	2.500
+off	k0-pgr2	Register Coalescer	17	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	17	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	17	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	17	alias-both	2.200
+off	k0-pgr2	Register Coalescer	18	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	18	alias-both	2.300
+off	k0-pgr2	Register Coalescer	18	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	18	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	19	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	19	alias-both	2.300
+off	k0-pgr2	Register Coalescer	19	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	19	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	20	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	20	alias-both	2.300
+off	k0-pgr2	Register Coalescer	20	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	20	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	21	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	21	alias-both	2.300
+off	k0-pgr2	Register Coalescer	21	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	21	alias-stock	2.500
+off	k0-pgr2	Register Coalescer	22	alias-both	5.200
+off	k0-pgr2	Greedy Register Allocator	22	alias-both	2.400
+off	k0-pgr2	Register Coalescer	22	alias-stock	5.200
+off	k0-pgr2	Greedy Register Allocator	22	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	23	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	23	alias-both	2.300
+off	k0-pgr2	Register Coalescer	23	alias-stock	5.200
+off	k0-pgr2	Greedy Register Allocator	23	alias-stock	2.700
+off	k0-pgr2	Register Coalescer	24	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	24	alias-both	2.400
+off	k0-pgr2	Register Coalescer	24	alias-stock	5.200
+off	k0-pgr2	Greedy Register Allocator	24	alias-stock	2.500
+off	k0-pgr2	Register Coalescer	25	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	25	alias-stock	2.400
+off	k0-pgr2	Register Coalescer	25	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	25	alias-both	2.400
+off	k0-pgr2	Register Coalescer	26	alias-both	5.000
+off	k0-pgr2	Greedy Register Allocator	26	alias-both	2.400
+off	k0-pgr2	Register Coalescer	26	alias-stock	5.100
+off	k0-pgr2	Greedy Register Allocator	26	alias-stock	2.200
+off	k0-pgr2	Register Coalescer	27	alias-both	4.900
+off	k0-pgr2	Greedy Register Allocator	27	alias-both	2.500
+off	k0-pgr2	Register Coalescer	27	alias-stock	5.200
+off	k0-pgr2	Greedy Register Allocator	27	alias-stock	2.300
+off	k1	generation	0	alias-stock	97.142
+off	k1	generation	0	alias-both	95.107
+off	k1	generation	1	alias-both	94.442
+off	k1	generation	1	alias-stock	94.349
+off	k1	generation	2	alias-both	91.742
+off	k1	generation	2	alias-stock	95.330
+off	k1	generation	3	alias-both	94.682
+off	k1	generation	3	alias-stock	98.032
+off	k1	generation	4	alias-stock	96.546
+off	k1	generation	4	alias-both	91.860
+off	k1	generation	5	alias-both	92.726
+off	k1	generation	5	alias-stock	95.418
+off	k1	generation	6	alias-both	90.937
+off	k1	generation	6	alias-stock	97.729
+off	k1	generation	7	alias-stock	97.631
+off	k1	generation	7	alias-both	90.440
+off	k1	generation	8	alias-stock	91.874
+off	k1	generation	8	alias-both	90.018
+off	k1	generation	9	alias-stock	90.868
+off	k1	generation	9	alias-both	88.833
+off	k1	generation	10	alias-stock	91.919
+off	k1	generation	10	alias-both	89.584
+off	k1	generation	11	alias-both	88.677
+off	k1	generation	11	alias-stock	92.388
+off	k1	generation	12	alias-stock	93.764
+off	k1	generation	12	alias-both	89.581
+off	k1	generation	13	alias-both	89.401
+off	k1	generation	13	alias-stock	91.959
+off	k1	generation	14	alias-stock	93.402
+off	k1	generation	14	alias-both	89.073
+off	k1	generation	15	alias-stock	92.674
+off	k1	generation	15	alias-both	90.140
+off	k1	generation	16	alias-both	92.259
+off	k1	generation	16	alias-stock	95.380
+off	k1	generation	17	alias-both	94.867
+off	k1	generation	17	alias-stock	97.789
+off	k1	generation	18	alias-stock	95.899
+off	k1	generation	18	alias-both	93.544
+off	k1	generation	19	alias-both	90.505
+off	k1	generation	19	alias-stock	92.550
+off	k1	generation	20	alias-stock	91.104
+off	k1	generation	20	alias-both	88.982
+off	k1	generation	21	alias-both	88.798
+off	k1	generation	21	alias-stock	91.665
+off	k1	generation	22	alias-stock	91.053
+off	k1	generation	22	alias-both	91.484
+off	k1	generation	23	alias-stock	92.973
+off	k1	generation	23	alias-both	89.015
+off	k1	generation	24	alias-stock	91.641
+off	k1	generation	24	alias-both	89.444
+off	k1	generation	25	alias-both	90.327
+off	k1	generation	25	alias-stock	91.684
+off	k1	generation	26	alias-stock	92.006
+off	k1	generation	26	alias-both	89.103
+off	k1	generation	27	alias-stock	91.255
+off	k1	generation	27	alias-both	88.887
+off	k1	generation	28	alias-both	91.928
+off	k1	generation	28	alias-stock	96.916
+off	k1	generation	29	alias-both	91.888
+off	k1	generation	29	alias-stock	91.745
+off	k1	generation	30	alias-stock	94.117
+off	k1	generation	30	alias-both	94.161
+off	k1	generation	31	alias-both	93.404
+off	k1	generation	31	alias-stock	97.940
+off	k1	generation	32	alias-both	91.428
+off	k1	generation	32	alias-stock	92.777
+off	k1	generation	33	alias-both	90.530
+off	k1	generation	33	alias-stock	91.497
+off	k1	generation	34	alias-both	87.155
+off	k1	generation	34	alias-stock	94.615
+off	k1	generation	35	alias-both	92.317
+off	k1	generation	35	alias-stock	96.256
+off	k1	generation	36	alias-both	92.127
+off	k1	generation	36	alias-stock	94.754
+off	k1	generation	37	alias-both	90.467
+off	k1	generation	37	alias-stock	91.881
+off	k1	generation	38	alias-stock	93.917
+off	k1	generation	38	alias-both	92.951
+off	k1	generation	39	alias-both	92.448
+off	k1	generation	39	alias-stock	92.965
+off	k1	generation	40	alias-stock	92.399
+off	k1	generation	40	alias-both	117.587
+off	k1	generation	41	alias-both	105.517
+off	k1	generation	41	alias-stock	98.290
+off	k1	generation	42	alias-both	102.189
+off	k1	generation	42	alias-stock	125.027
+off	k1	generation	43	alias-stock	131.325
+off	k1	generation	43	alias-both	133.795
+off	k1	generation	44	alias-both	106.485
+off	k1	generation	44	alias-stock	103.995
+off	k1	generation	45	alias-stock	102.201
+off	k1	generation	45	alias-both	97.422
+off	k1	generation	46	alias-both	104.258
+off	k1	generation	46	alias-stock	102.345
+off	k1	generation	47	alias-both	92.478
+off	k1	generation	47	alias-stock	96.092
+off	k1	generation	48	alias-stock	95.725
+off	k1	generation	48	alias-both	93.086
+off	k1	generation	49	alias-stock	97.105
+off	k1	generation	49	alias-both	93.199
+off	k1	generation	50	alias-both	92.227
+off	k1	generation	50	alias-stock	94.721
+off	k1	generation	51	alias-both	93.936
+off	k1	generation	51	alias-stock	100.874
+off	k1	generation	52	alias-both	95.416
+off	k1	generation	52	alias-stock	97.616
+off	k1	generation	53	alias-stock	96.832
+off	k1	generation	53	alias-both	97.719
+off	k1	generation	54	alias-both	96.808
+off	k1	generation	54	alias-stock	98.693
+off	k1	generation	55	alias-both	93.101
+off	k1	generation	55	alias-stock	96.827
+off	k1	generation	56	alias-stock	98.233
+off	k1	generation	56	alias-both	93.089
+off	k1	generation	57	alias-both	92.604
+off	k1	generation	57	alias-stock	98.741
+off	k1	generation	58	alias-both	93.598
+off	k1	generation	58	alias-stock	98.694
+off	k1	generation	59	alias-both	98.318
+off	k1	generation	59	alias-stock	96.560
+off	k1	generation	60	alias-stock	98.432
+off	k1	generation	60	alias-both	97.508
+off	k1	generation	61	alias-stock	102.389
+off	k1	generation	61	alias-both	93.639
+off	k1	generation	62	alias-stock	99.910
+off	k1	generation	62	alias-both	92.303
+off	k1	generation	63	alias-stock	94.779
+off	k1	generation	63	alias-both	106.068
+off	k1	generation	64	alias-stock	107.476
+off	k1	generation	64	alias-both	103.138
+off	k1	generation	65	alias-both	104.653
+off	k1	generation	65	alias-stock	110.717
+off	k1	generation	66	alias-stock	100.334
+off	k1	generation	66	alias-both	100.569
+off	k1	generation	67	alias-stock	119.300
+off	k1	generation	67	alias-both	102.557
+off	k1	generation	68	alias-stock	103.308
+off	k1	generation	68	alias-both	103.297
+off	k1	generation	69	alias-stock	103.488
+off	k1	generation	69	alias-both	99.098
+off	k1	generation	70	alias-stock	99.226
+off	k1	generation	70	alias-both	94.310
+off	k1	generation	71	alias-both	94.362
+off	k1	generation	71	alias-stock	97.979
+off	k1	Register Coalescer	0	alias-both	3.600
+off	k1	Greedy Register Allocator	0	alias-both	2.500
+off	k1	Register Coalescer	0	alias-stock	3.900
+off	k1	Greedy Register Allocator	0	alias-stock	2.900
+off	k1	Register Coalescer	1	alias-both	3.600
+off	k1	Greedy Register Allocator	1	alias-both	3.500
+off	k1	Register Coalescer	1	alias-stock	4.200
+off	k1	Greedy Register Allocator	1	alias-stock	2.700
+off	k1	Register Coalescer	2	alias-stock	4.700
+off	k1	Greedy Register Allocator	2	alias-stock	2.900
+off	k1	Register Coalescer	2	alias-both	3.400
+off	k1	Greedy Register Allocator	2	alias-both	2.900
+off	k1	Register Coalescer	3	alias-both	3.400
+off	k1	Greedy Register Allocator	3	alias-both	2.700
+off	k1	Register Coalescer	3	alias-stock	3.700
+off	k1	Greedy Register Allocator	3	alias-stock	2.700
+off	k1	Register Coalescer	4	alias-both	3.300
+off	k1	Greedy Register Allocator	4	alias-both	2.500
+off	k1	Register Coalescer	4	alias-stock	4.000
+off	k1	Greedy Register Allocator	4	alias-stock	3.000
+off	k1	Register Coalescer	5	alias-both	3.700
+off	k1	Greedy Register Allocator	5	alias-both	2.800
+off	k1	Register Coalescer	5	alias-stock	4.400
+off	k1	Greedy Register Allocator	5	alias-stock	3.000
+off	k1	Register Coalescer	6	alias-both	3.500
+off	k1	Greedy Register Allocator	6	alias-both	2.700
+off	k1	Register Coalescer	6	alias-stock	3.800
+off	k1	Greedy Register Allocator	6	alias-stock	2.700
+off	k1	Register Coalescer	7	alias-stock	4.200
+off	k1	Greedy Register Allocator	7	alias-stock	2.900
+off	k1	Register Coalescer	7	alias-both	3.500
+off	k1	Greedy Register Allocator	7	alias-both	2.900
+off	k1	Register Coalescer	8	alias-stock	3.900
+off	k1	Greedy Register Allocator	8	alias-stock	2.800
+off	k1	Register Coalescer	8	alias-both	3.500
+off	k1	Greedy Register Allocator	8	alias-both	3.100
+off	k1	Register Coalescer	9	alias-both	3.500
+off	k1	Greedy Register Allocator	9	alias-both	2.800
+off	k1	Register Coalescer	9	alias-stock	3.800
+off	k1	Greedy Register Allocator	9	alias-stock	2.900
+off	k1	Register Coalescer	10	alias-stock	4.400
+off	k1	Greedy Register Allocator	10	alias-stock	2.800
+off	k1	Register Coalescer	10	alias-both	3.700
+off	k1	Greedy Register Allocator	10	alias-both	3.100
+off	k1	Register Coalescer	11	alias-both	3.700
+off	k1	Greedy Register Allocator	11	alias-both	2.500
+off	k1	Register Coalescer	11	alias-stock	3.900
+off	k1	Greedy Register Allocator	11	alias-stock	2.800
+off	k1	Register Coalescer	12	alias-both	3.300
+off	k1	Greedy Register Allocator	12	alias-both	2.700
+off	k1	Register Coalescer	12	alias-stock	4.800
+off	k1	Greedy Register Allocator	12	alias-stock	2.700
+off	k1	Register Coalescer	13	alias-both	3.500
+off	k1	Greedy Register Allocator	13	alias-both	2.800
+off	k1	Register Coalescer	13	alias-stock	3.700
+off	k1	Greedy Register Allocator	13	alias-stock	2.600
+off	k1	Register Coalescer	14	alias-stock	3.900
+off	k1	Greedy Register Allocator	14	alias-stock	2.900
+off	k1	Register Coalescer	14	alias-both	3.600
+off	k1	Greedy Register Allocator	14	alias-both	2.700
+off	k1	Register Coalescer	15	alias-stock	4.000
+off	k1	Greedy Register Allocator	15	alias-stock	3.400
+off	k1	Register Coalescer	15	alias-both	3.600
+off	k1	Greedy Register Allocator	15	alias-both	2.900
+off	k1	Register Coalescer	16	alias-stock	3.900
+off	k1	Greedy Register Allocator	16	alias-stock	2.800
+off	k1	Register Coalescer	16	alias-both	3.400
+off	k1	Greedy Register Allocator	16	alias-both	2.800
+off	k1	Register Coalescer	17	alias-both	3.500
+off	k1	Greedy Register Allocator	17	alias-both	2.800
+off	k1	Register Coalescer	17	alias-stock	3.700
+off	k1	Greedy Register Allocator	17	alias-stock	2.700
+off	k1	Register Coalescer	18	alias-both	3.100
+off	k1	Greedy Register Allocator	18	alias-both	2.400
+off	k1	Register Coalescer	18	alias-stock	3.400
+off	k1	Greedy Register Allocator	18	alias-stock	2.400
+off	k1	Register Coalescer	19	alias-both	3.800
+off	k1	Greedy Register Allocator	19	alias-both	2.300
+off	k1	Register Coalescer	19	alias-stock	3.500
+off	k1	Greedy Register Allocator	19	alias-stock	2.400
+off	k1	Register Coalescer	20	alias-stock	3.400
+off	k1	Greedy Register Allocator	20	alias-stock	2.400
+off	k1	Register Coalescer	20	alias-both	3.100
+off	k1	Greedy Register Allocator	20	alias-both	2.300
+off	k1	Register Coalescer	21	alias-stock	3.700
+off	k1	Greedy Register Allocator	21	alias-stock	2.700
+off	k1	Register Coalescer	21	alias-both	3.500
+off	k1	Greedy Register Allocator	21	alias-both	2.500
+off	k1	Register Coalescer	22	alias-both	3.300
+off	k1	Greedy Register Allocator	22	alias-both	2.700
+off	k1	Register Coalescer	22	alias-stock	3.500
+off	k1	Greedy Register Allocator	22	alias-stock	2.500
+off	k1	Register Coalescer	23	alias-stock	3.500
+off	k1	Greedy Register Allocator	23	alias-stock	2.400
+off	k1	Register Coalescer	23	alias-both	3.200
+off	k1	Greedy Register Allocator	23	alias-both	2.700
+off	k1	Register Coalescer	24	alias-stock	3.500
+off	k1	Greedy Register Allocator	24	alias-stock	2.700
+off	k1	Register Coalescer	24	alias-both	4.000
+off	k1	Greedy Register Allocator	24	alias-both	2.700
+off	k1	Register Coalescer	25	alias-stock	3.500
+off	k1	Greedy Register Allocator	25	alias-stock	2.400
+off	k1	Register Coalescer	25	alias-both	3.000
+off	k1	Greedy Register Allocator	25	alias-both	2.300
+off	k1	Register Coalescer	26	alias-both	3.200
+off	k1	Greedy Register Allocator	26	alias-both	2.300
+off	k1	Register Coalescer	26	alias-stock	4.100
+off	k1	Greedy Register Allocator	26	alias-stock	2.300
+off	k1	Register Coalescer	27	alias-stock	3.500
+off	k1	Greedy Register Allocator	27	alias-stock	2.300
+off	k1	Register Coalescer	27	alias-both	3.500
+off	k1	Greedy Register Allocator	27	alias-both	2.800

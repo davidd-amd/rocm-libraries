@@ -35,7 +35,7 @@ zero. The non-BOLT results were inconclusive for full generation.
 | K0 prefetch 2 | On | 0.30 ms | 2.61 ms |
 | K0 prefetch 2 | Off | 0.20 ms | 2.18 ms |
 | K1 | On | 0.90 ms | 3.49 ms |
-| K1 | Off | 0.35 ms | 2.89 ms |
+| K1 | Off | 0.40 ms | 2.89 ms |
 
 The test linked each variant against the pinned ROCm SDK as a separate
 host executable. Each had its own BOLT 19.1.1 profile trained on K0
@@ -50,3 +50,11 @@ stock LLVM, and repeat generation.
 [Non-BOLT paired results](no-bolt-summary.tsv) ·
 [Stock parity with BOLT](clean-fresh-bolt-verify.tsv) ·
 [Stock parity without BOLT](clean-no-bolt-verify.tsv)
+
+The larger repeat used 72 full-generation pairs and 28 phase pairs
+per request and device-LTO setting. It confirmed **2.28–2.63 ms**
+less full-command CPU time and **0.20–0.30 ms** less coalescer time
+with BOLT. Both intervals for all four settings were above zero.
+The two changes are available as pinned LLVM source patches.
+[Confirmation summary](confirmation-bolt-summary.tsv) ·
+[Confirmation samples](confirmation-bolt-timings.tsv)
