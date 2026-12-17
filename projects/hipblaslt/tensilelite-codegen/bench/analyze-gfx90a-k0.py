@@ -207,7 +207,15 @@ def analyze(args):
         cases_without_results = ", ".join(sorted(missing))
         raise ValueError(f"Workloads {cases_without_results} lack matching correctness and timing results")
 
-    comparisons = list(contrasts(settings, args.by_context))
+    if "schedule_pairs" in manifest:
+        comparisons = []
+        for pair in manifest["schedule_pairs"]:
+            before, after = pair["from"], pair["to"]
+            if before not in profiles or after not in profiles or before == after or not pair["label"]:
+                raise ValueError("Invalid observed-schedule comparison")
+            comparisons.append((pair["label"], [(before, after)]))
+    else:
+        comparisons = list(contrasts(settings, args.by_context))
     if production is not None:
         comparisons.append((f"{production}->{baseline}", [(production, baseline)]))
     if not comparisons:
