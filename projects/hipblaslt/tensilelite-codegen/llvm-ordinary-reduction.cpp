@@ -250,7 +250,9 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
 
 namespace {
 
-llvm::Value* emit_wave32_wmma(ir_builder& ir, const operands& values, llvm::Value* accumulator)
+llvm::Value* emit_wave32_wmma([[maybe_unused]] ir_builder& ir,
+                             [[maybe_unused]] const operands& values,
+                             [[maybe_unused]] llvm::Value* accumulator)
 {
 #if LLVM_VERSION_MAJOR >= 22
     // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
