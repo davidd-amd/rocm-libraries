@@ -36,28 +36,27 @@ void check_record(const std::byte* record, const k0_bench::launch_args& input, b
     expect(record, packed ? 52 : 96, input.beta);
 }
 
-void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route) {
+void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
+                  std::span<const unsigned> starts, unsigned total) {
     constexpr std::uint64_t device_address = 0x100001000ull;
     const k1_bench::grouped_launch launch(inputs, route);
     const auto packet = launch.arguments(device_address);
     const auto* header = reinterpret_cast<const std::byte*>(&packet);
     const bool packed = route == k1_bench::route::packed;
-    expect(header, 0, packed ? 0x40000003u : 0x80000003u);
+    expect(header, 0, (packed ? 0x40000000u : 0x80000000u) | static_cast<unsigned>(starts.size()));
     expect(header, 4, 1u);
     expect(header, 8, 0u);
-    expect(header, 12, 8u);
+    expect(header, 12, total);
     expect(header, 16, device_address);
     expect(header, 140, 0u);
     const auto stride = packed ? 124u : 196u;
-    const auto prefix = packed ? 12u : 0u;
+    const auto prefix = packed ? starts.size() * 4 : 0u;
     if (launch.records.size() != prefix + stride * inputs.size())
         throw std::runtime_error("incorrect K1 records buffer length");
     auto* records = launch.records.data();
-    if (packed) {
-        expect(records, 0, 0u);
-        expect(records, 4, 1u);
-        expect(records, 8, 5u);
-    }
+    if (packed)
+        for (std::size_t i = 0; i < starts.size(); ++i)
+            expect(records, i * 4, starts[i]);
     for (std::size_t i = 0; i < inputs.size(); ++i)
         check_record(records + prefix + i * stride, inputs[i], packed);
 }
@@ -65,15 +64,20 @@ void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route
 }
 
 int main() {
-    std::array<k0_bench::launch_args, 3> inputs{};
-    for (std::size_t i = 0; i < inputs.size(); ++i) {
-        auto& args = inputs[i];
-        args = k0_bench::problem(k1_bench::workloads[i]).args;
-        args.a = 0x100002000ull + i;
-        args.b = 0x100003000ull + i;
-        args.c = 0x100004000ull + i;
-        args.d = 0x100005000ull + i;
-    }
-    check_launch(inputs, k1_bench::route::packed);
-    check_launch(inputs, k1_bench::route::external);
+    auto check = [](std::span<const k0_bench::workload> workloads, std::span<const unsigned> starts, unsigned total) {
+        std::vector<k0_bench::launch_args> inputs;
+        for (std::size_t i = 0; i < workloads.size(); ++i) {
+            auto& args = inputs.emplace_back(k0_bench::problem(workloads[i]).args);
+            args.a = 0x100002000ull + i;
+            args.b = 0x100003000ull + i;
+            args.c = 0x100004000ull + i;
+            args.d = 0x100005000ull + i;
+        }
+        check_launch(inputs, k1_bench::route::packed, starts, total);
+        check_launch(inputs, k1_bench::route::external, starts, total);
+    };
+    constexpr unsigned screen_starts[]{0, 1, 5};
+    constexpr unsigned skewed_starts[]{0, 1, 26, 30, 34, 94, 95, 101, 104};
+    check(k1_bench::workloads, screen_starts, 8);
+    check(k1_bench::skewed_workloads, skewed_starts, 116);
 }

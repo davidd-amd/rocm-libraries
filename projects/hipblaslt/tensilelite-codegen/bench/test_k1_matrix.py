@@ -39,6 +39,18 @@ class MatrixReceiptTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.parse(bad)
 
+    def test_skewed_group_order(self):
+        records = ["\t".join(("problem", name, *("1",) * 14)) for name in k1.SKEWED_RECORDS]
+        def read(selected):
+            return k1.read_receipt("\n".join([self.device, *selected, *self.rows()[4:]]),
+                                   3, 5, cpu_only=True, image_profiles=self.profiles, baseline="stock",
+                                   skewed_records=True)
+        self.assertEqual(read(records)["fixture"], "skewed-nine-records")
+        with self.assertRaises(ValueError):
+            read(list(reversed(records)))
+        with self.assertRaises(ValueError):
+            read(records[:-1])
+
     def test_single_image_receipt(self):
         rows = self.rows(("packed", "external"))[:-1]
         result = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True)

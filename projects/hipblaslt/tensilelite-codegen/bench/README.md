@@ -93,6 +93,22 @@ and checks every image before and after timing. K1 manifests use
 names a relative `file` and its `sha256`. Preserve the build-only
 generation receipt with each profile for later cost comparison.
 
+For a separate grouped holdout, run the same K1 image matrix with
+`--skewed-records`. Its nine records cover 116 workgroups, with individual
+records spanning one to 60 workgroups. It exercises partial tiles, later
+record boundaries, uneven reductions, strided batches, and active beta.
+
+```sh
+python3 bench/gfx90a-k1.py --manifest "$k1_manifest" --target gfx90a \
+  --skewed-records --device "${HIP_DEVICE:-0}" --rounds 0 --output "$out/k1-skewed-check"
+```
+
+After correctness passes, use a fresh output directory and
+`--warmups 10 --rounds 101` for paired timing. Save this separately from
+the three-record comparison. The CPU packet test checks both record layouts
+and the exact packed prefix, and the linked CPU replay checks numerical
+output for both routes.
+
 To build the opt-in gfx950 32×64 K0 diagnostic alongside the ordinary
 32×32 control, use:
 

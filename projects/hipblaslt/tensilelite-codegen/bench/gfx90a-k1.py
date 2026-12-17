@@ -20,6 +20,9 @@ from test_llvm_ordinary_kernel import kernel_descriptor
 BENCH = Path(__file__).resolve().parent
 REFERENCE = SOURCE / "tests/fixtures/k1/kernel.s"
 PROFILES = ("packed", "external", "hipblaslt")
+SKEWED_RECORDS = ("tiny-tail", "many-tiles", "skinny-batched", "both-edges-beta",
+                  "large-batched", "tiny-beta", "three-batches", "n-edge-tail",
+                  "late-batched-beta")
 
 
 def linked_abi(llvm, image, target=TARGET):
@@ -104,7 +107,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
 
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
-                 baseline=None):
+                 baseline=None, skewed_records=False):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -123,7 +126,11 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
         final_proof = rows.index(["postverified"])
         if final_proof <= last_sample or final_proof <= proof_position:
             raise ValueError("Grouped GEMM post-verification preceded timing")
-    if len(problems) != 3 or len({problem[0] for problem in problems if problem}) != 3:
+    names = tuple(problem[0] for problem in problems if problem)
+    if skewed_records:
+        if names != SKEWED_RECORDS:
+            raise ValueError("Expected all nine skewed grouped records in dispatch order")
+    elif len(names) != 3 or len(set(names)) != 3:
         raise ValueError("Expected all three grouped GEMM records in the verification")
     device_fields = ("name", "target", "compute_units", "driver", "runtime")
     problem_fields = ("name", "m", "n", "k", "batches", "stride_a", "stride_b", "stride_c", "stride_d",
@@ -131,7 +138,8 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
                       "workgroups")
     receipt = {"device": dict(zip(device_fields, devices[0], strict=True)),
                "problems": [dict(zip(problem_fields, row, strict=True)) for row in problems],
-               "verified_routes": verified[0]}
+               "verified_routes": verified[0],
+               "fixture": "skewed-nine-records" if skewed_records else "existing-three-records"}
     if cpu_only:
         if any(row[0] == "hipblaslt" for row in rows):
             raise ValueError("Unexpected installed solution in the CPU-only comparison")
@@ -162,13 +170,15 @@ def verify(args, image, symbol):
     exe = build_benchmark(args)
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
-    result = subprocess.run([exe, "--target", args.target, *reference, str(args.device), symbol, image,
+    fixture = ["--skewed-records"] if args.skewed_records else []
+    result = subprocess.run([exe, "--target", args.target, *reference, *fixture, str(args.device), symbol, image,
                              str(args.warmups), str(args.rounds)],
                             text=True, capture_output=True)
     log.write_text(result.stdout)
     if result.returncode:
         raise ValueError(result.stderr.strip() or f"K1 comparison exited {result.returncode}")
-    return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only)
+    return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only,
+                        skewed_records=args.skewed_records)
 
 
 def load_matrix(manifest, target, llvm):
@@ -199,11 +209,12 @@ def run_matrix(args):
     images["baseline-repeat"] = images[spec["baseline"]]
     exe = build_benchmark(args)
     reference = ["--cpu-only"] if args.cpu_only else []
+    fixture = ["--skewed-records"] if args.skewed_records else []
     profiles = [item for name, image in images.items() for item in (name, image)]
     receipt = {"manifest_sha256": digest(args.manifest), "target": args.target, "profiles": spec["profiles"],
                "baseline": spec["baseline"], "alias": {"baseline-repeat": spec["baseline"]}, "routes": {}}
     for route in PROFILES[:2]:
-        command = [exe, "--target", args.target, *reference, "--matrix", str(args.device),
+        command = [exe, "--target", args.target, *reference, *fixture, "--matrix", str(args.device),
                    str(args.warmups), str(args.rounds), route, symbol, *profiles]
         result = subprocess.run(command, text=True, capture_output=True)
         (args.output / f"k1.{route}.tsv").write_text(result.stdout)
@@ -211,7 +222,7 @@ def run_matrix(args):
             raise ValueError(result.stderr.strip() or f"K1 {route} comparison exited {result.returncode}")
         route_receipt = read_receipt(result.stdout, args.rounds, args.warmups, args.target,
                                      cpu_only=args.cpu_only, image_profiles=images,
-                                     baseline=spec["baseline"])
+                                     baseline=spec["baseline"], skewed_records=args.skewed_records)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
         if first := receipt["routes"].get("packed"):
             if route_receipt["device"] != first["device"] or route_receipt["problems"] != first["problems"]:
@@ -234,6 +245,7 @@ def main():
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--target", choices=(TARGET, "gfx950"), default=TARGET)
+    parser.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,
                         help="record host generation, assembly and link wall times")

@@ -18,6 +18,18 @@ inline constexpr k0_bench::workload workloads[] = {
     {"n-edge", 9, 33, 32},
 };
 
+inline constexpr k0_bench::workload skewed_workloads[] = {
+    {"tiny-tail", 7, 9, 33},
+    {"many-tiles", 79, 65, 97, 1, 1, 0},
+    {"skinny-batched", 9, 17, 16, 2},
+    {"both-edges-beta", 18, 20, 61, 1, 0, 1, 0, 0, 2},
+    {"large-batched", 65, 96, 97, 2, 1, 1},
+    {"tiny-beta", 3, 5, 15, 1, 0, 0, 0, 0, 1},
+    {"three-batches", 31, 16, 64, 3},
+    {"n-edge-tail", 16, 33, 87},
+    {"late-batched-beta", 47, 19, 33, 2, 1, 0, 0, 0, 2},
+};
+
 inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
 inline constexpr auto config = tensilelite::app::k1_configuration;
 inline constexpr auto packed_layout = tensilelite::codegen::k0::grouped_layout;

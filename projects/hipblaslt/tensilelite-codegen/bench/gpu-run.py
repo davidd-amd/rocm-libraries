@@ -71,6 +71,8 @@ def check_k1(output, target, manifest_hash, arms, routes, stage, installed):
     timings = {*arms, "baseline-repeat", *(("hipblaslt",) if installed else ())}
     for route in routes:
         result = receipt["routes"][route]
+        require(result.get("fixture", "existing-three-records") == "existing-three-records",
+                "K1 stage requires the three-record fixture")
         check_device(result, target)
         require(set(result["verified_profiles"]) == {*arms, "baseline-repeat"}, "K1 missing image proof")
         require(("hipblaslt" in result) == installed, "K1 comparator differs from the requested reference")

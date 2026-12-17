@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <iomanip>
 #include <iostream>
 #include <optional>
@@ -98,7 +99,7 @@ struct device_problem {
     }
 };
 
-using problems = std::array<device_problem, std::size(k1_bench::workloads)>;
+using problems = std::deque<device_problem>;
 
 struct matrix_layouts {
     std::vector<std::int64_t> leading_dimensions, batch_strides;
@@ -215,6 +216,12 @@ int run(int argc, char** argv) {
         --argc;
         ++argv;
     }
+    std::span<const k0_bench::workload> workloads = k1_bench::workloads;
+    if (argc > 1 && std::string_view(argv[1]) == "--skewed-records") {
+        workloads = k1_bench::skewed_workloads;
+        --argc;
+        ++argv;
+    }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
     if ((target != "gfx90a" && target != "gfx950")
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
@@ -240,8 +247,8 @@ int run(int argc, char** argv) {
     std::cout << "device\t" << props.name << '\t' << props.gcnArchName << '\t'
               << props.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
 
-    problems data{device_problem(k1_bench::workloads[0]), device_problem(k1_bench::workloads[1]),
-                  device_problem(k1_bench::workloads[2])};
+    problems data;
+    for (const auto& workload : workloads) data.emplace_back(workload);
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create comparison stream");
     std::vector<hipFunction_t> functions;
@@ -257,7 +264,7 @@ int run(int argc, char** argv) {
         load(argv[2], argv[3]);
     }
 
-    std::array<k0_bench::launch_args, std::size(k1_bench::workloads)> inputs{};
+    std::vector<k0_bench::launch_args> inputs(data.size());
     for (std::size_t i = 0; i < data.size(); ++i) {
         const auto& item = data[i];
         const auto& args = item.problem.args;

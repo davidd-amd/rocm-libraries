@@ -319,6 +319,19 @@ def verify_grouped_k1(library):
         label = f"external {stride}-byte" if stride else "packed 124-byte"
         print(f"K1 {label} records: {groups} workgroups match scalar GEMM.", flush=True)
 
+        skewed = [Matrices(case) for case in (
+            Case(7, 9, 33, 1), Case(79, 65, 97, 1), Case(9, 17, 16, 2),
+            Case(18, 20, 61, 1, beta=2), Case(65, 96, 97, 2), Case(3, 5, 15, 1, beta=1),
+            Case(31, 16, 64, 3), Case(16, 33, 87, 1), Case(47, 19, 33, 2, beta=2),
+        )]
+        launch_packet = grouped_packet([problem.packed_args(1) for problem in skewed], 116,
+                                       external_stride=stride, kernarg_bytes=kernarg_bytes)
+        for group in range(117):
+            launch(launch_packet, group)
+        for problem in skewed:
+            problem.check_output()
+        print(f"K1 {label} skewed fixture: 116 workgroups match scalar GEMM.", flush=True)
+
         for coalesced in (False, True):
             matrices = Matrices(Case(3, 5, 201, 2, alpha=7, beta=5))
             gsu = 2 | (0x8000 if coalesced else 0)
