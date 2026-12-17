@@ -157,6 +157,13 @@ def verify(args, stock, optimized, work, requests, native, candidate_name="bolt"
           flush=True)
 
 
+def pin_timing_cpu():
+    # Children inherit a single CPU for every sample, including both sides of a pair.
+    cpu = min(os.sched_getaffinity(0))
+    os.sched_setaffinity(0, {cpu})
+    print(f"Timing CPU: {cpu}", flush=True)
+
+
 def child_cpu_ms():
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     return 1000 * (usage.ru_utime + usage.ru_stime)
@@ -186,6 +193,7 @@ def prepare_verified(args, builds, work, requests, native):
 
 
 def benchmark(args, builds, requests, work, native):
+    pin_timing_cpu()
     with (work / "timings.tsv").open("w") as output:
         writer = csv.writer(output, delimiter="\t", lineterminator="\n")
         writer.writerow(("device_lto", "request", "round", "baseline_cpu_ms", "bolt_cpu_ms"))
@@ -241,6 +249,7 @@ def register_variants(args, stock_off, requests, work, native):
             generators[label]["off", variant] = raw
             generators[label]["on", variant] = optimized
 
+    pin_timing_cpu()
     rng = Random(114)
     with (work / "register-timings.tsv").open("w") as output:
         table = csv.writer(output, delimiter="\t", lineterminator="\n")

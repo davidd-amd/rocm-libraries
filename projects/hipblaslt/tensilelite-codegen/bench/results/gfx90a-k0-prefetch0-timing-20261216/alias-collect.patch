@@ -1,0 +1,20 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -91,10 +91,11 @@
+
+   BitVector Seen(getNumRegs());
+-  for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
+-    Seen.set(*It);
+-
+-  Aliases.reserve(Seen.count() + 1);
+-  for (unsigned Alias : Seen.set_bits())
+-    Aliases.push_back(static_cast<MCPhysReg>(Alias));
++  for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It) {
++    if (!Seen.test(*It)) {
++      Seen.set(*It);
++      Aliases.push_back(*It);
++    }
++  }
++  sort(Aliases);
+   assert(!llvm::is_contained(Aliases, R) &&
+          "MCRegAliasIteratorImpl includes Self!");

@@ -1,5 +1,8 @@
 # LLVM register patches with the final gfx90a wait adapter
 
+The [single-core rerun](../gfx90a-k0-prefetch0-timing-20261216/README.md)
+investigates the prefetch 0 timing and records the new full matrix.
+
 All **64** artifact comparisons passed. This includes all four host
 executables, device LTO on and off, host BOLT on and off, and gfx90a
 K0 at prefetch 0, 1 and 2 and K1. The comparison used the CPU

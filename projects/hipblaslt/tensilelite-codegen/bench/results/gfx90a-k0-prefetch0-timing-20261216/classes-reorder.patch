@@ -1,0 +1,17 @@
+--- a/llvm/lib/CodeGen/TargetRegisterInfo.cpp
++++ b/llvm/lib/CodeGen/TargetRegisterInfo.cpp
+@@ -382,11 +382,8 @@
+   unsigned MinSize = getRegSizeInBits(*RCA);
+
+-  SmallVector<unsigned, 16> ComposedB;
+   for (SuperRegClassIterator IA(RCA, this, true); IA.isValid(); ++IA) {
+     unsigned FinalA = composeSubRegIndices(IA.getSubReg(), SubA);
+-    unsigned B = 0;
+-    for (SuperRegClassIterator IB(RCB, this, true); IB.isValid(); ++IB, ++B) {
+-      if (B == ComposedB.size())
+-        ComposedB.push_back(composeSubRegIndices(IB.getSubReg(), SubB));
+-      if (FinalA != ComposedB[B])
++    for (SuperRegClassIterator IB(RCB, this, true); IB.isValid(); ++IB) {
++      unsigned FinalB = composeSubRegIndices(IB.getSubReg(), SubB);
++      if (FinalA != FinalB)
+         continue;

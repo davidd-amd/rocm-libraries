@@ -797,6 +797,10 @@ then measures all three variants in randomized order within each paired
 round. The output directory printed by the target contains
 `register-timings.tsv` with the CPU milliseconds for all variants, with
 and without BOLT. `TL_BOLT_BENCHMARK_ROUNDS` sets the number of rounds.
+The timing phase pins every sample to the lowest CPU in the caller’s
+affinity mask and prints its CPU number. Use `taskset -c <cpu>` to
+choose a different CPU. This keeps each pair on the same core on hosts
+that expose cores with different performance.
 
 The eight-round CMake check passed all 48 assembly, ELF and linked
 code-object comparisons, including repeat generation. It recorded 128
@@ -823,6 +827,8 @@ cmake --build "$build_on" --target gfx90a-register-analysis
 
 The 32-round comparison checked the combined variant and all three
 controls against stock LLVM. [Combined register patches with the final wait adapter](results/gfx90a-llvm-combined-registers-20261216/README.md)
+The follow-up isolates the K0 prefetch 0 slowdown and reruns the matrix on
+one timing core. [Prefetch 0 diagnosis and pinned rerun](results/gfx90a-k0-prefetch0-timing-20261216/README.md)
 
 Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
 [physical register dependencies in the machine scheduler](results/llvm-machine-scheduler-20261216/README.md),
