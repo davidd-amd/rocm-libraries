@@ -2334,6 +2334,15 @@ the result against CPU GEMM. A one-float workspace offset error changes a
 guard and fails. A gfx1250 device conversion kernel and physical GPU
 performance remain unverified.
 
+The direct-output replay passes null A/B for alpha zero and null C for
+beta zero. Twelve more cases cross FP16 and FP32 strided bias with
+identity, ReLU, clamp, GELU, sigmoid and SiLU on edge tiles with row
+scales and active beta. Identity, ReLU and clamp match exactly. The
+three exponential functions use an absolute error limit of 0.0002 against
+the host formulas. Every case checks D padding. Disabling clamp in the
+launch packet changes 482 output cells and fails the comparison. These
+cases use finite inputs.
+
 To reproduce, use the rocJitsu source at ROCm/rocm-systems commit
 `e87e18890e8f55caf444e6d7051c2a9e33c67b49`. Append this target to the end of
 `emulation/rocjitsu/CMakeLists.txt` in a local checkout and pass the absolute

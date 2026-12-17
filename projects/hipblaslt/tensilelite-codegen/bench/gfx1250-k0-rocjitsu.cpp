@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "k0-inputs.hpp"
+#include "../activation-kind.hpp"
 
 #include "aql_queue.h"
 #include "embedded_schema.h"
@@ -12,6 +13,7 @@
 #include "util/diagnostic.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -106,9 +108,9 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         const unsigned stagger = workload.name == "pointer-array-staggered" ? 16u : 0u;
         packet = k0_bench::pointer_array_packet(packet, tables, stagger);
     } else {
-        packet.a = a_base;
-        packet.b = b_base;
-        packet.c = c_base;
+        packet.a = packet.alpha == 0 ? 0 : a_base;
+        packet.b = packet.alpha == 0 ? 0 : b_base;
+        packet.c = packet.beta == 0 ? 0 : c_base;
         packet.d = d_base;
     }
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
@@ -211,6 +213,118 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     return true;
 }
 
+using tensilelite::codegen::Activation;
+
+float reference_activation(Activation activation, float input)
+{
+    switch (activation) {
+    case Activation::None: return input;
+    case Activation::Relu: return std::max(0.0f, input);
+    case Activation::Clamp: return std::clamp(input, -1.0f, 2.0f);
+    case Activation::Gelu:
+        return static_cast<float>(0.5 * input *
+            (1 + std::tanh(0.7978845608028654 * input * (1 + 0.044715 * input * input))));
+    case Activation::Sigmoid: return static_cast<float>(1 / (1 + std::exp(-double(input))));
+    case Activation::Silu: return static_cast<float>(input / (1 + std::exp(-double(input))));
+    }
+    throw std::invalid_argument("unknown activation");
+}
+
+void check_epilogue(const char* profile, const char* image, const char* symbol,
+                    Activation activation, bool half_bias, bool wrong_activation = false)
+{
+    constexpr std::uint64_t scale_base = 0x800000;
+    constexpr std::uint64_t bias_base = 0x810000;
+    constexpr k0_bench::workload workload{"optional-epilogue", 19, 17, 7, 2, 1, 1, 0, 0, 1, 0.125f};
+    const k0_bench::problem data(workload);
+    auto packet = data.args;
+    packet.a = a_base;
+    packet.b = b_base;
+    packet.c = c_base;
+    packet.d = d_base;
+    const unsigned bias_stride = packet.m + 5;
+    const auto put = [&](unsigned offset, const auto& value) {
+        auto bytes = std::as_writable_bytes(std::span(&packet, 1));
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+    };
+    // These offsets are the independent original K0 ELF metadata offsets.
+    put(104, scale_base);
+    put(112, bias_base);
+    put(120, half_bias ? 4u : 0u);
+    put(124, bias_stride);
+    put(128, -1.0f);
+    put(132, 2.0f);
+    put(136, static_cast<unsigned>(wrong_activation ? Activation::None : activation));
+
+    std::vector<float> scales(packet.m);
+    std::vector<float> biases(bias_stride * packet.batches, 5);
+    std::vector<std::uint16_t> half_biases(biases.size(), k0_bench::half_bits(5));
+    for (unsigned row = 0; row < packet.m; ++row) {
+        scales[row] = row % 2 ? 0.5f : 2.0f;
+        for (unsigned batch = 0; batch < packet.batches; ++batch) {
+            const int value = static_cast<int>((row + 2 * batch) % 5) - 2;
+            const auto slot = batch * bias_stride + row;
+            biases[slot] = static_cast<float>(value);
+            half_biases[slot] = k0_bench::half_bits(value);
+        }
+    }
+
+    const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+    auto output = pristine;
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
+           k0_bench::threads / 2, [&](const auto& upload) {
+        upload(std::as_bytes(std::span(data.a)), a_base);
+        upload(std::as_bytes(std::span(data.b)), b_base);
+        upload(std::as_bytes(std::span(data.c)), c_base);
+        upload(std::as_bytes(std::span(pristine)), d_base);
+        upload(std::as_bytes(std::span(scales)), scale_base);
+        upload(half_bias ? std::as_bytes(std::span(half_biases)) : std::as_bytes(std::span(biases)),
+               bias_base);
+    }, [&](const auto& read) {
+        for (std::size_t i = 0; i < output.size(); ++i)
+            output[i] = read(d_base + i * sizeof(float));
+    });
+
+    const bool approximate = activation == Activation::Gelu || activation == Activation::Sigmoid
+                             || activation == Activation::Silu;
+    const float tolerance = approximate ? 0.0002f : 0.0f;
+    unsigned active_mismatches = 0;
+    auto expected = pristine;
+    for (unsigned batch = 0; batch < packet.batches; ++batch)
+        for (unsigned col = 0; col < packet.n; ++col)
+            for (unsigned row = 0; row < packet.m; ++row) {
+                const auto d = batch * packet.batch_d + col * packet.stride_d + row;
+                const auto c = batch * packet.batch_c + col * packet.stride_c + row;
+                const auto addend = packet.beta * data.c[c];
+                const auto gemm_product = data.expected[d] - addend;
+                const auto sum = gemm_product * scales[row] + addend + biases[batch * bias_stride + row];
+                expected[d] = reference_activation(activation, sum);
+            }
+
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        if (expected[i] == k0_bench::unwritten) {
+            if (output[i] != expected[i])
+                throw std::runtime_error("epilogue changed a D padding slot");
+        } else if (!(std::abs(output[i] - expected[i]) <= tolerance)) {
+            if (!wrong_activation)
+                throw std::runtime_error("epilogue activation " +
+                    std::to_string(static_cast<unsigned>(activation)) + " mismatch at slot " +
+                    std::to_string(i) + ": expected " + std::to_string(expected[i]) +
+                    ", observed " + std::to_string(output[i]));
+            ++active_mismatches;
+        }
+    }
+    if (wrong_activation) {
+        if (active_mismatches == 0)
+            throw std::runtime_error("disabled activation was not detected by the epilogue oracle");
+        std::cout << "disabled activation rejected on " << active_mismatches << " output cells\n";
+        return;
+    }
+    std::cout << "activation " << static_cast<unsigned>(activation) << " with FP"
+              << (half_bias ? 16 : 32) << " bias matched " << packet.m * packet.n * packet.batches
+              << " CPU outputs and preserved D padding\n";
+}
+
 }
 
 int main(int argc, char** argv)
@@ -230,6 +344,11 @@ int main(int argc, char** argv)
         if (!check_split_workspace(argv[1], argv[2], argv[3], k0_bench::split_workspace_workloads[0], true))
             throw std::runtime_error("wrong workspace offset did not fail the split oracle and overwrite the guard");
         std::cout << "wrong workspace offset rejected by the split-plane and guard comparison\n";
+        for (auto activation : {Activation::None, Activation::Relu, Activation::Clamp,
+                                Activation::Gelu, Activation::Sigmoid, Activation::Silu})
+            for (bool half_bias : {false, true})
+                check_epilogue(argv[1], argv[2], argv[3], activation, half_bias);
+        check_epilogue(argv[1], argv[2], argv[3], Activation::Clamp, false, true);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
