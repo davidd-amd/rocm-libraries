@@ -1080,9 +1080,9 @@ python3 -B "$bench/gfx90a.py" build --target gfx1100 \
 ```
 
 The build checks the linked gfx1100 ELF target, wave32 descriptor, and
-128-thread launch metadata. An archive of `dba4438f9f6` built in the pinned
-ROCm 7.2.4 LLVM 22 container reproduced the linked object staged on Alola,
-with SHA-256
+128-thread launch metadata. Archives of `dba4438f9f6` and `66a491d8512`
+built in the pinned ROCm 7.2.4 LLVM 22 container both reproduced the
+linked object staged on Alola, with SHA-256
 `f03cc68cc465d03b77fbee268ee276ddcebe4a3b51876fdcd4fc8bf8079c9e18`.
 Use the K0 `run` command above with this manifest on a gfx1100 GPU in a
 container with a gfx1100 hipBLASLt catalog. With the HIP and hipBLASLt
