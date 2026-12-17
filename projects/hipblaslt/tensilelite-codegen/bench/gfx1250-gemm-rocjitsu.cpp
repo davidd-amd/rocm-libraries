@@ -127,12 +127,20 @@ void replay(const char* profile, const char* image, const char* symbol,
     });
 }
 
+struct gemm_replay_options
+{
+    bool pointer_array = false;
+    bool wrong_second_a = false;
+    bool print_summary = true;
+};
+
 bool check_gemm(const char* profile, const char* image, const char* symbol,
-                const k0_bench::workload& workload, bool pointer_array = false,
-                bool wrong_second_a = false)
+                const k0_bench::workload& workload, gemm_replay_options options = {})
 {
     const k0_bench::problem data(workload);
     auto packet = data.args;
+    const auto strided_a = a_base + workload.shift_a * sizeof(std::uint16_t);
+    const auto strided_b = b_base + workload.shift_b * sizeof(std::uint16_t);
     const std::array bases{a_base, b_base, c_base, d_base};
     constexpr std::array tables{0x600000UL, 0x610000UL, 0x620000UL, 0x630000UL};
     const auto batch_span = [](auto& data, unsigned batch, unsigned batches) {
@@ -142,14 +150,14 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     const auto matrix_address = [&](unsigned matrix, unsigned batch) {
         return bases[matrix] + batch * 0x40000 + k0_bench::pointer_array_byte_offsets[matrix];
     };
-    if (pointer_array) {
+    if (options.pointer_array) {
         if (packet.batches != 2)
             throw std::runtime_error("pointer-array replay requires two batches");
         const unsigned stagger = workload.name == "pointer-array-staggered" ? 16u : 0u;
         packet = k0_bench::pointer_array_packet(packet, tables, stagger);
     } else {
-        packet.a = packet.alpha == 0 ? 0 : a_base;
-        packet.b = packet.alpha == 0 ? 0 : b_base;
+        packet.a = packet.alpha == 0 ? 0 : strided_a;
+        packet.b = packet.alpha == 0 ? 0 : strided_b;
         packet.c = packet.beta == 0 ? 0 : c_base;
         packet.d = d_base;
     }
@@ -157,9 +165,9 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     auto output = pristine;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
            k0_bench::threads / 2, [&](const auto& upload) {
-        if (!pointer_array) {
-            upload(std::as_bytes(std::span(data.a)), a_base);
-            upload(std::as_bytes(std::span(data.b)), b_base);
+        if (!options.pointer_array) {
+            upload(std::as_bytes(std::span(data.a)), strided_a);
+            upload(std::as_bytes(std::span(data.b)), strided_b);
             upload(std::as_bytes(std::span(data.c)), c_base);
             upload(std::as_bytes(std::span(pristine)), d_base);
             return;
@@ -167,7 +175,7 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         for (unsigned matrix = 0; matrix < bases.size(); ++matrix) {
             const auto offset = k0_bench::pointer_array_byte_offsets[matrix];
             const std::array raw_addresses{matrix_address(matrix, 0) - offset,
-                matrix_address(matrix, wrong_second_a && matrix == 0 ? 0 : 1) - offset};
+                matrix_address(matrix, options.wrong_second_a && matrix == 0 ? 0 : 1) - offset};
             upload(std::as_bytes(std::span(raw_addresses)), tables[matrix]);
         }
         for (unsigned batch = 0; batch < packet.batches; ++batch) {
@@ -179,14 +187,14 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     }, [&](const auto& read) {
         for (unsigned batch = 0; batch < packet.batches; ++batch) {
             auto batch_output = batch_span(output, batch, packet.batches);
-            const auto base = pointer_array ? matrix_address(3, batch)
+            const auto base = options.pointer_array ? matrix_address(3, batch)
                                            : d_base + batch * batch_output.size_bytes();
             for (std::size_t i = 0; i < batch_output.size(); ++i)
                 batch_output[i] = read(base + i * sizeof(float));
         }
     });
     const auto mismatch = std::ranges::mismatch(output, data.expected);
-    if (wrong_second_a)
+    if (options.wrong_second_a)
         return mismatch.in1 != output.end() &&
             std::size_t(mismatch.in1 - output.begin()) >= data.args.batch_d;
     if (mismatch.in1 != output.end())
@@ -195,9 +203,33 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
                                  + std::to_string(*mismatch.in2) + ", observed "
                                  + std::to_string(*mismatch.in1));
     const auto cells = workload.m * workload.n * workload.batches;
-    std::cout << workload.name << " matched " << cells << " CPU GEMM cells and preserved "
-              << output.size() - cells << " padding slots\n";
+    if (options.print_summary)
+        std::cout << workload.name << " matched " << cells << " CPU GEMM cells and preserved "
+                  << output.size() - cells << " padding slots\n";
     return true;
+}
+
+void check_operand_grid(const char* profile, const char* image, const char* symbol)
+{
+    // Cross both accumulator half-wave boundaries and the 32x32 workgroup tile edges.
+    constexpr std::array extents{1u, 8u, 15u, 16u, 17u, 31u, 32u, 33u};
+    struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
+    constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    std::size_t dispatches = 0;
+    for (unsigned k = 1; k <= 64; ++k)
+        for (unsigned m : extents)
+            for (unsigned n : extents)
+                for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
+                    // All K residues occur both in a short reduction and after a full block.
+                    const auto name = std::to_string(m) + "x" + std::to_string(n) + "x" +
+                        std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
+                        std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" +
+                        std::to_string(shift_b);
+                    const k0_bench::workload spec{name, m, n, k, 1, extra_a, extra_b, shift_a, shift_b};
+                    check_gemm(profile, image, symbol, spec, {.print_summary = false});
+                    ++dispatches;
+                }
+    std::cout << dispatches << " gfx1250 operand-grid cases matched CPU GEMM and D padding\n";
 }
 
 // Offsets after byte 128 are the runtime-managed fields in the original gfx1250 image.
@@ -490,6 +522,10 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 5 && std::string_view(argv[4]) == "--operand-grid") {
+            check_operand_grid(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--k1") {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
@@ -502,12 +538,12 @@ int main(int argc, char** argv)
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
-                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --conversion-image IMAGE]");
+                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         for (const auto& workload : k0_bench::pointer_array_workloads)
-            check_gemm(argv[1], argv[2], argv[3], workload, true);
-        if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], true, true))
+            check_gemm(argv[1], argv[2], argv[3], workload, {.pointer_array = true});
+        if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], {.pointer_array = true, .wrong_second_a = true}))
             throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
         std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
         for (const auto& workload : k0_bench::split_workspace_workloads)

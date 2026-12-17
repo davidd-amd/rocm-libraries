@@ -56,10 +56,50 @@ llvm::Value* load_vector(ir_builder& ir, llvm::Value* base, llvm::Value* first_k
     return result;
 }
 
+llvm::Value* load_gfx1250_a(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
+                           llvm::Value* k_tile, llvm::Value* limit_k, llvm::Value* row_offset,
+                           llvm::Value* valid_row)
+{
+    auto* function = ir.GetInsertBlock()->getParent();
+    auto& context = ir.getContext();
+    auto* wide = llvm::BasicBlock::Create(context, "operand.a.wide", function);
+    auto* scalar = llvm::BasicBlock::Create(context, "operand.a.scalar", function);
+    auto* join = llvm::BasicBlock::Create(context, "operand.a.ready", function);
+
+    auto* index = ir.CreateAdd(row_offset, first_k);
+    auto* address = ir.CreateGEP(ir.getHalfTy(), base, index);
+    auto* raw_address = ir.CreatePtrToInt(address, ir.getInt64Ty());
+    auto* aligned = ir.CreateICmpEQ(ir.CreateAnd(raw_address, 15), ir.getInt64(0));
+    auto* block_end = ir.CreateAdd(k_tile, ir.getInt64(32));
+    auto* full_block = ir.CreateICmpULE(block_end, limit_k);
+    ir.CreateCondBr(ir.CreateAnd(valid_row, ir.CreateAnd(aligned, full_block)), wide, scalar);
+
+    ir.SetInsertPoint(wide);
+    auto* fragment = llvm::FixedVectorType::get(ir.getHalfTy(), 8);
+    auto* first = ir.CreateAlignedLoad(fragment, address, llvm::Align(16));
+    auto* second_address = ir.CreateGEP(ir.getHalfTy(), address, ir.getInt64(16));
+    auto* second = ir.CreateAlignedLoad(fragment, second_address, llvm::Align(16));
+    constexpr std::array mask{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    auto* wide_values = ir.CreateShuffleVector(first, second, mask);
+    ir.CreateBr(join);
+
+    ir.SetInsertPoint(scalar);
+    auto* scalar_values = load_vector(ir, base, first_k, limit_k, row_offset,
+                                     ir.getInt64(1), valid_row, 16, 8);
+    auto* scalar_done = ir.GetInsertBlock();
+    ir.CreateBr(join);
+
+    ir.SetInsertPoint(join);
+    auto* values = ir.CreatePHI(wide_values->getType(), 2);
+    values->addIncoming(wide_values, wide);
+    values->addIncoming(scalar_values, scalar_done);
+    return values;
+}
+
 }
 
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
-                        const matrix_view& a, const matrix_view& b, llvm::Value* k_tile)
+                        const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, bool wide_a)
 {
     auto* word = ir.getInt64Ty();
     auto* first_k = ir.CreateAdd(k_tile, ir.CreateZExt(lane.k_lane, word), "first.k");
@@ -70,8 +110,10 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     auto* b_column = ir.CreateZExt(lane.operand_column, word);
     const unsigned width = uses_wave32(lane.instruction) ? 16 : elements_per_lane;
     const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
-    auto* a_values = load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
-                                 valid_row, width, second_eight_gap);
+    auto* a_values = wide_a
+        ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row)
+        : load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
+                      valid_row, width, second_eight_gap);
     auto* b_values = load_vector(ir, b.base, first_k, limit_k, b_column,
                                  ir.CreateZExt(b.stride, word), valid_column, width, second_eight_gap);
     return {a_values, b_values};
@@ -104,7 +146,7 @@ reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm
 }
 
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
-                            const matrix_view& a, const matrix_view& b, const split_plan* split)
+                            const matrix_view& a, const matrix_view& b, const split_plan* split, bool wide_a)
 {
     auto* before = ir.GetInsertBlock();
     auto* function = before->getParent();
@@ -126,7 +168,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     ir.CreateCondBr(active, body, done);
 
     ir.SetInsertPoint(body);
-    const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, k_tile);
+    const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, k_tile, wide_a);
     auto* zero = ir.getInt32(0);
     // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
     llvm::Value* next;

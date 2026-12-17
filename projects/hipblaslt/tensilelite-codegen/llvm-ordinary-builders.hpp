@@ -102,10 +102,10 @@ struct operands {
 };
 
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
-                       const matrix_view& a, const matrix_view& b, llvm::Value* k_tile);
+                       const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, bool wide_a = false);
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
                             const matrix_view& a, const matrix_view& b,
-                            const split_plan* split = nullptr);
+                            const split_plan* split = nullptr, bool wide_a = false);
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,

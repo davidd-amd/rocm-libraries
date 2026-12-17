@@ -170,7 +170,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
     constexpr bool wide_k_tail = false;
 #endif
-    auto* acc = wave32 ? emit_reduction(ir, size, launch.lane, a, b, &split)
+    const bool wave32_wide_a = instruction == matrix_instruction::wmma_32 &&
+                              staging == staging_mode::wide_a;
+    auto* acc = wave32 ? emit_reduction(ir, size, launch.lane, a, b, &split, wave32_wide_a)
                        : emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
                                             prefetch, staging, publication, wide_k_tail);
 #else

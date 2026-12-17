@@ -25,8 +25,15 @@ def check(args, work):
     for path in (output, repeated):
         subprocess.run([*command, path], check=True)
     require_equal_bytes(output.read_bytes(), repeated.read_bytes(), f'{label} repeatability')
-    if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', output.read_text(), re.M):
+    instructions = output.read_text()
+    if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
+    if args.wide_a:
+        wide_reads = re.findall(r'^\s*global_load_b128\s.*$', instructions, re.M)
+        if len(wide_reads) != 2 or not any('offset:32' in line for line in wide_reads):
+            raise ValueError(f'{label} should load both aligned eight-element A fragments')
+        if not re.search(r'^\s*global_load_u16\s', instructions, re.M):
+            raise ValueError(f'{label} is missing scalar operand loads')
 
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     inspection = assemble(args, output, work / f'{kernel}.o', target='gfx1250')
@@ -61,6 +68,7 @@ def check(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
+    parser.add_argument('--wide-a', action='store_true')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
     with TemporaryDirectory(prefix='tensilelite-gfx1250-') as scratch:

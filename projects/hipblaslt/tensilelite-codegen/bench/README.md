@@ -2399,6 +2399,21 @@ the linked metadata reports 74 → 70 SGPRs for K0 and 72 → 66 for K1.
 VGPR counts remain 70 and 68 respectively. GPU timings are needed to
 determine whether the change affects runtime.
 
+To build the optional K0 wide-A path, use a separate CMake directory with
+`-DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON -DTL_LLVM_K0_WIDE_OPERAND=a`.
+For a valid A row with a 16-byte aligned starting address and a complete
+32-element reduction block, the builder requests two 16-byte loads. They
+cover the same two eight-element groups as the scalar path. An unaligned
+row or a partial K block falls back to the scalar code. B uses scalar
+loads. CTest checks for the two instructions, the scalar fallback and
+the launch ABI. The default scalar build remains available.
+
+Add `--operand-grid` to the K0 replay command to run 16,384 cases against
+CPU GEMM. It crosses M and N values on both sides of the half-wave and
+workgroup tile boundaries, K from 1 through 64, and four input memory
+layouts. The layouts include aligned bases, odd strides, and independently
+shifted A and B bases. Every dispatch compares D and its padding.
+
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
 workgroup. It preserves the captured 144-byte launch layout and
 196-byte external record stride. In rocJitsu, both the packed and
