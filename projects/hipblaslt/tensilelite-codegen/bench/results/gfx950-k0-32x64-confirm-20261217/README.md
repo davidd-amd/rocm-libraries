@@ -30,3 +30,35 @@ The larger LLVM tile uses 512 threads and 14,976 bytes of LDS per
 workgroup. The 32×32 tile uses 256 threads and 12,672 bytes. Their
 code-object metadata reports 63 and 72 VGPRs per thread, respectively.
 Both launch 65,536 waves for 4096³ with one 16×16 output tile per wave.
+
+## Hardware counter comparison
+
+Alola job `68902317` used a gfx950 MI355X to collect counters for the
+same LLVM objects and hipBLASLt algorithm `63943`. The output and
+padding matched on each pass. These are single-dispatch counter
+collections on MI355X. The paired times above were measured on MI350X.
+
+| Per 4096³ GEMM | LLVM 32×32 | LLVM 32×64 | hipBLASLt 256×256 |
+| --- | ---: | ---: | ---: |
+| Workgroups | 16,384 | 8,192 | 256 |
+| Waves dispatched | 65,536 | 65,536 | 1,024 |
+| MFMA instructions | 16,777,216 | 16,777,216 | 8,388,608 |
+| LDS instructions | 100,663,296 | 100,663,296 | 3,164,160 |
+| Video memory fetched, MiB | 1,547.15 | 1,144.91 | 198.16 |
+
+The 32×64 kernel fetched 26% less from video memory. It halved the
+workgroup count by doubling the waves in each workgroup, so its total
+wave, MFMA, and LDS instruction counts stayed the same. The library
+kernel used 64× fewer waves, roughly 32× fewer LDS instructions, and
+half as many MFMA instructions. These counts give several mechanisms
+to test, and the comparison varies the tile, staging, and instruction
+schedule together.
+[Counter values](counters.tsv)
+
+The next controlled experiment is an opt-in 32×64 kernel with 256
+threads, assigning two adjacent 16×16 output fragments to each wave.
+Keep the existing 512-thread 32×64 image as the control and hold the
+K depth and prefetch settings fixed. Check all 15 workloads, then
+compare wave count, LDS instructions, video memory fetches, and
+paired GPU times on `large` and `k-tail`. Test wider-K MFMA in a
+separate change.
