@@ -1368,14 +1368,20 @@ catalog so the runner can look up explicit algorithm indices.
 | --- | ---: | --- | --- |
 | `one-tile` | 1144 | 16 × 64 | Heuristic result passed the CPU and LLVM K0 checks |
 | `aligned`, `short-k`, `k-tail` | 1140 | 128 × 48 | Heuristic results passed the CPU and LLVM K0 checks |
-| `large` | 1137 | 64 × 96 | First heuristic result, with zero workspace |
-| `large` | 1143 | 32 × 32 | Explicitly supported, with zero workspace |
+| `large` | 1137 | 64 × 96 | First heuristic result, passed the CPU check with zero workspace |
+| `large` | 1143 | 32 × 32 | Selected explicitly, passed the CPU check with zero workspace |
 
-Algorithms `1137` and `1143` also passed the `few-tiles` comparison when
-selected by index. The 32 × 32 tile gives the physical `large` run a
-comparison alongside the default heuristic. Record the actual solution
-from each physical run. Hardware correctness and timing on gfx1100
-remain pending.
+The public catalog supplied a heuristic solution for all 15 standard
+workloads, and every selected solution passed CPU GEMM and padding checks
+under rocJitsu. For `large`, a reference-only runner checked both
+algorithms by index against the CPU result at 4096³.
+
+On Alola, timing job `68898993` depends on successful hardware
+validation in job `68890686`. The timing job uses the public catalog
+and compares the default heuristic on the four timed workloads. For
+`large` it also runs the explicit 32 × 32 algorithm. Record the
+actual selected solution from each physical run. Hardware correctness
+and timing on gfx1100 remain pending.
 
 ## Change the K0 experiment settings
 
