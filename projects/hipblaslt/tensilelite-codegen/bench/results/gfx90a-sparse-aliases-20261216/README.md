@@ -66,6 +66,19 @@ invocation matched the entire stock assembly.
 [Standalone BOLT results](standalone-bolt-summary.tsv) ·
 [Standalone plain results](standalone-plain-summary.tsv)
 
+## Clean builds and the default configuration
+
+Two fresh build directories compiled stock and sparse-alias generators,
+one with device LTO on and one with it off. With BOLT both on and off,
+all 16 checks repeated the assembly and matched the earlier stock
+assembly, ELF and linked HSACO. Turning sparse aliases off in both
+directories restored the four-variant CMake target list. In this
+configuration the combined build passed all eight unoptimized stock
+comparisons again.
+
+[Clean-build parity](clean-build-parity.tsv) ·
+[Default-off parity](default-off-parity.tsv)
+
 ## Follow-up measurements
 
 A single-executable comparison kept the same linking and BOLT layout for
