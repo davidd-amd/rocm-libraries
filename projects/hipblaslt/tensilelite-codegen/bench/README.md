@@ -93,6 +93,24 @@ and checks every image before and after timing. K1 manifests use
 names a relative `file` and its `sha256`. Preserve the build-only
 generation receipt with each profile for later cost comparison.
 
+### Verify K0 pointer-array batches
+
+Use the regular gfx90a K0 manifest. This check runs only the two pointer-array
+fixtures. Each A, B, C and D table refers to a separate allocation per
+batch. The kernel adds byte offsets of 4, 8, 16 and 12 respectively.
+The fixtures use beta-active outputs, and one also uses stagger 16.
+The installed hipBLASLt comparison uses the same matrix values through
+its strided interface. The LLVM image exercises the pointer-array packet.
+
+```sh
+python3 bench/gfx90a.py verify --manifest "$k0_manifest" \
+  --pointer-array --device "${HIP_DEVICE:-0}" --output "$out/k0-pointer-array"
+```
+
+Output padding and allocation guards are checked. The CPU replay also
+points batch 1 at batch 0's A allocation and confirms the output oracle
+detects the mistake without changing the first batch.
+
 For a separate grouped holdout, run the same K1 image matrix with
 `--skewed-records`. Its nine records cover 116 workgroups, with individual
 records spanning one to 60 workgroups. It exercises partial tiles, later

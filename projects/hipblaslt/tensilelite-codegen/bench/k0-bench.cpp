@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -46,6 +47,59 @@ struct buffer {
     }
     buffer(const buffer&) = delete;
     buffer& operator=(const buffer&) = delete;
+};
+
+struct matrix_batches {
+    static constexpr std::array<std::uint8_t, 16> guard{
+        0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5,
+        0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5,
+    };
+    std::deque<buffer> allocations;
+    buffer table;
+    std::vector<std::uint64_t> addresses;
+    const std::size_t payload_bytes, offset;
+
+    matrix_batches(unsigned count, std::size_t payload_bytes, std::size_t offset)
+        : table(count * sizeof(std::uint64_t)), payload_bytes(payload_bytes), offset(offset) {
+        for (unsigned batch = 0; batch < count; ++batch) {
+            auto& allocation = allocations.emplace_back(payload_bytes + offset + guard.size());
+            addresses.push_back(reinterpret_cast<std::uint64_t>(allocation.address));
+        }
+        check(hipMemcpy(table.address, addresses.data(), addresses.size() * sizeof(addresses.front()),
+                        hipMemcpyHostToDevice), "upload batch pointer table");
+    }
+
+    void upload(const void* source) const {
+        const auto* bytes = static_cast<const std::byte*>(source);
+        for (std::size_t batch = 0; batch < allocations.size(); ++batch) {
+            const auto base = addresses[batch];
+            check(hipMemcpy(reinterpret_cast<void*>(base), guard.data(), offset, hipMemcpyHostToDevice),
+                  "upload batch prefix guard");
+            check(hipMemcpy(reinterpret_cast<void*>(base + offset),
+                            bytes + batch * payload_bytes, payload_bytes, hipMemcpyHostToDevice),
+                  "upload batch matrix");
+            check(hipMemcpy(reinterpret_cast<void*>(base + offset + payload_bytes), guard.data(),
+                            guard.size(), hipMemcpyHostToDevice), "upload batch suffix guard");
+        }
+    }
+
+    void download(void* destination) const {
+        auto* bytes = static_cast<std::byte*>(destination);
+        for (std::size_t batch = 0; batch < allocations.size(); ++batch) {
+            const auto base = addresses[batch];
+            auto observed = guard;
+            check(hipMemcpy(observed.data(), reinterpret_cast<const void*>(base), offset,
+                            hipMemcpyDeviceToHost), "download batch prefix guard");
+            if (observed != guard)
+                throw std::runtime_error("K0 modified the pointer-array prefix guard");
+            check(hipMemcpy(bytes + batch * payload_bytes, reinterpret_cast<const void*>(base + offset),
+                            payload_bytes, hipMemcpyDeviceToHost), "download batch matrix");
+            check(hipMemcpy(observed.data(), reinterpret_cast<const void*>(base + offset + payload_bytes),
+                            guard.size(), hipMemcpyDeviceToHost), "download batch suffix guard");
+            if (observed != guard)
+                throw std::runtime_error("K0 modified the pointer-array suffix guard");
+        }
+    }
 };
 
 struct launch_context {
@@ -248,6 +302,11 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--list-pointer-array") {
+        for (const auto& item : k0_bench::pointer_array_workloads)
+            std::cout << item.name << '\n';
+        return 0;
+    }
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
         target = argv[2];
@@ -332,8 +391,18 @@ int run(int argc, char** argv) {
     const int rounds = std::stoi(argv[3]);
     const auto* spec = std::ranges::find(k0_bench::workloads, std::string_view(argv[4]),
                                         &k0_bench::workload::name);
-    if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
-        throw std::invalid_argument("unknown workload, device, or repetition count");
+    bool pointer_array = false;
+    if (spec == std::end(k0_bench::workloads)) {
+        spec = std::ranges::find(k0_bench::pointer_array_workloads, std::string_view(argv[4]),
+                                 &k0_bench::workload::name);
+        if (spec == std::end(k0_bench::pointer_array_workloads))
+            throw std::invalid_argument("unknown K0 workload");
+        pointer_array = true;
+    }
+    if (device < 0 || warmups < 0 || rounds < 0)
+        throw std::invalid_argument("invalid device or repetition count");
+    if (pointer_array && (rounds != 0 || rocke_image || !wide_tiles.empty()))
+        throw std::invalid_argument("pointer-array fixtures require ordinary geometry and correctness-only mode");
     if (cpu_only && (time_hipblaslt || hipblaslt_algorithm || rocke_image))
         throw std::invalid_argument("--cpu-only cannot be combined with hipBLASLt or rocKE options");
     if (hipblaslt_algorithm && rounds > 0 && !time_hipblaslt)
@@ -391,6 +460,24 @@ int run(int argc, char** argv) {
     check(hipMemcpy(matrix_a, data.a.data(), bytes_a, hipMemcpyHostToDevice), "upload A");
     check(hipMemcpy(matrix_b, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload B");
     check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload C");
+    std::optional<matrix_batches> array_a, array_b, array_c, array_d;
+    auto kernel_args = args;
+    if (pointer_array) {
+        const auto offsets = k0_bench::pointer_array_byte_offsets;
+        array_a.emplace(args.batches, bytes_a / args.batches, offsets[0]);
+        array_b.emplace(args.batches, bytes_b / args.batches, offsets[1]);
+        array_c.emplace(args.batches, bytes_c / args.batches, offsets[2]);
+        array_d.emplace(args.batches, bytes_d / args.batches, offsets[3]);
+        array_a->upload(data.a.data());
+        array_b->upload(data.b.data());
+        array_c->upload(data.c.data());
+        const std::array tables{reinterpret_cast<std::uint64_t>(array_a->table.address),
+                                reinterpret_cast<std::uint64_t>(array_b->table.address),
+                                reinterpret_cast<std::uint64_t>(array_c->table.address),
+                                reinterpret_cast<std::uint64_t>(array_d->table.address)};
+        kernel_args = k0_bench::pointer_array_packet(args, tables, spec->name == "pointer-array-staggered" ? 16u : 0u);
+    }
+
     std::cout << "problem\t" << spec->name << '\t' << args.m << '\t' << args.n << '\t' << args.k
               << '\t' << args.batches << '\t' << args.stride_a << '\t' << args.stride_b
               << '\t' << args.beta << '\t' << 2 * spec->shift_a << '\t' << 2 * spec->shift_b
@@ -422,10 +509,10 @@ int run(int argc, char** argv) {
         check(hipModuleGetFunction(&rocke->function, module, rocke_symbol), "look up rocKE symbol");
         kernels.push_back({"rocke", rocke->function});
     }
-    auto wide_packet = args;
+    auto wide_packet = kernel_args;
     wide_packet.groups = ((args.m + 31) / 32) * ((args.n + 63) / 64) * args.batches;
     std::size_t size = sizeof(args);
-    void* ordinary_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
+    void* ordinary_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &kernel_args,
                            HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
     void* wide_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &wide_packet,
                        HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
@@ -454,12 +541,14 @@ int run(int argc, char** argv) {
     };
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     std::vector<float> result(data.expected.size());
-    auto reset = [&] {
-        check(hipMemcpy(d.address, pristine.data(), bytes_d, hipMemcpyHostToDevice), "reset D");
+    auto reset = [&](bool from_pointer_array) {
+        if (from_pointer_array) array_d->upload(pristine.data());
+        else check(hipMemcpy(d.address, pristine.data(), bytes_d, hipMemcpyHostToDevice), "reset D");
     };
     std::string_view reference = "CPU GEMM";
-    auto compare_output = [&](std::string_view name) {
-        check(hipMemcpy(result.data(), d.address, bytes_d, hipMemcpyDeviceToHost), "read D");
+    auto compare_output = [&](std::string_view name, bool from_pointer_array = false) {
+        if (from_pointer_array) array_d->download(result.data());
+        else check(hipMemcpy(result.data(), d.address, bytes_d, hipMemcpyDeviceToHost), "read D");
         const auto diff = std::mismatch(result.begin(), result.end(), data.expected.begin());
         if (diff.first != result.end())
             throw std::runtime_error(std::string(name) + " differs from " + std::string(reference)
@@ -468,9 +557,10 @@ int run(int argc, char** argv) {
                                      + std::to_string(*diff.second));
     };
     auto verify = [&](const kernel& current, int count = 1) {
-        reset();
+        const bool from_pointer_array = pointer_array && current.function;
+        reset(from_pointer_array);
         launch(current, false, count);
-        compare_output(current.function ? current.label : "installed hipBLASLt");
+        compare_output(current.function ? current.label : "installed hipBLASLt", from_pointer_array);
     };
     const kernel installed{"hipblaslt"};
     if (rocke) {

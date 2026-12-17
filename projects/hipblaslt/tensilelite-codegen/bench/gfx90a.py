@@ -550,7 +550,9 @@ def run_benchmark(args):
     checked(args.compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
             "-D__HIP_PLATFORM_AMD__", "-isystem", args.rocm / "include", BENCH / "k0-bench.cpp",
             *link, "-lhipblaslt", "-lamdhip64", "-o", exe)
-    supported = subprocess.check_output([exe, "--list"], text=True).splitlines()
+    pointer_array = getattr(args, "pointer_array", False)
+    list_mode = "--list-pointer-array" if pointer_array else "--list"
+    supported = subprocess.check_output([exe, list_mode], text=True).splitlines()
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
     cases = supported if args.action == "verify" else list(dict.fromkeys(args.case or supported))
@@ -687,6 +689,8 @@ def main():
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
+    verify.add_argument("--pointer-array", action="store_true",
+                        help="verify separate per-batch matrix allocations and byte offsets")
     for command in (verify, benchmark):
         command.add_argument("--cpu-only", action="store_true",
                              help="check GPU output against CPU GEMM without an installed solution")

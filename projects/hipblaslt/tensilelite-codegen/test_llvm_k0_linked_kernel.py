@@ -299,6 +299,57 @@ def verify_wide_staging(library, mode, operand, *, phase_boundaries=False, wide_
               flush=True)
 
 
+def verify_distinct_pointer_batches(library):
+    launch = launcher(library, 256)
+    for case, stagger in ((Case(35, 19, 67, 2, beta=2), 0), (Case(64, 47, 1031, 2, beta=1), 16)):
+        matrices = Matrices(case)
+        groups_per_batch = ((case.m + 31) // 32) * ((case.n + 31) // 32)
+        packet = matrices.packed_args(groups_per_batch * case.batches, gsu=1 | (stagger << 16),
+                                      pointer_array=True)
+        tables, buffers = {}, []
+        for field, slot, offset, original, size in (
+            ("a", 32, 4, matrices.a, matrices.ba), ("b", 40, 8, matrices.b, matrices.bb),
+            ("c", 80, 16, matrices.c, matrices.bc), ("d", 72, 12, matrices.d, matrices.bd),
+        ):
+            batch_bytes = size * ct.sizeof(original._type_)
+            allocations = [ct.create_string_buffer(offset + batch_bytes + 16) for _ in range(case.batches)]
+            for batch, allocation in enumerate(allocations):
+                ct.memset(ct.addressof(allocation), 0xA5, ct.sizeof(allocation))
+                ct.memmove(ct.addressof(allocation) + offset, ct.addressof(original) + batch_bytes * batch,
+                           batch_bytes)
+            table = (ct.c_uint64 * case.batches)(*(ct.addressof(item) for item in allocations))
+            if len(set(table)) != case.batches:
+                raise ValueError("Pointer-array fixture requires distinct matrix bases")
+            struct.pack_into("<Q", packet, slot, ct.addressof(table))
+            tables[field] = table
+            buffers.append((allocations, offset, batch_bytes))
+
+        def gather_output():
+            allocations, offset, batch_bytes = buffers[-1]
+            for batch, allocation in enumerate(allocations):
+                if allocation.raw[:offset] != b"\xa5" * offset or allocation.raw[-16:] != b"\xa5" * 16:
+                    raise ValueError("K0 touched a pointer-array allocation guard")
+                ct.memmove(ct.addressof(matrices.d) + batch_bytes * batch,
+                           ct.addressof(allocation) + offset, batch_bytes)
+
+        for group in range(groups_per_batch * case.batches):
+            launch(packet, group)
+        gather_output()
+        matrices.check_output()
+        if not stagger:
+            expected = list(matrices.d)
+            tables["a"][1] = tables["a"][0]
+            for group in range(groups_per_batch, 2 * groups_per_batch):
+                launch(packet, group)
+            gather_output()
+            if list(matrices.d[:matrices.bd]) != expected[:matrices.bd]:
+                raise ValueError("Wrong second-batch A address contaminated the first output")
+            if list(matrices.d[matrices.bd:]) == expected[matrices.bd:]:
+                raise ValueError("The oracle did not detect the wrong second-batch A address")
+        print(f"K0 distinct pointer arrays: {case.m}x{case.n}x{case.k}, stagger={stagger}, "
+              "two batches match the scalar oracle and preserve guards.", flush=True)
+
+
 def verify_grouped_k1(library):
     launch = launcher(library, 64)
     kernarg_bytes = 144
@@ -410,6 +461,7 @@ def run_replay(args, work):
                                 phase_boundaries=mode == 2 and args.alternate_load_registers,
                                 wide_k_tail=mode == 1 and args.wide_k_tail)
         if mode == 2:
+            verify_distinct_pointer_batches(library)
             verify_long_reduction(library)
 
 

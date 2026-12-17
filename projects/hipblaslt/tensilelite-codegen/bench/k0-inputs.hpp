@@ -7,6 +7,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string_view>
 #include <vector>
 
@@ -42,6 +43,11 @@ inline constexpr workload workloads[] = {
     {"beta-active", 1024, 1024, 1024, 1, 0, 0, 0, 0, 1},
 };
 
+inline constexpr workload pointer_array_workloads[] = {
+    {"pointer-array-batches", 35, 19, 67, 2, 1, 1, 0, 0, 2},
+    {"pointer-array-staggered", 64, 47, 1031, 2, 0, 0, 0, 0, 1},
+};
+
 // Offsets are from the independent original K0 ELF metadata. The final words
 // are unused by the ordinary strided launch and stay zero.
 struct alignas(8) launch_args {
@@ -66,6 +72,24 @@ static_assert(offsetof(launch_args, d) == 72 && offsetof(launch_args, c) == 80);
 static_assert(offsetof(launch_args, stride_d) == 88 && offsetof(launch_args, batch_d) == 92);
 static_assert(offsetof(launch_args, stride_c) == 96 && offsetof(launch_args, batch_c) == 100);
 static_assert(offsetof(launch_args, optional) == 104);
+
+inline constexpr std::array<std::uint64_t, 4> pointer_array_byte_offsets{4, 8, 16, 12}; // A, B, C, D.
+
+inline launch_args pointer_array_packet(launch_args packet, const std::array<std::uint64_t, 4>& tables,
+                                        unsigned stagger = 0) {
+    packet.header = 3u << 30;
+    packet.gsu |= stagger << 16;
+    packet.a = tables[0];
+    packet.b = tables[1];
+    packet.c = tables[2];
+    packet.d = tables[3];
+    packet.batch_a = packet.batch_b = packet.batch_c = packet.batch_d = 0;
+    constexpr std::array offsets{156, 164, 148, 140};
+    for (std::size_t i = 0; i < offsets.size(); ++i)
+        std::memcpy(reinterpret_cast<std::byte*>(&packet) + offsets[i],
+                    &pointer_array_byte_offsets[i], sizeof(std::uint64_t));
+    return packet;
+}
 
 constexpr int a_value(unsigned batch, unsigned row, unsigned k) {
     return static_cast<int>((7 * batch + 3 * row + k) % 9) - 4;

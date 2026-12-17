@@ -270,6 +270,10 @@ if(BUILD_TESTING)
         set_tests_properties(${test} PROPERTIES LABELS unit)
     endforeach()
 
+    add_prototype_executable(k0-pointer-array-input-test bench/k0-pointer-array-input-test.cpp)
+    add_test(NAME k0-pointer-array-inputs COMMAND k0-pointer-array-input-test)
+    set_tests_properties(k0-pointer-array-inputs PROPERTIES LABELS unit)
+
     add_prototype_executable(k1-bench-input-test bench/k1-bench-input-test.cpp)
     add_test(NAME k1-bench-inputs COMMAND k1-bench-input-test)
     set_tests_properties(k1-bench-inputs PROPERTIES LABELS unit)
