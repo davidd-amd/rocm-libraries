@@ -2508,6 +2508,7 @@ sim="$rocjitsu_src/configs/gfx1250_mi455x.json"
 "$replay" "$sim" "$image" "$symbol" --k1-prefetch-grid
 "$replay" "$sim" "$image" "$symbol" --k1-record-boundaries
 "$replay" "$sim" "$image" "$symbol" --k1-mapping-grid
+"$replay" "$sim" "$image" "$symbol" --k1-late-mapping-grid
 ```
 
 The grouped grid uses the same seeded inputs through the packed and external
@@ -2523,6 +2524,8 @@ in the packed table and in the external scan.
 The mapping grid launches prefixes of the full workgroup grid and checks
 exactly which tiles each prefix can write. It exercises positive and
 negative block mapping and XCC stripes across grouped record boundaries.
+The late-mapping grid probes prefixes immediately around record boundaries
+in groups with 17, 33, 65 and 129 records.
 
 ### Prepare gfx1250 images for a hardware comparison
 

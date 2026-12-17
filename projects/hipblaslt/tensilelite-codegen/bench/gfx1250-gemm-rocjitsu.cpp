@@ -959,6 +959,50 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
     }
 }
 
+void check_late_grouped_mapping(const char* profile, const char* image, const char* symbol)
+{
+    constexpr k0_bench::workload pattern[]{
+        {"empty-late-record", 0, 15, 31},
+        {"prefetched-late-record", 16, 16, 96},
+        {"edge-late-record", 17, 19, 33, 2, 0, 0, 0, 0, 1},
+        {"zero-k-late-record", 9, 17, 0, 1, 0, 0, 0, 0, 2},
+    };
+    std::array<unsigned, std::size(pattern)> groups_per_record{};
+    for (std::size_t i = 0; i < std::size(pattern); ++i)
+        groups_per_record[i] = k1_bench::workgroups(k0_bench::problem(pattern[i]).args);
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        unsigned launches = 0;
+        for (unsigned count : {17u, 33u, 65u, 129u}) {
+            std::vector<k0_bench::workload> records;
+            std::vector<unsigned> offsets{0};
+            for (unsigned i = 0; i < count; ++i) {
+                const auto fixture = i % std::size(pattern);
+                records.push_back(pattern[fixture]);
+                offsets.push_back(offsets.back() + groups_per_record[fixture]);
+            }
+            // Check just before, at and after records near a binary-search boundary.
+            std::vector<unsigned> prefixes{offsets.back()};
+            for (unsigned i : {2u, count / 2 - 1, count / 2, count - 2, count - 1})
+                for (auto prefix : {offsets[i] - 1, offsets[i], offsets[i] + 1})
+                    if (prefix > 0 && prefix <= offsets.back())
+                        prefixes.push_back(prefix);
+            std::ranges::sort(prefixes);
+            prefixes.erase(std::ranges::unique(prefixes).begin(), prefixes.end());
+            for (unsigned prefix : prefixes) {
+                for (const auto mapping : {grouped_mapping{prefix, 0, {1, 0}},
+                                           grouped_mapping{prefix, -3, {4, 8}}}) {
+                    check_grouped(profile, image, symbol, records, route,
+                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true,
+                         .print_summary = false, .mapping = mapping});
+                    ++launches;
+                }
+            }
+        }
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 late mapping: "
+                  << launches << " launches wrote exactly the expected tiles with up to 129 records\n";
+    }
+}
+
 }
 
 int main(int argc, char** argv)
@@ -988,6 +1032,10 @@ int main(int argc, char** argv)
             check_grouped_mapping(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-late-mapping-grid") {
+            check_late_grouped_mapping(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
             check_mapping(argv[1], argv[2], argv[3]);
             return 0;
@@ -1009,7 +1057,7 @@ int main(int argc, char** argv)
         if (argc != 4 && !convert)
             throw std::invalid_argument(
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
-                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --k1-mapping-grid | "
+                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
