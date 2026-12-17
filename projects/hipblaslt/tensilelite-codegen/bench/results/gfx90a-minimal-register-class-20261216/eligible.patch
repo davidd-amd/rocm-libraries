@@ -1,0 +1,11 @@
+--- a/llvm/lib/CodeGen/TargetRegisterInfo.cpp
++++ b/llvm/lib/CodeGen/TargetRegisterInfo.cpp
+@@ -220,6 +220,6 @@
+   const TargetRegisterClass *BestRC = nullptr;
+   for (const TargetRegisterClass *RC : TRI->regclasses()) {
+-    if ((IsDefault || TRI->isTypeLegalForClass(*RC, Ty)) && RC->contains(Reg) &&
+-        (!BestRC || BestRC->hasSubClass(RC)))
++    if (RC->contains(Reg) && (!BestRC || BestRC->hasSubClass(RC)) &&
++        (IsDefault || TRI->isTypeLegalForClass(*RC, Ty)))
+       BestRC = RC;
+   }

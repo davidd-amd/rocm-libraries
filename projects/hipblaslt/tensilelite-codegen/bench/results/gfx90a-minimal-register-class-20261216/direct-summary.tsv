@@ -1,0 +1,9 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+none	gfx90a	register class	eligible	24	4.04327	1.75274	2.31621	2.22557	2.39276
+none	gfx90a	register class	membership	24	4.04327	1.74179	2.30148	2.23465	2.39614
+none	gfx942	register class	eligible	24	4.05093	1.77414	2.33457	2.25365	2.44907
+none	gfx942	register class	membership	24	4.05093	1.74844	2.30310	2.24788	2.41822
+none	gfx950	register class	eligible	24	4.39643	1.93079	2.41571	2.34777	2.47480
+none	gfx950	register class	membership	24	4.39643	1.94368	2.41169	2.38417	2.43882
+none	x86-64	register class	eligible	24	0.41087	0.14603	0.26026	0.23575	0.29552
+none	x86-64	register class	membership	24	0.41087	0.14549	0.27065	0.23628	0.29719

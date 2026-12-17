@@ -1,0 +1,5 @@
+lto	request	queries	candidates	type_checks	membership_first	eligibility_first
+on	k0-pgr2	196	177380	177380	196	196
+on	k1	171	154755	154755	171	171
+off	k0-pgr2	203	183715	183715	203	203
+off	k1	172	155660	155660	172	172

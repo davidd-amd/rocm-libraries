@@ -1,0 +1,9 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	generation	wait-eligible	44	167.28200	168.34350	-1.22150	-2.77750	0.42500
+off	k0-pgr2	generation	wait-membership	44	167.28200	168.64250	-0.64100	-2.41700	1.76100
+off	k1	generation	wait-eligible	44	152.24250	153.23750	-1.94500	-3.85700	0.07400
+off	k1	generation	wait-membership	44	152.24250	151.71850	-1.35200	-2.70000	1.06109
+on	k0-pgr2	generation	wait-eligible	44	142.72350	146.75000	-2.52150	-4.73650	-1.75150
+on	k0-pgr2	generation	wait-membership	44	142.72350	144.51300	-1.76650	-2.62750	-0.53925
+on	k1	generation	wait-eligible	44	139.19400	141.50600	-1.97250	-3.56400	-0.58600
+on	k1	generation	wait-membership	44	139.19400	139.70000	-0.61650	-2.18600	0.74000

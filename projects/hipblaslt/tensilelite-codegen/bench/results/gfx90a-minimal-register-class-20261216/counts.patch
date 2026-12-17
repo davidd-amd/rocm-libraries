@@ -1,0 +1,43 @@
+--- a/llvm/lib/CodeGen/TargetRegisterInfo.cpp
++++ b/llvm/lib/CodeGen/TargetRegisterInfo.cpp
+@@ -202,4 +202,22 @@
+ }
+
++#include <cstdio>
++
++namespace {
++struct MinimalClassCounts {
++  unsigned Queries = 0;
++  unsigned Candidates = 0;
++  unsigned TypeChecks = 0;
++  unsigned MembershipFirst = 0;
++  unsigned EligibilityFirst = 0;
++  ~MinimalClassCounts() {
++    if (Queries)
++      std::fprintf(stderr, "minimal class queries %u candidates %u type_checks %u membership %u eligibility %u\n",
++                   Queries, Candidates, TypeChecks, MembershipFirst, EligibilityFirst);
++  }
++};
++thread_local MinimalClassCounts MinimalCounts;
++}
++
+ template <typename TypeT>
+ static const TargetRegisterClass *
+@@ -219,7 +237,15 @@
+   // this physreg.
+   const TargetRegisterClass *BestRC = nullptr;
++  ++MinimalCounts.Queries;
+   for (const TargetRegisterClass *RC : TRI->regclasses()) {
+-    if ((IsDefault || TRI->isTypeLegalForClass(*RC, Ty)) && RC->contains(Reg) &&
+-        (!BestRC || BestRC->hasSubClass(RC)))
++    ++MinimalCounts.Candidates;
++    const bool Contains = RC->contains(Reg);
++    const bool IsSubclass = !BestRC || BestRC->hasSubClass(RC);
++    if (!IsDefault) {
++      ++MinimalCounts.TypeChecks;
++      MinimalCounts.MembershipFirst += Contains;
++      MinimalCounts.EligibilityFirst += Contains && IsSubclass;
++    }
++    if ((IsDefault || TRI->isTypeLegalForClass(*RC, Ty)) && Contains && IsSubclass)
+       BestRC = RC;
+   }
