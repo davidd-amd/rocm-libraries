@@ -168,6 +168,12 @@ the three-record comparison. The CPU packet test checks both record layouts
 and the exact packed prefix, and the linked CPU replay checks numerical
 output for both routes.
 
+On a local MI210, both routes passed all nine records with LTO on and
+off. Across 101 timing rounds, launch position dominated the small
+differences between images. The position-matched result remains close
+to the identical-image control.
+[MI210 holdout results](results/gfx90a-k1-skewed-20261217/README.md)
+
 To build the opt-in gfx950 32×64 K0 diagnostic alongside the ordinary
 32×32 control, use:
 

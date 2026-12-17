@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "target": "gfx90a",
+  "source_commit": "4e69fc6f40d4470556117029e4847405eb16e4bd",
+  "baseline": "lto-off",
+  "profiles": {
+    "lto-off": {
+      "file": "off/k1.hsaco",
+      "sha256": "d407cd22bf73707a5a0d64cb5be0e6031c7bfec7c515a6e479caeae67b0be17b"
+    },
+    "lto-on": {
+      "file": "on/k1.hsaco",
+      "sha256": "8f6a4f8b53d56a2e24785b25f00f592028294bc19cb0d40a95697da2867e2871"
+    }
+  }
+}
