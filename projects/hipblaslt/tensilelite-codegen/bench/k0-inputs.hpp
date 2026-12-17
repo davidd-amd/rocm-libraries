@@ -176,11 +176,15 @@ struct problem {
     }
 };
 
-inline launch_args split_workspace_packet(launch_args packet, std::uint64_t workspace, bool coalesced) {
-    const auto dispatch = tensilelite::codegen::describe_k0_output_dispatch({
+inline auto split_workspace_dispatch(const launch_args& packet, std::uint64_t workspace) {
+    return tensilelite::codegen::describe_k0_output_dispatch({
         packet.m, packet.n, packet.batches, 2,
         {packet.d, packet.stride_d, packet.batch_d}, {packet.c, packet.stride_c, packet.batch_c},
         workspace, 0, 0, 0, packet.alpha, packet.beta, 0, 0, 0, 0, 0});
+}
+
+inline launch_args split_workspace_packet(launch_args packet, std::uint64_t workspace, bool coalesced) {
+    const auto dispatch = split_workspace_dispatch(packet, workspace);
     packet.gsu = coalesced ? 0x8002u : 2u;
     packet.groups *= 2;
     packet.d = dispatch.gemm_d.address;

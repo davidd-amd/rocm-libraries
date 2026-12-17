@@ -125,9 +125,20 @@ python3 bench/gfx90a.py verify --manifest "$k0_manifest" \
   --split-workspace --device "${HIP_DEVICE:-0}" --output "$out/k0-split-workspace"
 ```
 
-This fixture exercises the GPU workspace producer and models the final
-conversion on the CPU. Timing the actual conversion companion requires
-qualifying its installed image and GPU dispatch separately.
+With no conversion image supplied, the fixture models the final epilogue
+on the CPU. To verify final D from the original conversion helper on
+gfx90a, pass the isolated linked code object:
+
+```sh
+python3 bench/gfx90a.py verify --manifest "$k0_manifest" \
+  --split-workspace --conversion-image "$conversion_hsaco" \
+  --device "${HIP_DEVICE:-0}" --output "$out/k0-split-with-conversion"
+```
+
+The runner checks the code object's target, exports and 128-byte host
+argument layout, then records its SHA-256 and the conversion result for
+every image and case. The CPU model and the installed full GEMM remain
+independent checks. [Original writer helper and build evidence](results/gfx90a-split-conversion-20261217/README.md)
 
 ### Verify K0 direct epilogues with unused operands
 

@@ -412,9 +412,30 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
     return f"{reference_us:9.3f} {profile_us:9.3f} {change['median']:+8.2f}%    {decision}"
 
 
+CONVERSION_SYMBOL = "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1"
+
+
+def inspect_conversion(llvm, image):
+    info = subprocess.check_output([llvm / "llvm-readobj", "--file-headers", "--dyn-symbols", "--notes", image],
+                                   text=True)
+    exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
+    if ("SharedObject" not in info or "EF_AMDGPU_MACH_AMDGCN_GFX90A" not in info
+            or any(f"Name: {symbol} (" not in exports for symbol in (CONVERSION_SYMBOL, CONVERSION_SYMBOL + ".kd"))):
+        raise ValueError("Expected the linked gfx90a split-K conversion kernel and descriptor")
+    arguments = re.findall(r"\.offset:\s+(\d+)\s+\.size:\s+(\d+)\s+\.value_kind:\s+(\w+)", info)
+    expected = [(str(offset), str(size), "by_value") for offset, size in
+                ((0, 104), (104, 4), (108, 4), (112, 8), (120, 8))]
+    host = [argument for argument in arguments if int(argument[0]) < 128]
+    if host != expected or len(arguments) <= len(host) or arguments[len(host)][0] != "128":
+        raise ValueError("Conversion image differs from the pinned 128-byte host argument contract")
+    return {"symbol": CONVERSION_SYMBOL, "sha256": digest(image), "host_argument_bytes": 128}
+
+
 def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmups=0, rounds=0,
-                 time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=(), cpu_only=False):
+                 time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=(), cpu_only=False,
+                 conversion_image=None):
     reference_args = ["--cpu-only"] if cpu_only else []
+    conversion_args = ["--conversion-image", conversion_image] if conversion_image else []
     library_args = [] if hipblaslt_algorithm is None else ["--hipblaslt-algorithm", str(hipblaslt_algorithm)]
     images = {name: item if isinstance(item, tuple) else (item, None) for name, item in modules.items()}
     geometry_args = ["--image-geometry", ",".join(
@@ -427,7 +448,7 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmup
     if batch_timing:
         module_args.append("--batch-timing")
     with log_path.open("w") as log:
-        proc = subprocess.run([*launcher, exe, "--target", target, *reference_args, *library_args, str(device), str(warmups), str(rounds),
+        proc = subprocess.run([*launcher, exe, "--target", target, *reference_args, *conversion_args, *library_args, str(device), str(warmups), str(rounds),
                                case, symbol, *geometry_args, *module_args],
                               cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
@@ -446,17 +467,24 @@ def read_production(rows):
 
 
 def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *,
-               target, launcher=(), hipblaslt_algorithms=None, cpu_only=False):
+               target, launcher=(), hipblaslt_algorithms=None, cpu_only=False, conversion_image=None):
     report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
     if cpu_only:
         report["reference"] = "cpu"
+    if conversion_image:
+        report["conversion"] = inspect_conversion(args.rocm / "lib/llvm/bin", conversion_image)
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
             text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv",
-                                target=target, launcher=launcher, cpu_only=cpu_only,
+                                target=target, launcher=launcher, cpu_only=cpu_only, conversion_image=conversion_image,
                                 hipblaslt_algorithm=(hipblaslt_algorithms or {}).get(case))
             rows, data = read_verified(text, len(modules), target)
+            if conversion_image:
+                conversions = [row[1:] for row in rows if row[0] == "conversion-verified"]
+                if conversions != [[name, CONVERSION_SYMBOL] for name in modules]:
+                    raise ValueError("Missing per-image GPU conversion verification")
+                data["conversion_verified"] = list(modules)
             if any(row[0] in ("sample", "launches_per_sample") for row in rows):
                 raise ValueError("Unexpected timing data during correctness checks")
             if cpu_only:
@@ -472,6 +500,8 @@ def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain,
             report["failures"][case] = str(error)
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
             break
+    if conversion_image and digest(conversion_image) != report["conversion"]["sha256"]:
+        raise ValueError("Conversion image changed during verification")
     (args.output / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -577,7 +607,8 @@ def run_benchmark(args):
     hipblaslt_algorithms = dict.fromkeys(cases, algorithm) if algorithm is not None else {}
     verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain,
                               target=target, hipblaslt_algorithms=hipblaslt_algorithms,
-                              cpu_only=getattr(args, "cpu_only", False))
+                              cpu_only=getattr(args, "cpu_only", False),
+                              conversion_image=getattr(args, "conversion_image", None))
     if verification["failures"]:
         return True
     if args.action == "verify":
@@ -693,6 +724,8 @@ def main():
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
+    verify.add_argument("--conversion-image", type=path,
+                        help="check final D with an explicit gfx90a split-K conversion code object")
     fixtures = verify.add_mutually_exclusive_group()
     fixtures.add_argument("--pointer-array", action="store_true",
                           help="verify separate per-batch matrix allocations and byte offsets")
@@ -715,6 +748,8 @@ def main():
                            help="time back-to-back launches with a shared launch count per workload")
     trace.add_argument("--case", nargs=1, default=["aligned"])
     args = parser.parse_args()
+    if getattr(args, "conversion_image", None) and not args.split_workspace:
+        parser.error("--conversion-image requires --split-workspace")
     if args.action == "run" and args.cpu_only and args.time_hipblaslt:
         parser.error("--cpu-only cannot be combined with --time-hipblaslt")
     algorithm = getattr(args, "hipblaslt_algorithm", None)

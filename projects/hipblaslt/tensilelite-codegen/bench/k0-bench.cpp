@@ -328,6 +328,12 @@ int run(int argc, char** argv) {
         --argc;
         ++argv;
     }
+    const char* conversion_image = nullptr;
+    if (argc >= 3 && std::string_view(argv[1]) == "--conversion-image") {
+        conversion_image = argv[2];
+        argc -= 2;
+        argv += 2;
+    }
     std::optional<int> hipblaslt_algorithm;
     if (argc > 1 && std::string_view(argv[1]) == "--hipblaslt-algorithm") {
         if (argc < 3)
@@ -422,6 +428,8 @@ int run(int argc, char** argv) {
     const bool pointer_array = selected == fixture::pointer_array;
     const bool split_workspace = selected == fixture::split_workspace;
     const bool direct_epilogue = selected == fixture::direct_epilogue;
+    if (conversion_image && (!split_workspace || target != "gfx90a"))
+        throw std::invalid_argument("conversion image requires gfx90a split-workspace fixtures");
     if (device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("invalid device or repetition count");
     if (selected != fixture::ordinary && (rounds != 0 || rocke_image || !wide_tiles.empty()))
@@ -528,6 +536,17 @@ int run(int argc, char** argv) {
     std::optional<rocke_operation> rocke;
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create benchmark stream");
+    std::optional<tensilelite::codegen::K0OutputConversion> conversion;
+    hipFunction_t conversion_function{};
+    if (conversion_image) {
+        const auto workspace_base = workspace->addresses[0] + workspace->offset;
+        conversion = k0_bench::split_workspace_dispatch(args, workspace_base).after_gemm;
+        hipModule_t module{};
+        check(hipModuleLoad(&module, conversion_image), "load split-K conversion image");
+        hip.modules.push_back(module);
+        check(hipModuleGetFunction(&conversion_function, module, conversion->symbol.data()),
+              "look up split-K conversion symbol");
+    }
     std::vector<kernel> kernels;
     for (int index = 6; index < image_args_end; index += 2) {
         hipModule_t module{};
@@ -612,6 +631,19 @@ int run(int argc, char** argv) {
             split_reference->finish(data, workspace_observed, result);
             if (result != data.expected)
                 throw std::runtime_error(std::string(current.label) + " split-K CPU final result differed");
+            if (conversion) {
+                reset(false);
+                std::size_t packet_bytes = sizeof(conversion->arguments);
+                void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &conversion->arguments,
+                              HIP_LAUNCH_PARAM_BUFFER_SIZE, &packet_bytes, HIP_LAUNCH_PARAM_END};
+                const auto threads = conversion->work_group_size;
+                check(hipExtModuleLaunchKernel(conversion_function, conversion->work_groups * threads, 1, 1,
+                                               threads, 1, 1, 0, hip.stream, nullptr, extra, nullptr, nullptr, 0),
+                      "launch split-K output conversion");
+                check(hipStreamSynchronize(hip.stream), "synchronize split-K output conversion");
+                compare_output(current.label);
+                std::cout << "conversion-verified\t" << current.label << '\t' << conversion->symbol << '\n';
+            }
             return;
         }
         reset(from_pointer_array);
