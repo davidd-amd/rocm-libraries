@@ -1064,7 +1064,18 @@ ROCm 7.2.4 LLVM 22 container reproduced the linked object staged on Alola,
 with SHA-256
 `f03cc68cc465d03b77fbee268ee276ddcebe4a3b51876fdcd4fc8bf8079c9e18`.
 Use the K0 `run` command above with this manifest on a gfx1100 GPU in a
-container with a gfx1100 hipBLASLt catalog.
+container with a gfx1100 hipBLASLt catalog. With the HIP and hipBLASLt
+development libraries installed, an image without the gfx1100 catalog
+can still check all 15 workloads against CPU GEMM, including output
+padding. This verification produces no timing samples. On MI300A,
+Alola job `68896965` verified all 15 workloads with both this mode
+and the default hipBLASLt comparison.
+
+```sh
+python3 -B "$bench/gfx90a.py" verify --cpu-only \
+  --rocm "${ROCM_PATH:-/opt/rocm}" --manifest "$run_dir/images/manifest.json" \
+  --output "$run_dir/cpu-verification"
+```
 
 The HIP runtime in the staged gfx950 image reported no device. On two
 Markham workstation nodes, the ROCm 7.2.4 image reached `hsa_init`, which
@@ -1072,8 +1083,11 @@ returned `HSA_STATUS_ERROR_OUT_OF_RESOURCES`. On the second node,
 Alola job `68891225` confirmed that the container could open `/dev/kfd`.
 A follow-up on that node, job `68891468`, found that the ROCm runtime's
 attempt to open `/dev/dri/renderD131` returned `EINVAL` during topology
-discovery. GPU correctness and timing still require an allocation where
-ROCm can initialize and report a gfx1100 agent.
+discovery. A full four-GPU allocation on another Markham workstation
+returned `EINVAL` for render node 128 in both the ROCm 7.2.4 image
+(job `68896887`) and the staged TheRock 7.14 image (job `68896933`).
+GPU correctness and timing still require an allocation where ROCm can
+initialize and report a gfx1100 agent.
 
 ## Change the K0 experiment settings
 

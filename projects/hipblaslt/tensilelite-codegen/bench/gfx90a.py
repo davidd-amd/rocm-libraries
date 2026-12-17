@@ -328,7 +328,8 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
 
 
 def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmups=0, rounds=0,
-                 time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=()):
+                 time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=(), cpu_only=False):
+    reference_args = ["--cpu-only"] if cpu_only else []
     library_args = [] if hipblaslt_algorithm is None else ["--hipblaslt-algorithm", str(hipblaslt_algorithm)]
     module_args = [value for pair in modules.items() for value in pair]
     if time_hipblaslt:
@@ -336,7 +337,7 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmup
     if batch_timing:
         module_args.append("--batch-timing")
     with log_path.open("w") as log:
-        proc = subprocess.run([*launcher, exe, "--target", target, *library_args, str(device), str(warmups), str(rounds),
+        proc = subprocess.run([*launcher, exe, "--target", target, *reference_args, *library_args, str(device), str(warmups), str(rounds),
                                case, symbol, *module_args],
                               cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
@@ -355,21 +356,28 @@ def read_production(rows):
 
 
 def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *,
-               target, launcher=(), hipblaslt_algorithms=None):
+               target, launcher=(), hipblaslt_algorithms=None, cpu_only=False):
     report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
+    if cpu_only:
+        report["reference"] = "cpu"
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
             text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv",
-                                target=target, launcher=launcher,
+                                target=target, launcher=launcher, cpu_only=cpu_only,
                                 hipblaslt_algorithm=(hipblaslt_algorithms or {}).get(case))
             rows, data = read_verified(text, len(modules), target)
             if any(row[0] in ("sample", "launches_per_sample") for row in rows):
                 raise ValueError("Unexpected timing data during correctness checks")
-            data["hipblaslt"] = read_production(rows)
+            if cpu_only:
+                if any(row[0] == "hipblaslt" for row in rows):
+                    raise ValueError("Unexpected hipBLASLt solution during CPU-only verification")
+                print(f"{case:18s} {profiles} match CPU", flush=True)
+            else:
+                data["hipblaslt"] = read_production(rows)
+                index = data["hipblaslt"]["algorithm_index"]
+                print(f"{case:18s} {profiles} match hipBLASLt (algo {index}) and CPU", flush=True)
             report["verified"][case] = data
-            index = data["hipblaslt"]["algorithm_index"]
-            print(f"{case:18s} {profiles} match hipBLASLt (algo {index}) and CPU", flush=True)
         except ValueError as error:
             report["failures"][case] = str(error)
             print(f"{case:18s} fail  {error}", file=sys.stderr, flush=True)
@@ -434,7 +442,8 @@ def run_benchmark(args):
     algorithm = getattr(args, "hipblaslt_algorithm", None)
     hipblaslt_algorithms = dict.fromkeys(cases, algorithm) if algorithm is not None else {}
     verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain,
-                              target=target, hipblaslt_algorithms=hipblaslt_algorithms)
+                              target=target, hipblaslt_algorithms=hipblaslt_algorithms,
+                              cpu_only=getattr(args, "cpu_only", False))
     if verification["failures"]:
         return True
     if args.action == "verify":
@@ -543,6 +552,8 @@ def main():
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
+    verify.add_argument("--cpu-only", action="store_true",
+                        help="check GPU output against CPU GEMM without a hipBLASLt catalog")
     benchmark.add_argument("--warmups", type=int, default=5)
     benchmark.add_argument("--rounds", type=int, default=31)
     benchmark.add_argument("--case", action="append")

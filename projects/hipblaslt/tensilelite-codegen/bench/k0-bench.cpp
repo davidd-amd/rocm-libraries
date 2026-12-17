@@ -252,6 +252,11 @@ int run(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
+    const bool cpu_only = argc > 1 && std::string_view(argv[1]) == "--cpu-only";
+    if (cpu_only) {
+        --argc;
+        ++argv;
+    }
     std::optional<int> hipblaslt_algorithm;
     if (argc > 1 && std::string_view(argv[1]) == "--hipblaslt-algorithm") {
         if (argc < 3)
@@ -296,7 +301,7 @@ int run(int argc, char** argv) {
     const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected [--target TARGET] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL [--rocke-tile SIZE]] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "expected [--target TARGET] [--cpu-only] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL [--rocke-tile SIZE]] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
             "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
@@ -305,6 +310,8 @@ int run(int argc, char** argv) {
                                         &k0_bench::workload::name);
     if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("unknown workload, device, or repetition count");
+    if (cpu_only && (rounds != 0 || time_hipblaslt || hipblaslt_algorithm || rocke_image))
+        throw std::invalid_argument("--cpu-only requires zero timing rounds and no hipBLASLt or rocKE options");
     if (hipblaslt_algorithm && rounds > 0 && !time_hipblaslt)
         throw std::invalid_argument("--hipblaslt-algorithm requires --time-hipblaslt when timing");
     if (batch_timing && rounds == 0)
@@ -484,7 +491,7 @@ int run(int argc, char** argv) {
         else
             std::cout << "rocke_b_setup_host_us\t" << setup_us << '\n';
     }
-    if (rounds == 0 || time_hipblaslt) {
+    if (!cpu_only && (rounds == 0 || time_hipblaslt)) {
         if (!production) production.emplace().initialize(args, hipblaslt_algorithm);
         verify(installed);
         data.expected.swap(result);
