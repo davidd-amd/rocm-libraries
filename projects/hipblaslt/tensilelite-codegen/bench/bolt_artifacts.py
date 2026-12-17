@@ -27,7 +27,7 @@ def train(args, adapter, work, native):
                 "-o", instrumented], work / "instrument.log", cwd=work)
     profiles = []
     for kernel in ("k0", "k1"):
-        run_logged([instrumented, "--emit-config", kernel, "--target", "gfx90a",
+        run_logged([instrumented, "--emit-config", kernel, "--target", args.target,
                     "--output", work / f"training-{kernel}.s"], work / f"training-{kernel}.log",
                    env=native, cwd=work)
         saved = work / f"training-{kernel}.fdata"
@@ -68,7 +68,7 @@ def prepare_artifacts(args, builds, work, native):
     cache = None
     if args.reuse_artifacts:
         inputs = [Path(__file__), args.bolt, args.merge_fdata, *(adapter for _, _, adapter in builds)]
-        fingerprint = sha256("".join(file_sha256(path) for path in inputs).encode()).hexdigest()
+        fingerprint = sha256((args.target + "".join(file_sha256(path) for path in inputs)).encode()).hexdigest()
         cache = args.output / "cache" / fingerprint
         if all((cache / name).is_file() for name in ARTIFACTS):
             copy_artifacts(cache, work)

@@ -15,7 +15,7 @@ option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 2
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
-option(TL_ENABLE_HOST_BOLT "Enable the gfx90a host BOLT experiment" OFF)
+option(TL_ENABLE_HOST_BOLT "Enable the AMDGPU host BOLT benchmarks" OFF)
 set(TL_LLVM_REGISTER_SOURCE "" CACHE PATH "Pinned ROCm LLVM source tree for register-analysis overlays")
 option(TL_LLVM_REGISTER_TABLES "Benchmark register-table patches together with liveness and intervals" OFF)
 option(TL_LLVM_SPARSE_ALIASES "Benchmark sparse alias words alongside the combined register patches" OFF)

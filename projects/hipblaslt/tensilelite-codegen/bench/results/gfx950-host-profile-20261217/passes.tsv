@@ -1,0 +1,109 @@
+profile	request	pass	mean_ms	rounds
+stock-on	k0	Total	69.350	4
+stock-on	k0	InstCombinePass	9.950	4
+stock-on	k0	AMDGPU DAG->DAG Pattern Instruction Selection	9.925	4
+stock-on	k0	Register Coalescer	3.550	4
+stock-on	k0	Machine Instruction Scheduler	3.075	4
+stock-on	k0	Live Variable Analysis	2.475	4
+stock-on	k0	PostRA Machine Instruction Scheduler	2.275	4
+stock-on	k0	SLPVectorizerPass	2.225	4
+stock-on	k0	SI insert wait instructions	2.200	4
+stock-on	k0	GVNPass	1.800	4
+stock-on	k0	GPU Load and Store Vectorizer	1.575	4
+stock-on	k0	Machine Common Subexpression Elimination	1.500	4
+stock-on	k0	Greedy Register Allocator	1.425	4
+stock-on	k0	IndVarSimplifyPass	1.400	4
+stock-on	k0	Nary reassociation	1.300	4
+stock-on	k0	Straight line strength reduction	1.275	4
+stock-on	k0	Early CSE	1.150	4
+stock-on	k0	Induction Variable Users	1.025	4
+stock-on	k1	Total	77.775	4
+stock-on	k1	AMDGPU DAG->DAG Pattern Instruction Selection	11.500	4
+stock-on	k1	InstCombinePass	10.475	4
+stock-on	k1	Machine Instruction Scheduler	3.850	4
+stock-on	k1	Register Coalescer	3.825	4
+stock-on	k1	SI insert wait instructions	3.250	4
+stock-on	k1	Live Variable Analysis	3.000	4
+stock-on	k1	PostRA Machine Instruction Scheduler	2.100	4
+stock-on	k1	SLPVectorizerPass	1.850	4
+stock-on	k1	GVNPass	1.750	4
+stock-on	k1	Greedy Register Allocator	1.750	4
+stock-on	k1	Machine Common Subexpression Elimination	1.575	4
+stock-on	k1	GPU Load and Store Vectorizer	1.425	4
+stock-on	k1	SI Form memory clauses	1.350	4
+stock-on	k1	Early CSE	1.325	4
+stock-on	k1	Nary reassociation	1.300	4
+stock-on	k1	Live Interval Analysis	1.200	4
+stock-on	k1	Straight line strength reduction	1.175	4
+tuned-on	k0	Total	80.150	4
+tuned-on	k0	InstCombinePass	11.850	4
+tuned-on	k0	AMDGPU DAG->DAG Pattern Instruction Selection	8.650	4
+tuned-on	k0	Register Coalescer	4.075	4
+tuned-on	k0	Loop Strength Reduction	3.625	4
+tuned-on	k0	Machine Instruction Scheduler	3.525	4
+tuned-on	k0	SLPVectorizerPass	2.950	4
+tuned-on	k0	Live Variable Analysis	2.575	4
+tuned-on	k0	PostRA Machine Instruction Scheduler	2.500	4
+tuned-on	k0	SI insert wait instructions	2.400	4
+tuned-on	k0	GVNPass	2.225	4
+tuned-on	k0	GPU Load and Store Vectorizer	1.900	4
+tuned-on	k0	IndVarSimplifyPass	1.675	4
+tuned-on	k0	Machine Common Subexpression Elimination	1.675	4
+tuned-on	k0	Greedy Register Allocator	1.650	4
+tuned-on	k0	Straight line strength reduction	1.500	4
+tuned-on	k0	Nary reassociation	1.500	4
+tuned-on	k0	Early CSE	1.450	4
+tuned-on	k1	Total	81.650	4
+tuned-on	k1	AMDGPU DAG->DAG Pattern Instruction Selection	12.025	4
+tuned-on	k1	InstCombinePass	10.850	4
+tuned-on	k1	Register Coalescer	4.400	4
+tuned-on	k1	Machine Instruction Scheduler	3.900	4
+tuned-on	k1	Live Variable Analysis	3.300	4
+tuned-on	k1	SI insert wait instructions	3.225	4
+tuned-on	k1	PostRA Machine Instruction Scheduler	2.075	4
+tuned-on	k1	GVNPass	1.925	4
+tuned-on	k1	SLPVectorizerPass	1.900	4
+tuned-on	k1	Greedy Register Allocator	1.750	4
+tuned-on	k1	GPU Load and Store Vectorizer	1.675	4
+tuned-on	k1	Machine Common Subexpression Elimination	1.625	4
+tuned-on	k1	Early CSE	1.450	4
+tuned-on	k1	Live Interval Analysis	1.425	4
+tuned-on	k1	Nary reassociation	1.400	4
+tuned-on	k1	SI Form memory clauses	1.325	4
+tuned-on	k1	Straight line strength reduction	1.225	4
+tuned-off	k0	Total	50.775	4
+tuned-off	k0	AMDGPU DAG->DAG Pattern Instruction Selection	10.150	4
+tuned-off	k0	Register Coalescer	3.850	4
+tuned-off	k0	Machine Instruction Scheduler	3.275	4
+tuned-off	k0	SI insert wait instructions	2.500	4
+tuned-off	k0	PostRA Machine Instruction Scheduler	2.450	4
+tuned-off	k0	Live Variable Analysis	2.375	4
+tuned-off	k0	GPU Load and Store Vectorizer	1.800	4
+tuned-off	k0	Machine Common Subexpression Elimination	1.500	4
+tuned-off	k0	Nary reassociation	1.500	4
+tuned-off	k0	Greedy Register Allocator	1.450	4
+tuned-off	k0	Straight line strength reduction	1.325	4
+tuned-off	k0	Early CSE	1.200	4
+tuned-off	k0	Loop Strength Reduction	1.050	4
+tuned-off	k0	Live Interval Analysis	0.825	4
+tuned-off	k0	Function register usage analysis	0.800	4
+tuned-off	k0	Machine Copy Propagation Pass	0.775	4
+tuned-off	k0	Structurize control flow	0.750	4
+tuned-off	k1	Total	55.075	4
+tuned-off	k1	AMDGPU DAG->DAG Pattern Instruction Selection	10.625	4
+tuned-off	k1	Machine Instruction Scheduler	4.025	4
+tuned-off	k1	Live Variable Analysis	3.300	4
+tuned-off	k1	SI insert wait instructions	3.275	4
+tuned-off	k1	Register Coalescer	3.150	4
+tuned-off	k1	PostRA Machine Instruction Scheduler	2.500	4
+tuned-off	k1	Greedy Register Allocator	1.750	4
+tuned-off	k1	GPU Load and Store Vectorizer	1.700	4
+tuned-off	k1	Machine Common Subexpression Elimination	1.625	4
+tuned-off	k1	SI Form memory clauses	1.375	4
+tuned-off	k1	Nary reassociation	1.350	4
+tuned-off	k1	Early CSE	1.300	4
+tuned-off	k1	Live Interval Analysis	1.150	4
+tuned-off	k1	Straight line strength reduction	1.125	4
+tuned-off	k1	Machine Copy Propagation Pass	0.975	4
+tuned-off	k1	Post RA hazard recognizer	0.950	4
+tuned-off	k1	Structurize control flow	0.925	4

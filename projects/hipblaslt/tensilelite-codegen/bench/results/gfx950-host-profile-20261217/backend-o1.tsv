@@ -1,0 +1,5 @@
+device_lto	request	first_difference_byte_zero_based	stock_bytes	O1_bytes
+on	k0	6972	84741	85938
+on	k1	4830	96435	97694
+off	k0	4714	66058	67588
+off	k1	4722	73898	75288

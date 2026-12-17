@@ -16,16 +16,23 @@ if(TL_BOLT_REUSE_ARTIFACTS)
     set(bolt_cache_args --reuse-artifacts)
 endif()
 
-add_custom_target(gfx90a-host-bolt
-    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/bench/gfx90a-host-bolt.py"
-        --cmake "${CMAKE_COMMAND}" --lto-off-build "${TL_BOLT_LTO_OFF_BUILD}" "--config=$<CONFIG>"
-        --stock-on "$<TARGET_FILE:generator-llvm-ordinary>" --adapter-on "$<TARGET_FILE:generator-llvm-wait-pass-through>"
-        --bolt "${TL_LLVM_BOLT}" --merge-fdata "${TL_LLVM_MERGE_FDATA}"
-        --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}" --lld "${TL_BOLT_LLD}"
-        ${bolt_cache_args}
-        --rounds "${TL_BOLT_BENCHMARK_ROUNDS}" --output "${CMAKE_CURRENT_BINARY_DIR}/host-bolt"
-    DEPENDS generator-llvm-ordinary generator-llvm-wait-pass-through
-    USES_TERMINAL VERBATIM)
+foreach(bolt_target gfx90a gfx950)
+    set(bolt_output "${CMAKE_CURRENT_BINARY_DIR}/host-bolt")
+    if(bolt_target STREQUAL "gfx950")
+        set(bolt_output "${CMAKE_CURRENT_BINARY_DIR}/host-bolt-gfx950")
+    endif()
+    add_custom_target(${bolt_target}-host-bolt
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/bench/gfx90a-host-bolt.py"
+            --target "${bolt_target}" --wide-operand "${TL_LLVM_K0_WIDE_OPERAND}"
+            --cmake "${CMAKE_COMMAND}" --lto-off-build "${TL_BOLT_LTO_OFF_BUILD}" "--config=$<CONFIG>"
+            --stock-on "$<TARGET_FILE:generator-llvm-ordinary>" --adapter-on "$<TARGET_FILE:generator-llvm-wait-pass-through>"
+            --bolt "${TL_LLVM_BOLT}" --merge-fdata "${TL_LLVM_MERGE_FDATA}"
+            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}" --lld "${TL_BOLT_LLD}"
+            ${bolt_cache_args}
+            --rounds "${TL_BOLT_BENCHMARK_ROUNDS}" --output "${bolt_output}"
+        DEPENDS generator-llvm-ordinary generator-llvm-wait-pass-through
+        USES_TERMINAL VERBATIM)
+endforeach()
 
 if(TL_LLVM_REGISTER_SOURCE)
     if(TL_LLVM_REBUILD_LIVE_INTERVAL)

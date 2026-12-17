@@ -8,6 +8,23 @@ for packed and external grouped launches. [Run the full comparison](#verify-k1-a
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)
 
+### Profile and time gfx950 with host BOLT
+
+Use the same pair of Release builds configured for host BOLT and device
+LTO on and off. From an otherwise idle x86-64 host, run:
+
+```sh
+cmake --build "$build_on" --target gfx950-host-bolt
+```
+
+The target trains on gfx950 K0 and K1. It applies the merged device-LTO-off
+profile to both host executables and checks each against its corresponding
+stock LLVM build. It verifies K0 prefetch 0, 1 and 2 and grouped K1 through
+assembly, ELF and HSACO. The separate gfx950 ABI check uses the original
+K0, K1 and 16×16 control captures. See the printed run directory under
+`$build_on/host-bolt-gfx950/` for parity artifacts and paired CPU timings.
+[Profile and timing results](results/gfx950-host-profile-20261217/README.md)
+
 ## Match the build environment on gfx90a
 
 Use these versions to reproduce the offline build on an Ubuntu 24.04 x86-64

@@ -1,0 +1,141 @@
+profile	request	symbol	samples	all_samples
+llvm-on	k0	external or unavailable	247	2604
+llvm-on	k0	llvm::LiveVariables::runOnBlock	58	2604
+llvm-on	k0	computeKnownBitsFromOperator	43	2604
+llvm-on	k0	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find	33	2604
+llvm-on	k0	bool llvm::function_ref<bool 	29	2604
+llvm-on	k0	computeKnownBits	25	2604
+llvm-on	k0	llvm::computeKnownBitsFromContext	25	2604
+llvm-on	k0	llvm::LiveIntervals::extendSegmentsToUses	23	2604
+llvm-on	k0	llvm::SmallPtrSetImplBase::insert_imp_big	21	2604
+llvm-on	k0	llvm::hashing::detail::hash_short	20	2604
+llvm-on	k0	void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned short*, std::vector<unsigned short, std::allocator<unsigned short>>>, long, __gnu_cxx::__ops::_Iter_less_iter>	18	2604
+llvm-on	k0	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>	18	2604
+llvm-on	k0	{anonymous namespace}::SIInsertWaitcnts::run	18	2604
+llvm-on	k0	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>	17	2604
+llvm-on	k0	llvm::MCRegisterInfo::getCachedAliasesOf	16	2604
+llvm-on	k0	llvm::TargetLowering::SimplifyDemandedBits	15	2604
+llvm-on	k0	llvm::SelectionDAGISel::SelectCodeCommon	15	2604
+llvm-on	k0	llvm::AMDGPU::getMCOpcodeGen	15	2604
+llvm-on	k0	llvm::ScalarEvolution::getRangeRef	15	2604
+llvm-on	k0	llvm::FoldingSetBase::FindNodeOrInsertPos	15	2604
+llvm-on	k0	bool llvm::hasSingleElement<llvm::iterator_range<llvm::Value::use_iterator_impl<llvm::Use const>>>	13	2604
+llvm-on	k0	llvm::LiveRange::addSegment	13	2604
+llvm-on	k0	llvm::LiveIntervalUnion::Array::init	12	2604
+llvm-on	k0	llvm::APInt::operator=	12	2604
+llvm-on	k0	llvm::SelectionDAG::computeKnownBits	11	2604
+llvm-on	k0	computeKnownBitsFromCmp	11	2604
+llvm-on	k0	llvm::ValueHandleBase::AddToUseList	11	2604
+llvm-on	k0	llvm::DataLayout::getTypeSizeInBits	10	2604
+llvm-on	k0	llvm::ScheduleDAGInstrs::addPhysRegDeps	10	2604
+llvm-on	k0	llvm::DominatorTreeBase<llvm::BasicBlock, false>::dominates	10	2604
+llvm-on	k0	llvm::APInt::operator+=	10	2604
+llvm-on	k0	llvm::ScalarEvolution::getMulExpr	9	2604
+llvm-on	k0	void std::__adjust_heap<__gnu_cxx::__normal_iterator<unsigned short*, std::vector<unsigned short, std::allocator<unsigned short>>>, long, unsigned short, __gnu_cxx::__ops::_Iter_less_iter>	9	2604
+llvm-on	k0	llvm::TargetRegisterInfo::getCommonSuperRegClass	9	2604
+llvm-on	k0	computeKnownBitsFromCond	9	2604
+llvm-on	k1	external or unavailable	303	2851
+llvm-on	k1	llvm::LiveVariables::runOnBlock	73	2851
+llvm-on	k1	computeKnownBitsFromOperator	58	2851
+llvm-on	k1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find	50	2851
+llvm-on	k1	llvm::SmallPtrSetImplBase::insert_imp_big	34	2851
+llvm-on	k1	computeKnownBits	33	2851
+llvm-on	k1	llvm::LiveIntervals::extendSegmentsToUses	29	2851
+llvm-on	k1	llvm::hashing::detail::hash_short	26	2851
+llvm-on	k1	llvm::TargetRegisterInfo::getCommonSuperRegClass	26	2851
+llvm-on	k1	llvm::FoldingSetBase::FindNodeOrInsertPos	21	2851
+llvm-on	k1	llvm::AMDGPU::getMCOpcodeGen	19	2851
+llvm-on	k1	llvm::SelectionDAGISel::SelectCodeCommon	18	2851
+llvm-on	k1	{anonymous namespace}::SIInsertWaitcnts::run	16	2851
+llvm-on	k1	llvm::InstCombinerImpl::run	15	2851
+llvm-on	k1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>	15	2851
+llvm-on	k1	llvm::computeKnownBitsFromContext	15	2851
+llvm-on	k1	bool llvm::function_ref<bool 	15	2851
+llvm-on	k1	llvm::LiveRange::extendInBlock	14	2851
+llvm-on	k1	llvm::SmallPtrSetImplBase::Grow	13	2851
+llvm-on	k1	llvm::SmallPtrSetImplBase::doFind	13	2851
+llvm-on	k1	computeKnownBitsFromCmp	13	2851
+llvm-on	k1	llvm::TargetRegisterInfo::getMinimalPhysRegClass	13	2851
+llvm-on	k1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>	12	2851
+llvm-on	k1	llvm::MCRegisterInfo::getCachedAliasesOf	12	2851
+llvm-on	k1	llvm::GenericUniformityAnalysisImpl<llvm::GenericSSAContext<llvm::Function>>::pushUsers	12	2851
+llvm-on	k1	llvm::LiveRangeCalc::findReachingDefs	12	2851
+llvm-on	k1	llvm::DominatorTreeBase<llvm::BasicBlock, false>::dominates	11	2851
+llvm-on	k1	llvm::APInt::operator=	11	2851
+llvm-on	k1	getWaitStatesSince	11	2851
+llvm-on	k1	void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned short*, std::vector<unsigned short, std::allocator<unsigned short>>>, long, __gnu_cxx::__ops::_Iter_less_iter>	11	2851
+llvm-on	k1	llvm::KnownBits::computeForAddSub	10	2851
+llvm-on	k1	llvm::GCNHazardRecognizer::getWaitStatesSince	10	2851
+llvm-on	k1	llvm::BasicAAResult::DecomposeGEPExpression	10	2851
+llvm-on	k1	llvm::ScalarEvolution::registerUser	10	2851
+llvm-on	k1	llvm::ValueHandleBase::AddToUseList	10	2851
+llvm-off	k0	external or unavailable	280	2817
+llvm-off	k0	llvm::LiveVariables::runOnBlock	65	2817
+llvm-off	k0	computeKnownBitsFromOperator	44	2817
+llvm-off	k0	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find	33	2817
+llvm-off	k0	computeKnownBits	31	2817
+llvm-off	k0	llvm::LiveIntervals::extendSegmentsToUses	28	2817
+llvm-off	k0	void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned short*, std::vector<unsigned short, std::allocator<unsigned short>>>, long, __gnu_cxx::__ops::_Iter_less_iter>	24	2817
+llvm-off	k0	llvm::computeKnownBitsFromContext	21	2817
+llvm-off	k0	bool llvm::function_ref<bool 	20	2817
+llvm-off	k0	computeKnownBitsFromCmp	19	2817
+llvm-off	k0	llvm::SmallPtrSetImplBase::insert_imp_big	19	2817
+llvm-off	k0	llvm::hashing::detail::hash_short	19	2817
+llvm-off	k0	llvm::SelectionDAGISel::SelectCodeCommon	19	2817
+llvm-off	k0	llvm::LiveIntervalUnion::Array::init	17	2817
+llvm-off	k0	llvm::APInt::operator=	16	2817
+llvm-off	k0	llvm::SCEV::getType	16	2817
+llvm-off	k0	llvm::FoldingSetBase::FindNodeOrInsertPos	16	2817
+llvm-off	k0	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>	16	2817
+llvm-off	k0	llvm::MCRegisterInfo::getCachedAliasesOf	16	2817
+llvm-off	k0	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>	15	2817
+llvm-off	k0	llvm::SmallPtrSetImplBase::Grow	15	2817
+llvm-off	k0	llvm::ValueHandleBase::AddToUseList	15	2817
+llvm-off	k0	llvm::GCNHazardRecognizer::getWaitStatesSince	14	2817
+llvm-off	k0	llvm::InstCombinerImpl::run	13	2817
+llvm-off	k0	llvm::TargetRegisterInfo::getMinimalPhysRegClass	13	2817
+llvm-off	k0	computeForAddCarry	13	2817
+llvm-off	k0	llvm::LiveRange::addSegment	12	2817
+llvm-off	k0	llvm::KnownBits::computeForAddSub	11	2817
+llvm-off	k0	{anonymous namespace}::EarlyCSE::run	11	2817
+llvm-off	k0	llvm::KnownBits::~KnownBits	11	2817
+llvm-off	k0	llvm::TargetRegisterInfo::getCommonSuperRegClass	11	2817
+llvm-off	k0	llvm::ScalarEvolution::getRangeRef	11	2817
+llvm-off	k0	computeKnownBitsFromCond	10	2817
+llvm-off	k0	llvm::AMDGPU::getMCOpcodeGen	10	2817
+llvm-off	k0	getKnownBitsFromAndXorOr	10	2817
+llvm-off	k1	external or unavailable	288	3011
+llvm-off	k1	llvm::LiveVariables::runOnBlock	70	3011
+llvm-off	k1	computeKnownBitsFromOperator	43	3011
+llvm-off	k1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find	38	3011
+llvm-off	k1	llvm::SmallPtrSetImplBase::insert_imp_big	34	3011
+llvm-off	k1	computeKnownBits	30	3011
+llvm-off	k1	llvm::TargetRegisterInfo::getCommonSuperRegClass	24	3011
+llvm-off	k1	llvm::computeKnownBitsFromContext	23	3011
+llvm-off	k1	llvm::MCRegisterInfo::getCachedAliasesOf	22	3011
+llvm-off	k1	llvm::KnownBits::~KnownBits	22	3011
+llvm-off	k1	void std::__introsort_loop<__gnu_cxx::__normal_iterator<unsigned short*, std::vector<unsigned short, std::allocator<unsigned short>>>, long, __gnu_cxx::__ops::_Iter_less_iter>	20	3011
+llvm-off	k1	llvm::InstCombinerImpl::run	19	3011
+llvm-off	k1	llvm::LiveIntervals::extendSegmentsToUses	19	3011
+llvm-off	k1	llvm::hashing::detail::hash_short	18	3011
+llvm-off	k1	llvm::SelectionDAGISel::SelectCodeCommon	17	3011
+llvm-off	k1	llvm::SmallPtrSetImplBase::Grow	16	3011
+llvm-off	k1	llvm::LiveIntervalUnion::Array::init	16	3011
+llvm-off	k1	llvm::ScheduleDAGInstrs::addPhysRegDeps	15	3011
+llvm-off	k1	bool llvm::function_ref<bool 	15	3011
+llvm-off	k1	llvm::APInt::operator=	14	3011
+llvm-off	k1	{anonymous namespace}::EarlyCSE::run	13	3011
+llvm-off	k1	{anonymous namespace}::SIInsertWaitcnts::run	13	3011
+llvm-off	k1	llvm::FoldingSetBase::FindNodeOrInsertPos	13	3011
+llvm-off	k1	bool llvm::hasSingleElement<llvm::iterator_range<llvm::Value::use_iterator_impl<llvm::Use const>>>	12	3011
+llvm-off	k1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>	12	3011
+llvm-off	k1	llvm::DenseMap<llvm::MachineInstr*, llvm::DenseMap<unsigned int, llvm::LaneBitmask, llvm::DenseMapInfo<unsigned int, void>, llvm::detail::DenseMapPair<unsigned int, llvm::LaneBitmask>>, llvm::DenseMapInfo<llvm::MachineInstr*, void>, llvm::detail::DenseMapPair<llvm::MachineInstr*, llvm::DenseMap<unsigned int, llvm::LaneBitmask, llvm::DenseMapInfo<unsigned int, void>, llvm::detail::DenseMapPair<unsigned int, llvm::LaneBitmask>>>> llvm::getLiveRegMap<std::vector<llvm::MachineInstr*, std::allocator<llvm::MachineInstr*>>&>	12	3011
+llvm-off	k1	llvm::AMDGPU::getMCOpcodeGen	12	3011
+llvm-off	k1	llvm::ScalarEvolution::~ScalarEvolution	12	3011
+llvm-off	k1	computeKnownBitsFromCmp	12	3011
+llvm-off	k1	llvm::AttributeSetNode::findEnumAttribute	12	3011
+llvm-off	k1	computeKnownBitsFromICmpCond	11	3011
+llvm-off	k1	computeKnownBitsFromShiftOperator	11	3011
+llvm-off	k1	llvm::DataLayout::getTypeAllocSize	11	3011
+llvm-off	k1	llvm::TargetRegisterInfo::getMinimalPhysRegClass	11	3011
+llvm-off	k1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>	11	3011

@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Train BOLT, verify gfx90a assembly and time both host generators."""
+"""Train BOLT, verify assembly and time both host generators."""
 
 import argparse
 import csv
@@ -49,7 +49,7 @@ def companion_build(args):
 def assemble_and_link(args, assembly):
     obj = assembly.with_suffix(".o")
     hsaco = assembly.with_suffix(".hsaco")
-    subprocess.run([args.llvm_mc, "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx90a",
+    subprocess.run([args.llvm_mc, "-triple=amdgcn-amd-amdhsa", f"-mcpu={args.target}",
                     "-filetype=obj", assembly, "-o", obj], check=True)
     subprocess.run([args.lld, "-shared", "--no-undefined", obj, "-o", hsaco], check=True)
     return obj, hsaco
@@ -60,7 +60,7 @@ def capture_stock(args, stock, work, requests, native):
     for name, request in requests.items():
         assembly = work / f"{name}-stock.s"
         repeat = work / f"{name}-stock-repeat.s"
-        command = [stock, *request, "--target", "gfx90a", "--output"]
+        command = [stock, *request, "--target", args.target, "--output"]
         for path in (assembly, repeat):
             subprocess.run([*command, path], check=True, env=native)
         require_equal_bytes(assembly.read_bytes(), repeat.read_bytes(),
@@ -69,13 +69,23 @@ def capture_stock(args, stock, work, requests, native):
 
 
 def verify(args, stock, optimized, work, requests, native, candidate_name="bolt", stock_work=None):
-    checker = [sys.executable, "-B", SOURCE / "test_llvm_k0_wait_pass_through.py", "--native",
-               "--stock", stock, "--adapter", optimized, "--llvm-mc", args.llvm_mc,
-               "--llvm-readobj", args.llvm_readobj, "--reference"]
-    subprocess.run([*checker, SOURCE / "tests/fixtures/k0.s"], check=True)
-    subprocess.run([*checker, SOURCE / "tests/fixtures/k1/kernel.s", "--k1"], check=True)
+    fixtures = SOURCE / "tests/fixtures"
+    if args.target == "gfx950":
+        subprocess.run([sys.executable, "-B", SOURCE / "test_llvm_ordinary_kernel.py",
+                        "--program", optimized, "--reference", fixtures / "k0.s",
+                        "--control-reference", fixtures / "k0-16x16.s",
+                        "--k1-reference", fixtures / "k1/kernel.s",
+                        "--llvm-mc", args.llvm_mc, "--llvm-readobj", args.llvm_readobj,
+                        "--lds-pilot", "--k0-wide-staging", "--k0-wide-operand", args.wide_operand],
+                       check=True, env=native)
+    else:
+        checker = [sys.executable, "-B", SOURCE / "test_llvm_k0_wait_pass_through.py", "--native",
+                   "--stock", stock, "--adapter", optimized, "--llvm-mc", args.llvm_mc,
+                   "--llvm-readobj", args.llvm_readobj, "--reference"]
+        subprocess.run([*checker, fixtures / "k0.s"], check=True)
+        subprocess.run([*checker, fixtures / "k1/kernel.s", "--k1"], check=True)
     for name, request in requests.items():
-        command = [*request, "--target", "gfx90a", "--output"]
+        command = [*request, "--target", args.target, "--output"]
         stock_asm = work / f"{name}-stock.s"
         stock_obj = stock_asm.with_suffix(".o")
         stock_hsaco = stock_asm.with_suffix(".hsaco")
@@ -205,7 +215,7 @@ def benchmark(args, builds, requests, work, native):
             for name, request in requests.items():
                 expected = (case_dir / f"{name}-stock.s").read_bytes()
                 assembly = case_dir / "timed.s"
-                command = [*request, "--target", "gfx90a", "--output", assembly]
+                command = [*request, "--target", args.target, "--output", assembly]
                 samples = []
                 before = timing_cpu_ticks(siblings)
                 for trial in range(args.rounds + 4):
@@ -279,7 +289,7 @@ def register_variants(args, stock_off, requests, work, native):
                 for name, request in requests.items():
                     expected = (stock_work / label / f"{name}-stock.s").read_bytes()
                     assembly = work / "register-timed.s"
-                    command = [*request, "--target", "gfx90a", "--output", assembly]
+                    command = [*request, "--target", args.target, "--output", assembly]
                     deltas = {variant: [] for variant in variants[1:]}
                     before = timing_cpu_ticks(siblings)
                     for trial in range(-4, args.rounds):
@@ -307,6 +317,8 @@ def main():
                  "llvm-mc", "llvm-readobj", "lld", "output"):
         parser.add_argument(f"--{name}", type=lambda path: Path(path).absolute(), required=True)
     parser.add_argument("--config", default="")
+    parser.add_argument("--target", choices=("gfx90a", "gfx950"), default="gfx90a")
+    parser.add_argument("--wide-operand", choices=("both", "a", "b"), default="both")
     parser.add_argument("--rounds", type=int, required=True)
     parser.add_argument("--reuse-artifacts", action="store_true")
     parser.add_argument("--rebuild-live-interval", action="store_true")
@@ -327,7 +339,8 @@ def main():
         print(f"BOLT artifacts: {work}", flush=True)
         native = {key: value for key, value in os.environ.items()
                   if not key.startswith("TL_K0_")}
-        native["TL_K0_NATIVE_WAIT_PASS"] = "1"
+        if args.target == "gfx90a":
+            native["TL_K0_NATIVE_WAIT_PASS"] = "1"
         requests = {}
         for mode in range(3):
             name = f"k0-pgr{mode}"
@@ -342,7 +355,7 @@ def main():
             timing_builds = prepare_verified(args, builds, work, requests, native)
             benchmark(args, timing_builds, requests, work, native)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"gfx90a BOLT workflow failed. {error}\n")
+        parser.exit(1, f"{args.target} BOLT workflow failed. {error}\n")
 
 
 if __name__ == "__main__":
