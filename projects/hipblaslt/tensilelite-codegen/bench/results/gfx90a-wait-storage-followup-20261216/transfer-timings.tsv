@@ -1,0 +1,1513 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-append	137.216
+on	k0-pgr2	generation	0	wait-reserve	139.276
+on	k0-pgr2	generation	0	wait-o2	143.341
+on	k0-pgr2	generation	0	wait-audit	139.808
+on	k0-pgr2	generation	0	wait-depths	144.249
+on	k0-pgr2	generation	0	wait-both	153.489
+on	k0-pgr2	generation	0	wait-o3	154.542
+on	k0-pgr2	generation	1	wait-o3	152.345
+on	k0-pgr2	generation	1	wait-reserve	149.735
+on	k0-pgr2	generation	1	wait-both	144.471
+on	k0-pgr2	generation	1	wait-o2	145.002
+on	k0-pgr2	generation	1	wait-depths	148.216
+on	k0-pgr2	generation	1	wait-audit	151.333
+on	k0-pgr2	generation	1	wait-append	148.877
+on	k0-pgr2	generation	2	wait-o3	138.172
+on	k0-pgr2	generation	2	wait-both	130.486
+on	k0-pgr2	generation	2	wait-depths	134.901
+on	k0-pgr2	generation	2	wait-audit	134.226
+on	k0-pgr2	generation	2	wait-append	132.477
+on	k0-pgr2	generation	2	wait-reserve	129.861
+on	k0-pgr2	generation	2	wait-o2	131.376
+on	k0-pgr2	generation	3	wait-depths	134.242
+on	k0-pgr2	generation	3	wait-o3	133.371
+on	k0-pgr2	generation	3	wait-o2	134.317
+on	k0-pgr2	generation	3	wait-append	131.090
+on	k0-pgr2	generation	3	wait-audit	131.645
+on	k0-pgr2	generation	3	wait-reserve	137.842
+on	k0-pgr2	generation	3	wait-both	137.339
+on	k0-pgr2	generation	4	wait-append	131.960
+on	k0-pgr2	generation	4	wait-both	129.904
+on	k0-pgr2	generation	4	wait-o2	136.615
+on	k0-pgr2	generation	4	wait-depths	133.885
+on	k0-pgr2	generation	4	wait-reserve	139.222
+on	k0-pgr2	generation	4	wait-audit	149.725
+on	k0-pgr2	generation	4	wait-o3	157.934
+on	k0-pgr2	generation	5	wait-depths	132.874
+on	k0-pgr2	generation	5	wait-o3	143.961
+on	k0-pgr2	generation	5	wait-o2	134.131
+on	k0-pgr2	generation	5	wait-append	130.029
+on	k0-pgr2	generation	5	wait-both	131.694
+on	k0-pgr2	generation	5	wait-reserve	134.453
+on	k0-pgr2	generation	5	wait-audit	143.836
+on	k0-pgr2	generation	6	wait-o2	148.627
+on	k0-pgr2	generation	6	wait-audit	144.107
+on	k0-pgr2	generation	6	wait-o3	147.721
+on	k0-pgr2	generation	6	wait-append	147.275
+on	k0-pgr2	generation	6	wait-both	154.128
+on	k0-pgr2	generation	6	wait-depths	147.123
+on	k0-pgr2	generation	6	wait-reserve	150.957
+on	k0-pgr2	generation	7	wait-audit	160.544
+on	k0-pgr2	generation	7	wait-append	157.891
+on	k0-pgr2	generation	7	wait-both	162.514
+on	k0-pgr2	generation	7	wait-depths	168.427
+on	k0-pgr2	generation	7	wait-o2	163.887
+on	k0-pgr2	generation	7	wait-o3	150.119
+on	k0-pgr2	generation	7	wait-reserve	154.682
+on	k0-pgr2	generation	8	wait-o3	157.624
+on	k0-pgr2	generation	8	wait-both	153.548
+on	k0-pgr2	generation	8	wait-reserve	152.803
+on	k0-pgr2	generation	8	wait-append	145.204
+on	k0-pgr2	generation	8	wait-o2	142.857
+on	k0-pgr2	generation	8	wait-depths	139.475
+on	k0-pgr2	generation	8	wait-audit	154.723
+on	k0-pgr2	generation	9	wait-reserve	153.165
+on	k0-pgr2	generation	9	wait-o3	157.971
+on	k0-pgr2	generation	9	wait-o2	149.909
+on	k0-pgr2	generation	9	wait-both	156.847
+on	k0-pgr2	generation	9	wait-audit	161.702
+on	k0-pgr2	generation	9	wait-depths	150.696
+on	k0-pgr2	generation	9	wait-append	159.241
+on	k0-pgr2	generation	10	wait-depths	156.242
+on	k0-pgr2	generation	10	wait-reserve	153.396
+on	k0-pgr2	generation	10	wait-o3	153.628
+on	k0-pgr2	generation	10	wait-both	160.210
+on	k0-pgr2	generation	10	wait-o2	150.299
+on	k0-pgr2	generation	10	wait-audit	156.856
+on	k0-pgr2	generation	10	wait-append	146.763
+on	k0-pgr2	generation	11	wait-depths	148.762
+on	k0-pgr2	generation	11	wait-o2	153.584
+on	k0-pgr2	generation	11	wait-reserve	161.254
+on	k0-pgr2	generation	11	wait-audit	175.731
+on	k0-pgr2	generation	11	wait-append	145.717
+on	k0-pgr2	generation	11	wait-o3	160.421
+on	k0-pgr2	generation	11	wait-both	150.994
+on	k0-pgr2	generation	12	wait-both	155.220
+on	k0-pgr2	generation	12	wait-o2	162.564
+on	k0-pgr2	generation	12	wait-o3	160.174
+on	k0-pgr2	generation	12	wait-audit	159.167
+on	k0-pgr2	generation	12	wait-append	139.992
+on	k0-pgr2	generation	12	wait-reserve	167.829
+on	k0-pgr2	generation	12	wait-depths	165.485
+on	k0-pgr2	generation	13	wait-reserve	147.209
+on	k0-pgr2	generation	13	wait-audit	156.856
+on	k0-pgr2	generation	13	wait-o3	158.293
+on	k0-pgr2	generation	13	wait-both	150.592
+on	k0-pgr2	generation	13	wait-o2	152.388
+on	k0-pgr2	generation	13	wait-append	142.316
+on	k0-pgr2	generation	13	wait-depths	144.236
+on	k0-pgr2	generation	14	wait-o3	144.808
+on	k0-pgr2	generation	14	wait-reserve	160.832
+on	k0-pgr2	generation	14	wait-o2	145.921
+on	k0-pgr2	generation	14	wait-both	134.204
+on	k0-pgr2	generation	14	wait-depths	142.612
+on	k0-pgr2	generation	14	wait-append	146.862
+on	k0-pgr2	generation	14	wait-audit	167.147
+on	k0-pgr2	generation	15	wait-o2	177.719
+on	k0-pgr2	generation	15	wait-reserve	168.515
+on	k0-pgr2	generation	15	wait-append	160.518
+on	k0-pgr2	generation	15	wait-o3	162.776
+on	k0-pgr2	generation	15	wait-depths	165.075
+on	k0-pgr2	generation	15	wait-both	161.146
+on	k0-pgr2	generation	15	wait-audit	166.147
+on	k0-pgr2	generation	16	wait-append	155.122
+on	k0-pgr2	generation	16	wait-o2	170.212
+on	k0-pgr2	generation	16	wait-both	162.488
+on	k0-pgr2	generation	16	wait-o3	149.105
+on	k0-pgr2	generation	16	wait-audit	157.276
+on	k0-pgr2	generation	16	wait-depths	151.728
+on	k0-pgr2	generation	16	wait-reserve	145.778
+on	k0-pgr2	generation	17	wait-audit	164.259
+on	k0-pgr2	generation	17	wait-depths	142.754
+on	k0-pgr2	generation	17	wait-reserve	166.569
+on	k0-pgr2	generation	17	wait-append	133.342
+on	k0-pgr2	generation	17	wait-o3	158.382
+on	k0-pgr2	generation	17	wait-o2	166.391
+on	k0-pgr2	generation	17	wait-both	150.883
+on	k0-pgr2	generation	18	wait-audit	172.112
+on	k0-pgr2	generation	18	wait-o3	147.920
+on	k0-pgr2	generation	18	wait-reserve	154.213
+on	k0-pgr2	generation	18	wait-append	171.390
+on	k0-pgr2	generation	18	wait-both	230.564
+on	k0-pgr2	generation	18	wait-depths	170.475
+on	k0-pgr2	generation	18	wait-o2	161.894
+on	k0-pgr2	generation	19	wait-reserve	170.330
+on	k0-pgr2	generation	19	wait-o3	155.548
+on	k0-pgr2	generation	19	wait-depths	157.893
+on	k0-pgr2	generation	19	wait-audit	168.040
+on	k0-pgr2	generation	19	wait-o2	159.757
+on	k0-pgr2	generation	19	wait-both	159.323
+on	k0-pgr2	generation	19	wait-append	178.414
+on	k0-pgr2	generation	20	wait-reserve	173.925
+on	k0-pgr2	generation	20	wait-o3	142.872
+on	k0-pgr2	generation	20	wait-both	138.293
+on	k0-pgr2	generation	20	wait-append	139.489
+on	k0-pgr2	generation	20	wait-audit	140.093
+on	k0-pgr2	generation	20	wait-depths	171.206
+on	k0-pgr2	generation	20	wait-o2	123.519
+on	k0-pgr2	generation	21	wait-audit	124.963
+on	k0-pgr2	generation	21	wait-reserve	140.227
+on	k0-pgr2	generation	21	wait-o2	152.594
+on	k0-pgr2	generation	21	wait-depths	133.661
+on	k0-pgr2	generation	21	wait-o3	146.656
+on	k0-pgr2	generation	21	wait-append	130.073
+on	k0-pgr2	generation	21	wait-both	137.491
+on	k0-pgr2	generation	22	wait-reserve	141.622
+on	k0-pgr2	generation	22	wait-audit	154.154
+on	k0-pgr2	generation	22	wait-o3	117.702
+on	k0-pgr2	generation	22	wait-both	130.540
+on	k0-pgr2	generation	22	wait-o2	134.339
+on	k0-pgr2	generation	22	wait-append	135.414
+on	k0-pgr2	generation	22	wait-depths	137.822
+on	k0-pgr2	generation	23	wait-append	140.082
+on	k0-pgr2	generation	23	wait-reserve	140.698
+on	k0-pgr2	generation	23	wait-both	128.285
+on	k0-pgr2	generation	23	wait-depths	125.394
+on	k0-pgr2	generation	23	wait-o3	150.838
+on	k0-pgr2	generation	23	wait-audit	135.168
+on	k0-pgr2	generation	23	wait-o2	126.053
+on	k0-pgr2	generation	24	wait-o2	177.837
+on	k0-pgr2	generation	24	wait-reserve	178.044
+on	k0-pgr2	generation	24	wait-o3	150.903
+on	k0-pgr2	generation	24	wait-append	153.651
+on	k0-pgr2	generation	24	wait-both	128.991
+on	k0-pgr2	generation	24	wait-audit	120.932
+on	k0-pgr2	generation	24	wait-depths	136.251
+on	k0-pgr2	generation	25	wait-audit	139.942
+on	k0-pgr2	generation	25	wait-both	138.794
+on	k0-pgr2	generation	25	wait-reserve	130.535
+on	k0-pgr2	generation	25	wait-append	126.997
+on	k0-pgr2	generation	25	wait-depths	127.280
+on	k0-pgr2	generation	25	wait-o2	131.539
+on	k0-pgr2	generation	25	wait-o3	154.673
+on	k0-pgr2	generation	26	wait-audit	135.807
+on	k0-pgr2	generation	26	wait-both	130.549
+on	k0-pgr2	generation	26	wait-o3	134.918
+on	k0-pgr2	generation	26	wait-depths	134.502
+on	k0-pgr2	generation	26	wait-reserve	148.347
+on	k0-pgr2	generation	26	wait-o2	114.572
+on	k0-pgr2	generation	26	wait-append	113.727
+on	k0-pgr2	generation	27	wait-append	124.200
+on	k0-pgr2	generation	27	wait-reserve	126.761
+on	k0-pgr2	generation	27	wait-depths	117.863
+on	k0-pgr2	generation	27	wait-audit	119.746
+on	k0-pgr2	generation	27	wait-o3	126.367
+on	k0-pgr2	generation	27	wait-o2	129.663
+on	k0-pgr2	generation	27	wait-both	124.830
+on	k0-pgr2	generation	28	wait-o3	166.328
+on	k0-pgr2	generation	28	wait-both	129.915
+on	k0-pgr2	generation	28	wait-depths	139.542
+on	k0-pgr2	generation	28	wait-o2	120.638
+on	k0-pgr2	generation	28	wait-append	122.278
+on	k0-pgr2	generation	28	wait-audit	120.418
+on	k0-pgr2	generation	28	wait-reserve	119.277
+on	k0-pgr2	generation	29	wait-o3	123.192
+on	k0-pgr2	generation	29	wait-append	148.414
+on	k0-pgr2	generation	29	wait-o2	116.784
+on	k0-pgr2	generation	29	wait-reserve	123.121
+on	k0-pgr2	generation	29	wait-both	124.600
+on	k0-pgr2	generation	29	wait-depths	122.002
+on	k0-pgr2	generation	29	wait-audit	122.539
+on	k0-pgr2	wait planning	0	wait-append	1.286
+on	k0-pgr2	wait planning	0	wait-audit	0.940
+on	k0-pgr2	wait planning	0	wait-o3	0.902
+on	k0-pgr2	wait planning	0	wait-o2	0.932
+on	k0-pgr2	wait planning	0	wait-reserve	0.926
+on	k0-pgr2	wait planning	0	wait-both	0.959
+on	k0-pgr2	wait planning	0	wait-depths	1.244
+on	k0-pgr2	wait planning	1	wait-append	1.135
+on	k0-pgr2	wait planning	1	wait-depths	1.159
+on	k0-pgr2	wait planning	1	wait-o3	0.939
+on	k0-pgr2	wait planning	1	wait-both	1.138
+on	k0-pgr2	wait planning	1	wait-o2	1.045
+on	k0-pgr2	wait planning	1	wait-audit	0.945
+on	k0-pgr2	wait planning	1	wait-reserve	1.231
+on	k0-pgr2	wait planning	2	wait-append	0.977
+on	k0-pgr2	wait planning	2	wait-o2	0.876
+on	k0-pgr2	wait planning	2	wait-o3	1.051
+on	k0-pgr2	wait planning	2	wait-reserve	1.236
+on	k0-pgr2	wait planning	2	wait-both	1.004
+on	k0-pgr2	wait planning	2	wait-depths	1.222
+on	k0-pgr2	wait planning	2	wait-audit	0.908
+on	k0-pgr2	wait planning	3	wait-both	0.930
+on	k0-pgr2	wait planning	3	wait-audit	0.962
+on	k0-pgr2	wait planning	3	wait-o3	0.893
+on	k0-pgr2	wait planning	3	wait-append	0.968
+on	k0-pgr2	wait planning	3	wait-reserve	0.857
+on	k0-pgr2	wait planning	3	wait-depths	1.338
+on	k0-pgr2	wait planning	3	wait-o2	1.509
+on	k0-pgr2	wait planning	4	wait-append	1.201
+on	k0-pgr2	wait planning	4	wait-o2	1.128
+on	k0-pgr2	wait planning	4	wait-depths	1.511
+on	k0-pgr2	wait planning	4	wait-audit	1.305
+on	k0-pgr2	wait planning	4	wait-both	1.078
+on	k0-pgr2	wait planning	4	wait-o3	0.939
+on	k0-pgr2	wait planning	4	wait-reserve	1.515
+on	k0-pgr2	wait planning	5	wait-depths	1.596
+on	k0-pgr2	wait planning	5	wait-o3	1.120
+on	k0-pgr2	wait planning	5	wait-both	0.927
+on	k0-pgr2	wait planning	5	wait-audit	0.931
+on	k0-pgr2	wait planning	5	wait-append	1.108
+on	k0-pgr2	wait planning	5	wait-o2	0.941
+on	k0-pgr2	wait planning	5	wait-reserve	0.850
+on	k0-pgr2	wait planning	6	wait-reserve	0.889
+on	k0-pgr2	wait planning	6	wait-append	1.027
+on	k0-pgr2	wait planning	6	wait-o3	0.915
+on	k0-pgr2	wait planning	6	wait-both	1.028
+on	k0-pgr2	wait planning	6	wait-depths	1.191
+on	k0-pgr2	wait planning	6	wait-audit	1.021
+on	k0-pgr2	wait planning	6	wait-o2	0.946
+on	k0-pgr2	wait planning	7	wait-reserve	0.846
+on	k0-pgr2	wait planning	7	wait-audit	1.132
+on	k0-pgr2	wait planning	7	wait-append	1.008
+on	k0-pgr2	wait planning	7	wait-both	0.932
+on	k0-pgr2	wait planning	7	wait-o2	0.972
+on	k0-pgr2	wait planning	7	wait-depths	1.244
+on	k0-pgr2	wait planning	7	wait-o3	1.983
+on	k0-pgr2	wait planning	8	wait-depths	1.153
+on	k0-pgr2	wait planning	8	wait-reserve	0.960
+on	k0-pgr2	wait planning	8	wait-o2	0.933
+on	k0-pgr2	wait planning	8	wait-o3	0.922
+on	k0-pgr2	wait planning	8	wait-audit	1.112
+on	k0-pgr2	wait planning	8	wait-append	0.884
+on	k0-pgr2	wait planning	8	wait-both	0.933
+on	k0-pgr2	wait planning	9	wait-both	1.078
+on	k0-pgr2	wait planning	9	wait-o3	1.253
+on	k0-pgr2	wait planning	9	wait-reserve	1.058
+on	k0-pgr2	wait planning	9	wait-append	1.087
+on	k0-pgr2	wait planning	9	wait-depths	1.185
+on	k0-pgr2	wait planning	9	wait-audit	1.085
+on	k0-pgr2	wait planning	9	wait-o2	1.132
+on	k0-pgr2	wait planning	10	wait-o2	1.179
+on	k0-pgr2	wait planning	10	wait-reserve	0.850
+on	k0-pgr2	wait planning	10	wait-o3	0.839
+on	k0-pgr2	wait planning	10	wait-both	1.038
+on	k0-pgr2	wait planning	10	wait-append	0.940
+on	k0-pgr2	wait planning	10	wait-audit	0.981
+on	k0-pgr2	wait planning	10	wait-depths	1.244
+on	k0-pgr2	wait planning	11	wait-o2	0.952
+on	k0-pgr2	wait planning	11	wait-o3	0.993
+on	k0-pgr2	wait planning	11	wait-audit	0.954
+on	k0-pgr2	wait planning	11	wait-reserve	0.802
+on	k0-pgr2	wait planning	11	wait-append	0.982
+on	k0-pgr2	wait planning	11	wait-both	1.075
+on	k0-pgr2	wait planning	11	wait-depths	1.223
+on	k0-pgr2	wait planning	12	wait-append	0.904
+on	k0-pgr2	wait planning	12	wait-reserve	0.934
+on	k0-pgr2	wait planning	12	wait-both	1.174
+on	k0-pgr2	wait planning	12	wait-o2	1.044
+on	k0-pgr2	wait planning	12	wait-audit	0.913
+on	k0-pgr2	wait planning	12	wait-depths	1.058
+on	k0-pgr2	wait planning	12	wait-o3	1.501
+on	k0-pgr2	wait planning	13	wait-both	0.925
+on	k0-pgr2	wait planning	13	wait-reserve	0.953
+on	k0-pgr2	wait planning	13	wait-append	1.151
+on	k0-pgr2	wait planning	13	wait-o3	1.573
+on	k0-pgr2	wait planning	13	wait-o2	1.013
+on	k0-pgr2	wait planning	13	wait-audit	1.103
+on	k0-pgr2	wait planning	13	wait-depths	1.169
+on	k0-pgr2	wait planning	14	wait-o2	1.000
+on	k0-pgr2	wait planning	14	wait-audit	0.949
+on	k0-pgr2	wait planning	14	wait-append	0.907
+on	k0-pgr2	wait planning	14	wait-reserve	0.809
+on	k0-pgr2	wait planning	14	wait-o3	0.947
+on	k0-pgr2	wait planning	14	wait-depths	1.075
+on	k0-pgr2	wait planning	14	wait-both	0.915
+on	k0-pgr2	wait planning	15	wait-o2	1.008
+on	k0-pgr2	wait planning	15	wait-both	1.430
+on	k0-pgr2	wait planning	15	wait-audit	0.911
+on	k0-pgr2	wait planning	15	wait-reserve	0.940
+on	k0-pgr2	wait planning	15	wait-o3	0.919
+on	k0-pgr2	wait planning	15	wait-append	1.837
+on	k0-pgr2	wait planning	15	wait-depths	1.026
+on	k0-pgr2	wait planning	16	wait-depths	1.096
+on	k0-pgr2	wait planning	16	wait-o3	0.935
+on	k0-pgr2	wait planning	16	wait-reserve	0.886
+on	k0-pgr2	wait planning	16	wait-audit	0.890
+on	k0-pgr2	wait planning	16	wait-o2	1.253
+on	k0-pgr2	wait planning	16	wait-append	0.946
+on	k0-pgr2	wait planning	16	wait-both	1.158
+on	k0-pgr2	wait planning	17	wait-both	0.948
+on	k0-pgr2	wait planning	17	wait-o3	1.745
+on	k0-pgr2	wait planning	17	wait-reserve	0.850
+on	k0-pgr2	wait planning	17	wait-o2	1.041
+on	k0-pgr2	wait planning	17	wait-append	0.917
+on	k0-pgr2	wait planning	17	wait-depths	1.089
+on	k0-pgr2	wait planning	17	wait-audit	1.024
+on	k0-pgr2	wait planning	18	wait-o2	0.885
+on	k0-pgr2	wait planning	18	wait-audit	0.823
+on	k0-pgr2	wait planning	18	wait-reserve	1.067
+on	k0-pgr2	wait planning	18	wait-depths	1.339
+on	k0-pgr2	wait planning	18	wait-both	0.956
+on	k0-pgr2	wait planning	18	wait-append	0.908
+on	k0-pgr2	wait planning	18	wait-o3	1.051
+on	k0-pgr2	wait planning	19	wait-o3	1.010
+on	k0-pgr2	wait planning	19	wait-depths	1.219
+on	k0-pgr2	wait planning	19	wait-audit	1.103
+on	k0-pgr2	wait planning	19	wait-append	1.043
+on	k0-pgr2	wait planning	19	wait-both	1.522
+on	k0-pgr2	wait planning	19	wait-o2	1.022
+on	k0-pgr2	wait planning	19	wait-reserve	0.951
+on	k0-pgr2	wait planning	20	wait-reserve	0.809
+on	k0-pgr2	wait planning	20	wait-depths	2.255
+on	k0-pgr2	wait planning	20	wait-audit	1.747
+on	k0-pgr2	wait planning	20	wait-both	1.096
+on	k0-pgr2	wait planning	20	wait-append	1.269
+on	k0-pgr2	wait planning	20	wait-o3	0.959
+on	k0-pgr2	wait planning	20	wait-o2	0.995
+on	k0-pgr2	wait planning	21	wait-o2	1.007
+on	k0-pgr2	wait planning	21	wait-depths	1.113
+on	k0-pgr2	wait planning	21	wait-both	0.875
+on	k0-pgr2	wait planning	21	wait-o3	1.014
+on	k0-pgr2	wait planning	21	wait-audit	1.476
+on	k0-pgr2	wait planning	21	wait-append	1.112
+on	k0-pgr2	wait planning	21	wait-reserve	0.926
+on	k0-pgr2	wait planning	22	wait-o2	1.049
+on	k0-pgr2	wait planning	22	wait-depths	1.112
+on	k0-pgr2	wait planning	22	wait-append	1.324
+on	k0-pgr2	wait planning	22	wait-reserve	0.878
+on	k0-pgr2	wait planning	22	wait-o3	1.011
+on	k0-pgr2	wait planning	22	wait-both	1.269
+on	k0-pgr2	wait planning	22	wait-audit	0.955
+on	k0-pgr2	wait planning	23	wait-o2	1.077
+on	k0-pgr2	wait planning	23	wait-reserve	0.823
+on	k0-pgr2	wait planning	23	wait-both	0.960
+on	k0-pgr2	wait planning	23	wait-audit	0.974
+on	k0-pgr2	wait planning	23	wait-o3	0.894
+on	k0-pgr2	wait planning	23	wait-append	0.917
+on	k0-pgr2	wait planning	23	wait-depths	1.484
+on	k1	generation	0	wait-both	131.188
+on	k1	generation	0	wait-o2	178.433
+on	k1	generation	0	wait-audit	177.562
+on	k1	generation	0	wait-reserve	143.981
+on	k1	generation	0	wait-o3	129.027
+on	k1	generation	0	wait-append	131.700
+on	k1	generation	0	wait-depths	134.020
+on	k1	generation	1	wait-both	145.718
+on	k1	generation	1	wait-reserve	131.871
+on	k1	generation	1	wait-o3	139.118
+on	k1	generation	1	wait-append	147.104
+on	k1	generation	1	wait-o2	180.756
+on	k1	generation	1	wait-depths	126.120
+on	k1	generation	1	wait-audit	126.696
+on	k1	generation	2	wait-append	133.897
+on	k1	generation	2	wait-depths	116.283
+on	k1	generation	2	wait-both	115.656
+on	k1	generation	2	wait-reserve	117.012
+on	k1	generation	2	wait-o3	153.346
+on	k1	generation	2	wait-o2	115.784
+on	k1	generation	2	wait-audit	129.008
+on	k1	generation	3	wait-reserve	137.508
+on	k1	generation	3	wait-audit	139.934
+on	k1	generation	3	wait-append	123.983
+on	k1	generation	3	wait-both	126.541
+on	k1	generation	3	wait-o2	129.440
+on	k1	generation	3	wait-depths	119.427
+on	k1	generation	3	wait-o3	129.460
+on	k1	generation	4	wait-depths	166.059
+on	k1	generation	4	wait-append	152.927
+on	k1	generation	4	wait-o2	141.149
+on	k1	generation	4	wait-reserve	141.145
+on	k1	generation	4	wait-both	117.283
+on	k1	generation	4	wait-o3	124.195
+on	k1	generation	4	wait-audit	148.294
+on	k1	generation	5	wait-o2	130.861
+on	k1	generation	5	wait-audit	148.910
+on	k1	generation	5	wait-depths	133.713
+on	k1	generation	5	wait-both	134.469
+on	k1	generation	5	wait-append	137.138
+on	k1	generation	5	wait-reserve	128.362
+on	k1	generation	5	wait-o3	126.212
+on	k1	generation	6	wait-o2	124.762
+on	k1	generation	6	wait-append	127.512
+on	k1	generation	6	wait-o3	193.122
+on	k1	generation	6	wait-depths	190.800
+on	k1	generation	6	wait-audit	185.531
+on	k1	generation	6	wait-reserve	129.785
+on	k1	generation	6	wait-both	129.920
+on	k1	generation	7	wait-o2	123.137
+on	k1	generation	7	wait-append	155.992
+on	k1	generation	7	wait-audit	122.025
+on	k1	generation	7	wait-both	124.096
+on	k1	generation	7	wait-o3	140.571
+on	k1	generation	7	wait-depths	154.958
+on	k1	generation	7	wait-reserve	157.586
+on	k1	generation	8	wait-o2	123.517
+on	k1	generation	8	wait-audit	143.914
+on	k1	generation	8	wait-both	125.934
+on	k1	generation	8	wait-depths	152.894
+on	k1	generation	8	wait-reserve	131.845
+on	k1	generation	8	wait-o3	127.164
+on	k1	generation	8	wait-append	126.776
+on	k1	generation	9	wait-o3	124.787
+on	k1	generation	9	wait-audit	118.656
+on	k1	generation	9	wait-both	142.863
+on	k1	generation	9	wait-append	150.268
+on	k1	generation	9	wait-o2	124.752
+on	k1	generation	9	wait-reserve	144.964
+on	k1	generation	9	wait-depths	136.084
+on	k1	generation	10	wait-reserve	132.495
+on	k1	generation	10	wait-o3	126.045
+on	k1	generation	10	wait-depths	119.857
+on	k1	generation	10	wait-audit	121.748
+on	k1	generation	10	wait-o2	114.684
+on	k1	generation	10	wait-append	119.896
+on	k1	generation	10	wait-both	115.050
+on	k1	generation	11	wait-append	116.246
+on	k1	generation	11	wait-o2	122.703
+on	k1	generation	11	wait-reserve	149.213
+on	k1	generation	11	wait-audit	137.243
+on	k1	generation	11	wait-both	180.713
+on	k1	generation	11	wait-o3	129.877
+on	k1	generation	11	wait-depths	130.827
+on	k1	generation	12	wait-audit	137.105
+on	k1	generation	12	wait-append	162.419
+on	k1	generation	12	wait-depths	126.761
+on	k1	generation	12	wait-o3	128.261
+on	k1	generation	12	wait-reserve	136.080
+on	k1	generation	12	wait-both	132.832
+on	k1	generation	12	wait-o2	135.592
+on	k1	generation	13	wait-reserve	148.405
+on	k1	generation	13	wait-o2	151.889
+on	k1	generation	13	wait-audit	151.746
+on	k1	generation	13	wait-append	165.797
+on	k1	generation	13	wait-o3	160.782
+on	k1	generation	13	wait-depths	159.434
+on	k1	generation	13	wait-both	156.349
+on	k1	generation	14	wait-audit	173.662
+on	k1	generation	14	wait-o2	163.954
+on	k1	generation	14	wait-depths	155.489
+on	k1	generation	14	wait-both	155.659
+on	k1	generation	14	wait-o3	212.493
+on	k1	generation	14	wait-reserve	236.640
+on	k1	generation	14	wait-append	148.986
+on	k1	generation	15	wait-append	154.002
+on	k1	generation	15	wait-audit	144.207
+on	k1	generation	15	wait-o3	139.466
+on	k1	generation	15	wait-both	160.536
+on	k1	generation	15	wait-reserve	148.045
+on	k1	generation	15	wait-o2	183.198
+on	k1	generation	15	wait-depths	194.218
+on	k1	generation	16	wait-o2	172.757
+on	k1	generation	16	wait-append	145.977
+on	k1	generation	16	wait-audit	138.256
+on	k1	generation	16	wait-o3	134.755
+on	k1	generation	16	wait-depths	137.262
+on	k1	generation	16	wait-reserve	126.815
+on	k1	generation	16	wait-both	126.783
+on	k1	generation	17	wait-audit	131.878
+on	k1	generation	17	wait-both	143.100
+on	k1	generation	17	wait-reserve	157.657
+on	k1	generation	17	wait-o3	137.320
+on	k1	generation	17	wait-o2	156.392
+on	k1	generation	17	wait-depths	143.607
+on	k1	generation	17	wait-append	130.482
+on	k1	generation	18	wait-depths	150.856
+on	k1	generation	18	wait-both	145.284
+on	k1	generation	18	wait-reserve	147.586
+on	k1	generation	18	wait-audit	148.914
+on	k1	generation	18	wait-o2	147.331
+on	k1	generation	18	wait-o3	149.956
+on	k1	generation	18	wait-append	149.068
+on	k1	generation	19	wait-reserve	141.559
+on	k1	generation	19	wait-append	139.014
+on	k1	generation	19	wait-o2	145.445
+on	k1	generation	19	wait-both	174.541
+on	k1	generation	19	wait-audit	156.944
+on	k1	generation	19	wait-o3	153.791
+on	k1	generation	19	wait-depths	137.081
+on	k1	generation	20	wait-depths	127.185
+on	k1	generation	20	wait-audit	149.093
+on	k1	generation	20	wait-o3	184.082
+on	k1	generation	20	wait-reserve	194.921
+on	k1	generation	20	wait-o2	179.434
+on	k1	generation	20	wait-both	138.887
+on	k1	generation	20	wait-append	147.501
+on	k1	generation	21	wait-audit	119.890
+on	k1	generation	21	wait-reserve	122.116
+on	k1	generation	21	wait-append	117.204
+on	k1	generation	21	wait-both	117.842
+on	k1	generation	21	wait-o3	117.973
+on	k1	generation	21	wait-o2	122.804
+on	k1	generation	21	wait-depths	142.386
+on	k1	generation	22	wait-both	116.867
+on	k1	generation	22	wait-depths	135.834
+on	k1	generation	22	wait-audit	129.213
+on	k1	generation	22	wait-append	125.950
+on	k1	generation	22	wait-o2	123.148
+on	k1	generation	22	wait-o3	124.443
+on	k1	generation	22	wait-reserve	122.719
+on	k1	generation	23	wait-o3	119.227
+on	k1	generation	23	wait-audit	125.290
+on	k1	generation	23	wait-append	118.079
+on	k1	generation	23	wait-depths	113.298
+on	k1	generation	23	wait-o2	120.829
+on	k1	generation	23	wait-reserve	136.625
+on	k1	generation	23	wait-both	136.941
+on	k1	generation	24	wait-o2	123.563
+on	k1	generation	24	wait-reserve	135.227
+on	k1	generation	24	wait-depths	122.980
+on	k1	generation	24	wait-o3	120.683
+on	k1	generation	24	wait-append	120.171
+on	k1	generation	24	wait-both	152.098
+on	k1	generation	24	wait-audit	120.752
+on	k1	generation	25	wait-depths	125.910
+on	k1	generation	25	wait-o2	139.636
+on	k1	generation	25	wait-o3	138.886
+on	k1	generation	25	wait-reserve	119.351
+on	k1	generation	25	wait-audit	121.895
+on	k1	generation	25	wait-append	120.107
+on	k1	generation	25	wait-both	116.745
+on	k1	generation	26	wait-both	118.064
+on	k1	generation	26	wait-depths	141.943
+on	k1	generation	26	wait-reserve	117.157
+on	k1	generation	26	wait-audit	118.681
+on	k1	generation	26	wait-o3	115.623
+on	k1	generation	26	wait-append	113.050
+on	k1	generation	26	wait-o2	111.721
+on	k1	generation	27	wait-reserve	116.249
+on	k1	generation	27	wait-o3	143.350
+on	k1	generation	27	wait-both	117.843
+on	k1	generation	27	wait-audit	123.908
+on	k1	generation	27	wait-append	119.970
+on	k1	generation	27	wait-depths	121.922
+on	k1	generation	27	wait-o2	146.429
+on	k1	generation	28	wait-audit	138.425
+on	k1	generation	28	wait-o2	129.034
+on	k1	generation	28	wait-reserve	135.976
+on	k1	generation	28	wait-depths	139.863
+on	k1	generation	28	wait-append	139.117
+on	k1	generation	28	wait-both	153.934
+on	k1	generation	28	wait-o3	144.057
+on	k1	generation	29	wait-depths	138.023
+on	k1	generation	29	wait-audit	136.518
+on	k1	generation	29	wait-o2	128.506
+on	k1	generation	29	wait-o3	127.046
+on	k1	generation	29	wait-both	129.995
+on	k1	generation	29	wait-reserve	138.426
+on	k1	generation	29	wait-append	149.289
+on	k1	wait planning	0	wait-o2	1.594
+on	k1	wait planning	0	wait-both	1.504
+on	k1	wait planning	0	wait-audit	1.903
+on	k1	wait planning	0	wait-reserve	1.396
+on	k1	wait planning	0	wait-o3	1.611
+on	k1	wait planning	0	wait-append	1.481
+on	k1	wait planning	0	wait-depths	2.250
+on	k1	wait planning	1	wait-append	1.576
+on	k1	wait planning	1	wait-reserve	2.544
+on	k1	wait planning	1	wait-o2	1.500
+on	k1	wait planning	1	wait-depths	3.066
+on	k1	wait planning	1	wait-o3	1.516
+on	k1	wait planning	1	wait-both	1.581
+on	k1	wait planning	1	wait-audit	1.512
+on	k1	wait planning	2	wait-depths	2.585
+on	k1	wait planning	2	wait-audit	1.771
+on	k1	wait planning	2	wait-both	1.979
+on	k1	wait planning	2	wait-reserve	2.020
+on	k1	wait planning	2	wait-o2	1.659
+on	k1	wait planning	2	wait-o3	1.480
+on	k1	wait planning	2	wait-append	1.778
+on	k1	wait planning	3	wait-depths	2.532
+on	k1	wait planning	3	wait-o2	1.582
+on	k1	wait planning	3	wait-audit	1.382
+on	k1	wait planning	3	wait-o3	1.500
+on	k1	wait planning	3	wait-reserve	1.318
+on	k1	wait planning	3	wait-both	1.332
+on	k1	wait planning	3	wait-append	1.347
+on	k1	wait planning	4	wait-o2	1.557
+on	k1	wait planning	4	wait-audit	1.899
+on	k1	wait planning	4	wait-both	1.568
+on	k1	wait planning	4	wait-reserve	1.516
+on	k1	wait planning	4	wait-append	1.758
+on	k1	wait planning	4	wait-depths	2.405
+on	k1	wait planning	4	wait-o3	2.082
+on	k1	wait planning	5	wait-o3	1.484
+on	k1	wait planning	5	wait-audit	2.557
+on	k1	wait planning	5	wait-depths	3.900
+on	k1	wait planning	5	wait-o2	2.708
+on	k1	wait planning	5	wait-both	1.914
+on	k1	wait planning	5	wait-reserve	1.381
+on	k1	wait planning	5	wait-append	1.577
+on	k1	wait planning	6	wait-audit	1.750
+on	k1	wait planning	6	wait-o3	1.587
+on	k1	wait planning	6	wait-reserve	1.308
+on	k1	wait planning	6	wait-both	1.483
+on	k1	wait planning	6	wait-append	1.460
+on	k1	wait planning	6	wait-depths	2.390
+on	k1	wait planning	6	wait-o2	1.643
+on	k1	wait planning	7	wait-depths	2.447
+on	k1	wait planning	7	wait-o3	1.448
+on	k1	wait planning	7	wait-audit	2.565
+on	k1	wait planning	7	wait-o2	2.569
+on	k1	wait planning	7	wait-reserve	2.033
+on	k1	wait planning	7	wait-append	1.912
+on	k1	wait planning	7	wait-both	1.303
+on	k1	wait planning	8	wait-audit	1.398
+on	k1	wait planning	8	wait-reserve	1.264
+on	k1	wait planning	8	wait-append	1.554
+on	k1	wait planning	8	wait-both	1.410
+on	k1	wait planning	8	wait-depths	2.252
+on	k1	wait planning	8	wait-o2	1.470
+on	k1	wait planning	8	wait-o3	1.440
+on	k1	wait planning	9	wait-depths	2.428
+on	k1	wait planning	9	wait-o2	1.372
+on	k1	wait planning	9	wait-audit	1.364
+on	k1	wait planning	9	wait-both	1.549
+on	k1	wait planning	9	wait-append	1.441
+on	k1	wait planning	9	wait-o3	1.410
+on	k1	wait planning	9	wait-reserve	2.067
+on	k1	wait planning	10	wait-reserve	1.343
+on	k1	wait planning	10	wait-both	1.535
+on	k1	wait planning	10	wait-depths	2.474
+on	k1	wait planning	10	wait-append	1.422
+on	k1	wait planning	10	wait-audit	1.412
+on	k1	wait planning	10	wait-o3	1.349
+on	k1	wait planning	10	wait-o2	1.706
+on	k1	wait planning	11	wait-depths	2.346
+on	k1	wait planning	11	wait-o3	1.638
+on	k1	wait planning	11	wait-reserve	1.346
+on	k1	wait planning	11	wait-append	2.551
+on	k1	wait planning	11	wait-audit	1.596
+on	k1	wait planning	11	wait-both	1.609
+on	k1	wait planning	11	wait-o2	1.868
+on	k1	wait planning	12	wait-reserve	1.306
+on	k1	wait planning	12	wait-audit	1.506
+on	k1	wait planning	12	wait-append	1.749
+on	k1	wait planning	12	wait-o3	1.530
+on	k1	wait planning	12	wait-depths	2.619
+on	k1	wait planning	12	wait-o2	1.883
+on	k1	wait planning	12	wait-both	1.729
+on	k1	wait planning	13	wait-reserve	1.671
+on	k1	wait planning	13	wait-append	1.763
+on	k1	wait planning	13	wait-o2	1.866
+on	k1	wait planning	13	wait-both	1.611
+on	k1	wait planning	13	wait-audit	1.944
+on	k1	wait planning	13	wait-depths	2.486
+on	k1	wait planning	13	wait-o3	1.577
+on	k1	wait planning	14	wait-both	1.864
+on	k1	wait planning	14	wait-audit	1.980
+on	k1	wait planning	14	wait-reserve	1.578
+on	k1	wait planning	14	wait-depths	2.673
+on	k1	wait planning	14	wait-append	1.674
+on	k1	wait planning	14	wait-o3	1.681
+on	k1	wait planning	14	wait-o2	2.345
+on	k1	wait planning	15	wait-audit	1.776
+on	k1	wait planning	15	wait-depths	2.767
+on	k1	wait planning	15	wait-reserve	1.474
+on	k1	wait planning	15	wait-o3	1.610
+on	k1	wait planning	15	wait-o2	2.909
+on	k1	wait planning	15	wait-both	2.462
+on	k1	wait planning	15	wait-append	1.911
+on	k1	wait planning	16	wait-both	1.717
+on	k1	wait planning	16	wait-audit	1.640
+on	k1	wait planning	16	wait-reserve	1.341
+on	k1	wait planning	16	wait-o2	1.595
+on	k1	wait planning	16	wait-o3	2.503
+on	k1	wait planning	16	wait-depths	2.531
+on	k1	wait planning	16	wait-append	2.338
+on	k1	wait planning	17	wait-depths	4.138
+on	k1	wait planning	17	wait-both	2.283
+on	k1	wait planning	17	wait-o3	2.471
+on	k1	wait planning	17	wait-audit	2.697
+on	k1	wait planning	17	wait-reserve	2.236
+on	k1	wait planning	17	wait-o2	2.670
+on	k1	wait planning	17	wait-append	2.653
+on	k1	wait planning	18	wait-o3	2.302
+on	k1	wait planning	18	wait-both	2.335
+on	k1	wait planning	18	wait-depths	4.286
+on	k1	wait planning	18	wait-audit	2.531
+on	k1	wait planning	18	wait-reserve	2.295
+on	k1	wait planning	18	wait-o2	2.372
+on	k1	wait planning	18	wait-append	2.536
+on	k1	wait planning	19	wait-o2	1.706
+on	k1	wait planning	19	wait-append	1.377
+on	k1	wait planning	19	wait-both	1.487
+on	k1	wait planning	19	wait-reserve	1.420
+on	k1	wait planning	19	wait-audit	1.440
+on	k1	wait planning	19	wait-depths	2.559
+on	k1	wait planning	19	wait-o3	2.347
+on	k1	wait planning	20	wait-reserve	1.340
+on	k1	wait planning	20	wait-o2	1.514
+on	k1	wait planning	20	wait-append	2.346
+on	k1	wait planning	20	wait-both	1.692
+on	k1	wait planning	20	wait-o3	2.450
+on	k1	wait planning	20	wait-depths	3.822
+on	k1	wait planning	20	wait-audit	2.302
+on	k1	wait planning	21	wait-depths	4.452
+on	k1	wait planning	21	wait-audit	2.532
+on	k1	wait planning	21	wait-o2	2.585
+on	k1	wait planning	21	wait-append	2.390
+on	k1	wait planning	21	wait-both	1.936
+on	k1	wait planning	21	wait-o3	2.550
+on	k1	wait planning	21	wait-reserve	2.613
+on	k1	wait planning	22	wait-o2	2.501
+on	k1	wait planning	22	wait-reserve	3.249
+on	k1	wait planning	22	wait-audit	3.409
+on	k1	wait planning	22	wait-both	3.040
+on	k1	wait planning	22	wait-append	3.445
+on	k1	wait planning	22	wait-depths	4.652
+on	k1	wait planning	22	wait-o3	3.124
+on	k1	wait planning	23	wait-append	3.726
+on	k1	wait planning	23	wait-o2	3.071
+on	k1	wait planning	23	wait-o3	3.661
+on	k1	wait planning	23	wait-audit	3.115
+on	k1	wait planning	23	wait-depths	5.257
+on	k1	wait planning	23	wait-both	2.734
+on	k1	wait planning	23	wait-reserve	2.450
+off	k0-pgr2	generation	0	wait-audit	140.857
+off	k0-pgr2	generation	0	wait-both	128.168
+off	k0-pgr2	generation	0	wait-depths	129.920
+off	k0-pgr2	generation	0	wait-reserve	132.028
+off	k0-pgr2	generation	0	wait-o2	126.136
+off	k0-pgr2	generation	0	wait-o3	131.157
+off	k0-pgr2	generation	0	wait-append	157.023
+off	k0-pgr2	generation	1	wait-append	148.745
+off	k0-pgr2	generation	1	wait-both	141.297
+off	k0-pgr2	generation	1	wait-o2	139.336
+off	k0-pgr2	generation	1	wait-reserve	137.138
+off	k0-pgr2	generation	1	wait-depths	134.031
+off	k0-pgr2	generation	1	wait-audit	127.818
+off	k0-pgr2	generation	1	wait-o3	146.895
+off	k0-pgr2	generation	2	wait-append	131.494
+off	k0-pgr2	generation	2	wait-depths	120.456
+off	k0-pgr2	generation	2	wait-reserve	118.768
+off	k0-pgr2	generation	2	wait-audit	151.269
+off	k0-pgr2	generation	2	wait-o2	131.342
+off	k0-pgr2	generation	2	wait-both	147.972
+off	k0-pgr2	generation	2	wait-o3	135.279
+off	k0-pgr2	generation	3	wait-append	123.411
+off	k0-pgr2	generation	3	wait-both	129.426
+off	k0-pgr2	generation	3	wait-reserve	138.142
+off	k0-pgr2	generation	3	wait-audit	137.365
+off	k0-pgr2	generation	3	wait-depths	135.615
+off	k0-pgr2	generation	3	wait-o2	135.691
+off	k0-pgr2	generation	3	wait-o3	174.240
+off	k0-pgr2	generation	4	wait-reserve	148.786
+off	k0-pgr2	generation	4	wait-append	148.323
+off	k0-pgr2	generation	4	wait-o2	152.153
+off	k0-pgr2	generation	4	wait-audit	147.744
+off	k0-pgr2	generation	4	wait-depths	145.640
+off	k0-pgr2	generation	4	wait-o3	158.371
+off	k0-pgr2	generation	4	wait-both	145.667
+off	k0-pgr2	generation	5	wait-both	150.060
+off	k0-pgr2	generation	5	wait-o2	151.392
+off	k0-pgr2	generation	5	wait-reserve	152.239
+off	k0-pgr2	generation	5	wait-depths	154.722
+off	k0-pgr2	generation	5	wait-audit	185.249
+off	k0-pgr2	generation	5	wait-append	177.165
+off	k0-pgr2	generation	5	wait-o3	139.988
+off	k0-pgr2	generation	6	wait-append	173.520
+off	k0-pgr2	generation	6	wait-both	211.963
+off	k0-pgr2	generation	6	wait-depths	219.526
+off	k0-pgr2	generation	6	wait-reserve	235.727
+off	k0-pgr2	generation	6	wait-o2	216.255
+off	k0-pgr2	generation	6	wait-audit	215.276
+off	k0-pgr2	generation	6	wait-o3	187.369
+off	k0-pgr2	generation	7	wait-append	206.773
+off	k0-pgr2	generation	7	wait-reserve	205.548
+off	k0-pgr2	generation	7	wait-o3	198.394
+off	k0-pgr2	generation	7	wait-audit	206.342
+off	k0-pgr2	generation	7	wait-o2	178.867
+off	k0-pgr2	generation	7	wait-both	156.339
+off	k0-pgr2	generation	7	wait-depths	161.287
+off	k0-pgr2	generation	8	wait-depths	179.961
+off	k0-pgr2	generation	8	wait-reserve	198.815
+off	k0-pgr2	generation	8	wait-append	194.651
+off	k0-pgr2	generation	8	wait-audit	155.936
+off	k0-pgr2	generation	8	wait-o2	132.205
+off	k0-pgr2	generation	8	wait-o3	136.454
+off	k0-pgr2	generation	8	wait-both	135.602
+off	k0-pgr2	generation	9	wait-reserve	134.530
+off	k0-pgr2	generation	9	wait-audit	143.285
+off	k0-pgr2	generation	9	wait-depths	144.590
+off	k0-pgr2	generation	9	wait-append	157.810
+off	k0-pgr2	generation	9	wait-o2	168.016
+off	k0-pgr2	generation	9	wait-both	140.870
+off	k0-pgr2	generation	9	wait-o3	149.724
+off	k0-pgr2	generation	10	wait-depths	142.021
+off	k0-pgr2	generation	10	wait-audit	193.529
+off	k0-pgr2	generation	10	wait-o2	199.976
+off	k0-pgr2	generation	10	wait-append	200.920
+off	k0-pgr2	generation	10	wait-both	163.161
+off	k0-pgr2	generation	10	wait-reserve	130.956
+off	k0-pgr2	generation	10	wait-o3	147.738
+off	k0-pgr2	generation	11	wait-both	196.307
+off	k0-pgr2	generation	11	wait-o2	200.366
+off	k0-pgr2	generation	11	wait-depths	212.182
+off	k0-pgr2	generation	11	wait-o3	204.881
+off	k0-pgr2	generation	11	wait-append	195.925
+off	k0-pgr2	generation	11	wait-reserve	196.586
+off	k0-pgr2	generation	11	wait-audit	206.783
+off	k0-pgr2	generation	12	wait-o3	149.690
+off	k0-pgr2	generation	12	wait-append	128.887
+off	k0-pgr2	generation	12	wait-reserve	132.496
+off	k0-pgr2	generation	12	wait-audit	138.969
+off	k0-pgr2	generation	12	wait-both	146.232
+off	k0-pgr2	generation	12	wait-depths	150.330
+off	k0-pgr2	generation	12	wait-o2	173.471
+off	k0-pgr2	generation	13	wait-both	154.979
+off	k0-pgr2	generation	13	wait-o2	144.539
+off	k0-pgr2	generation	13	wait-audit	154.290
+off	k0-pgr2	generation	13	wait-append	156.581
+off	k0-pgr2	generation	13	wait-reserve	192.011
+off	k0-pgr2	generation	13	wait-depths	197.028
+off	k0-pgr2	generation	13	wait-o3	199.069
+off	k0-pgr2	generation	14	wait-audit	196.516
+off	k0-pgr2	generation	14	wait-depths	161.743
+off	k0-pgr2	generation	14	wait-o3	144.203
+off	k0-pgr2	generation	14	wait-both	135.114
+off	k0-pgr2	generation	14	wait-append	144.081
+off	k0-pgr2	generation	14	wait-o2	136.487
+off	k0-pgr2	generation	14	wait-reserve	138.343
+off	k0-pgr2	generation	15	wait-both	129.548
+off	k0-pgr2	generation	15	wait-o2	131.570
+off	k0-pgr2	generation	15	wait-append	184.776
+off	k0-pgr2	generation	15	wait-depths	196.072
+off	k0-pgr2	generation	15	wait-audit	161.100
+off	k0-pgr2	generation	15	wait-reserve	162.267
+off	k0-pgr2	generation	15	wait-o3	171.376
+off	k0-pgr2	generation	16	wait-both	164.899
+off	k0-pgr2	generation	16	wait-audit	161.209
+off	k0-pgr2	generation	16	wait-o2	158.884
+off	k0-pgr2	generation	16	wait-append	153.776
+off	k0-pgr2	generation	16	wait-depths	154.000
+off	k0-pgr2	generation	16	wait-o3	190.162
+off	k0-pgr2	generation	16	wait-reserve	152.199
+off	k0-pgr2	generation	17	wait-o3	169.689
+off	k0-pgr2	generation	17	wait-depths	249.190
+off	k0-pgr2	generation	17	wait-append	224.074
+off	k0-pgr2	generation	17	wait-audit	139.225
+off	k0-pgr2	generation	17	wait-o2	156.996
+off	k0-pgr2	generation	17	wait-both	144.064
+off	k0-pgr2	generation	17	wait-reserve	136.726
+off	k0-pgr2	generation	18	wait-depths	132.548
+off	k0-pgr2	generation	18	wait-o2	134.159
+off	k0-pgr2	generation	18	wait-reserve	130.308
+off	k0-pgr2	generation	18	wait-o3	142.534
+off	k0-pgr2	generation	18	wait-append	180.576
+off	k0-pgr2	generation	18	wait-both	151.885
+off	k0-pgr2	generation	18	wait-audit	169.257
+off	k0-pgr2	generation	19	wait-audit	146.365
+off	k0-pgr2	generation	19	wait-reserve	123.705
+off	k0-pgr2	generation	19	wait-append	122.756
+off	k0-pgr2	generation	19	wait-o3	121.298
+off	k0-pgr2	generation	19	wait-o2	182.245
+off	k0-pgr2	generation	19	wait-both	145.284
+off	k0-pgr2	generation	19	wait-depths	129.495
+off	k0-pgr2	generation	20	wait-append	130.382
+off	k0-pgr2	generation	20	wait-o3	125.384
+off	k0-pgr2	generation	20	wait-audit	123.589
+off	k0-pgr2	generation	20	wait-depths	129.015
+off	k0-pgr2	generation	20	wait-both	157.705
+off	k0-pgr2	generation	20	wait-o2	122.197
+off	k0-pgr2	generation	20	wait-reserve	114.845
+off	k0-pgr2	generation	21	wait-both	114.795
+off	k0-pgr2	generation	21	wait-append	114.487
+off	k0-pgr2	generation	21	wait-audit	114.431
+off	k0-pgr2	generation	21	wait-o3	115.034
+off	k0-pgr2	generation	21	wait-reserve	113.354
+off	k0-pgr2	generation	21	wait-depths	113.335
+off	k0-pgr2	generation	21	wait-o2	113.535
+off	k0-pgr2	generation	22	wait-audit	115.393
+off	k0-pgr2	generation	22	wait-reserve	115.175
+off	k0-pgr2	generation	22	wait-append	114.554
+off	k0-pgr2	generation	22	wait-depths	120.091
+off	k0-pgr2	generation	22	wait-o3	120.503
+off	k0-pgr2	generation	22	wait-o2	123.293
+off	k0-pgr2	generation	22	wait-both	125.383
+off	k0-pgr2	generation	23	wait-audit	121.132
+off	k0-pgr2	generation	23	wait-reserve	135.833
+off	k0-pgr2	generation	23	wait-depths	123.576
+off	k0-pgr2	generation	23	wait-o3	128.068
+off	k0-pgr2	generation	23	wait-o2	124.721
+off	k0-pgr2	generation	23	wait-append	128.415
+off	k0-pgr2	generation	23	wait-both	129.642
+off	k0-pgr2	generation	24	wait-append	120.198
+off	k0-pgr2	generation	24	wait-reserve	129.865
+off	k0-pgr2	generation	24	wait-o2	129.866
+off	k0-pgr2	generation	24	wait-depths	140.567
+off	k0-pgr2	generation	24	wait-both	134.363
+off	k0-pgr2	generation	24	wait-audit	144.371
+off	k0-pgr2	generation	24	wait-o3	150.457
+off	k0-pgr2	generation	25	wait-reserve	142.008
+off	k0-pgr2	generation	25	wait-both	137.743
+off	k0-pgr2	generation	25	wait-depths	138.736
+off	k0-pgr2	generation	25	wait-append	136.626
+off	k0-pgr2	generation	25	wait-o2	142.197
+off	k0-pgr2	generation	25	wait-o3	142.772
+off	k0-pgr2	generation	25	wait-audit	140.765
+off	k0-pgr2	generation	26	wait-both	135.036
+off	k0-pgr2	generation	26	wait-reserve	136.544
+off	k0-pgr2	generation	26	wait-o3	141.622
+off	k0-pgr2	generation	26	wait-o2	136.889
+off	k0-pgr2	generation	26	wait-depths	135.027
+off	k0-pgr2	generation	26	wait-audit	143.464
+off	k0-pgr2	generation	26	wait-append	125.089
+off	k0-pgr2	generation	27	wait-reserve	123.678
+off	k0-pgr2	generation	27	wait-o3	118.400
+off	k0-pgr2	generation	27	wait-both	117.407
+off	k0-pgr2	generation	27	wait-depths	119.743
+off	k0-pgr2	generation	27	wait-append	118.306
+off	k0-pgr2	generation	27	wait-o2	111.523
+off	k0-pgr2	generation	27	wait-audit	122.971
+off	k0-pgr2	generation	28	wait-reserve	109.823
+off	k0-pgr2	generation	28	wait-o3	114.350
+off	k0-pgr2	generation	28	wait-depths	113.873
+off	k0-pgr2	generation	28	wait-audit	115.437
+off	k0-pgr2	generation	28	wait-o2	116.472
+off	k0-pgr2	generation	28	wait-both	109.057
+off	k0-pgr2	generation	28	wait-append	110.480
+off	k0-pgr2	generation	29	wait-audit	110.830
+off	k0-pgr2	generation	29	wait-depths	119.788
+off	k0-pgr2	generation	29	wait-reserve	111.571
+off	k0-pgr2	generation	29	wait-both	111.031
+off	k0-pgr2	generation	29	wait-append	113.585
+off	k0-pgr2	generation	29	wait-o2	109.011
+off	k0-pgr2	generation	29	wait-o3	113.524
+off	k0-pgr2	wait planning	0	wait-append	0.792
+off	k0-pgr2	wait planning	0	wait-o3	0.819
+off	k0-pgr2	wait planning	0	wait-o2	0.799
+off	k0-pgr2	wait planning	0	wait-reserve	0.690
+off	k0-pgr2	wait planning	0	wait-both	0.821
+off	k0-pgr2	wait planning	0	wait-depths	0.928
+off	k0-pgr2	wait planning	0	wait-audit	0.746
+off	k0-pgr2	wait planning	1	wait-audit	0.773
+off	k0-pgr2	wait planning	1	wait-o3	0.774
+off	k0-pgr2	wait planning	1	wait-reserve	0.641
+off	k0-pgr2	wait planning	1	wait-depths	0.911
+off	k0-pgr2	wait planning	1	wait-append	0.805
+off	k0-pgr2	wait planning	1	wait-both	0.779
+off	k0-pgr2	wait planning	1	wait-o2	0.774
+off	k0-pgr2	wait planning	2	wait-o3	0.841
+off	k0-pgr2	wait planning	2	wait-depths	0.990
+off	k0-pgr2	wait planning	2	wait-audit	0.879
+off	k0-pgr2	wait planning	2	wait-reserve	0.818
+off	k0-pgr2	wait planning	2	wait-o2	0.907
+off	k0-pgr2	wait planning	2	wait-append	0.954
+off	k0-pgr2	wait planning	2	wait-both	0.879
+off	k0-pgr2	wait planning	3	wait-append	0.899
+off	k0-pgr2	wait planning	3	wait-depths	1.078
+off	k0-pgr2	wait planning	3	wait-both	0.879
+off	k0-pgr2	wait planning	3	wait-o2	0.886
+off	k0-pgr2	wait planning	3	wait-o3	0.898
+off	k0-pgr2	wait planning	3	wait-audit	0.832
+off	k0-pgr2	wait planning	3	wait-reserve	0.698
+off	k0-pgr2	wait planning	4	wait-o2	0.808
+off	k0-pgr2	wait planning	4	wait-o3	0.771
+off	k0-pgr2	wait planning	4	wait-append	0.942
+off	k0-pgr2	wait planning	4	wait-both	0.944
+off	k0-pgr2	wait planning	4	wait-audit	0.884
+off	k0-pgr2	wait planning	4	wait-reserve	0.912
+off	k0-pgr2	wait planning	4	wait-depths	1.067
+off	k0-pgr2	wait planning	5	wait-depths	1.090
+off	k0-pgr2	wait planning	5	wait-append	0.853
+off	k0-pgr2	wait planning	5	wait-both	0.927
+off	k0-pgr2	wait planning	5	wait-audit	0.773
+off	k0-pgr2	wait planning	5	wait-o2	0.811
+off	k0-pgr2	wait planning	5	wait-reserve	0.639
+off	k0-pgr2	wait planning	5	wait-o3	0.793
+off	k0-pgr2	wait planning	6	wait-both	0.786
+off	k0-pgr2	wait planning	6	wait-o3	0.833
+off	k0-pgr2	wait planning	6	wait-reserve	0.821
+off	k0-pgr2	wait planning	6	wait-audit	0.751
+off	k0-pgr2	wait planning	6	wait-depths	0.924
+off	k0-pgr2	wait planning	6	wait-o2	0.763
+off	k0-pgr2	wait planning	6	wait-append	0.757
+off	k0-pgr2	wait planning	7	wait-reserve	0.704
+off	k0-pgr2	wait planning	7	wait-o2	0.774
+off	k0-pgr2	wait planning	7	wait-both	0.772
+off	k0-pgr2	wait planning	7	wait-audit	0.760
+off	k0-pgr2	wait planning	7	wait-depths	0.904
+off	k0-pgr2	wait planning	7	wait-o3	0.867
+off	k0-pgr2	wait planning	7	wait-append	0.776
+off	k0-pgr2	wait planning	8	wait-both	0.770
+off	k0-pgr2	wait planning	8	wait-o3	0.798
+off	k0-pgr2	wait planning	8	wait-append	0.797
+off	k0-pgr2	wait planning	8	wait-depths	0.927
+off	k0-pgr2	wait planning	8	wait-o2	0.862
+off	k0-pgr2	wait planning	8	wait-audit	0.791
+off	k0-pgr2	wait planning	8	wait-reserve	0.665
+off	k0-pgr2	wait planning	9	wait-both	0.789
+off	k0-pgr2	wait planning	9	wait-audit	0.804
+off	k0-pgr2	wait planning	9	wait-depths	0.914
+off	k0-pgr2	wait planning	9	wait-o3	0.761
+off	k0-pgr2	wait planning	9	wait-o2	0.767
+off	k0-pgr2	wait planning	9	wait-append	0.775
+off	k0-pgr2	wait planning	9	wait-reserve	0.723
+off	k0-pgr2	wait planning	10	wait-reserve	0.703
+off	k0-pgr2	wait planning	10	wait-both	0.782
+off	k0-pgr2	wait planning	10	wait-append	0.783
+off	k0-pgr2	wait planning	10	wait-depths	0.909
+off	k0-pgr2	wait planning	10	wait-audit	0.739
+off	k0-pgr2	wait planning	10	wait-o2	0.759
+off	k0-pgr2	wait planning	10	wait-o3	0.737
+off	k0-pgr2	wait planning	11	wait-reserve	0.644
+off	k0-pgr2	wait planning	11	wait-audit	0.742
+off	k0-pgr2	wait planning	11	wait-depths	0.925
+off	k0-pgr2	wait planning	11	wait-o3	0.773
+off	k0-pgr2	wait planning	11	wait-o2	0.752
+off	k0-pgr2	wait planning	11	wait-both	0.761
+off	k0-pgr2	wait planning	11	wait-append	0.776
+off	k0-pgr2	wait planning	12	wait-o2	1.141
+off	k0-pgr2	wait planning	12	wait-append	0.762
+off	k0-pgr2	wait planning	12	wait-reserve	0.656
+off	k0-pgr2	wait planning	12	wait-depths	0.902
+off	k0-pgr2	wait planning	12	wait-audit	0.738
+off	k0-pgr2	wait planning	12	wait-o3	0.749
+off	k0-pgr2	wait planning	12	wait-both	0.739
+off	k0-pgr2	wait planning	13	wait-audit	0.749
+off	k0-pgr2	wait planning	13	wait-depths	0.896
+off	k0-pgr2	wait planning	13	wait-reserve	0.637
+off	k0-pgr2	wait planning	13	wait-o3	0.754
+off	k0-pgr2	wait planning	13	wait-both	0.765
+off	k0-pgr2	wait planning	13	wait-append	0.778
+off	k0-pgr2	wait planning	13	wait-o2	0.783
+off	k0-pgr2	wait planning	14	wait-append	0.756
+off	k0-pgr2	wait planning	14	wait-o3	0.769
+off	k0-pgr2	wait planning	14	wait-audit	0.764
+off	k0-pgr2	wait planning	14	wait-reserve	0.647
+off	k0-pgr2	wait planning	14	wait-depths	0.940
+off	k0-pgr2	wait planning	14	wait-both	0.787
+off	k0-pgr2	wait planning	14	wait-o2	0.805
+off	k0-pgr2	wait planning	15	wait-o3	0.778
+off	k0-pgr2	wait planning	15	wait-depths	0.975
+off	k0-pgr2	wait planning	15	wait-reserve	0.697
+off	k0-pgr2	wait planning	15	wait-append	0.917
+off	k0-pgr2	wait planning	15	wait-both	0.783
+off	k0-pgr2	wait planning	15	wait-o2	1.137
+off	k0-pgr2	wait planning	15	wait-audit	1.005
+off	k0-pgr2	wait planning	16	wait-reserve	0.789
+off	k0-pgr2	wait planning	16	wait-both	0.889
+off	k0-pgr2	wait planning	16	wait-append	1.019
+off	k0-pgr2	wait planning	16	wait-o3	1.640
+off	k0-pgr2	wait planning	16	wait-depths	1.074
+off	k0-pgr2	wait planning	16	wait-audit	1.022
+off	k0-pgr2	wait planning	16	wait-o2	0.933
+off	k0-pgr2	wait planning	17	wait-audit	0.955
+off	k0-pgr2	wait planning	17	wait-o3	0.985
+off	k0-pgr2	wait planning	17	wait-reserve	0.723
+off	k0-pgr2	wait planning	17	wait-append	0.948
+off	k0-pgr2	wait planning	17	wait-depths	1.139
+off	k0-pgr2	wait planning	17	wait-o2	1.006
+off	k0-pgr2	wait planning	17	wait-both	0.846
+off	k0-pgr2	wait planning	18	wait-o3	0.866
+off	k0-pgr2	wait planning	18	wait-both	0.826
+off	k0-pgr2	wait planning	18	wait-audit	0.797
+off	k0-pgr2	wait planning	18	wait-depths	1.016
+off	k0-pgr2	wait planning	18	wait-reserve	0.740
+off	k0-pgr2	wait planning	18	wait-append	0.907
+off	k0-pgr2	wait planning	18	wait-o2	0.784
+off	k0-pgr2	wait planning	19	wait-o3	0.786
+off	k0-pgr2	wait planning	19	wait-both	0.772
+off	k0-pgr2	wait planning	19	wait-depths	0.942
+off	k0-pgr2	wait planning	19	wait-append	0.781
+off	k0-pgr2	wait planning	19	wait-reserve	0.634
+off	k0-pgr2	wait planning	19	wait-audit	0.750
+off	k0-pgr2	wait planning	19	wait-o2	0.756
+off	k0-pgr2	wait planning	20	wait-both	0.745
+off	k0-pgr2	wait planning	20	wait-depths	0.916
+off	k0-pgr2	wait planning	20	wait-reserve	0.650
+off	k0-pgr2	wait planning	20	wait-audit	0.755
+off	k0-pgr2	wait planning	20	wait-o3	0.747
+off	k0-pgr2	wait planning	20	wait-append	0.753
+off	k0-pgr2	wait planning	20	wait-o2	0.753
+off	k0-pgr2	wait planning	21	wait-reserve	0.643
+off	k0-pgr2	wait planning	21	wait-both	0.773
+off	k0-pgr2	wait planning	21	wait-audit	0.716
+off	k0-pgr2	wait planning	21	wait-o3	0.754
+off	k0-pgr2	wait planning	21	wait-append	0.808
+off	k0-pgr2	wait planning	21	wait-depths	0.893
+off	k0-pgr2	wait planning	21	wait-o2	0.758
+off	k0-pgr2	wait planning	22	wait-depths	0.912
+off	k0-pgr2	wait planning	22	wait-append	0.810
+off	k0-pgr2	wait planning	22	wait-o2	0.741
+off	k0-pgr2	wait planning	22	wait-reserve	0.643
+off	k0-pgr2	wait planning	22	wait-audit	0.766
+off	k0-pgr2	wait planning	22	wait-o3	0.800
+off	k0-pgr2	wait planning	22	wait-both	0.830
+off	k0-pgr2	wait planning	23	wait-audit	0.795
+off	k0-pgr2	wait planning	23	wait-reserve	0.662
+off	k0-pgr2	wait planning	23	wait-o3	0.775
+off	k0-pgr2	wait planning	23	wait-append	0.789
+off	k0-pgr2	wait planning	23	wait-both	0.761
+off	k0-pgr2	wait planning	23	wait-o2	0.754
+off	k0-pgr2	wait planning	23	wait-depths	0.891
+off	k1	generation	0	wait-depths	117.061
+off	k1	generation	0	wait-both	116.208
+off	k1	generation	0	wait-audit	117.249
+off	k1	generation	0	wait-o2	114.842
+off	k1	generation	0	wait-o3	112.905
+off	k1	generation	0	wait-reserve	114.075
+off	k1	generation	0	wait-append	110.131
+off	k1	generation	1	wait-append	108.323
+off	k1	generation	1	wait-reserve	108.608
+off	k1	generation	1	wait-both	110.214
+off	k1	generation	1	wait-o3	109.732
+off	k1	generation	1	wait-o2	108.577
+off	k1	generation	1	wait-audit	109.313
+off	k1	generation	1	wait-depths	109.230
+off	k1	generation	2	wait-depths	110.391
+off	k1	generation	2	wait-audit	109.012
+off	k1	generation	2	wait-reserve	108.890
+off	k1	generation	2	wait-append	108.142
+off	k1	generation	2	wait-o2	111.174
+off	k1	generation	2	wait-o3	111.063
+off	k1	generation	2	wait-both	111.051
+off	k1	generation	3	wait-audit	110.809
+off	k1	generation	3	wait-both	109.991
+off	k1	generation	3	wait-o2	111.967
+off	k1	generation	3	wait-append	117.420
+off	k1	generation	3	wait-reserve	109.640
+off	k1	generation	3	wait-o3	109.877
+off	k1	generation	3	wait-depths	111.167
+off	k1	generation	4	wait-append	108.219
+off	k1	generation	4	wait-o3	111.618
+off	k1	generation	4	wait-audit	110.128
+off	k1	generation	4	wait-depths	111.053
+off	k1	generation	4	wait-reserve	112.038
+off	k1	generation	4	wait-o2	111.920
+off	k1	generation	4	wait-both	110.439
+off	k1	generation	5	wait-both	109.773
+off	k1	generation	5	wait-o3	112.186
+off	k1	generation	5	wait-audit	111.936
+off	k1	generation	5	wait-o2	111.829
+off	k1	generation	5	wait-append	111.870
+off	k1	generation	5	wait-reserve	108.829
+off	k1	generation	5	wait-depths	115.920
+off	k1	generation	6	wait-depths	117.810
+off	k1	generation	6	wait-o2	110.874
+off	k1	generation	6	wait-reserve	113.641
+off	k1	generation	6	wait-o3	117.416
+off	k1	generation	6	wait-audit	117.630
+off	k1	generation	6	wait-both	113.537
+off	k1	generation	6	wait-append	110.473
+off	k1	generation	7	wait-depths	110.604
+off	k1	generation	7	wait-append	108.434
+off	k1	generation	7	wait-both	116.429
+off	k1	generation	7	wait-o3	109.935
+off	k1	generation	7	wait-o2	109.906
+off	k1	generation	7	wait-reserve	110.527
+off	k1	generation	7	wait-audit	114.375
+off	k1	generation	8	wait-both	116.319
+off	k1	generation	8	wait-audit	118.624
+off	k1	generation	8	wait-o3	119.027
+off	k1	generation	8	wait-reserve	112.291
+off	k1	generation	8	wait-append	117.521
+off	k1	generation	8	wait-o2	113.292
+off	k1	generation	8	wait-depths	111.776
+off	k1	generation	9	wait-o2	108.081
+off	k1	generation	9	wait-depths	114.466
+off	k1	generation	9	wait-append	116.955
+off	k1	generation	9	wait-both	111.328
+off	k1	generation	9	wait-reserve	124.392
+off	k1	generation	9	wait-audit	113.334
+off	k1	generation	9	wait-o3	108.577
+off	k1	generation	10	wait-o2	107.045
+off	k1	generation	10	wait-depths	108.411
+off	k1	generation	10	wait-o3	111.331
+off	k1	generation	10	wait-append	114.769
+off	k1	generation	10	wait-audit	114.281
+off	k1	generation	10	wait-reserve	122.292
+off	k1	generation	10	wait-both	124.681
+off	k1	generation	11	wait-both	114.559
+off	k1	generation	11	wait-o2	117.606
+off	k1	generation	11	wait-reserve	116.614
+off	k1	generation	11	wait-append	113.249
+off	k1	generation	11	wait-o3	114.161
+off	k1	generation	11	wait-audit	108.090
+off	k1	generation	11	wait-depths	111.624
+off	k1	generation	12	wait-both	114.231
+off	k1	generation	12	wait-audit	138.636
+off	k1	generation	12	wait-depths	110.542
+off	k1	generation	12	wait-o2	107.361
+off	k1	generation	12	wait-o3	112.483
+off	k1	generation	12	wait-append	108.082
+off	k1	generation	12	wait-reserve	113.904
+off	k1	generation	13	wait-o2	111.043
+off	k1	generation	13	wait-depths	107.384
+off	k1	generation	13	wait-audit	118.945
+off	k1	generation	13	wait-both	116.510
+off	k1	generation	13	wait-append	105.860
+off	k1	generation	13	wait-o3	112.202
+off	k1	generation	13	wait-reserve	104.162
+off	k1	generation	14	wait-o3	103.956
+off	k1	generation	14	wait-depths	108.005
+off	k1	generation	14	wait-o2	105.831
+off	k1	generation	14	wait-both	104.009
+off	k1	generation	14	wait-reserve	111.477
+off	k1	generation	14	wait-audit	102.908
+off	k1	generation	14	wait-append	102.343
+off	k1	generation	15	wait-audit	105.120
+off	k1	generation	15	wait-append	102.919
+off	k1	generation	15	wait-both	102.429
+off	k1	generation	15	wait-o2	102.104
+off	k1	generation	15	wait-depths	105.559
+off	k1	generation	15	wait-reserve	105.515
+off	k1	generation	15	wait-o3	107.805
+off	k1	generation	16	wait-depths	109.177
+off	k1	generation	16	wait-o2	135.802
+off	k1	generation	16	wait-reserve	138.984
+off	k1	generation	16	wait-audit	107.447
+off	k1	generation	16	wait-append	107.883
+off	k1	generation	16	wait-both	121.067
+off	k1	generation	16	wait-o3	108.175
+off	k1	generation	17	wait-append	106.075
+off	k1	generation	17	wait-o3	106.156
+off	k1	generation	17	wait-reserve	109.781
+off	k1	generation	17	wait-both	109.907
+off	k1	generation	17	wait-o2	103.200
+off	k1	generation	17	wait-audit	105.479
+off	k1	generation	17	wait-depths	110.989
+off	k1	generation	18	wait-audit	110.269
+off	k1	generation	18	wait-both	111.073
+off	k1	generation	18	wait-o3	109.071
+off	k1	generation	18	wait-reserve	103.660
+off	k1	generation	18	wait-o2	103.502
+off	k1	generation	18	wait-depths	104.796
+off	k1	generation	18	wait-append	105.297
+off	k1	generation	19	wait-append	104.751
+off	k1	generation	19	wait-o2	105.516
+off	k1	generation	19	wait-both	104.808
+off	k1	generation	19	wait-o3	107.273
+off	k1	generation	19	wait-depths	107.522
+off	k1	generation	19	wait-audit	105.516
+off	k1	generation	19	wait-reserve	109.552
+off	k1	generation	20	wait-both	105.251
+off	k1	generation	20	wait-reserve	105.801
+off	k1	generation	20	wait-append	103.903
+off	k1	generation	20	wait-depths	107.279
+off	k1	generation	20	wait-o3	104.086
+off	k1	generation	20	wait-audit	105.443
+off	k1	generation	20	wait-o2	101.564
+off	k1	generation	21	wait-audit	103.120
+off	k1	generation	21	wait-depths	106.538
+off	k1	generation	21	wait-both	105.677
+off	k1	generation	21	wait-append	100.160
+off	k1	generation	21	wait-o3	102.691
+off	k1	generation	21	wait-reserve	102.147
+off	k1	generation	21	wait-o2	103.238
+off	k1	generation	22	wait-o3	106.140
+off	k1	generation	22	wait-audit	106.257
+off	k1	generation	22	wait-depths	105.387
+off	k1	generation	22	wait-reserve	106.439
+off	k1	generation	22	wait-append	104.803
+off	k1	generation	22	wait-both	105.511
+off	k1	generation	22	wait-o2	101.897
+off	k1	generation	23	wait-reserve	104.382
+off	k1	generation	23	wait-depths	102.940
+off	k1	generation	23	wait-both	104.244
+off	k1	generation	23	wait-o3	110.374
+off	k1	generation	23	wait-o2	106.093
+off	k1	generation	23	wait-append	102.257
+off	k1	generation	23	wait-audit	100.950
+off	k1	generation	24	wait-audit	102.155
+off	k1	generation	24	wait-reserve	101.632
+off	k1	generation	24	wait-depths	102.041
+off	k1	generation	24	wait-both	102.774
+off	k1	generation	24	wait-o2	103.131
+off	k1	generation	24	wait-append	101.190
+off	k1	generation	24	wait-o3	102.276
+off	k1	generation	25	wait-audit	103.655
+off	k1	generation	25	wait-o3	102.390
+off	k1	generation	25	wait-reserve	106.834
+off	k1	generation	25	wait-depths	110.610
+off	k1	generation	25	wait-append	106.740
+off	k1	generation	25	wait-both	110.217
+off	k1	generation	25	wait-o2	110.327
+off	k1	generation	26	wait-o3	108.558
+off	k1	generation	26	wait-both	106.892
+off	k1	generation	26	wait-depths	108.092
+off	k1	generation	26	wait-append	105.105
+off	k1	generation	26	wait-reserve	106.953
+off	k1	generation	26	wait-o2	107.392
+off	k1	generation	26	wait-audit	107.713
+off	k1	generation	27	wait-o3	109.458
+off	k1	generation	27	wait-both	108.533
+off	k1	generation	27	wait-depths	110.397
+off	k1	generation	27	wait-audit	108.246
+off	k1	generation	27	wait-append	107.557
+off	k1	generation	27	wait-o2	109.569
+off	k1	generation	27	wait-reserve	106.433
+off	k1	generation	28	wait-depths	109.489
+off	k1	generation	28	wait-both	105.170
+off	k1	generation	28	wait-audit	108.537
+off	k1	generation	28	wait-o2	106.718
+off	k1	generation	28	wait-reserve	109.369
+off	k1	generation	28	wait-append	106.479
+off	k1	generation	28	wait-o3	109.821
+off	k1	generation	29	wait-o3	109.725
+off	k1	generation	29	wait-append	105.651
+off	k1	generation	29	wait-depths	110.947
+off	k1	generation	29	wait-o2	105.316
+off	k1	generation	29	wait-reserve	110.583
+off	k1	generation	29	wait-audit	109.982
+off	k1	generation	29	wait-both	111.096
+off	k1	wait planning	0	wait-append	1.294
+off	k1	wait planning	0	wait-o3	1.256
+off	k1	wait planning	0	wait-depths	1.994
+off	k1	wait planning	0	wait-audit	1.281
+off	k1	wait planning	0	wait-both	1.216
+off	k1	wait planning	0	wait-reserve	1.061
+off	k1	wait planning	0	wait-o2	1.264
+off	k1	wait planning	1	wait-o3	1.225
+off	k1	wait planning	1	wait-o2	1.259
+off	k1	wait planning	1	wait-depths	1.866
+off	k1	wait planning	1	wait-append	1.224
+off	k1	wait planning	1	wait-audit	1.183
+off	k1	wait planning	1	wait-both	1.260
+off	k1	wait planning	1	wait-reserve	1.054
+off	k1	wait planning	2	wait-o3	1.219
+off	k1	wait planning	2	wait-reserve	0.998
+off	k1	wait planning	2	wait-depths	1.903
+off	k1	wait planning	2	wait-append	1.398
+off	k1	wait planning	2	wait-both	1.244
+off	k1	wait planning	2	wait-o2	1.300
+off	k1	wait planning	2	wait-audit	1.197
+off	k1	wait planning	3	wait-append	1.184
+off	k1	wait planning	3	wait-audit	1.209
+off	k1	wait planning	3	wait-depths	1.808
+off	k1	wait planning	3	wait-o3	1.293
+off	k1	wait planning	3	wait-reserve	1.096
+off	k1	wait planning	3	wait-both	1.307
+off	k1	wait planning	3	wait-o2	1.366
+off	k1	wait planning	4	wait-audit	1.231
+off	k1	wait planning	4	wait-depths	1.886
+off	k1	wait planning	4	wait-o2	1.250
+off	k1	wait planning	4	wait-reserve	1.050
+off	k1	wait planning	4	wait-append	1.241
+off	k1	wait planning	4	wait-both	1.202
+off	k1	wait planning	4	wait-o3	1.187
+off	k1	wait planning	5	wait-append	1.220
+off	k1	wait planning	5	wait-o2	1.335
+off	k1	wait planning	5	wait-audit	1.174
+off	k1	wait planning	5	wait-depths	1.797
+off	k1	wait planning	5	wait-reserve	1.042
+off	k1	wait planning	5	wait-both	1.143
+off	k1	wait planning	5	wait-o3	1.250
+off	k1	wait planning	6	wait-append	1.202
+off	k1	wait planning	6	wait-reserve	1.109
+off	k1	wait planning	6	wait-audit	1.233
+off	k1	wait planning	6	wait-both	1.179
+off	k1	wait planning	6	wait-depths	1.956
+off	k1	wait planning	6	wait-o3	1.204
+off	k1	wait planning	6	wait-o2	1.221
+off	k1	wait planning	7	wait-o2	1.194
+off	k1	wait planning	7	wait-append	1.110
+off	k1	wait planning	7	wait-depths	1.879
+off	k1	wait planning	7	wait-audit	1.190
+off	k1	wait planning	7	wait-reserve	1.046
+off	k1	wait planning	7	wait-both	1.189
+off	k1	wait planning	7	wait-o3	1.213
+off	k1	wait planning	8	wait-append	1.187
+off	k1	wait planning	8	wait-both	1.301
+off	k1	wait planning	8	wait-audit	1.191
+off	k1	wait planning	8	wait-depths	2.047
+off	k1	wait planning	8	wait-o2	1.239
+off	k1	wait planning	8	wait-reserve	1.005
+off	k1	wait planning	8	wait-o3	1.252
+off	k1	wait planning	9	wait-o2	1.168
+off	k1	wait planning	9	wait-reserve	1.016
+off	k1	wait planning	9	wait-depths	1.865
+off	k1	wait planning	9	wait-audit	1.140
+off	k1	wait planning	9	wait-append	1.185
+off	k1	wait planning	9	wait-o3	1.201
+off	k1	wait planning	9	wait-both	1.158
+off	k1	wait planning	10	wait-reserve	1.003
+off	k1	wait planning	10	wait-audit	1.137
+off	k1	wait planning	10	wait-o2	1.237
+off	k1	wait planning	10	wait-o3	1.152
+off	k1	wait planning	10	wait-both	1.268
+off	k1	wait planning	10	wait-append	1.166
+off	k1	wait planning	10	wait-depths	1.951
+off	k1	wait planning	11	wait-audit	1.179
+off	k1	wait planning	11	wait-reserve	0.993
+off	k1	wait planning	11	wait-both	1.194
+off	k1	wait planning	11	wait-append	1.216
+off	k1	wait planning	11	wait-o2	1.207
+off	k1	wait planning	11	wait-depths	1.841
+off	k1	wait planning	11	wait-o3	1.177
+off	k1	wait planning	12	wait-reserve	1.035
+off	k1	wait planning	12	wait-depths	1.872
+off	k1	wait planning	12	wait-append	1.110
+off	k1	wait planning	12	wait-o3	1.197
+off	k1	wait planning	12	wait-audit	1.187
+off	k1	wait planning	12	wait-o2	1.178
+off	k1	wait planning	12	wait-both	1.187
+off	k1	wait planning	13	wait-o2	1.224
+off	k1	wait planning	13	wait-depths	1.889
+off	k1	wait planning	13	wait-audit	1.273
+off	k1	wait planning	13	wait-both	1.249
+off	k1	wait planning	13	wait-o3	1.320
+off	k1	wait planning	13	wait-append	1.208
+off	k1	wait planning	13	wait-reserve	1.128
+off	k1	wait planning	14	wait-both	1.199
+off	k1	wait planning	14	wait-o2	1.188
+off	k1	wait planning	14	wait-append	1.309
+off	k1	wait planning	14	wait-reserve	1.095
+off	k1	wait planning	14	wait-o3	1.215
+off	k1	wait planning	14	wait-depths	1.858
+off	k1	wait planning	14	wait-audit	1.206
+off	k1	wait planning	15	wait-o2	1.367
+off	k1	wait planning	15	wait-both	1.615
+off	k1	wait planning	15	wait-audit	1.310
+off	k1	wait planning	15	wait-append	1.353
+off	k1	wait planning	15	wait-depths	2.154
+off	k1	wait planning	15	wait-o3	1.307
+off	k1	wait planning	15	wait-reserve	1.054
+off	k1	wait planning	16	wait-audit	1.268
+off	k1	wait planning	16	wait-append	1.396
+off	k1	wait planning	16	wait-o3	1.245
+off	k1	wait planning	16	wait-reserve	1.101
+off	k1	wait planning	16	wait-both	1.342
+off	k1	wait planning	16	wait-o2	1.285
+off	k1	wait planning	16	wait-depths	1.995
+off	k1	wait planning	17	wait-o3	2.152
+off	k1	wait planning	17	wait-audit	1.604
+off	k1	wait planning	17	wait-depths	2.125
+off	k1	wait planning	17	wait-o2	1.343
+off	k1	wait planning	17	wait-both	1.362
+off	k1	wait planning	17	wait-append	1.992
+off	k1	wait planning	17	wait-reserve	1.208
+off	k1	wait planning	18	wait-depths	1.975
+off	k1	wait planning	18	wait-o2	1.235
+off	k1	wait planning	18	wait-audit	1.242
+off	k1	wait planning	18	wait-reserve	1.099
+off	k1	wait planning	18	wait-both	1.240
+off	k1	wait planning	18	wait-o3	1.181
+off	k1	wait planning	18	wait-append	1.205
+off	k1	wait planning	19	wait-o2	1.220
+off	k1	wait planning	19	wait-reserve	1.035
+off	k1	wait planning	19	wait-both	1.190
+off	k1	wait planning	19	wait-append	1.114
+off	k1	wait planning	19	wait-depths	1.757
+off	k1	wait planning	19	wait-audit	1.162
+off	k1	wait planning	19	wait-o3	1.137
+off	k1	wait planning	20	wait-audit	1.138
+off	k1	wait planning	20	wait-o2	1.147
+off	k1	wait planning	20	wait-o3	1.138
+off	k1	wait planning	20	wait-reserve	1.026
+off	k1	wait planning	20	wait-depths	1.811
+off	k1	wait planning	20	wait-append	1.197
+off	k1	wait planning	20	wait-both	1.259
+off	k1	wait planning	21	wait-reserve	1.075
+off	k1	wait planning	21	wait-depths	1.964
+off	k1	wait planning	21	wait-audit	1.360
+off	k1	wait planning	21	wait-o3	1.234
+off	k1	wait planning	21	wait-append	1.269
+off	k1	wait planning	21	wait-both	1.328
+off	k1	wait planning	21	wait-o2	1.235
+off	k1	wait planning	22	wait-audit	1.288
+off	k1	wait planning	22	wait-depths	1.990
+off	k1	wait planning	22	wait-both	1.285
+off	k1	wait planning	22	wait-reserve	1.281
+off	k1	wait planning	22	wait-o3	1.326
+off	k1	wait planning	22	wait-o2	1.232
+off	k1	wait planning	22	wait-append	1.341
+off	k1	wait planning	23	wait-audit	1.260
+off	k1	wait planning	23	wait-o3	1.286
+off	k1	wait planning	23	wait-both	1.246
+off	k1	wait planning	23	wait-o2	1.329
+off	k1	wait planning	23	wait-reserve	1.144
+off	k1	wait planning	23	wait-depths	2.354
+off	k1	wait planning	23	wait-append	1.319

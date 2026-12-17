@@ -1,0 +1,55 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -6,4 +6,5 @@
+
+ #include <llvm/ADT/BitVector.h>
++#include <llvm/ADT/DenseMap.h>
+ #include <llvm/ADT/StringSwitch.h>
+ #include <llvm/CodeGen/MachineFunctionPass.h>
+@@ -265,5 +266,8 @@
+ }
+
+-std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind, bool full = false) {
++using register_unit_cache = llvm::DenseMap<unsigned, llvm::SmallVector<unsigned, 8>>;
++
++std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind, bool full,
++                                  register_unit_cache& register_units) {
+     const auto limit = max_keep(kind);
+     const bool vmem = kind == counter::vmem;
+@@ -339,9 +343,12 @@
+                     continue;
+                 const auto reg = physical_register(operand, tri);
+-                for (const auto unit : tri.regunits(reg)) {
+-                    op.touched.push_back(static_cast<unsigned>(unit));
+-                    if (read && operand.isDef())
+-                        op.load_defs.set(static_cast<unsigned>(unit));
+-                }
++                auto [units, fresh] = register_units.try_emplace(reg.id());
++                if (fresh)
++                    for (const auto unit : tri.regunits(reg))
++                        units->second.push_back(static_cast<unsigned>(unit));
++                op.touched.append(units->second);
++                if (read && operand.isDef())
++                    for (const auto unit : units->second)
++                        op.load_defs.set(unit);
+             }
+             if (read && op.load_defs.none())
+@@ -502,5 +509,7 @@
+     }
+     check_native_instructions(function);
+-    const auto plan = plan_waits(function, scalar_partial ? counter::lgkm : counter::vmem, true);
++    register_unit_cache register_units;
++    const auto plan = plan_waits(function, scalar_partial ? counter::lgkm : counter::vmem,
++                                 true, register_units);
+     const unsigned required_count = scalar_partial ? 0 : 1;
+     if (std::none_of(plan.begin(), plan.end(), [&](const auto& site) {
+@@ -626,6 +635,7 @@
+             if (time_waits)
+                 clock_gettime(CLOCK_THREAD_CPUTIME_ID, &begin);
+-            auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
+-            auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only) : std::vector<wait_site>{};
++            register_unit_cache register_units;
++            auto plan = vmem ? plan_waits(function, counter::vmem, native_only, register_units) : std::vector<wait_site>{};
++            auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only, register_units) : std::vector<wait_site>{};
+             if (time_waits) {
+                 timespec end{};

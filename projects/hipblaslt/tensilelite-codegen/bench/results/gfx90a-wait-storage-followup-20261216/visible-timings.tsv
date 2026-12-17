@@ -1,0 +1,561 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-visible	183.452
+on	k0-pgr2	generation	0	wait-both	184.557
+on	k0-pgr2	generation	1	wait-visible	187.139
+on	k0-pgr2	generation	1	wait-both	177.874
+on	k0-pgr2	generation	2	wait-visible	192.397
+on	k0-pgr2	generation	2	wait-both	187.678
+on	k0-pgr2	generation	3	wait-both	181.984
+on	k0-pgr2	generation	3	wait-visible	184.955
+on	k0-pgr2	generation	4	wait-visible	171.824
+on	k0-pgr2	generation	4	wait-both	175.687
+on	k0-pgr2	generation	5	wait-both	188.225
+on	k0-pgr2	generation	5	wait-visible	184.613
+on	k0-pgr2	generation	6	wait-both	188.717
+on	k0-pgr2	generation	6	wait-visible	183.539
+on	k0-pgr2	generation	7	wait-visible	179.523
+on	k0-pgr2	generation	7	wait-both	185.999
+on	k0-pgr2	generation	8	wait-visible	182.996
+on	k0-pgr2	generation	8	wait-both	181.260
+on	k0-pgr2	generation	9	wait-both	180.243
+on	k0-pgr2	generation	9	wait-visible	185.736
+on	k0-pgr2	generation	10	wait-both	180.396
+on	k0-pgr2	generation	10	wait-visible	181.780
+on	k0-pgr2	generation	11	wait-visible	180.162
+on	k0-pgr2	generation	11	wait-both	178.239
+on	k0-pgr2	generation	12	wait-both	188.467
+on	k0-pgr2	generation	12	wait-visible	187.518
+on	k0-pgr2	generation	13	wait-both	184.849
+on	k0-pgr2	generation	13	wait-visible	181.935
+on	k0-pgr2	generation	14	wait-both	182.939
+on	k0-pgr2	generation	14	wait-visible	181.964
+on	k0-pgr2	generation	15	wait-both	186.639
+on	k0-pgr2	generation	15	wait-visible	179.896
+on	k0-pgr2	generation	16	wait-visible	181.758
+on	k0-pgr2	generation	16	wait-both	175.351
+on	k0-pgr2	generation	17	wait-both	180.747
+on	k0-pgr2	generation	17	wait-visible	191.171
+on	k0-pgr2	generation	18	wait-visible	194.105
+on	k0-pgr2	generation	18	wait-both	194.356
+on	k0-pgr2	generation	19	wait-both	199.411
+on	k0-pgr2	generation	19	wait-visible	185.073
+on	k0-pgr2	generation	20	wait-both	184.364
+on	k0-pgr2	generation	20	wait-visible	193.984
+on	k0-pgr2	generation	21	wait-visible	184.147
+on	k0-pgr2	generation	21	wait-both	185.013
+on	k0-pgr2	generation	22	wait-visible	178.114
+on	k0-pgr2	generation	22	wait-both	179.104
+on	k0-pgr2	generation	23	wait-visible	176.912
+on	k0-pgr2	generation	23	wait-both	178.403
+on	k0-pgr2	generation	24	wait-both	185.641
+on	k0-pgr2	generation	24	wait-visible	183.530
+on	k0-pgr2	generation	25	wait-both	184.866
+on	k0-pgr2	generation	25	wait-visible	180.308
+on	k0-pgr2	generation	26	wait-visible	181.867
+on	k0-pgr2	generation	26	wait-both	184.113
+on	k0-pgr2	generation	27	wait-visible	182.025
+on	k0-pgr2	generation	27	wait-both	180.340
+on	k0-pgr2	generation	28	wait-both	180.536
+on	k0-pgr2	generation	28	wait-visible	189.650
+on	k0-pgr2	generation	29	wait-both	184.573
+on	k0-pgr2	generation	29	wait-visible	181.914
+on	k0-pgr2	generation	30	wait-visible	177.083
+on	k0-pgr2	generation	30	wait-both	180.288
+on	k0-pgr2	generation	31	wait-visible	193.126
+on	k0-pgr2	generation	31	wait-both	184.141
+on	k0-pgr2	generation	32	wait-visible	182.354
+on	k0-pgr2	generation	32	wait-both	181.714
+on	k0-pgr2	generation	33	wait-both	185.445
+on	k0-pgr2	generation	33	wait-visible	177.944
+on	k0-pgr2	generation	34	wait-both	183.010
+on	k0-pgr2	generation	34	wait-visible	183.169
+on	k0-pgr2	generation	35	wait-visible	187.877
+on	k0-pgr2	generation	35	wait-both	177.992
+on	k0-pgr2	generation	36	wait-visible	185.414
+on	k0-pgr2	generation	36	wait-both	174.064
+on	k0-pgr2	generation	37	wait-both	176.615
+on	k0-pgr2	generation	37	wait-visible	176.187
+on	k0-pgr2	generation	38	wait-visible	178.230
+on	k0-pgr2	generation	38	wait-both	189.511
+on	k0-pgr2	generation	39	wait-both	188.598
+on	k0-pgr2	generation	39	wait-visible	173.109
+on	k0-pgr2	wait planning	0	wait-visible	1.489
+on	k0-pgr2	wait planning	0	wait-both	1.430
+on	k0-pgr2	wait planning	1	wait-visible	1.441
+on	k0-pgr2	wait planning	1	wait-both	1.457
+on	k0-pgr2	wait planning	2	wait-both	1.351
+on	k0-pgr2	wait planning	2	wait-visible	1.270
+on	k0-pgr2	wait planning	3	wait-visible	1.362
+on	k0-pgr2	wait planning	3	wait-both	1.320
+on	k0-pgr2	wait planning	4	wait-visible	1.578
+on	k0-pgr2	wait planning	4	wait-both	1.209
+on	k0-pgr2	wait planning	5	wait-both	1.402
+on	k0-pgr2	wait planning	5	wait-visible	1.411
+on	k0-pgr2	wait planning	6	wait-both	1.284
+on	k0-pgr2	wait planning	6	wait-visible	1.364
+on	k0-pgr2	wait planning	7	wait-both	1.246
+on	k0-pgr2	wait planning	7	wait-visible	1.441
+on	k0-pgr2	wait planning	8	wait-both	1.330
+on	k0-pgr2	wait planning	8	wait-visible	1.319
+on	k0-pgr2	wait planning	9	wait-visible	1.430
+on	k0-pgr2	wait planning	9	wait-both	1.420
+on	k0-pgr2	wait planning	10	wait-both	1.240
+on	k0-pgr2	wait planning	10	wait-visible	1.433
+on	k0-pgr2	wait planning	11	wait-both	1.403
+on	k0-pgr2	wait planning	11	wait-visible	1.248
+on	k0-pgr2	wait planning	12	wait-visible	1.437
+on	k0-pgr2	wait planning	12	wait-both	1.685
+on	k0-pgr2	wait planning	13	wait-visible	1.274
+on	k0-pgr2	wait planning	13	wait-both	1.493
+on	k0-pgr2	wait planning	14	wait-visible	1.446
+on	k0-pgr2	wait planning	14	wait-both	1.508
+on	k0-pgr2	wait planning	15	wait-both	1.685
+on	k0-pgr2	wait planning	15	wait-visible	1.323
+on	k0-pgr2	wait planning	16	wait-visible	1.536
+on	k0-pgr2	wait planning	16	wait-both	1.380
+on	k0-pgr2	wait planning	17	wait-both	1.458
+on	k0-pgr2	wait planning	17	wait-visible	1.352
+on	k0-pgr2	wait planning	18	wait-visible	1.309
+on	k0-pgr2	wait planning	18	wait-both	1.450
+on	k0-pgr2	wait planning	19	wait-visible	1.366
+on	k0-pgr2	wait planning	19	wait-both	1.524
+on	k0-pgr2	wait planning	20	wait-both	1.378
+on	k0-pgr2	wait planning	20	wait-visible	1.486
+on	k0-pgr2	wait planning	21	wait-both	1.383
+on	k0-pgr2	wait planning	21	wait-visible	1.341
+on	k0-pgr2	wait planning	22	wait-both	1.705
+on	k0-pgr2	wait planning	22	wait-visible	1.556
+on	k0-pgr2	wait planning	23	wait-visible	1.463
+on	k0-pgr2	wait planning	23	wait-both	1.602
+on	k0-pgr2	wait planning	24	wait-both	1.592
+on	k0-pgr2	wait planning	24	wait-visible	1.199
+on	k0-pgr2	wait planning	25	wait-visible	1.404
+on	k0-pgr2	wait planning	25	wait-both	1.420
+on	k0-pgr2	wait planning	26	wait-both	1.444
+on	k0-pgr2	wait planning	26	wait-visible	1.330
+on	k0-pgr2	wait planning	27	wait-both	1.805
+on	k0-pgr2	wait planning	27	wait-visible	1.295
+on	k0-pgr2	wait planning	28	wait-both	1.640
+on	k0-pgr2	wait planning	28	wait-visible	1.274
+on	k0-pgr2	wait planning	29	wait-both	1.575
+on	k0-pgr2	wait planning	29	wait-visible	1.350
+on	k1	generation	0	wait-visible	178.030
+on	k1	generation	0	wait-both	181.577
+on	k1	generation	1	wait-visible	186.113
+on	k1	generation	1	wait-both	187.283
+on	k1	generation	2	wait-both	195.652
+on	k1	generation	2	wait-visible	192.744
+on	k1	generation	3	wait-both	184.233
+on	k1	generation	3	wait-visible	185.761
+on	k1	generation	4	wait-visible	185.460
+on	k1	generation	4	wait-both	191.671
+on	k1	generation	5	wait-both	176.249
+on	k1	generation	5	wait-visible	172.447
+on	k1	generation	6	wait-visible	188.001
+on	k1	generation	6	wait-both	178.422
+on	k1	generation	7	wait-both	191.847
+on	k1	generation	7	wait-visible	194.721
+on	k1	generation	8	wait-both	185.429
+on	k1	generation	8	wait-visible	191.305
+on	k1	generation	9	wait-both	178.597
+on	k1	generation	9	wait-visible	190.566
+on	k1	generation	10	wait-visible	184.855
+on	k1	generation	10	wait-both	192.615
+on	k1	generation	11	wait-both	191.203
+on	k1	generation	11	wait-visible	185.958
+on	k1	generation	12	wait-visible	176.366
+on	k1	generation	12	wait-both	185.586
+on	k1	generation	13	wait-visible	192.150
+on	k1	generation	13	wait-both	188.122
+on	k1	generation	14	wait-both	189.687
+on	k1	generation	14	wait-visible	186.544
+on	k1	generation	15	wait-visible	190.338
+on	k1	generation	15	wait-both	195.595
+on	k1	generation	16	wait-visible	189.011
+on	k1	generation	16	wait-both	195.013
+on	k1	generation	17	wait-both	195.990
+on	k1	generation	17	wait-visible	183.474
+on	k1	generation	18	wait-both	192.863
+on	k1	generation	18	wait-visible	181.618
+on	k1	generation	19	wait-both	193.531
+on	k1	generation	19	wait-visible	188.770
+on	k1	generation	20	wait-both	188.058
+on	k1	generation	20	wait-visible	185.884
+on	k1	generation	21	wait-visible	182.106
+on	k1	generation	21	wait-both	186.315
+on	k1	generation	22	wait-both	180.413
+on	k1	generation	22	wait-visible	183.358
+on	k1	generation	23	wait-both	178.494
+on	k1	generation	23	wait-visible	187.150
+on	k1	generation	24	wait-both	181.147
+on	k1	generation	24	wait-visible	197.211
+on	k1	generation	25	wait-both	197.432
+on	k1	generation	25	wait-visible	190.995
+on	k1	generation	26	wait-visible	187.220
+on	k1	generation	26	wait-both	178.985
+on	k1	generation	27	wait-visible	181.806
+on	k1	generation	27	wait-both	173.332
+on	k1	generation	28	wait-visible	184.116
+on	k1	generation	28	wait-both	187.948
+on	k1	generation	29	wait-visible	200.279
+on	k1	generation	29	wait-both	192.798
+on	k1	generation	30	wait-visible	198.397
+on	k1	generation	30	wait-both	199.704
+on	k1	generation	31	wait-both	191.200
+on	k1	generation	31	wait-visible	204.966
+on	k1	generation	32	wait-both	205.661
+on	k1	generation	32	wait-visible	210.610
+on	k1	generation	33	wait-visible	210.463
+on	k1	generation	33	wait-both	208.450
+on	k1	generation	34	wait-visible	217.734
+on	k1	generation	34	wait-both	213.937
+on	k1	generation	35	wait-visible	221.421
+on	k1	generation	35	wait-both	216.768
+on	k1	generation	36	wait-both	218.538
+on	k1	generation	36	wait-visible	218.208
+on	k1	generation	37	wait-visible	221.082
+on	k1	generation	37	wait-both	208.565
+on	k1	generation	38	wait-both	200.287
+on	k1	generation	38	wait-visible	196.892
+on	k1	generation	39	wait-both	192.499
+on	k1	generation	39	wait-visible	188.311
+on	k1	wait planning	0	wait-visible	2.090
+on	k1	wait planning	0	wait-both	3.077
+on	k1	wait planning	1	wait-visible	2.342
+on	k1	wait planning	1	wait-both	2.818
+on	k1	wait planning	2	wait-visible	2.426
+on	k1	wait planning	2	wait-both	2.790
+on	k1	wait planning	3	wait-both	2.664
+on	k1	wait planning	3	wait-visible	2.445
+on	k1	wait planning	4	wait-visible	2.416
+on	k1	wait planning	4	wait-both	2.134
+on	k1	wait planning	5	wait-both	2.708
+on	k1	wait planning	5	wait-visible	2.525
+on	k1	wait planning	6	wait-both	2.806
+on	k1	wait planning	6	wait-visible	2.327
+on	k1	wait planning	7	wait-visible	2.534
+on	k1	wait planning	7	wait-both	2.267
+on	k1	wait planning	8	wait-both	2.460
+on	k1	wait planning	8	wait-visible	1.894
+on	k1	wait planning	9	wait-both	2.033
+on	k1	wait planning	9	wait-visible	2.063
+on	k1	wait planning	10	wait-both	2.225
+on	k1	wait planning	10	wait-visible	1.861
+on	k1	wait planning	11	wait-both	2.339
+on	k1	wait planning	11	wait-visible	2.081
+on	k1	wait planning	12	wait-both	1.983
+on	k1	wait planning	12	wait-visible	2.083
+on	k1	wait planning	13	wait-visible	1.856
+on	k1	wait planning	13	wait-both	2.047
+on	k1	wait planning	14	wait-both	2.045
+on	k1	wait planning	14	wait-visible	2.266
+on	k1	wait planning	15	wait-visible	2.004
+on	k1	wait planning	15	wait-both	1.932
+on	k1	wait planning	16	wait-both	1.934
+on	k1	wait planning	16	wait-visible	1.804
+on	k1	wait planning	17	wait-visible	2.049
+on	k1	wait planning	17	wait-both	2.217
+on	k1	wait planning	18	wait-visible	1.988
+on	k1	wait planning	18	wait-both	2.035
+on	k1	wait planning	19	wait-visible	1.871
+on	k1	wait planning	19	wait-both	1.759
+on	k1	wait planning	20	wait-visible	1.884
+on	k1	wait planning	20	wait-both	2.119
+on	k1	wait planning	21	wait-visible	1.831
+on	k1	wait planning	21	wait-both	2.019
+on	k1	wait planning	22	wait-both	1.946
+on	k1	wait planning	22	wait-visible	2.161
+on	k1	wait planning	23	wait-visible	1.861
+on	k1	wait planning	23	wait-both	2.050
+on	k1	wait planning	24	wait-both	1.981
+on	k1	wait planning	24	wait-visible	1.804
+on	k1	wait planning	25	wait-both	2.591
+on	k1	wait planning	25	wait-visible	1.808
+on	k1	wait planning	26	wait-visible	1.898
+on	k1	wait planning	26	wait-both	2.011
+on	k1	wait planning	27	wait-both	2.479
+on	k1	wait planning	27	wait-visible	2.018
+on	k1	wait planning	28	wait-visible	1.995
+on	k1	wait planning	28	wait-both	2.191
+on	k1	wait planning	29	wait-visible	1.717
+on	k1	wait planning	29	wait-both	2.234
+off	k0-pgr2	generation	0	wait-both	194.183
+off	k0-pgr2	generation	0	wait-visible	195.290
+off	k0-pgr2	generation	1	wait-visible	199.809
+off	k0-pgr2	generation	1	wait-both	195.426
+off	k0-pgr2	generation	2	wait-visible	198.599
+off	k0-pgr2	generation	2	wait-both	187.881
+off	k0-pgr2	generation	3	wait-both	192.357
+off	k0-pgr2	generation	3	wait-visible	193.209
+off	k0-pgr2	generation	4	wait-both	196.911
+off	k0-pgr2	generation	4	wait-visible	196.895
+off	k0-pgr2	generation	5	wait-visible	193.597
+off	k0-pgr2	generation	5	wait-both	191.951
+off	k0-pgr2	generation	6	wait-both	192.189
+off	k0-pgr2	generation	6	wait-visible	193.954
+off	k0-pgr2	generation	7	wait-both	195.510
+off	k0-pgr2	generation	7	wait-visible	201.721
+off	k0-pgr2	generation	8	wait-visible	196.887
+off	k0-pgr2	generation	8	wait-both	190.495
+off	k0-pgr2	generation	9	wait-visible	192.577
+off	k0-pgr2	generation	9	wait-both	187.758
+off	k0-pgr2	generation	10	wait-both	187.967
+off	k0-pgr2	generation	10	wait-visible	188.097
+off	k0-pgr2	generation	11	wait-both	195.619
+off	k0-pgr2	generation	11	wait-visible	197.324
+off	k0-pgr2	generation	12	wait-both	198.952
+off	k0-pgr2	generation	12	wait-visible	192.714
+off	k0-pgr2	generation	13	wait-both	194.684
+off	k0-pgr2	generation	13	wait-visible	194.719
+off	k0-pgr2	generation	14	wait-visible	189.886
+off	k0-pgr2	generation	14	wait-both	195.610
+off	k0-pgr2	generation	15	wait-visible	192.341
+off	k0-pgr2	generation	15	wait-both	191.157
+off	k0-pgr2	generation	16	wait-visible	194.405
+off	k0-pgr2	generation	16	wait-both	186.478
+off	k0-pgr2	generation	17	wait-visible	189.830
+off	k0-pgr2	generation	17	wait-both	186.389
+off	k0-pgr2	generation	18	wait-both	194.362
+off	k0-pgr2	generation	18	wait-visible	192.735
+off	k0-pgr2	generation	19	wait-visible	198.348
+off	k0-pgr2	generation	19	wait-both	196.265
+off	k0-pgr2	generation	20	wait-visible	196.259
+off	k0-pgr2	generation	20	wait-both	196.759
+off	k0-pgr2	generation	21	wait-both	185.612
+off	k0-pgr2	generation	21	wait-visible	207.070
+off	k0-pgr2	generation	22	wait-visible	201.655
+off	k0-pgr2	generation	22	wait-both	202.018
+off	k0-pgr2	generation	23	wait-both	200.692
+off	k0-pgr2	generation	23	wait-visible	199.418
+off	k0-pgr2	generation	24	wait-visible	196.321
+off	k0-pgr2	generation	24	wait-both	192.343
+off	k0-pgr2	generation	25	wait-visible	199.048
+off	k0-pgr2	generation	25	wait-both	190.425
+off	k0-pgr2	generation	26	wait-visible	196.307
+off	k0-pgr2	generation	26	wait-both	192.249
+off	k0-pgr2	generation	27	wait-both	188.291
+off	k0-pgr2	generation	27	wait-visible	193.397
+off	k0-pgr2	generation	28	wait-both	187.009
+off	k0-pgr2	generation	28	wait-visible	196.773
+off	k0-pgr2	generation	29	wait-visible	189.945
+off	k0-pgr2	generation	29	wait-both	184.855
+off	k0-pgr2	generation	30	wait-both	189.920
+off	k0-pgr2	generation	30	wait-visible	192.881
+off	k0-pgr2	generation	31	wait-both	190.012
+off	k0-pgr2	generation	31	wait-visible	191.449
+off	k0-pgr2	generation	32	wait-visible	183.112
+off	k0-pgr2	generation	32	wait-both	189.766
+off	k0-pgr2	generation	33	wait-visible	185.412
+off	k0-pgr2	generation	33	wait-both	195.253
+off	k0-pgr2	generation	34	wait-visible	190.913
+off	k0-pgr2	generation	34	wait-both	181.139
+off	k0-pgr2	generation	35	wait-visible	188.294
+off	k0-pgr2	generation	35	wait-both	189.043
+off	k0-pgr2	generation	36	wait-visible	193.666
+off	k0-pgr2	generation	36	wait-both	196.545
+off	k0-pgr2	generation	37	wait-both	191.973
+off	k0-pgr2	generation	37	wait-visible	198.405
+off	k0-pgr2	generation	38	wait-visible	196.457
+off	k0-pgr2	generation	38	wait-both	194.208
+off	k0-pgr2	generation	39	wait-both	196.136
+off	k0-pgr2	generation	39	wait-visible	198.296
+off	k0-pgr2	wait planning	0	wait-both	1.484
+off	k0-pgr2	wait planning	0	wait-visible	1.238
+off	k0-pgr2	wait planning	1	wait-visible	1.587
+off	k0-pgr2	wait planning	1	wait-both	1.542
+off	k0-pgr2	wait planning	2	wait-visible	1.386
+off	k0-pgr2	wait planning	2	wait-both	1.489
+off	k0-pgr2	wait planning	3	wait-visible	1.578
+off	k0-pgr2	wait planning	3	wait-both	1.558
+off	k0-pgr2	wait planning	4	wait-both	1.440
+off	k0-pgr2	wait planning	4	wait-visible	1.749
+off	k0-pgr2	wait planning	5	wait-both	1.489
+off	k0-pgr2	wait planning	5	wait-visible	1.525
+off	k0-pgr2	wait planning	6	wait-visible	1.457
+off	k0-pgr2	wait planning	6	wait-both	1.460
+off	k0-pgr2	wait planning	7	wait-visible	1.472
+off	k0-pgr2	wait planning	7	wait-both	1.333
+off	k0-pgr2	wait planning	8	wait-visible	1.465
+off	k0-pgr2	wait planning	8	wait-both	1.472
+off	k0-pgr2	wait planning	9	wait-both	1.425
+off	k0-pgr2	wait planning	9	wait-visible	1.370
+off	k0-pgr2	wait planning	10	wait-visible	1.680
+off	k0-pgr2	wait planning	10	wait-both	1.578
+off	k0-pgr2	wait planning	11	wait-both	1.560
+off	k0-pgr2	wait planning	11	wait-visible	1.465
+off	k0-pgr2	wait planning	12	wait-both	1.425
+off	k0-pgr2	wait planning	12	wait-visible	1.400
+off	k0-pgr2	wait planning	13	wait-both	1.597
+off	k0-pgr2	wait planning	13	wait-visible	1.209
+off	k0-pgr2	wait planning	14	wait-both	1.542
+off	k0-pgr2	wait planning	14	wait-visible	1.351
+off	k0-pgr2	wait planning	15	wait-both	1.446
+off	k0-pgr2	wait planning	15	wait-visible	1.514
+off	k0-pgr2	wait planning	16	wait-both	1.387
+off	k0-pgr2	wait planning	16	wait-visible	1.416
+off	k0-pgr2	wait planning	17	wait-both	1.488
+off	k0-pgr2	wait planning	17	wait-visible	1.391
+off	k0-pgr2	wait planning	18	wait-visible	1.617
+off	k0-pgr2	wait planning	18	wait-both	1.373
+off	k0-pgr2	wait planning	19	wait-visible	1.347
+off	k0-pgr2	wait planning	19	wait-both	1.221
+off	k0-pgr2	wait planning	20	wait-both	1.605
+off	k0-pgr2	wait planning	20	wait-visible	1.541
+off	k0-pgr2	wait planning	21	wait-both	1.445
+off	k0-pgr2	wait planning	21	wait-visible	1.382
+off	k0-pgr2	wait planning	22	wait-visible	1.530
+off	k0-pgr2	wait planning	22	wait-both	1.687
+off	k0-pgr2	wait planning	23	wait-both	1.797
+off	k0-pgr2	wait planning	23	wait-visible	1.578
+off	k0-pgr2	wait planning	24	wait-visible	1.851
+off	k0-pgr2	wait planning	24	wait-both	1.732
+off	k0-pgr2	wait planning	25	wait-both	1.933
+off	k0-pgr2	wait planning	25	wait-visible	1.848
+off	k0-pgr2	wait planning	26	wait-both	2.031
+off	k0-pgr2	wait planning	26	wait-visible	1.752
+off	k0-pgr2	wait planning	27	wait-both	1.975
+off	k0-pgr2	wait planning	27	wait-visible	1.904
+off	k0-pgr2	wait planning	28	wait-visible	1.725
+off	k0-pgr2	wait planning	28	wait-both	1.829
+off	k0-pgr2	wait planning	29	wait-both	1.949
+off	k0-pgr2	wait planning	29	wait-visible	1.681
+off	k1	generation	0	wait-visible	201.595
+off	k1	generation	0	wait-both	202.078
+off	k1	generation	1	wait-both	200.881
+off	k1	generation	1	wait-visible	202.561
+off	k1	generation	2	wait-visible	205.537
+off	k1	generation	2	wait-both	200.620
+off	k1	generation	3	wait-visible	199.434
+off	k1	generation	3	wait-both	207.435
+off	k1	generation	4	wait-visible	210.909
+off	k1	generation	4	wait-both	203.008
+off	k1	generation	5	wait-both	202.472
+off	k1	generation	5	wait-visible	207.397
+off	k1	generation	6	wait-both	193.872
+off	k1	generation	6	wait-visible	198.758
+off	k1	generation	7	wait-both	197.490
+off	k1	generation	7	wait-visible	201.793
+off	k1	generation	8	wait-visible	201.818
+off	k1	generation	8	wait-both	202.083
+off	k1	generation	9	wait-both	198.750
+off	k1	generation	9	wait-visible	192.469
+off	k1	generation	10	wait-visible	201.259
+off	k1	generation	10	wait-both	193.039
+off	k1	generation	11	wait-visible	190.445
+off	k1	generation	11	wait-both	195.436
+off	k1	generation	12	wait-both	193.364
+off	k1	generation	12	wait-visible	192.747
+off	k1	generation	13	wait-both	190.747
+off	k1	generation	13	wait-visible	198.686
+off	k1	generation	14	wait-both	205.606
+off	k1	generation	14	wait-visible	209.058
+off	k1	generation	15	wait-both	213.359
+off	k1	generation	15	wait-visible	224.319
+off	k1	generation	16	wait-visible	226.237
+off	k1	generation	16	wait-both	220.727
+off	k1	generation	17	wait-both	222.326
+off	k1	generation	17	wait-visible	225.382
+off	k1	generation	18	wait-both	228.242
+off	k1	generation	18	wait-visible	225.708
+off	k1	generation	19	wait-both	217.697
+off	k1	generation	19	wait-visible	221.076
+off	k1	generation	20	wait-both	220.701
+off	k1	generation	20	wait-visible	233.371
+off	k1	generation	21	wait-both	228.805
+off	k1	generation	21	wait-visible	220.605
+off	k1	generation	22	wait-both	215.964
+off	k1	generation	22	wait-visible	213.228
+off	k1	generation	23	wait-visible	217.594
+off	k1	generation	23	wait-both	222.554
+off	k1	generation	24	wait-both	210.204
+off	k1	generation	24	wait-visible	209.786
+off	k1	generation	25	wait-both	199.508
+off	k1	generation	25	wait-visible	210.009
+off	k1	generation	26	wait-visible	212.794
+off	k1	generation	26	wait-both	209.332
+off	k1	generation	27	wait-visible	207.147
+off	k1	generation	27	wait-both	203.013
+off	k1	generation	28	wait-visible	203.233
+off	k1	generation	28	wait-both	204.078
+off	k1	generation	29	wait-both	203.877
+off	k1	generation	29	wait-visible	212.659
+off	k1	generation	30	wait-visible	213.083
+off	k1	generation	30	wait-both	210.123
+off	k1	generation	31	wait-visible	211.929
+off	k1	generation	31	wait-both	204.647
+off	k1	generation	32	wait-both	206.704
+off	k1	generation	32	wait-visible	208.890
+off	k1	generation	33	wait-visible	206.884
+off	k1	generation	33	wait-both	201.210
+off	k1	generation	34	wait-visible	207.596
+off	k1	generation	34	wait-both	208.908
+off	k1	generation	35	wait-visible	213.350
+off	k1	generation	35	wait-both	201.559
+off	k1	generation	36	wait-both	203.259
+off	k1	generation	36	wait-visible	208.144
+off	k1	generation	37	wait-visible	208.136
+off	k1	generation	37	wait-both	200.952
+off	k1	generation	38	wait-visible	215.412
+off	k1	generation	38	wait-both	215.362
+off	k1	generation	39	wait-both	208.706
+off	k1	generation	39	wait-visible	208.898
+off	k1	wait planning	0	wait-both	2.674
+off	k1	wait planning	0	wait-visible	2.297
+off	k1	wait planning	1	wait-both	2.320
+off	k1	wait planning	1	wait-visible	2.341
+off	k1	wait planning	2	wait-both	2.645
+off	k1	wait planning	2	wait-visible	2.654
+off	k1	wait planning	3	wait-both	3.160
+off	k1	wait planning	3	wait-visible	3.026
+off	k1	wait planning	4	wait-visible	3.028
+off	k1	wait planning	4	wait-both	3.433
+off	k1	wait planning	5	wait-both	2.947
+off	k1	wait planning	5	wait-visible	2.908
+off	k1	wait planning	6	wait-both	3.340
+off	k1	wait planning	6	wait-visible	3.027
+off	k1	wait planning	7	wait-both	3.185
+off	k1	wait planning	7	wait-visible	2.808
+off	k1	wait planning	8	wait-visible	2.712
+off	k1	wait planning	8	wait-both	2.654
+off	k1	wait planning	9	wait-both	2.353
+off	k1	wait planning	9	wait-visible	2.477
+off	k1	wait planning	10	wait-visible	2.404
+off	k1	wait planning	10	wait-both	2.009
+off	k1	wait planning	11	wait-both	2.394
+off	k1	wait planning	11	wait-visible	2.259
+off	k1	wait planning	12	wait-both	2.109
+off	k1	wait planning	12	wait-visible	2.014
+off	k1	wait planning	13	wait-visible	2.120
+off	k1	wait planning	13	wait-both	1.716
+off	k1	wait planning	14	wait-both	2.168
+off	k1	wait planning	14	wait-visible	1.982
+off	k1	wait planning	15	wait-visible	1.966
+off	k1	wait planning	15	wait-both	2.358
+off	k1	wait planning	16	wait-both	2.096
+off	k1	wait planning	16	wait-visible	1.968
+off	k1	wait planning	17	wait-both	2.173
+off	k1	wait planning	17	wait-visible	1.826
+off	k1	wait planning	18	wait-both	1.966
+off	k1	wait planning	18	wait-visible	1.789
+off	k1	wait planning	19	wait-both	2.060
+off	k1	wait planning	19	wait-visible	2.044
+off	k1	wait planning	20	wait-both	2.117
+off	k1	wait planning	20	wait-visible	1.922
+off	k1	wait planning	21	wait-both	2.122
+off	k1	wait planning	21	wait-visible	1.947
+off	k1	wait planning	22	wait-visible	2.113
+off	k1	wait planning	22	wait-both	2.302
+off	k1	wait planning	23	wait-both	3.013
+off	k1	wait planning	23	wait-visible	2.087
+off	k1	wait planning	24	wait-both	2.535
+off	k1	wait planning	24	wait-visible	3.220
+off	k1	wait planning	25	wait-both	2.593
+off	k1	wait planning	25	wait-visible	3.151
+off	k1	wait planning	26	wait-both	2.928
+off	k1	wait planning	26	wait-visible	2.359
+off	k1	wait planning	27	wait-both	2.589
+off	k1	wait planning	27	wait-visible	2.496
+off	k1	wait planning	28	wait-both	2.621
+off	k1	wait planning	28	wait-visible	2.470
+off	k1	wait planning	29	wait-visible	2.476
+off	k1	wait planning	29	wait-both	2.523

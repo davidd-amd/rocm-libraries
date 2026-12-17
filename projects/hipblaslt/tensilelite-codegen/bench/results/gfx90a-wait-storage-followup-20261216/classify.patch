@@ -1,0 +1,97 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -265,5 +265,42 @@
+ }
+
+-std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind, bool full = false) {
++enum opcode_flags : unsigned char {
++    classified = 1 << 0,
++    global_load = 1 << 1,
++    global_store = 1 << 2,
++    scalar_load = 1 << 3,
++    shared_read = 1 << 4,
++    shared_store = 1 << 5,
++    vmem_instruction = 1 << 6,
++    unsupported_lgkm = 1 << 7,
++};
++
++unsigned char classify_memory_opcode(llvm::StringRef opcode) {
++    unsigned char flags = classified;
++    if (opcode.starts_with("GLOBAL_LOAD_") && !opcode.contains("LDS"))
++        flags |= global_load;
++    if (opcode.starts_with("GLOBAL_STORE_"))
++        flags |= global_store;
++    if (opcode.starts_with("S_LOAD_") || opcode.starts_with("S_BUFFER_LOAD_"))
++        flags |= scalar_load;
++    if (opcode.starts_with("DS_READ_"))
++        flags |= shared_read;
++    if (opcode.starts_with("DS_WRITE_"))
++        flags |= shared_store;
++    if (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
++        || opcode.starts_with("TBUFFER_") || opcode.starts_with("FLAT_")
++        || opcode.starts_with("IMAGE_") || opcode.starts_with("SCRATCH_")
++        || opcode.starts_with("DS_DIRECT") || opcode.starts_with("S_SENDMSG"))
++        flags |= vmem_instruction;
++    if ((opcode.starts_with("DS_") && !(flags & (shared_read | shared_store)))
++        || opcode.starts_with("FLAT_") || opcode.starts_with("S_STORE_")
++        || opcode.starts_with("S_BUFFER_STORE_") || opcode.starts_with("S_ATOMIC_")
++        || opcode.starts_with("S_SENDMSG"))
++        flags |= unsupported_lgkm;
++    return flags;
++}
++
++std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind, bool full,
++                                  std::vector<unsigned char>& memory_opcodes) {
+     const auto limit = max_keep(kind);
+     const bool vmem = kind == counter::vmem;
+@@ -316,20 +353,16 @@
+                 continue;
+             }
+-            const bool load = opcode.starts_with("GLOBAL_LOAD_") && !opcode.contains("LDS");
+-            const bool scalar = opcode.starts_with("S_LOAD_") || opcode.starts_with("S_BUFFER_LOAD_");
+-            const bool lds_read = opcode.starts_with("DS_READ_");
+-            const bool lds_write = opcode.starts_with("DS_WRITE_");
+-            const bool store = full && opcode.starts_with("GLOBAL_STORE_");
+-            if (vmem && !load && !store && (opcode.starts_with("GLOBAL_") || opcode.starts_with("BUFFER_")
+-                       || opcode.starts_with("TBUFFER_") || opcode.starts_with("FLAT_")
+-                       || opcode.starts_with("IMAGE_") || opcode.starts_with("SCRATCH_")
+-                       || opcode.starts_with("DS_DIRECT") || opcode.starts_with("S_SENDMSG")))
++            auto& flags = memory_opcodes[instruction.getOpcode()];
++            if (flags == 0)
++                flags = classify_memory_opcode(opcode);
++            const bool load = flags & global_load;
++            const bool scalar = flags & scalar_load;
++            const bool lds_write = flags & shared_store;
++            const bool store = full && (flags & global_store);
++            if (vmem && !load && !store && (flags & vmem_instruction))
+                 llvm::report_fatal_error(llvm::Twine("Unsupported VMEM instruction: ") + opcode);
+-            if (!vmem && ((opcode.starts_with("DS_") && !lds_read && !lds_write)
+-                       || opcode.starts_with("FLAT_") || opcode.starts_with("S_STORE_")
+-                       || opcode.starts_with("S_BUFFER_STORE_") || opcode.starts_with("S_ATOMIC_")
+-                       || opcode.starts_with("S_SENDMSG")))
++            if (!vmem && (flags & unsupported_lgkm))
+                 llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction: ") + opcode);
+-            const bool read = vmem ? load : scalar || lds_read;
++            const bool read = vmem ? load : scalar || (flags & shared_read);
+             machine_op op{&instruction, llvm::BitVector(read ? tri.getNumRegUnits() : 0),
+                           {}, ordinal++, limit, !vmem && scalar,
+@@ -502,5 +535,7 @@
+     }
+     check_native_instructions(function);
+-    const auto plan = plan_waits(function, scalar_partial ? counter::lgkm : counter::vmem, true);
++    std::vector<unsigned char> memory_opcodes(tii.getNumOpcodes());
++    const auto plan = plan_waits(function, scalar_partial ? counter::lgkm : counter::vmem,
++                                 true, memory_opcodes);
+     const unsigned required_count = scalar_partial ? 0 : 1;
+     if (std::none_of(plan.begin(), plan.end(), [&](const auto& site) {
+@@ -626,6 +661,8 @@
+             if (time_waits)
+                 clock_gettime(CLOCK_THREAD_CPUTIME_ID, &begin);
+-            auto plan = vmem ? plan_waits(function, counter::vmem, native_only) : std::vector<wait_site>{};
+-            auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only) : std::vector<wait_site>{};
++            std::vector<unsigned char> memory_opcodes(
++                function.getSubtarget().getInstrInfo()->getNumOpcodes());
++            auto plan = vmem ? plan_waits(function, counter::vmem, native_only, memory_opcodes) : std::vector<wait_site>{};
++            auto lgkm_plan = lgkm ? plan_waits(function, counter::lgkm, native_only, memory_opcodes) : std::vector<wait_site>{};
+             if (time_waits) {
+                 timespec end{};

@@ -1,0 +1,9 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	generation	wait-visible	40	192.21900	194.56200	-1.92400	-4.01800	-0.97950
+off	k0-pgr2	wait planning	wait-visible	30	1.51550	1.51950	0.05900	-0.02450	0.09600
+off	k1	generation	wait-visible	40	203.97750	208.89400	-3.41550	-4.90150	-0.12100
+off	k1	wait planning	wait-visible	30	2.45850	2.35000	0.13450	0.04300	0.18750
+on	k0-pgr2	generation	wait-visible	40	183.56150	182.67500	0.90750	-1.53450	2.17850
+on	k0-pgr2	wait planning	wait-visible	30	1.43700	1.36500	0.07150	0.00100	0.14500
+on	k1	generation	wait-visible	40	191.43700	188.54050	1.23850	-3.78924	3.67450
+on	k1	wait planning	wait-visible	30	2.16250	2.01100	0.18850	0.12150	0.24650

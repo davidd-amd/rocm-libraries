@@ -1,0 +1,31 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -240,4 +240,8 @@
+                               std::vector<wait_site>& plan) {
+     auto& depths = pending.depths;
++    // A conservative union skips depth scans when no pending result can match.
++    llvm::BitVector maybe_pending;
++    for (const auto& definitions : depths)
++        maybe_pending |= definitions;
+     for (const auto& op : body) {
+         unsigned keep = op.existing_wait;
+@@ -245,5 +249,5 @@
+             if (op.materialize_marker && depths.size() > keep)
+                 plan.push_back({op.instruction, op.ordinal, keep, true});
+-        } else {
++        } else if (!depths.empty() && op.touches(maybe_pending)) {
+             for (unsigned depth = 0; depth < depths.size(); ++depth)
+                 if (op.touches(depths[depth])) {
+@@ -253,7 +257,11 @@
+                 }
+         }
+-        if (depths.size() > keep)
++        if (depths.size() > keep) {
+             depths.resize(keep);
++            if (keep == 0)
++                maybe_pending.reset();
++        }
+         if (op.produces) {
++            maybe_pending |= op.load_defs;
+             // Issuing a new operation at capacity requires the oldest to retire.
+             if (depths.size() == vmcnt_max)

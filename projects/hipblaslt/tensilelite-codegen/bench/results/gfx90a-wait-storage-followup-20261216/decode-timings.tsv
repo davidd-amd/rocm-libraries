@@ -1,0 +1,649 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-register-cache	191.833
+on	k0-pgr2	generation	0	wait-classify	192.952
+on	k0-pgr2	generation	0	wait-both	207.719
+on	k0-pgr2	generation	1	wait-classify	207.987
+on	k0-pgr2	generation	1	wait-both	191.326
+on	k0-pgr2	generation	1	wait-register-cache	207.024
+on	k0-pgr2	generation	2	wait-both	192.969
+on	k0-pgr2	generation	2	wait-classify	193.504
+on	k0-pgr2	generation	2	wait-register-cache	207.040
+on	k0-pgr2	generation	3	wait-register-cache	205.352
+on	k0-pgr2	generation	3	wait-both	201.267
+on	k0-pgr2	generation	3	wait-classify	206.777
+on	k0-pgr2	generation	4	wait-register-cache	192.499
+on	k0-pgr2	generation	4	wait-classify	217.855
+on	k0-pgr2	generation	4	wait-both	188.072
+on	k0-pgr2	generation	5	wait-register-cache	204.625
+on	k0-pgr2	generation	5	wait-both	188.776
+on	k0-pgr2	generation	5	wait-classify	206.493
+on	k0-pgr2	generation	6	wait-both	203.836
+on	k0-pgr2	generation	6	wait-classify	231.192
+on	k0-pgr2	generation	6	wait-register-cache	194.358
+on	k0-pgr2	generation	7	wait-both	207.050
+on	k0-pgr2	generation	7	wait-register-cache	243.021
+on	k0-pgr2	generation	7	wait-classify	221.197
+on	k0-pgr2	generation	8	wait-both	209.091
+on	k0-pgr2	generation	8	wait-classify	212.628
+on	k0-pgr2	generation	8	wait-register-cache	191.955
+on	k0-pgr2	generation	9	wait-register-cache	202.734
+on	k0-pgr2	generation	9	wait-classify	200.930
+on	k0-pgr2	generation	9	wait-both	191.387
+on	k0-pgr2	generation	10	wait-classify	193.826
+on	k0-pgr2	generation	10	wait-both	206.586
+on	k0-pgr2	generation	10	wait-register-cache	200.080
+on	k0-pgr2	generation	11	wait-both	198.715
+on	k0-pgr2	generation	11	wait-register-cache	203.686
+on	k0-pgr2	generation	11	wait-classify	292.583
+on	k0-pgr2	generation	12	wait-classify	231.682
+on	k0-pgr2	generation	12	wait-both	201.462
+on	k0-pgr2	generation	12	wait-register-cache	205.470
+on	k0-pgr2	generation	13	wait-classify	270.201
+on	k0-pgr2	generation	13	wait-register-cache	203.465
+on	k0-pgr2	generation	13	wait-both	204.656
+on	k0-pgr2	generation	14	wait-both	205.470
+on	k0-pgr2	generation	14	wait-classify	212.109
+on	k0-pgr2	generation	14	wait-register-cache	193.951
+on	k0-pgr2	generation	15	wait-register-cache	189.341
+on	k0-pgr2	generation	15	wait-both	199.338
+on	k0-pgr2	generation	15	wait-classify	192.934
+on	k0-pgr2	generation	16	wait-classify	202.447
+on	k0-pgr2	generation	16	wait-both	184.874
+on	k0-pgr2	generation	16	wait-register-cache	197.663
+on	k0-pgr2	generation	17	wait-both	201.334
+on	k0-pgr2	generation	17	wait-register-cache	194.829
+on	k0-pgr2	generation	17	wait-classify	213.797
+on	k0-pgr2	generation	18	wait-classify	199.210
+on	k0-pgr2	generation	18	wait-register-cache	204.577
+on	k0-pgr2	generation	18	wait-both	209.738
+on	k0-pgr2	generation	19	wait-register-cache	214.321
+on	k0-pgr2	generation	19	wait-classify	231.633
+on	k0-pgr2	generation	19	wait-both	196.564
+on	k0-pgr2	generation	20	wait-register-cache	192.745
+on	k0-pgr2	generation	20	wait-both	201.378
+on	k0-pgr2	generation	20	wait-classify	203.104
+on	k0-pgr2	generation	21	wait-register-cache	249.002
+on	k0-pgr2	generation	21	wait-classify	198.689
+on	k0-pgr2	generation	21	wait-both	200.511
+on	k0-pgr2	generation	22	wait-register-cache	181.221
+on	k0-pgr2	generation	22	wait-classify	182.187
+on	k0-pgr2	generation	22	wait-both	221.957
+on	k0-pgr2	generation	23	wait-register-cache	216.751
+on	k0-pgr2	generation	23	wait-both	199.135
+on	k0-pgr2	generation	23	wait-classify	216.368
+on	k0-pgr2	generation	24	wait-classify	191.318
+on	k0-pgr2	generation	24	wait-register-cache	208.254
+on	k0-pgr2	generation	24	wait-both	203.335
+on	k0-pgr2	generation	25	wait-register-cache	209.537
+on	k0-pgr2	generation	25	wait-classify	216.391
+on	k0-pgr2	generation	25	wait-both	196.645
+on	k0-pgr2	generation	26	wait-classify	214.856
+on	k0-pgr2	generation	26	wait-register-cache	222.660
+on	k0-pgr2	generation	26	wait-both	203.118
+on	k0-pgr2	generation	27	wait-both	205.250
+on	k0-pgr2	generation	27	wait-classify	225.351
+on	k0-pgr2	generation	27	wait-register-cache	201.891
+on	k0-pgr2	generation	28	wait-both	187.133
+on	k0-pgr2	generation	28	wait-register-cache	211.844
+on	k0-pgr2	generation	28	wait-classify	202.298
+on	k0-pgr2	generation	29	wait-register-cache	221.962
+on	k0-pgr2	generation	29	wait-both	201.723
+on	k0-pgr2	generation	29	wait-classify	210.507
+on	k0-pgr2	wait planning	0	wait-register-cache	2.037
+on	k0-pgr2	wait planning	0	wait-both	2.135
+on	k0-pgr2	wait planning	0	wait-classify	1.436
+on	k0-pgr2	wait planning	1	wait-both	1.584
+on	k0-pgr2	wait planning	1	wait-classify	1.442
+on	k0-pgr2	wait planning	1	wait-register-cache	1.775
+on	k0-pgr2	wait planning	2	wait-classify	1.785
+on	k0-pgr2	wait planning	2	wait-register-cache	1.965
+on	k0-pgr2	wait planning	2	wait-both	1.590
+on	k0-pgr2	wait planning	3	wait-both	1.833
+on	k0-pgr2	wait planning	3	wait-register-cache	1.483
+on	k0-pgr2	wait planning	3	wait-classify	1.496
+on	k0-pgr2	wait planning	4	wait-register-cache	2.182
+on	k0-pgr2	wait planning	4	wait-both	1.408
+on	k0-pgr2	wait planning	4	wait-classify	1.315
+on	k0-pgr2	wait planning	5	wait-register-cache	1.526
+on	k0-pgr2	wait planning	5	wait-both	1.443
+on	k0-pgr2	wait planning	5	wait-classify	1.709
+on	k0-pgr2	wait planning	6	wait-both	2.346
+on	k0-pgr2	wait planning	6	wait-register-cache	1.758
+on	k0-pgr2	wait planning	6	wait-classify	1.661
+on	k0-pgr2	wait planning	7	wait-both	1.526
+on	k0-pgr2	wait planning	7	wait-classify	1.489
+on	k0-pgr2	wait planning	7	wait-register-cache	1.608
+on	k0-pgr2	wait planning	8	wait-both	1.732
+on	k0-pgr2	wait planning	8	wait-register-cache	1.755
+on	k0-pgr2	wait planning	8	wait-classify	1.654
+on	k0-pgr2	wait planning	9	wait-register-cache	1.667
+on	k0-pgr2	wait planning	9	wait-both	1.390
+on	k0-pgr2	wait planning	9	wait-classify	1.848
+on	k0-pgr2	wait planning	10	wait-classify	1.479
+on	k0-pgr2	wait planning	10	wait-register-cache	2.646
+on	k0-pgr2	wait planning	10	wait-both	2.082
+on	k0-pgr2	wait planning	11	wait-both	2.096
+on	k0-pgr2	wait planning	11	wait-classify	1.313
+on	k0-pgr2	wait planning	11	wait-register-cache	1.424
+on	k0-pgr2	wait planning	12	wait-register-cache	1.342
+on	k0-pgr2	wait planning	12	wait-both	2.297
+on	k0-pgr2	wait planning	12	wait-classify	1.369
+on	k0-pgr2	wait planning	13	wait-both	1.285
+on	k0-pgr2	wait planning	13	wait-classify	1.255
+on	k0-pgr2	wait planning	13	wait-register-cache	1.399
+on	k0-pgr2	wait planning	14	wait-classify	1.713
+on	k0-pgr2	wait planning	14	wait-both	1.419
+on	k0-pgr2	wait planning	14	wait-register-cache	2.123
+on	k0-pgr2	wait planning	15	wait-both	1.391
+on	k0-pgr2	wait planning	15	wait-register-cache	2.364
+on	k0-pgr2	wait planning	15	wait-classify	1.846
+on	k0-pgr2	wait planning	16	wait-both	2.040
+on	k0-pgr2	wait planning	16	wait-classify	1.418
+on	k0-pgr2	wait planning	16	wait-register-cache	1.472
+on	k0-pgr2	wait planning	17	wait-register-cache	2.410
+on	k0-pgr2	wait planning	17	wait-classify	1.340
+on	k0-pgr2	wait planning	17	wait-both	1.285
+on	k0-pgr2	wait planning	18	wait-classify	1.542
+on	k0-pgr2	wait planning	18	wait-both	1.398
+on	k0-pgr2	wait planning	18	wait-register-cache	1.729
+on	k0-pgr2	wait planning	19	wait-register-cache	1.532
+on	k0-pgr2	wait planning	19	wait-classify	1.228
+on	k0-pgr2	wait planning	19	wait-both	2.232
+on	k0-pgr2	wait planning	20	wait-classify	1.293
+on	k0-pgr2	wait planning	20	wait-register-cache	1.499
+on	k0-pgr2	wait planning	20	wait-both	1.369
+on	k0-pgr2	wait planning	21	wait-both	1.238
+on	k0-pgr2	wait planning	21	wait-register-cache	1.385
+on	k0-pgr2	wait planning	21	wait-classify	1.271
+on	k0-pgr2	wait planning	22	wait-both	1.391
+on	k0-pgr2	wait planning	22	wait-classify	1.262
+on	k0-pgr2	wait planning	22	wait-register-cache	1.422
+on	k0-pgr2	wait planning	23	wait-both	1.338
+on	k0-pgr2	wait planning	23	wait-classify	1.405
+on	k0-pgr2	wait planning	23	wait-register-cache	1.482
+on	k1	generation	0	wait-classify	184.600
+on	k1	generation	0	wait-register-cache	202.433
+on	k1	generation	0	wait-both	193.941
+on	k1	generation	1	wait-classify	196.976
+on	k1	generation	1	wait-register-cache	206.976
+on	k1	generation	1	wait-both	191.286
+on	k1	generation	2	wait-register-cache	182.277
+on	k1	generation	2	wait-classify	219.991
+on	k1	generation	2	wait-both	196.204
+on	k1	generation	3	wait-both	197.747
+on	k1	generation	3	wait-classify	198.013
+on	k1	generation	3	wait-register-cache	184.479
+on	k1	generation	4	wait-classify	178.430
+on	k1	generation	4	wait-register-cache	196.341
+on	k1	generation	4	wait-both	202.109
+on	k1	generation	5	wait-register-cache	189.692
+on	k1	generation	5	wait-classify	256.837
+on	k1	generation	5	wait-both	189.644
+on	k1	generation	6	wait-register-cache	192.597
+on	k1	generation	6	wait-classify	187.309
+on	k1	generation	6	wait-both	183.455
+on	k1	generation	7	wait-both	179.441
+on	k1	generation	7	wait-classify	217.420
+on	k1	generation	7	wait-register-cache	189.424
+on	k1	generation	8	wait-both	185.330
+on	k1	generation	8	wait-register-cache	182.886
+on	k1	generation	8	wait-classify	192.908
+on	k1	generation	9	wait-register-cache	217.026
+on	k1	generation	9	wait-both	239.576
+on	k1	generation	9	wait-classify	276.379
+on	k1	generation	10	wait-classify	257.003
+on	k1	generation	10	wait-register-cache	188.802
+on	k1	generation	10	wait-both	185.099
+on	k1	generation	11	wait-both	179.369
+on	k1	generation	11	wait-classify	176.679
+on	k1	generation	11	wait-register-cache	198.258
+on	k1	generation	12	wait-register-cache	192.787
+on	k1	generation	12	wait-classify	187.151
+on	k1	generation	12	wait-both	176.672
+on	k1	generation	13	wait-register-cache	181.773
+on	k1	generation	13	wait-both	182.052
+on	k1	generation	13	wait-classify	227.108
+on	k1	generation	14	wait-both	231.536
+on	k1	generation	14	wait-register-cache	223.253
+on	k1	generation	14	wait-classify	207.853
+on	k1	generation	15	wait-both	199.875
+on	k1	generation	15	wait-classify	199.991
+on	k1	generation	15	wait-register-cache	183.935
+on	k1	generation	16	wait-both	175.287
+on	k1	generation	16	wait-register-cache	191.965
+on	k1	generation	16	wait-classify	199.441
+on	k1	generation	17	wait-classify	192.512
+on	k1	generation	17	wait-both	186.096
+on	k1	generation	17	wait-register-cache	177.732
+on	k1	generation	18	wait-register-cache	189.202
+on	k1	generation	18	wait-both	203.764
+on	k1	generation	18	wait-classify	235.785
+on	k1	generation	19	wait-both	177.622
+on	k1	generation	19	wait-classify	180.014
+on	k1	generation	19	wait-register-cache	174.819
+on	k1	generation	20	wait-classify	172.731
+on	k1	generation	20	wait-both	166.742
+on	k1	generation	20	wait-register-cache	171.088
+on	k1	generation	21	wait-classify	175.137
+on	k1	generation	21	wait-register-cache	172.911
+on	k1	generation	21	wait-both	210.610
+on	k1	generation	22	wait-classify	199.102
+on	k1	generation	22	wait-register-cache	185.736
+on	k1	generation	22	wait-both	174.478
+on	k1	generation	23	wait-register-cache	168.235
+on	k1	generation	23	wait-both	204.063
+on	k1	generation	23	wait-classify	181.918
+on	k1	generation	24	wait-both	205.001
+on	k1	generation	24	wait-classify	254.736
+on	k1	generation	24	wait-register-cache	253.624
+on	k1	generation	25	wait-both	290.294
+on	k1	generation	25	wait-classify	275.482
+on	k1	generation	25	wait-register-cache	267.387
+on	k1	generation	26	wait-classify	217.725
+on	k1	generation	26	wait-both	192.791
+on	k1	generation	26	wait-register-cache	206.928
+on	k1	generation	27	wait-both	184.576
+on	k1	generation	27	wait-classify	184.129
+on	k1	generation	27	wait-register-cache	183.422
+on	k1	generation	28	wait-classify	204.054
+on	k1	generation	28	wait-register-cache	232.304
+on	k1	generation	28	wait-both	183.700
+on	k1	generation	29	wait-both	187.388
+on	k1	generation	29	wait-register-cache	203.802
+on	k1	generation	29	wait-classify	229.488
+on	k1	wait planning	0	wait-register-cache	2.208
+on	k1	wait planning	0	wait-classify	2.217
+on	k1	wait planning	0	wait-both	2.379
+on	k1	wait planning	1	wait-both	3.203
+on	k1	wait planning	1	wait-classify	2.216
+on	k1	wait planning	1	wait-register-cache	2.169
+on	k1	wait planning	2	wait-classify	2.270
+on	k1	wait planning	2	wait-register-cache	3.183
+on	k1	wait planning	2	wait-both	2.821
+on	k1	wait planning	3	wait-both	2.185
+on	k1	wait planning	3	wait-register-cache	2.477
+on	k1	wait planning	3	wait-classify	2.826
+on	k1	wait planning	4	wait-both	2.028
+on	k1	wait planning	4	wait-register-cache	2.001
+on	k1	wait planning	4	wait-classify	1.790
+on	k1	wait planning	5	wait-classify	2.026
+on	k1	wait planning	5	wait-register-cache	2.217
+on	k1	wait planning	5	wait-both	2.301
+on	k1	wait planning	6	wait-classify	2.086
+on	k1	wait planning	6	wait-both	2.133
+on	k1	wait planning	6	wait-register-cache	2.306
+on	k1	wait planning	7	wait-register-cache	2.297
+on	k1	wait planning	7	wait-classify	3.055
+on	k1	wait planning	7	wait-both	2.656
+on	k1	wait planning	8	wait-classify	2.932
+on	k1	wait planning	8	wait-register-cache	2.284
+on	k1	wait planning	8	wait-both	2.288
+on	k1	wait planning	9	wait-register-cache	2.555
+on	k1	wait planning	9	wait-both	3.258
+on	k1	wait planning	9	wait-classify	2.402
+on	k1	wait planning	10	wait-both	3.532
+on	k1	wait planning	10	wait-classify	3.805
+on	k1	wait planning	10	wait-register-cache	2.568
+on	k1	wait planning	11	wait-classify	3.057
+on	k1	wait planning	11	wait-register-cache	2.413
+on	k1	wait planning	11	wait-both	2.564
+on	k1	wait planning	12	wait-register-cache	3.198
+on	k1	wait planning	12	wait-classify	2.612
+on	k1	wait planning	12	wait-both	2.434
+on	k1	wait planning	13	wait-both	2.528
+on	k1	wait planning	13	wait-classify	2.075
+on	k1	wait planning	13	wait-register-cache	4.183
+on	k1	wait planning	14	wait-register-cache	3.482
+on	k1	wait planning	14	wait-classify	2.191
+on	k1	wait planning	14	wait-both	2.700
+on	k1	wait planning	15	wait-both	2.145
+on	k1	wait planning	15	wait-classify	2.322
+on	k1	wait planning	15	wait-register-cache	2.005
+on	k1	wait planning	16	wait-classify	2.727
+on	k1	wait planning	16	wait-register-cache	2.391
+on	k1	wait planning	16	wait-both	2.214
+on	k1	wait planning	17	wait-classify	2.031
+on	k1	wait planning	17	wait-register-cache	2.333
+on	k1	wait planning	17	wait-both	2.251
+on	k1	wait planning	18	wait-register-cache	2.168
+on	k1	wait planning	18	wait-classify	2.028
+on	k1	wait planning	18	wait-both	2.391
+on	k1	wait planning	19	wait-register-cache	3.224
+on	k1	wait planning	19	wait-classify	2.069
+on	k1	wait planning	19	wait-both	2.011
+on	k1	wait planning	20	wait-register-cache	2.178
+on	k1	wait planning	20	wait-both	3.111
+on	k1	wait planning	20	wait-classify	2.222
+on	k1	wait planning	21	wait-both	2.069
+on	k1	wait planning	21	wait-register-cache	2.140
+on	k1	wait planning	21	wait-classify	3.328
+on	k1	wait planning	22	wait-classify	2.941
+on	k1	wait planning	22	wait-both	2.252
+on	k1	wait planning	22	wait-register-cache	2.268
+on	k1	wait planning	23	wait-classify	2.062
+on	k1	wait planning	23	wait-register-cache	3.129
+on	k1	wait planning	23	wait-both	2.111
+off	k0-pgr2	generation	0	wait-classify	195.759
+off	k0-pgr2	generation	0	wait-both	181.321
+off	k0-pgr2	generation	0	wait-register-cache	185.773
+off	k0-pgr2	generation	1	wait-both	274.668
+off	k0-pgr2	generation	1	wait-classify	307.597
+off	k0-pgr2	generation	1	wait-register-cache	268.130
+off	k0-pgr2	generation	2	wait-both	214.660
+off	k0-pgr2	generation	2	wait-classify	198.022
+off	k0-pgr2	generation	2	wait-register-cache	251.701
+off	k0-pgr2	generation	3	wait-both	298.546
+off	k0-pgr2	generation	3	wait-classify	316.410
+off	k0-pgr2	generation	3	wait-register-cache	301.971
+off	k0-pgr2	generation	4	wait-both	295.602
+off	k0-pgr2	generation	4	wait-register-cache	283.322
+off	k0-pgr2	generation	4	wait-classify	283.012
+off	k0-pgr2	generation	5	wait-both	282.974
+off	k0-pgr2	generation	5	wait-register-cache	231.132
+off	k0-pgr2	generation	5	wait-classify	276.578
+off	k0-pgr2	generation	6	wait-classify	235.690
+off	k0-pgr2	generation	6	wait-register-cache	249.487
+off	k0-pgr2	generation	6	wait-both	196.447
+off	k0-pgr2	generation	7	wait-both	182.159
+off	k0-pgr2	generation	7	wait-classify	187.100
+off	k0-pgr2	generation	7	wait-register-cache	216.161
+off	k0-pgr2	generation	8	wait-register-cache	275.775
+off	k0-pgr2	generation	8	wait-both	196.656
+off	k0-pgr2	generation	8	wait-classify	212.458
+off	k0-pgr2	generation	9	wait-register-cache	206.171
+off	k0-pgr2	generation	9	wait-both	192.323
+off	k0-pgr2	generation	9	wait-classify	192.235
+off	k0-pgr2	generation	10	wait-both	192.414
+off	k0-pgr2	generation	10	wait-classify	212.976
+off	k0-pgr2	generation	10	wait-register-cache	252.930
+off	k0-pgr2	generation	11	wait-both	185.316
+off	k0-pgr2	generation	11	wait-register-cache	185.814
+off	k0-pgr2	generation	11	wait-classify	189.895
+off	k0-pgr2	generation	12	wait-register-cache	196.936
+off	k0-pgr2	generation	12	wait-classify	178.383
+off	k0-pgr2	generation	12	wait-both	186.184
+off	k0-pgr2	generation	13	wait-both	189.900
+off	k0-pgr2	generation	13	wait-register-cache	190.323
+off	k0-pgr2	generation	13	wait-classify	181.655
+off	k0-pgr2	generation	14	wait-both	181.665
+off	k0-pgr2	generation	14	wait-classify	202.731
+off	k0-pgr2	generation	14	wait-register-cache	212.630
+off	k0-pgr2	generation	15	wait-register-cache	185.500
+off	k0-pgr2	generation	15	wait-classify	253.323
+off	k0-pgr2	generation	15	wait-both	275.647
+off	k0-pgr2	generation	16	wait-classify	269.920
+off	k0-pgr2	generation	16	wait-register-cache	214.543
+off	k0-pgr2	generation	16	wait-both	186.554
+off	k0-pgr2	generation	17	wait-classify	176.450
+off	k0-pgr2	generation	17	wait-both	213.150
+off	k0-pgr2	generation	17	wait-register-cache	267.289
+off	k0-pgr2	generation	18	wait-both	282.819
+off	k0-pgr2	generation	18	wait-register-cache	277.020
+off	k0-pgr2	generation	18	wait-classify	225.257
+off	k0-pgr2	generation	19	wait-register-cache	227.995
+off	k0-pgr2	generation	19	wait-both	303.015
+off	k0-pgr2	generation	19	wait-classify	327.918
+off	k0-pgr2	generation	20	wait-register-cache	319.051
+off	k0-pgr2	generation	20	wait-both	293.547
+off	k0-pgr2	generation	20	wait-classify	263.468
+off	k0-pgr2	generation	21	wait-register-cache	287.037
+off	k0-pgr2	generation	21	wait-classify	224.639
+off	k0-pgr2	generation	21	wait-both	201.483
+off	k0-pgr2	generation	22	wait-both	271.952
+off	k0-pgr2	generation	22	wait-classify	279.562
+off	k0-pgr2	generation	22	wait-register-cache	271.338
+off	k0-pgr2	generation	23	wait-both	212.322
+off	k0-pgr2	generation	23	wait-classify	203.532
+off	k0-pgr2	generation	23	wait-register-cache	200.080
+off	k0-pgr2	generation	24	wait-register-cache	203.227
+off	k0-pgr2	generation	24	wait-both	178.861
+off	k0-pgr2	generation	24	wait-classify	170.847
+off	k0-pgr2	generation	25	wait-both	168.633
+off	k0-pgr2	generation	25	wait-classify	176.553
+off	k0-pgr2	generation	25	wait-register-cache	187.152
+off	k0-pgr2	generation	26	wait-both	174.933
+off	k0-pgr2	generation	26	wait-register-cache	175.527
+off	k0-pgr2	generation	26	wait-classify	165.624
+off	k0-pgr2	generation	27	wait-both	201.587
+off	k0-pgr2	generation	27	wait-register-cache	159.592
+off	k0-pgr2	generation	27	wait-classify	157.679
+off	k0-pgr2	generation	28	wait-register-cache	160.069
+off	k0-pgr2	generation	28	wait-both	156.932
+off	k0-pgr2	generation	28	wait-classify	156.405
+off	k0-pgr2	generation	29	wait-both	158.300
+off	k0-pgr2	generation	29	wait-register-cache	160.718
+off	k0-pgr2	generation	29	wait-classify	157.910
+off	k0-pgr2	wait planning	0	wait-classify	1.211
+off	k0-pgr2	wait planning	0	wait-both	1.406
+off	k0-pgr2	wait planning	0	wait-register-cache	1.413
+off	k0-pgr2	wait planning	1	wait-both	1.595
+off	k0-pgr2	wait planning	1	wait-classify	1.331
+off	k0-pgr2	wait planning	1	wait-register-cache	1.445
+off	k0-pgr2	wait planning	2	wait-classify	1.328
+off	k0-pgr2	wait planning	2	wait-both	1.353
+off	k0-pgr2	wait planning	2	wait-register-cache	1.633
+off	k0-pgr2	wait planning	3	wait-classify	1.280
+off	k0-pgr2	wait planning	3	wait-both	1.458
+off	k0-pgr2	wait planning	3	wait-register-cache	1.359
+off	k0-pgr2	wait planning	4	wait-register-cache	1.439
+off	k0-pgr2	wait planning	4	wait-classify	1.258
+off	k0-pgr2	wait planning	4	wait-both	1.346
+off	k0-pgr2	wait planning	5	wait-classify	1.119
+off	k0-pgr2	wait planning	5	wait-both	1.450
+off	k0-pgr2	wait planning	5	wait-register-cache	1.309
+off	k0-pgr2	wait planning	6	wait-register-cache	1.325
+off	k0-pgr2	wait planning	6	wait-classify	1.067
+off	k0-pgr2	wait planning	6	wait-both	1.117
+off	k0-pgr2	wait planning	7	wait-classify	1.189
+off	k0-pgr2	wait planning	7	wait-both	1.117
+off	k0-pgr2	wait planning	7	wait-register-cache	1.189
+off	k0-pgr2	wait planning	8	wait-classify	1.063
+off	k0-pgr2	wait planning	8	wait-both	1.172
+off	k0-pgr2	wait planning	8	wait-register-cache	1.195
+off	k0-pgr2	wait planning	9	wait-both	1.119
+off	k0-pgr2	wait planning	9	wait-classify	1.137
+off	k0-pgr2	wait planning	9	wait-register-cache	1.181
+off	k0-pgr2	wait planning	10	wait-both	1.072
+off	k0-pgr2	wait planning	10	wait-register-cache	1.245
+off	k0-pgr2	wait planning	10	wait-classify	1.071
+off	k0-pgr2	wait planning	11	wait-both	1.037
+off	k0-pgr2	wait planning	11	wait-register-cache	1.137
+off	k0-pgr2	wait planning	11	wait-classify	1.039
+off	k0-pgr2	wait planning	12	wait-register-cache	1.443
+off	k0-pgr2	wait planning	12	wait-classify	1.030
+off	k0-pgr2	wait planning	12	wait-both	1.078
+off	k0-pgr2	wait planning	13	wait-both	1.312
+off	k0-pgr2	wait planning	13	wait-register-cache	1.433
+off	k0-pgr2	wait planning	13	wait-classify	1.054
+off	k0-pgr2	wait planning	14	wait-register-cache	1.251
+off	k0-pgr2	wait planning	14	wait-classify	1.322
+off	k0-pgr2	wait planning	14	wait-both	1.097
+off	k0-pgr2	wait planning	15	wait-register-cache	1.128
+off	k0-pgr2	wait planning	15	wait-classify	1.031
+off	k0-pgr2	wait planning	15	wait-both	1.202
+off	k0-pgr2	wait planning	16	wait-register-cache	1.230
+off	k0-pgr2	wait planning	16	wait-both	1.069
+off	k0-pgr2	wait planning	16	wait-classify	1.035
+off	k0-pgr2	wait planning	17	wait-both	1.065
+off	k0-pgr2	wait planning	17	wait-classify	1.129
+off	k0-pgr2	wait planning	17	wait-register-cache	1.133
+off	k0-pgr2	wait planning	18	wait-register-cache	1.145
+off	k0-pgr2	wait planning	18	wait-classify	1.015
+off	k0-pgr2	wait planning	18	wait-both	1.045
+off	k0-pgr2	wait planning	19	wait-both	1.063
+off	k0-pgr2	wait planning	19	wait-register-cache	1.310
+off	k0-pgr2	wait planning	19	wait-classify	1.280
+off	k0-pgr2	wait planning	20	wait-both	1.158
+off	k0-pgr2	wait planning	20	wait-register-cache	1.352
+off	k0-pgr2	wait planning	20	wait-classify	1.094
+off	k0-pgr2	wait planning	21	wait-register-cache	1.316
+off	k0-pgr2	wait planning	21	wait-both	1.117
+off	k0-pgr2	wait planning	21	wait-classify	1.151
+off	k0-pgr2	wait planning	22	wait-both	1.115
+off	k0-pgr2	wait planning	22	wait-register-cache	1.270
+off	k0-pgr2	wait planning	22	wait-classify	1.246
+off	k0-pgr2	wait planning	23	wait-both	1.412
+off	k0-pgr2	wait planning	23	wait-classify	1.440
+off	k0-pgr2	wait planning	23	wait-register-cache	1.400
+off	k1	generation	0	wait-register-cache	150.560
+off	k1	generation	0	wait-classify	153.641
+off	k1	generation	0	wait-both	150.153
+off	k1	generation	1	wait-both	149.720
+off	k1	generation	1	wait-register-cache	149.815
+off	k1	generation	1	wait-classify	148.198
+off	k1	generation	2	wait-classify	150.628
+off	k1	generation	2	wait-register-cache	151.098
+off	k1	generation	2	wait-both	150.933
+off	k1	generation	3	wait-classify	148.681
+off	k1	generation	3	wait-both	154.134
+off	k1	generation	3	wait-register-cache	154.643
+off	k1	generation	4	wait-classify	154.503
+off	k1	generation	4	wait-register-cache	150.620
+off	k1	generation	4	wait-both	149.336
+off	k1	generation	5	wait-classify	149.214
+off	k1	generation	5	wait-both	152.093
+off	k1	generation	5	wait-register-cache	150.932
+off	k1	generation	6	wait-register-cache	147.729
+off	k1	generation	6	wait-classify	147.494
+off	k1	generation	6	wait-both	146.261
+off	k1	generation	7	wait-classify	148.459
+off	k1	generation	7	wait-register-cache	146.815
+off	k1	generation	7	wait-both	150.315
+off	k1	generation	8	wait-classify	147.928
+off	k1	generation	8	wait-both	146.877
+off	k1	generation	8	wait-register-cache	148.632
+off	k1	generation	9	wait-classify	148.328
+off	k1	generation	9	wait-register-cache	146.604
+off	k1	generation	9	wait-both	145.802
+off	k1	generation	10	wait-both	147.395
+off	k1	generation	10	wait-classify	145.387
+off	k1	generation	10	wait-register-cache	147.556
+off	k1	generation	11	wait-classify	148.604
+off	k1	generation	11	wait-register-cache	150.169
+off	k1	generation	11	wait-both	147.845
+off	k1	generation	12	wait-register-cache	146.652
+off	k1	generation	12	wait-classify	150.010
+off	k1	generation	12	wait-both	148.150
+off	k1	generation	13	wait-classify	148.852
+off	k1	generation	13	wait-register-cache	148.988
+off	k1	generation	13	wait-both	151.159
+off	k1	generation	14	wait-both	150.333
+off	k1	generation	14	wait-register-cache	153.971
+off	k1	generation	14	wait-classify	159.663
+off	k1	generation	15	wait-both	182.540
+off	k1	generation	15	wait-register-cache	161.627
+off	k1	generation	15	wait-classify	180.716
+off	k1	generation	16	wait-register-cache	174.499
+off	k1	generation	16	wait-classify	170.646
+off	k1	generation	16	wait-both	174.342
+off	k1	generation	17	wait-register-cache	168.673
+off	k1	generation	17	wait-classify	169.921
+off	k1	generation	17	wait-both	178.733
+off	k1	generation	18	wait-register-cache	179.610
+off	k1	generation	18	wait-both	177.822
+off	k1	generation	18	wait-classify	175.344
+off	k1	generation	19	wait-register-cache	169.216
+off	k1	generation	19	wait-classify	161.125
+off	k1	generation	19	wait-both	159.143
+off	k1	generation	20	wait-register-cache	158.866
+off	k1	generation	20	wait-classify	164.112
+off	k1	generation	20	wait-both	165.750
+off	k1	generation	21	wait-register-cache	153.928
+off	k1	generation	21	wait-classify	153.775
+off	k1	generation	21	wait-both	178.132
+off	k1	generation	22	wait-both	150.205
+off	k1	generation	22	wait-register-cache	151.979
+off	k1	generation	22	wait-classify	149.501
+off	k1	generation	23	wait-classify	149.965
+off	k1	generation	23	wait-both	150.189
+off	k1	generation	23	wait-register-cache	150.312
+off	k1	generation	24	wait-both	148.232
+off	k1	generation	24	wait-register-cache	148.879
+off	k1	generation	24	wait-classify	152.143
+off	k1	generation	25	wait-classify	141.253
+off	k1	generation	25	wait-register-cache	145.962
+off	k1	generation	25	wait-both	148.991
+off	k1	generation	26	wait-register-cache	150.503
+off	k1	generation	26	wait-both	144.990
+off	k1	generation	26	wait-classify	146.416
+off	k1	generation	27	wait-classify	150.478
+off	k1	generation	27	wait-both	159.532
+off	k1	generation	27	wait-register-cache	158.707
+off	k1	generation	28	wait-classify	151.580
+off	k1	generation	28	wait-register-cache	152.279
+off	k1	generation	28	wait-both	150.604
+off	k1	generation	29	wait-classify	148.166
+off	k1	generation	29	wait-register-cache	147.007
+off	k1	generation	29	wait-both	130.130
+off	k1	wait planning	0	wait-register-cache	1.730
+off	k1	wait planning	0	wait-both	1.968
+off	k1	wait planning	0	wait-classify	1.791
+off	k1	wait planning	1	wait-register-cache	2.187
+off	k1	wait planning	1	wait-both	1.839
+off	k1	wait planning	1	wait-classify	1.943
+off	k1	wait planning	2	wait-register-cache	1.852
+off	k1	wait planning	2	wait-classify	1.739
+off	k1	wait planning	2	wait-both	1.744
+off	k1	wait planning	3	wait-register-cache	1.854
+off	k1	wait planning	3	wait-both	1.764
+off	k1	wait planning	3	wait-classify	1.737
+off	k1	wait planning	4	wait-classify	1.744
+off	k1	wait planning	4	wait-both	1.682
+off	k1	wait planning	4	wait-register-cache	1.829
+off	k1	wait planning	5	wait-register-cache	1.925
+off	k1	wait planning	5	wait-classify	1.662
+off	k1	wait planning	5	wait-both	1.709
+off	k1	wait planning	6	wait-classify	1.685
+off	k1	wait planning	6	wait-register-cache	1.832
+off	k1	wait planning	6	wait-both	1.710
+off	k1	wait planning	7	wait-register-cache	1.965
+off	k1	wait planning	7	wait-both	1.903
+off	k1	wait planning	7	wait-classify	1.763
+off	k1	wait planning	8	wait-classify	1.833
+off	k1	wait planning	8	wait-register-cache	1.798
+off	k1	wait planning	8	wait-both	1.678
+off	k1	wait planning	9	wait-both	1.731
+off	k1	wait planning	9	wait-register-cache	2.079
+off	k1	wait planning	9	wait-classify	1.708
+off	k1	wait planning	10	wait-both	1.773
+off	k1	wait planning	10	wait-classify	1.796
+off	k1	wait planning	10	wait-register-cache	1.899
+off	k1	wait planning	11	wait-both	1.749
+off	k1	wait planning	11	wait-classify	1.867
+off	k1	wait planning	11	wait-register-cache	1.987
+off	k1	wait planning	12	wait-register-cache	1.957
+off	k1	wait planning	12	wait-both	1.789
+off	k1	wait planning	12	wait-classify	1.810
+off	k1	wait planning	13	wait-both	1.966
+off	k1	wait planning	13	wait-register-cache	1.765
+off	k1	wait planning	13	wait-classify	1.679
+off	k1	wait planning	14	wait-both	1.722
+off	k1	wait planning	14	wait-register-cache	1.790
+off	k1	wait planning	14	wait-classify	1.941
+off	k1	wait planning	15	wait-register-cache	1.831
+off	k1	wait planning	15	wait-both	2.029
+off	k1	wait planning	15	wait-classify	1.952
+off	k1	wait planning	16	wait-both	1.995
+off	k1	wait planning	16	wait-register-cache	1.766
+off	k1	wait planning	16	wait-classify	1.657
+off	k1	wait planning	17	wait-classify	1.732
+off	k1	wait planning	17	wait-both	1.825
+off	k1	wait planning	17	wait-register-cache	1.788
+off	k1	wait planning	18	wait-classify	1.735
+off	k1	wait planning	18	wait-register-cache	1.832
+off	k1	wait planning	18	wait-both	1.713
+off	k1	wait planning	19	wait-register-cache	1.754
+off	k1	wait planning	19	wait-both	1.859
+off	k1	wait planning	19	wait-classify	2.081
+off	k1	wait planning	20	wait-classify	1.750
+off	k1	wait planning	20	wait-register-cache	3.392
+off	k1	wait planning	20	wait-both	1.887
+off	k1	wait planning	21	wait-classify	1.810
+off	k1	wait planning	21	wait-both	1.710
+off	k1	wait planning	21	wait-register-cache	1.971
+off	k1	wait planning	22	wait-both	1.970
+off	k1	wait planning	22	wait-register-cache	1.797
+off	k1	wait planning	22	wait-classify	1.676
+off	k1	wait planning	23	wait-register-cache	1.904
+off	k1	wait planning	23	wait-classify	1.813
+off	k1	wait planning	23	wait-both	1.701

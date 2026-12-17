@@ -1,0 +1,78 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -135,7 +135,25 @@
+ };
+
++struct register_defs {
++    llvm::SmallVector<unsigned, 8> units;
++
++    void add(unsigned unit) {
++        const auto where = std::lower_bound(units.begin(), units.end(), unit);
++        if (where == units.end() || *where != unit)
++            units.insert(where, unit);
++    }
++
++    void merge(const register_defs& other) {
++        for (const auto unit : other.units)
++            add(unit);
++    }
++
++    bool empty() const { return units.empty(); }
++    bool operator==(const register_defs&) const = default;
++};
++
+ struct machine_op {
+     llvm::MachineInstr* instruction;
+-    llvm::BitVector load_defs;
++    register_defs load_defs;
+     llvm::SmallVector<unsigned, 16> touched;
+     unsigned ordinal = 0;
+@@ -145,7 +163,7 @@
+     bool materialize_marker = false;
+
+-    bool touches(const llvm::BitVector& pending_defs) const {
++    bool touches(const register_defs& pending_defs) const {
+         return !pending_defs.empty() && llvm::any_of(touched, [&](unsigned unit) {
+-            return pending_defs.test(unit);
++            return std::binary_search(pending_defs.units.begin(), pending_defs.units.end(), unit);
+         });
+     }
+@@ -210,5 +228,5 @@
+                     // An oldest store has no register result for this analysis.
+                     if (limit != lgkmcnt_max || op.scalar_memory || has_scalar_memory(queue)
+-                        || queue.operations.front()->load_defs.any())
++                        || !queue.operations.front()->load_defs.empty())
+                         llvm::report_fatal_error("Queue saturation is outside the gfx90a wait adapter");
+                     queue.operations.erase(queue.operations.begin());
+@@ -225,5 +243,5 @@
+ // that depth. A wait discards all depths it guarantees have completed.
+ struct vmem_scoreboard {
+-    std::vector<llvm::BitVector> depths;
++    std::vector<register_defs> depths;
+
+     void merge(const vmem_scoreboard& other) {
+@@ -231,5 +249,5 @@
+             depths.resize(other.depths.size());
+         for (size_t i = 0; i < other.depths.size(); ++i)
+-            depths[i] |= other.depths[i];
++            depths[i].merge(other.depths[i]);
+     }
+
+@@ -332,5 +350,5 @@
+                 llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction: ") + opcode);
+             const bool read = vmem ? load : scalar || lds_read;
+-            machine_op op{&instruction, llvm::BitVector(read ? tri.getNumRegUnits() : 0),
++            machine_op op{&instruction, {},
+                           {}, ordinal++, limit, !vmem && scalar,
+                           read || (vmem ? store : lds_write)};
+@@ -342,8 +360,8 @@
+                     op.touched.push_back(static_cast<unsigned>(unit));
+                     if (read && operand.isDef())
+-                        op.load_defs.set(static_cast<unsigned>(unit));
++                        op.load_defs.add(static_cast<unsigned>(unit));
+                 }
+             }
+-            if (read && op.load_defs.none())
++            if (read && op.load_defs.empty())
+                 llvm::report_fatal_error("Load without a physical destination in the gfx90a wait adapter");
+             body.push_back(std::move(op));

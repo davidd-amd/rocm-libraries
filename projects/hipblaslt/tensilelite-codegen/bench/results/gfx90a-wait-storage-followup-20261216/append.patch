@@ -1,0 +1,39 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -225,11 +225,12 @@
+ // that depth. A wait discards all depths it guarantees have completed.
+ struct vmem_scoreboard {
++    // Store the oldest producer first so issuing a new operation appends it.
+     std::vector<llvm::BitVector> depths;
+
+     void merge(const vmem_scoreboard& other) {
+         if (depths.size() < other.depths.size())
+-            depths.resize(other.depths.size());
+-        for (size_t i = 0; i < other.depths.size(); ++i)
+-            depths[i] |= other.depths[i];
++            depths.insert(depths.begin(), other.depths.size() - depths.size(), llvm::BitVector());
++        for (size_t index = 1; index <= other.depths.size(); ++index)
++            depths[depths.size() - index] |= other.depths[other.depths.size() - index];
+     }
+
+@@ -247,5 +248,5 @@
+         } else {
+             for (unsigned depth = 0; depth < depths.size(); ++depth)
+-                if (op.touches(depths[depth])) {
++                if (op.touches(depths[depths.size() - 1 - depth])) {
+                     keep = depth;
+                     plan.push_back({op.instruction, op.ordinal, keep});
+@@ -254,10 +255,10 @@
+         }
+         if (depths.size() > keep)
+-            depths.resize(keep);
++            depths.erase(depths.begin(), depths.end() - keep);
+         if (op.produces) {
+             // Issuing a new operation at capacity requires the oldest to retire.
+             if (depths.size() == vmcnt_max)
+-                depths.pop_back();
+-            depths.insert(depths.begin(), op.load_defs);
++                depths.erase(depths.begin());
++            depths.push_back(op.load_defs);
+         }
+     }

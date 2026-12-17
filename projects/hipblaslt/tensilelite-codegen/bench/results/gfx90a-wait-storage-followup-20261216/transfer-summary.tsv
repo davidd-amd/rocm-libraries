@@ -1,0 +1,49 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	generation	wait-append	30	141.08350	146.20200	-1.16100	-8.20750	5.08984
+off	k0-pgr2	generation	wait-audit	30	141.08350	143.91750	-3.30500	-9.21800	-0.44000
+off	k0-pgr2	generation	wait-depths	30	141.08350	139.65150	-3.02800	-5.56850	1.46000
+off	k0-pgr2	generation	wait-o2	30	141.08350	136.68800	-1.35250	-4.37300	2.06100
+off	k0-pgr2	generation	wait-o3	30	141.08350	143.48750	-4.24350	-8.71400	-0.45950
+off	k0-pgr2	generation	wait-reserve	30	141.08350	136.18850	-0.65300	-3.54450	5.41900
+off	k0-pgr2	wait planning	wait-append	24	0.78450	0.79450	-0.01400	-0.02700	-0.00100
+off	k0-pgr2	wait planning	wait-audit	24	0.78450	0.76950	0.01750	0.00000	0.03500
+off	k0-pgr2	wait planning	wait-depths	24	0.78450	0.92600	-0.14550	-0.16650	-0.12900
+off	k0-pgr2	wait planning	wait-o2	24	0.78450	0.78350	0.00600	-0.01800	0.02200
+off	k0-pgr2	wait planning	wait-o3	24	0.78450	0.78200	0.00000	-0.01449	0.01800
+off	k0-pgr2	wait planning	wait-reserve	24	0.78450	0.67750	0.10250	0.08600	0.13000
+off	k1	generation	wait-append	30	110.21550	107.14850	1.93900	1.32900	3.83200
+off	k1	generation	wait-audit	30	110.21550	108.77450	0.29900	-0.81950	1.10750
+off	k1	generation	wait-depths	30	110.21550	109.94000	-0.50350	-1.18800	0.85850
+off	k1	generation	wait-o2	30	110.21550	107.73650	0.84550	-0.60400	3.24700
+off	k1	generation	wait-o3	30	110.21550	109.72850	0.44000	-0.77700	1.87500
+off	k1	generation	wait-reserve	30	110.21550	109.46050	0.33900	-0.53300	1.86950
+off	k1	wait planning	wait-append	24	1.24500	1.21800	0.00650	-0.05400	0.06200
+off	k1	wait planning	wait-audit	24	1.24500	1.20750	-0.00050	-0.01400	0.04700
+off	k1	wait planning	wait-depths	24	1.24500	1.89600	-0.67100	-0.70500	-0.64700
+off	k1	wait planning	wait-o2	24	1.24500	1.23600	0.00300	-0.03000	0.02500
+off	k1	wait planning	wait-o3	24	1.24500	1.22200	0.01450	-0.02793	0.04900
+off	k1	wait planning	wait-reserve	24	1.24500	1.05400	0.15450	0.14200	0.21700
+on	k0-pgr2	generation	wait-append	30	141.63250	141.19900	4.95000	-1.59350	7.52750
+on	k0-pgr2	generation	wait-audit	30	141.63250	150.52900	-2.77000	-5.76100	2.70750
+on	k0-pgr2	generation	wait-depths	30	141.63250	142.68300	2.41500	-3.94100	5.05950
+on	k0-pgr2	generation	wait-o2	30	141.63250	145.46150	-0.71050	-3.19450	6.21950
+on	k0-pgr2	generation	wait-o3	30	141.63250	150.87050	-4.47400	-7.87400	-1.08850
+on	k0-pgr2	generation	wait-reserve	30	141.63250	149.04100	-2.33350	-9.78900	2.32500
+on	k0-pgr2	wait planning	wait-append	24	1.01600	1.01750	0.00200	-0.08900	0.04300
+on	k0-pgr2	wait planning	wait-audit	24	1.01600	0.96800	0.00150	-0.04000	0.12100
+on	k0-pgr2	wait planning	wait-depths	24	1.01600	1.20500	-0.21200	-0.28483	-0.14100
+on	k0-pgr2	wait planning	wait-o2	24	1.01600	1.01050	-0.00700	-0.08500	0.09300
+on	k0-pgr2	wait planning	wait-o3	24	1.01600	0.97600	0.04700	-0.09500	0.13700
+on	k0-pgr2	wait planning	wait-reserve	24	1.01600	0.90750	0.09200	0.02000	0.18800
+on	k1	generation	wait-append	30	132.01000	135.51750	-1.75650	-6.12550	2.55800
+on	k1	generation	wait-audit	30	132.01000	137.17400	-4.71150	-10.83950	3.33700
+on	k1	generation	wait-depths	30	132.01000	136.58250	-2.95850	-8.59650	3.41350
+on	k1	generation	wait-o2	30	132.01000	130.15050	-1.08750	-7.28800	3.01250
+on	k1	generation	wait-o3	30	132.01000	132.31600	-0.68050	-7.24400	5.17550
+on	k1	generation	wait-reserve	30	132.01000	136.35250	-2.20150	-5.88150	0.90700
+on	k1	wait planning	wait-append	24	1.65150	1.76050	-0.08200	-0.30300	0.02300
+on	k1	wait planning	wait-audit	24	1.65150	1.83750	-0.15600	-0.36900	0.04700
+on	k1	wait planning	wait-depths	24	1.65150	2.57200	-0.92300	-1.48500	-0.84200
+on	k1	wait planning	wait-o2	24	1.65150	1.78600	-0.16550	-0.29311	-0.03700
+on	k1	wait planning	wait-o3	24	1.65150	1.61050	-0.05700	-0.16800	0.07670
+on	k1	wait planning	wait-reserve	24	1.65150	1.49500	0.08750	0.00300	0.26300

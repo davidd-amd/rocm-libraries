@@ -1,0 +1,77 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -513,10 +513,22 @@
+ }
+
++struct wait_events {
++    llvm::json::Array records;
++    unsigned count = 0;
++
++    void add(const wait_site& site, bool record) {
++        ++count;
++        if (record)
++            records.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(),
++                                               site.ordinal, site.keep});
++    }
++};
++
+ struct wait_audit {
+-    llvm::json::Array vmem, lgkm, lgkm_markers;
++    wait_events vmem, lgkm, lgkm_markers;
+ };
+
+ wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_site>& vmem,
+-                        const std::vector<wait_site>& lgkm) {
++                        const std::vector<wait_site>& lgkm, bool record) {
+     const auto& tii = *function.getSubtarget().getInstrInfo();
+     unsigned opcode = 0;
+@@ -534,5 +546,5 @@
+         else
+             packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
+-        audit.vmem.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
++        audit.vmem.add(site, record);
+     }
+     for (const auto& site : lgkm) {
+@@ -540,10 +552,10 @@
+             // Keep the marker's packed counters and position. Only materialize the wait.
+             site.anchor->setDesc(tii.get(opcode));
+-            audit.lgkm_markers.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
++            audit.lgkm_markers.add(site, record);
+             continue;
+         }
+         auto [packed, unused] = packed_waits.try_emplace(site.anchor, 0xCF7F);
+         packed->second = (packed->second & ~0x0F00u) | (site.keep << 8);
+-        audit.lgkm.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
++        audit.lgkm.add(site, record);
+     }
+     for (const auto& [anchor, packed] : packed_waits)
+@@ -647,12 +659,12 @@
+             if (lgkm && lgkm_plan.empty())
+                 llvm::report_fatal_error("No LGKM waits to insert");
+-            inserted = insert_waits(function, plan, lgkm_plan);
++            inserted = insert_waits(function, plan, lgkm_plan, audit);
+             if (vmem)
+-                llvm::errs() << "StinkyTofu planned waits inserted=" << inserted.vmem.size() << '\n';
++                llvm::errs() << "StinkyTofu planned waits inserted=" << inserted.vmem.count << '\n';
+             if (lgkm)
+-                llvm::errs() << kernel << " LGKM waits inserted=" << inserted.lgkm.size()
+-                             << " LGKM markers materialized=" << inserted.lgkm_markers.size() << '\n';
+-        }
+-        const bool inserted_waits = !inserted.vmem.empty() || !inserted.lgkm.empty() || !inserted.lgkm_markers.empty();
++                llvm::errs() << kernel << " LGKM waits inserted=" << inserted.lgkm.count
++                             << " LGKM markers materialized=" << inserted.lgkm_markers.count << '\n';
++        }
++        const bool inserted_waits = inserted.vmem.count != 0 || inserted.lgkm.count != 0 || inserted.lgkm_markers.count != 0;
+         if (native_only) {
+             const auto& tii = *function.getSubtarget().getInstrInfo();
+@@ -678,7 +690,7 @@
+                 llvm::report_fatal_error("Cannot write the gfx90a wait audit");
+             report << llvm::json::Value(llvm::json::Object{{"before", std::move(before)},
+-                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted.vmem)},
+-                                                        {"inserted_lgkm", std::move(inserted.lgkm)},
+-                                                        {"lgkm_markers", std::move(inserted.lgkm_markers)},
++                                                        {"after", snapshot(function)}, {"inserted", std::move(inserted.vmem.records)},
++                                                        {"inserted_lgkm", std::move(inserted.lgkm.records)},
++                                                        {"lgkm_markers", std::move(inserted.lgkm_markers.records)},
+                                                         {"stock_wait_pass_ran", !native_only}}) << '\n';
+             report.close();

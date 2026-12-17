@@ -1,0 +1,8 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -298,4 +298,5 @@
+             continue;
+         auto& body = bodies[block.getNumber()];
++        body.reserve(block.size());
+         unsigned ordinal = 0;
+         for (auto& instruction : block) {
