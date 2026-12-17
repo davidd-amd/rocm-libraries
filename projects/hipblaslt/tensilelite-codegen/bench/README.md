@@ -2506,6 +2506,7 @@ replay="$rocjitsu_build/gfx1250_gemm_replay"
 sim="$rocjitsu_src/configs/gfx1250_mi455x.json"
 "$replay" "$sim" "$image" "$symbol" --k1
 "$replay" "$sim" "$image" "$symbol" --k1-prefetch-grid
+"$replay" "$sim" "$image" "$symbol" --k1-all-tail-grid
 "$replay" "$sim" "$image" "$symbol" --k1-record-boundaries
 "$replay" "$sim" "$image" "$symbol" --k1-mapping-grid
 "$replay" "$sim" "$image" "$symbol" --k1-late-mapping-grid
@@ -2516,6 +2517,10 @@ records. It rotates the record order and checks per-record FP16 and FP32 bias,
 activation, beta, alignment, empty reductions and K tails. Both the records
 and their matrix addresses are above 4 GiB. The replay checks every output
 and its padding against CPU GEMM.
+
+The all-tail grid checks every K from 0 through 223 with aligned rows and
+odd A or B strides. It covers every remainder after zero through six
+complete WMMA K blocks in both grouped routes.
 
 The record-boundary check grows the group to 129 records. Empty M and N
 records sit next to active records to exercise repeated workgroup offsets

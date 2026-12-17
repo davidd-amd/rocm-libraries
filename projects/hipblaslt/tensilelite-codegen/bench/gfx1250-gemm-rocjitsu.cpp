@@ -860,7 +860,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     return {cells, padding};
 }
 
-void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol)
+void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol,
+                                  bool all_tails)
 {
     constexpr unsigned reduction_sizes[]{0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 96, 97,
         127, 128, 129, 159, 160, 161, 191, 192, 193, 224, 225, 257, 513};
@@ -869,14 +870,20 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
     struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
     constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
                                      {0, 0, 1, 0}, {0, 0, 0, 1}};
+    // Cover every remainder after zero through six full WMMA K blocks.
+    std::array<unsigned, 7 * 32> tail_sizes;
+    std::iota(tail_sizes.begin(), tail_sizes.end(), 0);
+    const auto sizes = all_tails ? std::span<const unsigned>(tail_sizes) : std::span<const unsigned>(reduction_sizes);
+    const auto grid_shapes = all_tails ? std::span{shapes}.first(4) : std::span{shapes}.first(std::size(shapes));
+    const auto layouts = all_tails ? std::span{storage}.first(3) : std::span{storage}.first(std::size(storage));
     const auto padding_for_alignment = [](unsigned size) { return ((size + 3) / 4 % 2) * 4; };
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
         std::mt19937 random(1252);
         grouped_counts total{};
         std::size_t launches = 0;
-        for (unsigned k : reduction_sizes)
-            for (const auto& [m, n] : shapes)
-                for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
+        for (unsigned k : sizes)
+            for (const auto& [m, n] : grid_shapes)
+                for (const auto [extra_a, extra_b, shift_a, shift_b] : layouts) {
                     const auto name = "grouped-prefetch " + std::to_string(m) + "x" + std::to_string(n) +
                         "x" + std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
                         std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" + std::to_string(shift_b);
@@ -894,7 +901,8 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
                     total.padding += result.padding;
                     ++launches;
                 }
-        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 prefetch grid: "
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external")
+                  << (all_tails ? " K1 all-tail grid: " : " K1 prefetch grid: ")
                   << launches << " launches, " << total.cells << " CPU GEMM values and "
                   << total.padding << " padding slots matched above 4 GiB\n";
     }
@@ -1021,7 +1029,11 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--k1-prefetch-grid") {
-            check_grouped_prefetch_grid(argv[1], argv[2], argv[3]);
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], false);
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-all-tail-grid") {
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true);
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--k1-record-boundaries") {
@@ -1057,7 +1069,8 @@ int main(int argc, char** argv)
         if (argc != 4 && !convert)
             throw std::invalid_argument(
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
-                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --k1-mapping-grid | --k1-late-mapping-grid | "
+                "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
+                "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
