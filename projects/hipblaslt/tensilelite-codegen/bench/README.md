@@ -2532,3 +2532,7 @@ check outputs again before timing.
 The staging report lists the LDS and register costs, rocJitsu results and
 commands to replay the extended CPU checks.
 [gfx1250 LLVM staging and correctness](results/gfx1250-llvm-staging-20261217/README.md)
+
+The prefetch report shows which reads remain pending across WMMA, the
+register cost and the prefetch-specific checks.
+[gfx1250 K0 LLVM prefetch](results/gfx1250-llvm-prefetch-20261217/README.md)
