@@ -1,0 +1,9 @@
+lto	case	candidate	median_saved_ms	ci_low	ci_high
+off	k0-pgr0	rebuilt-live-interval	1.0040	0.0680	1.3880
+off	k0-pgr1	rebuilt-live-interval	0.7990	0.0290	1.6590
+off	k0-pgr2	rebuilt-live-interval	1.8685	1.4595	3.0080
+off	k1	rebuilt-live-interval	2.2075	0.4325	3.1910
+on	k0-pgr0	rebuilt-live-interval	0.4185	-1.8380	1.3070
+on	k0-pgr1	rebuilt-live-interval	-1.2660	-4.2180	0.3370
+on	k0-pgr2	rebuilt-live-interval	-2.5580	-5.4690	0.9130
+on	k1	rebuilt-live-interval	-0.2825	-1.5410	1.6950

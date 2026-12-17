@@ -883,6 +883,14 @@ Additional results cover [sparse liveness with stock LLVM headers](results/llvm-
 [live-range searches](results/llvm-live-range-search-20261216/README.md),
 and [gfx90a wait planning](results/gfx90a-wait-planning-20261216/README.md).
 
+### Profiling live-range lookups after BOLT
+
+Live intervals, live ranges and coalescing accounted for 7.3% of the
+sampled CPU time in the combined register build. The opt-in
+`TL_LLVM_REBUILD_LIVE_INTERVAL` variant recompiles the pinned LLVM
+translation unit with the host flags used for the other overlays.
+[Profile, timings, parity and build instructions](results/gfx90a-live-interval-rebuild-20261217/README.md)
+
 ### Live-range worklist searches
 
 Reusing the existing segment search removed 32,012–58,816 searches per

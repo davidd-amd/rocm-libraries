@@ -1,0 +1,161 @@
+device_lto	request	symbol	samples
+off	k0-pgr0	unmapped or library	450
+off	k0-pgr0	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	70
+off	k0-pgr0	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	68
+off	k0-pgr0	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	67
+off	k0-pgr0	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	64
+off	k0-pgr0	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	56
+off	k0-pgr0	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	49
+off	k0-pgr0	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	46
+off	k0-pgr0	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	42
+off	k0-pgr0	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	38
+off	k0-pgr0	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	38
+off	k0-pgr0	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	36
+off	k0-pgr0	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	35
+off	k0-pgr0	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	31
+off	k0-pgr0	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	27
+off	k0-pgr0	llvm::ScalarEvolution::getRangeRef(llvm::SCEV const*, llvm::ScalarEvolution::RangeSignHint, unsigned int) (.localalias)	27
+off	k0-pgr0	llvm::APInt::operator=(llvm::APInt&&) (.isra.0)	26
+off	k0-pgr0	llvm::SmallPtrSetImplBase::Grow(unsigned int) (.localalias)	25
+off	k0-pgr0	computeKnownBitsFromCmp(llvm::Value const*, llvm::CmpInst::Predicate, llvm::Value*, llvm::Value*, llvm::KnownBits&, llvm::SimplifyQuery const&) (.isra.0)	25
+off	k0-pgr0	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	22
+off	k0-pgr1	unmapped or library	459
+off	k0-pgr1	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	83
+off	k0-pgr1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	69
+off	k0-pgr1	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	61
+off	k0-pgr1	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	61
+off	k0-pgr1	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	58
+off	k0-pgr1	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	57
+off	k0-pgr1	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	54
+off	k0-pgr1	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	50
+off	k0-pgr1	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	42
+off	k0-pgr1	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	38
+off	k0-pgr1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	34
+off	k0-pgr1	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	33
+off	k0-pgr1	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	32
+off	k0-pgr1	llvm::ScalarEvolution::getRangeRef(llvm::SCEV const*, llvm::ScalarEvolution::RangeSignHint, unsigned int) (.localalias)	30
+off	k0-pgr1	llvm::GCNHazardRecognizer::getWaitStatesSince(llvm::function_ref<bool (llvm::MachineInstr const&)>, int)	30
+off	k0-pgr1	computeKnownBitsFromCmp(llvm::Value const*, llvm::CmpInst::Predicate, llvm::Value*, llvm::Value*, llvm::KnownBits&, llvm::SimplifyQuery const&) (.isra.0)	29
+off	k0-pgr1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	29
+off	k0-pgr1	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	29
+off	k0-pgr1	llvm::LiveRegMatrix::init(llvm::MachineFunction&, llvm::LiveIntervals&, llvm::VirtRegMap&) (.localalias)	26
+off	k0-pgr2	unmapped or library	497
+off	k0-pgr2	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	80
+off	k0-pgr2	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	70
+off	k0-pgr2	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	66
+off	k0-pgr2	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	62
+off	k0-pgr2	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	59
+off	k0-pgr2	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	54
+off	k0-pgr2	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	53
+off	k0-pgr2	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	46
+off	k0-pgr2	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	42
+off	k0-pgr2	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	40
+off	k0-pgr2	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	39
+off	k0-pgr2	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	38
+off	k0-pgr2	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	31
+off	k0-pgr2	llvm::ScalarEvolution::getRangeRef(llvm::SCEV const*, llvm::ScalarEvolution::RangeSignHint, unsigned int) (.localalias)	31
+off	k0-pgr2	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	30
+off	k0-pgr2	computeKnownBitsFromCmp(llvm::Value const*, llvm::CmpInst::Predicate, llvm::Value*, llvm::Value*, llvm::KnownBits&, llvm::SimplifyQuery const&) (.isra.0)	29
+off	k0-pgr2	llvm::APInt::operator=(llvm::APInt&&) (.isra.0)	27
+off	k0-pgr2	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	27
+off	k0-pgr2	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	26
+off	k1	unmapped or library	511
+off	k1	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	100
+off	k1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	95
+off	k1	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	66
+off	k1	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	58
+off	k1	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	56
+off	k1	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	49
+off	k1	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	43
+off	k1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	41
+off	k1	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	38
+off	k1	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	36
+off	k1	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	34
+off	k1	llvm::GCNHazardRecognizer::getWaitStatesSince(llvm::function_ref<bool (llvm::MachineInstr const&)>, int)	33
+off	k1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	26
+off	k1	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	26
+off	k1	bool llvm::hasSingleElement<llvm::iterator_range<llvm::Value::use_iterator_impl<llvm::Use const>>>(llvm::iterator_range<llvm::Value::use_iterator_impl<llvm::Use const>>&&)	25
+off	k1	llvm::TargetLowering::SimplifyDemandedBits(llvm::SDValue, llvm::APInt const&, llvm::APInt const&, llvm::KnownBits&, llvm::TargetLowering::TargetLoweringOpt&, unsigned int, bool) const (.localalias)	25
+off	k1	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	24
+off	k1	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	24
+off	k1	llvm::KnownBits::~KnownBits()	23
+on	k0-pgr0	unmapped or library	488
+on	k0-pgr0	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	73
+on	k0-pgr0	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	55
+on	k0-pgr0	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	53
+on	k0-pgr0	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	52
+on	k0-pgr0	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	48
+on	k0-pgr0	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	45
+on	k0-pgr0	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	44
+on	k0-pgr0	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	39
+on	k0-pgr0	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	39
+on	k0-pgr0	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	38
+on	k0-pgr0	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	35
+on	k0-pgr0	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	32
+on	k0-pgr0	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	32
+on	k0-pgr0	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	32
+on	k0-pgr0	std::vector<std::vector<unsigned short, std::allocator<unsigned short>>, std::allocator<std::vector<unsigned short, std::allocator<unsigned short>>>>::_M_default_append(unsigned long)	28
+on	k0-pgr0	llvm::GCNHazardRecognizer::getWaitStatesSince(llvm::function_ref<bool (llvm::MachineInstr const&)>, int)	28
+on	k0-pgr0	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	27
+on	k0-pgr0	llvm::ValueHandleBase::AddToUseList() (.localalias)	27
+on	k0-pgr0	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	27
+on	k0-pgr1	unmapped or library	597
+on	k0-pgr1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	89
+on	k0-pgr1	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	73
+on	k0-pgr1	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	71
+on	k0-pgr1	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	62
+on	k0-pgr1	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	62
+on	k0-pgr1	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	55
+on	k0-pgr1	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	47
+on	k0-pgr1	std::vector<std::vector<unsigned short, std::allocator<unsigned short>>, std::allocator<std::vector<unsigned short, std::allocator<unsigned short>>>>::_M_default_append(unsigned long)	47
+on	k0-pgr1	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	42
+on	k0-pgr1	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	42
+on	k0-pgr1	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	40
+on	k0-pgr1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	39
+on	k0-pgr1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	36
+on	k0-pgr1	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	34
+on	k0-pgr1	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	32
+on	k0-pgr1	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	32
+on	k0-pgr1	(anonymous namespace)::SIFixSGPRCopies::analyzeVGPRToSGPRCopy(llvm::MachineInstr*) (.part.0)	30
+on	k0-pgr1	llvm::LiveRegMatrix::init(llvm::MachineFunction&, llvm::LiveIntervals&, llvm::VirtRegMap&) (.localalias)	30
+on	k0-pgr1	llvm::ValueHandleBase::AddToUseList() (.localalias)	29
+on	k0-pgr2	unmapped or library	791
+on	k0-pgr2	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	133
+on	k0-pgr2	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	85
+on	k0-pgr2	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	76
+on	k0-pgr2	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	74
+on	k0-pgr2	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	69
+on	k0-pgr2	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	64
+on	k0-pgr2	std::vector<std::vector<unsigned short, std::allocator<unsigned short>>, std::allocator<std::vector<unsigned short, std::allocator<unsigned short>>>>::_M_default_append(unsigned long)	59
+on	k0-pgr2	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	57
+on	k0-pgr2	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	57
+on	k0-pgr2	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	55
+on	k0-pgr2	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	54
+on	k0-pgr2	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	48
+on	k0-pgr2	llvm::LiveIntervalUnion::Array::init(llvm::RecyclingAllocator<llvm::BumpPtrAllocatorImpl<llvm::MallocAllocator, 4096ul, 4096ul, 128ul>, char, 192ul, 64ul>&, unsigned int)	46
+on	k0-pgr2	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	45
+on	k0-pgr2	llvm::ValueHandleBase::AddToUseList() (.localalias)	44
+on	k0-pgr2	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	43
+on	k0-pgr2	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	41
+on	k0-pgr2	llvm::APInt::operator=(llvm::APInt&&) (.isra.0)	40
+on	k0-pgr2	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	40
+on	k1	unmapped or library	828
+on	k1	llvm::LiveRange::Segment* std::partition_point<llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&)>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::LiveRange::find(llvm::SlotIndex)::'lambda'(llvm::LiveRange::Segment const&))	134
+on	k1	computeKnownBitsFromOperator(llvm::Operator const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	82
+on	k1	llvm::MCRegisterInfo::getCachedAliasesOf(llvm::MCRegister) const	76
+on	k1	llvm::SelectionDAGISel::SelectCodeCommon(llvm::SDNode*, unsigned char const*, unsigned int)	74
+on	k1	computeKnownBits(llvm::Value const*, llvm::APInt const&, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int)	70
+on	k1	llvm::LiveIntervals::extendSegmentsToUses(llvm::LiveRange&, llvm::SmallVector<std::pair<llvm::SlotIndex, llvm::VNInfo*>, 16u>&, llvm::Register, llvm::LaneBitmask)	69
+on	k1	llvm::SmallPtrSetImplBase::insert_imp_big(void const*)	68
+on	k1	llvm::hashing::detail::hash_short(char const*, unsigned long, unsigned long)	56
+on	k1	llvm::computeKnownBitsFromContext(llvm::Value const*, llvm::KnownBits&, llvm::SimplifyQuery const&, unsigned int) (.localalias)	51
+on	k1	llvm::LiveRange::Segment* std::__upper_bound<llvm::LiveRange::Segment*, llvm::SlotIndex, __gnu_cxx::__ops::_Val_less_iter>(llvm::LiveRange::Segment*, llvm::LiveRange::Segment*, llvm::SlotIndex const&, __gnu_cxx::__ops::_Val_less_iter) (.isra.0)	50
+on	k1	std::vector<std::vector<unsigned short, std::allocator<unsigned short>>, std::allocator<std::vector<unsigned short, std::allocator<unsigned short>>>>::_M_default_append(unsigned long)	49
+on	k1	llvm::hash_code llvm::hash_combine<llvm::MachineOperand::MachineOperandType, unsigned int, unsigned int, bool>(llvm::MachineOperand::MachineOperandType const&, unsigned int const&, unsigned int const&, bool const&)	45
+on	k1	(anonymous namespace)::plan_waits(llvm::MachineFunction&, (anonymous namespace)::counter, bool)	44
+on	k1	llvm::TargetRegisterInfo::getMinimalPhysRegClass(llvm::MCRegister, llvm::MVT) const	43
+on	k1	llvm::AMDGPU::getMCOpcodeGen(unsigned short, llvm::AMDGPU::Subtarget)	43
+on	k1	llvm::ValueHandleBase::AddToUseList() (.localalias)	43
+on	k1	llvm::VirtRegAuxInfo::weightCalcHelper(llvm::LiveInterval&, llvm::SlotIndex*, llvm::SlotIndex*) (.localalias)	41
+on	k1	llvm::FoldingSetBase::FindNodeOrInsertPos(llvm::FoldingSetNodeID const&, void*&, llvm::FoldingSetBase::FoldingSetInfo const&) (.localalias)	39
+on	k1	llvm::LiveRange::addSegment(llvm::LiveRange::Segment)	39

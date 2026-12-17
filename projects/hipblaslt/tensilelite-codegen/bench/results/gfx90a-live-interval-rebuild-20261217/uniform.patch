@@ -1,0 +1,15 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -351,2 +351,10 @@
+-  return llvm::partition_point(*this,
+-                               [&](const Segment &X) { return X.end <= Pos; });
++  auto I = begin();
++  auto Count = end() - I;
++  if (Count == 0)
++    return I;
++  while (Count > 1) {
++    auto Step = Count / 2;
++    I += (I[Step - 1].end <= Pos) ? Step : 0;
++    Count -= Step;
++  }
++  return I + (I->end <= Pos);

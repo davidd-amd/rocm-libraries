@@ -24,6 +24,11 @@ if(TL_LLVM_REGISTER_TABLES)
     set(register_table_patches "${register_table_patch_dir}/alias-local.patch"
         "${register_table_patch_dir}/superclass-composition.patch")
 endif()
+if(TL_LLVM_REBUILD_LIVE_INTERVAL)
+    set(register_interval_impl llvm/lib/CodeGen/LiveInterval.cpp)
+    list(APPEND register_inputs "${register_interval_impl}"
+        llvm/lib/CodeGen/LiveRangeUtils.h llvm/lib/CodeGen/RegisterCoalescer.h)
+endif()
 set(register_source_inputs)
 foreach(source IN LISTS register_inputs)
     list(APPEND register_source_inputs "${TL_LLVM_REGISTER_SOURCE}/${source}")
@@ -50,6 +55,7 @@ add_custom_command(OUTPUT "${register_stage_ready}" ${register_sources}
         "-DREGISTER_TABLES=${TL_LLVM_REGISTER_TABLES}"
         "-DTABLE_PATCH_DIR=${register_table_patch_dir}"
         "-DSPARSE_ALIAS_PATCH=${register_sparse_alias_patch}"
+        "-DREBUILD_LIVE_INTERVAL=${TL_LLVM_REBUILD_LIVE_INTERVAL}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stage-register-analysis.cmake"
     DEPENDS
         ${register_source_inputs}
@@ -111,6 +117,14 @@ if(TL_LLVM_REGISTER_TABLES)
             ${register_common_objects} $<TARGET_OBJECTS:llvm-register-aliases-sparse>
             $<TARGET_OBJECTS:llvm-register-classes-patched>)
         list(APPEND register_targets generator-llvm-register-sparse-aliases)
+    endif()
+    if(TL_LLVM_REBUILD_LIVE_INTERVAL)
+        tl_register_analysis_object(llvm-register-interval-impl patched "${register_interval_impl}")
+        tl_add_wait_adapter(generator-llvm-register-rebuilt-live-interval)
+        target_sources(generator-llvm-register-rebuilt-live-interval PRIVATE
+            ${register_common_objects} $<TARGET_OBJECTS:llvm-register-interval-impl>
+            $<TARGET_OBJECTS:llvm-register-aliases-patched> $<TARGET_OBJECTS:llvm-register-classes-patched>)
+        list(APPEND register_targets generator-llvm-register-rebuilt-live-interval)
     endif()
 endif()
 

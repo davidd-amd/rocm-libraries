@@ -1,0 +1,22 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -350,0 +351,19 @@
++  unsigned Skip = 0;
++  switch (size()) {
++  case 4:
++    Skip += segments[3].end <= Pos;
++    [[fallthrough]];
++  case 3:
++    Skip += segments[2].end <= Pos;
++    [[fallthrough]];
++  case 2:
++    Skip += segments[1].end <= Pos;
++    [[fallthrough]];
++  case 1:
++    Skip += segments[0].end <= Pos;
++    [[fallthrough]];
++  case 0:
++    return begin() + Skip;
++  default:
++    break;
++  }

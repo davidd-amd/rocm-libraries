@@ -1,0 +1,7 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -350,0 +351,4 @@
++  if (empty() || Pos < segments.front().end)
++    return begin();
++  if (segments.back().end <= Pos)
++    return end();

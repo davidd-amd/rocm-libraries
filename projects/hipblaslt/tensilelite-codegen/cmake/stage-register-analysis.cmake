@@ -46,4 +46,10 @@ if(SPARSE_ALIAS_PATCH)
         WORKING_DIRECTORY "${OUTPUT_DIR}/sparse-aliases" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
+if(REBUILD_LIVE_INTERVAL)
+    stage(llvm/lib/CodeGen/LiveInterval.cpp 2441100969e73740601f58967ce33fcd3730d924deb2826bcc666506d1e3e254)
+    stage(llvm/lib/CodeGen/LiveRangeUtils.h b9d855f1ef5d035e9561fb7dface0e63333eb2461f6d664fa5f79f758714c309)
+    stage(llvm/lib/CodeGen/RegisterCoalescer.h a32b825a5b72ff6e11c2ef3dca06f3a0ef51e8600449282937f10d5b4c4165b1)
+endif()
+
 file(TOUCH "${OUTPUT_DIR}/ready")

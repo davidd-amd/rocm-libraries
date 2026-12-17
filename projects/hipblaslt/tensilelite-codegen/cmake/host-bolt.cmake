@@ -28,11 +28,14 @@ add_custom_target(gfx90a-host-bolt
     USES_TERMINAL VERBATIM)
 
 if(TL_LLVM_REGISTER_SOURCE)
+    if(TL_LLVM_REBUILD_LIVE_INTERVAL)
+        set(register_bolt_args --rebuild-live-interval)
+    endif()
     add_custom_target(gfx90a-register-analysis
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/bench/gfx90a-host-bolt.py"
             --cmake "${CMAKE_COMMAND}" --lto-off-build "${TL_BOLT_LTO_OFF_BUILD}" "--config=$<CONFIG>"
             --stock-on "$<TARGET_FILE:generator-llvm-ordinary>" --adapter-on "$<TARGET_FILE:generator-llvm-wait-pass-through>"
-            --register-on ${register_programs}
+            ${register_bolt_args} --register-on ${register_programs}
             --bolt "${TL_LLVM_BOLT}" --merge-fdata "${TL_LLVM_MERGE_FDATA}"
             --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}" --lld "${TL_BOLT_LLD}"
             ${bolt_cache_args}

@@ -234,10 +234,16 @@ def register_variants(args, stock_off, requests, work, native):
     if Path(source).resolve() != SOURCE:
         raise ValueError("Use register analysis builds from the same codegen source directory")
 
-    count = len(args.register_on)
-    if count != len(paths) or not 3 <= count <= len(REGISTER_VARIANTS):
-        raise ValueError("Configure the same register-analysis variants in both LTO builds")
+    count = len(args.register_on) - args.rebuild_live_interval
     variants = REGISTER_VARIANTS[:count]
+    if args.rebuild_live_interval:
+        variants += ("rebuilt-live-interval",)
+    if not 3 <= count <= len(REGISTER_VARIANTS) or len(variants) != len(paths):
+        raise ValueError("Configure the same register-analysis variants in both LTO builds")
+    for kind, off, on in zip(variants, map(Path, paths), args.register_on, strict=True):
+        expected = f"generator-llvm-register-{kind}"
+        if off.stem != expected or on.stem != expected:
+            raise ValueError("Configure the same register-analysis variants in both LTO builds")
     stock_work = work / "stock-reference"
     stock_work.mkdir()
     capture_stock(args, stock_off, stock_work / "lto-off", requests, native)
@@ -301,11 +307,14 @@ def main():
     parser.add_argument("--config", default="")
     parser.add_argument("--rounds", type=int, required=True)
     parser.add_argument("--reuse-artifacts", action="store_true")
+    parser.add_argument("--rebuild-live-interval", action="store_true")
     parser.add_argument("--register-on", nargs="+", metavar="PROGRAM",
                         type=lambda path: Path(path).absolute())
     args = parser.parse_args()
     if args.rounds < 2:
         parser.error("--rounds must be at least 2")
+    if args.rebuild_live_interval and not args.register_on:
+        parser.error("--rebuild-live-interval requires --register-on")
     try:
         stock_off, adapter_off = companion_build(args)
         args.output.mkdir(parents=True, exist_ok=True)

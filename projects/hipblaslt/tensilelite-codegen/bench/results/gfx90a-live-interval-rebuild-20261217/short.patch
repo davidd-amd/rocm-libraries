@@ -1,0 +1,9 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -350,0 +351,6 @@
++  if (size() <= 4) {
++    auto I = begin();
++    while (I != end() && I->end <= Pos)
++      ++I;
++    return I;
++  }
