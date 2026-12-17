@@ -66,7 +66,7 @@ struct kernel {
 };
 
 // The qualified rocKE object implements row-major RCR, split-K 2 and FP32 output.
-constexpr unsigned rocke_tile = 64;
+constexpr unsigned default_rocke_tile = 64;
 constexpr unsigned rocke_k_tile = 32;
 constexpr unsigned rocke_splits = 2;
 constexpr unsigned rocke_k_multiple = rocke_splits * rocke_k_tile;
@@ -86,14 +86,14 @@ static_assert(!valid_rocke_k(1025));
 static_assert(!valid_rocke_k(32));
 
 struct rocke_operation {
-    const unsigned physical_k;
+    const unsigned tile, physical_k;
     buffer packed_b, dense_d;
     std::optional<buffer> padded_a;
     hipFunction_t function{};
     static constexpr unsigned threads = 256;
 
-    explicit rocke_operation(const k0_bench::launch_args& args)
-        : physical_k(aligned_rocke_k(args.k)),
+    rocke_operation(const k0_bench::launch_args& args, unsigned tile_size)
+        : tile(tile_size), physical_k(aligned_rocke_k(args.k)),
           packed_b(std::size_t(args.n) * physical_k * sizeof(std::uint16_t)),
           dense_d(std::size_t(args.m) * args.n * sizeof(float)) {
         if (physical_k != args.k)
@@ -136,8 +136,8 @@ struct rocke_operation {
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
         const auto row_bytes = std::size_t(args.m) * sizeof(float);
         check(hipMemsetAsync(dense_d.address, 0, row_bytes * args.n, stream), "reset rocKE split-K");
-        check(hipModuleLaunchKernel(function, (args.m + rocke_tile - 1) / rocke_tile,
-                                    (args.n + rocke_tile - 1) / rocke_tile, rocke_splits,
+        check(hipModuleLaunchKernel(function, (args.m + tile - 1) / tile,
+                                    (args.n + tile - 1) / tile, rocke_splits,
                                     threads, 1, 1, 0, stream, nullptr, extra), "launch rocKE GEMM");
         check(hipMemcpy2DAsync(reinterpret_cast<void*>(args.d), args.stride_d * sizeof(float),
                                dense_d.address, row_bytes, row_bytes, args.n, hipMemcpyDeviceToDevice,
@@ -274,6 +274,18 @@ int run(int argc, char** argv) {
         argc -= 3;
         argv += 3;
     }
+    unsigned rocke_tile = default_rocke_tile;
+    if (argc > 1 && std::string_view(argv[1]) == "--rocke-tile") {
+        if (argc < 3 || !rocke_image)
+            throw std::invalid_argument("--rocke-tile requires --rocke IMAGE SYMBOL and a tile size");
+        const std::string_view value(argv[2]);
+        if (value == "128")
+            rocke_tile = 128;
+        else if (value != "64")
+            throw std::invalid_argument("--rocke-tile supports 64 and 128");
+        argc -= 2;
+        argv += 2;
+    }
     if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100")
         throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, or gfx1100");
     const auto threads = target == "gfx1100" ? k0_bench::threads / 2 : k0_bench::threads;
@@ -284,7 +296,7 @@ int run(int argc, char** argv) {
     const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected [--target TARGET] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "expected [--target TARGET] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL [--rocke-tile SIZE]] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
             "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
@@ -310,6 +322,8 @@ int run(int argc, char** argv) {
         const bool padded_tail = spec->name == "k-tail" && target == "gfx950";
         if ((!large && !padded_tail) || !time_hipblaslt)
             throw std::invalid_argument("rocKE comparison requires gfx942 large or gfx950 large/k-tail with --time-hipblaslt");
+        if (rocke_tile != default_rocke_tile && (target != "gfx950" || !large))
+            throw std::invalid_argument("--rocke-tile 128 requires gfx950 large");
         for (int index = 6; index < image_args_end; index += 2)
             if (std::string_view(argv[index]) == "rocke")
                 throw std::invalid_argument("rocke is reserved for the rocKE timing profile");
@@ -368,7 +382,7 @@ int run(int argc, char** argv) {
         if (args.batches != 1 || args.alpha != 1 || args.beta != 0
             || !(padded_tail || (args.stride_a == args.k && valid_rocke_k(args.k))))
             throw std::invalid_argument("rocKE requires one batch, alpha 1, beta 0 and whole split-K tiles");
-        rocke.emplace(args);
+        rocke.emplace(args, rocke_tile);
         hipModule_t module{};
         check(hipModuleLoad(&module, rocke_image), "load rocKE code object");
         hip.modules.push_back(module);

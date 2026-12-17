@@ -1698,6 +1698,36 @@ and 10 warmup rounds. The duplicate LLVM image was 0.38% slower by paired
 median (middle half −1.00% to +1.40%). This run used an MI300X and the
 earlier gfx942 rocKE comparison used an MI308X.
 
+### Performance with a larger rocKE tile on MI350X
+
+For the gfx950 `large` case, use `--tile 128` with the rocKE emitter
+and pass `--rocke-tile 128` immediately after `--rocke IMAGE SYMBOL`
+in the standalone benchmark. The launch uses 128×128×32 tiles with
+the same 256 threads, two K slices, FP32 accumulation, and
+reset-and-scatter sequence. The default 64×64 configuration also
+supports gfx942 and the gfx950 K-tail case.
+
+Two MI350X allocations compared 64×64 and 128×128 tiles with the `mem`
+pipeline, wide LLVM K0, the duplicate LLVM image, and hipBLASLt
+algorithm `63943`. Every arm passed both FP32 sentinel placements and
+all output and padding checks. The runs used 10 warmups and 31 paired
+rounds with two launches per sample. The 128×128 object had SHA-256
+`b6e35b7ef30dc0b9ee77e5910ac21d20f39557f695d57f64339ed9eb619fd9c9`.
+
+| Paired change in GPU time | First allocation median (p25–p75) | Fresh allocation median (p25–p75) |
+| --- | ---: | ---: |
+| rocKE 128×128 vs 64×64 | −44.81% (−46.50% to −43.37%) | −44.87% (−46.29% to −43.79%) |
+| rocKE 128×128 vs wide LLVM K0 | +178.91% (+159.41% to +186.01%) | +178.93% (+156.81% to +183.04%) |
+| Identical LLVM image vs wide LLVM K0 | +1.05% (−1.47% to +15.30%) | +2.75% (−1.03% to +14.46%) |
+
+The 128×128 variant took 18.44× and 18.39× the GPU time of the 256×256
+hipBLASLt solution. A separate seven-arm diagnostic also passed both
+sentinels and exact correctness for a 128×128 `compv4` variant and a
+256×128 `mem` variant. They took 3.27% and 4.76% less paired GPU time
+than 128×128 `mem`, respectively. The duplicate LLVM control's middle
+half ranged from −2.72% to +3.06% in that diagnostic. The 256×128
+variant still took 2.64× wide LLVM K0 and 17.41× hipBLASLt.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

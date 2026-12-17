@@ -18,11 +18,18 @@ from rocke.instances.common.gemm_universal import (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("gfx942", "gfx950"), default="gfx950")
-    target = parser.parse_args().target
+    parser.add_argument("--tile", type=int, choices=(64, 128), default=64)
+    args = parser.parse_args()
+    target, tile = args.target, args.tile
+    if tile == 128 and target != "gfx950":
+        parser.error("--tile 128 requires gfx950")
+    name = f"r1_{target}_split2"
+    if tile == 128:
+        name += "_t128"
     spec = UniversalGemmSpec(
-        name=f"r1_{target}_split2",
+        name=name,
         tile=TileSpec(
-            tile_m=64, tile_n=64, tile_k=32, warp_m=2, warp_n=2, warp_k=1,
+            tile_m=tile, tile_n=tile, tile_k=32, warp_m=2, warp_n=2, warp_k=1,
             warp_tile_m=16, warp_tile_n=16, warp_tile_k=16,
         ),
         trait=TraitSpec(
