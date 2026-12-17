@@ -2320,8 +2320,13 @@ The replay checks each output and padding slot against the same CPU GEMM
 oracle used by the K0 benchmark. Five cases cover one tile, multiple tiles
 and K blocks, edge tiles with a short K, strided batches with beta and a
 K tail, and zero alpha. All 10,734 GEMM outputs and 1,830 padding slots
-matched in the functional `gfx1250_mi455x.json` model. Physical GPU performance
-remains unmeasured.
+matched in the functional `gfx1250_mi455x.json` model. Two additional
+pointer-array cases use separate addresses for each batch and four distinct
+byte offsets. The staggered case covers several M and N tiles and assigns
+a different initial K block to some workgroups. All 7,346 output values
+and 1,020 padding slots matched. Redirecting only the second batch's A
+pointer to the first batch failed the comparison in the second batch.
+Physical GPU performance remains unmeasured.
 
 To reproduce, use the rocJitsu source at ROCm/rocm-systems commit
 `e87e18890e8f55caf444e6d7051c2a9e33c67b49`. Append this target to the end of

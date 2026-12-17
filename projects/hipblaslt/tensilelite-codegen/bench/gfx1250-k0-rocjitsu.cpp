@@ -33,8 +33,9 @@ constexpr k0_bench::workload cases[]{
     {"zero-alpha", 33, 17, 65, 2, 0, 0, 0, 0, 2, 0},
 };
 
-void check_gemm(const char* profile, const char* image, const char* symbol,
-                const k0_bench::workload& workload)
+void replay(const char* profile, const char* image, const char* symbol,
+            std::span<const std::byte> packet, unsigned groups, unsigned threads,
+            const auto& prepare, const auto& verify)
 {
     util::StringDiagnostic diagnostic;
     auto config = rocjitsu::config::load_config(profile, rocjitsu::kEmbeddedSchema,
@@ -65,34 +66,87 @@ void check_gemm(const char* profile, const char* image, const char* symbol,
         throw std::runtime_error("missing K0 kernel descriptor");
     object->load_to_memory(memory, image_base);
 
-    const k0_bench::problem data(workload);
-    auto packet = data.args;
-    packet.a = a_base;
-    packet.b = b_base;
-    packet.c = c_base;
-    packet.d = d_base;
-    std::vector<float> output(data.expected.size(), k0_bench::unwritten);
     const auto upload = [memory](std::span<const std::byte> bytes, std::uint64_t address) {
         memory->load_image(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size(), address);
     };
-    upload(std::as_bytes(std::span(data.a)), a_base);
-    upload(std::as_bytes(std::span(data.b)), b_base);
-    upload(std::as_bytes(std::span(data.c)), c_base);
-    upload(std::as_bytes(std::span(output)), d_base);
-    upload(std::as_bytes(std::span(&packet, 1)), packet_base);
+    prepare(upload);
+    upload(packet, packet_base);
 
     auto* processor = soc->xcd(0)->command_processor();
     rocjitsu::test::AqlQueue queue(memory, processor);
-    constexpr unsigned threads = k0_bench::threads / 2;
-    queue.dispatch(image_base + descriptor, packet.groups * threads, threads, packet_base);
+    queue.dispatch(image_base + descriptor, groups * threads, threads, packet_base);
     engine.run();
     soc->flush_all();
     if (processor->dispatched_count() != 1)
         throw std::runtime_error("expected one K0 dispatch");
 
-    for (std::size_t i = 0; i < output.size(); ++i)
-        output[i] = std::bit_cast<float>(memory->read32(d_base + i * sizeof(float)));
+    verify([memory](std::uint64_t address) {
+        return std::bit_cast<float>(memory->read32(address));
+    });
+}
+
+bool check_gemm(const char* profile, const char* image, const char* symbol,
+                const k0_bench::workload& workload, bool pointer_array = false,
+                bool wrong_second_a = false)
+{
+    const k0_bench::problem data(workload);
+    auto packet = data.args;
+    const std::array bases{a_base, b_base, c_base, d_base};
+    constexpr std::array tables{0x600000UL, 0x610000UL, 0x620000UL, 0x630000UL};
+    const auto batch_span = [](auto& data, unsigned batch, unsigned batches) {
+        const auto length = data.size() / batches;
+        return std::span(data).subspan(batch * length, length);
+    };
+    const auto matrix_address = [&](unsigned matrix, unsigned batch) {
+        return bases[matrix] + batch * 0x40000 + k0_bench::pointer_array_byte_offsets[matrix];
+    };
+    if (pointer_array) {
+        if (packet.batches != 2)
+            throw std::runtime_error("pointer-array replay requires two batches");
+        const unsigned stagger = workload.name == "pointer-array-staggered" ? 16u : 0u;
+        packet = k0_bench::pointer_array_packet(packet, tables, stagger);
+    } else {
+        packet.a = a_base;
+        packet.b = b_base;
+        packet.c = c_base;
+        packet.d = d_base;
+    }
+    const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+    auto output = pristine;
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
+           k0_bench::threads / 2, [&](const auto& upload) {
+        if (!pointer_array) {
+            upload(std::as_bytes(std::span(data.a)), a_base);
+            upload(std::as_bytes(std::span(data.b)), b_base);
+            upload(std::as_bytes(std::span(data.c)), c_base);
+            upload(std::as_bytes(std::span(pristine)), d_base);
+            return;
+        }
+        for (unsigned matrix = 0; matrix < bases.size(); ++matrix) {
+            const auto offset = k0_bench::pointer_array_byte_offsets[matrix];
+            const std::array raw_addresses{matrix_address(matrix, 0) - offset,
+                matrix_address(matrix, wrong_second_a && matrix == 0 ? 0 : 1) - offset};
+            upload(std::as_bytes(std::span(raw_addresses)), tables[matrix]);
+        }
+        for (unsigned batch = 0; batch < packet.batches; ++batch) {
+            upload(std::as_bytes(batch_span(data.a, batch, packet.batches)), matrix_address(0, batch));
+            upload(std::as_bytes(batch_span(data.b, batch, packet.batches)), matrix_address(1, batch));
+            upload(std::as_bytes(batch_span(data.c, batch, packet.batches)), matrix_address(2, batch));
+            upload(std::as_bytes(batch_span(pristine, batch, packet.batches)), matrix_address(3, batch));
+        }
+    }, [&](const auto& read) {
+        for (unsigned batch = 0; batch < packet.batches; ++batch) {
+            auto batch_output = batch_span(output, batch, packet.batches);
+            const auto base = pointer_array ? matrix_address(3, batch)
+                                           : d_base + batch * batch_output.size_bytes();
+            for (std::size_t i = 0; i < batch_output.size(); ++i)
+                batch_output[i] = read(base + i * sizeof(float));
+        }
+    });
     const auto mismatch = std::ranges::mismatch(output, data.expected);
+    if (wrong_second_a)
+        return mismatch.in1 != output.end() &&
+            std::size_t(mismatch.in1 - output.begin()) >= data.args.batch_d;
     if (mismatch.in1 != output.end())
         throw std::runtime_error(std::string(workload.name) + " GEMM or padding mismatch at slot "
                                  + std::to_string(mismatch.in1 - output.begin()) + ": expected "
@@ -101,6 +155,7 @@ void check_gemm(const char* profile, const char* image, const char* symbol,
     const auto cells = workload.m * workload.n * workload.batches;
     std::cout << workload.name << " matched " << cells << " CPU GEMM cells and preserved "
               << output.size() - cells << " padding slots\n";
+    return true;
 }
 
 }
@@ -112,6 +167,11 @@ int main(int argc, char** argv)
             throw std::invalid_argument("expected ROCJITSU_PROFILE K0_CODE_OBJECT K0_SYMBOL");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
+        for (const auto& workload : k0_bench::pointer_array_workloads)
+            check_gemm(argv[1], argv[2], argv[3], workload, true);
+        if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], true, true))
+            throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
+        std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
