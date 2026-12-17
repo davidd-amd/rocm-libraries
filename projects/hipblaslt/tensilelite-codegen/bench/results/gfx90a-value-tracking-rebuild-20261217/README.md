@@ -82,6 +82,13 @@ standalone rebuilds. CMake reused the verified BOLT artifacts and
 independently checked all seven variants. All 112 comparisons matched
 stock assembly, ELF and HSACO. [CMake parity](cmake-parity.tsv)
 
+The full CMake run used 16 rounds per configuration. K1 with BOLT
+and device LTO on saved 1.00 ms by paired median, with a 95% paired
+interval of 0.37–1.85 ms. The other 15 CMake intervals included zero.
+The focused repeats above used 64 rounds to compare the two rebuilds
+directly.
+[CMake timing summary](cmake-summary.tsv) · [Raw CMake timings](cmake-timings.tsv)
+
 ## Reproduce with CMake
 
 Use the two existing paired device-LTO builds and the full pinned LLVM
