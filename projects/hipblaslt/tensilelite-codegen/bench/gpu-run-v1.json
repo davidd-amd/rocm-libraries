@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "numerical_policy": {
+    "k0": "k0-inputs.hpp host GEMM and output sentinels, plus verified installed hipBLASLt if selected",
+    "k1": "k1-inputs.hpp three-record grouped GEMM, exact result and untouched output sentinels"
+  },
+  "generation_rounds": {"screen": 5, "confirm": 31},
+  "stages": {
+    "screen": {"warmups": 5, "rounds": 31},
+    "confirm": {"warmups": 10, "rounds": 101}
+  },
+  "k0": {
+    "screen": ["one-tile", "short-k", "aligned", "large", "k-tail", "odd-a-stride", "shifted-b"],
+    "holdout": ["few-tiles", "long-k", "m-edge", "n-edge", "odd-b-stride", "shifted-a", "strided-batches", "beta-active"]
+  },
+  "k1": {"routes": ["packed", "external"], "fixture": "existing-three-records"}
+}
