@@ -972,10 +972,15 @@ python3 -B "$bench/gfx90a.py" build --target gfx1100 \
 ```
 
 The build checks the linked gfx1100 ELF target, wave32 descriptor, and
-128-thread launch metadata. Use the K0 `run` command above with this manifest
-on a gfx1100 GPU in a container with a gfx1100 hipBLASLt catalog. Two
-device probes stopped during runtime initialization. The HIP runtime in
-the staged gfx950 image reported no device. On another node, the ROCm
+128-thread launch metadata. An archive of `dba4438f9f6` built in the pinned
+ROCm 7.2.4 LLVM 22 container reproduced the linked object staged on Alola,
+with SHA-256
+`f03cc68cc465d03b77fbee268ee276ddcebe4a3b51876fdcd4fc8bf8079c9e18`.
+Use the K0 `run` command above with this manifest on a gfx1100 GPU in a
+container with a gfx1100 hipBLASLt catalog.
+
+Two earlier device probes stopped during runtime initialization. The HIP
+runtime in the staged gfx950 image reported no device. On another node, the ROCm
 7.2.4 image saw `/dev/kfd` and render devices, then `rocminfo` failed
 with `HSA_STATUS_ERROR_OUT_OF_RESOURCES`. The gfx1100 GPU correctness
 and performance checks remain pending.
