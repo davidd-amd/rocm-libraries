@@ -89,6 +89,32 @@ static_assert(offsetof(launch_args, stride_d) == 88 && offsetof(launch_args, bat
 static_assert(offsetof(launch_args, stride_c) == 96 && offsetof(launch_args, batch_c) == 100);
 static_assert(offsetof(launch_args, optional) == 104);
 
+struct epilogue_arguments {
+    std::uint64_t scale = 0, bias = 0;
+    std::uint32_t bias_type = 0, bias_stride = 0;
+    float activation_alpha = 0, activation_beta = 0;
+    std::uint32_t activation_type = 0;
+};
+
+inline constexpr std::size_t epilogue_bytes =
+    offsetof(epilogue_arguments, activation_type) + sizeof(epilogue_arguments::activation_type);
+static_assert(offsetof(epilogue_arguments, bias) == 8 &&
+              offsetof(epilogue_arguments, bias_type) == 16 &&
+              offsetof(epilogue_arguments, bias_stride) == 20 &&
+              offsetof(epilogue_arguments, activation_alpha) == 24 &&
+              offsetof(epilogue_arguments, activation_beta) == 28 &&
+              epilogue_bytes == 36);
+
+inline void store_epilogue(launch_args& packet, const epilogue_arguments& fields) {
+    std::memcpy(packet.optional.data(), &fields, epilogue_bytes);
+}
+
+inline epilogue_arguments read_epilogue(const launch_args& packet) {
+    epilogue_arguments fields;
+    std::memcpy(&fields, packet.optional.data(), epilogue_bytes);
+    return fields;
+}
+
 inline constexpr std::array<std::uint64_t, 4> pointer_array_byte_offsets{4, 8, 16, 12}; // A, B, C, D.
 
 inline launch_args pointer_array_packet(launch_args packet, const std::array<std::uint64_t, 4>& tables,

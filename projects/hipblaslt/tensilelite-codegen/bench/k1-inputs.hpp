@@ -94,6 +94,14 @@ struct grouped_launch {
                 put(field::strides_d, std::array{input.stride_d, input.batch_d});
                 put(field::alpha, input.alpha);
                 put(field::beta, input.beta);
+                const auto output = k0_bench::read_epilogue(input);
+                put(field::scale_alpha_vector, output.scale);
+                put(field::bias, output.bias);
+                put(field::bias_type, output.bias_type);
+                put(field::stride_bias, output.bias_stride);
+                put(field::activation_alpha, output.activation_alpha);
+                put(field::activation_beta, output.activation_beta);
+                put(field::activation_type, output.activation_type);
             }
             groups += workgroups(input);
         }

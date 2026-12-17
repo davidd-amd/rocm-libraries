@@ -34,6 +34,14 @@ void check_record(const std::byte* record, const k0_bench::launch_args& input, b
     expect(record, packed ? 76 : 52, input.batch_d);
     expect(record, packed ? 48 : 80, input.alpha);
     expect(record, packed ? 52 : 96, input.beta);
+    const auto output = k0_bench::read_epilogue(input);
+    expect(record, packed ? 88 : 144, output.scale);
+    expect(record, packed ? 96 : 152, output.bias);
+    expect(record, packed ? 104 : 160, output.bias_type);
+    expect(record, packed ? 108 : 164, output.bias_stride);
+    expect(record, packed ? 112 : 184, output.activation_alpha);
+    expect(record, packed ? 116 : 188, output.activation_beta);
+    expect(record, packed ? 120 : 192, output.activation_type);
 }
 
 void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
@@ -72,6 +80,9 @@ int main() {
             args.b = 0x100003000ull + i;
             args.c = 0x100004000ull + i;
             args.d = 0x100005000ull + i;
+            if (i % 2 == 1)
+                k0_bench::store_epilogue(args, {0x100006000ull + i, 0x100007000ull + i,
+                    4, 73, -1.0f, 2.0f, 13});
         }
         check_launch(inputs, k1_bench::route::packed, starts, total);
         check_launch(inputs, k1_bench::route::external, starts, total);

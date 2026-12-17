@@ -503,6 +503,50 @@ float reference_activation(Activation activation, float input)
     throw std::invalid_argument("unknown activation");
 }
 
+struct epilogue_fixture
+{
+    k0_bench::epilogue_arguments args;
+    std::vector<float> scale, bias, expected;
+    std::vector<std::uint16_t> half_bias;
+
+    epilogue_fixture(const k0_bench::problem& data, Activation activation, bool use_half,
+                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
+        : args{scale_address, bias_address, use_half ? 4u : 0u, data.args.m + 5,
+               -1.0f, 2.0f, static_cast<unsigned>(activation)},
+          scale(data.args.m), bias(args.bias_stride * data.args.batches, 5),
+          expected(data.expected), half_bias(bias.size(), k0_bench::half_bits(5))
+    {
+        const auto& packet = data.args;
+        for (unsigned row = 0; row < packet.m; ++row) {
+            scale[row] = (row + seed) % 2 ? 0.5f : 2.0f;
+            for (unsigned batch = 0; batch < packet.batches; ++batch) {
+                const int value = static_cast<int>((row + 2 * batch + seed) % 5) - 2;
+                const auto slot = batch * args.bias_stride + row;
+                bias[slot] = static_cast<float>(value);
+                half_bias[slot] = k0_bench::half_bits(value);
+            }
+        }
+        for (unsigned batch = 0; batch < packet.batches; ++batch)
+            for (unsigned col = 0; col < packet.n; ++col)
+                for (unsigned row = 0; row < packet.m; ++row) {
+                    const auto d = batch * packet.batch_d + col * packet.stride_d + row;
+                    const auto c = batch * packet.batch_c + col * packet.stride_c + row;
+                    const auto addend = packet.beta * data.c[c];
+                    const auto product = data.expected[d] - addend;
+                    const auto preactivation = product * scale[row] + addend +
+                        bias[batch * args.bias_stride + row];
+                    expected[d] = reference_activation(activation, preactivation);
+                }
+    }
+
+    void upload_to(const auto& upload) const
+    {
+        upload(std::as_bytes(std::span(scale)), args.scale);
+        upload(args.bias_type == 4 ? std::as_bytes(std::span(half_bias))
+                                   : std::as_bytes(std::span(bias)), args.bias);
+    }
+};
+
 void check_epilogue(const char* profile, const char* image, const char* symbol,
                     Activation activation, bool half_bias, bool wrong_activation = false)
 {
@@ -515,32 +559,11 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
     packet.b = b_base;
     packet.c = c_base;
     packet.d = d_base;
-    const unsigned bias_stride = packet.m + 5;
-    const auto put = [&](unsigned offset, const auto& value) {
-        auto bytes = std::as_writable_bytes(std::span(&packet, 1));
-        std::memcpy(bytes.data() + offset, &value, sizeof(value));
-    };
-    // These offsets are the independent original K0 ELF metadata offsets.
-    put(104, scale_base);
-    put(112, bias_base);
-    put(120, half_bias ? 4u : 0u);
-    put(124, bias_stride);
-    put(128, -1.0f);
-    put(132, 2.0f);
-    put(136, static_cast<unsigned>(wrong_activation ? Activation::None : activation));
-
-    std::vector<float> scales(packet.m);
-    std::vector<float> biases(bias_stride * packet.batches, 5);
-    std::vector<std::uint16_t> half_biases(biases.size(), k0_bench::half_bits(5));
-    for (unsigned row = 0; row < packet.m; ++row) {
-        scales[row] = row % 2 ? 0.5f : 2.0f;
-        for (unsigned batch = 0; batch < packet.batches; ++batch) {
-            const int value = static_cast<int>((row + 2 * batch) % 5) - 2;
-            const auto slot = batch * bias_stride + row;
-            biases[slot] = static_cast<float>(value);
-            half_biases[slot] = k0_bench::half_bits(value);
-        }
-    }
+    const epilogue_fixture fixture(data, activation, half_bias, scale_base, bias_base);
+    auto options = fixture.args;
+    if (wrong_activation)
+        options.activation_type = static_cast<unsigned>(Activation::None);
+    k0_bench::store_epilogue(packet, options);
 
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
@@ -550,9 +573,7 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
         upload(std::as_bytes(std::span(data.b)), b_base);
         upload(std::as_bytes(std::span(data.c)), c_base);
         upload(std::as_bytes(std::span(pristine)), d_base);
-        upload(std::as_bytes(std::span(scales)), scale_base);
-        upload(half_bias ? std::as_bytes(std::span(half_biases)) : std::as_bytes(std::span(biases)),
-               bias_base);
+        fixture.upload_to(upload);
     }, [&](const auto& read) {
         for (std::size_t i = 0; i < output.size(); ++i)
             output[i] = read(d_base + i * sizeof(float));
@@ -562,18 +583,7 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
                              || activation == Activation::Silu;
     const float tolerance = approximate ? 0.0002f : 0.0f;
     unsigned active_mismatches = 0;
-    auto expected = pristine;
-    for (unsigned batch = 0; batch < packet.batches; ++batch)
-        for (unsigned col = 0; col < packet.n; ++col)
-            for (unsigned row = 0; row < packet.m; ++row) {
-                const auto d = batch * packet.batch_d + col * packet.stride_d + row;
-                const auto c = batch * packet.batch_c + col * packet.stride_c + row;
-                const auto addend = packet.beta * data.c[c];
-                const auto gemm_product = data.expected[d] - addend;
-                const auto sum = gemm_product * scales[row] + addend + biases[batch * bias_stride + row];
-                expected[d] = reference_activation(activation, sum);
-            }
-
+    const auto& expected = fixture.expected;
     for (std::size_t i = 0; i < output.size(); ++i) {
         if (expected[i] == k0_bench::unwritten) {
             if (output[i] != expected[i])
@@ -598,15 +608,22 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
               << " CPU outputs and preserved D padding\n";
 }
 
+enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias };
+
 void check_grouped(const char* profile, const char* image, const char* symbol,
                    std::span<const k0_bench::workload> workloads, k1_bench::route route,
-                   bool wrong_second_a = false)
+                   grouped_case mode = grouped_case::gemm)
 {
     constexpr std::uint64_t record_base = 0x900000;
     constexpr std::size_t allocation_size = 0x10000;
     const auto address = [](std::size_t record, unsigned matrix) {
         return 0x1000000 + record * 0x100000 + matrix * allocation_size;
     };
+    const bool wrong_second_a = mode == grouped_case::wrong_second_a;
+    const bool wrong_second_bias = mode == grouped_case::wrong_second_bias;
+    const bool mixed_epilogues = mode == grouped_case::mixed_epilogues || wrong_second_bias;
+    constexpr std::array activations{Activation::Relu, Activation::Clamp, Activation::None};
+    std::vector<epilogue_fixture> outputs;
     std::vector<k0_bench::problem> data;
     std::vector<k0_bench::launch_args> inputs;
     for (const auto& workload : workloads) {
@@ -619,6 +636,14 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
         packet.d = address(i, 3);
         if (wrong_second_a && i == 1)
             packet.a += sizeof(std::uint16_t);
+        if (mixed_epilogues) {
+            outputs.emplace_back(data.back(), activations[i % activations.size()], i % 2 != 0,
+                                 address(i, 4), address(i, 5), i);
+            auto options = outputs.back().args;
+            if (wrong_second_bias && i == 1)
+                options.bias = 0;
+            k0_bench::store_epilogue(packet, options);
+        }
         inputs.push_back(packet);
     }
     const k1_bench::grouped_launch grouped(inputs, route);
@@ -641,15 +666,17 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
             put(data[i].c, 2);
             const std::vector<float> pristine(data[i].expected.size(), k0_bench::unwritten);
             put(pristine, 3);
+            if (mixed_epilogues)
+                outputs[i].upload_to(upload);
         }
     }, [&](const auto& read) {
         for (std::size_t i = 0; i < workloads.size(); ++i)
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
-                const float expected = data[i].expected[slot];
+                const float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
                 const float observed = read(address(i, 3) + slot * sizeof(float));
                 const bool is_padding = expected == k0_bench::unwritten;
                 if (observed != expected) {
-                    if (!wrong_second_a || i != 1 || is_padding)
+                    if ((!wrong_second_a && !wrong_second_bias) || i != 1 || is_padding)
                         throw std::runtime_error(std::string(workloads[i].name) +
                             " grouped GEMM or padding mismatch at record " + std::to_string(i) +
                             ", slot " + std::to_string(slot) + ": expected " +
@@ -659,14 +686,16 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
                 is_padding ? ++padding : ++cells;
             }
     });
-    if (wrong_second_a) {
+    if (wrong_second_a || wrong_second_bias) {
+        const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
         if (!second_record_failed)
-            throw std::runtime_error("shifted K1 A address did not fail the second record");
-        std::cout << "shifted K1 A address rejected in the second record only\n";
+            throw std::runtime_error(std::string(mutated) + " did not fail the second record");
+        std::cout << mutated << " rejected in the second record only\n";
         return;
     }
     std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1, "
-              << workloads.size() << " records matched " << cells << " CPU GEMM values and preserved "
+              << workloads.size() << (mixed_epilogues ? " mixed-epilogue records matched " : " records matched ")
+              << cells << " CPU GEMM values and preserved "
               << padding << " padding slots\n";
 }
 
@@ -691,9 +720,13 @@ int main(int argc, char** argv)
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::skewed_workloads, route);
+                check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route,
+                              grouped_case::mixed_epilogues);
             }
             check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads,
-                          k1_bench::route::external, true);
+                          k1_bench::route::external, grouped_case::wrong_second_a);
+            check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads,
+                          k1_bench::route::external, grouped_case::wrong_second_bias);
             return 0;
         }
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";

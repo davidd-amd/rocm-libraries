@@ -2453,7 +2453,10 @@ workgroup. It preserves the captured 144-byte launch layout and
 196-byte external record stride. In rocJitsu, both the packed and
 external routes pass the standard three-record launch and the skewed
 nine-record holdout. Together they match 46,112 CPU GEMM values and
-preserve 8,018 padding slots. Shifting A by one FP16 element in the
+preserve 8,018 padding slots. A separate three-record launch gives
+each record its own scale, FP16 or FP32 bias and activation choice.
+Both layouts matched all 1,790 output values across the two routes.
+Shifting A by one FP16 element or clearing the bias pointer in the
 second external record fails only that record.
 
 ```bash
