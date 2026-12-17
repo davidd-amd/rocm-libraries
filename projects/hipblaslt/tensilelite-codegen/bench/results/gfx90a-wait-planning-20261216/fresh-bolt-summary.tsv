@@ -1,0 +1,25 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	generation	wait-blocks	48	164.71300	161.56050	2.68900	1.49000	4.18500
+off	k0-pgr2	generation	wait-both	48	164.71300	161.94700	3.65650	1.65100	5.04550
+off	k0-pgr2	generation	wait-sparse	48	164.71300	163.37600	2.59750	-0.15600	3.64300
+off	k0-pgr2	wait planning	wait-blocks	24	2.91650	2.43150	0.55400	0.40900	0.64600
+off	k0-pgr2	wait planning	wait-both	24	2.91650	1.45250	1.46450	1.35400	1.59100
+off	k0-pgr2	wait planning	wait-sparse	24	2.91650	1.80550	1.19300	0.98700	1.30300
+off	k1	generation	wait-blocks	48	104.02350	103.91350	1.45900	0.66500	2.80950
+off	k1	generation	wait-both	48	104.02350	102.91200	2.09550	1.40700	2.91100
+off	k1	generation	wait-sparse	48	104.02350	102.81800	2.06600	0.92200	3.56600
+off	k1	wait planning	wait-blocks	24	2.09100	1.76500	0.29700	0.26900	0.44700
+off	k1	wait planning	wait-both	24	2.09100	1.24000	0.83150	0.80300	0.98600
+off	k1	wait planning	wait-sparse	24	2.09100	1.46200	0.66650	0.56400	0.81200
+on	k0-pgr2	generation	wait-blocks	48	122.30150	120.32750	1.41250	-2.22100	3.31600
+on	k0-pgr2	generation	wait-both	48	122.30150	117.59000	3.60050	1.42900	8.22550
+on	k0-pgr2	generation	wait-sparse	48	122.30150	120.00900	2.78400	0.66150	4.31200
+on	k0-pgr2	wait planning	wait-blocks	24	2.43100	2.03300	0.43450	0.27400	0.62050
+on	k0-pgr2	wait planning	wait-both	24	2.43100	1.39750	1.10550	0.88600	1.35700
+on	k0-pgr2	wait planning	wait-sparse	24	2.43100	1.71750	0.78550	0.64700	1.00400
+on	k1	generation	wait-blocks	48	162.91200	160.21250	2.40250	1.13300	3.90100
+on	k1	generation	wait-both	48	162.91200	159.20850	2.56600	1.36500	4.51100
+on	k1	generation	wait-sparse	48	162.91200	159.01400	3.10500	0.52500	4.60900
+on	k1	wait planning	wait-blocks	24	4.34400	3.65650	0.66050	0.21800	0.91400
+on	k1	wait planning	wait-both	24	4.34400	2.21750	2.07200	1.77100	2.25200
+on	k1	wait planning	wait-sparse	24	4.34400	2.66850	1.57400	1.32800	1.98300

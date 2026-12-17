@@ -5,6 +5,7 @@
 #include "../app/k1-symbol.hpp"
 
 #include <llvm/ADT/BitVector.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/StringSwitch.h>
 #include <llvm/CodeGen/MachineFunctionPass.h>
 #include <llvm/CodeGen/MachineInstrBuilder.h>
@@ -21,7 +22,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <vector>
 
 // GNU --wrap redirects the pinned static AMDGPU backend's wait-pass factory.
@@ -137,12 +137,18 @@ struct wait_site {
 struct machine_op {
     llvm::MachineInstr* instruction;
     llvm::BitVector load_defs;
-    llvm::BitVector touched;
+    llvm::SmallVector<unsigned, 16> touched;
     unsigned ordinal = 0;
     unsigned existing_wait = vmcnt_max;
     bool scalar_memory = false;
     bool produces = false;
     bool materialize_marker = false;
+
+    bool touches(const llvm::BitVector& pending_defs) const {
+        return !pending_defs.empty() && llvm::any_of(touched, [&](unsigned unit) {
+            return pending_defs.test(unit);
+        });
+    }
 };
 
 // Port of StinkyTofu's PerPredQueue, mergeFromPredecessors and waitToDrain
@@ -186,7 +192,7 @@ queues transfer(const std::vector<machine_op>& body, queues pending, unsigned li
             // matching producer also drains any older result on this path.
             const auto producer = std::find_if(queue.operations.rbegin(), queue.operations.rend(),
                                                [&](const auto* pending_op) {
-                                                   return op.touched.anyCommon(pending_op->load_defs);
+                                                   return op.touches(pending_op->load_defs);
                                                });
             if (producer != queue.operations.rend())
                 keep = std::min(keep, has_scalar_memory(queue) ? 0u
@@ -240,7 +246,7 @@ vmem_scoreboard transfer_vmem(const std::vector<machine_op>& body, vmem_scoreboa
                 plan.push_back({op.instruction, op.ordinal, keep, true});
         } else {
             for (unsigned depth = 0; depth < depths.size(); ++depth)
-                if (op.touched.anyCommon(depths[depth])) {
+                if (op.touches(depths[depth])) {
                     keep = depth;
                     plan.push_back({op.instruction, op.ordinal, keep});
                     break;
@@ -265,25 +271,32 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
     const auto& tii = *function.getSubtarget().getInstrInfo();
     const auto& tri = *function.getSubtarget().getRegisterInfo();
     auto& entry = function.front();
-    std::set<const llvm::MachineBasicBlock*> scope;
+    const auto block_count = function.getNumBlockIDs();
+    llvm::BitVector scope(block_count);
     std::vector<const llvm::MachineBasicBlock*> work;
-    for (const auto& block : function)
-        if ((!wide_only || is_wide_block(block)) && scope.insert(&block).second)
+    const auto add_to_scope = [&](const llvm::MachineBasicBlock& block) {
+        const auto index = block.getNumber();
+        if (!scope.test(index)) {
+            scope.set(index);
             work.push_back(&block);
+        }
+    };
+    for (const auto& block : function)
+        if (!wide_only || is_wide_block(block))
+            add_to_scope(block);
     if (work.empty())
         llvm::report_fatal_error("The gfx90a wait adapter requires a wide staging path");
     for (size_t index = 0; index < work.size(); ++index)
         for (const auto* pred : work[index]->predecessors())
-            if (scope.insert(pred).second)
-                work.push_back(pred);
-    if (!scope.contains(&entry))
+            add_to_scope(*pred);
+    if (!scope.test(entry.getNumber()))
         llvm::report_fatal_error("The K0 wide staging path is unreachable");
 
-    std::map<const llvm::MachineBasicBlock*, std::vector<machine_op>> bodies;
+    std::vector<std::vector<machine_op>> bodies(block_count);
     for (auto& block : function) {
-        if (!scope.contains(&block))
+        if (!scope.test(block.getNumber()))
             continue;
-        auto& body = bodies[&block];
+        auto& body = bodies[block.getNumber()];
         unsigned ordinal = 0;
         for (auto& instruction : block) {
             const auto opcode = tii.getName(instruction.getOpcode());
@@ -319,14 +332,14 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
                 llvm::report_fatal_error(llvm::Twine("Unsupported LGKM instruction: ") + opcode);
             const bool read = vmem ? load : scalar || lds_read;
             machine_op op{&instruction, llvm::BitVector(read ? tri.getNumRegUnits() : 0),
-                          llvm::BitVector(tri.getNumRegUnits()), ordinal++, limit, !vmem && scalar,
+                          {}, ordinal++, limit, !vmem && scalar,
                           read || (vmem ? store : lds_write)};
             for (const auto& operand : instruction.operands()) {
                 if (!operand.isReg() || !operand.getReg() || (operand.isUse() && operand.isUndef()))
                     continue;
                 const auto reg = physical_register(operand, tri);
                 for (const auto unit : tri.regunits(reg)) {
-                    op.touched.set(static_cast<unsigned>(unit));
+                    op.touched.push_back(static_cast<unsigned>(unit));
                     if (read && operand.isDef())
                         op.load_defs.set(static_cast<unsigned>(unit));
                 }
@@ -338,17 +351,17 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
     }
 
     if (vmem && full) {
-        std::map<const llvm::MachineBasicBlock*, vmem_scoreboard> exits;
+        std::vector<std::optional<vmem_scoreboard>> exits(block_count);
         const auto incoming = [&](const llvm::MachineBasicBlock& block) -> std::optional<vmem_scoreboard> {
             std::optional<vmem_scoreboard> pending;
             if (&block == &entry)
                 pending.emplace();
             for (const auto* pred : block.predecessors()) {
-                if (const auto it = exits.find(pred); it != exits.end()) {
+                if (const auto& exit = exits[pred->getNumber()]) {
                     if (pending)
-                        pending->merge(it->second);
+                        pending->merge(*exit);
                     else
-                        pending = it->second;
+                        pending = exit;
                 }
             }
             return pending;
@@ -367,10 +380,10 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
                     continue;
                 auto& block_plan = block_plans[block.getNumber()];
                 block_plan.clear();
-                auto outgoing = transfer_vmem(bodies.at(&block), std::move(*pending), block_plan);
-                auto [exit, fresh] = exits.try_emplace(&block);
-                if (fresh || exit->second != outgoing) {
-                    exit->second = std::move(outgoing);
+                auto outgoing = transfer_vmem(bodies[block.getNumber()], std::move(*pending), block_plan);
+                auto& exit = exits[block.getNumber()];
+                if (!exit || *exit != outgoing) {
+                    exit = std::move(outgoing);
                     for (const auto* successor : block.successors())
                         dirty.set(successor->getNumber());
                 }
@@ -387,16 +400,16 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
         llvm::report_fatal_error("VMEM wait scores failed to converge");
     }
 
-    std::map<const llvm::MachineBasicBlock*, queues> exits;
+    std::vector<std::optional<queues>> exits(block_count);
     const auto incoming = [&](const llvm::MachineBasicBlock& block) {
         queues pending;
         if (&block == &entry)
             pending.emplace_back();
         for (const auto* pred : block.predecessors()) {
-            const auto exit = exits.find(pred);
-            if (exit == exits.end())
+            const auto& exit = exits[pred->getNumber()];
+            if (!exit)
                 continue;
-            for (const auto& old : exit->second) {
+            for (const auto& old : *exit) {
                 predecessor_queue seeded{pred, old.operations};
                 if (std::find(pending.begin(), pending.end(), seeded) == pending.end())
                     pending.push_back(std::move(seeded));
@@ -408,16 +421,16 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
     for (unsigned iteration = 0; iteration < 256; ++iteration) {
         bool changed = false;
         for (const auto& block : function) {
-            const auto body = bodies.find(&block);
-            if (body == bodies.end())
+            const auto index = block.getNumber();
+            if (!scope.test(index))
                 continue;
             auto pending = incoming(block);
             if (pending.empty())
                 continue;
-            auto outgoing = transfer(body->second, std::move(pending), limit);
-            auto [exit, fresh] = exits.try_emplace(&block);
-            if (fresh || exit->second != outgoing) {
-                exit->second = std::move(outgoing);
+            auto outgoing = transfer(bodies[index], std::move(pending), limit);
+            auto& exit = exits[index];
+            if (!exit || *exit != outgoing) {
+                exit = std::move(outgoing);
                 changed = true;
             }
         }
@@ -427,12 +440,12 @@ std::vector<wait_site> plan_waits(llvm::MachineFunction& function, counter kind,
         for (const auto& block : function) {
             if (wide_only && !is_wide_block(block))
                 continue;
-            if (!exits.contains(&block)) {
+            if (!exits[block.getNumber()]) {
                 if (wide_only)
                     llvm::report_fatal_error("The analysis did not visit a K0 wide block");
                 continue;
             }
-            transfer(bodies.at(&block), incoming(block), limit, &plan);
+            transfer(bodies[block.getNumber()], incoming(block), limit, &plan);
         }
         return plan;
     }
