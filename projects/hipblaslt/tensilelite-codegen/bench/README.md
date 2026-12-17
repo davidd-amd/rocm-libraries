@@ -111,6 +111,24 @@ Output padding and allocation guards are checked. The CPU replay also
 points batch 1 at batch 0's A allocation and confirms the output oracle
 detects the mistake without changing the first batch.
 
+### Verify K0 split-K workspaces
+
+Use `--split-workspace` with the regular manifest to launch split-two K0
+and check every FP32 element in both workspace planes. This uses two
+batches, a tile edge, both split schedules, and a short-K case with one
+empty split. Allocation guards must survive. The host applies alpha and
+beta to the observed workspace and compares D with CPU GEMM and the
+installed hipBLASLt result for the same GEMM.
+
+```sh
+python3 bench/gfx90a.py verify --manifest "$k0_manifest" \
+  --split-workspace --device "${HIP_DEVICE:-0}" --output "$out/k0-split-workspace"
+```
+
+This fixture exercises the GPU workspace producer and models the final
+conversion on the CPU. Timing the actual conversion companion requires
+qualifying its installed image and GPU dispatch separately.
+
 For a separate grouped holdout, run the same K1 image matrix with
 `--skewed-records`. Its nine records cover 116 workgroups, with individual
 records spanning one to 60 workgroups. It exercises partial tiles, later

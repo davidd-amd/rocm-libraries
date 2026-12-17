@@ -3,11 +3,14 @@
 
 #pragma once
 
+#include "../app/k0-conversion-contract.hpp"
+
 #include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -46,6 +49,13 @@ inline constexpr workload workloads[] = {
 inline constexpr workload pointer_array_workloads[] = {
     {"pointer-array-batches", 35, 19, 67, 2, 1, 1, 0, 0, 2},
     {"pointer-array-staggered", 64, 47, 1031, 2, 0, 0, 0, 0, 1},
+};
+
+inline constexpr workload split_workspace_workloads[] = {
+    {"split-workspace-interleaved", 33, 5, 201, 2, 0, 0, 0, 0, 2},
+    {"split-workspace-coalesced", 33, 5, 201, 2, 0, 0, 0, 0, 2},
+    {"split-workspace-empty-interleaved", 33, 5, 17, 2, 0, 0, 0, 0, 2},
+    {"split-workspace-empty-coalesced", 33, 5, 17, 2, 0, 0, 0, 0, 2},
 };
 
 // Offsets are from the independent original K0 ELF metadata. The final words
@@ -156,6 +166,58 @@ struct problem {
                     expected[d_index] = dot[row % 9][col % 11] + args.beta * c[c_index];
                 }
         }
+    }
+};
+
+inline launch_args split_workspace_packet(launch_args packet, std::uint64_t workspace, bool coalesced) {
+    const auto dispatch = tensilelite::codegen::describe_k0_output_dispatch({
+        packet.m, packet.n, packet.batches, 2,
+        {packet.d, packet.stride_d, packet.batch_d}, {packet.c, packet.stride_c, packet.batch_c},
+        workspace, 0, 0, 0, packet.alpha, packet.beta, 0, 0, 0, 0, 0});
+    packet.gsu = coalesced ? 0x8002u : 2u;
+    packet.groups *= 2;
+    packet.d = dispatch.gemm_d.address;
+    packet.c = dispatch.gemm_c.address;
+    packet.stride_d = dispatch.gemm_d.column_stride;
+    packet.stride_c = dispatch.gemm_c.column_stride;
+    packet.batch_d = dispatch.gemm_d.batch_stride;
+    packet.batch_c = dispatch.gemm_c.batch_stride;
+    return packet;
+}
+
+struct split_workspace_reference {
+    const std::size_t plane;
+    std::vector<float> values;
+
+    split_workspace_reference(const launch_args& args, bool coalesced)
+        : plane(std::size_t(args.m) * args.n * args.batches), values(2 * plane) {
+        constexpr unsigned depth = 32;
+        const unsigned blocks = args.k / depth;
+        const unsigned midpoint = (blocks + 1) / 2;
+        const unsigned tail_owner = coalesced ? (blocks != 0) : blocks % 2;
+        for (unsigned batch = 0; batch < args.batches; ++batch)
+            for (unsigned col = 0; col < args.n; ++col)
+                for (unsigned row = 0; row < args.m; ++row) {
+                    const auto slot = (std::size_t(batch) * args.n + col) * args.m + row;
+                    for (unsigned k = 0; k < args.k; ++k) {
+                        const unsigned block = k / depth;
+                        const unsigned split = block == blocks ? tail_owner
+                            : coalesced ? (block >= midpoint) : block % 2;
+                        values[split * plane + slot] += a_value(batch, row, k) * b_value(batch, k, col);
+                    }
+                }
+    }
+
+    void finish(const problem& data, std::span<const float> workspace, std::span<float> output) const {
+        const auto& args = data.args;
+        for (unsigned batch = 0; batch < args.batches; ++batch)
+            for (unsigned col = 0; col < args.n; ++col)
+                for (unsigned row = 0; row < args.m; ++row) {
+                    const auto slot = (std::size_t(batch) * args.n + col) * args.m + row;
+                    const auto d = std::size_t(batch) * args.batch_d + col * args.stride_d + row;
+                    const auto c = std::size_t(batch) * args.batch_c + col * args.stride_c + row;
+                    output[d] = args.alpha * (workspace[slot] + workspace[plane + slot]) + args.beta * data.c[c];
+                }
     }
 };
 

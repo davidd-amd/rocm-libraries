@@ -552,6 +552,8 @@ def run_benchmark(args):
             *link, "-lhipblaslt", "-lamdhip64", "-o", exe)
     pointer_array = getattr(args, "pointer_array", False)
     list_mode = "--list-pointer-array" if pointer_array else "--list"
+    if getattr(args, "split_workspace", False):
+        list_mode = "--list-split-workspace"
     supported = subprocess.check_output([exe, list_mode], text=True).splitlines()
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
@@ -689,8 +691,11 @@ def main():
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
-    verify.add_argument("--pointer-array", action="store_true",
-                        help="verify separate per-batch matrix allocations and byte offsets")
+    fixtures = verify.add_mutually_exclusive_group()
+    fixtures.add_argument("--pointer-array", action="store_true",
+                          help="verify separate per-batch matrix allocations and byte offsets")
+    fixtures.add_argument("--split-workspace", action="store_true",
+                          help="verify split-K planes on the GPU and apply the final epilogue on the CPU")
     for command in (verify, benchmark):
         command.add_argument("--cpu-only", action="store_true",
                              help="check GPU output against CPU GEMM without an installed solution")

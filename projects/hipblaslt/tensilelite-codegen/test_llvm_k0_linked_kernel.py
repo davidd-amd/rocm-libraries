@@ -124,7 +124,8 @@ def split_workspace_packet(matrices, gsu, *, pointer_array=False):
     case = matrices.case
     plane = case.m * case.n * case.batches
     workspace = (ct.c_float * (2 * plane))(*([-12345] * (2 * plane)))
-    packet = matrices.packed_args(2 * case.batches, gsu=gsu, pointer_array=pointer_array)
+    groups = 2 * case.batches * ((case.m + 31) // 32) * ((case.n + 31) // 32)
+    packet = matrices.packed_args(groups, gsu=gsu, pointer_array=pointer_array)
     struct.pack_into("<QQ4I", packet, 72, ct.addressof(workspace), ct.addressof(workspace),
                      case.m, case.m * case.n, case.m, case.m * case.n)
     return workspace, packet
@@ -350,6 +351,34 @@ def verify_distinct_pointer_batches(library):
               "two batches match the scalar oracle and preserve guards.", flush=True)
 
 
+def verify_split_workspace_fixture(library):
+    launch = launcher(library, 256)
+    for k, coalesced in itertools.product((17, 201), (False, True)):
+        matrices = Matrices(Case(33, 5, k, 2, beta=2))
+        workspace, packet = split_workspace_packet(matrices, 0x8002 if coalesced else 2)
+        for group in range(8):
+            launch(packet, group)
+        check_split_workspace(matrices, workspace, coalesced)
+        plane = 33 * 5 * 2
+        for batch, column, row in itertools.product(range(2), range(5), range(33)):
+            slot = (batch * 5 + column) * 33 + row
+            output = batch * matrices.bd + column * matrices.sd + row
+            matrices.d[output] = workspace[slot] + workspace[plane + slot] + 2 * matrices.c_value(batch, row, column)
+        matrices.check_output()
+    corrupted = (ct.c_float * (2 * plane + 1))(*([-12345] * (2 * plane + 1)))
+    struct.pack_into("<QQ", packet, 72, ct.addressof(corrupted) + 4, ct.addressof(corrupted) + 4)
+    for group in range(8):
+        launch(packet, group)
+    try:
+        check_split_workspace(matrices, corrupted, True)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("The workspace oracle missed a four-byte shifted base")
+    print("K0 split workspace: four multi-tile replays pass, including empty split and CPU final output; "
+          "wrong workspace offset fails.", flush=True)
+
+
 def verify_grouped_k1(library):
     launch = launcher(library, 64)
     kernarg_bytes = 144
@@ -462,6 +491,7 @@ def run_replay(args, work):
                                 wide_k_tail=mode == 1 and args.wide_k_tail)
         if mode == 2:
             verify_distinct_pointer_batches(library)
+            verify_split_workspace_fixture(library)
             verify_long_reduction(library)
 
 

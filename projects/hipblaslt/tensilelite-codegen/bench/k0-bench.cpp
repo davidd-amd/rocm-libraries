@@ -307,6 +307,11 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--list-split-workspace") {
+        for (const auto& item : k0_bench::split_workspace_workloads)
+            std::cout << item.name << '\n';
+        return 0;
+    }
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
         target = argv[2];
@@ -391,18 +396,22 @@ int run(int argc, char** argv) {
     const int rounds = std::stoi(argv[3]);
     const auto* spec = std::ranges::find(k0_bench::workloads, std::string_view(argv[4]),
                                         &k0_bench::workload::name);
-    bool pointer_array = false;
+    bool pointer_array = false, split_workspace = false;
     if (spec == std::end(k0_bench::workloads)) {
         spec = std::ranges::find(k0_bench::pointer_array_workloads, std::string_view(argv[4]),
                                  &k0_bench::workload::name);
-        if (spec == std::end(k0_bench::pointer_array_workloads))
-            throw std::invalid_argument("unknown K0 workload");
-        pointer_array = true;
+        pointer_array = spec != std::end(k0_bench::pointer_array_workloads);
+        if (!pointer_array) {
+            spec = std::ranges::find(k0_bench::split_workspace_workloads, std::string_view(argv[4]),
+                                     &k0_bench::workload::name);
+            split_workspace = spec != std::end(k0_bench::split_workspace_workloads);
+            if (!split_workspace) throw std::invalid_argument("unknown K0 workload");
+        }
     }
     if (device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("invalid device or repetition count");
-    if (pointer_array && (rounds != 0 || rocke_image || !wide_tiles.empty()))
-        throw std::invalid_argument("pointer-array fixtures require ordinary geometry and correctness-only mode");
+    if ((pointer_array || split_workspace) && (rounds != 0 || rocke_image || !wide_tiles.empty()))
+        throw std::invalid_argument("route fixtures require ordinary geometry and correctness-only mode");
     if (cpu_only && (time_hipblaslt || hipblaslt_algorithm || rocke_image))
         throw std::invalid_argument("--cpu-only cannot be combined with hipBLASLt or rocKE options");
     if (hipblaslt_algorithm && rounds > 0 && !time_hipblaslt)
@@ -478,10 +487,22 @@ int run(int argc, char** argv) {
         kernel_args = k0_bench::pointer_array_packet(args, tables, spec->name == "pointer-array-staggered" ? 16u : 0u);
     }
 
+    std::optional<matrix_batches> workspace;
+    std::optional<k0_bench::split_workspace_reference> split_reference;
+    std::vector<float> workspace_pristine, workspace_observed;
+    if (split_workspace) {
+        const bool coalesced = spec->name.ends_with("-coalesced");
+        split_reference.emplace(args, coalesced);
+        workspace_pristine.assign(split_reference->values.size(), k0_bench::unwritten);
+        workspace_observed.resize(workspace_pristine.size());
+        workspace.emplace(1, workspace_pristine.size() * sizeof(float), 16);
+        kernel_args = k0_bench::split_workspace_packet(args, workspace->addresses[0] + workspace->offset,
+                                                       coalesced);
+    }
     std::cout << "problem\t" << spec->name << '\t' << args.m << '\t' << args.n << '\t' << args.k
               << '\t' << args.batches << '\t' << args.stride_a << '\t' << args.stride_b
               << '\t' << args.beta << '\t' << 2 * spec->shift_a << '\t' << 2 * spec->shift_b
-              << '\t' << args.groups << '\n';
+              << '\t' << kernel_args.groups << '\n';
 
     std::optional<hipblaslt_operation> production;
     std::optional<rocke_operation> rocke;
@@ -521,7 +542,7 @@ int run(int argc, char** argv) {
             rocke->launch(args, hip.stream);
         } else if (current.function) {
             const auto local = current.wide_tile ? 512u : threads;
-            const auto groups = current.wide_tile ? wide_packet.groups : args.groups;
+            const auto groups = current.wide_tile ? wide_packet.groups : kernel_args.groups;
             auto* extra = current.wide_tile ? wide_extra : ordinary_extra;
             check(hipExtModuleLaunchKernel(current.function, groups * local, 1, 1, local, 1, 1,
                                            0, hip.stream, nullptr, extra,
@@ -558,6 +579,21 @@ int run(int argc, char** argv) {
     };
     auto verify = [&](const kernel& current, int count = 1) {
         const bool from_pointer_array = pointer_array && current.function;
+        if (split_workspace && current.function) {
+            workspace->upload(workspace_pristine.data());
+            launch(current, false, count);
+            workspace->download(workspace_observed.data());
+            const auto bad = std::mismatch(workspace_observed.begin(), workspace_observed.end(),
+                                           split_reference->values.begin());
+            if (bad.first != workspace_observed.end())
+                throw std::runtime_error(std::string(current.label) + " wrote wrong split-K workspace slot "
+                                         + std::to_string(bad.first - workspace_observed.begin()));
+            result = pristine;
+            split_reference->finish(data, workspace_observed, result);
+            if (result != data.expected)
+                throw std::runtime_error(std::string(current.label) + " split-K CPU final result differed");
+            return;
+        }
         reset(from_pointer_array);
         launch(current, false, count);
         compare_output(current.function ? current.label : "installed hipBLASLt", from_pointer_array);
