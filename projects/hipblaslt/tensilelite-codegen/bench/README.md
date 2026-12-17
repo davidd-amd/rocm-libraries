@@ -2326,7 +2326,13 @@ byte offsets. The staggered case covers several M and N tiles and assigns
 a different initial K block to some workgroups. All 7,346 output values
 and 1,020 padding slots matched. Redirecting only the second batch's A
 pointer to the first batch failed the comparison in the second batch.
-Physical GPU performance remains unmeasured.
+Four split-K cases check all 2,640 workspace values for interleaved and
+coalesced ownership, including an empty split. The replay checks the
+workspace guards and confirms that the kernel leaves final D untouched.
+The CPU conversion oracle combines the two observed planes and checks
+the result against CPU GEMM. A one-float workspace offset error changes a
+guard and fails. A gfx1250 device conversion kernel and physical GPU
+performance remain unverified.
 
 To reproduce, use the rocJitsu source at ROCm/rocm-systems commit
 `e87e18890e8f55caf444e6d7051c2a9e33c67b49`. Append this target to the end of

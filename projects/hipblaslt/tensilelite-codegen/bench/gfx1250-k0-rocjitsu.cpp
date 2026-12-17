@@ -158,6 +158,59 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     return true;
 }
 
+bool check_split_workspace(const char* profile, const char* image, const char* symbol,
+                           const k0_bench::workload& workload, bool wrong_offset = false)
+{
+    constexpr std::uint64_t allocation = 0x700000;
+    constexpr std::size_t guard_slots = 8;
+    constexpr auto workspace = allocation + guard_slots * sizeof(float);
+    const bool coalesced = workload.name.ends_with("-coalesced");
+    const k0_bench::problem data(workload);
+    const k0_bench::split_workspace_reference reference(data.args, coalesced);
+
+    auto args = data.args;
+    args.a = a_base;
+    args.b = b_base;
+    args.c = c_base;
+    args.d = d_base;
+    const auto packet = k0_bench::split_workspace_packet(
+        args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
+    const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
+    auto observed = pristine;
+    const std::vector<float> untouched(data.expected.size(), k0_bench::unwritten);
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
+           k0_bench::threads / 2, [&](const auto& upload) {
+        upload(std::as_bytes(std::span(data.a)), a_base);
+        upload(std::as_bytes(std::span(data.b)), b_base);
+        upload(std::as_bytes(std::span(untouched)), d_base);
+        upload(std::as_bytes(std::span(pristine)), allocation);
+    }, [&](const auto& read) {
+        for (std::size_t i = 0; i < observed.size(); ++i)
+            observed[i] = read(allocation + i * sizeof(float));
+        for (std::size_t i = 0; i < untouched.size(); ++i)
+            if (read(d_base + i * sizeof(float)) != untouched[i])
+                throw std::runtime_error("split K0 wrote to the final D buffer");
+    });
+
+    const auto planes = std::span(observed).subspan(guard_slots, reference.values.size());
+    auto expected = pristine;
+    std::ranges::copy(reference.values, expected.begin() + guard_slots);
+    if (wrong_offset)
+        return observed != expected && observed[guard_slots] == k0_bench::unwritten &&
+            observed[guard_slots + planes.size()] != k0_bench::unwritten;
+    const auto mismatch = std::ranges::mismatch(observed, expected);
+    if (mismatch.in1 != observed.end())
+        throw std::runtime_error(std::string(workload.name) + " split plane or guard mismatch at slot "
+                                 + std::to_string(mismatch.in1 - observed.begin()));
+    auto final_d = untouched;
+    reference.finish(data, planes, final_d);
+    if (final_d != data.expected)
+        throw std::runtime_error(std::string(workload.name) + " CPU conversion did not reproduce CPU GEMM");
+    std::cout << workload.name << " matched " << planes.size()
+              << " split-plane values, preserved workspace and D guards, and reproduced CPU GEMM\n";
+    return true;
+}
+
 }
 
 int main(int argc, char** argv)
@@ -172,6 +225,11 @@ int main(int argc, char** argv)
         if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], true, true))
             throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
         std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
+        for (const auto& workload : k0_bench::split_workspace_workloads)
+            check_split_workspace(argv[1], argv[2], argv[3], workload);
+        if (!check_split_workspace(argv[1], argv[2], argv[3], k0_bench::split_workspace_workloads[0], true))
+            throw std::runtime_error("wrong workspace offset did not fail the split oracle and overwrite the guard");
+        std::cout << "wrong workspace offset rejected by the split-plane and guard comparison\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
