@@ -36,9 +36,18 @@ constexpr k0_bench::workload cases[]{
     {"zero-alpha", 33, 17, 65, 2, 0, 0, 0, 0, 2, 0},
 };
 
-void replay(const char* profile, const char* image, const char* symbol,
-            std::span<const std::byte> packet, unsigned groups, unsigned threads,
-            const auto& prepare, const auto& verify)
+struct dispatch_request
+{
+    const char* image;
+    std::string_view symbol;
+    unsigned groups;
+    unsigned threads;
+    std::span<const std::byte> packet;
+    std::uint64_t executable_address = image_base;
+    std::uint64_t argument_address = packet_base;
+};
+
+void simulate(const char* profile, const auto& run)
 {
     util::StringDiagnostic diagnostic;
     auto config = rocjitsu::config::load_config(profile, rocjitsu::kEmbeddedSchema,
@@ -58,33 +67,63 @@ void replay(const char* profile, const char* image, const char* symbol,
         || engine.create(diagnostic.emitter()).failed())
         throw std::runtime_error(diagnostic.message());
 
-    rocjitsu::Executable executable(image);
-    if (!executable.is_valid())
-        throw std::runtime_error("unable to open the GEMM image");
-    auto* object = executable.code_object(ROCJITSU_CODE_TARGET_GFX1250, 0);
-    if (!object)
-        throw std::runtime_error("missing gfx1250 code object");
-    const auto descriptor = object->kernel_descriptor_offset(symbol);
-    if (!descriptor)
-        throw std::runtime_error("missing GEMM kernel descriptor");
-    object->load_to_memory(memory, image_base);
-
     const auto upload = [memory](std::span<const std::byte> bytes, std::uint64_t address) {
         memory->load_image(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size(), address);
     };
-    prepare(upload);
-    upload(packet, packet_base);
-
+    const auto read = [memory](std::uint64_t address) {
+        return std::bit_cast<float>(memory->read32(address));
+    };
     auto* processor = soc->xcd(0)->command_processor();
     rocjitsu::test::AqlQueue queue(memory, processor);
-    queue.dispatch(image_base + descriptor, groups * threads, threads, packet_base);
-    engine.run();
-    soc->flush_all();
-    if (processor->dispatched_count() != 1)
-        throw std::runtime_error("expected one GEMM dispatch");
+    const auto dispatch = [&](const dispatch_request& request) {
+        rocjitsu::Executable executable(request.image);
+        if (!executable.is_valid())
+            throw std::runtime_error("unable to open code object " + std::string(request.image));
+        auto* object = executable.code_object(ROCJITSU_CODE_TARGET_GFX1250, 0);
+        if (!object)
+            throw std::runtime_error("missing gfx1250 code object");
+        const auto descriptor = object->kernel_descriptor_offset(std::string(request.symbol));
+        if (!descriptor)
+            throw std::runtime_error("missing kernel descriptor for " + std::string(request.symbol));
+        object->load_to_memory(memory, request.executable_address);
+        upload(request.packet, request.argument_address);
+        const auto previous_dispatches = processor->dispatched_count();
+        // The first dword pair is the signal kind. The second holds its completion value.
+        constexpr std::uint64_t signal_address = packet_base + 0x2000;
+        constexpr std::uint64_t signal_value_address = signal_address + 8;
+        const std::array<std::uint64_t, 8> signal{1, 1};
+        upload(std::as_bytes(std::span(signal)), signal_address);
+        hsa_kernel_dispatch_packet_t aql{};
+        aql.header = HSA_PACKET_TYPE_KERNEL_DISPATCH;
+        aql.setup = 1;
+        aql.workgroup_size_x = request.threads;
+        aql.workgroup_size_y = aql.workgroup_size_z = 1;
+        aql.grid_size_x = request.groups * request.threads;
+        aql.grid_size_y = aql.grid_size_z = 1;
+        aql.kernel_object = request.executable_address + descriptor;
+        aql.kernarg_address = reinterpret_cast<void*>(request.argument_address);
+        aql.completion_signal.handle = signal_address;
+        queue.submit(aql);
+        // Stop at packet completion so a second dispatch can use the same GPU memory.
+        for (unsigned step = 0; step < 10000000 && memory->read64(signal_value_address) != 0; ++step)
+            if (!engine.step())
+                break;
+        soc->flush_all();
+        if (memory->read64(signal_value_address) != 0 ||
+            processor->dispatched_count() != previous_dispatches + 1)
+            throw std::runtime_error("dispatch did not complete for " + std::string(request.symbol));
+    };
+    run(upload, read, dispatch);
+}
 
-    verify([memory](std::uint64_t address) {
-        return std::bit_cast<float>(memory->read32(address));
+void replay(const char* profile, const char* image, const char* symbol,
+            std::span<const std::byte> packet, unsigned groups, unsigned threads,
+            const auto& prepare, const auto& verify)
+{
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+        prepare(upload);
+        dispatch({image, symbol, groups, threads, packet});
+        verify(read);
     });
 }
 
@@ -161,8 +200,28 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     return true;
 }
 
+// Offsets after byte 128 are the runtime-managed fields in the original gfx1250 image.
+struct conversion_packet
+{
+    tensilelite::codegen::K0ConversionArguments args;
+    std::array<std::uint32_t, 3> block_count;
+    std::array<std::uint16_t, 3> group_size;
+    std::array<std::uint16_t, 3> remainder{};
+    std::array<std::byte, 16> padding{};
+    std::array<std::uint64_t, 3> global_offset{};
+    std::uint16_t grid_dimensions = 1;
+    std::array<std::byte, 190> unused{};
+};
+
+static_assert(offsetof(conversion_packet, block_count) == 128);
+static_assert(offsetof(conversion_packet, group_size) == 140);
+static_assert(offsetof(conversion_packet, global_offset) == 168);
+static_assert(offsetof(conversion_packet, grid_dimensions) == 192);
+static_assert(sizeof(conversion_packet) == 384);
+
 bool check_split_workspace(const char* profile, const char* image, const char* symbol,
-                           const k0_bench::workload& workload, bool wrong_offset = false)
+                           const k0_bench::workload& workload, bool wrong_offset = false,
+                           const char* conversion_image = nullptr)
 {
     constexpr std::uint64_t allocation = 0x700000;
     constexpr std::size_t guard_slots = 8;
@@ -181,23 +240,41 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
     auto observed = pristine;
     const std::vector<float> untouched(data.expected.size(), k0_bench::unwritten);
-    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
-           k0_bench::threads / 2, [&](const auto& upload) {
+    auto expected = pristine;
+    std::ranges::copy(reference.values, expected.begin() + guard_slots);
+    auto converted = untouched;
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
         upload(std::as_bytes(std::span(data.a)), a_base);
         upload(std::as_bytes(std::span(data.b)), b_base);
+        upload(std::as_bytes(std::span(data.c)), c_base);
         upload(std::as_bytes(std::span(untouched)), d_base);
         upload(std::as_bytes(std::span(pristine)), allocation);
-    }, [&](const auto& read) {
+        dispatch({image, symbol, packet.groups, k0_bench::threads / 2,
+                  std::as_bytes(std::span(&packet, 1))});
         for (std::size_t i = 0; i < observed.size(); ++i)
             observed[i] = read(allocation + i * sizeof(float));
         for (std::size_t i = 0; i < untouched.size(); ++i)
             if (read(d_base + i * sizeof(float)) != untouched[i])
                 throw std::runtime_error("split K0 wrote to the final D buffer");
+
+        if (!conversion_image || observed != expected)
+            return;
+
+        const auto output = k0_bench::split_workspace_dispatch(args, workspace).after_gemm.value();
+        const conversion_packet converted_args{output.arguments, {output.work_groups, 1, 1},
+                                               {output.work_group_size, 1, 1}};
+        constexpr std::uint64_t conversion_base = 0x2000000;
+        constexpr std::uint64_t conversion_args = packet_base + 0x1000;
+        dispatch({conversion_image, output.symbol, output.work_groups, output.work_group_size,
+                  std::as_bytes(std::span(&converted_args, 1)), conversion_base, conversion_args});
+        for (std::size_t i = 0; i < converted.size(); ++i)
+            converted[i] = read(d_base + i * sizeof(float));
+        for (std::size_t i = 0; i < observed.size(); ++i)
+            if (read(allocation + i * sizeof(float)) != observed[i])
+                throw std::runtime_error("conversion changed the workspace");
     });
 
     const auto planes = std::span(observed).subspan(guard_slots, reference.values.size());
-    auto expected = pristine;
-    std::ranges::copy(reference.values, expected.begin() + guard_slots);
     if (wrong_offset)
         return observed != expected && observed[guard_slots] == k0_bench::unwritten &&
             observed[guard_slots + planes.size()] != k0_bench::unwritten;
@@ -211,6 +288,16 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
         throw std::runtime_error(std::string(workload.name) + " CPU conversion did not reproduce CPU GEMM");
     std::cout << workload.name << " matched " << planes.size()
               << " split-plane values, preserved workspace and D guards, and reproduced CPU GEMM\n";
+    if (conversion_image) {
+        const auto mismatch = std::ranges::mismatch(converted, data.expected);
+        if (mismatch.in1 != converted.end())
+            throw std::runtime_error(std::string(workload.name) + " writer conversion mismatch at D slot "
+                                     + std::to_string(mismatch.in1 - converted.begin()) + ": expected "
+                                     + std::to_string(*mismatch.in2) + ", observed "
+                                     + std::to_string(*mismatch.in1));
+        std::cout << workload.name << " original writer conversion matched all " << converted.size()
+                  << " final D slots\n";
+    }
     return true;
 }
 
@@ -412,8 +499,10 @@ int main(int argc, char** argv)
                           k1_bench::route::external, true);
             return 0;
         }
-        if (argc != 4)
-            throw std::invalid_argument("expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1]");
+        const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
+        if (argc != 4 && !convert)
+            throw std::invalid_argument(
+                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         for (const auto& workload : k0_bench::pointer_array_workloads)
@@ -422,7 +511,7 @@ int main(int argc, char** argv)
             throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
         std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
         for (const auto& workload : k0_bench::split_workspace_workloads)
-            check_split_workspace(argv[1], argv[2], argv[3], workload);
+            check_split_workspace(argv[1], argv[2], argv[3], workload, false, convert ? argv[5] : nullptr);
         if (!check_split_workspace(argv[1], argv[2], argv[3], k0_bench::split_workspace_workloads[0], true))
             throw std::runtime_error("wrong workspace offset did not fail the split oracle and overwrite the guard");
         std::cout << "wrong workspace offset rejected by the split-plane and guard comparison\n";

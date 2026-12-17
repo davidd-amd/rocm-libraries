@@ -2331,8 +2331,10 @@ coalesced ownership, including an empty split. The replay checks the
 workspace guards and confirms that the kernel leaves final D untouched.
 The CPU conversion oracle combines the two observed planes and checks
 the result against CPU GEMM. A one-float workspace offset error changes a
-guard and fails. A gfx1250 device conversion kernel and physical GPU
-performance remain unverified.
+guard and fails. Pass `--conversion-image` to also run the original gfx1250
+writer's converter in the same simulator session. It matched all 1,792
+final D slots across the four cases, including padding. Physical GPU
+performance remains unmeasured.
 
 The direct-output replay passes null A/B for alpha zero and null C for
 beta zero. Twelve more cases cross FP16 and FP32 strided bias with
@@ -2371,6 +2373,20 @@ cmake --build "$rocjitsu_build" --target gfx1250_gemm_replay --parallel
 symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k0.s)
 "$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
   build-gfx1250/k0.hsaco "$symbol"
+```
+
+The optional conversion check uses the original gfx1250 `Kernels.so-000-gfx1250.hsaco`
+from the F1 preservation capture. Its SHA-256 is
+`00d5bdf30791a912984da48aca0c9131cb4e51f93ceea257cddfe247baa136a7`.
+The runner loads the unmodified `Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1`
+descriptor. It sends the 128-byte host packet followed by the runtime-managed
+fields at the offsets declared in the code object. It checks both workspace
+planes before dispatching conversion, then checks final D and the unchanged
+workspace.
+
+```bash
+"$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
+  build-gfx1250/k0.hsaco "$symbol" --conversion-image "$original_gfx1250_helpers"
 ```
 
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
