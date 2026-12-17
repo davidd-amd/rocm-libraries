@@ -1,0 +1,49 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	Greedy Register Allocator	alias-both	20	2.20000	2.15000	0.10000	0.00000	0.10000
+off	k0-pgr2	Greedy Register Allocator	alias-compose	20	2.20000	2.20000	0.00000	-0.05000	0.10000
+off	k0-pgr2	Greedy Register Allocator	alias-local	20	2.20000	2.20000	0.00000	0.00000	0.10000
+off	k0-pgr2	Greedy Register Allocator	alias-tls	20	2.20000	2.20000	0.00000	-0.10000	0.10000
+off	k0-pgr2	Register Coalescer	alias-both	20	4.80000	4.60000	0.20000	0.15000	0.30000
+off	k0-pgr2	Register Coalescer	alias-compose	20	4.80000	4.65000	0.20000	0.10000	0.20000
+off	k0-pgr2	Register Coalescer	alias-local	20	4.80000	4.80000	0.00000	-0.10000	0.10000
+off	k0-pgr2	Register Coalescer	alias-tls	20	4.80000	4.80000	0.00000	-0.25000	0.00000
+off	k0-pgr2	generation	alias-both	48	86.69600	84.96750	2.17900	1.45500	2.41700
+off	k0-pgr2	generation	alias-compose	48	86.69600	85.95000	1.19650	0.36750	1.43150
+off	k0-pgr2	generation	alias-local	48	86.69600	85.94250	0.80100	0.48450	1.14900
+off	k0-pgr2	generation	alias-tls	48	86.69600	84.81950	1.96800	1.62400	2.28700
+off	k1	Greedy Register Allocator	alias-both	20	2.70000	2.60000	0.00000	0.00000	0.10000
+off	k1	Greedy Register Allocator	alias-compose	20	2.70000	2.60000	0.10000	0.05000	0.10000
+off	k1	Greedy Register Allocator	alias-local	20	2.70000	2.65000	0.10000	0.00000	0.10000
+off	k1	Greedy Register Allocator	alias-tls	20	2.70000	2.70000	0.00000	0.00000	0.10000
+off	k1	Register Coalescer	alias-both	20	3.90000	3.40000	0.40000	0.40000	0.50000
+off	k1	Register Coalescer	alias-compose	20	3.90000	3.45000	0.40000	0.30000	0.50000
+off	k1	Register Coalescer	alias-local	20	3.90000	3.80000	0.00000	0.00000	0.00000
+off	k1	Register Coalescer	alias-tls	20	3.90000	3.85000	0.00000	-0.10000	0.05000
+off	k1	generation	alias-both	48	98.44850	95.30000	2.88500	2.13200	3.62500
+off	k1	generation	alias-compose	48	98.44850	95.42200	1.79050	0.73900	3.58500
+off	k1	generation	alias-local	48	98.44850	97.00300	0.52650	-0.22400	1.96400
+off	k1	generation	alias-tls	48	98.44850	96.85700	1.30300	0.82550	2.39550
+on	k0-pgr2	Greedy Register Allocator	alias-both	20	2.20000	2.20000	0.00000	0.00000	0.10000
+on	k0-pgr2	Greedy Register Allocator	alias-compose	20	2.20000	2.20000	0.00000	0.00000	0.05000
+on	k0-pgr2	Greedy Register Allocator	alias-local	20	2.20000	2.20000	0.00000	0.00000	0.10000
+on	k0-pgr2	Greedy Register Allocator	alias-tls	20	2.20000	2.20000	0.00000	0.00000	0.10000
+on	k0-pgr2	Register Coalescer	alias-both	20	4.90000	4.70000	0.30000	0.20000	0.35000
+on	k0-pgr2	Register Coalescer	alias-compose	20	4.90000	4.70000	0.20000	0.20000	0.30000
+on	k0-pgr2	Register Coalescer	alias-local	20	4.90000	4.90000	0.10000	0.00000	0.10000
+on	k0-pgr2	Register Coalescer	alias-tls	20	4.90000	4.90000	0.00000	-0.10000	0.00000
+on	k0-pgr2	generation	alias-both	48	96.67850	93.54100	2.61450	1.77400	3.36600
+on	k0-pgr2	generation	alias-compose	48	96.67850	94.69750	1.71050	1.24900	3.13100
+on	k0-pgr2	generation	alias-local	48	96.67850	96.22700	0.93750	0.02900	1.61200
+on	k0-pgr2	generation	alias-tls	48	96.67850	94.37150	2.94100	2.13600	3.45800
+on	k1	Greedy Register Allocator	alias-both	20	3.30000	3.30000	0.15000	0.00000	0.30000
+on	k1	Greedy Register Allocator	alias-compose	20	3.30000	3.10000	0.00000	-0.10000	0.35000
+on	k1	Greedy Register Allocator	alias-local	20	3.30000	3.10000	0.00000	-0.05000	0.25000
+on	k1	Greedy Register Allocator	alias-tls	20	3.30000	3.25000	0.05000	-0.15000	0.35000
+on	k1	Register Coalescer	alias-both	20	6.40000	5.65000	0.90000	0.55000	1.20000
+on	k1	Register Coalescer	alias-compose	20	6.40000	5.60000	0.65000	0.40000	1.05000
+on	k1	Register Coalescer	alias-local	20	6.40000	5.60000	0.20000	-0.05000	0.65000
+on	k1	Register Coalescer	alias-tls	20	6.40000	5.95000	-0.05000	-0.25000	0.65000
+on	k1	generation	alias-both	48	107.77650	103.62800	3.48500	1.84776	4.14700
+on	k1	generation	alias-compose	48	107.77650	106.54400	2.41600	1.67400	3.11100
+on	k1	generation	alias-local	48	107.77650	106.64200	1.41250	0.89400	2.29700
+on	k1	generation	alias-tls	48	107.77650	104.12950	3.30100	1.89291	4.55900
