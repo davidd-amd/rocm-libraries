@@ -1,0 +1,27 @@
+--- a/llvm/lib/CodeGen/TargetRegisterInfo.cpp
++++ b/llvm/lib/CodeGen/TargetRegisterInfo.cpp
+@@ -382,7 +382,14 @@
+   unsigned MinSize = getRegSizeInBits(*RCA);
+
++  SmallVector<unsigned, 16> ComposedB;
+   for (SuperRegClassIterator IA(RCA, this, true); IA.isValid(); ++IA) {
+     unsigned FinalA = composeSubRegIndices(IA.getSubReg(), SubA);
+-    for (SuperRegClassIterator IB(RCB, this, true); IB.isValid(); ++IB) {
++    unsigned B = 0;
++    for (SuperRegClassIterator IB(RCB, this, true); IB.isValid(); ++IB, ++B) {
++      if (B == ComposedB.size())
++        ComposedB.push_back(composeSubRegIndices(IB.getSubReg(), SubB));
++      if (FinalA != ComposedB[B])
++        continue;
++
+       // Check if a common super-register class exists for this index pair.
+       const TargetRegisterClass *RC =
+@@ -391,8 +398,4 @@
+         continue;
+
+-      // The indexes must compose identically: PreA+SubA == PreB+SubB.
+-      unsigned FinalB = composeSubRegIndices(IB.getSubReg(), SubB);
+-      if (FinalA != FinalB)
+-        continue;
+
+       // Is RC a better candidate than BestRC?

@@ -1,0 +1,30 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -12,4 +12,5 @@
+
+ #include "llvm/MC/MCRegisterInfo.h"
++#include "llvm/ADT/BitVector.h"
+ #include "llvm/ADT/DenseMap.h"
+ #include "llvm/ADT/Twine.h"
+@@ -89,9 +90,11 @@
+     return Aliases;
+
++  BitVector Seen(getNumRegs());
+   for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
+-    Aliases.push_back(*It);
+-
+-  sort(Aliases);
+-  Aliases.erase(unique(Aliases), Aliases.end());
++    Seen.set(*It);
++
++  Aliases.reserve(Seen.count() + 1);
++  for (unsigned Alias : Seen.set_bits())
++    Aliases.push_back(static_cast<MCPhysReg>(Alias));
+   assert(!llvm::is_contained(Aliases, R) &&
+          "MCRegAliasIteratorImpl includes Self!");
+@@ -101,5 +104,4 @@
+   // tells us to not recompute the alias set.
+   Aliases.push_back(R.id());
+-  Aliases.shrink_to_fit();
+   return Aliases;
+ }
