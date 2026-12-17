@@ -1376,12 +1376,18 @@ workloads, and every selected solution passed CPU GEMM and padding checks
 under rocJitsu. For `large`, a reference-only runner checked both
 algorithms by index against the CPU result at 4096³.
 
-On Alola, timing job `68898993` depends on successful hardware
-validation in job `68890686`. The timing job uses the public catalog
-and compares the default heuristic on the four timed workloads. For
-`large` it also runs the explicit 32 × 32 algorithm. Record the
-actual selected solution from each physical run. Hardware correctness
-and timing on gfx1100 remain pending.
+Alola job `68890686` initialized a physical Radeon Pro W7800 and passed
+the wave32 WMMA smoke test with 256 exact FP32 results. The K0 run stopped
+at the installed hipBLASLt check for `one-tile`. Algorithm `1144` from
+revision `dabb6df2b9` returned `12.999998` at output slot 0, where the CPU
+reference expected `13.000000`. That check ran before the LLVM K0
+comparison, and dependent timing job `68898993` was cancelled.
+
+Alola job `68902163` checks the same LLVM object on gfx1100 against the
+CPU reference directly. After that check, it probes the default
+hipBLASLt solution and explicit algorithms `1137` and `1143` on
+`one-tile`. The physical timing comparison still requires a verified
+library reference.
 
 ## Change the K0 experiment settings
 
