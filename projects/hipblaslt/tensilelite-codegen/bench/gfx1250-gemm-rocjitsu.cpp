@@ -33,9 +33,18 @@ constexpr std::uint64_t packet_base = 0x500000;
 constexpr k0_bench::workload cases[]{
     {"one-tile", 32, 32, 32},
     {"multiple-k-blocks-and-tiles", 64, 96, 64},
+    {"one-three-block-group", 32, 32, 96},
+    {"two-groups-and-remainder", 32, 64, 224},
+    {"aligned-rows-with-masked-tail", 64, 64, 225, 2, 4},
     {"edge-tiles-with-sub-block-k", 33, 19, 19, 2, 1, 1},
     {"batched-beta-with-k-tail", 35, 17, 65, 2, 1, 1, 0, 0, 2},
     {"zero-alpha", 33, 17, 65, 2, 0, 0, 0, 0, 2, 0},
+};
+
+constexpr k0_bench::workload aligned_split_cases[]{
+    {"aligned-split-interleaved", 32, 32, 192, 2, 0, 0, 0, 0, 2},
+    {"aligned-split-coalesced", 32, 32, 224, 1, 0, 0, 0, 0, 2},
+    {"aligned-split-masked-tail-coalesced", 32, 32, 225, 1, 4, 0, 0, 0, 2},
 };
 
 struct dispatch_request
@@ -140,6 +149,7 @@ struct gemm_replay_options
     bool wrong_second_a = false;
     bool print_summary = true;
     bool high_addresses = false;
+    unsigned stagger = 0;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -164,9 +174,9 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     if (options.pointer_array) {
         if (packet.batches != 2)
             throw std::runtime_error("pointer-array replay requires two batches");
-        const unsigned stagger = workload.name == "pointer-array-staggered" ? 16u : 0u;
-        packet = k0_bench::pointer_array_packet(packet, tables, stagger);
+        packet = k0_bench::pointer_array_packet(packet, tables, options.stagger);
     } else {
+        packet.gsu |= options.stagger << 16;
         packet.a = packet.alpha == 0 ? 0 : strided_a;
         packet.b = packet.alpha == 0 ? 0 : strided_b;
         packet.c = packet.beta == 0 ? 0 : strided_c;
@@ -311,6 +321,36 @@ void check_fractional_grid(const char* profile, const char* image, const char* s
     for (unsigned k : long_k)
         check_k(k);
     std::cout << dispatches << " seeded fractional gfx1250 cases above 4 GiB matched CPU GEMM and D padding\n";
+}
+
+void check_prefetch_grid(const char* profile, const char* image, const char* symbol)
+{
+    // Cross groups of two and three full blocks, then leave zero, one or two blocks to drain.
+    constexpr unsigned reduction_sizes[]{0, 1, 31, 32, 33, 63, 64, 65, 95, 96, 97,
+                                         127, 128, 129, 159, 160, 161, 192, 193, 224, 225, 257};
+    constexpr unsigned shapes[][2]{{32, 32}, {33, 32}, {32, 33}, {33, 33}, {64, 64}, {16, 31}};
+    struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
+    constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
+                                     {0, 0, 1, 0}, {0, 0, 0, 1}};
+    const auto padding_for_alignment = [](unsigned size) { return ((size + 3) / 4 % 2) * 4; };
+    std::size_t dispatches = 0;
+    std::mt19937 random(1251);
+    for (unsigned k : reduction_sizes)
+        for (const auto& [m, n] : shapes)
+            for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
+                const auto name = "prefetch " + std::to_string(m) + "x" + std::to_string(n) + "x" +
+                    std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
+                    std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" +
+                    std::to_string(shift_b);
+                const k0_bench::workload spec{name, m, n, k, 2,
+                    padding_for_alignment(k) + extra_a, padding_for_alignment(n) + extra_b,
+                    shift_a, shift_b, 1, -0.5f};
+                const auto data = fractional_problem(spec, random);
+                check_gemm(profile, image, symbol, spec, data,
+                           {.print_summary = false, .high_addresses = true});
+                ++dispatches;
+            }
+    std::cout << dispatches << " gfx1250 prefetch cases matched CPU GEMM and D padding\n";
 }
 
 struct workgroup_mapping
@@ -764,6 +804,10 @@ int main(int argc, char** argv)
             check_fractional_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--prefetch-grid") {
+            check_prefetch_grid(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
             check_mapping(argv[1], argv[2], argv[3]);
             return 0;
@@ -784,15 +828,21 @@ int main(int argc, char** argv)
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
-                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | --mapping-grid | --conversion-image IMAGE]");
+                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
+                "--prefetch-grid | --mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
+        const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};
+        check_gemm(argv[1], argv[2], argv[3], staggered, {.stagger = 16});
         for (const auto& workload : k0_bench::pointer_array_workloads)
-            check_gemm(argv[1], argv[2], argv[3], workload, {.pointer_array = true});
+            check_gemm(argv[1], argv[2], argv[3], workload,
+                       {.pointer_array = true, .stagger = workload.name.ends_with("-staggered") ? 16u : 0u});
         if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], {.pointer_array = true, .wrong_second_a = true}))
             throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
         std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
         for (const auto& workload : k0_bench::split_workspace_workloads)
+            check_split_workspace(argv[1], argv[2], argv[3], workload, false, convert ? argv[5] : nullptr);
+        for (const auto& workload : aligned_split_cases)
             check_split_workspace(argv[1], argv[2], argv[3], workload, false, convert ? argv[5] : nullptr);
         if (!check_split_workspace(argv[1], argv[2], argv[3], k0_bench::split_workspace_workloads[0], true))
             throw std::runtime_error("wrong workspace offset did not fail the split oracle and overwrite the guard");

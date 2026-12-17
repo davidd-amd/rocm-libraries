@@ -78,7 +78,8 @@ Builds use host Clang 20.1.2 and the ROCm 7.2.4 AMD LLVM 22.0.0git SDK.
 
 ## Repeat the K0 correctness grids
 
-After building the 16-profile package and the replay tool, run this in Bash.
+Build the prefetch-0 package with `--prefetch 0 --lto on --lto off` and
+build the replay tool. Then run this in Bash.
 `profile_dir` is the package directory. `replay` and `sim_config` are the
 paths to `gfx1250_gemm_replay` and `gfx1250_mi455x.json`.
 

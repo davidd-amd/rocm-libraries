@@ -173,15 +173,23 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     wmma_staging wave32_staging;
     if (instruction == matrix_instruction::wmma_32) {
         wave32_staging.wide_a = staging == staging_mode::wide || staging == staging_mode::wide_a;
+        wave32_staging.a_rows = config.macro_tile[0];
         if (staging == staging_mode::wide_b || staging == staging_mode::wide) {
             wave32_staging.b_columns = config.macro_tile[1];
             wave32_staging.b_tile = create_wmma_b_tile(ir, wave32_staging.b_columns, config.max_workgroup_size);
             wave32_staging.workitem = workitem;
         }
     }
-    auto* acc = wave32 ? emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging)
-                       : emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
-                                            prefetch, staging, publication, wide_k_tail);
+    llvm::Value* acc;
+    if (instruction == matrix_instruction::wmma_32 && !is_k1 && config.prefetch_global_read
+        && prefetch != kernel::global_read_prefetch::none) {
+        acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging, prefetch);
+    } else if (wave32) {
+        acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
+    } else {
+        acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
+                                 prefetch, staging, publication, wide_k_tail);
+    }
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif

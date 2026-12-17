@@ -278,7 +278,7 @@ def build(args):
             publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
             if args.target == "gfx1250":
-                verify_gfx1250_staging(instructions, mode)
+                verify_gfx1250_staging(instructions, mode, prefetch)
             else:
                 wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
                                        instructions)
@@ -788,8 +788,8 @@ def main():
                 parser.error("--matrix selects all prefetch and LTO combinations")
             if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
                 parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
-            if args.target == "gfx1250" and (args.matrix or args.prefetch != [0] or not args.staging):
-                parser.error("gfx1250 requires prefetch 0 and an explicit staging selection")
+            if args.target == "gfx1250" and (not (args.matrix or args.prefetch) or not args.staging):
+                parser.error("gfx1250 requires an explicit staging and prefetch selection or --matrix")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:

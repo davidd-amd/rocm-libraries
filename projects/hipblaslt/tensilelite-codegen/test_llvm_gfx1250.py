@@ -19,12 +19,44 @@ def lds_bytes(staging):
     return 2048 if staging in ('wide-b', 'wide') else 0
 
 
-def verify_staging(instructions, staging):
+def verify_aligned_prefetch(ops, prefetch):
+    # An aligned load group is two A fragments and one B slice per lane.
+    first_wait = f's_wait_loadcnt 0x{3 * prefetch:x}'
+    if first_wait not in ops:
+        raise ValueError(f'gfx1250 prefetch {prefetch} does not leave younger reads in flight')
+    start = ops.index(first_wait)
+    entry = max((i for i in range(start) if ops[i].startswith(('.LBB', '; %bb.'))), default=0)
+    issued = [op.split()[1].rstrip(',') for op in ops[entry:start] if op.startswith('global_load_b128 ')]
+    if len(issued) != 3 * (prefetch + 1):
+        raise ValueError(f'gfx1250 prefetch {prefetch} did not issue all load groups before publishing to LDS')
+
+    for group, b_slice in enumerate(issued[2::3]):
+        end = next((i for i in range(start, len(ops))
+                    if ops[i].startswith('v_wmma_f32_16x16x32_f16 ')), None)
+        if end is None:
+            raise ValueError(f'gfx1250 prefetch {prefetch} is missing a queued WMMA')
+        phase = ops[start:end]
+        if [op for op in phase if op.startswith('s_wait_loadcnt')] != [
+                f's_wait_loadcnt 0x{3 * (prefetch - group):x}']:
+            raise ValueError(f'gfx1250 prefetch {prefetch} drained a younger group before WMMA')
+        published = [op.split()[-1] for op in phase if op.startswith('ds_store_b128 ')]
+        if published != [b_slice]:
+            raise ValueError(f'gfx1250 prefetch {prefetch} published the wrong B slice for group {group}')
+        if phase.count('s_wait_dscnt 0x0') != 2 or phase.count('s_barrier_wait -1') != 2:
+            raise ValueError(f'gfx1250 prefetch {prefetch} is missing LDS publication or release')
+        start = end + 1
+
+
+def verify_staging(instructions, staging, prefetch=0):
     ops = [line.strip() for line in instructions.splitlines()]
     wide = [i for i, op in enumerate(ops) if op.startswith('global_load_b128 ')]
     has_a = staging in ('wide-a', 'wide')
     has_b = lds_bytes(staging) != 0
-    if len(wide) != 2 * has_a + has_b:
+    load_sites = 1 + prefetch
+    if prefetch and has_a and has_b:
+        # The aligned path has a group of prefetch+1 tiles and one drain site.
+        load_sites += prefetch + 2
+    if len(wide) != load_sites * (2 * has_a + has_b):
         raise ValueError(f'gfx1250 {staging} has an unexpected number of 128-bit global loads')
     if has_a and not any('offset:32' in ops[i] for i in wide):
         raise ValueError(f'gfx1250 {staging} is missing the second eight-element A fragment')
@@ -37,8 +69,13 @@ def verify_staging(instructions, staging):
     reads = [i for i, op in enumerate(ops) if op.startswith('ds_load_u16 ')]
     signals = [i for i, op in enumerate(ops) if op == 's_barrier_signal -1']
     barriers = [i for i, op in enumerate(ops) if op == 's_barrier_wait -1']
-    if len(stores) != 1 or len(reads) != 16 or len(signals) != 2 or len(barriers) != 2:
+    if (len(stores) != load_sites or len(reads) != 16 * load_sites or
+            len(signals) != 2 * load_sites or len(barriers) != 2 * load_sites):
         raise ValueError(f'gfx1250 {staging} is missing the LDS B tile publication or reuse barrier')
+    if prefetch:
+        if has_a:
+            verify_aligned_prefetch(ops, prefetch)
+        return
     store, = stores
     if not wide[-1] < store < signals[0] < barriers[0] < reads[0] <= reads[-1] < signals[1] < barriers[1]:
         raise ValueError(f'gfx1250 {staging} does not publish and read its LDS B tile in order')
@@ -48,24 +85,27 @@ def verify_staging(instructions, staging):
         raise ValueError(f'gfx1250 {staging} does not complete each LDS dependency before use')
 
 
-def check(args, work):
+def check_image(args, work, expected, prefetch, yaml=None):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
     label = f'gfx1250 {kernel.upper()}'
     output = work / f'{kernel}.s'
     repeated = work / 'repeated.s'
-    command = [args.program, '--emit-config', kernel, '--target', 'gfx1250', '--output']
+    request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', kernel]
+    command = [args.program, *request, '--target', 'gfx1250', '--output']
     for path in (output, repeated):
         subprocess.run([*command, path], check=True)
     require_equal_bytes(output.read_bytes(), repeated.read_bytes(), f'{label} repeatability')
     instructions = output.read_text()
     if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
-    verify_staging(instructions, args.staging)
+    verify_staging(instructions, args.staging, prefetch)
 
-    expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     compiled = work / f'{kernel}.o'
     inspection = assemble(args, output, compiled, target='gfx1250')
+    repeated_object = repeated.with_suffix('.o')
+    assemble(args, repeated, repeated_object, target='gfx1250')
+    require_equal_bytes(compiled.read_bytes(), repeated_object.read_bytes(), f'{label} object repeatability')
     actual = metadata_contract(inspection)
     verify_object(inspection, expected['kernel']['name'], target='gfx1250')
     if actual['args'] != expected['args'] or actual['version'] != expected['version']:
@@ -92,16 +132,34 @@ def check(args, work):
         elif args.conversion_image:
             command.extend(['--conversion-image', args.conversion_image])
         subprocess.run(command, check=True)
+    return output.read_bytes()
 
-    if kernel == 'k1':
+
+def check(args, work):
+    expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
+    baseline = check_image(args, work, expected, 0)
+    if args.kernel == 'k1':
         return
+    outputs = {baseline}
+    for mode in (0, 1, 2):
+        case = work / f'prefetch-{mode}'
+        case.mkdir()
+        yaml = case / 'solution.yaml'
+        yaml.write_text(K0_YAML.replace('PrefetchGlobalRead: 1', f'PrefetchGlobalRead: {mode}'))
+        assembly = check_image(args, case, expected, mode, yaml)
+        if mode == 0:
+            require_equal_bytes(baseline, assembly, 'gfx1250 default and explicit prefetch 0')
+        elif assembly in outputs:
+            raise ValueError(f'gfx1250 prefetch {mode} did not change the emitted K0 kernel')
+        else:
+            outputs.add(assembly)
     yaml = work / 'solution.yaml'
-    yaml.write_text(K0_YAML)
+    yaml.write_text(K0_YAML.replace('PrefetchGlobalRead: 1', 'PrefetchGlobalRead: 3'))
     rejected = work / 'rejected.s'
     result = subprocess.run([args.program, '--emit-k0-yaml', yaml, '--target', 'gfx1250',
                              '--output', rejected], capture_output=True)
-    if result.returncode == 0 or b'PrefetchGlobalRead 0' not in result.stderr or rejected.exists():
-        raise ValueError('gfx1250 K0 must reject LDS prefetch without publishing assembly')
+    if result.returncode == 0 or b'Unsupported K0 PrefetchGlobalRead' not in result.stderr or rejected.exists():
+        raise ValueError('gfx1250 K0 must reject prefetch 3 without publishing assembly')
 
 
 def main():

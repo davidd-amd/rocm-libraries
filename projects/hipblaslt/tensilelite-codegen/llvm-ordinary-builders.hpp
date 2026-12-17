@@ -105,16 +105,22 @@ struct wmma_staging {
     bool wide_a = false;
     llvm::Value* b_tile = nullptr;
     llvm::Value* workitem = nullptr;
+    unsigned a_rows = 0;
     unsigned b_columns = 0;
 };
 
 llvm::Value* create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads);
-void emit_workgroup_barrier(ir_builder& ir);
+enum class workgroup_memory { all, lds };
+void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
                        const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, wmma_staging staging = {});
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
                             const matrix_view& a, const matrix_view& b,
                             const split_plan* split = nullptr, wmma_staging staging = {});
+llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
+                                           const traversal& lane, const matrix_view& a,
+                                           const matrix_view& b, const split_plan& split,
+                                           wmma_staging staging, kernel::global_read_prefetch prefetch);
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,

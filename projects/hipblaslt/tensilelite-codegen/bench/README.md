@@ -2285,12 +2285,14 @@ The shared LLVM generator builds gfx1250 K0 with four Wave32 waves per
 of a wave read K offsets 0–7 and 16–23, or 8–15 and 24–31, respectively.
 Each lane stores eight consecutive columns in its output row. The kernel
 keeps the original K0 argument records and uses 128 work-items per
-workgroup. The scalar configuration uses no LDS prefetch and supports
-both device LTO settings.
+workgroup. `--emit-config k0 --target gfx1250` uses prefetch 0 and supports
+both device LTO settings. An explicit K0 YAML request accepts
+`PrefetchGlobalRead` 0, 1 or 2.
 
 The CPU checks were run with host Clang 20.1.2 and the ROCm 7.2.4 AMD LLVM
 22.0.0git SDK. The gfx1250 CTest checks repeatability, the WMMA instruction,
-the ELF launch ABI, and rejection of a nonzero prefetch setting.
+the ELF launch ABI, and rejection of prefetch 3. It checks all three K0
+prefetch requests and compares YAML prefetch 0 with `--emit-config k0`.
 
 From the standalone `tensilelite-codegen` directory, set `llvm_config` to
 the SDK's `llvm-config` and `llvm_bin` to the matching directory containing
@@ -2429,6 +2431,22 @@ loads. Selecting `both` enables the wide A and B paths together.
 CTest checks the expected global loads, fallback loads, LDS waits,
 and the launch ABI for the selected build.
 
+For an aligned full output tile with `both` staging, prefetch 1 issues
+two groups of global reads and prefetch 2 issues three. Each group is
+two wide A loads and one wide B load. LLVM waits for the oldest group
+before publishing B to LDS and leaves younger reads pending across WMMA.
+The same LDS tile is reused after its readers finish. The last partial
+K block uses bounds-checked loads. With prefetch enabled, edge output
+tiles, unaligned operands and the other staging choices use the guarded
+register queue. LLVM can fully drain that queue before WMMA.
+
+To replay one prefetch variant directly, use `--emit-k0-yaml`
+with `bench/k0-prefetch2.yaml` or a copy with `PrefetchGlobalRead: 1`,
+then assemble and link the output as above. Add `--prefetch-grid` to the
+rocJitsu command to check 660 cases around the queue's fill, steady loop
+and drain, including zero K, aligned and unaligned rows, edge tiles,
+two batches and high memory addresses.
+
 Add `--operand-grid` to the K0 replay command to run 16,384 cases against
 CPU GEMM. It crosses M and N values on both sides of the half-wave and
 workgroup tile boundaries, K from 1 through 64, and four input memory
@@ -2470,7 +2488,7 @@ symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
 
 ### Prepare gfx1250 images for a hardware comparison
 
-From the standalone generator directory, build up to sixteen K0 profiles
+From the standalone generator directory, build up to 48 K0 profiles
 with the pinned LLVM tools. The build records hashes for the assembly,
 object and linked image and verifies repeated generation.
 
@@ -2479,10 +2497,13 @@ python3 -B bench/gfx90a.py build --target gfx1250 \
   --llvm-bin "$llvm_bin" --llvm-config "$llvm_config" --compiler "$host_cxx" \
   --output "$run_dir/gfx1250-k0-images" --staging scalar --staging wide-a \
   --staging wide-b --staging wide \
-  --prefetch 0 --lto on --lto off --backend-opt 1 --backend-opt 2 --generation-rounds 31
+  --matrix --backend-opt 1 --backend-opt 2 --generation-rounds 31
 python3 -B bench/gfx90a-k1.py --target gfx1250 --generator "$gen" \
   --llvm-bin "$llvm_bin" --output "$run_dir/gfx1250-k1-image" --build-only
 ```
+
+Use `--prefetch 0 --lto on --lto off` in place of `--matrix` to build
+the 16 prefetch-0 profiles, or repeat `--prefetch` to select other levels.
 
 On hardware, `gpu_rocm` must point to a runtime and hipBLASLt installation
 that enumerate the gfx1250 device. On that machine, verify CPU GEMM and
