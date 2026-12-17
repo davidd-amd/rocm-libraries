@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -152,7 +153,7 @@ struct hipblaslt_operation {
     hipblasLtMatmulHeuristicResult_t choice{};
     std::optional<buffer> workspace;
 
-    void initialize(const k0_bench::launch_args& args);
+    void initialize(const k0_bench::launch_args& args, std::optional<int> algorithm);
     void launch(const k0_bench::launch_args& args, hipStream_t stream);
 
     ~hipblaslt_operation() {
@@ -164,7 +165,7 @@ struct hipblaslt_operation {
     }
 };
 
-void hipblaslt_operation::initialize(const k0_bench::launch_args& args) {
+void hipblaslt_operation::initialize(const k0_bench::launch_args& args, std::optional<int> algorithm) {
     check(hipblasLtCreate(&handle), "create hipBLASLt handle");
     check(hipblasLtMatmulDescCreate(&descriptor, HIPBLAS_COMPUTE_32F, HIP_R_32F),
           "create hipBLASLt matmul descriptor");
@@ -199,12 +200,29 @@ void hipblaslt_operation::initialize(const k0_bench::launch_args& args) {
     std::array<char, 128> revision{};
     check(hipblasLtGetVersion(handle, &version), "read hipBLASLt version");
     check(hipblasLtGetGitRevision(handle, revision.data()), "read hipBLASLt revision");
-    int count{};
-    check(hipblasLtMatmulAlgoGetHeuristic(handle, descriptor, a, b, c, d,
-                                          preference, 1, &choice, &count),
-          "query installed hipBLASLt for this workload");
-    if (count != 1 || choice.state != HIPBLAS_STATUS_SUCCESS || choice.workspaceSize > workspace_limit)
-        throw std::runtime_error("No installed hipBLASLt solution for this workload with a 128 MiB workspace limit");
+    if (algorithm) {
+        const auto label = "hipBLASLt algorithm " + std::to_string(*algorithm);
+        std::vector<int> indices{*algorithm};
+        std::vector<hipblasLtMatmulHeuristicResult_t> matches;
+        const auto lookup = "look up " + label;
+        check(hipblaslt_ext::getAlgosFromIndex(handle, indices, matches), lookup.c_str());
+        if (matches.size() != 1 || hipblaslt_ext::getIndexFromAlgo(matches.front().algo) != *algorithm)
+            throw std::runtime_error(label + " was not found in the installed catalog");
+        choice = matches.front();
+        const auto support = "check " + label + " for this workload";
+        check(hipblaslt_ext::matmulIsAlgoSupported(handle, descriptor, &args.alpha, a, b,
+                                                  &args.beta, c, d, choice.algo, choice.workspaceSize),
+              support.c_str());
+        if (choice.workspaceSize > workspace_limit)
+            throw std::runtime_error(label + " exceeds the 128 MiB workspace limit");
+    } else {
+        int count{};
+        check(hipblasLtMatmulAlgoGetHeuristic(handle, descriptor, a, b, c, d,
+                                              preference, 1, &choice, &count),
+              "query installed hipBLASLt for this workload");
+        if (count != 1 || choice.state != HIPBLAS_STATUS_SUCCESS || choice.workspaceSize > workspace_limit)
+            throw std::runtime_error("No installed hipBLASLt solution for this workload with a 128 MiB workspace limit");
+    }
     std::cout << "hipblaslt\t" << version << '\t' << revision.data() << '\t'
               << hipblaslt_ext::getIndexFromAlgo(choice.algo) << '\t'
               << hipblaslt_ext::getSolutionNameFromAlgo(handle, choice.algo) << '\t'
@@ -234,6 +252,20 @@ int run(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
+    std::optional<int> hipblaslt_algorithm;
+    if (argc > 1 && std::string_view(argv[1]) == "--hipblaslt-algorithm") {
+        if (argc < 3)
+            throw std::invalid_argument("--hipblaslt-algorithm requires a nonnegative integer");
+        const std::string_view value(argv[2]);
+        int algorithm{};
+        const auto* end = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end, algorithm);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || algorithm < 0)
+            throw std::invalid_argument("--hipblaslt-algorithm requires a nonnegative integer");
+        hipblaslt_algorithm = algorithm;
+        argc -= 2;
+        argv += 2;
+    }
     const char* rocke_image = nullptr;
     const char* rocke_symbol = nullptr;
     if (argc >= 4 && std::string_view(argv[1]) == "--rocke") {
@@ -252,7 +284,7 @@ int run(int argc, char** argv) {
     const int image_args_end = timing_args_end - time_hipblaslt;
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
-            "expected [--target TARGET] [--rocke IMAGE SYMBOL] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
+            "expected [--target TARGET] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
             "[--time-hipblaslt] [--batch-timing]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
@@ -261,6 +293,8 @@ int run(int argc, char** argv) {
                                         &k0_bench::workload::name);
     if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("unknown workload, device, or repetition count");
+    if (hipblaslt_algorithm && rounds > 0 && !time_hipblaslt)
+        throw std::invalid_argument("--hipblaslt-algorithm requires --time-hipblaslt when timing");
     if (batch_timing && rounds == 0)
         throw std::invalid_argument("--batch-timing requires at least one timing round");
     if (time_hipblaslt) {
@@ -386,7 +420,7 @@ int run(int argc, char** argv) {
     };
     const kernel installed{"hipblaslt"};
     if (rocke) {
-        production.emplace().initialize(args);
+        production.emplace().initialize(args, hipblaslt_algorithm);
         constexpr unsigned row = 1, column = 4;
         std::vector<std::uint16_t> sentinel_a(data.a.size()), sentinel_b(data.b.size());
         std::vector<float> sentinel_d(data.expected.size(), k0_bench::unwritten);
@@ -437,7 +471,7 @@ int run(int argc, char** argv) {
             std::cout << "rocke_b_setup_host_us\t" << setup_us << '\n';
     }
     if (rounds == 0 || time_hipblaslt) {
-        if (!production) production.emplace().initialize(args);
+        if (!production) production.emplace().initialize(args, hipblaslt_algorithm);
         verify(installed);
         data.expected.swap(result);
         reference = "installed hipBLASLt";

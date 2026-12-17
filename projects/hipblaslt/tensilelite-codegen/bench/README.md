@@ -1645,6 +1645,59 @@ sample, the 256×256 kernel took **85.65% less GPU time** than wide LLVM K0
 faster by paired median (middle half −1.07% to +1.04%). The earlier
 wide LLVM result applies to the 32×32 hipBLASLt solution.
 
+### Repeat with an explicit hipBLASLt algorithm
+
+Use `--hipblaslt-algorithm INDEX` with `--time-hipblaslt` and one or more
+explicit `--case` options. The runner checks support for the requested
+solution and applies the existing 128 MiB workspace limit. It uses
+that solution for both correctness and timing of each named case.
+Other correctness workloads use the heuristic. Algorithm indices
+belong to the installed catalog, so match the library version and
+revision when repeating a result.
+
+```sh
+python3 -B "$bench/gfx90a.py" run --rocm "$rocm" --manifest "$manifest" \
+  --output "$run_dir/explicit-63943" --case large --time-hipblaslt \
+  --hipblaslt-algorithm 63943 --batch-timing --warmups 10 --rounds 31
+```
+
+Use a gfx950 manifest with the wide prefetch-2, device-LTO-off profile as
+the baseline to repeat this comparison. The runner records the actual
+algorithm, revision, kernel, and workspace in both its verification and
+timing results. The standalone runner also accepts
+`--hipblaslt-algorithm INDEX` after `--target` and before `--rocke`.
+
+The MI350X repeat used the same wide LLVM image and installed catalog.
+All 15 correctness cases passed, and the timing record matched the
+requested solution in the `large` correctness record. Across 31 paired
+rounds, algorithm `63943` took **85.61% less GPU time** than wide LLVM
+K0 (middle half 85.51% to 85.76% less). The identical LLVM control
+had a paired median of −0.41% (middle half −0.98% to +0.33%).
+
+A separate run in the same allocation passed both FP32 precision
+placements and the exact CPU and padding checks with the 64×64 rocKE
+split-K object, wide LLVM K0, the duplicate LLVM image, and algorithm
+`63943`. The steady-state sequence includes the rocKE reset and output
+copy. Wide LLVM K0 took 7.03× the paired GPU time of the 256×256
+hipBLASLt solution (middle half 6.78× to 7.35×). The rocKE prototype took
+33.27× (middle half 31.42× to 34.87×). Each sample timed two launches
+after 10 warmup rounds.
+
+### Performance against a larger hipBLASLt tile on MI300X
+
+The same 32-candidate query on one MI300X returned the 32×32 algorithm
+`246054` first. The first result with both tile dimensions at least 64
+was algorithm `252336`, a 128×512 tile with zero workspace, from
+hipBLASLt version code `100400`, revision `62d3a262`.
+
+The 128×512 solution and both copies of the previously identified gfx942
+wide LLVM image passed exact CPU and output padding checks on `4096³`.
+The library solution took **78.01% less paired GPU time** (middle half
+77.80% to 78.29% less) across 31 paired rounds with one launch per sample
+and 10 warmup rounds. The duplicate LLVM image was 0.38% slower by paired
+median (middle half −1.00% to +1.40%). This run used an MI300X and the
+earlier gfx942 rocKE comparison used an MI308X.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

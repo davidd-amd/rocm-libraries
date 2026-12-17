@@ -326,14 +326,15 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
 
 
 def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmups=0, rounds=0,
-                 time_hipblaslt=False, batch_timing=False, launcher=()):
+                 time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=()):
+    library_args = [] if hipblaslt_algorithm is None else ["--hipblaslt-algorithm", str(hipblaslt_algorithm)]
     module_args = [value for pair in modules.items() for value in pair]
     if time_hipblaslt:
         module_args.append("--time-hipblaslt")
     if batch_timing:
         module_args.append("--batch-timing")
     with log_path.open("w") as log:
-        proc = subprocess.run([*launcher, exe, "--target", target, str(device), str(warmups), str(rounds),
+        proc = subprocess.run([*launcher, exe, "--target", target, *library_args, str(device), str(warmups), str(rounds),
                                case, symbol, *module_args],
                               cwd=log_path.parent if launcher else None, text=True, stdout=log, stderr=subprocess.PIPE)
     if proc.returncode:
@@ -351,13 +352,15 @@ def read_production(rows):
             "workspace_bytes": int(workspace)}
 
 
-def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *, target, launcher=()):
+def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain, *,
+               target, launcher=(), hipblaslt_algorithms=None):
     report = {"manifest_sha256": manifest_hash, "host_toolchain": host_toolchain, "verified": {}, "failures": {}}
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
             text = capture_case(exe, args.device, symbol, case, modules, args.output / f"{case}.check.tsv",
-                                target=target, launcher=launcher)
+                                target=target, launcher=launcher,
+                                hipblaslt_algorithm=(hipblaslt_algorithms or {}).get(case))
             rows, data = read_verified(text, len(modules), target)
             if any(row[0] in ("sample", "launches_per_sample") for row in rows):
                 raise ValueError("Unexpected timing data during correctness checks")
@@ -426,8 +429,10 @@ def run_benchmark(args):
         if not any((args.output / "rocprof").rglob("*kernel_trace.csv")):
             raise ValueError("ROCprof did not write a kernel dispatch trace")
         return False
+    algorithm = getattr(args, "hipblaslt_algorithm", None)
+    hipblaslt_algorithms = dict.fromkeys(cases, algorithm) if algorithm is not None else {}
     verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain,
-                              target=target)
+                              target=target, hipblaslt_algorithms=hipblaslt_algorithms)
     if verification["failures"]:
         return True
     if args.action == "verify":
@@ -453,7 +458,7 @@ def run_benchmark(args):
         try:
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
                                 target=target, warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
-                                batch_timing=args.batch_timing)
+                                batch_timing=args.batch_timing, hipblaslt_algorithm=algorithm)
             result = parse_samples(text, args.rounds, timing_profiles, baseline, target)
             if args.batch_timing and "launches_per_sample" not in result:
                 raise ValueError("Missing launch count for batched timing")
@@ -542,10 +547,18 @@ def main():
     benchmark.add_argument("--baseline", help="compare timing samples to this built profile")
     benchmark.add_argument("--time-hipblaslt", action="store_true",
                            help="include the verified installed solution with shared stream-event timing")
+    benchmark.add_argument("--hipblaslt-algorithm", type=int, metavar="INDEX",
+                           help="select this installed hipBLASLt solution for the named timing cases")
     benchmark.add_argument("--batch-timing", action="store_true",
                            help="time back-to-back launches with a shared launch count per workload")
     trace.add_argument("--case", nargs=1, default=["aligned"])
     args = parser.parse_args()
+    algorithm = getattr(args, "hipblaslt_algorithm", None)
+    if algorithm is not None:
+        if not 0 <= algorithm <= 2**31 - 1:
+            parser.error("--hipblaslt-algorithm requires a nonnegative 32-bit integer")
+        if not args.time_hipblaslt or not args.case:
+            parser.error("--hipblaslt-algorithm requires --time-hipblaslt and an explicit --case")
     try:
         if args.action == "build":
             if args.jobs < 1:
