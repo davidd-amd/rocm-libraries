@@ -1,0 +1,9 @@
+lto	request	alias_lists	available_words	populated_words	populated_percent
+on	k0-pgr0	748	249084	10394	4.17
+on	k0-pgr1	749	249417	10411	4.17
+on	k0-pgr2	751	250083	10452	4.18
+on	k1	753	250749	10506	4.19
+off	k0-pgr0	753	250749	10466	4.17
+off	k0-pgr1	756	251748	10508	4.17
+off	k0-pgr2	758	252414	10538	4.17
+off	k1	760	253080	10620	4.20

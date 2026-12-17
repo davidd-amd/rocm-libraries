@@ -203,7 +203,7 @@ def benchmark(args, builds, requests, work, native):
                       flush=True)
 
 
-REGISTER_VARIANTS = ("stock", "liveness", "both")
+REGISTER_VARIANTS = ("stock", "liveness", "both", "combined", "sparse-aliases")
 
 
 def register_variants(args, stock_off, requests, work, native):
@@ -212,11 +212,10 @@ def register_variants(args, stock_off, requests, work, native):
     if Path(source).resolve() != SOURCE:
         raise ValueError("Use register analysis builds from the same codegen source directory")
 
-    variants = REGISTER_VARIANTS
-    if len(args.register_on) == len(variants) + 1:
-        variants += ("combined",)
-    if len(paths) != len(variants) or len(args.register_on) != len(variants):
+    count = len(args.register_on)
+    if count != len(paths) or not 3 <= count <= len(REGISTER_VARIANTS):
         raise ValueError("Configure the same register-analysis variants in both LTO builds")
+    variants = REGISTER_VARIANTS[:count]
 
     generators = {label: {} for label in ("lto-off", "lto-on")}
     for variant, off, on in zip(variants, map(Path, paths), args.register_on, strict=True):

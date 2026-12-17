@@ -34,6 +34,11 @@ foreach(version stock patched)
         list(APPEND register_sources "${register_source_stage}/${version}/${source}")
     endforeach()
 endforeach()
+if(TL_LLVM_SPARSE_ALIASES)
+    set(register_sparse_alias_patch
+        "${CMAKE_CURRENT_SOURCE_DIR}/bench/results/gfx90a-sparse-aliases-20261216/alias-sparse-words.patch")
+    list(APPEND register_sources "${register_source_stage}/sparse-aliases/${register_aliases}")
+endif()
 set(register_stage_ready "${register_source_stage}/ready")
 add_custom_command(OUTPUT "${register_stage_ready}" ${register_sources}
     COMMAND "${CMAKE_COMMAND}"
@@ -44,10 +49,12 @@ add_custom_command(OUTPUT "${register_stage_ready}" ${register_sources}
         "-DPATCH_DIR=${register_patch_dir}"
         "-DREGISTER_TABLES=${TL_LLVM_REGISTER_TABLES}"
         "-DTABLE_PATCH_DIR=${register_table_patch_dir}"
+        "-DSPARSE_ALIAS_PATCH=${register_sparse_alias_patch}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stage-register-analysis.cmake"
     DEPENDS
         ${register_source_inputs}
         ${register_table_patches}
+        ${register_sparse_alias_patch}
         "${TL_LLVM_INCLUDE_DIR}/llvm/CodeGen/LiveVariables.h"
         "${register_patch_dir}/sparse-liveness.patch"
         "${register_patch_dir}/sparse-interval-predecessors.patch"
@@ -90,11 +97,21 @@ if(TL_LLVM_REGISTER_TABLES)
         target_sources(${target} PRIVATE
             $<TARGET_OBJECTS:llvm-register-aliases-stock> $<TARGET_OBJECTS:llvm-register-classes-stock>)
     endforeach()
+    set(register_common_objects $<TARGET_OBJECTS:llvm-register-variables-sparse>
+        $<TARGET_OBJECTS:llvm-register-intervals-sparse>)
     tl_add_wait_adapter(generator-llvm-register-combined)
     target_sources(generator-llvm-register-combined PRIVATE
-        $<TARGET_OBJECTS:llvm-register-variables-sparse> $<TARGET_OBJECTS:llvm-register-intervals-sparse>
-        $<TARGET_OBJECTS:llvm-register-aliases-patched> $<TARGET_OBJECTS:llvm-register-classes-patched>)
+        ${register_common_objects} $<TARGET_OBJECTS:llvm-register-aliases-patched>
+        $<TARGET_OBJECTS:llvm-register-classes-patched>)
     list(APPEND register_targets generator-llvm-register-combined)
+    if(TL_LLVM_SPARSE_ALIASES)
+        tl_register_analysis_object(llvm-register-aliases-sparse sparse-aliases "${register_aliases}")
+        tl_add_wait_adapter(generator-llvm-register-sparse-aliases)
+        target_sources(generator-llvm-register-sparse-aliases PRIVATE
+            ${register_common_objects} $<TARGET_OBJECTS:llvm-register-aliases-sparse>
+            $<TARGET_OBJECTS:llvm-register-classes-patched>)
+        list(APPEND register_targets generator-llvm-register-sparse-aliases)
+    endif()
 endif()
 
 add_custom_target(llvm-register-analysis-overlays DEPENDS ${register_targets})

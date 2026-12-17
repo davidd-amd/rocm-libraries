@@ -39,4 +39,11 @@ if(REGISTER_TABLES)
     endforeach()
 endif()
 
+if(SPARSE_ALIAS_PATCH)
+    set(aliases llvm/lib/MC/MCRegisterInfo.cpp)
+    configure_file("${OUTPUT_DIR}/patched/${aliases}" "${OUTPUT_DIR}/sparse-aliases/${aliases}" COPYONLY)
+    execute_process(COMMAND "${PATCH_COMMAND}" --batch --forward -p1 -i "${SPARSE_ALIAS_PATCH}"
+        WORKING_DIRECTORY "${OUTPUT_DIR}/sparse-aliases" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 file(TOUCH "${OUTPUT_DIR}/ready")

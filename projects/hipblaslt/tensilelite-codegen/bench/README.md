@@ -839,6 +839,22 @@ controls against stock LLVM. [Combined register patches with the final wait adap
 The follow-up isolates the K0 prefetch 0 slowdown and reruns the matrix on
 one timing core. [Prefetch 0 diagnosis and pinned rerun](results/gfx90a-k0-prefetch0-timing-20261216/README.md)
 
+**Adding the sparse alias comparison.** Enable
+`TL_LLVM_SPARSE_ALIASES=ON` with `TL_LLVM_REGISTER_TABLES=ON` in both
+device LTO builds. The CMake target adds `sparse-aliases` alongside
+`combined`. It applies one additional patch to the alias implementation
+and links the same liveness, intervals, register-class and wait code.
+
+```sh
+for build in "$build_off" "$build_on"; do
+  cmake -B "$build" -DTL_LLVM_SPARSE_ALIASES=ON
+done
+timing_cpu=2
+taskset -c "$timing_cpu" cmake --build "$build_on" --target gfx90a-register-analysis
+```
+
+[Source patch, timings and parity](results/gfx90a-sparse-aliases-20261216/README.md)
+
 Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
 [physical register dependencies in the machine scheduler](results/llvm-machine-scheduler-20261216/README.md),
 [live-range searches](results/llvm-live-range-search-20261216/README.md),

@@ -1,0 +1,9 @@
+device_lto	request	variant	invocations	total_cpu_samples	alias_lookup_samples
+off	k0-pgr2	control	96	12191	103
+off	k0-pgr2	final	96	12083	59
+off	k1	control	96	12191	114
+off	k1	final	96	12091	68
+on	k0-pgr2	control	96	12446	110
+on	k0-pgr2	final	96	12098	45
+on	k1	control	96	11960	120
+on	k1	final	96	11720	67

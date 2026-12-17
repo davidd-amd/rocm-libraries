@@ -1,0 +1,4 @@
+gfx90a PASS
+gfx942 PASS
+gfx950 PASS
+x86-64 PASS

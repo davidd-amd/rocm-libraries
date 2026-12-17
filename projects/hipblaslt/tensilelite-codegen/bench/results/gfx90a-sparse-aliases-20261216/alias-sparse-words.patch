@@ -1,0 +1,50 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -14 +14,2 @@
+-#include "llvm/ADT/BitVector.h"
++#include "llvm/ADT/SmallVector.h"
++#include "llvm/ADT/bit.h"
+@@ -92,7 +93,36 @@
+-  BitVector Seen(getNumRegs());
+-  for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It)
+-    Seen.set(*It);
+-
+-  Aliases.reserve(Seen.count() + 1);
+-  for (unsigned Alias : Seen.set_bits())
+-    Aliases.push_back(static_cast<MCPhysReg>(Alias));
++  constexpr unsigned WordBits = 64;
++  const unsigned WordCount = (getNumRegs() + WordBits - 1) / WordBits;
++  SmallVector<uint64_t, 384> Words;
++  Words.resize_for_overwrite(WordCount);
++  SmallVector<uint64_t, 8> Occupied((WordCount + WordBits - 1) / WordBits, 0);
++
++  for (MCRegAliasIteratorImpl It(R, this); It.isValid(); ++It) {
++    const unsigned Alias = (*It).id();
++    const unsigned Word = Alias / WordBits;
++    const uint64_t Marker = uint64_t{1} << (Word % WordBits);
++    uint64_t &Group = Occupied[Word / WordBits];
++    if (!(Group & Marker)) {
++      Group |= Marker;
++      Words[Word] = 0;
++    }
++    Words[Word] |= uint64_t{1} << (Alias % WordBits);
++  }
++
++  // Only initialized words contribute to the count and ordered alias list.
++  auto VisitOccupied = [&](auto Visit) {
++    for (unsigned Group = 0; Group < Occupied.size(); ++Group) {
++      for (uint64_t Bits = Occupied[Group]; Bits; Bits &= Bits - 1) {
++        const unsigned Word = Group * WordBits + llvm::countr_zero(Bits);
++        Visit(Word, Words[Word]);
++      }
++    }
++  };
++  unsigned Count = 1;
++  VisitOccupied([&](unsigned, uint64_t Bits) { Count += llvm::popcount(Bits); });
++  Aliases.reserve(Count);
++  VisitOccupied([&](unsigned Word, uint64_t Bits) {
++    for (; Bits; Bits &= Bits - 1) {
++      const unsigned Alias = Word * WordBits + llvm::countr_zero(Bits);
++      Aliases.push_back(static_cast<MCPhysReg>(Alias));
++    }
++  });
