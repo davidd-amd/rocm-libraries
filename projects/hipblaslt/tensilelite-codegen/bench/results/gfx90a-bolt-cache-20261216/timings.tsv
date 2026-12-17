@@ -1,0 +1,17 @@
+cache	artifact_preparation_s	device_lto	request	rounds	without_bolt_ms	with_bolt_ms	paired_saving_ms
+cold	64.37	lto-off	k0-pgr0	32	85.546	76.204	9.144
+cold	64.37	lto-off	k0-pgr1	32	85.987	77.312	8.455
+cold	64.37	lto-off	k0-pgr2	32	94.335	84.510	9.584
+cold	64.37	lto-off	k1	32	96.654	87.047	9.633
+cold	64.37	lto-on	k0-pgr0	32	84.579	76.809	7.873
+cold	64.37	lto-on	k0-pgr1	32	86.239	77.428	8.445
+cold	64.37	lto-on	k0-pgr2	32	95.338	86.034	8.808
+cold	64.37	lto-on	k1	32	95.388	85.870	10.089
+warm	0.21	lto-off	k0-pgr0	32	87.550	79.582	8.470
+warm	0.21	lto-off	k0-pgr1	32	91.894	83.197	8.801
+warm	0.21	lto-off	k0-pgr2	32	106.790	95.309	10.798
+warm	0.21	lto-off	k1	32	122.034	108.947	12.377
+warm	0.21	lto-on	k0-pgr0	32	98.567	89.554	9.004
+warm	0.21	lto-on	k0-pgr1	32	97.251	88.380	9.019
+warm	0.21	lto-on	k0-pgr2	32	106.936	96.190	10.776
+warm	0.21	lto-on	k1	32	107.065	96.826	9.948

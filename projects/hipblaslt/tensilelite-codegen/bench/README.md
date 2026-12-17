@@ -215,12 +215,17 @@ the optimized binaries, checked artifacts and raw `timings.tsv`.
 The sibling CPU activity for each timing case is in `timing-context.tsv`.
 On the test host, keeping the sibling busy added about 31 ms to the same
 pinned K0 invocation. [SMT timing experiment](results/gfx90a-timing-smt-20261216/README.md)
-The target
-reuses verified BOLT outputs when the adapter executables, BOLT tools and
-workflow script match. It reruns the stock comparisons and timings on every
-invocation. Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training
-profile and rebuild both optimized executables. In one rerun, artifact
-preparation took 57.12 seconds from scratch and 0.21 seconds with reuse.
+The target reuses verified BOLT outputs when the adapter executables,
+BOLT tools and artifact producer match. Editing the timing or test
+workflow keeps those artifacts available. On the test host, preparation
+took **64.37 seconds cold and 0.21 seconds warm**. Both runs repeated
+all eight stock artifact checks and used 32 paired timing rounds per case.
+[Artifact hashes](results/gfx90a-bolt-cache-20261216/verification.tsv) ·
+[Timings](results/gfx90a-bolt-cache-20261216/timings.tsv) ·
+[CPU activity](results/gfx90a-bolt-cache-20261216/timing-context.tsv)
+
+Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training profile and
+rebuild both optimized executables.
 
 On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
 by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The

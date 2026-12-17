@@ -1,0 +1,17 @@
+cache	device_lto	bolt	request	timing_cpu	sibling_cpu	sibling_busy_ticks	sibling_total_ticks
+cold	lto-off	paired	k0-pgr0	2	10	19	587
+cold	lto-off	paired	k0-pgr1	2	10	29	587
+cold	lto-off	paired	k0-pgr2	2	10	30	645
+cold	lto-off	paired	k1	2	10	24	659
+cold	lto-on	paired	k0-pgr0	2	10	25	585
+cold	lto-on	paired	k0-pgr1	2	10	27	588
+cold	lto-on	paired	k0-pgr2	2	10	12	655
+cold	lto-on	paired	k1	2	10	30	665
+warm	lto-off	paired	k0-pgr0	2	10	60	613
+warm	lto-off	paired	k0-pgr1	2	10	83	653
+warm	lto-off	paired	k0-pgr2	2	10	53	738
+warm	lto-off	paired	k1	2	10	68	809
+warm	lto-on	paired	k0-pgr0	2	10	89	684
+warm	lto-on	paired	k0-pgr1	2	10	55	667
+warm	lto-on	paired	k0-pgr2	2	10	61	734
+warm	lto-on	paired	k1	2	10	72	734
