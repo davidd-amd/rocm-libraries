@@ -203,8 +203,19 @@ struct timing_events {
 };
 
 int run(int argc, char** argv) {
-    if (argc != 4 && argc != 6)
-        throw std::invalid_argument("expected DEVICE SYMBOL IMAGE [WARMUPS ROUNDS]");
+    std::string_view target = "gfx90a";
+    if (argc >= 3 && std::string_view(argv[1]) == "--target") {
+        target = argv[2];
+        argc -= 2;
+        argv += 2;
+    }
+    const bool cpu_only = argc > 1 && std::string_view(argv[1]) == "--cpu-only";
+    if (cpu_only) {
+        --argc;
+        ++argv;
+    }
+    if ((target != "gfx90a" && target != "gfx950") || (argc != 4 && argc != 6))
+        throw std::invalid_argument("expected [--target gfx90a|gfx950] [--cpu-only] DEVICE SYMBOL IMAGE [WARMUPS ROUNDS]");
     const int device = std::stoi(argv[1]);
     const int warmups = argc == 6 ? std::stoi(argv[4]) : 0;
     const int rounds = argc == 6 ? std::stoi(argv[5]) : 0;
@@ -215,8 +226,8 @@ int run(int argc, char** argv) {
     hipDeviceProp_t props{};
     check(hipGetDeviceProperties(&props, device), "read HIP device properties");
     const std::string_view arch(props.gcnArchName);
-    if (arch.substr(0, arch.find(':')) != "gfx90a")
-        throw std::runtime_error("K1 comparison requires gfx90a, found " + std::string(arch));
+    if (arch.substr(0, arch.find(':')) != target)
+        throw std::runtime_error("K1 comparison requires " + std::string(target) + ", found " + std::string(arch));
     int driver{}, runtime{};
     check(hipDriverGetVersion(&driver), "read HIP driver version");
     check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
@@ -227,7 +238,6 @@ int run(int argc, char** argv) {
                   device_problem(k1_bench::workloads[2])};
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create comparison stream");
-    check(hipblasLtCreate(&hip.handle), "create hipBLASLt handle");
     check(hipModuleLoad(&hip.module, argv[3]), "load K1 code object");
     hipFunction_t function{};
     check(hipModuleGetFunction(&function, hip.module, argv[2]), "look up K1 symbol");
@@ -244,21 +254,26 @@ int run(int argc, char** argv) {
                   << '\t' << args.batch_b << '\t' << args.batch_c << '\t' << args.batch_d
                   << '\t' << args.beta << '\t' << args.groups << '\n';
     }
-    production_gemm baseline(hip, data);
-    baseline.launch(hip.stream);
-    check(hipStreamSynchronize(hip.stream), "synchronize installed hipBLASLt grouped GEMM");
-    for (auto& item : data) {
-        item.d.download(item.production.data());
-        item.compare("installed hipBLASLt", "CPU GEMM", item.production, item.problem.expected);
+    std::optional<production_gemm> baseline;
+    if (!cpu_only) {
+        check(hipblasLtCreate(&hip.handle), "create hipBLASLt handle");
+        baseline.emplace(hip, data);
+        baseline->launch(hip.stream);
+        check(hipStreamSynchronize(hip.stream), "synchronize installed hipBLASLt grouped GEMM");
+        for (auto& item : data) {
+            item.d.download(item.production.data());
+            item.compare("installed hipBLASLt", "CPU GEMM", item.production, item.problem.expected);
+        }
     }
 
     grouped_kernel packed({inputs, k1_bench::route::packed});
     grouped_kernel external({inputs, k1_bench::route::external});
     const std::array kernels{&packed, &external};
     constexpr std::array names{"packed", "external", "hipblaslt"};
+    const auto profile_count = cpu_only ? kernels.size() : names.size();
     auto dispatch = [&](std::size_t index) {
         if (index < kernels.size()) kernels[index]->launch(hip.stream, function);
-        else baseline.launch(hip.stream);
+        else baseline->launch(hip.stream);
     };
     for (std::size_t index = 0; index < kernels.size(); ++index) {
         for (auto& item : data) item.d.upload(item.pristine.data());
@@ -266,7 +281,10 @@ int run(int argc, char** argv) {
         check(hipStreamSynchronize(hip.stream), "synchronize LLVM K1");
         for (auto& item : data) {
             item.d.download(item.actual.data());
-            item.compare(names[index], "installed hipBLASLt", item.actual, item.production);
+            if (cpu_only)
+                item.compare(names[index], "CPU GEMM", item.actual, item.problem.expected);
+            else
+                item.compare(names[index], "installed hipBLASLt", item.actual, item.production);
         }
     }
     std::cout << "verified\tpacked\texternal\n";
@@ -276,11 +294,11 @@ int run(int argc, char** argv) {
         check(hipEventCreate(&events.start), "create start event");
         check(hipEventCreate(&events.stop), "create stop event");
         for (int cycle = 0; cycle < warmups; ++cycle)
-            for (std::size_t index = 0; index < names.size(); ++index) dispatch(index);
+            for (std::size_t index = 0; index < profile_count; ++index) dispatch(index);
         check(hipStreamSynchronize(hip.stream), "finish grouped GEMM warmups");
         for (int round = 0; round < rounds; ++round) {
-            for (std::size_t position = 0; position < names.size(); ++position) {
-                const auto index = (round + position) % names.size();
+            for (std::size_t position = 0; position < profile_count; ++position) {
+                const auto index = (round + position) % profile_count;
                 check(hipEventRecord(events.start, hip.stream), "record grouped GEMM start");
                 dispatch(index);
                 check(hipEventRecord(events.stop, hip.stream), "record grouped GEMM stop");

@@ -46,6 +46,7 @@ if(TL_ENABLE_HOST_BOLT AND
 endif()
 option(TL_LLVM_K0_EARLY_LDS_PUBLISH "Publish the next gfx90a K0 wide tile before computing the current tile" OFF)
 option(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS "Alternate two early-publish loop bodies for gfx90a K0" OFF)
+option(TL_LLVM_K0_COMPACT_LDS "Compare K0 with unpadded LDS operands and two compact banks" OFF)
 option(TL_LLVM_K0_WIDE_K_TAIL "Use wide loads for complete K blocks before a scalar tail on gfx90a K0" OFF)
 if(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER AND
         NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
@@ -184,6 +185,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         target_compile_definitions(llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
         if(TL_LLVM_K0_EARLY_LDS_PUBLISH)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_EARLY_LDS_PUBLISH)
+        endif()
+        if(TL_LLVM_K0_COMPACT_LDS)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_COMPACT_LDS)
         endif()
         if(TL_LLVM_K0_WIDE_K_TAIL)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_WIDE_K_TAIL)

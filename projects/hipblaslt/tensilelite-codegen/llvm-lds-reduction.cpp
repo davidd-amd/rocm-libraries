@@ -23,7 +23,7 @@ llvm::Value* lds_element(ir_builder& ir, const OrdinaryLdsLayout& layout, llvm::
                          unsigned side, llvm::Value* index) {
     auto* bytes = ir.CreateMul(index, ir.getInt32(ordinary_element_bytes));
     auto* intervals = ir.CreateUDiv(bytes, ir.getInt32(layout.padding_intervals[side]));
-    auto* padding = ir.CreateMul(intervals, ir.getInt32(ordinary_lds_padding_bytes[side]));
+    auto* padding = ir.CreateMul(intervals, ir.getInt32(layout.padding_bytes[side]));
     auto* tensor = ir.CreateGEP(ir.getInt8Ty(), bank, ir.getInt32(side ? layout.tensor_stride_bytes : 0));
     return ir.CreateGEP(ir.getInt8Ty(), tensor, ir.CreateAdd(bytes, padding), "lds.element");
 }
@@ -192,11 +192,10 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
     constexpr unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
     static_assert(ordinary_lds_alignment % fragment_bytes == 0);
-    static_assert(ordinary_lds_padding_bytes[0] % fragment_bytes == 0);
 
     // The A row, padding boundary and MFMA step must start on fragment boundaries.
     if (config.mfma[2] % fragment_width || config.depth_u % fragment_width ||
-        layout.padding_intervals[0] % fragment_bytes)
+        layout.padding_intervals[0] % fragment_bytes || layout.padding_bytes[0] % fragment_bytes)
         throw std::invalid_argument("LDS A layout splits a matrix operand fragment");
     auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k_base);
     auto* a_base = lds_element(ir, layout, bank, 0, a_index);
@@ -499,10 +498,10 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     const staging_widths wide_widths{staging == staging_mode::wide_b ? 1 : wide_staging_elements,
                                      staging == staging_mode::wide_a ? 1 : wide_staging_elements};
     static_assert(ordinary_lds_alignment % wide_staging_bytes == 0);
-    static_assert(ordinary_lds_padding_bytes[0] % wide_staging_bytes == 0);
-    static_assert(ordinary_lds_padding_bytes[1] % wide_staging_bytes == 0);
-    if ((wide_widths[0] > 1 && layout.padding_intervals[0] % wide_staging_bytes) ||
+    if ((wide_widths[0] > 1 && (layout.padding_intervals[0] % wide_staging_bytes ||
+                                layout.padding_bytes[0] % wide_staging_bytes)) ||
         (wide_widths[1] > 1 && (layout.padding_intervals[1] % wide_staging_bytes ||
+                                layout.padding_bytes[1] % wide_staging_bytes ||
                                 layout.tensor_stride_bytes % wide_staging_bytes)) ||
         layout.bank_bytes % wide_staging_bytes)
         throw std::invalid_argument("LDS padding or bank boundaries split an operand staging group");

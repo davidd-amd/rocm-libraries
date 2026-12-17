@@ -167,8 +167,12 @@ def verify_gfx90a_pair(args, source, repeated, expected, argument_bytes, lds_byt
 def verify_early_publish(assembly, *, alternating=False):
     # The first two loads feed LDS while the last two remain outstanding.
     relevant = re.findall(
-        r"(?m)^\s*(global_load_dwordx2|global_load_ushort|global_load_dword|ds_write_b64|"
+        r"(?m)^\s*(global_load_dwordx2|global_load_ushort|global_load_dword|"
+        r"ds_write(?:2(?:st64)?)?_b64|ds_write_b128|"
         r"v_mfma_f32_16x16x16f16|s_waitcnt vmcnt\(\d+\))(?=\s|$)", assembly)
+    paired_stores = {"ds_write2_b64", "ds_write2st64_b64", "ds_write_b128"}
+    relevant = [op for instruction in relevant for op in
+                (("ds_write_b64", "ds_write_b64") if instruction in paired_stores else (instruction,))]
     partial = ["s_waitcnt vmcnt(3)", "ds_write_b64", "s_waitcnt vmcnt(2)", "ds_write_b64"]
     prologue = ["global_load_dwordx2"] * 4 + partial
 

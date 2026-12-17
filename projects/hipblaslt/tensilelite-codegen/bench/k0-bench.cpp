@@ -310,8 +310,8 @@ int run(int argc, char** argv) {
                                         &k0_bench::workload::name);
     if (spec == std::end(k0_bench::workloads) || device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("unknown workload, device, or repetition count");
-    if (cpu_only && (rounds != 0 || time_hipblaslt || hipblaslt_algorithm || rocke_image))
-        throw std::invalid_argument("--cpu-only requires zero timing rounds and no hipBLASLt or rocKE options");
+    if (cpu_only && (time_hipblaslt || hipblaslt_algorithm || rocke_image))
+        throw std::invalid_argument("--cpu-only cannot be combined with hipBLASLt or rocKE options");
     if (hipblaslt_algorithm && rounds > 0 && !time_hipblaslt)
         throw std::invalid_argument("--hipblaslt-algorithm requires --time-hipblaslt when timing");
     if (batch_timing && rounds == 0)

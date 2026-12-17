@@ -140,7 +140,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto split = emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     const auto intervals = is_k1 ? app::k1_lds_padding_intervals : ordinary_lds_padding_intervals;
-    const auto layout = make_ordinary_lds_layout(config, intervals);
+    auto padding = ordinary_lds_padding_bytes;
+#ifdef TL_LLVM_K0_COMPACT_LDS
+    if (id == kernel::configuration_id::k0)
+        padding = {0, 0};
+#endif
+    const auto layout = make_ordinary_lds_layout(config, intervals, padding);
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
     const auto staging = id == kernel::configuration_id::k0

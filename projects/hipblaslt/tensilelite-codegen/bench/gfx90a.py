@@ -4,6 +4,7 @@
 """Build and compare LLVM K0 experiment variants on supported AMDGPU targets."""
 
 import argparse
+import csv
 from hashlib import sha256
 import itertools
 import json
@@ -16,6 +17,8 @@ import shutil
 import statistics
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter_ns
 
 BENCH = Path(__file__).resolve().parent
 SOURCE = BENCH.parent
@@ -98,7 +101,7 @@ def build_toolchain(args, llvm, config, *, device_clang):
     return toolchain
 
 
-def inspect_image(llvm, image, reference, target):
+def inspect_image(llvm, image, reference, target, *, lds_layout="padded"):
     info = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -120,10 +123,44 @@ def inspect_image(llvm, image, reference, target):
     preload_length = {"gfx90a": 10, "gfx1100": 0}.get(target, 11)
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
+    if target != "gfx1100" and descriptor["lds"] != (8192 if lds_layout == "compact" else 12672):
+        raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
     symbol = actual["kernel"]["name"]
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
     if any(f"Name: {entry} (" not in exports for entry in (symbol, symbol + ".kd")):
         raise ValueError(f"{image.name} is missing its kernel or descriptor export")
+    return descriptor
+
+
+def publish_image(command, llvm, target, artifacts, *, generator_options=()):
+    assembly, obj, image = artifacts
+    start = perf_counter_ns()
+    checked(*command, "--output", assembly, *generator_options)
+    generated = perf_counter_ns()
+    checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={target}",
+            "-filetype=obj", assembly, "-o", obj)
+    assembled = perf_counter_ns()
+    checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
+    linked = perf_counter_ns()
+    return tuple((end - begin) / 1e6 for begin, end in
+                 ((start, generated), (generated, assembled), (assembled, linked), (start, linked)))
+
+
+def measure_generation(command, llvm, target, artifacts, hashes, rounds, *, generator_options=()):
+    labels = ("generate", "assemble", "link", "code_object")
+    with TemporaryDirectory(prefix="tensilelite-generation-") as directory:
+        outputs = tuple(Path(directory) / path.name for path in artifacts)
+        samples = []
+        for trial in range(-1, rounds):
+            times = publish_image(command, llvm, target, outputs, generator_options=generator_options)
+            if tuple(digest(path) for path in outputs) != hashes:
+                raise ValueError(f"Timed generation changed assembly, ELF or HSACO for {artifacts[-1].stem}")
+            for path in outputs:
+                path.unlink()
+            if trial >= 0:
+                samples.append(dict(zip(labels, times, strict=True)))
+    return {"rounds": rounds, "samples_ms": samples,
+            "median_ms": {stage: statistics.median(row[stage] for row in samples) for stage in labels}}
 
 
 def build(args):
@@ -135,7 +172,8 @@ def build(args):
     schedulers = tuple(dict.fromkeys(args.scheduler or ("default",)))
     legacy = (args.target == TARGET and staging == DEFAULT_STAGING and prefetches == (2,)
               and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",)
-              and not args.compare_early_publish and not args.compare_wide_k_tail)
+              and not args.compare_early_publish and not args.compare_wide_k_tail
+              and not args.compare_compact_lds)
     named_backend = backend_levels != (2,)
     named_scheduler = schedulers != ("default",)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
@@ -172,7 +210,11 @@ def build(args):
     if args.compare_wide_k_tail:
         placements.append("wide-k-tail")
     publish_modes = ("early", "alternating")
-    for mode, lto, backend, placement in itertools.product(staging, lto_modes, backend_levels, placements):
+    layouts = ("padded", "compact") if args.compare_compact_lds else ("padded",)
+    for mode, lto, backend, placement, layout in itertools.product(
+            staging, lto_modes, backend_levels, placements, layouts):
+        if mode != "wide" and placement != "default":
+            continue
         tree_name = mode if lto == "on" else f"{mode}-lto-off"
         if backend != 2:
             tree_name += f"-backend-o{backend}"
@@ -180,6 +222,8 @@ def build(args):
             tree_name += f"-{placement}-publish"
         elif placement == "wide-k-tail":
             tree_name += "-wide-k-tail"
+        if layout == "compact":
+            tree_name += "-compact-lds"
         tree = (args.build_dir or args.output / "build") / tree_name
         device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
         checked("cmake", "-S", SOURCE, "-B", tree,
@@ -189,6 +233,7 @@ def build(args):
                 f"-DTL_ENABLE_LLVM_LTO={lto.upper()}", f"-DTL_LLVM_CONFIG={config}", *device_clang,
                 f"-DTL_LLVM_BACKEND_OPT_LEVEL={backend}",
                 f"-DTL_LLVM_K0_EARLY_LDS_PUBLISH={'ON' if placement in publish_modes else 'OFF'}",
+                f"-DTL_LLVM_K0_COMPACT_LDS={'ON' if layout == 'compact' else 'OFF'}",
                 f"-DTL_LLVM_K0_WIDE_K_TAIL={'ON' if placement == 'wide-k-tail' else 'OFF'}",
                 f"-DTL_LLVM_K0_ALTERNATE_LOAD_REGISTERS={'ON' if placement == 'alternating' else 'OFF'}",
                 f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
@@ -209,20 +254,34 @@ def build(args):
                 name += f"-{placement}-publish"
             elif placement == "wide-k-tail":
                 name += "-wide-k-tail"
+            if layout == "compact":
+                name += "-compact-lds"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
-            checked(generator, "--emit-k0-yaml", request, "--target", args.target, "--output", assembly,
-                    "--scheduler", scheduler)
+            command = [generator, "--emit-k0-yaml", request, "--target", args.target]
+            generator_options = ("--scheduler", scheduler)
+            artifacts = (assembly, obj, image)
+            publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
-            if bool(re.search(r"(?m)^\s*ds_write_b64\s", instructions)) != (mode in WIDE_OPERAND):
+            wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
+                                   instructions)
+            if bool(wide_store) != (mode in WIDE_OPERAND):
                 raise ValueError(f"{name} has an unexpected LDS staging width")
             if placement in publish_modes:
-                verify_early_publish(instructions, alternating=placement == "alternating")
-            checked(llvm / "llvm-mc", "-triple=amdgcn-amd-amdhsa", f"-mcpu={args.target}",
-                    "-filetype=obj", assembly, "-o", obj)
-            checked(llvm / "ld.lld", "-shared", "--no-undefined", obj, "-o", image)
-            inspect_image(llvm, image, reference, args.target)
-            profile = {"file": image.name, "sha256": digest(image), "assembly_sha256": digest(assembly),
-                       "object_sha256": digest(obj), "generator_sha256": generator_hash}
+                try:
+                    verify_early_publish(instructions, alternating=placement == "alternating")
+                except ValueError as error:
+                    manifest.setdefault("rejected_profiles", {})[name] = str(error)
+                    print(f"Excluded {name}: {error}", file=sys.stderr, flush=True)
+                    continue
+            descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout)
+            hashes = tuple(digest(path) for path in artifacts)
+            profile = {"file": image.name, "sha256": hashes[2], "assembly_sha256": hashes[0],
+                       "object_sha256": hashes[1], "generator_sha256": generator_hash}
+            if args.compare_compact_lds:
+                profile.update(lds_layout=layout, lds_bytes=descriptor["lds"])
+            if args.generation_rounds:
+                profile["generation"] = measure_generation(command, llvm, args.target, artifacts, hashes,
+                                                           args.generation_rounds, generator_options=generator_options)
             if not legacy:
                 profile.update(staging=mode, prefetch=prefetch, lto=lto, backend_opt=backend)
             if named_scheduler:
@@ -394,6 +453,33 @@ def library_directory(rocm, name):
     raise ValueError(f"Missing lib{name}.so under {rocm}. Use the installed ROCm development libraries.")
 
 
+def write_generation_comparison(path, profiles, results):
+    timed = [name for name, profile in profiles.items() if "generation" in profile]
+    if not timed:
+        return
+    with path.open("w") as stream:
+        table = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        table.writerow(("target", "device", "workload", "profile", "hsaco_sha256", "lds_bytes",
+                        "generate_ms", "assemble_ms",
+                        "link_ms", "code_object_ms", "gpu_us", "paired_percent_vs_baseline",
+                        "hipblaslt_gpu_us", "paired_percent_vs_hipblaslt"))
+        for case, result in results.items():
+            device = result["device"]
+            timings = result["timings"]
+            production = timings.get("hipblaslt", {})
+            for name in timed:
+                profile = profiles[name]
+                cost = profile["generation"]["median_ms"]
+                timing = timings[name]
+                baseline = timing["paired_change_percent"] or {}
+                installed = result.get("paired_change_vs_hipblaslt_percent", {}).get(name) or {}
+                table.writerow((device["target"], device["name"], case, name, profile["sha256"],
+                                profile.get("lds_bytes"), *(f"{cost[stage]:.3f}" for stage in
+                                ("generate", "assemble", "link", "code_object")),
+                                timing["device_us"]["median"], baseline.get("median"),
+                                production.get("device_us", {}).get("median"), installed.get("median")))
+
+
 def run_benchmark(args):
     manifest = json.loads(args.manifest.read_text())
     profiles = manifest.get("profiles", {})
@@ -469,7 +555,8 @@ def run_benchmark(args):
         try:
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
                                 target=target, warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
-                                batch_timing=args.batch_timing, hipblaslt_algorithm=algorithm)
+                                batch_timing=args.batch_timing, hipblaslt_algorithm=algorithm,
+                                cpu_only=args.cpu_only)
             result = parse_samples(text, args.rounds, timing_profiles, baseline, target)
             if args.batch_timing and "launches_per_sample" not in result:
                 raise ValueError("Missing launch count for batched timing")
@@ -488,6 +575,7 @@ def run_benchmark(args):
         (args.output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
         if results["failures"]:
             return True
+    write_generation_comparison(args.output / "generation-vs-gpu.tsv", profiles, results["results"])
     if legacy_timing:
         print(f"{'workload':18s} {'check':5s} {'scalar us':>9s} {'wide us':>9s} {'paired %':>9s}    signal", flush=True)
         for case, result in results["results"].items():
@@ -529,6 +617,8 @@ def main():
     prepare.add_argument("--llvm-config", type=path)
     prepare.add_argument("--build-dir", type=path)
     prepare.add_argument("--jobs", type=int, default=4)
+    prepare.add_argument("--generation-rounds", type=int, default=0,
+                         help="record per-profile CPU generation, assembly and link wall times")
     for command in (prepare, benchmark):
         command.add_argument("--source-commit", type=commit_id,
                              help="full Git commit ID (required for staged source archives)")
@@ -547,13 +637,16 @@ def main():
                          help="add early LDS publication for both-wide gfx90a K0 with prefetch 2")
     prepare.add_argument("--compare-alternating", action="store_true",
                          help="add alternating loop phases to the early LDS publication comparison")
+    prepare.add_argument("--compare-compact-lds", action="store_true",
+                         help="add a two-bank LDS layout without periodic operand padding")
     prepare.add_argument("--compare-wide-k-tail", action="store_true",
                          help="add wide full-K blocks with a scalar tail for gfx90a K0 with prefetch 1")
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
-    verify.add_argument("--cpu-only", action="store_true",
-                        help="check GPU output against CPU GEMM without a hipBLASLt catalog")
+    for command in (verify, benchmark):
+        command.add_argument("--cpu-only", action="store_true",
+                             help="check GPU output against CPU GEMM without an installed solution")
     benchmark.add_argument("--warmups", type=int, default=5)
     benchmark.add_argument("--rounds", type=int, default=31)
     benchmark.add_argument("--case", action="append")
@@ -566,6 +659,8 @@ def main():
                            help="time back-to-back launches with a shared launch count per workload")
     trace.add_argument("--case", nargs=1, default=["aligned"])
     args = parser.parse_args()
+    if args.action == "run" and args.cpu_only and args.time_hipblaslt:
+        parser.error("--cpu-only cannot be combined with --time-hipblaslt")
     algorithm = getattr(args, "hipblaslt_algorithm", None)
     if algorithm is not None:
         if not 0 <= algorithm <= 2**31 - 1:
@@ -574,6 +669,10 @@ def main():
             parser.error("--hipblaslt-algorithm requires --time-hipblaslt and an explicit --case")
     try:
         if args.action == "build":
+            if args.generation_rounds != 0 and args.generation_rounds < 2:
+                parser.error("--generation-rounds must be zero or at least two")
+            if args.compare_compact_lds and args.target == "gfx1100":
+                parser.error("--compare-compact-lds requires an LDS-backed K0 target")
             if args.jobs < 1:
                 parser.error("--jobs must be positive")
             if args.matrix and (args.prefetch or args.lto):
@@ -584,15 +683,15 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if args.compare_early_publish and (
-                    set(args.staging or ()) != {"wide"} or 2 not in (args.prefetch or (2,))):
+            staging = args.staging or DEFAULT_STAGING
+            prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
+            if args.compare_early_publish and ("wide" not in staging or 2 not in prefetches):
                 parser.error("--compare-early-publish requires --staging wide and prefetch 2")
             if args.compare_alternating and not args.compare_early_publish:
                 parser.error("--compare-alternating requires --compare-early-publish")
             if args.compare_wide_k_tail and args.target != TARGET:
                 parser.error("--compare-wide-k-tail requires --target gfx90a")
-            prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
-            if args.compare_wide_k_tail and (set(args.staging or ()) != {"wide"} or 1 not in prefetches):
+            if args.compare_wide_k_tail and ("wide" not in staging or 1 not in prefetches):
                 parser.error("--compare-wide-k-tail requires --staging wide and prefetch 1")
             build(args)
         else:

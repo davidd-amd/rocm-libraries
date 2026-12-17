@@ -1,8 +1,71 @@
-# K0 and K1 on gfx90a
+# K0 and K1 GPU benchmarks
 
 Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
 GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner
 for packed and external grouped launches. [Run the full comparison](#verify-k1-and-k0-then-time-the-k0-matrix)
+
+## Sweep GPU kernel techniques
+
+Build the variants on the development CPU or on the GPU host. Run the
+correctness and GPU timing commands on a machine with the matching ROCm
+device. The runner checks every workload against CPU GEMM and, by default,
+the installed hipBLASLt solution before it records timings.
+
+| Kernel technique | What the sweep can change |
+| --- | --- |
+| Global loads and prefetch | Scalar, wide A and B, wide A only, wide B only. Prefetch depths 0, 1, and 2. |
+| LLVM compilation | Device LTO on and off, AMDGPU backend O1 and O2, and the three gfx90a machine schedulers. These are device-code settings. |
+| LDS publication | Default, early publication, and alternating load registers at prefetch 2 on both-wide gfx90a. |
+| K tails | Wide loads for complete blocks followed by a scalar tail at prefetch 1 on both-wide gfx90a. |
+| LDS layout | Existing per-operand padding or a compact two-bank layout. On K0, compact reduces fixed LDS from 12,672 to 8,192 bytes. Compare GPU time to see whether the smaller allocation outweighs any change in bank conflicts. |
+
+From the codegen directory, use `bench=bench` and set `out` to a fresh run directory.
+Set `ROCM_PATH` and `CXX` for the installed ROCm SDK and host compiler. The
+commands below select the complete supported gfx90a K0 sweep.
+
+```sh
+python3 "$bench/gfx90a.py" build --target gfx90a --matrix \
+  --staging scalar --staging wide --staging wide-a --staging wide-b \
+  --backend-opt 1 --backend-opt 2 \
+  --scheduler default --scheduler max-ilp --scheduler iterative-minreg \
+  --compare-early-publish --compare-alternating --compare-wide-k-tail \
+  --compare-compact-lds --generation-rounds 5 --output "$out/k0-images"
+
+python3 "$bench/gfx90a.py" run --manifest "$out/k0-images/manifest.json" \
+  --time-hipblaslt --batch-timing --rounds 31 \
+  --case aligned --case k-tail --case large --output "$out/k0-gpu"
+```
+
+Set `--cpu-only` in place of `--time-hipblaslt` when a catalog cannot
+supply the installed reference. The GPU variants still have to match the
+CPU oracle. GPU timing uses stream events and a repeat of the baseline
+image to show timing variation. The optional `--generation-rounds` records
+host wall time for generation, assembly and linking. Every timed rebuild
+must reproduce the same artifacts. `generation-vs-gpu.tsv` joins the
+costs and GPU timings by variant and code-object hash. The manifest and
+result JSON record the host toolchain and GPU identity. If LLVM drops the
+partial-wait schedule that defines an early-publication variant, the
+manifest records that variant and the validation failure under
+`rejected_profiles`. The timing run only loads the accepted images. Use
+`python3 "$bench/analyze-gfx90a-k0.py" --manifest "$out/k0-images/manifest.json" --run-dir "$out/k0-gpu"`
+to compare matched settings and their interactions, including the LDS layout.
+
+For grouped K1, pass the generator from the build profile you want to
+measure. Its receipt includes generation cost and the packed and external
+record timings for the same image. The K1 runner supports gfx90a and gfx950.
+
+```sh
+python3 "$bench/gfx90a-k1.py" --target gfx90a \
+  --generator "$out/k0-images/build/wide-lto-off/generator-llvm-ordinary" \
+  --generation-rounds 5 --rounds 31 --output "$out/k1-gpu"
+```
+
+K1 uses the shared grouped implementation with its own launch shape. The
+K0-specific staging, publication, tail and LDS flags leave K1 unchanged.
+Use its LTO and backend build profiles for comparisons. The larger-tile
+LLVM diagnostics and rocKE split-K keep their separate launch and
+benchmark paths. [Larger tiles](#performance-of-diagnostic-llvm-geometries-on-mi350x)
+· [rocKE comparison](#compare-the-rocke-split-k-prototype-on-gfx942-and-gfx950)
 
 ## CPU generation and code reuse on gfx950
 

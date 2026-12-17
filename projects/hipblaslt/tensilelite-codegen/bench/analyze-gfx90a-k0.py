@@ -23,6 +23,7 @@ LEVELS = {
     "scheduler": SCHEDULERS,
     "lds_publish": ("default", "early", "alternating"),
     "k_tail": ("default", "wide-blocks"),
+    "lds_layout": ("padded", "compact"),
 }
 FIELDS = ("case", "contrast", "contexts", "rounds", "median_pct", "p25_pct",
           "p75_pct", "aa_band_pct", "signal")
@@ -36,10 +37,10 @@ def configurations(manifest):
         raise ValueError("Expected a K0 build manifest")
     settings = {}
     for name, profile in profiles.items():
-        values = ((name, manifest["prefetch"], "on", 2, "default", "default", "default") if legacy else
+        values = ((name, manifest["prefetch"], "on", 2, "default", "default", "default", "padded") if legacy else
                   (profile["staging"], profile["prefetch"], profile["lto"], profile.get("backend_opt", 2),
                    profile.get("scheduler", "default"), profile.get("lds_publish", "default"),
-                   profile.get("k_tail", "default")))
+                   profile.get("k_tail", "default"), profile.get("lds_layout", "padded")))
         for (axis, allowed), value in zip(LEVELS.items(), values, strict=True):
             if type(value) is not type(allowed[0]) or value not in allowed:
                 raise ValueError(f"{name} has an invalid {axis} value {value!r}")
@@ -104,16 +105,23 @@ def load_report(path, manifest_sha):
     return report
 
 
-def read_case(directory, case, verified, timed, rounds, profiles, baseline, generated_count, time_production, target):
+def read_case(directory, case, verified, timed, rounds, profiles, baseline, generated_count, time_production, target,
+              *, cpu_only=False):
     if Path(case).name != case or case in ("", ".", ".."):
         raise ValueError(f"Invalid workload name {case!r}")
-    production = verified["hipblaslt"]
-    if not all(production[field] for field in ("revision", "solution_name", "kernel_name")):
-        raise ValueError(f"{case} has no installed hipBLASLt solution receipt")
     check_text = (directory / f"{case}.check.tsv").read_text()
     check_rows, check_identity = read_verified(check_text, generated_count, target)
-    if any(row[0] == "sample" for row in check_rows) or read_production(check_rows) != production:
+    if any(row[0] == "sample" for row in check_rows):
         raise ValueError(f"{case} has no matching untimed correctness receipt")
+    if cpu_only:
+        if "hipblaslt" in verified or any(row[0] == "hipblaslt" for row in check_rows):
+            raise ValueError(f"{case} CPU-only verification includes a hipBLASLt result")
+    else:
+        production = verified["hipblaslt"]
+        if not all(production[field] for field in ("revision", "solution_name", "kernel_name")):
+            raise ValueError(f"{case} has no installed hipBLASLt solution receipt")
+        if read_production(check_rows) != production:
+            raise ValueError(f"{case} has no matching untimed correctness receipt")
     text = (directory / f"{case}.tsv").read_text()
     samples, identity = read_samples(text, rounds, profiles, target)
     if identity.pop("launches_per_sample", None) != timed.get("launches_per_sample"):
@@ -172,7 +180,9 @@ def analyze(args):
     manifest = json.loads(args.manifest.read_text())
     settings = configurations(manifest)
     sha = digest(args.manifest)
-    verification = load_report(args.run_dir / "verification.json", sha)["verified"]
+    proof = load_report(args.run_dir / "verification.json", sha)
+    verification = proof["verified"]
+    cpu_only = proof.get("reference") == "cpu"
     timing = load_report(args.run_dir / "results.json", sha)
     rounds = timing["rounds"]
     baseline = timing.get("baseline", "scalar")
@@ -183,6 +193,8 @@ def analyze(args):
         production = "hipblaslt"
     profiles = (*settings.values(), repeat)
     if production is not None:
+        if cpu_only:
+            raise ValueError("CPU-only verification cannot support installed hipBLASLt timings")
         profiles = (*profiles, production)
     if (type(rounds) is not int or rounds < 2 or baseline not in settings.values()
             or len(set(profiles)) != len(profiles)):
@@ -204,7 +216,7 @@ def analyze(args):
     for case in cases:
         samples = read_case(args.run_dir, case, verification[case], timing["results"][case],
                             rounds, profiles, baseline, len(settings), production is not None,
-                            manifest["target"])
+                            manifest["target"], cpu_only=cpu_only)
         control = [(samples[index, baseline], samples[index, repeat]) for index in range(rounds)]
         noise = (distribution([abs(right - left) for left, right in control])["p75"]
                  if all(None not in pair for pair in control) else None)
