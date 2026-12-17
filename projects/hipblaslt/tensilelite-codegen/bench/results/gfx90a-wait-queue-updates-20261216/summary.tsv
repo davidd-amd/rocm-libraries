@@ -1,0 +1,17 @@
+lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
+off	k0-pgr2	generation	wait-dedupe	40	114.47600	112.25350	0.64100	-0.73550	3.01100
+off	k0-pgr2	generation	wait-dirty	40	114.47600	113.35800	0.16950	-1.98150	3.63600
+off	k0-pgr2	wait planning	wait-dedupe	30	1.08200	1.05650	-0.02500	-0.07200	0.03850
+off	k0-pgr2	wait planning	wait-dirty	30	1.08200	0.96500	0.10350	-0.01195	0.15250
+off	k1	generation	wait-dedupe	40	133.60200	136.41500	2.05850	-2.57400	3.25600
+off	k1	generation	wait-dirty	40	133.60200	140.00650	0.23850	-5.19400	3.55600
+off	k1	wait planning	wait-dedupe	30	2.08700	2.00200	0.00300	-0.14400	0.22700
+off	k1	wait planning	wait-dirty	30	2.08700	2.00200	0.08000	-0.15750	0.31450
+on	k0-pgr2	generation	wait-dedupe	40	184.21050	183.94550	1.64200	-1.57500	3.95700
+on	k0-pgr2	generation	wait-dirty	40	184.21050	180.58550	2.54900	-0.14500	6.06500
+on	k0-pgr2	wait planning	wait-dedupe	30	1.45700	1.43200	0.08000	-0.17700	0.21100
+on	k0-pgr2	wait planning	wait-dirty	30	1.45700	1.25600	0.18550	-0.03000	0.38050
+on	k1	generation	wait-dedupe	40	179.11100	177.62000	2.23850	-3.05300	7.81702
+on	k1	generation	wait-dirty	40	179.11100	181.51100	-0.11300	-3.57900	2.76200
+on	k1	wait planning	wait-dedupe	30	1.11400	1.11850	-0.00250	-0.03600	0.02050
+on	k1	wait planning	wait-dirty	30	1.11400	1.00000	0.10500	0.07800	0.12850

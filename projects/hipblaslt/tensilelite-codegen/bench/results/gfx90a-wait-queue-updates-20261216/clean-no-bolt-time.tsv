@@ -1,0 +1,841 @@
+lto	request	kind	round	mode	cpu_ms
+on	k0-pgr2	generation	0	wait-dedupe	178.881
+on	k0-pgr2	generation	0	wait-dirty	178.969
+on	k0-pgr2	generation	0	wait-both	182.838
+on	k0-pgr2	generation	1	wait-dirty	170.726
+on	k0-pgr2	generation	1	wait-both	205.854
+on	k0-pgr2	generation	1	wait-dedupe	219.895
+on	k0-pgr2	generation	2	wait-both	207.207
+on	k0-pgr2	generation	2	wait-dirty	201.142
+on	k0-pgr2	generation	2	wait-dedupe	203.080
+on	k0-pgr2	generation	3	wait-dedupe	183.887
+on	k0-pgr2	generation	3	wait-both	196.579
+on	k0-pgr2	generation	3	wait-dirty	177.476
+on	k0-pgr2	generation	4	wait-dedupe	186.131
+on	k0-pgr2	generation	4	wait-dirty	187.191
+on	k0-pgr2	generation	4	wait-both	204.841
+on	k0-pgr2	generation	5	wait-dedupe	200.624
+on	k0-pgr2	generation	5	wait-both	189.914
+on	k0-pgr2	generation	5	wait-dirty	186.917
+on	k0-pgr2	generation	6	wait-both	228.982
+on	k0-pgr2	generation	6	wait-dirty	209.969
+on	k0-pgr2	generation	6	wait-dedupe	184.489
+on	k0-pgr2	generation	7	wait-both	178.168
+on	k0-pgr2	generation	7	wait-dedupe	187.185
+on	k0-pgr2	generation	7	wait-dirty	193.737
+on	k0-pgr2	generation	8	wait-both	196.138
+on	k0-pgr2	generation	8	wait-dirty	186.432
+on	k0-pgr2	generation	8	wait-dedupe	197.826
+on	k0-pgr2	generation	9	wait-dedupe	175.116
+on	k0-pgr2	generation	9	wait-dirty	179.557
+on	k0-pgr2	generation	9	wait-both	176.714
+on	k0-pgr2	generation	10	wait-dirty	178.397
+on	k0-pgr2	generation	10	wait-both	190.449
+on	k0-pgr2	generation	10	wait-dedupe	200.866
+on	k0-pgr2	generation	11	wait-both	234.772
+on	k0-pgr2	generation	11	wait-dedupe	201.221
+on	k0-pgr2	generation	11	wait-dirty	216.795
+on	k0-pgr2	generation	12	wait-dirty	191.200
+on	k0-pgr2	generation	12	wait-both	191.437
+on	k0-pgr2	generation	12	wait-dedupe	183.345
+on	k0-pgr2	generation	13	wait-dirty	190.187
+on	k0-pgr2	generation	13	wait-dedupe	188.548
+on	k0-pgr2	generation	13	wait-both	185.979
+on	k0-pgr2	generation	14	wait-both	184.473
+on	k0-pgr2	generation	14	wait-dirty	193.744
+on	k0-pgr2	generation	14	wait-dedupe	191.929
+on	k0-pgr2	generation	15	wait-dedupe	191.492
+on	k0-pgr2	generation	15	wait-both	195.933
+on	k0-pgr2	generation	15	wait-dirty	186.031
+on	k0-pgr2	generation	16	wait-dirty	169.459
+on	k0-pgr2	generation	16	wait-both	167.423
+on	k0-pgr2	generation	16	wait-dedupe	170.542
+on	k0-pgr2	generation	17	wait-both	180.053
+on	k0-pgr2	generation	17	wait-dedupe	195.020
+on	k0-pgr2	generation	17	wait-dirty	173.425
+on	k0-pgr2	generation	18	wait-dirty	178.395
+on	k0-pgr2	generation	18	wait-dedupe	181.076
+on	k0-pgr2	generation	18	wait-both	179.614
+on	k0-pgr2	generation	19	wait-dedupe	172.351
+on	k0-pgr2	generation	19	wait-dirty	183.971
+on	k0-pgr2	generation	19	wait-both	185.874
+on	k0-pgr2	generation	20	wait-dedupe	202.898
+on	k0-pgr2	generation	20	wait-both	205.634
+on	k0-pgr2	generation	20	wait-dirty	193.391
+on	k0-pgr2	generation	21	wait-dedupe	198.549
+on	k0-pgr2	generation	21	wait-dirty	189.810
+on	k0-pgr2	generation	21	wait-both	188.835
+on	k0-pgr2	generation	22	wait-dedupe	200.865
+on	k0-pgr2	generation	22	wait-dirty	190.729
+on	k0-pgr2	generation	22	wait-both	190.584
+on	k0-pgr2	generation	23	wait-dedupe	182.959
+on	k0-pgr2	generation	23	wait-both	184.645
+on	k0-pgr2	generation	23	wait-dirty	187.907
+on	k0-pgr2	generation	24	wait-dirty	196.099
+on	k0-pgr2	generation	24	wait-dedupe	188.277
+on	k0-pgr2	generation	24	wait-both	188.725
+on	k0-pgr2	generation	25	wait-dedupe	184.004
+on	k0-pgr2	generation	25	wait-dirty	166.544
+on	k0-pgr2	generation	25	wait-both	179.147
+on	k0-pgr2	generation	26	wait-dirty	175.963
+on	k0-pgr2	generation	26	wait-dedupe	158.593
+on	k0-pgr2	generation	26	wait-both	165.430
+on	k0-pgr2	generation	27	wait-both	181.170
+on	k0-pgr2	generation	27	wait-dirty	174.542
+on	k0-pgr2	generation	27	wait-dedupe	169.655
+on	k0-pgr2	generation	28	wait-both	172.816
+on	k0-pgr2	generation	28	wait-dedupe	169.404
+on	k0-pgr2	generation	28	wait-dirty	169.190
+on	k0-pgr2	generation	29	wait-dedupe	171.488
+on	k0-pgr2	generation	29	wait-both	172.078
+on	k0-pgr2	generation	29	wait-dirty	172.146
+on	k0-pgr2	generation	30	wait-both	169.230
+on	k0-pgr2	generation	30	wait-dedupe	166.336
+on	k0-pgr2	generation	30	wait-dirty	180.193
+on	k0-pgr2	generation	31	wait-dirty	176.425
+on	k0-pgr2	generation	31	wait-both	179.379
+on	k0-pgr2	generation	31	wait-dedupe	186.072
+on	k0-pgr2	generation	32	wait-dirty	181.804
+on	k0-pgr2	generation	32	wait-dedupe	168.422
+on	k0-pgr2	generation	32	wait-both	183.948
+on	k0-pgr2	generation	33	wait-dedupe	180.335
+on	k0-pgr2	generation	33	wait-both	184.473
+on	k0-pgr2	generation	33	wait-dirty	180.084
+on	k0-pgr2	generation	34	wait-both	179.027
+on	k0-pgr2	generation	34	wait-dirty	180.978
+on	k0-pgr2	generation	34	wait-dedupe	178.777
+on	k0-pgr2	generation	35	wait-dirty	171.432
+on	k0-pgr2	generation	35	wait-dedupe	174.757
+on	k0-pgr2	generation	35	wait-both	179.902
+on	k0-pgr2	generation	36	wait-both	177.977
+on	k0-pgr2	generation	36	wait-dedupe	182.724
+on	k0-pgr2	generation	36	wait-dirty	178.037
+on	k0-pgr2	generation	37	wait-dedupe	167.861
+on	k0-pgr2	generation	37	wait-both	172.231
+on	k0-pgr2	generation	37	wait-dirty	174.965
+on	k0-pgr2	generation	38	wait-dedupe	170.866
+on	k0-pgr2	generation	38	wait-both	173.326
+on	k0-pgr2	generation	38	wait-dirty	183.620
+on	k0-pgr2	generation	39	wait-both	183.676
+on	k0-pgr2	generation	39	wait-dedupe	184.747
+on	k0-pgr2	generation	39	wait-dirty	167.879
+on	k0-pgr2	wait planning	0	wait-dirty	1.615
+on	k0-pgr2	wait planning	0	wait-dedupe	1.459
+on	k0-pgr2	wait planning	0	wait-both	2.641
+on	k0-pgr2	wait planning	1	wait-both	1.971
+on	k0-pgr2	wait planning	1	wait-dirty	1.204
+on	k0-pgr2	wait planning	1	wait-dedupe	1.545
+on	k0-pgr2	wait planning	2	wait-dedupe	1.703
+on	k0-pgr2	wait planning	2	wait-both	1.340
+on	k0-pgr2	wait planning	2	wait-dirty	1.490
+on	k0-pgr2	wait planning	3	wait-both	2.548
+on	k0-pgr2	wait planning	3	wait-dirty	1.130
+on	k0-pgr2	wait planning	3	wait-dedupe	2.242
+on	k0-pgr2	wait planning	4	wait-dirty	1.072
+on	k0-pgr2	wait planning	4	wait-both	1.333
+on	k0-pgr2	wait planning	4	wait-dedupe	1.127
+on	k0-pgr2	wait planning	5	wait-both	1.676
+on	k0-pgr2	wait planning	5	wait-dedupe	1.190
+on	k0-pgr2	wait planning	5	wait-dirty	1.263
+on	k0-pgr2	wait planning	6	wait-both	1.460
+on	k0-pgr2	wait planning	6	wait-dirty	1.624
+on	k0-pgr2	wait planning	6	wait-dedupe	1.228
+on	k0-pgr2	wait planning	7	wait-dedupe	1.035
+on	k0-pgr2	wait planning	7	wait-dirty	1.362
+on	k0-pgr2	wait planning	7	wait-both	1.710
+on	k0-pgr2	wait planning	8	wait-dirty	1.098
+on	k0-pgr2	wait planning	8	wait-both	1.527
+on	k0-pgr2	wait planning	8	wait-dedupe	1.416
+on	k0-pgr2	wait planning	9	wait-dedupe	1.332
+on	k0-pgr2	wait planning	9	wait-dirty	1.510
+on	k0-pgr2	wait planning	9	wait-both	1.358
+on	k0-pgr2	wait planning	10	wait-dirty	1.239
+on	k0-pgr2	wait planning	10	wait-dedupe	1.308
+on	k0-pgr2	wait planning	10	wait-both	1.209
+on	k0-pgr2	wait planning	11	wait-both	1.295
+on	k0-pgr2	wait planning	11	wait-dedupe	1.224
+on	k0-pgr2	wait planning	11	wait-dirty	1.452
+on	k0-pgr2	wait planning	12	wait-both	1.481
+on	k0-pgr2	wait planning	12	wait-dirty	1.249
+on	k0-pgr2	wait planning	12	wait-dedupe	1.387
+on	k0-pgr2	wait planning	13	wait-both	1.478
+on	k0-pgr2	wait planning	13	wait-dirty	1.039
+on	k0-pgr2	wait planning	13	wait-dedupe	1.817
+on	k0-pgr2	wait planning	14	wait-dirty	1.608
+on	k0-pgr2	wait planning	14	wait-both	1.329
+on	k0-pgr2	wait planning	14	wait-dedupe	1.418
+on	k0-pgr2	wait planning	15	wait-both	1.619
+on	k0-pgr2	wait planning	15	wait-dedupe	1.446
+on	k0-pgr2	wait planning	15	wait-dirty	1.427
+on	k0-pgr2	wait planning	16	wait-both	1.209
+on	k0-pgr2	wait planning	16	wait-dedupe	1.726
+on	k0-pgr2	wait planning	16	wait-dirty	1.093
+on	k0-pgr2	wait planning	17	wait-dirty	1.166
+on	k0-pgr2	wait planning	17	wait-dedupe	1.625
+on	k0-pgr2	wait planning	17	wait-both	1.341
+on	k0-pgr2	wait planning	18	wait-dirty	1.759
+on	k0-pgr2	wait planning	18	wait-dedupe	1.116
+on	k0-pgr2	wait planning	18	wait-both	1.332
+on	k0-pgr2	wait planning	19	wait-dedupe	1.158
+on	k0-pgr2	wait planning	19	wait-dirty	1.299
+on	k0-pgr2	wait planning	19	wait-both	1.472
+on	k0-pgr2	wait planning	20	wait-both	1.270
+on	k0-pgr2	wait planning	20	wait-dirty	1.091
+on	k0-pgr2	wait planning	20	wait-dedupe	1.260
+on	k0-pgr2	wait planning	21	wait-dirty	1.193
+on	k0-pgr2	wait planning	21	wait-dedupe	1.251
+on	k0-pgr2	wait planning	21	wait-both	1.667
+on	k0-pgr2	wait planning	22	wait-dedupe	1.904
+on	k0-pgr2	wait planning	22	wait-dirty	1.016
+on	k0-pgr2	wait planning	22	wait-both	1.448
+on	k0-pgr2	wait planning	23	wait-dedupe	1.781
+on	k0-pgr2	wait planning	23	wait-dirty	1.316
+on	k0-pgr2	wait planning	23	wait-both	1.359
+on	k0-pgr2	wait planning	24	wait-both	1.414
+on	k0-pgr2	wait planning	24	wait-dirty	1.796
+on	k0-pgr2	wait planning	24	wait-dedupe	1.591
+on	k0-pgr2	wait planning	25	wait-both	1.917
+on	k0-pgr2	wait planning	25	wait-dedupe	1.273
+on	k0-pgr2	wait planning	25	wait-dirty	1.139
+on	k0-pgr2	wait planning	26	wait-dedupe	1.467
+on	k0-pgr2	wait planning	26	wait-both	1.556
+on	k0-pgr2	wait planning	26	wait-dirty	1.643
+on	k0-pgr2	wait planning	27	wait-dirty	1.637
+on	k0-pgr2	wait planning	27	wait-dedupe	1.699
+on	k0-pgr2	wait planning	27	wait-both	1.442
+on	k0-pgr2	wait planning	28	wait-both	1.454
+on	k0-pgr2	wait planning	28	wait-dirty	1.157
+on	k0-pgr2	wait planning	28	wait-dedupe	1.805
+on	k0-pgr2	wait planning	29	wait-dedupe	1.992
+on	k0-pgr2	wait planning	29	wait-dirty	1.042
+on	k0-pgr2	wait planning	29	wait-both	1.488
+on	k1	generation	0	wait-both	173.950
+on	k1	generation	0	wait-dedupe	179.167
+on	k1	generation	0	wait-dirty	182.508
+on	k1	generation	1	wait-dirty	178.167
+on	k1	generation	1	wait-both	175.976
+on	k1	generation	1	wait-dedupe	173.232
+on	k1	generation	2	wait-dedupe	180.181
+on	k1	generation	2	wait-both	180.594
+on	k1	generation	2	wait-dirty	189.486
+on	k1	generation	3	wait-both	182.019
+on	k1	generation	3	wait-dirty	184.820
+on	k1	generation	3	wait-dedupe	180.286
+on	k1	generation	4	wait-dirty	169.884
+on	k1	generation	4	wait-both	176.245
+on	k1	generation	4	wait-dedupe	175.280
+on	k1	generation	5	wait-dirty	178.003
+on	k1	generation	5	wait-dedupe	176.822
+on	k1	generation	5	wait-both	161.885
+on	k1	generation	6	wait-dirty	175.616
+on	k1	generation	6	wait-dedupe	170.915
+on	k1	generation	6	wait-both	179.412
+on	k1	generation	7	wait-dedupe	178.183
+on	k1	generation	7	wait-both	186.188
+on	k1	generation	7	wait-dirty	197.111
+on	k1	generation	8	wait-both	212.493
+on	k1	generation	8	wait-dirty	204.075
+on	k1	generation	8	wait-dedupe	186.647
+on	k1	generation	9	wait-both	190.334
+on	k1	generation	9	wait-dirty	176.465
+on	k1	generation	9	wait-dedupe	171.583
+on	k1	generation	10	wait-dirty	173.503
+on	k1	generation	10	wait-both	184.505
+on	k1	generation	10	wait-dedupe	188.402
+on	k1	generation	11	wait-both	169.657
+on	k1	generation	11	wait-dirty	163.678
+on	k1	generation	11	wait-dedupe	172.315
+on	k1	generation	12	wait-dirty	193.794
+on	k1	generation	12	wait-dedupe	174.005
+on	k1	generation	12	wait-both	177.218
+on	k1	generation	13	wait-both	184.514
+on	k1	generation	13	wait-dedupe	179.705
+on	k1	generation	13	wait-dirty	176.531
+on	k1	generation	14	wait-both	173.412
+on	k1	generation	14	wait-dedupe	178.190
+on	k1	generation	14	wait-dirty	186.663
+on	k1	generation	15	wait-dirty	184.049
+on	k1	generation	15	wait-dedupe	183.782
+on	k1	generation	15	wait-both	190.078
+on	k1	generation	16	wait-both	193.875
+on	k1	generation	16	wait-dedupe	188.652
+on	k1	generation	16	wait-dirty	191.137
+on	k1	generation	17	wait-dedupe	177.057
+on	k1	generation	17	wait-dirty	180.863
+on	k1	generation	17	wait-both	188.579
+on	k1	generation	18	wait-both	186.264
+on	k1	generation	18	wait-dirty	184.536
+on	k1	generation	18	wait-dedupe	193.507
+on	k1	generation	19	wait-dirty	189.878
+on	k1	generation	19	wait-dedupe	180.960
+on	k1	generation	19	wait-both	169.691
+on	k1	generation	20	wait-both	178.810
+on	k1	generation	20	wait-dedupe	182.437
+on	k1	generation	20	wait-dirty	183.627
+on	k1	generation	21	wait-both	178.054
+on	k1	generation	21	wait-dedupe	181.596
+on	k1	generation	21	wait-dirty	186.314
+on	k1	generation	22	wait-dirty	182.036
+on	k1	generation	22	wait-dedupe	189.192
+on	k1	generation	22	wait-both	196.832
+on	k1	generation	23	wait-dirty	194.279
+on	k1	generation	23	wait-both	174.676
+on	k1	generation	23	wait-dedupe	178.908
+on	k1	generation	24	wait-dedupe	172.193
+on	k1	generation	24	wait-dirty	180.986
+on	k1	generation	24	wait-both	182.712
+on	k1	generation	25	wait-dirty	176.038
+on	k1	generation	25	wait-dedupe	160.177
+on	k1	generation	25	wait-both	173.811
+on	k1	generation	26	wait-dedupe	175.015
+on	k1	generation	26	wait-both	189.602
+on	k1	generation	26	wait-dirty	185.509
+on	k1	generation	27	wait-both	185.487
+on	k1	generation	27	wait-dirty	184.894
+on	k1	generation	27	wait-dedupe	174.729
+on	k1	generation	28	wait-dirty	176.955
+on	k1	generation	28	wait-dedupe	178.583
+on	k1	generation	28	wait-both	188.310
+on	k1	generation	29	wait-dedupe	178.961
+on	k1	generation	29	wait-dirty	182.945
+on	k1	generation	29	wait-both	200.745
+on	k1	generation	30	wait-both	198.111
+on	k1	generation	30	wait-dirty	208.401
+on	k1	generation	30	wait-dedupe	189.599
+on	k1	generation	31	wait-dedupe	204.304
+on	k1	generation	31	wait-dirty	223.028
+on	k1	generation	31	wait-both	199.270
+on	k1	generation	32	wait-both	174.474
+on	k1	generation	32	wait-dirty	114.923
+on	k1	generation	32	wait-dedupe	120.456
+on	k1	generation	33	wait-dirty	125.714
+on	k1	generation	33	wait-dedupe	119.191
+on	k1	generation	33	wait-both	112.876
+on	k1	generation	34	wait-dirty	126.530
+on	k1	generation	34	wait-dedupe	115.499
+on	k1	generation	34	wait-both	124.166
+on	k1	generation	35	wait-dedupe	106.611
+on	k1	generation	35	wait-dirty	100.472
+on	k1	generation	35	wait-both	102.901
+on	k1	generation	36	wait-dedupe	104.164
+on	k1	generation	36	wait-dirty	99.012
+on	k1	generation	36	wait-both	100.293
+on	k1	generation	37	wait-dedupe	103.290
+on	k1	generation	37	wait-both	99.842
+on	k1	generation	37	wait-dirty	103.585
+on	k1	generation	38	wait-both	104.980
+on	k1	generation	38	wait-dedupe	107.611
+on	k1	generation	38	wait-dirty	105.799
+on	k1	generation	39	wait-dirty	100.748
+on	k1	generation	39	wait-both	97.333
+on	k1	generation	39	wait-dedupe	99.263
+on	k1	wait planning	0	wait-dedupe	1.009
+on	k1	wait planning	0	wait-dirty	0.937
+on	k1	wait planning	0	wait-both	1.069
+on	k1	wait planning	1	wait-dirty	0.953
+on	k1	wait planning	1	wait-both	1.140
+on	k1	wait planning	1	wait-dedupe	1.082
+on	k1	wait planning	2	wait-both	1.054
+on	k1	wait planning	2	wait-dirty	0.991
+on	k1	wait planning	2	wait-dedupe	1.086
+on	k1	wait planning	3	wait-both	1.113
+on	k1	wait planning	3	wait-dirty	0.957
+on	k1	wait planning	3	wait-dedupe	1.090
+on	k1	wait planning	4	wait-both	1.529
+on	k1	wait planning	4	wait-dirty	0.985
+on	k1	wait planning	4	wait-dedupe	1.314
+on	k1	wait planning	5	wait-both	1.158
+on	k1	wait planning	5	wait-dedupe	1.097
+on	k1	wait planning	5	wait-dirty	1.096
+on	k1	wait planning	6	wait-both	1.124
+on	k1	wait planning	6	wait-dedupe	1.092
+on	k1	wait planning	6	wait-dirty	0.982
+on	k1	wait planning	7	wait-dirty	1.047
+on	k1	wait planning	7	wait-dedupe	1.169
+on	k1	wait planning	7	wait-both	1.143
+on	k1	wait planning	8	wait-both	1.084
+on	k1	wait planning	8	wait-dirty	0.991
+on	k1	wait planning	8	wait-dedupe	1.120
+on	k1	wait planning	9	wait-dedupe	1.069
+on	k1	wait planning	9	wait-both	1.090
+on	k1	wait planning	9	wait-dirty	1.151
+on	k1	wait planning	10	wait-dedupe	1.648
+on	k1	wait planning	10	wait-both	1.114
+on	k1	wait planning	10	wait-dirty	1.027
+on	k1	wait planning	11	wait-both	1.119
+on	k1	wait planning	11	wait-dirty	1.002
+on	k1	wait planning	11	wait-dedupe	1.208
+on	k1	wait planning	12	wait-both	1.114
+on	k1	wait planning	12	wait-dedupe	1.094
+on	k1	wait planning	12	wait-dirty	0.969
+on	k1	wait planning	13	wait-dedupe	1.092
+on	k1	wait planning	13	wait-dirty	1.024
+on	k1	wait planning	13	wait-both	1.149
+on	k1	wait planning	14	wait-both	1.070
+on	k1	wait planning	14	wait-dedupe	1.055
+on	k1	wait planning	14	wait-dirty	0.960
+on	k1	wait planning	15	wait-both	1.067
+on	k1	wait planning	15	wait-dirty	1.044
+on	k1	wait planning	15	wait-dedupe	1.132
+on	k1	wait planning	16	wait-dedupe	1.131
+on	k1	wait planning	16	wait-dirty	1.003
+on	k1	wait planning	16	wait-both	1.088
+on	k1	wait planning	17	wait-dirty	1.014
+on	k1	wait planning	17	wait-dedupe	1.140
+on	k1	wait planning	17	wait-both	1.134
+on	k1	wait planning	18	wait-dirty	1.031
+on	k1	wait planning	18	wait-both	1.053
+on	k1	wait planning	18	wait-dedupe	1.117
+on	k1	wait planning	19	wait-both	1.149
+on	k1	wait planning	19	wait-dedupe	1.142
+on	k1	wait planning	19	wait-dirty	0.994
+on	k1	wait planning	20	wait-dedupe	1.145
+on	k1	wait planning	20	wait-both	1.114
+on	k1	wait planning	20	wait-dirty	1.043
+on	k1	wait planning	21	wait-dedupe	1.410
+on	k1	wait planning	21	wait-both	1.112
+on	k1	wait planning	21	wait-dirty	1.108
+on	k1	wait planning	22	wait-dedupe	1.176
+on	k1	wait planning	22	wait-dirty	0.997
+on	k1	wait planning	22	wait-both	1.166
+on	k1	wait planning	23	wait-both	1.255
+on	k1	wait planning	23	wait-dirty	1.034
+on	k1	wait planning	23	wait-dedupe	1.113
+on	k1	wait planning	24	wait-both	1.112
+on	k1	wait planning	24	wait-dirty	0.998
+on	k1	wait planning	24	wait-dedupe	1.111
+on	k1	wait planning	25	wait-dedupe	1.033
+on	k1	wait planning	25	wait-both	1.050
+on	k1	wait planning	25	wait-dirty	0.974
+on	k1	wait planning	26	wait-both	1.079
+on	k1	wait planning	26	wait-dirty	0.979
+on	k1	wait planning	26	wait-dedupe	1.212
+on	k1	wait planning	27	wait-both	1.160
+on	k1	wait planning	27	wait-dedupe	1.068
+on	k1	wait planning	27	wait-dirty	0.977
+on	k1	wait planning	28	wait-both	1.052
+on	k1	wait planning	28	wait-dedupe	1.170
+on	k1	wait planning	28	wait-dirty	1.130
+on	k1	wait planning	29	wait-dedupe	1.380
+on	k1	wait planning	29	wait-both	1.145
+on	k1	wait planning	29	wait-dirty	1.105
+off	k0-pgr2	generation	0	wait-dedupe	115.810
+off	k0-pgr2	generation	0	wait-both	108.442
+off	k0-pgr2	generation	0	wait-dirty	110.277
+off	k0-pgr2	generation	1	wait-dirty	106.927
+off	k0-pgr2	generation	1	wait-both	112.482
+off	k0-pgr2	generation	1	wait-dedupe	103.635
+off	k0-pgr2	generation	2	wait-both	107.958
+off	k0-pgr2	generation	2	wait-dirty	115.342
+off	k0-pgr2	generation	2	wait-dedupe	109.957
+off	k0-pgr2	generation	3	wait-dirty	102.857
+off	k0-pgr2	generation	3	wait-both	100.197
+off	k0-pgr2	generation	3	wait-dedupe	101.266
+off	k0-pgr2	generation	4	wait-dirty	104.636
+off	k0-pgr2	generation	4	wait-both	103.206
+off	k0-pgr2	generation	4	wait-dedupe	105.836
+off	k0-pgr2	generation	5	wait-dedupe	107.448
+off	k0-pgr2	generation	5	wait-dirty	100.689
+off	k0-pgr2	generation	5	wait-both	100.549
+off	k0-pgr2	generation	6	wait-dirty	98.145
+off	k0-pgr2	generation	6	wait-both	100.573
+off	k0-pgr2	generation	6	wait-dedupe	101.938
+off	k0-pgr2	generation	7	wait-dedupe	101.423
+off	k0-pgr2	generation	7	wait-dirty	101.908
+off	k0-pgr2	generation	7	wait-both	123.872
+off	k0-pgr2	generation	8	wait-dirty	131.466
+off	k0-pgr2	generation	8	wait-both	117.311
+off	k0-pgr2	generation	8	wait-dedupe	120.514
+off	k0-pgr2	generation	9	wait-dirty	108.743
+off	k0-pgr2	generation	9	wait-both	105.593
+off	k0-pgr2	generation	9	wait-dedupe	102.582
+off	k0-pgr2	generation	10	wait-both	104.466
+off	k0-pgr2	generation	10	wait-dirty	100.830
+off	k0-pgr2	generation	10	wait-dedupe	104.562
+off	k0-pgr2	generation	11	wait-both	101.213
+off	k0-pgr2	generation	11	wait-dedupe	108.666
+off	k0-pgr2	generation	11	wait-dirty	104.243
+off	k0-pgr2	generation	12	wait-both	105.835
+off	k0-pgr2	generation	12	wait-dedupe	105.279
+off	k0-pgr2	generation	12	wait-dirty	107.867
+off	k0-pgr2	generation	13	wait-dedupe	108.530
+off	k0-pgr2	generation	13	wait-dirty	102.523
+off	k0-pgr2	generation	13	wait-both	115.047
+off	k0-pgr2	generation	14	wait-both	109.764
+off	k0-pgr2	generation	14	wait-dedupe	109.686
+off	k0-pgr2	generation	14	wait-dirty	106.054
+off	k0-pgr2	generation	15	wait-dedupe	103.304
+off	k0-pgr2	generation	15	wait-dirty	100.872
+off	k0-pgr2	generation	15	wait-both	99.587
+off	k0-pgr2	generation	16	wait-dedupe	101.483
+off	k0-pgr2	generation	16	wait-dirty	100.111
+off	k0-pgr2	generation	16	wait-both	102.085
+off	k0-pgr2	generation	17	wait-dedupe	105.885
+off	k0-pgr2	generation	17	wait-both	105.483
+off	k0-pgr2	generation	17	wait-dirty	106.529
+off	k0-pgr2	generation	18	wait-both	104.443
+off	k0-pgr2	generation	18	wait-dirty	103.964
+off	k0-pgr2	generation	18	wait-dedupe	102.949
+off	k0-pgr2	generation	19	wait-dedupe	104.922
+off	k0-pgr2	generation	19	wait-dirty	100.884
+off	k0-pgr2	generation	19	wait-both	106.301
+off	k0-pgr2	generation	20	wait-both	111.210
+off	k0-pgr2	generation	20	wait-dedupe	105.300
+off	k0-pgr2	generation	20	wait-dirty	114.292
+off	k0-pgr2	generation	21	wait-both	146.375
+off	k0-pgr2	generation	21	wait-dedupe	127.194
+off	k0-pgr2	generation	21	wait-dirty	177.501
+off	k0-pgr2	generation	22	wait-dedupe	136.370
+off	k0-pgr2	generation	22	wait-both	156.204
+off	k0-pgr2	generation	22	wait-dirty	138.286
+off	k0-pgr2	generation	23	wait-both	151.832
+off	k0-pgr2	generation	23	wait-dedupe	126.948
+off	k0-pgr2	generation	23	wait-dirty	149.270
+off	k0-pgr2	generation	24	wait-both	163.404
+off	k0-pgr2	generation	24	wait-dirty	124.782
+off	k0-pgr2	generation	24	wait-dedupe	124.369
+off	k0-pgr2	generation	25	wait-both	120.064
+off	k0-pgr2	generation	25	wait-dedupe	120.933
+off	k0-pgr2	generation	25	wait-dirty	143.899
+off	k0-pgr2	generation	26	wait-both	114.609
+off	k0-pgr2	generation	26	wait-dirty	117.740
+off	k0-pgr2	generation	26	wait-dedupe	115.036
+off	k0-pgr2	generation	27	wait-dirty	121.711
+off	k0-pgr2	generation	27	wait-both	125.055
+off	k0-pgr2	generation	27	wait-dedupe	121.910
+off	k0-pgr2	generation	28	wait-dedupe	125.394
+off	k0-pgr2	generation	28	wait-dirty	144.889
+off	k0-pgr2	generation	28	wait-both	138.216
+off	k0-pgr2	generation	29	wait-both	129.684
+off	k0-pgr2	generation	29	wait-dedupe	129.004
+off	k0-pgr2	generation	29	wait-dirty	124.643
+off	k0-pgr2	generation	30	wait-dirty	122.706
+off	k0-pgr2	generation	30	wait-dedupe	161.385
+off	k0-pgr2	generation	30	wait-both	139.776
+off	k0-pgr2	generation	31	wait-dirty	127.275
+off	k0-pgr2	generation	31	wait-both	131.254
+off	k0-pgr2	generation	31	wait-dedupe	121.343
+off	k0-pgr2	generation	32	wait-dirty	116.381
+off	k0-pgr2	generation	32	wait-dedupe	125.225
+off	k0-pgr2	generation	32	wait-both	134.292
+off	k0-pgr2	generation	33	wait-dirty	122.047
+off	k0-pgr2	generation	33	wait-both	119.254
+off	k0-pgr2	generation	33	wait-dedupe	118.204
+off	k0-pgr2	generation	34	wait-dedupe	106.069
+off	k0-pgr2	generation	34	wait-dirty	112.424
+off	k0-pgr2	generation	34	wait-both	143.982
+off	k0-pgr2	generation	35	wait-dirty	118.202
+off	k0-pgr2	generation	35	wait-dedupe	114.550
+off	k0-pgr2	generation	35	wait-both	116.271
+off	k0-pgr2	generation	36	wait-dirty	115.107
+off	k0-pgr2	generation	36	wait-both	125.590
+off	k0-pgr2	generation	36	wait-dedupe	138.379
+off	k0-pgr2	generation	37	wait-dirty	122.273
+off	k0-pgr2	generation	37	wait-dedupe	124.271
+off	k0-pgr2	generation	37	wait-both	113.430
+off	k0-pgr2	generation	38	wait-both	114.343
+off	k0-pgr2	generation	38	wait-dirty	119.612
+off	k0-pgr2	generation	38	wait-dedupe	118.096
+off	k0-pgr2	generation	39	wait-dirty	110.799
+off	k0-pgr2	generation	39	wait-dedupe	128.400
+off	k0-pgr2	generation	39	wait-both	138.173
+off	k0-pgr2	wait planning	0	wait-both	0.819
+off	k0-pgr2	wait planning	0	wait-dedupe	1.226
+off	k0-pgr2	wait planning	0	wait-dirty	0.826
+off	k0-pgr2	wait planning	1	wait-dedupe	0.974
+off	k0-pgr2	wait planning	1	wait-dirty	0.813
+off	k0-pgr2	wait planning	1	wait-both	1.651
+off	k0-pgr2	wait planning	2	wait-dedupe	0.998
+off	k0-pgr2	wait planning	2	wait-dirty	0.873
+off	k0-pgr2	wait planning	2	wait-both	0.968
+off	k0-pgr2	wait planning	3	wait-dedupe	0.938
+off	k0-pgr2	wait planning	3	wait-both	0.878
+off	k0-pgr2	wait planning	3	wait-dirty	1.136
+off	k0-pgr2	wait planning	4	wait-dedupe	1.186
+off	k0-pgr2	wait planning	4	wait-dirty	0.959
+off	k0-pgr2	wait planning	4	wait-both	1.164
+off	k0-pgr2	wait planning	5	wait-dedupe	0.882
+off	k0-pgr2	wait planning	5	wait-dirty	0.878
+off	k0-pgr2	wait planning	5	wait-both	0.963
+off	k0-pgr2	wait planning	6	wait-dedupe	0.933
+off	k0-pgr2	wait planning	6	wait-dirty	0.826
+off	k0-pgr2	wait planning	6	wait-both	0.986
+off	k0-pgr2	wait planning	7	wait-both	1.131
+off	k0-pgr2	wait planning	7	wait-dedupe	1.284
+off	k0-pgr2	wait planning	7	wait-dirty	0.906
+off	k0-pgr2	wait planning	8	wait-dirty	0.993
+off	k0-pgr2	wait planning	8	wait-both	1.308
+off	k0-pgr2	wait planning	8	wait-dedupe	1.197
+off	k0-pgr2	wait planning	9	wait-both	1.431
+off	k0-pgr2	wait planning	9	wait-dedupe	1.810
+off	k0-pgr2	wait planning	9	wait-dirty	1.845
+off	k0-pgr2	wait planning	10	wait-dirty	1.146
+off	k0-pgr2	wait planning	10	wait-dedupe	1.977
+off	k0-pgr2	wait planning	10	wait-both	1.102
+off	k0-pgr2	wait planning	11	wait-dedupe	1.212
+off	k0-pgr2	wait planning	11	wait-both	1.098
+off	k0-pgr2	wait planning	11	wait-dirty	1.171
+off	k0-pgr2	wait planning	12	wait-dirty	1.375
+off	k0-pgr2	wait planning	12	wait-both	1.037
+off	k0-pgr2	wait planning	12	wait-dedupe	1.076
+off	k0-pgr2	wait planning	13	wait-dirty	0.859
+off	k0-pgr2	wait planning	13	wait-dedupe	1.385
+off	k0-pgr2	wait planning	13	wait-both	1.370
+off	k0-pgr2	wait planning	14	wait-dirty	1.372
+off	k0-pgr2	wait planning	14	wait-dedupe	0.942
+off	k0-pgr2	wait planning	14	wait-both	0.942
+off	k0-pgr2	wait planning	15	wait-dedupe	1.015
+off	k0-pgr2	wait planning	15	wait-dirty	0.790
+off	k0-pgr2	wait planning	15	wait-both	0.925
+off	k0-pgr2	wait planning	16	wait-dedupe	0.809
+off	k0-pgr2	wait planning	16	wait-dirty	0.715
+off	k0-pgr2	wait planning	16	wait-both	0.777
+off	k0-pgr2	wait planning	17	wait-dirty	0.733
+off	k0-pgr2	wait planning	17	wait-dedupe	0.799
+off	k0-pgr2	wait planning	17	wait-both	0.879
+off	k0-pgr2	wait planning	18	wait-dedupe	0.987
+off	k0-pgr2	wait planning	18	wait-both	1.103
+off	k0-pgr2	wait planning	18	wait-dirty	1.312
+off	k0-pgr2	wait planning	19	wait-dedupe	0.849
+off	k0-pgr2	wait planning	19	wait-both	0.821
+off	k0-pgr2	wait planning	19	wait-dirty	0.861
+off	k0-pgr2	wait planning	20	wait-dedupe	1.283
+off	k0-pgr2	wait planning	20	wait-dirty	0.734
+off	k0-pgr2	wait planning	20	wait-both	0.883
+off	k0-pgr2	wait planning	21	wait-dedupe	1.023
+off	k0-pgr2	wait planning	21	wait-both	1.047
+off	k0-pgr2	wait planning	21	wait-dirty	1.035
+off	k0-pgr2	wait planning	22	wait-dirty	1.093
+off	k0-pgr2	wait planning	22	wait-both	1.081
+off	k0-pgr2	wait planning	22	wait-dedupe	1.165
+off	k0-pgr2	wait planning	23	wait-dedupe	1.325
+off	k0-pgr2	wait planning	23	wait-dirty	0.959
+off	k0-pgr2	wait planning	23	wait-both	1.115
+off	k0-pgr2	wait planning	24	wait-dirty	0.991
+off	k0-pgr2	wait planning	24	wait-dedupe	1.160
+off	k0-pgr2	wait planning	24	wait-both	1.444
+off	k0-pgr2	wait planning	25	wait-dedupe	0.919
+off	k0-pgr2	wait planning	25	wait-both	1.115
+off	k0-pgr2	wait planning	25	wait-dirty	0.975
+off	k0-pgr2	wait planning	26	wait-dirty	0.835
+off	k0-pgr2	wait planning	26	wait-dedupe	1.162
+off	k0-pgr2	wait planning	26	wait-both	1.148
+off	k0-pgr2	wait planning	27	wait-both	1.475
+off	k0-pgr2	wait planning	27	wait-dedupe	1.071
+off	k0-pgr2	wait planning	27	wait-dirty	1.027
+off	k0-pgr2	wait planning	28	wait-both	0.900
+off	k0-pgr2	wait planning	28	wait-dirty	1.380
+off	k0-pgr2	wait planning	28	wait-dedupe	1.042
+off	k0-pgr2	wait planning	29	wait-both	1.083
+off	k0-pgr2	wait planning	29	wait-dirty	0.971
+off	k0-pgr2	wait planning	29	wait-dedupe	0.886
+off	k1	generation	0	wait-dedupe	156.383
+off	k1	generation	0	wait-both	164.218
+off	k1	generation	0	wait-dirty	140.634
+off	k1	generation	1	wait-both	135.132
+off	k1	generation	1	wait-dedupe	137.105
+off	k1	generation	1	wait-dirty	131.423
+off	k1	generation	2	wait-dirty	128.354
+off	k1	generation	2	wait-both	149.255
+off	k1	generation	2	wait-dedupe	126.480
+off	k1	generation	3	wait-dirty	124.300
+off	k1	generation	3	wait-dedupe	122.921
+off	k1	generation	3	wait-both	125.252
+off	k1	generation	4	wait-dedupe	124.870
+off	k1	generation	4	wait-both	145.735
+off	k1	generation	4	wait-dirty	142.277
+off	k1	generation	5	wait-dirty	128.357
+off	k1	generation	5	wait-dedupe	131.432
+off	k1	generation	5	wait-both	172.980
+off	k1	generation	6	wait-dirty	138.535
+off	k1	generation	6	wait-both	144.601
+off	k1	generation	6	wait-dedupe	132.302
+off	k1	generation	7	wait-both	134.738
+off	k1	generation	7	wait-dedupe	132.588
+off	k1	generation	7	wait-dirty	134.101
+off	k1	generation	8	wait-dedupe	174.452
+off	k1	generation	8	wait-dirty	149.680
+off	k1	generation	8	wait-both	155.542
+off	k1	generation	9	wait-dirty	145.547
+off	k1	generation	9	wait-dedupe	142.674
+off	k1	generation	9	wait-both	144.948
+off	k1	generation	10	wait-dedupe	153.874
+off	k1	generation	10	wait-dirty	154.364
+off	k1	generation	10	wait-both	140.787
+off	k1	generation	11	wait-both	141.709
+off	k1	generation	11	wait-dedupe	164.678
+off	k1	generation	11	wait-dirty	141.824
+off	k1	generation	12	wait-dirty	149.815
+off	k1	generation	12	wait-dedupe	137.164
+off	k1	generation	12	wait-both	119.344
+off	k1	generation	13	wait-dedupe	115.886
+off	k1	generation	13	wait-dirty	147.652
+off	k1	generation	13	wait-both	132.466
+off	k1	generation	14	wait-both	123.536
+off	k1	generation	14	wait-dirty	125.256
+off	k1	generation	14	wait-dedupe	121.569
+off	k1	generation	15	wait-dirty	123.792
+off	k1	generation	15	wait-both	127.195
+off	k1	generation	15	wait-dedupe	116.125
+off	k1	generation	16	wait-both	112.663
+off	k1	generation	16	wait-dedupe	115.039
+off	k1	generation	16	wait-dirty	116.396
+off	k1	generation	17	wait-both	117.269
+off	k1	generation	17	wait-dirty	119.374
+off	k1	generation	17	wait-dedupe	158.876
+off	k1	generation	18	wait-dedupe	127.423
+off	k1	generation	18	wait-dirty	125.169
+off	k1	generation	18	wait-both	130.679
+off	k1	generation	19	wait-dirty	129.929
+off	k1	generation	19	wait-both	140.302
+off	k1	generation	19	wait-dedupe	140.822
+off	k1	generation	20	wait-dirty	122.666
+off	k1	generation	20	wait-dedupe	133.339
+off	k1	generation	20	wait-both	127.165
+off	k1	generation	21	wait-both	131.722
+off	k1	generation	21	wait-dirty	143.424
+off	k1	generation	21	wait-dedupe	125.822
+off	k1	generation	22	wait-both	122.933
+off	k1	generation	22	wait-dedupe	136.447
+off	k1	generation	22	wait-dirty	152.428
+off	k1	generation	23	wait-both	145.817
+off	k1	generation	23	wait-dedupe	144.774
+off	k1	generation	23	wait-dirty	134.342
+off	k1	generation	24	wait-both	129.801
+off	k1	generation	24	wait-dirty	159.619
+off	k1	generation	24	wait-dedupe	118.698
+off	k1	generation	25	wait-both	130.240
+off	k1	generation	25	wait-dirty	126.204
+off	k1	generation	25	wait-dedupe	122.131
+off	k1	generation	26	wait-dedupe	115.711
+off	k1	generation	26	wait-both	118.973
+off	k1	generation	26	wait-dirty	118.381
+off	k1	generation	27	wait-dirty	114.495
+off	k1	generation	27	wait-both	116.413
+off	k1	generation	27	wait-dedupe	118.987
+off	k1	generation	28	wait-dedupe	129.129
+off	k1	generation	28	wait-dirty	146.315
+off	k1	generation	28	wait-both	120.498
+off	k1	generation	29	wait-both	128.643
+off	k1	generation	29	wait-dedupe	154.124
+off	k1	generation	29	wait-dirty	147.372
+off	k1	generation	30	wait-dirty	165.839
+off	k1	generation	30	wait-both	159.184
+off	k1	generation	30	wait-dedupe	136.383
+off	k1	generation	31	wait-dedupe	145.038
+off	k1	generation	31	wait-both	127.190
+off	k1	generation	31	wait-dirty	143.129
+off	k1	generation	32	wait-dirty	135.139
+off	k1	generation	32	wait-both	125.436
+off	k1	generation	32	wait-dedupe	122.702
+off	k1	generation	33	wait-both	121.738
+off	k1	generation	33	wait-dedupe	153.776
+off	k1	generation	33	wait-dirty	139.379
+off	k1	generation	34	wait-dirty	137.525
+off	k1	generation	34	wait-both	142.487
+off	k1	generation	34	wait-dedupe	145.718
+off	k1	generation	35	wait-dirty	147.206
+off	k1	generation	35	wait-both	141.314
+off	k1	generation	35	wait-dedupe	164.331
+off	k1	generation	36	wait-both	168.669
+off	k1	generation	36	wait-dedupe	160.443
+off	k1	generation	36	wait-dirty	142.423
+off	k1	generation	37	wait-dirty	141.246
+off	k1	generation	37	wait-both	154.297
+off	k1	generation	37	wait-dedupe	151.170
+off	k1	generation	38	wait-dedupe	143.499
+off	k1	generation	38	wait-dirty	147.639
+off	k1	generation	38	wait-both	147.484
+off	k1	generation	39	wait-both	145.855
+off	k1	generation	39	wait-dedupe	145.201
+off	k1	generation	39	wait-dirty	183.133
+off	k1	wait planning	0	wait-both	2.090
+off	k1	wait planning	0	wait-dedupe	1.704
+off	k1	wait planning	0	wait-dirty	1.742
+off	k1	wait planning	1	wait-both	1.991
+off	k1	wait planning	1	wait-dedupe	1.756
+off	k1	wait planning	1	wait-dirty	2.259
+off	k1	wait planning	2	wait-dedupe	1.630
+off	k1	wait planning	2	wait-dirty	1.576
+off	k1	wait planning	2	wait-both	2.818
+off	k1	wait planning	3	wait-dirty	2.502
+off	k1	wait planning	3	wait-dedupe	2.418
+off	k1	wait planning	3	wait-both	2.358
+off	k1	wait planning	4	wait-both	2.102
+off	k1	wait planning	4	wait-dirty	2.214
+off	k1	wait planning	4	wait-dedupe	1.787
+off	k1	wait planning	5	wait-dedupe	1.705
+off	k1	wait planning	5	wait-dirty	1.641
+off	k1	wait planning	5	wait-both	2.571
+off	k1	wait planning	6	wait-both	1.936
+off	k1	wait planning	6	wait-dedupe	1.709
+off	k1	wait planning	6	wait-dirty	1.767
+off	k1	wait planning	7	wait-dedupe	2.355
+off	k1	wait planning	7	wait-both	2.238
+off	k1	wait planning	7	wait-dirty	2.504
+off	k1	wait planning	8	wait-dirty	1.598
+off	k1	wait planning	8	wait-dedupe	1.754
+off	k1	wait planning	8	wait-both	1.610
+off	k1	wait planning	9	wait-dedupe	1.990
+off	k1	wait planning	9	wait-both	1.638
+off	k1	wait planning	9	wait-dirty	2.182
+off	k1	wait planning	10	wait-dedupe	3.100
+off	k1	wait planning	10	wait-dirty	2.640
+off	k1	wait planning	10	wait-both	2.163
+off	k1	wait planning	11	wait-dedupe	2.189
+off	k1	wait planning	11	wait-both	1.690
+off	k1	wait planning	11	wait-dirty	1.892
+off	k1	wait planning	12	wait-both	1.913
+off	k1	wait planning	12	wait-dedupe	2.674
+off	k1	wait planning	12	wait-dirty	2.422
+off	k1	wait planning	13	wait-dirty	2.193
+off	k1	wait planning	13	wait-both	2.429
+off	k1	wait planning	13	wait-dedupe	2.568
+off	k1	wait planning	14	wait-dirty	2.209
+off	k1	wait planning	14	wait-dedupe	1.819
+off	k1	wait planning	14	wait-both	2.961
+off	k1	wait planning	15	wait-dedupe	3.158
+off	k1	wait planning	15	wait-both	3.066
+off	k1	wait planning	15	wait-dirty	2.293
+off	k1	wait planning	16	wait-dirty	2.025
+off	k1	wait planning	16	wait-dedupe	2.324
+off	k1	wait planning	16	wait-both	2.562
+off	k1	wait planning	17	wait-dedupe	1.997
+off	k1	wait planning	17	wait-both	2.084
+off	k1	wait planning	17	wait-dirty	1.936
+off	k1	wait planning	18	wait-both	3.968
+off	k1	wait planning	18	wait-dirty	1.910
+off	k1	wait planning	18	wait-dedupe	1.772
+off	k1	wait planning	19	wait-dedupe	1.922
+off	k1	wait planning	19	wait-both	1.947
+off	k1	wait planning	19	wait-dirty	1.696
+off	k1	wait planning	20	wait-dedupe	2.080
+off	k1	wait planning	20	wait-both	1.910
+off	k1	wait planning	20	wait-dirty	2.120
+off	k1	wait planning	21	wait-dedupe	2.184
+off	k1	wait planning	21	wait-dirty	2.066
+off	k1	wait planning	21	wait-both	2.901
+off	k1	wait planning	22	wait-dedupe	2.323
+off	k1	wait planning	22	wait-dirty	2.994
+off	k1	wait planning	22	wait-both	2.592
+off	k1	wait planning	23	wait-dedupe	2.360
+off	k1	wait planning	23	wait-both	1.998
+off	k1	wait planning	23	wait-dirty	1.555
+off	k1	wait planning	24	wait-both	1.812
+off	k1	wait planning	24	wait-dirty	1.983
+off	k1	wait planning	24	wait-dedupe	1.983
+off	k1	wait planning	25	wait-dedupe	1.839
+off	k1	wait planning	25	wait-dirty	1.960
+off	k1	wait planning	25	wait-both	1.948
+off	k1	wait planning	26	wait-dirty	2.021
+off	k1	wait planning	26	wait-dedupe	1.979
+off	k1	wait planning	26	wait-both	1.754
+off	k1	wait planning	27	wait-dedupe	2.020
+off	k1	wait planning	27	wait-both	2.001
+off	k1	wait planning	27	wait-dirty	1.585
+off	k1	wait planning	28	wait-both	1.771
+off	k1	wait planning	28	wait-dirty	1.777
+off	k1	wait planning	28	wait-dedupe	2.007
+off	k1	wait planning	29	wait-both	2.139
+off	k1	wait planning	29	wait-dirty	1.858
+off	k1	wait planning	29	wait-dedupe	2.074

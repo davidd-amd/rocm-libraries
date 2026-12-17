@@ -1,0 +1,33 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -419,10 +419,12 @@
+     };
+
++    llvm::BitVector dirty(block_count);
++    dirty.set(entry.getNumber());
+     for (unsigned iteration = 0; iteration < 256; ++iteration) {
+-        bool changed = false;
+         for (const auto& block : function) {
+             const auto index = block.getNumber();
+-            if (!scope.test(index))
+-                continue;
++            if (!dirty.test(index))
++                continue;
++            dirty.reset(index);
+             auto pending = incoming(block);
+             if (pending.empty())
+@@ -432,8 +434,10 @@
+             if (!exit || *exit != outgoing) {
+                 exit = std::move(outgoing);
+-                changed = true;
+-            }
+-        }
+-        if (changed)
++                for (const auto* successor : block.successors())
++                    if (scope.test(successor->getNumber()))
++                        dirty.set(successor->getNumber());
++            }
++        }
++        if (dirty.any())
+             continue;
+         std::vector<wait_site> plan;

@@ -1,0 +1,14 @@
+--- a/tests/llvm-k0-wait-pass-through.cpp
++++ b/tests/llvm-k0-wait-pass-through.cpp
+@@ -411,7 +411,8 @@
+                 continue;
+             for (const auto& old : *exit) {
+-                predecessor_queue seeded{pred, old.operations};
+-                if (std::find(pending.begin(), pending.end(), seeded) == pending.end())
+-                    pending.push_back(std::move(seeded));
++                if (std::none_of(pending.begin(), pending.end(), [&](const auto& candidate) {
++                        return candidate.predecessor == pred && candidate.operations == old.operations;
++                    }))
++                    pending.push_back({pred, old.operations});
+             }
+         }
