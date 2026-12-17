@@ -1,0 +1,74 @@
+--- a/llvm/lib/Analysis/ValueTracking.cpp
++++ b/llvm/lib/Analysis/ValueTracking.cpp
+@@ -13,0 +14 @@
++#include "llvm/IR/CFG.h"
+@@ -84,0 +86,9 @@
++#include <cstdlib>
++namespace {
++const unsigned TLBitsMode = [] {
++  const char *Mode = std::getenv("TL_BITS_MODE");
++  return Mode ? std::strtoul(Mode, nullptr, 10) : 0;
++}();
++const bool TLBitsAudit = std::getenv("TL_BITS_AUDIT") != nullptr;
++}
++
+@@ -711,0 +722,2 @@
++  if ((TLBitsMode & 4) && !isa<Constant>(RHS))
++    return;
+@@ -879,0 +892,23 @@
++
++// Run the same predecessor test as DominatorTree::dominates(BasicBlockEdge, BB)
++// with the use's dominator node already available.
++static bool dominatesValueUse(const DominatorTree &DT, const BasicBlock *From,
++                              const BasicBlock *To, const DomTreeNode *Use) {
++  const DomTreeNode *ToNode = DT.getNode(To);
++  if (!DT.dominates(ToNode, Use))
++    return false;
++  if (To->getSinglePredecessor())
++    return true;
++  bool SeenEdge = false;
++  for (const BasicBlock *Pred : predecessors(To)) {
++    if (Pred == From) {
++      if (SeenEdge)
++        return false;
++      SeenEdge = true;
++    } else if (!DT.dominates(ToNode, DT.getNode(Pred))) {
++      return false;
++    }
++  }
++  return true;
++}
++
+@@ -891,3 +926,17 @@
+-    for (BranchInst *BI : Q.DC->conditionsFor(V)) {
+-      BasicBlockEdge Edge0(BI->getParent(), BI->getSuccessor(0));
+-      if (Q.DT->dominates(Edge0, Q.CxtI->getParent()))
++    const auto Conditions = Q.DC->conditionsFor(V);
++    const BasicBlock *UseBlock = Q.CxtI->getParent();
++    const DomTreeNode *UseNode = Conditions.empty() || !(TLBitsMode & 3)
++                                      ? nullptr : Q.DT->getNode(UseBlock);
++    for (BranchInst *BI : Conditions) {
++      const BasicBlock *Source = BI->getParent();
++      auto TestEdge = [&](unsigned I) {
++        const BasicBlock *Dest = BI->getSuccessor(I);
++        const BasicBlockEdge Edge(Source, Dest);
++        if (!(TLBitsMode & 2))
++          return Q.DT->dominates(Edge, UseBlock);
++        const bool Result = dominatesValueUse(*Q.DT, Source, Dest, UseNode);
++        if (TLBitsAudit && Result != Q.DT->dominates(Edge, UseBlock))
++          std::abort();
++        return Result;
++      };
++      if (TestEdge(0)) {
+@@ -896,3 +945,8 @@
+-
+-      BasicBlockEdge Edge1(BI->getParent(), BI->getSuccessor(1));
+-      if (Q.DT->dominates(Edge1, Q.CxtI->getParent()))
++        // A reachable use cannot be dominated by both outgoing edges.
++        if ((TLBitsMode & 1) && UseNode) {
++          if (TLBitsAudit && TestEdge(1))
++            std::abort();
++          continue;
++        }
++      }
++      if (TestEdge(1))

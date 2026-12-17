@@ -897,6 +897,12 @@ gfx950 and gfx1100. All 12 LLVM CTests passed in each LTO build.
 
 ### Known-bit calculation in the LLVM IR optimizer
 
+The branch-context follow-up compared three ways to reduce dominance
+or constant-pattern queries. The best BOLT case saved 0.87 ms, and
+other cases varied by request. The direct LLVM test matched stock
+known-bit masks for 2,034 value and use-block pairs.
+[Branch-context results](results/gfx90a-knownbits-context-20261216/README.md)
+
 Combining two small changes to `ValueTracking` saved 1.91–4.26 ms
 of median paired CPU generation time in separately trained BOLT
 executables. Without BOLT, the combined changes ranged from a 1.23 ms
