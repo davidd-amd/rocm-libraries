@@ -1,0 +1,4 @@
+phase	pinned_cpu	sibling_cpu	samples	cpu_median_ms	cpu_q1_ms	cpu_q3_ms	sibling_busy_percent
+quiet1	3	11	576	123.324	114.173	133.209	14.89
+busy	3	11	576	154.281	150.452	159.791	100.00
+quiet2	3	11	576	123.617	116.275	132.084	16.69

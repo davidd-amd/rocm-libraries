@@ -162,6 +162,60 @@ def pin_timing_cpu():
     cpu = min(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {cpu})
     print(f"Timing CPU: {cpu}", flush=True)
+    return cpu
+
+
+def timing_siblings(cpu):
+    path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
+    siblings = set()
+    try:
+        for item in path.read_text().strip().split(","):
+            start, _, end = item.partition("-")
+            siblings.update(range(int(start), int(end or start) + 1))
+    except (OSError, ValueError):
+        return ()
+    return tuple(sorted(siblings - {cpu}))
+
+
+def timing_cpu_ticks(cpus):
+    requested = {f"cpu{cpu}": cpu for cpu in cpus}
+    if not requested:
+        return {}
+    try:
+        counts = {}
+        with Path("/proc/stat").open() as source:
+            for line in source:
+                name, _, fields = line.partition(" ")
+                if name in requested:
+                    times = [int(field) for field in fields.split()[:8]]
+                    if len(times) == 8:
+                        # Guest time is already included in user and nice time.
+                        counts[requested[name]] = (sum(times), times[3] + times[4])
+        return counts
+    except (OSError, ValueError):
+        return {}
+
+
+def timing_context_table(file):
+    table = csv.writer(file, delimiter="\t", lineterminator="\n")
+    table.writerow(("device_lto", "bolt", "request", "timing_cpu",
+                    "sibling_cpu", "sibling_busy_ticks", "sibling_total_ticks"))
+    return table
+
+
+def record_timing_context(table, label, bolt, request, cpu, siblings, before):
+    after = timing_cpu_ticks(siblings)
+    if not siblings:
+        table.writerow((label, bolt, request, cpu, "", "", ""))
+    for sibling in siblings:
+        busy = total = ""
+        if sibling in before and sibling in after:
+            elapsed = after[sibling][0] - before[sibling][0]
+            idle = after[sibling][1] - before[sibling][1]
+            if 0 <= idle <= elapsed:
+                busy = elapsed - idle
+                total = elapsed
+        table.writerow((label, bolt, request, cpu, sibling, busy, total))
 
 
 def child_cpu_ms():
@@ -193,10 +247,12 @@ def prepare_verified(args, builds, work, requests, native):
 
 
 def benchmark(args, builds, requests, work, native):
-    pin_timing_cpu()
-    with (work / "timings.tsv").open("w") as output:
+    timing_cpu = pin_timing_cpu()
+    siblings = timing_siblings(timing_cpu)
+    with (work / "timings.tsv").open("w") as output, (work / "timing-context.tsv").open("w") as context:
         writer = csv.writer(output, delimiter="\t", lineterminator="\n")
         writer.writerow(("device_lto", "request", "round", "baseline_cpu_ms", "bolt_cpu_ms"))
+        topology = timing_context_table(context)
         for label, baseline, optimized in builds:
             case_dir = optimized.parent
             for name, request in requests.items():
@@ -204,6 +260,7 @@ def benchmark(args, builds, requests, work, native):
                 assembly = case_dir / "timed.s"
                 command = [*request, "--target", "gfx90a", "--output", assembly]
                 samples = []
+                before = timing_cpu_ticks(siblings)
                 for trial in range(args.rounds + 4):
                     order = (baseline, optimized) if trial % 2 == 0 else (optimized, baseline)
                     cpu = {}
@@ -213,6 +270,8 @@ def benchmark(args, builds, requests, work, native):
                     if trial >= 4:
                         samples.append((cpu[baseline], cpu[optimized]))
                         writer.writerow((label, name, trial - 3, *(f"{x:.3f}" for x in samples[-1])))
+                record_timing_context(topology, label, "paired", name, timing_cpu, siblings, before)
+                context.flush()
                 baseline_ms, bolt_ms = map(statistics.median, zip(*samples))
                 reduction = statistics.median(100 * (1 - new / old) for old, new in samples)
                 print(f"{label} {name}: {baseline_ms:.2f} ms -> {bolt_ms:.2f} ms ({reduction:+.1f}% reduction)",
@@ -249,11 +308,13 @@ def register_variants(args, stock_off, requests, work, native):
             generators[label]["off", variant] = raw
             generators[label]["on", variant] = optimized
 
-    pin_timing_cpu()
+    cpu = pin_timing_cpu()
+    siblings = timing_siblings(cpu)
     rng = Random(114)
-    with (work / "register-timings.tsv").open("w") as output:
+    with (work / "register-timings.tsv").open("w") as output, (work / "timing-context.tsv").open("w") as context:
         table = csv.writer(output, delimiter="\t", lineterminator="\n")
         table.writerow(("device_lto", "bolt", "request", "round", *variants))
+        topology = timing_context_table(context)
         for label, executables in generators.items():
             for state in ("off", "on"):
                 for name, request in requests.items():
@@ -261,6 +322,7 @@ def register_variants(args, stock_off, requests, work, native):
                     assembly = work / "register-timed.s"
                     command = [*request, "--target", "gfx90a", "--output", assembly]
                     deltas = {variant: [] for variant in variants[1:]}
+                    before = timing_cpu_ticks(siblings)
                     for trial in range(-4, args.rounds):
                         order = list(variants)
                         rng.shuffle(order)
@@ -272,6 +334,8 @@ def register_variants(args, stock_off, requests, work, native):
                                             *(f"{times[variant]:.3f}" for variant in variants)))
                             for variant, differences in deltas.items():
                                 differences.append(times[variant] - times["stock"])
+                    record_timing_context(topology, label, state, name, cpu, siblings, before)
+                    context.flush()
                     output.flush()
                     phase = f"{label}, BOLT {state}, {name}"
                     print(f"{phase}: " + ", ".join(f"{variant} {statistics.median(deltas[variant]):+.2f} ms"

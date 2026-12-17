@@ -211,7 +211,11 @@ with device LTO on and off across K0 prefetch 0, 1 and 2 and K1. For
 consistent comparisons, run it on an otherwise idle host. The default
 is 48 paired rounds. Set `TL_BOLT_BENCHMARK_ROUNDS` to change it.
 Each run prints a fresh directory under `$build_on/host-bolt/` containing
-the optimized binaries, checked artifacts and raw `timings.tsv`. The target
+the optimized binaries, checked artifacts and raw `timings.tsv`.
+The sibling CPU activity for each timing case is in `timing-context.tsv`.
+On the test host, keeping the sibling busy added about 31 ms to the same
+pinned K0 invocation. [SMT timing experiment](results/gfx90a-timing-smt-20261216/README.md)
+The target
 reuses verified BOLT outputs when the adapter executables, BOLT tools and
 workflow script match. It reruns the stock comparisons and timings on every
 invocation. Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training
