@@ -14,7 +14,6 @@
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
-constexpr unsigned mfma_k = 16;
 constexpr unsigned fragment_width = 4;
 constexpr unsigned lds_address_space = 3;
 constexpr unsigned wide_staging_elements = 4;
@@ -192,12 +191,12 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* k_base = ir.CreateAdd(inner_k, lane.k_lane);
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
     constexpr unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
-    static_assert(mfma_k % fragment_width == 0);
     static_assert(ordinary_lds_alignment % fragment_bytes == 0);
     static_assert(ordinary_lds_padding_bytes[0] % fragment_bytes == 0);
 
     // The A row, padding boundary and MFMA step must start on fragment boundaries.
-    if (config.depth_u % fragment_width || layout.padding_intervals[0] % fragment_bytes)
+    if (config.mfma[2] % fragment_width || config.depth_u % fragment_width ||
+        layout.padding_intervals[0] % fragment_bytes)
         throw std::invalid_argument("LDS A layout splits a matrix operand fragment");
     auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k_base);
     auto* a_base = lds_element(ir, layout, bank, 0, a_index);
@@ -398,7 +397,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, second, release);
 
     ir.SetInsertPoint(second);
-    auto* after_second = mfma(mfma_k, after_first);
+    auto* after_second = mfma(split.matrix_k, after_first);
     ir.CreateBr(release);
 
     ir.SetInsertPoint(release);
@@ -481,7 +480,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
                                lds_publication publication, bool wide_k_tail) {
-    if (config.depth_u != 2 * mfma_k || split.depth_u != config.depth_u)
+    if (split.matrix_k != config.mfma[2] || config.depth_u != 2 * split.matrix_k ||
+        split.depth_u != config.depth_u)
         throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
 
     auto* function = ir.GetInsertBlock()->getParent();

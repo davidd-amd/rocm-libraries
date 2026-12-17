@@ -168,10 +168,12 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count, unsigned wave_size)
 {
     const auto [tile_m, tile_n] = config.macro_tile;
+    const unsigned matrix_m = config.mfma[0];
+    const unsigned matrix_n = config.mfma[1];
     constexpr unsigned elements_per_lane = 4;
     if (config.mfma != std::array{matrix_tile, matrix_tile, matrix_tile} ||
-        tile_m == 0 || tile_n == 0 || tile_m % matrix_tile || tile_n % matrix_tile ||
-        config.max_workgroup_size != wave_size * (tile_m / matrix_tile) * (tile_n / matrix_tile))
+        tile_m == 0 || tile_n == 0 || tile_m % matrix_m || tile_n % matrix_n ||
+        config.max_workgroup_size != wave_size * (tile_m / matrix_m) * (tile_n / matrix_n))
         throw std::invalid_argument("ordinary LLVM traversal requires 16x16x16 MFMA wave tiles");
 
     const auto groups = [&](llvm::Value* extent, unsigned tile, llvm::StringRef name) -> llvm::Value* {
@@ -198,21 +200,22 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
 
     auto* lane = ir.CreateURem(workitem, ir.getInt32(wave_size));
     auto* wave = ir.CreateUDiv(workitem, ir.getInt32(wave_size));
-    auto* waves_m = ir.getInt32(tile_m / matrix_tile);
+    auto* waves_m = ir.getInt32(tile_m / matrix_m);
     auto* wave_m = ir.CreateURem(wave, waves_m);
     auto* wave_n = ir.CreateUDiv(wave, waves_m);
-    auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_tile));
-    auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_tile));
+    auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_m));
+    auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_m));
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
     const bool wave32 = wave_size == 32;
     auto* output_column_offset = wave32 ? lane_group : lane_group_base;
     auto* operand_k_offset = wave32 ? ir.getInt32(0) : lane_group_base;
-    const auto wave_base = [&](llvm::Value* tile, unsigned tile_size, llvm::Value* wave_index) {
+    const auto wave_base = [&](llvm::Value* tile, unsigned tile_size, llvm::Value* wave_index,
+                               unsigned matrix_dimension) {
         return ir.CreateAdd(ir.CreateMul(tile, ir.getInt32(tile_size)),
-                            ir.CreateMul(wave_index, ir.getInt32(matrix_tile)));
+                            ir.CreateMul(wave_index, ir.getInt32(matrix_dimension)));
     };
-    auto* row_base = wave_base(tile_x, tile_m, wave_m);
-    auto* column_base = wave_base(tile_y, tile_n, wave_n);
+    auto* row_base = wave_base(tile_x, tile_m, wave_m, matrix_m);
+    auto* column_base = wave_base(tile_y, tile_n, wave_n, matrix_n);
     return {batch,
             ir.CreateAdd(row_base, lane_coordinate, "row"),
             ir.CreateAdd(column_base, lane_coordinate, "operand.column"),
@@ -225,7 +228,8 @@ split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
                            llvm::Value* packed_stagger)
 {
-    if (config.mfma[2] != matrix_tile || !config.depth_u || config.depth_u % matrix_tile)
+    const unsigned matrix_k = config.mfma[2];
+    if (matrix_k != matrix_tile || !config.depth_u || config.depth_u % matrix_k)
         throw std::invalid_argument("DepthU must contain complete LLVM 16-element MFMA steps");
 
     auto* zero = ir.getInt32(0);
@@ -250,7 +254,7 @@ split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
     auto* tail_elements = ir.CreateSelect(owns_tail, remainder_k, zero, "split.tail");
     auto* tail_start = ir.CreateMul(blocks, depth);
     return {first_block, stride, local_blocks, tail_start, tail_elements,
-            stagger_rotation(ir, lane, local_blocks, packed_stagger), config.depth_u};
+            stagger_rotation(ir, lane, local_blocks, packed_stagger), config.depth_u, matrix_k};
 }
 
 }

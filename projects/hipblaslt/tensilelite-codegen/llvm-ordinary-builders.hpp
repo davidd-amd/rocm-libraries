@@ -46,6 +46,7 @@ struct traversal {
 struct split_plan {
     llvm::Value *first_block, *block_stride, *full_blocks, *tail_start, *tail_elements, *rotation;
     unsigned depth_u;
+    unsigned matrix_k;
 };
 
 struct reduction_step {

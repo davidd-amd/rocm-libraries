@@ -75,7 +75,7 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
 reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm::Value* step)
 {
     auto* word = ir.getInt64Ty();
-    auto* steps_per_block = ir.getInt64(split.depth_u / k_per_mfma);
+    auto* steps_per_block = ir.getInt64(split.depth_u / split.matrix_k);
     auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
     auto* full_steps = ir.CreateMul(full_blocks, steps_per_block);
     auto* is_full = ir.CreateICmpULT(step, full_steps);
@@ -89,11 +89,11 @@ reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm
     auto* global_block = ir.CreateAdd(ir.CreateZExt(split.first_block, word),
         ir.CreateMul(local_block, ir.CreateZExt(split.block_stride, word)));
     auto* full_k = ir.CreateAdd(ir.CreateMul(global_block, ir.getInt64(split.depth_u)),
-                                ir.CreateMul(inner_step, ir.getInt64(k_per_mfma)));
-    auto* tail_offset = ir.CreateMul(ir.CreateSub(step, full_steps), ir.getInt64(k_per_mfma));
+                                ir.CreateMul(inner_step, ir.getInt64(split.matrix_k)));
+    auto* tail_offset = ir.CreateMul(ir.CreateSub(step, full_steps), ir.getInt64(split.matrix_k));
     auto* tail_k = ir.CreateAdd(ir.CreateZExt(split.tail_start, word), tail_offset);
-    auto* tail_count = ir.CreateAdd(ir.CreateZExt(split.tail_elements, word), ir.getInt64(k_per_mfma - 1));
-    auto* tail_steps = ir.CreateUDiv(tail_count, ir.getInt64(k_per_mfma));
+    auto* tail_count = ir.CreateAdd(ir.CreateZExt(split.tail_elements, word), ir.getInt64(split.matrix_k - 1));
+    auto* tail_steps = ir.CreateUDiv(tail_count, ir.getInt64(split.matrix_k));
     auto* active = ir.CreateICmpULT(step, ir.CreateAdd(full_steps, tail_steps));
     return {ir.CreateSelect(is_full, full_k, tail_k, "k.tile"), active};
 }

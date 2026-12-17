@@ -81,7 +81,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
         } else {
             auto* odd = ir.CreateTrunc(step, ir.getInt1Ty());
             const auto input = ordinary::read_lds(ir, config, lds, lane,
-                ir.CreateSelect(odd, ir.getInt32(16), ir.getInt32(0)), bank, llvm::Align(2));
+                ir.CreateSelect(odd, ir.getInt32(split.matrix_k), ir.getInt32(0)), bank, llvm::Align(2));
             auto* values = function->getArg(5);
             ir.CreateAlignedStore(input.a, values, llvm::Align(2));
             ir.CreateAlignedStore(input.b, ir.CreateGEP(ir.getHalfTy(), values, ir.getInt32(4)), llvm::Align(2));
