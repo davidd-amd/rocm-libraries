@@ -101,11 +101,20 @@ struct operands {
     llvm::Value *a, *b;
 };
 
+struct wmma_staging {
+    bool wide_a = false;
+    llvm::Value* b_tile = nullptr;
+    llvm::Value* workitem = nullptr;
+    unsigned b_columns = 0;
+};
+
+llvm::Value* create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads);
+void emit_workgroup_barrier(ir_builder& ir);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
-                       const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, bool wide_a = false);
+                       const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, wmma_staging staging = {});
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
                             const matrix_view& a, const matrix_view& b,
-                            const split_plan* split = nullptr, bool wide_a = false);
+                            const split_plan* split = nullptr, wmma_staging staging = {});
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,

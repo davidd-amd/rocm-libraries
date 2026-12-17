@@ -15,6 +15,39 @@ from test_llvm_k0_yaml_prefetch import K0_YAML
 from test_llvm_ordinary_kernel import assemble, kernel_descriptor
 
 
+def lds_bytes(staging):
+    return 2048 if staging in ('wide-b', 'wide') else 0
+
+
+def verify_staging(instructions, staging):
+    ops = [line.strip() for line in instructions.splitlines()]
+    wide = [i for i, op in enumerate(ops) if op.startswith('global_load_b128 ')]
+    has_a = staging in ('wide-a', 'wide')
+    has_b = lds_bytes(staging) != 0
+    if len(wide) != 2 * has_a + has_b:
+        raise ValueError(f'gfx1250 {staging} has an unexpected number of 128-bit global loads')
+    if has_a and not any('offset:32' in ops[i] for i in wide):
+        raise ValueError(f'gfx1250 {staging} is missing the second eight-element A fragment')
+    if not any(op.startswith('global_load_u16 ') for op in ops):
+        raise ValueError(f'gfx1250 {staging} is missing its scalar fallback')
+    if not has_b:
+        return
+
+    stores = [i for i, op in enumerate(ops) if op.startswith('ds_store_b128 ')]
+    reads = [i for i, op in enumerate(ops) if op.startswith('ds_load_u16 ')]
+    signals = [i for i, op in enumerate(ops) if op == 's_barrier_signal -1']
+    barriers = [i for i, op in enumerate(ops) if op == 's_barrier_wait -1']
+    if len(stores) != 1 or len(reads) != 16 or len(signals) != 2 or len(barriers) != 2:
+        raise ValueError(f'gfx1250 {staging} is missing the LDS B tile publication or reuse barrier')
+    store, = stores
+    if not wide[-1] < store < signals[0] < barriers[0] < reads[0] <= reads[-1] < signals[1] < barriers[1]:
+        raise ValueError(f'gfx1250 {staging} does not publish and read its LDS B tile in order')
+    if ('s_wait_loadcnt 0x0' not in ops[wide[-1] + 1:store] or
+            's_wait_dscnt 0x0' not in ops[store + 1:signals[0]] or
+            's_wait_dscnt 0x0' not in ops[reads[-1] + 1:signals[1]]):
+        raise ValueError(f'gfx1250 {staging} does not complete each LDS dependency before use')
+
+
 def check(args, work):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
@@ -28,12 +61,7 @@ def check(args, work):
     instructions = output.read_text()
     if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
-    if args.wide_a:
-        wide_reads = re.findall(r'^\s*global_load_b128\s.*$', instructions, re.M)
-        if len(wide_reads) != 2 or not any('offset:32' in line for line in wide_reads):
-            raise ValueError(f'{label} should load both aligned eight-element A fragments')
-        if not re.search(r'^\s*global_load_u16\s', instructions, re.M):
-            raise ValueError(f'{label} is missing scalar operand loads')
+    verify_staging(instructions, args.staging)
 
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     inspection = assemble(args, output, work / f'{kernel}.o', target='gfx1250')
@@ -49,7 +77,7 @@ def check(args, work):
             raise ValueError(f'unexpected {label} {field}')
     descriptor = kernel_descriptor(inspection)
     for field, value in (('wave32', 1), ('arguments', kernarg_bytes), ('kernarg_pointer', 1),
-                         ('lds', 0), ('preload_length', 0), ('workitem_id', 0),
+                         ('lds', lds_bytes(args.staging)), ('preload_length', 0), ('workitem_id', 0),
                          ('workgroup_x', 1), ('workgroup_y', 1), ('workgroup_z', 1)):
         if descriptor[field] != value:
             raise ValueError(f'unexpected {label} descriptor {field}')
@@ -68,7 +96,7 @@ def check(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
-    parser.add_argument('--wide-a', action='store_true')
+    parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
     with TemporaryDirectory(prefix='tensilelite-gfx1250-') as scratch:

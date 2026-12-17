@@ -2405,8 +2405,17 @@ For a valid A row with a 16-byte aligned starting address and a complete
 32-element reduction block, the builder requests two 16-byte loads. They
 cover the same two eight-element groups as the scalar path. An unaligned
 row or a partial K block falls back to the scalar code. B uses scalar
-loads. CTest checks for the two instructions, the scalar fallback and
-the launch ABI. The default scalar build remains available.
+loads. The default scalar build remains available.
+
+Use `-DTL_LLVM_K0_WIDE_OPERAND=b` to stage B. For an aligned, full 32×32
+tile of B, each work-item loads eight neighboring FP16 values from global
+memory and writes them into a shared 2 KiB LDS tile. The four waves read
+their WMMA fragments from that tile. A barrier publishes the writes and a
+second barrier completes the reads before the next K block can reuse
+the tile. Partial columns, partial K and unaligned inputs use scalar B
+loads. Selecting `both` enables the wide A and B paths together.
+CTest checks the expected global loads, fallback loads, LDS waits,
+and the launch ABI for the selected build.
 
 Add `--operand-grid` to the K0 replay command to run 16,384 cases against
 CPU GEMM. It crosses M and N values on both sides of the half-wave and
@@ -2420,6 +2429,12 @@ uses independent fixed-point dot products, with exact FP32 sums for
 the generated inputs. It covers one or two batches, negative alpha,
 beta zero or one, and K values through 513. It verifies every output
 and all D padding.
+
+Use `--mapping-grid` to check that prefixes of a physical launch write
+only the tiles expected by the host mapping. It runs 120 launches with
+positive, zero and negative workgroup mapping and with whole-grid or
+chunked XCC striping. It keeps the full logical group count in the launch
+packet and checks every D element that should remain unwritten.
 
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
 workgroup. It preserves the captured 144-byte launch layout and
@@ -2439,7 +2454,7 @@ symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
 
 ### Prepare gfx1250 images for a hardware comparison
 
-From the standalone generator directory, build the eight K0 profiles
+From the standalone generator directory, build up to sixteen K0 profiles
 with the pinned LLVM tools. The build records hashes for the assembly,
 object and linked image and verifies repeated generation.
 
@@ -2447,6 +2462,7 @@ object and linked image and verifies repeated generation.
 python3 -B bench/gfx90a.py build --target gfx1250 \
   --llvm-bin "$llvm_bin" --llvm-config "$llvm_config" --compiler "$host_cxx" \
   --output "$run_dir/gfx1250-k0-images" --staging scalar --staging wide-a \
+  --staging wide-b --staging wide \
   --prefetch 0 --lto on --lto off --backend-opt 1 --backend-opt 2 --generation-rounds 31
 python3 -B bench/gfx90a-k1.py --target gfx1250 --generator "$gen" \
   --llvm-bin "$llvm_bin" --output "$run_dir/gfx1250-k1-image" --build-only

@@ -33,6 +33,7 @@ PROFILES = (*DEFAULT_STAGING, "scalar-repeat")
 sys.path.insert(0, str(SOURCE))
 from test_k0_composition import metadata_contract
 from test_llvm_ordinary_kernel import kernel_descriptor
+from test_llvm_gfx1250 import lds_bytes as gfx1250_lds_bytes, verify_staging as verify_gfx1250_staging
 from test_llvm_k0_yaml_prefetch import verify_early_publish
 
 
@@ -106,7 +107,8 @@ K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
 K0_WIDE_TILE_LDS = 14976
 
 
-def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geometry=None):
+def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geometry=None,
+                  staging="scalar"):
     info = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -131,7 +133,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    expected_lds = (0 if wave32 else K0_WIDE_TILE_LDS if geometry == K0_WIDE_TILE
+    expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
+                    else K0_WIDE_TILE_LDS if geometry == K0_WIDE_TILE
                     else 8192 if lds_layout == "compact" else 12672)
     if descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
@@ -275,9 +278,7 @@ def build(args):
             publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
             if args.target == "gfx1250":
-                wide_reads = re.findall(r"(?m)^\s*global_load_b128\s[^\n]+", instructions)
-                if (mode == "wide-a" and len(wide_reads) != 2) or (mode == "scalar" and wide_reads):
-                    raise ValueError(f"{name} has an unexpected gfx1250 A staging width")
+                verify_gfx1250_staging(instructions, mode)
             else:
                 wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
                                        instructions)
@@ -290,12 +291,14 @@ def build(args):
                     manifest.setdefault("rejected_profiles", {})[name] = str(error)
                     print(f"Excluded {name}: {error}", file=sys.stderr, flush=True)
                     continue
-            descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout)
+            descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout, staging=mode)
             hashes = tuple(digest(path) for path in artifacts)
             profile = {"file": image.name, "sha256": hashes[2], "assembly_sha256": hashes[0],
                        "object_sha256": hashes[1], "generator_sha256": generator_hash}
             if args.compare_compact_lds:
                 profile.update(lds_layout=layout, lds_bytes=descriptor["lds"])
+            if args.target == "gfx1250":
+                profile["lds_bytes"] = descriptor["lds"]
             if args.generation_rounds:
                 profile["generation"] = measure_generation(command, llvm, args.target, artifacts, hashes,
                                                            args.generation_rounds, generator_options=generator_options)
@@ -785,11 +788,8 @@ def main():
                 parser.error("--matrix selects all prefetch and LTO combinations")
             if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
                 parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
-            if args.target == "gfx1250" and (
-                args.matrix or args.prefetch != [0] or not args.staging or
-                set(args.staging) - {"scalar", "wide-a"}
-            ):
-                parser.error("gfx1250 requires prefetch 0 and explicit scalar or wide-a staging")
+            if args.target == "gfx1250" and (args.matrix or args.prefetch != [0] or not args.staging):
+                parser.error("gfx1250 requires prefetch 0 and an explicit staging selection")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:

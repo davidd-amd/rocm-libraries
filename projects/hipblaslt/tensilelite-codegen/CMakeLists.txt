@@ -501,13 +501,14 @@ if(BUILD_TESTING)
                         if(kernel STREQUAL "k1")
                             set(gfx1250_reference "${fixture_dir}/k1/kernel.s")
                         endif()
-                        set(gfx1250_staging_args)
-                        if(kernel STREQUAL "k0" AND k0_staging_mode STREQUAL "wide_a")
-                            set(gfx1250_staging_args --wide-a)
+                        set(gfx1250_staging scalar)
+                        if(kernel STREQUAL "k0")
+                            string(REPLACE "_" "-" gfx1250_staging "${k0_staging_mode}")
                         endif()
                         add_test(NAME llvm-${kernel}-gfx1250-kernel COMMAND "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250.py" --kernel "${kernel}"
-                            ${gfx1250_staging_args} --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${gfx1250_reference}"
+                            --staging "${gfx1250_staging}" --program "$<TARGET_FILE:generator-llvm-ordinary>"
+                            --reference "${gfx1250_reference}"
                             --llvm-mc "${TL_LLVM_ORDINARY_MC}"
                             --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                         set_tests_properties(llvm-${kernel}-gfx1250-kernel

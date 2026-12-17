@@ -28,12 +28,6 @@ llvm::Value* lds_element(ir_builder& ir, const OrdinaryLdsLayout& layout, llvm::
     return ir.CreateGEP(ir.getInt8Ty(), tensor, ir.CreateAdd(bytes, padding), "lds.element");
 }
 
-void barrier(ir_builder& ir) {
-    const auto workgroup = ir.getContext().getOrInsertSyncScopeID("workgroup");
-    ir.CreateFence(llvm::AtomicOrdering::Release, workgroup);
-    ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_s_barrier, llvm::ArrayRef<llvm::Type*>{}, {});
-    ir.CreateFence(llvm::AtomicOrdering::Acquire, workgroup);
-}
 
 }
 
@@ -352,7 +346,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             value = operand;
         }
     }
-    barrier(ir);
+    emit_workgroup_barrier(ir);
     auto* bank = lds_bank(ir, layout, storage, index);
     auto* first_step = ir.CreateMul(index, ir.getInt64(2));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
@@ -404,7 +398,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     result->addIncoming(after_first, first_end);
     result->addIncoming(after_second, second);
     // All LDS readers leave the current bank before the pipeline advances.
-    barrier(ir);
+    emit_workgroup_barrier(ir);
     ir.CreateCondBr(upcoming.active, publish, done);
 
     ir.SetInsertPoint(publish);
