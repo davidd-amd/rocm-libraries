@@ -985,11 +985,14 @@ with SHA-256
 Use the K0 `run` command above with this manifest on a gfx1100 GPU in a
 container with a gfx1100 hipBLASLt catalog.
 
-Two earlier device probes stopped during runtime initialization. The HIP
-runtime in the staged gfx950 image reported no device. On another node, the ROCm
-7.2.4 image saw `/dev/kfd` and render devices, then `rocminfo` failed
-with `HSA_STATUS_ERROR_OUT_OF_RESOURCES`. The gfx1100 GPU correctness
-and performance checks remain pending.
+The HIP runtime in the staged gfx950 image reported no device. On two
+Markham workstation nodes, the ROCm 7.2.4 image reached `hsa_init`, which
+returned `HSA_STATUS_ERROR_OUT_OF_RESOURCES`. On the second node,
+Alola job `68891225` confirmed that the container could open `/dev/kfd`.
+A follow-up on that node, job `68891468`, found that the ROCm runtime's
+attempt to open `/dev/dri/renderD131` returned `EINVAL` during topology
+discovery. GPU correctness and timing still require an allocation where
+ROCm can initialize and report a gfx1100 agent.
 
 ## Change the K0 experiment settings
 
