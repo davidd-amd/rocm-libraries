@@ -2277,7 +2277,7 @@ hipBLASLt and for each LLVM argument route. The output includes raw TSV
 samples and JSON medians, quartiles and paired changes. To check the linked
 K1 image on a CPU machine, use `--build-only` in place of the timing options.
 
-## Verify gfx1250 K0 in rocJitsu
+## Verify gfx1250 K0 and K1 in rocJitsu
 
 The shared LLVM generator builds gfx1250 K0 with four Wave32 waves per
 32×32 workgroup tile. Each wave computes a 16×16 tile with FP16
@@ -2304,7 +2304,7 @@ cmake -S . -B build-gfx1250 -DCMAKE_BUILD_TYPE=Release \
   -DTL_LLVM_MC="$llvm20_bin/llvm-mc" -DTL_LLVM_READOBJ="$llvm20_bin/llvm-readobj" \
   -DTL_LLVM_ORDINARY_MC="$llvm_bin/llvm-mc" -DTL_LLVM_ORDINARY_READOBJ="$llvm_bin/llvm-readobj"
 cmake --build build-gfx1250 --target generator-llvm-ordinary --parallel
-ctest --test-dir build-gfx1250 -R '^llvm-k0-gfx1250-kernel$' --output-on-failure
+ctest --test-dir build-gfx1250 -R '^llvm-k[01]-gfx1250-kernel$' --output-on-failure
 
 gen=build-gfx1250/generator-llvm-ordinary
 "$gen" --emit-config k0 --target gfx1250 --output build-gfx1250/k0.s
@@ -2349,10 +2349,10 @@ To reproduce, use the rocJitsu source at ROCm/rocm-systems commit
 path to this `bench` directory as `TENSILELITE_BENCH_DIR` when configuring.
 
 ```cmake
-add_executable(gfx1250_k0_replay "${TENSILELITE_BENCH_DIR}/gfx1250-k0-rocjitsu.cpp")
-target_include_directories(gfx1250_k0_replay PRIVATE
+add_executable(gfx1250_gemm_replay "${TENSILELITE_BENCH_DIR}/gfx1250-gemm-rocjitsu.cpp")
+target_include_directories(gfx1250_gemm_replay PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(gfx1250_k0_replay PRIVATE
+target_link_libraries(gfx1250_gemm_replay PRIVATE
     rocjitsu_analysis rocjitsu_code rocjitsu_code_object rocjitsu_executable
     rocjitsu_isa rocjitsu_isa_registry simdojo rocjitsu_kmd rocjitsu_vm
     rocjitsu_vm_amdgpu rocjitsu_cu_execution rocjitsu_plugin_logging
@@ -2360,15 +2360,31 @@ target_link_libraries(gfx1250_k0_replay PRIVATE
     rocjitsu_plugin_lds_banks rocjitsu_plugin_loader rocjitsu_vm_risc_v
     rocjitsu_config rocjitsu_dbt_config rocjitsu_ip_discovery rocjitsu_pci flatbuffers)
 include(rj_configure_target)
-rj_configure_target(gfx1250_k0_replay PRIVATE_INCLUDES)
-target_compile_options(gfx1250_k0_replay PRIVATE -fexceptions)
+rj_configure_target(gfx1250_gemm_replay PRIVATE_INCLUDES)
+target_compile_options(gfx1250_gemm_replay PRIVATE -fexceptions)
 ```
 
 ```bash
 # rocjitsu_src points to the checkout's emulation/rocjitsu directory.
 cmake -S "$rocjitsu_src" -B "$rocjitsu_build" -DTENSILELITE_BENCH_DIR="$PWD/bench"
-cmake --build "$rocjitsu_build" --target gfx1250_k0_replay --parallel
+cmake --build "$rocjitsu_build" --target gfx1250_gemm_replay --parallel
 symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k0.s)
-"$rocjitsu_build/gfx1250_k0_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
+"$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
   build-gfx1250/k0.hsaco "$symbol"
+```
+
+Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
+workgroup. It preserves the captured 144-byte launch layout and
+196-byte external record stride. In rocJitsu, both the packed and
+external routes pass the standard three-record launch and the skewed
+nine-record holdout. Together they match 46,112 CPU GEMM values and
+preserve 8,018 padding slots. Shifting A by one FP16 element in the
+second external record fails only that record.
+
+```bash
+"$gen" --emit-config k1 --target gfx1250 --output build-gfx1250/k1.s
+"$llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj   build-gfx1250/k1.s -o build-gfx1250/k1.o
+"$llvm_bin/ld.lld" -shared --no-undefined build-gfx1250/k1.o -o build-gfx1250/k1.hsaco
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
+"$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json"   build-gfx1250/k1.hsaco "$symbol" --k1
 ```

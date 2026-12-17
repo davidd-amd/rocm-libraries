@@ -139,7 +139,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
              ir.getFalse(), ir.getFalse()});
         break;
 #else
-        throw std::invalid_argument("gfx1250 K0 requires the ROCm LLVM 22 SDK");
+        throw std::invalid_argument("gfx1250 requires the ROCm LLVM 22 SDK");
 #endif
     case matrix_instruction::wmma_16:
         next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x16_f16,

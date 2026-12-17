@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "k0-inputs.hpp"
+#include "k1-inputs.hpp"
 #include "../activation-kind.hpp"
 
 #include "aql_queue.h"
@@ -59,13 +60,13 @@ void replay(const char* profile, const char* image, const char* symbol,
 
     rocjitsu::Executable executable(image);
     if (!executable.is_valid())
-        throw std::runtime_error("unable to open the K0 image");
+        throw std::runtime_error("unable to open the GEMM image");
     auto* object = executable.code_object(ROCJITSU_CODE_TARGET_GFX1250, 0);
     if (!object)
         throw std::runtime_error("missing gfx1250 code object");
     const auto descriptor = object->kernel_descriptor_offset(symbol);
     if (!descriptor)
-        throw std::runtime_error("missing K0 kernel descriptor");
+        throw std::runtime_error("missing GEMM kernel descriptor");
     object->load_to_memory(memory, image_base);
 
     const auto upload = [memory](std::span<const std::byte> bytes, std::uint64_t address) {
@@ -80,7 +81,7 @@ void replay(const char* profile, const char* image, const char* symbol,
     engine.run();
     soc->flush_all();
     if (processor->dispatched_count() != 1)
-        throw std::runtime_error("expected one K0 dispatch");
+        throw std::runtime_error("expected one GEMM dispatch");
 
     verify([memory](std::uint64_t address) {
         return std::bit_cast<float>(memory->read32(address));
@@ -325,13 +326,94 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
               << " CPU outputs and preserved D padding\n";
 }
 
+void check_grouped(const char* profile, const char* image, const char* symbol,
+                   std::span<const k0_bench::workload> workloads, k1_bench::route route,
+                   bool wrong_second_a = false)
+{
+    constexpr std::uint64_t record_base = 0x900000;
+    constexpr std::size_t allocation_size = 0x10000;
+    const auto address = [](std::size_t record, unsigned matrix) {
+        return 0x1000000 + record * 0x100000 + matrix * allocation_size;
+    };
+    std::vector<k0_bench::problem> data;
+    std::vector<k0_bench::launch_args> inputs;
+    for (const auto& workload : workloads) {
+        const auto i = data.size();
+        data.emplace_back(workload);
+        auto packet = data.back().args;
+        packet.a = address(i, 0);
+        packet.b = address(i, 1);
+        packet.c = address(i, 2);
+        packet.d = address(i, 3);
+        if (wrong_second_a && i == 1)
+            packet.a += sizeof(std::uint16_t);
+        inputs.push_back(packet);
+    }
+    const k1_bench::grouped_launch grouped(inputs, route);
+    const auto packet = grouped.arguments(record_base);
+    std::size_t cells = 0;
+    std::size_t padding = 0;
+    bool second_record_failed = false;
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), grouped.groups,
+           k1_bench::config.max_workgroup_size / 2, [&](const auto& upload) {
+        upload(std::span(grouped.records), record_base);
+        for (std::size_t i = 0; i < workloads.size(); ++i) {
+            const auto put = [&](const auto& buffer, unsigned matrix) {
+                const auto bytes = std::as_bytes(std::span(buffer));
+                if (bytes.size() > allocation_size)
+                    throw std::runtime_error("grouped fixture exceeds matrix allocation");
+                upload(bytes, address(i, matrix));
+            };
+            put(data[i].a, 0);
+            put(data[i].b, 1);
+            put(data[i].c, 2);
+            const std::vector<float> pristine(data[i].expected.size(), k0_bench::unwritten);
+            put(pristine, 3);
+        }
+    }, [&](const auto& read) {
+        for (std::size_t i = 0; i < workloads.size(); ++i)
+            for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
+                const float expected = data[i].expected[slot];
+                const float observed = read(address(i, 3) + slot * sizeof(float));
+                const bool is_padding = expected == k0_bench::unwritten;
+                if (observed != expected) {
+                    if (!wrong_second_a || i != 1 || is_padding)
+                        throw std::runtime_error(std::string(workloads[i].name) +
+                            " grouped GEMM or padding mismatch at record " + std::to_string(i) +
+                            ", slot " + std::to_string(slot) + ": expected " +
+                            std::to_string(expected) + ", observed " + std::to_string(observed));
+                    second_record_failed = true;
+                }
+                is_padding ? ++padding : ++cells;
+            }
+    });
+    if (wrong_second_a) {
+        if (!second_record_failed)
+            throw std::runtime_error("shifted K1 A address did not fail the second record");
+        std::cout << "shifted K1 A address rejected in the second record only\n";
+        return;
+    }
+    std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1, "
+              << workloads.size() << " records matched " << cells << " CPU GEMM values and preserved "
+              << padding << " padding slots\n";
+}
+
 }
 
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 5 && std::string_view(argv[4]) == "--k1") {
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
+                check_grouped(argv[1], argv[2], argv[3], k1_bench::skewed_workloads, route);
+            }
+            check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads,
+                          k1_bench::route::external, true);
+            return 0;
+        }
         if (argc != 4)
-            throw std::invalid_argument("expected ROCJITSU_PROFILE K0_CODE_OBJECT K0_SYMBOL");
+            throw std::invalid_argument("expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         for (const auto& workload : k0_bench::pointer_array_workloads)

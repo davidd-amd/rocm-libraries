@@ -496,12 +496,19 @@ if(BUILD_TESTING)
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel llvm-k1-gfx90a-kernel
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(tl_llvm_version VERSION_GREATER_EQUAL 22 AND NOT TL_ENABLE_LLVM_LTO)
-                    add_test(NAME llvm-k0-gfx1250-kernel COMMAND "${Python3_EXECUTABLE}" -B
-                        "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_gfx1250.py"
-                        --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
-                        --llvm-mc "${TL_LLVM_ORDINARY_MC}"
-                        --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                    set_tests_properties(llvm-k0-gfx1250-kernel PROPERTIES LABELS "integration;cpu-assembly")
+                    foreach(kernel k0 k1)
+                        set(gfx1250_reference "${fixture_dir}/k0.s")
+                        if(kernel STREQUAL "k1")
+                            set(gfx1250_reference "${fixture_dir}/k1/kernel.s")
+                        endif()
+                        add_test(NAME llvm-${kernel}-gfx1250-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250.py" --kernel "${kernel}"
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${gfx1250_reference}"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}"
+                            --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        set_tests_properties(llvm-${kernel}-gfx1250-kernel
+                            PROPERTIES LABELS "integration;cpu-assembly")
+                    endforeach()
                 endif()
             endif()
         endif()
