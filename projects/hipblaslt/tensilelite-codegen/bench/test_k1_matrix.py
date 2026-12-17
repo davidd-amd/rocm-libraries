@@ -1,0 +1,49 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location("gfx90a_k1", Path(__file__).with_name("gfx90a-k1.py"))
+k1 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(k1)
+
+
+class MatrixReceiptTest(unittest.TestCase):
+    profiles = ("stock", "candidate", "baseline-repeat")
+    device = "device\tmock\tgfx90a\t104\t70204\t70204"
+    problems = ["\t".join(("problem", str(index), *("1",) * 14)) for index in range(3)]
+
+    def rows(self, profiles=None):
+        profiles = profiles or self.profiles
+        samples = [f"sample\t{round_index}\t{position}\t{profiles[(round_index + position) % len(profiles)]}\t1.0"
+                   for round_index in range(3) for position in range(len(profiles))]
+        return [self.device, *self.problems, "\t".join(("verified", *profiles)), *samples, "postverified"]
+
+    def parse(self, rows):
+        return k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True,
+                               image_profiles=self.profiles, baseline="stock")
+
+    def test_paired_samples(self):
+        timings = self.parse(self.rows())["timings"]
+        self.assertEqual(timings["samples_us"]["stock"], [1.0] * 3)
+        self.assertEqual(timings["paired_change_percent_vs_baseline"]["baseline-repeat"]["median"], 0)
+
+    def test_failed_gate_cannot_produce_timings(self):
+        good = self.rows()
+        for bad in ([*good[:4], *good[5:]], good[:-1], [*good[:-2], good[-1], good[-2]],
+                    [*good[:5], good[6], good[5], *good[6:]],
+                    [*good[:5], *good[6:]],
+                    ["device\tmock\tgfx950\t104\t70204\t70204", *good[1:]]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.parse(bad)
+
+    def test_single_image_receipt(self):
+        rows = self.rows(("packed", "external"))[:-1]
+        result = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True)
+        self.assertEqual(result["verified_routes"], ["packed", "external"])
+
+
+if __name__ == "__main__":
+    unittest.main()

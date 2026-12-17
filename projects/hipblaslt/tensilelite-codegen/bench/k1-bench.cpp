@@ -15,6 +15,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -52,13 +53,13 @@ struct buffer {
 
 struct launch_context {
     hipStream_t stream{};
-    hipModule_t module{};
+    std::vector<hipModule_t> modules;
     hipblasLtHandle_t handle{};
 
     ~launch_context() {
         if (stream) (void)hipStreamSynchronize(stream);
         if (handle) (void)hipblasLtDestroy(handle);
-        if (module) (void)hipModuleUnload(module);
+        for (const auto module : modules) (void)hipModuleUnload(module);
         if (stream) (void)hipStreamDestroy(stream);
     }
 };
@@ -214,11 +215,16 @@ int run(int argc, char** argv) {
         --argc;
         ++argv;
     }
-    if ((target != "gfx90a" && target != "gfx950") || (argc != 4 && argc != 6))
-        throw std::invalid_argument("expected [--target gfx90a|gfx950] [--cpu-only] DEVICE SYMBOL IMAGE [WARMUPS ROUNDS]");
-    const int device = std::stoi(argv[1]);
-    const int warmups = argc == 6 ? std::stoi(argv[4]) : 0;
-    const int rounds = argc == 6 ? std::stoi(argv[5]) : 0;
+    const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
+    if ((target != "gfx90a" && target != "gfx950")
+        || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
+        throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
+    const int device = std::stoi(argv[matrix ? 2 : 1]);
+    const int warmups = matrix ? std::stoi(argv[3]) : argc == 6 ? std::stoi(argv[4]) : 0;
+    const int rounds = matrix ? std::stoi(argv[4]) : argc == 6 ? std::stoi(argv[5]) : 0;
+    const std::string_view route = matrix ? argv[5] : "";
+    if (matrix && route != "packed" && route != "external")
+        throw std::invalid_argument("K1 matrix requires packed or external route");
     if (device < 0 || warmups < 0 || rounds < 0 || (rounds > 0 && rounds < 3))
         throw std::invalid_argument("use a nonnegative device and warmup count, and zero or at least three rounds");
 
@@ -238,9 +244,18 @@ int run(int argc, char** argv) {
                   device_problem(k1_bench::workloads[2])};
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create comparison stream");
-    check(hipModuleLoad(&hip.module, argv[3]), "load K1 code object");
-    hipFunction_t function{};
-    check(hipModuleGetFunction(&function, hip.module, argv[2]), "look up K1 symbol");
+    std::vector<hipFunction_t> functions;
+    auto load = [&](const char* symbol, const char* path) {
+        auto& module = hip.modules.emplace_back();
+        check(hipModuleLoad(&module, path), "load K1 code object");
+        auto& function = functions.emplace_back();
+        check(hipModuleGetFunction(&function, module, symbol), "look up K1 symbol");
+    };
+    if (matrix) {
+        for (int i = 7; i < argc; i += 2) load(argv[6], argv[i + 1]);
+    } else {
+        load(argv[2], argv[3]);
+    }
 
     std::array<k0_bench::launch_args, std::size(k1_bench::workloads)> inputs{};
     for (std::size_t i = 0; i < data.size(); ++i) {
@@ -268,26 +283,40 @@ int run(int argc, char** argv) {
 
     grouped_kernel packed({inputs, k1_bench::route::packed});
     grouped_kernel external({inputs, k1_bench::route::external});
-    const std::array kernels{&packed, &external};
-    constexpr std::array names{"packed", "external", "hipblaslt"};
-    const auto profile_count = cpu_only ? kernels.size() : names.size();
-    auto dispatch = [&](std::size_t index) {
-        if (index < kernels.size()) kernels[index]->launch(hip.stream, function);
-        else baseline->launch(hip.stream);
-    };
-    for (std::size_t index = 0; index < kernels.size(); ++index) {
-        for (auto& item : data) item.d.upload(item.pristine.data());
-        dispatch(index);
-        check(hipStreamSynchronize(hip.stream), "synchronize LLVM K1");
-        for (auto& item : data) {
-            item.d.download(item.actual.data());
-            if (cpu_only)
-                item.compare(names[index], "CPU GEMM", item.actual, item.problem.expected);
-            else
-                item.compare(names[index], "installed hipBLASLt", item.actual, item.production);
-        }
+    std::vector<std::string_view> names;
+    if (matrix) {
+        for (int i = 7; i < argc; i += 2) names.emplace_back(argv[i]);
+    } else {
+        names = {"packed", "external"};
     }
-    std::cout << "verified\tpacked\texternal\n";
+    const auto llvm_count = names.size();
+    if (baseline) names.emplace_back("hipblaslt");
+    const auto profile_count = names.size();
+    auto dispatch = [&](std::size_t index) {
+        if (index == llvm_count) {
+            baseline->launch(hip.stream);
+            return;
+        }
+        auto& kernel = (matrix ? route == "packed" : index == 0) ? packed : external;
+        kernel.launch(hip.stream, functions[matrix ? index : 0]);
+    };
+    auto verify = [&] {
+        for (std::size_t index = 0; index < llvm_count; ++index) {
+            for (auto& item : data) item.d.upload(item.pristine.data());
+            dispatch(index);
+            check(hipStreamSynchronize(hip.stream), "synchronize LLVM K1");
+            for (auto& item : data) {
+                item.d.download(item.actual.data());
+                item.compare(names[index], "CPU GEMM", item.actual, item.problem.expected);
+                if (baseline)
+                    item.compare(names[index], "installed hipBLASLt", item.actual, item.production);
+            }
+        }
+    };
+    verify();
+    std::cout << "verified";
+    for (std::size_t index = 0; index < llvm_count; ++index) std::cout << '\t' << names[index];
+    std::cout << '\n';
 
     if (rounds > 0) {
         timing_events events;
@@ -310,6 +339,10 @@ int run(int argc, char** argv) {
                           << names[index] << '\t' << std::setprecision(9) << 1000.0 * ms << '\n';
             }
         }
+    }
+    if (matrix && rounds > 0) {
+        verify();
+        std::cout << "postverified\n";
     }
     return 0;
 }

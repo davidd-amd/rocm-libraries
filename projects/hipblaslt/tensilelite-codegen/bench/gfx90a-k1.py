@@ -7,6 +7,7 @@ import argparse
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -68,7 +69,7 @@ def build(args):
     return image, receipt
 
 
-def read_samples(rows, rounds, warmups, profiles=PROFILES):
+def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
     samples = {}
     for _, round_text, position_text, profile, elapsed in (row for row in rows if row[0] == "sample"):
         round_index, position = int(round_text), int(position_text)
@@ -87,26 +88,41 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES):
     report = {"rounds": rounds, "warmups": warmups,
             "measurement": "HIP-event elapsed time for one complete grouped dispatch",
             "device_us": {profile: distribution(times) for profile, times in elapsed.items()}}
+    if baseline is not None:
+        report["samples_us"] = elapsed
+        report["paired_change_percent_vs_baseline"] = {
+            profile: distribution([100 * (candidate / control - 1)
+                                   for candidate, control in zip(times, elapsed[baseline], strict=True)])
+            for profile, times in elapsed.items() if profile != baseline}
     if "hipblaslt" in profiles:
         reference = elapsed["hipblaslt"]
         report["paired_change_percent_vs_hipblaslt"] = {
-            profile: distribution([100 * (candidate / baseline - 1)
-                                   for candidate, baseline in zip(elapsed[profile], reference, strict=True)])
-            for profile in ("packed", "external")}
+            profile: distribution([100 * (candidate / control - 1)
+                                   for candidate, control in zip(times, reference, strict=True)])
+            for profile, times in elapsed.items() if profile != "hipblaslt"}
     return report
 
 
-def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False):
+def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
+                 baseline=None):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
     verified = [row[1:] for row in rows if row[0] == "verified"]
+    expected_profiles = tuple(image_profiles) if image_profiles is not None else PROFILES[:2]
     if (len(devices) != 1 or len(devices[0]) != 5 or devices[0][1].split(":", 1)[0] != target
-            or verified != [["packed", "external"]]):
+            or verified != [list(expected_profiles)]):
         raise ValueError(f"Missing {target} device identity or K1 grouped verification")
     proof_position = next(i for i, row in enumerate(rows) if row[0] == "verified")
     if any(row[0] == "sample" for row in rows[:proof_position]):
         raise ValueError("Grouped GEMM timing started before correctness passed")
+    if image_profiles is not None and rounds and [row for row in rows if row[0] == "postverified"] != [["postverified"]]:
+        raise ValueError("Missing final grouped GEMM verification")
+    if image_profiles is not None and rounds:
+        last_sample = max((i for i, row in enumerate(rows) if row[0] == "sample"), default=-1)
+        final_proof = rows.index(["postverified"])
+        if final_proof <= last_sample or final_proof <= proof_position:
+            raise ValueError("Grouped GEMM post-verification preceded timing")
     if len(problems) != 3 or len({problem[0] for problem in problems if problem}) != 3:
         raise ValueError("Expected all three grouped GEMM records in the verification")
     device_fields = ("name", "target", "compute_units", "driver", "runtime")
@@ -125,12 +141,13 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False):
         if not all(production[field] for field in ("revision", "solution_name", "kernel_name")):
             raise ValueError("Missing the installed hipBLASLt grouped solution identity")
         receipt["hipblaslt"] = production
-    if timings := read_samples(rows, rounds, warmups, PROFILES[:2] if cpu_only else PROFILES):
+    sample_profiles = expected_profiles if cpu_only else (*expected_profiles, "hipblaslt")
+    if timings := read_samples(rows, rounds, warmups, sample_profiles, baseline=baseline):
         receipt["timings"] = timings
     return receipt
 
 
-def verify(args, image, symbol):
+def build_benchmark(args):
     link = []
     for library in dict.fromkeys(library_directory(args.rocm, name) for name in ("hipblaslt", "amdhip64")):
         link.extend(("-L", library, f"-Wl,-rpath,{library}"))
@@ -138,6 +155,11 @@ def verify(args, image, symbol):
     subprocess.run([args.compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-D__HIP_PLATFORM_AMD__", "-isystem", args.rocm / "include", BENCH / "k1-bench.cpp",
                     *link, "-lhipblaslt", "-lamdhip64", "-o", exe], check=True)
+    return exe
+
+
+def verify(args, image, symbol):
+    exe = build_benchmark(args)
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
     result = subprocess.run([exe, "--target", args.target, *reference, str(args.device), symbol, image,
@@ -149,9 +171,63 @@ def verify(args, image, symbol):
     return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only)
 
 
+def load_matrix(manifest, target, llvm):
+    spec = json.loads(manifest.read_text())
+    if spec.get("version") != 1 or spec.get("target") != target:
+        raise ValueError("K1 image manifest version or target does not match")
+    profiles = spec.get("profiles")
+    if not isinstance(profiles, dict) or len(profiles) < 2 or spec.get("baseline") not in profiles:
+        raise ValueError("K1 manifest requires at least two named profiles and a known baseline")
+    images = {}
+    symbol = None
+    for name, profile in profiles.items():
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name) or name in {"baseline-repeat", "hipblaslt"}:
+            raise ValueError(f"Invalid or reserved K1 profile {name}")
+        image = (manifest.parent / profile["file"]).resolve()
+        if digest(image) != profile["sha256"]:
+            raise ValueError(f"K1 image checksum mismatch for {name}")
+        image_symbol, _ = linked_abi(llvm, image, target)
+        if symbol is not None and symbol != image_symbol:
+            raise ValueError("K1 images use different launch symbols")
+        symbol = image_symbol
+        images[name] = image
+    return spec, images, symbol
+
+
+def run_matrix(args):
+    spec, images, symbol = load_matrix(args.manifest, args.target, args.llvm_bin or args.rocm / "lib/llvm/bin")
+    images["baseline-repeat"] = images[spec["baseline"]]
+    exe = build_benchmark(args)
+    reference = ["--cpu-only"] if args.cpu_only else []
+    profiles = [item for name, image in images.items() for item in (name, image)]
+    receipt = {"manifest_sha256": digest(args.manifest), "target": args.target, "profiles": spec["profiles"],
+               "baseline": spec["baseline"], "alias": {"baseline-repeat": spec["baseline"]}, "routes": {}}
+    for route in PROFILES[:2]:
+        command = [exe, "--target", args.target, *reference, "--matrix", str(args.device),
+                   str(args.warmups), str(args.rounds), route, symbol, *profiles]
+        result = subprocess.run(command, text=True, capture_output=True)
+        (args.output / f"k1.{route}.tsv").write_text(result.stdout)
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f"K1 {route} comparison exited {result.returncode}")
+        route_receipt = read_receipt(result.stdout, args.rounds, args.warmups, args.target,
+                                     cpu_only=args.cpu_only, image_profiles=images,
+                                     baseline=spec["baseline"])
+        route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
+        if first := receipt["routes"].get("packed"):
+            if route_receipt["device"] != first["device"] or route_receipt["problems"] != first["problems"]:
+                raise ValueError("Grouped routes ran on different devices or records")
+        receipt["routes"][route] = route_receipt
+    for name, profile in spec["profiles"].items():
+        if digest(images[name]) != profile["sha256"]:
+            raise ValueError(f"K1 image changed during the comparison for {name}")
+    (args.output / "verification.json").write_text(json.dumps({"verification": "pass", **receipt}, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--generator", type=path, required=True, help="generator-llvm-ordinary executable")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--generator", type=path, help="generator-llvm-ordinary executable")
+    inputs.add_argument("--manifest", type=path, help="versioned prebuilt K1 image matrix")
     parser.add_argument("--output", type=path, required=True, help="new directory for code object and check result")
     parser.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))
     parser.add_argument("--llvm-bin", type=path)
@@ -174,6 +250,16 @@ def main():
         parser.error("use zero or at least three rounds and a nonnegative warmup count")
     if args.build_only and args.rounds:
         parser.error("--rounds requires a GPU verification run")
+
+    if args.manifest:
+        if args.build_only or args.generation_rounds:
+            parser.error("--manifest uses prebuilt images and their recorded generation costs")
+        try:
+            args.output.mkdir(parents=True)
+            run_matrix(args)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+            parser.exit(1, f"{args.target} K1 matrix failed. {error}\n")
+        return 0
 
     try:
         args.output.mkdir(parents=True)
