@@ -884,6 +884,24 @@ layout, so the known-bits changes remain experimental.
 [Combined patch](results/gfx90a-llvm-knownbits-20261216/both.patch)
 [Shared-executable comparison](results/gfx90a-llvm-knownbits-20261216/shared-executable.md)
 
+### Verified gfx90a CPU generation results
+
+The final wait adapter saved 0.75–3.64 ms by paired median against
+stock LLVM with host BOLT. All eight gfx90a cases passed full assembly,
+ELF, HSACO, and launch ABI checks with device LTO on and off. The
+comparison covers K0 prefetch 0, 1 and 2 and K1. [Stock LLVM comparison](results/gfx90a-wait-stock-llvm-20261216/README.md)
+
+| Work | Measured result |
+| --- | --- |
+| Compact register and block state | 1.46–1.90 ms CPU generation saving in the repeat against the previous adapter. [Report](results/gfx90a-wait-planning-20261216/README.md) |
+| Skip redundant wait scans | 0.20–0.35 ms planner saving against the compact adapter. [Report](results/gfx90a-wait-storage-followup-20261216/README.md) |
+| LLVM liveness and interval patches with the compact adapter | 2.42–3.84 ms CPU generation saving with the CMake comparison target. [Report](results/gfx90a-llvm-register-followup-20261216/compact-wait-result.md) |
+| LLVM alias and superclass patches | 2.28–2.63 ms CPU generation saving in the BOLT repeat. [Report](results/gfx90a-llvm-register-tables-20261216/README.md) |
+
+[Remaining CPU hotspots](results/gfx90a-after-wait-profile-20261216/README.md) ·
+[Opcode lookup experiment](results/gfx90a-amdgpu-opcode-lookup-20261216/README.md) ·
+[Register-class filtering experiment](results/gfx90a-minimal-register-class-20261216/README.md)
+
 ## Run K0 on gfx942 or gfx950
 
 Use a container with a ROCm LLVM development SDK to build the images. Run

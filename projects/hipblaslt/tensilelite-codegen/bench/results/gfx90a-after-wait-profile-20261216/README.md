@@ -1,7 +1,7 @@
 # Where CPU time goes after the wait-planner changes
 
-The final wait planner accounts for **0.27–0.46%** of the CPU samples
-assigned to its named functions. The largest remaining named groups
+Samples in named wait-planner functions account for **0.27–0.46%**
+of the full CPU profile. The largest remaining named groups
 in this comparison involve known-bit analysis and register liveness.
 
 | Named work | Share of CPU samples across four cases |
