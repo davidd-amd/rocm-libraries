@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -318,11 +319,57 @@ struct workgroup_mapping
     unsigned chunk;
 };
 
-void check_mapping(const char* profile, const char* image, const char* symbol)
+std::vector<unsigned> mapped_tiles(unsigned rows, unsigned columns, int mapping)
 {
-    constexpr unsigned tile = k0_bench::tile;
-    constexpr unsigned groups_per_batch = 4;
-    constexpr k0_bench::workload workload{"workgroup mapping", 47, 61, 65, 2, 0, 0, 0, 0, 2};
+    std::vector<unsigned> result(rows * columns);
+    std::iota(result.begin(), result.end(), 0);
+    if (mapping == 0)
+        return result;
+
+    const bool block_rows = mapping < 0;
+    const auto width = static_cast<unsigned>(std::abs(mapping));
+    const auto blocked = block_rows ? rows : columns;
+    const auto other = block_rows ? columns : rows;
+    const auto tile_id = [=](unsigned axis, unsigned cross) {
+        return block_rows ? cross * rows + axis : axis * rows + cross;
+    };
+    for (unsigned first = 0; first < blocked; first += width) {
+        const auto last = std::min(first + width, blocked);
+        std::vector<unsigned> before;
+        for (unsigned axis = first; axis < last; ++axis)
+            for (unsigned cross = 0; cross < other; ++cross)
+                before.push_back(tile_id(axis, cross));
+        auto raw = before.begin();
+        for (unsigned cross = 0; cross < other; ++cross)
+            for (unsigned axis = first; axis < last; ++axis)
+                result[*raw++] = tile_id(axis, cross);
+    }
+    return result;
+}
+
+std::vector<unsigned> interleaved_groups(unsigned groups, unsigned xcc, unsigned chunk)
+{
+    const unsigned chunk_size = chunk == 0 ? groups : chunk;
+    std::vector<unsigned> order;
+    for (unsigned begin = 0; begin < groups; begin += chunk_size) {
+        const unsigned chunk_groups = std::min(chunk_size, groups - begin);
+        const unsigned per_stripe = chunk_groups / xcc;
+        for (unsigned position = 0; position < per_stripe; ++position)
+            for (unsigned stripe = 0; stripe < xcc; ++stripe)
+                order.push_back(begin + stripe * per_stripe + position);
+        for (unsigned remaining = xcc * per_stripe; remaining < chunk_groups; ++remaining)
+            order.push_back(begin + remaining);
+    }
+    return order;
+}
+
+std::size_t check_mapping_workload(const char* profile, const char* image, const char* symbol,
+                                   const k0_bench::workload& workload)
+{
+    constexpr auto tile = k0_bench::tile;
+    const auto rows = (workload.m + tile - 1) / tile;
+    const auto columns = (workload.n + tile - 1) / tile;
+    const auto groups_per_batch = rows * columns;
     const k0_bench::problem data(workload);
     auto packet = data.args;
     packet.a = a_base;
@@ -330,34 +377,26 @@ void check_mapping(const char* profile, const char* image, const char* symbol)
     packet.c = c_base;
     packet.d = d_base;
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+    constexpr std::array mappings{workgroup_mapping{1, 0}, workgroup_mapping{2, 0},
+        workgroup_mapping{4, 0}, workgroup_mapping{2, 4}, workgroup_mapping{4, 4},
+        workgroup_mapping{4, 8}};
     std::size_t dispatches = 0;
-    for (int axis_block : {-2, 0, 2}) {
-        constexpr std::array mappings{workgroup_mapping{1, 0}, workgroup_mapping{2, 0},
-            workgroup_mapping{4, 0}, workgroup_mapping{2, 4}, workgroup_mapping{4, 4}};
+    for (int mapping : {-3, -2, 0, 2, 3}) {
+        const auto mapped = mapped_tiles(rows, columns, mapping);
         for (const auto [xcc, chunk] : mappings) {
-            const auto mapping = axis_block;
             packet.wgm = static_cast<std::uint16_t>(mapping) | (xcc << 16) | (chunk << 22);
-            const unsigned chunk_size = chunk == 0 ? packet.groups : chunk;
-            std::vector<unsigned> order;
-            // Interleave contiguous partitions of each chunk, then transpose each 2x2 tile grid.
-            for (unsigned begin = 0; begin < packet.groups; begin += chunk_size)
-                for (unsigned position = 0; position < chunk_size / xcc; ++position)
-                    for (unsigned stripe = 0; stripe < xcc; ++stripe) {
-                        const auto logical = begin + stripe * (chunk_size / xcc) + position;
-                        const auto batch = logical / groups_per_batch;
-                        const auto local = logical % groups_per_batch;
-                        const auto tile_index = mapping != 0 ? (local % 2) * 2 + local / 2 : local;
-                        order.push_back(batch * groups_per_batch + tile_index);
-                    }
-
+            const auto order = interleaved_groups(packet.groups, xcc, chunk);
             std::vector<bool> active(packet.groups, false);
             for (unsigned prefix = 1; prefix <= packet.groups; ++prefix) {
-                active[order[prefix - 1]] = true;
+                const auto logical = order[prefix - 1];
+                const auto batch = logical / groups_per_batch;
+                const auto mapped_group = batch * groups_per_batch + mapped[logical % groups_per_batch];
+                active[mapped_group] = true;
                 auto expected = pristine;
                 for (unsigned batch = 0; batch < packet.batches; ++batch)
                     for (unsigned column = 0; column < packet.n; ++column)
                         for (unsigned row = 0; row < packet.m; ++row) {
-                            const auto group = batch * groups_per_batch + (column / tile) * 2 + row / tile;
+                            const auto group = batch * groups_per_batch + (column / tile) * rows + row / tile;
                             const auto slot = batch * packet.batch_d + column * packet.stride_d + row;
                             if (active[group])
                                 expected[slot] = data.expected[slot];
@@ -373,15 +412,28 @@ void check_mapping(const char* profile, const char* image, const char* symbol)
                 }, [&](const auto& read) {
                     for (std::size_t i = 0; i < expected.size(); ++i)
                         if (read(d_base + i * sizeof(float)) != expected[i])
-                            throw std::runtime_error("workgroup mapping " + std::to_string(mapping) +
-                                ", XCC " + std::to_string(xcc) + ", chunk " + std::to_string(chunk) +
-                                ", prefix " + std::to_string(prefix) + ", unexpected D slot " +
-                                std::to_string(i));
+                            throw std::runtime_error(std::string(workload.name) + " mapping " +
+                                std::to_string(mapping) + ", XCC " + std::to_string(xcc) +
+                                ", chunk " + std::to_string(chunk) + ", prefix " + std::to_string(prefix) +
+                                ", unexpected D slot " + std::to_string(i));
                 });
                 ++dispatches;
             }
         }
     }
+    return dispatches;
+}
+
+void check_mapping(const char* profile, const char* image, const char* symbol)
+{
+    constexpr k0_bench::workload workloads[]{
+        {"2x2 tiles, two batches", 47, 61, 65, 2, 0, 0, 0, 0, 2},
+        {"2x3 tiles, two batches", 47, 95, 65, 2, 0, 0, 0, 0, 2},
+        {"3x2 tiles, one batch", 95, 47, 65, 1, 0, 0, 0, 0, 2},
+    };
+    std::size_t dispatches = 0;
+    for (const auto& workload : workloads)
+        dispatches += check_mapping_workload(profile, image, symbol, workload);
     std::cout << dispatches << " partial gfx1250 grids wrote exactly their mapped GEMM tiles\n";
 }
 

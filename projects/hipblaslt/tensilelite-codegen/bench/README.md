@@ -2443,10 +2443,11 @@ beta zero or one, and K values through 513. It verifies every output
 and all D padding.
 
 Use `--mapping-grid` to check that prefixes of a physical launch write
-only the tiles expected by the host mapping. It runs 120 launches with
-positive, zero and negative workgroup mapping and with whole-grid or
-chunked XCC striping. It keeps the full logical group count in the launch
-packet and checks every D element that should remain unwritten.
+only the tiles expected by the host mapping. It runs 780 launches across
+square and rectangular tile grids, positive and negative block sizes,
+whole-grid and chunked XCC striping, and a final stripe with fewer groups.
+It keeps the full logical group count in the launch packet and checks
+every D element that should remain unwritten.
 
 Grouped K1 uses the same wave32 WMMA builder with one 16×16 wave per
 workgroup. It preserves the captured 144-byte launch layout and
