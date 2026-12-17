@@ -20,6 +20,14 @@ per request and LTO configuration on a Ryzen AI 7 PRO 350. All eight
 bootstrap intervals for the combined candidate were above zero. Before
 BOLT, the earlier experiment found planner savings of 0.60–2.17 ms.
 
+A second run compared the previous and compact BOLT adapters with
+72 full-command and 36 planner timing pairs per configuration.
+It confirmed **0.66–0.90 ms** in planner savings and **1.46–1.90 ms**
+in full-command savings. All eight paired bootstrap intervals were
+above zero. Use this second run as the more conservative estimate.
+[Confirmation summary](confirmation-bolt-summary.tsv) ·
+[Confirmation measurements](confirmation-bolt-timings.tsv)
+
 The four BOLT variants and both device-LTO builds passed all 32
 comparisons with independent stock LLVM for K0 prefetch 0, 1 and 2 and
 K1. Full assembly, assembled ELF and linked HSACO matched byte for
