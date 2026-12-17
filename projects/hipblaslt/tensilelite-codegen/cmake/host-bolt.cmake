@@ -31,6 +31,9 @@ if(TL_LLVM_REGISTER_SOURCE)
     if(TL_LLVM_REBUILD_LIVE_INTERVAL)
         set(register_bolt_args --rebuild-live-interval)
     endif()
+    if(TL_LLVM_REBUILD_VALUE_TRACKING)
+        list(APPEND register_bolt_args --rebuild-value-tracking)
+    endif()
     add_custom_target(gfx90a-register-analysis
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/bench/gfx90a-host-bolt.py"
             --cmake "${CMAKE_COMMAND}" --lto-off-build "${TL_BOLT_LTO_OFF_BUILD}" "--config=$<CONFIG>"

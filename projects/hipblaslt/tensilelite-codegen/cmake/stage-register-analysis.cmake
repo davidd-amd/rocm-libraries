@@ -52,4 +52,8 @@ if(REBUILD_LIVE_INTERVAL)
     stage(llvm/lib/CodeGen/RegisterCoalescer.h a32b825a5b72ff6e11c2ef3dca06f3a0ef51e8600449282937f10d5b4c4165b1)
 endif()
 
+if(REBUILD_VALUE_TRACKING)
+    stage(llvm/lib/Analysis/ValueTracking.cpp f9b6d7a57a6013f044e47f2e75b20625dd52814a87d72df95cdea7e3c3a049df)
+endif()
+
 file(TOUCH "${OUTPUT_DIR}/ready")

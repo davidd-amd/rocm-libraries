@@ -29,6 +29,10 @@ if(TL_LLVM_REBUILD_LIVE_INTERVAL)
     list(APPEND register_inputs "${register_interval_impl}"
         llvm/lib/CodeGen/LiveRangeUtils.h llvm/lib/CodeGen/RegisterCoalescer.h)
 endif()
+if(TL_LLVM_REBUILD_VALUE_TRACKING)
+    set(register_value_tracking llvm/lib/Analysis/ValueTracking.cpp)
+    list(APPEND register_inputs "${register_value_tracking}")
+endif()
 set(register_source_inputs)
 foreach(source IN LISTS register_inputs)
     list(APPEND register_source_inputs "${TL_LLVM_REGISTER_SOURCE}/${source}")
@@ -56,6 +60,7 @@ add_custom_command(OUTPUT "${register_stage_ready}" ${register_sources}
         "-DTABLE_PATCH_DIR=${register_table_patch_dir}"
         "-DSPARSE_ALIAS_PATCH=${register_sparse_alias_patch}"
         "-DREBUILD_LIVE_INTERVAL=${TL_LLVM_REBUILD_LIVE_INTERVAL}"
+        "-DREBUILD_VALUE_TRACKING=${TL_LLVM_REBUILD_VALUE_TRACKING}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stage-register-analysis.cmake"
     DEPENDS
         ${register_source_inputs}
@@ -125,6 +130,15 @@ if(TL_LLVM_REGISTER_TABLES)
             ${register_common_objects} $<TARGET_OBJECTS:llvm-register-interval-impl>
             $<TARGET_OBJECTS:llvm-register-aliases-patched> $<TARGET_OBJECTS:llvm-register-classes-patched>)
         list(APPEND register_targets generator-llvm-register-rebuilt-live-interval)
+    endif()
+    if(TL_LLVM_REBUILD_VALUE_TRACKING)
+        tl_register_analysis_object(llvm-register-value-tracking patched "${register_value_tracking}")
+        tl_add_wait_adapter(generator-llvm-register-rebuilt-value-tracking)
+        target_sources(generator-llvm-register-rebuilt-value-tracking PRIVATE
+            ${register_common_objects} $<TARGET_OBJECTS:llvm-register-interval-impl>
+            $<TARGET_OBJECTS:llvm-register-value-tracking> $<TARGET_OBJECTS:llvm-register-aliases-patched>
+            $<TARGET_OBJECTS:llvm-register-classes-patched>)
+        list(APPEND register_targets generator-llvm-register-rebuilt-value-tracking)
     endif()
 endif()
 

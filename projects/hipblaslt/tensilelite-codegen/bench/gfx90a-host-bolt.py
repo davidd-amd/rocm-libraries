@@ -234,10 +234,12 @@ def register_variants(args, stock_off, requests, work, native):
     if Path(source).resolve() != SOURCE:
         raise ValueError("Use register analysis builds from the same codegen source directory")
 
-    count = len(args.register_on) - args.rebuild_live_interval
-    variants = REGISTER_VARIANTS[:count]
-    if args.rebuild_live_interval:
-        variants += ("rebuilt-live-interval",)
+    rebuilds = tuple(name for enabled, name in (
+        (args.rebuild_live_interval, "rebuilt-live-interval"),
+        (args.rebuild_value_tracking, "rebuilt-value-tracking"),
+    ) if enabled)
+    count = len(args.register_on) - len(rebuilds)
+    variants = REGISTER_VARIANTS[:count] + rebuilds
     if not 3 <= count <= len(REGISTER_VARIANTS) or len(variants) != len(paths):
         raise ValueError("Configure the same register-analysis variants in both LTO builds")
     for kind, off, on in zip(variants, map(Path, paths), args.register_on, strict=True):
@@ -308,11 +310,14 @@ def main():
     parser.add_argument("--rounds", type=int, required=True)
     parser.add_argument("--reuse-artifacts", action="store_true")
     parser.add_argument("--rebuild-live-interval", action="store_true")
+    parser.add_argument("--rebuild-value-tracking", action="store_true")
     parser.add_argument("--register-on", nargs="+", metavar="PROGRAM",
                         type=lambda path: Path(path).absolute())
     args = parser.parse_args()
     if args.rounds < 2:
         parser.error("--rounds must be at least 2")
+    if args.rebuild_value_tracking and not args.rebuild_live_interval:
+        parser.error("--rebuild-value-tracking requires --rebuild-live-interval")
     if args.rebuild_live_interval and not args.register_on:
         parser.error("--rebuild-live-interval requires --register-on")
     try:

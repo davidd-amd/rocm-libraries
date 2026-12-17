@@ -891,6 +891,12 @@ sampled CPU time in the combined register build. The opt-in
 translation unit with the host flags used for the other overlays.
 [Profile, timings, parity and build instructions](results/gfx90a-live-interval-rebuild-20261217/README.md)
 
+### Rebuilding LLVM ValueTracking
+
+`TL_LLVM_REBUILD_VALUE_TRACKING` adds the pinned LLVM
+`ValueTracking.cpp` on top of the `TL_LLVM_REBUILD_LIVE_INTERVAL`
+comparison. [Timing results, parity and build instructions](results/gfx90a-value-tracking-rebuild-20261217/README.md)
+
 ### Live-range worklist searches
 
 Reusing the existing segment search removed 32,012–58,816 searches per
