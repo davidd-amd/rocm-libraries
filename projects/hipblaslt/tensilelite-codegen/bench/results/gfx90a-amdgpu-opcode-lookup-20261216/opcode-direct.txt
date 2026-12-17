@@ -1,0 +1,2 @@
+opcode table queries 3145728 hits 1572864
+Matched 1572864 opcode/generation pairs and their repeated lookups

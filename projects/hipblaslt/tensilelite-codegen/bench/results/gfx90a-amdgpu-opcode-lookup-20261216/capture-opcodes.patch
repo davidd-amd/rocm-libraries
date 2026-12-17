@@ -1,0 +1,13 @@
+--- a/opcode-table-probe.cpp
++++ b/opcode-table-probe.cpp
+@@ -37,4 +37,10 @@
+
+ extern "C" int probe_opcode(std::uint16_t opcode, unsigned generation) {
++    static const auto trace_path = std::getenv("TL_MC_OPCODE_TRACE");
++    static std::FILE* trace_file = trace_path ? std::fopen(trace_path, "wb") : nullptr;
++    if (trace_file) {
++        const std::uint64_t trace_key = (std::uint64_t(generation) << 16) | opcode;
++        std::fwrite(&trace_key, sizeof(trace_key), 1, trace_file);
++    }
+     if (!use_cache)
+         return stock_opcode(opcode, generation);
