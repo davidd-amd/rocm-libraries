@@ -1,0 +1,34 @@
+Test project /tmp/tl-register-followup.pvMP58/build-lto-on
+      Start 12: llvm-k0-routing
+ 1/12 Test #12: llvm-k0-routing ..................   Passed    0.04 sec
+      Start 13: llvm-ordinary-model
+ 2/12 Test #13: llvm-ordinary-model ..............   Passed    0.54 sec
+      Start 14: llvm-k0-linked-replay
+ 3/12 Test #14: llvm-k0-linked-replay ............   Passed    5.84 sec
+      Start 15: llvm-k1-linked-replay
+ 4/12 Test #15: llvm-k1-linked-replay ............   Passed    0.37 sec
+      Start 16: llvm-k0-gfx90a-linked-replay
+ 5/12 Test #16: llvm-k0-gfx90a-linked-replay .....   Passed    5.68 sec
+      Start 17: llvm-k1-gfx90a-linked-replay
+ 6/12 Test #17: llvm-k1-gfx90a-linked-replay .....   Passed    0.38 sec
+      Start 18: llvm-k0-wait-pass-through
+ 7/12 Test #18: llvm-k0-wait-pass-through ........   Passed    3.17 sec
+      Start 19: llvm-k1-wait-pass-through
+ 8/12 Test #19: llvm-k1-wait-pass-through ........   Passed    1.99 sec
+      Start 20: llvm-ordinary-kernel
+ 9/12 Test #20: llvm-ordinary-kernel .............   Passed    1.75 sec
+      Start 21: llvm-k0-yaml-prefetch
+10/12 Test #21: llvm-k0-yaml-prefetch ............   Passed    1.29 sec
+      Start 22: llvm-k0-gfx90a-kernel
+11/12 Test #22: llvm-k0-gfx90a-kernel ............   Passed    0.72 sec
+      Start 23: llvm-k1-gfx90a-kernel
+12/12 Test #23: llvm-k1-gfx90a-kernel ............   Passed    0.26 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Label Time Summary:
+cpu             =  12.84 sec*proc (6 tests)
+cpu-assembly    =   9.18 sec*proc (6 tests)
+integration     =  22.02 sec*proc (12 tests)
+
+Total Test time (real) =  22.03 sec

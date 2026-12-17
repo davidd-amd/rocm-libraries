@@ -4,6 +4,10 @@ Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
 GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner
 for packed and external grouped launches. [Run the full comparison](#verify-k1-and-k0-then-time-the-k0-matrix)
 
+## CPU generation and code reuse on gfx950
+
+The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)
+
 ## Match the build environment on gfx90a
 
 Use these versions to reproduce the offline build on an Ubuntu 24.04 x86-64

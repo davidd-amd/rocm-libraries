@@ -1,0 +1,10 @@
+native
+tensilelite::codegen::write_k1_kernel
+tensilelite::codegen::write_ordinary_kernel
+hybrid
+tensilelite::codegen::write_k1_kernel
+tensilelite::codegen::write_ordinary_kernel
+llvm
+tensilelite::codegen::llvm_ordinary::emit_split_plan
+tensilelite::codegen::llvm_ordinary::emit_launch_output
+tensilelite::codegen::llvm_ordinary::emit_lds_reduction
