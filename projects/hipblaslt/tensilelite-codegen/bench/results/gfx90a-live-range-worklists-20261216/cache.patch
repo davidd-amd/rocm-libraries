@@ -1,0 +1,26 @@
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -437,0 +438,2 @@
++  const MachineBasicBlock *LastMBB = nullptr;
++  SlotIndex LastStart, LastEnd;
+@@ -443,2 +445,18 @@
+-    const MachineBasicBlock *MBB = Indexes->getMBBFromIndex(Idx.getPrevSlot());
+-    SlotIndex BlockStart = Indexes->getMBBStartIdx(MBB);
++    const SlotIndex Before = Idx.getPrevSlot();
++    const MachineBasicBlock *MBB;
++    SlotIndex BlockStart;
++    if (auto *MI = Indexes->getInstructionFromIndex(Before)) {
++      MBB = MI->getParent();
++      BlockStart = Indexes->getMBBStartIdx(MBB);
++    } else {
++      if (LastMBB && LastStart <= Before && Before < LastEnd) {
++        MBB = LastMBB;
++        BlockStart = LastStart;
++      } else {
++        MBB = Indexes->getMBBFromIndex(Before);
++        BlockStart = Indexes->getMBBStartIdx(MBB);
++        LastMBB = MBB;
++        LastStart = BlockStart;
++        LastEnd = Indexes->getMBBEndIdx(MBB);
++      }
++    }

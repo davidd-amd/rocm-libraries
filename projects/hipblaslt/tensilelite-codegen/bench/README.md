@@ -835,6 +835,14 @@ Additional results cover [sparse liveness with stock LLVM headers](results/llvm-
 [live-range searches](results/llvm-live-range-search-20261216/README.md),
 and [gfx90a wait planning](results/gfx90a-wait-planning-20261216/README.md).
 
+### Live-range worklist searches
+
+Reusing the existing segment search removed 32,012–58,816 searches per
+gfx90a generation. BOLT timing intervals included zero in all eight
+cases. The block lookup cache had zero hits. Both experiments preserved
+register-coalescing output and final code bytes across gfx90a, gfx942
+and gfx950. [Results and patches](results/gfx90a-live-range-worklists-20261216/README.md)
+
 ### Register aliases and common super-register classes
 
 LLVM looked up roughly 15,000 register alias lists per gfx90a request.

@@ -1,0 +1,53 @@
+--- a/llvm/lib/CodeGen/LiveInterval.cpp
++++ b/llvm/lib/CodeGen/LiveInterval.cpp
+@@ -46,0 +47,2 @@
++namespace llvm { VNInfo *extendOrAddBlockPrefix(LiveRange &, SlotIndex Start, SlotIndex Use, VNInfo *VNI); }
++
+@@ -123,2 +125,5 @@
+-    iterator I =
+-      impl().findInsertPos(Segment(Use.getPrevSlot(), Use, nullptr));
++    iterator I = impl().findInsertPos(Segment(Use.getPrevSlot(), Use, nullptr));
++    return extendAt(I, StartIdx, Use);
++  }
++
++  VNInfo *extendAt(iterator I, SlotIndex StartIdx, SlotIndex Use) {
+@@ -219,0 +225,4 @@
++    return insertAt(impl().findInsertPos(S), S);
++  }
++
++  iterator insertAt(iterator I, Segment S) {
+@@ -221 +229,0 @@
+-    iterator I = impl().findInsertPos(S);
+@@ -289,0 +298,11 @@
++  VNInfo *extendOrAdd(SlotIndex Start, SlotIndex Use, VNInfo *VNI) {
++    assert(Start < Use && "Expected a nonempty block prefix");
++    auto I = findInsertPos(Segment(Use.getPrevSlot(), Use, nullptr));
++    if (VNInfo *Existing = extendAt(I, Start, Use))
++      return Existing;
++    // If the preceding segment ends at or before Start, no other segment
++    // starts inside the block prefix. Both upper bounds select I.
++    insertAt(I, Segment(Start, Use, VNI));
++    return nullptr;
++  }
++
+@@ -563,0 +583,9 @@
++}
++
++VNInfo *llvm::extendOrAddBlockPrefix(LiveRange &Range, SlotIndex Start, SlotIndex Use, VNInfo *VNI) {
++  if (!Range.segmentSet)
++    return CalcLiveRangeUtilVector(&Range).extendOrAdd(Start, Use, VNI);
++  VNInfo *Existing = Range.extendInBlock(Start, Use);
++  if (!Existing)
++    Range.addSegment(LiveRange::Segment(Start, Use, VNI));
++  return Existing;
+--- a/llvm/lib/CodeGen/LiveIntervals.cpp
++++ b/llvm/lib/CodeGen/LiveIntervals.cpp
+@@ -59,0 +60,2 @@
++namespace llvm { VNInfo *extendOrAddBlockPrefix(LiveRange &, SlotIndex Start, SlotIndex Use, VNInfo *VNI); }
++
+@@ -447 +449 @@
+-    if (VNInfo *ExtVNI = Segments.extendInBlock(BlockStart, Idx)) {
++    if (VNInfo *ExtVNI = extendOrAddBlockPrefix(Segments, BlockStart, Idx, VNI)) {
+@@ -468 +470 @@
+-    Segments.addSegment(LiveRange::Segment(BlockStart, Idx, VNI));
++
