@@ -2582,3 +2582,7 @@ commands to replay the extended CPU checks.
 The prefetch report shows which reads remain pending across WMMA, the
 register cost and the prefetch-specific checks.
 [gfx1250 K0 LLVM prefetch](results/gfx1250-llvm-prefetch-20261217/README.md)
+
+The grouped prefetch report shows the shared K0/K1 builder, the different
+B loads and the rocJitsu results for both grouped routes.
+[gfx1250 grouped K1 prefetch](results/gfx1250-k1-prefetch-20261217/README.md)
