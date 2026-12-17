@@ -458,9 +458,8 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     auto* batch = block("wmma.aligned.prefetch");
     auto* drain = block("wmma.aligned.drain");
     auto* remaining = block("wmma.aligned.remaining");
-    auto* full = block("wmma.aligned.full");
+    auto* tail = block("wmma.aligned.tail");
     auto* masked = block("wmma.aligned.masked");
-    auto* drained = block("wmma.aligned.drained");
     auto* done = block("wmma.aligned.done");
     auto* word = ir.getInt64Ty();
     auto* steps = ir.CreateMul(ir.CreateZExt(split.full_blocks, word),
@@ -518,32 +517,31 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     auto* tail_acc = ir.CreatePHI(acc_type, 2, "wmma.drain.accumulator");
     tail_index->addIncoming(index, loop);
     tail_acc->addIncoming(accumulator, loop);
-    const auto step = emit_reduction_step(ir, split, tail_index);
-    ir.CreateCondBr(step.active, remaining, done);
+    ir.CreateCondBr(ir.CreateICmpULT(tail_index, steps), remaining, tail);
 
+    // Full blocks left after the last group use the same aligned loads.
     ir.SetInsertPoint(remaining);
-    // Full tiles left after the last group use the same aligned loads.
-    // Only the final partial K tile uses element bounds checks.
-    ir.CreateCondBr(ir.CreateICmpULT(tail_index, steps), full, masked);
-    ir.SetInsertPoint(full);
-    auto* full_result = consume(load(step.k_tile), tail_acc);
-    ir.CreateBr(drained);
-    ir.SetInsertPoint(masked);
-    auto* masked_result = emit_wave32_wmma(ir, emit_operands(ir, size, lane, a, b, step.k_tile), tail_acc);
-    auto* masked_end = ir.GetInsertBlock();
-    ir.CreateBr(drained);
-
-    ir.SetInsertPoint(drained);
-    auto* tail_updated = ir.CreatePHI(acc_type, 2);
-    tail_updated->addIncoming(full_result, full);
-    tail_updated->addIncoming(masked_result, masked_end);
+    const auto full_step = emit_reduction_step(ir, split, tail_index);
+    auto* full_result = consume(load(full_step.k_tile), tail_acc);
     auto* tail_next = ir.CreateAdd(tail_index, ir.getInt64(1));
     ir.CreateBr(drain);
-    tail_index->addIncoming(tail_next, drained);
-    tail_acc->addIncoming(tail_updated, drained);
+    tail_index->addIncoming(tail_next, remaining);
+    tail_acc->addIncoming(full_result, remaining);
+
+    // One WMMA per reduction block means at most one partial block remains.
+    ir.SetInsertPoint(tail);
+    const auto tail_step = emit_reduction_step(ir, split, steps);
+    ir.CreateCondBr(tail_step.active, masked, done);
+    ir.SetInsertPoint(masked);
+    auto* masked_result = emit_wave32_wmma(ir, emit_operands(ir, size, lane, a, b, tail_step.k_tile), tail_acc);
+    auto* masked_end = ir.GetInsertBlock();
+    ir.CreateBr(done);
 
     ir.SetInsertPoint(done);
-    return tail_acc;
+    auto* result = ir.CreatePHI(acc_type, 2);
+    result->addIncoming(tail_acc, tail);
+    result->addIncoming(masked_result, masked_end);
+    return result;
 }
 
 }
@@ -553,7 +551,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const matrix_view& b, const split_plan& split,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch)
 {
-    if (!staging.wide_a || !staging.b_tile)
+    if (!staging.wide_a || !staging.b_tile || split.depth_u != split.matrix_k)
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
 
     auto* function = ir.GetInsertBlock()->getParent();
