@@ -1645,6 +1645,23 @@ sample, the 256×256 kernel took **85.65% less GPU time** than wide LLVM K0
 faster by paired median (middle half −1.07% to +1.04%). The earlier
 wide LLVM result applies to the 32×32 hipBLASLt solution.
 
+The installed `hipblaslt-bench` independently screened the 32 heuristic
+results on MI350X. It used the same T/T layouts, leading dimensions,
+FP16 input, FP32 output, and 128 MiB workspace cap. All 32 candidates
+reported zero CPU norm error with integer initialization. The second
+heuristic result, corresponding to algorithm `63943` in the K0 query,
+had the shortest reported time. The first heuristic result took 6.55×
+its time in this sequential screen. The native tool used its host timer
+with 10 cold iterations and 31 timed iterations.
+
+```sh
+hipblaslt-bench --function matmul --device 0 -m 4096 -n 4096 -k 4096 \
+  --batch_count 1 --transA T --transB T --lda 4096 --ldb 4096 --ldc 4101 --ldd 4103 \
+  --a_type f16_r --b_type f16_r --c_type f32_r --d_type f32_r --compute_type f32_r \
+  --alpha 1 --beta 0 --initialization rand_int --verify --workspace 134217728 \
+  --algo_method heuristic --requested_solution 32 --cold_iters 10 --iters 31
+```
+
 ### Repeat with an explicit hipBLASLt algorithm
 
 Use `--hipblaslt-algorithm INDEX` with `--time-hipblaslt` and one or more
