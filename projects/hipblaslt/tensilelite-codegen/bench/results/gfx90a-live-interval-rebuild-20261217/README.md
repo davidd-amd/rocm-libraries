@@ -1,5 +1,10 @@
 # gfx90a host code generation after BOLT
 
+Recompiling LLVM's pinned `LiveInterval.cpp` with the existing host flags
+saved **0.68–1.06 ms** in all eight BOLT-enabled cases in the 64-round
+CMake repeat. The generator output matched stock LLVM throughout.
+The rebuild is available as an opt-in benchmark variant.
+
 ## Where CPU time went
 
 The profile sampled 640 fresh generator processes using the combined
@@ -57,6 +62,20 @@ the effect on the complete generation request.
 [Rebuild timings without BOLT](rebuild-plain-summary.tsv) ·
 [Paired profile](rebuild-profile-groups.tsv)
 
+The focused repeat timed the two CMake-built executables for 64
+interleaved pairs on one CPU per BOLT setting. With BOLT on, all
+eight paired intervals showed savings. With BOLT off, paired medians
+saved 0.39–1.05 ms and seven of eight intervals showed savings.
+[CMake repeat with BOLT](cmake-repeat-bolt-summary.tsv) ·
+[CMake repeat without BOLT](cmake-repeat-plain-summary.tsv)
+
+The two training runs started from byte-identical unoptimized host
+executables. Their optimized `.text` sections differed. Timing the
+two trained executables directly found a 0.64 ms difference for K1
+with device LTO off. The other seven intervals included zero.
+[Training repeat timings](bolt-training-summary.tsv) ·
+[Optimized text hashes](bolt-training-text.tsv)
+
 To reproduce the comparison, provide the full source tree at ROCm LLVM
 `f58b06dce1f9c15707c5f808fd002e18c2accf7e`. The new variant checks
 the source and its private headers `LiveRangeUtils.h` and
@@ -75,6 +94,11 @@ Compare `combined` and `rebuilt-live-interval` in the timing table.
 The CMake run compared six variants, four requests, and both settings
 of BOLT and device LTO. All 96 cases matched independent stock artifacts
 and their own repeated assembly output.
+Across 24 rounds per configuration, BOLT paired medians saved
+0.44–1.42 ms, with six of eight intervals above zero. Without BOLT,
+paired medians saved 0.01–0.97 ms, with three of eight intervals
+above zero.
+[CMake timing summary](cmake-summary.tsv) · [Raw CMake timings](cmake-timings.tsv)
 [CMake parity](cmake-parity.tsv) ·
 [Baseline CMake setup](../../README.md#both-register-analysis-patches-in-one-bolt-build)
 
