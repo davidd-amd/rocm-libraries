@@ -2276,3 +2276,79 @@ HIP events cover one grouped dispatch on the same stream for installed
 hipBLASLt and for each LLVM argument route. The output includes raw TSV
 samples and JSON medians, quartiles and paired changes. To check the linked
 K1 image on a CPU machine, use `--build-only` in place of the timing options.
+
+## Verify gfx1250 K0 in rocJitsu
+
+The shared LLVM generator builds gfx1250 K0 with four Wave32 waves per
+32×32 workgroup tile. Each wave computes a 16×16 tile with FP16
+`v_wmma_f32_16x16x32_f16` and accumulates in FP32. The low and high halves
+of a wave read K offsets 0–7 and 16–23, or 8–15 and 24–31, respectively.
+Each lane stores eight consecutive columns in its output row. The kernel
+keeps the original K0 argument records and uses 128 work-items per
+workgroup. This configuration uses scalar operand loads with no LDS
+prefetch and device LTO off.
+
+The CPU checks were run with host Clang 20.1.2 and the ROCm 7.2.4 AMD LLVM
+22.0.0git SDK. The gfx1250 CTest checks repeatability, the WMMA instruction,
+the ELF launch ABI, and rejection of a nonzero prefetch setting.
+
+From the standalone `tensilelite-codegen` directory, set `llvm_config` to
+the SDK's `llvm-config` and `llvm_bin` to the matching directory containing
+`llvm-mc`, `llvm-readobj` and `ld.lld`. Set `llvm20_bin` to the LLVM 20.1.2
+tools used by the existing byte-for-byte fixture tests.
+
+```bash
+cmake -S . -B build-gfx1250 -DCMAKE_BUILD_TYPE=Release \
+  -DTL_ENABLE_LLVM_ORDINARY=ON -DTL_ENABLE_LLVM_LDS_PILOT=ON \
+  -DTL_ENABLE_LLVM_LTO=OFF -DTL_LLVM_CONFIG="$llvm_config" \
+  -DTL_LLVM_MC="$llvm20_bin/llvm-mc" -DTL_LLVM_READOBJ="$llvm20_bin/llvm-readobj" \
+  -DTL_LLVM_ORDINARY_MC="$llvm_bin/llvm-mc" -DTL_LLVM_ORDINARY_READOBJ="$llvm_bin/llvm-readobj"
+cmake --build build-gfx1250 --target generator-llvm-ordinary --parallel
+ctest --test-dir build-gfx1250 -R '^llvm-k0-gfx1250-kernel$' --output-on-failure
+
+gen=build-gfx1250/generator-llvm-ordinary
+"$gen" --emit-config k0 --target gfx1250 --output build-gfx1250/k0.s
+"$llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj \
+  build-gfx1250/k0.s -o build-gfx1250/k0.o
+"$llvm_bin/ld.lld" -shared --no-undefined build-gfx1250/k0.o -o build-gfx1250/k0.hsaco
+```
+
+The rocJitsu replay loads the code object directly and dispatches it using the
+original 176-byte K0 launch packet. It uses the simulator's AQL queue because
+the ROCm 7.2.4 HIP runtime used for this check does not enumerate gfx1250.
+The replay checks each output and padding slot against the same CPU GEMM
+oracle used by the K0 benchmark. Five cases cover one tile, multiple tiles
+and K blocks, edge tiles with a short K, strided batches with beta and a
+K tail, and zero alpha. All 10,734 GEMM outputs and 1,830 padding slots
+matched in the functional `gfx1250_mi455x.json` model. Physical GPU performance
+remains unmeasured.
+
+To reproduce, use the rocJitsu source at ROCm/rocm-systems commit
+`e87e18890e8f55caf444e6d7051c2a9e33c67b49`. Append this target to the end of
+`emulation/rocjitsu/CMakeLists.txt` in a local checkout and pass the absolute
+path to this `bench` directory as `TENSILELITE_BENCH_DIR` when configuring.
+
+```cmake
+add_executable(gfx1250_k0_replay "${TENSILELITE_BENCH_DIR}/gfx1250-k0-rocjitsu.cpp")
+target_include_directories(gfx1250_k0_replay PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests" "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(gfx1250_k0_replay PRIVATE
+    rocjitsu_analysis rocjitsu_code rocjitsu_code_object rocjitsu_executable
+    rocjitsu_isa rocjitsu_isa_registry simdojo rocjitsu_kmd rocjitsu_vm
+    rocjitsu_vm_amdgpu rocjitsu_cu_execution rocjitsu_plugin_logging
+    rocjitsu_plugin_race_detector rocjitsu_plugin_throughput rocjitsu_plugin_instruction_mix
+    rocjitsu_plugin_lds_banks rocjitsu_plugin_loader rocjitsu_vm_risc_v
+    rocjitsu_config rocjitsu_dbt_config rocjitsu_ip_discovery rocjitsu_pci flatbuffers)
+include(rj_configure_target)
+rj_configure_target(gfx1250_k0_replay PRIVATE_INCLUDES)
+target_compile_options(gfx1250_k0_replay PRIVATE -fexceptions)
+```
+
+```bash
+# rocjitsu_src points to the checkout's emulation/rocjitsu directory.
+cmake -S "$rocjitsu_src" -B "$rocjitsu_build" -DTENSILELITE_BENCH_DIR="$PWD/bench"
+cmake --build "$rocjitsu_build" --target gfx1250_k0_replay --parallel
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k0.s)
+"$rocjitsu_build/gfx1250_k0_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json" \
+  build-gfx1250/k0.hsaco "$symbol"
+```

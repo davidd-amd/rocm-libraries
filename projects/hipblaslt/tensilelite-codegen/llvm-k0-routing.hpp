@@ -36,7 +36,8 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
                         llvm::Function* tile_count = nullptr,
-                        const launch_routes& routes = k0_routes, unsigned wave_size = 64);
+                        const launch_routes& routes = k0_routes,
+                        matrix_instruction instruction = matrix_instruction::mfma);
 std::array<matrix_view, 2> emit_launch_operands(ir_builder& ir, const gemm_launch& launch);
 void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* accumulator);
 

@@ -18,7 +18,7 @@ constexpr unsigned parameter_words = 12;
 
 constexpr unsigned preload_words(kernel::target processor) {
     // gfx90a reserves four user SGPRs for the private-segment buffer.
-    if (processor == kernel::target::gfx1100)
+    if (uses_wave32(matrix_instruction_for(processor)))
         return 0;
     return processor == kernel::target::gfx90a ? 10 : 11;
 }
@@ -104,7 +104,7 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     const auto properties_offset = descriptor == std::string::npos ? 0 : descriptor;
     const auto emitted = llvm::StringRef(assembly).drop_front(properties_offset);
     const auto symbol_directive = "\t.set " + std::string(symbol);
-    const bool wave32 = processor == kernel::target::gfx1100;
+    const bool wave32 = uses_wave32(matrix_instruction_for(processor));
     const ResourceUsage usage{
         emitted_unsigned(emitted, symbol_directive + ".numbered_sgpr,"),
         emitted_unsigned(emitted, symbol_directive + ".num_vgpr,"),

@@ -3,6 +3,7 @@
 
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #include "llvm-ordinary.hpp"
+#include <llvm/Config/llvm-config.h>
 #else
 #include "generation-implementation.hpp"
 #include <sstream>
@@ -19,10 +20,11 @@ result<generated> generate(const request& selection) {
         const bool supported =
             (selection.processor == target::gfx90a &&
              (selection.id == configuration_id::k0 || selection.id == configuration_id::k1)) ||
-            ((selection.processor == target::gfx942 || selection.processor == target::gfx1100) &&
+            ((selection.processor == target::gfx942 || selection.processor == target::gfx1100 ||
+              selection.processor == target::gfx1250) &&
              selection.id == configuration_id::k0);
         if (!supported)
-            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1, gfx942 and gfx1100 support LLVM K0"};
+            return diagnostic{error_code::unsupported_target,"gfx90a supports LLVM K0 and K1, gfx942, gfx1100 and gfx1250 support LLVM K0"};
 #else
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
@@ -65,12 +67,17 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Unsupported "+std::string(name)+" "+std::string(invalid)};
 
-    if (selection.processor == target::gfx1100) {
+#if !defined(TL_ENABLE_LLVM_ORDINARY) || LLVM_VERSION_MAJOR < 22
+    if (selection.processor == target::gfx1250)
+        return diagnostic{error_code::unsupported_target,"gfx1250 K0 requires the ROCm LLVM 22 SDK"};
+#endif
+    if (selection.processor == target::gfx1100 || selection.processor == target::gfx1250) {
+        const std::string processor = selection.processor == target::gfx1250 ? "gfx1250" : "gfx1100";
 #ifdef TL_ENABLE_LLVM_LTO
-        return diagnostic{error_code::unsupported_target,"gfx1100 K0 requires device LTO off"};
+        return diagnostic{error_code::unsupported_target,processor + " K0 requires device LTO off"};
 #endif
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
-            return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
+            return diagnostic{error_code::invalid_configuration,processor + " K0 requires PrefetchGlobalRead 0"};
     }
     if (wide_tile && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 requires PrefetchGlobalRead 2"};

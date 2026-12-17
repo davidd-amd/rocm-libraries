@@ -46,8 +46,9 @@ std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef process
 #else
     constexpr auto triple = amdgpu_triple;
 #endif
+    const bool wave32 = processor == "gfx1100" || processor == "gfx1250";
     std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
-        triple, processor, processor == "gfx1100" ? "+wavefrontsize32" : "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt, std::nullopt, level));
+        triple, processor, wave32 ? "+wavefrontsize32" : "+wavefrontsize64", llvm::TargetOptions{}, std::nullopt, std::nullopt, level));
     if (!machine) throw std::runtime_error("cannot create the LLVM target machine for " + processor.str());
     return machine;
 }

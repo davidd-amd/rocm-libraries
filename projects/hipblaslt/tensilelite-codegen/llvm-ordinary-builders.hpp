@@ -37,10 +37,29 @@ struct arguments {
     output_parameters output;
 };
 
+enum class matrix_instruction { mfma, wmma_16, wmma_32 };
+
+constexpr matrix_instruction matrix_instruction_for(kernel::target processor) {
+    switch (processor) {
+    case kernel::target::gfx1100: return matrix_instruction::wmma_16;
+    case kernel::target::gfx1250: return matrix_instruction::wmma_32;
+    default: return matrix_instruction::mfma;
+    }
+}
+
+constexpr bool uses_wave32(matrix_instruction instruction) {
+    return instruction != matrix_instruction::mfma;
+}
+
+constexpr unsigned reduction_width(matrix_instruction instruction) {
+    return instruction == matrix_instruction::wmma_32 ? 32 : 16;
+}
+
 struct traversal {
     llvm::Value *batch, *row, *operand_column, *output_column, *k_lane;
     llvm::Value *split_index, *split_count, *tile_x, *tile_y, *groups_x;
     unsigned output_column_stride = 1;
+    matrix_instruction instruction = matrix_instruction::mfma;
 };
 
 struct split_plan {
@@ -73,7 +92,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
                          llvm::Value* packed_gsu = nullptr, llvm::Value* packed_wgm = nullptr,
-                         llvm::Function* tile_count = nullptr, unsigned wave_size = 64);
+                         llvm::Function* tile_count = nullptr, matrix_instruction instruction = matrix_instruction::mfma);
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
                            llvm::Value* packed_stagger = nullptr);

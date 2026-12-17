@@ -3,13 +3,13 @@
 
 #include "llvm-ordinary-builders.hpp"
 
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
 constexpr unsigned elements_per_lane = 4;
-constexpr unsigned k_per_mfma = 16;
 
 }
 
@@ -39,12 +39,15 @@ namespace {
 
 llvm::Value* load_vector(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
                          llvm::Value* limit_k, llvm::Value* group_offset,
-                         llvm::Value* stride_k, llvm::Value* valid_group, unsigned width)
+                         llvm::Value* stride_k, llvm::Value* valid_group, unsigned width,
+                         unsigned second_eight_gap)
 {
     auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), width);
     llvm::Value* result = llvm::PoisonValue::get(type);
     for (unsigned component = 0; component != width; ++component) {
-        auto* k = ir.CreateAdd(first_k, ir.getInt64(component));
+        // For 16x16x32 WMMA the second group starts 16 K elements after the first.
+        const auto k_offset = component + (component >= 8 ? second_eight_gap : 0);
+        auto* k = ir.CreateAdd(first_k, ir.getInt64(k_offset));
         auto* valid = ir.CreateAnd(valid_group, ir.CreateICmpULT(k, limit_k));
         auto* index = ir.CreateAdd(group_offset, ir.CreateMul(k, stride_k));
         auto* element = load_operand(ir, base, index, valid);
@@ -65,10 +68,12 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     auto* valid_column = ir.CreateICmpULT(lane.operand_column, size.n);
     auto* a_row = ir.CreateMul(ir.CreateZExt(lane.row, word), ir.CreateZExt(a.stride, word));
     auto* b_column = ir.CreateZExt(lane.operand_column, word);
-    const unsigned width = lane.output_column_stride == 2 ? 16 : elements_per_lane;
-    auto* a_values = load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1), valid_row, width);
+    const unsigned width = uses_wave32(lane.instruction) ? 16 : elements_per_lane;
+    const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
+    auto* a_values = load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
+                                 valid_row, width, second_eight_gap);
     auto* b_values = load_vector(ir, b.base, first_k, limit_k, b_column,
-                                 ir.CreateZExt(b.stride, word), valid_column, width);
+                                 ir.CreateZExt(b.stride, word), valid_column, width, second_eight_gap);
     return {a_values, b_values};
 }
 
@@ -107,7 +112,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     auto* loop = llvm::BasicBlock::Create(context, "reduction", function);
     auto* body = llvm::BasicBlock::Create(context, "reduction.step", function);
     auto* done = llvm::BasicBlock::Create(context, "reduction.done", function);
-    const bool wave32 = lane.output_column_stride == 2;
+    const bool wave32 = uses_wave32(lane.instruction);
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), wave32 ? 8 : elements_per_lane);
     ir.CreateBr(loop);
 
@@ -124,12 +129,30 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, k_tile);
     auto* zero = ir.getInt32(0);
     // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
-    auto* next = wave32
-        ? ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x16_f16,
-                             {accumulator_type, a_values->getType()}, {b_values, a_values, accumulator})
-        : ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
-                             {b_values, a_values, accumulator, zero, zero, zero});
-    auto* next_step = ir.CreateAdd(step, ir.getInt64(split ? 1 : k_per_mfma));
+    llvm::Value* next;
+    switch (lane.instruction) {
+    case matrix_instruction::wmma_32:
+#if LLVM_VERSION_MAJOR >= 22
+        next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x32_f16,
+            {accumulator_type, a_values->getType()},
+            {ir.getFalse(), b_values, ir.getFalse(), a_values, ir.getInt16(0), accumulator,
+             ir.getFalse(), ir.getFalse()});
+        break;
+#else
+        throw std::invalid_argument("gfx1250 K0 requires the ROCm LLVM 22 SDK");
+#endif
+    case matrix_instruction::wmma_16:
+        next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x16_f16,
+            {accumulator_type, a_values->getType()}, {b_values, a_values, accumulator});
+        break;
+    case matrix_instruction::mfma:
+        next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
+            {b_values, a_values, accumulator, zero, zero, zero});
+        break;
+    default:
+        throw std::invalid_argument("unknown LLVM matrix instruction");
+    }
+    auto* next_step = ir.CreateAdd(step, ir.getInt64(split ? 1 : reduction_width(lane.instruction)));
     auto* backedge = ir.GetInsertBlock();
     ir.CreateBr(loop);
     step->addIncoming(next_step, backedge);

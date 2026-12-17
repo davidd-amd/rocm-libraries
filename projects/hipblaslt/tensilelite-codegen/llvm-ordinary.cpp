@@ -61,7 +61,7 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
-                        llvm::Function* tile_count, const launch_routes& routes, unsigned wave_size) {
+                        llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction) {
     auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
     auto route = route_arguments(ir, config, kernarg, header, packed_gsu, logical, done, routes);
     auto& args = route.values;
@@ -70,7 +70,7 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
 
     ir.SetInsertPoint(mapping);
     const auto lane = emit_traversal(ir, config, route.local_workgroup, workitem,
-                                    args.size.m, args.size.n, packed_gsu, packed_wgm, tile_count, wave_size);
+                                    args.size.m, args.size.n, packed_gsu, packed_wgm, tile_count, instruction);
     auto* gemm = region(ir, "gemm");
     ir.CreateCondBr(ir.CreateICmpULT(lane.batch, args.size.batches), gemm, done);
     ir.SetInsertPoint(gemm);
@@ -129,11 +129,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
     auto* packed_gsu = entry->getArg(1);
-    const bool wave32 = processor == kernel::target::gfx1100;
+    const auto instruction = matrix_instruction_for(processor);
+    const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
     const auto launch = emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
                                     entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
-                                    tile_count, is_k1 ? k1_routes : k0_routes, wave32 ? 32 : 64);
+                                    tile_count, is_k1 ? k1_routes : k0_routes, instruction);
     const auto& size = launch.route.values.size;
     const auto [a, b] = emit_launch_operands(ir, launch);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
@@ -242,12 +243,16 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     case kernel::target::gfx90a: cpu = "gfx90a"; break;
     case kernel::target::gfx942: cpu = "gfx942"; break;
     case kernel::target::gfx1100: cpu = "gfx1100"; break;
+    case kernel::target::gfx1250: cpu = "gfx1250"; break;
     case kernel::target::gfx950: cpu = "gfx950"; break;
     default: throw std::invalid_argument("unsupported LLVM processor");
     }
     auto config = request_config;
-    if (processor == kernel::target::gfx1100)
+    const auto instruction = matrix_instruction_for(processor);
+    if (uses_wave32(instruction))
         config.max_workgroup_size /= 2;
+    if (instruction == matrix_instruction::wmma_32)
+        config.mfma[2] = reduction_width(instruction);
     auto machine = pipeline.make_machine(cpu, llvm::CodeGenOptLevel::TL_LLVM_BACKEND_OPT);
     llvm::LLVMContext context;
     llvm::Module module("tensilelite.ordinary", context);

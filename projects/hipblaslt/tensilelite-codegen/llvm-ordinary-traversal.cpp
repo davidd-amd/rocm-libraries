@@ -165,16 +165,19 @@ llvm::Value* emit_xcc_workgroup(ir_builder& ir, llvm::Value* flat_workgroup,
 traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
                          llvm::Value* flat_workgroup, llvm::Value* workitem,
                          llvm::Value* m, llvm::Value* n,
-                         llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count, unsigned wave_size)
+                         llvm::Value* packed_gsu, llvm::Value* packed_wgm, llvm::Function* tile_count,
+                         matrix_instruction instruction)
 {
     const auto [tile_m, tile_n] = config.macro_tile;
     const unsigned matrix_m = config.mfma[0];
     const unsigned matrix_n = config.mfma[1];
     constexpr unsigned elements_per_lane = 4;
-    if (config.mfma != std::array{matrix_tile, matrix_tile, matrix_tile} ||
+    const bool wave32 = uses_wave32(instruction);
+    const unsigned wave_size = wave32 ? 32 : 64;
+    if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
         tile_m == 0 || tile_n == 0 || tile_m % matrix_m || tile_n % matrix_n ||
         config.max_workgroup_size != wave_size * (tile_m / matrix_m) * (tile_n / matrix_n))
-        throw std::invalid_argument("ordinary LLVM traversal requires 16x16x16 MFMA wave tiles");
+        throw std::invalid_argument("ordinary LLVM traversal requires 16x16 wave tiles matching the matrix instruction");
 
     const auto groups = [&](llvm::Value* extent, unsigned tile, llvm::StringRef name) -> llvm::Value* {
         auto* width = ir.getInt32(tile);
@@ -206,9 +209,14 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_m));
     auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_m));
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
-    const bool wave32 = wave_size == 32;
     auto* output_column_offset = wave32 ? lane_group : lane_group_base;
     auto* operand_k_offset = wave32 ? ir.getInt32(0) : lane_group_base;
+    if (instruction == matrix_instruction::wmma_32) {
+        // Each half-wave starts eight K elements apart and owns eight consecutive output columns.
+        auto* half_wave_base = ir.CreateMul(lane_group, ir.getInt32(8));
+        output_column_offset = half_wave_base;
+        operand_k_offset = half_wave_base;
+    }
     const auto wave_base = [&](llvm::Value* tile, unsigned tile_size, llvm::Value* wave_index,
                                unsigned matrix_dimension) {
         return ir.CreateAdd(ir.CreateMul(tile, ir.getInt32(tile_size)),
@@ -221,7 +229,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
             ir.CreateAdd(column_base, lane_coordinate, "operand.column"),
             ir.CreateAdd(column_base, output_column_offset, "output.column"),
             operand_k_offset,
-            split_index, count, tile_x, tile_y, groups_m, wave32 ? 2u : 1u};
+            split_index, count, tile_x, tile_y, groups_m, instruction == matrix_instruction::wmma_16 ? 2u : 1u, instruction};
 }
 
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
@@ -229,8 +237,8 @@ split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            llvm::Value* packed_stagger)
 {
     const unsigned matrix_k = config.mfma[2];
-    if (matrix_k != matrix_tile || !config.depth_u || config.depth_u % matrix_k)
-        throw std::invalid_argument("DepthU must contain complete LLVM 16-element MFMA steps");
+    if (matrix_k != reduction_width(lane.instruction) || !config.depth_u || config.depth_u % matrix_k)
+        throw std::invalid_argument("DepthU must contain complete matrix instruction steps");
 
     auto* zero = ir.getInt32(0);
     auto* one = ir.getInt32(1);
