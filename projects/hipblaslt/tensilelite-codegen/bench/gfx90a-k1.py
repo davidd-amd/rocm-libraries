@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Build K1 ahead of time and compare grouped GEMM outputs on gfx90a or gfx950."""
+"""Build K1 ahead of time and compare grouped GEMM outputs on gfx90a, gfx950, or gfx1250."""
 
 import argparse
 import json
@@ -34,6 +34,8 @@ def linked_abi(llvm, image, target=TARGET):
         raise ValueError(f"K1 code object is missing its linked {target} ELF target")
     actual = metadata_contract(elf)
     expected = metadata_contract(REFERENCE.read_text())
+    if target == "gfx1250":
+        expected["kernel"].update(max_flat_workgroup_size="32", wavefront_size="32")
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
     if (actual["args"] != expected["args"] or actual["version"] != expected["version"]
@@ -44,6 +46,8 @@ def linked_abi(llvm, image, target=TARGET):
                 "preload_length": 10 if target == TARGET else 11, "preload_offset": 0,
                 "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                 "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0}
+    if target == "gfx1250":
+        dispatch.update(lds=0, user_sgprs=2, preload_length=0, wave32=1)
     if any(descriptor[key] != value for key, value in dispatch.items()):
         raise ValueError(f"Linked {target} K1 has an unexpected dispatch descriptor")
     symbol = actual["kernel"]["name"]
@@ -244,7 +248,7 @@ def main():
     parser.add_argument("--llvm-bin", type=path)
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--target", choices=(TARGET, "gfx950"), default=TARGET)
+    parser.add_argument("--target", choices=(TARGET, "gfx950", "gfx1250"), default=TARGET)
     parser.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,

@@ -186,11 +186,10 @@ struct grouped_kernel {
         records.upload(launch.records.data());
     }
 
-    void launch(hipStream_t stream, hipFunction_t function) {
+    void launch(hipStream_t stream, hipFunction_t function, unsigned threads) {
         std::size_t bytes = sizeof(args);
         void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
-        constexpr auto threads = k1_bench::config.max_workgroup_size;
         check(hipExtModuleLaunchKernel(function, args.workgroups * threads, 1, 1, threads, 1, 1,
                                        0, stream, nullptr, extra, nullptr, nullptr, 0), "launch LLVM K1");
     }
@@ -223,9 +222,11 @@ int run(int argc, char** argv) {
         ++argv;
     }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
-    if ((target != "gfx90a" && target != "gfx950")
+    if ((target != "gfx90a" && target != "gfx950" && target != "gfx1250")
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
         throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
+    const unsigned threads = target == "gfx1250" ? k1_bench::config.max_workgroup_size / 2
+                                                : k1_bench::config.max_workgroup_size;
     const int device = std::stoi(argv[matrix ? 2 : 1]);
     const int warmups = matrix ? std::stoi(argv[3]) : argc == 6 ? std::stoi(argv[4]) : 0;
     const int rounds = matrix ? std::stoi(argv[4]) : argc == 6 ? std::stoi(argv[5]) : 0;
@@ -305,7 +306,7 @@ int run(int argc, char** argv) {
             return;
         }
         auto& kernel = (matrix ? route == "packed" : index == 0) ? packed : external;
-        kernel.launch(hip.stream, functions[matrix ? index : 0]);
+        kernel.launch(hip.stream, functions[matrix ? index : 0], threads);
     };
     auto verify = [&] {
         for (std::size_t index = 0; index < llvm_count; ++index) {

@@ -368,9 +368,9 @@ int run(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
-    if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100")
-        throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, or gfx1100");
-    const auto threads = target == "gfx1100" ? k0_bench::threads / 2 : k0_bench::threads;
+    if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100" && target != "gfx1250")
+        throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, gfx1100, or gfx1250");
+    const auto threads = (target == "gfx1100" || target == "gfx1250") ? k0_bench::threads / 2 : k0_bench::threads;
     std::unordered_set<std::string_view> wide_tiles;
     if (argc > 7 && std::string_view(argv[6]) == "--image-geometry") {
         if (target != "gfx950") throw std::invalid_argument("32x64 diagnostics require gfx950");
@@ -428,8 +428,8 @@ int run(int argc, char** argv) {
     const bool pointer_array = selected == fixture::pointer_array;
     const bool split_workspace = selected == fixture::split_workspace;
     const bool direct_epilogue = selected == fixture::direct_epilogue;
-    if (conversion_image && (!split_workspace || target != "gfx90a"))
-        throw std::invalid_argument("conversion image requires gfx90a split-workspace fixtures");
+    if (conversion_image && (!split_workspace || (target != "gfx90a" && target != "gfx1250")))
+        throw std::invalid_argument("conversion image requires gfx90a or gfx1250 split-workspace fixtures");
     if (device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("invalid device or repetition count");
     if (selected != fixture::ordinary && (rounds != 0 || rocke_image || !wide_tiles.empty()))

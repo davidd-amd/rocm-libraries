@@ -2429,3 +2429,42 @@ second external record fails only that record.
 symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
 "$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json"   build-gfx1250/k1.hsaco "$symbol" --k1
 ```
+
+### Prepare gfx1250 images for a hardware comparison
+
+From the standalone generator directory, build the eight K0 profiles
+with the pinned LLVM tools. The build records hashes for the assembly,
+object and linked image and verifies repeated generation.
+
+```bash
+python3 -B bench/gfx90a.py build --target gfx1250 \
+  --llvm-bin "$llvm_bin" --llvm-config "$llvm_config" --compiler "$host_cxx" \
+  --output "$run_dir/gfx1250-k0-images" --staging scalar --staging wide-a \
+  --prefetch 0 --lto on --lto off --backend-opt 1 --backend-opt 2 --generation-rounds 31
+python3 -B bench/gfx90a-k1.py --target gfx1250 --generator "$gen" \
+  --llvm-bin "$llvm_bin" --output "$run_dir/gfx1250-k1-image" --build-only
+```
+
+On hardware, `gpu_rocm` must point to a runtime and hipBLASLt installation
+that enumerate the gfx1250 device. On that machine, verify CPU GEMM and
+the installed hipBLASLt result before timing. Remove `--cpu-only` from
+the split-K command only when a matching installed reference is available
+for those cases.
+
+```bash
+python3 -B bench/gfx90a.py verify --rocm "$gpu_rocm" --compiler "$host_cxx" \
+  --manifest "$run_dir/gfx1250-k0-images/manifest.json" \
+  --output "$run_dir/gfx1250-k0-verify"
+python3 -B bench/gfx90a.py verify --rocm "$gpu_rocm" --compiler "$host_cxx" \
+  --manifest "$run_dir/gfx1250-k0-images/manifest.json" \
+  --split-workspace --conversion-image "$original_gfx1250_helpers" --cpu-only \
+  --output "$run_dir/gfx1250-k0-split-verify"
+python3 -B bench/gfx90a-k1.py --target gfx1250 --generator "$gen" \
+  --llvm-bin "$llvm_bin" --rocm "$gpu_rocm" --compiler "$host_cxx" \
+  --skewed-records --output "$run_dir/gfx1250-k1-verify"
+```
+
+After verification, run K0 with `run` in place of `verify`, a new output
+directory, and `--time-hipblaslt --rounds 31 --warmups 5`. For K1, use a
+new output directory and add `--rounds 31 --warmups 5`. Both runners
+check outputs again before timing.

@@ -23,7 +23,8 @@ from time import perf_counter_ns
 BENCH = Path(__file__).resolve().parent
 SOURCE = BENCH.parent
 TARGET = "gfx90a"
-TARGETS = (TARGET, "gfx942", "gfx950", "gfx1100")
+TARGETS = (TARGET, "gfx942", "gfx950", "gfx1100", "gfx1250")
+WAVE32_TARGETS = ("gfx1100", "gfx1250")
 SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
 WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b"}
@@ -114,7 +115,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
         raise ValueError(f"{image.name} is missing the linked {target} ELF target")
     actual = metadata_contract(info)
     expected_kernel = reference["kernel"]
-    if target == "gfx1100":
+    wave32 = target in WAVE32_TARGETS
+    if wave32:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": "128", "wavefront_size": "32"}
     if geometry == K0_WIDE_TILE:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": "512"}
@@ -124,14 +126,14 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
             or any(actual["kernel"][key] != expected_kernel[key] for key in fields)):
         raise ValueError(f"{image.name} differs from the original K0 launch layout")
     descriptor = kernel_descriptor(info)
-    if target == "gfx1100" and descriptor["wave32"] != 1:
+    if wave32 and descriptor["wave32"] != 1:
         raise ValueError(f"{image.name} lacks the wave32 descriptor flag")
-    preload_length = {"gfx90a": 10, "gfx1100": 0}.get(target, 11)
+    preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    expected_lds = (K0_WIDE_TILE_LDS if geometry == K0_WIDE_TILE
+    expected_lds = (0 if wave32 else K0_WIDE_TILE_LDS if geometry == K0_WIDE_TILE
                     else 8192 if lds_layout == "compact" else 12672)
-    if target != "gfx1100" and descriptor["lds"] != expected_lds:
+    if descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
     symbol = actual["kernel"]["name"]
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
@@ -272,10 +274,15 @@ def build(args):
             artifacts = (assembly, obj, image)
             publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
-            wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
-                                   instructions)
-            if bool(wide_store) != (mode in WIDE_OPERAND):
-                raise ValueError(f"{name} has an unexpected LDS staging width")
+            if args.target == "gfx1250":
+                wide_reads = re.findall(r"(?m)^\s*global_load_b128\s[^\n]+", instructions)
+                if (mode == "wide-a" and len(wide_reads) != 2) or (mode == "scalar" and wide_reads):
+                    raise ValueError(f"{name} has an unexpected gfx1250 A staging width")
+            else:
+                wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
+                                       instructions)
+                if bool(wide_store) != (mode in WIDE_OPERAND):
+                    raise ValueError(f"{name} has an unexpected LDS staging width")
             if placement in publish_modes:
                 try:
                     verify_early_publish(instructions, alternating=placement == "alternating")
@@ -415,14 +422,22 @@ def describe(result, comparison="wide", baseline="scalar", repeat="scalar-repeat
 CONVERSION_SYMBOL = "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1"
 
 
-def inspect_conversion(llvm, image):
+def inspect_conversion(llvm, image, target):
     info = subprocess.check_output([llvm / "llvm-readobj", "--file-headers", "--dyn-symbols", "--notes", image],
                                    text=True)
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
-    if ("SharedObject" not in info or "EF_AMDGPU_MACH_AMDGCN_GFX90A" not in info
-            or any(f"Name: {symbol} (" not in exports for symbol in (CONVERSION_SYMBOL, CONVERSION_SYMBOL + ".kd"))):
-        raise ValueError("Expected the linked gfx90a split-K conversion kernel and descriptor")
-    arguments = re.findall(r"\.offset:\s+(\d+)\s+\.size:\s+(\d+)\s+\.value_kind:\s+(\w+)", info)
+    if (target not in ("gfx90a", "gfx1250") or "SharedObject" not in info
+            or f"EF_AMDGPU_MACH_AMDGCN_{target.upper()}" not in info
+            or any(f"Name: {symbol} (" not in exports for symbol in
+                   (CONVERSION_SYMBOL, CONVERSION_SYMBOL + ".kd"))):
+        raise ValueError(f"Expected the linked {target} split-K conversion kernel and descriptor")
+    records = re.split(r"(?m)(?=^  - \.)", info.partition("amdhsa.kernels:")[2])
+    kernel = [block for block in records if re.search(
+        rf"(?m)^    \.name:\s+{CONVERSION_SYMBOL}$", block)]
+    if len(kernel) != 1:
+        raise ValueError("Expected one conversion metadata record for the required symbol")
+    arguments = re.findall(r"\.offset:\s+(\d+)\s+\.size:\s+(\d+)\s+\.value_kind:\s+(\w+)",
+                           kernel[0])
     expected = [(str(offset), str(size), "by_value") for offset, size in
                 ((0, 104), (104, 4), (108, 4), (112, 8), (120, 8))]
     host = [argument for argument in arguments if int(argument[0]) < 128]
@@ -472,7 +487,7 @@ def verify_all(args, exe, symbol, modules, cases, manifest_hash, host_toolchain,
     if cpu_only:
         report["reference"] = "cpu"
     if conversion_image:
-        report["conversion"] = inspect_conversion(args.rocm / "lib/llvm/bin", conversion_image)
+        report["conversion"] = inspect_conversion(args.rocm / "lib/llvm/bin", conversion_image, target)
     profiles = "scalar and wide" if tuple(modules) == DEFAULT_STAGING else f"all {len(modules)} profiles"
     for case in cases:
         try:
@@ -725,7 +740,7 @@ def main():
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
     verify.add_argument("--conversion-image", type=path,
-                        help="check final D with an explicit gfx90a split-K conversion code object")
+                        help="check final D with an explicit gfx90a or gfx1250 split-K conversion code object")
     fixtures = verify.add_mutually_exclusive_group()
     fixtures.add_argument("--pointer-array", action="store_true",
                           help="verify separate per-batch matrix allocations and byte offsets")
@@ -762,7 +777,7 @@ def main():
         if args.action == "build":
             if args.generation_rounds != 0 and args.generation_rounds < 2:
                 parser.error("--generation-rounds must be zero or at least two")
-            if args.compare_compact_lds and args.target == "gfx1100":
+            if args.compare_compact_lds and args.target in WAVE32_TARGETS:
                 parser.error("--compare-compact-lds requires an LDS-backed K0 target")
             if args.jobs < 1:
                 parser.error("--jobs must be positive")
@@ -770,6 +785,11 @@ def main():
                 parser.error("--matrix selects all prefetch and LTO combinations")
             if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
                 parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
+            if args.target == "gfx1250" and (
+                args.matrix or args.prefetch != [0] or not args.staging or
+                set(args.staging) - {"scalar", "wide-a"}
+            ):
+                parser.error("gfx1250 requires prefetch 0 and explicit scalar or wide-a staging")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
