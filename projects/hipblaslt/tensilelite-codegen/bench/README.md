@@ -186,6 +186,7 @@ The manifest declares the geometry of each image. The runner checks the
 linked argument layout and workgroup size before launch. The candidate
 uses a 512-thread workgroup and keeps the 176-byte launch packet. The
 default K0 generation request still selects 32×32.
+[Branch-built MI350X results](results/gfx950-k0-32x64-confirm-20261217/README.md)
 
 ## CPU generation and code reuse on gfx950
 
@@ -1392,8 +1393,9 @@ comparison, and dependent timing job `68898993` was cancelled.
 Alola job `68902163` checks the same LLVM object on gfx1100 against the
 CPU reference directly. After that check, it probes the default
 hipBLASLt solution and explicit algorithms `1137` and `1143` on
-`one-tile`. The physical timing comparison still requires a verified
-library reference.
+`one-tile`. Timing job `68902273` depends on the 15-workload CPU check
+and verifies the hipBLASLt output for each timed workload before
+recording that comparison.
 
 ## Change the K0 experiment settings
 
