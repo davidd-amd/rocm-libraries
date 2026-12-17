@@ -85,7 +85,8 @@ result<generated> generate(const request& selection) {
 
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-        const bool supported = selection.id == configuration_id::k0 &&
+        const bool supported = (selection.id == configuration_id::k0 ||
+            (selection.id == configuration_id::k1 && selection.processor == target::gfx1250)) &&
             *config.prefetch_global_read <= global_read_prefetch::two_blocks_ahead;
 #else
         const bool supported = false;

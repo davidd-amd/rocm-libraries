@@ -15,6 +15,7 @@ import sys
 from gfx90a import (SOURCE, TARGET, digest, distribution, library_directory, measure_generation,
                     path, publish_image, read_production)
 from test_k0_composition import metadata_contract
+from test_llvm_gfx1250 import lds_bytes, verify_staging
 from test_llvm_ordinary_kernel import kernel_descriptor
 
 BENCH = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ SKEWED_RECORDS = ("tiny-tail", "many-tiles", "skinny-batched", "both-edges-beta"
                   "late-batched-beta")
 
 
-def linked_abi(llvm, image, target=TARGET):
+def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
     elf = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -47,7 +48,10 @@ def linked_abi(llvm, image, target=TARGET):
                 "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                 "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0}
     if target == "gfx1250":
-        dispatch.update(lds=0, user_sgprs=2, preload_length=0, wave32=1)
+        if expected_lds is None and descriptor["lds"] not in (0, 1024):
+            raise ValueError("Linked gfx1250 K1 must use zero or 1024 bytes of LDS")
+        dispatch.update(lds=descriptor["lds"] if expected_lds is None else expected_lds,
+                        user_sgprs=2, preload_length=0, wave32=1)
     if any(descriptor[key] != value for key, value in dispatch.items()):
         raise ValueError(f"Linked {target} K1 has an unexpected dispatch descriptor")
     symbol = actual["kernel"]["name"]
@@ -62,17 +66,24 @@ def build(args):
     artifacts = tuple(args.output / f"k1.{suffix}" for suffix in ("s", "o", "hsaco"))
     _, _, image = artifacts
     command = [args.generator, "--emit-config", "k1", "--target", args.target]
-    publish_image(command, llvm, args.target, artifacts)
-    symbol, descriptor = linked_abi(llvm, image, args.target)
+    options = ("--prefetch", str(args.prefetch)) if args.prefetch is not None else ()
+    publish_image(command, llvm, args.target, artifacts, generator_options=options)
+    expected_lds = None
+    if args.target == "gfx1250":
+        verify_staging(artifacts[0].read_text(), args.staging, args.prefetch or 0, "k1")
+        expected_lds = lds_bytes(args.staging, "k1")
+    symbol, descriptor = linked_abi(llvm, image, args.target, expected_lds=expected_lds)
     hashes = tuple(digest(artifact) for artifact in artifacts)
     receipt = {"target": args.target, "symbol": symbol, "assembly_sha256": hashes[0],
                "object_sha256": hashes[1], "code_object_sha256": hashes[2],
                "generator_sha256": digest(args.generator), "reference_sha256": digest(REFERENCE),
                "kernarg_bytes": descriptor["arguments"], "lds_bytes": descriptor["lds"],
                "verification": "pending"}
+    if args.target == "gfx1250":
+        receipt.update(prefetch=args.prefetch or 0, staging=args.staging)
     if args.generation_rounds:
         receipt["generation"] = measure_generation(command, llvm, args.target, artifacts, hashes,
-                                                   args.generation_rounds)
+                                                   args.generation_rounds, generator_options=options)
     return image, receipt
 
 
@@ -249,6 +260,9 @@ def main():
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--target", choices=(TARGET, "gfx950", "gfx1250"), default=TARGET)
+    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="gfx1250 K1 global-read lookahead")
+    parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide"), default="scalar",
+                        help="expected TL_LLVM_GFX1250_K1_STAGING for a prefetch build")
     parser.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,
@@ -266,6 +280,10 @@ def main():
         parser.error("use zero or at least three rounds and a nonnegative warmup count")
     if args.build_only and args.rounds:
         parser.error("--rounds requires a GPU verification run")
+    if args.prefetch is not None and (args.target != "gfx1250" or args.manifest):
+        parser.error("--prefetch requires a gfx1250 --generator build")
+    if args.staging != "scalar" and not args.prefetch:
+        parser.error("wide staging requires gfx1250 K1 prefetch 1 or 2")
 
     if args.manifest:
         if args.build_only or args.generation_rounds:

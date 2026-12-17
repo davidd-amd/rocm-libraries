@@ -706,15 +706,29 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
 
 enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias };
 
-void check_grouped(const char* profile, const char* image, const char* symbol,
+struct grouped_replay_options {
+    grouped_case mode = grouped_case::gemm;
+    std::mt19937* fractional_rng = nullptr;
+    bool high_addresses = false;
+    bool print_summary = true;
+};
+
+struct grouped_counts { std::size_t cells, padding; };
+
+grouped_counts check_grouped(const char* profile, const char* image, const char* symbol,
                    std::span<const k0_bench::workload> workloads, k1_bench::route route,
-                   grouped_case mode = grouped_case::gemm)
+                   grouped_replay_options options = {})
 {
-    constexpr std::uint64_t record_base = 0x900000;
-    constexpr std::size_t allocation_size = 0x10000;
-    const auto address = [](std::size_t record, unsigned matrix) {
-        return 0x1000000 + record * 0x100000 + matrix * allocation_size;
+    const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
+    const auto record_base = 0x900000 + address_offset;
+    constexpr std::size_t allocation_size = 0x20000;
+    const auto address = [&](std::size_t record, unsigned matrix) {
+        const auto& workload = workloads[record];
+        const auto shift = matrix == 0 ? workload.shift_a : matrix == 1 ? workload.shift_b : 0;
+        return address_offset + 0x1000000 + record * 0x100000 + matrix * allocation_size
+            + shift * sizeof(std::uint16_t);
     };
+    const auto mode = options.mode;
     const bool wrong_second_a = mode == grouped_case::wrong_second_a;
     const bool wrong_second_bias = mode == grouped_case::wrong_second_bias;
     const bool mixed_epilogues = mode == grouped_case::mixed_epilogues || wrong_second_bias;
@@ -724,11 +738,15 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
     std::vector<k0_bench::launch_args> inputs;
     for (const auto& workload : workloads) {
         const auto i = data.size();
-        data.emplace_back(workload);
+        if (options.fractional_rng)
+            data.push_back(fractional_problem(workload, *options.fractional_rng));
+        else
+            data.emplace_back(workload);
         auto packet = data.back().args;
-        packet.a = address(i, 0);
-        packet.b = address(i, 1);
-        packet.c = address(i, 2);
+        const bool reads_operands = packet.k && packet.alpha != 0;
+        packet.a = reads_operands ? address(i, 0) : 0;
+        packet.b = reads_operands ? address(i, 1) : 0;
+        packet.c = packet.beta != 0 ? address(i, 2) : 0;
         packet.d = address(i, 3);
         if (wrong_second_a && i == 1)
             packet.a += sizeof(std::uint16_t);
@@ -787,12 +805,84 @@ void check_grouped(const char* profile, const char* image, const char* symbol,
         if (!second_record_failed)
             throw std::runtime_error(std::string(mutated) + " did not fail the second record");
         std::cout << mutated << " rejected in the second record only\n";
-        return;
+        return {cells, padding};
     }
-    std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1, "
-              << workloads.size() << (mixed_epilogues ? " mixed-epilogue records matched " : " records matched ")
-              << cells << " CPU GEMM values and preserved "
-              << padding << " padding slots\n";
+    if (options.print_summary)
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1, "
+                  << workloads.size() << (mixed_epilogues ? " mixed-epilogue records matched " : " records matched ")
+                  << cells << " CPU GEMM values and preserved " << padding << " padding slots\n";
+    return {cells, padding};
+}
+
+void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol)
+{
+    constexpr unsigned reduction_sizes[]{0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 96, 97,
+        127, 128, 129, 159, 160, 161, 191, 192, 193, 224, 225, 257, 513};
+    constexpr unsigned shapes[][2]{{16, 16}, {17, 16}, {16, 17}, {17, 17},
+                                    {32, 32}, {33, 19}, {19, 33}, {31, 16}};
+    struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
+    constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
+                                     {0, 0, 1, 0}, {0, 0, 0, 1}};
+    const auto padding_for_alignment = [](unsigned size) { return ((size + 3) / 4 % 2) * 4; };
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        std::mt19937 random(1252);
+        grouped_counts total{};
+        std::size_t launches = 0;
+        for (unsigned k : reduction_sizes)
+            for (const auto& [m, n] : shapes)
+                for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
+                    const auto name = "grouped-prefetch " + std::to_string(m) + "x" + std::to_string(n) +
+                        "x" + std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
+                        std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" + std::to_string(shift_b);
+                    std::array<k0_bench::workload, 4> group{{
+                        {name, m, n, k, 2, padding_for_alignment(k) + extra_a,
+                         padding_for_alignment(n) + extra_b, shift_a, shift_b, 1, -0.5f},
+                        {"aligned-masked-tail", 16, 16, 225, 1, 4},
+                        {"null-operands-alpha-zero", 17, 9, 96, 1, 0, 0, 0, 0, 1, 0},
+                        {"guarded-edge", 8, 17, 3},
+                    }};
+                    std::rotate(group.begin(), group.begin() + launches % group.size(), group.end());
+                    const auto result = check_grouped(profile, image, symbol, group, route,
+                        {grouped_case::mixed_epilogues, &random, true, false});
+                    total.cells += result.cells;
+                    total.padding += result.padding;
+                    ++launches;
+                }
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 prefetch grid: "
+                  << launches << " launches, " << total.cells << " CPU GEMM values and "
+                  << total.padding << " padding slots matched above 4 GiB\n";
+    }
+}
+
+void check_grouped_record_boundaries(const char* profile, const char* image, const char* symbol)
+{
+    constexpr unsigned record_counts[]{1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129};
+    constexpr k0_bench::workload pattern[]{
+        {"empty-m", 0, 17, 32},
+        {"aligned-group", 16, 16, 96},
+        {"empty-n", 17, 0, 33},
+        {"multi-tile-edge", 17, 33, 65, 2, 0, 1, 0, 0, 1},
+        {"aligned-full-and-tail", 16, 16, 97, 1, 4},
+        {"null-operands-k-zero", 11, 9, 0, 1, 0, 0, 0, 0, 2},
+    };
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        std::mt19937 random(1253);
+        grouped_counts total{};
+        for (unsigned count : record_counts) {
+            std::vector<k0_bench::workload> records;
+            for (unsigned i = 0; i < count; ++i)
+                records.push_back(pattern[i % std::size(pattern)]);
+            if (count == 1)
+                records.front() = pattern[1];
+            const auto result = check_grouped(profile, image, symbol, records, route,
+                {grouped_case::mixed_epilogues, &random, true, false});
+            total.cells += result.cells;
+            total.padding += result.padding;
+        }
+        std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 record boundaries: "
+                  << std::size(record_counts) << " launches, " << total.cells << " CPU GEMM values and "
+                  << total.padding << " padding slots matched with up to 129 records\n";
+    }
 }
 
 }
@@ -812,6 +902,14 @@ int main(int argc, char** argv)
             check_prefetch_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-prefetch-grid") {
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3]);
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-record-boundaries") {
+            check_grouped_record_boundaries(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
             check_mapping(argv[1], argv[2], argv[3]);
             return 0;
@@ -821,19 +919,19 @@ int main(int argc, char** argv)
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::skewed_workloads, route);
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route,
-                              grouped_case::mixed_epilogues);
+                              {.mode = grouped_case::mixed_epilogues});
             }
             check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads,
-                          k1_bench::route::external, grouped_case::wrong_second_a);
+                          k1_bench::route::external, {.mode = grouped_case::wrong_second_a});
             check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads,
-                          k1_bench::route::external, grouped_case::wrong_second_bias);
+                          k1_bench::route::external, {.mode = grouped_case::wrong_second_bias});
             return 0;
         }
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
-                "--prefetch-grid | --mapping-grid | --conversion-image IMAGE]");
+                "--prefetch-grid | --k1-prefetch-grid | --k1-record-boundaries | --mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

@@ -171,18 +171,19 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     constexpr bool wide_k_tail = false;
 #endif
     wmma_staging wave32_staging;
+    const bool wave32_prefetch = instruction == matrix_instruction::wmma_32
+        && config.prefetch_global_read && prefetch != kernel::global_read_prefetch::none;
     if (instruction == matrix_instruction::wmma_32) {
-        wave32_staging.wide_a = staging == staging_mode::wide || staging == staging_mode::wide_a;
+        const auto operands = is_k1 && wave32_prefetch ? staging_mode::TL_LLVM_GFX1250_K1_STAGING_MODE : staging;
+        wave32_staging.wide_a = operands == staging_mode::wide || operands == staging_mode::wide_a;
         wave32_staging.a_rows = config.macro_tile[0];
-        if (staging == staging_mode::wide_b || staging == staging_mode::wide) {
-            wave32_staging.b_columns = config.macro_tile[1];
-            wave32_staging.b_tile = create_wmma_b_tile(ir, wave32_staging.b_columns, config.max_workgroup_size);
+        if (operands == staging_mode::wide_b || operands == staging_mode::wide) {
+            wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size);
             wave32_staging.workitem = workitem;
         }
     }
     llvm::Value* acc;
-    if (instruction == matrix_instruction::wmma_32 && !is_k1 && config.prefetch_global_read
-        && prefetch != kernel::global_read_prefetch::none) {
+    if (wave32_prefetch) {
         acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging, prefetch);
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);

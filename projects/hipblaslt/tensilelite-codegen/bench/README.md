@@ -2486,6 +2486,39 @@ symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
 "$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1250_mi455x.json"   build-gfx1250/k1.hsaco "$symbol" --k1
 ```
 
+#### Try gfx1250 K1 prefetch
+
+The default K1 request and explicit prefetch 0 both use scalar staging.
+For a prefetch 1 or 2 image, configure the generator with
+`-DTL_LLVM_GFX1250_K1_STAGING=wide` to stage both operands. The other choices
+are `scalar`, `wide-a` and `wide-b`. This setting applies to K1 and the
+existing K0 staging settings apply to K0.
+
+```bash
+cmake -S . -B build-gfx1250 -DTL_LLVM_GFX1250_K1_STAGING=wide
+cmake --build build-gfx1250 --target generator-llvm-ordinary --parallel
+python3 -B bench/gfx90a-k1.py --target gfx1250 \
+  --generator build-gfx1250/generator-llvm-ordinary --llvm-bin "$llvm_bin" \
+  --output "$run_dir/gfx1250-k1-wide-p2" --build-only --prefetch 2 --staging wide
+image="$run_dir/gfx1250-k1-wide-p2/k1.hsaco"
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2; exit}' "${image%.hsaco}.s")
+replay="$rocjitsu_build/gfx1250_gemm_replay"
+sim="$rocjitsu_src/configs/gfx1250_mi455x.json"
+"$replay" "$sim" "$image" "$symbol" --k1
+"$replay" "$sim" "$image" "$symbol" --k1-prefetch-grid
+"$replay" "$sim" "$image" "$symbol" --k1-record-boundaries
+```
+
+The grouped grid uses the same seeded inputs through the packed and external
+records. It rotates the record order and checks per-record FP16 and FP32 bias,
+activation, beta, alignment, empty reductions and K tails. Both the records
+and their matrix addresses are above 4 GiB. The replay checks every output
+and its padding against CPU GEMM.
+
+The record-boundary check grows the group to 129 records. Empty M and N
+records sit next to active records to exercise repeated workgroup offsets
+in the packed table and in the external scan.
+
 ### Prepare gfx1250 images for a hardware comparison
 
 From the standalone generator directory, build up to 48 K0 profiles

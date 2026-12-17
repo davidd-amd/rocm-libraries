@@ -101,15 +101,20 @@ struct operands {
     llvm::Value *a, *b;
 };
 
-struct wmma_staging {
-    bool wide_a = false;
-    llvm::Value* b_tile = nullptr;
-    llvm::Value* workitem = nullptr;
-    unsigned a_rows = 0;
-    unsigned b_columns = 0;
+struct wmma_b_tile {
+    llvm::Value* storage = nullptr;
+    unsigned columns = 0;
+    unsigned elements_per_thread = 0;
 };
 
-llvm::Value* create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads);
+struct wmma_staging {
+    bool wide_a = false;
+    wmma_b_tile b;
+    llvm::Value* workitem = nullptr;
+    unsigned a_rows = 0;
+};
+
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,

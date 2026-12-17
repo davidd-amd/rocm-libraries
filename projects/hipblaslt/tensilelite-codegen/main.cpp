@@ -107,9 +107,11 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
         return emit_kernel(app::k0_16x16_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
-        const auto output = parse_output_arguments(argc, argv);
+        const bool has_prefetch = argc >= 7 && std::string_view(argv[argc - 2]) == "--prefetch";
+        const auto output = parse_output_arguments(argc - (has_prefetch ? 2 : 0), argv);
         if (!output) {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n";
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
+                     <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -117,6 +119,21 @@ int main(int argc,char** argv) {
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
+        if (has_prefetch) {
+            using tensilelite::kernel::global_read_prefetch;
+            if (config != "k1" || output->processor != tensilelite::kernel::target::gfx1250) {
+                std::cerr << "--prefetch with --emit-config requires gfx1250 K1\n";
+                return 2;
+            }
+            const std::string_view value = argv[argc - 1];
+            if (value.size() != 1 || value[0] < '0' || value[0] > '2') {
+                std::cerr << "K1 --prefetch must be 0, 1, or 2\n";
+                return 2;
+            }
+            auto request = app::k1_request;
+            request.options->prefetch_global_read = static_cast<global_read_prefetch>(value[0] - '0');
+            return emit(request);
+        }
         if(config=="k0") return emit(app::k0_request);
         if(config=="k1") return emit(app::k1_request);
         if(config=="k0-16x16") return emit(app::k0_16x16_request);

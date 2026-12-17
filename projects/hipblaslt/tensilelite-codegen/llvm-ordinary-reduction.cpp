@@ -34,19 +34,20 @@ void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory)
     }
 }
 
-llvm::Value* create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads)
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads)
 {
     const auto elements = std::uint64_t{columns} * wmma_k;
-    if (columns < wmma_fragment_width || !std::has_single_bit(columns) ||
-        elements != std::uint64_t{threads} * wmma_fragment_width)
-        throw std::invalid_argument("Wave32 B staging needs one eight-element fragment per work-item");
+    const auto slice = threads ? elements / threads : 0;
+    if (!std::has_single_bit(columns) || (slice != wmma_fragment_width && slice != 2 * wmma_fragment_width)
+        || slice > columns || elements != slice * threads)
+        throw std::invalid_argument("Wave32 B staging requires contiguous 16- or 32-byte slices per work-item");
     auto* function = ir.GetInsertBlock()->getParent();
     auto* tile_type = llvm::ArrayType::get(ir.getHalfTy(), elements);
     auto* tile = new llvm::GlobalVariable(*function->getParent(), tile_type, false,
         llvm::GlobalValue::InternalLinkage, llvm::UndefValue::get(tile_type),
         function->getName() + ".b.tile", nullptr, llvm::GlobalVariable::NotThreadLocal, 3);
     tile->setAlignment(llvm::Align(16));
-    return tile;
+    return {tile, columns, static_cast<unsigned>(slice)};
 }
 
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* matrix_base, llvm::Value* index,
@@ -139,17 +140,17 @@ llvm::Value* load_gfx1250_a(ir_builder& ir, llvm::Value* base, llvm::Value* firs
 
 llvm::Value* load_aligned_b(ir_builder& ir, const matrix_view& b, llvm::Value* k_tile,
                             llvm::Value* tile_column, llvm::Value* stride,
-                            llvm::Value* thread, unsigned columns)
+                            llvm::Value* thread, wmma_b_tile tile)
 {
-    // Every work-item loads one contiguous eight-element segment of B.
-    const auto row_segments = columns / wmma_fragment_width;
+    // Every work-item loads one contiguous segment of a row of B.
+    const auto row_segments = tile.columns / tile.elements_per_thread;
     auto* row = ir.CreateLShr(thread, std::countr_zero(row_segments));
     auto* column = ir.CreateMul(ir.CreateAnd(thread, row_segments - 1),
-                               ir.getInt64(wmma_fragment_width));
+                               ir.getInt64(tile.elements_per_thread));
     auto* global_offset = ir.CreateAdd(ir.CreateMul(ir.CreateAdd(k_tile, row), stride),
                                        ir.CreateAdd(tile_column, column));
     auto* address = ir.CreateGEP(ir.getHalfTy(), b.base, global_offset);
-    auto* fragment = llvm::FixedVectorType::get(ir.getHalfTy(), wmma_fragment_width);
+    auto* fragment = llvm::FixedVectorType::get(ir.getHalfTy(), tile.elements_per_thread);
     return ir.CreateAlignedLoad(fragment, address, llvm::Align(16));
 }
 
@@ -159,8 +160,8 @@ llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value
                               workgroup_memory memory = workgroup_memory::all)
 {
     auto* word = ir.getInt64Ty();
-    auto* lds_index = ir.CreateMul(thread, ir.getInt64(wmma_fragment_width));
-    auto* lds_write = ir.CreateGEP(ir.getHalfTy(), staging.b_tile, lds_index);
+    auto* lds_index = ir.CreateMul(thread, ir.getInt64(staging.b.elements_per_thread));
+    auto* lds_write = ir.CreateGEP(ir.getHalfTy(), staging.b.storage, lds_index);
     ir.CreateAlignedStore(loaded, lds_write, llvm::Align(16));
     emit_workgroup_barrier(ir, memory);
 
@@ -170,8 +171,8 @@ llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value
     for (unsigned i = 0; i < 16; ++i) {
         const unsigned offset = i < 8 ? i : i + 8;
         auto* b_row = ir.CreateAdd(ir.CreateZExt(lane.k_lane, word), ir.getInt64(offset));
-        auto* b_index = ir.CreateAdd(ir.CreateMul(b_row, ir.getInt64(staging.b_columns)), output_column);
-        auto* cell = ir.CreateGEP(ir.getHalfTy(), staging.b_tile, b_index);
+        auto* b_index = ir.CreateAdd(ir.CreateMul(b_row, ir.getInt64(staging.b.columns)), output_column);
+        auto* cell = ir.CreateGEP(ir.getHalfTy(), staging.b.storage, b_index);
         auto* value = ir.CreateAlignedLoad(ir.getHalfTy(), cell, llvm::Align(2));
         values = ir.CreateInsertElement(values, value, ir.getInt32(i));
     }
@@ -191,11 +192,11 @@ llvm::Value* load_gfx1250_b(ir_builder& ir, const extents& size, const traversal
     auto* join = llvm::BasicBlock::Create(context, "operand.b.ready", function);
     auto* word = ir.getInt64Ty();
     auto* stride = ir.CreateZExt(b.stride, word);
-    auto* tile_column = ir.CreateMul(ir.CreateZExt(lane.tile_y, word), ir.getInt64(staging.b_columns));
+    auto* tile_column = ir.CreateMul(ir.CreateZExt(lane.tile_y, word), ir.getInt64(staging.b.columns));
     auto* wave_column = ir.CreateZExt(lane.operand_column, word);
 
     // These conditions are uniform across the workgroup, including edge waves.
-    auto* full_width = ir.CreateICmpULE(ir.CreateAdd(tile_column, ir.getInt64(staging.b_columns)),
+    auto* full_width = ir.CreateICmpULE(ir.CreateAdd(tile_column, ir.getInt64(staging.b.columns)),
                                        ir.CreateZExt(size.n, word));
     auto* full_k = ir.CreateICmpULE(ir.CreateAdd(k_tile, ir.getInt64(wmma_k)), limit_k);
     auto* aligned_base = ir.CreateICmpEQ(ir.CreateAnd(ir.CreatePtrToInt(b.base, word), 15),
@@ -206,7 +207,7 @@ llvm::Value* load_gfx1250_b(ir_builder& ir, const extents& size, const traversal
 
     ir.SetInsertPoint(wide);
     auto* thread = ir.CreateZExt(staging.workitem, word);
-    auto* loaded = load_aligned_b(ir, b, k_tile, tile_column, stride, thread, staging.b_columns);
+    auto* loaded = load_aligned_b(ir, b, k_tile, tile_column, stride, thread, staging.b);
     auto* values = gather_aligned_b(ir, lane, loaded, thread, tile_column, wave_column, staging);
     ir.CreateBr(join);
 
@@ -241,7 +242,7 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
         ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row)
         : load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
                       valid_row, width, second_eight_gap);
-    auto* b_values = staging.b_tile
+    auto* b_values = staging.b.storage
         ? load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)
         : load_vector(ir, b.base, first_k, limit_k, b_column, ir.CreateZExt(b.stride, word),
                       valid_column, width, second_eight_gap);
@@ -474,7 +475,7 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
         auto* a_address = ir.CreateGEP(ir.getHalfTy(), a.base, ir.CreateAdd(aligned.a_row, k));
         auto* a_values = load_aligned_a(ir, a_address);
         auto* b_slice = load_aligned_b(ir, b, k_tile, aligned.b_tile_column, aligned.b_stride,
-                                       aligned.thread, staging.b_columns);
+                                       aligned.thread, staging.b);
         return {a_values, b_slice};
     };
     const auto consume = [&](const operands& values, llvm::Value* acc) {
@@ -553,7 +554,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const matrix_view& b, const split_plan& split,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch)
 {
-    if (!staging.wide_a || !staging.b_tile || split.depth_u != split.matrix_k)
+    if (!staging.wide_a || !staging.b.storage || split.depth_u != split.matrix_k)
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
 
     auto* function = ir.GetInsertBlock()->getParent();
@@ -566,7 +567,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
         return ir.CreateMul(ir.CreateAdd(ir.CreateZExt(tile, word), ir.getInt64(1)), ir.getInt64(width));
     };
     auto* full_m = ir.CreateICmpULE(tile_end(lane.tile_x, staging.a_rows), ir.CreateZExt(size.m, word));
-    auto* full_n = ir.CreateICmpULE(tile_end(lane.tile_y, staging.b_columns), ir.CreateZExt(size.n, word));
+    auto* full_n = ir.CreateICmpULE(tile_end(lane.tile_y, staging.b.columns), ir.CreateZExt(size.n, word));
     auto* bases = ir.CreateOr(ir.CreatePtrToInt(a.base, word), ir.CreatePtrToInt(b.base, word));
     auto* aligned_bases = ir.CreateICmpEQ(ir.CreateAnd(bases, 15), ir.getInt64(0));
     auto* aligned_strides = ir.CreateICmpEQ(ir.CreateAnd(ir.CreateOr(a.stride, b.stride),
@@ -579,7 +580,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
     const aligned_wmma_operands aligned{
         ir.CreateMul(ir.CreateZExt(lane.row, word), ir.CreateZExt(a.stride, word)),
         ir.CreateZExt(b.stride, word),
-        ir.CreateMul(ir.CreateZExt(lane.tile_y, word), ir.getInt64(staging.b_columns)),
+        ir.CreateMul(ir.CreateZExt(lane.tile_y, word), ir.getInt64(staging.b.columns)),
         ir.CreateZExt(lane.operand_column, word),
         ir.CreateZExt(staging.workitem, word),
     };
