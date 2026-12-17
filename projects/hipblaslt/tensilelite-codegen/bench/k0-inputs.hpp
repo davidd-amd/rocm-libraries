@@ -111,7 +111,8 @@ inline void store_epilogue(launch_args& packet, const epilogue_arguments& fields
 
 inline epilogue_arguments read_epilogue(const launch_args& packet) {
     epilogue_arguments fields;
-    std::memcpy(&fields, packet.optional.data(), epilogue_bytes);
+    auto bytes = std::as_writable_bytes(std::span{&fields, 1});
+    std::memcpy(bytes.data(), packet.optional.data(), epilogue_bytes);
     return fields;
 }
 
