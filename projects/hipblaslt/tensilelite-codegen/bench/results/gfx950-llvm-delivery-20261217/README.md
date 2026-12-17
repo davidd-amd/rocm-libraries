@@ -59,3 +59,5 @@ taskset -c 0 python3 bench/gfx950-generator-comparison.py \
   --build llvm "$llvm_src" "$llvm_build" generator-llvm-ordinary \
   --output "$results"
 ```
+
+[Isolated extension trial patches, cost and CPU evidence](extension-trials/README.md)

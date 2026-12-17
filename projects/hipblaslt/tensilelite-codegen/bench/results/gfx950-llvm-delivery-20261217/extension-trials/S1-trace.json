@@ -1,0 +1,51 @@
+{
+  "test_llvm_ordinary_model.py": {
+    "direct": [
+      "test_llvm_k0_split",
+      "test_llvm_k0_workspace",
+      "test_llvm_lds_reduction"
+    ],
+    "transitive": [],
+    "command": [
+      "python3",
+      "-B",
+      "-X",
+      "importtime",
+      "-c",
+      "import test_llvm_ordinary_model"
+    ],
+    "observed_imports": [
+      "import time:       568 |        568 |   test_llvm_k0_workspace",
+      "import time:      1755 |       1755 |   test_llvm_k0_split",
+      "import time:      1280 |       1280 |   test_llvm_lds_reduction",
+      "import time:      3148 |      21773 | test_llvm_ordinary_model"
+    ]
+  },
+  "test_llvm_k0_linked_kernel.py": {
+    "direct": [
+      "test_llvm_k0_routing",
+      "test_llvm_ordinary_model"
+    ],
+    "transitive": [
+      "test_llvm_k0_split",
+      "test_llvm_k0_workspace",
+      "test_llvm_lds_reduction"
+    ],
+    "command": [
+      "python3",
+      "-B",
+      "-X",
+      "importtime",
+      "-c",
+      "import test_llvm_k0_linked_kernel"
+    ],
+    "observed_imports": [
+      "import time:      1421 |       1421 |   test_llvm_k0_routing",
+      "import time:       972 |        972 |     test_llvm_k0_workspace",
+      "import time:      3475 |       3475 |     test_llvm_k0_split",
+      "import time:       691 |        691 |     test_llvm_lds_reduction",
+      "import time:      4104 |      15799 |   test_llvm_ordinary_model",
+      "import time:      5973 |      44206 | test_llvm_k0_linked_kernel"
+    ]
+  }
+}

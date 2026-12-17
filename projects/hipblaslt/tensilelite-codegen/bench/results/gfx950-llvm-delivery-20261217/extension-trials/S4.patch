@@ -1,0 +1,38 @@
+diff --git a/app/k1-grouped.hpp b/app/k1-grouped.hpp
+--- a/app/k1-grouped.hpp
++++ b/app/k1-grouped.hpp
+@@ -9,10 +9,11 @@
+ 
+ inline constexpr auto external_layout=[] {
+     auto layout=k0::external_layout;
+-    layout.stride=196;
++    layout.stride=208;
++    layout.slots[static_cast<std::size_t>(ExternalField::alpha)].offset=84;
+     return layout;
+ }();
+ static_assert((external_layout.validate(),true));
+-static_assert(external_layout.field_address(1,ExternalField::a)==228);
++static_assert(external_layout.field_address(1,ExternalField::a)==240);
+ 
+ }
+diff --git a/test_llvm_k0_linked_kernel.py b/test_llvm_k0_linked_kernel.py
+--- a/test_llvm_k0_linked_kernel.py
++++ b/test_llvm_k0_linked_kernel.py
+@@ -107,6 +107,8 @@
+     prefix = 0 if external else 4 * len(packets)
+     records = ct.create_string_buffer(prefix + stride * len(packets))
+     offsets = EXTERNAL_OFFSETS if external else PACKED_OFFSETS
++    if external_stride == 208:
++        offsets = (*offsets[:16], 84, *offsets[17:])
+     for i, packet in enumerate(packets):
+         for field, (input_byte, output_byte) in enumerate(zip(PACKED_OFFSETS, offsets, strict=True)):
+             width = 8 if field in POINTER_FIELDS else 4
+@@ -302,7 +304,7 @@
+ def verify_grouped_k1(library):
+     launch = launcher(library, 64)
+     kernarg_bytes = 144
+-    for stride in (None, 196):
++    for stride in (None, 208):
+         # The empty record uses no workgroups. The other two start at distinct
+         # offsets and exercise a long K loop, partial tiles and strided batches.
+         problems = [Matrices(Case(1, 0, 0, 1)),

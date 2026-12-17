@@ -1,0 +1,35 @@
+diff --git a/llvm-ordinary-abi.cpp b/llvm-ordinary-abi.cpp
+--- a/llvm-ordinary-abi.cpp
++++ b/llvm-ordinary-abi.cpp
+@@ -22,6 +22,21 @@
+         return 0;
+     return processor == kernel::target::gfx90a ? 10 : 11;
+ }
++
++constexpr unsigned lds_limited_workgroups(kernel::target processor, unsigned bytes) {
++    if (bytes == 0)
++        return 0;
++    const unsigned granule = processor == kernel::target::gfx1100 ? 1024 : 256;
++    const unsigned capacity = processor == kernel::target::gfx950 ? 163840 : 65536;
++    const unsigned granules = bytes / granule + (bytes % granule != 0);
++    return (capacity / granule) / granules;
++}
++
++static_assert(lds_limited_workgroups(kernel::target::gfx1100, 12500) == 4);
++static_assert(lds_limited_workgroups(kernel::target::gfx942, 12500) == 5);
++static_assert(lds_limited_workgroups(kernel::target::gfx950, 12672) == 12);
++static_assert(lds_limited_workgroups(kernel::target::gfx950, 6528) == 24);
++static_assert(lds_limited_workgroups(kernel::target::gfx1100, 65537) == 0);
+ 
+ unsigned emitted_unsigned(llvm::StringRef assembly, llvm::StringRef field) {
+     const auto value = assembly.split(field).second.split('\n').first.trim();
+@@ -112,6 +127,9 @@
+         emitted_unsigned(emitted, symbol_directive + ".num_agpr,")
+     };
+     const unsigned lds = emitted_unsigned(emitted, "\t.amdhsa_group_segment_fixed_size ");
++    if (lds && !lds_limited_workgroups(processor, lds))
++        throw std::runtime_error("LLVM LDS allocation exceeds target capacity");
++
+     const unsigned scratch = emitted_unsigned(emitted, "\t.amdhsa_private_segment_fixed_size ");
+     const unsigned workgroup = emitted_unsigned(emitted, "\n    .max_flat_workgroup_size:");
+     if (emitted_unsigned(emitted, "\t.amdhsa_user_sgpr_kernarg_segment_ptr ") != 1 ||

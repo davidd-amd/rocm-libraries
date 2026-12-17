@@ -1,0 +1,29 @@
+{
+  "test_llvm_k0_linked_kernel.py": {
+    "direct": [
+      "test_llvm_k0_routing",
+      "test_llvm_ordinary_model"
+    ],
+    "transitive": [
+      "test_llvm_k0_split",
+      "test_llvm_k0_workspace",
+      "test_llvm_lds_reduction"
+    ],
+    "command": [
+      "python3",
+      "-B",
+      "-X",
+      "importtime",
+      "-c",
+      "import test_llvm_k0_linked_kernel"
+    ],
+    "observed_imports": [
+      "import time:       752 |        752 |   test_llvm_k0_routing",
+      "import time:       500 |        500 |     test_llvm_k0_workspace",
+      "import time:      2188 |       2188 |     test_llvm_k0_split",
+      "import time:       680 |        680 |     test_llvm_lds_reduction",
+      "import time:      2340 |       9150 |   test_llvm_ordinary_model",
+      "import time:      3033 |      23849 | test_llvm_k0_linked_kernel"
+    ]
+  }
+}

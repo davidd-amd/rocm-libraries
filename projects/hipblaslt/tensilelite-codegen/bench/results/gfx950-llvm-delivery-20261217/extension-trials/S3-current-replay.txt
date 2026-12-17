@@ -1,0 +1,8 @@
+A geometry-only K0 request preserves K1 and the named control byte for byte.
+After normalization of the entry symbol and two comment padding fields, the control and geometry-only K0 assembly and objects match exactly.
+6f49057213cced370cda1cf0b3ee251340fa01c566918c7ce66c71729c685a62  k0.trial.normalized.s
+6f49057213cced370cda1cf0b3ee251340fa01c566918c7ce66c71729c685a62  k0-16x16.normalized.s
+14f481efa64739fe420f13eeee7021896a998cdbd11c27ada3f95555ac846aad  k0.trial.normalized.s.o
+14f481efa64739fe420f13eeee7021896a998cdbd11c27ada3f95555ac846aad  k0-16x16.original.s.o
+26ab2367912daa33299af4660a312c707979809201753c121f54ebeeb4b9b69e  k1.original.s
+26ab2367912daa33299af4660a312c707979809201753c121f54ebeeb4b9b69e  k1.trial.s

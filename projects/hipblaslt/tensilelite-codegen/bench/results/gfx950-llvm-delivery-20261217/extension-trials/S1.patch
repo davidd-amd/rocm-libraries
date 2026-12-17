@@ -1,0 +1,50 @@
+diff --git a/llvm-ordinary-output.cpp b/llvm-ordinary-output.cpp
+--- a/llvm-ordinary-output.cpp
++++ b/llvm-ordinary-output.cpp
+@@ -135,6 +135,15 @@
+         ir.CreateBr(join);
+     }
+ 
++    constexpr unsigned derivative_relu_selector = 9;
++    ir.SetInsertPoint(dispatch);
++    auto* derivative = block(ir, "output.activation.drelu");
++    select->addCase(ir.getInt32(derivative_relu_selector), derivative);
++    ir.SetInsertPoint(derivative);
++    auto* positive = ir.CreateFCmpOGT(value, number(ir, 0.0));
++    result->addIncoming(ir.CreateSelect(positive, number(ir, 1.0), number(ir, 0.0)), derivative);
++    ir.CreateBr(join);
++
+     ir.SetInsertPoint(join);
+     return result;
+ }
+diff --git a/test_llvm_ordinary_model.py b/test_llvm_ordinary_model.py
+--- a/test_llvm_ordinary_model.py
++++ b/test_llvm_ordinary_model.py
+@@ -148,6 +148,8 @@
+                     value += case.beta * self.c_value(batch, row, column)
+                     if case.bias_type is not None:
+                         value += self.bias_value(batch, row)
++                    if case.activation == 9:
++                        value = 1.0 if value > 0 else 0.0
+                     if case.activation == 5:
+                         value = max(0, value)
+                     expected[batch * self.bd + column * self.sd + row] = value
+diff --git a/test_llvm_k0_linked_kernel.py b/test_llvm_k0_linked_kernel.py
+--- a/test_llvm_k0_linked_kernel.py
++++ b/test_llvm_k0_linked_kernel.py
+@@ -159,6 +159,7 @@
+              for k in (0, 1, 16, 17, 31, 32, 33, 63, 64, 65, 96, 97, 129, 256, 321)]
+     cases += [
+         (Case(29, 27, 95, 2, beta=2, scale=True, bias_type=4, activation=5), True),
++        (Case(7, 11, 0, 2, beta=1, activation=9), False),
+         (Case(33, 37, 129, 1, beta=1), False),
+         (Case(29, 27, 97, 1, alpha=-0.0, beta=1), True),
+         (Case(1, 1, 3, 1), False),
+@@ -307,6 +308,7 @@
+         # offsets and exercise a long K loop, partial tiles and strided batches.
+         problems = [Matrices(Case(1, 0, 0, 1)),
+                     Matrices(Case(16, 16, 129, 1)),
++                    Matrices(Case(7, 11, 0, 2, beta=1, activation=9)),
+                     Matrices(Case(19, 9, 65, 2, beta=2, scale=True, bias_type=4, activation=5))]
+         groups = sum(((p.case.m + 15) // 16) * ((p.case.n + 15) // 16) * p.case.batches
+                      for p in problems)

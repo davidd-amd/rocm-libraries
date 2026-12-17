@@ -1,0 +1,46 @@
+{
+  "production_files_modified": 1,
+  "production_files_added": 0,
+  "production_files_deleted": 0,
+  "lines_modified": 2,
+  "lines_added": 1,
+  "lines_deleted": 0,
+  "production_files": [
+    {
+      "path": "app/k1-grouped.hpp",
+      "status": "modified",
+      "lines_modified": 2,
+      "lines_added": 1,
+      "lines_deleted": 0
+    }
+  ],
+  "test_files": [
+    {
+      "path": "test_llvm_k0_linked_kernel.py",
+      "status": "modified",
+      "lines_modified": 1,
+      "lines_added": 2,
+      "lines_deleted": 0,
+      "dependencies": {
+        "direct_module_count": 2,
+        "direct": [
+          "test_llvm_k0_routing",
+          "test_llvm_ordinary_model"
+        ],
+        "transitive": [
+          "test_llvm_k0_split",
+          "test_llvm_k0_workspace",
+          "test_llvm_lds_reduction"
+        ],
+        "command": [
+          "python3",
+          "-B",
+          "-X",
+          "importtime",
+          "-c",
+          "import test_llvm_k0_linked_kernel"
+        ]
+      }
+    }
+  ]
+}

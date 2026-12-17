@@ -1,0 +1,51 @@
+PrefetchGlobalRead 0: 19 x86 workgroup replays match the scalar GEMM
+PrefetchGlobalRead 0: four x86 split-K replays match the workspace oracle
+PrefetchGlobalRead 0: packed and external grouped records match scalar GEMM
+Two-byte-aligned global A also matches scalar GEMM.
+PrefetchGlobalRead 0: aligned pointer-array batches matches GEMM and expected load width
+PrefetchGlobalRead 0: unaligned A in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 0: unaligned B in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 0: one complete tile and three M/N edges matches GEMM and expected load width
+PrefetchGlobalRead 0: K tail matches GEMM and expected load width
+PrefetchGlobalRead 0: odd A stride matches GEMM and expected load width
+PrefetchGlobalRead 0: unaligned B stride matches GEMM and expected load width
+PrefetchGlobalRead 0: two-byte-aligned A matches GEMM and expected load width
+PrefetchGlobalRead 0: two-byte-aligned B matches GEMM and expected load width
+PrefetchGlobalRead 0: split-K (K=160, coalesced=False) matches the workspace oracle
+PrefetchGlobalRead 0: split-K (K=160, coalesced=True) matches the workspace oracle
+PrefetchGlobalRead 1: 19 x86 workgroup replays match the scalar GEMM
+PrefetchGlobalRead 1: four x86 split-K replays match the workspace oracle
+PrefetchGlobalRead 1: packed and external grouped records match scalar GEMM
+Two-byte-aligned global A also matches scalar GEMM.
+PrefetchGlobalRead 1: aligned pointer-array batches matches GEMM and expected load width
+PrefetchGlobalRead 1: unaligned A in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 1: unaligned B in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 1: one complete tile and three M/N edges matches GEMM and expected load width
+PrefetchGlobalRead 1: K tail matches GEMM and expected load width
+PrefetchGlobalRead 1: odd A stride matches GEMM and expected load width
+PrefetchGlobalRead 1: unaligned B stride matches GEMM and expected load width
+PrefetchGlobalRead 1: two-byte-aligned A matches GEMM and expected load width
+PrefetchGlobalRead 1: two-byte-aligned B matches GEMM and expected load width
+PrefetchGlobalRead 1: split-K (K=160, coalesced=False) matches the workspace oracle
+PrefetchGlobalRead 1: split-K (K=160, coalesced=True) matches the workspace oracle
+PrefetchGlobalRead 2: 19 x86 workgroup replays match the scalar GEMM
+PrefetchGlobalRead 2: four x86 split-K replays match the workspace oracle
+PrefetchGlobalRead 2: packed and external grouped records match scalar GEMM
+Two-byte-aligned global A also matches scalar GEMM.
+PrefetchGlobalRead 2: aligned pointer-array batches matches GEMM and expected load width
+PrefetchGlobalRead 2: unaligned A in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 2: unaligned B in the second pointer-array batch matches GEMM and expected load width
+PrefetchGlobalRead 2: one complete tile and three M/N edges matches GEMM and expected load width
+PrefetchGlobalRead 2: K tail matches GEMM and expected load width
+PrefetchGlobalRead 2: odd A stride matches GEMM and expected load width
+PrefetchGlobalRead 2: unaligned B stride matches GEMM and expected load width
+PrefetchGlobalRead 2: two-byte-aligned A matches GEMM and expected load width
+PrefetchGlobalRead 2: two-byte-aligned B matches GEMM and expected load width
+PrefetchGlobalRead 2: split-K (K=160, coalesced=False) matches the workspace oracle
+PrefetchGlobalRead 2: split-K (K=160, coalesced=True) matches the workspace oracle
+Staggered 64×47×1031, two pointer-array batches, matches scalar GEMM
+K1 packed 124-byte records: 5 workgroups match scalar GEMM.
+K1 packed 124-byte records: both split-K schedules match the workspace oracle.
+K1 external 208-byte records: 5 workgroups match scalar GEMM.
+K1 external 208-byte records: both split-K schedules match the workspace oracle.
+K1 inline launch: alpha-zero output matches the oracle and route 3 leaves it untouched.

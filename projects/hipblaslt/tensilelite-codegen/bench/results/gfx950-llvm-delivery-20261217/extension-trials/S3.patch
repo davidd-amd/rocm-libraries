@@ -1,0 +1,12 @@
+diff --git a/app/k0-configuration.hpp b/app/k0-configuration.hpp
+--- a/app/k0-configuration.hpp
++++ b/app/k0-configuration.hpp
+@@ -9,7 +9,7 @@
+ namespace tensilelite::app {
+ 
+ inline constexpr kernel::configuration k0_configuration{
+-    {32,32},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout};
++    {16,16},32,{16,4,1},{16,16,16},64,k0_launch_argument_layout};
+ inline constexpr kernel::request k0_request{kernel::target::gfx950,0,k0_configuration};
+ 
+ constexpr std::string_view invalid_k0_configuration_field(const kernel::configuration& config) {

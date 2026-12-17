@@ -1,0 +1,18 @@
+{
+  "production_files_modified": 1,
+  "production_files_added": 0,
+  "production_files_deleted": 0,
+  "lines_modified": 1,
+  "lines_added": 0,
+  "lines_deleted": 0,
+  "production_files": [
+    {
+      "path": "app/k0-configuration.hpp",
+      "status": "modified",
+      "lines_modified": 1,
+      "lines_added": 0,
+      "lines_deleted": 0
+    }
+  ],
+  "test_files": []
+}

@@ -1,0 +1,86 @@
+diff --git a/llvm-ordinary-output.cpp b/llvm-ordinary-output.cpp
+--- a/llvm-ordinary-output.cpp
++++ b/llvm-ordinary-output.cpp
+@@ -51,15 +51,17 @@
+     auto* dispatch = block(ir, "output.bias.dispatch");
+     auto* load_f32 = block(ir, "output.bias.f32");
+     auto* load_f16 = block(ir, "output.bias.f16");
++    auto* load_bf16 = block(ir, "output.bias.bf16");
+     auto* join = block(ir, "output.bias.join");
+     ir.CreateCondBr(is_null(ir, options.bias), join, dispatch);
+ 
+     ir.SetInsertPoint(dispatch);
+     auto* index = ir.CreateAdd(row, ir.CreateMul(ir.CreateZExt(batch, ir.getInt64Ty()),
+                                                  ir.CreateZExt(options.bias_stride, ir.getInt64Ty())));
+-    auto* select = ir.CreateSwitch(options.bias_type, join, 2);
++    auto* select = ir.CreateSwitch(options.bias_type, join, 3);
+     select->addCase(ir.getInt32(0), load_f32);
+     select->addCase(ir.getInt32(4), load_f16);
++    select->addCase(ir.getInt32(7), load_bf16);
+ 
+     ir.SetInsertPoint(load_f32);
+     auto* bias_f32 = load_element(ir, ir.getFloatTy(), options.bias, index);
+@@ -69,12 +71,19 @@
+     auto* extended = ir.CreateFPExt(bias_f16, ir.getFloatTy());
+     ir.CreateBr(join);
+ 
+-    ir.SetInsertPoint(join);
+-    auto* bias = ir.CreatePHI(ir.getFloatTy(), 4, "output.bias");
++    ir.SetInsertPoint(load_bf16);
++    auto* bf16_bits = load_element(ir, ir.getInt16Ty(), options.bias, index);
++    auto* bits = ir.CreateShl(ir.CreateZExt(bf16_bits, ir.getInt32Ty()), ir.getInt32(16));
++    auto* bias_bf16 = ir.CreateBitCast(bits, ir.getFloatTy());
++    ir.CreateBr(join);
++
++    ir.SetInsertPoint(join);
++    auto* bias = ir.CreatePHI(ir.getFloatTy(), 5, "output.bias");
+     bias->addIncoming(number(ir, 0.0), check);
+     bias->addIncoming(number(ir, 0.0), dispatch);
+     bias->addIncoming(bias_f32, load_f32);
+     bias->addIncoming(extended, load_f16);
++    bias->addIncoming(bias_bf16, load_bf16);
+     return bias;
+ }
+ 
+diff --git a/test_llvm_ordinary_model.py b/test_llvm_ordinary_model.py
+--- a/test_llvm_ordinary_model.py
++++ b/test_llvm_ordinary_model.py
+@@ -54,7 +54,7 @@
+         self.d = (ct.c_float * (self.bd * case.batches))()
+         self.scale = (ct.c_float * case.m)(
+             *(0.5 if row % 2 else 2.0 for row in range(case.m)))
+-        bias_type = ct.c_uint16 if case.bias_type == 4 else ct.c_float
++        bias_type = ct.c_uint16 if case.bias_type in (4, 7) else ct.c_float
+         self.bias = (bias_type * (self.bias_stride * case.batches))()
+         # Nonzero padding catches loads that escape the logical matrix bounds.
+         for i in range(len(self.a)):
+@@ -67,7 +67,9 @@
+             for row in range(case.m):
+                 bias = self.bias_value(batch, row)
+                 self.bias[batch * self.bias_stride + row] = (
+-                    half_bits(bias) if case.bias_type == 4 else bias)
++                    half_bits(bias) if case.bias_type == 4 else
++                    struct.unpack('<I', struct.pack('<f', bias))[0] >> 16
++                    if case.bias_type == 7 else bias)
+                 for k in range(case.k):
+                     self.a[batch * self.ba + row * self.sa + k] = half_bits(
+                         self.a_value(batch, row, k))
+diff --git a/test_llvm_k0_linked_kernel.py b/test_llvm_k0_linked_kernel.py
+--- a/test_llvm_k0_linked_kernel.py
++++ b/test_llvm_k0_linked_kernel.py
+@@ -159,6 +159,7 @@
+              for k in (0, 1, 16, 17, 31, 32, 33, 63, 64, 65, 96, 97, 129, 256, 321)]
+     cases += [
+         (Case(29, 27, 95, 2, beta=2, scale=True, bias_type=4, activation=5), True),
++        (Case(7, 11, 33, 2, bias_type=7), False),
+         (Case(33, 37, 129, 1, beta=1), False),
+         (Case(29, 27, 97, 1, alpha=-0.0, beta=1), True),
+         (Case(1, 1, 3, 1), False),
+@@ -307,6 +308,7 @@
+         # offsets and exercise a long K loop, partial tiles and strided batches.
+         problems = [Matrices(Case(1, 0, 0, 1)),
+                     Matrices(Case(16, 16, 129, 1)),
++                    Matrices(Case(7, 11, 33, 2, bias_type=7)),
+                     Matrices(Case(19, 9, 65, 2, beta=2, scale=True, bias_type=4, activation=5))]
+         groups = sum(((p.case.m + 15) // 16) * ((p.case.n + 15) // 16) * p.case.batches
+                      for p in problems)

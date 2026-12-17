@@ -1,0 +1,42 @@
+{
+  "prepared_revision": "eca9435b549393673188ab0f98d88b8fac8202f5",
+  "configuration_patch_sha256": "3c5188b0a2a3b34996fa50a903023cf16a7e98f08c53422beb7869cf9b9c77c5",
+  "changed_source_files": [
+    "projects/hipblaslt/tensilelite-codegen/app/k0-configuration.hpp"
+  ],
+  "changed_generator_implementation_files": [],
+  "generator_sha256": "f1fc1b0fceee0ecb3adee03a50fe2dd1428defb6282d95daf4e8746f00bc4be4",
+  "target": "gfx950",
+  "fresh_processes_per_case": 3,
+  "cases": {
+    "control": {
+      "invocation": [
+        "generator",
+        "--emit-config",
+        "k0",
+        "--output",
+        "kernel.s"
+      ],
+      "assembly_bytes": 421781,
+      "sha256": {
+        "kernel.s": "44e5ea5b0b78431d56b4640181737b66f7cbd080c5bf804d5c4dba3f2f24ba66",
+        "kernel.o": "e4a732a267e0167bcd21bede9446d898c772458d37e565f7b54332a56ae6d887"
+      }
+    },
+    "k1": {
+      "invocation": [
+        "generator",
+        "--emit-config",
+        "k1",
+        "--output",
+        "kernel.s"
+      ],
+      "assembly_bytes": 536790,
+      "sha256": {
+        "kernel.s": "afc353a0552a6ad28d1e134c765f3773d9d513423ab5a17d0bbcf3b53d10e790",
+        "kernel.o": "565879d9000e8739ec556037898012d78135d1242fea8619124b51019aed862b"
+      }
+    }
+  },
+  "passed": true
+}
