@@ -168,16 +168,17 @@ checks before it records the first sample.
 `gfx90a.py build` records the checkout's `source_commit` and whether the
 codegen directory has tracked edits in `source_dirty`. The `run` command
 copies those fields from the build manifest and records its own checkout
-as `runner_source_commit` and `runner_source_dirty`. For a staged archive,
-pass the full revision as `--source-commit` to each command. The dirty
-state is unknown for archives, and older manifests may lack build provenance.
+as `runner_source_commit` and `runner_source_dirty`. Both commands require
+`--source-commit` with the full Git commit ID when run from a staged archive.
+The dirty state is unknown for archives. Older manifests may lack build
+provenance.
 
-## Profile-guided optimization of the host generator
+## BOLT profiling of the native wait-pass test executable
 
-This CPU-only experiment optimizes the x86-64 generator executable with
-LLVM BOLT 19.1.1. The ROCm LLVM libraries still run the same IR and AMDGPU
-passes. Use both the ordinary generator and the wait adapter to check
-exact output with device LTO on and off.
+This CPU-only experiment measures the x86-64 wait-pass test executable
+in native mode before and after optimization with LLVM BOLT 19.1.1.
+The experiment uses the ordinary generator as the stock LLVM reference
+for exact output checks with device LTO on and off.
 [BOLT usage and requirements](https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/bolt/README.md#usage)
 
 Configure two Release build directories using the pinned ROCm SDK and the
@@ -410,10 +411,12 @@ kernels in all three modes. There were 16 scheduling-timer rounds and
 | K1 | Off | −0.25 ms | −0.46 ms | 0.00 ms | −0.13 ms |
 
 A second sweep of 48 end-to-end pairs and 24 scheduling-timer pairs per
-request confirmed a 0.20–0.35 ms saving inside scheduling for lazy
-allocation. The full generation command saved 0.20–0.60 ms in three
-cases and took 0.34 ms longer for K1 with LTO off. Copy-cost caching
-showed no consistent end-to-end improvement in the first sweep.
+request measured a 0.20–0.35 ms saving inside scheduling for lazy
+allocation. The pass timer reports in 0.1 ms steps, and the measured
+saving is roughly 0.3% of full generation time. The full generation
+command saved 0.20–0.60 ms in three cases and took 0.34 ms longer for K1
+with LTO off. Copy-cost caching showed no consistent end-to-end improvement
+in the first sweep.
 
 The `gfx90a-host-bolt` CMake target reran on revision `bdc5487f4c3`.
 The BOLT adapter and both probes produced repeatable assembly for
@@ -1435,7 +1438,12 @@ installed hipBLASLt `MT32x32x32_MI16x16x1` solution by **13.13%** on MI300X
 −14.17% on MI355X. On MI350X the paired median reduction against that
 same gfx950 solution was **15.13%** with a middle-half range of −16.25%
 to −13.72%. Installed hipBLASLt led on
-the other three timed cases on each GPU.
+the other three timed cases on each GPU. In exact-algorithm repeats on
+`large`, the 256×256 hipBLASLt solution took 85.61% less GPU time than
+wide LLVM K0 on MI350X, and the 128×512 solution took 78.10% less on MI300X.
+See the [MI350X](#performance-against-a-larger-hipblaslt-tile-on-mi350x)
+and [MI300X](#performance-against-a-larger-hipblaslt-tile-on-mi300x)
+comparisons for the algorithm IDs and run details.
 
 Median GPU time per launch in microseconds:
 

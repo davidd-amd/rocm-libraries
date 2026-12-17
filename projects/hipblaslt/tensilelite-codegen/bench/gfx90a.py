@@ -62,6 +62,8 @@ def source_metadata(archive_commit):
         dirty = bool(subprocess.check_output(
             ["git", "-C", SOURCE, "status", "--porcelain", "--untracked-files=no", "--", "."]))
     except (FileNotFoundError, subprocess.CalledProcessError):
+        if archive_commit is None:
+            raise ValueError("--source-commit is required when running from a staged source archive") from None
         return archive_commit, None
     if archive_commit is not None and archive_commit != commit:
         raise ValueError("--source-commit differs from the benchmark checkout's HEAD")
@@ -520,7 +522,7 @@ def main():
     prepare.add_argument("--jobs", type=int, default=4)
     for command in (prepare, benchmark):
         command.add_argument("--source-commit", type=commit_id,
-                             help="full Git commit ID when running from a staged source archive")
+                             help="full Git commit ID (required for staged source archives)")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")

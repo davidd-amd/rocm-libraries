@@ -5,6 +5,7 @@
 #include "../app/k1-symbol.hpp"
 
 #include <llvm/ADT/BitVector.h>
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/StringSwitch.h>
 #include <llvm/CodeGen/MachineFunctionPass.h>
@@ -540,7 +541,10 @@ wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_
 
     wait_audit audit;
     std::map<llvm::MachineInstr*, unsigned> packed_waits;
+    llvm::SmallPtrSet<llvm::MachineInstr*, 32> seen;
     for (const auto& site : vmem) {
+        if (!seen.insert(site.anchor).second)
+            llvm::report_fatal_error("Duplicate VMEM wait site in the gfx90a wait plan");
         // Leave expcnt and lgkmcnt at their maxima.
         if (site.materialize_marker)
             site.anchor->setDesc(tii.get(opcode));
@@ -548,7 +552,11 @@ wait_audit insert_waits(llvm::MachineFunction& function, const std::vector<wait_
             packed_waits.emplace(site.anchor, 0x0F70 | (site.keep & 15) | ((site.keep & 48) << 10));
         audit.vmem.push_back(llvm::json::Array{site.anchor->getParent()->getNumber(), site.ordinal, site.keep});
     }
+    // Different counters may contribute to the same packed wait.
+    seen.clear();
     for (const auto& site : lgkm) {
+        if (!seen.insert(site.anchor).second)
+            llvm::report_fatal_error("Duplicate LGKM wait site in the gfx90a wait plan");
         if (site.materialize_marker) {
             // Keep the marker's packed counters and position. Only materialize the wait.
             site.anchor->setDesc(tii.get(opcode));
