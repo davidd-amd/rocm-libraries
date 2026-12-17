@@ -855,6 +855,18 @@ taskset -c "$timing_cpu" cmake --build "$build_on" --target gfx90a-register-anal
 
 [Source patch, timings and parity](results/gfx90a-sparse-aliases-20261216/README.md)
 
+The five-variant target captures stock assembly twice per request and
+device-LTO build to prove that the reference is repeatable. It assembles
+and links one stock copy, then compares every candidate with those
+bytes. The candidate wait audit, ABI check, assembly repeat and
+independent ELF and HSACO checks still run per variant. The warm
+verification phase dropped from 160.94 to 146.32 seconds on CPU 3
+and from 154.83 to 146.15 seconds on CPU 1. Each before-and-after run
+reused the five BOLT artifact sets.
+[Verification times](results/gfx90a-bolt-cache-20261216/verification-reuse-timings.tsv) ·
+[Full parity](results/gfx90a-bolt-cache-20261216/verification-reuse-parity.tsv) ·
+[First-byte diagnostics](results/gfx90a-bolt-cache-20261216/verification-reuse-mutations.tsv)
+
 Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
 [physical register dependencies in the machine scheduler](results/llvm-machine-scheduler-20261216/README.md),
 [live-range searches](results/llvm-live-range-search-20261216/README.md),

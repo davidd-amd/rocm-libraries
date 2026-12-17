@@ -1,0 +1,4 @@
+mutation	first_difference
+changed	s k1 assembly byte 52669: expected 0x5a, got 0x5b
+truncated	o k1 assembled ELF byte 28287: expected EOF, got 0x00
+appended	hsaco k1 linked HSACO byte 31320: expected 0x58, got EOF

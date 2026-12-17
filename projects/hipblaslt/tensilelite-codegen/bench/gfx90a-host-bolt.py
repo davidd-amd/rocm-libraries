@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from random import Random
 import resource
+from shutil import copyfile
 import statistics
 import subprocess
 import sys
@@ -45,7 +46,29 @@ def companion_build(args):
     return Path(stock), Path(adapter)
 
 
-def verify(args, stock, optimized, work, requests, native, candidate_name="bolt"):
+def assemble_and_link(args, assembly):
+    obj = assembly.with_suffix(".o")
+    hsaco = assembly.with_suffix(".hsaco")
+    subprocess.run([args.llvm_mc, "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx90a",
+                    "-filetype=obj", assembly, "-o", obj], check=True)
+    subprocess.run([args.lld, "-shared", "--no-undefined", obj, "-o", hsaco], check=True)
+    return obj, hsaco
+
+
+def capture_stock(args, stock, work, requests, native):
+    work.mkdir()
+    for name, request in requests.items():
+        assembly = work / f"{name}-stock.s"
+        repeat = work / f"{name}-stock-repeat.s"
+        command = [stock, *request, "--target", "gfx90a", "--output"]
+        for path in (assembly, repeat):
+            subprocess.run([*command, path], check=True, env=native)
+        require_equal_bytes(assembly.read_bytes(), repeat.read_bytes(),
+                            f"{work.name} {name} stock repeat assembly")
+        assemble_and_link(args, assembly)
+
+
+def verify(args, stock, optimized, work, requests, native, candidate_name="bolt", stock_work=None):
     checker = [sys.executable, "-B", SOURCE / "test_llvm_k0_wait_pass_through.py", "--native",
                "--stock", stock, "--adapter", optimized, "--llvm-mc", args.llvm_mc,
                "--llvm-readobj", args.llvm_readobj, "--reference"]
@@ -54,8 +77,15 @@ def verify(args, stock, optimized, work, requests, native, candidate_name="bolt"
     for name, request in requests.items():
         command = [*request, "--target", "gfx90a", "--output"]
         stock_asm = work / f"{name}-stock.s"
+        stock_obj = stock_asm.with_suffix(".o")
+        stock_hsaco = stock_asm.with_suffix(".hsaco")
+        if stock_work is None:
+            subprocess.run([stock, *command, stock_asm], check=True, env=native)
+            assemble_and_link(args, stock_asm)
+        else:
+            for artifact in (stock_asm, stock_obj, stock_hsaco):
+                copyfile(stock_work / artifact.name, artifact)
         candidate_asm = work / f"{name}-{candidate_name}.s"
-        subprocess.run([stock, *command, stock_asm], check=True, env=native)
         subprocess.run([optimized, *command, candidate_asm], check=True, env=native)
         expected = stock_asm.read_bytes()
         require_equal_bytes(expected, candidate_asm.read_bytes(), f"{work.name} {name} assembly")
@@ -64,19 +94,10 @@ def verify(args, stock, optimized, work, requests, native, candidate_name="bolt"
         subprocess.run([optimized, *command, repeated_asm], check=True, env=native)
         require_equal_bytes(expected, repeated_asm.read_bytes(), f"{work.name} {name} repeat assembly")
 
-        for asm in (stock_asm, candidate_asm):
-            subprocess.run([args.llvm_mc, "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx90a",
-                            "-filetype=obj", asm, "-o", asm.with_suffix(".o")], check=True)
-        stock_obj = stock_asm.with_suffix(".o")
-        candidate_obj = candidate_asm.with_suffix(".o")
+        candidate_obj, candidate_hsaco = assemble_and_link(args, candidate_asm)
         require_equal_bytes(stock_obj.read_bytes(), candidate_obj.read_bytes(),
                             f"{work.name} {name} assembled ELF")
-
-        for obj in (stock_obj, candidate_obj):
-            subprocess.run([args.lld, "-shared", "--no-undefined", obj,
-                            "-o", obj.with_suffix(".hsaco")], check=True)
-        require_equal_bytes(stock_obj.with_suffix(".hsaco").read_bytes(),
-                            candidate_obj.with_suffix(".hsaco").read_bytes(),
+        require_equal_bytes(stock_hsaco.read_bytes(), candidate_hsaco.read_bytes(),
                             f"{work.name} {name} linked HSACO")
     print(f"{work.name}: repeatable assembly, ELF and linked HSACO matched stock LLVM for every request",
           flush=True)
@@ -158,13 +179,14 @@ def time_generation(executable, command, assembly, expected, native, label):
     return elapsed
 
 
-def prepare_verified(args, builds, work, requests, native):
+def prepare_verified(args, builds, work, requests, native, stock_work=None):
     cache = prepare_artifacts(args, builds, work, native)
     timing_builds = []
     for label, stock, adapter in builds:
         case_dir = work / label
         optimized = case_dir / "generator-bolt"
-        verify(args, stock, optimized, case_dir, requests, native)
+        reference = stock_work / label if stock_work is not None else None
+        verify(args, stock, optimized, case_dir, requests, native, stock_work=reference)
         timing_builds.append((label, adapter, optimized))
     if cache is not None:
         publish_cache(work, cache)
@@ -216,6 +238,10 @@ def register_variants(args, stock_off, requests, work, native):
     if count != len(paths) or not 3 <= count <= len(REGISTER_VARIANTS):
         raise ValueError("Configure the same register-analysis variants in both LTO builds")
     variants = REGISTER_VARIANTS[:count]
+    stock_work = work / "stock-reference"
+    stock_work.mkdir()
+    capture_stock(args, stock_off, stock_work / "lto-off", requests, native)
+    capture_stock(args, args.stock_on, stock_work / "lto-on", requests, native)
 
     generators = {label: {} for label in ("lto-off", "lto-on")}
     for variant, off, on in zip(variants, map(Path, paths), args.register_on, strict=True):
@@ -227,8 +253,9 @@ def register_variants(args, stock_off, requests, work, native):
         for label, stock, adapter in builds:
             plain_dir = variant_dir / f"{label}-plain"
             plain_dir.mkdir()
-            verify(args, stock, adapter, plain_dir, requests, native, candidate_name="overlay")
-        for label, raw, optimized in prepare_verified(args, builds, variant_dir, requests, native):
+            verify(args, stock, adapter, plain_dir, requests, native,
+                   candidate_name="overlay", stock_work=stock_work / label)
+        for label, raw, optimized in prepare_verified(args, builds, variant_dir, requests, native, stock_work):
             generators[label]["off", variant] = raw
             generators[label]["on", variant] = optimized
 
@@ -242,7 +269,7 @@ def register_variants(args, stock_off, requests, work, native):
         for label, executables in generators.items():
             for state in ("off", "on"):
                 for name, request in requests.items():
-                    expected = (work / "stock" / label / f"{name}-stock.s").read_bytes()
+                    expected = (stock_work / label / f"{name}-stock.s").read_bytes()
                     assembly = work / "register-timed.s"
                     command = [*request, "--target", "gfx90a", "--output", assembly]
                     deltas = {variant: [] for variant in variants[1:]}
