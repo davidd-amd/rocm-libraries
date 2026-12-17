@@ -1,0 +1,29 @@
+device_lto	request	region	samples	total_samples	share_percent
+off	k0-pgr2	runtime and shared libraries	782	9091	8.60
+off	k0-pgr2	known-bit routines	427	9091	4.70
+off	k0-pgr2	live-range segment search	214	9091	2.35
+off	k0-pgr2	live variable block scan	177	9091	1.95
+off	k0-pgr2	physical register alias cache	56	9091	0.62
+off	k0-pgr2	AMDGPU opcode table	36	9091	0.40
+off	k0-pgr2	wait planner	33	9091	0.36
+off	k1	runtime and shared libraries	958	9857	9.72
+off	k1	known-bit routines	455	9857	4.62
+off	k1	live variable block scan	199	9857	2.02
+off	k1	live-range segment search	171	9857	1.73
+off	k1	physical register alias cache	71	9857	0.72
+off	k1	wait planner	45	9857	0.46
+off	k1	AMDGPU opcode table	42	9857	0.43
+on	k0-pgr2	runtime and shared libraries	844	8794	9.60
+on	k0-pgr2	known-bit routines	355	8794	4.04
+on	k0-pgr2	live-range segment search	196	8794	2.23
+on	k0-pgr2	live variable block scan	162	8794	1.84
+on	k0-pgr2	AMDGPU opcode table	50	8794	0.57
+on	k0-pgr2	physical register alias cache	41	8794	0.47
+on	k0-pgr2	wait planner	24	8794	0.27
+on	k1	runtime and shared libraries	899	8913	10.09
+on	k1	known-bit routines	352	8913	3.95
+on	k1	live-range segment search	194	8913	2.18
+on	k1	live variable block scan	191	8913	2.14
+on	k1	AMDGPU opcode table	49	8913	0.55
+on	k1	physical register alias cache	36	8913	0.40
+on	k1	wait planner	33	8913	0.37
