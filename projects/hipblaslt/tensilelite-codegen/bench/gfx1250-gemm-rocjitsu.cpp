@@ -150,6 +150,7 @@ struct gemm_replay_options
     bool print_summary = true;
     bool high_addresses = false;
     unsigned stagger = 0;
+    bool align_first_batch_operands = false;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -169,7 +170,10 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         return std::span(data).subspan(batch * length, length);
     };
     const auto matrix_address = [&](unsigned matrix, unsigned batch) {
-        return bases[matrix] + batch * 0x40000 + k0_bench::pointer_array_byte_offsets[matrix];
+        const auto address = bases[matrix] + batch * 0x40000 + k0_bench::pointer_array_byte_offsets[matrix];
+        // Keep the same packet offsets while making only the first batch's A and B aligned.
+        return options.align_first_batch_operands && batch == 0 && matrix < 2
+            ? (address + 15) & ~std::uint64_t{15} : address;
     };
     if (options.pointer_array) {
         if (packet.batches != 2)
@@ -837,6 +841,9 @@ int main(int argc, char** argv)
         for (const auto& workload : k0_bench::pointer_array_workloads)
             check_gemm(argv[1], argv[2], argv[3], workload,
                        {.pointer_array = true, .stagger = workload.name.ends_with("-staggered") ? 16u : 0u});
+        const k0_bench::workload mixed_alignment{"pointer-array-mixed-alignment", 64, 64, 225, 2, 4};
+        check_gemm(argv[1], argv[2], argv[3], mixed_alignment,
+                   {.pointer_array = true, .stagger = 16, .align_first_batch_operands = true});
         if (!check_gemm(argv[1], argv[2], argv[3], k0_bench::pointer_array_workloads[0], {.pointer_array = true, .wrong_second_a = true}))
             throw std::runtime_error("wrong second-batch A base did not fail the batch oracle");
         std::cout << "wrong second-batch A base rejected by the CPU GEMM comparison\n";
