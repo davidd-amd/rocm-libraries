@@ -1,0 +1,10 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -122,0 +123,2 @@
++  Aliases.resize(Count - 1);
++  auto NextAlias = Aliases.begin();
+@@ -126 +128 @@
+-      Aliases.push_back(static_cast<MCPhysReg>(Alias));
++      *NextAlias++ = static_cast<MCPhysReg>(Alias);
+@@ -128,0 +131 @@
++  assert(NextAlias == Aliases.end());

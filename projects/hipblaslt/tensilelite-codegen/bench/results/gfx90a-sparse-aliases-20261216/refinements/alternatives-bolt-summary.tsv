@@ -1,0 +1,17 @@
+lto	case	candidate	median_saved_ms	ci_low	ci_high
+off	k0-pgr0	aliases/eager	-0.4435	-1.3195	0.5897
+off	k0-pgr0	aliases/sized	0.6090	-0.4285	1.1310
+off	k0-pgr1	aliases/eager	-0.0245	-1.3170	1.7820
+off	k0-pgr1	aliases/sized	-0.3905	-1.5365	0.9470
+off	k0-pgr2	aliases/eager	1.0520	-0.0930	2.5710
+off	k0-pgr2	aliases/sized	0.4710	-2.3255	1.3975
+off	k1	aliases/eager	-0.0785	-3.5590	2.7879
+off	k1	aliases/sized	0.2630	-3.5140	1.9450
+on	k0-pgr0	aliases/eager	0.0265	-1.1375	2.7245
+on	k0-pgr0	aliases/sized	1.3150	0.2695	2.3760
+on	k0-pgr1	aliases/eager	-1.5640	-3.0955	0.2230
+on	k0-pgr1	aliases/sized	-0.3595	-1.4690	1.2980
+on	k0-pgr2	aliases/eager	-0.2130	-1.4950	1.7280
+on	k0-pgr2	aliases/sized	1.4700	-2.3290	3.0690
+on	k1	aliases/eager	-1.2290	-2.1325	0.2050
+on	k1	aliases/sized	-0.6980	-2.0420	0.7030

@@ -1,0 +1,17 @@
+device_lto	bolt	request	timing_cpu	sibling_cpu	sibling_busy_ticks	sibling_total_ticks
+lto-off	off	k0-pgr0	6	14	129	1647
+lto-off	off	k0-pgr1	6	14	200	1846
+lto-off	off	k0-pgr2	6	14	148	2072
+lto-off	off	k1	6	14	355	2182
+lto-off	on	k0-pgr0	6	14	181	1814
+lto-off	on	k0-pgr1	6	14	389	1969
+lto-off	on	k0-pgr2	6	14	238	2076
+lto-off	on	k1	6	14	252	2124
+lto-on	off	k0-pgr0	6	14	307	2142
+lto-on	off	k0-pgr1	6	14	235	2089
+lto-on	off	k0-pgr2	6	14	417	2390
+lto-on	off	k1	6	14	256	2323
+lto-on	on	k0-pgr0	6	14	163	1824
+lto-on	on	k0-pgr1	6	14	97	1673
+lto-on	on	k0-pgr2	6	14	111	1831
+lto-on	on	k1	6	14	183	1834

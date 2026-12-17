@@ -1,0 +1,12 @@
+--- a/llvm/lib/MC/MCRegisterInfo.cpp
++++ b/llvm/lib/MC/MCRegisterInfo.cpp
+@@ -95,2 +95 @@
+-  SmallVector<uint64_t, 384> Words;
+-  Words.resize_for_overwrite(WordCount);
++  SmallVector<uint64_t, 384> Words(WordCount, 0);
+@@ -104,4 +103 @@
+-    if (!(Group & Marker)) {
+-      Group |= Marker;
+-      Words[Word] = 0;
+-    }
++    Group |= Marker;

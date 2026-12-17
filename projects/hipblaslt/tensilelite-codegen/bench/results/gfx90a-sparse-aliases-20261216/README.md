@@ -1,14 +1,23 @@
 # Sparse LLVM register alias lookup
 
-The sparse alias build matched stock LLVM in all 80 checks across
-the five CMake variants, including every K0 prefetch mode and K1
-with BOLT and device LTO on and off. The CMake timings show a clear
-1.25–1.31 ms CPU saving for K0 prefetch 0 and 1 with both disabled.
-The other CMake timing intervals include zero. The larger savings
-seen in standalone builds did not carry through consistently.
+The sparse alias build matched stock LLVM across all 80 checks in
+each of two CMake runs. Both runs covered every gfx90a K0 prefetch mode
+and K1 with BOLT and device LTO on and off. The repeatable timing gain
+was K0 prefetch 0 with both disabled, saving 1.13–1.31 ms by paired
+median. Other timing results varied by run, so the sparse path remains
+opt-in.
 
-[Full parity](cmake-parity.tsv) · [Paired medians and intervals](cmake-summary.tsv) ·
-[Raw timings](cmake-timings.tsv) · [Timing context](cmake-cpu-context.tsv)
+| CMake comparison | Cases with a positive timing interval | Cases with a negative interval |
+| --- | --- | --- |
+| Initial, CPU 2 | BOLT off, LTO off, K0 prefetch 0 and 1 | None |
+| Warm repeat, CPU 6 | BOLT off, LTO off, K0 prefetch 0 and 2 | BOLT off, LTO on, K0 prefetch 1 |
+
+The warm run reused all five BOLT artifact sets in 0.21–0.28 s per
+variant. The ten optimized host binaries and all 80 parity rows had
+the same hashes across the two runs.
+
+[Full parity](cmake-parity.tsv) · [Initial estimates](cmake-summary.tsv) ·
+[Warm estimates](warm-cmake-summary.tsv) · [Warm cache hashes](warm-cache-artifacts.tsv)
 
 ## What changed
 
@@ -56,6 +65,13 @@ used the same compile flags and fresh BOLT profiles. Every timed
 invocation matched the entire stock assembly.
 [Standalone BOLT results](standalone-bolt-summary.tsv) ·
 [Standalone plain results](standalone-plain-summary.tsv)
+
+## Follow-up measurements
+
+A single-executable comparison kept the same linking and BOLT layout for
+both alias algorithms and found four cases with positive timing intervals.
+Two alternative ways of initializing the sparse words or writing the
+results showed mixed timings. [Measurements and patches](refinements/README.md)
 
 ## Reproduce the CMake comparison
 
