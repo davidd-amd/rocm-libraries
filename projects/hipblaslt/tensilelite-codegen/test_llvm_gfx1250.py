@@ -64,7 +64,8 @@ def check(args, work):
     verify_staging(instructions, args.staging)
 
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
-    inspection = assemble(args, output, work / f'{kernel}.o', target='gfx1250')
+    compiled = work / f'{kernel}.o'
+    inspection = assemble(args, output, compiled, target='gfx1250')
     actual = metadata_contract(inspection)
     verify_object(inspection, expected['kernel']['name'], target='gfx1250')
     if actual['args'] != expected['args'] or actual['version'] != expected['version']:
@@ -81,6 +82,16 @@ def check(args, work):
                          ('workgroup_x', 1), ('workgroup_y', 1), ('workgroup_z', 1)):
         if descriptor[field] != value:
             raise ValueError(f'unexpected {label} descriptor {field}')
+
+    if args.rocjitsu_runner:
+        image = work / f'{kernel}.hsaco'
+        subprocess.run([args.ld_lld, '-shared', '--no-undefined', compiled, '-o', image], check=True)
+        command = [args.rocjitsu_runner, args.rocjitsu_config, image, actual['kernel']['name']]
+        if kernel == 'k1':
+            command.append('--k1')
+        elif args.conversion_image:
+            command.extend(['--conversion-image', args.conversion_image])
+        subprocess.run(command, check=True)
 
     if kernel == 'k1':
         return
@@ -99,8 +110,16 @@ def main():
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
+    for name in ('rocjitsu-runner', 'rocjitsu-config', 'ld-lld', 'conversion-image'):
+        parser.add_argument('--' + name, type=Path)
+    args = parser.parse_args()
+    replay_inputs = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
+    if any(replay_inputs) and not all(replay_inputs):
+        parser.error('rocJitsu replay needs the runner, configuration and linker')
+    if args.conversion_image and (args.kernel != 'k0' or not args.rocjitsu_runner):
+        parser.error('a conversion image requires a K0 replay')
     with TemporaryDirectory(prefix='tensilelite-gfx1250-') as scratch:
-        check(parser.parse_args(), Path(scratch))
+        check(args, Path(scratch))
 
 
 if __name__ == '__main__':

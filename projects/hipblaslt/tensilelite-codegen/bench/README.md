@@ -2375,6 +2375,18 @@ symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k0.s)
   build-gfx1250/k0.hsaco "$symbol"
 ```
 
+To run both kernels through CTest, configure the generator build with the
+replay executable and functional simulator configuration. An optional
+converter also runs the second device dispatch in the K0 test.
+
+```bash
+cmake -S . -B build-gfx1250 \
+  -DTL_ROCJITSU_GFX1250_RUNNER="$rocjitsu_build/gfx1250_gemm_replay" \
+  -DTL_ROCJITSU_GFX1250_CONFIG="$rocjitsu_src/configs/gfx1250_mi455x.json" \
+  -DTL_ROCJITSU_GFX1250_CONVERTER="$original_gfx1250_helpers"
+ctest --test-dir build-gfx1250 -L rocjitsu --no-tests=error --output-on-failure
+```
+
 The optional conversion check uses the original gfx1250 `Kernels.so-000-gfx1250.hsaco`
 from the F1 preservation capture. Its SHA-256 is
 `00d5bdf30791a912984da48aca0c9131cb4e51f93ceea257cddfe247baa136a7`.

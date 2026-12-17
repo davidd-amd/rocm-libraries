@@ -14,6 +14,19 @@ option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
+set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
+set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
+set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
+if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX1250_CONVERTER)
+    if(NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
+            AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
+            AND EXISTS "${TL_ROCJITSU_GFX1250_RUNNER}" AND EXISTS "${TL_ROCJITSU_GFX1250_CONFIG}"))
+        message(FATAL_ERROR "gfx1250 rocJitsu tests require assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
+    endif()
+    if(TL_ROCJITSU_GFX1250_CONVERTER AND NOT EXISTS "${TL_ROCJITSU_GFX1250_CONVERTER}")
+        message(FATAL_ERROR "The gfx1250 conversion code object does not exist")
+    endif()
+endif()
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
 option(TL_ENABLE_HOST_BOLT "Enable the AMDGPU host BOLT benchmarks" OFF)
 set(TL_LLVM_REGISTER_SOURCE "" CACHE PATH "Pinned ROCm LLVM source tree for register-analysis overlays")
@@ -124,6 +137,9 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
             set(${output} "${result}" PARENT_SCOPE)
         endfunction()
         tl_llvm_config(tl_llvm_version --version)
+        if(TL_ROCJITSU_GFX1250_RUNNER AND tl_llvm_version VERSION_LESS 22)
+            message(FATAL_ERROR "gfx1250 rocJitsu tests require the ROCm LLVM 22 SDK")
+        endif()
         tl_llvm_config(TL_LLVM_INCLUDE_DIR --includedir)
         tl_llvm_config(tl_llvm_library_dir --libdir)
         set(tl_llvm_components_to_link amdgpu passes)
@@ -496,6 +512,10 @@ if(BUILD_TESTING)
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel llvm-k1-gfx90a-kernel
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(tl_llvm_version VERSION_GREATER_EQUAL 22)
+                    if(TL_ROCJITSU_GFX1250_RUNNER)
+                        find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
+                            NO_DEFAULT_PATH REQUIRED)
+                    endif()
                     foreach(kernel k0 k1)
                         set(gfx1250_reference "${fixture_dir}/k0.s")
                         if(kernel STREQUAL "k1")
@@ -505,14 +525,26 @@ if(BUILD_TESTING)
                         if(kernel STREQUAL "k0")
                             string(REPLACE "_" "-" gfx1250_staging "${k0_staging_mode}")
                         endif()
-                        add_test(NAME llvm-${kernel}-gfx1250-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                        set(gfx1250_command "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250.py" --kernel "${kernel}"
                             --staging "${gfx1250_staging}" --program "$<TARGET_FILE:generator-llvm-ordinary>"
-                            --reference "${gfx1250_reference}"
-                            --llvm-mc "${TL_LLVM_ORDINARY_MC}"
+                            --reference "${gfx1250_reference}" --llvm-mc "${TL_LLVM_ORDINARY_MC}"
                             --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        add_test(NAME llvm-${kernel}-gfx1250-kernel COMMAND ${gfx1250_command})
                         set_tests_properties(llvm-${kernel}-gfx1250-kernel
                             PROPERTIES LABELS "integration;cpu-assembly")
+                        if(TL_ROCJITSU_GFX1250_RUNNER)
+                            set(conversion_args)
+                            if(kernel STREQUAL "k0" AND TL_ROCJITSU_GFX1250_CONVERTER)
+                                set(conversion_args --conversion-image "${TL_ROCJITSU_GFX1250_CONVERTER}")
+                            endif()
+                            add_test(NAME llvm-${kernel}-gfx1250-rocjitsu COMMAND ${gfx1250_command}
+                                --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}"
+                                --ld-lld "${TL_LLVM_GFX1250_LLD}" ${conversion_args})
+                            set_tests_properties(llvm-${kernel}-gfx1250-rocjitsu
+                                PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        endif()
                     endforeach()
                 endif()
             endif()
