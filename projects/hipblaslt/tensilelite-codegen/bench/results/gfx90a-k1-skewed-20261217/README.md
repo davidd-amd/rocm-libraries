@@ -23,3 +23,11 @@ The timing differences are small relative to the control intervals.
 This run establishes correctness for the holdout and leaves the runtime
 effect of LTO unresolved. The CPU-only run uses no library timing arm.
 [Position-matched timings](position-matched.tsv)
+
+Alola job `68902313` repeated the checks on another MI210 with ROCm
+7.2.4, using the same images and runner revision. All nine records
+passed through each route. The position-matched medians for LTO
+were +0.78% on packed records and +0.75% on external records. The
+identical-image medians were −1.53% and +0.77%, respectively. Both
+LTO intervals span zero across the middle half of results.
+[Alola position-matched timings](position-matched-alola.tsv)

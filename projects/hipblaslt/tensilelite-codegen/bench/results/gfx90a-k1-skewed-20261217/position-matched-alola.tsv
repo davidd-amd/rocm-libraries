@@ -1,0 +1,5 @@
+route	comparison	matched_samples	paired_median_pct	p25_pct	p75_pct
+packed	lto-on	99	0.7764	-2.2222	2.3622
+packed	baseline-repeat	99	-1.5267	-3.0075	1.5687
+external	lto-on	99	0.7519	-1.4981	2.2727
+external	baseline-repeat	99	0.7692	-0.7519	3.3767
