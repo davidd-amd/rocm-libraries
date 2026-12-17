@@ -106,13 +106,18 @@ void simulate(const char* profile, const auto& run)
         aql.completion_signal.handle = signal_address;
         queue.submit(aql);
         // Stop at packet completion so a second dispatch can use the same GPU memory.
-        for (unsigned step = 0; step < 10000000 && memory->read64(signal_value_address) != 0; ++step)
+        constexpr unsigned max_events = 10000000;
+        unsigned events = 0;
+        for (; events < max_events && memory->read64(signal_value_address) != 0; ++events)
             if (!engine.step())
                 break;
         soc->flush_all();
-        if (memory->read64(signal_value_address) != 0 ||
-            processor->dispatched_count() != previous_dispatches + 1)
-            throw std::runtime_error("dispatch did not complete for " + std::string(request.symbol));
+        const auto remaining = memory->read64(signal_value_address);
+        if (remaining != 0 || processor->dispatched_count() != previous_dispatches + 1)
+            throw std::runtime_error("dispatch did not complete after " + std::to_string(events) +
+                " simulator events, completion signal=" + std::to_string(remaining) +
+                ", compute packets=" + std::to_string(processor->dispatched_count() - previous_dispatches) +
+                ", simulator exit=" + engine.last_exit().message + ", symbol=" + std::string(request.symbol));
     };
     run(upload, read, dispatch);
 }
@@ -305,6 +310,79 @@ void check_fractional_grid(const char* profile, const char* image, const char* s
     for (unsigned k : long_k)
         check_k(k);
     std::cout << dispatches << " seeded fractional gfx1250 cases above 4 GiB matched CPU GEMM and D padding\n";
+}
+
+struct workgroup_mapping
+{
+    unsigned xcc;
+    unsigned chunk;
+};
+
+void check_mapping(const char* profile, const char* image, const char* symbol)
+{
+    constexpr unsigned tile = k0_bench::tile;
+    constexpr unsigned groups_per_batch = 4;
+    constexpr k0_bench::workload workload{"workgroup mapping", 47, 61, 65, 2, 0, 0, 0, 0, 2};
+    const k0_bench::problem data(workload);
+    auto packet = data.args;
+    packet.a = a_base;
+    packet.b = b_base;
+    packet.c = c_base;
+    packet.d = d_base;
+    const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+    std::size_t dispatches = 0;
+    for (int axis_block : {-2, 0, 2}) {
+        constexpr std::array mappings{workgroup_mapping{1, 0}, workgroup_mapping{2, 0},
+            workgroup_mapping{4, 0}, workgroup_mapping{2, 4}, workgroup_mapping{4, 4}};
+        for (const auto [xcc, chunk] : mappings) {
+            const auto mapping = axis_block;
+            packet.wgm = static_cast<std::uint16_t>(mapping) | (xcc << 16) | (chunk << 22);
+            const unsigned chunk_size = chunk == 0 ? packet.groups : chunk;
+            std::vector<unsigned> order;
+            // Interleave contiguous partitions of each chunk, then transpose each 2x2 tile grid.
+            for (unsigned begin = 0; begin < packet.groups; begin += chunk_size)
+                for (unsigned position = 0; position < chunk_size / xcc; ++position)
+                    for (unsigned stripe = 0; stripe < xcc; ++stripe) {
+                        const auto logical = begin + stripe * (chunk_size / xcc) + position;
+                        const auto batch = logical / groups_per_batch;
+                        const auto local = logical % groups_per_batch;
+                        const auto tile_index = mapping != 0 ? (local % 2) * 2 + local / 2 : local;
+                        order.push_back(batch * groups_per_batch + tile_index);
+                    }
+
+            std::vector<bool> active(packet.groups, false);
+            for (unsigned prefix = 1; prefix <= packet.groups; ++prefix) {
+                active[order[prefix - 1]] = true;
+                auto expected = pristine;
+                for (unsigned batch = 0; batch < packet.batches; ++batch)
+                    for (unsigned column = 0; column < packet.n; ++column)
+                        for (unsigned row = 0; row < packet.m; ++row) {
+                            const auto group = batch * groups_per_batch + (column / tile) * 2 + row / tile;
+                            const auto slot = batch * packet.batch_d + column * packet.stride_d + row;
+                            if (active[group])
+                                expected[slot] = data.expected[slot];
+                        }
+
+                // Keep the full group count in kernarg while truncating the physical dispatch.
+                replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), prefix,
+                       k0_bench::threads / 2, [&](const auto& upload) {
+                    upload(std::as_bytes(std::span(data.a)), a_base);
+                    upload(std::as_bytes(std::span(data.b)), b_base);
+                    upload(std::as_bytes(std::span(data.c)), c_base);
+                    upload(std::as_bytes(std::span(pristine)), d_base);
+                }, [&](const auto& read) {
+                    for (std::size_t i = 0; i < expected.size(); ++i)
+                        if (read(d_base + i * sizeof(float)) != expected[i])
+                            throw std::runtime_error("workgroup mapping " + std::to_string(mapping) +
+                                ", XCC " + std::to_string(xcc) + ", chunk " + std::to_string(chunk) +
+                                ", prefix " + std::to_string(prefix) + ", unexpected D slot " +
+                                std::to_string(i));
+                });
+                ++dispatches;
+            }
+        }
+    }
+    std::cout << dispatches << " partial gfx1250 grids wrote exactly their mapped GEMM tiles\n";
 }
 
 // Offsets after byte 128 are the runtime-managed fields in the original gfx1250 image.
@@ -605,6 +683,10 @@ int main(int argc, char** argv)
             check_fractional_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
+            check_mapping(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--k1") {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
@@ -617,7 +699,7 @@ int main(int argc, char** argv)
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
-                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | --conversion-image IMAGE]");
+                "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | --mapping-grid | --conversion-image IMAGE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         for (const auto& workload : k0_bench::pointer_array_workloads)
