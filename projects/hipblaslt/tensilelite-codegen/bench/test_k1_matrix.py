@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 
 import importlib.util
+from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 import unittest
 
@@ -46,6 +48,41 @@ class MatrixReceiptTest(unittest.TestCase):
         for bad in (samples, [["launches_per_sample", "16"], *samples], [marker, marker, *samples]):
             with self.assertRaisesRegex(ValueError, "launches per sample"):
                 k1.read_samples(bad, 4, 5, self.profiles, launches=32)
+
+    def test_balanced_order(self):
+        for count in (4, 5, 6):
+            profiles = tuple(map(str, range(count)))
+            period = count if count % 2 == 0 else 2 * count
+            schedule = [
+                [profiles[k1.sample_index(round_index, position, count, True)] for position in range(count)]
+                for round_index in range(period)
+            ]
+            self.assertTrue(all(len(set(row)) == count for row in schedule))
+            for column in zip(*schedule, strict=True):
+                self.assertEqual(Counter(column), dict.fromkeys(profiles, period // count))
+            pairs = Counter(pair for row in schedule for pair in pairwise(row))
+            self.assertEqual(pairs, {(a, b): period // count for a in profiles for b in profiles if a != b})
+            rows = [["sample_order", "balanced"]]
+            for round_index, row in enumerate(schedule):
+                for position, profile in enumerate(row):
+                    rows.append(["sample", str(round_index), str(position), profile, str(position + 1)])
+            report = k1.read_samples(rows, period, 0, profiles, baseline="0", balanced=True)
+            self.assertEqual(report["sample_order"], "balanced")
+            self.assertTrue(all(result["median"] == 0
+                                for result in report["position_matched_change_percent_vs_baseline"].values()))
+            with self.assertRaisesRegex(ValueError, "timing order"):
+                k1.read_samples(rows, period, 0, profiles)
+
+    def test_same_image_module_count(self):
+        marker = "module_loading\tshared\t2"
+        rows = [marker, *self.rows()]
+        report = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True,
+                                 image_profiles=self.profiles, module_count=2, share_module=True)
+        self.assertEqual(report["module_loading"], {"mode": "shared", "loaded_modules": 2})
+        for bad in (self.rows(), ["module_loading\tshared\t3", *self.rows()]):
+            with self.assertRaisesRegex(ValueError, "loaded module count"):
+                k1.read_receipt("\n".join(bad), 3, 5, cpu_only=True, image_profiles=self.profiles,
+                                 module_count=2, share_module=True)
 
     def test_failed_gate_cannot_produce_timings(self):
         good = self.rows()

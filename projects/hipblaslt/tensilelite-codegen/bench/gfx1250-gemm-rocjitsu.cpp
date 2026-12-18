@@ -448,8 +448,8 @@ k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt
     return data;
 }
 
-void check_gfx950_tail_grid(const char* profile, const char* image, const char* symbol,
-                            k0_bench::launch_geometry geometry)
+void check_cdna_tail_grid(const char* profile, const char* image, const char* symbol,
+                          k0_bench::launch_geometry geometry, rj_code_target_id_t target)
 {
     const auto [rows, columns, threads] = geometry;
     const std::array shapes{std::array{rows, columns}, std::array{rows + 1, columns + 1},
@@ -458,11 +458,12 @@ void check_gfx950_tail_grid(const char* profile, const char* image, const char* 
     constexpr operand_storage storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
                                          {0, 0, 1, 0}, {0, 0, 0, 1}};
     std::mt19937 random(950);
+    const std::string arch = target == ROCJITSU_CODE_TARGET_GFX90A ? "gfx90a" : "gfx950";
     std::size_t dispatches = 0;
     for (unsigned k = 0; k <= 257; ++k) {
         for (const auto [m, n] : shapes) {
             for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
-                const auto name = "gfx950 tail " + std::to_string(m) + "x" + std::to_string(n) +
+                const auto name = arch + " tail " + std::to_string(m) + "x" + std::to_string(n) +
                     "x" + std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
                     std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" +
                     std::to_string(shift_b);
@@ -470,12 +471,12 @@ void check_gfx950_tail_grid(const char* profile, const char* image, const char* 
                                                  shift_a, shift_b, 1, -0.5f};
                 check_gemm(profile, image, symbol, workload, fractional_problem(workload, random),
                            {.print_summary = false, .high_addresses = true, .gfx950_threads = threads,
-                            .gfx950_tile_rows = rows, .gfx950_tile_columns = columns});
+                            .gfx950_tile_rows = rows, .gfx950_tile_columns = columns, .target = target});
                 ++dispatches;
             }
         }
     }
-    std::cout << dispatches << " gfx950 K-tail cases matched CPU GEMM and D padding above 4 GiB\n";
+    std::cout << dispatches << ' ' << arch << " K-tail cases matched CPU GEMM and D padding above 4 GiB\n";
 }
 
 void check_fractional_grid(const char* profile, const char* image, const char* symbol,
@@ -715,7 +716,8 @@ static_assert(sizeof(conversion_packet) == 384);
 bool check_split_workspace(const char* profile, const char* image, const char* symbol,
                            const k0_bench::workload& workload, bool wrong_offset = false,
                            const char* conversion_image = nullptr,
-                           std::optional<k0_bench::launch_geometry> geometry = std::nullopt)
+                           std::optional<k0_bench::launch_geometry> geometry = std::nullopt,
+                           rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     constexpr std::uint64_t allocation = 0x700000;
     constexpr std::size_t guard_slots = 8;
@@ -732,7 +734,8 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     if (geometry)
         args.groups = ((args.m + geometry->rows - 1) / geometry->rows)
                       * ((args.n + geometry->columns - 1) / geometry->columns) * args.batches;
-    const auto threads = geometry ? geometry->threads : k0_bench::threads / 2;
+    const auto threads = geometry ? geometry->threads
+        : target == ROCJITSU_CODE_TARGET_GFX1250 ? k0_bench::threads / 2 : k0_bench::threads;
     const auto packet = k0_bench::split_workspace_packet(
         args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
     const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
@@ -770,7 +773,7 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
         for (std::size_t i = 0; i < observed.size(); ++i)
             if (read(allocation + i * sizeof(float)) != observed[i])
                 throw std::runtime_error("conversion changed the workspace");
-    });
+    }, target);
 
     const auto planes = std::span(observed).subspan(guard_slots, reference.values.size());
     if (wrong_offset)
@@ -1082,7 +1085,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
 }
 
 void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol,
-                                  bool all_tails, std::array<unsigned, 2> tile)
+                                  bool all_tails, std::array<unsigned, 2> tile,
+                                  rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     constexpr unsigned reduction_sizes[]{0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 96, 97,
         127, 128, 129, 159, 160, 161, 191, 192, 193, 224, 225, 257, 513};
@@ -1093,7 +1097,7 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
     struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
     constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
                                      {0, 0, 1, 0}, {0, 0, 0, 1}};
-    // Cover every remainder after zero through six full WMMA K blocks.
+    // Cover every remainder after zero through six full 32-element blocks.
     std::array<unsigned, 7 * 32> tail_sizes;
     std::iota(tail_sizes.begin(), tail_sizes.end(), 0);
     const auto sizes = all_tails ? std::span<const unsigned>(tail_sizes) : std::span<const unsigned>(reduction_sizes);
@@ -1120,7 +1124,7 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
                     std::rotate(group.begin(), group.begin() + launches % group.size(), group.end());
                     const auto result = check_grouped(profile, image, symbol, group, route,
                         {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
-                         .high_addresses = true, .print_summary = false, .tile = tile});
+                         .high_addresses = true, .print_summary = false, .tile = tile, .target = target});
                     total.cells += result.cells;
                     total.padding += result.padding;
                     ++launches;
@@ -1296,6 +1300,11 @@ int main(int argc, char** argv)
             check_grouped_record_boundaries(argv[1], argv[2], argv[3], tile, target);
             check_grouped_mapping(argv[1], argv[2], argv[3], tile, target);
             check_late_grouped_mapping(argv[1], argv[2], argv[3], tile, target);
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k1-tail-grid") {
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true, k1_bench::config.macro_tile,
+                                        ROCJITSU_CODE_TARGET_GFX90A);
             return 0;
         }
         if (argc == 6 && std::string_view(argv[4]) == "--k1-cdna") {
@@ -1475,6 +1484,30 @@ int main(int argc, char** argv)
             std::cout << checks << " gfx90a K0 tail-grid launches matched CPU GEMM and padding\n";
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k0-tail-routes") {
+            constexpr auto target = ROCJITSU_CODE_TARGET_GFX90A;
+            const k0_bench::workload pointer_case{"aligned-pointer-array-tail", 64, 64, 97, 2};
+            check_gemm(argv[1], argv[2], argv[3], pointer_case,
+                       {.pointer_array = true, .stagger = 16,
+                        .align_first_batch_operands = true, .target = target});
+            if (!check_gemm(argv[1], argv[2], argv[3], pointer_case,
+                            {.pointer_array = true, .wrong_second_a = true,
+                             .align_first_batch_operands = true, .target = target}))
+                throw std::runtime_error("wrong second-batch A base did not fail the tail oracle");
+            constexpr k0_bench::workload split_cases[]{
+                {"split-aligned-interleaved", 64, 64, 201, 2},
+                {"split-aligned-coalesced", 64, 64, 201, 2},
+                {"split-tail-only-interleaved", 64, 64, 17, 2},
+                {"split-tail-only-coalesced", 64, 64, 17, 2},
+            };
+            for (const auto& input : split_cases)
+                check_split_workspace(argv[1], argv[2], argv[3], input, false, nullptr, std::nullopt, target);
+            if (!check_split_workspace(argv[1], argv[2], argv[3], split_cases[0], true, nullptr,
+                                       std::nullopt, target))
+                throw std::runtime_error("shifted split K0 tail workspace did not fail the oracle");
+            std::cout << "5 gfx90a K0 tail route launches matched and both negative controls failed as expected\n";
+            return 0;
+        }
         if ((argc == 5 || argc == 8) && std::string_view(argv[4]) == "--gfx950-tail-grid") {
             k0_bench::launch_geometry geometry{32, 64, 256};
             if (argc == 8) {
@@ -1484,7 +1517,13 @@ int main(int argc, char** argv)
             }
             if (!k0_bench::valid_gfx950_geometry(geometry))
                 throw std::invalid_argument("unsupported gfx950 tail-grid tile");
-            check_gfx950_tail_grid(argv[1], argv[2], argv[3], geometry);
+            check_cdna_tail_grid(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k0-fractional-tail-grid") {
+            check_cdna_tail_grid(argv[1], argv[2], argv[3],
+                                 {k0_bench::tile, k0_bench::tile, k0_bench::threads},
+                                 ROCJITSU_CODE_TARGET_GFX90A);
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--operand-grid") {
@@ -1615,8 +1654,9 @@ int main(int argc, char** argv)
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge | "
                 "--gfx90a-instruction-profile PREFETCH_CASE | "
-                "--gfx90a-k0-tail-profile CASE | --gfx90a-k0-tail-grid | "
-                "--gfx90a-k1-route-profile ROUTE FIXTURE | --gfx90a-k1-route-grid]");
+                "--gfx90a-k0-tail-profile CASE | --gfx90a-k0-tail-grid | --gfx90a-k0-tail-routes | "
+                "--gfx90a-k0-fractional-tail-grid | --gfx90a-k1-route-profile ROUTE FIXTURE | "
+                "--gfx90a-k1-route-grid | --gfx90a-k1-tail-grid]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

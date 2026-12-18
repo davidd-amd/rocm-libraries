@@ -93,33 +93,47 @@ def build(args):
     return image, receipt
 
 
-def matched_positions(samples, rounds, profiles, reference):
+def sample_index(round_index, position, count, balanced):
+    if not balanced:
+        return (round_index + position) % count
+    if count % 2 and round_index // count % 2:
+        position = count - position - 1
+    offset = (position + 1) // 2 if position % 2 else count - position // 2
+    return (round_index + offset) % count
+
+
+def matched_positions(samples, rounds, profiles, reference, balanced):
     count = len(profiles)
-    positions = ((cycle, position) for cycle in range(0, rounds - count + 1, count)
-                 for position in range(count))
-    positions = tuple(positions)
-    if not positions:
+    period = 2 * count if balanced and count % 2 else count
+    if rounds < period:
         return {}
-    by_profile = {profile: [samples[cycle + (index - position) % count, profile]
-                            for cycle, position in positions]
-                  for index, profile in enumerate(profiles)}
+    by_profile = {profile: [] for profile in profiles}
+    for cycle in range(0, rounds - period + 1, period):
+        for position in range(count):
+            for round_index in range(cycle, cycle + period):
+                profile = profiles[sample_index(round_index, position, count, balanced)]
+                by_profile[profile].append(samples[round_index, profile])
     return {profile: distribution([100 * (candidate / control - 1)
                                    for candidate, control in zip(times, by_profile[reference], strict=True)])
             for profile, times in by_profile.items() if profile != reference}
 
 
-def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, launches=1):
+def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, launches=1, balanced=False):
     batch_rows = [row[1:] for row in rows if row[0] == "launches_per_sample"]
     if (batch_rows and (batch_rows != [[str(launches)]] or rounds == 0)
             or not batch_rows and rounds and launches != 1):
         raise ValueError("Grouped GEMM launches per sample differ from the request")
+    order = "balanced" if balanced else "rotating"
+    orders = [row[1:] for row in rows if row[0] == "sample_order"]
+    if (orders and (orders != [[order]] or rounds == 0) or not orders and rounds and balanced):
+        raise ValueError("Grouped timing order differs from the request")
     samples = {}
     for _, round_text, position_text, profile, elapsed in (row for row in rows if row[0] == "sample"):
         round_index, position = int(round_text), int(position_text)
         key = (round_index, profile)
         time_us = float(elapsed)
         if (not 0 <= round_index < rounds or not 0 <= position < len(profiles)
-                or profile != profiles[(round_index + position) % len(profiles)]
+                or profile != profiles[sample_index(round_index, position, len(profiles), balanced)]
                 or key in samples or not math.isfinite(time_us) or time_us <= 0):
             raise ValueError("Invalid or duplicate grouped GEMM timing sample")
         samples[key] = time_us
@@ -130,6 +144,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, lau
     elapsed = {profile: [samples[index, profile] for index in range(rounds)] for profile in profiles}
     report = {"rounds": rounds, "warmups": warmups,
             "launches_per_sample": launches,
+            "sample_order": order,
             "measurement": "HIP-event elapsed time per grouped dispatch",
             "device_us": {profile: distribution(times) for profile, times in elapsed.items()}}
     if baseline is not None:
@@ -139,7 +154,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, lau
                                    for candidate, control in zip(times, elapsed[baseline], strict=True)])
             for profile, times in elapsed.items() if profile != baseline}
         report["position_matched_change_percent_vs_baseline"] = matched_positions(
-            samples, rounds, profiles, baseline)
+            samples, rounds, profiles, baseline, balanced)
     if "hipblaslt" in profiles:
         reference = elapsed["hipblaslt"]
         report["paired_change_percent_vs_hipblaslt"] = {
@@ -147,13 +162,14 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, lau
                                    for candidate, control in zip(times, reference, strict=True)])
             for profile, times in elapsed.items() if profile != "hipblaslt"}
         report["position_matched_change_percent_vs_hipblaslt"] = matched_positions(
-            samples, rounds, profiles, "hipblaslt")
+            samples, rounds, profiles, "hipblaslt", balanced)
     return report
 
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
                  baseline=None, skewed_records=False, aligned_records=False, late_records=False,
-                 skewed_order="original", launches=1, tiles=None):
+                 skewed_order="original", launches=1, balanced=False, module_count=None,
+                 share_module=False, tiles=None):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -209,6 +225,12 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
                "problems": [dict(zip(problem_fields, row, strict=True)) for row in problems],
                "verified_routes": verified[0],
                "fixture": fixture}
+    modules = [row[1:] for row in rows if row[0] == "module_loading"]
+    if module_count is not None:
+        mode = "shared" if share_module else "separate"
+        if modules != [[mode, str(module_count)]]:
+            raise ValueError("K1 loaded module count differs from the requested control")
+        receipt["module_loading"] = {"mode": mode, "loaded_modules": module_count}
     tiles = tiles or {}
     grids = [row[1:] for row in rows if row[0] == "launch-grid"]
     if grids or any(tile != (16, 16) for tile in tiles.values()):
@@ -233,7 +255,8 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
             raise ValueError("Missing the installed hipBLASLt grouped solution identity")
         receipt["hipblaslt"] = production
     sample_profiles = expected_profiles if cpu_only else (*expected_profiles, "hipblaslt")
-    if timings := read_samples(rows, rounds, warmups, sample_profiles, baseline=baseline, launches=launches):
+    if timings := read_samples(rows, rounds, warmups, sample_profiles, baseline=baseline,
+                               launches=launches, balanced=balanced):
         receipt["timings"] = timings
     return receipt
 
@@ -262,12 +285,23 @@ def fixture_args(args):
     return []
 
 
+def timing_args(args):
+    flags = []
+    if args.launches_per_sample > 1:
+        flags.extend(("--launches-per-sample", str(args.launches_per_sample)))
+    if args.balanced_order:
+        flags.append("--balanced-order")
+    if args.share_module:
+        flags.append("--share-module")
+    return flags
+
+
 def verify(args, image, symbol):
     exe = build_benchmark(args)
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
-    timing = ["--launches-per-sample", str(args.launches_per_sample)] if args.launches_per_sample > 1 else []
+    timing = timing_args(args)
     geometry = args.tile_rows, args.tile_columns
     tile = ["--tile", f"{geometry[0]}x{geometry[1]}"] if geometry != (16, 16) else []
     result = subprocess.run([exe, "--target", args.target, *reference, *fixture, *timing, *tile,
@@ -281,6 +315,7 @@ def verify(args, image, symbol):
                         skewed_records=args.skewed_records, aligned_records=args.aligned_records,
                         skewed_order=args.skewed_order,
                         launches=args.launches_per_sample,
+                        balanced=args.balanced_order, module_count=1,
                         late_records=args.late_records, tiles=dict.fromkeys(PROFILES[:2], geometry))
 
 
@@ -328,8 +363,9 @@ def run_matrix(args):
     exe = build_benchmark(args)
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
-    timing = ["--launches-per-sample", str(args.launches_per_sample)] if args.launches_per_sample > 1 else []
+    timing = timing_args(args)
     profiles = [item for name, image in images.items() for item in (name, image)]
+    module_count = len(set(images.values())) if args.share_module else len(images)
     profile_tiles = {}
     for name in images:
         profile = spec["profiles"][spec["baseline"] if name == "baseline-repeat" else name]
@@ -351,6 +387,8 @@ def run_matrix(args):
                                      baseline=spec["baseline"], skewed_records=args.skewed_records,
                                      skewed_order=args.skewed_order,
                                      launches=args.launches_per_sample,
+                                     balanced=args.balanced_order, module_count=module_count,
+                                     share_module=args.share_module,
                                      aligned_records=args.aligned_records, late_records=args.late_records,
                                      tiles=profile_tiles)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
@@ -400,11 +438,19 @@ def main():
     parser.add_argument("--warmups", type=int, default=5, help="warmup dispatches per profile when timing")
     parser.add_argument("--launches-per-sample", type=int, default=1,
                         help="repeat this many launches per HIP event interval")
+    parser.add_argument("--balanced-order", action="store_true",
+                        help="balance positions and immediate predecessors within timing rounds")
+    parser.add_argument("--share-module", action="store_true",
+                        help="reuse one HIP module handle for the same-image matrix control")
     args = parser.parse_args()
     if args.skewed_order != "original" and not args.skewed_records:
         parser.error("--skewed-order requires --skewed-records")
     if args.launches_per_sample < 1 or (args.launches_per_sample > 1 and args.rounds == 0):
         parser.error("--launches-per-sample must be positive and requires timing when greater than one")
+    if args.balanced_order and not args.rounds:
+        parser.error("--balanced-order requires timing")
+    if args.share_module and not args.manifest:
+        parser.error("--share-module requires --manifest")
     if args.generation_rounds != 0 and args.generation_rounds < 2:
         parser.error("--generation-rounds must be zero or at least two")
     if args.device < 0:

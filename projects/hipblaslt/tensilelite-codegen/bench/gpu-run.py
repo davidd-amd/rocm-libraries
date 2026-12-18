@@ -79,6 +79,10 @@ def check_k1(output, target, manifest_hash, arms, routes, stage, installed):
         timing = result["timings"]
         require(all(timing[field] == stage[field] for field in ("warmups", "rounds")),
                 "K1 timing sample settings changed")
+        require(timing.get("launches_per_sample", 1) == 1 and timing.get("sample_order", "rotating") == "rotating",
+                "K1 shortlist timing requires single launches in rotating order")
+        require(result.get("module_loading", {}).get("mode", "separate") == "separate",
+                "K1 shortlist timing requires separately loaded modules")
         require(set(timing["samples_us"]) == timings
                 and all(len(samples) == stage["rounds"] for samples in timing["samples_us"].values()),
                 "K1 missing timing samples")

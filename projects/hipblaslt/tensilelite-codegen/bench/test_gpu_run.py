@@ -13,6 +13,28 @@ spec.loader.exec_module(gpu)
 
 
 class RunContractTest(unittest.TestCase):
+    def test_k1_shortlist_keeps_its_timing_contract(self):
+        stage = {"rounds": 3, "warmups": 0}
+        arms = ("stock", "candidate")
+        profiles = (*arms, "baseline-repeat")
+        routes = ("packed", "external")
+        route = {"device": {"target": "gfx90a"}, "verified_profiles": list(profiles),
+                 "timings": {**stage, "samples_us": {profile: [1] * 3 for profile in profiles}}}
+        receipt = {"manifest_sha256": "pin", "target": "gfx90a", "verification": "pass",
+                   "routes": dict.fromkeys(routes, route)}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / "verification.json"
+            path.write_text(json.dumps(receipt))
+            gpu.check_k1(directory, "gfx90a", "pin", arms, routes, stage, False)
+            for variant in ({"timings": route["timings"] | {"launches_per_sample": 32}},
+                            {"timings": route["timings"] | {"sample_order": "balanced"}},
+                            {"module_loading": {"mode": "shared"}}):
+                altered = receipt | {"routes": receipt["routes"] | {"packed": route | variant}}
+                path.write_text(json.dumps(altered))
+                with self.assertRaisesRegex(ValueError, "K1 shortlist timing"):
+                    gpu.check_k1(directory, "gfx90a", "pin", arms, routes, stage, False)
+
     def test_k0_complete_screen_and_invalid_receipts(self):
         contract = gpu.read(gpu.CONTRACT)
         stage = contract["stages"]["screen"]

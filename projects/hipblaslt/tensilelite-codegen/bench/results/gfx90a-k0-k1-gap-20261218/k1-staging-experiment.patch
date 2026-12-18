@@ -1,0 +1,21 @@
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-ordinary.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-ordinary.cpp
+@@ -169,7 +169,8 @@
+     const auto banks = kernel::direct_lds_copy(config.operand_copy)
+         ? static_cast<unsigned>(prefetch) + 1 : 2;
+     const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
+-    const auto staging = id == kernel::configuration_id::k0
++    const bool gfx90a_grouped = is_k1 && processor == kernel::target::gfx90a;
++    const auto staging = (id == kernel::configuration_id::k0 || gfx90a_grouped)
+         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
+ #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
+     const bool early_publish = processor == kernel::target::gfx90a
+@@ -185,6 +186,8 @@
+     constexpr auto publication = lds_publication::normal;
+ #endif
+     auto tail_staging = config.tail_staging;
++    if (gfx90a_grouped && staging != staging_mode::scalar)
++        tail_staging = kernel::lds_tail_staging::separate;
+     if (processor == kernel::target::gfx90a && id == kernel::configuration_id::k0
+         && tail_staging == kernel::lds_tail_staging::separate
+         && staging != staging_mode::wide)

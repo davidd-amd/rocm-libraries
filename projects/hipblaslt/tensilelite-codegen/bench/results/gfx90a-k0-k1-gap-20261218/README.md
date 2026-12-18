@@ -39,6 +39,18 @@ instructions. It executes 63,296 wave instructions at K=1024 and 122,576
 with either odd leading dimension. All three images passed 896
 CPU-GEMM and buffer-bound checks each across all tail lengths, edges,
 active beta, alpha zero and shifted bases.
+Each image also passed pointer-array and split-workspace checks with
+aligned inputs. The negative controls detected a wrong second-batch A
+address and a shifted workspace. The separate-tail image passed all four
+instruction-profile cases with the rocJitsu race detector enabled.
+
+The 24-image K0 sweep crossed the three tail choices, padded or compact
+LDS, O1 or O2 and device LTO on or off. The separate tail executed
+7.1% to 12.2% fewer wave instructions than the guarded tail on the
+aligned K-tail fixture. With an odd leading dimension, the change
+ranged from 0.4% fewer to 4.1% more. All 21,624 CPU GEMM and address-route
+launches passed, and all 48 deliberately incorrect matrix or workspace
+addresses were detected. [All 96 instruction replays](k0-factorial-counts.tsv)
 
 ## K1 record-order control
 
@@ -76,6 +88,34 @@ empty records, boundaries and workgroup mapping through 129 records.
 The GPU run below uses the forward lookup.
 [Prototype patch](packed-start-experiment.patch) · [Instruction counts](packed-start-counts.tsv)
 
+### K1 operand staging pilot
+
+Sixteen scratch images crossed scalar, wide A, wide B and both-wide
+staging with tile rounding and device LTO on and off at O2. The
+wide-B build with rounding on and LTO off reduced the original
+skewed fixture's vector loads from 5,360 to 4,988 on both routes.
+Wave instructions fell 3.4% on each route compared with scalar
+staging and rounding off. With rounding and LTO held fixed, wide B
+reduced packed skewed wave instructions by 2.0% to 2.1%. Both-wide
+staging had the lowest instruction count on the standard three-record
+fixture.
+
+Each image passed 1,312 grouped route and mapping checks. The patch
+reuses K0's staging routines and selects a separate scalar tail for
+the wide K1 builds. Configure a detached copy with the patch applied,
+then build `generator-llvm-ordinary` using the same LLVM SDK as the GPU
+runbook. Use `TL_ENABLE_LLVM_K0_WIDE_STAGING=ON` and
+`TL_LLVM_K0_WIDE_OPERAND=b` for wide B, and select rounding and device
+LTO with the flags recorded in the TSV profile names. The device timing
+commands below use the original scalar K1 stages.
+[Staging experiment patch](k1-staging-experiment.patch) · [128 instruction replays](k1-staging-counts.tsv)
+
+The linked images show a resource trade-off. At O2 with device LTO off,
+the separate K0 tail uses 72 VGPRs versus 64 for the guarded tail, with
+12,672 LDS bytes for both. Wide B with 64-bit rounding uses 87 SGPRs
+versus 75 for scalar K1, with 104 VGPRs and 6,528 LDS bytes for both.
+[Resources from the linked code objects](variant-resources.tsv)
+
 ## Reproduce the CPU counts
 
 Use the [pinned rocJitsu runner build](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu)
@@ -90,6 +130,35 @@ TL_ROCJITSU_CHECK_BUFFERS=1 python3 -B bench/gfx90a-gap-profile.py \
   --k0-manifest "$out/gfx90a-k0/manifest.json" \
   --k1-manifest "$out/gfx90a-k1/manifest.json" \
   --output "$out/gfx90a-gap-cpu"
+```
+
+### Replay a prepared image against CPU GEMM
+
+For the fractional K0 tail grid and the K1 grouped tail grid, point
+rocJitsu's functional profile at gfx90a and enable its buffer checks.
+Select an image and the corresponding symbol from its build receipt.
+The runner compares output values and preserved padding, and returns a
+nonzero exit status if a comparison fails. The K0 route check also
+requires both deliberately incorrect addresses to fail.
+
+```bash
+replay="$rocjitsu_build/gfx1250_gemm_replay"
+sim="$out/gfx90a-functional.json"
+python3 -B - "$rocjitsu_src/configs/gfx90a_mi210_kmd.json" "$sim" <<'PYCONFIG'
+import json
+import sys
+from pathlib import Path
+
+source, output = map(Path, sys.argv[1:])
+config = json.loads(source.read_text())
+config["vm"]["target"] = "gfx90a"
+config["exec_mode"] = "functional"
+output.write_text(json.dumps(config))
+PYCONFIG
+export TL_ROCJITSU_CHECK_BUFFERS=1
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx90a-k0-fractional-tail-grid
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx90a-k0-tail-routes
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx90a-k1-tail-grid
 ```
 
 ## Follow-up device timings
@@ -120,10 +189,20 @@ python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
 ```
 
 For K1, keep the images and nine problems fixed across the three record
-orders. Compare one dispatch per HIP event interval with 32 per interval
-to test how much the timing boundary contributes. Keep the hipBLASLt
-algorithm, revision and raw samples from each receipt. A change in the
-selected library solution makes its timing a different reference.
+orders. The MI210 report found that the same-image control could still
+differ after matching launch position. The old rotation kept each arm's
+previous arm fixed within a round, and it loaded the repeated image into
+a second HIP module.
+
+For the standard fixture and original skewed order, first change the
+launch order with separate module loads, then repeat with a shared
+handle. The balanced order gives each arm every position and every
+immediate predecessor equally often within complete rounds. The three
+skewed orders use the shared handle. Compare one launch per event
+interval with 32 per interval to test timing-boundary effects.
+Keep the raw samples in the private run directory. Publish relative
+comparisons with the hipBLASLt algorithm, revision and correctness result.
+[Original position-matched comparisons](../k0-k1-gpu-shortlists-20261218/README.md#grouped-k1-at-the-same-launch-position)
 
 ```bash
 (
@@ -132,12 +211,26 @@ selected library solution makes its timing a different reference.
     --compare-round64 --llvm-bin "$LLVM_BIN" --llvm-config "$LLVM_CONFIG" \
     --output "$out/gfx90a-gap-k1-images" --jobs 4 --generation-rounds 5
   check_gap_images gfx90a-gap-k1-images
+  run_k1_gap() {
+    local order=$1 launches=$2 label=$3
+    shift 3
+    local -a fixture=()
+    if [[ $order != standard ]]; then
+      fixture=(--skewed-records --skewed-order "$order")
+    fi
+    python3 -B bench/gfx90a-k1.py --target gfx90a --device "${HIP_DEVICE:-0}" \
+      --manifest "$out/gfx90a-gap-k1-images/manifest.json" \
+      "${fixture[@]}" --launches-per-sample "$launches" \
+      --warmups 10 --rounds 104 --output "$out/gfx90a-gap-k1-$label" "$@"
+  }
+  run_k1_gap standard 1 standard-rotating-separate
+  run_k1_gap standard 1 standard-balanced-separate --balanced-order
+  run_k1_gap standard 1 standard-balanced-shared --balanced-order --share-module
+  run_k1_gap original 1 rotating-separate
+  run_k1_gap original 1 balanced-separate --balanced-order
   for order in original largest-first smallest-first; do
     for launches in 1 32; do
-      python3 -B bench/gfx90a-k1.py --target gfx90a --device "${HIP_DEVICE:-0}" \
-        --manifest "$out/gfx90a-gap-k1-images/manifest.json" \
-        --skewed-records --skewed-order "$order" --launches-per-sample "$launches" \
-        --warmups 10 --rounds 104 --output "$out/gfx90a-gap-k1-$order-$launches"
+      run_k1_gap "$order" "$launches" "$order-$launches" --balanced-order --share-module
     done
   done
 )

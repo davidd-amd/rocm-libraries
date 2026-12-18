@@ -185,7 +185,8 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     constexpr auto publication = lds_publication::normal;
 #endif
     auto tail_staging = config.tail_staging;
-    if (processor == kernel::target::gfx90a && tail_staging == kernel::lds_tail_staging::separate
+    if (processor == kernel::target::gfx90a && id == kernel::configuration_id::k0
+        && tail_staging == kernel::lds_tail_staging::separate
         && staging != staging_mode::wide)
         throw std::invalid_argument("The separate gfx90a K0 tail requires both-wide staging");
 #ifdef TL_LLVM_K0_WIDE_K_TAIL

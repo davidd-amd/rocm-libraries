@@ -70,6 +70,17 @@ These standard runs leave the effect of LLVM optimization level and
 link-time optimization unresolved.
 [Position-matched comparisons](k1-position-matched.tsv)
 
+## MI210 follow-up ready to run
+
+The [MI210 follow-up](../gfx90a-k0-k1-gap-20261218/README.md) gives the
+exact commands to compare three K0 tail strategies and repeat the K1
+timing with balanced launch order and shared HIP module handles. In
+rocJitsu the separate K0 tail executed 7.2% fewer wave instructions
+than the guarded tail on the aligned tail fixture. Device timing will
+show whether that reduces the measured gap. K1's wide-B staging
+experiment also reduced wave instructions, and its runtime effect
+remains open.
+
 ## Image reproduction
 
 All 59 images across gfx90a, gfx950 and gfx1250 reproduced the
@@ -99,15 +110,36 @@ python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
 
 ## Share a completed run
 
-Add a row with the board, source commit, ROCm version and a link to the
-result directory. Publish the portable image metadata, correctness
-receipt, and relative timing comparisons. Keep raw timings and manifests
-that contain timings in the private run directory. Keep the selected
-hipBLASLt algorithm and library revision in the receipt so a later run can
-use the same reference. Include whether the run used CPU GEMM plus
-hipBLASLt or CPU GEMM alone.
+Add each completed comparison to the run log. Publish the image hashes,
+the correctness receipt and relative timing comparisons. Keep the raw
+samples, timed receipts and manifests that contain timings in the
+private run directory. Record the selected hipBLASLt algorithm and
+revision, and whether correctness used CPU GEMM alone or also
+hipBLASLt.
+
+| Board and comparison | Generator commit | ROCm | Device checks | Timing evidence |
+| --- | --- | --- | --- | --- |
+| MI210 original shortlist | `19bb571c39f` | 10.2 | 24 images passed against CPU GEMM and hipBLASLt | [Paired timings](gfx90a-comparison.tsv) · [K1 position-matched timings](k1-position-matched.tsv) |
 
 Save one receipt per board and comparison. When a run fails or the
 installed library catalog has no solution for a fixture, record the
 fixture, library version and error before retrying. Keep the manifest
 and correctness receipt with any later timing results.
+
+Check a standard shortlist receipt without starting a device run. Use
+the board's own output directory and set `target` and `out` as in the
+runbook.
+
+```bash
+(
+  set -e
+  for kernel in k0 k1; do
+    for stage in screen confirm; do
+      group="$target-$kernel"
+      python3 -B bench/gpu-run.py "$kernel" "$stage" \
+        --manifest "$out/$group/manifest.json" \
+        --output "$out/$group-$stage" --check-only
+    done
+  done
+)
+```

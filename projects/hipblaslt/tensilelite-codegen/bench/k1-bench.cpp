@@ -13,6 +13,7 @@
 #include <deque>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -208,6 +209,15 @@ struct timing_events {
     }
 };
 
+std::size_t sample_index(std::size_t round, std::size_t position, std::size_t count, bool balanced) {
+    if (!balanced)
+        return (round + position) % count;
+    if (count % 2 && (round / count) % 2)
+        position = count - position - 1;
+    const auto offset = position % 2 ? (position + 1) / 2 : count - position / 2;
+    return (round + offset) % count;
+}
+
 int run(int argc, char** argv) {
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
@@ -245,6 +255,18 @@ int run(int argc, char** argv) {
         launches_per_sample = std::stoi(argv[2]);
         argc -= 2;
         argv += 2;
+    }
+    bool balanced_order = false;
+    if (argc > 1 && std::string_view(argv[1]) == "--balanced-order") {
+        balanced_order = true;
+        --argc;
+        ++argv;
+    }
+    bool share_module = false;
+    if (argc > 1 && std::string_view(argv[1]) == "--share-module") {
+        share_module = true;
+        --argc;
+        ++argv;
     }
     unsigned default_tile = 0;
     const bool single_tile = argc >= 3 && std::string_view(argv[1]) == "--tile";
@@ -289,6 +311,8 @@ int run(int argc, char** argv) {
         throw std::invalid_argument("use a nonnegative device and warmup count, and zero or at least three rounds");
     if (launches_per_sample < 1 || (launches_per_sample > 1 && rounds == 0))
         throw std::invalid_argument("batched K1 samples require positive launches and a timed run");
+    if ((balanced_order && rounds == 0) || (share_module && !matrix))
+        throw std::invalid_argument("balanced order requires timing and shared modules require a matrix run");
 
     check(hipSetDevice(device), "set HIP device");
     hipDeviceProp_t props{};
@@ -307,17 +331,29 @@ int run(int argc, char** argv) {
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create comparison stream");
     std::vector<hipFunction_t> functions;
+    std::map<std::string_view, hipFunction_t> loaded_functions;
     auto load = [&](const char* symbol, const char* path) {
+        if (share_module) {
+            const auto loaded = loaded_functions.find(path);
+            if (loaded != loaded_functions.end()) {
+                functions.push_back(loaded->second);
+                return;
+            }
+        }
         auto& module = hip.modules.emplace_back();
         check(hipModuleLoad(&module, path), "load K1 code object");
         auto& function = functions.emplace_back();
         check(hipModuleGetFunction(&function, module, symbol), "look up K1 symbol");
+        if (share_module)
+            loaded_functions.emplace(path, function);
     };
     if (matrix) {
         for (int i = 7; i < argc; i += 2) load(argv[6], argv[i + 1]);
     } else {
         load(argv[2], argv[3]);
     }
+    std::cout << "module_loading\t" << (share_module ? "shared" : "separate")
+              << '\t' << hip.modules.size() << '\n';
 
     std::vector<k0_bench::launch_args> inputs(data.size());
     for (std::size_t i = 0; i < data.size(); ++i) {
@@ -404,6 +440,7 @@ int run(int argc, char** argv) {
 
     if (rounds > 0) {
         std::cout << "launches_per_sample\t" << launches_per_sample << '\n';
+        std::cout << "sample_order\t" << (balanced_order ? "balanced" : "rotating") << '\n';
         timing_events events;
         check(hipEventCreate(&events.start), "create start event");
         check(hipEventCreate(&events.stop), "create stop event");
@@ -412,7 +449,7 @@ int run(int argc, char** argv) {
         check(hipStreamSynchronize(hip.stream), "finish grouped GEMM warmups");
         for (int round = 0; round < rounds; ++round) {
             for (std::size_t position = 0; position < profile_count; ++position) {
-                const auto index = (round + position) % profile_count;
+                const auto index = sample_index(round, position, profile_count, balanced_order);
                 check(hipEventRecord(events.start, hip.stream), "record grouped GEMM start");
                 for (int launch = 0; launch < launches_per_sample; ++launch)
                     dispatch(index);
