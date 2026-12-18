@@ -308,6 +308,23 @@ The runner verifies all profiled images against CPU GEMM and
 hipBLASLt before collecting any samples. On a CPU, the preceding
 rocJitsu profiler accepts the same build manifest.
 
+### Compare gfx950 K0 transposing LDS reads
+
+Add `--lds-b-read transpose` to build the LLVM transposing-read
+profiles alongside the scalar B read controls. Keep the tile, K
+depth, prefetch and B padding fixed for each comparison.
+[gfx950 transposing LDS results](results/gfx950-k0-lds-transpose-20261217/README.md)
+
+```sh
+python3 bench/gfx90a.py build --target gfx950 --staging wide --prefetch 2 \
+  --lto off --include-32x64-mfma32 --lds-b-padding 8 --lds-b-read transpose \
+  --output "$out/gfx950-lds-transpose"
+python3 bench/gfx90a.py run --manifest "$out/gfx950-lds-transpose/manifest.json" \
+  --baseline wide-p2-lto-off-32x64-256-mfma32-padb8 \
+  --case aligned --case k-tail --case n-edge --time-hipblaslt \
+  --warmups 10 --rounds 31 --output "$out/gfx950-lds-transpose-timing"
+```
+
 ## CPU generation and code reuse on gfx950
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)

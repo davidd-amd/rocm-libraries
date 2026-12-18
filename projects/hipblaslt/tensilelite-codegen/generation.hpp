@@ -28,6 +28,7 @@ struct configuration {
     std::optional<global_read_prefetch> prefetch_global_read = std::nullopt;
     std::optional<unsigned> lds_b_padding_bytes = std::nullopt;
     lds_tail_staging tail_staging = lds_tail_staging::scalar;
+    bool transpose_lds_b = false;
 };
 
 struct request {

@@ -136,7 +136,8 @@ int main(int argc, char** argv)
         } else if (argc == 3 && (selection == "32x64" || selection == "32x64-256" ||
                                  selection == "32x64-256-mfma32" ||
                                  selection == "32x64-256-mfma32-guarded" ||
-                                 selection == "32x64-256-mfma32-separate")) {
+                                 selection == "32x64-256-mfma32-separate" ||
+                                 selection == "32x64-256-mfma32-transpose")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             if (selection == "32x64")
                 config = app::k0_32x64_configuration;
@@ -148,6 +149,8 @@ int main(int argc, char** argv)
                     config.tail_staging = kernel::lds_tail_staging::guarded;
                 else if (selection.ends_with("-separate"))
                     config.tail_staging = kernel::lds_tail_staging::separate;
+                else if (selection.ends_with("-transpose"))
+                    config.transpose_lds_b = true;
             }
 #else
             return 2;

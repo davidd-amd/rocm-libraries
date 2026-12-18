@@ -100,6 +100,9 @@ result<generated> generate(const request& selection) {
          (config.tail_staging != lds_tail_staging::guarded && config.tail_staging != lds_tail_staging::separate)))
         return diagnostic{error_code::invalid_configuration, "Experimental LDS K tails require gfx950 K0 MFMA32"};
 
+    if (config.transpose_lds_b && expected != &app::k0_32x64_256_mfma32_configuration)
+        return diagnostic{error_code::invalid_configuration, "Transposing LDS reads require gfx950 K0 MFMA32"};
+
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = (selection.id == configuration_id::k0 ||

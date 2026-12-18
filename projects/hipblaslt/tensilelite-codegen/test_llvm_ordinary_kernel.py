@@ -311,6 +311,16 @@ def run_checks(args, work):
                     or metadata_contract(tail_notes)['args'] != metadata_contract(inspection)['args']):
                 raise ValueError(f'{tail} K tail changed the LDS allocation or launch arguments')
 
+        transposed = work / 'mfma32-transpose.s'
+        subprocess.run([args.program, '--emit-config', config, '--output', transposed,
+                        '--lds-b-read', 'transpose'], check=True)
+        transposed_notes = assemble(args, transposed, transposed.with_suffix('.o'))
+        if ('ds_read_b64_tr_b16 ' not in transposed.read_text()
+                or 'ds_read_b64_tr_b16 ' in baseline.read_text()
+                or kernel_descriptor(transposed_notes)['lds'] != 14976
+                or metadata_contract(transposed_notes)['args'] != metadata_contract(inspection)['args']):
+            raise ValueError('transposing LDS loads must change the opcode and preserve the resources and ABI')
+
         for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
             result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',
                                      '--lds-b-padding', padding], capture_output=True)

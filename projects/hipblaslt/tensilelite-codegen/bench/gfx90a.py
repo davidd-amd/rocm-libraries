@@ -223,15 +223,16 @@ def build(args):
     geometries = []
     if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         manifest["geometry_schema"] = 1
-        geometries.append(("32x64", K0_WIDE_TILE, None, None))
+        geometries.append(("32x64", K0_WIDE_TILE, None, None, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
-        geometries.append(("32x64-256", K0_WIDE_TILE_256, None, None))
+        geometries.append(("32x64-256", K0_WIDE_TILE_256, None, None, None))
     if args.include_32x64_mfma32:
         padding_values = [None, *(padding for padding in dict.fromkeys(args.lds_b_padding or ())
                                   if padding != K0_WIDE_TILE_B_PADDING)]
         tail_strategies = [None, *dict.fromkeys(args.lds_tail or ())]
-        geometries.extend(("32x64-256-mfma32", K0_WIDE_TILE_256, padding, tail)
-                          for padding, tail in itertools.product(padding_values, tail_strategies))
+        b_reads = (None, args.lds_b_read) if args.lds_b_read else (None,)
+        geometries.extend(("32x64-256-mfma32", K0_WIDE_TILE_256, padding, tail, b_read)
+                          for padding, tail, b_read in itertools.product(padding_values, tail_strategies, b_reads))
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -329,7 +330,7 @@ def build(args):
             if geometries:
                 profile["geometry"] = {"macro_tile": [32, 32], "threads": 256}
             manifest["profiles"][name] = profile
-            for shape, geometry, padding, tail in geometries:
+            for shape, geometry, padding, tail, b_read in geometries:
                 wide_name = f"{name}-{shape}"
                 wide_options = []
                 if padding is not None:
@@ -338,6 +339,9 @@ def build(args):
                 if tail is not None:
                     wide_name += f"-tail-{tail}"
                     wide_options.extend(("--lds-tail", tail))
+                if b_read is not None:
+                    wide_name += f"-b-read-{b_read}"
+                    wide_options.extend(("--lds-b-read", b_read))
                 outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
                 wide_command = [generator, "--emit-config", f"k0-{shape}", "--target", args.target]
                 publish_image(wide_command, llvm, args.target, outputs, generator_options=wide_options)
@@ -346,6 +350,8 @@ def build(args):
                     if ("v_mfma_f32_16x16x32_f16 " not in instructions
                             or "v_mfma_f32_16x16x16f16 " in instructions):
                         raise ValueError(f"{wide_name} requires 32-element MFMA reduction")
+                    if ("ds_read_b64_tr_b16 " in instructions) != (b_read == "transpose"):
+                        raise ValueError(f"{wide_name} does not match the requested B LDS read method")
                 wide_descriptor = inspect_image(llvm, outputs[2], reference, args.target, geometry=geometry,
                                                 lds_b_padding=K0_WIDE_TILE_B_PADDING if padding is None else padding)
                 wide_hashes = tuple(digest(file) for file in outputs)
@@ -356,6 +362,8 @@ def build(args):
                     wide_profile["lds_b_padding_bytes"] = padding
                 if tail is not None:
                     wide_profile["lds_tail"] = tail
+                if b_read is not None:
+                    wide_profile["lds_b_read"] = b_read
                 if args.generation_rounds:
                     wide_profile["generation"] = measure_generation(
                         wide_command, llvm, args.target, outputs, wide_hashes, args.generation_rounds,
@@ -767,6 +775,8 @@ def main():
                          help="add a wide-MFMA image with this LDS B padding in bytes (repeatable)")
     prepare.add_argument("--lds-tail", choices=("guarded", "separate"), action="append",
                          help="add an MFMA32 staging strategy for a short K tail (repeatable)")
+    prepare.add_argument("--lds-b-read", choices=("transpose",),
+                         help="add MFMA32 profiles that use gfx950 transposing LDS reads for B")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")
@@ -841,8 +851,8 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if (args.lds_b_padding or args.lds_tail) and not args.include_32x64_mfma32:
-                parser.error("--lds-b-padding and --lds-tail require --include-32x64-mfma32")
+            if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not args.include_32x64_mfma32:
+                parser.error("LDS variants require --include-32x64-mfma32")
             if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32) and (
                 args.target != "gfx950" or args.staging != ["wide"] or args.prefetch != [2]
                 or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail

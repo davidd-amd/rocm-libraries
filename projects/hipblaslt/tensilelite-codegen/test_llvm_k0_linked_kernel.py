@@ -26,6 +26,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.sched.barrier": "cpu_sched_barrier",
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
     "llvm.amdgcn.mfma.f32.16x16x32.f16": "cpu_mfma_wide_k_vector",
+    "llvm.amdgcn.ds.read.tr16.b64.v4f16": "cpu_lds_transpose_vector",
 }
 
 
@@ -57,6 +58,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
     text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
     text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_)?vector\(.*\)\n", "", text, flags=re.M)
+    text = re.sub(r"^declare .*@cpu_lds_transpose_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
     if expected_wide_loads:
@@ -83,6 +85,16 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
             f"  %out = load <4 x float>, ptr %acc_ptr, align 16\n"
             f"  ret <4 x float> %out\n"
             f"}}\n"
+        )
+    if "@cpu_lds_transpose_vector(" in text:
+        adapters += (
+            "declare i64 @cpu_lds_transpose(ptr)\n"
+            "define internal <4 x half> @cpu_lds_transpose_vector(ptr addrspace(3) %address) {\n"
+            "  %source = addrspacecast ptr addrspace(3) %address to ptr\n"
+            "  %bits = call i64 @cpu_lds_transpose(ptr %source)\n"
+            "  %out = bitcast i64 %bits to <4 x half>\n"
+            "  ret <4 x half> %out\n"
+            "}\n"
         )
     adapters += "define void @cpu_kernel_lane(ptr %kernarg) {\n"
     preload = "".join(f"  %word{i}_ptr = getelementptr i32, ptr %kernarg, i64 {i}\n"
@@ -531,7 +543,8 @@ def main():
     parser.add_argument("--k1", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
     for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
-                  "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate"):
+                  "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate",
+                  "32x64-256-mfma32-transpose"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")

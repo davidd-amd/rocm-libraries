@@ -100,8 +100,8 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             } else {
                 auto* address_ptr = ir.CreateGEP(ir.getHalfTy(), matrix.base, address);
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
-                tile[side].push_back(ir.CreateAlignedLoad(group, address_ptr, llvm::Align(wide_staging_bytes),
-                                                          "staging.fragment"));
+                const auto alignment = llvm::Align(elements_per_load * ordinary_element_bytes);
+                tile[side].push_back(ir.CreateAlignedLoad(group, address_ptr, alignment, "staging.fragment"));
             }
         }
     };
@@ -177,9 +177,31 @@ void stage_lds(ir_builder& ir, const kernel::configuration& config,
 
 namespace {
 
-llvm::Value* read_lds_b(ir_builder& ir, const OrdinaryLdsLayout& layout, unsigned columns,
+llvm::Value* read_lds_b_transpose(ir_builder& ir, const OrdinaryLdsLayout& layout, unsigned columns,
+                                  llvm::Value* column, llvm::Value* k_base, llvm::Value* bank) {
+    // Each group of 16 lanes reads four adjacent columns per source lane.
+    // The instruction returns four K values from those lanes for one destination column.
+    auto* lane = ir.CreateAnd(column, ir.getInt32(15));
+    auto* column_group = ir.CreateAnd(column, ir.getInt32(~15u));
+    auto* source_row = ir.CreateAdd(k_base, ir.CreateLShr(lane, 2));
+    auto* source_column = ir.CreateAdd(column_group, ir.CreateShl(ir.CreateAnd(lane, ir.getInt32(3)), 2));
+    const auto read = [&](llvm::Value* row) {
+        auto* index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(columns)), source_column);
+        auto* address = lds_element(ir, layout, bank, 1, index);
+        auto* values = llvm::FixedVectorType::get(ir.getHalfTy(), 4);
+        return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_ds_read_tr16_b64, {values}, {address});
+    };
+    auto* low = read(source_row);
+    auto* high = read(ir.CreateAdd(source_row, ir.getInt32(4)));
+    return ir.CreateShuffleVector(low, high, std::array{0, 1, 2, 3, 4, 5, 6, 7});
+}
+
+llvm::Value* read_lds_b(ir_builder& ir, const kernel::configuration& config, const OrdinaryLdsLayout& layout,
                        llvm::Value* column, llvm::Value* k_base, llvm::Value* bank,
                        llvm::FixedVectorType* vector) {
+    const auto columns = config.macro_tile[1];
+    if (config.transpose_lds_b)
+        return read_lds_b_transpose(ir, layout, columns, column, k_base, bank);
     llvm::Value* b = llvm::PoisonValue::get(vector);
     for (unsigned i = 0; i < vector->getNumElements(); ++i) {
         auto* k = ir.CreateAdd(k_base, ir.getInt32(i));
@@ -212,7 +234,7 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     const auto a_alignment = llvm::commonAlignment(std::min(bank_alignment, llvm::Align(fragment_bytes)),
                                                    layout.padding_bytes[0]);
     auto* a = ir.CreateAlignedLoad(vector, a_base, a_alignment, "lds.a.fragment");
-    return {a, read_lds_b(ir, layout, columns, column, k_base, bank, vector)};
+    return {a, read_lds_b(ir, config, layout, column, k_base, bank, vector)};
 }
 
 namespace {
@@ -276,7 +298,7 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
         if (i) {
             const auto next = column_fragment(ir, lane, i);
             auto* column = ir.CreateURem(next.operand_column, columns);
-            b = read_lds_b(ir, layout, config.macro_tile[1], column, k_base, bank,
+            b = read_lds_b(ir, config, layout, column, k_base, bank,
                            llvm::cast<llvm::FixedVectorType>(b->getType()));
         }
         auto* value = update(b, mfma_accumulator_fragment(ir, acc, i));
@@ -525,6 +547,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (separate_tail && split.matrix_k != 32)
         throw std::invalid_argument("Separate LDS K tail requires one MFMA step per block");
+    if (config.transpose_lds_b && split.matrix_k != 32)
+        throw std::invalid_argument("Transposing LDS B reads require MFMA32");
     if (split.matrix_k == 32 && publication != lds_publication::normal)
         throw std::invalid_argument("Alternate publication requires the two-step MFMA loop");
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||

@@ -3,9 +3,11 @@
 
 #include <pthread.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 enum { wavefront = 64, max_workgroup = 512, output_fragment = 4, max_input_fragment = 8 };
 
@@ -16,6 +18,7 @@ namespace {
 static pthread_barrier_t barrier;
 static float a_fragments[max_workgroup][max_input_fragment];
 static float b_fragments[max_workgroup][max_input_fragment];
+static std::array<std::uint16_t, 4> transpose_loads[max_workgroup];
 std::atomic<unsigned> wide_loads{0};
 thread_local const void* kernarg;
 thread_local std::uint32_t group;
@@ -55,6 +58,21 @@ void cpu_mfma(const _Float16* b, const _Float16* a, float accumulator[output_fra
         accumulator[i] += product;
     }
     cpu_barrier();
+}
+
+std::uint64_t cpu_lds_transpose(const void* lds) {
+    auto& source = transpose_loads[lane];
+    std::memcpy(source.data(), lds, source.size() * sizeof(source[0]));
+    cpu_barrier();
+    const unsigned column = lane % 16;
+    const unsigned group_base = lane - column;
+    std::uint64_t result = 0;
+    for (unsigned k = 0; k < 4; ++k) {
+        const auto source_lane = group_base + column / 4 + 4 * k;
+        result |= std::uint64_t{transpose_loads[source_lane][column % 4]} << (16 * k);
+    }
+    cpu_barrier();
+    return result;
 }
 
 struct invocation {
