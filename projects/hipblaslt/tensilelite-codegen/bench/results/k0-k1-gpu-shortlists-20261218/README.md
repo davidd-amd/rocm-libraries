@@ -30,12 +30,34 @@ The installed hipBLASLt version code was `100500`, revision `8faffed0f`.
 Alternating publish was the fastest shortlisted LLVM arm on the 4096³
 K0 run. hipBLASLt's selected solution used a 32×32 tile. The
 identical-image control for that group ranged from −0.31% to +0.37%.
-The K1 timing varied more with launch position. On the standard
-external route the duplicate's middle half was +15.23% to +27.04%,
-so the standard fixture gives no clear ordering between the LLVM
-compiler settings. Use the MI210 values for comparisons within this
-run. Clocks were sampled after the campaign, so the snapshot does
-not establish the device's clocks during timed dispatches.
+Use the MI210 values for comparisons within this run. Clocks were
+sampled after the campaign and may differ from clocks during timing.
+
+### Grouped K1 at the same launch position
+
+The six arms rotate one position per round. For each complete
+six-round rotation, pair each arm with its reference at the same
+launch position. This gives 96 pairs per comparison from the first
+96 rounds. The table reports the median and middle half of
+`100 × (candidate time / reference time − 1)`. Positive values
+mean the candidate took longer.
+
+| Fixture and route | O2/LTO off vs hipBLASLt `13430` | Identical-image repeat vs O2/LTO off |
+| --- | ---: | ---: |
+| Standard packed | +0.36% (−3.77% to +5.14%) | +6.23% (+1.10% to +11.18%) |
+| Standard external | +0.87% (−3.01% to +3.95%) | +19.05% (+14.92% to +24.68%) |
+| Skewed packed | +23.49% (+22.17% to +24.58%) | +5.32% (+4.62% to +6.30%) |
+| Skewed external | +34.59% (+33.46% to +36.12%) | −0.36% (−0.82% to +0.27%) |
+
+hipBLASLt retained its lead on both skewed routes. Both standard
+comparisons with hipBLASLt span zero across the middle half of
+the results. The persistent gap between identical images on
+standard external shows that launch position alone cannot explain
+the variation. The rotation also keeps the arms in the same cyclic
+order, so the previous arm can still differ between matched samples.
+These standard runs leave the effect of LLVM optimization level and
+link-time optimization unresolved.
+[Position-matched comparisons](k1-position-matched.tsv)
 
 ## Image reproduction and remaining runs
 
