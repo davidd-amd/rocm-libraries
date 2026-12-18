@@ -27,6 +27,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
     "llvm.amdgcn.mfma.f32.16x16x32.f16": "cpu_mfma_wide_k_vector",
     "llvm.amdgcn.ds.read.tr16.b64.v4f16": "cpu_lds_transpose_vector",
+    "llvm.amdgcn.global.load.lds": "cpu_lds_copy_vector",
 }
 
 
@@ -58,7 +59,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
     text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
     text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_)?vector\(.*\)\n", "", text, flags=re.M)
-    text = re.sub(r"^declare .*@cpu_lds_transpose_vector\(.*\)\n", "", text, flags=re.M)
+    text = re.sub(r"^declare .*@cpu_lds_(transpose|copy)_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
     if expected_wide_loads:
@@ -95,6 +96,16 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
             "  %out = bitcast i64 %bits to <4 x half>\n"
             "  ret <4 x half> %out\n"
             "}\n"
+        )
+    if "@cpu_lds_copy_vector(" in text:
+        adapters += (
+            "declare void @cpu_lds_copy(ptr, ptr, i32, i32)\n"
+            "define internal void @cpu_lds_copy_vector(ptr addrspace(1) %global, ptr addrspace(3) %lds, "
+            "i32 %bytes, i32 %offset, i32 %flags) {\n"
+            "  %source = addrspacecast ptr addrspace(1) %global to ptr\n"
+            "  %destination = addrspacecast ptr addrspace(3) %lds to ptr\n"
+            "  call void @cpu_lds_copy(ptr %source, ptr %destination, i32 %bytes, i32 %offset)\n"
+            "  ret void\n}\n"
         )
     adapters += "define void @cpu_kernel_lane(ptr %kernarg) {\n"
     preload = "".join(f"  %word{i}_ptr = getelementptr i32, ptr %kernarg, i64 {i}\n"
@@ -497,15 +508,22 @@ def run_replay(args, work):
                  Case(1, 1, 3, 1), Case(31, 47, 95, 2, alpha=3, beta=2),
                  Case(32, 64, 0, 1, beta=1),
                  Case(29, 53, 95, 2, beta=2, scale=True, bias_type=4, activation=5))
+        direct_copy = "-direct128-" in selection
+        alignments = (8, 8) if direct_copy else (4, 4)
+        copies = library.cpu_wide_load_count
+        copies.restype = ct.c_uint
         for case in cases:
-            matrices = Matrices(case, operand_alignments=(4, 4))
+            matrices = Matrices(case, operand_alignments=alignments)
             groups = ((case.m + tile_m - 1) // tile_m) * ((case.n + tile_n - 1) // tile_n) * case.batches
             packet = matrices.packed_args(groups)
             for group in range(groups):
                 launch(packet, group)
             matrices.check_output()
-        for k, coalesced in itertools.product((17, 201), (False, True)):
-            matrices = Matrices(Case(tile_m + 1, tile_n + 1, k, 2), operand_alignments=(4, 4))
+            if direct_copy and case is cases[0] and copies() != 2 * threads * (case.k // 32):
+                raise ValueError("The aligned CPU replay must execute both direct LDS copies for every K block")
+        reduction_lengths = (17, 201, 224) if direct_copy else (17, 201)
+        for k, coalesced in itertools.product(reduction_lengths, (False, True)):
+            matrices = Matrices(Case(tile_m + 1, tile_n + 1, k, 2), operand_alignments=alignments)
             workspace, packet = split_workspace_packet(matrices, 0x8002 if coalesced else 2,
                                                         tile_m=tile_m, tile_n=tile_n)
             for group in range(16):
@@ -547,7 +565,8 @@ def main():
     for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
                   "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate",
                   "32x64-256-mfma32-transpose", "64x32-256-mfma32", "64x64-256-mfma32",
-                  "64x64-256-mfma32-transpose"):
+                  "64x64-256-mfma32-transpose", "64x64-256-mfma32-direct128-p0",
+                  "64x64-256-mfma32-direct128-p2"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")

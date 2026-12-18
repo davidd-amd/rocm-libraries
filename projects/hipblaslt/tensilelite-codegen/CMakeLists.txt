@@ -447,6 +447,9 @@ if(BUILD_TESTING)
             if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
                 list(APPEND replay_geometries 32x64-256-mfma32-guarded 32x64-256-mfma32-separate)
             endif()
+            if(TL_ENABLE_LLVM_K0_WIDE_STAGING AND TL_LLVM_K0_WIDE_OPERAND STREQUAL "both")
+                list(APPEND replay_geometries 64x64-256-mfma32-direct128-p0 64x64-256-mfma32-direct128-p2)
+            endif()
             foreach(geometry IN LISTS replay_geometries)
                 add_test(NAME llvm-k0-${geometry}-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k0-${geometry}

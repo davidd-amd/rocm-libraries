@@ -18,6 +18,7 @@ enum class configuration_id { k0, k1, k0_16x16 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
+enum class lds_operand_copy { ordinary, register_128, direct_128 };
 
 struct fragment_grid {
     unsigned rows = 1;
@@ -38,6 +39,7 @@ struct configuration {
     lds_tail_staging tail_staging = lds_tail_staging::scalar;
     bool transpose_lds_b = false;
     fragment_grid wave_fragments{};
+    lds_operand_copy operand_copy = lds_operand_copy::ordinary;
 };
 
 struct request {

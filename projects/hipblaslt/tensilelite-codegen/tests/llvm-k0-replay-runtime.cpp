@@ -37,6 +37,12 @@ void cpu_sched_barrier(std::uint32_t) {}
 void cpu_record_wide_load(void) { wide_loads.fetch_add(1, std::memory_order_relaxed); }
 unsigned cpu_wide_load_count(void) { return wide_loads.load(std::memory_order_relaxed); }
 
+void cpu_lds_copy(const void* source, void* wave_base, unsigned bytes, unsigned offset) {
+    auto* destination = static_cast<char*>(wave_base) + (lane % wavefront) * bytes;
+    std::memcpy(destination, static_cast<const char*>(source) + offset, bytes);
+    cpu_record_wide_load();
+}
+
 void cpu_mfma(const _Float16* b, const _Float16* a, float accumulator[output_fragment],
               unsigned k_elements_per_lane) {
     // Four source lanes supply the K elements of each dot product.

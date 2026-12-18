@@ -157,9 +157,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
     if (config.lds_b_padding_bytes)
         padding[1] = *config.lds_b_padding_bytes;
-    const auto layout = make_ordinary_lds_layout(config, intervals, padding);
+    if (config.operand_copy != kernel::lds_operand_copy::ordinary)
+        padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
+    const auto banks = config.operand_copy == kernel::lds_operand_copy::direct_128
+        ? static_cast<unsigned>(prefetch) + 1 : 2;
+    const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
     const auto staging = id == kernel::configuration_id::k0
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
 #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH

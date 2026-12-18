@@ -139,7 +139,9 @@ int main(int argc, char** argv)
                                  selection == "32x64-256-mfma32-separate" ||
                                  selection == "32x64-256-mfma32-transpose" ||
                                  selection == "64x32-256-mfma32" || selection == "64x64-256-mfma32" ||
-                                 selection == "64x64-256-mfma32-transpose")) {
+                                 selection == "64x64-256-mfma32-transpose" ||
+                                 selection == "64x64-256-mfma32-direct128-p0" ||
+                                 selection == "64x64-256-mfma32-direct128-p2")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             if (selection == "32x64")
                 config = app::k0_32x64_configuration;
@@ -158,6 +160,12 @@ int main(int argc, char** argv)
                     config.tail_staging = kernel::lds_tail_staging::separate;
                 else if (selection.ends_with("-transpose"))
                     config.transpose_lds_b = true;
+                else if (selection.find("-direct128-") != std::string_view::npos) {
+                    config.operand_copy = kernel::lds_operand_copy::direct_128;
+                    config.prefetch_global_read = selection.ends_with("-p2")
+                        ? kernel::global_read_prefetch::two_blocks_ahead : kernel::global_read_prefetch::none;
+                    config.transpose_lds_b = true;
+                }
             }
 #else
             return 2;

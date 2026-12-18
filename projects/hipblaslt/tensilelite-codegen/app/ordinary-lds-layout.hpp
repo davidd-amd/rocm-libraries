@@ -13,6 +13,7 @@ namespace tensilelite::codegen {
 struct OrdinaryLdsLayout {
     unsigned tensor_stride_bytes, bank_bytes, allocated_bytes;
     std::array<unsigned,2> padding_intervals, padding_bytes;
+    unsigned banks = 2;
 };
 
 inline constexpr unsigned ordinary_element_bytes=2;
@@ -23,7 +24,10 @@ inline constexpr std::array ordinary_lds_padding_intervals{128u,256u};
 constexpr OrdinaryLdsLayout make_ordinary_lds_layout(
     const kernel::configuration& config,
     std::array<unsigned,2> padding_intervals=ordinary_lds_padding_intervals,
-    std::array<unsigned,2> padding_bytes=ordinary_lds_padding_bytes) {
+    std::array<unsigned,2> padding_bytes=ordinary_lds_padding_bytes,
+    unsigned banks=2) {
+    if(banks<1 || banks>3)
+        throw std::invalid_argument("LDS staging supports one to three banks");
     if(!padding_intervals[0] || !padding_intervals[1])
         throw std::invalid_argument("LDS padding intervals must be positive");
     const auto padded_bytes=[&](unsigned side) {
@@ -35,7 +39,8 @@ constexpr OrdinaryLdsLayout make_ordinary_lds_layout(
     };
     const auto b_base=align(padded_bytes(0));
     const auto second_bank=std::bit_ceil(b_base+align(padded_bytes(1)));
-    return {b_base,second_bank,second_bank+b_base+padded_bytes(1),padding_intervals,padding_bytes};
+    return {b_base,second_bank,(banks-1)*second_bank+b_base+padded_bytes(1),
+            padding_intervals,padding_bytes,banks};
 }
 
 }

@@ -113,7 +113,9 @@ int main(int argc,char** argv) {
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
-                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH [--lds-b-padding BYTES] [--lds-tail guarded|separate] [--lds-b-read transpose] [--prefetch 0|1|2]\n";
+                     <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
+                       " [--lds-b-read transpose] [--prefetch 0|1|2]\n"
+                     <<"       64x64 MFMA32 may use --lds-copy register128|direct128 with compact LDS\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -131,6 +133,7 @@ int main(int argc,char** argv) {
             auto request = *mfma32_request;
             auto& options = *request.options;
             using tensilelite::kernel::global_read_prefetch;
+            using tensilelite::kernel::lds_operand_copy;
             using tensilelite::kernel::lds_tail_staging;
             bool prefetch_selected = false;
             for (int index = output_args; index < argc; index += 2) {
@@ -158,6 +161,10 @@ int main(int argc,char** argv) {
                            value.size() == 1 && value.front() >= '0' && value.front() <= '2') {
                     options.prefetch_global_read = static_cast<global_read_prefetch>(value.front() - '0');
                     prefetch_selected = true;
+                } else if (option == "--lds-copy" && options.operand_copy == lds_operand_copy::ordinary &&
+                           (value == "register128" || value == "direct128")) {
+                    options.operand_copy = value == "direct128" ? lds_operand_copy::direct_128
+                                                               : lds_operand_copy::register_128;
                 } else if (option == "--lds-b-read" && !options.transpose_lds_b && value == "transpose") {
                     options.transpose_lds_b = true;
                 } else {

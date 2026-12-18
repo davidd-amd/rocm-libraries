@@ -2433,6 +2433,29 @@ gfx950. It tells the benchmark how many rows, columns and work-items
 each generated kernel covers. The emulator counts and code-object
 resources are in the [wave-fragment report](results/gfx950-k0-wave-fragments-20261217/README.md).
 
+## Compare gfx950 K0 direct LDS copies
+
+For 64×64 K0, compare 16-byte global loads followed by LDS writes
+with LLVM's direct global-to-LDS instruction. Both options use the
+same compact LDS layout and fall back for partial tiles and unaligned
+addresses. Prefetch 0, 1 and 2 give the direct copy one, two and three
+LDS banks respectively.
+
+```bash
+python3 -B bench/gfx90a.py build --target gfx950 --staging wide \
+  --prefetch 0 --prefetch 1 --prefetch 2 --lto on --lto off \
+  --include-multifragment --lds-b-read transpose \
+  --lds-copy register128 --lds-copy direct128 --output "$run_dir/gfx950-lds-copy"
+python3 -B bench/gfx950-lds-profile.py \
+  --manifest "$run_dir/gfx950-lds-copy/manifest.json" \
+  --rocjitsu-runner "$rocjitsu_build/gfx1250_gemm_replay" \
+  --rocjitsu-config "$gfx950_sim_config" --output "$run_dir/gfx950-lds-copy-profile"
+```
+
+Run the same manifest on gfx950 for correctness and timing against the
+existing references. The [direct LDS copy report](results/gfx950-k0-direct-lds-20261217/README.md)
+shows the emitted form and the CPU replay results.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed
