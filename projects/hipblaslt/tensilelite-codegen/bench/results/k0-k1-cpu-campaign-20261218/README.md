@@ -1,14 +1,13 @@
 # K0 and K1 CPU validation and GPU handoff
 
-**The gfx90a and gfx1250 K0 sweeps and all three K1 sweeps passed CPU
-emulation.** Each image assembled, preserved the launch ABI and repeated
+**The K0 and K1 sweeps passed CPU emulation on all three targets.** Each image assembled, preserved the launch ABI and repeated
 its assembly, object and linked bytes. The instruction counts below help
 select candidates for hardware testing.
 
 | Target | K0 settings with CPU proof | K1 settings with CPU proof |
 | --- | ---: | ---: |
 | gfx90a | 396 | 4 |
-| gfx950 | 96 ordinary plus 910 geometry settings | 4 |
+| gfx950 | 1,326 | 4 |
 | gfx1250 | 432 | 196 |
 
 ## Grouped K1 on gfx90a and gfx950
@@ -182,6 +181,20 @@ and a partial wait after younger reads in four cases. These 32 independently
 rebuilt images passed the same CPU GEMM checks. The task compares the
 actual emitted schedules on the device.
 [Per-setting assembly, object and image hashes](k0-gfx90a-cpu.tsv)
+
+## gfx950 K0 geometry and LDS layout sweep
+
+All 1,326 settings passed CPU replay and the five prefetch checks, yielding
+1,246 distinct code objects and 6,630 prefetch checks. The geometry
+sweep includes MFMA16 and MFMA32, separate tails, B transpose, LDS
+padding and permutation, and direct and interleaved LDS copies.
+[Per-setting ABI, hashes and CPU checks](k0-gfx950-cpu.tsv)
+
+The ten shortlisted images matched public hipBLASLt and CPU GEMM on the
+full 15-workload suite, including 4096³, and the five prefetch fixtures
+under the MI350X emulated HIP launch path. Separate race detection
+reported zero races across the ten images on aligned, K-tail and N-edge
+model dispatches. [Installed solution for each comparison](k0-gfx950-public-shortlist.tsv)
 
 ## gfx950 split-K conversion
 
