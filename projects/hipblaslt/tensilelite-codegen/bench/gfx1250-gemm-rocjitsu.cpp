@@ -1105,11 +1105,8 @@ int main(int argc, char** argv)
             if ((route_name != "packed" && route_name != "external")
                 || (workload_name != "aligned" && workload_name != "holdout"))
                 throw std::invalid_argument("expected packed|external and aligned|holdout");
-            constexpr k0_bench::workload aligned[]{
-                {"16x16", 16, 16, 224}, {"32x16", 32, 16, 256}, {"16x32", 16, 32, 160},
-            };
             const std::span<const k0_bench::workload> cases = workload_name == "aligned"
-                ? std::span<const k0_bench::workload>(aligned)
+                ? std::span<const k0_bench::workload>(k1_bench::aligned_workloads)
                 : std::span<const k0_bench::workload>(k1_bench::skewed_workloads);
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             check_grouped(argv[1], argv[2], argv[3], cases, route,

@@ -2720,12 +2720,14 @@ python3 -B bench/gfx1250-k1-profile.py \
   --baseline wide-p1 --output "$run_dir/k1-profile"
 ```
 
-On gfx1250, run the generated manifest through the grouped benchmark
-to check the installed hipBLASLt result before timing.
+On gfx1250, use the same three aligned records as the rocJitsu profile.
+The grouped benchmark compares both argument routes with CPU GEMM and
+the installed hipBLASLt result before timing. Use `--skewed-records`
+in a separate run to measure the nine-record holdout.
 
 ```bash
 python3 -B bench/gfx90a-k1.py --target gfx1250 --rocm "$rocm" \
-  --manifest "$run_dir/k1-profile/hardware-manifest.json" \
+  --manifest "$run_dir/k1-profile/hardware-manifest.json" --aligned-records \
   --output "$run_dir/k1-gpu" --rounds 31 --warmups 5
 ```
 
