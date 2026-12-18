@@ -36,8 +36,7 @@ configurations. Each check compared D against CPU GEMM, including
 padding. The build checked the 144-byte K1 launch contract and reproduced
 assembly, object and linked bytes on each run. The source revision was
 `97d5ae9811c593ddc53ffe2c5ce3647dd90f25e2`, with ROCm 7.2.4 LLVM 22 and host
-Clang 20. These results are functional emulation. Use the device commands
-below for comparison with installed hipBLASLt and GPU event timing.
+Clang 20. These results describe functional emulation. [Device correctness and timing commands](GPU.md)
 
 ### Replay both CDNA routes directly from the code objects
 
@@ -95,50 +94,6 @@ supports this fixture for the installed comparison. The public 7.2.4
 package has no gfx1250 device catalog.
 [Reference results and algorithm indices](public-reference.tsv)
 
-### Build and run on gfx90a or gfx950
-
-Use a ROCm installation with the matching device runtime, hipBLASLt
-development libraries and catalog. Point the LLVM variables at the pinned
-ROCm 7.2.4 toolchain if the device uses a separate runtime installation.
-[Toolchain check and pinned container](../../README.md#match-the-build-environment-on-gfx90a)
-
-```bash
-git clone --branch codex/tensilelite-llvm-codegen --single-branch \
-  https://github.com/davidd-amd/rocm-libraries.git tensilelite-llvm
-cd tensilelite-llvm/projects/hipblaslt/tensilelite-codegen
-
-export ROCM_PATH=/opt/rocm-7.2.4
-export CXX=/usr/bin/clang++-20
-llvm_bin="$ROCM_PATH/lib/llvm/bin"
-llvm_config="$llvm_bin/llvm-config"
-"$llvm_config" --version
-"$llvm_bin/llvm-mc" --version | head -n 1
-
-# Set gfx950 on the MI350X or MI355X host.
-target=gfx90a
-device=${HIP_DEVICE:-0}
-out=$(mktemp -d "/tmp/tensilelite-$target-k1.XXXXXX")
-python3 -B bench/k1-build-matrix.py --target "$target" \
-  --llvm-bin "$llvm_bin" --llvm-config "$llvm_config" --output "$out/images"
-manifest="$out/images/manifest.json"
-
-# Verify the installed hipBLASLt result and CPU GEMM before timing.
-python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
-  --manifest "$manifest" --rounds 0 --output "$out/verify-default"
-python3 -B bench/gpu-run.py k1 screen --device "$device" \
-  --manifest "$manifest" --output "$out/timing-default"
-# The installed catalog must support the nine-record case.
-python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
-  --manifest "$manifest" --skewed-records --rounds 0 --output "$out/verify-skewed" &&
-python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
-  --manifest "$manifest" --skewed-records --warmups 10 --rounds 101 \
-  --output "$out/timing-skewed"
-```
-
-Save each output's `verification.json` and the packed and external
-TSVs. Each timing run checks its fixture again and includes a same-image
-repeat to show measurement noise.
-
 ## K0 prefetch correctness fixtures
 
 Before timing, `gfx90a.py verify --prefetch-fixtures` can exercise the
@@ -186,6 +141,12 @@ and a partial wait after younger reads in four cases. These 32 independently
 rebuilt images passed the same CPU GEMM checks. The task compares the
 actual emitted schedules on the device.
 [Per-setting assembly, object and image hashes](k0-gfx90a-cpu.tsv)
+
+The ten primary gfx90a images also matched the installed hipBLASLt
+catalog and CPU GEMM on the MI210 model for all 15 standard workloads
+and five prefetch cases. This includes 4096³. It is the same comparison
+contract used for the ten primary gfx950 images.
+[Installed solution for each comparison](k0-gfx90a-public-shortlist.tsv)
 
 ## gfx950 K0 geometry and LDS layout sweep
 
