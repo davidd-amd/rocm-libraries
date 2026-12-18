@@ -6,7 +6,7 @@ commands, image checksums, correctness steps and timing commands.
 
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
-| MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Follow-up timing controls](../gfx90a-k0-k1-gap-20261218/README.md#follow-up-device-timings) |
+| MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
 | MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx1250-images) |
@@ -184,6 +184,114 @@ printf 'Correctness receipts are in %s\n' "$out"
 These verification runs collect zero GPU timing samples. Start timing after both
 K0 suites, all three K1 fixtures and every checksum pass. Preserve
 the receipts in the printed directory.
+
+## Time the verified MI210 variants
+
+Run this section after the correctness commands above in the same Bash
+session. It rechecks the K0 input hashes and prefetch fixtures. K0 timing
+also checks the ordinary workloads and all selected cases against CPU GEMM
+and hipBLASLt before collecting samples. A failure stops the comparison.
+
+### K0 tail timing
+
+Time stock, guarded wide-tail and separate-tail with the same inputs and
+hipBLASLt reference. The aligned case measures the full-block path. The
+three tail cases show the effect of an aligned tail and of an odd leading
+dimension for either operand. The runner adds a same-image stock repeat.
+
+```bash
+timing=$(mktemp -d "$out/timing.XXXXXX")
+awk '$2 ~ /^gfx90a-gap-k0\// {print; n++} END {if (n != 3) exit 1}' \
+  "$report/GPU-SHA256SUMS" | (cd "$out" && sha256sum --check -)
+
+python3 -B bench/gfx90a.py verify --rocm "$runtime" --device "$device" \
+  --manifest "$out/gfx90a-gap-k0/manifest.json" --prefetch-fixtures \
+  --output "$timing/k0-prefetch-check"
+
+python3 -B bench/gfx90a.py run --rocm "$runtime" --device "$device" \
+  --manifest "$out/gfx90a-gap-k0/manifest.json" \
+  --baseline wide-p1-lto-off --time-hipblaslt --batch-timing \
+  --case aligned --case k-tail --case k-tail-odd-a-stride --case k-tail-odd-b-stride \
+  --warmups 10 --rounds 101 --output "$timing/k0-tail"
+```
+
+### Grouped K1 wide-B timing
+
+Compare wide B with the existing scalar variants at O2 with device LTO off.
+The scalar variant with 64-bit rounding isolates the staging change.
+The original scalar variant shows the combined staging and rounding effect.
+The matrix also includes installed hipBLASLt and a repeat of the scalar
+rounding variant using the same HIP module handle.
+
+```bash
+python3 -B bench/k1-build-matrix.py --target gfx90a --backend-opt 2 --lto off \
+  --compare-round64 --rocm "$sdk" --llvm-bin "$llvm" --llvm-config "$llvm/llvm-config" \
+  --jobs 4 --output "$timing/gfx90a-gap-k1-images"
+
+awk '$2 ~ /^gfx90a-gap-k1-images\// {print; n++} END {if (n != 2) exit 1}' \
+  "$report/GPU-SHA256SUMS" | (cd "$timing" && sha256sum --check -)
+
+python3 -B - "$timing/gfx90a-gap-k1-images/manifest.json" "$out/k1-image" "$expected" <<'PY'
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+manifest, image_dir = map(Path, sys.argv[1:3])
+spec = json.loads(manifest.read_text())
+receipt = json.loads((image_dir / "verification.json").read_text())
+image = image_dir / "k1.hsaco"
+digest = hashlib.sha256(image.read_bytes()).hexdigest()
+if digest != sys.argv[3] or digest != receipt["code_object_sha256"]:
+    raise SystemExit("K1 wide-B image checksum mismatch")
+spec["baseline"] = "o2-lto-off-round64"
+spec["profiles"]["wide-b-lto-off-round64-on"] = {
+    "file": os.path.relpath(image, manifest.parent),
+    "sha256": digest,
+    "backend_opt": 2,
+    "lto": "off",
+    "tile_rounding": "64-bit",
+    "staging": "wide-b",
+}
+manifest.write_text(json.dumps(spec, indent=2) + "\n")
+PY
+
+k1_matrix=(python3 -B bench/gfx90a-k1.py --target gfx90a
+           --rocm "$runtime" --llvm-bin "$llvm" --device "$device"
+           --manifest "$timing/gfx90a-gap-k1-images/manifest.json")
+
+k1_fixture() {
+  local suite=$1
+  shift
+  local -a flags=()
+  case "$suite" in
+    aligned) flags+=(--aligned-records) ;;
+    skewed) flags+=(--skewed-records) ;;
+  esac
+  "${k1_matrix[@]}" "${flags[@]}" "$@"
+}
+
+for suite in standard aligned skewed; do
+  k1_fixture "$suite" --rounds 0 --output "$timing/k1-check-$suite"
+done
+
+for suite in standard aligned skewed; do
+  for launches in 1 32; do
+    k1_fixture "$suite" --balanced-order --share-module \
+      --launches-per-sample "$launches" --warmups 10 --rounds 110 \
+      --output "$timing/k1-$suite-$launches"
+  done
+done
+
+printf 'Timing receipts are in %s\n' "$timing"
+```
+
+All three matrix correctness runs must pass on both K1 launch routes
+before the timing loop starts. Each timed run checks the same inputs
+before and after collecting samples. The 110 rounds cover complete
+balanced cycles for the five arms. Keep raw samples private and add
+relative results to the run log below.
 
 ## Image reproduction
 
