@@ -379,13 +379,17 @@ def build(args):
                                        instructions)
                 if bool(wide_store) != (mode in WIDE_OPERAND):
                     raise ValueError(f"{name} has an unexpected LDS staging width")
+            schedule_diagnostic = None
             if placement in publish_modes:
                 try:
                     verify_early_publish(instructions, alternating=placement == "alternating")
                 except ValueError as error:
-                    manifest.setdefault("rejected_profiles", {})[name] = str(error)
-                    print(f"Excluded {name}: {error}", file=sys.stderr, flush=True)
-                    continue
+                    if not args.keep_observed_schedules:
+                        manifest.setdefault("rejected_profiles", {})[name] = str(error)
+                        print(f"Excluded {name}: {error}", file=sys.stderr, flush=True)
+                        continue
+                    schedule_diagnostic = str(error)
+                    print(f"Checking observed schedule for {name}: {error}", file=sys.stderr, flush=True)
             descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout,
                                        staging=mode, lds_copy=copy32, prefetch=prefetch)
             hashes = tuple(digest(path) for path in artifacts)
@@ -408,6 +412,11 @@ def build(args):
                 profile["scheduler"] = scheduler
             if args.compare_early_publish:
                 profile["lds_publish"] = placement if placement in publish_modes else "default"
+                if args.keep_observed_schedules:
+                    if schedule_diagnostic is not None:
+                        profile.update(schedule_status="observed", schedule_diagnostic=schedule_diagnostic)
+                    else:
+                        profile["schedule_status"] = "intended" if placement in publish_modes else "control"
             if args.compare_wide_k_tail:
                 profile["k_tail"] = "wide-blocks" if placement == "wide-k-tail" else "default"
             if geometries:
@@ -959,6 +968,8 @@ def main():
                          help="add early LDS publication for both-wide gfx90a K0 with prefetch 2")
     prepare.add_argument("--compare-alternating", action="store_true",
                          help="add alternating loop phases to the early LDS publication comparison")
+    prepare.add_argument("--keep-observed-schedules", action="store_true",
+                         help="include ABI-checked output when LLVM emits a different publication schedule")
     prepare.add_argument("--compare-compact-lds", action="store_true",
                          help="add a two-bank LDS layout without periodic operand padding")
     prepare.add_argument("--compare-masked-a", action="store_true",
@@ -1061,6 +1072,8 @@ def main():
                 parser.error("--compare-early-publish requires --staging wide and prefetch 2")
             if args.compare_alternating and not args.compare_early_publish:
                 parser.error("--compare-alternating requires --compare-early-publish")
+            if args.keep_observed_schedules and not args.compare_early_publish:
+                parser.error("--keep-observed-schedules requires --compare-early-publish")
             if args.compare_wide_k_tail and args.target != TARGET:
                 parser.error("--compare-wide-k-tail requires --target gfx90a")
             if args.compare_wide_k_tail and ("wide" not in staging or 1 not in prefetches):

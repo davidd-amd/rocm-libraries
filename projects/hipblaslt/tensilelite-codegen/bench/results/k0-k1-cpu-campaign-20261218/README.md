@@ -104,3 +104,16 @@ raw rocJitsu runner also accepts a gfx950 tail-grid geometry, for example
 check every K from 0 through 257 at aligned, padded and shifted addresses
 above 4 GiB. Both the existing 32×64 control and the 64×64 direct-to-LDS
 image passed all 3,870 cases and preserved output padding.
+
+## Keep actual schedules in the gfx90a comparison
+
+Use `--keep-observed-schedules` with the early and alternating publication
+build to keep the actual LLVM outputs in the manifest. In the O1, device
+LTO-off comparison, both compact-LDS variants lost their requested partial
+prologue wait. Their linked images still passed the five prefetch
+fixtures, and all six images reproduced their assembly, object and HSACO
+bytes across builds with and without the flag. The manifest identifies
+which schedules matched the request and why the observed ones differed.
+
+`select-gpu-profiles.py` copies the selected images into a directory with
+its own manifest and checks every transferred hash. The command works with both K0 and K1 manifests.

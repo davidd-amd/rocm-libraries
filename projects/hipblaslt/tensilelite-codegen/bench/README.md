@@ -48,7 +48,10 @@ costs and GPU timings by variant and code-object hash. The manifest and
 result JSON record the host toolchain and GPU identity. If LLVM drops the
 partial-wait schedule that defines an early-publication variant, the
 manifest records that variant and the validation failure under
-`rejected_profiles`. The timing run only loads the accepted images. Use
+`rejected_profiles`. Add `--keep-observed-schedules` to retain the
+ABI-checked images LLVM actually emitted. The manifest records
+`schedule_status: observed` and the specific missing schedule property.
+These images go through the same numerical checks before timing. Use
 `python3 "$bench/analyze-gfx90a-k0.py" --manifest "$out/k0-images/manifest.json" --run-dir "$out/k0-gpu"`
 to compare matched settings and their interactions, including the LDS layout.
 

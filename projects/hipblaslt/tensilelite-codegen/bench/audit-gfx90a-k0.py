@@ -72,13 +72,14 @@ def audit(directory, llvm, reference, scratch):
             if descriptor[field] != value:
                 raise ValueError(f"{name}: {field}={descriptor[field]}, expected {value}")
         actual = [digest(path) for path in (assembly, relocatable, image)]
+        schedule_diagnostic = rejected.get(name) or active.get(name, {}).get("schedule_diagnostic", "")
         if "-early-publish" in name or "-alternating-publish" in name:
             diagnostic = ""
             try:
                 verify_early_publish(assembly.read_text(), alternating="-alternating-publish" in name)
             except ValueError as error:
                 diagnostic = str(error)
-            if diagnostic != rejected.get(name, ""):
+            if diagnostic != schedule_diagnostic:
                 raise ValueError(f"{name}: publication schedule does not match the build manifest")
         if name in active and actual != [active[name][field] for field in
                                         ("assembly_sha256", "object_sha256", "sha256")]:
@@ -90,8 +91,8 @@ def audit(directory, llvm, reference, scratch):
         if actual[1:] != [digest(replay_o), digest(replay_image)]:
             raise ValueError(f"{name}: independent assembly or link changed bytes")
         yield (manifest["source_commit"], directory.name, name,
-               "rejected-schedule" if name in rejected else "admitted",
-               rejected.get(name, ""), descriptor["lds"], descriptor["scratch"], *actual)
+               "rejected-schedule" if schedule_diagnostic else "admitted",
+               schedule_diagnostic, descriptor["lds"], descriptor["scratch"], *actual)
 
 
 PUBLICATION_PROFILE = re.compile(
