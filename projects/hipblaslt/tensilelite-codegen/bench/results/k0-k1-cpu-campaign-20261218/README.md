@@ -229,3 +229,27 @@ CPU GEMM and preserved D padding. On the skewed workload, the two
 32×32 images issued 540 WMMA instructions each. The scalar image issued
 7,143 global-memory instructions and the transposing image issued 7,013.
 The counts help choose GPU comparisons. [96 verified profiles across both routes](k1-gfx1250-model.tsv)
+
+## gfx1250 K0 modeled instruction counts
+
+**Time 64×64 global transpose, masked A and LDS transpose.** The aligned
+problem favors the global transpose image by modeled instruction count
+among these profiles. Masked A used fewer registers and executed fewer
+instructions on the M edge. The LDS transpose variant issued fewer global
+memory instructions at the cost of shared memory traffic. Keep a 32×32
+control to measure what the larger tile costs in occupancy.
+
+| O2, device LTO off | 256×256×224 | 128×64×225 | 129×64×224 | VGPRs | LDS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32×32 scalar, PGR0 | 858,112 | 116,320 | 132,196 | 70 | 0 |
+| 32×32 global transpose, PGR1 | 285,696 | 91,616 | 53,416 | 70 | 0 |
+| 64×64 global transpose, PGR2 | 149,824 | 46,768 | 34,074 | 189 | 0 |
+| 64×64 global transpose and masked A, PGR1 | 150,080 | 45,920 | 31,910 | 157 | 0 |
+| 64×64 LDS transpose, PGR1 | 152,064 | 45,584 | 33,842 | 159 | 4 KiB |
+
+The three workload columns count executed wave instructions from rocJitsu
+dispatches that matched CPU GEMM and preserved D padding. On 256×256×224,
+the 64×64 PGR1 global and LDS transpose images issued 6,080 and 5,184
+global-memory instructions respectively. The LDS variant issued 2,688 LDS
+instructions. Compare the images with GPU event timing before choosing a
+default. [All 152 modeled dispatches for 38 images](k0-gfx1250-model.tsv)
