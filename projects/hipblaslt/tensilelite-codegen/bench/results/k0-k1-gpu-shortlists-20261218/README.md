@@ -7,9 +7,9 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
-| MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
-| gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx1250-images) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
+| MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
+| gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
 ## MI210 results
 
@@ -306,33 +306,107 @@ produced different hashes and did not enter the GPU campaign.
 
 ## Run gfx950 or gfx1250 with prebuilt images
 
-The gfx950 shortlist has 14 images and the gfx1250 shortlist has 21.
-If you received a prepared image bundle, unpack it on the GPU host and
-use the path below. Keep the source checkout and the installed ROCm
-runtime, development headers and hipBLASLt catalog on that host.
+Run all three blocks in the same Bash session on the matching GPU host.
+Set `target` and `bundle` for the archive you copied. Use the installed
+ROCm runtime and development tools, with a hipBLASLt catalog that supports
+the target. Use a fresh run directory for each board.
 
 ```bash
-target=gfx950  # Use gfx1250 for that device and bundle.
-out="/path/to/unpacked/$target"
-(cd "$out" && sha256sum --check GPU-SHA256SUMS)
+set -euo pipefail
+target=gfx950  # Set gfx1250 for the gfx1250 bundle.
+bundle="/path/to/$target-k0-k1-device-inputs.zip"
+export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
+export CXX="${CXX:-/usr/bin/clang++-20}"
+device=${HIP_DEVICE:-0}
+
+git switch codex/tensilelite-llvm-codegen
+git pull --ff-only https://github.com/davidd-amd/rocm-libraries.git codex/tensilelite-llvm-codegen
+cd "$(git rev-parse --show-toplevel)/projects/hipblaslt/tensilelite-codegen"
+
+case "$target" in
+  gfx950) count=14 ;;
+  gfx1250) count=21 ;;
+  *) printf 'Unsupported target %s\n' "$target" >&2; exit 1 ;;
+esac
+scratch=$(mktemp -d "/tmp/tensilelite-$target.XXXXXX")
+python3 -B -m zipfile -e "$bundle" "$scratch"
+out="$scratch/$target"
+checksums="$PWD/bench/results/k0-k1-cpu-campaign-20261218/GPU-SHA256SUMS"
+
+check_images() (
+  set -o pipefail
+  awk -v target="$target" -v count="$count" 'index($2, target "-") == 1 {print; found++}
+    END {if (found != count) exit 1}' "$checksums" |
+    (cd "$out" && sha256sum --check -)
+)
+check_images
 ```
 
-After the checksums pass, start at the runbook's GPU correctness and
-timing section. It verifies correctness before collecting samples.
+### Verify against CPU GEMM and hipBLASLt
+
+Run both K0 suites and the selected K1 fixtures before any timing.
+K1 checks both packed and external launches. A correctness failure
+or a missing hipBLASLt solution stops the sequence. Record the failing
+fixture and installed library version before retrying.
+
+```bash
+k0_manifest="$out/$target-k0/manifest.json"
+k1_manifest="$out/$target-k1/manifest.json"
+python3 -B bench/gfx90a.py verify --device "$device" --manifest "$k0_manifest" \
+  --prefetch-fixtures --output "$out/$target-k0-prefetch-verify"
+python3 -B bench/gfx90a.py verify --device "$device" --manifest "$k0_manifest" \
+  --output "$out/$target-k0-verify"
+
+k1_fixtures=(standard skewed)
+if [[ $target == gfx1250 ]]; then k1_fixtures+=(aligned late); fi
+k1_fixture() {
+  local fixture=$1
+  shift
+  local -a flags=()
+  if [[ $fixture != standard ]]; then flags+=("--$fixture-records"); fi
+  python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+    --manifest "$k1_manifest" "${flags[@]}" "$@"
+}
+for fixture in "${k1_fixtures[@]}"; do
+  k1_fixture "$fixture" --rounds 0 --output "$out/$target-k1-$fixture-verify"
+done
+```
+
+### Time the verified images
+
+The screen uses 31 rounds and confirmation uses 101. The runners
+repeat correctness against hipBLASLt before timing each comparison.
+The standard stages include a same-image repeat. The separate grouped
+runs time the skewed fixture on both targets, plus aligned and
+129-record fixtures on gfx1250.
+
+```bash
+check_images
+for stage in screen confirm; do
+  python3 -B bench/gpu-run.py k0 "$stage" --device "$device" \
+    --manifest "$k0_manifest" --output "$out/$target-k0-$stage"
+  python3 -B bench/gpu-run.py k1 "$stage" --device "$device" \
+    --manifest "$k1_manifest" --output "$out/$target-k1-$stage"
+done
+for fixture in "${k1_fixtures[@]:1}"; do
+  k1_fixture "$fixture" --warmups 10 --rounds 101 --output "$out/$target-k1-$fixture"
+done
+printf 'Device receipts are in %s\n' "$out"
+```
+
 The bundles omit CPU generation samples. Use CPU build manifests for
 reports that compare generation cost with GPU runtime.
-[GPU correctness and timing](../k0-k1-cpu-campaign-20261218/GPU.md#gpu-correctness-and-timing)
+[Build from source](../k0-k1-cpu-campaign-20261218/GPU.md#cpu-build-setup)
 
 ## gfx950 4096³ control
 
-After preparing the gfx950 images with the runbook, repeat the 4096³
-workload with the explicit 256×256 hipBLASLt solution. Use a fresh output
+After the gfx950 checks pass, continue in the same Bash session. Repeat
+the 4096³ workload with the explicit 256×256 hipBLASLt solution. Use a fresh output
 directory on each board. Algorithm selection depends on the installed
 catalog, so keep its version and revision with the result.
 
 ```bash
-target=gfx950
-check_images &&
+[[ $target == gfx950 ]] && check_images &&
 python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
   --device "$device" --manifest "$out/gfx950-k0/manifest.json" \
   --case large --hipblaslt-algorithm 63943 --warmups 10 --rounds 101 \
@@ -359,7 +433,7 @@ and correctness receipt with any later timing results.
 
 Check a standard shortlist receipt without starting a device run. Use
 the board's own output directory and set `target` and `out` as in the
-runbook.
+bundle commands above.
 
 ```bash
 (
