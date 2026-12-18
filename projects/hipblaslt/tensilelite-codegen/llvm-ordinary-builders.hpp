@@ -113,6 +113,9 @@ struct wmma_b_tile {
     llvm::Value* storage = nullptr;
     unsigned columns = 0;
     unsigned elements_per_thread = 0;
+    bool transpose = false;
+
+    bool active() const { return storage || transpose; }
 };
 
 struct wmma_staging {
@@ -122,7 +125,7 @@ struct wmma_staging {
     unsigned a_rows = 0;
 };
 
-wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads);
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, bool transpose = false);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,

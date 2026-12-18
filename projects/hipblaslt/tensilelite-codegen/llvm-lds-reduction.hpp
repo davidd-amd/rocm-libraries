@@ -8,7 +8,7 @@
 
 namespace tensilelite::codegen::llvm_ordinary {
 
-enum class staging_mode { scalar, wide, wide_a, wide_b };
+enum class staging_mode { scalar, wide, wide_a, wide_b, wide_transpose };
 enum class lds_publication { normal, early, alternating };
 
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* base, llvm::Value* index, llvm::Value* valid);
