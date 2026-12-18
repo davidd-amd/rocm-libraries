@@ -1,5 +1,16 @@
 # K0 and K1 CPU validation and GPU handoff
 
+**The gfx90a and gfx1250 K0 sweeps and all three K1 sweeps passed CPU
+emulation.** Each image assembled, preserved the launch ABI and repeated
+its assembly, object and linked bytes. The instruction counts below help
+select candidates for hardware testing.
+
+| Target | K0 settings with CPU proof | K1 settings with CPU proof |
+| --- | ---: | ---: |
+| gfx90a | 396 | 4 |
+| gfx950 | 96 ordinary plus 910 geometry settings | 4 |
+| gfx1250 | 432 | 196 |
+
 ## Grouped K1 on gfx90a and gfx950
 
 **First GPU comparison** · Time four compiler settings on each device using
@@ -162,6 +173,16 @@ which schedules matched the request and why the observed ones differed.
 `select-gpu-profiles.py` copies the selected images into a directory with
 its own manifest and checks every transferred hash. The command works with both K0 and K1 manifests.
 
+The full gfx90a sweep has 360 staging, compiler, scheduler, publication
+and LDS settings, plus 36 direct-LDS comparison settings. These produce
+384 distinct images. All 396 passed the nine main checks and the five
+prefetch checks. For 32 requested publication schedules, LLVM emitted a
+different legal schedule. It dropped a partial prologue wait in 28 cases
+and a partial wait after younger reads in four cases. These 32 independently
+rebuilt images passed the same CPU GEMM checks. The task compares the
+actual emitted schedules on the device.
+[Per-setting assembly, object and image hashes](k0-gfx90a-cpu.tsv)
+
 ## gfx950 split-K conversion
 
 All 96 ordinary K0 images also passed a second dispatch with the captured
@@ -229,6 +250,18 @@ CPU GEMM and preserved D padding. On the skewed workload, the two
 32×32 images issued 540 WMMA instructions each. The scalar image issued
 7,143 global-memory instructions and the transposing image issued 7,013.
 The counts help choose GPU comparisons. [96 verified profiles across both routes](k1-gfx1250-model.tsv)
+
+## gfx1250 K0 replay
+
+All 432 settings generated distinct code objects matching the 176-byte
+launch ABI. They cross six operand-staging modes, O1/O2, device LTO, masked
+A and supported prefetch depths and tile shapes. The 144 32×32 images
+matched CPU results in 31 checks each, including distinct batch pointers,
+split workspace guards and six output activations with both bias
+precisions. The 288 larger-tile images each passed eight checks covering
+tile boundaries, K tails, odd strides and pointer-array batches. The
+32×32 tests also detected three intentional errors in the launch packet.
+[Per-image build and CPU results](k0-gfx1250-cpu.tsv)
 
 ## gfx1250 K0 modeled instruction counts
 
