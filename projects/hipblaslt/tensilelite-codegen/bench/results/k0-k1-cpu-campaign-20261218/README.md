@@ -98,6 +98,15 @@ tail with aligned inputs. The two shifted cases change one operand at a
 time. The odd-stride case also checks edge tiles, two batches, active beta
 and untouched D padding.
 
+On gfx950, all 96 ordinary K0 images passed 14 CPU-emulated launch checks
+each. The 1,344 checks cover four operand-staging choices, prefetch 0–2,
+padded and compact LDS, and O1/O2 with device LTO on and off. The launch
+checks cover ordinary tiles, distinct pointer-array batches, split-K
+workspace planes and the direct epilogue. The five prefetch checks exercise
+the steady loop and fallback paths independently. All 96 images have distinct
+code-object hashes and preserve the 176-byte launch contract.
+[Images, register counts and check totals](k0-gfx950-core.tsv)
+
 The five fixtures are separate from the 15 standard timing workloads. The
 raw rocJitsu runner also accepts a gfx950 tail-grid geometry, for example
 `--gfx950-tail-grid 256 64 64`. It uses that image's workgroup grid to
