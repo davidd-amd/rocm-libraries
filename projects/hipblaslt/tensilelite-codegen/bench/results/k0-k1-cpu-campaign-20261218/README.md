@@ -162,6 +162,13 @@ under the MI350X emulated HIP launch path. Separate race detection
 reported zero races across the ten images on aligned, K-tail and N-edge
 model dispatches. [Installed solution for each comparison](k0-gfx950-public-shortlist.tsv)
 
+The extended K-tail grid covered 89 distinct images, including the
+32×64 layout changes and the larger LDS copy modes. Each image checked
+3,870 launches, varying K from 0 through 257, operand alignment and
+stride, and full or edge tiles. All 344,430 launches matched the CPU
+result and preserved output padding with operands above 4 GiB.
+[Extended gfx950 tail-grid results](k0-gfx950-tail-grid.tsv)
+
 ## gfx950 split-K conversion
 
 All 96 ordinary K0 images also passed a second dispatch with the captured
