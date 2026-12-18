@@ -1,0 +1,268 @@
+{
+  "target": "gfx950",
+  "source_commit": "0c15410b62b0d076def32ea032199fb9b1e2a3da",
+  "source_dirty": null,
+  "llvm": "23.0.0git",
+  "requests": {
+    "0": {
+      "file": "k0-prefetch0.yaml",
+      "sha256": "da81677b86debcd43c8c20900b876143d5354865015cf0b88395547c35460ead"
+    },
+    "1": {
+      "file": "k0-prefetch1.yaml",
+      "sha256": "4bd52b221695ef8d7e12746442b45bb670dd9876a4aee585709a658906551d07"
+    },
+    "2": {
+      "file": "k0-prefetch2.yaml",
+      "sha256": "c4ec0f78104f3a5cc9ab5551dee9881c9862b8a04cfa93c1eb7046251549beb9"
+    }
+  },
+  "symbol": "Cijk_Alik_Bjlk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT32x32x32_MI16x16x1_SN_LDSB0_AFC0_AG0_AGGSUA0_AGNTAB0_AFEM1_AFEM1_ASEM1_BL1_BS1_CD1_1_CLR1_CLS0_CADS0_DTLA0_DTLB0_DTLM0_DTVA0_DTVB0_DTVMXSA0_DTVMXSB0_DTVSM0_DPLB0_EPS0_ELFLR0_EMLLn1_FDSI0_GRPM1_GRVWA1_GRVWB1_GSUAMB_GLS0_HPLR0_ISA950_ICIW0_IU1_K1_LDSSI0_LDSTI0_LBSPPA128_LBSPPB256_LBSPPMXSA0_LBSPPMXSB0_LBSPPM0_LPA4_LPB16_LPMXSA0_LPMXSB0_LPM0_LRVW4_LWPMn1_MIAV0_MIWT1_1_MXLIBL_MXSFNS_MO40_MGRIPM3_NTn1_NTA0_NTB0_NTC0_NTD0_NTE0_NTG0_NTMXSA0_NTMXSB0_NTM0_NTWS0_NVn1_NVA0_NVB0_NVC0_NVD0_NVE0_NVG0_NVMXSA0_NVMXSB0_NVM0_NVWS0_NEPBS2_NLCA1_NLCB1_ONLL1_PAP0_PGL0_PGR2_PLR1_PKA1_RAP0_SGROB0_SIA3_SS1_SPO1_SRVW0_SSO0_SVW1_SK0_SKFTR0_SKFDPO0_SKWS0_SKXCCM0_SNLL0_SIP1_SGRO0_TDMI0_TDMIM0_TDMLWS0_TDMPLB0_TDMS0_TIN0_THn1_THA0_THB0_THC0_THD0_THE0_THG0_THMXSA0_THMXSB0_THM0_THWS0_TLDS1_TLDSMn1_ULSGRO0_USL1_USLMX0_UDFMAC0_UIOFGRO0_UPLRP0_USFGROn1_USI0_VSn1_VWA1_VWB1_WSGRA0_WSGRB0_WS64_WG32_8_1_WGMXCC1",
+  "toolchain": {
+    "host": {
+      "os": "Linux",
+      "machine": "x86_64",
+      "python": "3.12.10"
+    },
+    "rocm": "/opt/rocm-pkg",
+    "tools": {
+      "cmake": {
+        "path": "/usr/local/therock-tools/bin/cmake",
+        "version": "cmake version 3.27.9"
+      },
+      "host_cxx": {
+        "path": "/opt/rh/gcc-toolset-13/root/usr/bin/c++",
+        "version": "c++ (GCC) 13.3.1 20240611 (Red Hat 13.3.1-2)"
+      },
+      "llvm_config": {
+        "path": "/tl-run/llvm-config-fixed",
+        "version": "23.0.0git"
+      },
+      "llvm_mc": {
+        "path": "/opt/rocm-pkg/lib/llvm/bin/llvm-mc",
+        "version": "AMD LLVM version 23.0.0git"
+      },
+      "llvm_readobj": {
+        "path": "/opt/rocm-pkg/lib/llvm/bin/llvm-readobj",
+        "version": "AMD LLVM version 23.0.0git"
+      },
+      "ld_lld": {
+        "path": "/opt/rocm-pkg/lib/llvm/bin/ld.lld",
+        "version": "AMD LLD 23.0.0 (https://github.com/ROCm/llvm-project.git 52226beb248fcdd136d084307a12207d2fc00220+PATCHED:440716f8b87be9d8e20ed910e10e5b6d14d57cf6) (compatible with GNU linkers)"
+      }
+    },
+    "rocm_version": "7.14.0"
+  },
+  "profiles": {
+    "wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "3f91f02ccdbc0a8130454be5dc1beebb8a50c7b70b1d58a57fa525ddb051a19f",
+      "assembly_sha256": "e6372efee5b59f45f1ca62c35d445e89c70a8c8302685b2c8299f39df237640f",
+      "object_sha256": "6a0f073e4ffbfb68d2c5a2d2a6b35087e40c1a2cf33eda4a93b077b96d93686e",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 0,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          32,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14592,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "11245a55fa928f5ec6bab5715ea1fe6ac8a15bb35b35f0a78389c585d7e01af6",
+      "assembly_sha256": "feee9056eaa311c28edefc2a2a01311897b7884f8c5e562be1579eeca1d4cde9",
+      "object_sha256": "bd4920c980be357c4753f03cdb7ea6cf7821eb77f57bda614bfae7b1dfc498a7",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 0,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          32
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14656,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "548b5633a9667ee4914828e94c2724b0d3b6226e2e808993578fb1facf745d8f",
+      "assembly_sha256": "01edc05ac421f932797a1c03c0eae6daff50619600c01d961f85fa790e4f8041",
+      "object_sha256": "425d29417858d192c5d9f98a45b959585c9f3a88dc36925ee13dee9c45626a21",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 0,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 24960,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "5af4965f6eefdf94054446d2a047090c19bc57b81c19c257c43a0ef76c43900d",
+      "assembly_sha256": "d7ce2f80a115c057e54e3ad8cdb59ea5ca846ddef2ecf125188d73336b54d93a",
+      "object_sha256": "7db4ac02e91232f14d25261face1660850e2de970578f83a2f665a4d0fcaa361",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 1,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          32,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14592,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "36aa614773466b57e9d2c555f7863bc652eb94e173cbad3f40ee6fc18c1f4a2f",
+      "assembly_sha256": "282f66c0cb21949766403effb593904700493e50714e987be474a8d06c51d798",
+      "object_sha256": "6b10548ca16de2f9a46081a87c697819d0a39b9bb4380b903772391dbb794e10",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 1,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          32
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14656,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "bf6f88b5fd633efa58ac9bff5a13e6e3afe13b22992975ebd34a2896b15d5d39",
+      "assembly_sha256": "1af360ce4546c6f6ac91a91d8852aaa016274228b200bb35576249d39108d738",
+      "object_sha256": "295e73ee9ff4add63e01062fb2f108429fb5043fd0fd477dc8bd7a49a105be08",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 1,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 24960,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p2-lto-off-32x64": {
+      "file": "wide-p2-lto-off-32x64.hsaco",
+      "sha256": "cc080b83362df0be16fd325b2b9ccff6b4405b97f92be89529299fe2eacf2923",
+      "assembly_sha256": "3e111cc92f9b09feb1f96f41e7c1b16c1f43b68952d9e796c625342b0128ed5d",
+      "object_sha256": "80c215780d72752d64178ae15ce0e4093ab8933346c8392d9d64c22156a94d83",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          32,
+          64
+        ],
+        "threads": 512
+      },
+      "lds_bytes": 14976
+    },
+    "wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "c919a08645721b6fcff25bc9e9297f81355f832856b22623310cfa38715964d4",
+      "assembly_sha256": "404b41a74b413e1adf08deae2b2b902c68188fc1eb1c3911ca42502bb3c22db2",
+      "object_sha256": "623ee6bdc6e2ae0863393c17a7967bed0850f048d17119508e2716dbbd28f2c7",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          32,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14592,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "2f9dbba5b20c5344e308ea7cf067bead67f65aaba5ef5ded3ff1739894115fb4",
+      "assembly_sha256": "515d25baf6c329619532d92c158f280de5fd0b7eb058c40c4f696785137de8d1",
+      "object_sha256": "0478d029eafa30ba7c99b117d54acd53eeb7608c5a6685856b3160177e427faa",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          32
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 14656,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    },
+    "wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose": {
+      "file": "wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose.hsaco",
+      "sha256": "aa1f5e27d87eec5b9a684e06e2d8dab121649d8a8ddcdcf138bd7e5b734db809",
+      "assembly_sha256": "c4bdf52f887622c58e5a2a61ba538dd6f5ffc58995dea70f5c39a95cb46ff963",
+      "object_sha256": "477da14b1d767b6cb901736b670329092b6772c52c017a1b87b7363b24f225b3",
+      "generator_sha256": "45c83ef3a5d166aa0a4fc89f8cf52f43c9fcef629ab12c17467ccb0c2217ddcb",
+      "staging": "wide",
+      "prefetch": 2,
+      "lto": "off",
+      "backend_opt": 2,
+      "geometry": {
+        "macro_tile": [
+          64,
+          64
+        ],
+        "threads": 256
+      },
+      "lds_bytes": 24960,
+      "lds_b_padding_bytes": 8,
+      "lds_b_read": "transpose"
+    }
+  },
+  "geometry_schema": 1,
+  "baseline": "wide-p0-lto-off"
+}

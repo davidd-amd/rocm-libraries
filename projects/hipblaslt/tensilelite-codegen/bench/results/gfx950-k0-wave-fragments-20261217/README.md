@@ -4,7 +4,9 @@
 On the aligned rocJitsu case it uses half the workgroups and 29% fewer
 wave instructions than the 32×64 tile with the same prefetch and
 transposing B reads. It uses more vector registers and LDS per workgroup.
-Physical GPU timing for these variants is pending.
+On MI355X, the 64×64 prefetch-1 tile took 30.52% less GPU time
+than the 32×64 prefetch-1 tile on 4096³.
+[MI355X timings and counters](../gfx950-k0-wave-fragments-hardware-20261217/README.md)
 
 | 64×128×224, prefetch 1, transposing B loads | 32×64 | 64×32 | 64×64 |
 | --- | ---: | ---: | ---: |
