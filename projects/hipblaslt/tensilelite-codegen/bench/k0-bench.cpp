@@ -115,9 +115,7 @@ struct launch_context {
     }
 };
 
-struct launch_geometry {
-    unsigned rows, columns, threads;
-};
+using k0_bench::launch_geometry;
 
 struct kernel {
     std::string_view label;
@@ -385,22 +383,23 @@ int run(int argc, char** argv) {
                 throw std::invalid_argument("invalid K0 image geometry");
             const auto label = geometries.substr(0, separator);
             geometries.remove_prefix(separator + 1);
-            const auto shape = geometries.substr(0, 9);
-            const auto geometry = [&]() -> launch_geometry {
-                if (shape == "32,64,512") return {32, 64, 512};
-                if (shape == "32,64,256") return {32, 64, 256};
-                if (shape == "64,32,256") return {64, 32, 256};
-                if (shape == "64,64,256") return {64, 64, 256};
+            auto read_dimension = [&](bool require_delimiter) {
+                unsigned dimension = 0;
+                const auto end = geometries.data() + geometries.size();
+                const auto [next, error] = std::from_chars(geometries.data(), end, dimension);
+                if (error != std::errc{} || (next == end && require_delimiter)
+                    || (next != end && (*next != ',' || next + 1 == end)))
+                    throw std::invalid_argument("invalid K0 image geometry dimension");
+                geometries.remove_prefix(next - geometries.data() + (next != end ? 1 : 0));
+                return dimension;
+            };
+            const auto rows = read_dimension(true);
+            const auto columns = read_dimension(true);
+            const auto workitems = read_dimension(false);
+            if (!k0_bench::valid_gfx950_geometry({rows, columns, workitems}))
                 throw std::invalid_argument("unknown K0 image geometry");
-            }();
-            if (!wide_tiles.emplace(label, geometry).second)
+            if (!wide_tiles.emplace(label, launch_geometry{rows, columns, workitems}).second)
                 throw std::invalid_argument("repeated K0 image geometry");
-            geometries.remove_prefix(shape.size());
-            if (!geometries.empty()) {
-                if (geometries.front() != ',' || geometries.size() == 1)
-                    throw std::invalid_argument("invalid geometry delimiter");
-                geometries.remove_prefix(1);
-            }
         }
         for (int i = 8; i < argc; ++i) argv[i - 2] = argv[i];
         argc -= 2;

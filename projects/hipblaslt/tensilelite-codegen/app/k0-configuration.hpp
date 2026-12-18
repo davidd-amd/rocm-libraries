@@ -52,6 +52,41 @@ inline constexpr auto k0_64x64_256_mfma32_configuration = [] {
 inline constexpr kernel::request k0_64x64_256_mfma32_request{
     kernel::target::gfx950,5,k0_64x64_256_mfma32_configuration};
 
+constexpr auto mfma32_configuration(std::array<unsigned, 2> tile, unsigned workitems,
+                                    kernel::fragment_grid wave_fragments) {
+    auto config = k0_32x64_256_mfma32_configuration;
+    config.macro_tile = tile;
+    config.workgroup[1] = workitems / config.workgroup[0];
+    config.max_workgroup_size = workitems;
+    config.wave_fragments = wave_fragments;
+    return config;
+}
+
+inline constexpr auto k0_128x64_512_mfma32_configuration = mfma32_configuration(
+    {128, 64}, 512, {2, 2});
+inline constexpr kernel::request k0_128x64_512_mfma32_request{
+    kernel::target::gfx950,6,k0_128x64_512_mfma32_configuration};
+
+inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
+    {64, 128}, 512, {2, 2});
+inline constexpr kernel::request k0_64x128_512_mfma32_request{
+    kernel::target::gfx950,7,k0_64x128_512_mfma32_configuration};
+
+inline constexpr auto k0_128x128_512_mfma32_configuration = mfma32_configuration(
+    {128, 128}, 512, {2, 4});
+inline constexpr kernel::request k0_128x128_512_mfma32_request{
+    kernel::target::gfx950,8,k0_128x128_512_mfma32_configuration};
+
+inline constexpr auto k0_256x128_512_mfma32_configuration = mfma32_configuration(
+    {256, 128}, 512, {4, 4});
+inline constexpr kernel::request k0_256x128_512_mfma32_request{
+    kernel::target::gfx950,9,k0_256x128_512_mfma32_configuration};
+
+inline constexpr auto k0_256x256_1024_mfma32_configuration = mfma32_configuration(
+    {256, 256}, 1024, {4, 4});
+inline constexpr kernel::request k0_256x256_1024_mfma32_request{
+    kernel::target::gfx950,10,k0_256x256_1024_mfma32_configuration};
+
 constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
     return bytes <= 96 && bytes % 8 == 0;
 }

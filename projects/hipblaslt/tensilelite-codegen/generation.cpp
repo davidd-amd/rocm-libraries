@@ -43,6 +43,16 @@ result<generated> generate(const request& selection) {
             wide_tile = &app::k0_64x32_256_mfma32_configuration;
         else if (selection.solution_index == app::k0_64x64_256_mfma32_request.solution_index)
             wide_tile = &app::k0_64x64_256_mfma32_configuration;
+        else if (selection.solution_index == app::k0_128x64_512_mfma32_request.solution_index)
+            wide_tile = &app::k0_128x64_512_mfma32_configuration;
+        else if (selection.solution_index == app::k0_64x128_512_mfma32_request.solution_index)
+            wide_tile = &app::k0_64x128_512_mfma32_configuration;
+        else if (selection.solution_index == app::k0_128x128_512_mfma32_request.solution_index)
+            wide_tile = &app::k0_128x128_512_mfma32_configuration;
+        else if (selection.solution_index == app::k0_256x128_512_mfma32_request.solution_index)
+            wide_tile = &app::k0_256x128_512_mfma32_configuration;
+        else if (selection.solution_index == app::k0_256x256_1024_mfma32_request.solution_index)
+            wide_tile = &app::k0_256x256_1024_mfma32_configuration;
     }
 #endif
     if(selection.solution_index!=0 && !wide_tile)
@@ -113,12 +123,18 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Interleaved LDS transfers require prefetch 1 or 2"};
 
+    const auto [tile_m, tile_n] = config.macro_tile;
+    if ((tile_m == 256 || tile_n == 256) && config.operand_copy != lds_operand_copy::direct_128)
+        return diagnostic{error_code::invalid_configuration,
+            "gfx950 256-wide tiles require direct128 compact LDS staging"};
+
     if (config.operand_copy != lds_operand_copy::ordinary &&
-        (!wide_mfma || config.macro_tile != std::array{64u, 64u} ||
+        (!wide_mfma ||
+         config.depth_u * std::min(tile_m, tile_n) % (config.max_workgroup_size * 8) != 0 ||
          config.lds_b_padding_bytes || config.tail_staging != lds_tail_staging::scalar ||
          (config.operand_copy != lds_operand_copy::register_128 && !direct_lds_copy(config.operand_copy))))
         return diagnostic{error_code::invalid_configuration,
-            "128-bit LDS transfers require gfx950 64x64 MFMA32, compact LDS and scalar K-edge handling"};
+            "128-bit LDS transfers require complete vectors per work-item, gfx950 MFMA32 and compact LDS"};
 
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)

@@ -1198,10 +1198,16 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 8 && std::string_view(argv[4]) == "--gfx950-tile") {
-            const std::string_view threads(argv[5]), rows(argv[6]), columns(argv[7]);
-            if (threads != "256" || rows != "64" || (columns != "32" && columns != "64"))
-                throw std::invalid_argument("gfx950 tile replay requires 256 work-items and a 64x32 or 64x64 tile");
-            check_gfx950_wide_tile(argv[1], argv[2], argv[3], 256, 64, columns == "32" ? 32 : 64);
+            const auto threads = static_cast<unsigned>(std::stoul(argv[5]));
+            const auto rows = static_cast<unsigned>(std::stoul(argv[6]));
+            const auto columns = static_cast<unsigned>(std::stoul(argv[7]));
+            if (!k0_bench::valid_gfx950_geometry({rows, columns, threads}))
+                throw std::invalid_argument("unsupported experimental gfx950 tile");
+            check_gfx950_wide_tile(argv[1], argv[2], argv[3], threads, rows, columns);
+            const k0_bench::workload wide_case{"large-aligned-geometry", 256, 256, 224};
+            check_gemm(argv[1], argv[2], argv[3], wide_case,
+                       {.high_addresses = true, .gfx950_threads = threads, .gfx950_tile_rows = rows,
+                        .gfx950_tile_columns = columns});
             return 0;
         }
         const bool explicit_rows = argc == 9;
@@ -1209,11 +1215,9 @@ int main(int argc, char** argv)
             && std::string_view(argv[4]) == "--gfx950-instruction-profile") {
             const std::string_view threads(argv[5]), rows = explicit_rows ? argv[6] : "32",
                                    columns = argv[explicit_rows ? 7 : 6];
-            if ((threads != "256" && threads != "512") || (rows != "32" && rows != "64")
-                || (columns != "32" && columns != "64")
-                || (threads == "512" && (rows != "32" || columns != "64")))
-                throw std::invalid_argument("invalid gfx950 instruction profile geometry");
             constexpr k0_bench::workload workloads[]{
+                {"large-aligned", 256, 256, 224},
+                {"large-k-tail", 256, 256, 225},
                 {"aligned", 64, 128, 224},
                 {"k-tail", 64, 128, 225},
                 {"misaligned-k-tail", 64, 128, 225, 1, 1},
@@ -1221,12 +1225,16 @@ int main(int argc, char** argv)
             };
             const std::string_view name = argc >= 8 ? argv[argc - 1] : "aligned";
             const auto workload = std::ranges::find(workloads, name, &k0_bench::workload::name);
+            const auto nthreads = static_cast<unsigned>(std::stoul(std::string(threads)));
+            const auto tile_m = static_cast<unsigned>(std::stoul(std::string(rows)));
+            const auto tile_n = static_cast<unsigned>(std::stoul(std::string(columns)));
+            if (!k0_bench::valid_gfx950_geometry({tile_m, tile_n, nthreads}))
+                throw std::invalid_argument("invalid gfx950 instruction profile geometry");
             if (workload == std::end(workloads))
-                throw std::invalid_argument("expected gfx950 workload aligned, k-tail, misaligned-k-tail, or n-edge");
+                throw std::invalid_argument("expected gfx950 aligned, large-aligned, large-k-tail, k-tail, misaligned-k-tail, or n-edge");
             check_gemm(argv[1], argv[2], argv[3], *workload,
-                       {.gfx950_threads = threads == "256" ? 256u : 512u,
-                        .gfx950_tile_rows = rows == "32" ? 32u : 64u,
-                        .gfx950_tile_columns = columns == "32" ? 32u : 64u, .collect_metrics = true});
+                       {.gfx950_threads = nthreads, .gfx950_tile_rows = tile_m,
+                        .gfx950_tile_columns = tile_n, .collect_metrics = true});
             return 0;
         }
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
@@ -1235,7 +1243,7 @@ int main(int argc, char** argv)
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
-                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile 256 64 32|64 | "
+                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");

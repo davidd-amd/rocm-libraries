@@ -127,6 +127,11 @@ int main(int argc,char** argv) {
             if (config == "k0-32x64-256-mfma32") return app::k0_32x64_256_mfma32_request;
             if (config == "k0-64x32-256-mfma32") return app::k0_64x32_256_mfma32_request;
             if (config == "k0-64x64-256-mfma32") return app::k0_64x64_256_mfma32_request;
+            if (config == "k0-128x64-512-mfma32") return app::k0_128x64_512_mfma32_request;
+            if (config == "k0-64x128-512-mfma32") return app::k0_64x128_512_mfma32_request;
+            if (config == "k0-128x128-512-mfma32") return app::k0_128x128_512_mfma32_request;
+            if (config == "k0-256x128-512-mfma32") return app::k0_256x128_512_mfma32_request;
+            if (config == "k0-256x256-1024-mfma32") return app::k0_256x256_1024_mfma32_request;
             return std::nullopt;
         }();
         if (mfma32_request && output->processor == tensilelite::kernel::target::gfx950) {

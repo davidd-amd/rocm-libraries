@@ -2461,6 +2461,11 @@ It reads the current LDS bank before issuing direct copies into a future bank.
 The [interleaved LDS report](results/gfx950-k0-interleaved-lds-20261217/README.md)
 shows where LLVM placed the waits and which images passed the CPU checks.
 
+To compare larger macro tiles with the same MFMA builder, add
+`--include-large-tiles` and `--include-256-tiles`.
+The [large tile report](results/gfx950-k0-large-tiles-20261217/README.md)
+shows which images use more LDS or spill registers, and gives the build command.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

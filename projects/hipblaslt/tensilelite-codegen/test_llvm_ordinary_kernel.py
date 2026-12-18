@@ -339,6 +339,40 @@ def run_checks(args, work):
                         or 'ds_read_b64_tr_b16 ' not in geometry_image.read_text()):
                     raise ValueError(f'{shape} prefetch {prefetch} changed the resources or launch ABI')
 
+        large_tiles = {'128x64': (512, 29696), '64x128': (512, 29952), '128x128': (512, 50688)}
+        for shape, (threads, expected_lds) in large_tiles.items():
+            large = work / f'{shape}.s'
+            subprocess.run([args.program, '--emit-config', f'k0-{shape}-{threads}-mfma32',
+                            '--output', large, '--lds-b-read', 'transpose'], check=True)
+            notes = assemble(args, large, large.with_suffix('.o'))
+            contract = metadata_contract(notes)
+            if (kernel_descriptor(notes)['lds'] != expected_lds
+                    or contract['args'] != metadata_contract(inspection)['args']
+                    or contract['kernel']['max_flat_workgroup_size'] != str(threads)):
+                raise ValueError(f'{shape} changed its LDS size, launch ABI or required threads')
+
+        for shape, threads in (('256x128', 512), ('256x256', 1024)):
+            command = [args.program, '--emit-config', f'k0-{shape}-{threads}-mfma32', '--output']
+            result = subprocess.run([*command, rejected / 'kernel.s', '--prefetch', '2'], capture_output=True)
+            if result.returncode == 0 or b'require direct128' not in result.stderr or list(rejected.iterdir()):
+                raise ValueError(f'{shape} accepted a padded LDS configuration')
+            direct = work / f'{shape}-direct.s'
+            result = subprocess.run([*command, direct, '--prefetch', '2', '--lds-copy', 'direct128'], capture_output=True)
+            if not args.k0_wide_staging or args.k0_wide_operand != 'both':
+                if result.returncode == 0 or b'require both-wide staging' not in result.stderr or direct.exists():
+                    raise ValueError(f'{shape} accepted a build without both-wide staging')
+                continue
+            result.check_returncode()
+            notes = assemble(args, direct, direct.with_suffix('.o'))
+            contract = metadata_contract(notes)
+            bank_bytes = 32768
+            tile_bytes = 64 * sum(map(int, shape.split('x')))
+            if (kernel_descriptor(notes)['lds'] != tile_bytes + 2 * bank_bytes
+                    or contract['args'] != metadata_contract(inspection)['args']
+                    or contract['kernel']['max_flat_workgroup_size'] != str(threads)
+                    or 'global_load_lds_dwordx4 ' not in direct.read_text()):
+                raise ValueError(f'{shape} changed the LDS copy, launch ABI or required threads')
+
         for copy in ('register128', 'direct128', 'interleaved128'):
             for prefetch in range(1 if copy == 'interleaved128' else 0, 3):
                 lds_image = work / f'64x64-{copy}-p{prefetch}.s'

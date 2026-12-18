@@ -176,7 +176,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const unsigned wave_size = wave32 ? 32 : 64;
     const auto [fragment_rows, fragment_columns] = config.wave_fragments;
     if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
-        fragment_rows < 1 || fragment_rows > 2 || fragment_columns < 1 || fragment_columns > 2 ||
+        fragment_rows < 1 || fragment_rows > 4 || fragment_columns < 1 || fragment_columns > 4 ||
         (wave32 && config.wave_fragments.size() != 1) ||
         tile_m == 0 || tile_n == 0 || tile_m % (matrix_m * fragment_rows) ||
         tile_n % (matrix_n * fragment_columns) || config.max_workgroup_size % wave_size ||

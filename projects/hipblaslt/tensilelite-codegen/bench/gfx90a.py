@@ -109,7 +109,8 @@ K0_MULTIFRAGMENT_TILES = {
     "64x32-256-mfma32": {"macro_tile": [64, 32], "threads": 256},
     "64x64-256-mfma32": {"macro_tile": [64, 64], "threads": 256},
 }
-K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values())
+K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values(),
+                 *K0_LARGE_TILES.values(), *K0_DIRECT_LARGE_TILES.values())
 K0_WIDE_TILE_B_PADDING = 32
 K0_WIDE_TILE_PADDING_SWEEP = range(0, 97, 8)
 
@@ -232,13 +233,14 @@ def build(args):
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
     geometries = []
-    if args.include_multifragment or args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
+    if (args.include_multifragment or args.include_32x64 or args.include_32x64_256
+            or args.include_32x64_mfma32 or args.include_large_tiles or args.include_256_tiles):
         manifest["geometry_schema"] = 1
     if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64", K0_WIDE_TILE, None, None, None, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64-256", K0_WIDE_TILE_256, None, None, None, None))
-    if args.include_32x64_mfma32 or args.include_multifragment:
+    if args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles:
         padding_values = [None, *(padding for padding in dict.fromkeys(args.lds_b_padding or ())
                                   if padding != K0_WIDE_TILE_B_PADDING)]
         tail_strategies = [None, *dict.fromkeys(args.lds_tail or ())]
@@ -248,12 +250,22 @@ def build(args):
             shapes["32x64-256-mfma32"] = K0_WIDE_TILE_256
         if args.include_multifragment:
             shapes.update(K0_MULTIFRAGMENT_TILES)
+        if args.include_large_tiles:
+            shapes.update(K0_LARGE_TILES)
         geometries.extend((shape, geometry, padding, tail, b_read, None)
                           for (shape, geometry), padding, tail, b_read
                           in itertools.product(shapes.items(), padding_values, tail_strategies, b_reads))
-        geometry = K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"]
-        geometries.extend(("64x64-256-mfma32", geometry, None, None, b_read, copy)
-                          for copy, b_read in itertools.product(dict.fromkeys(args.lds_copy or ()), b_reads))
+        compact_shapes = {}
+        if args.include_multifragment:
+            compact_shapes["64x64-256-mfma32"] = K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"]
+        if args.include_large_tiles:
+            compact_shapes["128x128-512-mfma32"] = K0_LARGE_TILES["128x128-512-mfma32"]
+        geometries.extend((shape, geometry, None, None, b_read, copy)
+                          for (shape, geometry), copy, b_read
+                          in itertools.product(compact_shapes.items(), dict.fromkeys(args.lds_copy or ()), b_reads))
+    if args.include_256_tiles:
+        geometries.extend((shape, geometry, None, None, "transpose", "direct128")
+                          for shape, geometry in K0_DIRECT_LARGE_TILES.items())
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -666,12 +678,15 @@ def run_benchmark(args):
                 raise ValueError(f"Unsupported or missing geometry for {name}")
             padding = item.get("lds_b_padding_bytes", K0_WIDE_TILE_B_PADDING)
             if (type(padding) is not int or padding not in K0_WIDE_TILE_PADDING_SWEEP
-                    or ("lds_b_padding_bytes" in item and geometry not in (K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values()))):
+                    or ("lds_b_padding_bytes" in item and geometry not in (K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values(), *K0_LARGE_TILES.values()))):
                 raise ValueError(f"Unsupported LDS B padding for {name}")
             copy = item.get("lds_copy")
             prefetch = item.get("prefetch")
             if copy is not None and (copy not in ("register128", "direct128", "interleaved128") or prefetch not in (0, 1, 2)
-                    or geometry != K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"] or "lds_b_padding_bytes" in item):
+                    or (geometry not in (K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"],
+                                         K0_LARGE_TILES["128x128-512-mfma32"])
+                        and not (geometry in K0_DIRECT_LARGE_TILES.values() and copy == "direct128"))
+                    or "lds_b_padding_bytes" in item):
                 raise ValueError(f"Unsupported LDS copy for {name}")
             inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry,
                           lds_b_padding=padding, lds_copy=copy, prefetch=prefetch)
@@ -812,7 +827,11 @@ def main():
     prepare.add_argument("--include-32x64-256", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes")
     prepare.add_argument("--lds-copy", choices=("register128", "direct128", "interleaved128"), action="append",
-                         help="add aligned compact 128-bit LDS transfer for the 64x64 tile")
+                         help="add aligned compact 128-bit LDS transfer for square tiles")
+    prepare.add_argument("--include-large-tiles", action="store_true",
+                         help="include gfx950 128x64, 64x128 and 128x128 MFMA32 tiles with 512 work-items")
+    prepare.add_argument("--include-256-tiles", action="store_true",
+                         help="include gfx950 256x128 and 256x256 compact direct LDS experiments")
     prepare.add_argument("--include-multifragment", action="store_true",
                          help="include gfx950 64x32 and 64x64 MFMA32 tiles with 256 work-items")
     prepare.add_argument("--include-32x64-mfma32", action="store_true",
@@ -900,12 +919,13 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if args.lds_copy and not args.include_multifragment:
-                parser.error("--lds-copy requires --include-multifragment")
+            if args.lds_copy and not (args.include_multifragment or args.include_large_tiles):
+                parser.error("--lds-copy requires --include-multifragment or --include-large-tiles")
             if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not (
-                    args.include_32x64_mfma32 or args.include_multifragment):
+                    args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles):
                 parser.error("LDS variants require --include-32x64-mfma32 or --include-multifragment")
-            if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32 or args.include_multifragment) and (
+            if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32
+                    or args.include_multifragment or args.include_large_tiles or args.include_256_tiles) and (
                 args.target != "gfx950" or args.staging != ["wide"] or ((args.include_32x64 or args.include_32x64_256) and args.prefetch != [2])
                 or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail
             ):

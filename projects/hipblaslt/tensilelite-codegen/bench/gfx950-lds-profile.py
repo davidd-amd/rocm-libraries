@@ -15,6 +15,8 @@ from rocjitsu_profile import profile_dispatch
 
 
 WORKLOADS = {
+    "large-aligned": (256, 256, 224),
+    "large-k-tail": (256, 256, 225),
     "aligned": (64, 128, 224),
     "k-tail": (64, 128, 225),
     "misaligned-k-tail": (64, 128, 225),

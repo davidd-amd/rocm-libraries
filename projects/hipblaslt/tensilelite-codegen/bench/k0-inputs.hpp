@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../app/k0-configuration.hpp"
 #include "../app/k0-conversion-contract.hpp"
 
 #include <array>
@@ -18,6 +19,26 @@ namespace k0_bench {
 
 inline constexpr unsigned tile = 32;
 inline constexpr unsigned threads = 256;
+struct launch_geometry {
+    unsigned rows, columns, threads;
+    constexpr bool operator==(const launch_geometry&) const = default;
+};
+
+constexpr bool valid_gfx950_geometry(launch_geometry shape) {
+    constexpr std::array configurations{
+        tensilelite::app::k0_configuration, tensilelite::app::k0_32x64_configuration, tensilelite::app::k0_32x64_256_configuration,
+        tensilelite::app::k0_64x32_256_mfma32_configuration, tensilelite::app::k0_64x64_256_mfma32_configuration,
+        tensilelite::app::k0_128x64_512_mfma32_configuration, tensilelite::app::k0_64x128_512_mfma32_configuration,
+        tensilelite::app::k0_128x128_512_mfma32_configuration, tensilelite::app::k0_256x128_512_mfma32_configuration,
+        tensilelite::app::k0_256x256_1024_mfma32_configuration,
+    };
+    for (const auto& config : configurations) {
+        if (shape == launch_geometry{config.macro_tile[0], config.macro_tile[1], config.max_workgroup_size})
+            return true;
+    }
+    return false;
+}
+
 inline constexpr float unwritten = -12345678.0f;
 
 struct workload {
