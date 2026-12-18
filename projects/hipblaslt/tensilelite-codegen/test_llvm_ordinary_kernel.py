@@ -321,6 +321,24 @@ def run_checks(args, work):
                 or metadata_contract(transposed_notes)['args'] != metadata_contract(inspection)['args']):
             raise ValueError('transposing LDS loads must change the opcode and preserve the resources and ABI')
 
+        for shape in ('64x32', '64x64'):
+            request = f'k0-{shape}-256-mfma32'
+            for prefetch in range(3):
+                geometry_image = work / f'{shape}-p{prefetch}.s'
+                repeat = work / f'{shape}-p{prefetch}-repeat.s'
+                for path in (geometry_image, repeat):
+                    subprocess.run([args.program, '--emit-config', request, '--output', path,
+                                    '--prefetch', str(prefetch), '--lds-b-read', 'transpose'], check=True)
+                require_equal_bytes(geometry_image.read_bytes(), repeat.read_bytes(), f'{shape} prefetch {prefetch}')
+                notes = assemble(args, geometry_image, geometry_image.with_suffix('.o'))
+                contract = metadata_contract(notes)
+                expected_lds = 14848 if shape == '64x32' else 25344
+                if (kernel_descriptor(notes)['lds'] != expected_lds
+                        or contract['args'] != metadata_contract(inspection)['args']
+                        or contract['kernel']['max_flat_workgroup_size'] != '256'
+                        or 'ds_read_b64_tr_b16 ' not in geometry_image.read_text()):
+                    raise ValueError(f'{shape} prefetch {prefetch} changed the resources or launch ABI')
+
         for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
             result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',
                                      '--lds-b-padding', padding], capture_output=True)

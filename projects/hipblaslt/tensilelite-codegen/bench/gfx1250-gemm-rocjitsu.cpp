@@ -175,6 +175,7 @@ struct gemm_replay_options
     unsigned stagger = 0;
     bool align_first_batch_operands = false;
     unsigned gfx950_threads = 0;
+    unsigned gfx950_tile_rows = 32;
     unsigned gfx950_tile_columns = 64;
     bool collect_metrics = false;
 };
@@ -217,7 +218,7 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     const auto target = options.gfx950_threads
         ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX1250;
     if (options.gfx950_threads)
-        packet.groups = ((packet.m + 31) / 32) *
+        packet.groups = ((packet.m + options.gfx950_tile_rows - 1) / options.gfx950_tile_rows) *
             ((packet.n + options.gfx950_tile_columns - 1) / options.gfx950_tile_columns) * packet.batches;
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
@@ -273,7 +274,8 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     return check_gemm(profile, image, symbol, workload, k0_bench::problem(workload), options);
 }
 
-void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol, unsigned threads)
+void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol,
+                            unsigned threads, unsigned tile_rows = 32, unsigned tile_columns = 64)
 {
     constexpr k0_bench::workload geometry_cases[]{
         {"exact-32x64", 32, 64, 96},
@@ -282,18 +284,22 @@ void check_gfx950_wide_tile(const char* profile, const char* image, const char* 
         {"column-fragment-boundary", 31, 17, 19, 2},
         {"last-column-fragment", 29, 49, 31, 2, 0, 0, 1, 1},
         {"aligned-rows-and-k-tail", 32, 64, 225, 2},
+        {"both-fragment-edges", 65, 67, 129, 2, 0, 0, 0, 0, 1},
         {"staggered-pipeline", 64, 128, 224, 2},
         {"null-input-alpha-zero", 33, 65, 35, 2, 0, 0, 0, 0, 2, 0},
     };
     for (const auto& workload : geometry_cases)
         check_gemm(profile, image, symbol, workload,
                    {.high_addresses = true, .stagger = workload.name == "staggered-pipeline" ? 16u : 0u,
-                    .gfx950_threads = threads});
+                    .gfx950_threads = threads, .gfx950_tile_rows = tile_rows,
+                    .gfx950_tile_columns = tile_columns});
     const k0_bench::workload pointer_batches{"distinct-pointer-batches", 33, 65, 97, 2};
     check_gemm(profile, image, symbol, pointer_batches,
-               {.pointer_array = true, .align_first_batch_operands = true, .gfx950_threads = threads});
+               {.pointer_array = true, .align_first_batch_operands = true, .gfx950_threads = threads, .gfx950_tile_rows = tile_rows,
+                    .gfx950_tile_columns = tile_columns});
     if (!check_gemm(profile, image, symbol, pointer_batches,
-                    {.pointer_array = true, .wrong_second_a = true, .gfx950_threads = threads}))
+                    {.pointer_array = true, .wrong_second_a = true, .gfx950_threads = threads,
+                     .gfx950_tile_rows = tile_rows, .gfx950_tile_columns = tile_columns}))
         throw std::runtime_error("wrong second-batch A base did not fail the gfx950 batch oracle");
     std::cout << "wrong second-batch A base rejected by the gfx950 CPU GEMM comparison\n";
 }
@@ -1173,23 +1179,35 @@ int main(int argc, char** argv)
             check_gfx950_wide_tile(argv[1], argv[2], argv[3], threads == "256" ? 256 : 512);
             return 0;
         }
-        if ((argc == 7 || argc == 8) && std::string_view(argv[4]) == "--gfx950-instruction-profile") {
-            const std::string_view threads(argv[5]), columns(argv[6]);
-            if ((threads != "256" && threads != "512") || (columns != "32" && columns != "64")
-                || (threads == "512" && columns != "64"))
-                throw std::invalid_argument("expected gfx950 geometry 256 32, 256 64, or 512 64");
+        if (argc == 8 && std::string_view(argv[4]) == "--gfx950-tile") {
+            const std::string_view threads(argv[5]), rows(argv[6]), columns(argv[7]);
+            if (threads != "256" || rows != "64" || (columns != "32" && columns != "64"))
+                throw std::invalid_argument("gfx950 tile replay requires 256 work-items and a 64x32 or 64x64 tile");
+            check_gfx950_wide_tile(argv[1], argv[2], argv[3], 256, 64, columns == "32" ? 32 : 64);
+            return 0;
+        }
+        const bool explicit_rows = argc == 9;
+        if ((argc == 7 || argc == 8 || explicit_rows)
+            && std::string_view(argv[4]) == "--gfx950-instruction-profile") {
+            const std::string_view threads(argv[5]), rows = explicit_rows ? argv[6] : "32",
+                                   columns = argv[explicit_rows ? 7 : 6];
+            if ((threads != "256" && threads != "512") || (rows != "32" && rows != "64")
+                || (columns != "32" && columns != "64")
+                || (threads == "512" && (rows != "32" || columns != "64")))
+                throw std::invalid_argument("invalid gfx950 instruction profile geometry");
             constexpr k0_bench::workload workloads[]{
                 {"aligned", 64, 128, 224},
                 {"k-tail", 64, 128, 225},
                 {"misaligned-k-tail", 64, 128, 225, 1, 1},
                 {"n-edge", 64, 129, 224},
             };
-            const std::string_view name = argc == 8 ? argv[7] : "aligned";
+            const std::string_view name = argc >= 8 ? argv[argc - 1] : "aligned";
             const auto workload = std::ranges::find(workloads, name, &k0_bench::workload::name);
             if (workload == std::end(workloads))
                 throw std::invalid_argument("expected gfx950 workload aligned, k-tail, misaligned-k-tail, or n-edge");
             check_gemm(argv[1], argv[2], argv[3], *workload,
                        {.gfx950_threads = threads == "256" ? 256u : 512u,
+                        .gfx950_tile_rows = rows == "32" ? 32u : 64u,
                         .gfx950_tile_columns = columns == "32" ? 32u : 64u, .collect_metrics = true});
             return 0;
         }
@@ -1199,7 +1217,7 @@ int main(int argc, char** argv)
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
-                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | "
+                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile 256 64 32|64 | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout]");
         for (const auto& workload : cases)

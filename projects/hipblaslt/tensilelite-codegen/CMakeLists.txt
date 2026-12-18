@@ -434,7 +434,8 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            set(replay_geometries 32x64 32x64-256 32x64-256-mfma32 32x64-256-mfma32-transpose)
+            set(replay_geometries 32x64 32x64-256 32x64-256-mfma32 32x64-256-mfma32-transpose
+                64x32-256-mfma32 64x64-256-mfma32 64x64-256-mfma32-transpose)
             if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
                 list(APPEND replay_geometries 32x64-256-mfma32-guarded 32x64-256-mfma32-separate)
             endif()

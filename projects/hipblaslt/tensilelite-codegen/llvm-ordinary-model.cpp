@@ -137,14 +137,21 @@ int main(int argc, char** argv)
                                  selection == "32x64-256-mfma32" ||
                                  selection == "32x64-256-mfma32-guarded" ||
                                  selection == "32x64-256-mfma32-separate" ||
-                                 selection == "32x64-256-mfma32-transpose")) {
+                                 selection == "32x64-256-mfma32-transpose" ||
+                                 selection == "64x32-256-mfma32" || selection == "64x64-256-mfma32" ||
+                                 selection == "64x64-256-mfma32-transpose")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             if (selection == "32x64")
                 config = app::k0_32x64_configuration;
             else if (selection == "32x64-256")
                 config = app::k0_32x64_256_configuration;
             else {
-                config = app::k0_32x64_256_mfma32_configuration;
+                if (selection.starts_with("64x32"))
+                    config = app::k0_64x32_256_mfma32_configuration;
+                else if (selection.starts_with("64x64"))
+                    config = app::k0_64x64_256_mfma32_configuration;
+                else
+                    config = app::k0_32x64_256_mfma32_configuration;
                 if (selection.ends_with("-guarded"))
                     config.tail_staging = kernel::lds_tail_staging::guarded;
                 else if (selection.ends_with("-separate"))

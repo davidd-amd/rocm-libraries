@@ -17,9 +17,13 @@ inline constexpr kernel::configuration k0_32x64_configuration{
     kernel::global_read_prefetch::two_blocks_ahead};
 inline constexpr kernel::request k0_32x64_request{kernel::target::gfx950,1,k0_32x64_configuration};
 
-inline constexpr kernel::configuration k0_32x64_256_configuration{
-    {32,64},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout,
-    kernel::global_read_prefetch::two_blocks_ahead};
+inline constexpr auto k0_32x64_256_configuration = [] {
+    auto config = k0_32x64_configuration;
+    config.workgroup[1] = 8;
+    config.max_workgroup_size = 256;
+    config.wave_fragments = {1, 2};
+    return config;
+}();
 inline constexpr kernel::request k0_32x64_256_request{kernel::target::gfx950,2,k0_32x64_256_configuration};
 
 inline constexpr auto k0_32x64_256_mfma32_configuration = [] {
@@ -29,6 +33,24 @@ inline constexpr auto k0_32x64_256_mfma32_configuration = [] {
 }();
 inline constexpr kernel::request k0_32x64_256_mfma32_request{
     kernel::target::gfx950,3,k0_32x64_256_mfma32_configuration};
+
+inline constexpr auto k0_64x32_256_mfma32_configuration = [] {
+    auto config = k0_32x64_256_mfma32_configuration;
+    config.macro_tile = {64, 32};
+    config.wave_fragments = {2, 1};
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_256_mfma32_request{
+    kernel::target::gfx950,4,k0_64x32_256_mfma32_configuration};
+
+inline constexpr auto k0_64x64_256_mfma32_configuration = [] {
+    auto config = k0_32x64_256_mfma32_configuration;
+    config.macro_tile = {64, 64};
+    config.wave_fragments = {2, 2};
+    return config;
+}();
+inline constexpr kernel::request k0_64x64_256_mfma32_request{
+    kernel::target::gfx950,5,k0_64x64_256_mfma32_configuration};
 
 constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
     return bytes <= 96 && bytes % 8 == 0;

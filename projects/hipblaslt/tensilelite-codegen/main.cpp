@@ -111,9 +111,9 @@ int main(int argc,char** argv) {
         const int output_args = argc >= 4 && std::string_view(argv[3]) == "--target" ? 7 : 5;
         const auto output = argc >= output_args ? parse_output_arguments(output_args, argv) : std::nullopt;
         if (!output) {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
-                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH [--lds-b-padding BYTES] [--lds-tail guarded|separate] [--lds-b-read transpose]\n";
+                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH [--lds-b-padding BYTES] [--lds-tail guarded|separate] [--lds-b-read transpose] [--prefetch 0|1|2]\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -121,10 +121,18 @@ int main(int argc,char** argv) {
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
-        if (config == "k0-32x64-256-mfma32" && output->processor == tensilelite::kernel::target::gfx950) {
-            auto request = app::k0_32x64_256_mfma32_request;
+        const auto mfma32_request = [&]() -> std::optional<tensilelite::kernel::request> {
+            if (config == "k0-32x64-256-mfma32") return app::k0_32x64_256_mfma32_request;
+            if (config == "k0-64x32-256-mfma32") return app::k0_64x32_256_mfma32_request;
+            if (config == "k0-64x64-256-mfma32") return app::k0_64x64_256_mfma32_request;
+            return std::nullopt;
+        }();
+        if (mfma32_request && output->processor == tensilelite::kernel::target::gfx950) {
+            auto request = *mfma32_request;
             auto& options = *request.options;
+            using tensilelite::kernel::global_read_prefetch;
             using tensilelite::kernel::lds_tail_staging;
+            bool prefetch_selected = false;
             for (int index = output_args; index < argc; index += 2) {
                 if (index + 1 == argc) {
                     std::cerr << "Missing value for " << argv[index] << '\n';
@@ -146,6 +154,10 @@ int main(int argc,char** argv) {
                         return 2;
                     }
                     options.tail_staging = value == "guarded" ? lds_tail_staging::guarded : lds_tail_staging::separate;
+                } else if (option == "--prefetch" && !prefetch_selected &&
+                           value.size() == 1 && value.front() >= '0' && value.front() <= '2') {
+                    options.prefetch_global_read = static_cast<global_read_prefetch>(value.front() - '0');
+                    prefetch_selected = true;
                 } else if (option == "--lds-b-read" && !options.transpose_lds_b && value == "transpose") {
                     options.transpose_lds_b = true;
                 } else {
@@ -180,7 +192,7 @@ int main(int argc,char** argv) {
         if(config=="k0-16x16") return emit(app::k0_16x16_request);
         if(config=="k0-32x64") return emit(app::k0_32x64_request);
         if(config=="k0-32x64-256") return emit(app::k0_32x64_256_request);
-        if(config=="k0-32x64-256-mfma32") return emit(app::k0_32x64_256_mfma32_request);
+        if(mfma32_request) return emit(*mfma32_request);
         std::cerr<<"Unsupported configuration: "<<argv[2]<<'\n';
         return 2;
     }
