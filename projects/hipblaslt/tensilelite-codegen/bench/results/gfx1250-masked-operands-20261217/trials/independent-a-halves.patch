@@ -1,0 +1,42 @@
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-ordinary-reduction.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-ordinary-reduction.cpp
+@@ -113 +113 @@
+-                           llvm::Value* k_tile, llvm::Value* limit_k, llvm::Value* row_offset,
++                           [[maybe_unused]] llvm::Value* k_tile, llvm::Value* limit_k, llvm::Value* row_offset,
+@@ -115,0 +116,34 @@
++#ifdef TL_EXPERIMENT_GFX1250_A_HALVES
++    const auto read_half = [&](llvm::Value* k) -> llvm::Value* {
++        auto* before = ir.GetInsertBlock();
++        auto* function = before->getParent();
++        auto& context = ir.getContext();
++        auto* wide = llvm::BasicBlock::Create(context, "operand.a.half.wide", function);
++        auto* scalar = llvm::BasicBlock::Create(context, "operand.a.half.scalar", function);
++        auto* join = llvm::BasicBlock::Create(context, "operand.a.half.ready", function);
++        auto* address = ir.CreateGEP(ir.getHalfTy(), base, ir.CreateAdd(row_offset, k));
++        auto* raw_address = ir.CreatePtrToInt(address, ir.getInt64Ty());
++        auto* aligned = ir.CreateICmpEQ(ir.CreateAnd(raw_address, 15), ir.getInt64(0));
++        auto* end = ir.CreateAdd(k, ir.getInt64(wmma_fragment_width));
++        auto* complete = ir.CreateICmpULE(end, limit_k);
++        ir.CreateCondBr(ir.CreateAnd(valid_row, ir.CreateAnd(aligned, complete)), wide, scalar);
++        ir.SetInsertPoint(wide);
++        auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), wmma_fragment_width);
++        auto* packed = ir.CreateAlignedLoad(type, address, llvm::Align(16));
++        ir.CreateBr(join);
++        ir.SetInsertPoint(scalar);
++        auto* partial = load_vector(ir, base, k, limit_k, row_offset, ir.getInt64(1), valid_row,
++                                    wmma_fragment_width, 0);
++        auto* scalar_end = ir.GetInsertBlock();
++        ir.CreateBr(join);
++        ir.SetInsertPoint(join);
++        auto* result = ir.CreatePHI(type, 2);
++        result->addIncoming(packed, wide);
++        result->addIncoming(partial, scalar_end);
++        return result;
++    };
++    auto* lower = read_half(first_k);
++    auto* upper = read_half(ir.CreateAdd(first_k, ir.getInt64(2 * wmma_fragment_width)));
++    return ir.CreateShuffleVector(lower, upper, std::array{0, 1, 2, 3, 4, 5, 6, 7,
++                                                          8, 9, 10, 11, 12, 13, 14, 15});
++#else
+@@ -144,0 +179 @@
++#endif

@@ -99,6 +99,32 @@ llvm::Value* load_vector(ir_builder& ir, llvm::Value* base, llvm::Value* first_k
     return result;
 }
 
+llvm::Value* load_a_fragment(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
+                             llvm::Value* limit_k, llvm::Value* row_offset, llvm::Value* valid_row,
+                             unsigned width = 16, unsigned second_eight_gap = 8) {
+#ifdef TL_LLVM_GFX1250_MASKED_A
+    if (width == 16 && second_eight_gap == 8) {
+        auto* half = ir.getHalfTy();
+        auto* type = llvm::FixedVectorType::get(half, wmma_fragment_width);
+        auto* lanes = llvm::ConstantDataVector::get(ir.getContext(),
+            std::array<std::uint64_t, wmma_fragment_width>{0, 1, 2, 3, 4, 5, 6, 7});
+        const auto splat = [&](llvm::Value* value) { return ir.CreateVectorSplat(wmma_fragment_width, value); };
+        const auto read = [&](llvm::Value* k) {
+            auto* indices = ir.CreateAdd(splat(k), lanes);
+            auto* valid = ir.CreateAnd(splat(valid_row), ir.CreateICmpULT(indices, splat(limit_k)));
+            auto* address = ir.CreateGEP(half, base, ir.CreateAdd(row_offset, k));
+            return ir.CreateMaskedLoad(type, address, llvm::Align(2), valid, llvm::Constant::getNullValue(type));
+        };
+        auto* lower = read(first_k);
+        auto* upper = read(ir.CreateAdd(first_k, ir.getInt64(2 * wmma_fragment_width)));
+        return ir.CreateShuffleVector(lower, upper, std::array{0, 1, 2, 3, 4, 5, 6, 7,
+                                                              8, 9, 10, 11, 12, 13, 14, 15});
+    }
+#endif
+    return load_vector(ir, base, first_k, limit_k, row_offset, ir.getInt64(1), valid_row,
+                       width, second_eight_gap);
+}
+
 llvm::Value* load_aligned_a(ir_builder& ir, llvm::Value* address)
 {
     auto* fragment = llvm::FixedVectorType::get(ir.getHalfTy(), wmma_fragment_width);
@@ -132,8 +158,7 @@ llvm::Value* load_gfx1250_a(ir_builder& ir, llvm::Value* base, llvm::Value* firs
     ir.CreateBr(join);
 
     ir.SetInsertPoint(scalar);
-    auto* scalar_values = load_vector(ir, base, first_k, limit_k, row_offset,
-                                     ir.getInt64(1), valid_row, 16, 8);
+    auto* scalar_values = load_a_fragment(ir, base, first_k, limit_k, row_offset, valid_row);
     auto* scalar_done = ir.GetInsertBlock();
     ir.CreateBr(join);
 
@@ -325,8 +350,7 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
     auto* a_values = staging.wide_a
         ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row)
-        : load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
-                      valid_row, width, second_eight_gap);
+        : load_a_fragment(ir, a.base, first_k, limit_k, a_row, valid_row, width, second_eight_gap);
     auto* b_values = staging.b.active()
         ? load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)[0]
         : load_vector(ir, b.base, first_k, limit_k, b_column, ir.CreateZExt(b.stride, word),
@@ -460,7 +484,7 @@ wmma_operand_fragments fetch_wmma_fragments(ir_builder& ir, const extents& size,
         auto* valid = ir.CreateICmpULT(next.row, size.m);
         fragments.a[i] = staging.wide_a
             ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit, row, valid)
-            : load_vector(ir, a.base, first_k, limit, row, ir.getInt64(1), valid, 16, 8);
+            : load_a_fragment(ir, a.base, first_k, limit, row, valid);
     }
     if (lane.wave_fragments.columns == 1)
         return fragments;

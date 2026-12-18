@@ -307,8 +307,9 @@ def build(args):
         placements.append("wide-k-tail")
     publish_modes = ("early", "alternating")
     layouts = ("padded", "compact") if args.compare_compact_lds else ("padded",)
-    for mode, lto, backend, placement, layout in itertools.product(
-            staging, lto_modes, backend_levels, placements, layouts):
+    masks = (False, True) if args.compare_masked_a else (False,)
+    for mode, lto, backend, placement, layout, masked_a in itertools.product(
+            staging, lto_modes, backend_levels, placements, layouts, masks):
         if mode != "wide" and placement != "default":
             continue
         tree_name = mode if lto == "on" else f"{mode}-lto-off"
@@ -320,6 +321,8 @@ def build(args):
             tree_name += "-wide-k-tail"
         if layout == "compact":
             tree_name += "-compact-lds"
+        if masked_a:
+            tree_name += "-masked-a"
         tree = (args.build_dir or args.output / "build") / tree_name
         device_clang = [f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}"] if lto == "on" else []
         checked("cmake", "-S", SOURCE, "-B", tree,
@@ -334,6 +337,7 @@ def build(args):
                 f"-DTL_LLVM_K0_ALTERNATE_LOAD_REGISTERS={'ON' if placement == 'alternating' else 'OFF'}",
                 f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
                 f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}",
+                f"-DTL_LLVM_GFX1250_MASKED_A={'ON' if masked_a else 'OFF'}",
                 f"-DTL_LLVM_GFX1250_K0_TRANSPOSE_B={'ON' if mode == 'wide-transpose' else 'OFF'}",
                 f"-DTL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B={'ON' if mode == 'wide-lds-transpose' else 'OFF'}")
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
@@ -356,6 +360,8 @@ def build(args):
                 name += "-compact-lds"
             if copy32:
                 name += f"-lds-{copy32}"
+            if masked_a:
+                name += "-masked-a"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
             command = [generator, "--emit-k0-yaml", request, "--target", args.target]
             generator_options = ("--lds-copy", copy32) if copy32 else ("--scheduler", scheduler)
@@ -396,6 +402,8 @@ def build(args):
                                                            args.generation_rounds, generator_options=generator_options)
             if not legacy:
                 profile.update(staging=mode, prefetch=prefetch, lto=lto, backend_opt=backend)
+                if masked_a:
+                    profile["masked_a"] = True
             if named_scheduler:
                 profile["scheduler"] = scheduler
             if args.compare_early_publish:
@@ -734,6 +742,8 @@ def run_benchmark(args):
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
         geometry = item.get("geometry")
+        if "masked_a" in item and (target != "gfx1250" or item["masked_a"] is not True):
+            raise ValueError(f"Invalid masked A profile {name}")
         shift = item.get("lds_b_xor_shift")
         if "lds_b_xor_shift" in item and (
             schema != 1 or target != "gfx950" or type(shift) is not int or shift not in range(5)
@@ -949,6 +959,8 @@ def main():
                          help="add alternating loop phases to the early LDS publication comparison")
     prepare.add_argument("--compare-compact-lds", action="store_true",
                          help="add a two-bank LDS layout without periodic operand padding")
+    prepare.add_argument("--compare-masked-a", action="store_true",
+                         help="compare standard gfx1250 A edge loads with LLVM masked loads")
     prepare.add_argument("--compare-wide-k-tail", action="store_true",
                          help="add wide full-K blocks with a scalar tail for gfx90a K0 with prefetch 1")
     for command in (verify, benchmark, trace):
@@ -1000,6 +1012,8 @@ def main():
                 parser.error("--jobs must be positive")
             if args.matrix and (args.prefetch or args.lto):
                 parser.error("--matrix selects all prefetch and LTO combinations")
+            if args.compare_masked_a and args.target != "gfx1250":
+                parser.error("--compare-masked-a requires gfx1250")
             if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
                 parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
             if args.target != "gfx1250" and any(stage in ("wide-transpose", "wide-lds-transpose")

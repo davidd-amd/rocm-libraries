@@ -2835,6 +2835,11 @@ and 64×64 K0 tiles at PGR1 and PGR2. The
 shows how reusing A and B fragments changes the instruction count,
 registers and LDS for each tile.
 
+Use `--compare-masked-a` to include an LLVM masked-load variant for
+A at M and K edges. The [masked load report](results/gfx1250-masked-operands-20261217/README.md)
+shows where instruction counts improved and where the original version
+remains the better control.
+
 ### Prepare gfx1250 images for a hardware comparison
 
 From the standalone generator directory, build up to 48 K0 profiles

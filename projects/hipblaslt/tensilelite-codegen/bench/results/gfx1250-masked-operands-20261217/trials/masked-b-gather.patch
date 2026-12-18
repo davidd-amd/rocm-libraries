@@ -1,0 +1,46 @@
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-ordinary-reduction.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-ordinary-reduction.cpp
+@@ -82,0 +83,28 @@
++#if defined(TL_EXPERIMENT_WMMA_MASKED_A) || defined(TL_EXPERIMENT_WMMA_MASKED_B)
++llvm::Value* load_masked_half_wmma(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
++                                  llvm::Value* limit_k, llvm::Value* group_offset,
++                                  llvm::Value* stride, llvm::Value* valid_group, bool contiguous) {
++    auto* half = ir.getHalfTy();
++    auto* type = llvm::FixedVectorType::get(half, wmma_fragment_width);
++    const auto splat = [&](llvm::Value* value) { return ir.CreateVectorSplat(wmma_fragment_width, value); };
++    auto* lanes = llvm::ConstantDataVector::get(ir.getContext(),
++        std::array<std::uint64_t, wmma_fragment_width>{0, 1, 2, 3, 4, 5, 6, 7});
++    auto* zero = llvm::Constant::getNullValue(type);
++    const auto read = [&](llvm::Value* k) {
++        auto* indices = ir.CreateAdd(splat(k), lanes);
++        auto* valid = ir.CreateAnd(splat(valid_group), ir.CreateICmpULT(indices, splat(limit_k)));
++        if (contiguous) {
++            auto* address = ir.CreateGEP(half, base, ir.CreateAdd(group_offset, k));
++            return ir.CreateMaskedLoad(type, address, llvm::Align(2), valid, zero);
++        }
++        auto* index = ir.CreateAdd(splat(group_offset), ir.CreateMul(indices, splat(stride)));
++        auto* addresses = ir.CreateGEP(half, base, index);
++        return ir.CreateMaskedGather(type, addresses, llvm::Align(2), valid, zero);
++    };
++    auto* lower = read(first_k);
++    auto* upper = read(ir.CreateAdd(first_k, ir.getInt64(2 * wmma_fragment_width)));
++    return ir.CreateShuffleVector(lower, upper, std::array{0, 1, 2, 3, 4, 5, 6, 7,
++                                                          8, 9, 10, 11, 12, 13, 14, 15});
++}
++#endif
++
+@@ -87,0 +116,14 @@
++#if defined(TL_EXPERIMENT_WMMA_MASKED_A) || defined(TL_EXPERIMENT_WMMA_MASKED_B)
++    if (width == 16 && second_eight_gap == 8) {
++        const auto* constant_stride = llvm::dyn_cast<llvm::ConstantInt>(stride_k);
++        const bool contiguous = constant_stride != nullptr && constant_stride->isOne();
++#ifdef TL_EXPERIMENT_WMMA_MASKED_A
++        if (contiguous)
++            return load_masked_half_wmma(ir, base, first_k, limit_k, group_offset, stride_k, valid_group, true);
++#endif
++#ifdef TL_EXPERIMENT_WMMA_MASKED_B
++        if (!contiguous)
++            return load_masked_half_wmma(ir, base, first_k, limit_k, group_offset, stride_k, valid_group, false);
++#endif
++    }
++#endif
