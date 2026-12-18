@@ -167,6 +167,15 @@ trade-off. [All 324 modeled dispatches across 108 images](k0-gfx950-geometry-mod
 
 ## gfx1250 grouped K1 staging and tile choice
 
+All 196 gfx1250 K1 images assembled, repeated byte for byte and passed
+the 144-byte launch ABI check. The set covers six staging modes, four
+tile shapes and prefetch 1 and 2, plus the scalar 16×16 prefetch-0
+control, at O1/O2 with device LTO on and off. The packed and external
+routes each passed aligned, skewed and 129-record fixtures with mixed
+epilogues. Across the matrix, rocJitsu matched 9,690,632 output values to
+CPU GEMM and preserved 8,475,040 padding slots.
+[Per-image ABI, hashes and verification counts](k1-gfx1250-cpu.tsv)
+
 **Time both scalar and transposing B loads on the 32×32 tile.** The
 32×32 scalar image executed fewer modeled wave instructions on the skewed
 nine-record workload, while the transposing image used fewer VGPRs
