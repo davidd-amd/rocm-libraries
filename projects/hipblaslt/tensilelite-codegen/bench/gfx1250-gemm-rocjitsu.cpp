@@ -1113,12 +1113,7 @@ int main(int argc, char** argv)
                 throw std::invalid_argument("expected packed|external and aligned|holdout|late-records");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             if (workload_name == "late-records") {
-                std::array<k0_bench::workload, 129> records;
-                records.fill({"empty", 0, 16, 32});
-                records[5] = {"early", 16, 16, 128};
-                records[64] = {"middle", 16, 32, 64};
-                records[128] = {"late", 32, 16, 96};
-                check_grouped(argv[1], argv[2], argv[3], records, route,
+                check_grouped(argv[1], argv[2], argv[3], k1_bench::late_workloads, route,
                               {.high_addresses = true, .collect_metrics = true});
                 return 0;
             }

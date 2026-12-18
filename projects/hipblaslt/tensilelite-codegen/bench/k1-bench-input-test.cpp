@@ -89,6 +89,13 @@ int main() {
     };
     constexpr unsigned screen_starts[]{0, 1, 5};
     constexpr unsigned skewed_starts[]{0, 1, 26, 30, 34, 94, 95, 101, 104};
+    const auto late_starts = [] {
+        std::array<unsigned, 129> offsets{};
+        offsets[64] = 1;
+        offsets[128] = 3;
+        return offsets;
+    }();
+    check(k1_bench::late_workloads, late_starts, 5);
     check(k1_bench::workloads, screen_starts, 8);
     check(k1_bench::skewed_workloads, skewed_starts, 116);
 }

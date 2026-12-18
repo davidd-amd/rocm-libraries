@@ -21,4 +21,4 @@ An alternative 16-byte load of each packed header saved five scalar loads in the
 
 [Tile rounding counts](tile-rounding.tsv) · [16-byte header load counts](header-load.tsv)
 
-To compare on a gfx1250 GPU, build the same generator twice with `TL_LLVM_GFX1250_K1_STAGING=wide-transpose` and set `TL_LLVM_K1_64BIT_TILE_ROUNDING` to `OFF` and `ON`. Run the [K1 correctness and timing commands](../../README.md) with the same prefetch setting, toolchain and fixture for both images.
+To compare on a gfx1250 GPU, build the same generator twice with `TL_LLVM_GFX1250_K1_STAGING=wide-transpose` and set `TL_LLVM_K1_64BIT_TILE_ROUNDING` to `OFF` and `ON`. Run the [K1 correctness and timing commands](../../README.md) with the same prefetch setting, toolchain and fixture for both images. Use `--late-records` for the 129-record case. The runner verifies both grouped routes before recording any timings and rejects a receipt with a missing record or incorrect workgroup count.

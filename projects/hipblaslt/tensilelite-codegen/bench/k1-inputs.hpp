@@ -36,6 +36,15 @@ inline constexpr k0_bench::workload skewed_workloads[] = {
     {"late-batched-beta", 47, 19, 33, 2, 1, 0, 0, 0, 2},
 };
 
+inline constexpr auto late_workloads = [] {
+    std::array<k0_bench::workload, 129> records;
+    records.fill({"empty", 0, 16, 32});
+    records[5] = {"early", 16, 16, 128};
+    records[64] = {"middle", 16, 32, 64};
+    records[128] = {"late", 32, 16, 96};
+    return records;
+}();
+
 inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
 inline constexpr auto config = tensilelite::app::k1_configuration;
 inline constexpr auto packed_layout = tensilelite::codegen::k0::grouped_layout;
@@ -78,8 +87,10 @@ struct grouped_launch {
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             auto& input = inputs[i];
             auto* record = records.data() + prefix + i * stride;
+            const auto record_groups = workgroups(input);
             if (packed) {
-                std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &groups, sizeof(groups));
+                const auto start = record_groups == 0 ? 0u : groups;
+                std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &start, sizeof(start));
                 const auto* payload = reinterpret_cast<const std::byte*>(&input) + launch_header_bytes;
                 std::memcpy(record, payload, packed_layout.size);
             } else {
@@ -109,7 +120,7 @@ struct grouped_launch {
                 put(field::activation_beta, output.activation_beta);
                 put(field::activation_type, output.activation_type);
             }
-            groups += workgroups(input);
+            groups += record_groups;
         }
     }
 

@@ -224,6 +224,10 @@ int run(int argc, char** argv) {
         workloads = k1_bench::aligned_workloads;
         --argc;
         ++argv;
+    } else if (argc > 1 && std::string_view(argv[1]) == "--late-records") {
+        workloads = k1_bench::late_workloads;
+        --argc;
+        ++argv;
     }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
     if ((target != "gfx90a" && target != "gfx950" && target != "gfx1250")

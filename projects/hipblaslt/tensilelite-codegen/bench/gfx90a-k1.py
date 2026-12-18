@@ -22,6 +22,7 @@ BENCH = Path(__file__).resolve().parent
 REFERENCE = SOURCE / "tests/fixtures/k1/kernel.s"
 PROFILES = ("packed", "external", "hipblaslt")
 ALIGNED_RECORDS = ("16x16", "32x16", "16x32")
+LATE_RECORDS = tuple({5: "early", 64: "middle", 128: "late"}.get(index, "empty") for index in range(129))
 SKEWED_RECORDS = ("tiny-tail", "many-tiles", "skinny-batched", "both-edges-beta",
                   "large-batched", "tiny-beta", "three-batches", "n-edge-tail",
                   "late-batched-beta")
@@ -123,7 +124,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
 
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
-                 baseline=None, skewed_records=False, aligned_records=False):
+                 baseline=None, skewed_records=False, aligned_records=False, late_records=False):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -151,6 +152,13 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
         if names != ALIGNED_RECORDS:
             raise ValueError("Expected all three aligned grouped records in dispatch order")
         fixture = "aligned-three-records"
+    elif late_records:
+        if names != LATE_RECORDS:
+            raise ValueError("Expected all 129 grouped records, including the three nonempty records in order")
+        expected_groups = {5: "1", 64: "2", 128: "2"}
+        if any(problem[-1] != expected_groups.get(i, "0") for i, problem in enumerate(problems)):
+            raise ValueError("K1 late-record workgroup counts differ from the fixture")
+        fixture = "late-129-records"
     else:
         if len(names) != 3 or len(set(names)) != 3:
             raise ValueError("Expected all three grouped GEMM records in the verification")
@@ -194,6 +202,8 @@ def fixture_args(args):
         return ["--aligned-records"]
     if args.skewed_records:
         return ["--skewed-records"]
+    if args.late_records:
+        return ["--late-records"]
     return []
 
 
@@ -209,7 +219,7 @@ def verify(args, image, symbol):
     if result.returncode:
         raise ValueError(result.stderr.strip() or f"K1 comparison exited {result.returncode}")
     return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only,
-                        skewed_records=args.skewed_records, aligned_records=args.aligned_records)
+                        skewed_records=args.skewed_records, aligned_records=args.aligned_records, late_records=args.late_records)
 
 
 def load_matrix(manifest, target, llvm):
@@ -254,7 +264,7 @@ def run_matrix(args):
         route_receipt = read_receipt(result.stdout, args.rounds, args.warmups, args.target,
                                      cpu_only=args.cpu_only, image_profiles=images,
                                      baseline=spec["baseline"], skewed_records=args.skewed_records,
-                                     aligned_records=args.aligned_records)
+                                     aligned_records=args.aligned_records, late_records=args.late_records)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
         if first := receipt["routes"].get("packed"):
             if route_receipt["device"] != first["device"] or route_receipt["problems"] != first["problems"]:
@@ -283,6 +293,8 @@ def main():
     fixtures = parser.add_mutually_exclusive_group()
     fixtures.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
     fixtures.add_argument("--aligned-records", action="store_true", help="use the three fully aligned GEMM records")
+    fixtures.add_argument("--late-records", action="store_true",
+                          help="use 129 grouped records with work in only records 5, 64 and 128 (zero-based)")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,
                         help="record host generation, assembly and link wall times")

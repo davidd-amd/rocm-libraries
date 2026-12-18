@@ -62,6 +62,21 @@ class MatrixReceiptTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(list(reversed(records)))
 
+    def test_late_group_order_and_counts(self):
+        groups = {5: "1", 64: "2", 128: "2"}
+        records = ["\t".join(("problem", name, *("1",) * 13, groups.get(index, "0")))
+                   for index, name in enumerate(k1.LATE_RECORDS)]
+        def read(selected):
+            return k1.read_receipt("\n".join([self.device, *selected, *self.rows()[4:]]),
+                                   3, 5, cpu_only=True, image_profiles=self.profiles, baseline="stock",
+                                   late_records=True)
+        self.assertEqual(read(records)["fixture"], "late-129-records")
+        with self.assertRaises(ValueError):
+            read(list(reversed(records)))
+        records[126] = records[126][:-1] + "1"
+        with self.assertRaises(ValueError):
+            read(records)
+
     def test_single_image_receipt(self):
         rows = self.rows(("packed", "external"))[:-1]
         result = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True)
