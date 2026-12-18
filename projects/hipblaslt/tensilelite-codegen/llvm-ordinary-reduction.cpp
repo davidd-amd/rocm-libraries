@@ -433,7 +433,7 @@ llvm::Value* update_wmma_fragments(ir_builder& ir, const traversal& lane,
     for (unsigned i = 0; i < lane.wave_fragments.rows; ++i) {
         auto* prior = accumulator_fragment(ir, accumulator, i, wmma_accumulator_elements);
         auto* next = emit_wave32_wmma(ir, {values.a[i], values.b}, prior);
-        result = ir.CreateInsertVector(vector, result, next, i * wmma_accumulator_elements);
+        result = ir.CreateInsertVector(vector, result, next, ir.getInt64(i * wmma_accumulator_elements));
     }
     return result;
 }

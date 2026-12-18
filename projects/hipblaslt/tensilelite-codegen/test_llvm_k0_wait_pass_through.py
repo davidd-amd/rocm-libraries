@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from k0_wait_queue_audit import load_checker, make_plan, verify_checker
 from test_k0_composition import metadata_contract
-from test_llvm_k0_yaml_prefetch import K0_YAML, verify_gfx90a_pair
+from test_llvm_k0_yaml_prefetch import K0_YAML, verify_cdna_pair
 from test_llvm_ordinary_kernel import assemble
 
 
@@ -126,8 +126,8 @@ def verify_case(args, work, env, command, label, expected, *, check_wide=False):
     if result.stderr.splitlines() != witness_lines:
         raise ValueError(f"Unexpected repeat wait adapter result for {label}: {result.stderr!r}")
     argument_bytes, lds_bytes = (144, 6528) if args.k1 else (176, 12672)
-    verify_gfx90a_pair(args, stock, adapted, expected, argument_bytes, lds_bytes)
-    verify_gfx90a_pair(args, adapted, repeated, expected, argument_bytes, lds_bytes)
+    verify_cdna_pair(args, stock, adapted, expected, argument_bytes, lds_bytes)
+    verify_cdna_pair(args, adapted, repeated, expected, argument_bytes, lds_bytes)
     print(f"{label}: preserved full assembly, ELF, and the gfx90a launch ABI")
 
     if check_wide:
