@@ -165,7 +165,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
-    const auto banks = config.operand_copy == kernel::lds_operand_copy::direct_128
+    const auto banks = kernel::direct_lds_copy(config.operand_copy)
         ? static_cast<unsigned>(prefetch) + 1 : 2;
     const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
     const auto staging = id == kernel::configuration_id::k0

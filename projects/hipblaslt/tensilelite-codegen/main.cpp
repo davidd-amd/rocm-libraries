@@ -162,9 +162,9 @@ int main(int argc,char** argv) {
                     options.prefetch_global_read = static_cast<global_read_prefetch>(value.front() - '0');
                     prefetch_selected = true;
                 } else if (option == "--lds-copy" && options.operand_copy == lds_operand_copy::ordinary &&
-                           (value == "register128" || value == "direct128")) {
-                    options.operand_copy = value == "direct128" ? lds_operand_copy::direct_128
-                                                               : lds_operand_copy::register_128;
+                           (value == "register128" || value == "direct128" || value == "interleaved128")) {
+                    options.operand_copy = value == "register128" ? lds_operand_copy::register_128 :
+                        value == "direct128" ? lds_operand_copy::direct_128 : lds_operand_copy::interleaved_128;
                 } else if (option == "--lds-b-read" && !options.transpose_lds_b && value == "transpose") {
                     options.transpose_lds_b = true;
                 } else {

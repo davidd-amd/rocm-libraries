@@ -148,7 +148,7 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
         b_padded = b_bytes if lds_copy else b_bytes + (b_bytes // 256) * lds_b_padding
         align = lambda size: (size + 127) // 128 * 128
         bank_bytes = 1 << (align(a_padded) + align(b_padded) - 1).bit_length()
-        banks = prefetch + 1 if lds_copy == "direct128" else 2
+        banks = prefetch + 1 if lds_copy in ("direct128", "interleaved128") else 2
         expected_lds = (banks - 1) * bank_bytes + align(a_padded) + b_padded
     else:
         expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
@@ -353,6 +353,8 @@ def build(args):
                 profile["geometry"] = {"macro_tile": [32, 32], "threads": 256}
             manifest["profiles"][name] = profile
             for shape, geometry, padding, tail, b_read, copy in geometries:
+                if copy == "interleaved128" and prefetch == 0:
+                    continue
                 wide_name = f"{name}-{shape}"
                 wide_options = []
                 if padding is not None:
@@ -381,7 +383,7 @@ def build(args):
                         raise ValueError(f"{wide_name} requires 32-element MFMA reduction")
                     if ("ds_read_b64_tr_b16 " in instructions) != (b_read == "transpose"):
                         raise ValueError(f"{wide_name} does not match the requested B LDS read method")
-                    if ("global_load_lds_dwordx4 " in instructions) != (copy == "direct128"):
+                    if ("global_load_lds_dwordx4 " in instructions) != (copy in ("direct128", "interleaved128")):
                         raise ValueError(f"{wide_name} does not match the requested LDS copy method")
                 wide_descriptor = inspect_image(
                     llvm, outputs[2], reference, args.target, geometry=geometry,
@@ -667,7 +669,7 @@ def run_benchmark(args):
                 raise ValueError(f"Unsupported LDS B padding for {name}")
             copy = item.get("lds_copy")
             prefetch = item.get("prefetch")
-            if copy is not None and (copy not in ("register128", "direct128") or prefetch not in (0, 1, 2)
+            if copy is not None and (copy not in ("register128", "direct128", "interleaved128") or prefetch not in (0, 1, 2)
                     or geometry != K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"] or "lds_b_padding_bytes" in item):
                 raise ValueError(f"Unsupported LDS copy for {name}")
             inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry,
@@ -808,7 +810,7 @@ def main():
     prepare.add_argument("--include-32x64", action="store_true", help="include the gfx950 32x64 geometry diagnostic")
     prepare.add_argument("--include-32x64-256", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes")
-    prepare.add_argument("--lds-copy", choices=("register128", "direct128"), action="append",
+    prepare.add_argument("--lds-copy", choices=("register128", "direct128", "interleaved128"), action="append",
                          help="add aligned compact 128-bit LDS transfer for the 64x64 tile")
     prepare.add_argument("--include-multifragment", action="store_true",
                          help="include gfx950 64x32 and 64x64 MFMA32 tiles with 256 work-items")

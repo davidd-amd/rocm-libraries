@@ -108,10 +108,15 @@ result<generated> generate(const request& selection) {
     if (config.transpose_lds_b && !wide_mfma)
         return diagnostic{error_code::invalid_configuration, "Transposing LDS reads require gfx950 K0 MFMA32"};
 
+    if (config.operand_copy == lds_operand_copy::interleaved_128 &&
+        config.prefetch_global_read == global_read_prefetch::none)
+        return diagnostic{error_code::invalid_configuration,
+            "Interleaved LDS transfers require prefetch 1 or 2"};
+
     if (config.operand_copy != lds_operand_copy::ordinary &&
         (!wide_mfma || config.macro_tile != std::array{64u, 64u} ||
          config.lds_b_padding_bytes || config.tail_staging != lds_tail_staging::scalar ||
-         (config.operand_copy != lds_operand_copy::register_128 && config.operand_copy != lds_operand_copy::direct_128)))
+         (config.operand_copy != lds_operand_copy::register_128 && !direct_lds_copy(config.operand_copy))))
         return diagnostic{error_code::invalid_configuration,
             "128-bit LDS transfers require gfx950 64x64 MFMA32, compact LDS and scalar K-edge handling"};
 

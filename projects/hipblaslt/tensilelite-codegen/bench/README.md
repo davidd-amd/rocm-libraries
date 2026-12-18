@@ -2456,6 +2456,11 @@ Run the same manifest on gfx950 for correctness and timing against the
 existing references. The [direct LDS copy report](results/gfx950-k0-direct-lds-20261217/README.md)
 shows the emitted form and the CPU replay results.
 
+The same build command accepts `--lds-copy interleaved128` for PGR1 and PGR2.
+It reads the current LDS bank before issuing direct copies into a future bank.
+The [interleaved LDS report](results/gfx950-k0-interleaved-lds-20261217/README.md)
+shows where LLVM placed the waits and which images passed the CPU checks.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

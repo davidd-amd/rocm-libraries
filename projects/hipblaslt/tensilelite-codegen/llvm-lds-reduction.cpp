@@ -181,7 +181,7 @@ void stage_tile(ir_builder& ir, const kernel::configuration& config,
                 const traversal& lane, const matrix_view& a, const matrix_view& b,
                 llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank,
                 const staging_widths& widths, bool wide_k_tail = false) {
-    if (config.operand_copy == kernel::lds_operand_copy::direct_128 && widths != scalar_widths) {
+    if (kernel::direct_lds_copy(config.operand_copy) && widths != scalar_widths) {
         const lds_copy_destination destination{layout, bank};
         load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths, false, &destination);
         return;
@@ -304,12 +304,46 @@ void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
 }
 #endif
 
+struct wave_fragments {
+    std::array<llvm::Value*, 2> a, b;
+};
+
+llvm::Value* next_lds_a(ir_builder& ir, const kernel::configuration& config,
+                        const OrdinaryLdsLayout& layout, const traversal& lane, llvm::Value* bank,
+                        llvm::Value* k_base, llvm::FixedVectorType* vector, unsigned fragment) {
+    const auto next = output_fragment(ir, lane, fragment * lane.wave_fragments.columns);
+    auto* row = ir.CreateURem(next.row, ir.getInt32(config.macro_tile[0]));
+    return read_lds_a(ir, config, layout, row, k_base, bank, vector, llvm::Align(ordinary_lds_alignment));
+}
+
+llvm::Value* next_lds_b(ir_builder& ir, const kernel::configuration& config,
+                        const OrdinaryLdsLayout& layout, const traversal& lane, llvm::Value* bank,
+                        llvm::Value* k_base, llvm::FixedVectorType* vector, unsigned fragment) {
+    const auto next = output_fragment(ir, lane, fragment);
+    auto* column = ir.CreateURem(next.operand_column, ir.getInt32(config.macro_tile[1]));
+    return read_lds_b(ir, config, layout, column, k_base, bank, vector);
+}
+
+wave_fragments read_all_fragments(ir_builder& ir, const kernel::configuration& config,
+                                  const OrdinaryLdsLayout& layout, const traversal& lane, llvm::Value* bank) {
+    const auto first = read_lds(ir, config, layout, lane, ir.getInt32(0), bank,
+                                llvm::Align(ordinary_lds_alignment));
+    auto* type = llvm::cast<llvm::FixedVectorType>(first.a->getType());
+    wave_fragments values{{first.a}, {first.b}};
+    for (unsigned m = 1; m < lane.wave_fragments.rows; ++m)
+        values.a[m] = next_lds_a(ir, config, layout, lane, bank, lane.k_lane, type, m);
+    for (unsigned n = 1; n < lane.wave_fragments.columns; ++n)
+        values.b[n] = next_lds_b(ir, config, layout, lane, bank, lane.k_lane, type, n);
+    return values;
+}
+
 llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& config,
                                   const OrdinaryLdsLayout& layout, const traversal& lane,
-                                  llvm::Value* bank, unsigned inner, llvm::Value* acc) {
+                                  llvm::Value* bank, unsigned inner, llvm::Value* acc,
+                                  const wave_fragments* ready = nullptr) {
     auto* accumulator_type = llvm::cast<llvm::FixedVectorType>(acc->getType());
-    const auto fragment = read_lds(ir, config, layout, lane, ir.getInt32(inner), bank,
-                                   llvm::Align(ordinary_lds_alignment));
+    const auto fragment = ready ? operands{ready->a[0], ready->b[0]}
+        : read_lds(ir, config, layout, lane, ir.getInt32(inner), bank, llvm::Align(ordinary_lds_alignment));
     auto* zero = ir.getInt32(0);
     const auto instruction = lane.instruction == matrix_instruction::mfma_32
         ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16 : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
@@ -319,7 +353,6 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
     if (lane.wave_fragments.size() == 1)
         return update(fragment.a, fragment.b, acc);
 
-    const auto [rows, columns] = config.macro_tile;
     const auto [fragment_rows, fragment_columns] = lane.wave_fragments;
     auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
     auto* vector = llvm::cast<llvm::FixedVectorType>(fragment.a->getType());
@@ -328,17 +361,11 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
     // Each A row fragment is shared across N and each B column fragment across M.
     for (unsigned m = 0; m < fragment_rows; ++m) {
         auto* a = fragment.a;
-        if (m) {
-            const auto next = output_fragment(ir, lane, m * fragment_columns);
-            auto* row = ir.CreateURem(next.row, ir.getInt32(rows));
-            a = read_lds_a(ir, config, layout, row, k_base, bank, vector, llvm::Align(ordinary_lds_alignment));
-        }
+        if (m)
+            a = ready ? ready->a[m] : next_lds_a(ir, config, layout, lane, bank, k_base, vector, m);
         for (unsigned n = 0; n < fragment_columns; ++n) {
-            if (!m && n) {
-                const auto next = output_fragment(ir, lane, n);
-                auto* column = ir.CreateURem(next.operand_column, ir.getInt32(columns));
-                b_fragments[n] = read_lds_b(ir, config, layout, column, k_base, bank, vector);
-            }
+            if (!m && n)
+                b_fragments[n] = ready ? ready->b[n] : next_lds_b(ir, config, layout, lane, bank, k_base, vector, n);
             const auto i = m * fragment_columns + n;
             auto* value = update(a, b_fragments[n], mfma_accumulator_fragment(ir, acc, i));
             result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
@@ -359,8 +386,9 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     const bool early_publish = publication != lds_publication::normal;
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
-    const bool prefetch_to_lds = config.operand_copy == kernel::lds_operand_copy::direct_128
+    const bool prefetch_to_lds = kernel::direct_lds_copy(config.operand_copy)
         && widths != scalar_widths && prefetch_next;
+    const bool interleaved = prefetch_to_lds && config.operand_copy == kernel::lds_operand_copy::interleaved_128;
     auto* entry = ir.GetInsertBlock();
     auto* function = entry->getParent();
     auto& context = ir.getContext();
@@ -475,6 +503,13 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* first_step = ir.CreateMul(index, ir.getInt64(steps_per_block));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
     const auto upcoming = emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(steps_per_block)));
+    std::optional<wave_fragments> operands;
+    if (interleaved) {
+        // Read the current bank before issuing the next bank's global copies.
+        operands = read_all_fragments(ir, config, layout, lane, bank);
+        ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
+        ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
+    }
     prefetched_tile queued;
     if (prefetch_to_lds) {
         const auto distance = queued_block ? 2 : 1;
@@ -483,6 +518,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.SetInsertPoint(prefetch);
         auto* ready_bank = lds_bank(ir, layout, storage, ir.CreateAdd(index, ir.getInt64(distance)));
         stage_tile(ir, config, layout, size, lane, a, b, workitem, ahead.k_tile, ready_bank, widths);
+        if (interleaved)
+            ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
     } else if (prefetch_next) {
@@ -510,7 +547,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
     }
-    auto* after_first = compute_lds_fragment(ir, config, layout, lane, bank, 0, accumulator);
+    auto* after_first = compute_lds_fragment(ir, config, layout, lane, bank, 0, accumulator,
+                                             operands ? &*operands : nullptr);
     llvm::Value* result = after_first;
     if (second) {
         auto* first_end = ir.GetInsertBlock();

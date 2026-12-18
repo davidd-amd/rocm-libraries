@@ -339,8 +339,8 @@ def run_checks(args, work):
                         or 'ds_read_b64_tr_b16 ' not in geometry_image.read_text()):
                     raise ValueError(f'{shape} prefetch {prefetch} changed the resources or launch ABI')
 
-        for copy in ('register128', 'direct128'):
-            for prefetch in range(3):
+        for copy in ('register128', 'direct128', 'interleaved128'):
+            for prefetch in range(1 if copy == 'interleaved128' else 0, 3):
                 lds_image = work / f'64x64-{copy}-p{prefetch}.s'
                 result = subprocess.run([args.program, '--emit-config', 'k0-64x64-256-mfma32',
                                          '--output', lds_image, '--prefetch', str(prefetch), '--lds-copy', copy],
@@ -351,11 +351,17 @@ def run_checks(args, work):
                     continue
                 result.check_returncode()
                 notes = assemble(args, lds_image, lds_image.with_suffix('.o'))
-                expected_lds = 8192 * (prefetch + 1 if copy == 'direct128' else 2)
+                expected_lds = 8192 * (prefetch + 1 if copy != 'register128' else 2)
                 if (kernel_descriptor(notes)['lds'] != expected_lds
                         or metadata_contract(notes)['args'] != metadata_contract(inspection)['args']
-                        or ('global_load_lds_dwordx4 ' in lds_image.read_text()) != (copy == 'direct128')):
+                        or ('global_load_lds_dwordx4 ' in lds_image.read_text()) != (copy != 'register128')):
                     raise ValueError(f'{copy} prefetch {prefetch} changed the transfer, LDS size or launch ABI')
+
+        result = subprocess.run([args.program, '--emit-config', 'k0-64x64-256-mfma32',
+                                 '--output', rejected / 'kernel.s', '--prefetch', '0',
+                                 '--lds-copy', 'interleaved128'], capture_output=True)
+        if result.returncode == 0 or b'require prefetch 1 or 2' not in result.stderr or list(rejected.iterdir()):
+            raise ValueError('Interleaved LDS transfer accepted a launch with no prefetch')
 
         for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
             result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',

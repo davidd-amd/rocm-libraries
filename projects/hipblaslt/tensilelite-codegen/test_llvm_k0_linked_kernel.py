@@ -508,7 +508,7 @@ def run_replay(args, work):
                  Case(1, 1, 3, 1), Case(31, 47, 95, 2, alpha=3, beta=2),
                  Case(32, 64, 0, 1, beta=1),
                  Case(29, 53, 95, 2, beta=2, scale=True, bias_type=4, activation=5))
-        direct_copy = "-direct128-" in selection
+        direct_copy = any(tag in selection for tag in ("-direct128-", "-interleaved128-"))
         alignments = (8, 8) if direct_copy else (4, 4)
         copies = library.cpu_wide_load_count
         copies.restype = ct.c_uint
@@ -566,7 +566,8 @@ def main():
                   "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate",
                   "32x64-256-mfma32-transpose", "64x32-256-mfma32", "64x64-256-mfma32",
                   "64x64-256-mfma32-transpose", "64x64-256-mfma32-direct128-p0",
-                  "64x64-256-mfma32-direct128-p2"):
+                  "64x64-256-mfma32-direct128-p2", "64x64-256-mfma32-interleaved128-p1",
+                  "64x64-256-mfma32-interleaved128-p2"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
