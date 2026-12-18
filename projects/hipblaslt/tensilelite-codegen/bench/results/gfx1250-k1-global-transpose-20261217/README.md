@@ -43,8 +43,11 @@ pipelining. Both remain explicit options.
   crosses prefetch 1 and 2, backends O1 and O2, and device LTO on and off.
   Each image reproduces its assembly, object and linked image.
 - Both packed and external routes match CPU GEMM and preserve output
-  padding for ordinary groups, mixed epilogues and groups with up to
-  129 records. The assembly check traces each group's transposed B
+  padding. Across the eight transpose images, 70,784 grid dispatches
+  cover all K lengths from 0 through 223, prefetch entry and drain,
+  ordinary and late mapping boundaries, and groups up to 129 records.
+  Both routes also pass the separate mixed-epilogue and corruption
+  checks. The assembly check traces each group's transposed B
   registers to its WMMA instruction. The prefetch-1 entry waits for the
   first tile with four younger loads still in flight. Prefetch 2
   steps through waits at eight, four and zero.

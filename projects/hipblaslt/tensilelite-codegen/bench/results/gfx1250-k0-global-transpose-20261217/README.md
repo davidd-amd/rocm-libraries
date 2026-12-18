@@ -35,6 +35,10 @@ conversion kernel and direct output with mixed epilogues. Moving a
 transposing load by 16 bytes makes the first aligned output -28
 instead of 27, and the CPU comparison rejects it.
 
+All 12 direct images also pass 660 prefetch cases each. Three
+additional O2 images with LTO off cover 34,992 seeded fractional GEMM
+and padding checks above 4 GiB and 2,340 partial mapping dispatches.
+
 Fifteen control images reproduce their assembly, assembled objects
 and code objects byte for byte with this option enabled. The controls
 cover gfx1250 K1, gfx950 K0 and K1 and the 16×16 control, gfx942 K0,
