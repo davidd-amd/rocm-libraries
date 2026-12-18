@@ -174,14 +174,14 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     constexpr unsigned elements_per_lane = 4;
     const bool wave32 = uses_wave32(instruction);
     const unsigned wave_size = wave32 ? 32 : 64;
-    const auto tile_fragments = (tile_m / matrix_tile) * (tile_n / matrix_tile);
-    const auto waves = config.max_workgroup_size / wave_size;
-    const auto column_fragments = waves ? tile_fragments / waves : 0;
+    const auto [fragment_rows, fragment_columns] = config.wave_fragments;
     if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
-        tile_m == 0 || tile_n == 0 || tile_m % matrix_m || tile_n % matrix_n ||
-        config.max_workgroup_size % wave_size || !column_fragments ||
-        tile_fragments != waves * column_fragments || (tile_n / matrix_n) % column_fragments ||
-        (column_fragments > 1 && wave32))
+        fragment_rows < 1 || fragment_rows > 2 || fragment_columns < 1 || fragment_columns > 2 ||
+        (wave32 && config.wave_fragments.size() != 1) ||
+        tile_m == 0 || tile_n == 0 || tile_m % (matrix_m * fragment_rows) ||
+        tile_n % (matrix_n * fragment_columns) || config.max_workgroup_size % wave_size ||
+        (tile_m / (matrix_m * fragment_rows)) * (tile_n / (matrix_n * fragment_columns)) !=
+            config.max_workgroup_size / wave_size)
         throw std::invalid_argument("ordinary LLVM traversal requires 16x16 wave tiles matching the matrix instruction");
 
     const auto groups = [&](llvm::Value* extent, unsigned tile, llvm::StringRef name) -> llvm::Value* {
@@ -208,11 +208,13 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
 
     auto* lane = ir.CreateURem(workitem, ir.getInt32(wave_size));
     auto* wave = ir.CreateUDiv(workitem, ir.getInt32(wave_size));
-    auto* waves_m = ir.getInt32(tile_m / matrix_m);
+    auto* waves_m = ir.getInt32(tile_m / (matrix_m * fragment_rows));
     auto* wave_m = ir.CreateURem(wave, waves_m);
     auto* wave_n = ir.CreateUDiv(wave, waves_m);
-    if (column_fragments > 1)
-        wave_n = ir.CreateMul(wave_n, ir.getInt32(column_fragments));
+    if (fragment_rows > 1)
+        wave_m = ir.CreateMul(wave_m, ir.getInt32(fragment_rows));
+    if (fragment_columns > 1)
+        wave_n = ir.CreateMul(wave_n, ir.getInt32(fragment_columns));
     auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_m));
     auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_m));
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
@@ -239,12 +241,16 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
             ir.CreateAdd(column_base, output_column_offset, "output.column"),
             operand_k_offset,
             split_index, count, tile_x, tile_y, groups_m, instruction == matrix_instruction::wmma_16 ? 2u : 1u,
-            instruction, column_fragments};
+            instruction, config.wave_fragments};
 }
 
-traversal column_fragment(ir_builder& ir, traversal lane, unsigned fragment) {
-    if (fragment) {
-        auto* offset = ir.getInt32(fragment * matrix_fragment_columns);
+traversal output_fragment(ir_builder& ir, traversal lane, unsigned fragment) {
+    const auto row = fragment / lane.wave_fragments.columns;
+    const auto column = fragment % lane.wave_fragments.columns;
+    if (row)
+        lane.row = ir.CreateAdd(lane.row, ir.getInt32(row * matrix_tile));
+    if (column) {
+        auto* offset = ir.getInt32(column * matrix_fragment_columns);
         lane.operand_column = ir.CreateAdd(lane.operand_column, offset);
         lane.output_column = ir.CreateAdd(lane.output_column, offset);
     }

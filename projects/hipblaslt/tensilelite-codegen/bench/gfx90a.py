@@ -105,8 +105,11 @@ def build_toolchain(args, llvm, config, *, device_clang):
 
 K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
 K0_WIDE_TILE_256 = {"macro_tile": [32, 64], "threads": 256}
-K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256)
-K0_WIDE_TILE_LDS = 14976
+K0_MULTIFRAGMENT_TILES = {
+    "64x32-256-mfma32": {"macro_tile": [64, 32], "threads": 256},
+    "64x64-256-mfma32": {"macro_tile": [64, 64], "threads": 256},
+}
+K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values())
 K0_WIDE_TILE_B_PADDING = 32
 K0_WIDE_TILE_PADDING_SWEEP = range(0, 97, 8)
 
@@ -137,11 +140,18 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    # The 32×64 tile contains sixteen 256-byte B intervals in the last LDS bank.
-    wide_tile_lds = K0_WIDE_TILE_LDS + 16 * (lds_b_padding - K0_WIDE_TILE_B_PADDING)
-    expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
-                    else wide_tile_lds if geometry in K0_WIDE_TILES
-                    else 8192 if lds_layout == "compact" else 12672)
+    if geometry in K0_WIDE_TILES:
+        # DepthU is 32 FP16 values. A pads each 128 bytes; B pads each 256 bytes.
+        rows, columns = geometry["macro_tile"]
+        a_bytes, b_bytes = rows * 64, columns * 64
+        a_padded = a_bytes + (a_bytes // 128) * 8
+        b_padded = b_bytes + (b_bytes // 256) * lds_b_padding
+        align = lambda size: (size + 127) // 128 * 128
+        bank_bytes = 1 << (align(a_padded) + align(b_padded) - 1).bit_length()
+        expected_lds = bank_bytes + align(a_padded) + b_padded
+    else:
+        expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
+                        else 8192 if lds_layout == "compact" else 12672)
     if descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
     symbol = actual["kernel"]["name"]
@@ -221,18 +231,25 @@ def build(args):
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
     geometries = []
-    if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
+    if args.include_multifragment or args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         manifest["geometry_schema"] = 1
+    if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64", K0_WIDE_TILE, None, None, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64-256", K0_WIDE_TILE_256, None, None, None))
-    if args.include_32x64_mfma32:
+    if args.include_32x64_mfma32 or args.include_multifragment:
         padding_values = [None, *(padding for padding in dict.fromkeys(args.lds_b_padding or ())
                                   if padding != K0_WIDE_TILE_B_PADDING)]
         tail_strategies = [None, *dict.fromkeys(args.lds_tail or ())]
         b_reads = (None, args.lds_b_read) if args.lds_b_read else (None,)
-        geometries.extend(("32x64-256-mfma32", K0_WIDE_TILE_256, padding, tail, b_read)
-                          for padding, tail, b_read in itertools.product(padding_values, tail_strategies, b_reads))
+        shapes = {}
+        if args.include_32x64_mfma32:
+            shapes["32x64-256-mfma32"] = K0_WIDE_TILE_256
+        if args.include_multifragment:
+            shapes.update(K0_MULTIFRAGMENT_TILES)
+        geometries.extend((shape, geometry, padding, tail, b_read)
+                          for (shape, geometry), padding, tail, b_read
+                          in itertools.product(shapes.items(), padding_values, tail_strategies, b_reads))
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -344,6 +361,10 @@ def build(args):
                     wide_options.extend(("--lds-b-read", b_read))
                 outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
                 wide_command = [generator, "--emit-config", f"k0-{shape}", "--target", args.target]
+                if shape.endswith("-mfma32") and prefetch != 2:
+                    wide_options.extend(("--prefetch", str(prefetch)))
+                if not shape.endswith("-mfma32") and prefetch != 2:
+                    continue
                 publish_image(wide_command, llvm, args.target, outputs, generator_options=wide_options)
                 if shape.endswith("-mfma32"):
                     instructions = outputs[0].read_text()
@@ -629,7 +650,7 @@ def run_benchmark(args):
                 raise ValueError(f"Unsupported or missing geometry for {name}")
             padding = item.get("lds_b_padding_bytes", K0_WIDE_TILE_B_PADDING)
             if (type(padding) is not int or padding not in K0_WIDE_TILE_PADDING_SWEEP
-                    or ("lds_b_padding_bytes" in item and geometry != K0_WIDE_TILE_256)):
+                    or ("lds_b_padding_bytes" in item and geometry not in (K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values()))):
                 raise ValueError(f"Unsupported LDS B padding for {name}")
             inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry,
                           lds_b_padding=padding)
@@ -769,6 +790,8 @@ def main():
     prepare.add_argument("--include-32x64", action="store_true", help="include the gfx950 32x64 geometry diagnostic")
     prepare.add_argument("--include-32x64-256", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes")
+    prepare.add_argument("--include-multifragment", action="store_true",
+                         help="include gfx950 64x32 and 64x64 MFMA32 tiles with 256 work-items")
     prepare.add_argument("--include-32x64-mfma32", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes and the wider MFMA variant")
     prepare.add_argument("--lds-b-padding", type=int, choices=K0_WIDE_TILE_PADDING_SWEEP, action="append",
@@ -851,13 +874,16 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not args.include_32x64_mfma32:
-                parser.error("LDS variants require --include-32x64-mfma32")
-            if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32) and (
-                args.target != "gfx950" or args.staging != ["wide"] or args.prefetch != [2]
+            if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not (
+                    args.include_32x64_mfma32 or args.include_multifragment):
+                parser.error("LDS variants require --include-32x64-mfma32 or --include-multifragment")
+            if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32 or args.include_multifragment) and (
+                args.target != "gfx950" or args.staging != ["wide"]
+                or ((args.include_32x64 or args.include_32x64_256) and args.prefetch != [2])
                 or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail
             ):
-                parser.error("32x64 geometry requires gfx950, --staging wide, --prefetch 2 and padded default publication")
+                parser.error("geometry comparisons require gfx950, --staging wide and padded default publication; "
+                             "MFMA16 requires --prefetch 2")
             staging = args.staging or DEFAULT_STAGING
             prefetches = args.prefetch or ((0, 1, 2) if args.matrix else (2,))
             if args.compare_early_publish and ("wide" not in staging or 2 not in prefetches):

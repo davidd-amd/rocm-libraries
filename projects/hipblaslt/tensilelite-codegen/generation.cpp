@@ -39,6 +39,10 @@ result<generated> generate(const request& selection) {
             wide_tile = &app::k0_32x64_256_configuration;
         else if (selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index)
             wide_tile = &app::k0_32x64_256_mfma32_configuration;
+        else if (selection.solution_index == app::k0_64x32_256_mfma32_request.solution_index)
+            wide_tile = &app::k0_64x32_256_mfma32_configuration;
+        else if (selection.solution_index == app::k0_64x64_256_mfma32_request.solution_index)
+            wide_tile = &app::k0_64x64_256_mfma32_configuration;
     }
 #endif
     if(selection.solution_index!=0 && !wide_tile)
@@ -86,21 +90,22 @@ result<generated> generate(const request& selection) {
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
             return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
     }
-    if (wide_tile && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
-        return diagnostic{error_code::invalid_configuration,"K0 32x64 requires PrefetchGlobalRead 2"};
+    const bool wide_mfma = wide_tile && config.mfma[2] == 32;
+    if (wide_tile && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
+        return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
 
     if (config.lds_b_padding_bytes &&
-        (expected != &app::k0_32x64_256_mfma32_configuration ||
+        (!wide_mfma ||
          !app::valid_k0_wide_mfma_lds_b_padding(*config.lds_b_padding_bytes)))
         return diagnostic{error_code::invalid_configuration,
-            "LDS B padding is configurable for gfx950 K0 32x64 MFMA32 in multiples of 8 through 96 bytes"};
+            "LDS B padding is configurable for gfx950 K0 MFMA32 in multiples of 8 through 96 bytes"};
 
     if (config.tail_staging != lds_tail_staging::scalar &&
-        (expected != &app::k0_32x64_256_mfma32_configuration ||
+        (!wide_mfma ||
          (config.tail_staging != lds_tail_staging::guarded && config.tail_staging != lds_tail_staging::separate)))
         return diagnostic{error_code::invalid_configuration, "Experimental LDS K tails require gfx950 K0 MFMA32"};
 
-    if (config.transpose_lds_b && expected != &app::k0_32x64_256_mfma32_configuration)
+    if (config.transpose_lds_b && !wide_mfma)
         return diagnostic{error_code::invalid_configuration, "Transposing LDS reads require gfx950 K0 MFMA32"};
 
     if (config.prefetch_global_read) {

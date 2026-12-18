@@ -24,13 +24,13 @@ WORKLOADS = {
 
 def profile_image(args, manifest, name, image, geometry, case):
     run = args.output / case / name
-    columns = geometry["macro_tile"][1]
+    tile_rows, columns = geometry["macro_tile"]
     threads = geometry["threads"]
     dispatch, lds = profile_dispatch(args.rocjitsu_runner, args.rocjitsu_config, run, "gfx950",
                                      image, manifest["symbol"], "--gfx950-instruction-profile",
-                                     str(threads), str(columns), case)
+                                     str(threads), str(tile_rows), str(columns), case)
     m, n, k = WORKLOADS[case]
-    groups = ((m + 31) // 32) * ((n + columns - 1) // columns)
+    groups = ((m + tile_rows - 1) // tile_rows) * ((n + columns - 1) // columns)
     if (dispatch["workgroup"] != [threads, 1, 1] or dispatch["workgroups"] != groups
             or dispatch["grid"] != [threads * groups, 1, 1] or dispatch["waves_per_workgroup"] != threads // 64
 ):

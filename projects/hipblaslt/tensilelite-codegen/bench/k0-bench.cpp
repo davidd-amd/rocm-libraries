@@ -115,10 +115,14 @@ struct launch_context {
     }
 };
 
+struct launch_geometry {
+    unsigned rows, columns, threads;
+};
+
 struct kernel {
     std::string_view label;
     hipFunction_t function{};
-    unsigned wide_tile_threads{};
+    std::optional<launch_geometry> geometry{};
 };
 
 // The qualified rocKE object implements row-major RCR, split-K 2 and FP32 output.
@@ -371,23 +375,27 @@ int run(int argc, char** argv) {
     if (target != "gfx90a" && target != "gfx942" && target != "gfx950" && target != "gfx1100" && target != "gfx1250")
         throw std::invalid_argument("expected --target gfx90a, gfx942, gfx950, gfx1100, or gfx1250");
     const auto threads = (target == "gfx1100" || target == "gfx1250") ? k0_bench::threads / 2 : k0_bench::threads;
-    std::unordered_map<std::string_view, unsigned> wide_tiles;
+    std::unordered_map<std::string_view, launch_geometry> wide_tiles;
     if (argc > 7 && std::string_view(argv[6]) == "--image-geometry") {
-        if (target != "gfx950") throw std::invalid_argument("32x64 diagnostics require gfx950");
+        if (target != "gfx950") throw std::invalid_argument("K0 geometry diagnostics require gfx950");
         std::string_view geometries(argv[7]);
         while (!geometries.empty()) {
             const auto separator = geometries.find(':');
-            constexpr std::string_view shape = ":32,64,";
-            if (separator == 0 || separator == std::string_view::npos
-                || !geometries.substr(separator).starts_with(shape))
-                throw std::invalid_argument("invalid 32x64 geometry");
+            if (separator == 0 || separator == std::string_view::npos)
+                throw std::invalid_argument("invalid K0 image geometry");
             const auto label = geometries.substr(0, separator);
-            geometries.remove_prefix(separator + shape.size());
-            const auto width = geometries.substr(0, 3);
-            if ((width != "256" && width != "512")
-                || !wide_tiles.emplace(label, width == "256" ? 256u : 512u).second)
-                throw std::invalid_argument("invalid or repeated 32x64 geometry");
-            geometries.remove_prefix(width.size());
+            geometries.remove_prefix(separator + 1);
+            const auto shape = geometries.substr(0, 9);
+            const auto geometry = [&]() -> launch_geometry {
+                if (shape == "32,64,512") return {32, 64, 512};
+                if (shape == "32,64,256") return {32, 64, 256};
+                if (shape == "64,32,256") return {64, 32, 256};
+                if (shape == "64,64,256") return {64, 64, 256};
+                throw std::invalid_argument("unknown K0 image geometry");
+            }();
+            if (!wide_tiles.emplace(label, geometry).second)
+                throw std::invalid_argument("repeated K0 image geometry");
+            geometries.remove_prefix(shape.size());
             if (!geometries.empty()) {
                 if (geometries.front() != ',' || geometries.size() == 1)
                     throw std::invalid_argument("invalid geometry delimiter");
@@ -558,7 +566,7 @@ int run(int argc, char** argv) {
         hip.modules.push_back(module);
         auto& current = kernels.emplace_back(kernel{argv[index]});
         if (const auto geometry = wide_tiles.extract(current.label))
-            current.wide_tile_threads = geometry.mapped();
+            current.geometry = geometry.mapped();
         check(hipModuleGetFunction(&current.function, module, argv[5]), "look up K0 symbol");
     }
     if (!wide_tiles.empty()) throw std::invalid_argument("geometry names an unloaded image");
@@ -575,7 +583,6 @@ int run(int argc, char** argv) {
         kernels.push_back({"rocke", rocke->function});
     }
     auto wide_packet = kernel_args;
-    wide_packet.groups = ((args.m + 31) / 32) * ((args.n + 63) / 64) * args.batches;
     std::size_t size = sizeof(args);
     void* ordinary_extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &kernel_args,
                            HIP_LAUNCH_PARAM_BUFFER_SIZE, &size, HIP_LAUNCH_PARAM_END};
@@ -585,9 +592,16 @@ int run(int argc, char** argv) {
         if (rocke && current.function == rocke->function) {
             rocke->launch(args, hip.stream);
         } else if (current.function) {
-            const auto local = current.wide_tile_threads ? current.wide_tile_threads : threads;
-            const auto groups = current.wide_tile_threads ? wide_packet.groups : kernel_args.groups;
-            auto* extra = current.wide_tile_threads ? wide_extra : ordinary_extra;
+            auto local = threads;
+            auto groups = kernel_args.groups;
+            auto* extra = ordinary_extra;
+            if (current.geometry) {
+                const auto [rows, columns, workitems] = *current.geometry;
+                local = workitems;
+                groups = ((args.m + rows - 1) / rows) * ((args.n + columns - 1) / columns) * args.batches;
+                wide_packet.groups = groups;
+                extra = wide_extra;
+            }
             check(hipExtModuleLaunchKernel(current.function, groups * local, 1, 1, local, 1, 1,
                                            0, hip.stream, nullptr, extra,
                                            direct_events ? hip.start : nullptr, direct_events ? hip.stop : nullptr, 0),

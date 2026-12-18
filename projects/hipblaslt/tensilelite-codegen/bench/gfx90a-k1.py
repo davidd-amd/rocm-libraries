@@ -21,6 +21,7 @@ from test_llvm_ordinary_kernel import kernel_descriptor
 BENCH = Path(__file__).resolve().parent
 REFERENCE = SOURCE / "tests/fixtures/k1/kernel.s"
 PROFILES = ("packed", "external", "hipblaslt")
+ALIGNED_RECORDS = ("16x16", "32x16", "16x32")
 SKEWED_RECORDS = ("tiny-tail", "many-tiles", "skinny-batched", "both-edges-beta",
                   "large-batched", "tiny-beta", "three-batches", "n-edge-tail",
                   "late-batched-beta")
@@ -122,7 +123,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
 
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
-                 baseline=None, skewed_records=False):
+                 baseline=None, skewed_records=False, aligned_records=False):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -145,8 +146,15 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
     if skewed_records:
         if names != SKEWED_RECORDS:
             raise ValueError("Expected all nine skewed grouped records in dispatch order")
-    elif len(names) != 3 or len(set(names)) != 3:
-        raise ValueError("Expected all three grouped GEMM records in the verification")
+        fixture = "skewed-nine-records"
+    elif aligned_records:
+        if names != ALIGNED_RECORDS:
+            raise ValueError("Expected all three aligned grouped records in dispatch order")
+        fixture = "aligned-three-records"
+    else:
+        if len(names) != 3 or len(set(names)) != 3:
+            raise ValueError("Expected all three grouped GEMM records in the verification")
+        fixture = "existing-three-records"
     device_fields = ("name", "target", "compute_units", "driver", "runtime")
     problem_fields = ("name", "m", "n", "k", "batches", "stride_a", "stride_b", "stride_c", "stride_d",
                       "batch_stride_a", "batch_stride_b", "batch_stride_c", "batch_stride_d", "beta",
@@ -154,7 +162,7 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
     receipt = {"device": dict(zip(device_fields, devices[0], strict=True)),
                "problems": [dict(zip(problem_fields, row, strict=True)) for row in problems],
                "verified_routes": verified[0],
-               "fixture": "skewed-nine-records" if skewed_records else "existing-three-records"}
+               "fixture": fixture}
     if cpu_only:
         if any(row[0] == "hipblaslt" for row in rows):
             raise ValueError("Unexpected installed solution in the CPU-only comparison")
@@ -181,11 +189,19 @@ def build_benchmark(args):
     return exe
 
 
+def fixture_args(args):
+    if args.aligned_records:
+        return ["--aligned-records"]
+    if args.skewed_records:
+        return ["--skewed-records"]
+    return []
+
+
 def verify(args, image, symbol):
     exe = build_benchmark(args)
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
-    fixture = ["--skewed-records"] if args.skewed_records else []
+    fixture = fixture_args(args)
     result = subprocess.run([exe, "--target", args.target, *reference, *fixture, str(args.device), symbol, image,
                              str(args.warmups), str(args.rounds)],
                             text=True, capture_output=True)
@@ -193,7 +209,7 @@ def verify(args, image, symbol):
     if result.returncode:
         raise ValueError(result.stderr.strip() or f"K1 comparison exited {result.returncode}")
     return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only,
-                        skewed_records=args.skewed_records)
+                        skewed_records=args.skewed_records, aligned_records=args.aligned_records)
 
 
 def load_matrix(manifest, target, llvm):
@@ -224,7 +240,7 @@ def run_matrix(args):
     images["baseline-repeat"] = images[spec["baseline"]]
     exe = build_benchmark(args)
     reference = ["--cpu-only"] if args.cpu_only else []
-    fixture = ["--skewed-records"] if args.skewed_records else []
+    fixture = fixture_args(args)
     profiles = [item for name, image in images.items() for item in (name, image)]
     receipt = {"manifest_sha256": digest(args.manifest), "target": args.target, "profiles": spec["profiles"],
                "baseline": spec["baseline"], "alias": {"baseline-repeat": spec["baseline"]}, "routes": {}}
@@ -237,7 +253,8 @@ def run_matrix(args):
             raise ValueError(result.stderr.strip() or f"K1 {route} comparison exited {result.returncode}")
         route_receipt = read_receipt(result.stdout, args.rounds, args.warmups, args.target,
                                      cpu_only=args.cpu_only, image_profiles=images,
-                                     baseline=spec["baseline"], skewed_records=args.skewed_records)
+                                     baseline=spec["baseline"], skewed_records=args.skewed_records,
+                                     aligned_records=args.aligned_records)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
         if first := receipt["routes"].get("packed"):
             if route_receipt["device"] != first["device"] or route_receipt["problems"] != first["problems"]:
@@ -263,7 +280,9 @@ def main():
     parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="gfx1250 K1 global-read lookahead")
     parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide", "wide-transpose"), default="scalar",
                         help="expected TL_LLVM_GFX1250_K1_STAGING for a prefetch build")
-    parser.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
+    fixtures = parser.add_mutually_exclusive_group()
+    fixtures.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")
+    fixtures.add_argument("--aligned-records", action="store_true", help="use the three fully aligned GEMM records")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,
                         help="record host generation, assembly and link wall times")

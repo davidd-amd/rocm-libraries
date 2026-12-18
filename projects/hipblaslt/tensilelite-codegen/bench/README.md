@@ -2411,6 +2411,28 @@ standalone benchmark with label `llvm-32x64-both` and load two copies
 of the 32×32 wide-both reference under separate labels.
 [Experiment patch](results/gfx950-llvm-geometry-20261217/llvm-32x64.patch)
 
+## Compare gfx950 K0 wave fragments
+
+The 64×32 and 64×64 LLVM K0 configurations each use 256 work-items.
+They share operands between multiple MFMA output fragments in a wave.
+Build them alongside 32×64 and vary the prefetch depth.
+
+```bash
+python3 -B bench/gfx90a.py build --target gfx950 --staging wide \
+  --prefetch 0 --prefetch 1 --prefetch 2 --lto off --lto on \
+  --include-32x64-mfma32 --include-multifragment --lds-b-padding 8 \
+  --lds-b-read transpose --output "$run_dir/gfx950-fragments"
+python3 -B bench/gfx950-lds-profile.py \
+  --manifest "$run_dir/gfx950-fragments/manifest.json" \
+  --rocjitsu-runner "$rocjitsu_build/gfx1250_gemm_replay" \
+  --rocjitsu-config "$gfx950_sim_config" --output "$run_dir/gfx950-fragments-profile"
+```
+
+Use the manifest with the existing `verify` and `run` commands on
+gfx950. It tells the benchmark how many rows, columns and work-items
+each generated kernel covers. The emulator counts and code-object
+resources are in the [wave-fragment report](results/gfx950-k0-wave-fragments-20261217/README.md).
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed
@@ -2720,12 +2742,14 @@ python3 -B bench/gfx1250-k1-profile.py \
   --baseline wide-p1 --output "$run_dir/k1-profile"
 ```
 
-On gfx1250, run the generated manifest through the grouped benchmark
-to check the installed hipBLASLt result before timing.
+On gfx1250, use the same three aligned records as the rocJitsu profile.
+The grouped benchmark compares both argument routes with CPU GEMM and
+the installed hipBLASLt result before timing. Use `--skewed-records`
+in a separate run to measure the nine-record holdout.
 
 ```bash
 python3 -B bench/gfx90a-k1.py --target gfx1250 --rocm "$rocm" \
-  --manifest "$run_dir/k1-profile/hardware-manifest.json" \
+  --manifest "$run_dir/k1-profile/hardware-manifest.json" --aligned-records \
   --output "$run_dir/k1-gpu" --rounds 31 --warmups 5
 ```
 

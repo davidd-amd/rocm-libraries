@@ -19,6 +19,14 @@ enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_block
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
 
+struct fragment_grid {
+    unsigned rows = 1;
+    unsigned columns = 1;
+
+    constexpr unsigned size() const { return rows * columns; }
+    constexpr bool operator==(const fragment_grid&) const = default;
+};
+
 struct configuration {
     std::array<unsigned,2> macro_tile;
     unsigned depth_u;
@@ -29,6 +37,7 @@ struct configuration {
     std::optional<unsigned> lds_b_padding_bytes = std::nullopt;
     lds_tail_staging tail_staging = lds_tail_staging::scalar;
     bool transpose_lds_b = false;
+    fragment_grid wave_fragments{};
 };
 
 struct request {
@@ -50,6 +59,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.workgroup!=expected.workgroup) return "workgroup";
     if(actual.mfma!=expected.mfma) return "mfma";
     if(actual.max_workgroup_size!=expected.max_workgroup_size) return "max_workgroup_size";
+    if(actual.wave_fragments!=expected.wave_fragments) return "wave_fragments";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

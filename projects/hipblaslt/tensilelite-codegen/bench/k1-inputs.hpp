@@ -18,6 +18,12 @@ inline constexpr k0_bench::workload workloads[] = {
     {"n-edge", 9, 33, 32},
 };
 
+inline constexpr k0_bench::workload aligned_workloads[] = {
+    {"16x16", 16, 16, 224},
+    {"32x16", 32, 16, 256},
+    {"16x32", 16, 32, 160},
+};
+
 inline constexpr k0_bench::workload skewed_workloads[] = {
     {"tiny-tail", 7, 9, 33},
     {"many-tiles", 79, 65, 97, 1, 1, 0},
