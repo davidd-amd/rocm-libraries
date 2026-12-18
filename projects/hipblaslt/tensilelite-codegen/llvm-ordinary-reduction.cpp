@@ -329,6 +329,8 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
         next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x16_f16,
             {accumulator_type, a_values->getType()}, {b_values, a_values, accumulator});
         break;
+    case matrix_instruction::mfma_32:
+        throw std::invalid_argument("32-wide MFMA requires the LDS reduction");
     case matrix_instruction::mfma:
         next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
             {b_values, a_values, accumulator, zero, zero, zero});

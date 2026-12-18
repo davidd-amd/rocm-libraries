@@ -138,7 +138,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
     auto* packed_gsu = entry->getArg(1);
-    const auto instruction = matrix_instruction_for(processor);
+    const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
     const auto launch = emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,

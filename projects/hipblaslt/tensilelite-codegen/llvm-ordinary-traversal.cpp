@@ -9,7 +9,7 @@
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
-constexpr unsigned matrix_tile = 16;
+constexpr unsigned matrix_tile = matrix_fragment_columns;
 
 struct division {
     llvm::Value *quotient, *remainder;
@@ -218,6 +218,8 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
     auto* output_column_offset = wave32 ? lane_group : lane_group_base;
     auto* operand_k_offset = wave32 ? ir.getInt32(0) : lane_group_base;
+    if (instruction == matrix_instruction::mfma_32)
+        operand_k_offset = ir.CreateMul(lane_group, ir.getInt32(8));
     if (instruction == matrix_instruction::wmma_32) {
         // Each half-wave starts eight K elements apart and owns eight consecutive output columns.
         auto* half_wave_base = ir.CreateMul(lane_group, ir.getInt32(8));

@@ -217,11 +217,13 @@ def build(args):
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
     geometries = []
-    if args.include_32x64 or args.include_32x64_256:
+    if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         manifest["geometry_schema"] = 1
         geometries.append(("32x64", K0_WIDE_TILE))
-    if args.include_32x64_256:
+    if args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64-256", K0_WIDE_TILE_256))
+    if args.include_32x64_mfma32:
+        geometries.append(("32x64-256-mfma32", K0_WIDE_TILE_256))
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -324,6 +326,11 @@ def build(args):
                 outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
                 wide_command = [generator, "--emit-config", f"k0-{shape}", "--target", args.target]
                 publish_image(wide_command, llvm, args.target, outputs)
+                if shape.endswith("-mfma32"):
+                    instructions = outputs[0].read_text()
+                    if ("v_mfma_f32_16x16x32_f16 " not in instructions
+                            or "v_mfma_f32_16x16x16f16 " in instructions):
+                        raise ValueError(f"{wide_name} requires 32-element MFMA reduction")
                 wide_descriptor = inspect_image(llvm, outputs[2], reference, args.target, geometry=geometry)
                 wide_hashes = tuple(digest(file) for file in outputs)
                 wide_profile = dict(profile, file=outputs[2].name, sha256=wide_hashes[2],
@@ -728,6 +735,8 @@ def main():
     prepare.add_argument("--include-32x64", action="store_true", help="include the gfx950 32x64 geometry diagnostic")
     prepare.add_argument("--include-32x64-256", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes")
+    prepare.add_argument("--include-32x64-mfma32", action="store_true",
+                         help="include both gfx950 32x64 workgroup sizes and the wider MFMA variant")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")
@@ -802,7 +811,7 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if (args.include_32x64 or args.include_32x64_256) and (
+            if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32) and (
                 args.target != "gfx950" or args.staging != ["wide"] or args.prefetch != [2]
                 or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail
             ):

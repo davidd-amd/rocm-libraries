@@ -227,6 +227,33 @@ CPU GEMM comparison detects an intentionally wrong second-batch A
 pointer. The linked-IR CTests also check the direct epilogue and both
 split-K workspace schedules, including an empty split.
 
+### Compare 16- and 32-element MFMA on the 256-thread tile
+
+Use `--include-32x64-mfma32` in place of `--include-32x64-256` to add
+the fourth image. Both 256-thread images use the same 32×64 tile,
+32-element K block, two-block prefetch, LDS allocation and launch
+packet. The wider MFMA consumes eight A and eight B values per lane
+and completes the K block with one instruction per 16×16 fragment.
+The control consumes four values per operand and needs two
+instructions per fragment.
+
+| 32×64 tile, 256 threads | Wave MFMA instructions for 4096³ | VGPRs per thread, LTO off / on | Scratch |
+| --- | ---: | ---: | ---: |
+| MFMA K=16 | 16,777,216 | 120 / 116 | 0 B |
+| MFMA K=32 | 8,388,608 | 124 / 120 | 0 B |
+
+The counts follow from 8,192 workgroups, four waves per group, two
+output fragments per wave and 128 reduction blocks. The wide-MFMA
+images assembled and passed rocJitsu and its static wait checker
+with LTO off and on. The six earlier assemblies, objects and linked
+images reproduced byte for byte. The physical GPU comparison is
+still open.
+
+For an isolated timing comparison, point `--baseline` at
+`wide-p2-lto-off-32x64-256` and look at
+`wide-p2-lto-off-32x64-256-mfma32`. Reuse the preceding rocJitsu
+command with the wide-MFMA image name and the same 256 work-items.
+
 ## CPU generation and code reuse on gfx950
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)

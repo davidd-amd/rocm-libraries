@@ -25,6 +25,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.s.barrier": "cpu_barrier",
     "llvm.amdgcn.sched.barrier": "cpu_sched_barrier",
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
+    "llvm.amdgcn.mfma.f32.16x16x32.f16": "cpu_mfma_wide_k_vector",
 }
 
 
@@ -55,7 +56,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         # Remove GPU intrinsic attributes from the CPU callbacks.
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
     text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
-    text = re.sub(r"^declare .*@cpu_mfma_vector\(.*\)\n", "", text, flags=re.M)
+    text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_)?vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
     if expected_wide_loads:
@@ -66,22 +67,24 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         if count != expected_wide_loads:
             raise ValueError(f"Expected {expected_wide_loads} wide global sites, found {count}")
         text += "\ndeclare void @cpu_record_wide_load()\n"
-    adapters = (
-        "declare void @cpu_mfma(ptr, ptr, ptr)\n"
-        "define internal <4 x float> @cpu_mfma_vector("
-        "<4 x half> %b, <4 x half> %a, <4 x float> %acc, i32 %cbsz, i32 %abid, i32 %blgp) {\n"
-        "  %b_ptr = alloca <4 x half>, align 8\n"
-        "  %a_ptr = alloca <4 x half>, align 8\n"
-        "  %acc_ptr = alloca <4 x float>, align 16\n"
-        "  store <4 x half> %b, ptr %b_ptr, align 8\n"
-        "  store <4 x half> %a, ptr %a_ptr, align 8\n"
-        "  store <4 x float> %acc, ptr %acc_ptr, align 16\n"
-        "  call void @cpu_mfma(ptr %b_ptr, ptr %a_ptr, ptr %acc_ptr)\n"
-        "  %out = load <4 x float>, ptr %acc_ptr, align 16\n"
-        "  ret <4 x float> %out\n"
-        "}\n"
-        "define void @cpu_kernel_lane(ptr %kernarg) {\n"
-    )
+    adapters = "declare void @cpu_mfma(ptr, ptr, ptr, i32)\n"
+    for name, width in (("cpu_mfma_vector", 4), ("cpu_mfma_wide_k_vector", 8)):
+        operand = f"<{width} x half>"
+        adapters += (
+            f"define internal <4 x float> @{name}("
+            f"{operand} %b, {operand} %a, <4 x float> %acc, i32 %cbsz, i32 %abid, i32 %blgp) {{\n"
+            f"  %b_ptr = alloca {operand}, align 16\n"
+            f"  %a_ptr = alloca {operand}, align 16\n"
+            f"  %acc_ptr = alloca <4 x float>, align 16\n"
+            f"  store {operand} %b, ptr %b_ptr, align 16\n"
+            f"  store {operand} %a, ptr %a_ptr, align 16\n"
+            f"  store <4 x float> %acc, ptr %acc_ptr, align 16\n"
+            f"  call void @cpu_mfma(ptr %b_ptr, ptr %a_ptr, ptr %acc_ptr, i32 {width})\n"
+            f"  %out = load <4 x float>, ptr %acc_ptr, align 16\n"
+            f"  ret <4 x float> %out\n"
+            f"}}\n"
+        )
+    adapters += "define void @cpu_kernel_lane(ptr %kernarg) {\n"
     preload = "".join(f"  %word{i}_ptr = getelementptr i32, ptr %kernarg, i64 {i}\n"
                       f"  %word{i} = load i32, ptr %word{i}_ptr, align 4\n" for i in range(4))
     args = ", ".join(f"i32 %word{i}" for i in range(4)) + ", i32 0" * 8
@@ -471,8 +474,9 @@ def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=
 def run_replay(args, work):
     ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
     ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
-    if args.k0_32x64 or args.k0_32x64_256:
-        selection, threads = ("32x64-256", 256) if args.k0_32x64_256 else ("32x64", 512)
+    if args.k0_geometry:
+        selection = args.k0_geometry
+        threads = 512 if selection == "32x64" else 256
         library = compile_replay(args, work, selection, 176)
         launch = launcher(library, threads)
         cases = (Case(32, 64, 160, 1), Case(33, 65, 97, 2, beta=1),
@@ -525,8 +529,8 @@ def main():
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
-    geometry.add_argument("--k0-32x64", action="store_true")
-    geometry.add_argument("--k0-32x64-256", action="store_true")
+    for shape in ("32x64", "32x64-256", "32x64-256-mfma32"):
+        geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")

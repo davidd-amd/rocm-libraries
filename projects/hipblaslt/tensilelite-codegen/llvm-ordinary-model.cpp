@@ -133,9 +133,15 @@ int main(int argc, char** argv)
         if (selection == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
-        } else if (argc == 3 && (selection == "32x64" || selection == "32x64-256")) {
+        } else if (argc == 3 && (selection == "32x64" || selection == "32x64-256" ||
+                                 selection == "32x64-256-mfma32")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
-            config = selection == "32x64" ? app::k0_32x64_configuration : app::k0_32x64_256_configuration;
+            if (selection == "32x64")
+                config = app::k0_32x64_configuration;
+            else if (selection == "32x64-256")
+                config = app::k0_32x64_256_configuration;
+            else
+                config = app::k0_32x64_256_mfma32_configuration;
 #else
             return 2;
 #endif

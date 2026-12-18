@@ -22,6 +22,14 @@ inline constexpr kernel::configuration k0_32x64_256_configuration{
     kernel::global_read_prefetch::two_blocks_ahead};
 inline constexpr kernel::request k0_32x64_256_request{kernel::target::gfx950,2,k0_32x64_256_configuration};
 
+inline constexpr auto k0_32x64_256_mfma32_configuration = [] {
+    auto config = k0_32x64_256_configuration;
+    config.mfma[2] = 32;
+    return config;
+}();
+inline constexpr kernel::request k0_32x64_256_mfma32_request{
+    kernel::target::gfx950,3,k0_32x64_256_mfma32_configuration};
+
 static_assert(k0_32x64_configuration.workgroup[0] * k0_32x64_configuration.workgroup[1]
               * k0_32x64_configuration.workgroup[2] == k0_32x64_configuration.max_workgroup_size);
 static_assert(k0_32x64_256_configuration.workgroup[0] * k0_32x64_256_configuration.workgroup[1]

@@ -37,6 +37,8 @@ result<generated> generate(const request& selection) {
             wide_tile = &app::k0_32x64_configuration;
         else if (selection.solution_index == app::k0_32x64_256_request.solution_index)
             wide_tile = &app::k0_32x64_256_configuration;
+        else if (selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index)
+            wide_tile = &app::k0_32x64_256_mfma32_configuration;
     }
 #endif
     if(selection.solution_index!=0 && !wide_tile)

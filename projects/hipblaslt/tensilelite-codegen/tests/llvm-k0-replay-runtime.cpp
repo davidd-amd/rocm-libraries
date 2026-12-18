@@ -7,15 +7,15 @@
 #include <cstdint>
 #include <cstdlib>
 
-enum { wavefront = 64, max_workgroup = 512, fragment = 4 };
+enum { wavefront = 64, max_workgroup = 512, output_fragment = 4, max_input_fragment = 8 };
 
 extern "C" void cpu_kernel_lane(const void* kernarg);
 
 namespace {
 
 static pthread_barrier_t barrier;
-static float a_fragments[max_workgroup][fragment];
-static float b_fragments[max_workgroup][fragment];
+static float a_fragments[max_workgroup][max_input_fragment];
+static float b_fragments[max_workgroup][max_input_fragment];
 std::atomic<unsigned> wide_loads{0};
 thread_local const void* kernarg;
 thread_local std::uint32_t group;
@@ -34,20 +34,21 @@ void cpu_sched_barrier(std::uint32_t) {}
 void cpu_record_wide_load(void) { wide_loads.fetch_add(1, std::memory_order_relaxed); }
 unsigned cpu_wide_load_count(void) { return wide_loads.load(std::memory_order_relaxed); }
 
-void cpu_mfma(const _Float16 b[fragment], const _Float16 a[fragment], float accumulator[fragment]) {
-    // One wave contributes each 16-element dot product from four source lanes.
-    for (unsigned i = 0; i < fragment; ++i) {
+void cpu_mfma(const _Float16* b, const _Float16* a, float accumulator[output_fragment],
+              unsigned k_elements_per_lane) {
+    // Four source lanes supply the K elements of each dot product.
+    for (unsigned i = 0; i < k_elements_per_lane; ++i) {
         a_fragments[lane][i] = static_cast<float>(a[i]);
         b_fragments[lane][i] = static_cast<float>(b[i]);
     }
     cpu_barrier();
     const unsigned wave = lane / wavefront * wavefront;
     const unsigned row = lane % 16;
-    const unsigned column = lane % wavefront / 16 * fragment;
-    for (unsigned i = 0; i < fragment; ++i) {
+    const unsigned column = lane % wavefront / 16 * output_fragment;
+    for (unsigned i = 0; i < output_fragment; ++i) {
         float product = 0;
         for (unsigned group_k = 0; group_k < 4; ++group_k) {
-            for (unsigned inner = 0; inner < fragment; ++inner)
+            for (unsigned inner = 0; inner < k_elements_per_lane; ++inner)
                 product += a_fragments[wave + group_k * 16 + row][inner] *
                            b_fragments[wave + group_k * 16 + column + i][inner];
         }

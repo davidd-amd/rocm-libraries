@@ -434,7 +434,7 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            foreach(geometry IN ITEMS 32x64 32x64-256)
+            foreach(geometry IN ITEMS 32x64 32x64-256 32x64-256-mfma32)
                 add_test(NAME llvm-k0-${geometry}-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k0-${geometry}
                     ${replay_pipeline_args}

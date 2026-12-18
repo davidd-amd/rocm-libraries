@@ -14,7 +14,6 @@
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
-constexpr unsigned fragment_width = 4;
 constexpr unsigned lds_address_space = 3;
 constexpr unsigned wide_staging_elements = 4;
 constexpr unsigned wide_staging_bytes = wide_staging_elements * ordinary_element_bytes;
@@ -182,7 +181,7 @@ llvm::Value* read_lds_b(ir_builder& ir, const OrdinaryLdsLayout& layout, unsigne
                        llvm::Value* column, llvm::Value* k_base, llvm::Value* bank,
                        llvm::FixedVectorType* vector) {
     llvm::Value* b = llvm::PoisonValue::get(vector);
-    for (unsigned i = 0; i < fragment_width; ++i) {
+    for (unsigned i = 0; i < vector->getNumElements(); ++i) {
         auto* k = ir.CreateAdd(k_base, ir.getInt32(i));
         auto* b_index = ir.CreateAdd(ir.CreateMul(k, ir.getInt32(columns)), column);
         auto* b_value = ir.CreateAlignedLoad(ir.getHalfTy(), lds_element(ir, layout, bank, 1, b_index),
@@ -201,18 +200,18 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* row = ir.CreateURem(lane.row, ir.getInt32(rows));
     auto* column = ir.CreateURem(lane.operand_column, ir.getInt32(columns));
     auto* k_base = ir.CreateAdd(inner_k, lane.k_lane);
+    const unsigned fragment_width = config.mfma[2] / 4;
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
-    constexpr unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
-    static_assert(ordinary_lds_alignment % fragment_bytes == 0);
+    const unsigned fragment_bytes = fragment_width * ordinary_element_bytes;
 
     // The A row, padding boundary and MFMA step must start on fragment boundaries.
-    if (config.mfma[2] % fragment_width || config.depth_u % fragment_width ||
-        layout.padding_intervals[0] % fragment_bytes || layout.padding_bytes[0] % fragment_bytes)
+    if (config.depth_u % fragment_width || layout.padding_intervals[0] % fragment_bytes)
         throw std::invalid_argument("LDS A layout splits a matrix operand fragment");
     auto* a_index = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(config.depth_u)), k_base);
     auto* a_base = lds_element(ir, layout, bank, 0, a_index);
-    auto* a = ir.CreateAlignedLoad(vector, a_base, std::min(bank_alignment, llvm::Align(fragment_bytes)),
-                                   "lds.a.fragment");
+    const auto a_alignment = llvm::commonAlignment(std::min(bank_alignment, llvm::Align(fragment_bytes)),
+                                                   layout.padding_bytes[0]);
+    auto* a = ir.CreateAlignedLoad(vector, a_base, a_alignment, "lds.a.fragment");
     return {a, read_lds_b(ir, layout, columns, column, k_base, bank, vector)};
 }
 
@@ -259,6 +258,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  kernel::global_read_prefetch mode, const staging_widths& widths,
                                  lds_publication publication = lds_publication::normal,
                                  bool wide_k_tail = false) {
+    const auto steps_per_block = split.depth_u / split.matrix_k;
     const bool early_publish = publication != lds_publication::normal;
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
@@ -276,7 +276,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* publish = block("lds.publish");
     llvm::BasicBlock* check_drain = nullptr;
     llvm::BasicBlock* drain = nullptr;
-    auto* second = block("lds.second.mfma");
+    auto* second = steps_per_block == 2 ? block("lds.second.mfma") : nullptr;
     auto* release = block("lds.release");
     auto* done = block("lds.done");
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(),
@@ -317,7 +317,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     prefetched_tile carried;
     if (queued_block) {
         // Prime the register queue with block 1 after placing block 0 in LDS.
-        const auto next = emit_reduction_step(ir, split, ir.getInt64(2));
+        const auto next = emit_reduction_step(ir, split, ir.getInt64(steps_per_block));
         auto* issue = block("lds.prefetch.initial");
         auto* ready = block("lds.prefetch.ready");
         if (early_publish) {
@@ -359,14 +359,14 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     }
     emit_workgroup_barrier(ir);
     auto* bank = lds_bank(ir, layout, storage, index);
-    auto* first_step = ir.CreateMul(index, ir.getInt64(2));
+    auto* first_step = ir.CreateMul(index, ir.getInt64(steps_per_block));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
-    const auto upcoming = emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(2)));
+    const auto upcoming = emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(steps_per_block)));
     prefetched_tile queued;
     if (prefetch_next) {
-        // A reduction step advances 16 elements. Two steps make an LDS block.
+        // Queue distance counts complete LDS blocks, independent of the MFMA depth.
         const auto to_fetch = queued_block
-            ? emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(4)))
+            ? emit_reduction_step(ir, split, ir.CreateAdd(first_step, ir.getInt64(2 * steps_per_block)))
             : upcoming;
         if (early_publish) {
             auto* next_bank = lds_bank(ir, layout, storage, next_index);
@@ -392,8 +392,10 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         const auto fragment = read_lds(ir, config, layout, lane, ir.getInt32(inner), bank,
                                        llvm::Align(ordinary_lds_alignment));
         auto* zero = ir.getInt32(0);
+        const auto instruction = lane.instruction == matrix_instruction::mfma_32
+            ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16 : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
         const auto update = [&](llvm::Value* b, llvm::Value* c) {
-            return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
+            return ir.CreateIntrinsic(instruction, {},
                                       {b, fragment.a, c, zero, zero, zero});
         };
         if (lane.column_fragments == 1)
@@ -418,18 +420,25 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         return result;
     };
     auto* after_first = mfma(0, accumulator);
-    auto* first_end = ir.GetInsertBlock();
-    auto* next_step = ir.CreateAdd(first_step, ir.getInt64(1));
-    ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, second, release);
+    llvm::Value* result = after_first;
+    if (second) {
+        auto* first_end = ir.GetInsertBlock();
+        auto* next_step = ir.CreateAdd(first_step, ir.getInt64(1));
+        ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, second, release);
 
-    ir.SetInsertPoint(second);
-    auto* after_second = mfma(split.matrix_k, after_first);
-    ir.CreateBr(release);
+        ir.SetInsertPoint(second);
+        auto* after_second = mfma(split.matrix_k, after_first);
+        ir.CreateBr(release);
 
-    ir.SetInsertPoint(release);
-    auto* result = ir.CreatePHI(accumulator_type, 2);
-    result->addIncoming(after_first, first_end);
-    result->addIncoming(after_second, second);
+        ir.SetInsertPoint(release);
+        auto* accumulated = ir.CreatePHI(accumulator_type, 2);
+        accumulated->addIncoming(after_first, first_end);
+        accumulated->addIncoming(after_second, second);
+        result = accumulated;
+    } else {
+        ir.CreateBr(release);
+        ir.SetInsertPoint(release);
+    }
     // All LDS readers leave the current bank before the pipeline advances.
     emit_workgroup_barrier(ir);
     ir.CreateCondBr(upcoming.active, publish, done);
@@ -506,9 +515,9 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
                                lds_publication publication, bool wide_k_tail) {
-    if (split.matrix_k != config.mfma[2] || config.depth_u != 2 * split.matrix_k ||
-        split.depth_u != config.depth_u)
-        throw std::invalid_argument("LDS pilot requires two MFMA steps per block");
+    if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
+        split.depth_u != config.depth_u || config.depth_u != 32)
+        throw std::invalid_argument("LDS pilot requires a 32-element block and a matching MFMA instruction");
 
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();
