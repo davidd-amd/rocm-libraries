@@ -609,17 +609,22 @@ std::vector<unsigned> interleaved_groups(unsigned groups, unsigned xcc, unsigned
 }
 
 std::size_t check_mapping_workload(const char* profile, const char* image, const char* symbol,
-                                   const k0_bench::workload& workload, k0_bench::launch_geometry geometry)
+                                   const k0_bench::workload& workload, k0_bench::launch_geometry geometry,
+                                   rj_code_target_id_t target)
 {
     const auto rows = (workload.m + geometry.rows - 1) / geometry.rows;
     const auto columns = (workload.n + geometry.columns - 1) / geometry.columns;
     const auto groups_per_batch = rows * columns;
     const k0_bench::problem data(workload);
     auto packet = data.args;
-    packet.a = a_base;
-    packet.b = b_base;
-    packet.c = c_base;
-    packet.d = d_base;
+    // Leave room for the larger CDNA tiles without overlapping the fixed launch buffers.
+    const auto [a, b, c, d] = target == ROCJITSU_CODE_TARGET_GFX1250
+        ? std::array{a_base, b_base, c_base, d_base}
+        : std::array<std::uint64_t, 4>{0x101000000, 0x102000000, 0x103000000, 0x104000000};
+    packet.a = a;
+    packet.b = b;
+    packet.c = c;
+    packet.d = d;
     packet.groups = groups_per_batch * packet.batches;
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     constexpr std::array mappings{workgroup_mapping{1, 0}, workgroup_mapping{2, 0},
@@ -650,18 +655,18 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
                 // Keep the full group count in kernarg while truncating the physical dispatch.
                 replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), prefix,
                        geometry.threads, [&](const auto& upload) {
-                    upload(std::as_bytes(std::span(data.a)), a_base);
-                    upload(std::as_bytes(std::span(data.b)), b_base);
-                    upload(std::as_bytes(std::span(data.c)), c_base);
-                    upload(std::as_bytes(std::span(pristine)), d_base);
+                    upload(std::as_bytes(std::span(data.a)), a);
+                    upload(std::as_bytes(std::span(data.b)), b);
+                    upload(std::as_bytes(std::span(data.c)), c);
+                    upload(std::as_bytes(std::span(pristine)), d);
                 }, [&](const auto& read) {
                     for (std::size_t i = 0; i < expected.size(); ++i)
-                        if (read(d_base + i * sizeof(float)) != expected[i])
+                        if (read(d + i * sizeof(float)) != expected[i])
                             throw std::runtime_error(std::string(workload.name) + " mapping " +
                                 std::to_string(mapping) + ", XCC " + std::to_string(xcc) +
                                 ", chunk " + std::to_string(chunk) + ", prefix " + std::to_string(prefix) +
                                 ", unexpected D slot " + std::to_string(i));
-                });
+                }, target);
                 ++dispatches;
             }
         }
@@ -670,7 +675,8 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
 }
 
 void check_mapping(const char* profile, const char* image, const char* symbol,
-                   k0_bench::launch_geometry geometry)
+                   k0_bench::launch_geometry geometry,
+                   rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     const auto rows = geometry.rows;
     const auto columns = geometry.columns;
@@ -681,8 +687,10 @@ void check_mapping(const char* profile, const char* image, const char* symbol,
     };
     std::size_t dispatches = 0;
     for (const auto& workload : workloads)
-        dispatches += check_mapping_workload(profile, image, symbol, workload, geometry);
-    std::cout << dispatches << " partial gfx1250 grids wrote exactly their mapped GEMM tiles\n";
+        dispatches += check_mapping_workload(profile, image, symbol, workload, geometry, target);
+    const auto arch = target == ROCJITSU_CODE_TARGET_GFX1250 ? "gfx1250"
+        : (target == ROCJITSU_CODE_TARGET_GFX950 ? "gfx950" : "gfx90a");
+    std::cout << dispatches << " partial " << arch << " grids wrote exactly their mapped GEMM tiles\n";
 }
 
 // Offsets after byte 128 are the runtime-managed fields in the original gfx1250 image.
@@ -1446,6 +1454,19 @@ int main(int argc, char** argv)
             check_mapping(argv[1], argv[2], argv[3], gfx1250_geometry(argc == 6 ? argv[5] : "32x32"));
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-mapping-grid") {
+            check_mapping(argv[1], argv[2], argv[3], {k0_bench::tile, k0_bench::tile, k0_bench::threads},
+                          ROCJITSU_CODE_TARGET_GFX90A);
+            return 0;
+        }
+        if (argc == 8 && std::string_view(argv[4]) == "--gfx950-mapping-grid") {
+            const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[6])),
+                static_cast<unsigned>(std::stoul(argv[7])), static_cast<unsigned>(std::stoul(argv[5]))};
+            if (!k0_bench::valid_gfx950_geometry(geometry))
+                throw std::invalid_argument("unsupported gfx950 mapping-grid tile");
+            check_mapping(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--k1") {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::workloads, route);
@@ -1512,7 +1533,8 @@ int main(int argc, char** argv)
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
-                "--mapping-grid [SHAPE] | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
+                "--mapping-grid [SHAPE] | --gfx90a-mapping-grid | --gfx950-mapping-grid THREADS TILE_ROWS TILE_COLUMNS | "
+                "--conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "

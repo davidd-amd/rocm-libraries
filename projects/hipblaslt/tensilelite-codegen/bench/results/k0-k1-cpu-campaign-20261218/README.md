@@ -208,6 +208,20 @@ matched CPU GEMM, preserved output padding, accessed buffers within the
 uploaded ranges and reported zero detected races.
 [Checks per code-object hash](k0-cdna-memory.tsv)
 
+### Partial grids on the CDNA shortlists
+
+All 20 shortlisted gfx90a K0 images and all ten gfx950 images passed the
+partial-grid check. Each ran 780 cases with matrix addresses above 4 GiB.
+The check compares the executed tiles with CPU GEMM and checks that
+unlaunched tiles retain their original contents while the workgroup
+prefix, signed block order and XCC stripe change.
+[23,400 dispatches across 30 images](k0-cdna-mapping.tsv)
+
+Use the raw replay runner with `--gfx90a-mapping-grid` on the MI210
+model, or `--gfx950-mapping-grid THREADS TILE_ROWS TILE_COLUMNS` on the
+MI350X model. Enable `TL_ROCJITSU_CHECK_BUFFERS=1` to check each global
+or scalar memory access against the uploaded ranges.
+
 ## gfx950 split-K conversion
 
 All 96 ordinary K0 images also passed a second dispatch with the captured
