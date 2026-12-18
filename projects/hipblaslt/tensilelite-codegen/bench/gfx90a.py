@@ -588,7 +588,7 @@ def inspect_conversion(llvm, image, target):
     info = subprocess.check_output([llvm / "llvm-readobj", "--file-headers", "--dyn-symbols", "--notes", image],
                                    text=True)
     exports = info.partition("DynamicSymbols [")[2].partition("\n]")[0]
-    if (target not in ("gfx90a", "gfx1250") or "SharedObject" not in info
+    if (target not in ("gfx90a", "gfx950", "gfx1250") or "SharedObject" not in info
             or f"EF_AMDGPU_MACH_AMDGCN_{target.upper()}" not in info
             or any(f"Name: {symbol} (" not in exports for symbol in
                    (CONVERSION_SYMBOL, CONVERSION_SYMBOL + ".kd"))):
@@ -983,7 +983,7 @@ def main():
                              help="select an exact profile name (repeatable, include the baseline)")
         command.add_argument("--baseline", help="use this built profile as the comparison control")
     verify.add_argument("--conversion-image", type=path,
-                        help="check final D with an explicit gfx90a or gfx1250 split-K conversion code object")
+                        help="check final D with a linked gfx90a, gfx950, or gfx1250 split-K conversion code object")
     fixtures = verify.add_mutually_exclusive_group()
     fixtures.add_argument("--prefetch-fixtures", action="store_true",
                           help="verify the aligned steady loop, K tail and per-operand fallbacks")

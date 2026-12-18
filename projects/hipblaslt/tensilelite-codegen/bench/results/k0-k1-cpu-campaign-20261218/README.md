@@ -126,3 +126,41 @@ which schedules matched the request and why the observed ones differed.
 
 `select-gpu-profiles.py` copies the selected images into a directory with
 its own manifest and checks every transferred hash. The command works with both K0 and K1 manifests.
+
+## gfx950 split-K conversion
+
+All 96 ordinary K0 images also passed a second dispatch with the captured
+gfx950 conversion kernel. For each image, four cases checked both
+workspace planes, their guard values, and final D including padding. The
+cases cover interleaved and coalesced workspace with a populated or empty
+second split. The result matched CPU GEMM and the public hipBLASLt
+reference. [384 conversion checks](k0-gfx950-split-conversion.tsv)
+
+Use `gfx90a.py verify --split-workspace --conversion-image "$converter"`
+with the gfx950 manifest. The pinned converter is the gfx950
+`Kernels.so-000-gfx950.hsaco` captured by the original writer. Its SHA-256
+is `0306f05da4c1dfb650c1d21bf5ad256ebc5ec6302f8cf4147843acabec559ca9`.
+The benchmark checks the converter's target, exported symbol and
+128-byte launch layout before dispatch. The conversion image from the
+public 7.2.4 package has a different layout and was rejected.
+
+## gfx950 modeled instruction counts
+
+**Time the 64×64 and larger direct-to-LDS tiles on both aligned and edge
+inputs.** The 128×128 tile used fewer modeled wave instructions than the
+64×64 direct-LDS image on the aligned problem, while the 64×64 padded
+control used the fewest on the N-edge problem among these four images.
+
+| O2, device LTO off, prefetch 1 | Aligned wave instructions | K-tail wave instructions | N-edge wave instructions | VGPRs | LDS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64×64 padded, transposed B | 142,208 | 240,992 | 28,878 | 128 | 24.75 KiB |
+| 64×64 direct LDS, transposed B | 112,960 | 231,200 | 37,502 | 120 | 16 KiB |
+| 128×128 direct LDS, transposed B | 83,008 | 135,376 | 42,798 | 122 | 32 KiB |
+| 256×128 direct LDS, transposed B | 70,688 | 106,600 | 52,347 | 184 | 56 KiB |
+
+The aligned and tail fixtures are 256×256 with K of 224 or 225. The N edge
+fixture is 64×129×224. All counts come from verified rocJitsu execution.
+The 64×64 PGR2 separate-tail variant reduced modeled instructions from
+251,232 to 173,712 on the K tail. It increased modeled instructions on
+the aligned and N-edge cases. GPU event timing will show the runtime
+trade-off. [All 324 modeled dispatches across 108 images](k0-gfx950-geometry-model.tsv)

@@ -451,8 +451,8 @@ int run(int argc, char** argv) {
     const bool pointer_array = selected == fixture::pointer_array;
     const bool split_workspace = selected == fixture::split_workspace;
     const bool direct_epilogue = selected == fixture::direct_epilogue;
-    if (conversion_image && (!split_workspace || (target != "gfx90a" && target != "gfx1250")))
-        throw std::invalid_argument("conversion image requires gfx90a or gfx1250 split-workspace fixtures");
+    if (conversion_image && (!split_workspace || (target != "gfx90a" && target != "gfx950" && target != "gfx1250")))
+        throw std::invalid_argument("conversion image requires gfx90a, gfx950, or gfx1250 split-workspace fixtures");
     if (device < 0 || warmups < 0 || rounds < 0)
         throw std::invalid_argument("invalid device or repetition count");
     if (selected != fixture::ordinary && (rounds != 0 || rocke_image || !wide_tiles.empty()))
