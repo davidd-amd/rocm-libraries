@@ -221,10 +221,16 @@ int run(int argc, char** argv) {
         ++argv;
     }
     std::span<const k0_bench::workload> workloads = k1_bench::workloads;
+    auto skewed = std::to_array(k1_bench::skewed_workloads);
     if (argc > 1 && std::string_view(argv[1]) == "--skewed-records") {
-        workloads = k1_bench::skewed_workloads;
         --argc;
         ++argv;
+        if (argc >= 3 && std::string_view(argv[1]) == "--skewed-order") {
+            skewed = k1_bench::ordered_skewed_workloads(argv[2]);
+            argc -= 2;
+            argv += 2;
+        }
+        workloads = skewed;
     } else if (argc > 1 && std::string_view(argv[1]) == "--aligned-records") {
         workloads = k1_bench::aligned_workloads;
         --argc;
@@ -233,6 +239,12 @@ int run(int argc, char** argv) {
         workloads = k1_bench::late_workloads;
         --argc;
         ++argv;
+    }
+    int launches_per_sample = 1;
+    if (argc >= 3 && std::string_view(argv[1]) == "--launches-per-sample") {
+        launches_per_sample = std::stoi(argv[2]);
+        argc -= 2;
+        argv += 2;
     }
     unsigned default_tile = 0;
     const bool single_tile = argc >= 3 && std::string_view(argv[1]) == "--tile";
@@ -275,6 +287,8 @@ int run(int argc, char** argv) {
         throw std::invalid_argument("K1 matrix requires packed or external route");
     if (device < 0 || warmups < 0 || rounds < 0 || (rounds > 0 && rounds < 3))
         throw std::invalid_argument("use a nonnegative device and warmup count, and zero or at least three rounds");
+    if (launches_per_sample < 1 || (launches_per_sample > 1 && rounds == 0))
+        throw std::invalid_argument("batched K1 samples require positive launches and a timed run");
 
     check(hipSetDevice(device), "set HIP device");
     hipDeviceProp_t props{};
@@ -389,6 +403,7 @@ int run(int argc, char** argv) {
     std::cout << '\n';
 
     if (rounds > 0) {
+        std::cout << "launches_per_sample\t" << launches_per_sample << '\n';
         timing_events events;
         check(hipEventCreate(&events.start), "create start event");
         check(hipEventCreate(&events.stop), "create stop event");
@@ -399,14 +414,16 @@ int run(int argc, char** argv) {
             for (std::size_t position = 0; position < profile_count; ++position) {
                 const auto index = (round + position) % profile_count;
                 check(hipEventRecord(events.start, hip.stream), "record grouped GEMM start");
-                dispatch(index);
+                for (int launch = 0; launch < launches_per_sample; ++launch)
+                    dispatch(index);
                 check(hipEventRecord(events.stop, hip.stream), "record grouped GEMM stop");
                 check(hipEventSynchronize(events.stop), "finish grouped GEMM sample");
                 float ms{};
                 check(hipEventElapsedTime(&ms, events.start, events.stop), "read grouped GEMM elapsed time");
                 if (!std::isfinite(ms) || ms <= 0) throw std::runtime_error("invalid grouped GEMM event time");
                 std::cout << "sample\t" << round << '\t' << position << '\t'
-                          << names[index] << '\t' << std::setprecision(9) << 1000.0 * ms << '\n';
+                          << names[index] << '\t' << std::setprecision(9)
+                          << 1000.0 * ms / launches_per_sample << '\n';
             }
         }
     }

@@ -1,4 +1,15 @@
-# K0 and K1 shortlist hardware campaign
+# K0 and K1 GPU campaign
+
+Use this README to track the device runs and link completed results. The
+[GPU runbook](../k0-k1-cpu-campaign-20261218/GPU.md) has the pinned build
+commands, image checksums, correctness steps and timing commands.
+
+| Device | Images | Status | Next device run |
+| --- | ---: | --- | --- |
+| MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Follow-up commands](../gfx90a-k0-k1-gap-20261218/README.md#follow-up-device-timings) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
+| MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
+| gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx1250-images) |
 
 ## MI210 results
 
@@ -59,7 +70,7 @@ These standard runs leave the effect of LLVM optimization level and
 link-time optimization unresolved.
 [Position-matched comparisons](k1-position-matched.tsv)
 
-## Image reproduction and remaining runs
+## Image reproduction
 
 All 59 images across gfx90a, gfx950 and gfx1250 reproduced the
 published assembly, object and linked code-object hashes. The source
@@ -70,13 +81,32 @@ used ROCm 10.2, the pinned AMD LLVM 22 backend
 produced different hashes and did not enter the GPU campaign.
 [Published shortlist proof](../k0-k1-cpu-campaign-20261218/GPU-VERIFICATION.tsv)
 
-- **gfx950** · Submitted all ten K0 and four K1 images as Alola jobs
-  `68909281` (MI350X) and `68909301` (MI355X), with a separate
-  4096³ comparison against explicit hipBLASLt algorithm `63943`.
-  Slurm last showed the MI355X job running and the MI350X job waiting
-  for resources. Receipt collection is pending recovery of the Alola
-  SSH connection.
-- **gfx1250** · The 21 exact-hash images are staged locally. The Alola
-  inventory showed no matching accelerator.
-- **gfx1100** · W7800 correctness job `68902163` and dependent timing
-  job `68902273` remain the path for physical results.
+## gfx950 4096³ control
+
+After preparing the gfx950 images with the runbook, repeat the 4096³
+workload with the explicit 256×256 hipBLASLt solution. Use a fresh output
+directory on each board. Algorithm selection depends on the installed
+catalog, so keep its version and revision with the result.
+
+```bash
+target=gfx950
+check_images &&
+python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
+  --device "$device" --manifest "$out/gfx950-k0/manifest.json" \
+  --case large --hipblaslt-algorithm 63943 --warmups 10 --rounds 101 \
+  --output "$out/gfx950-k0-large-63943"
+```
+
+## Share a completed run
+
+Add a row with the board, source commit, ROCm version and a link to the
+result directory. Save the portable image manifest, `verification.json`,
+`results.json` if produced, and the raw timing TSVs. Keep the selected
+hipBLASLt algorithm and library revision in the receipt so a later run can
+use the same reference. Include whether the run used CPU GEMM plus
+hipBLASLt or CPU GEMM alone.
+
+Save one receipt per board and comparison. When a run fails or the
+installed library catalog has no solution for a fixture, record the
+fixture, library version and error before retrying. Keep the manifest
+and correctness receipt with any later timing results.

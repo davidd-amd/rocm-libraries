@@ -26,21 +26,25 @@ def build_matrix(args):
     depths = tuple(dict.fromkeys(args.prefetch or (0, 1, 2))) if args.target == "gfx1250" else (None,)
     lto_modes = tuple(dict.fromkeys(args.lto or ("off", "on")))
     levels = tuple(dict.fromkeys(args.backend_opt or (2, 1)))
+    rounding_modes = ("off", "on") if args.compare_round64 else ("off",)
     toolchain = build_toolchain(args, llvm, config, device_clang="on" in lto_modes)
     profiles = {}
-    for opt, lto, stage in product(levels, lto_modes, stages):
+    for opt, lto, stage, rounding in product(levels, lto_modes, stages, rounding_modes):
         requests = [(tile, depth) for tile, depth in product(tiles, depths)
                     if depth != 0 or (tile == "16x16" and stage == "scalar")]
         if not requests:
             continue
         label = f"o{opt}-lto-{lto}"
-        tree = (args.build_dir or args.output / "build") / f"{stage}-o{opt}-{lto}"
+        variant = "-round64" if rounding == "on" else ""
+        label += variant
+        tree = (args.build_dir or args.output / "build") / f"{stage}-o{opt}-{lto}{variant}"
         checked("cmake", "-S", SOURCE, "-B", tree, "-DCMAKE_BUILD_TYPE=Release",
                 f"-DCMAKE_CXX_COMPILER={args.compiler}", "-DBUILD_TESTING=OFF",
                 "-DTL_ENABLE_LLVM_ORDINARY=ON", "-DTL_ENABLE_LLVM_LDS_PILOT=ON",
                 f"-DTL_LLVM_CONFIG={config}", f"-DTL_LLVM_DEVICE_CLANG={llvm / 'clang++'}",
                 f"-DTL_LLVM_BACKEND_OPT_LEVEL={opt}", f"-DTL_ENABLE_LLVM_LTO={lto.upper()}",
-                f"-DTL_LLVM_GFX1250_K1_STAGING={stage}")
+                f"-DTL_LLVM_GFX1250_K1_STAGING={stage}",
+                f"-DTL_LLVM_K1_64BIT_TILE_ROUNDING={rounding.upper()}")
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
         for tile, depth in requests:
             rows, columns = tile.split("x")
@@ -56,6 +60,8 @@ def build_matrix(args):
             receipt = json.loads((arm / "verification.json").read_text())
             profile = {"file": f"{name}/k1.hsaco", "sha256": receipt["code_object_sha256"],
                        "backend_opt": opt, "lto": lto}
+            if args.compare_round64:
+                profile["tile_rounding"] = "64-bit" if rounding == "on" else "default"
             for key in ("assembly_sha256", "object_sha256", "generator_sha256", "lds_bytes", "staging", "prefetch",
                         "tile_rows", "tile_columns", "generation"):
                 if key in receipt:
@@ -90,6 +96,8 @@ def main():
     parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), action="append")
     parser.add_argument("--tile", choices=TILES, action="append")
     parser.add_argument("--baseline", help="profile name for the same-image timing control")
+    parser.add_argument("--compare-round64", action="store_true",
+                        help="build matching K1 images with 64-bit tile rounding enabled and disabled")
     args = parser.parse_args()
     if args.target != "gfx1250" and (args.staging or args.prefetch or args.tile):
         parser.error("explicit staging, prefetch and tile settings require gfx1250")

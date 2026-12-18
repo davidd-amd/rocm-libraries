@@ -305,6 +305,8 @@ def build(args):
         placements.append("alternating")
     if args.compare_wide_k_tail:
         placements.append("wide-k-tail")
+    if args.compare_separate_k_tail:
+        placements.append("separate-k-tail")
     publish_modes = ("early", "alternating")
     layouts = ("padded", "compact") if args.compare_compact_lds else ("padded",)
     masks = (False, True) if args.compare_masked_a else (False,)
@@ -345,7 +347,7 @@ def build(args):
         generator_hash = digest(generator)
         for (prefetch, request), scheduler, copy32 in itertools.product(requests.items(), schedulers, cdna_copies):
             if (placement in publish_modes and prefetch != 2
-                    or placement == "wide-k-tail" and prefetch != 1):
+                    or placement in ("wide-k-tail", "separate-k-tail") and prefetch != 1):
                 continue
             name = mode if legacy else f"{mode}-p{prefetch}-lto-{lto}"
             if named_backend:
@@ -354,8 +356,8 @@ def build(args):
                 name += f"-sched-{scheduler}"
             if placement in publish_modes:
                 name += f"-{placement}-publish"
-            elif placement == "wide-k-tail":
-                name += "-wide-k-tail"
+            elif placement in ("wide-k-tail", "separate-k-tail"):
+                name += f"-{placement}"
             if layout == "compact":
                 name += "-compact-lds"
             if copy32:
@@ -365,6 +367,8 @@ def build(args):
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
             command = [generator, "--emit-k0-yaml", request, "--target", args.target]
             generator_options = ("--lds-copy", copy32) if copy32 else ("--scheduler", scheduler)
+            if placement == "separate-k-tail":
+                generator_options = ("--lds-tail", "separate")
             artifacts = (assembly, obj, image)
             publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
@@ -417,8 +421,8 @@ def build(args):
                         profile.update(schedule_status="observed", schedule_diagnostic=schedule_diagnostic)
                     else:
                         profile["schedule_status"] = "intended" if placement in publish_modes else "control"
-            if args.compare_wide_k_tail:
-                profile["k_tail"] = "wide-blocks" if placement == "wide-k-tail" else "default"
+            if args.compare_wide_k_tail or args.compare_separate_k_tail:
+                profile["k_tail"] = {"wide-k-tail": "wide-blocks", "separate-k-tail": "separate"}.get(placement, "default")
             if geometries:
                 profile["geometry"] = (GFX1250_K0_TILE if args.target == "gfx1250"
                                        else {"macro_tile": [32, 32], "threads": 256})
@@ -818,6 +822,8 @@ def run_benchmark(args):
     available = set(supported)
     if target == "gfx950" and list_mode == "--list":
         available.add("aligned-k-tail")
+    if target == "gfx90a" and list_mode == "--list":
+        available.update(("k-tail-odd-a-stride", "k-tail-odd-b-stride"))
     if unknown := set(cases) - available:
         raise ValueError(f"Unknown workloads {sorted(unknown)}")
     manifest_hash = digest(args.manifest)
@@ -976,6 +982,8 @@ def main():
                          help="compare standard gfx1250 A edge loads with LLVM masked loads")
     prepare.add_argument("--compare-wide-k-tail", action="store_true",
                          help="add wide full-K blocks with a scalar tail for gfx90a K0 with prefetch 1")
+    prepare.add_argument("--compare-separate-k-tail", action="store_true",
+                         help="drain the gfx90a queue before staging the last partial K block")
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
@@ -1078,6 +1086,10 @@ def main():
                 parser.error("--compare-wide-k-tail requires --target gfx90a")
             if args.compare_wide_k_tail and ("wide" not in staging or 1 not in prefetches):
                 parser.error("--compare-wide-k-tail requires --staging wide and prefetch 1")
+            if args.compare_separate_k_tail and (
+                    args.target != TARGET or "wide" not in staging or 1 not in prefetches or args.lds_copy
+                    or set(args.scheduler or ()) - {"default"}):
+                parser.error("--compare-separate-k-tail requires gfx90a, wide staging, prefetch 1 and default copies and scheduling")
             build(args)
         else:
             if args.device < 0:

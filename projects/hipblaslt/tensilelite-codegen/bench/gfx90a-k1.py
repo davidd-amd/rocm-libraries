@@ -93,7 +93,26 @@ def build(args):
     return image, receipt
 
 
-def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
+def matched_positions(samples, rounds, profiles, reference):
+    count = len(profiles)
+    positions = ((cycle, position) for cycle in range(0, rounds - count + 1, count)
+                 for position in range(count))
+    positions = tuple(positions)
+    if not positions:
+        return {}
+    by_profile = {profile: [samples[cycle + (index - position) % count, profile]
+                            for cycle, position in positions]
+                  for index, profile in enumerate(profiles)}
+    return {profile: distribution([100 * (candidate / control - 1)
+                                   for candidate, control in zip(times, by_profile[reference], strict=True)])
+            for profile, times in by_profile.items() if profile != reference}
+
+
+def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None, launches=1):
+    batch_rows = [row[1:] for row in rows if row[0] == "launches_per_sample"]
+    if (batch_rows and (batch_rows != [[str(launches)]] or rounds == 0)
+            or not batch_rows and rounds and launches != 1):
+        raise ValueError("Grouped GEMM launches per sample differ from the request")
     samples = {}
     for _, round_text, position_text, profile, elapsed in (row for row in rows if row[0] == "sample"):
         round_index, position = int(round_text), int(position_text)
@@ -110,7 +129,8 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
         return {}
     elapsed = {profile: [samples[index, profile] for index in range(rounds)] for profile in profiles}
     report = {"rounds": rounds, "warmups": warmups,
-            "measurement": "HIP-event elapsed time for one complete grouped dispatch",
+            "launches_per_sample": launches,
+            "measurement": "HIP-event elapsed time per grouped dispatch",
             "device_us": {profile: distribution(times) for profile, times in elapsed.items()}}
     if baseline is not None:
         report["samples_us"] = elapsed
@@ -118,18 +138,22 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
             profile: distribution([100 * (candidate / control - 1)
                                    for candidate, control in zip(times, elapsed[baseline], strict=True)])
             for profile, times in elapsed.items() if profile != baseline}
+        report["position_matched_change_percent_vs_baseline"] = matched_positions(
+            samples, rounds, profiles, baseline)
     if "hipblaslt" in profiles:
         reference = elapsed["hipblaslt"]
         report["paired_change_percent_vs_hipblaslt"] = {
             profile: distribution([100 * (candidate / control - 1)
                                    for candidate, control in zip(times, reference, strict=True)])
             for profile, times in elapsed.items() if profile != "hipblaslt"}
+        report["position_matched_change_percent_vs_hipblaslt"] = matched_positions(
+            samples, rounds, profiles, "hipblaslt")
     return report
 
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
                  baseline=None, skewed_records=False, aligned_records=False, late_records=False,
-                 tiles=None):
+                 skewed_order="original", launches=1, tiles=None):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -150,9 +174,18 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
             raise ValueError("Grouped GEMM post-verification preceded timing")
     names = tuple(problem[0] for problem in problems if problem)
     if skewed_records:
-        if names != SKEWED_RECORDS:
+        if set(names) != set(SKEWED_RECORDS) or len(names) != len(SKEWED_RECORDS):
+            raise ValueError("Expected all nine skewed grouped records")
+        expected_names = SKEWED_RECORDS
+        if skewed_order != "original":
+            counts = {problem[0]: int(problem[-1]) for problem in problems}
+            expected_names = tuple(sorted(expected_names, key=counts.__getitem__,
+                                          reverse=skewed_order == "largest-first"))
+        if names != expected_names:
             raise ValueError("Expected all nine skewed grouped records in dispatch order")
         fixture = "skewed-nine-records"
+        if skewed_order != "original":
+            fixture += f"-{skewed_order}"
     elif aligned_records:
         if names != ALIGNED_RECORDS:
             raise ValueError("Expected all three aligned grouped records in dispatch order")
@@ -200,7 +233,7 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
             raise ValueError("Missing the installed hipBLASLt grouped solution identity")
         receipt["hipblaslt"] = production
     sample_profiles = expected_profiles if cpu_only else (*expected_profiles, "hipblaslt")
-    if timings := read_samples(rows, rounds, warmups, sample_profiles, baseline=baseline):
+    if timings := read_samples(rows, rounds, warmups, sample_profiles, baseline=baseline, launches=launches):
         receipt["timings"] = timings
     return receipt
 
@@ -220,7 +253,10 @@ def fixture_args(args):
     if args.aligned_records:
         return ["--aligned-records"]
     if args.skewed_records:
-        return ["--skewed-records"]
+        fixture = ["--skewed-records"]
+        if args.skewed_order != "original":
+            fixture.extend(("--skewed-order", args.skewed_order))
+        return fixture
     if args.late_records:
         return ["--late-records"]
     return []
@@ -231,9 +267,10 @@ def verify(args, image, symbol):
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
+    timing = ["--launches-per-sample", str(args.launches_per_sample)] if args.launches_per_sample > 1 else []
     geometry = args.tile_rows, args.tile_columns
     tile = ["--tile", f"{geometry[0]}x{geometry[1]}"] if geometry != (16, 16) else []
-    result = subprocess.run([exe, "--target", args.target, *reference, *fixture, *tile,
+    result = subprocess.run([exe, "--target", args.target, *reference, *fixture, *timing, *tile,
                              str(args.device), symbol, image,
                              str(args.warmups), str(args.rounds)],
                             text=True, capture_output=True)
@@ -242,6 +279,8 @@ def verify(args, image, symbol):
         raise ValueError(result.stderr.strip() or f"K1 comparison exited {result.returncode}")
     return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only,
                         skewed_records=args.skewed_records, aligned_records=args.aligned_records,
+                        skewed_order=args.skewed_order,
+                        launches=args.launches_per_sample,
                         late_records=args.late_records, tiles=dict.fromkeys(PROFILES[:2], geometry))
 
 
@@ -289,6 +328,7 @@ def run_matrix(args):
     exe = build_benchmark(args)
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
+    timing = ["--launches-per-sample", str(args.launches_per_sample)] if args.launches_per_sample > 1 else []
     profiles = [item for name, image in images.items() for item in (name, image)]
     profile_tiles = {}
     for name in images:
@@ -300,7 +340,7 @@ def run_matrix(args):
     receipt = {"manifest_sha256": digest(args.manifest), "target": args.target, "profiles": spec["profiles"],
                "baseline": spec["baseline"], "alias": {"baseline-repeat": spec["baseline"]}, "routes": {}}
     for route in PROFILES[:2]:
-        command = [exe, "--target", args.target, *reference, *fixture, *tile, "--matrix", str(args.device),
+        command = [exe, "--target", args.target, *reference, *fixture, *timing, *tile, "--matrix", str(args.device),
                    str(args.warmups), str(args.rounds), route, symbol, *profiles]
         result = subprocess.run(command, text=True, capture_output=True)
         (args.output / f"k1.{route}.tsv").write_text(result.stdout)
@@ -309,6 +349,8 @@ def run_matrix(args):
         route_receipt = read_receipt(result.stdout, args.rounds, args.warmups, args.target,
                                      cpu_only=args.cpu_only, image_profiles=images,
                                      baseline=spec["baseline"], skewed_records=args.skewed_records,
+                                     skewed_order=args.skewed_order,
+                                     launches=args.launches_per_sample,
                                      aligned_records=args.aligned_records, late_records=args.late_records,
                                      tiles=profile_tiles)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
@@ -347,6 +389,8 @@ def main():
     fixtures.add_argument("--aligned-records", action="store_true", help="use the three fully aligned GEMM records")
     fixtures.add_argument("--late-records", action="store_true",
                           help="use 129 grouped records with work in only records 5, 64 and 128 (zero-based)")
+    parser.add_argument("--skewed-order", choices=("original", "largest-first", "smallest-first"),
+                        default="original", help="order the skewed records by their 16x16 workgroup counts")
     parser.add_argument("--cpu-only", action="store_true", help="verify GPU results against CPU grouped GEMM")
     parser.add_argument("--generation-rounds", type=int, default=0,
                         help="record host generation, assembly and link wall times")
@@ -354,7 +398,13 @@ def main():
     parser.add_argument("--rounds", type=int, default=0,
                         help="optionally time at least three interleaved rounds after correctness passes")
     parser.add_argument("--warmups", type=int, default=5, help="warmup dispatches per profile when timing")
+    parser.add_argument("--launches-per-sample", type=int, default=1,
+                        help="repeat this many launches per HIP event interval")
     args = parser.parse_args()
+    if args.skewed_order != "original" and not args.skewed_records:
+        parser.error("--skewed-order requires --skewed-records")
+    if args.launches_per_sample < 1 or (args.launches_per_sample > 1 and args.rounds == 0):
+        parser.error("--launches-per-sample must be positive and requires timing when greater than one")
     if args.generation_rounds != 0 and args.generation_rounds < 2:
         parser.error("--generation-rounds must be zero or at least two")
     if args.device < 0:

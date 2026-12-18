@@ -30,6 +30,23 @@ class MatrixReceiptTest(unittest.TestCase):
         self.assertEqual(timings["samples_us"]["stock"], [1.0] * 3)
         self.assertEqual(timings["paired_change_percent_vs_baseline"]["baseline-repeat"]["median"], 0)
 
+    def test_position_matching_and_batch_size(self):
+        samples = []
+        for round_index in range(4):
+            for position, cost in enumerate((10, 20, 40)):
+                profile = self.profiles[(round_index + position) % len(self.profiles)]
+                time = cost * (0.8 if profile == "candidate" else 1.0)
+                samples.append(["sample", str(round_index), str(position), profile, str(time)])
+        marker = ["launches_per_sample", "32"]
+        timings = k1.read_samples([marker, *samples], 4, 5, self.profiles, baseline="stock", launches=32)
+        matched = timings["position_matched_change_percent_vs_baseline"]
+        self.assertAlmostEqual(matched["candidate"]["median"], -20.0)
+        self.assertEqual(matched["baseline-repeat"]["median"], 0)
+        self.assertEqual(timings["launches_per_sample"], 32)
+        for bad in (samples, [["launches_per_sample", "16"], *samples], [marker, marker, *samples]):
+            with self.assertRaisesRegex(ValueError, "launches per sample"):
+                k1.read_samples(bad, 4, 5, self.profiles, launches=32)
+
     def test_failed_gate_cannot_produce_timings(self):
         good = self.rows()
         for bad in ([*good[:4], *good[5:]], good[:-1], [*good[:-2], good[-1], good[-2]],
@@ -50,6 +67,21 @@ class MatrixReceiptTest(unittest.TestCase):
             read(list(reversed(records)))
         with self.assertRaises(ValueError):
             read(records[:-1])
+
+    def test_reordered_skewed_receipt_requires_stable_order(self):
+        ordered = list(zip(k1.SKEWED_RECORDS, (1, 25, 4, 4, 60, 1, 6, 3, 12), strict=True))
+        sorted_records = sorted(ordered, key=lambda record: record[1], reverse=True)
+
+        def read(selected):
+            records = ["\t".join(("problem", name, *("1",) * 13, str(groups)))
+                       for name, groups in selected]
+            return k1.read_receipt("\n".join([self.device, *records, *self.rows()[4:]]),
+                                   3, 5, cpu_only=True, image_profiles=self.profiles, baseline="stock",
+                                   skewed_records=True, skewed_order="largest-first")
+
+        self.assertEqual(read(sorted_records)["fixture"], "skewed-nine-records-largest-first")
+        with self.assertRaisesRegex(ValueError, "dispatch order"):
+            read(ordered)
 
     def test_aligned_group_order(self):
         records = ["\t".join(("problem", name, *("1",) * 14)) for name in k1.ALIGNED_RECORDS]

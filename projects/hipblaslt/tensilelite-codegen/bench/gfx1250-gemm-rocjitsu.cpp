@@ -1152,7 +1152,8 @@ void check_grouped_long_reduction(const char* profile, const char* image, const 
 }
 
 void check_grouped_record_boundaries(const char* profile, const char* image, const char* symbol,
-                                  std::array<unsigned, 2> tile)
+                                  std::array<unsigned, 2> tile,
+                                  rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     constexpr unsigned record_counts[]{1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129};
     constexpr k0_bench::workload pattern[]{
@@ -1174,7 +1175,7 @@ void check_grouped_record_boundaries(const char* profile, const char* image, con
                 records.front() = pattern[1];
             const auto result = check_grouped(profile, image, symbol, records, route,
                 {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
-                         .high_addresses = true, .print_summary = false, .tile = tile});
+                         .high_addresses = true, .print_summary = false, .tile = tile, .target = target});
             total.cells += result.cells;
             total.padding += result.padding;
         }
@@ -1185,7 +1186,8 @@ void check_grouped_record_boundaries(const char* profile, const char* image, con
 }
 
 void check_grouped_mapping(const char* profile, const char* image, const char* symbol,
-                                  std::array<unsigned, 2> tile)
+                                  std::array<unsigned, 2> tile,
+                                  rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     constexpr k0_bench::workload records[]{
         {"empty-first", 0, 17, 32},
@@ -1205,7 +1207,7 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
                 for (unsigned prefix = 1; prefix <= groups; ++prefix) {
                     check_grouped(profile, image, symbol, records, route,
                         {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .print_summary = false,
-                         .mapping = grouped_mapping{prefix, block, stripe}, .tile = tile});
+                         .mapping = grouped_mapping{prefix, block, stripe}, .tile = tile, .target = target});
                     ++launches;
                 }
         std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 partial mapping: "
@@ -1214,7 +1216,8 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
 }
 
 void check_late_grouped_mapping(const char* profile, const char* image, const char* symbol,
-                                  std::array<unsigned, 2> tile)
+                                  std::array<unsigned, 2> tile,
+                                  rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     constexpr k0_bench::workload pattern[]{
         {"empty-late-record", 0, 15, 31},
@@ -1248,7 +1251,7 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
                                            grouped_mapping{prefix, -3, {4, 8}}}) {
                     check_grouped(profile, image, symbol, records, route,
                         {.mode = grouped_case::mixed_epilogues, .high_addresses = true,
-                         .print_summary = false, .mapping = mapping, .tile = tile});
+                         .print_summary = false, .mapping = mapping, .tile = tile, .target = target});
                     ++launches;
                 }
             }
@@ -1266,6 +1269,35 @@ int main(int argc, char** argv)
         const auto k1_tile = [](std::string_view shape) {
             return k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
         };
+        if (argc == 7 && std::string_view(argv[4]) == "--gfx90a-k1-route-profile") {
+            const std::string_view route_name(argv[5]), fixture(argv[6]);
+            if (route_name != "packed" && route_name != "external")
+                throw std::invalid_argument("expected packed or external K1 route");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            std::span<const k0_bench::workload> records;
+            auto reordered = k1_bench::ordered_skewed_workloads(
+                fixture.starts_with("skewed-") ? fixture.substr(7) : "original");
+            if (fixture == "standard") {
+                records = k1_bench::workloads;
+            } else if (fixture == "skewed" || fixture == "skewed-largest-first" ||
+                       fixture == "skewed-smallest-first") {
+                records = reordered;
+            } else {
+                throw std::invalid_argument("expected standard, skewed, skewed-largest-first, or skewed-smallest-first");
+            }
+            check_grouped(argv[1], argv[2], argv[3], records, route,
+                          {.high_addresses = true, .collect_metrics = true,
+                           .target = ROCJITSU_CODE_TARGET_GFX90A});
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k1-route-grid") {
+            constexpr auto tile = k1_bench::config.macro_tile;
+            constexpr auto target = ROCJITSU_CODE_TARGET_GFX90A;
+            check_grouped_record_boundaries(argv[1], argv[2], argv[3], tile, target);
+            check_grouped_mapping(argv[1], argv[2], argv[3], tile, target);
+            check_late_grouped_mapping(argv[1], argv[2], argv[3], tile, target);
+            return 0;
+        }
         if (argc == 6 && std::string_view(argv[4]) == "--k1-cdna") {
             const std::string_view architecture(argv[5]);
             if (architecture != "gfx90a" && architecture != "gfx950")
@@ -1401,6 +1433,46 @@ int main(int argc, char** argv)
             check_gemm(argv[1], argv[2], argv[3], *workload,
                        {.high_addresses = true, .collect_metrics = true,
                         .target = ROCJITSU_CODE_TARGET_GFX90A});
+            return 0;
+        }
+        if (argc == 6 && std::string_view(argv[4]) == "--gfx90a-k0-tail-profile") {
+            const std::string_view name(argv[5]);
+            constexpr k0_bench::workload workloads[]{
+                {"full-blocks", 64, 64, 1024},
+                {"one-element-tail", 64, 64, 1025},
+                {"tail-odd-a-stride", 64, 64, 1025, 1, 1},
+                {"tail-odd-b-stride", 64, 64, 1025, 1, 0, 1},
+            };
+            const auto workload = std::ranges::find(workloads, name, &k0_bench::workload::name);
+            if (workload == std::end(workloads))
+                throw std::invalid_argument("expected a gfx90a K0 tail fixture name");
+            check_gemm(argv[1], argv[2], argv[3], *workload,
+                       {.high_addresses = true, .collect_metrics = true,
+                        .target = ROCJITSU_CODE_TARGET_GFX90A});
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k0-tail-grid") {
+            std::size_t checks = 0;
+            for (const auto base_k : {0u, 32u, 64u, 1024u}) {
+                for (unsigned remainder = 0; remainder != 32; ++remainder) {
+                    const auto k = base_k + remainder;
+                    for (const auto input : {
+                             k0_bench::workload{"aligned", 32, 32, k},
+                             k0_bench::workload{"odd-a", 32, 32, k, 1, 1},
+                             k0_bench::workload{"odd-b", 32, 32, k, 1, 0, 1},
+                             k0_bench::workload{"shifted-a", 32, 32, k, 1, 0, 0, 1},
+                             k0_bench::workload{"shifted-b", 32, 32, k, 1, 0, 0, 0, 1},
+                             k0_bench::workload{"edges-beta", 33, 35, k, 2, 0, 0, 0, 0, 1},
+                             k0_bench::workload{"alpha-zero", 32, 32, k, 2, 0, 0, 0, 0, 1, 0},
+                         }) {
+                        check_gemm(argv[1], argv[2], argv[3], input,
+                                   {.print_summary = false, .high_addresses = true,
+                                    .stagger = 16, .target = ROCJITSU_CODE_TARGET_GFX90A});
+                        ++checks;
+                    }
+                }
+            }
+            std::cout << checks << " gfx90a K0 tail-grid launches matched CPU GEMM and padding\n";
             return 0;
         }
         if ((argc == 5 || argc == 8) && std::string_view(argv[4]) == "--gfx950-tail-grid") {
@@ -1542,7 +1614,9 @@ int main(int argc, char** argv)
                 "--k1-cdna gfx90a|gfx950 | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge | "
-                "--gfx90a-instruction-profile PREFETCH_CASE]");
+                "--gfx90a-instruction-profile PREFETCH_CASE | "
+                "--gfx90a-k0-tail-profile CASE | --gfx90a-k0-tail-grid | "
+                "--gfx90a-k1-route-profile ROUTE FIXTURE | --gfx90a-k1-route-grid]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

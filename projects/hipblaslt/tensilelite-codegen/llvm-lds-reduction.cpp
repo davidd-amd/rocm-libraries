@@ -666,8 +666,6 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         throw std::invalid_argument("LDS copies require both-wide staging");
     if ((guarded_tail || separate_tail) && staging == staging_mode::scalar)
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
-    if (separate_tail && split.matrix_k != 32)
-        throw std::invalid_argument("Separate LDS K tail requires one MFMA step per block");
     if (config.transpose_lds_b && split.matrix_k != 32)
         throw std::invalid_argument("Transposing LDS B reads require MFMA32");
     if (split.matrix_k == 32 && publication != lds_publication::normal)
@@ -729,12 +727,23 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         emit_workgroup_barrier(ir);
         auto* accumulated = compute_lds_fragment(ir, config, layout, lane, storage, 0, wide_accumulator);
         auto* tail_end = ir.GetInsertBlock();
+        llvm::BasicBlock* second = nullptr;
+        llvm::Value* second_result = nullptr;
+        if (split.matrix_k != split.depth_u) {
+            second = llvm::BasicBlock::Create(context, "staging.wide.tail.second", function);
+            auto* needs_second = ir.CreateICmpUGT(split.tail_elements, ir.getInt32(split.matrix_k));
+            ir.CreateCondBr(needs_second, second, reduced);
+            ir.SetInsertPoint(second);
+            second_result = compute_lds_fragment(ir, config, layout, lane, storage, split.matrix_k, accumulated);
+        }
         ir.CreateBr(reduced);
 
         ir.SetInsertPoint(reduced);
-        auto* result = ir.CreatePHI(accumulated->getType(), 2, "staging.wide.accumulated");
+        auto* result = ir.CreatePHI(accumulated->getType(), second ? 3 : 2, "staging.wide.accumulated");
         result->addIncoming(wide_accumulator, full_end);
         result->addIncoming(accumulated, tail_end);
+        if (second)
+            result->addIncoming(second_result, second);
         wide_accumulator = result;
     }
     auto* wide_end = ir.GetInsertBlock();

@@ -7,6 +7,7 @@
 #include "../app/k1-grouped.hpp"
 #include "k0-inputs.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -80,6 +81,25 @@ constexpr unsigned workgroups(const k0_bench::launch_args& args, std::array<unsi
     if (args.batches && groups > std::numeric_limits<std::uint32_t>::max() / args.batches)
         throw std::overflow_error("K1 record workgroups exceed the 32-bit launch field");
     return static_cast<std::uint32_t>(groups * args.batches);
+}
+
+inline auto ordered_skewed_workloads(std::string_view order) {
+    auto ordered = std::to_array(skewed_workloads);
+    if (order == "original")
+        return ordered;
+    if (order != "largest-first" && order != "smallest-first")
+        throw std::invalid_argument("expected original, largest-first, or smallest-first skewed record order");
+    const auto groups = [](const k0_bench::workload& size) {
+        k0_bench::launch_args args{};
+        args.m = size.m;
+        args.n = size.n;
+        args.batches = size.batches;
+        return workgroups(args);
+    };
+    std::ranges::stable_sort(ordered, [=](unsigned left, unsigned right) {
+        return order == "largest-first" ? left > right : left < right;
+    }, groups);
+    return ordered;
 }
 
 enum class route : std::uint32_t { packed = 1, external = 2 };

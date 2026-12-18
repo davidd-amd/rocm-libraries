@@ -135,10 +135,15 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "LDS B padding is configurable for gfx950 K0 MFMA32 in multiples of 8 through 96 bytes"};
 
-    if (config.tail_staging != lds_tail_staging::scalar &&
+    const bool separate_gfx90a_tail = selection.processor == target::gfx90a
+        && selection.id == configuration_id::k0 && config.tail_staging == lds_tail_staging::separate
+        && config.prefetch_global_read.value_or(global_read_prefetch::next_block) == global_read_prefetch::next_block
+        && config.operand_copy == lds_operand_copy::ordinary;
+    if (config.tail_staging != lds_tail_staging::scalar && !separate_gfx90a_tail &&
         (!wide_mfma ||
          (config.tail_staging != lds_tail_staging::guarded && config.tail_staging != lds_tail_staging::separate)))
-        return diagnostic{error_code::invalid_configuration, "Experimental LDS K tails require gfx950 K0 MFMA32"};
+        return diagnostic{error_code::invalid_configuration,
+            "Experimental LDS K tails require gfx950 K0 MFMA32 or a separate gfx90a K0 tail at prefetch 1"};
 
     if (config.transpose_lds_b && !wide_mfma)
         return diagnostic{error_code::invalid_configuration, "Transposing LDS reads require gfx950 K0 MFMA32"};

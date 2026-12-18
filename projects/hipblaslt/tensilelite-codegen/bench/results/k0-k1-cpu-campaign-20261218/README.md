@@ -87,7 +87,7 @@ external routes matched 409,856 CPU GEMM values and preserved 354,960
 padding slots. Each launch used the simulator's buffer bounds check and
 produced a race detector report with zero detected races. The four
 fixtures exercise mixed bias and activation as well as default, aligned,
-nine-record and 129-record routing. This uses the K1 descriptor's 256-thread
+nine-record and 129-record routing. This uses the K1 descriptor's 64-thread
 workgroup and the same launch packet as the HIP benchmark.
 [Per-image results](k1-cdna-raw.tsv)
 

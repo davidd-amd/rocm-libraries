@@ -232,16 +232,23 @@ int main(int argc,char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
         const bool has_scheduler = argc >= 7 && std::string_view(argv[argc - 2]) == "--scheduler";
         const bool has_copy = argc >= 7 && std::string_view(argv[argc - 2]) == "--lds-copy";
-        const auto output = parse_output_arguments(argc - (has_scheduler || has_copy ? 2 : 0), argv);
+        const bool has_tail = argc >= 7 && std::string_view(argv[argc - 2]) == "--lds-tail";
+        const auto output = parse_output_arguments(argc - (has_scheduler || has_copy || has_tail ? 2 : 0), argv);
         if (!output) {
             std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250]"
-                         " --output PATH [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32]\n";
+                         " --output PATH [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
+                         " | --lds-tail separate]\n";
             return 2;
         }
         try {
             using tensilelite::kernel::llvm_scheduler;
             auto request = app::load_k0_yaml(argv[2]);
             request.processor = output->processor;
+            if (has_tail) {
+                if (std::string_view(argv[argc - 1]) != "separate")
+                    throw std::invalid_argument("expected --lds-tail separate");
+                request.options->tail_staging = tensilelite::kernel::lds_tail_staging::separate;
+            }
             if (has_copy) {
                 using tensilelite::kernel::lds_operand_copy;
                 const std::string_view copy = argv[argc - 1];

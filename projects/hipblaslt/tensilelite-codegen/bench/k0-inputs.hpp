@@ -72,6 +72,10 @@ inline constexpr workload workloads[] = {
 };
 
 inline constexpr workload aligned_k_tail{"aligned-k-tail", 1024, 1024, 1025, 1, 4};
+inline constexpr workload gfx90a_tail_strides[]{
+    {"k-tail-odd-a-stride", 1024, 1024, 1025, 1, 1},
+    {"k-tail-odd-b-stride", 1024, 1024, 1025, 1, 0, 1},
+};
 
 inline constexpr workload prefetch_workloads[] = {
     {"prefetch-seven-blocks", 64, 64, 224},

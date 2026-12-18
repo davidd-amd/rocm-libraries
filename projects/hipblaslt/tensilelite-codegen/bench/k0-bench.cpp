@@ -447,6 +447,12 @@ int run(int argc, char** argv) {
     }
     if (!spec && name == k0_bench::aligned_k_tail.name)
         spec = &k0_bench::aligned_k_tail;
+    if (!spec && target == "gfx90a") {
+        const auto& controls = k0_bench::gfx90a_tail_strides;
+        const auto match = std::ranges::find(controls, name, &k0_bench::workload::name);
+        if (match != std::end(controls))
+            spec = &*match;
+    }
     if (!spec) throw std::invalid_argument("unknown K0 workload");
     const bool pointer_array = selected == fixture::pointer_array;
     const bool split_workspace = selected == fixture::split_workspace;

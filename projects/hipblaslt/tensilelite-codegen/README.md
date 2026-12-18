@@ -1,5 +1,7 @@
 # TensileLite K0 code generation
 
+[K0 and K1 GPU campaign status and run instructions](bench/results/k0-k1-gpu-shortlists-20261218/README.md)
+
 This standalone CMake project builds the gfx950 K0 generator and C++ probes. Use GCC or Clang with C++20 support. The CPU assembly checks use LLVM 20.1.2 `llvm-mc` and `llvm-readobj`. The tests read K0 and the shared batch inputs from `tests/fixtures/`.
 
 From a ROCm Libraries checkout, configure an out-of-tree build and run the tests.

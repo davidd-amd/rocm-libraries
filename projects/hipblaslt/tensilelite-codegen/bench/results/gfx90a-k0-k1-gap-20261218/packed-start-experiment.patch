@@ -1,0 +1,96 @@
+--- a/projects/hipblaslt/tensilelite-codegen/llvm-k0-routing.cpp
++++ b/projects/hipblaslt/tensilelite-codegen/llvm-k0-routing.cpp
+@@ -144,6 +144,55 @@
+     return {record, local};
+ }
+
++selection select_packed_start(ir_builder& ir, const kernel::configuration& config,
++                              llvm::Value* records, llvm::Value* count,
++                              llvm::Value* flat_workgroup, llvm::BasicBlock* done)
++{
++    auto* begin = ir.GetInsertBlock();
++    auto* search = block(ir, done, "route.packed.reverse");
++    auto* candidate = block(ir, done, "route.packed.candidate");
++    auto* advance = block(ir, done, "route.packed.reverse.advance");
++    auto* selected = block(ir, done, "route.packed.reverse.selected");
++    auto* zero = ir.getInt32(0);
++    auto* one = ir.getInt32(1);
++    auto* bytes = ir.getInt32(k0::grouped_layout.table_entry_bytes);
++    auto* payload = ir.CreateMul(count, bytes);
++    auto* last = ir.CreateSub(count, one);
++    auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, zero));
++    ir.CreateCondBr(valid, search, done);
++
++    ir.SetInsertPoint(search);
++    auto* index = ir.CreatePHI(ir.getInt32Ty(), 2);
++    index->addIncoming(last, begin);
++    auto* entry_offset = ir.CreateMul(index, bytes);
++    auto* entry = ir.CreateGEP(ir.getInt8Ty(), records, ir.CreateZExt(entry_offset, ir.getInt64Ty()));
++    auto* start = read_field(ir, entry, ir.getInt32Ty(), 0, grouped_alignment, "route.packed.start");
++    ir.CreateCondBr(ir.CreateICmpULE(start, flat_workgroup), candidate, advance);
++
++    ir.SetInsertPoint(candidate);
++    auto* slot = ir.CreateAdd(payload, ir.CreateMul(index, ir.getInt32(k0::grouped_layout.size)));
++    auto* record = ir.CreateGEP(ir.getInt8Ty(), records, ir.CreateZExt(slot, ir.getInt64Ty()));
++    const auto tiles = [&](unsigned field, unsigned tile) {
++        auto* extent = read_field(ir, record, ir.getInt32Ty(), field, grouped_alignment, "route.packed.extent");
++        auto* rounded = ir.CreateAdd(ir.CreateZExt(extent, ir.getInt64Ty()), ir.getInt64(tile - 1));
++        return ir.CreateTrunc(ir.CreateUDiv(rounded, ir.getInt64(tile)), ir.getInt32Ty());
++    };
++    auto* rows = tiles(0, config.macro_tile[0]);
++    auto* columns = tiles(4, config.macro_tile[1]);
++    auto* batches = read_field(ir, record, ir.getInt32Ty(), 8, grouped_alignment, "route.packed.batches");
++    auto* local = ir.CreateSub(flat_workgroup, start);
++    auto* groups = ir.CreateMul(ir.CreateMul(rows, columns), batches);
++    ir.CreateCondBr(ir.CreateICmpULT(local, groups), selected, advance);
++
++    ir.SetInsertPoint(advance);
++    auto* previous = ir.CreateSub(index, one);
++    index->addIncoming(previous, advance);
++    ir.CreateCondBr(ir.CreateICmpNE(index, zero), search, done);
++
++    ir.SetInsertPoint(selected);
++    return {record, local};
++}
++
+ auto fields(arguments& args) {
+     return std::array{
+         &args.size.m, &args.size.n, &args.size.k, &args.size.batches,
+@@ -215,8 +264,35 @@
+     auto* record_ptr = read_field(ir, kernarg, ir.getPtrTy(1), launch_header_bytes, 8, "route.records");
+     auto* gemms = ir.CreateAnd(header, group_count_mask, "route.count");
+     auto* split = ir.CreateAnd(packed_gsu, k0_gsu_encoding.count_mask);
+-    const auto selection = select_grouped_record(ir, config, record_ptr, gemms, split,
+-                                                 flat_workgroup, is_external, routes, done);
++    struct selection selection{};
++    if (!routes.pointer_array) {
++        auto* reverse = block(ir, done, "route.packed.starts");
++        auto* forward = block(ir, done, "route.forward");
++        auto* chosen = block(ir, done, "route.group.chosen");
++        auto* single_split = ir.CreateICmpEQ(split, ir.getInt32(1));
++        auto* packed = ir.CreateNot(is_external);
++        ir.CreateCondBr(ir.CreateAnd(single_split, packed), reverse, forward);
++        ir.SetInsertPoint(reverse);
++        const auto quick = select_packed_start(ir, config, record_ptr, gemms, flat_workgroup, done);
++        auto* reverse_end = ir.GetInsertBlock();
++        ir.CreateBr(chosen);
++        ir.SetInsertPoint(forward);
++        const auto standard = select_grouped_record(ir, config, record_ptr, gemms, split,
++                                                    flat_workgroup, is_external, routes, done);
++        auto* forward_end = ir.GetInsertBlock();
++        ir.CreateBr(chosen);
++        ir.SetInsertPoint(chosen);
++        const auto join = [&](llvm::Value* a, llvm::Value* b) {
++            auto* value = ir.CreatePHI(a->getType(), 2);
++            value->addIncoming(a, reverse_end);
++            value->addIncoming(b, forward_end);
++            return value;
++        };
++        selection = {join(quick.payload, standard.payload), join(quick.local_workgroup, standard.local_workgroup)};
++    } else {
++        selection = select_grouped_record(ir, config, record_ptr, gemms, split,
++                                          flat_workgroup, is_external, routes, done);
++    }
+     ir.CreateCondBr(is_external, external, packed);
+
+     ir.SetInsertPoint(packed);
