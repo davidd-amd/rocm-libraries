@@ -2646,7 +2646,7 @@ symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' build-gfx1250/k1.s)
 The default K1 request and explicit prefetch 0 both use scalar staging.
 For a prefetch 1 or 2 image, configure the generator with
 `-DTL_LLVM_GFX1250_K1_STAGING=wide` to stage both operands. The other choices
-are `scalar`, `wide-a` and `wide-b`. This setting applies to K1 and the
+are `scalar`, `wide-a`, `wide-b` and `wide-transpose`. This setting applies to K1 and the
 existing K0 staging settings apply to K0.
 
 ```bash
@@ -2686,6 +2686,50 @@ exactly which tiles each prefix can write. It exercises positive and
 negative block mapping and XCC stripes across grouped record boundaries.
 The late-mapping grid probes prefixes immediately around record boundaries
 in groups with 17, 33, 65 and 129 records.
+
+### Compare gfx1250 K1 transposing global loads
+
+Build one generator per staging option using the same LLVM SDK, backend
+optimization and LTO settings. The examples below start with the generic
+gfx1250 LLVM configuration above. The transposing option gives WMMA its
+B values directly from global memory for aligned full tiles. The profiler
+checks the packed and external grouped routes against CPU GEMM before
+counting executed instructions.
+
+```bash
+for stage in wide wide-transpose; do
+  cmake -S . -B "build-gfx1250-k1-$stage" -DCMAKE_BUILD_TYPE=Release \
+    -DTL_ENABLE_LLVM_ORDINARY=ON -DTL_ENABLE_LLVM_LDS_PILOT=ON \
+    -DTL_LLVM_CONFIG="$llvm_bin/llvm-config" -DTL_ENABLE_LLVM_LTO=OFF \
+    -DTL_LLVM_GFX1250_K1_STAGING="$stage"
+  cmake --build "build-gfx1250-k1-$stage" --target generator-llvm-ordinary --parallel
+  for prefetch in 1 2; do
+    python3 -B bench/gfx90a-k1.py --target gfx1250 --build-only \
+      --generator "build-gfx1250-k1-$stage/generator-llvm-ordinary" --llvm-bin "$llvm_bin" \
+      --prefetch "$prefetch" --staging "$stage" --generation-rounds 3 \
+      --output "$run_dir/k1-$stage-p$prefetch"
+  done
+done
+python3 -B bench/gfx1250-k1-profile.py \
+  --rocjitsu-runner "$rocjitsu_build/gfx1250_gemm_replay" \
+  --rocjitsu-config "$rocjitsu_src/configs/gfx1250_mi455x.json" \
+  --profile wide-p1 "$run_dir/k1-wide-p1/verification.json" \
+  --profile wide-p2 "$run_dir/k1-wide-p2/verification.json" \
+  --profile transpose-p1 "$run_dir/k1-wide-transpose-p1/verification.json" \
+  --profile transpose-p2 "$run_dir/k1-wide-transpose-p2/verification.json" \
+  --baseline wide-p1 --output "$run_dir/k1-profile"
+```
+
+On gfx1250, run the generated manifest through the grouped benchmark
+to check the installed hipBLASLt result before timing.
+
+```bash
+python3 -B bench/gfx90a-k1.py --target gfx1250 --rocm "$rocm" \
+  --manifest "$run_dir/k1-profile/hardware-manifest.json" \
+  --output "$run_dir/k1-gpu" --rounds 31 --warmups 5
+```
+
+[Transposing loads and rocJitsu results](results/gfx1250-k1-global-transpose-20261217/README.md)
 
 ### Prepare gfx1250 images for a hardware comparison
 

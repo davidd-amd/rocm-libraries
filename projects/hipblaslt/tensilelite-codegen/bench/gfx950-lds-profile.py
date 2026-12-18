@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 from gfx90a import digest, K0_WIDE_TILES
+from rocjitsu_profile import profile_dispatch
 
 
 WORKLOADS = {
@@ -21,44 +22,18 @@ WORKLOADS = {
 }
 
 
-def reports(path, schema):
-    records = [json.loads(line) for line in path.read_text().splitlines()]
-    if any(record.get("schema") != schema for record in records):
-        raise ValueError(f"Unexpected report schema in {path.name}")
-    return records
-
-
 def profile_image(args, manifest, name, image, geometry, case):
     run = args.output / case / name
-    run.mkdir(parents=True)
-    config = json.loads(args.rocjitsu_config.read_text())
-    config["vm"]["target"] = "gfx950"
-    config["plugins"] = {"instruction-mix": {}, "lds-banks": {}}
-    config["require_all_plugins"] = True
-    config["sinks"] = {"types": ["file"], "dir": str(run)}
-    profile = run / "config.json"
-    profile.write_text(json.dumps(config, indent=2) + "\n")
     columns = geometry["macro_tile"][1]
     threads = geometry["threads"]
-    with (run / "replay.log").open("w") as log:
-        subprocess.run([args.rocjitsu_runner, profile, image, manifest["symbol"], "--gfx950-instruction-profile",
-                        str(threads), str(columns), case], stdout=log, stderr=subprocess.STDOUT, check=True)
-
-    mix = reports(run / "instruction-mix.log", "rocjitsu.instruction_mix.v1")
-    banks = reports(run / "lds-banks.log", "rocjitsu.lds_banks.v1")
-    if len(mix) != 2 or [record["record"] for record in mix] != ["dispatch", "summary"] or not mix[1]["complete"]:
-        raise ValueError(f"{name} did not complete one instruction-mix dispatch")
-    lds_dispatches = [record for record in banks if record["record"] == "dispatch"]
-    if len(lds_dispatches) != 1 or not lds_dispatches[0]["complete"]:
-        raise ValueError(f"{name} did not complete one LDS bank-analysis dispatch")
-    lds = lds_dispatches[0]
-    dispatch = mix[0]
+    dispatch, lds = profile_dispatch(args.rocjitsu_runner, args.rocjitsu_config, run, "gfx950",
+                                     image, manifest["symbol"], "--gfx950-instruction-profile",
+                                     str(threads), str(columns), case)
     m, n, k = WORKLOADS[case]
     groups = ((m + 31) // 32) * ((n + columns - 1) // columns)
     if (dispatch["workgroup"] != [threads, 1, 1] or dispatch["workgroups"] != groups
             or dispatch["grid"] != [threads * groups, 1, 1] or dispatch["waves_per_workgroup"] != threads // 64
-            or lds["workgroups"] != groups or lds["dispatch_id"] != dispatch["dispatch_id"]
-            or lds["issues"] != dispatch["families"]["lds"]["executions"]):
+):
         raise ValueError(f"{name} reports disagree on the selected dispatch or LDS instructions")
 
     return {

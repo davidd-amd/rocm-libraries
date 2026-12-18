@@ -802,6 +802,7 @@ struct grouped_replay_options {
     bool high_addresses = false;
     bool print_summary = true;
     std::optional<grouped_mapping> mapping = std::nullopt;
+    bool collect_metrics = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -928,7 +929,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 }
                 is_padding ? ++padding : ++cells;
             }
-    });
+    }, ROCJITSU_CODE_TARGET_GFX1250, options.collect_metrics);
     if (wrong_second_a || wrong_second_bias) {
         const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
         if (!second_record_failed)
@@ -1099,6 +1100,22 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 7 && std::string_view(argv[4]) == "--k1-instruction-profile") {
+            const std::string_view route_name(argv[5]), workload_name(argv[6]);
+            if ((route_name != "packed" && route_name != "external")
+                || (workload_name != "aligned" && workload_name != "holdout"))
+                throw std::invalid_argument("expected packed|external and aligned|holdout");
+            constexpr k0_bench::workload aligned[]{
+                {"16x16", 16, 16, 224}, {"32x16", 32, 16, 256}, {"16x32", 16, 32, 160},
+            };
+            const std::span<const k0_bench::workload> cases = workload_name == "aligned"
+                ? std::span<const k0_bench::workload>(aligned)
+                : std::span<const k0_bench::workload>(k1_bench::skewed_workloads);
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            check_grouped(argv[1], argv[2], argv[3], cases, route,
+                          {.high_addresses = true, .collect_metrics = true});
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--gfx950-tail-grid") {
             check_gfx950_tail_grid(argv[1], argv[2], argv[3]);
             return 0;
@@ -1186,7 +1203,8 @@ int main(int argc, char** argv)
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | "
-                "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid]");
+                 "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
+                "--k1-instruction-profile packed|external aligned|holdout]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

@@ -19,7 +19,7 @@ def lds_bytes(staging, kernel='k0'):
     return {'k0': 2048, 'k1': 1024}[kernel] if staging in ('wide-b', 'wide') else 0
 
 
-def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
+def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False):
     # Each group starts with two A loads, then one K0 or two K1 B loads per lane.
     group_loads = 2 + b_slices
     first_wait = f's_wait_loadcnt 0x{group_loads * prefetch:x}'
@@ -27,7 +27,8 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
         raise ValueError(f'gfx1250 prefetch {prefetch} does not leave younger reads in flight')
     start = ops.index(first_wait)
     entry = max((i for i in range(start) if ops[i].startswith(('.LBB', '; %bb.'))), default=0)
-    issued = [op for op in ops[entry:start] if op.startswith('global_load_b128 ')]
+    load_prefixes = ('global_load_b128 ', 'global_load_tr16_b128 ') if transpose else ('global_load_b128 ',)
+    issued = [op for op in ops[entry:start] if op.startswith(load_prefixes)]
     if len(issued) != group_loads * (prefetch + 1):
         raise ValueError(f'gfx1250 prefetch {prefetch} did not issue all load groups before publishing to LDS')
 
@@ -35,9 +36,14 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
         offset = re.search(r'\boffset:(\d+)', op)
         return op.split()[operand].rstrip(','), int(offset[1]) if offset else 0
 
+    def registers(operand):
+        match = re.fullmatch(r'v\[(\d+):(\d+)\],?', operand)
+        if not match:
+            raise ValueError(f'Expected a vector register range, found {operand}')
+        return set(range(int(match[1]), int(match[2]) + 1))
+
     for group in range(prefetch + 1):
-        loads = issued[group * group_loads + 2:(group + 1) * group_loads]
-        b_fragment = sorted(register_and_offset(op, 1) for op in loads)
+        loads = issued[group * group_loads:(group + 1) * group_loads]
         end = next((i for i in range(start, len(ops))
                     if ops[i].startswith('v_wmma_f32_16x16x32_f16 ')), None)
         if end is None:
@@ -50,6 +56,15 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
         if [phase[i] for i in waits] != [
                 f's_wait_loadcnt 0x{group_loads * (prefetch - group):x}']:
             raise ValueError(f'gfx1250 prefetch {prefetch} drained a younger group before WMMA')
+        if transpose:
+            b_loads = [op for op in loads if op.startswith('global_load_tr16_b128 ')]
+            b_regs = set().union(*(registers(op.split()[1]) for op in b_loads))
+            if len(b_loads) != b_slices or b_regs != registers(ops[end].split()[2]):
+                raise ValueError(f'gfx1250 prefetch {prefetch} used the wrong transposed B registers')
+            start = end + 1
+            continue
+
+        b_fragment = sorted(register_and_offset(op, 1) for op in loads[2:])
         stores = positions('ds_store_b128 ')
         published = sorted(register_and_offset(phase[i], 2) for i in stores)
         if published != b_fragment:
@@ -68,21 +83,29 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers):
 def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
     ops = [line.strip() for line in instructions.splitlines()]
     wide = [i for i, op in enumerate(ops) if op.startswith('global_load_b128 ')]
-    has_a = staging in ('wide-a', 'wide')
-    has_b = lds_bytes(staging, kernel) != 0
+    transposed = [i for i, op in enumerate(ops) if op.startswith('global_load_tr16_b128 ')]
+    transpose = staging == 'wide-transpose'
+    has_a = staging in ('wide-a', 'wide', 'wide-transpose')
+    has_b = transpose or lds_bytes(staging, kernel) != 0
     b_slices = (2 if kernel == 'k1' else 1) if has_b else 0
     barriers_per_tile = 0 if kernel == 'k1' else 2
     load_sites = 1 + prefetch
     if prefetch and has_a and has_b:
         # The aligned path has a group of prefetch+1 tiles and one drain site.
         load_sites += prefetch + 2
-    if len(wide) != load_sites * (2 * has_a + b_slices):
+    if (len(wide) != load_sites * (2 * has_a + (0 if transpose else b_slices))
+            or len(transposed) != (load_sites * b_slices if transpose else 0)):
         raise ValueError(f'gfx1250 {staging} has an unexpected number of 128-bit global loads')
     if has_a and not any('offset:32' in ops[i] for i in wide):
         raise ValueError(f'gfx1250 {staging} is missing the second eight-element A fragment')
     if not any(op.startswith('global_load_u16 ') for op in ops):
         raise ValueError(f'gfx1250 {staging} is missing its scalar fallback')
     if not has_b:
+        return
+    if transpose:
+        if kernel != 'k1' or not prefetch or any(op.startswith(('ds_load_', 'ds_store_', 's_barrier_')) for op in ops):
+            raise ValueError('Direct transposing B loads require gfx1250 K1 prefetch and zero LDS staging')
+        verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, transpose=True)
         return
 
     stores = [i for i, op in enumerate(ops) if op.startswith('ds_store_b128 ')]
@@ -193,7 +216,7 @@ def check(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
-    parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide'), default='scalar')
+    parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
     for name in ('rocjitsu-runner', 'rocjitsu-config', 'ld-lld', 'conversion-image'):

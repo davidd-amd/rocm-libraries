@@ -1,0 +1,17 @@
+profile	staging	prefetch	code_object_sha256	route	case	workgroups	wave_instructions	wmma	vmem	lds	load_waits	transposing_loads
+wide-p1	wide	1	ff518a0dcebf025300ea6e24828d016b62296b19802ba7e771d7b6b79ae82fec	packed	aligned	5	6782	33	223	594	79	0
+wide-p1	wide	1	ff518a0dcebf025300ea6e24828d016b62296b19802ba7e771d7b6b79ae82fec	external	aligned	5	6817	33	233	594	79	0
+wide-p1	wide	1	ff518a0dcebf025300ea6e24828d016b62296b19802ba7e771d7b6b79ae82fec	packed	holdout	116	280211	400	11979	144	2112	0
+wide-p1	wide	1	ff518a0dcebf025300ea6e24828d016b62296b19802ba7e771d7b6b79ae82fec	external	holdout	116	281023	400	12211	144	2112	0
+wide-p2	wide	2	df4fb0d1367c11c1ab38d8096d91a6f1bd18be6743c47ac3d8589f4007a587d4	packed	aligned	5	6757	33	223	594	91	0
+wide-p2	wide	2	df4fb0d1367c11c1ab38d8096d91a6f1bd18be6743c47ac3d8589f4007a587d4	external	aligned	5	6792	33	233	594	91	0
+wide-p2	wide	2	df4fb0d1367c11c1ab38d8096d91a6f1bd18be6743c47ac3d8589f4007a587d4	packed	holdout	116	284810	400	11979	144	2120	0
+wide-p2	wide	2	df4fb0d1367c11c1ab38d8096d91a6f1bd18be6743c47ac3d8589f4007a587d4	external	holdout	116	285622	400	12211	144	2120	0
+wide-transpose-p1	wide-transpose	1	fca3c2abbabfabf8f3ef0750bbcde219658fe82acd603fdd7b9650bdadd15d4e	packed	aligned	5	5800	33	223	0	73	66
+wide-transpose-p1	wide-transpose	1	fca3c2abbabfabf8f3ef0750bbcde219658fe82acd603fdd7b9650bdadd15d4e	external	aligned	5	5835	33	233	0	73	66
+wide-transpose-p1	wide-transpose	1	fca3c2abbabfabf8f3ef0750bbcde219658fe82acd603fdd7b9650bdadd15d4e	packed	holdout	116	277129	400	11979	0	2104	16
+wide-transpose-p1	wide-transpose	1	fca3c2abbabfabf8f3ef0750bbcde219658fe82acd603fdd7b9650bdadd15d4e	external	holdout	116	277941	400	12211	0	2104	16
+wide-transpose-p2	wide-transpose	2	81c98526deef2976dd6ca68125daf417e02105b89e92faa8911502a0ed0d9cb0	packed	aligned	5	5795	33	223	0	73	66
+wide-transpose-p2	wide-transpose	2	81c98526deef2976dd6ca68125daf417e02105b89e92faa8911502a0ed0d9cb0	external	aligned	5	5830	33	233	0	73	66
+wide-transpose-p2	wide-transpose	2	81c98526deef2976dd6ca68125daf417e02105b89e92faa8911502a0ed0d9cb0	packed	holdout	116	284714	400	11979	0	2104	16
+wide-transpose-p2	wide-transpose	2	81c98526deef2976dd6ca68125daf417e02105b89e92faa8911502a0ed0d9cb0	external	holdout	116	285526	400	12211	0	2104	16
