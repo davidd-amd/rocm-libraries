@@ -29,6 +29,8 @@ SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
 WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b", "wide-transpose": "both", "wide-lds-transpose": "both"}
 PROFILES = (*DEFAULT_STAGING, "scalar-repeat")
+CDNA_LDS_COPY = ("register32", "direct32")
+GFX950_LDS_COPY = ("register128", "direct128", "interleaved128")
 
 sys.path.insert(0, str(SOURCE))
 from test_k0_composition import metadata_contract
@@ -160,6 +162,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
         bank_bytes = 1 << (align(a_padded) + align(b_padded) - 1).bit_length()
         banks = prefetch + 1 if lds_copy in ("direct128", "interleaved128") else 2
         expected_lds = (banks - 1) * bank_bytes + align(a_padded) + b_padded
+    elif lds_copy in CDNA_LDS_COPY:
+        expected_lds = 4096 * (prefetch + 1 if lds_copy == "direct32" else 2)
     else:
         expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
                         else 8192 if lds_layout == "compact" else 12672)
@@ -213,7 +217,7 @@ def build(args):
     legacy = (args.target == TARGET and staging == DEFAULT_STAGING and prefetches == (2,)
               and lto_modes == ("on",) and backend_levels == (2,) and schedulers == ("default",)
               and not args.compare_early_publish and not args.compare_wide_k_tail
-              and not args.compare_compact_lds)
+              and not args.compare_compact_lds and not args.lds_copy)
     named_backend = backend_levels != (2,)
     named_scheduler = schedulers != ("default",)
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
@@ -242,6 +246,9 @@ def build(args):
             manifest["requests"][str(prefetch)] = {"file": request.name, "sha256": digest(request)}
     manifest.update(symbol=reference["kernel"]["name"], toolchain=toolchain, profiles={})
     geometries = []
+    cdna_copies = [None]
+    if args.target in ("gfx90a", "gfx942"):
+        cdna_copies.extend(dict.fromkeys(args.lds_copy or ()))
     if (args.include_multifragment or args.include_32x64 or args.include_32x64_256
             or args.include_32x64_mfma32 or args.include_large_tiles or args.include_256_tiles):
         manifest["geometry_schema"] = 1
@@ -317,7 +324,7 @@ def build(args):
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
         generator = tree / "generator-llvm-ordinary"
         generator_hash = digest(generator)
-        for (prefetch, request), scheduler in itertools.product(requests.items(), schedulers):
+        for (prefetch, request), scheduler, copy32 in itertools.product(requests.items(), schedulers, cdna_copies):
             if (placement in publish_modes and prefetch != 2
                     or placement == "wide-k-tail" and prefetch != 1):
                 continue
@@ -332,13 +339,19 @@ def build(args):
                 name += "-wide-k-tail"
             if layout == "compact":
                 name += "-compact-lds"
+            if copy32:
+                name += f"-lds-{copy32}"
             assembly, obj, image = (args.output / f"{name}.{ext}" for ext in ("s", "o", "hsaco"))
             command = [generator, "--emit-k0-yaml", request, "--target", args.target]
-            generator_options = ("--scheduler", scheduler)
+            generator_options = ("--lds-copy", copy32) if copy32 else ("--scheduler", scheduler)
             artifacts = (assembly, obj, image)
             publish_image(command, llvm, args.target, artifacts, generator_options=generator_options)
             instructions = assembly.read_text()
-            if args.target == "gfx1250":
+            if copy32:
+                direct = re.search(r"(?m)^\s*(?:global_load_dword[^\n]* lds|global_load_lds_dword )", instructions)
+                if bool(direct) != (copy32 == "direct32"):
+                    raise ValueError(f"{name} did not emit the selected 32-bit LDS transfer")
+            elif args.target == "gfx1250":
                 verify_gfx1250_staging(instructions, mode, prefetch)
             else:
                 wide_store = re.search(r"(?m)^\s*ds_write(?:2(?:st64)?)?_b64\s|^\s*ds_write_b128\s",
@@ -352,10 +365,13 @@ def build(args):
                     manifest.setdefault("rejected_profiles", {})[name] = str(error)
                     print(f"Excluded {name}: {error}", file=sys.stderr, flush=True)
                     continue
-            descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout, staging=mode)
+            descriptor = inspect_image(llvm, image, reference, args.target, lds_layout=layout,
+                                       staging=mode, lds_copy=copy32, prefetch=prefetch)
             hashes = tuple(digest(path) for path in artifacts)
             profile = {"file": image.name, "sha256": hashes[2], "assembly_sha256": hashes[0],
                        "object_sha256": hashes[1], "generator_sha256": generator_hash}
+            if copy32:
+                profile.update(lds_copy=copy32, lds_bytes=descriptor["lds"])
             if args.compare_compact_lds:
                 profile.update(lds_layout=layout, lds_bytes=descriptor["lds"])
             if args.target == "gfx1250":
@@ -676,7 +692,8 @@ def run_benchmark(args):
     schema = manifest.get("geometry_schema")
     if schema is not None and (schema != 1 or target != "gfx950"):
         raise ValueError("Unsupported geometry schema or target")
-    reference = metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text()) if schema else None
+    validate_resources = schema or any("lds_copy" in item for item in profiles.values())
+    reference = metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text()) if validate_resources else None
     for name, item in profiles.items():
         image = args.manifest.parent / item["file"]
         if digest(image) != item["sha256"]:
@@ -691,7 +708,7 @@ def run_benchmark(args):
                 raise ValueError(f"Unsupported LDS B padding for {name}")
             copy = item.get("lds_copy")
             prefetch = item.get("prefetch")
-            if copy is not None and (copy not in ("register128", "direct128", "interleaved128") or prefetch not in (0, 1, 2)
+            if copy is not None and (copy not in GFX950_LDS_COPY or prefetch not in (0, 1, 2)
                     or (geometry not in (K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"],
                                          K0_LARGE_TILES["128x128-512-mfma32"])
                         and not (geometry in K0_DIRECT_LARGE_TILES.values() and copy == "direct128"))
@@ -699,7 +716,14 @@ def run_benchmark(args):
                 raise ValueError(f"Unsupported LDS copy for {name}")
             inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry,
                           lds_b_padding=padding, lds_copy=copy, prefetch=prefetch)
-        elif geometry is not None or "lds_b_padding_bytes" in item or "lds_copy" in item:
+        elif "lds_copy" in item:
+            if (target not in ("gfx90a", "gfx942") or item["lds_copy"] not in CDNA_LDS_COPY
+                    or item.get("prefetch") not in (0, 1, 2) or geometry is not None
+                    or "lds_b_padding_bytes" in item):
+                raise ValueError(f"Unsupported K0 32-bit LDS profile {name}")
+            inspect_image(args.rocm / "lib/llvm/bin", image, reference, target,
+                          lds_copy=item["lds_copy"], prefetch=item["prefetch"])
+        elif geometry is not None or "lds_b_padding_bytes" in item:
             raise ValueError(f"Geometry schema missing for {name}")
         modules[name] = (image, geometry if geometry in K0_WIDE_TILES else None)
     link = []
@@ -835,8 +859,8 @@ def main():
     prepare.add_argument("--include-32x64", action="store_true", help="include the gfx950 32x64 geometry diagnostic")
     prepare.add_argument("--include-32x64-256", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes")
-    prepare.add_argument("--lds-copy", choices=("register128", "direct128", "interleaved128"), action="append",
-                         help="add aligned compact 128-bit LDS transfer for square tiles")
+    prepare.add_argument("--lds-copy", choices=(*CDNA_LDS_COPY, *GFX950_LDS_COPY), action="append",
+                         help="add compact LDS transfer variants for the selected target")
     prepare.add_argument("--include-large-tiles", action="store_true",
                          help="include gfx950 128x64, 64x128 and 128x128 MFMA32 tiles with 512 work-items")
     prepare.add_argument("--include-256-tiles", action="store_true",
@@ -928,8 +952,14 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
-            if args.lds_copy and not (args.include_multifragment or args.include_large_tiles):
-                parser.error("--lds-copy requires --include-multifragment or --include-large-tiles")
+            if args.lds_copy:
+                if args.target == "gfx950":
+                    if not (args.include_multifragment or args.include_large_tiles) or set(args.lds_copy) - set(GFX950_LDS_COPY):
+                        parser.error("128-bit LDS copies require gfx950 and a supported wide tile")
+                elif (args.target not in ("gfx90a", "gfx942") or set(args.lds_copy) - set(CDNA_LDS_COPY)
+                      or args.staging != ["wide"] or args.scheduler or args.compare_compact_lds
+                      or args.compare_early_publish or args.compare_alternating or args.compare_wide_k_tail):
+                    parser.error("32-bit LDS copies require gfx90a or gfx942, --staging wide and default scheduling")
             if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not (
                     args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles):
                 parser.error("LDS variants require --include-32x64-mfma32 or --include-multifragment")

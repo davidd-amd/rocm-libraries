@@ -115,7 +115,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--prefetch 0|1|2]\n"
-                     <<"       64x64 MFMA32 may use --lds-copy register128|direct128 with compact LDS\n";
+                     <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -212,16 +212,27 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
         const bool has_scheduler = argc >= 7 && std::string_view(argv[argc - 2]) == "--scheduler";
-        const auto output = parse_output_arguments(argc - (has_scheduler ? 2 : 0), argv);
+        const bool has_copy = argc >= 7 && std::string_view(argv[argc - 2]) == "--lds-copy";
+        const auto output = parse_output_arguments(argc - (has_scheduler || has_copy ? 2 : 0), argv);
         if (!output) {
             std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250]"
-                         " --output PATH [--scheduler default|max-ilp|iterative-minreg]\n";
+                         " --output PATH [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32]\n";
             return 2;
         }
         try {
             using tensilelite::kernel::llvm_scheduler;
             auto request = app::load_k0_yaml(argv[2]);
             request.processor = output->processor;
+            if (has_copy) {
+                using tensilelite::kernel::lds_operand_copy;
+                const std::string_view copy = argv[argc - 1];
+                if (copy == "register32")
+                    request.options->operand_copy = lds_operand_copy::register_32;
+                else if (copy == "direct32")
+                    request.options->operand_copy = lds_operand_copy::direct_32;
+                else
+                    throw std::invalid_argument("expected --lds-copy register32 or direct32");
+            }
             if (has_scheduler) {
                 const std::string_view name = argv[argc - 1];
                 if (name == "max-ilp") request.scheduler = llvm_scheduler::max_ilp;

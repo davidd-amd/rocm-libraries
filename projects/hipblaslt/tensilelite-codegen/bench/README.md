@@ -2466,6 +2466,10 @@ To compare larger macro tiles with the same MFMA builder, add
 The [large tile report](results/gfx950-k0-large-tiles-20261217/README.md)
 shows which images use more LDS or spill registers, and gives the build command.
 
+On gfx90a and gfx942, add `--lds-copy register32 --lds-copy direct32`
+to a `--staging wide` build. The [32-bit direct LDS report](results/gfx90a-gfx942-k0-direct-lds-20261217/README.md)
+shows the cross-target verification and instruction counts.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

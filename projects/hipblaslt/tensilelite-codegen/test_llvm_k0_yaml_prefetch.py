@@ -136,31 +136,31 @@ def run_checks(args, work):
             raise ValueError(f"invalid YAML input {new!r} reached the application output")
 
 
-def verify_gfx90a_pair(args, source, repeated, expected, argument_bytes, lds_bytes):
+def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes, *, target="gfx90a"):
     symbol = expected["kernel"]["name"]
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
-    descriptor_fields = {"arguments": argument_bytes, "lds": lds_bytes, "user_sgprs": 16,
+    descriptor_fields = {"arguments": argument_bytes, "lds": lds_bytes, "user_sgprs": 16 if target == "gfx90a" else 13,
                          "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                          "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0,
-                         "preload_length": 10, "preload_offset": 0}
+                         "preload_length": 10 if target == "gfx90a" else 11, "preload_offset": 0}
     assembly = source.read_bytes()
-    require_equal_bytes(assembly, repeated.read_bytes(), "gfx90a repeat assembly")
+    require_equal_bytes(assembly, repeated.read_bytes(), f"{target} repeat assembly")
     obj, repeated_object = source.with_suffix(".o"), repeated.with_suffix(".o")
-    inspection = assemble(args, source, obj, target="gfx90a")
-    assemble(args, repeated, repeated_object, target="gfx90a")
-    require_equal_bytes(obj.read_bytes(), repeated_object.read_bytes(), "gfx90a repeat ELF")
+    inspection = assemble(args, source, obj, target=target)
+    assemble(args, repeated, repeated_object, target=target)
+    require_equal_bytes(obj.read_bytes(), repeated_object.read_bytes(), f"{target} repeat ELF")
     observed = metadata_contract(inspection)
     if (observed["args"] != expected["args"] or observed["version"] != expected["version"]
             or any(observed["kernel"][name] != expected["kernel"][name] for name in fields)):
-        raise ValueError("gfx90a changed the host argument layout or dispatch dimensions")
-    verify_object(inspection, symbol, target="gfx90a")
+        raise ValueError(f"{target} changed the host argument layout or dispatch dimensions")
+    verify_object(inspection, symbol, target=target)
     descriptor = kernel_descriptor(inspection)
     for name, value in descriptor_fields.items():
         if descriptor[name] != value:
-            raise ValueError(f"gfx90a descriptor {name} is {descriptor[name]}, expected {value}")
-    if b"v_mfma_f32_16x16x16f16 " not in assembly:
-        raise ValueError("No gfx90a FP16 matrix instruction")
+            raise ValueError(f"{target} descriptor {name} is {descriptor[name]}, expected {value}")
+    if not re.search(rb"v_mfma_f32_16x16x16_?f16 ", assembly):
+        raise ValueError(f"No {target} FP16 matrix instruction")
     return assembly
 
 
@@ -200,7 +200,7 @@ def run_gfx90a_checks(args, work):
         source, repeated = work / "k1.s", work / "repeat-k1.s"
         for output in (source, repeated):
             subprocess.run([*command, output], check=True, env=env)
-        verify_gfx90a_pair(args, source, repeated, expected, 144, 6528)
+        verify_cdna_pair(args, source, repeated, expected, 144, 6528)
         print("gfx90a K1: deterministic assembly and ELF, 144-byte ABI with 10 preloads")
         return
     solution = work / "solution.yaml"
@@ -211,13 +211,33 @@ def run_gfx90a_checks(args, work):
         source, repeated = (work / f"{name}-{mode}.s" for name in ("first", "repeat"))
         subprocess.run([*command, source], check=True, env=env)
         subprocess.run([*command, repeated], check=True, env=env)
-        assembly = verify_gfx90a_pair(args, source, repeated, expected, 176, 12672)
+        assembly = verify_cdna_pair(args, source, repeated, expected, 176, 12672)
         if mode == 2 and args.early_lds_publish:
             verify_early_publish(assembly.decode(), alternating=args.alternate_load_registers)
         outputs.add(assembly)
         print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
+
+    for target in ("gfx90a", "gfx942"):
+        for mode in range(3):
+            solution.write_text(K0_YAML.replace("PrefetchGlobalRead: 1", f"PrefetchGlobalRead: {mode}"))
+            command = [args.program, "--emit-k0-yaml", solution, "--target", target, "--output"]
+            for copy in ("register32", "direct32"):
+                first = work / f"{target}-{mode}-{copy}.s"
+                repeat = work / f"{target}-{mode}-{copy}-repeat.s"
+                if not args.k0_wide_staging or args.k0_wide_operand != "both":
+                    result = subprocess.run([*command, first, "--lds-copy", copy], capture_output=True, env=env)
+                    if result.returncode == 0 or first.exists() or b"require both-wide staging" not in result.stderr:
+                        raise ValueError(f"{copy} accepted a {target} build without both-wide staging")
+                    continue
+                for output in (first, repeat):
+                    subprocess.run([*command, output, "--lds-copy", copy], check=True, env=env)
+                lds_bytes = 4096 * (mode + 1 if copy == "direct32" else 2)
+                assembly = verify_cdna_pair(args, first, repeat, expected, 176, lds_bytes, target=target)
+                is_direct = re.search(rb"(?m)^\s*(?:global_load_dword[^\n]* lds|global_load_lds_dword )", assembly)
+                if bool(is_direct) != (copy == "direct32"):
+                    raise ValueError(f"{target} PGR{mode} did not emit the selected {copy} transfer")
 
     configured = work / "configured.s"
     config = [args.program, "--emit-config"]

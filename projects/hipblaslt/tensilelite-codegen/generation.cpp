@@ -128,13 +128,18 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 
-    if (config.operand_copy != lds_operand_copy::ordinary &&
-        (!wide_mfma ||
-         config.depth_u * std::min(tile_m, tile_n) % (config.max_workgroup_size * 8) != 0 ||
-         config.lds_b_padding_bytes || config.tail_staging != lds_tail_staging::scalar ||
-         (config.operand_copy != lds_operand_copy::register_128 && !direct_lds_copy(config.operand_copy))))
-        return diagnostic{error_code::invalid_configuration,
-            "128-bit LDS transfers require complete vectors per work-item, gfx950 MFMA32 and compact LDS"};
+    if (config.operand_copy != lds_operand_copy::ordinary) {
+        const auto width = lds_copy_bytes(config.operand_copy);
+        const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
+        const bool complete_vectors = width != 0 &&
+            (config.depth_u * std::min(tile_m, tile_n)) % (config.max_workgroup_size * (width / 2)) == 0;
+        const bool supported = width == 4 ? older_cdna && selection.id == configuration_id::k0
+            : width == 16 && wide_mfma;
+        if (!supported || !complete_vectors || config.lds_b_padding_bytes ||
+            config.tail_staging != lds_tail_staging::scalar)
+            return diagnostic{error_code::invalid_configuration,
+                "LDS transfer width requires a supported K0 target, complete vectors and compact LDS"};
+    }
 
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)

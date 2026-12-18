@@ -17,7 +17,6 @@ namespace {
 constexpr unsigned lds_address_space = 3;
 constexpr unsigned wide_staging_elements = 4;
 constexpr unsigned wide_staging_bytes = wide_staging_elements * ordinary_element_bytes;
-constexpr unsigned copy_128_elements = 16 / ordinary_element_bytes;
 constexpr unsigned mfma_wave_size = 64;
 
 llvm::Value* lds_element(ir_builder& ir, const OrdinaryLdsLayout& layout, llvm::Value* bank,
@@ -613,8 +612,8 @@ llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& 
         return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
     };
     const auto aligned = [&](const matrix_view& matrix) {
-        const auto aligned_elements = config.operand_copy == kernel::lds_operand_copy::ordinary
-            ? wide_staging_elements : copy_128_elements;
+        const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
+        const auto aligned_elements = copy_elements ? copy_elements : wide_staging_elements;
         auto* address = ir.CreatePtrToInt(matrix.base, ir.getInt64Ty());
         auto* base_aligned = ir.CreateICmpEQ(
             ir.CreateAnd(address, aligned_elements * ordinary_element_bytes - 1), ir.getInt64(0));
@@ -649,9 +648,9 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                lds_publication publication, kernel::lds_tail_staging tail_staging) {
     const bool guarded_tail = tail_staging == kernel::lds_tail_staging::guarded;
     const bool separate_tail = tail_staging == kernel::lds_tail_staging::separate;
-    const bool copy_128 = config.operand_copy != kernel::lds_operand_copy::ordinary;
-    if (copy_128 && staging != staging_mode::wide)
-        throw std::invalid_argument("128-bit LDS copies require both-wide staging");
+    const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
+    if (copy_elements && staging != staging_mode::wide)
+        throw std::invalid_argument("LDS copies require both-wide staging");
     if ((guarded_tail || separate_tail) && staging == staging_mode::scalar)
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (separate_tail && split.matrix_k != 32)
@@ -677,7 +676,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                    storage, mode, scalar_widths);
 
     const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
-    const staging_widths wide_widths = copy_128 ? staging_widths{copy_128_elements, copy_128_elements} :
+    const staging_widths wide_widths = copy_elements ? staging_widths{copy_elements, copy_elements} :
         staging_widths{staging == staging_mode::wide_b ? 1 : width_a,
                        staging == staging_mode::wide_a ? 1 : wide_staging_elements};
     static_assert(ordinary_lds_alignment % 16 == 0);

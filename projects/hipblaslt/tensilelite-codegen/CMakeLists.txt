@@ -546,7 +546,7 @@ if(BUILD_TESTING)
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 add_test(NAME llvm-k0-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
                     "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --target gfx90a
-                    ${k0_early_publish_check_args}
+                    ${k0_early_publish_check_args} ${k0_wide_staging_check_args}
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 add_test(NAME llvm-k1-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
