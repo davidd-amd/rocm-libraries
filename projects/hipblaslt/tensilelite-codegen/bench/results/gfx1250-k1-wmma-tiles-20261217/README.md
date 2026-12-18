@@ -20,6 +20,12 @@ revision e87e18890e8f. These are instruction
 counts from CPU emulation. Register pressure and workgroup count can
 affect device performance.
 
+The functional emulator also reproduced the aligned and skewed K1
+fixtures at prefetch 1 and 2 with 2, 4 and 8 configured dispatch workers.
+The clocked emulator hit its 2,000,000-tick limit on the 16×16
+prefetch-0 control and on the tested wider images. Device timing
+remains open.
+
 ## What changed
 
 A grouped workgroup is one wave. The configuration selects one or two

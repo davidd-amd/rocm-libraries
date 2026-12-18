@@ -42,6 +42,12 @@ rocJitsu dispatches checked CPU GEMM, output padding and that routed
 matrix accesses fit the uploaded allocations. The grouped variants
 exercise the same A loader through packed and external arguments.
 
+A follow-up combined masked A with transposing LDS B reads, PGR2,
+AMDGPU O1 and device LTO on. The K0 comparison reproduced eight
+images and passed 32 CPU model dispatches. All four K1 tile shapes
+passed 24 dispatches across packed and external arguments. The
+replays also checked uploaded buffer bounds.
+
 ## Independent A half-fragment loads
 
 A second trial widened each eight-element half when that half was
