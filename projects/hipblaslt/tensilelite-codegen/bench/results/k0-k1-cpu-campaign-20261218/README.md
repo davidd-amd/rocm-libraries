@@ -16,6 +16,9 @@ builds matched the CPU-tested assembly, object and code-object hashes.
 The runbook runs correctness before timing and records a repeat of the same image
 to show timing variation. [Exact GPU commands](GPU.md) · [CPU proof per shortlisted image](GPU-VERIFICATION.tsv)
 
+Fresh release builds passed all 112 CTest checks with device LTO on and
+all 112 with it off. The 11 Python benchmark checks also passed.
+
 ## Grouped K1 on gfx90a and gfx950
 
 **First GPU comparison** · Time four compiler settings on each device using
@@ -428,6 +431,16 @@ varied the workgroup prefix, signed block order and XCC stripe. Another
 boundaries in groups of up to 129 records. Each check compared the written
 tiles with CPU GEMM and required every unlaunched tile to retain its
 original contents. [Mapping results per image](k1-gfx1250-mapping.tsv)
+
+## gfx1250 grouped reduction tails
+
+Every one of the 196 K1 images passed 5,376 launches across packed and
+external arguments. The suite checks every K from 0 through 223 on four
+full or edge tile shapes and three stride layouts. It includes active
+beta, a grouped record with a masked tail, null operands at alpha zero
+and matrix addresses above 4 GiB. The 1,053,696 dispatches matched
+1,825,119,744 CPU GEMM values and preserved 795,239,424
+padding slots. [Exact image proofs](k1-gfx1250-all-tail.tsv)
 
 ## Simulator configuration
 
