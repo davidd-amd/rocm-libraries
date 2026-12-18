@@ -164,3 +164,24 @@ The 64×64 PGR2 separate-tail variant reduced modeled instructions from
 251,232 to 173,712 on the K tail. It increased modeled instructions on
 the aligned and N-edge cases. GPU event timing will show the runtime
 trade-off. [All 324 modeled dispatches across 108 images](k0-gfx950-geometry-model.tsv)
+
+## gfx1250 grouped K1 staging and tile choice
+
+**Time both scalar and transposing B loads on the 32×32 tile.** The
+32×32 scalar image executed fewer modeled wave instructions on the skewed
+nine-record workload, while the transposing image used fewer VGPRs
+and issued fewer global-memory instructions. Keep the 16×16
+transposing control for the aligned case.
+
+| Packed route, O2, device LTO off, prefetch 1 | Three aligned records | Nine skewed records | 129 sparse records | VGPRs |
+| --- | ---: | ---: | ---: | ---: |
+| 16×16, scalar | 16,996 | 256,565 | 22,912 | 85 |
+| 16×16, global transpose B | 5,800 | 277,129 | 18,177 | 68 |
+| 32×32, scalar | 15,757 | 149,972 | 15,702 | 167 |
+| 32×32, global transpose B | 12,152 | 165,054 | 14,283 | 156 |
+
+Each cell is a wave-instruction count from a rocJitsu dispatch that matched
+CPU GEMM and preserved D padding. On the skewed workload, the two
+32×32 images issued 540 WMMA instructions each. The scalar image issued
+7,143 global-memory instructions and the transposing image issued 7,013.
+The counts help choose GPU comparisons. [96 verified profiles across both routes](k1-gfx1250-model.tsv)
