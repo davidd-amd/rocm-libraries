@@ -6,7 +6,7 @@ commands, image checksums, correctness steps and timing commands.
 
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
-| MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Follow-up commands](../gfx90a-k0-k1-gap-20261218/README.md#follow-up-device-timings) |
+| MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Follow-up timing controls](../gfx90a-k0-k1-gap-20261218/README.md#follow-up-device-timings) |
 | MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx950-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Build and test commands](../k0-k1-cpu-campaign-20261218/GPU.md#gfx1250-images) |
@@ -82,6 +82,108 @@ experiment also reduced wave instructions, and its runtime effect
 remains open. The follow-up includes 178,896 fractional CPU GEMM
 comparisons across the 24 K0 and 16 K1 experimental images. These cover
 shifted operands and both K1 launch routes.
+
+## Verify the new MI210 variants before timing
+
+Use the same MI210 runtime and hipBLASLt catalog as the original campaign.
+The build uses the pinned ROCm 7.2.4 SDK and Ubuntu Clang 20.1.2.
+Set `ROCM_PATH` or `LLVM_SDK` if either installation uses a different path.
+Run all three blocks in the same Bash session from your fork checkout.
+
+```bash
+set -euo pipefail
+git switch codex/tensilelite-llvm-codegen
+git pull --ff-only https://github.com/davidd-amd/rocm-libraries.git codex/tensilelite-llvm-codegen
+repo=$(git rev-parse --show-toplevel)
+component=projects/hipblaslt/tensilelite-codegen
+cd "$repo/$component"
+
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+export CXX=/usr/bin/clang++-20
+llvm="$sdk/lib/llvm/bin"
+device=${HIP_DEVICE:-0}
+out=$(mktemp -d /tmp/mi210-correctness.XXXXXX)
+report="$PWD/bench/results/gfx90a-k0-k1-gap-20261218"
+
+"$CXX" --version | grep -F '20.1.2'
+"$llvm/clang++" --version | grep -F 'f58b06dce1f9c15707c5f808fd002e18c2accf7e'
+```
+
+### K0 tail staging
+
+Check stock, guarded wide-tail and separate-tail images against CPU GEMM
+and installed hipBLASLt. The prefetch fixtures exercise the steady loop,
+the K tail and each operand’s fallback for an odd leading dimension.
+
+```bash
+python3 -B bench/gfx90a.py build --target gfx90a \
+  --rocm "$sdk" --llvm-bin "$llvm" --llvm-config "$llvm/llvm-config" \
+  --staging wide --prefetch 1 --lto off \
+  --compare-wide-k-tail --compare-separate-k-tail \
+  --jobs 4 --output "$out/gfx90a-gap-k0"
+
+awk '$2 ~ /^gfx90a-gap-k0\// {print; n++} END {if (n != 3) exit 1}' \
+  "$report/GPU-SHA256SUMS" | (cd "$out" && sha256sum --check -)
+
+for suite in ordinary prefetch; do
+  flags=()
+  if [[ $suite == prefetch ]]; then flags+=(--prefetch-fixtures); fi
+  python3 -B bench/gfx90a.py verify --rocm "$runtime" --device "$device" \
+    --manifest "$out/gfx90a-gap-k0/manifest.json" \
+    "${flags[@]}" --output "$out/k0-verify-$suite"
+done
+```
+
+### Grouped K1 wide-B staging
+
+Apply the experimental patch to a temporary source copy. Build with O2,
+device LTO off and 64-bit tile rounding on. Check the standard, aligned
+and skewed fixtures through both packed and external launches. Each
+fixture compares output and padding against CPU GEMM and installed
+hipBLASLt.
+
+```bash
+mkdir "$out/k1-src"
+git -C "$repo" archive "HEAD:$component" | tar -x -C "$out/k1-src"
+patch --batch -d "$out/k1-src" -p4 < "$report/k1-staging-experiment.patch"
+
+cmake -S "$out/k1-src" -B "$out/k1-build" \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DCMAKE_CXX_COMPILER="$CXX" -DTL_LLVM_CONFIG="$llvm/llvm-config" \
+  -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" \
+  -DTL_ENABLE_LLVM_ORDINARY=ON -DTL_ENABLE_LLVM_LDS_PILOT=ON \
+  -DTL_ENABLE_LLVM_LTO=OFF -DTL_LLVM_BACKEND_OPT_LEVEL=2 \
+  -DTL_LLVM_K1_64BIT_TILE_ROUNDING=ON \
+  -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON -DTL_LLVM_K0_WIDE_OPERAND=b
+
+cmake --build "$out/k1-build" --target generator-llvm-ordinary --parallel 4
+
+k1=(python3 -B bench/gfx90a-k1.py --target gfx90a
+    --rocm "$runtime" --llvm-bin "$llvm" --device "$device"
+    --generator "$out/k1-build/generator-llvm-ordinary")
+expected=$(awk -F '\t' '$1 == "wide-b-lto-off-round64-on" {print $2; n++}
+  END {if (n != 1) exit 1}' "$report/k1-fractional-tail-checks.tsv")
+
+"${k1[@]}" --build-only --output "$out/k1-image"
+printf '%s  %s\n' "$expected" "$out/k1-image/k1.hsaco" | sha256sum --check -
+
+for suite in standard aligned skewed; do
+  flags=()
+  case "$suite" in
+    aligned) flags+=(--aligned-records) ;;
+    skewed)  flags+=(--skewed-records) ;;
+  esac
+  "${k1[@]}" --rounds 0 "${flags[@]}" --output "$out/k1-verify-$suite"
+  printf '%s  %s\n' "$expected" "$out/k1-verify-$suite/k1.hsaco" | sha256sum --check -
+done
+
+printf 'Correctness receipts are in %s\n' "$out"
+```
+
+These verification runs collect zero GPU timing samples. Start timing after both
+K0 suites, all three K1 fixtures and every checksum pass. Preserve
+the receipts in the printed directory.
 
 ## Image reproduction
 
