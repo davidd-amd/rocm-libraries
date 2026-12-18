@@ -319,6 +319,20 @@ The converter is `Kernels.so-000-gfx1250.hsaco` with SHA-256
 Pass it to the raw rocJitsu replay runner as
 `--gfx1250-fragment-split "$tile" "$converter"`.
 
+### gfx1250 prefetch and partial grids
+
+The extended K0 checks matched 618,624 emulated dispatches against CPU
+GEMM. The partial-grid cases additionally checked that tiles outside the
+launched prefix retained their contents.
+
+| Check | Images | Launches | What it covers |
+| --- | ---: | ---: | --- |
+| Partial-grid mapping | 432 | 336,960 | Signed block order and XCC stripes across all K0 images |
+| Prefetch and drain | 144 | 95,040 | K-block boundaries, odd strides and shifted operands on each 32×32 image |
+| Fractional input and tile boundaries | 16 | 186,624 | Seeded FP16 values around tile edges, including K up to 513 and addresses above 4 GiB |
+
+[Checks per image and fixture](k0-gfx1250-extended.tsv)
+
 ## gfx1250 K0 modeled instruction counts
 
 **Time 64×64 global transpose, masked A and LDS transpose.** The aligned
