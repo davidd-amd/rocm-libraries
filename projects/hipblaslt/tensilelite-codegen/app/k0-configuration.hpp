@@ -97,6 +97,24 @@ inline constexpr auto k0_64x32_wmma32_configuration = [] {
 inline constexpr kernel::request k0_64x32_wmma32_request{
     kernel::target::gfx1250, 11, k0_64x32_wmma32_configuration};
 
+inline constexpr auto k0_32x64_wmma32_configuration = [] {
+    auto config = k0_64x32_wmma32_configuration;
+    config.macro_tile = {32, 64};
+    config.wave_fragments = {1, 2};
+    return config;
+}();
+inline constexpr kernel::request k0_32x64_wmma32_request{
+    kernel::target::gfx1250, 12, k0_32x64_wmma32_configuration};
+
+inline constexpr auto k0_64x64_wmma32_configuration = [] {
+    auto config = k0_64x32_wmma32_configuration;
+    config.macro_tile = {64, 64};
+    config.wave_fragments = {2, 2};
+    return config;
+}();
+inline constexpr kernel::request k0_64x64_wmma32_request{
+    kernel::target::gfx1250, 13, k0_64x64_wmma32_configuration};
+
 constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
     return bytes <= 96 && bytes % 8 == 0;
 }

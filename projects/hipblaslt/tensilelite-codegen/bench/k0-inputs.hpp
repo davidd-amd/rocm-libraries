@@ -25,7 +25,7 @@ struct launch_geometry {
 };
 
 constexpr bool valid_gfx1250_geometry(launch_geometry shape) {
-    return shape == launch_geometry{32, 32, 128} || shape == launch_geometry{64, 32, 128};
+    return shape.threads == 128 && (shape.rows == 32 || shape.rows == 64) && (shape.columns == 32 || shape.columns == 64);
 }
 
 constexpr bool valid_gfx950_geometry(launch_geometry shape) {

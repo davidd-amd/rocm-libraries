@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import digest, GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS
+from gfx90a import digest, GFX1250_K0_TILE, GFX1250_K0_WAVE_TILES
 from rocjitsu_profile import profile_dispatch
 
 
@@ -55,13 +55,13 @@ def main():
                 fixture = ("--gfx1250-instruction-profile", case)
                 if geometry_schema:
                     geometry = item.get("geometry")
-                    if geometry not in (GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS):
+                    if geometry not in (GFX1250_K0_TILE, *GFX1250_K0_WAVE_TILES.values()):
                         raise ValueError(f"{name} has unsupported gfx1250 geometry")
                     rows_per_tile, columns_per_tile = geometry["macro_tile"]
                     m, n = WAVE_FRAGMENT_CASES[case]
                     workgroups = ((m + rows_per_tile - 1) // rows_per_tile
                                   * ((n + columns_per_tile - 1) // columns_per_tile))
-                    fixture = ("--gfx1250-wave-fragments-profile", case, str(rows_per_tile))
+                    fixture = ("--gfx1250-wave-fragments-profile", case, f"{rows_per_tile}x{columns_per_tile}")
                 else:
                     workgroups = CASES[case]
                 mix, lds = profile_dispatch(args.rocjitsu_runner, args.rocjitsu_config, run,

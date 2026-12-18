@@ -194,19 +194,17 @@ llvm::Value* load_aligned_b(ir_builder& ir, const matrix_view& b, const traversa
     return ir.CreateAlignedLoad(fragment, address, llvm::Align(16));
 }
 
-llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value* loaded,
-                              llvm::Value* thread, llvm::Value* tile_column,
-                              llvm::Value* wave_column, wmma_staging staging,
-                              workgroup_memory memory = workgroup_memory::all)
-{
-    if (staging.b.read == b_tile_read::global_transpose)
-        return loaded;
-    auto* word = ir.getInt64Ty();
-    auto* lds_index = ir.CreateMul(thread, ir.getInt64(staging.b.elements_per_thread));
-    auto* lds_write = ir.CreateGEP(ir.getHalfTy(), staging.b.storage, lds_index);
+void publish_wmma_b(ir_builder& ir, llvm::Value* loaded, llvm::Value* thread,
+                     wmma_b_tile tile, workgroup_memory memory) {
+    auto* lds_index = ir.CreateMul(thread, ir.getInt64(tile.elements_per_thread));
+    auto* lds_write = ir.CreateGEP(ir.getHalfTy(), tile.storage, lds_index);
     ir.CreateAlignedStore(loaded, lds_write, llvm::Align(16));
     emit_workgroup_barrier(ir, memory);
+}
 
+llvm::Value* read_wmma_b(ir_builder& ir, const traversal& lane, llvm::Value* tile_column,
+                        llvm::Value* wave_column, wmma_staging staging) {
+    auto* word = ir.getInt64Ty();
     auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), 16);
     auto* output_column = ir.CreateSub(wave_column, tile_column);
     llvm::Value* values;
@@ -224,12 +222,43 @@ llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value
             values = ir.CreateInsertElement(values, value, ir.getInt32(i));
         }
     }
+    return values;
+}
+
+using wmma_fragments = std::array<llvm::Value*, 4>;
+
+wmma_fragments load_wmma_b_fragments(ir_builder& ir, const traversal& lane, const matrix_view& b,
+                                     llvm::Value* k_tile, llvm::Value* tile_column, llvm::Value* stride,
+                                     llvm::Value* thread, wmma_b_tile tile) {
+    wmma_fragments values{};
+    values[0] = load_aligned_b(ir, b, lane, k_tile, tile_column, stride, thread, tile);
+    if (tile.read == b_tile_read::global_transpose) {
+        for (unsigned j = 1; j < lane.wave_fragments.columns; ++j) {
+            const auto next = output_fragment(ir, lane, j);
+            values[j] = load_aligned_b(ir, b, next, k_tile, tile_column, stride, thread, tile);
+        }
+    }
+    return values;
+}
+
+wmma_fragments gather_wmma_b(ir_builder& ir, const traversal& lane, wmma_fragments values,
+                             llvm::Value* thread, llvm::Value* tile_column, llvm::Value* wave_column,
+                             wmma_staging staging, workgroup_memory memory = workgroup_memory::all) {
+    if (staging.b.read == b_tile_read::global_transpose)
+        return values;
+    publish_wmma_b(ir, values[0], thread, staging.b, memory);
+    for (unsigned j = 0; j < lane.wave_fragments.columns; ++j) {
+        auto* column = wave_column;
+        if (j)
+            column = ir.CreateAdd(column, ir.getInt64(j * wmma_tile_rows));
+        values[j] = read_wmma_b(ir, lane, tile_column, column, staging);
+    }
     // Complete every read before another K iteration can replace the B tile.
     emit_workgroup_barrier(ir, memory);
     return values;
 }
 
-llvm::Value* load_gfx1250_b(ir_builder& ir, const extents& size, const traversal& lane,
+wmma_fragments load_gfx1250_b(ir_builder& ir, const extents& size, const traversal& lane,
                            const matrix_view& b, llvm::Value* k_tile, llvm::Value* first_k,
                            llvm::Value* limit_k, llvm::Value* valid_column, wmma_staging staging)
 {
@@ -255,21 +284,29 @@ llvm::Value* load_gfx1250_b(ir_builder& ir, const extents& size, const traversal
 
     ir.SetInsertPoint(wide);
     auto* thread = ir.CreateZExt(staging.workitem, word);
-    auto* loaded = load_aligned_b(ir, b, lane, k_tile, tile_column, stride, thread, staging.b);
-    auto* values = gather_aligned_b(ir, lane, loaded, thread, tile_column, wave_column, staging);
+    auto loaded = load_wmma_b_fragments(ir, lane, b, k_tile, tile_column, stride, thread, staging.b);
+    auto values = gather_wmma_b(ir, lane, loaded, thread, tile_column, wave_column, staging);
     ir.CreateBr(join);
 
     ir.SetInsertPoint(scalar);
-    auto* scalar_values = load_vector(ir, b.base, first_k, limit_k, wave_column, stride,
-                                      valid_column, 16, 8);
+    wmma_fragments scalar_values{};
+    scalar_values[0] = load_vector(ir, b.base, first_k, limit_k, wave_column, stride, valid_column, 16, 8);
+    for (unsigned j = 1; j < lane.wave_fragments.columns; ++j) {
+        const auto next = output_fragment(ir, lane, j);
+        scalar_values[j] = load_vector(ir, b.base, first_k, limit_k, ir.CreateZExt(next.operand_column, word), stride,
+                                        ir.CreateICmpULT(next.operand_column, size.n), 16, 8);
+    }
     auto* scalar_done = ir.GetInsertBlock();
     ir.CreateBr(join);
 
     ir.SetInsertPoint(join);
-    auto* merged = ir.CreatePHI(values->getType(), 2);
-    merged->addIncoming(values, wide);
-    merged->addIncoming(scalar_values, scalar_done);
-    return merged;
+    for (unsigned j = 0; j < lane.wave_fragments.columns; ++j) {
+        auto* merged = ir.CreatePHI(values[j]->getType(), 2);
+        merged->addIncoming(values[j], wide);
+        merged->addIncoming(scalar_values[j], scalar_done);
+        values[j] = merged;
+    }
+    return values;
 }
 
 }
@@ -291,7 +328,7 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
         : load_vector(ir, a.base, first_k, limit_k, a_row, ir.getInt64(1),
                       valid_row, width, second_eight_gap);
     auto* b_values = staging.b.active()
-        ? load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)
+        ? load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)[0]
         : load_vector(ir, b.base, first_k, limit_k, b_column, ir.CreateZExt(b.stride, word),
                       valid_column, width, second_eight_gap);
     return {a_values, b_values};
@@ -401,18 +438,22 @@ namespace {
 constexpr unsigned wmma_accumulator_elements = 8;
 
 struct wmma_operand_fragments {
-    std::array<llvm::Value*, 4> a{};
-    llvm::Value* b{};
+    std::array<llvm::Value*, 4> a{}, b{};
 };
 
 wmma_operand_fragments fetch_wmma_fragments(ir_builder& ir, const extents& size, const traversal& lane,
                                             const matrix_view& a, const matrix_view& b,
                                             llvm::Value* k_tile, wmma_staging staging = {}) {
-    const auto initial = emit_operands(ir, size, lane, a, b, k_tile, staging);
-    wmma_operand_fragments fragments{{initial.a}, initial.b};
-    for (unsigned i = 1; i < lane.wave_fragments.rows; ++i) {
-        const auto next = output_fragment(ir, lane, i);
-        auto* word = ir.getInt64Ty();
+    wmma_operand_fragments fragments{};
+    unsigned first_row = 0;
+    if (lane.wave_fragments.columns == 1) {
+        const auto initial = emit_operands(ir, size, lane, a, b, k_tile, staging);
+        fragments = {{initial.a}, {initial.b}};
+        first_row = 1;
+    }
+    auto* word = ir.getInt64Ty();
+    for (unsigned i = first_row; i < lane.wave_fragments.rows; ++i) {
+        const auto next = output_fragment(ir, lane, i * lane.wave_fragments.columns);
         auto* first_k = ir.CreateAdd(k_tile, ir.CreateZExt(lane.k_lane, word));
         auto* limit = ir.CreateZExt(size.k, word);
         auto* row = ir.CreateMul(ir.CreateZExt(next.row, word), ir.CreateZExt(a.stride, word));
@@ -421,19 +462,38 @@ wmma_operand_fragments fetch_wmma_fragments(ir_builder& ir, const extents& size,
             ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit, row, valid)
             : load_vector(ir, a.base, first_k, limit, row, ir.getInt64(1), valid, 16, 8);
     }
+    if (lane.wave_fragments.columns == 1)
+        return fragments;
+    auto* first_k = ir.CreateAdd(k_tile, ir.CreateZExt(lane.k_lane, word));
+    auto* limit = ir.CreateZExt(size.k, word);
+    if (staging.b.active()) {
+        auto* valid = ir.CreateICmpULT(lane.operand_column, size.n);
+        fragments.b = load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit, valid, staging);
+    } else {
+        auto* stride = ir.CreateZExt(b.stride, word);
+        for (unsigned j = 0; j < lane.wave_fragments.columns; ++j) {
+            const auto next = output_fragment(ir, lane, j);
+            auto* column = ir.CreateZExt(next.operand_column, word);
+            auto* valid = ir.CreateICmpULT(next.operand_column, size.n);
+            fragments.b[j] = load_vector(ir, b.base, first_k, limit, column, stride, valid, 16, 8);
+        }
+    }
     return fragments;
 }
 
 llvm::Value* update_wmma_fragments(ir_builder& ir, const traversal& lane,
                                      const wmma_operand_fragments& values, llvm::Value* accumulator) {
-    if (lane.wave_fragments.rows == 1)
-        return emit_wave32_wmma(ir, {values.a[0], values.b}, accumulator);
+    if (lane.wave_fragments.size() == 1)
+        return emit_wave32_wmma(ir, {values.a[0], values.b[0]}, accumulator);
     auto* vector = accumulator->getType();
     llvm::Value* result = llvm::PoisonValue::get(vector);
     for (unsigned i = 0; i < lane.wave_fragments.rows; ++i) {
-        auto* prior = accumulator_fragment(ir, accumulator, i, wmma_accumulator_elements);
-        auto* next = emit_wave32_wmma(ir, {values.a[i], values.b}, prior);
-        result = ir.CreateInsertVector(vector, result, next, ir.getInt64(i * wmma_accumulator_elements));
+        for (unsigned j = 0; j < lane.wave_fragments.columns; ++j) {
+            const auto fragment = i * lane.wave_fragments.columns + j;
+            auto* prior = accumulator_fragment(ir, accumulator, fragment, wmma_accumulator_elements);
+            auto* next = emit_wave32_wmma(ir, {values.a[i], values.b[j]}, prior);
+            result = ir.CreateInsertVector(vector, result, next, ir.getInt64(fragment * wmma_accumulator_elements));
+        }
     }
     return result;
 }
@@ -460,7 +520,7 @@ llvm::Value* emit_wmma_pipeline(ir_builder& ir, const extents& size, const trave
     auto* loop = block("wmma.pipeline");
     auto* done = block("wmma.done");
     auto* accumulator_type = llvm::FixedVectorType::get(
-        ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.rows);
+        ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.size());
     auto* zero = llvm::Constant::getNullValue(accumulator_type);
 
     const auto fetch_if_active = [&](const reduction_step& step, llvm::StringRef name) {
@@ -484,7 +544,8 @@ llvm::Value* emit_wmma_pipeline(ir_builder& ir, const extents& size, const trave
         };
         for (unsigned i = 0; i < lane.wave_fragments.rows; ++i)
             values.a[i] = merge(values.a[i]);
-        values.b = merge(values.b);
+        for (unsigned j = 0; j < lane.wave_fragments.columns; ++j)
+            values.b[j] = merge(values.b[j]);
         return values;
     };
 
@@ -514,7 +575,8 @@ llvm::Value* emit_wmma_pipeline(ir_builder& ir, const extents& size, const trave
         wmma_operand_fragments values{};
         for (unsigned i = 0; i < lane.wave_fragments.rows; ++i)
             values.a[i] = carry(tile.a[i]);
-        values.b = carry(tile.b);
+        for (unsigned j = 0; j < lane.wave_fragments.columns; ++j)
+            values.b[j] = carry(tile.b[j]);
         return values;
     };
     auto current = carry_tile(first_values);
@@ -533,7 +595,8 @@ llvm::Value* emit_wmma_pipeline(ir_builder& ir, const extents& size, const trave
     auto move_to = [&](const wmma_operand_fragments& from, const wmma_operand_fragments& to) {
         for (unsigned i = 0; i < lane.wave_fragments.rows; ++i)
             llvm::cast<llvm::PHINode>(to.a[i])->addIncoming(from.a[i], computed);
-        llvm::cast<llvm::PHINode>(to.b)->addIncoming(from.b, computed);
+        for (unsigned j = 0; j < lane.wave_fragments.columns; ++j)
+            llvm::cast<llvm::PHINode>(to.b[j])->addIncoming(from.b[j], computed);
     };
     move_to(two_ahead ? next : queued, current);
     if (two_ahead)
@@ -570,7 +633,7 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
                                ir.getInt64(split.depth_u / split.matrix_k));
     auto* k_lane = ir.CreateZExt(lane.k_lane, word);
     auto* acc_type = llvm::FixedVectorType::get(
-        ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.rows);
+        ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.size());
     auto* zero = llvm::Constant::getNullValue(acc_type);
     const auto load = [&](llvm::Value* k_tile) {
         auto* k = ir.CreateAdd(k_tile, k_lane);
@@ -585,13 +648,13 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
             auto* address = ir.CreateGEP(ir.getHalfTy(), a.base, offset);
             values.a[i] = load_aligned_a(ir, address);
         }
-        values.b = load_aligned_b(ir, b, lane, k_tile, aligned.b_tile_column, aligned.b_stride,
-                                  aligned.thread, staging.b);
+        values.b = load_wmma_b_fragments(ir, lane, b, k_tile, aligned.b_tile_column, aligned.b_stride,
+                                         aligned.thread, staging.b);
         return values;
     };
     const auto consume = [&](wmma_operand_fragments values, llvm::Value* acc) {
-        values.b = gather_aligned_b(ir, lane, values.b, aligned.thread, aligned.b_tile_column,
-                                    aligned.b_wave_column, staging, workgroup_memory::lds);
+        values.b = gather_wmma_b(ir, lane, values.b, aligned.thread, aligned.b_tile_column,
+                                  aligned.b_wave_column, staging, workgroup_memory::lds);
         return update_wmma_fragments(ir, lane, values, acc);
     };
 

@@ -2824,9 +2824,11 @@ To compare a shared B tile with per-wave global transpose, add
 mode to CMake and the runner. The [LDS transpose report](results/gfx1250-lds-transpose-20261217/README.md)
 compares both kernels and both grouped launch routes.
 
-Add `--include-gfx1250-wave-fragments` to compare the 32×32 and 64×32
-K0 tiles at PGR1 and PGR2. The [wave-fragment report](results/gfx1250-k0-wave-fragments-20261217/README.md)
-shows the changes in loads, instructions and registers for the two tile sizes.
+Add `--include-gfx1250-wave-fragments` to compare 32×32, 64×32, 32×64
+and 64×64 K0 tiles at PGR1 and PGR2. The
+[WMMA tile report](results/gfx1250-k0-wmma-grid-20261217/README.md)
+shows how reusing A and B fragments changes the instruction count,
+registers and LDS for each tile.
 
 ### Prepare gfx1250 images for a hardware comparison
 

@@ -106,7 +106,11 @@ def build_toolchain(args, llvm, config, *, device_clang):
 
 
 GFX1250_K0_TILE = {"macro_tile": [32, 32], "threads": 128}
-GFX1250_K0_WAVE_FRAGMENTS = {"macro_tile": [64, 32], "threads": 128}
+GFX1250_K0_WAVE_TILES = {
+    "64x32-wmma32": {"macro_tile": [64, 32], "threads": 128},
+    "32x64-wmma32": {"macro_tile": [32, 64], "threads": 128},
+    "64x64-wmma32": {"macro_tile": [64, 64], "threads": 128},
+}
 K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
 K0_WIDE_TILE_256 = {"macro_tile": [32, 64], "threads": 256}
 K0_MULTIFRAGMENT_TILES = {
@@ -167,7 +171,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     elif lds_copy in CDNA_LDS_COPY:
         expected_lds = 4096 * (prefetch + 1 if lds_copy == "direct32" else 2)
     else:
-        expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
+        b_fragments = geometry["macro_tile"][1] // 32 if target == "gfx1250" and geometry else 1
+        expected_lds = (gfx1250_lds_bytes(staging, b_fragments=b_fragments) if target == "gfx1250" else 0 if wave32
                         else 8192 if lds_layout == "compact" else 12672)
     if descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
@@ -256,7 +261,8 @@ def build(args):
         manifest["geometry_schema"] = 1
     if args.include_gfx1250_wave_fragments:
         manifest["geometry_schema"] = 1
-        geometries.append(("64x32-wmma32", GFX1250_K0_WAVE_FRAGMENTS, None, None, None, None))
+        geometries.extend((shape, geometry, None, None, None, None)
+                          for shape, geometry in GFX1250_K0_WAVE_TILES.items())
     if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64", K0_WIDE_TILE, None, None, None, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
@@ -430,7 +436,8 @@ def build(args):
                     continue
                 publish_image(wide_command, llvm, args.target, outputs, generator_options=wide_options)
                 if shape.endswith("-wmma32"):
-                    verify_gfx1250_staging(outputs[0].read_text(), mode, prefetch, a_fragments=2)
+                    m, n = geometry["macro_tile"]
+                    verify_gfx1250_staging(outputs[0].read_text(), mode, prefetch, a_fragments=m // 32, b_fragments=n // 32)
                 if shape.endswith("-mfma32"):
                     instructions = outputs[0].read_text()
                     if ("v_mfma_f32_16x16x32_f16 " not in instructions
@@ -736,9 +743,9 @@ def run_benchmark(args):
             raise ValueError(f"Unsupported LDS B permutation for {name}")
         if schema and target == "gfx1250":
             stage = item.get("staging")
-            if (geometry not in (GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS)
+            if (geometry not in (GFX1250_K0_TILE, *GFX1250_K0_WAVE_TILES.values())
                     or stage not in ("scalar", *WIDE_OPERAND)
-                    or (geometry == GFX1250_K0_WAVE_FRAGMENTS and item.get("prefetch") not in (1, 2))):
+                    or (geometry in GFX1250_K0_WAVE_TILES.values() and item.get("prefetch") not in (1, 2))):
                 raise ValueError(f"Unsupported gfx1250 staging or geometry for {name}")
             inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry, staging=stage)
         elif schema:
@@ -767,7 +774,7 @@ def run_benchmark(args):
                           lds_copy=item["lds_copy"], prefetch=item["prefetch"])
         elif geometry is not None or "lds_b_padding_bytes" in item:
             raise ValueError(f"Geometry schema missing for {name}")
-        modules[name] = (image, geometry if geometry in (*K0_WIDE_TILES, GFX1250_K0_WAVE_FRAGMENTS) else None)
+        modules[name] = (image, geometry if geometry in (*K0_WIDE_TILES, *GFX1250_K0_WAVE_TILES.values()) else None)
     link = []
     for library in dict.fromkeys(library_directory(args.rocm, name) for name in ("hipblaslt", "amdhip64")):
         link.extend(("-L", library, f"-Wl,-rpath,{library}"))
@@ -924,7 +931,7 @@ def main():
     prepare.add_argument("--lds-b-read", choices=("transpose",),
                          help="add MFMA32 profiles that use gfx950 transposing LDS reads for B")
     prepare.add_argument("--include-gfx1250-wave-fragments", action="store_true",
-                         help="add gfx1250 64x32 K0 using two row fragments per wave at PGR1 or PGR2")
+                         help="add gfx1250 64x32, 32x64 and 64x64 K0 wave-fragment tiles at PGR1 or PGR2")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")

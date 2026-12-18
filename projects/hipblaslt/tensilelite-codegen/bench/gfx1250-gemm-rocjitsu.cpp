@@ -1127,7 +1127,15 @@ int main(int argc, char** argv)
                           {.high_addresses = true, .collect_metrics = true});
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--gfx1250-64x32") {
+        const auto gfx1250_geometry = [](std::string_view shape) -> k0_bench::launch_geometry {
+            if (shape == "32" || shape == "32x32") return {32, 32, 128};
+            if (shape == "64" || shape == "64x32") return {64, 32, 128};
+            if (shape == "32x64") return {32, 64, 128};
+            if (shape == "64x64") return {64, 64, 128};
+            throw std::invalid_argument("unknown gfx1250 tile");
+        };
+        if ((argc == 5 && std::string_view(argv[4]) == "--gfx1250-64x32") ||
+            (argc == 6 && std::string_view(argv[4]) == "--gfx1250-fragment-grid")) {
             constexpr k0_bench::workload cases[]{
                 {"aligned-multitile", 128, 64, 224},
                 {"aligned-with-k-tail", 128, 64, 225},
@@ -1137,7 +1145,7 @@ int main(int argc, char** argv)
                 {"null-input-alpha-zero", 47, 37, 97, 2, 0, 0, 0, 0, 2, 0},
                 {"odd-strides", 128, 64, 96, 1, 1, 1},
             };
-            constexpr auto geometry = k0_bench::launch_geometry{64u, 32u, 128u};
+            const auto geometry = gfx1250_geometry(argc == 5 ? "64x32" : argv[5]);
             for (const auto& workload : cases)
                 check_gemm(argv[1], argv[2], argv[3], workload,
                            {.high_addresses = true, .gfx1250_geometry = geometry});
@@ -1147,10 +1155,7 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 7 && std::string_view(argv[4]) == "--gfx1250-wave-fragments-profile") {
-            const std::string_view tile_rows(argv[6]);
-            if (tile_rows != "32" && tile_rows != "64")
-                throw std::invalid_argument("gfx1250 profile requires 32 or 64 tile rows");
-            const auto geometry = k0_bench::launch_geometry{tile_rows == "32" ? 32u : 64u, 32u, 128u};
+            const auto geometry = gfx1250_geometry(argv[6]);
             constexpr k0_bench::workload cases[]{
                 {"aligned", 128, 64, 224},
                 {"large-aligned", 256, 256, 224},
