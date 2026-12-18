@@ -113,6 +113,7 @@ int main(int argc,char** argv) {
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
+                     <<"       generator --emit-config k0-64x32-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
@@ -182,16 +183,17 @@ int main(int argc,char** argv) {
         const bool has_prefetch = argc == output_args + 2 && std::string_view(argv[output_args]) == "--prefetch";
         if (has_prefetch) {
             using tensilelite::kernel::global_read_prefetch;
-            if (config != "k1" || output->processor != tensilelite::kernel::target::gfx1250) {
-                std::cerr << "--prefetch with --emit-config requires gfx1250 K1\n";
+            if ((config != "k1" && config != "k0-64x32-wmma32") ||
+                output->processor != tensilelite::kernel::target::gfx1250) {
+                std::cerr << "--prefetch with --emit-config requires gfx1250 grouped K1 or wave fragments\n";
                 return 2;
             }
             const std::string_view value = argv[argc - 1];
             if (value.size() != 1 || value[0] < '0' || value[0] > '2') {
-                std::cerr << "K1 --prefetch must be 0, 1, or 2\n";
+                std::cerr << (config == "k1" ? "K1" : "gfx1250 K0") << " --prefetch must be 0, 1, or 2\n";
                 return 2;
             }
-            auto request = app::k1_request;
+            auto request = config == "k1" ? app::k1_request : app::k0_64x32_wmma32_request;
             request.options->prefetch_global_read = static_cast<global_read_prefetch>(value[0] - '0');
             return emit(request);
         }
@@ -200,6 +202,7 @@ int main(int argc,char** argv) {
             return 2;
         }
         if(config=="k0") return emit(app::k0_request);
+        if(config=="k0-64x32-wmma32") return emit(app::k0_64x32_wmma32_request);
         if(config=="k1") return emit(app::k1_request);
         if(config=="k0-16x16") return emit(app::k0_16x16_request);
         if(config=="k0-32x64") return emit(app::k0_32x64_request);

@@ -178,6 +178,7 @@ struct gemm_replay_options
     unsigned gfx950_tile_rows = 32;
     unsigned gfx950_tile_columns = 64;
     bool collect_metrics = false;
+    std::optional<k0_bench::launch_geometry> gfx1250_geometry{};
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -213,13 +214,15 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         packet.c = packet.beta == 0 ? 0 : strided_c;
         packet.d = strided_d;
     }
-    const auto threads = options.gfx950_threads
-        ? options.gfx950_threads : k0_bench::threads / 2;
+    const auto threads = options.gfx1250_geometry ? options.gfx1250_geometry->threads
+        : (options.gfx950_threads ? options.gfx950_threads : k0_bench::threads / 2);
     const auto target = options.gfx950_threads
         ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX1250;
-    if (options.gfx950_threads)
-        packet.groups = ((packet.m + options.gfx950_tile_rows - 1) / options.gfx950_tile_rows) *
-            ((packet.n + options.gfx950_tile_columns - 1) / options.gfx950_tile_columns) * packet.batches;
+    if (options.gfx950_threads || options.gfx1250_geometry) {
+        const auto [rows, columns, _] = options.gfx1250_geometry.value_or(k0_bench::launch_geometry{
+            options.gfx950_tile_rows, options.gfx950_tile_columns, threads});
+        packet.groups = ((packet.m + rows - 1) / rows) * ((packet.n + columns - 1) / columns) * packet.batches;
+    }
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
@@ -1124,6 +1127,42 @@ int main(int argc, char** argv)
                           {.high_addresses = true, .collect_metrics = true});
             return 0;
         }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx1250-64x32") {
+            constexpr k0_bench::workload cases[]{
+                {"aligned-multitile", 128, 64, 224},
+                {"aligned-with-k-tail", 128, 64, 225},
+                {"n-edge", 128, 65, 224},
+                {"m-edge-beta", 97, 64, 127, 2, 0, 0, 0, 0, 2},
+                {"m-second-fragment-boundary", 33, 29, 224},
+                {"null-input-alpha-zero", 47, 37, 97, 2, 0, 0, 0, 0, 2, 0},
+                {"odd-strides", 128, 64, 96, 1, 1, 1},
+            };
+            constexpr auto geometry = k0_bench::launch_geometry{64u, 32u, 128u};
+            for (const auto& workload : cases)
+                check_gemm(argv[1], argv[2], argv[3], workload,
+                           {.high_addresses = true, .gfx1250_geometry = geometry});
+            const k0_bench::workload batches{"distinct-pointer-batches", 64, 33, 225, 2};
+            check_gemm(argv[1], argv[2], argv[3], batches,
+                       {.pointer_array = true, .align_first_batch_operands = true, .gfx1250_geometry = geometry});
+            return 0;
+        }
+        if (argc == 7 && std::string_view(argv[4]) == "--gfx1250-wave-fragments-profile") {
+            const std::string_view tile_rows(argv[6]);
+            if (tile_rows != "32" && tile_rows != "64")
+                throw std::invalid_argument("gfx1250 profile requires 32 or 64 tile rows");
+            const auto geometry = k0_bench::launch_geometry{tile_rows == "32" ? 32u : 64u, 32u, 128u};
+            constexpr k0_bench::workload cases[]{
+                {"aligned", 128, 64, 224},
+                {"large-aligned", 256, 256, 224},
+                {"m-edge", 129, 64, 224},
+                {"k-tail", 128, 64, 225},
+            };
+            const auto name = std::string_view(argv[5]);
+            const auto it = std::ranges::find(cases, name, &k0_bench::workload::name);
+            if (it == std::end(cases)) throw std::invalid_argument("unknown gfx1250 profile");
+            check_gemm(argv[1], argv[2], argv[3], *it, {.collect_metrics = true, .gfx1250_geometry = geometry});
+            return 0;
+        }
         if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-instruction-profile") {
             constexpr k0_bench::workload workloads[]{
                 {"aligned", 64, 128, 224}, {"k-tail", 64, 128, 225},
@@ -1217,7 +1256,7 @@ int main(int argc, char** argv)
                                    columns = argv[explicit_rows ? 7 : 6];
             constexpr k0_bench::workload workloads[]{
                 {"large-aligned", 256, 256, 224},
-                {"large-k-tail", 256, 256, 225},
+                {"large-k-tail", 256, 256, 225, 1, 4},
                 {"aligned", 64, 128, 224},
                 {"k-tail", 64, 128, 225},
                 {"misaligned-k-tail", 64, 128, 225, 1, 1},

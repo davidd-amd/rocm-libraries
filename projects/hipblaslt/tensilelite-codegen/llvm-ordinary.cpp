@@ -99,7 +99,8 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     ir.SetInsertPoint(workspace);
     const auto workspace_d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
     const auto fragment_value = [&](unsigned i) {
-        return lane.wave_fragments.size() == 1 ? accumulator : mfma_accumulator_fragment(ir, accumulator, i);
+        const unsigned width = uses_wave32(lane.instruction) ? 8 : mfma_accumulator_elements;
+        return accumulator_fragment(ir, accumulator, i, width);
     };
     for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
         const auto output_lane = output_fragment(ir, lane, i);

@@ -10,11 +10,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import digest
+from gfx90a import digest, GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS
 from rocjitsu_profile import profile_dispatch
 
 
 CASES = {"aligned": 8, "k-tail": 8, "misaligned": 8, "n-edge": 10}
+WAVE_FRAGMENT_CASES = {"aligned": (128, 64), "k-tail": (128, 64),
+                       "large-aligned": (256, 256), "m-edge": (129, 64)}
 
 
 def main():
@@ -22,7 +24,7 @@ def main():
     for option in ("manifest", "rocjitsu-runner", "rocjitsu-config", "output"):
         parser.add_argument(f"--{option}", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--profile", action="append", help="profile name to analyze (default: all)")
-    parser.add_argument("--case", action="append", choices=CASES, help="input to run (default: all)")
+    parser.add_argument("--case", action="append", choices=(*CASES, "large-aligned", "m-edge"), help="input to run (default: all)")
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text())
@@ -32,6 +34,13 @@ def main():
         names = dict.fromkeys(args.profile or profiles)
         if not names or names.keys() - profiles.keys():
             raise ValueError("Expected existing profile names: " + ", ".join(profiles))
+        geometry_schema = manifest.get("geometry_schema")
+        if geometry_schema not in (None, 1):
+            raise ValueError("Unsupported gfx1250 geometry schema")
+        available_cases = WAVE_FRAGMENT_CASES if geometry_schema else CASES
+        cases = dict.fromkeys(args.case or available_cases)
+        if cases.keys() - available_cases.keys():
+            raise ValueError("Case requires the corresponding gfx1250 profile manifest")
         rows = []
         for name in names:
             if Path(name).name != name or name in {".", ".."}:
@@ -41,12 +50,22 @@ def main():
             image_hash = digest(image)
             if image_hash != item["sha256"]:
                 raise ValueError(f"Code-object hash mismatch for {name}")
-            for case in dict.fromkeys(args.case or CASES):
+            for case in cases:
                 run = args.output / name / case
+                fixture = ("--gfx1250-instruction-profile", case)
+                if geometry_schema:
+                    geometry = item.get("geometry")
+                    if geometry not in (GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS):
+                        raise ValueError(f"{name} has unsupported gfx1250 geometry")
+                    rows_per_tile, columns_per_tile = geometry["macro_tile"]
+                    m, n = WAVE_FRAGMENT_CASES[case]
+                    workgroups = ((m + rows_per_tile - 1) // rows_per_tile
+                                  * ((n + columns_per_tile - 1) // columns_per_tile))
+                    fixture = ("--gfx1250-wave-fragments-profile", case, str(rows_per_tile))
+                else:
+                    workgroups = CASES[case]
                 mix, lds = profile_dispatch(args.rocjitsu_runner, args.rocjitsu_config, run,
-                                            "gfx1250", image, manifest["symbol"],
-                                            "--gfx1250-instruction-profile", case)
-                workgroups = CASES[case]
+                                            "gfx1250", image, manifest["symbol"], *fixture)
                 if (mix["workgroup"] != [128, 1, 1] or mix["grid"] != [128 * workgroups, 1, 1]
                         or mix["waves_per_workgroup"] != 4 or mix["workgroups"] != workgroups):
                     raise ValueError(f"{name} used the wrong K0 workgroup grid")

@@ -31,6 +31,8 @@ result<generated> generate(const request& selection) {
 #endif
     }
     const configuration* wide_tile = nullptr;
+    const bool wmma_variant = selection.id == configuration_id::k0 && selection.processor == target::gfx1250 &&
+        selection.solution_index == app::k0_64x32_wmma32_request.solution_index;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (selection.solution_index == app::k0_32x64_request.solution_index)
@@ -54,6 +56,8 @@ result<generated> generate(const request& selection) {
         else if (selection.solution_index == app::k0_256x256_1024_mfma32_request.solution_index)
             wide_tile = &app::k0_256x256_1024_mfma32_configuration;
     }
+    if (wmma_variant)
+        wide_tile = &app::k0_64x32_wmma32_configuration;
 #endif
     if(selection.solution_index!=0 && !wide_tile)
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
@@ -101,7 +105,9 @@ result<generated> generate(const request& selection) {
             return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
-    if (wide_tile && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
+    if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
+        return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
+    if (wide_tile && !wmma_variant && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
 
     if (config.lds_b_padding_bytes &&

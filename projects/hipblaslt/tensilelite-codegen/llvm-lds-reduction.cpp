@@ -366,7 +366,7 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
             if (!m && n)
                 b_fragments[n] = ready ? ready->b[n] : next_lds_b(ir, config, layout, lane, bank, k_base, vector, n);
             const auto i = m * fragment_columns + n;
-            auto* value = update(a, b_fragments[n], mfma_accumulator_fragment(ir, acc, i));
+            auto* value = update(a, b_fragments[n], accumulator_fragment(ir, acc, i));
             result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
                 {result, value, ir.getInt64(i * mfma_accumulator_elements)});
         }

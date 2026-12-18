@@ -375,7 +375,8 @@ int run(int argc, char** argv) {
     const auto threads = (target == "gfx1100" || target == "gfx1250") ? k0_bench::threads / 2 : k0_bench::threads;
     std::unordered_map<std::string_view, launch_geometry> wide_tiles;
     if (argc > 7 && std::string_view(argv[6]) == "--image-geometry") {
-        if (target != "gfx950") throw std::invalid_argument("K0 geometry diagnostics require gfx950");
+        if (target != "gfx950" && target != "gfx1250")
+            throw std::invalid_argument("K0 geometry diagnostics require gfx950 or gfx1250");
         std::string_view geometries(argv[7]);
         while (!geometries.empty()) {
             const auto separator = geometries.find(':');
@@ -396,7 +397,10 @@ int run(int argc, char** argv) {
             const auto rows = read_dimension(true);
             const auto columns = read_dimension(true);
             const auto workitems = read_dimension(false);
-            if (!k0_bench::valid_gfx950_geometry({rows, columns, workitems}))
+            const launch_geometry shape{rows, columns, workitems};
+            const bool known = target == "gfx1250" ? k0_bench::valid_gfx1250_geometry(shape)
+                                                  : k0_bench::valid_gfx950_geometry(shape);
+            if (!known)
                 throw std::invalid_argument("unknown K0 image geometry");
             if (!wide_tiles.emplace(label, launch_geometry{rows, columns, workitems}).second)
                 throw std::invalid_argument("repeated K0 image geometry");

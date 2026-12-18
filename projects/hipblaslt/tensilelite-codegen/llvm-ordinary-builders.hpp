@@ -68,7 +68,8 @@ struct traversal {
 inline constexpr unsigned matrix_fragment_columns = 16;
 inline constexpr unsigned mfma_accumulator_elements = 4;
 traversal output_fragment(ir_builder& ir, traversal lane, unsigned fragment);
-llvm::Value* mfma_accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment);
+llvm::Value* accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment,
+                                  unsigned width = mfma_accumulator_elements);
 
 struct split_plan {
     llvm::Value *first_block, *block_stride, *full_blocks, *tail_start, *tail_elements, *rotation;

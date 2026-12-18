@@ -24,6 +24,10 @@ struct launch_geometry {
     constexpr bool operator==(const launch_geometry&) const = default;
 };
 
+constexpr bool valid_gfx1250_geometry(launch_geometry shape) {
+    return shape == launch_geometry{32, 32, 128} || shape == launch_geometry{64, 32, 128};
+}
+
 constexpr bool valid_gfx950_geometry(launch_geometry shape) {
     constexpr std::array configurations{
         tensilelite::app::k0_configuration, tensilelite::app::k0_32x64_configuration, tensilelite::app::k0_32x64_256_configuration,

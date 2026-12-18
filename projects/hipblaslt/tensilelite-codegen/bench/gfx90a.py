@@ -105,6 +105,8 @@ def build_toolchain(args, llvm, config, *, device_clang):
     return toolchain
 
 
+GFX1250_K0_TILE = {"macro_tile": [32, 32], "threads": 128}
+GFX1250_K0_WAVE_FRAGMENTS = {"macro_tile": [64, 32], "threads": 128}
 K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
 K0_WIDE_TILE_256 = {"macro_tile": [32, 64], "threads": 256}
 K0_MULTIFRAGMENT_TILES = {
@@ -252,6 +254,9 @@ def build(args):
     if (args.include_multifragment or args.include_32x64 or args.include_32x64_256
             or args.include_32x64_mfma32 or args.include_large_tiles or args.include_256_tiles):
         manifest["geometry_schema"] = 1
+    if args.include_gfx1250_wave_fragments:
+        manifest["geometry_schema"] = 1
+        geometries.append(("64x32-wmma32", GFX1250_K0_WAVE_FRAGMENTS, None, None, None, None))
     if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         geometries.append(("32x64", K0_WIDE_TILE, None, None, None, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
@@ -391,10 +396,11 @@ def build(args):
             if args.compare_wide_k_tail:
                 profile["k_tail"] = "wide-blocks" if placement == "wide-k-tail" else "default"
             if geometries:
-                profile["geometry"] = {"macro_tile": [32, 32], "threads": 256}
+                profile["geometry"] = (GFX1250_K0_TILE if args.target == "gfx1250"
+                                       else {"macro_tile": [32, 32], "threads": 256})
             manifest["profiles"][name] = profile
             for shape, geometry, padding, tail, b_read, copy in geometries:
-                if copy == "interleaved128" and prefetch == 0:
+                if prefetch == 0 and (copy == "interleaved128" or args.target == "gfx1250"):
                     continue
                 wide_name = f"{name}-{shape}"
                 wide_options = []
@@ -412,11 +418,13 @@ def build(args):
                     wide_options.extend(("--lds-copy", copy))
                 outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
                 wide_command = [generator, "--emit-config", f"k0-{shape}", "--target", args.target]
-                if shape.endswith("-mfma32") and prefetch != 2:
+                if shape.endswith("-wmma32") or (shape.endswith("-mfma32") and prefetch != 2):
                     wide_options.extend(("--prefetch", str(prefetch)))
-                if not shape.endswith("-mfma32") and prefetch != 2:
+                if not shape.endswith(("-mfma32", "-wmma32")) and prefetch != 2:
                     continue
                 publish_image(wide_command, llvm, args.target, outputs, generator_options=wide_options)
+                if shape.endswith("-wmma32"):
+                    verify_gfx1250_staging(outputs[0].read_text(), mode, prefetch, a_fragments=2)
                 if shape.endswith("-mfma32"):
                     instructions = outputs[0].read_text()
                     if ("v_mfma_f32_16x16x32_f16 " not in instructions
@@ -427,7 +435,7 @@ def build(args):
                     if ("global_load_lds_dwordx4 " in instructions) != (copy in ("direct128", "interleaved128")):
                         raise ValueError(f"{wide_name} does not match the requested LDS copy method")
                 wide_descriptor = inspect_image(
-                    llvm, outputs[2], reference, args.target, geometry=geometry,
+                    llvm, outputs[2], reference, args.target, geometry=geometry, staging=mode,
                     lds_b_padding=K0_WIDE_TILE_B_PADDING if padding is None else padding, lds_copy=copy, prefetch=prefetch)
                 wide_hashes = tuple(digest(file) for file in outputs)
                 wide_profile = dict(profile, file=outputs[2].name, sha256=wide_hashes[2],
@@ -702,7 +710,7 @@ def run_benchmark(args):
     runner_commit, runner_dirty = source_metadata(args.source_commit) if args.action == "run" else (None, None)
     modules = {}
     schema = manifest.get("geometry_schema")
-    if schema is not None and (schema != 1 or target != "gfx950"):
+    if schema is not None and (schema != 1 or target not in ("gfx950", "gfx1250")):
         raise ValueError("Unsupported geometry schema or target")
     validate_resources = schema or any("lds_copy" in item for item in profiles.values())
     reference = metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text()) if validate_resources else None
@@ -711,7 +719,14 @@ def run_benchmark(args):
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
         geometry = item.get("geometry")
-        if schema:
+        if schema and target == "gfx1250":
+            stage = item.get("staging")
+            if (geometry not in (GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS)
+                    or stage not in ("scalar", *WIDE_OPERAND)
+                    or (geometry == GFX1250_K0_WAVE_FRAGMENTS and item.get("prefetch") not in (1, 2))):
+                raise ValueError(f"Unsupported gfx1250 staging or geometry for {name}")
+            inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry, staging=stage)
+        elif schema:
             if geometry not in ({"macro_tile": [32, 32], "threads": 256}, *K0_WIDE_TILES):
                 raise ValueError(f"Unsupported or missing geometry for {name}")
             padding = item.get("lds_b_padding_bytes", K0_WIDE_TILE_B_PADDING)
@@ -737,7 +752,7 @@ def run_benchmark(args):
                           lds_copy=item["lds_copy"], prefetch=item["prefetch"])
         elif geometry is not None or "lds_b_padding_bytes" in item:
             raise ValueError(f"Geometry schema missing for {name}")
-        modules[name] = (image, geometry if geometry in K0_WIDE_TILES else None)
+        modules[name] = (image, geometry if geometry in (*K0_WIDE_TILES, GFX1250_K0_WAVE_FRAGMENTS) else None)
     link = []
     for library in dict.fromkeys(library_directory(args.rocm, name) for name in ("hipblaslt", "amdhip64")):
         link.extend(("-L", library, f"-Wl,-rpath,{library}"))
@@ -891,6 +906,8 @@ def main():
                          help="add an MFMA32 staging strategy for a short K tail (repeatable)")
     prepare.add_argument("--lds-b-read", choices=("transpose",),
                          help="add MFMA32 profiles that use gfx950 transposing LDS reads for B")
+    prepare.add_argument("--include-gfx1250-wave-fragments", action="store_true",
+                         help="add gfx1250 64x32 K0 using two row fragments per wave at PGR1 or PGR2")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")
@@ -966,6 +983,8 @@ def main():
                 parser.error("transposing staging requires --target gfx1250")
             if args.target == "gfx1250" and (not (args.matrix or args.prefetch) or not args.staging):
                 parser.error("gfx1250 requires an explicit staging and prefetch selection or --matrix")
+            if args.include_gfx1250_wave_fragments and (args.target != "gfx1250" or args.prefetch == [0]):
+                parser.error("Wave-fragment comparisons require gfx1250 and prefetch 1 or 2")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:

@@ -177,7 +177,8 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const auto [fragment_rows, fragment_columns] = config.wave_fragments;
     if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
         fragment_rows < 1 || fragment_rows > 4 || fragment_columns < 1 || fragment_columns > 4 ||
-        (wave32 && config.wave_fragments.size() != 1) ||
+        (instruction == matrix_instruction::wmma_16 && config.wave_fragments.size() != 1) ||
+        (instruction == matrix_instruction::wmma_32 && fragment_columns != 1) ||
         tile_m == 0 || tile_n == 0 || tile_m % (matrix_m * fragment_rows) ||
         tile_n % (matrix_n * fragment_columns) || config.max_workgroup_size % wave_size ||
         (tile_m / (matrix_m * fragment_rows)) * (tile_n / (matrix_n * fragment_columns)) !=
@@ -257,14 +258,15 @@ traversal output_fragment(ir_builder& ir, traversal lane, unsigned fragment) {
     return lane;
 }
 
-llvm::Value* mfma_accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment) {
-    const auto width = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
-    if (width == mfma_accumulator_elements)
+llvm::Value* accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment,
+                                  unsigned width) {
+    const auto count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
+    if (width == count)
         return accumulator;
-    std::array<int, mfma_accumulator_elements> indices;
-    for (unsigned i = 0; i < indices.size(); ++i)
-        indices[i] = static_cast<int>(fragment * mfma_accumulator_elements + i);
-    return ir.CreateShuffleVector(accumulator, indices);
+    std::array<int, 8> indices;
+    for (unsigned i = 0; i < width; ++i)
+        indices[i] = static_cast<int>(fragment * width + i);
+    return ir.CreateShuffleVector(accumulator, llvm::ArrayRef(indices.data(), width));
 }
 
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,

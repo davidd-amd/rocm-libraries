@@ -19,9 +19,10 @@ def lds_bytes(staging, kernel='k0'):
     return {'k0': 2048, 'k1': 1024}[kernel] if staging in ('wide-b', 'wide', 'wide-lds-transpose') else 0
 
 
-def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False, lds_transpose=False):
-    # Each group contains two A loads and the configured B loads.
-    group_loads = 2 + b_slices
+def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False, lds_transpose=False, a_fragments=1):
+    # Each A fragment needs two reads. The row fragments share B.
+    a_load_count = 2 * a_fragments
+    group_loads = a_load_count + b_slices
     first_wait = f's_wait_loadcnt 0x{group_loads * prefetch:x}'
     if first_wait not in ops:
         raise ValueError(f'gfx1250 prefetch {prefetch} does not leave younger reads in flight')
@@ -56,15 +57,30 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=Fals
         if [phase[i] for i in waits] != [
                 f's_wait_loadcnt 0x{group_loads * (prefetch - group):x}']:
             raise ValueError(f'gfx1250 prefetch {prefetch} drained a younger group before WMMA')
+        consumers = [end]
+        for _ in range(1, a_fragments):
+            consumer = next((i for i in range(consumers[-1] + 1, len(ops))
+                             if ops[i].startswith(('v_wmma_f32_16x16x32_f16 ', 's_wait_loadcnt'))), None)
+            if consumer is None or ops[consumer].startswith('s_wait_loadcnt'):
+                raise ValueError('gfx1250 waited for another load group before consuming both row fragments')
+            consumers.append(consumer)
+        b_used = {ops[i].split()[2] for i in consumers}
+        if len(b_used) != 1:
+            raise ValueError('gfx1250 row fragments did not share their loaded B operand')
+        if a_fragments > 1:
+            a_loaded = set().union(*(registers(op.split()[1]) for op in loads[:a_load_count]))
+            a_used = set().union(*(registers(ops[i].split()[3]) for i in consumers))
+            if a_loaded != a_used:
+                raise ValueError('gfx1250 row fragments did not consume all queued A registers')
         if transpose:
             b_loads = [op for op in loads if op.startswith('global_load_tr16_b128 ')]
             b_regs = set().union(*(registers(op.split()[1]) for op in b_loads))
             if len(b_loads) != b_slices or b_regs != registers(ops[end].split()[2]):
                 raise ValueError(f'gfx1250 prefetch {prefetch} used the wrong transposed B registers')
-            start = end + 1
+            start = consumers[-1] + 1
             continue
 
-        b_fragment = sorted(register_and_offset(op, 1) for op in loads[2:])
+        b_fragment = sorted(register_and_offset(op, 1) for op in loads[a_load_count:])
         stores = positions('ds_store_b128 ')
         published = sorted(register_and_offset(phase[i], 2) for i in stores)
         if published != b_fragment:
@@ -81,10 +97,10 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=Fals
             raise ValueError(f'gfx1250 prefetch {prefetch} is missing LDS publication or release')
         if barriers and not (lds_waits[0] < barrier_waits[0] < reads[0] and lds_waits[1] < barrier_waits[1]):
             raise ValueError(f'gfx1250 prefetch {prefetch} did not synchronize after the LDS waits')
-        start = end + 1
+        start = consumers[-1] + 1
 
 
-def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
+def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragments=1):
     ops = [line.strip() for line in instructions.splitlines()]
     wide = [i for i, op in enumerate(ops) if op.startswith('global_load_b128 ')]
     transposed = [i for i, op in enumerate(ops) if op.startswith('global_load_tr16_b128 ')]
@@ -98,7 +114,7 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
     if prefetch and has_a and has_b:
         # The aligned path has a group of prefetch+1 tiles and one drain site.
         load_sites += prefetch + 2
-    if (len(wide) != load_sites * (2 * has_a + (0 if transpose else b_slices))
+    if (len(wide) != load_sites * (2 * a_fragments * has_a + (0 if transpose else b_slices))
             or len(transposed) != (load_sites * b_slices if transpose else 0)):
         raise ValueError(f'gfx1250 {staging} has an unexpected number of 128-bit global loads')
     if has_a and not any('offset:32' in ops[i] for i in wide):
@@ -111,7 +127,7 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
         if any(op.startswith(('ds_load_', 'ds_store_', 's_barrier_')) for op in ops):
             raise ValueError('Direct transposing B loads require zero LDS staging')
         if prefetch:
-            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, transpose=True)
+            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, transpose=True, a_fragments=a_fragments)
         elif not any(op == 's_wait_loadcnt 0x0' for op in ops[transposed[-1] + 1:]):
             raise ValueError('The transposed B fragment is missing a load wait')
         return
@@ -126,7 +142,8 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
         raise ValueError(f'gfx1250 {staging} is missing the LDS B tile publication or reuse barrier')
     if prefetch:
         if has_a:
-            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, lds_transpose=lds_transpose)
+            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, lds_transpose=lds_transpose,
+                                    a_fragments=a_fragments)
         return
     store, = stores
     if not wide[-1] < store < signals[0] < barriers[0] < reads[0] <= reads[-1] < signals[1] < barriers[1]:
@@ -137,13 +154,14 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
         raise ValueError(f'gfx1250 {staging} does not complete each LDS dependency before use')
 
 
-def check_image(args, work, expected, prefetch, yaml=None, explicit=False):
+def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
     label = f'gfx1250 {kernel.upper()}'
     output = work / f'{kernel}.s'
     repeated = work / 'repeated.s'
-    request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', kernel]
+    config = 'k0-64x32-wmma32' if a_fragments == 2 else kernel
+    request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', config]
     command = [args.program, *request, '--target', 'gfx1250', '--output']
     options = ['--prefetch', str(prefetch)] if explicit else []
     for path in (output, repeated):
@@ -153,7 +171,7 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False):
     if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
     staging = 'scalar' if kernel == 'k1' and prefetch == 0 else args.staging
-    verify_staging(instructions, staging, prefetch, kernel)
+    verify_staging(instructions, staging, prefetch, kernel, a_fragments=a_fragments)
 
     compiled = work / f'{kernel}.o'
     inspection = assemble(args, output, compiled, target='gfx1250')
@@ -177,7 +195,7 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False):
         if descriptor[field] != value:
             raise ValueError(f'unexpected {label} descriptor {field}')
 
-    if args.rocjitsu_runner:
+    if args.rocjitsu_runner and a_fragments == 1:
         image = work / f'{kernel}.hsaco'
         subprocess.run([args.ld_lld, '-shared', '--no-undefined', compiled, '-o', image], check=True)
         command = [args.rocjitsu_runner, args.rocjitsu_config, image, actual['kernel']['name']]
@@ -208,6 +226,16 @@ def check(args, work):
             raise ValueError(f'gfx1250 prefetch {mode} did not change the emitted {args.kernel.upper()} kernel')
         else:
             outputs.add(assembly)
+    if args.kernel == 'k0':
+        for mode in (1, 2):
+            case = work / f'64x32-prefetch-{mode}'
+            case.mkdir()
+            check_image(args, case, expected, mode, explicit=True, a_fragments=2)
+        invalid = work / '64x32-no-prefetch.s'
+        result = subprocess.run([args.program, '--emit-config', 'k0-64x32-wmma32', '--target', 'gfx1250',
+                                 '--output', invalid, '--prefetch', '0'], capture_output=True)
+        if result.returncode == 0 or invalid.exists() or b'wave fragments require prefetch' not in result.stderr:
+            raise ValueError('gfx1250 64x32 accepted a request without prefetch')
     rejected = work / 'rejected.s'
     if args.kernel == 'k1':
         command = ['--emit-config', 'k1', '--target', 'gfx1250', '--output', rejected, '--prefetch', '3']
