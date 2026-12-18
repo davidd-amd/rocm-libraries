@@ -4,6 +4,8 @@ Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
 GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner
 for packed and external grouped launches. [Run the full comparison](#verify-k1-and-k0-then-time-the-k0-matrix)
 
+[Current CPU-verified images and GPU commands](results/k0-k1-cpu-campaign-20261218/README.md)
+
 ## Sweep GPU kernel techniques
 
 Build the variants on the development CPU or on the GPU host. Run the

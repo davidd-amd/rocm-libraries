@@ -1,0 +1,21 @@
+target	kernel	fixture	route	hipblaslt_revision	algorithm	result
+gfx90a	k0	direct-epilogue-beta-active	-	dabb6df2b9	107373	CPU GEMM, padding and installed comparator matched
+gfx90a	k0	few-tiles	-	dabb6df2b9	107373	CPU GEMM, padding and installed comparator matched
+gfx90a	k0	one-tile	-	dabb6df2b9	107373	CPU GEMM, padding and installed comparator matched
+gfx90a	k0	pointer-array-batches	-	dabb6df2b9	107373	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	aligned	external	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	aligned	packed	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	default	external	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	default	packed	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	skewed	external	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx90a	k1	skewed	packed	dabb6df2b9	104710	CPU GEMM, padding and installed comparator matched
+gfx950	k0	direct-epilogue-beta-active	-	dabb6df2b9	478708	CPU GEMM, padding and installed comparator matched
+gfx950	k0	few-tiles	-	dabb6df2b9	478708	CPU GEMM, padding and installed comparator matched
+gfx950	k0	one-tile	-	dabb6df2b9	478708	CPU GEMM, padding and installed comparator matched
+gfx950	k0	pointer-array-batches	-	dabb6df2b9	478708	CPU GEMM, padding and installed comparator matched
+gfx950	k1	aligned	external	dabb6df2b9	478706	CPU GEMM, padding and installed comparator matched
+gfx950	k1	aligned	packed	dabb6df2b9	478706	CPU GEMM, padding and installed comparator matched
+gfx950	k1	default	external	dabb6df2b9	478706	CPU GEMM, padding and installed comparator matched
+gfx950	k1	default	packed	dabb6df2b9	478706	CPU GEMM, padding and installed comparator matched
+gfx950	k1	skewed	external	dabb6df2b9		No installed hipBLASLt solution for this grouped workload
+gfx950	k1	skewed	packed	dabb6df2b9		No installed hipBLASLt solution for this grouped workload

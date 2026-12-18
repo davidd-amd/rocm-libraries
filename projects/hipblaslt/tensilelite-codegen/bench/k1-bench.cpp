@@ -111,7 +111,7 @@ struct matrix_layouts {
 };
 
 struct production_gemm {
-    std::optional<buffer> workspace;
+    std::optional<buffer> workspace, user_arguments;
     hipblaslt_ext::GroupedGemm gemm;
 
     production_gemm(const launch_context& hip, const problems& data)
@@ -159,7 +159,12 @@ struct production_gemm {
         auto& choice = choices.front();
         workspace.emplace(choice.workspaceSize);
         gemm.setMaxWorkspaceBytes(choice.workspaceSize);
-        check(gemm.initialize(choice.algo, workspace->address, false, hip.stream),
+        std::vector<hipblaslt_ext::UserArguments> records(data.size());
+        check(gemm.getDefaultValueForDeviceUserArguments(records.data()),
+              "pack installed hipBLASLt device user arguments");
+        user_arguments.emplace(records.size() * sizeof(records.front()));
+        user_arguments->upload(records.data());
+        check(gemm.initialize(choice.algo, workspace->address, true, hip.stream),
               "prepare installed hipBLASLt grouped GEMM");
         int version{};
         std::array<char, 128> revision{};
@@ -172,7 +177,7 @@ struct production_gemm {
     }
 
     void launch(hipStream_t stream) {
-        check(gemm.run(stream), "launch installed hipBLASLt grouped GEMM");
+        check(gemm.run(user_arguments->address, stream), "launch installed hipBLASLt grouped GEMM");
     }
 };
 

@@ -24,6 +24,25 @@ assembly, object and linked bytes on each run. The source revision was
 Clang 20. These results are functional emulation. Use the device commands
 below for comparison with installed hipBLASLt and GPU event timing.
 
+### Compare with the public hipBLASLt catalog in emulation
+
+ROCm 7.2.4 hipBLASLt 1.2.2, revision `dabb6df2b9`, matched CPU GEMM and
+the LLVM K0 image for all four tested fixtures on MI210 and MI350X models.
+These cover one tile, multiple tiles, pointer-array batches and active beta.
+
+The same package selected grouped algorithm `104710` on gfx90a and
+`478706` on gfx950. The benchmark now uses the package's device user
+argument API to launch that reference. The previous host-argument
+initialization returned `HIPBLAS_STATUS_INTERNAL_ERROR`. Both LLVM K1
+routes and both O2 LTO settings matched the public grouped result on the
+default and aligned fixtures on each target. The nine-record fixture
+also matched on gfx90a. The public gfx950 catalog returned no grouped
+solution for the nine-record fixture. Its LLVM outputs passed the separate
+CPU oracle with all four compiler settings. Use a device catalog that
+supports this fixture for the installed comparison. The public 7.2.4
+package has no gfx1250 device catalog.
+[Reference results and algorithm indices](public-reference.tsv)
+
 ### Build and run on gfx90a or gfx950
 
 Use a ROCm installation with the matching device runtime, hipBLASLt
@@ -54,10 +73,11 @@ manifest="$out/images/manifest.json"
 # Verify the installed hipBLASLt result and CPU GEMM before timing.
 python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
   --manifest "$manifest" --rounds 0 --output "$out/verify-default"
-python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
-  --manifest "$manifest" --skewed-records --rounds 0 --output "$out/verify-skewed"
 python3 -B bench/gpu-run.py k1 screen --device "$device" \
   --manifest "$manifest" --output "$out/timing-default"
+# The installed catalog must support the nine-record case.
+python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+  --manifest "$manifest" --skewed-records --rounds 0 --output "$out/verify-skewed" &&
 python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
   --manifest "$manifest" --skewed-records --warmups 10 --rounds 101 \
   --output "$out/timing-skewed"
