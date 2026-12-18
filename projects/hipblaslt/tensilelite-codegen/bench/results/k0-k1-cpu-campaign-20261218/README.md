@@ -313,3 +313,13 @@ TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
 TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
   "$long_config" "$image" "$symbol" --gfx1250-k1-long-k "$tile"
 ```
+
+## gfx1250 grouped record counts
+
+Each of the 196 K1 images passed both packed and external routing for
+18 group record counts from 1 through 129. The data includes distinct
+addresses above 4 GiB, records with empty M or N, multi-tile batches,
+active beta and null operands at K=0. The 7,056 launches
+matched 82,947,592 CPU GEMM outputs and preserved
+50,268,120 padding slots.
+[Checks per image](k1-gfx1250-record-boundaries.tsv)
