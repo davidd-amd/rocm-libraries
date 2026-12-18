@@ -445,9 +445,12 @@ k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt
     return data;
 }
 
-void check_gfx950_tail_grid(const char* profile, const char* image, const char* symbol)
+void check_gfx950_tail_grid(const char* profile, const char* image, const char* symbol,
+                            k0_bench::launch_geometry geometry)
 {
-    constexpr std::array shapes{std::array{32u, 64u}, std::array{33u, 65u}, std::array{16u, 17u}};
+    const auto [rows, columns, threads] = geometry;
+    const std::array shapes{std::array{rows, columns}, std::array{rows + 1, columns + 1},
+                            std::array{16u, 17u}};
     struct operand_storage { unsigned extra_a, extra_b, shift_a, shift_b; };
     constexpr operand_storage storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
                                          {0, 0, 1, 0}, {0, 0, 0, 1}};
@@ -463,7 +466,8 @@ void check_gfx950_tail_grid(const char* profile, const char* image, const char* 
                 const k0_bench::workload workload{name, m, n, k, 2, extra_a, extra_b,
                                                  shift_a, shift_b, 1, -0.5f};
                 check_gemm(profile, image, symbol, workload, fractional_problem(workload, random),
-                           {.print_summary = false, .high_addresses = true, .gfx950_threads = 256});
+                           {.print_summary = false, .high_addresses = true, .gfx950_threads = threads,
+                            .gfx950_tile_rows = rows, .gfx950_tile_columns = columns});
                 ++dispatches;
             }
         }
@@ -1312,8 +1316,16 @@ int main(int argc, char** argv)
                        {.high_addresses = true, .collect_metrics = true});
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--gfx950-tail-grid") {
-            check_gfx950_tail_grid(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 8) && std::string_view(argv[4]) == "--gfx950-tail-grid") {
+            k0_bench::launch_geometry geometry{32, 64, 256};
+            if (argc == 8) {
+                geometry = {static_cast<unsigned>(std::stoul(argv[6])),
+                            static_cast<unsigned>(std::stoul(argv[7])),
+                            static_cast<unsigned>(std::stoul(argv[5]))};
+            }
+            if (!k0_bench::valid_gfx950_geometry(geometry))
+                throw std::invalid_argument("unsupported gfx950 tail-grid tile");
+            check_gfx950_tail_grid(argv[1], argv[2], argv[3], geometry);
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--operand-grid") {
@@ -1422,7 +1434,7 @@ int main(int argc, char** argv)
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid [SHAPE] | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
-                 "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
+                 "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

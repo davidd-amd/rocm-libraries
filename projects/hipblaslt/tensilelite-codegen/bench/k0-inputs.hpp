@@ -73,6 +73,14 @@ inline constexpr workload workloads[] = {
 
 inline constexpr workload aligned_k_tail{"aligned-k-tail", 1024, 1024, 1025, 1, 4};
 
+inline constexpr workload prefetch_workloads[] = {
+    {"prefetch-seven-blocks", 64, 64, 224},
+    {"prefetch-seven-blocks-tail", 64, 64, 225},
+    {"prefetch-shifted-a", 64, 64, 225, 1, 0, 0, 1},
+    {"prefetch-shifted-b", 64, 64, 225, 1, 0, 0, 0, 1},
+    {"prefetch-odd-strides-and-edges", 65, 67, 225, 2, 1, 1, 0, 0, 2},
+};
+
 inline constexpr workload pointer_array_workloads[] = {
     {"pointer-array-batches", 35, 19, 67, 2, 1, 1, 0, 0, 2},
     {"pointer-array-staggered", 64, 47, 1031, 2, 0, 0, 0, 0, 1},

@@ -37,7 +37,9 @@ initialization returned `HIPBLAS_STATUS_INTERNAL_ERROR`. Both LLVM K1
 routes and both O2 LTO settings matched the public grouped result on the
 default and aligned fixtures on each target. The nine-record fixture
 also matched on gfx90a. The public gfx950 catalog returned no grouped
-solution for the nine-record fixture. Its LLVM outputs passed the separate
+solution for the nine-record fixture. An independent enumeration evaluated
+13,654 candidates and found none supported within the 128 MiB workspace
+budget. Its LLVM outputs passed the separate
 CPU oracle with all four compiler settings. Use a device catalog that
 supports this fixture for the installed comparison. The public 7.2.4
 package has no gfx1250 device catalog.
@@ -86,3 +88,19 @@ python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
 Save each output's `verification.json` and the packed and external
 TSVs. Each timing run checks its fixture again and includes a same-image
 repeat to show measurement noise.
+
+## K0 prefetch correctness fixtures
+
+Before timing, `gfx90a.py verify --prefetch-fixtures` can exercise the
+schedule with compact inputs. The seven full K blocks reach steady state
+at both prefetch depths. Adding one K element exercises the drain and the
+tail with aligned inputs. The two shifted cases change one operand at a
+time. The odd-stride case also checks edge tiles, two batches, active beta
+and untouched D padding.
+
+The five fixtures are separate from the 15 standard timing workloads. The
+raw rocJitsu runner also accepts a gfx950 tail-grid geometry, for example
+`--gfx950-tail-grid 256 64 64`. It uses that image's workgroup grid to
+check every K from 0 through 257 at aligned, padded and shifted addresses
+above 4 GiB. Both the existing 32×64 control and the 64×64 direct-to-LDS
+image passed all 3,870 cases and preserved output padding.

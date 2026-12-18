@@ -304,6 +304,11 @@ int run(int argc, char** argv) {
             std::cout << item.name << '\n';
         return 0;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--list-prefetch") {
+        for (const auto& item : k0_bench::prefetch_workloads)
+            std::cout << item.name << '\n';
+        return 0;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--list-pointer-array") {
         for (const auto& item : k0_bench::pointer_array_workloads)
             std::cout << item.name << '\n';
@@ -424,6 +429,7 @@ int run(int argc, char** argv) {
     using workload_span = std::span<const k0_bench::workload>;
     const std::array fixtures{
         std::pair{fixture::ordinary, workload_span{k0_bench::workloads}},
+        std::pair{fixture::ordinary, workload_span{k0_bench::prefetch_workloads}},
         std::pair{fixture::pointer_array, workload_span{k0_bench::pointer_array_workloads}},
         std::pair{fixture::split_workspace, workload_span{k0_bench::split_workspace_workloads}},
         std::pair{fixture::direct_epilogue, workload_span{k0_bench::direct_epilogue_workloads}},

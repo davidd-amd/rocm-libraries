@@ -796,6 +796,8 @@ def run_benchmark(args):
             *link, "-lhipblaslt", "-lamdhip64", "-o", exe)
     pointer_array = getattr(args, "pointer_array", False)
     list_mode = "--list-pointer-array" if pointer_array else "--list"
+    if getattr(args, "prefetch_fixtures", False):
+        list_mode = "--list-prefetch"
     if getattr(args, "split_workspace", False):
         list_mode = "--list-split-workspace"
     if getattr(args, "direct_epilogue", False):
@@ -972,6 +974,8 @@ def main():
     verify.add_argument("--conversion-image", type=path,
                         help="check final D with an explicit gfx90a or gfx1250 split-K conversion code object")
     fixtures = verify.add_mutually_exclusive_group()
+    fixtures.add_argument("--prefetch-fixtures", action="store_true",
+                          help="verify the aligned steady loop, K tail and per-operand fallbacks")
     fixtures.add_argument("--pointer-array", action="store_true",
                           help="verify separate per-batch matrix allocations and byte offsets")
     fixtures.add_argument("--split-workspace", action="store_true",
