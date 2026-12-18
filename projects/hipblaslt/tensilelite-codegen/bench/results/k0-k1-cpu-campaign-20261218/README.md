@@ -359,3 +359,11 @@ active beta and null operands at K=0. The 7,056 launches
 matched 82,947,592 CPU GEMM outputs and preserved
 50,268,120 padding slots.
 [Checks per image](k1-gfx1250-record-boundaries.tsv)
+
+All 196 K1 images also passed a combined 165,424 partial-grid launches
+across packed and external routes. The 134,000 regular mapping launches
+varied the workgroup prefix, signed block order and XCC stripe. Another
+31,424 launches stopped immediately before, at or after selected record
+boundaries in groups of up to 129 records. Each check compared the written
+tiles with CPU GEMM and required every unlaunched tile to retain its
+original contents. [Mapping results per image](k1-gfx1250-mapping.tsv)
