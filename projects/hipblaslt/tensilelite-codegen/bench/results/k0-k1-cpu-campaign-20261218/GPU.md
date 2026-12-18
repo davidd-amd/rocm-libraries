@@ -266,5 +266,14 @@ report only accepts CPU samples for the same code-object bytes.
 
 Save the manifest, `verification.json`, `results.json` where present and
 raw TSVs. If the installed catalog has no solution for a fixture, record
-the error and the installed library version. `--cpu-only` runs the device
-correctness check against CPU GEMM for investigation of that fixture.
+the error and the installed library version. To check the LLVM images
+against CPU GEMM on the device for an unsupported grouped fixture, set
+`fixture` to `skewed`, `aligned`, or `late` and run:
+
+```bash
+fixture=skewed
+check_images &&
+python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+  --manifest "$k1" "--$fixture-records" --cpu-only --rounds 0 \
+  --output "$out/$target-k1-$fixture-cpu-reference-verify"
+```

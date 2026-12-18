@@ -17,8 +17,21 @@ The runbook runs correctness before timing and records a repeat of the same imag
 to show timing variation. [Exact GPU commands](GPU.md) · [CPU proof per shortlisted image](GPU-VERIFICATION.tsv)
 [Hardware campaign results](../k0-k1-gpu-shortlists-20261218/README.md)
 
-Fresh release builds passed all 112 CTest checks with device LTO on and
-all 112 with it off. The 11 Python benchmark checks also passed.
+The CPU sweeps passed **2,614,318 extended launch checks**. An
+independent reassembly and link reproduced all **2,266 distinct code
+objects** and verified their launch ABI. The validator rejected every
+deliberate eight-byte change to the K0 or K1 argument size.
+[Reassembly and ABI results](cpu-relink-summary.tsv)
+
+The public AOT API matched serial assembly byte for byte on 27,648
+concurrent requests. Each LTO mode used six fresh processes with six
+threads and 12 requests spanning K0, K1 and the three targets. The test
+caught a one-byte change to the expected assembly in both modes.
+[Concurrent generation results](cpu-concurrent-generation.tsv)
+
+Fresh release builds passed all 112 CTest checks three times with device
+LTO on and three times with it off. The 11 Python benchmark checks also
+passed.
 
 ## Grouped K1 on gfx90a and gfx950
 
@@ -442,6 +455,15 @@ beta, a grouped record with a masked tail, null operands at alpha zero
 and matrix addresses above 4 GiB. The 1,053,696 dispatches matched
 1,825,119,744 CPU GEMM values and preserved 795,239,424
 padding slots. [Exact image proofs](k1-gfx1250-all-tail.tsv)
+
+### Shifted operands and prefetch
+
+All 196 gfx1250 K1 images passed an additional 423,360
+launches across both launch routes. The suite varies the output shape,
+K-block boundaries through K=513, odd strides, and the start address
+of each operand independently. It checks 775,619,280
+CPU GEMM values and 321,481,440 padding slots.
+[Checks per image](k1-gfx1250-shifted-prefetch.tsv)
 
 ## Simulator configuration
 

@@ -1,0 +1,7 @@
+target	kernel	settings	distinct_images_relinked	kernarg_bytes	mutated_bytes	abi_mutation_rejected
+gfx90a	k0	396	384	176	184	yes
+gfx90a	k1	4	4	144	152	yes
+gfx950	k0	1326	1246	176	184	yes
+gfx950	k1	4	4	144	152	yes
+gfx1250	k0	432	432	176	184	yes
+gfx1250	k1	196	196	144	152	yes

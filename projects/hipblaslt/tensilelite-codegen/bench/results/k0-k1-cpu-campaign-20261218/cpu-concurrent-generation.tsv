@@ -1,0 +1,3 @@
+device_lto	process_starts	threads_per_process	requests_per_rotation	rotations	exact_assembly_matches	one_byte_change_detected
+off	6	6	12	32	13824	yes
+on	6	6	12	32	13824	yes
