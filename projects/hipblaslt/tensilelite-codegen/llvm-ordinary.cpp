@@ -199,11 +199,19 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
         constexpr bool direct_k0_b = false;
 #endif
-        const bool transpose_b = operands == staging_mode::wide_transpose || direct_k0_b;
-        wave32_staging.wide_a = operands == staging_mode::wide || operands == staging_mode::wide_a || transpose_b;
+#ifdef TL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B
+        const bool lds_k0_b = id == kernel::configuration_id::k0;
+#else
+        constexpr bool lds_k0_b = false;
+#endif
+        const bool global_b = operands == staging_mode::wide_transpose || direct_k0_b;
+        const bool lds_b = operands == staging_mode::wide_lds_transpose || lds_k0_b;
+        const auto b_read = global_b ? b_tile_read::global_transpose :
+            lds_b ? b_tile_read::lds_transpose : b_tile_read::scalar;
+        wave32_staging.wide_a = operands == staging_mode::wide || operands == staging_mode::wide_a || global_b || lds_b;
         wave32_staging.a_rows = config.macro_tile[0];
-        if (operands == staging_mode::wide_b || operands == staging_mode::wide || transpose_b) {
-            wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size, transpose_b);
+        if (operands == staging_mode::wide_b || operands == staging_mode::wide || global_b || lds_b) {
+            wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size, b_read);
             wave32_staging.workitem = workitem;
         }
     }

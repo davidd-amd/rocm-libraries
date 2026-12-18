@@ -109,13 +109,15 @@ struct operands {
     llvm::Value *a, *b;
 };
 
+enum class b_tile_read { scalar, lds_transpose, global_transpose };
+
 struct wmma_b_tile {
     llvm::Value* storage = nullptr;
     unsigned columns = 0;
     unsigned elements_per_thread = 0;
-    bool transpose = false;
+    b_tile_read read = b_tile_read::scalar;
 
-    bool active() const { return storage || transpose; }
+    bool active() const { return storage || read == b_tile_read::global_transpose; }
 };
 
 struct wmma_staging {
@@ -125,7 +127,7 @@ struct wmma_staging {
     unsigned a_rows = 0;
 };
 
-wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, bool transpose = false);
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read = b_tile_read::scalar);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,

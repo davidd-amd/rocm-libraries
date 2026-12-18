@@ -34,17 +34,17 @@ void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory)
     }
 }
 
-wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, bool transpose)
+wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read)
 {
     const auto elements = std::uint64_t{columns} * wmma_k;
     const auto slice = threads ? elements / threads : 0;
     if (!std::has_single_bit(columns) || (slice != wmma_fragment_width && slice != 2 * wmma_fragment_width)
         || slice > columns || elements != slice * threads)
         throw std::invalid_argument("Wave32 B staging requires contiguous 16- or 32-byte slices per work-item");
-    if (transpose) {
+    if (read == b_tile_read::global_transpose) {
         if (columns % 16 || threads % 32)
             throw std::invalid_argument("Direct transposing B loads require complete wave32 column tiles");
-        return {nullptr, columns, static_cast<unsigned>(slice), true};
+        return {nullptr, columns, static_cast<unsigned>(slice), read};
     }
     auto* function = ir.GetInsertBlock()->getParent();
     auto* tile_type = llvm::ArrayType::get(ir.getHalfTy(), elements);
@@ -52,7 +52,7 @@ wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned thread
         llvm::GlobalValue::InternalLinkage, llvm::UndefValue::get(tile_type),
         function->getName() + ".b.tile", nullptr, llvm::GlobalVariable::NotThreadLocal, 3);
     tile->setAlignment(llvm::Align(16));
-    return {tile, columns, static_cast<unsigned>(slice)};
+    return {tile, columns, static_cast<unsigned>(slice), read};
 }
 
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* matrix_base, llvm::Value* index,
@@ -143,15 +143,15 @@ llvm::Value* load_gfx1250_a(ir_builder& ir, llvm::Value* base, llvm::Value* firs
     return values;
 }
 
-llvm::Value* load_transposed_b([[maybe_unused]] ir_builder& ir, [[maybe_unused]] const matrix_view& b,
+llvm::Value* load_transposed_b([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm::Value* base,
                                [[maybe_unused]] const traversal& lane, [[maybe_unused]] llvm::Value* k_tile,
-                               [[maybe_unused]] llvm::Value* stride)
+                               [[maybe_unused]] llvm::Value* lane_column, [[maybe_unused]] llvm::Value* stride,
+                               [[maybe_unused]] b_tile_read source)
 {
 #if LLVM_VERSION_MAJOR >= 22
     // Each wave uses its own contiguous column groups. Lanes in a group
     // read eight successive K rows and return eight values per column.
     auto* word = ir.getInt64Ty();
-    auto* lane_column = ir.CreateZExt(lane.operand_column, word);
     constexpr auto column_mask = std::uint64_t{wmma_fragment_width} - 1;
     auto* column_group = ir.CreateAnd(lane_column, ir.getInt64(~column_mask));
     auto* row_in_group = ir.CreateAnd(lane_column, ir.getInt64(column_mask));
@@ -159,8 +159,10 @@ llvm::Value* load_transposed_b([[maybe_unused]] ir_builder& ir, [[maybe_unused]]
     auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), wmma_fragment_width);
     const auto read = [&](llvm::Value* k) {
         auto* offset = ir.CreateAdd(ir.CreateMul(k, stride), column_group);
-        auto* address = ir.CreateGEP(ir.getHalfTy(), b.base, offset);
-        return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_global_load_tr_b128, {type}, {address});
+        auto* address = ir.CreateGEP(ir.getHalfTy(), base, offset);
+        const auto intrinsic = source == b_tile_read::lds_transpose ? llvm::Intrinsic::amdgcn_ds_load_tr16_b128
+                                                                  : llvm::Intrinsic::amdgcn_global_load_tr_b128;
+        return ir.CreateIntrinsic(intrinsic, {type}, {address});
     };
     auto* first = read(row);
     auto* second = read(ir.CreateAdd(row, ir.getInt64(2 * wmma_fragment_width)));
@@ -175,8 +177,9 @@ llvm::Value* load_aligned_b(ir_builder& ir, const matrix_view& b, const traversa
                             llvm::Value* tile_column, llvm::Value* stride,
                             llvm::Value* thread, wmma_b_tile tile)
 {
-    if (tile.transpose)
-        return load_transposed_b(ir, b, lane, k_tile, stride);
+    if (tile.read == b_tile_read::global_transpose)
+        return load_transposed_b(ir, b.base, lane, k_tile, ir.CreateZExt(lane.operand_column, ir.getInt64Ty()),
+                                 stride, tile.read);
 
     // Every work-item loads one contiguous segment of a row of B.
     const auto row_segments = tile.columns / tile.elements_per_thread;
@@ -195,7 +198,7 @@ llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value
                               llvm::Value* wave_column, wmma_staging staging,
                               workgroup_memory memory = workgroup_memory::all)
 {
-    if (staging.b.transpose)
+    if (staging.b.read == b_tile_read::global_transpose)
         return loaded;
     auto* word = ir.getInt64Ty();
     auto* lds_index = ir.CreateMul(thread, ir.getInt64(staging.b.elements_per_thread));
@@ -205,14 +208,20 @@ llvm::Value* gather_aligned_b(ir_builder& ir, const traversal& lane, llvm::Value
 
     auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), 16);
     auto* output_column = ir.CreateSub(wave_column, tile_column);
-    llvm::Value* values = llvm::PoisonValue::get(type);
-    for (unsigned i = 0; i < 16; ++i) {
-        const unsigned offset = i < 8 ? i : i + 8;
-        auto* b_row = ir.CreateAdd(ir.CreateZExt(lane.k_lane, word), ir.getInt64(offset));
-        auto* b_index = ir.CreateAdd(ir.CreateMul(b_row, ir.getInt64(staging.b.columns)), output_column);
-        auto* cell = ir.CreateGEP(ir.getHalfTy(), staging.b.storage, b_index);
-        auto* value = ir.CreateAlignedLoad(ir.getHalfTy(), cell, llvm::Align(2));
-        values = ir.CreateInsertElement(values, value, ir.getInt32(i));
+    llvm::Value* values;
+    if (staging.b.read == b_tile_read::lds_transpose) {
+        values = load_transposed_b(ir, staging.b.storage, lane, ir.getInt64(0), output_column,
+                                   ir.getInt64(staging.b.columns), staging.b.read);
+    } else {
+        values = llvm::PoisonValue::get(type);
+        for (unsigned i = 0; i < 16; ++i) {
+            const unsigned offset = i < 8 ? i : i + 8;
+            auto* b_row = ir.CreateAdd(ir.CreateZExt(lane.k_lane, word), ir.getInt64(offset));
+            auto* b_index = ir.CreateAdd(ir.CreateMul(b_row, ir.getInt64(staging.b.columns)), output_column);
+            auto* cell = ir.CreateGEP(ir.getHalfTy(), staging.b.storage, b_index);
+            auto* value = ir.CreateAlignedLoad(ir.getHalfTy(), cell, llvm::Align(2));
+            values = ir.CreateInsertElement(values, value, ir.getInt32(i));
+        }
     }
     // Complete every read before another K iteration can replace the B tile.
     emit_workgroup_barrier(ir, memory);

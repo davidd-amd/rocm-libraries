@@ -2804,6 +2804,11 @@ The same manifest works with the gfx1250 hardware commands below.
 See the [K0 transposing-load report](results/gfx1250-k0-global-transpose-20261217/README.md)
 for the differences in memory instructions and register use.
 
+To compare a shared B tile with per-wave global transpose, add
+`--staging wide-lds-transpose` to the K0 build. For K1, pass the same staging
+mode to CMake and the runner. The [LDS transpose report](results/gfx1250-lds-transpose-20261217/README.md)
+compares both kernels and both grouped launch routes.
+
 ### Prepare gfx1250 images for a hardware comparison
 
 From the standalone generator directory, build up to 48 K0 profiles

@@ -278,7 +278,7 @@ def main():
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--target", choices=(TARGET, "gfx950", "gfx1250"), default=TARGET)
     parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="gfx1250 K1 global-read lookahead")
-    parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide", "wide-transpose"), default="scalar",
+    parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide", "wide-transpose", "wide-lds-transpose"), default="scalar",
                         help="expected TL_LLVM_GFX1250_K1_STAGING for a prefetch build")
     fixtures = parser.add_mutually_exclusive_group()
     fixtures.add_argument("--skewed-records", action="store_true", help="use the nine-record grouped GEMM holdout")

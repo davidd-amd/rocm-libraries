@@ -16,10 +16,10 @@ from test_llvm_ordinary_kernel import assemble, kernel_descriptor
 
 
 def lds_bytes(staging, kernel='k0'):
-    return {'k0': 2048, 'k1': 1024}[kernel] if staging in ('wide-b', 'wide') else 0
+    return {'k0': 2048, 'k1': 1024}[kernel] if staging in ('wide-b', 'wide', 'wide-lds-transpose') else 0
 
 
-def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False):
+def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False, lds_transpose=False):
     # Each group contains two A loads and the configured B loads.
     group_loads = 2 + b_slices
     first_wait = f's_wait_loadcnt 0x{group_loads * prefetch:x}'
@@ -70,9 +70,13 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=Fals
         if published != b_fragment:
             raise ValueError(f'gfx1250 prefetch {prefetch} published the wrong B slice for group {group}')
         lds_waits = positions('s_wait_dscnt 0x0')
-        reads = positions('ds_load_u16 ')
+        reads = positions('ds_load_tr16_b128 ' if lds_transpose else 'ds_load_u16 ')
+        if lds_transpose:
+            b_read_regs = set().union(*(registers(phase[i].split()[1]) for i in reads))
+            if b_read_regs != registers(ops[end].split()[2]):
+                raise ValueError(f'gfx1250 prefetch {prefetch} used the wrong B LDS transpose registers')
         barrier_waits = positions('s_barrier_wait -1')
-        if (len(lds_waits) != 2 or len(reads) != 16 or len(barrier_waits) != barriers
+        if (len(lds_waits) != 2 or len(reads) != (2 if lds_transpose else 16) or len(barrier_waits) != barriers
                 or not waits[0] < stores[0] <= stores[-1] < lds_waits[0] < reads[0] <= reads[-1] < lds_waits[1]):
             raise ValueError(f'gfx1250 prefetch {prefetch} is missing LDS publication or release')
         if barriers and not (lds_waits[0] < barrier_waits[0] < reads[0] and lds_waits[1] < barrier_waits[1]):
@@ -85,7 +89,8 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
     wide = [i for i, op in enumerate(ops) if op.startswith('global_load_b128 ')]
     transposed = [i for i, op in enumerate(ops) if op.startswith('global_load_tr16_b128 ')]
     transpose = staging == 'wide-transpose'
-    has_a = staging in ('wide-a', 'wide', 'wide-transpose')
+    lds_transpose = staging == 'wide-lds-transpose'
+    has_a = staging in ('wide-a', 'wide', 'wide-transpose', 'wide-lds-transpose')
     has_b = transpose or lds_bytes(staging, kernel) != 0
     b_slices = (2 if transpose or kernel == 'k1' else 1) if has_b else 0
     barriers_per_tile = 0 if kernel == 'k1' else 2
@@ -112,15 +117,16 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
         return
 
     stores = [i for i, op in enumerate(ops) if op.startswith('ds_store_b128 ')]
-    reads = [i for i, op in enumerate(ops) if op.startswith('ds_load_u16 ')]
+    read_prefix = 'ds_load_tr16_b128 ' if lds_transpose else 'ds_load_u16 '
+    reads = [i for i, op in enumerate(ops) if op.startswith(read_prefix)]
     signals = [i for i, op in enumerate(ops) if op == 's_barrier_signal -1']
     barriers = [i for i, op in enumerate(ops) if op == 's_barrier_wait -1']
-    if (len(stores) != b_slices * load_sites or len(reads) != 16 * load_sites or
+    if (len(stores) != b_slices * load_sites or len(reads) != (2 if lds_transpose else 16) * load_sites or
             len(signals) != barriers_per_tile * load_sites or len(barriers) != barriers_per_tile * load_sites):
         raise ValueError(f'gfx1250 {staging} is missing the LDS B tile publication or reuse barrier')
     if prefetch:
         if has_a:
-            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile)
+            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, lds_transpose=lds_transpose)
         return
     store, = stores
     if not wide[-1] < store < signals[0] < barriers[0] < reads[0] <= reads[-1] < signals[1] < barriers[1]:
@@ -219,7 +225,7 @@ def check(args, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
-    parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose'), default='scalar')
+    parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
     for name in ('rocjitsu-runner', 'rocjitsu-config', 'ld-lld', 'conversion-image'):
