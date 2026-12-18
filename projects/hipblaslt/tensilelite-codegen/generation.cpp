@@ -110,6 +110,10 @@ result<generated> generate(const request& selection) {
     if (wide_tile && !wmma_variant && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
 
+    if (config.lds_b_xor_shift && (!wide_mfma || *config.lds_b_xor_shift > 4))
+        return diagnostic{error_code::invalid_configuration,
+            "LDS B permutation requires gfx950 MFMA32 and a row shift from 0 through 4"};
+
     if (config.lds_b_padding_bytes &&
         (!wide_mfma ||
          !app::valid_k0_wide_mfma_lds_b_padding(*config.lds_b_padding_bytes)))

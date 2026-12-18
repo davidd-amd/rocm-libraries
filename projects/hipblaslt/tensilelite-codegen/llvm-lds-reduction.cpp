@@ -19,8 +19,19 @@ constexpr unsigned wide_staging_elements = 4;
 constexpr unsigned wide_staging_bytes = wide_staging_elements * ordinary_element_bytes;
 constexpr unsigned mfma_wave_size = 64;
 
+llvm::Value* exchange_b_groups(ir_builder& ir, const OrdinaryLdsLayout& layout, llvm::Value* index) {
+    if (!layout.b_xor_shift)
+        return index;
+    // Keep each 16-byte vector contiguous while the row chooses its column group.
+    auto* row = ir.CreateUDiv(index, ir.getInt32(layout.b_columns));
+    auto* groups = ir.CreateShl(ir.CreateLShr(row, ir.getInt32(*layout.b_xor_shift)), ir.getInt32(3));
+    return ir.CreateXor(index, ir.CreateAnd(groups, ir.getInt32(layout.b_columns - 8)));
+}
+
 llvm::Value* lds_element(ir_builder& ir, const OrdinaryLdsLayout& layout, llvm::Value* bank,
-                         unsigned side, llvm::Value* index) {
+                         unsigned side, llvm::Value* index, bool physical_index = false) {
+    if (side == 1 && !physical_index)
+        index = exchange_b_groups(ir, layout, index);
     auto* bytes = ir.CreateMul(index, ir.getInt32(ordinary_element_bytes));
     auto* intervals = ir.CreateUDiv(bytes, ir.getInt32(layout.padding_intervals[side]));
     auto* padding = ir.CreateMul(intervals, ir.getInt32(layout.padding_bytes[side]));
@@ -83,8 +94,10 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             throw std::invalid_argument("LDS staging groups must fit evenly within each tile");
         for (unsigned first = 0; first < elements; first += elements_per_step) {
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
-            auto* major = ir.CreateUDiv(index, ir.getInt32(width));
-            auto* minor = ir.CreateURem(index, ir.getInt32(width));
+            // Direct copies write to fixed contiguous lane offsets, so permute the source B groups.
+            auto* logical = direct && side == 1 ? exchange_b_groups(ir, direct->layout, index) : index;
+            auto* major = ir.CreateUDiv(logical, ir.getInt32(width));
+            auto* minor = ir.CreateURem(logical, ir.getInt32(width));
             auto* free = ir.CreateAdd(base, side ? minor : major);
             auto* k = ir.CreateAdd(start_k, ir.CreateZExt(side ? major : minor, wide));
             auto* valid = scalar ? ir.CreateAnd(ir.CreateICmpULT(free, extent),
@@ -96,7 +109,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             if (direct) {
                 // The instruction's LDS address is the base of a wave's contiguous range.
                 auto* wave_base = ir.CreateAnd(index, ir.getInt32(~(mfma_wave_size * elements_per_load - 1)));
-                auto* lds = lds_element(ir, direct->layout, direct->bank, side, wave_base);
+                auto* lds = lds_element(ir, direct->layout, direct->bank, side, wave_base, true);
                 auto* source = ir.CreateGEP(ir.getHalfTy(), matrix.base, address);
                 ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_global_load_lds, {},
                     {source, lds, ir.getInt32(elements_per_load * ordinary_element_bytes),

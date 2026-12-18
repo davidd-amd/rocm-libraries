@@ -115,7 +115,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
-                       " [--lds-b-read transpose] [--prefetch 0|1|2]\n"
+                       " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
             return 2;
         }
@@ -157,6 +157,12 @@ int main(int argc,char** argv) {
                         return 2;
                     }
                     options.lds_b_padding_bytes = bytes;
+                } else if (option == "--lds-b-xor-shift" && !options.lds_b_xor_shift) {
+                    if (value.size() != 1 || value.front() < '0' || value.front() > '4') {
+                        std::cerr << "--lds-b-xor-shift requires an integer from 0 through 4\n";
+                        return 2;
+                    }
+                    options.lds_b_xor_shift = static_cast<unsigned>(value.front() - '0');
                 } else if (option == "--lds-tail" && options.tail_staging == lds_tail_staging::scalar) {
                     if (value != "guarded" && value != "separate") {
                         std::cerr << "--lds-tail requires guarded or separate\n";

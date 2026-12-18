@@ -397,6 +397,23 @@ def run_checks(args, work):
         if result.returncode == 0 or b'require prefetch 1 or 2' not in result.stderr or list(rejected.iterdir()):
             raise ValueError('Interleaved LDS transfer accepted a launch with no prefetch')
 
+        unpermuted = work / 'lds-b-unpermuted.s'
+        subprocess.run([args.program, '--emit-config', 'k0-64x64-256-mfma32', '--output', unpermuted,
+                        '--lds-b-read', 'transpose'], check=True)
+        for shift in (0, 1, 4):
+            permuted = work / f'lds-b-xor{shift}.s'
+            subprocess.run([args.program, '--emit-config', 'k0-64x64-256-mfma32', '--output', permuted,
+                            '--lds-b-read', 'transpose', '--lds-b-xor-shift', str(shift)], check=True)
+            notes = assemble(args, permuted, permuted.with_suffix('.o'))
+            if (kernel_descriptor(notes)['lds'] != 25344
+                    or metadata_contract(notes)['args'] != metadata_contract(inspection)['args']
+                    or unpermuted.read_bytes() == permuted.read_bytes()):
+                raise ValueError(f'LDS B permutation {shift} changed the LDS size or launch ABI')
+        result = subprocess.run([args.program, '--emit-config', 'k0-64x64-256-mfma32',
+                                 '--output', rejected / 'kernel.s', '--lds-b-xor-shift', '5'], capture_output=True)
+        if result.returncode == 0 or b'integer from 0 through 4' not in result.stderr or list(rejected.iterdir()):
+            raise ValueError('LDS B permutation accepted a row shift outside the supported range')
+
         for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
             result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',
                                      '--lds-b-padding', padding], capture_output=True)

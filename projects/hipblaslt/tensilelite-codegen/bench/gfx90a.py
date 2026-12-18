@@ -291,6 +291,7 @@ def build(args):
                           for (shape, geometry), tail in itertools.product(
                               K0_DIRECT_LARGE_TILES.items(), compact_tails))
 
+    b_xor_shifts = [None, *dict.fromkeys(args.lds_b_xor_shift or ())]
     placements = ["default"]
     if args.compare_early_publish:
         placements.append("early")
@@ -399,7 +400,9 @@ def build(args):
                 profile["geometry"] = (GFX1250_K0_TILE if args.target == "gfx1250"
                                        else {"macro_tile": [32, 32], "threads": 256})
             manifest["profiles"][name] = profile
-            for shape, geometry, padding, tail, b_read, copy in geometries:
+            for (shape, geometry, padding, tail, b_read, copy), shift in itertools.product(geometries, b_xor_shifts):
+                if shift is not None and not shape.endswith("-mfma32"):
+                    continue
                 if prefetch == 0 and (copy == "interleaved128" or args.target == "gfx1250"):
                     continue
                 wide_name = f"{name}-{shape}"
@@ -413,6 +416,9 @@ def build(args):
                 if b_read is not None:
                     wide_name += f"-b-read-{b_read}"
                     wide_options.extend(("--lds-b-read", b_read))
+                if shift is not None:
+                    wide_name += f"-xor-b{shift}"
+                    wide_options.extend(("--lds-b-xor-shift", str(shift)))
                 if copy is not None:
                     wide_name += f"-lds-{copy}"
                     wide_options.extend(("--lds-copy", copy))
@@ -447,6 +453,8 @@ def build(args):
                     wide_profile["lds_tail"] = tail
                 if b_read is not None:
                     wide_profile["lds_b_read"] = b_read
+                if shift is not None:
+                    wide_profile["lds_b_xor_shift"] = shift
                 if copy is not None:
                     wide_profile["lds_copy"] = copy
                 if args.generation_rounds:
@@ -719,6 +727,13 @@ def run_benchmark(args):
         if digest(image) != item["sha256"]:
             raise ValueError(f"Code-object hash mismatch for {name}")
         geometry = item.get("geometry")
+        shift = item.get("lds_b_xor_shift")
+        if "lds_b_xor_shift" in item and (
+            schema != 1 or target != "gfx950" or type(shift) is not int or shift not in range(5)
+            or geometry not in (K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values(),
+                                 *K0_LARGE_TILES.values(), *K0_DIRECT_LARGE_TILES.values())
+        ):
+            raise ValueError(f"Unsupported LDS B permutation for {name}")
         if schema and target == "gfx1250":
             stage = item.get("staging")
             if (geometry not in (GFX1250_K0_TILE, GFX1250_K0_WAVE_FRAGMENTS)
@@ -902,6 +917,8 @@ def main():
                          help="include both gfx950 32x64 workgroup sizes and the wider MFMA variant")
     prepare.add_argument("--lds-b-padding", type=int, choices=K0_WIDE_TILE_PADDING_SWEEP, action="append",
                          help="add a wide-MFMA image with this LDS B padding in bytes (repeatable)")
+    prepare.add_argument("--lds-b-xor-shift", type=int, choices=range(5), action="append",
+                         help="XOR the LDS column group with shifted K-row bits (repeatable)")
     prepare.add_argument("--lds-tail", choices=("guarded", "separate"), action="append",
                          help="add an MFMA32 staging strategy for a short K tail (repeatable)")
     prepare.add_argument("--lds-b-read", choices=("transpose",),
@@ -989,6 +1006,10 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
+            if args.lds_b_xor_shift and (args.target != "gfx950" or not (
+                    args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles
+                    or args.include_256_tiles)):
+                parser.error("LDS B permutation requires gfx950 and an MFMA32 tile comparison")
             if args.lds_copy:
                 if args.target == "gfx950":
                     if not (args.include_multifragment or args.include_large_tiles) or set(args.lds_copy) - set(GFX950_LDS_COPY):

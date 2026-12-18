@@ -58,6 +58,7 @@ struct configuration {
     lds_tail_staging tail_staging = lds_tail_staging::scalar;
     bool transpose_lds_b = false;
     fragment_grid wave_fragments{};
+    std::optional<unsigned> lds_b_xor_shift = std::nullopt;
     lds_operand_copy operand_copy = lds_operand_copy::ordinary;
 };
 
