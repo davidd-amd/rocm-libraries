@@ -24,6 +24,41 @@ assembly, object and linked bytes on each run. The source revision was
 Clang 20. These results are functional emulation. Use the device commands
 below for comparison with installed hipBLASLt and GPU event timing.
 
+### Replay both CDNA routes directly from the code objects
+
+The same eight images also passed raw rocJitsu dispatch with matrix and
+grouped record addresses above 4 GiB. Across 64 launches, the packed and
+external routes matched 409,856 CPU GEMM values and preserved 354,960
+padding slots. Each launch used the simulator's buffer bounds check and
+produced a race detector report with zero detected races. The four
+fixtures exercise mixed bias and activation as well as default, aligned,
+nine-record and 129-record routing. This uses the K1 descriptor's 256-thread
+workgroup and the same launch packet as the HIP benchmark.
+[Per-image results](k1-cdna-raw.tsv)
+
+Use the raw replay executable built with
+[the pinned rocJitsu instructions](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu).
+Set `target=gfx90a` and `board=mi210`, or `target=gfx950` and
+`board=mi350x`. Set `k1_dir` to one compiled profile directory.
+
+```bash
+config=$(mktemp /tmp/rocjitsu-k1-cdna.XXXXXX.json)
+python3 - "$rocjitsu_src/configs/${target}_${board}_kmd.json" "$target" > "$config" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+config = json.loads(Path(sys.argv[1]).read_text())
+config["vm"]["target"] = sys.argv[2]
+config.update(wait_checking="on", require_all_plugins=True,
+              plugins={"race": {}}, sinks={"types": ["stdout"]})
+print(json.dumps(config))
+PYTHON
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' "$k1_dir/k1.s")
+TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
+  "$config" "$k1_dir/k1.hsaco" "$symbol" --k1-cdna "$target"
+```
+
 ### Compare with the public hipBLASLt catalog in emulation
 
 ROCm 7.2.4 hipBLASLt 1.2.2, revision `dabb6df2b9`, matched CPU GEMM and

@@ -909,6 +909,7 @@ struct grouped_replay_options {
     std::optional<grouped_mapping> mapping = std::nullopt;
     bool collect_metrics = false;
     std::array<unsigned, 2> tile = k1_bench::config.macro_tile;
+    rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -988,8 +989,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     std::size_t cells = 0;
     std::size_t padding = 0;
     bool second_record_failed = false;
+    const auto threads = options.target == ROCJITSU_CODE_TARGET_GFX1250
+        ? k1_bench::config.max_workgroup_size / 2 : k1_bench::config.max_workgroup_size;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), physical_groups,
-           k1_bench::config.max_workgroup_size / 2, [&](const auto& upload) {
+           threads, [&](const auto& upload) {
         upload(std::span(grouped.records), record_base);
         for (std::size_t i = 0; i < workloads.size(); ++i) {
             const auto put = [&](const auto& buffer, unsigned matrix) {
@@ -1035,7 +1038,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 }
                 is_padding ? ++padding : ++cells;
             }
-    }, ROCJITSU_CODE_TARGET_GFX1250, options.collect_metrics);
+    }, options.target, options.collect_metrics);
     if (wrong_second_a || wrong_second_bias) {
         const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
         if (!second_record_failed)
@@ -1216,6 +1219,24 @@ int main(int argc, char** argv)
         const auto k1_tile = [](std::string_view shape) {
             return k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
         };
+        if (argc == 6 && std::string_view(argv[4]) == "--k1-cdna") {
+            const std::string_view architecture(argv[5]);
+            if (architecture != "gfx90a" && architecture != "gfx950")
+                throw std::invalid_argument("--k1-cdna requires gfx90a or gfx950");
+            const auto target = architecture == "gfx90a"
+                ? ROCJITSU_CODE_TARGET_GFX90A : ROCJITSU_CODE_TARGET_GFX950;
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                for (auto cases : {std::span<const k0_bench::workload>(k1_bench::workloads),
+                                   std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
+                                   std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
+                                   std::span<const k0_bench::workload>(k1_bench::late_workloads)}) {
+                    check_grouped(argv[1], argv[2], argv[3], cases, route,
+                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true,
+                         .collect_metrics = true, .target = target});
+                }
+            }
+            return 0;
+        }
         const bool k1_rows = argc == 5 && std::string_view(argv[4]) == "--k1-32x16";
         if (k1_rows || (argc == 6 && std::string_view(argv[4]) == "--k1-wave-fragments")) {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
@@ -1437,6 +1458,7 @@ int main(int argc, char** argv)
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
+                "--k1-cdna gfx90a|gfx950 | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");
         for (const auto& workload : cases)
