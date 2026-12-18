@@ -82,16 +82,21 @@ These cover one tile, multiple tiles, pointer-array batches and active beta.
 The same package selected grouped algorithm `104710` on gfx90a and
 `478706` on gfx950. The benchmark now uses the package's device user
 argument API to launch that reference. The previous host-argument
-initialization returned `HIPBLAS_STATUS_INTERNAL_ERROR`. Both LLVM K1
-routes and both O2 LTO settings matched the public grouped result on the
-default and aligned fixtures on each target. The nine-record fixture
-also matched on gfx90a. The public gfx950 catalog returned no grouped
-solution for the nine-record fixture. An independent enumeration evaluated
-13,654 candidates and found none supported within the 128 MiB workspace
-budget. Its LLVM outputs passed the separate
-CPU oracle with all four compiler settings. Use a device catalog that
-supports this fixture for the installed comparison. The public 7.2.4
-package has no gfx1250 device catalog.
+initialization returned `HIPBLAS_STATUS_INTERNAL_ERROR`. All four LLVM compiler configurations and both K1 routes matched the
+public grouped result for the default and aligned fixtures on both targets.
+The nine-record fixture also matched on gfx90a. The public gfx950 catalog
+returned no grouped solution for the nine-record fixture. An independent
+enumeration evaluated 13,654 candidates and found none supported within
+the 128 MiB workspace budget.
+
+The 129-record verification runs terminated with SIGSEGV on both emulated
+CDNA targets with the public comparator enabled. The same eight generated
+images completed both 129-record launch routes under the same runtime
+with the CPU oracle. The device commands keep grouped hipBLASLt
+comparison separate from the CPU-oracle check. The public 7.2.4 package
+has no gfx1250 device catalog.
+[All grouped CDNA fixture results](k1-cdna-public-shortlist.tsv)
+
 [Reference results and algorithm indices](public-reference.tsv)
 
 ## K0 prefetch correctness fixtures
@@ -422,3 +427,10 @@ varied the workgroup prefix, signed block order and XCC stripe. Another
 boundaries in groups of up to 129 records. Each check compared the written
 tiles with CPU GEMM and required every unlaunched tile to retain its
 original contents. [Mapping results per image](k1-gfx1250-mapping.tsv)
+
+## Simulator configuration
+
+The verification uses rocJitsu's functional mode at the pinned revision.
+A pilot with the clocked configuration reached the simulation limit on
+four shortlist images. A scalar one-tile control also failed to complete
+in that configuration. These runs supply no GPU performance measurement.
