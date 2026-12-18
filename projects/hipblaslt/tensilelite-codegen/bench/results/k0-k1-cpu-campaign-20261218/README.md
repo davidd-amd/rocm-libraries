@@ -1,0 +1,68 @@
+# K0 and K1 CPU validation and GPU handoff
+
+## Grouped K1 on gfx90a and gfx950
+
+**First GPU comparison** · Time four compiler settings on each device using
+the same grouped launch contract. All eight images have distinct code-object
+hashes. Each passed both packed and external launches on four CPU-checked
+fixtures in rocJitsu. The images are ready for device correctness checks.
+[Image hashes and CPU check counts](k1-cdna-cpu.tsv)
+
+| Fixture | Records | What it exercises |
+| --- | ---: | --- |
+| Default | 3 | Mixed dimensions, leading dimensions and beta |
+| Aligned | 3 | Aligned operand addresses and an even reduction |
+| Skewed | 9 | Uneven workgroup counts, edge tiles, batches and active beta |
+| Late records | 129 | Work in records 5, 64 and 128 with inactive intervening records |
+
+The checks used the real HIP 7.2.4 launch API under rocJitsu at
+`e87e18890e8f55caf444e6d7051c2a9e33c67b49` with the MI210 and MI350X KMD
+configurations. Each check compared D against CPU GEMM, including
+padding. The build checked the 144-byte K1 launch contract and reproduced
+assembly, object and linked bytes on each run. The source revision was
+`97d5ae9811c593ddc53ffe2c5ce3647dd90f25e2`, with ROCm 7.2.4 LLVM 22 and host
+Clang 20. These results are functional emulation. Use the device commands
+below for comparison with installed hipBLASLt and GPU event timing.
+
+### Build and run on gfx90a or gfx950
+
+Use a ROCm installation with the matching device runtime, hipBLASLt
+development libraries and catalog. Point the LLVM variables at the pinned
+ROCm 7.2.4 toolchain if the device uses a separate runtime installation.
+[Toolchain check and pinned container](../../README.md#match-the-build-environment-on-gfx90a)
+
+```bash
+git clone --branch codex/tensilelite-llvm-codegen --single-branch \
+  https://github.com/davidd-amd/rocm-libraries.git tensilelite-llvm
+cd tensilelite-llvm/projects/hipblaslt/tensilelite-codegen
+
+export ROCM_PATH=/opt/rocm-7.2.4
+export CXX=/usr/bin/clang++-20
+llvm_bin="$ROCM_PATH/lib/llvm/bin"
+llvm_config="$llvm_bin/llvm-config"
+"$llvm_config" --version
+"$llvm_bin/llvm-mc" --version | head -n 1
+
+# Set gfx950 on the MI350X or MI355X host.
+target=gfx90a
+device=${HIP_DEVICE:-0}
+out=$(mktemp -d "/tmp/tensilelite-$target-k1.XXXXXX")
+python3 -B bench/k1-build-matrix.py --target "$target" \
+  --llvm-bin "$llvm_bin" --llvm-config "$llvm_config" --output "$out/images"
+manifest="$out/images/manifest.json"
+
+# Verify the installed hipBLASLt result and CPU GEMM before timing.
+python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+  --manifest "$manifest" --rounds 0 --output "$out/verify-default"
+python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+  --manifest "$manifest" --skewed-records --rounds 0 --output "$out/verify-skewed"
+python3 -B bench/gpu-run.py k1 screen --device "$device" \
+  --manifest "$manifest" --output "$out/timing-default"
+python3 -B bench/gfx90a-k1.py --target "$target" --device "$device" \
+  --manifest "$manifest" --skewed-records --warmups 10 --rounds 101 \
+  --output "$out/timing-skewed"
+```
+
+Save each output's `verification.json` and the packed and external
+TSVs. Each timing run checks its fixture again and includes a same-image
+repeat to show measurement noise.
