@@ -142,10 +142,11 @@ rebuilt images passed the same CPU GEMM checks. The task compares the
 actual emitted schedules on the device.
 [Per-setting assembly, object and image hashes](k0-gfx90a-cpu.tsv)
 
-The ten primary gfx90a images also matched the installed hipBLASLt
-catalog and CPU GEMM on the MI210 model for all 15 standard workloads
-and five prefetch cases. This includes 4096³. It is the same comparison
-contract used for the ten primary gfx950 images.
+All 20 shortlisted gfx90a images matched the installed hipBLASLt catalog
+and CPU GEMM on the MI210 model for all 15 standard workloads and five
+prefetch cases, including 4096³. The 400 comparisons include the six
+O1 schedule images and four 32-bit LDS copy images. The ten gfx950
+images passed the same comparison contract.
 [Installed solution for each comparison](k0-gfx90a-public-shortlist.tsv)
 
 ## gfx90a K0 modeled instruction counts

@@ -1,21 +1,61 @@
-fixture	profiles	library_revision	algorithm	model_target
-one-tile	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-few-tiles	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-short-k	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-aligned	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-long-k	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-large	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-m-edge	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-n-edge	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-k-tail	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-odd-a-stride	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-odd-b-stride	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-shifted-a	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-shifted-b	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-strided-batches	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-beta-active	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-prefetch-seven-blocks	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-prefetch-seven-blocks-tail	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-prefetch-shifted-a	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-prefetch-shifted-b	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
-prefetch-odd-strides-and-edges	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-
+fixture	profiles	library_revision	algorithm	model_target	shortlist
+one-tile	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+few-tiles	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+short-k	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+aligned	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+long-k	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+large	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+m-edge	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+n-edge	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+k-tail	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+odd-a-stride	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+odd-b-stride	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+shifted-a	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+shifted-b	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+strided-batches	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+beta-active	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+prefetch-seven-blocks	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+prefetch-seven-blocks-tail	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+prefetch-shifted-a	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+prefetch-shifted-b	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+prefetch-odd-strides-and-edges	10	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0
+large	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+one-tile	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+few-tiles	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+short-k	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+aligned	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+long-k	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+m-edge	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+n-edge	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+k-tail	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+odd-a-stride	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+odd-b-stride	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+shifted-a	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+shifted-b	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+strided-batches	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+beta-active	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+prefetch-seven-blocks	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+prefetch-seven-blocks-tail	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+prefetch-shifted-a	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+prefetch-shifted-b	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+prefetch-odd-strides-and-edges	6	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-o1
+large	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+one-tile	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+few-tiles	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+short-k	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+aligned	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+long-k	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+m-edge	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+n-edge	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+k-tail	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+odd-a-stride	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+odd-b-stride	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+shifted-a	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+shifted-b	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+strided-batches	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+beta-active	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+prefetch-seven-blocks	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+prefetch-seven-blocks-tail	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+prefetch-shifted-a	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+prefetch-shifted-b	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
+prefetch-odd-strides-and-edges	4	dabb6df2b9	107373	gfx90a:sramecc+:xnack-	gfx90a-k0-direct
