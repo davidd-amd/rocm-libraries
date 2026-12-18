@@ -1,0 +1,7 @@
+workload	algorithm	profile	dispatch	threads	workgroups	profiler_lds_bytes	profiler_vgprs	profiler_scratch_bytes
+k-tail	62155	hipblaslt	2	256	1024	12800	32	0
+k-tail	62155	wide-p2-lto-off-32x64	3	512	512	15360	64	0
+k-tail	62155	wide-p2-lto-off-32x64-256-mfma32-padb8	4	256	512	14848	124	0
+k-tail	62155	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	5	256	512	14848	124	0
+k-tail	62155	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	256	512	14848	100	0
+k-tail	62155	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate-b-read-transpose	7	256	512	14848	100	0

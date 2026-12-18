@@ -22,3 +22,10 @@ all 15 CPU GEMM, hipBLASLt, and padding checks in both runs.
 The benchmark used 31 paired rounds after ten warmups, with
 32 launches per K-tail sample and two per large sample.
 [Paired timings](comparison.tsv) · [Image manifest](manifest.json)
+
+The K-tail profiling passes repeated exact output verification.
+The combined image issued 624,640 LDS instructions, versus
+1,148,928 for transpose alone and 1,435,648 for separate-tail
+staging alone. Both transposing images recorded 540,672 LDS
+bank-conflict cycles.
+[Hardware counters](counters.tsv) · [Dispatch metadata](dispatches.tsv)
