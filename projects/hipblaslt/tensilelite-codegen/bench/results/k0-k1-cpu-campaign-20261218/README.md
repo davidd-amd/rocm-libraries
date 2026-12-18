@@ -286,3 +286,27 @@ the 64×64 PGR1 global and LDS transpose images issued 6,080 and 5,184
 global-memory instructions respectively. The LDS variant issued 2,688 LDS
 instructions. Compare the images with GPU event timing before choosing a
 default. [All 152 modeled dispatches for 38 images](k0-gfx1250-model.tsv)
+
+## gfx1250 memory and wait checks
+
+All 628 gfx1250 images passed checks with rocJitsu's global-memory bounds
+observer enabled. The K0 cases cover edge and full tiles, active beta,
+K tails and distinct pointer-array batches. The K1 cases cover both
+grouped routes on the aligned, skewed and 129-record fixtures. The race
+detector ran separately on two launches per image and reported zero
+races in each. [Results by image hash](gfx1250-memory-audit.tsv)
+
+| Kernel | Images | Bounds-checked launches | Race-checked launches |
+| --- | ---: | ---: | ---: |
+| K0 | 432 | 3,456 | 864 |
+| K1 | 196 | 1,176 | 392 |
+
+The static wait checker reported 1,926 possible reads of an outstanding
+load at indirect output-register moves. Each flagged register lay outside
+the eight registers the output loop can select. For example,
+`v_movrels_b32_e32 v18, v8` can read `v8` through `v15` in this
+loop, and the report named `v57`. The emitted-count analysis also
+identified six waits stricter than the modeled dependency and 2,940
+emitted waits with no dependency attributed by the model. The CPU audit
+keeps those instructions; the detector's coverage depends on the
+paths executed in the fixtures.
