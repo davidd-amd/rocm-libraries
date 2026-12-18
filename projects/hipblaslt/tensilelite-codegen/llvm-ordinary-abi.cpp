@@ -103,7 +103,10 @@ kernel::generated attach_abi(std::string assembly, std::string_view symbol,
     const auto descriptor = assembly.find("\n\t.amdhsa_kernel ");
     const auto properties_offset = descriptor == std::string::npos ? 0 : descriptor;
     const auto emitted = llvm::StringRef(assembly).drop_front(properties_offset);
-    const auto symbol_directive = "\t.set " + std::string(symbol);
+    auto symbol_directive = "\t.set " + std::string(symbol);
+    // Newer LLVM releases give the resource assignments ELF-local symbols.
+    if (!emitted.contains(symbol_directive + ".numbered_sgpr,"))
+        symbol_directive = "\t.set .L" + std::string(symbol);
     const bool wave32 = uses_wave32(matrix_instruction_for(processor));
     const ResourceUsage usage{
         emitted_unsigned(emitted, symbol_directive + ".numbered_sgpr,"),
