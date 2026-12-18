@@ -37,6 +37,27 @@ check tracks the registers left pending by partial waits. Increasing
 the first wait count in the 32×64 direct-transpose image deliberately
 leaves one B transfer pending and makes the check fail.
 
+## Split-K workspace
+
+The 96 tile images and six masked-A images passed four additional
+workspace fixtures. The checks compare every split plane with the CPU
+reference, verify that D and the workspace guards are intact, and run
+the original gfx1250 conversion kernel on the generated workspace.
+An intentionally shifted workspace pointer makes the guard comparison
+fail. The fixtures include both split assignments, a short K tail,
+an empty split and batched M/N edges.
+
+```bash
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2; exit}' "$image.s")
+TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
+  "$rocjitsu_src/configs/gfx1250_mi455x.json" "$image.hsaco" "$symbol" \
+  --gfx1250-fragment-split 64x64 "$converter"
+```
+
+Here `image` is the path to the selected code object without its suffix,
+and `converter` is the original linked gfx1250 conversion image.
+Use the tile shape recorded in the corresponding manifest.
+
 ## Reproduce
 
 From the standalone generator directory, build the images with the

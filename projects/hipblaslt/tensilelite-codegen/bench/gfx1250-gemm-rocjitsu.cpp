@@ -471,15 +471,21 @@ void check_gfx950_tail_grid(const char* profile, const char* image, const char* 
     std::cout << dispatches << " gfx950 K-tail cases matched CPU GEMM and D padding above 4 GiB\n";
 }
 
-void check_fractional_grid(const char* profile, const char* image, const char* symbol)
+void check_fractional_grid(const char* profile, const char* image, const char* symbol,
+                           std::optional<k0_bench::launch_geometry> geometry)
 {
     constexpr std::array extents{7u, 8u, 9u, 15u, 16u, 17u, 31u, 32u, 33u};
+    const auto boundaries = [](unsigned tile) {
+        return std::array{7u, 8u, 9u, 15u, 16u, 17u, tile - 1, tile, tile + 1};
+    };
+    const auto rows = geometry ? boundaries(geometry->rows) : extents;
+    const auto columns = geometry ? boundaries(geometry->columns) : extents;
     constexpr std::array long_k{95u, 96u, 97u, 127u, 128u, 129u, 257u, 513u};
     std::size_t dispatches = 0;
     std::mt19937 random(1250);
     const auto check_k = [&](unsigned k) {
-        for (unsigned m : extents)
-            for (unsigned n : extents)
+        for (unsigned m : rows)
+            for (unsigned n : columns)
                 for (unsigned layout = 0; layout < 2; ++layout) {
                     const auto name = "fractional " + std::to_string(m) + "x" + std::to_string(n) +
                                       "x" + std::to_string(k) + " layout " + std::to_string(layout);
@@ -487,7 +493,7 @@ void check_fractional_grid(const char* profile, const char* image, const char* s
                         layout, layout, layout, 0, float(layout), -0.5f};
                     const auto data = fractional_problem(workload, random);
                     check_gemm(profile, image, symbol, workload, data,
-                               {.print_summary = false, .high_addresses = true});
+                               {.print_summary = false, .high_addresses = true, .gfx1250_geometry = geometry});
                     ++dispatches;
                 }
     };
@@ -673,7 +679,8 @@ static_assert(sizeof(conversion_packet) == 384);
 
 bool check_split_workspace(const char* profile, const char* image, const char* symbol,
                            const k0_bench::workload& workload, bool wrong_offset = false,
-                           const char* conversion_image = nullptr)
+                           const char* conversion_image = nullptr,
+                           std::optional<k0_bench::launch_geometry> geometry = std::nullopt)
 {
     constexpr std::uint64_t allocation = 0x700000;
     constexpr std::size_t guard_slots = 8;
@@ -687,6 +694,10 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     args.b = b_base;
     args.c = c_base;
     args.d = d_base;
+    if (geometry)
+        args.groups = ((args.m + geometry->rows - 1) / geometry->rows)
+                      * ((args.n + geometry->columns - 1) / geometry->columns) * args.batches;
+    const auto threads = geometry ? geometry->threads : k0_bench::threads / 2;
     const auto packet = k0_bench::split_workspace_packet(
         args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
     const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
@@ -701,7 +712,7 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
         upload(std::as_bytes(std::span(data.c)), c_base);
         upload(std::as_bytes(std::span(untouched)), d_base);
         upload(std::as_bytes(std::span(pristine)), allocation);
-        dispatch({image, symbol, packet.groups, k0_bench::threads / 2,
+        dispatch({image, symbol, packet.groups, threads,
                   std::as_bytes(std::span(&packet, 1))});
         for (std::size_t i = 0; i < observed.size(); ++i)
             observed[i] = read(allocation + i * sizeof(float));
@@ -1236,6 +1247,21 @@ int main(int argc, char** argv)
             if (shape == "64x64") return {64, 64, 128};
             throw std::invalid_argument("unknown gfx1250 tile");
         };
+        if ((argc == 6 || argc == 7) && std::string_view(argv[4]) == "--gfx1250-fragment-split") {
+            const auto geometry = gfx1250_geometry(argv[5]);
+            const k0_bench::workload workspaces[]{
+                {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+                {"wave-fragments-coalesced", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+                {"wave-fragments-empty-coalesced", geometry.rows - 1, geometry.columns + 1, 17, 2, 4, 7, 0, 0, 2},
+                {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
+            };
+            const char* converter = argc == 7 ? argv[6] : nullptr;
+            for (const auto& workload : workspaces)
+                check_split_workspace(argv[1], argv[2], argv[3], workload, false, converter, geometry);
+            if (!check_split_workspace(argv[1], argv[2], argv[3], workspaces[0], true, nullptr, geometry))
+                throw std::runtime_error("shifted wave-fragment workspace was not rejected");
+            return 0;
+        }
         if ((argc == 5 && std::string_view(argv[4]) == "--gfx1250-64x32") ||
             (argc == 6 && std::string_view(argv[4]) == "--gfx1250-fragment-grid")) {
             constexpr k0_bench::workload cases[]{
@@ -1291,8 +1317,11 @@ int main(int argc, char** argv)
             check_operand_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--fractional-grid") {
-            check_fractional_grid(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--fractional-grid") {
+            std::optional<k0_bench::launch_geometry> geometry;
+            if (argc == 6)
+                geometry = gfx1250_geometry(argv[5]);
+            check_fractional_grid(argv[1], argv[2], argv[3], geometry);
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--prefetch-grid") {
@@ -1391,7 +1420,9 @@ int main(int argc, char** argv)
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
-                "--k1-instruction-profile packed|external aligned|holdout|late-records | "
+                "--fractional-grid [32x32|32x64|64x32|64x64] | "
+                "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
+                "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
