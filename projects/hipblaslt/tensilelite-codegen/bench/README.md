@@ -246,8 +246,12 @@ The counts follow from 8,192 workgroups, four waves per group, two
 output fragments per wave and 128 reduction blocks. The wide-MFMA
 images assembled and passed rocJitsu and its static wait checker
 with LTO off and on. The six earlier assemblies, objects and linked
-images reproduced byte for byte. The physical GPU comparison is
-still open.
+images reproduced byte for byte. On MI355X, MFMA K=32 halved the
+MFMA count but took 6.99% more GPU time than MFMA K=16 on 4096³
+with the explicit library comparator. Both 256-thread images passed
+all 15 workloads and took longer than the 512-thread 32×64 control
+on both timed workloads.
+[MI355X timing and hardware counters](results/gfx950-k0-fragments-20261217/README.md)
 
 For an isolated timing comparison, point `--baseline` at
 `wide-p2-lto-off-32x64-256` and look at

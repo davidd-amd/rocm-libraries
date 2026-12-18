@@ -62,3 +62,6 @@ K depth and prefetch settings fixed. Check all 15 workloads, then
 compare wave count, LDS instructions, video memory fetches, and
 paired GPU times on `large` and `k-tail`. Test wider-K MFMA in a
 separate change.
+
+The four-image MI355X comparison is complete.
+[Shared-A fragments and wider MFMA](../gfx950-k0-fragments-20261217/README.md)
