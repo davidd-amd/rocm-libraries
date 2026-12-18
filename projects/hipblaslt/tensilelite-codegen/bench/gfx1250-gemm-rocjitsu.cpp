@@ -538,6 +538,23 @@ void check_prefetch_grid(const char* profile, const char* image, const char* sym
     std::cout << dispatches << " gfx1250 prefetch cases matched CPU GEMM and D padding\n";
 }
 
+void check_long_reduction(const char* profile, const char* image, const char* symbol,
+                          k0_bench::launch_geometry geometry)
+{
+    const auto rows = geometry.rows;
+    const auto columns = geometry.columns;
+    const k0_bench::workload workloads[]{
+        {"aligned-long-k", rows, columns, 4096},
+        {"shifted-long-k-tail-a", rows + 1, columns, 4097, 1, 0, 0, 1, 0, -0.5f},
+        {"shifted-long-k-tail-b", rows, columns + 1, 4097, 1, 0, 0, 0, 1, -0.5f},
+        {"odd-stride-long-k-tail", rows + 1, columns + 1, 4097, 1, 1, 1, 0, 0, -0.5f},
+    };
+    std::mt19937 random(1254);
+    for (const auto& workload : workloads)
+        check_gemm(profile, image, symbol, workload, fractional_problem(workload, random),
+                   {.high_addresses = true, .gfx1250_geometry = geometry});
+}
+
 struct workgroup_mapping
 {
     unsigned xcc;
@@ -1104,6 +1121,25 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
     }
 }
 
+void check_grouped_long_reduction(const char* profile, const char* image, const char* symbol,
+                                  std::array<unsigned, 2> tile)
+{
+    const auto [rows, columns] = tile;
+    const k0_bench::workload workloads[]{
+        {"aligned-long-k", rows, columns, 2016},
+        {"long-k-tail", 15, 12, 4097, 1, 0, 0, 0, 0, -0.5f},
+        {"shifted-long-k-tail-a", 15, 11, 4097, 1, 0, 0, 1, 0, -0.5f},
+        {"shifted-long-k-tail-b", 11, 12, 4097, 1, 0, 0, 0, 1, -0.5f},
+        {"odd-stride-long-k-tail", 11, 11, 4097, 1, 1, 1, 0, 0, -0.5f},
+    };
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        std::mt19937 random(1255);
+        check_grouped(profile, image, symbol, workloads, route,
+                      {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                       .high_addresses = true, .tile = tile});
+    }
+}
+
 void check_grouped_record_boundaries(const char* profile, const char* image, const char* symbol,
                                   std::array<unsigned, 2> tile)
 {
@@ -1275,6 +1311,14 @@ int main(int argc, char** argv)
             if (shape == "64x64") return {64, 64, 128};
             throw std::invalid_argument("unknown gfx1250 tile");
         };
+        if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-k0-long-k") {
+            check_long_reduction(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]));
+            return 0;
+        }
+        if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-k1-long-k") {
+            check_grouped_long_reduction(argv[1], argv[2], argv[3], k1_tile(argv[5]));
+            return 0;
+        }
         if ((argc == 6 || argc == 7) && std::string_view(argv[4]) == "--gfx1250-fragment-split") {
             const auto geometry = gfx1250_geometry(argv[5]);
             const k0_bench::workload workspaces[]{
@@ -1458,6 +1502,7 @@ int main(int argc, char** argv)
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
+                "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
                 "--k1-cdna gfx90a|gfx950 | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");

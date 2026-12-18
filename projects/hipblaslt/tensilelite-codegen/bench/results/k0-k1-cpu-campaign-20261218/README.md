@@ -328,3 +328,27 @@ identified six waits stricter than the modeled dependency and 2,940
 emitted waits with no dependency attributed by the model. The CPU audit
 keeps those instructions; the detector's coverage depends on the
 paths executed in the fixtures.
+
+## gfx1250 long reductions
+
+All 628 images also passed 2,120 buffer-checked CPU dispatches with
+operands above 4 GiB and non-repeating FP16 inputs. K0 ran a full tile at
+K=4096, then a K=4097 tail with shifted A, shifted B and odd strides.
+K1 ran a full tile at K=2016 and four K=4097 cases in both grouped
+routes. Those cases check steady-state prefetch and the final K element
+after many more blocks than the short prefetch fixtures.
+[Per-image checks and output counts](gfx1250-long-k.tsv)
+
+With the same raw replay executable used above, set `long_config` to a
+copy of `gfx1250_mi455x.json` with `max_ticks` set to `2000000` so the
+long dispatches have time to finish. Set `image`, `symbol` and `tile`
+from the compiled profile. The K0 tile is 32×32, 32×64, 64×32 or 64×64.
+The K1 tile is 16×16, 16×32, 32×16 or 32×32.
+
+```bash
+TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
+  "$long_config" "$image" "$symbol" --gfx1250-k0-long-k "$tile"
+
+TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
+  "$long_config" "$image" "$symbol" --gfx1250-k1-long-k "$tile"
+```
