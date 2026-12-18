@@ -11,8 +11,9 @@ select candidates for hardware testing.
 | gfx1250 | 432 | 196 |
 
 The GPU runbook has 59 images in eight comparison groups. All packages
-were rebuilt from its commands and checked against the CPU-tested bytes.
-It runs correctness before timing and records a repeat of the same image
+were rebuilt twice from clean build directories using its commands. Both
+builds matched the CPU-tested assembly, object and code-object hashes.
+The runbook runs correctness before timing and records a repeat of the same image
 to show timing variation. [Exact GPU commands](GPU.md) · [CPU proof per shortlisted image](GPU-VERIFICATION.tsv)
 
 ## Grouped K1 on gfx90a and gfx950
