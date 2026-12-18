@@ -198,6 +198,16 @@ stride, and full or edge tiles. All 344,430 launches matched the CPU
 result and preserved output padding with operands above 4 GiB.
 [Extended gfx950 tail-grid results](k0-gfx950-tail-grid.tsv)
 
+## K0 memory checks on gfx90a and gfx950
+
+The combined buffer-bounds and race replay covered all 384 distinct
+gfx90a K0 images and all 1,246 gfx950 K0 images. Every gfx90a image passed
+the five prefetch cases. Every gfx950 image passed aligned, K-tail and
+N-edge cases using its own workgroup geometry. All 5,658 dispatches
+matched CPU GEMM, preserved output padding, accessed buffers within the
+uploaded ranges and reported zero detected races.
+[Checks per code-object hash](k0-cdna-memory.tsv)
+
 ## gfx950 split-K conversion
 
 All 96 ordinary K0 images also passed a second dispatch with the captured
