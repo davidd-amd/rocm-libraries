@@ -175,11 +175,11 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
     constexpr auto publication = lds_publication::normal;
 #endif
+    auto tail_staging = config.tail_staging;
 #ifdef TL_LLVM_K0_WIDE_K_TAIL
-    const bool wide_k_tail = processor == kernel::target::gfx90a && id == kernel::configuration_id::k0
-        && staging == staging_mode::wide && prefetch == kernel::global_read_prefetch::next_block;
-#else
-    constexpr bool wide_k_tail = false;
+    if (processor == kernel::target::gfx90a && id == kernel::configuration_id::k0
+        && staging == staging_mode::wide && prefetch == kernel::global_read_prefetch::next_block)
+        tail_staging = kernel::lds_tail_staging::guarded;
 #endif
     wmma_staging wave32_staging;
     const bool wave32_prefetch = instruction == matrix_instruction::wmma_32
@@ -200,7 +200,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {
         acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
-                                 prefetch, staging, publication, wide_k_tail);
+                                 prefetch, staging, publication, tail_staging);
     }
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);

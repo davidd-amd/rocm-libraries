@@ -479,19 +479,20 @@ def run_replay(args, work):
         threads = 512 if selection == "32x64" else 256
         library = compile_replay(args, work, selection, 176)
         launch = launcher(library, threads)
-        cases = (Case(32, 64, 160, 1), Case(33, 65, 97, 2, beta=1),
+        cases = (Case(32, 64, 160, 1), Case(32, 64, 225, 2, beta=1),
+                 Case(33, 65, 97, 2, beta=1),
                  Case(1, 1, 3, 1), Case(31, 47, 95, 2, alpha=3, beta=2),
                  Case(32, 64, 0, 1, beta=1),
                  Case(29, 53, 95, 2, beta=2, scale=True, bias_type=4, activation=5))
         for case in cases:
-            matrices = Matrices(case)
+            matrices = Matrices(case, operand_alignments=(4, 4))
             groups = ((case.m + 31) // 32) * ((case.n + 63) // 64) * case.batches
             packet = matrices.packed_args(groups)
             for group in range(groups):
                 launch(packet, group)
             matrices.check_output()
         for k, coalesced in itertools.product((17, 201), (False, True)):
-            matrices = Matrices(Case(33, 65, k, 2))
+            matrices = Matrices(Case(33, 65, k, 2), operand_alignments=(4, 4))
             workspace, packet = split_workspace_packet(matrices, 0x8002 if coalesced else 2, tile_n=64)
             for group in range(16):
                 launch(packet, group)
@@ -529,7 +530,8 @@ def main():
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
-    for shape in ("32x64", "32x64-256", "32x64-256-mfma32"):
+    for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
+                  "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")

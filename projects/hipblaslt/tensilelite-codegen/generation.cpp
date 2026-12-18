@@ -95,6 +95,11 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "LDS B padding is configurable for gfx950 K0 32x64 MFMA32 in multiples of 8 through 96 bytes"};
 
+    if (config.tail_staging != lds_tail_staging::scalar &&
+        (expected != &app::k0_32x64_256_mfma32_configuration ||
+         (config.tail_staging != lds_tail_staging::guarded && config.tail_staging != lds_tail_staging::separate)))
+        return diagnostic{error_code::invalid_configuration, "Experimental LDS K tails require gfx950 K0 MFMA32"};
+
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = (selection.id == configuration_id::k0 ||

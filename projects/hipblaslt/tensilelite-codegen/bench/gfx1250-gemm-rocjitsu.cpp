@@ -358,6 +358,32 @@ k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt
     return data;
 }
 
+void check_gfx950_tail_grid(const char* profile, const char* image, const char* symbol)
+{
+    constexpr std::array shapes{std::array{32u, 64u}, std::array{33u, 65u}, std::array{16u, 17u}};
+    struct operand_storage { unsigned extra_a, extra_b, shift_a, shift_b; };
+    constexpr operand_storage storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
+                                         {0, 0, 1, 0}, {0, 0, 0, 1}};
+    std::mt19937 random(950);
+    std::size_t dispatches = 0;
+    for (unsigned k = 0; k <= 257; ++k) {
+        for (const auto [m, n] : shapes) {
+            for (const auto [extra_a, extra_b, shift_a, shift_b] : storage) {
+                const auto name = "gfx950 tail " + std::to_string(m) + "x" + std::to_string(n) +
+                    "x" + std::to_string(k) + " stride+" + std::to_string(extra_a) + "/" +
+                    std::to_string(extra_b) + " shift=" + std::to_string(shift_a) + "/" +
+                    std::to_string(shift_b);
+                const k0_bench::workload workload{name, m, n, k, 2, extra_a, extra_b,
+                                                 shift_a, shift_b, 1, -0.5f};
+                check_gemm(profile, image, symbol, workload, fractional_problem(workload, random),
+                           {.print_summary = false, .high_addresses = true, .gfx950_threads = 256});
+                ++dispatches;
+            }
+        }
+    }
+    std::cout << dispatches << " gfx950 K-tail cases matched CPU GEMM and D padding above 4 GiB\n";
+}
+
 void check_fractional_grid(const char* profile, const char* image, const char* symbol)
 {
     constexpr std::array extents{7u, 8u, 9u, 15u, 16u, 17u, 31u, 32u, 33u};
@@ -1073,6 +1099,10 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx950-tail-grid") {
+            check_gfx950_tail_grid(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--operand-grid") {
             check_operand_grid(argv[1], argv[2], argv[3]);
             return 0;
@@ -1156,7 +1186,7 @@ int main(int argc, char** argv)
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | "
-                "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD]]");
+                "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

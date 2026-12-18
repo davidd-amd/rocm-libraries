@@ -251,6 +251,41 @@ void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
 }
 #endif
 
+llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& config,
+                                  const OrdinaryLdsLayout& layout, const traversal& lane,
+                                  llvm::Value* bank, unsigned inner, llvm::Value* acc) {
+    auto* accumulator_type = llvm::cast<llvm::FixedVectorType>(acc->getType());
+    const auto fragment = read_lds(ir, config, layout, lane, ir.getInt32(inner), bank,
+                                   llvm::Align(ordinary_lds_alignment));
+    auto* zero = ir.getInt32(0);
+    const auto instruction = lane.instruction == matrix_instruction::mfma_32
+        ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16 : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
+    const auto update = [&](llvm::Value* b, llvm::Value* c) {
+        return ir.CreateIntrinsic(instruction, {},
+                                  {b, fragment.a, c, zero, zero, zero});
+    };
+    if (lane.column_fragments == 1)
+        return update(fragment.b, acc);
+
+    // The wave keeps independent N accumulators and reuses the same LDS A fragment.
+    auto* columns = ir.getInt32(config.macro_tile[1]);
+    auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
+    llvm::Value* result = llvm::PoisonValue::get(accumulator_type);
+    for (unsigned i = 0; i < lane.column_fragments; ++i) {
+        auto* b = fragment.b;
+        if (i) {
+            const auto next = column_fragment(ir, lane, i);
+            auto* column = ir.CreateURem(next.operand_column, columns);
+            b = read_lds_b(ir, layout, config.macro_tile[1], column, k_base, bank,
+                           llvm::cast<llvm::FixedVectorType>(b->getType()));
+        }
+        auto* value = update(b, mfma_accumulator_fragment(ir, acc, i));
+        result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
+            {result, value, ir.getInt64(i * mfma_accumulator_elements)});
+    }
+    return result;
+}
+
 llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& config,
                                  const OrdinaryLdsLayout& layout, const extents& size,
                                  const traversal& lane, const matrix_view& a, const matrix_view& b,
@@ -388,38 +423,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
     }
-    const auto mfma = [&](unsigned inner, llvm::Value* acc) -> llvm::Value* {
-        const auto fragment = read_lds(ir, config, layout, lane, ir.getInt32(inner), bank,
-                                       llvm::Align(ordinary_lds_alignment));
-        auto* zero = ir.getInt32(0);
-        const auto instruction = lane.instruction == matrix_instruction::mfma_32
-            ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16 : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
-        const auto update = [&](llvm::Value* b, llvm::Value* c) {
-            return ir.CreateIntrinsic(instruction, {},
-                                      {b, fragment.a, c, zero, zero, zero});
-        };
-        if (lane.column_fragments == 1)
-            return update(fragment.b, acc);
-
-        // The wave keeps independent N accumulators and reuses the same LDS A fragment.
-        auto* columns = ir.getInt32(config.macro_tile[1]);
-        auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
-        llvm::Value* result = llvm::PoisonValue::get(accumulator_type);
-        for (unsigned i = 0; i < lane.column_fragments; ++i) {
-            auto* b = fragment.b;
-            if (i) {
-                const auto next = column_fragment(ir, lane, i);
-                auto* column = ir.CreateURem(next.operand_column, columns);
-                b = read_lds_b(ir, layout, config.macro_tile[1], column, k_base, bank,
-                               llvm::cast<llvm::FixedVectorType>(b->getType()));
-            }
-            auto* value = update(b, mfma_accumulator_fragment(ir, acc, i));
-            result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
-                {result, value, ir.getInt64(i * mfma_accumulator_elements)});
-        }
-        return result;
-    };
-    auto* after_first = mfma(0, accumulator);
+    auto* after_first = compute_lds_fragment(ir, config, layout, lane, bank, 0, accumulator);
     llvm::Value* result = after_first;
     if (second) {
         auto* first_end = ir.GetInsertBlock();
@@ -427,7 +431,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, second, release);
 
         ir.SetInsertPoint(second);
-        auto* after_second = mfma(split.matrix_k, after_first);
+        auto* after_second = compute_lds_fragment(ir, config, layout, lane, bank, split.matrix_k, after_first);
         ir.CreateBr(release);
 
         ir.SetInsertPoint(release);
@@ -514,7 +518,15 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
-                               lds_publication publication, bool wide_k_tail) {
+                               lds_publication publication, kernel::lds_tail_staging tail_staging) {
+    const bool guarded_tail = tail_staging == kernel::lds_tail_staging::guarded;
+    const bool separate_tail = tail_staging == kernel::lds_tail_staging::separate;
+    if ((guarded_tail || separate_tail) && staging == staging_mode::scalar)
+        throw std::invalid_argument("Experimental LDS K tails require wide staging");
+    if (separate_tail && split.matrix_k != 32)
+        throw std::invalid_argument("Separate LDS K tail requires one MFMA step per block");
+    if (split.matrix_k == 32 && publication != lds_publication::normal)
+        throw std::invalid_argument("Alternate publication requires the two-step MFMA loop");
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
         split.depth_u != config.depth_u || config.depth_u != 32)
         throw std::invalid_argument("LDS pilot requires a 32-element block and a matching MFMA instruction");
@@ -547,12 +559,38 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     auto* wide = llvm::BasicBlock::Create(context, "staging.wide", function);
     auto* scalar = llvm::BasicBlock::Create(context, "staging.scalar", function);
     auto* join = llvm::BasicBlock::Create(context, "staging.done", function);
-    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b, wide_widths, wide_k_tail),
+    ir.CreateCondBr(wide_staging_eligible(ir, config, size, lane, a, b, wide_widths, guarded_tail || separate_tail),
                     wide, scalar);
 
     ir.SetInsertPoint(wide);
+    auto full = split;
+    // The main queue carries only full K blocks. The owner of the tail stages it after the queue drains.
+    if (separate_tail)
+        full.tail_elements = ir.getInt32(0);
     auto* wide_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, wide_widths, publication, wide_k_tail);
+        ir, config, layout, size, lane, a, b, full, workitem, storage, mode, wide_widths,
+        publication, guarded_tail);
+    if (separate_tail) {
+        auto* full_end = ir.GetInsertBlock();
+        auto* tail = llvm::BasicBlock::Create(context, "staging.wide.tail", function);
+        auto* reduced = llvm::BasicBlock::Create(context, "staging.wide.reduced", function);
+        const auto has_tail = ir.CreateICmpNE(split.tail_elements, ir.getInt32(0));
+        ir.CreateCondBr(has_tail, tail, reduced);
+
+        ir.SetInsertPoint(tail);
+        auto* k = ir.CreateZExt(split.tail_start, ir.getInt64Ty());
+        stage_tile(ir, config, layout, size, lane, a, b, workitem, k, storage, scalar_widths);
+        emit_workgroup_barrier(ir);
+        auto* accumulated = compute_lds_fragment(ir, config, layout, lane, storage, 0, wide_accumulator);
+        auto* tail_end = ir.GetInsertBlock();
+        ir.CreateBr(reduced);
+
+        ir.SetInsertPoint(reduced);
+        auto* result = ir.CreatePHI(accumulated->getType(), 2, "staging.wide.accumulated");
+        result->addIncoming(wide_accumulator, full_end);
+        result->addIncoming(accumulated, tail_end);
+        wide_accumulator = result;
+    }
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 

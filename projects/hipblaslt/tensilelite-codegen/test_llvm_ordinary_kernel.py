@@ -295,6 +295,22 @@ def run_checks(args, work):
                         '--lds-b-padding', '32'], check=True)
         require_equal_bytes(baseline.read_bytes(), repeated.read_bytes(), 'explicit default LDS B padding')
 
+        for tail in ('guarded', 'separate'):
+            tail_image = work / f'mfma32-pad8-tail-{tail}.s'
+            result = subprocess.run([args.program, '--emit-config', config, '--output', tail_image,
+                                     '--lds-b-padding', '8', '--lds-tail', tail], capture_output=True)
+            if not args.k0_wide_staging:
+                if result.returncode == 0 or b'require wide staging' not in result.stderr or tail_image.exists():
+                    raise ValueError(f'{tail} K tail accepted a scalar-only build')
+                continue
+            result.check_returncode()
+            if tail_image.read_bytes() == patched.read_bytes():
+                raise ValueError(f'{tail} K tail produced the default scalar fallback')
+            tail_notes = assemble(args, tail_image, tail_image.with_suffix('.o'))
+            if (kernel_descriptor(tail_notes)['lds'] != 14592
+                    or metadata_contract(tail_notes)['args'] != metadata_contract(inspection)['args']):
+                raise ValueError(f'{tail} K tail changed the LDS allocation or launch arguments')
+
         for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
             result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',
                                      '--lds-b-padding', padding], capture_output=True)

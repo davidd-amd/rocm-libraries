@@ -17,6 +17,7 @@ enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250 };
 enum class configuration_id { k0, k1, k0_16x16 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
+enum class lds_tail_staging { scalar, guarded, separate };
 
 struct configuration {
     std::array<unsigned,2> macro_tile;
@@ -26,6 +27,7 @@ struct configuration {
     codegen::layout_view launch_layout;
     std::optional<global_read_prefetch> prefetch_global_read = std::nullopt;
     std::optional<unsigned> lds_b_padding_bytes = std::nullopt;
+    lds_tail_staging tail_staging = lds_tail_staging::scalar;
 };
 
 struct request {

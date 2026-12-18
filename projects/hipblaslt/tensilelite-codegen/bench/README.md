@@ -283,6 +283,27 @@ For an isolated GPU comparison, use the same LTO setting for each
 image and compare `wide-p2-lto-off-32x64-256-mfma32-padb8` against
 `wide-p2-lto-off-32x64-256-mfma32` with the hardware commands above.
 
+### Compare gfx950 K0 K-tail staging
+
+Add both `--lds-tail` options to build the guarded and separate-tail
+profiles alongside the controls. Both preserve the wide staging
+path for complete K blocks when the strides and tile are aligned.
+[gfx950 K-tail results](results/gfx950-k0-lds-tail-20261217/README.md)
+
+```sh
+python3 bench/gfx90a.py build --target gfx950 --staging wide --prefetch 2 \
+  --lto off --include-32x64-mfma32 --lds-b-padding 8 \
+  --lds-tail guarded --lds-tail separate --output "$out/gfx950-k-tail"
+python3 bench/gfx90a.py run --manifest "$out/gfx950-k-tail/manifest.json" \
+  --baseline wide-p2-lto-off-32x64-256-mfma32-padb8 \
+  --case aligned --case k-tail --case n-edge --time-hipblaslt \
+  --warmups 10 --rounds 31 --output "$out/gfx950-k-tail-timing"
+```
+
+The runner verifies all profiled images against CPU GEMM and
+hipBLASLt before collecting any samples. On a CPU, the preceding
+rocJitsu profiler accepts the same build manifest.
+
 ## CPU generation and code reuse on gfx950
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)

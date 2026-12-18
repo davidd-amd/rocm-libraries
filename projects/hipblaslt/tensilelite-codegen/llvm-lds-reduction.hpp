@@ -27,6 +27,6 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
-                               lds_publication publication, bool wide_k_tail);
+                               lds_publication publication, kernel::lds_tail_staging tail_staging);
 
 }

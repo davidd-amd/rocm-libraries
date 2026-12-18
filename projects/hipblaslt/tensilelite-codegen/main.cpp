@@ -108,14 +108,12 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
         return emit_kernel(app::k0_16x16_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
-        const std::string_view option = argc >= 7 ? argv[argc - 2] : "";
-        const bool has_prefetch = option == "--prefetch";
-        const bool has_lds_b_padding = option == "--lds-b-padding";
-        const auto output = parse_output_arguments(argc - (has_prefetch || has_lds_b_padding ? 2 : 0), argv);
+        const int output_args = argc >= 4 && std::string_view(argv[3]) == "--target" ? 7 : 5;
+        const auto output = argc >= output_args ? parse_output_arguments(output_args, argv) : std::nullopt;
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
-                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH --lds-b-padding BYTES\n";
+                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH [--lds-b-padding BYTES] [--lds-tail guarded|separate]\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -123,23 +121,39 @@ int main(int argc,char** argv) {
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
-        if (has_lds_b_padding) {
-            if (config != "k0-32x64-256-mfma32" || output->processor != tensilelite::kernel::target::gfx950) {
-                std::cerr << "--lds-b-padding requires gfx950 K0 32x64 MFMA32\n";
-                return 2;
-            }
-            const std::string_view value = argv[argc - 1];
-            unsigned bytes{};
-            const auto end = value.data() + value.size();
-            const auto parsed = std::from_chars(value.data(), end, bytes);
-            if (parsed.ec != std::errc{} || parsed.ptr != end || !app::valid_k0_wide_mfma_lds_b_padding(bytes)) {
-                std::cerr << "--lds-b-padding requires a multiple of 8 between 0 and 96 bytes\n";
-                return 2;
-            }
+        if (config == "k0-32x64-256-mfma32" && output->processor == tensilelite::kernel::target::gfx950) {
             auto request = app::k0_32x64_256_mfma32_request;
-            request.options->lds_b_padding_bytes = bytes;
+            auto& options = *request.options;
+            using tensilelite::kernel::lds_tail_staging;
+            for (int index = output_args; index < argc; index += 2) {
+                if (index + 1 == argc) {
+                    std::cerr << "Missing value for " << argv[index] << '\n';
+                    return 2;
+                }
+                const std::string_view option = argv[index], value = argv[index + 1];
+                if (option == "--lds-b-padding" && !options.lds_b_padding_bytes) {
+                    unsigned bytes{};
+                    const auto end = value.data() + value.size();
+                    const auto parsed = std::from_chars(value.data(), end, bytes);
+                    if (parsed.ec != std::errc{} || parsed.ptr != end || !app::valid_k0_wide_mfma_lds_b_padding(bytes)) {
+                        std::cerr << "--lds-b-padding requires a multiple of 8 between 0 and 96 bytes\n";
+                        return 2;
+                    }
+                    options.lds_b_padding_bytes = bytes;
+                } else if (option == "--lds-tail" && options.tail_staging == lds_tail_staging::scalar) {
+                    if (value != "guarded" && value != "separate") {
+                        std::cerr << "--lds-tail requires guarded or separate\n";
+                        return 2;
+                    }
+                    options.tail_staging = value == "guarded" ? lds_tail_staging::guarded : lds_tail_staging::separate;
+                } else {
+                    std::cerr << "Unsupported or repeated gfx950 MFMA32 option " << option << '\n';
+                    return 2;
+                }
+            }
             return emit(request);
         }
+        const bool has_prefetch = argc == output_args + 2 && std::string_view(argv[output_args]) == "--prefetch";
         if (has_prefetch) {
             using tensilelite::kernel::global_read_prefetch;
             if (config != "k1" || output->processor != tensilelite::kernel::target::gfx1250) {
@@ -154,6 +168,10 @@ int main(int argc,char** argv) {
             auto request = app::k1_request;
             request.options->prefetch_global_read = static_cast<global_read_prefetch>(value[0] - '0');
             return emit(request);
+        }
+        if (argc != output_args) {
+            std::cerr << "Unsupported option " << argv[output_args] << " for " << config << '\n';
+            return 2;
         }
         if(config=="k0") return emit(app::k0_request);
         if(config=="k1") return emit(app::k1_request);
