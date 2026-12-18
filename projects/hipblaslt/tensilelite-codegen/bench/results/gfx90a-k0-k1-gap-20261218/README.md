@@ -127,6 +127,15 @@ the separate K0 tail uses 72 VGPRs versus 64 for the guarded tail, with
 versus 75 for scalar K1, with 104 VGPRs and 6,528 LDS bytes for both.
 [Resources from the linked code objects](variant-resources.tsv)
 
+## Race checks for the MI210 follow-up
+
+rocJitsu reported zero races in 24 correctness replays. The K0 sweep ran
+stock, guarded wide-tail and separate-tail on full blocks, an aligned tail
+and odd A or B leading dimensions. The K1 sweep ran scalar and wide-B
+with the same 64-bit rounding and LTO settings. It covered packed and
+external launches on the standard, skewed and largest-first fixtures.
+[Race checks by image and fixture](rocjitsu-race-checks.tsv)
+
 ## Reproduce the CPU counts
 
 Use the [pinned rocJitsu runner build](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu)

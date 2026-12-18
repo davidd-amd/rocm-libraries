@@ -1,0 +1,25 @@
+kernel	profile	route	fixture	sha256	race_check
+k0	wide-p1-lto-off		full-blocks	3c4e8d2627825fb3d0a525efe260017a592768eb14e74a6ceda1968a45b951f7	pass
+k0	wide-p1-lto-off		one-element-tail	3c4e8d2627825fb3d0a525efe260017a592768eb14e74a6ceda1968a45b951f7	pass
+k0	wide-p1-lto-off		tail-odd-a-stride	3c4e8d2627825fb3d0a525efe260017a592768eb14e74a6ceda1968a45b951f7	pass
+k0	wide-p1-lto-off		tail-odd-b-stride	3c4e8d2627825fb3d0a525efe260017a592768eb14e74a6ceda1968a45b951f7	pass
+k0	wide-p1-lto-off-wide-k-tail		full-blocks	b0b33cca44c5afd0f10cf31ee8cdb8f1752ff09899ec84563ab8a4ce76b8ce3f	pass
+k0	wide-p1-lto-off-wide-k-tail		one-element-tail	b0b33cca44c5afd0f10cf31ee8cdb8f1752ff09899ec84563ab8a4ce76b8ce3f	pass
+k0	wide-p1-lto-off-wide-k-tail		tail-odd-a-stride	b0b33cca44c5afd0f10cf31ee8cdb8f1752ff09899ec84563ab8a4ce76b8ce3f	pass
+k0	wide-p1-lto-off-wide-k-tail		tail-odd-b-stride	b0b33cca44c5afd0f10cf31ee8cdb8f1752ff09899ec84563ab8a4ce76b8ce3f	pass
+k0	wide-p1-lto-off-separate-k-tail		full-blocks	7957fc20abf712927b7704f7eb3898ecea4fd4ff60357c89a0d133ecdbb1d318	pass
+k0	wide-p1-lto-off-separate-k-tail		one-element-tail	7957fc20abf712927b7704f7eb3898ecea4fd4ff60357c89a0d133ecdbb1d318	pass
+k0	wide-p1-lto-off-separate-k-tail		tail-odd-a-stride	7957fc20abf712927b7704f7eb3898ecea4fd4ff60357c89a0d133ecdbb1d318	pass
+k0	wide-p1-lto-off-separate-k-tail		tail-odd-b-stride	7957fc20abf712927b7704f7eb3898ecea4fd4ff60357c89a0d133ecdbb1d318	pass
+k1	scalar-lto-off-round64-on	packed	standard	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	scalar-lto-off-round64-on	packed	skewed	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	scalar-lto-off-round64-on	packed	skewed-largest-first	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	scalar-lto-off-round64-on	external	standard	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	scalar-lto-off-round64-on	external	skewed	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	scalar-lto-off-round64-on	external	skewed-largest-first	5ea6033f1dcdd620c1a89eb8b73d28a98357d0355b39ce0a11bc8101c29756e3	pass
+k1	wide-b-lto-off-round64-on	packed	standard	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass
+k1	wide-b-lto-off-round64-on	packed	skewed	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass
+k1	wide-b-lto-off-round64-on	packed	skewed-largest-first	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass
+k1	wide-b-lto-off-round64-on	external	standard	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass
+k1	wide-b-lto-off-round64-on	external	skewed	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass
+k1	wide-b-lto-off-round64-on	external	skewed-largest-first	a64662f339f24377e7cf649bc5db03ce6a8afb73f152ba080945821082fa6ba5	pass

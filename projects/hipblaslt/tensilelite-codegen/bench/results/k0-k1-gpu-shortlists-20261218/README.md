@@ -304,6 +304,25 @@ used ROCm 10.2, the pinned AMD LLVM 22 backend
 produced different hashes and did not enter the GPU campaign.
 [Published shortlist proof](../k0-k1-cpu-campaign-20261218/GPU-VERIFICATION.tsv)
 
+## Run gfx950 or gfx1250 with prebuilt images
+
+The gfx950 shortlist has 14 images and the gfx1250 shortlist has 21.
+If you received a prepared image bundle, unpack it on the GPU host and
+use the path below. Keep the source checkout and the installed ROCm
+runtime, development headers and hipBLASLt catalog on that host.
+
+```bash
+target=gfx950  # Use gfx1250 for that device and bundle.
+out="/path/to/unpacked/$target"
+(cd "$out" && sha256sum --check GPU-SHA256SUMS)
+```
+
+After the checksums pass, start at the runbook's GPU correctness and
+timing section. It verifies correctness before collecting samples.
+The bundles omit CPU generation samples. Use CPU build manifests for
+reports that compare generation cost with GPU runtime.
+[GPU correctness and timing](../k0-k1-cpu-campaign-20261218/GPU.md#gpu-correctness-and-timing)
+
 ## gfx950 4096³ control
 
 After preparing the gfx950 images with the runbook, repeat the 4096³
