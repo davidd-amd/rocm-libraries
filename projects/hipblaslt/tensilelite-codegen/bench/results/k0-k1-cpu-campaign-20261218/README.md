@@ -15,6 +15,7 @@ were rebuilt twice from clean build directories using its commands. Both
 builds matched the CPU-tested assembly, object and code-object hashes.
 The runbook runs correctness before timing and records a repeat of the same image
 to show timing variation. [Exact GPU commands](GPU.md) · [CPU proof per shortlisted image](GPU-VERIFICATION.tsv)
+[Hardware campaign results](../k0-k1-gpu-shortlists-20261218/README.md)
 
 Fresh release builds passed all 112 CTest checks with device LTO on and
 all 112 with it off. The 11 Python benchmark checks also passed.
