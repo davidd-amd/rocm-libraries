@@ -278,6 +278,22 @@ tile boundaries, K tails, odd strides and pointer-array batches. The
 32×32 tests also detected three intentional errors in the launch packet.
 [Per-image build and CPU results](k0-gfx1250-cpu.tsv)
 
+### gfx1250 split-K conversion
+
+Every one of the 432 K0 images also passed four split workspace cases
+followed by the original gfx1250 writer's conversion kernel. The cases
+cover interleaved and coalesced workspace, a split with no K blocks, and
+an aligned multi-tile launch. The 1,728 pairs of dispatches matched both
+workspace planes and final D against the CPU reference, including guards
+and padding. For each image, a fifth test passed a one-float workspace
+offset error and checked that the oracle detected it.
+[Split and conversion checks per image](k0-gfx1250-split-conversion.tsv)
+
+The converter is `Kernels.so-000-gfx1250.hsaco` with SHA-256
+`00d5bdf30791a912984da48aca0c9131cb4e51f93ceea257cddfe247baa136a7`.
+Pass it to the raw rocJitsu replay runner as
+`--gfx1250-fragment-split "$tile" "$converter"`.
+
 ## gfx1250 K0 modeled instruction counts
 
 **Time 64×64 global transpose, masked A and LDS transpose.** The aligned
