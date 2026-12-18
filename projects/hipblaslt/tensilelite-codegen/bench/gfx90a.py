@@ -109,6 +109,15 @@ K0_MULTIFRAGMENT_TILES = {
     "64x32-256-mfma32": {"macro_tile": [64, 32], "threads": 256},
     "64x64-256-mfma32": {"macro_tile": [64, 64], "threads": 256},
 }
+K0_LARGE_TILES = {
+    "128x64-512-mfma32": {"macro_tile": [128, 64], "threads": 512},
+    "64x128-512-mfma32": {"macro_tile": [64, 128], "threads": 512},
+    "128x128-512-mfma32": {"macro_tile": [128, 128], "threads": 512},
+}
+K0_DIRECT_LARGE_TILES = {
+    "256x128-512-mfma32": {"macro_tile": [256, 128], "threads": 512},
+    "256x256-1024-mfma32": {"macro_tile": [256, 256], "threads": 1024},
+}
 K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values(),
                  *K0_LARGE_TILES.values(), *K0_DIRECT_LARGE_TILES.values())
 K0_WIDE_TILE_B_PADDING = 32
