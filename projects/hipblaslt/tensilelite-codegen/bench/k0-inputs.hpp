@@ -67,6 +67,8 @@ inline constexpr workload workloads[] = {
     {"beta-active", 1024, 1024, 1024, 1, 0, 0, 0, 0, 1},
 };
 
+inline constexpr workload aligned_k_tail{"aligned-k-tail", 1024, 1024, 1025, 1, 4};
+
 inline constexpr workload pointer_array_workloads[] = {
     {"pointer-array-batches", 35, 19, 67, 2, 1, 1, 0, 0, 2},
     {"pointer-array-staggered", 64, 47, 1031, 2, 0, 0, 0, 0, 1},

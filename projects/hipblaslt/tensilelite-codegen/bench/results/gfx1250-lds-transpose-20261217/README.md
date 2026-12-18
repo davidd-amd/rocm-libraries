@@ -18,6 +18,7 @@ K0 uses four waves to share a 2,048-byte B tile. Workgroup barriers protect publ
 
 - K0 passed 96 linked rocJitsu profile dispatches covering aligned, N-edge, misaligned and K-tail inputs, including all three prefetch depths, two backend optimization levels and both device LTO settings.
 - The K1 comparison ran 96 grouped profile dispatches, covering aligned and skewed groups plus 129-record inputs with only three nonempty matrices. Every output and padding slot matched the CPU expectation on both launch routes.
+- All eight K1 LDS transpose builds matched the CPU oracle in 70,784 combined grid dispatches. The checks cover K tails, partial mapped grids and boundaries between late grouped records.
 - The six focused CTests passed with device LTO enabled and disabled. The linked kernels retain their 176-byte K0 and 144-byte K1 launch layouts. Twelve pre-existing K0 profiles reproduced assembly, object and linked code-object bytes exactly.
 
 [K0 profile counts](k0-model.tsv) · [K1 profile counts](k1-model.tsv) · [K0 global transpose baseline](../gfx1250-k0-global-transpose-20261217/README.md)

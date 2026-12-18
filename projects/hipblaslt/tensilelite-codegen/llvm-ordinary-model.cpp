@@ -142,6 +142,7 @@ int main(int argc, char** argv)
                                  selection == "64x64-256-mfma32-transpose" ||
                                  selection == "64x64-256-mfma32-direct128-p0" ||
                                  selection == "64x64-256-mfma32-direct128-p2" ||
+                                 selection == "64x64-256-mfma32-direct128-separate-p1" ||
                                  selection == "64x64-256-mfma32-interleaved128-p1" ||
                                  selection == "64x64-256-mfma32-interleaved128-p2")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
@@ -167,6 +168,8 @@ int main(int argc, char** argv)
                     config.operand_copy = selection.find("-interleaved128-") != std::string_view::npos
                         ? kernel::lds_operand_copy::interleaved_128 : kernel::lds_operand_copy::direct_128;
                     config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(selection.back() - '0');
+                    if (selection.find("-separate-") != std::string_view::npos)
+                        config.tail_staging = kernel::lds_tail_staging::separate;
                     config.transpose_lds_b = true;
                 }
             }

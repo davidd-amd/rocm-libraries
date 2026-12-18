@@ -435,6 +435,8 @@ int run(int argc, char** argv) {
             break;
         }
     }
+    if (!spec && name == k0_bench::aligned_k_tail.name)
+        spec = &k0_bench::aligned_k_tail;
     if (!spec) throw std::invalid_argument("unknown K0 workload");
     const bool pointer_array = selected == fixture::pointer_array;
     const bool split_workspace = selected == fixture::split_workspace;

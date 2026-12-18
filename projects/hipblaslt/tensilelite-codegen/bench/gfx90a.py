@@ -276,12 +276,15 @@ def build(args):
             compact_shapes["64x64-256-mfma32"] = K0_MULTIFRAGMENT_TILES["64x64-256-mfma32"]
         if args.include_large_tiles:
             compact_shapes["128x128-512-mfma32"] = K0_LARGE_TILES["128x128-512-mfma32"]
-        geometries.extend((shape, geometry, None, None, b_read, copy)
-                          for (shape, geometry), copy, b_read
-                          in itertools.product(compact_shapes.items(), dict.fromkeys(args.lds_copy or ()), b_reads))
+        compact_tails = (None, "separate") if "separate" in tail_strategies else (None,)
+        geometries.extend((shape, geometry, None, tail, b_read, copy)
+                          for (shape, geometry), copy, b_read, tail in itertools.product(
+                              compact_shapes.items(), dict.fromkeys(args.lds_copy or ()), b_reads, compact_tails))
     if args.include_256_tiles:
-        geometries.extend((shape, geometry, None, None, "transpose", "direct128")
-                          for shape, geometry in K0_DIRECT_LARGE_TILES.items())
+        compact_tails = (None, "separate") if "separate" in (args.lds_tail or ()) else (None,)
+        geometries.extend((shape, geometry, None, tail, "transpose", "direct128")
+                          for (shape, geometry), tail in itertools.product(
+                              K0_DIRECT_LARGE_TILES.items(), compact_tails))
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -754,7 +757,10 @@ def run_benchmark(args):
     if not supported:
         raise ValueError("The GPU runner listed no workloads")
     cases = supported if args.action == "verify" else list(dict.fromkeys(args.case or supported))
-    if unknown := set(cases) - set(supported):
+    available = set(supported)
+    if target == "gfx950" and list_mode == "--list":
+        available.add("aligned-k-tail")
+    if unknown := set(cases) - available:
         raise ValueError(f"Unknown workloads {sorted(unknown)}")
     manifest_hash = digest(args.manifest)
     if args.action == "trace":
@@ -769,7 +775,8 @@ def run_benchmark(args):
         return False
     algorithm = getattr(args, "hipblaslt_algorithm", None)
     hipblaslt_algorithms = dict.fromkeys(cases, algorithm) if algorithm is not None else {}
-    verification = verify_all(args, exe, manifest["symbol"], modules, supported, manifest_hash, host_toolchain,
+    proof_cases = list(dict.fromkeys((*supported, *cases)))
+    verification = verify_all(args, exe, manifest["symbol"], modules, proof_cases, manifest_hash, host_toolchain,
                               target=target, hipblaslt_algorithms=hipblaslt_algorithms,
                               cpu_only=getattr(args, "cpu_only", False),
                               conversion_image=getattr(args, "conversion_image", None))
@@ -972,7 +979,9 @@ def main():
                       or args.compare_early_publish or args.compare_alternating or args.compare_wide_k_tail):
                     parser.error("32-bit LDS copies require gfx90a or gfx942, --staging wide and default scheduling")
             if (args.lds_b_padding or args.lds_tail or args.lds_b_read) and not (
-                    args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles):
+                    args.include_32x64_mfma32 or args.include_multifragment or args.include_large_tiles
+                    or (args.include_256_tiles and args.lds_tail == ["separate"]
+                        and not args.lds_b_padding and not args.lds_b_read)):
                 parser.error("LDS variants require --include-32x64-mfma32 or --include-multifragment")
             if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32
                     or args.include_multifragment or args.include_large_tiles or args.include_256_tiles) and (

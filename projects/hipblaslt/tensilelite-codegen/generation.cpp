@@ -136,7 +136,7 @@ result<generated> generate(const request& selection) {
         const bool supported = width == 4 ? older_cdna && selection.id == configuration_id::k0
             : width == 16 && wide_mfma;
         if (!supported || !complete_vectors || config.lds_b_padding_bytes ||
-            config.tail_staging != lds_tail_staging::scalar)
+            config.tail_staging == lds_tail_staging::guarded)
             return diagnostic{error_code::invalid_configuration,
                 "LDS transfer width requires a supported K0 target, complete vectors and compact LDS"};
     }

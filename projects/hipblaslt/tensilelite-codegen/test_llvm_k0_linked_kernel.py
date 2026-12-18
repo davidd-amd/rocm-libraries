@@ -516,11 +516,14 @@ def run_replay(args, work):
             matrices = Matrices(case, operand_alignments=alignments)
             groups = ((case.m + tile_m - 1) // tile_m) * ((case.n + tile_n - 1) // tile_n) * case.batches
             packet = matrices.packed_args(groups)
+            copies_before = copies()
             for group in range(groups):
                 launch(packet, group)
             matrices.check_output()
-            if direct_copy and case is cases[0] and copies() != 2 * threads * (case.k // 32):
-                raise ValueError("The aligned CPU replay must execute both direct LDS copies for every K block")
+            checks_copies = case is cases[0] or (case is cases[1] and "-separate-" in selection)
+            expected_copies = groups * 2 * threads * (case.k // 32)
+            if direct_copy and checks_copies and copies() - copies_before != expected_copies:
+                raise ValueError(f"K={case.k} must copy both operands for every full K block")
         reduction_lengths = (17, 201, 224) if direct_copy else (17, 201)
         for k, coalesced in itertools.product(reduction_lengths, (False, True)):
             matrices = Matrices(Case(tile_m + 1, tile_n + 1, k, 2), operand_alignments=alignments)
@@ -567,7 +570,7 @@ def main():
                   "32x64-256-mfma32-transpose", "64x32-256-mfma32", "64x64-256-mfma32",
                   "64x64-256-mfma32-transpose", "64x64-256-mfma32-direct128-p0",
                   "64x64-256-mfma32-direct128-p2", "64x64-256-mfma32-interleaved128-p1",
-                  "64x64-256-mfma32-interleaved128-p2"):
+                  "64x64-256-mfma32-interleaved128-p2", "64x64-256-mfma32-direct128-separate-p1"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
