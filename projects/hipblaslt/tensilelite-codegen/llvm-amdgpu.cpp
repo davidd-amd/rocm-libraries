@@ -37,7 +37,11 @@ std::unique_ptr<llvm::TargetMachine> make_amdgpu_machine(llvm::StringRef process
         LLVMInitializeAMDGPUTargetMC();
         LLVMInitializeAMDGPUAsmPrinter();
         std::string error;
+#if LLVM_VERSION_MAJOR >= 23
+        const auto* resolved = llvm::TargetRegistry::lookupTarget(llvm::Triple(amdgpu_triple), error);
+#else
         const auto* resolved = llvm::TargetRegistry::lookupTarget(amdgpu_triple, error);
+#endif
         if (!resolved) throw std::runtime_error(error);
         return resolved;
     }();
