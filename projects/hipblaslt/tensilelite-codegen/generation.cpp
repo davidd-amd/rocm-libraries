@@ -64,6 +64,11 @@ result<generated> generate(const request& selection) {
             wide_tile = &app::k0_64x64_wmma32_configuration;
         wmma_variant = wide_tile != nullptr;
     }
+    if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250 &&
+        selection.solution_index == app::k1_32x16_wmma32_request.solution_index) {
+        wide_tile = &app::k1_32x16_wmma32_configuration;
+        wmma_variant = true;
+    }
 #endif
     if(selection.solution_index!=0 && !wide_tile)
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
@@ -79,7 +84,7 @@ result<generated> generate(const request& selection) {
         name="K0";
         break;
     case configuration_id::k1:
-        expected=&app::k1_configuration;
+        expected=wide_tile ? wide_tile : &app::k1_configuration;
 #ifndef TL_ENABLE_LLVM_ORDINARY
         grouped=true;
 #endif

@@ -85,6 +85,21 @@ class MatrixReceiptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown profiles"):
             k1.select_profiles(profiles, ["c", "unknown"], "c")
 
+    def test_larger_tiles_report_the_actual_grid(self):
+        profiles = ("stock", "wide", "baseline-repeat")
+        problems = ["\t".join(("problem", str(i), "33", "17", "32", "2", *("1",) * 10)) for i in range(3)]
+        grid = ["launch-grid\tstock\t16\t36", "launch-grid\twide\t32\t24",
+                "launch-grid\tbaseline-repeat\t16\t36"]
+        def read(grids):
+            return k1.read_receipt("\n".join([self.device, *problems, *grids, *self.rows(profiles)[4:]]),
+                                   3, 5, cpu_only=True, image_profiles=profiles, baseline="stock",
+                                   tile_rows={"wide": 32})
+        self.assertEqual(read(grid)["launch_grids"]["wide"], {"macro_tile": [32, 16], "workgroups": 24})
+        with self.assertRaisesRegex(ValueError, "tile geometry"):
+            read([])
+        with self.assertRaisesRegex(ValueError, "tile geometry"):
+            read([grid[0], "launch-grid\twide\t32\t36", grid[2]])
+
     def test_single_image_receipt(self):
         rows = self.rows(("packed", "external"))[:-1]
         result = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True)

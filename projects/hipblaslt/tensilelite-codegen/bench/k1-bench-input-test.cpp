@@ -45,9 +45,9 @@ void check_record(const std::byte* record, const k0_bench::launch_args& input, b
 }
 
 void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
-                  std::span<const unsigned> starts, unsigned total) {
+                  std::span<const unsigned> starts, unsigned total, std::array<unsigned, 2> tile) {
     constexpr std::uint64_t device_address = 0x100001000ull;
-    const k1_bench::grouped_launch launch(inputs, route);
+    const k1_bench::grouped_launch launch(inputs, route, tile);
     const auto packet = launch.arguments(device_address);
     const auto* header = reinterpret_cast<const std::byte*>(&packet);
     const bool packed = route == k1_bench::route::packed;
@@ -72,7 +72,8 @@ void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route
 }
 
 int main() {
-    auto check = [](std::span<const k0_bench::workload> workloads, std::span<const unsigned> starts, unsigned total) {
+    auto check = [](std::span<const k0_bench::workload> workloads, std::span<const unsigned> starts, unsigned total,
+                    std::array<unsigned, 2> tile = k1_bench::config.macro_tile) {
         std::vector<k0_bench::launch_args> inputs;
         for (std::size_t i = 0; i < workloads.size(); ++i) {
             auto& args = inputs.emplace_back(k0_bench::problem(workloads[i]).args);
@@ -84,8 +85,8 @@ int main() {
                 k0_bench::store_epilogue(args, {0x100006000ull + i, 0x100007000ull + i,
                     4, 73, -1.0f, 2.0f, 13});
         }
-        check_launch(inputs, k1_bench::route::packed, starts, total);
-        check_launch(inputs, k1_bench::route::external, starts, total);
+        check_launch(inputs, k1_bench::route::packed, starts, total, tile);
+        check_launch(inputs, k1_bench::route::external, starts, total, tile);
     };
     constexpr unsigned screen_starts[]{0, 1, 5};
     constexpr unsigned skewed_starts[]{0, 1, 26, 30, 34, 94, 95, 101, 104};
@@ -95,6 +96,11 @@ int main() {
         offsets[128] = 3;
         return offsets;
     }();
+    constexpr unsigned aligned_wide_starts[]{0, 1, 2};
+    constexpr unsigned skewed_wide_starts[]{0, 1, 16, 20, 22, 58, 59, 62, 65};
+    check(k1_bench::aligned_workloads, aligned_wide_starts, 4, k1_bench::gfx1250_wide_tile);
+    check(k1_bench::skewed_workloads, skewed_wide_starts, 73, k1_bench::gfx1250_wide_tile);
+    check(k1_bench::late_workloads, late_starts, 4, k1_bench::gfx1250_wide_tile);
     check(k1_bench::late_workloads, late_starts, 5);
     check(k1_bench::workloads, screen_starts, 8);
     check(k1_bench::skewed_workloads, skewed_starts, 116);

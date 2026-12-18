@@ -21,6 +21,16 @@ static_assert(codegen::make_ordinary_lds_layout(k1_configuration,k1_lds_padding_
 inline constexpr kernel::request k1_request{
     kernel::target::gfx950,0,k1_configuration,kernel::configuration_id::k1};
 
+inline constexpr auto k1_32x16_wmma32_configuration = [] {
+    auto config = k1_configuration;
+    config.macro_tile = {32, 16};
+    config.wave_fragments = {2, 1};
+    config.prefetch_global_read = kernel::global_read_prefetch::next_block;
+    return config;
+}();
+inline constexpr kernel::request k1_32x16_wmma32_request{
+    kernel::target::gfx1250, 14, k1_32x16_wmma32_configuration, kernel::configuration_id::k1};
+
 static_assert(k1_launch_argument_layout.slots.size()==29);
 static_assert(k1_launch_argument_layout.payload_bytes==140);
 static_assert(k1_launch_argument_layout.segment_bytes==144);

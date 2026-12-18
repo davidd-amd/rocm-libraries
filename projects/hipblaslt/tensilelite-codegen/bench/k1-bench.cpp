@@ -229,7 +229,27 @@ int run(int argc, char** argv) {
         --argc;
         ++argv;
     }
+    const bool tile32 = argc > 1 && std::string_view(argv[1]) == "--tile32";
+    if (tile32) {
+        --argc;
+        ++argv;
+    }
+    std::vector<std::string_view> tile32_profiles;
+    if (argc >= 3 && std::string_view(argv[1]) == "--tile32-profiles") {
+        std::string_view profiles(argv[2]);
+        while (!profiles.empty()) {
+            const auto comma = profiles.find(',');
+            tile32_profiles.push_back(profiles.substr(0, comma));
+            if (comma == std::string_view::npos) break;
+            profiles.remove_prefix(comma + 1);
+        }
+        argc -= 2;
+        argv += 2;
+    }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
+    if ((tile32 && (target != "gfx1250" || matrix)) ||
+        (!tile32_profiles.empty() && (target != "gfx1250" || !matrix)))
+        throw std::invalid_argument("32x16 K1 requires a gfx1250 launch and matching image profiles");
     if ((target != "gfx90a" && target != "gfx950" && target != "gfx1250")
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
         throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
@@ -297,24 +317,45 @@ int run(int argc, char** argv) {
         }
     }
 
-    grouped_kernel packed({inputs, k1_bench::route::packed});
-    grouped_kernel external({inputs, k1_bench::route::external});
     std::vector<std::string_view> names;
     if (matrix) {
         for (int i = 7; i < argc; i += 2) names.emplace_back(argv[i]);
     } else {
         names = {"packed", "external"};
     }
+    for (const auto profile : tile32_profiles)
+        if (std::ranges::find(names, profile) == names.end())
+            throw std::invalid_argument("unknown 32x16 K1 profile");
+    std::vector<bool> wide;
+    for (const auto name : names)
+        wide.push_back(tile32 || std::ranges::find(tile32_profiles, name) != tile32_profiles.end());
+    std::array<std::optional<grouped_kernel>, 2> packed, external;
+    for (const bool use_wide : wide) {
+        if (packed[use_wide] || external[use_wide]) continue;
+        const auto tile = use_wide ? k1_bench::gfx1250_wide_tile : k1_bench::config.macro_tile;
+        if (!matrix || route == "packed")
+            packed[use_wide].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::packed, tile));
+        if (!matrix || route == "external")
+            external[use_wide].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::external, tile));
+    }
     const auto llvm_count = names.size();
     if (baseline) names.emplace_back("hipblaslt");
     const auto profile_count = names.size();
+    const auto launch_packet = [&](std::size_t index) -> grouped_kernel& {
+        auto& kernels = (matrix ? route == "packed" : index == 0) ? packed : external;
+        return *kernels[wide[index]];
+    };
+    for (std::size_t index = 0; index < llvm_count; ++index) {
+        const unsigned rows = wide[index] ? k1_bench::gfx1250_wide_tile[0] : k1_bench::config.macro_tile[0];
+        std::cout << "launch-grid\t" << names[index] << '\t' << rows << '\t'
+                  << launch_packet(index).args.workgroups << '\n';
+    }
     auto dispatch = [&](std::size_t index) {
         if (index == llvm_count) {
             baseline->launch(hip.stream);
             return;
         }
-        auto& kernel = (matrix ? route == "packed" : index == 0) ? packed : external;
-        kernel.launch(hip.stream, functions[matrix ? index : 0], threads);
+        launch_packet(index).launch(hip.stream, functions[matrix ? index : 0], threads);
     };
     auto verify = [&] {
         for (std::size_t index = 0; index < llvm_count; ++index) {

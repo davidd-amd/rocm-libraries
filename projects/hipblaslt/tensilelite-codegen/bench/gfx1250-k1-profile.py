@@ -16,7 +16,11 @@ from gfx90a import digest
 from rocjitsu_profile import profile_dispatch
 
 
-CASES = {"aligned": 5, "holdout": 116, "late-records": 5}
+WORKGROUPS = {
+    16: {"aligned": 5, "holdout": 116, "late-records": 5},
+    32: {"aligned": 4, "holdout": 73, "late-records": 4},
+}
+CASES = tuple(WORKGROUPS[16])
 
 
 def main():
@@ -39,8 +43,13 @@ def main():
             if (receipt["target"] != "gfx1250" or receipt["kernarg_bytes"] != 144
                     or digest(image) != receipt["code_object_sha256"]):
                 raise ValueError(f"{name} does not match the linked gfx1250 K1 build receipt")
+            tile_rows = receipt.get("tile_rows", 16)
+            if (type(tile_rows) is not int or tile_rows not in WORKGROUPS
+                    or (tile_rows == 32 and receipt["prefetch"] not in (1, 2))):
+                raise ValueError(f"{name} has invalid gfx1250 K1 tile rows")
             profiles[name] = {
                 "file": os.path.relpath(image, args.output),
+                "tile_rows": tile_rows,
                 "sha256": receipt["code_object_sha256"],
                 "staging": receipt["staging"],
                 "prefetch": receipt["prefetch"],
@@ -48,13 +57,15 @@ def main():
             if "generation" in receipt:
                 profiles[name]["generation"] = receipt["generation"]
             for case in dict.fromkeys(args.case or CASES):
+                workgroups = WORKGROUPS[tile_rows][case]
+                geometry = ("32x16",) if tile_rows == 32 else ()
                 for route in ("packed", "external"):
                     output = args.output / name / case / route
                     dispatch, lds = profile_dispatch(
                         args.rocjitsu_runner, args.rocjitsu_config, output, "gfx1250", image, receipt["symbol"],
-                        "--k1-instruction-profile", route, case)
-                    if (dispatch["workgroup"] != [32, 1, 1] or dispatch["grid"] != [32 * CASES[case], 1, 1]
-                            or dispatch["waves_per_workgroup"] != 1 or dispatch["workgroups"] != CASES[case]):
+                        "--k1-instruction-profile", route, case, *geometry)
+                    if (dispatch["workgroup"] != [32, 1, 1] or dispatch["grid"] != [32 * workgroups, 1, 1]
+                            or dispatch["waves_per_workgroup"] != 1 or dispatch["workgroups"] != workgroups):
                         raise ValueError(f"{name} used the wrong K1 workgroup grid")
                     counts = dispatch["mnemonics"]
                     rows.append({
@@ -64,7 +75,8 @@ def main():
                         "code_object_sha256": receipt["code_object_sha256"],
                         "route": route,
                         "case": case,
-                        "workgroups": CASES[case],
+                        "tile_rows": tile_rows,
+                        "workgroups": workgroups,
                         "wave_instructions": dispatch["wave_instructions"],
                         "wmma": dispatch["families"]["matrix"]["executions"],
                         "scalar_loads": sum(count["executions"] for op, count in counts.items()

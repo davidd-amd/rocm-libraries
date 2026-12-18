@@ -282,7 +282,9 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     label = f'gfx1250 {kernel.upper()}'
     output = work / f'{kernel}.s'
     repeated = work / 'repeated.s'
-    config = f'k0-{32 * a_fragments}x{32 * b_fragments}-wmma32' if a_fragments * b_fragments > 1 else kernel
+    config = kernel
+    if a_fragments * b_fragments > 1:
+        config = 'k1-32x16-wmma32' if kernel == 'k1' else f'k0-{32 * a_fragments}x{32 * b_fragments}-wmma32'
     request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', config]
     command = [args.program, *request, '--target', 'gfx1250', '--output']
     options = ['--prefetch', str(prefetch)] if explicit else []
@@ -359,6 +361,16 @@ def check(args, work):
                                  '--output', invalid, '--prefetch', '0'], capture_output=True)
         if result.returncode == 0 or invalid.exists() or b'wave fragments require prefetch' not in result.stderr:
             raise ValueError('gfx1250 64x32 accepted a request without prefetch')
+    if args.kernel == 'k1':
+        for mode in (1, 2):
+            case = work / f'32x16-prefetch-{mode}'
+            case.mkdir()
+            check_image(args, case, expected, mode, explicit=True, a_fragments=2)
+        invalid = work / '32x16-no-prefetch.s'
+        result = subprocess.run([args.program, '--emit-config', 'k1-32x16-wmma32', '--target', 'gfx1250',
+                                 '--output', invalid, '--prefetch', '0'], capture_output=True)
+        if result.returncode == 0 or invalid.exists() or b'wave fragments require prefetch' not in result.stderr:
+            raise ValueError('gfx1250 K1 32x16 accepted a request without prefetch')
     rejected = work / 'rejected.s'
     if args.kernel == 'k1':
         command = ['--emit-config', 'k1', '--target', 'gfx1250', '--output', rejected, '--prefetch', '3']

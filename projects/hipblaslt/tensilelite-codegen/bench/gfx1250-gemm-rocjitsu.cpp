@@ -812,6 +812,7 @@ struct grouped_replay_options {
     bool print_summary = true;
     std::optional<grouped_mapping> mapping = std::nullopt;
     bool collect_metrics = false;
+    std::array<unsigned, 2> tile = k1_bench::config.macro_tile;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -861,7 +862,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         }
         inputs.push_back(packet);
     }
-    const k1_bench::grouped_launch grouped(inputs, route);
+    const k1_bench::grouped_launch grouped(inputs, route, options.tile);
     auto packet = grouped.arguments(record_base);
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
@@ -875,7 +876,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             active_groups[order[i]] = true;
         unsigned record_start = 0;
         for (const auto& input : inputs) {
-            constexpr auto tile = k1_bench::config.macro_tile;
+            const auto tile = options.tile;
             const auto rows = (input.m + tile[0] - 1) / tile[0];
             const auto columns = (input.n + tile[1] - 1) / tile[1];
             const auto mapped = mapped_tiles(rows, columns, block);
@@ -914,7 +915,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
                 if (options.mapping && expected != k0_bench::unwritten) {
-                    constexpr auto tile = k1_bench::config.macro_tile;
+                    const auto tile = options.tile;
                     const auto& input = inputs[i];
                     const auto rows = (input.m + tile[0] - 1) / tile[0];
                     const auto columns = (input.n + tile[1] - 1) / tile[1];
@@ -954,12 +955,13 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
 }
 
 void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol,
-                                  bool all_tails)
+                                  bool all_tails, std::array<unsigned, 2> tile)
 {
     constexpr unsigned reduction_sizes[]{0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 96, 97,
         127, 128, 129, 159, 160, 161, 191, 192, 193, 224, 225, 257, 513};
-    constexpr unsigned shapes[][2]{{16, 16}, {17, 16}, {16, 17}, {17, 17},
-                                    {32, 32}, {33, 19}, {19, 33}, {31, 16}};
+    const unsigned rows = tile[0];
+    const unsigned shapes[][2]{{rows, 16}, {rows + 1, 16}, {rows, 17}, {rows + 1, 17},
+                                {32, 32}, {33, 19}, {19, 33}, {31, 16}};
     struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
     constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
                                      {0, 0, 1, 0}, {0, 0, 0, 1}};
@@ -989,7 +991,8 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
                     }};
                     std::rotate(group.begin(), group.begin() + launches % group.size(), group.end());
                     const auto result = check_grouped(profile, image, symbol, group, route,
-                        {grouped_case::mixed_epilogues, &random, true, false});
+                        {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                         .high_addresses = true, .print_summary = false, .tile = tile});
                     total.cells += result.cells;
                     total.padding += result.padding;
                     ++launches;
@@ -1001,7 +1004,8 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
     }
 }
 
-void check_grouped_record_boundaries(const char* profile, const char* image, const char* symbol)
+void check_grouped_record_boundaries(const char* profile, const char* image, const char* symbol,
+                                  std::array<unsigned, 2> tile)
 {
     constexpr unsigned record_counts[]{1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129};
     constexpr k0_bench::workload pattern[]{
@@ -1022,7 +1026,8 @@ void check_grouped_record_boundaries(const char* profile, const char* image, con
             if (count == 1)
                 records.front() = pattern[1];
             const auto result = check_grouped(profile, image, symbol, records, route,
-                {grouped_case::mixed_epilogues, &random, true, false});
+                {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                         .high_addresses = true, .print_summary = false, .tile = tile});
             total.cells += result.cells;
             total.padding += result.padding;
         }
@@ -1032,7 +1037,8 @@ void check_grouped_record_boundaries(const char* profile, const char* image, con
     }
 }
 
-void check_grouped_mapping(const char* profile, const char* image, const char* symbol)
+void check_grouped_mapping(const char* profile, const char* image, const char* symbol,
+                                  std::array<unsigned, 2> tile)
 {
     constexpr k0_bench::workload records[]{
         {"empty-first", 0, 17, 32},
@@ -1043,7 +1049,7 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
     };
     unsigned groups = 0;
     for (const auto& record : records)
-        groups += k1_bench::workgroups(k0_bench::problem(record).args);
+        groups += k1_bench::workgroups(k0_bench::problem(record).args, tile);
     constexpr workgroup_mapping stripes[]{{1, 0}, {2, 0}, {4, 0}, {2, 4}, {4, 8}};
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
         unsigned launches = 0;
@@ -1052,7 +1058,7 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
                 for (unsigned prefix = 1; prefix <= groups; ++prefix) {
                     check_grouped(profile, image, symbol, records, route,
                         {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .print_summary = false,
-                         .mapping = grouped_mapping{prefix, block, stripe}});
+                         .mapping = grouped_mapping{prefix, block, stripe}, .tile = tile});
                     ++launches;
                 }
         std::cout << (route == k1_bench::route::packed ? "packed" : "external") << " K1 partial mapping: "
@@ -1060,7 +1066,8 @@ void check_grouped_mapping(const char* profile, const char* image, const char* s
     }
 }
 
-void check_late_grouped_mapping(const char* profile, const char* image, const char* symbol)
+void check_late_grouped_mapping(const char* profile, const char* image, const char* symbol,
+                                  std::array<unsigned, 2> tile)
 {
     constexpr k0_bench::workload pattern[]{
         {"empty-late-record", 0, 15, 31},
@@ -1070,7 +1077,7 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
     };
     std::array<unsigned, std::size(pattern)> groups_per_record{};
     for (std::size_t i = 0; i < std::size(pattern); ++i)
-        groups_per_record[i] = k1_bench::workgroups(k0_bench::problem(pattern[i]).args);
+        groups_per_record[i] = k1_bench::workgroups(k0_bench::problem(pattern[i]).args, tile);
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
         unsigned launches = 0;
         for (unsigned count : {17u, 33u, 65u, 129u}) {
@@ -1094,7 +1101,7 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
                                            grouped_mapping{prefix, -3, {4, 8}}}) {
                     check_grouped(profile, image, symbol, records, route,
                         {.mode = grouped_case::mixed_epilogues, .high_addresses = true,
-                         .print_summary = false, .mapping = mapping});
+                         .print_summary = false, .mapping = mapping, .tile = tile});
                     ++launches;
                 }
             }
@@ -1109,7 +1116,24 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
-        if (argc == 7 && std::string_view(argv[4]) == "--k1-instruction-profile") {
+        if (argc == 5 && std::string_view(argv[4]) == "--k1-32x16") {
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                for (auto cases : {std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
+                                   std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
+                                   std::span<const k0_bench::workload>(k1_bench::late_workloads)}) {
+                    check_grouped(argv[1], argv[2], argv[3], cases, route,
+                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = {32, 16}});
+                }
+            }
+            return 0;
+        }
+        const auto k1_tile = [](std::string_view shape) {
+            if (shape == "16x16") return std::array{16u, 16u};
+            if (shape == "32x16") return std::array{32u, 16u};
+            throw std::invalid_argument("expected K1 tile 16x16 or 32x16");
+        };
+        if ((argc == 7 || argc == 8) && std::string_view(argv[4]) == "--k1-instruction-profile") {
+            const auto tile = k1_tile(argc == 8 ? argv[7] : "16x16");
             const std::string_view route_name(argv[5]), workload_name(argv[6]);
             if ((route_name != "packed" && route_name != "external")
                 || (workload_name != "aligned" && workload_name != "holdout" && workload_name != "late-records"))
@@ -1117,14 +1141,14 @@ int main(int argc, char** argv)
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             if (workload_name == "late-records") {
                 check_grouped(argv[1], argv[2], argv[3], k1_bench::late_workloads, route,
-                              {.high_addresses = true, .collect_metrics = true});
+                              {.high_addresses = true, .collect_metrics = true, .tile = tile});
                 return 0;
             }
             const std::span<const k0_bench::workload> cases = workload_name == "aligned"
                 ? std::span<const k0_bench::workload>(k1_bench::aligned_workloads)
                 : std::span<const k0_bench::workload>(k1_bench::skewed_workloads);
             check_grouped(argv[1], argv[2], argv[3], cases, route,
-                          {.high_addresses = true, .collect_metrics = true});
+                          {.high_addresses = true, .collect_metrics = true, .tile = tile});
             return 0;
         }
         const auto gfx1250_geometry = [](std::string_view shape) -> k0_bench::launch_geometry {
@@ -1197,24 +1221,24 @@ int main(int argc, char** argv)
             check_prefetch_grid(argv[1], argv[2], argv[3]);
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-prefetch-grid") {
-            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], false);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--k1-prefetch-grid") {
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], false, k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-all-tail-grid") {
-            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--k1-all-tail-grid") {
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true, k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-record-boundaries") {
-            check_grouped_record_boundaries(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--k1-record-boundaries") {
+            check_grouped_record_boundaries(argv[1], argv[2], argv[3], k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-mapping-grid") {
-            check_grouped_mapping(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--k1-mapping-grid") {
+            check_grouped_mapping(argv[1], argv[2], argv[3], k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-late-mapping-grid") {
-            check_late_grouped_mapping(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--k1-late-mapping-grid") {
+            check_late_grouped_mapping(argv[1], argv[2], argv[3], k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {

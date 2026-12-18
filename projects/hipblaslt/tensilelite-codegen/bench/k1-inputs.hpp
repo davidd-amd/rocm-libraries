@@ -47,6 +47,7 @@ inline constexpr auto late_workloads = [] {
 
 inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
 inline constexpr auto config = tensilelite::app::k1_configuration;
+inline constexpr auto gfx1250_wide_tile = tensilelite::app::k1_32x16_wmma32_configuration.macro_tile;
 inline constexpr auto packed_layout = tensilelite::codegen::k0::grouped_layout;
 inline constexpr auto external_layout = tensilelite::codegen::k1::external_layout;
 inline constexpr std::size_t launch_header_bytes = offsetof(k0_bench::launch_args, m);
@@ -54,9 +55,9 @@ static_assert(layout.payload_bytes == launch_header_bytes + packed_layout.size);
 static_assert(offsetof(k0_bench::launch_args, optional) < layout.payload_bytes);
 static_assert(packed_layout.table_entry_bytes == sizeof(std::uint32_t));
 
-constexpr unsigned workgroups(const k0_bench::launch_args& args) {
-    const auto tiles_x = (args.m + config.macro_tile[0] - 1) / config.macro_tile[0];
-    const auto tiles_y = (args.n + config.macro_tile[1] - 1) / config.macro_tile[1];
+constexpr unsigned workgroups(const k0_bench::launch_args& args, std::array<unsigned, 2> tile = config.macro_tile) {
+    const auto tiles_x = (args.m + tile[0] - 1) / tile[0];
+    const auto tiles_y = (args.n + tile[1] - 1) / tile[1];
     return tiles_x * tiles_y * args.batches;
 }
 
@@ -77,7 +78,8 @@ struct grouped_launch {
     std::uint32_t groups = 0;
     route argument_route;
 
-    grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route)
+    grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route,
+                   std::array<unsigned, 2> tile = config.macro_tile)
         : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route) {
         using field = tensilelite::codegen::ExternalField;
         const bool packed = argument_route == route::packed;
@@ -87,7 +89,7 @@ struct grouped_launch {
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             auto& input = inputs[i];
             auto* record = records.data() + prefix + i * stride;
-            const auto record_groups = workgroups(input);
+            const auto record_groups = workgroups(input, tile);
             if (packed) {
                 const auto start = record_groups == 0 ? 0u : groups;
                 std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &start, sizeof(start));
