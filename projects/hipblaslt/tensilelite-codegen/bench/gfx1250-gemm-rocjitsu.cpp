@@ -257,6 +257,7 @@ struct gemm_replay_options
     unsigned gfx950_tile_columns = 64;
     bool collect_metrics = false;
     std::optional<k0_bench::launch_geometry> gfx1250_geometry{};
+    std::optional<rj_code_target_id_t> target{};
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -292,10 +293,12 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         packet.c = packet.beta == 0 ? 0 : strided_c;
         packet.d = strided_d;
     }
+    const auto target = options.target.value_or(options.gfx950_threads
+        ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX1250);
+    const auto default_threads = target == ROCJITSU_CODE_TARGET_GFX1250
+        ? k0_bench::threads / 2 : k0_bench::threads;
     const auto threads = options.gfx1250_geometry ? options.gfx1250_geometry->threads
-        : (options.gfx950_threads ? options.gfx950_threads : k0_bench::threads / 2);
-    const auto target = options.gfx950_threads
-        ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX1250;
+        : (options.gfx950_threads ? options.gfx950_threads : default_threads);
     if (options.gfx950_threads || options.gfx1250_geometry) {
         const auto [rows, columns, _] = options.gfx1250_geometry.value_or(k0_bench::launch_geometry{
             options.gfx950_tile_rows, options.gfx950_tile_columns, threads});
@@ -1381,6 +1384,17 @@ int main(int argc, char** argv)
                        {.high_addresses = true, .collect_metrics = true});
             return 0;
         }
+        if (argc == 6 && std::string_view(argv[4]) == "--gfx90a-instruction-profile") {
+            const auto name = std::string_view(argv[5]);
+            const auto& cases = k0_bench::prefetch_workloads;
+            const auto workload = std::ranges::find(cases, name, &k0_bench::workload::name);
+            if (workload == std::end(cases))
+                throw std::invalid_argument("expected a K0 prefetch fixture name");
+            check_gemm(argv[1], argv[2], argv[3], *workload,
+                       {.high_addresses = true, .collect_metrics = true,
+                        .target = ROCJITSU_CODE_TARGET_GFX90A});
+            return 0;
+        }
         if ((argc == 5 || argc == 8) && std::string_view(argv[4]) == "--gfx950-tail-grid") {
             k0_bench::launch_geometry geometry{32, 64, 256};
             if (argc == 8) {
@@ -1505,7 +1519,8 @@ int main(int argc, char** argv)
                 "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
                 "--k1-cdna gfx90a|gfx950 | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
-                "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");
+                "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge | "
+                "--gfx90a-instruction-profile PREFETCH_CASE]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

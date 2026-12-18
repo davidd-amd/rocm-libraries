@@ -148,6 +148,35 @@ and five prefetch cases. This includes 4096³. It is the same comparison
 contract used for the ten primary gfx950 images.
 [Installed solution for each comparison](k0-gfx90a-public-shortlist.tsv)
 
+## gfx90a K0 modeled instruction counts
+
+**Time wide staging on both aligned and tail workloads, and compare direct
+LDS with the register-staged control.** The wide-tail arm retained wide
+loads on the complete K blocks with aligned input. Direct LDS changed
+the number of waits and barriers in the aligned loop.
+
+| O2, device LTO off, prefetch 1 | Aligned global-memory instructions | K-tail global-memory instructions | Aligned waits | Aligned barriers |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar | 1,056 | 1,124 | 1,136 | 224 |
+| Wide A and B | 384 | 1,124 | 1,376 | 224 |
+| Wide A and B with a separate K tail | 384 | 416 | 1,328 | 224 |
+| Register-staged 32-bit LDS copy | 608 | 1,124 | 1,440 | 224 |
+| Direct 32-bit LDS copy | 608 | 1,124 | 688 | 128 |
+
+The aligned and tail fixtures are 64×64 with K of 224 and 225. The
+wide-tail arm used 1,124 global-memory instructions when B was shifted.
+The CPU model also executed all six O1 schedule images, including the
+two LLVM outputs that dropped the requested partial prologue wait. All
+100 model dispatches matched CPU GEMM and preserved D padding.
+[Instruction counts for every candidate and fixture](k0-gfx90a-model.tsv)
+
+To repeat the trace, pass `--gfx90a-instruction-profile` and a prefetch
+fixture name to the raw replay runner. Use the MI210 configuration with
+the instruction-mix plugin. The existing Python `profile_dispatch`
+helper accepts `lds_banks=False` because the bank model supports gfx950
+and gfx1250. The table reports executed instructions and leaves timing
+to the GPU comparison.
+
 ## gfx950 K0 geometry and LDS layout sweep
 
 All 1,326 settings passed CPU replay and the five prefetch checks, yielding
