@@ -103,5 +103,5 @@ for image in "${images[@]}"; do
 done
 ```
 
-[Build and replay instructions](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu) ·
+[Build and replay instructions](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu)
 [Prepare the hardware matrix](../../README.md#prepare-gfx1250-images-for-a-hardware-comparison)

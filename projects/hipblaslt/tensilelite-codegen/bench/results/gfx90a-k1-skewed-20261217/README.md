@@ -9,15 +9,14 @@ timing. The image matrix came from `4e69fc6f40d`, and the runner came from
 [Image manifest](manifest.json)
 
 Ten warmups preceded 101 rounds of single-dispatch HIP event timing for
-each route. The third launch position was about 25 µs slower across the
-three arms, so the middle half of the same-round changes spans roughly
+each route. The third launch position was slower across all three arms, so the middle half of the same-round changes spans roughly
 −14% to +15% for the identical image. Matching by launch position across
 each complete three-round rotation gives 99 comparisons per route.
 
-| Route | LTO off median GPU µs | LTO on median GPU µs | LTO on change, median (p25–p75) | Identical-image change, median (p25–p75) |
-| --- | ---: | ---: | ---: | ---: |
-| Packed | 153.44 | 154.72 | +0.63% (−0.38% to +1.91%) | −0.81% (−1.79% to +0.34%) |
-| External | 154.88 | 156.64 | +1.04% (−0.30% to +2.39%) | 0.00% (−1.13% to +1.10%) |
+| Route | LTO on change, median (p25–p75) | Identical-image change, median (p25–p75) |
+| --- | ---: | ---: |
+| Packed | +0.63% (−0.38% to +1.91%) | −0.81% (−1.79% to +0.34%) |
+| External | +1.04% (−0.30% to +2.39%) | 0.00% (−1.13% to +1.10%) |
 
 The timing differences are small relative to the control intervals.
 This run establishes correctness for the holdout and leaves the runtime

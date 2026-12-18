@@ -1,8 +1,7 @@
 # Reusing MachineCSE value numbers
 
 Reusing a lookup result avoided 369–455 searches per gfx90a request.
-The two MachineCSE passes showed zero paired-median change at the
-timer's 0.1 ms resolution. Two full-generation cases improved with
+The two MachineCSE passes showed zero paired-median change at the timer's reporting resolution. Two full-generation cases improved with
 device LTO on and BOLT off. With BOLT on, all eight timing intervals
 included zero. The change remains an experiment.
 
@@ -29,9 +28,7 @@ use the same register-analysis and wait adapter builds.
 - The phase timing covers both occurrences of MachineCSE in the
   AMDGPU pipeline. It used 40 measurements per request and build.
 - Full-generation timing used 56 interleaved pairs per case. With
-  device LTO on and BOLT off, K0 prefetch 1 and K1 saved about
-  0.95 ms and 0.91 ms by paired median, respectively. Those results
+  device LTO on and BOLT off, K0 prefetch 1 and K1 took less CPU time by paired median. Those results
   did not extend to BOLT-enabled builds.
 
-[Full parity](full-parity.tsv) · [MachineCSE timing](pass-summary.tsv) ·
-[Full timing with BOLT](bolt-summary.tsv) · [Full timing without BOLT](plain-summary.tsv)
+[Full parity](full-parity.tsv)

@@ -23,19 +23,10 @@ source and is linked into a separate copy of the register-query driver.
 
 ## CPU generation with BOLT
 
-The local alias mask and superclass change together saved
-**2.18–3.49 ms for full generation** and **0.20–0.90 ms in LLVM's
-register coalescer**. These are paired medians against a generator
+The local alias mask and superclass change together reduced full-generation CPU time and CPU time in LLVM's register coalescer. These are paired medians against a generator
 built from the stock source, on a Ryzen AI 7 PRO 350. All four
 bootstrap intervals for the combined BOLT comparison were above
 zero. The non-BOLT results were inconclusive for full generation.
-
-| gfx90a request | Device LTO | Coalescer saving | Full command saving |
-| --- | --- | ---: | ---: |
-| K0 prefetch 2 | On | 0.30 ms | 2.61 ms |
-| K0 prefetch 2 | Off | 0.20 ms | 2.18 ms |
-| K1 | On | 0.90 ms | 3.49 ms |
-| K1 | Off | 0.40 ms | 2.89 ms |
 
 The test linked each variant against the pinned ROCm SDK as a separate
 host executable. Each had its own BOLT 19.1.1 profile trained on K0
@@ -46,15 +37,12 @@ prefetch 0, 1 and 2 and K1 with device LTO on and off. The checks
 compare full assembly, assembled ELF and linked HSACO with independent
 stock LLVM, and repeat generation.
 
-[Fully paired BOLT results](fresh-bolt-summary.tsv) ·
-[Non-BOLT paired results](no-bolt-summary.tsv) ·
-[Stock parity with BOLT](clean-fresh-bolt-verify.tsv) ·
+[Fully paired BOLT results](fresh-bolt-summary.tsv)
+[Non-BOLT paired results](no-bolt-summary.tsv)
+[Stock parity with BOLT](clean-fresh-bolt-verify.tsv)
 [Stock parity without BOLT](clean-no-bolt-verify.tsv)
 
 The larger repeat used 72 full-generation pairs and 28 phase pairs
-per request and device-LTO setting. It confirmed **2.28–2.63 ms**
-less full-command CPU time and **0.20–0.30 ms** less coalescer time
-with BOLT. Both intervals for all four settings were above zero.
+per request and device-LTO setting. It confirmed lower CPU time for the full command and the coalescer with BOLT. Both intervals for all four settings were above zero.
 The two changes are available as pinned LLVM source patches.
-[Confirmation summary](confirmation-bolt-summary.tsv) ·
-[Confirmation samples](confirmation-bolt-timings.tsv)
+[Confirmation summary](confirmation-bolt-summary.tsv)

@@ -1,14 +1,11 @@
 # gfx950 K0 LDS padding, tail staging and transposing reads on MI355X
 
-Transposing B reads took **540.66 µs** on 4096³, 17.99% less GPU
-time than the 512-thread LLVM 32×64 control. The best LLVM arm took
+On 4096³, transposing B reads took 17.99% less GPU time than the 512-thread LLVM 32×64 control. The best LLVM arm took
 5.04× as much GPU time as hipBLASLt's explicit 256×256 solution
-(`63943`, 107.32 µs) by paired median.
+(`63943`) by paired median.
 
-On the 1024×1024×1025 K-tail workload, staging the partial block
-after the wide-load queue drained took **22.19 µs**. That was 40.06%
-less time than the corresponding 8-byte-padding control and 9.48%
-more than hipBLASLt's heuristic 32×32 solution (`62155`, 20.26 µs).
+On the 1024×1024×1025 K-tail workload, staging the partial block after the wide-load queue drained took 40.06% less time than the corresponding 8-byte-padding control and 9.48%
+more than hipBLASLt's heuristic 32×32 solution (`62155`).
 
 ## Correctness and timing
 
@@ -46,18 +43,18 @@ independently.
 ## Hardware counters
 
 All profiling passes repeated exact output and padding verification.
-The table reports the profiler's `SQ_LDS_BANK_CONFLICT` cycles,
-`SQ_INSTS_LDS` instructions, and `FETCH_SIZE` converted to MiB on
-4096³. All entries except the 512-thread control and hipBLASLt use the
+The table gives instruction counts and register use for 4096³. The linked
+counter receipt gives relative changes in bank-conflict cycles and memory
+fetches. All entries except the 512-thread control and hipBLASLt use the
 256-thread 32×64 tile with MFMA K=32.
 
-| Profile | LDS bank-conflict cycles | LDS instructions | Video memory fetched, MiB | VGPRs reported by rocprofv3 |
-| --- | ---: | ---: | ---: | ---: |
-| LLVM 32×64, 512 threads | 33,554,432 | 100,663,296 | 1,149.84 | 64 |
-| 32-byte B padding | 134,217,728 | 88,080,384 | 1,168.71 | 124 |
-| 8-byte B padding | 0 | 88,080,384 | 1,147.98 | 124 |
-| 8-byte B padding, transposing B reads | 33,554,432 | 37,748,736 | 702.27 | 100 |
-| hipBLASLt 256×256 | 65,536 | 3,164,160 | 198.16 | 128 |
+| Profile | LDS instructions | VGPRs reported by rocprofv3 |
+| --- | ---: | ---: |
+| LLVM 32×64, 512 threads | 100,663,296 | 64 |
+| 32-byte B padding | 88,080,384 | 124 |
+| 8-byte B padding | 88,080,384 | 124 |
+| 8-byte B padding, transposing B reads | 37,748,736 | 100 |
+| hipBLASLt 256×256 | 3,164,160 | 128 |
 
 Eight-byte padding eliminated measured bank-conflict cycles with
 scalar B reads on both profiled workloads. Transposing B reads

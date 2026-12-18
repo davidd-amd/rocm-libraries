@@ -22,10 +22,10 @@ counts for these two settings.
 
 | CPU GEMM workload | Waves | MFMA instructions | LDS instructions | Modelled conflicts, 32 B → 8 B |
 | --- | ---: | ---: | ---: | ---: |
-| Aligned 64×128×224 | 16 | 224 | 2,352 | 3,584 → 0 extra cycles |
-| K tail 64×128×225 | 16 | 256 | 3,712 | 4,096 → 0 extra cycles |
-| Misaligned K tail 64×128×225 | 16 | 256 | 3,712 | 4,096 → 0 extra cycles |
-| N edge 64×129×224 | 24 | 336 | 3,976 | 5,376 → 0 extra cycles |
+| Aligned 64×128×224 | 16 | 224 | 2,352 | 100% fewer conflict cycles |
+| K tail 64×128×225 | 16 | 256 | 3,712 | 100% fewer conflict cycles |
+| Misaligned K tail 64×128×225 | 16 | 256 | 3,712 | 100% fewer conflict cycles |
+| N edge 64×129×224 | 24 | 336 | 3,976 | 100% fewer conflict cycles |
 
 The zero-, 32-, 64- and 96-byte settings had conflicts. The other
 nine settings eliminated them. Eight bytes is the smallest setting

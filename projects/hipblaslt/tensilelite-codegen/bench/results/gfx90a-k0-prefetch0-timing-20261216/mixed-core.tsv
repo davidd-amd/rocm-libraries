@@ -1,109 +1,109 @@
-round	variant	cpu_ms	cpu4_ticks	cpu5_ticks	other_ticks
-1	both	124.32200	39	81	0
-1	combined	90.45200	86	0	0
-1	stock	94.70700	90	0	0
-2	combined	97.36400	79	13	0
-2	stock	101.65900	84	13	0
-2	both	105.15900	55	45	0
-3	both	96.78000	79	12	0
-3	stock	102.40200	97	0	0
-3	combined	104.54700	86	14	0
-4	combined	91.60000	87	0	0
-4	both	97.61800	93	0	0
-4	stock	101.34600	97	0	0
-5	both	93.89900	89	0	0
-5	stock	101.62000	84	12	0
-5	combined	94.08100	89	0	0
-6	stock	100.32500	95	0	0
-6	both	131.11300	17	109	0
-6	combined	101.44400	97	0	0
-7	combined	98.96200	94	0	0
-7	stock	103.11800	85	12	0
-7	both	97.93000	93	0	0
-8	combined	106.23700	57	44	0
-8	both	103.66900	99	0	0
-8	stock	108.58100	89	14	0
-9	combined	101.65400	97	0	0
-9	stock	104.80900	100	0	0
-9	both	105.52700	88	12	0
-10	stock	106.70600	87	14	0
-10	both	97.74200	93	0	0
-10	combined	96.37300	92	0	0
-11	stock	99.87400	95	0	0
-11	combined	94.93000	90	0	0
-11	both	106.33500	55	46	0
-12	stock	99.82300	83	11	0
-12	both	91.82700	87	0	0
-12	combined	90.03300	85	0	0
-13	combined	90.90200	75	11	0
-13	both	88.89700	84	0	0
-13	stock	93.48100	76	12	0
-14	both	91.69000	75	12	0
-14	stock	91.32300	87	0	0
-14	combined	89.01200	85	0	0
-15	stock	94.62300	90	0	0
-15	combined	93.93900	76	13	0
-15	both	90.46400	85	0	0
-16	both	96.53700	79	12	0
-16	stock	108.35400	91	12	0
-16	combined	117.22700	112	0	0
-17	both	127.44600	122	0	0
-17	combined	102.75900	98	0	0
-17	stock	144.68900	140	0	0
-18	stock	115.87100	111	0	0
-18	both	100.83100	96	0	0
-18	combined	97.78600	80	13	0
-19	combined	97.38100	80	12	0
-19	stock	107.00800	88	13	0
-19	both	99.49100	95	0	0
-20	both	98.14100	94	0	0
-20	stock	99.33500	95	0	0
-20	combined	95.03800	91	0	0
-21	stock	103.33500	86	12	0
-21	combined	98.85900	82	12	0
-21	both	97.43100	93	0	0
-22	both	95.95400	91	0	0
-22	combined	96.61700	93	0	0
-22	stock	102.78100	98	0	0
-23	combined	104.07000	87	12	0
-23	both	102.42500	98	0	0
-23	stock	104.98200	100	0	0
-24	combined	102.53100	98	0	0
-24	stock	108.22400	89	13	0
-24	both	103.20700	98	0	0
-25	combined	105.24500	101	0	0
-25	both	110.83000	93	13	0
-25	stock	116.41600	66	45	0
-26	combined	98.84700	94	0	0
-26	both	98.11200	93	0	0
-26	stock	103.55200	98	0	0
-27	combined	98.13300	93	0	0
-27	stock	112.15500	61	45	0
-27	both	98.78500	94	0	0
-28	both	93.33800	89	0	0
-28	combined	92.68700	89	0	0
-28	stock	97.04900	92	0	0
-29	combined	92.88600	88	0	0
-29	both	95.16100	91	0	0
-29	stock	101.52200	83	13	0
-30	both	98.86400	81	12	0
-30	combined	94.43700	77	13	0
-30	stock	100.71200	83	13	0
-31	stock	100.18300	82	13	0
-31	both	97.37700	80	13	0
-31	combined	94.93200	78	13	0
-32	stock	91.75400	88	0	0
-32	combined	95.28700	79	12	0
-32	both	96.82100	79	12	0
-33	combined	90.60200	86	0	0
-33	stock	154.29500	6	144	0
-33	both	91.96600	88	0	0
-34	stock	94.83900	90	0	0
-34	combined	192.70500	0	188	0
-34	both	113.34000	48	61	0
-35	both	93.10600	76	12	0
-35	stock	107.57100	90	13	0
-35	combined	91.28100	74	12	0
-36	both	92.26700	75	12	0
-36	combined	90.77500	75	12	0
-36	stock	94.28600	76	13	0
+round	variant	cpu4_ticks	cpu5_ticks	other_ticks
+1	both	39	81	0
+1	combined	86	0	0
+1	stock	90	0	0
+2	combined	79	13	0
+2	stock	84	13	0
+2	both	55	45	0
+3	both	79	12	0
+3	stock	97	0	0
+3	combined	86	14	0
+4	combined	87	0	0
+4	both	93	0	0
+4	stock	97	0	0
+5	both	89	0	0
+5	stock	84	12	0
+5	combined	89	0	0
+6	stock	95	0	0
+6	both	17	109	0
+6	combined	97	0	0
+7	combined	94	0	0
+7	stock	85	12	0
+7	both	93	0	0
+8	combined	57	44	0
+8	both	99	0	0
+8	stock	89	14	0
+9	combined	97	0	0
+9	stock	100	0	0
+9	both	88	12	0
+10	stock	87	14	0
+10	both	93	0	0
+10	combined	92	0	0
+11	stock	95	0	0
+11	combined	90	0	0
+11	both	55	46	0
+12	stock	83	11	0
+12	both	87	0	0
+12	combined	85	0	0
+13	combined	75	11	0
+13	both	84	0	0
+13	stock	76	12	0
+14	both	75	12	0
+14	stock	87	0	0
+14	combined	85	0	0
+15	stock	90	0	0
+15	combined	76	13	0
+15	both	85	0	0
+16	both	79	12	0
+16	stock	91	12	0
+16	combined	112	0	0
+17	both	122	0	0
+17	combined	98	0	0
+17	stock	140	0	0
+18	stock	111	0	0
+18	both	96	0	0
+18	combined	80	13	0
+19	combined	80	12	0
+19	stock	88	13	0
+19	both	95	0	0
+20	both	94	0	0
+20	stock	95	0	0
+20	combined	91	0	0
+21	stock	86	12	0
+21	combined	82	12	0
+21	both	93	0	0
+22	both	91	0	0
+22	combined	93	0	0
+22	stock	98	0	0
+23	combined	87	12	0
+23	both	98	0	0
+23	stock	100	0	0
+24	combined	98	0	0
+24	stock	89	13	0
+24	both	98	0	0
+25	combined	101	0	0
+25	both	93	13	0
+25	stock	66	45	0
+26	combined	94	0	0
+26	both	93	0	0
+26	stock	98	0	0
+27	combined	93	0	0
+27	stock	61	45	0
+27	both	94	0	0
+28	both	89	0	0
+28	combined	89	0	0
+28	stock	92	0	0
+29	combined	88	0	0
+29	both	91	0	0
+29	stock	83	13	0
+30	both	81	12	0
+30	combined	77	13	0
+30	stock	83	13	0
+31	stock	82	13	0
+31	both	80	13	0
+31	combined	78	13	0
+32	stock	88	0	0
+32	combined	79	12	0
+32	both	79	12	0
+33	combined	86	0	0
+33	stock	6	144	0
+33	both	88	0	0
+34	stock	90	0	0
+34	combined	0	188	0
+34	both	48	61	0
+35	both	76	12	0
+35	stock	90	13	0
+35	combined	74	12	0
+36	both	75	12	0
+36	combined	75	12	0
+36	stock	76	13	0

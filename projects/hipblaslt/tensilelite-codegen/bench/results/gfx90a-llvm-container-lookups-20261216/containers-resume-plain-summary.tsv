@@ -1,9 +1,0 @@
-lto	case	candidate	median_saved_ms	ci_low	ci_high
-off	k0-pgr0	next/containers/clean	-0.3890	-1.3140	1.7360
-off	k0-pgr1	next/containers/clean	-0.6040	-4.7370	3.0340
-off	k0-pgr2	next/containers/clean	2.0130	0.6840	3.0620
-off	k1	next/containers/clean	0.9025	0.3085	1.7740
-on	k0-pgr0	next/containers/clean	-0.0175	-0.6810	0.4850
-on	k0-pgr1	next/containers/clean	-0.5830	-2.4000	0.5460
-on	k0-pgr2	next/containers/clean	-1.3605	-2.6680	-0.1270
-on	k1	next/containers/clean	-0.0415	-1.3690	1.6180

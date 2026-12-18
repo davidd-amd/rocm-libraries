@@ -12,13 +12,13 @@ including padding. Each timing comparison used 31 paired rounds after
 10 warmups, with a duplicate of the 32×32 image in the same run.
 The library version code was `100400`, revision `9811f2ea`.
 
-| hipBLASLt selection | Workload | Launches per sample | 32×32 GPU µs | 32×64 GPU µs | hipBLASLt GPU µs | 32×64 paired change vs 32×32 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Heuristic 62155, 32×32 | Aligned | 64 | 23.82 | 23.64 | 21.90 | −0.75% |
-| Heuristic 62155, 32×32 | Short K | 256 | 6.95 | 6.86 | 5.79 | −1.24% |
-| Heuristic 62155, 32×32 | K tail | 32 | 39.91 | 38.16 | 23.15 | −4.32% |
-| Heuristic 62155, 32×32 | Large | 2 | 808.56 | 796.22 | 950.53 | −2.13% |
-| Explicit 63943, 256×256 | Large | 2 | 816.96 | 798.28 | 117.80 | −2.43% |
+| hipBLASLt selection | Workload | Launches per sample | 32×64 paired change vs 32×32 |
+| --- | --- | ---: | ---: |
+| Heuristic 62155, 32×32 | Aligned | 64 | −0.75% |
+| Heuristic 62155, 32×32 | Short K | 256 | −1.24% |
+| Heuristic 62155, 32×32 | K tail | 32 | −4.32% |
+| Heuristic 62155, 32×32 | Large | 2 | −2.13% |
+| Explicit 63943, 256×256 | Large | 2 | −2.43% |
 
 Against explicit algorithm `63943`, the middle half of the 32×64
 paired change was −3.58% to −1.43%. The duplicate 32×32 image ranged
@@ -44,7 +44,6 @@ collections on MI355X. The paired times above were measured on MI350X.
 | Waves dispatched | 65,536 | 65,536 | 1,024 |
 | MFMA instructions | 16,777,216 | 16,777,216 | 8,388,608 |
 | LDS instructions | 100,663,296 | 100,663,296 | 3,164,160 |
-| Video memory fetched, MiB | 1,547.15 | 1,144.91 | 198.16 |
 
 The 32×64 kernel fetched 26% less from video memory. It halved the
 workgroup count by doubling the waves in each workgroup, so its total

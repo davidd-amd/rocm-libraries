@@ -1,9 +1,9 @@
-device_lto	request	pairs	live_interval_ms	stacked_ms	median_saved_ms	ci_low_ms	ci_high_ms
-off	k0-pgr0	64	89.3370	88.1805	1.1495	0.7030	1.9880
-off	k0-pgr1	64	92.6035	92.4430	0.5770	0.2985	1.1025
-off	k0-pgr2	64	100.9455	99.8530	0.9180	0.5000	1.2868
-off	k1	64	97.5405	96.8080	0.5445	0.1090	1.2050
-on	k0-pgr0	64	85.1145	83.9560	1.3430	1.0710	1.7380
-on	k0-pgr1	64	89.1890	88.6395	0.2990	-0.5655	1.1969
-on	k0-pgr2	64	100.0450	101.0830	-1.2445	-1.8035	-0.2420
-on	k1	64	102.1925	103.0510	-1.2880	-2.0130	-0.5630
+device_lto	request	pairs	median_saved_pct_of_reference_median	ci_low_pct_of_reference_median	ci_high_pct_of_reference_median
+off	k0-pgr0	64	1.2867	0.7869	2.2253
+off	k0-pgr1	64	0.6231	0.3223	1.1906
+off	k0-pgr2	64	0.9094	0.4953	1.2747
+off	k1	64	0.5582	0.1117	1.2354
+on	k0-pgr0	64	1.5779	1.2583	2.0420
+on	k0-pgr1	64	0.3352	-0.6340	1.3420
+on	k0-pgr2	64	-1.2439	-1.8027	-0.2419
+on	k1	64	-1.2604	-1.9698	-0.5509

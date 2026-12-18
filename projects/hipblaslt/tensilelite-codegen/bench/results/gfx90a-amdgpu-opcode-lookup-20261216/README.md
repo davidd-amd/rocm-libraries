@@ -1,7 +1,6 @@
 # AMDGPU opcode lookup on gfx90a
 
-Caching opcode lookups saved **0.34–0.45 ms** in isolated replay with
-BOLT. The full C++ generation benchmark showed mixed results and all
+Caching opcode lookups reduced CPU time in isolated replay with BOLT. The full C++ generation benchmark showed mixed results and all
 four paired timing intervals included zero. The cache remains an
 experiment.
 
@@ -11,13 +10,6 @@ opcodes into encoding opcodes. The probe wraps LLVM's
 entries indexed by opcode and hardware generation. It reuses the stock
 lookup on every miss. The cache avoided **93.6–95.9%** of the table
 lookups across the eight gfx90a kernel and device-LTO combinations.
-
-| Request | Device LTO | BOLT replay saving | Full BOLT command saving |
-| --- | --- | ---: | ---: |
-| K0 prefetch 2 | On | 0.43 ms | −0.79 ms |
-| K0 prefetch 2 | Off | 0.34 ms | 0.69 ms |
-| K1 | On | 0.45 ms | 0.33 ms |
-| K1 | Off | 0.37 ms | 1.17 ms |
 
 Positive values are median paired CPU savings. Replay used 40 pairs
 per configuration and averaged 20 executions of each captured lookup
@@ -43,8 +35,8 @@ Apply [the trace patch](capture-opcodes.patch) to the probe to capture
 a sequence with `TL_MC_OPCODE_TRACE=/path/to/trace.bin`. Replay takes
 that file and the number of iterations as arguments.
 
-[Pinned LLVM source](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/Target/AMDGPU/Utils/AMDGPUBaseInfo.cpp#L793) ·
-[BOLT lookup timing](opcode-replay-bolt-summary.tsv) ·
-[Full BOLT timing](opcode-bolt-summary.tsv) ·
-[Full non-BOLT timing](opcode-plain-summary.tsv) ·
+[Pinned LLVM source](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/Target/AMDGPU/Utils/AMDGPUBaseInfo.cpp#L793)
+[BOLT lookup timing](opcode-replay-bolt-summary.tsv)
+[Full BOLT timing](opcode-bolt-summary.tsv)
+[Full non-BOLT timing](opcode-plain-summary.tsv)
 [BOLT parity and lookup counts](opcode-bolt-verify.tsv)

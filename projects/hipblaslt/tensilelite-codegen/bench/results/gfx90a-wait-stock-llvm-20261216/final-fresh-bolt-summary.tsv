@@ -1,9 +1,9 @@
-lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
-off	k0-pgr0	generation	wait-final	36	106.41350	105.15900	1.10800	0.38700	1.81000
-off	k0-pgr1	generation	wait-final	36	109.37550	108.93600	0.74900	-0.70400	2.30531
-off	k0-pgr2	generation	wait-final	36	125.87300	119.87300	3.10450	0.17200	5.01350
-off	k1	generation	wait-final	36	114.79050	112.94500	2.28400	0.84200	3.47400
-on	k0-pgr0	generation	wait-final	36	114.93500	114.13350	1.87500	0.91700	2.94600
-on	k0-pgr1	generation	wait-final	36	125.10100	121.60700	3.07050	0.89800	5.09400
-on	k0-pgr2	generation	wait-final	36	122.01400	117.98150	3.63500	2.06400	5.10700
-on	k1	generation	wait-final	36	117.39200	114.46550	2.73550	2.50600	3.07350
+lto	request	phase	candidate	rounds	paired_savings_pct_of_reference_median	paired_bootstrap_low_pct_of_reference_median	paired_bootstrap_high_pct_of_reference_median
+off	k0-pgr0	generation	wait-final	36	1.0412	0.3637	1.7009
+off	k0-pgr1	generation	wait-final	36	0.6848	-0.6437	2.1077
+off	k0-pgr2	generation	wait-final	36	2.4664	0.1366	3.9830
+off	k1	generation	wait-final	36	1.9897	0.7335	3.0264
+on	k0-pgr0	generation	wait-final	36	1.6314	0.7978	2.5632
+on	k0-pgr1	generation	wait-final	36	2.4544	0.7178	4.0719
+on	k0-pgr2	generation	wait-final	36	2.9792	1.6916	4.1856
+on	k1	generation	wait-final	36	2.3302	2.1347	2.6182

@@ -19,16 +19,15 @@ selections completed verification. The explicit selection applies to
 [Image manifest](manifest.json) · [Earlier comparison](../gfx950-k0-32x64-confirm-20261217/README.md)
 
 Each comparison used 31 paired rounds after ten warmups, with batched
-stream events and a duplicate of the 512-thread LLVM image. Times are
-median GPU microseconds per launch. hipBLASLt version `100400`,
+stream events and a duplicate of the 512-thread LLVM image. Percentages in the table compare median GPU time with the selected hipBLASLt solution. hipBLASLt version `100400`,
 revision `9811f2ea`, selected algorithm `62155` (32×32) by heuristic
 and algorithm `63943` (256×256) when explicitly requested.
 
-| Workload | hipBLASLt algorithm | Launches per sample | LLVM 32×32 | LLVM 32×64, 512 threads | LLVM 32×64, 256 threads, K=16 | LLVM 32×64, 256 threads, K=32 | hipBLASLt |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Large | 62155 | 2 | 694.45 | 665.81 | 707.93 | 760.03 | 809.67 |
-| Large | 63943 | 2 | 688.83 | 662.23 | 702.45 | 752.25 | 102.32 |
-| K tail | 62155 | 32 | 35.15 | 33.71 | 40.43 | 39.47 | 20.44 |
+| Workload | hipBLASLt algorithm | Launches per sample | LLVM 32×32 vs hipBLASLt | LLVM 32×64, 512 threads vs hipBLASLt | LLVM 32×64, 256 threads, K=16 vs hipBLASLt | LLVM 32×64, 256 threads, K=32 vs hipBLASLt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Large | 62155 | 2 | −14.23% | −17.77% | −12.57% | −6.13% |
+| Large | 63943 | 2 | +573.21% | +547.21% | +586.52% | +635.19% |
+| K tail | 62155 | 32 | +71.97% | +64.92% | +97.80% | +93.10% |
 
 For `large` with explicit algorithm `63943`, the middle half of
 paired changes was +5.42% to +6.70% for 256 versus 512 threads at
@@ -45,15 +44,13 @@ counterpart and remained 16.92% slower than the 512-thread image.
 Each counter pass verified all four LLVM images against CPU GEMM and
 algorithm `63943`. The trace distinguished the two 256-thread images
 by their runner dispatch order, with matching grid and workgroup
-dimensions. Video memory fetches use the profiler's `FETCH_SIZE`
-metric, converted from KiB to MiB.
+dimensions. The counter receipt reports relative changes in memory fetches.
 
 | Per 4096³ GEMM | LLVM 32×32 | LLVM 32×64, 512 threads | LLVM 32×64, 256 threads, K=16 | LLVM 32×64, 256 threads, K=32 | hipBLASLt 63943 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Waves | 65,536 | 65,536 | 32,768 | 32,768 | 1,024 |
 | MFMA instructions | 16,777,216 | 16,777,216 | 16,777,216 | 8,388,608 | 8,388,608 |
 | LDS instructions | 100,663,296 | 100,663,296 | 92,274,688 | 88,080,384 | 3,164,160 |
-| Video memory fetched, MiB | 1,551.49 | 1,142.30 | 1,149.75 | 1,165.15 | 198.16 |
 
 The narrower workgroup leaves video memory traffic close to the
 512-thread control and raises VGPR use. The wider MFMA reaches the

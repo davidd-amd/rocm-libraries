@@ -70,7 +70,7 @@ K0-specific staging, publication, tail and LDS flags leave K1 unchanged.
 Use its LTO and backend build profiles for comparisons. The larger-tile
 LLVM diagnostics and rocKE split-K keep their separate launch and
 benchmark paths. [Larger tiles](#performance-of-diagnostic-llvm-geometries-on-mi350x)
-· [rocKE comparison](#compare-the-rocke-split-k-prototype-on-gfx942-and-gfx950)
+[rocKE comparison](#compare-the-rocke-split-k-prototype-on-gfx942-and-gfx950)
 
 The full gfx90a K0 compiler matrix has an offline assembly and launch ABI audit for all four O1/O2 and device LTO combinations. [Results and replay](results/gfx90a-k0-compiler-matrix-20261217/README.md)
 
@@ -560,24 +560,21 @@ is 48 paired rounds. Set `TL_BOLT_BENCHMARK_ROUNDS` to change it.
 Each run prints a fresh directory under `$build_on/host-bolt/` containing
 the optimized binaries, checked artifacts and raw `timings.tsv`.
 The sibling CPU activity for each timing case is in `timing-context.tsv`.
-On the test host, keeping the sibling busy added about 31 ms to the same
-pinned K0 invocation. [SMT timing experiment](results/gfx90a-timing-smt-20261216/README.md)
+On the test host, keeping the sibling busy increased median K0 CPU time by about 25%. [SMT timing experiment](results/gfx90a-timing-smt-20261216/README.md)
 The target reuses verified BOLT outputs when the adapter executables,
 BOLT tools and artifact producer match. Editing the timing or test
-workflow keeps those artifacts available. On the test host, preparation
-took **64.37 seconds cold and 0.21 seconds warm**. Both runs repeated
-all eight stock artifact checks and used 32 paired timing rounds per case.
-A final rerun reused the same binaries in 0.38 seconds, repeated all
-eight checks and measured BOLT CPU generation savings of 6.40–9.88 ms.
+workflow keeps those artifacts available. Warm preparation took over 99% less time than cold preparation. Both runs
+repeated all eight stock artifact checks and used 32 paired rounds per case.
+A warm rerun repeated all eight checks and measured lower CPU time with BOLT.
 [Final warm timing results](results/gfx90a-bolt-cache-20261216/post-reuse-host-summary.tsv)
-[Artifact hashes](results/gfx90a-bolt-cache-20261216/verification.tsv) ·
-[Timings](results/gfx90a-bolt-cache-20261216/timings.tsv) ·
+[Artifact hashes](results/gfx90a-bolt-cache-20261216/verification.tsv)
+[Timings](results/gfx90a-bolt-cache-20261216/timings.tsv)
 [CPU activity](results/gfx90a-bolt-cache-20261216/timing-context.tsv)
 
 Set `TL_BOLT_REUSE_ARTIFACTS=OFF` to collect a fresh training profile and
 rebuild both optimized executables.
-The opt-out check rebuilt both BOLT binaries in 68.08 seconds and
-repeated all eight parity checks with 16 timing rounds per case.
+The opt-out check rebuilt both BOLT binaries and repeated all eight parity
+checks with 16 timing rounds per case.
 [Opt-out verification](results/gfx90a-bolt-cache-20261216/opt-out-verification.tsv)
 
 A four-request training experiment included all K0 prefetch settings
@@ -589,13 +586,6 @@ On the Ryzen AI 7 PRO 350 test host, BOLT reduced median paired CPU time
 by 10.4–13.9% with device LTO on and 11.8–12.8% with it off. The
 comparison used 48 interleaved rounds per request and timed each complete
 CLI process. Both adapter binaries ran with LLVM's wait pass disabled.
-
-| gfx90a request | Device LTO | Original host binary | BOLT host binary |
-| --- | --- | ---: | ---: |
-| K0 prefetch 2 | On | 98.85 ms | 87.92 ms |
-| K1 | On | 93.18 ms | 83.29 ms |
-| K0 prefetch 2 | Off | 114.85 ms | 101.13 ms |
-| K1 | Off | 120.50 ms | 106.68 ms |
 
 The BOLT executables also matched the independent stock LLVM generator's
 full assembly, assembled ELF and linked HSACO for K0 prefetch 0, 1 and 2
@@ -616,8 +606,7 @@ profile. The table shows the median paired CPU-time reduction from
 
 The backend still took the most CPU time. LLVM pass timings identified
 SelectionDAG instruction selection among its largest passes. A BOLT
-build with function ordering disabled took 0.7–1.2 ms longer than the
-existing layout across the four profiled cases. Alternative layouts,
+build with function ordering disabled took longer than the existing layout across the four profiled cases. Alternative layouts,
 huge pages, early IR simplification, and narrower DAG combiner settings
 showed no consistent CPU gain. Disabling the DAG combiner changed every
 tested assembly file, so the workflow keeps the existing LLVM passes
@@ -629,17 +618,9 @@ matched stock LLVM through assembly, ELF and linked HSACO in both builds.
 
 ### SelectionDAG time after BOLT
 
-LLVM's nested SelectionDAG timers on the BOLT host binary attributed
-3.3–3.8 ms to the two main combine passes per request. The later pass
-was the largest single phase. The table reports median CPU time over
-24 fresh processes per case, using the ROCm 7.2.4 SDK.
-
-| gfx90a request | Device LTO | Before type legalization | After DAG legalization | DAG scheduling | Pattern matching phase | All named DAG phases |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| K0 prefetch 2 | On | 1.60 ms | 2.00 ms | 1.40 ms | 1.30 ms | 8.20 ms |
-| K1 | On | 1.45 ms | 2.30 ms | 1.40 ms | 1.30 ms | 8.20 ms |
-| K0 prefetch 2 | Off | 1.50 ms | 2.00 ms | 1.40 ms | 1.30 ms | 7.90 ms |
-| K1 | Off | 1.30 ms | 2.00 ms | 1.40 ms | 1.30 ms | 7.80 ms |
+The later combine pass was the largest SelectionDAG phase in the BOLT
+profile. The measurements used 24 fresh processes per case and the ROCm
+7.2.4 SDK.
 
 CPU symbol samples highlighted the instruction matcher, known-bit queries,
 legalization, and topological ordering. Skipping either main combine pass
@@ -674,23 +655,13 @@ legalizer calls by 80–84% with the same DAG traversal. Each mode used
 the same executable within each device LTO build. Both executables used
 a fresh BOLT profile trained on K0 and K1 across all six modes.
 
-None of the changes consistently reduced generation CPU time. The table
-shows the median paired CPU-time difference from the control across 24
-randomized rounds per request on a Ryzen AI 7 PRO 350. Negative values
-mean less CPU time. Across 12 separate rounds with nested LLVM timers,
-the median paired change in the post-legalization pass itself was at
-most 0.1 ms in either direction.
+None of the changes consistently reduced generation CPU time across
+24 randomized rounds per request on a Ryzen AI 7 PRO 350. In 12 separate
+rounds with nested LLVM timers, the post-legalization pass changes were
+close to the timer's reporting resolution.
 
-| Post-legalization change | K0 prefetch 2, LTO on | K0 prefetch 2, LTO off | K1, LTO on | K1, LTO off |
-| --- | ---: | ---: | ---: | ---: |
-| Compute store limit on first use | −0.13 ms | −0.36 ms | −0.13 ms | +0.13 ms |
-| Skip register and target-constant legalization | −0.09 ms | +0.36 ms | −0.19 ms | −0.22 ms |
-| Compute store limit on first use and skip leaves | +0.12 ms | −0.37 ms | −0.42 ms | +0.06 ms |
-| Recheck inserted or updated nodes | +0.29 ms | +0.24 ms | −1.46 ms | +0.27 ms |
-| Recheck inserted or updated nodes and compute store limit on first use | +0.41 ms | +0.77 ms | −0.14 ms | −0.36 ms |
-
-In a separate 48-pair K1 rerun, rechecking inserted or updated nodes
-saved 1.21 ms with LTO on and cost 1.84 ms with LTO off. The change was
+In a separate 48-pair K1 rerun, rechecking inserted or updated nodes reduced median CPU time with LTO on
+and increased it with LTO off. The change was
 faster in 26 of 48 rounds with LTO on and 14 of 48 rounds with LTO off.
 The generator continues to use the SDK combiner. On revision
 `3e727d885ff`, the separate 48-pair CMake workflow measured a 10.9–12.0%
@@ -719,24 +690,11 @@ The second probe also reused any input mask that was already all ones.
 Both experiments were scoped to the first DAG combiner pass.
 [Pinned ROCm demanded-bit analysis](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp#L1161)
 
-Neither probe consistently reduced generation CPU time. The table shows
-the median paired difference from the control over 32 randomized rounds
-per request. All modes ran in the same executable within each device
-LTO build. Both executables used a fresh BOLT 19.1.1 profile trained on
-K0 and K1 in all three modes. Negative changes mean less CPU time.
-
-| gfx90a request | Device LTO | Control early pass | Borrow masks | Also reuse all-ones masks |
-| --- | --- | ---: | ---: | ---: |
-| K0 prefetch 2 | On | 1.7 ms | +0.130 ms | −0.143 ms |
-| K0 prefetch 2 | Off | 1.5 ms | +0.353 ms | +0.378 ms |
-| K1 | On | 1.6 ms | +0.060 ms | −0.070 ms |
-| K1 | Off | 1.4 ms | −0.645 ms | +0.412 ms |
-
-The two rightmost columns measure the complete generation command.
-In 16 separate pass-timed rounds per request, the median paired change
-within the first combine pass was 0.0 ms at the timer's 0.1 ms reporting
-resolution for both probes in all four cases. The generator continues
-to use the ROCm SDK combiner.
+Neither probe consistently reduced generation CPU time across 32 randomized
+rounds per request. All modes shared an executable within each device LTO
+build. Both executables used a fresh BOLT 19.1.1 profile trained on K0 and K1
+in all three modes. Separate pass measurements showed no median change
+within the first combine pass at the timer's reporting resolution.
 
 The BOLT CMake target reran on revision `2c52261bfba`. The BOLT wait
 adapter and both probes produced repeatable output for K0 prefetch 0,
@@ -764,26 +722,12 @@ For K0 prefetch 2 and K1, that cut the number of arrays allocated by
 value type within each block. That eliminated 49–52% of register-class
 lookups for the same requests.
 
-The table shows the median paired CPU-time difference from the control.
-Negative values mean less CPU time. The tests used the same executable
-within each LTO build and a fresh BOLT 19.1.1 profile trained on both
-kernels in all three modes. There were 16 scheduling-timer rounds and
-32 end-to-end rounds per request on a Ryzen AI 7 PRO 350.
-
-| gfx90a request | Device LTO | Lazy arrays, scheduling | Lazy arrays, whole command | Cache copy costs, scheduling | Cache copy costs, whole command |
-| --- | --- | ---: | ---: | ---: | ---: |
-| K0 prefetch 2 | On | −0.20 ms | −0.23 ms | −0.10 ms | −0.11 ms |
-| K0 prefetch 2 | Off | −0.30 ms | −0.26 ms | 0.00 ms | +0.10 ms |
-| K1 | On | −0.30 ms | −0.43 ms | −0.10 ms | −0.02 ms |
-| K1 | Off | −0.25 ms | −0.46 ms | 0.00 ms | −0.13 ms |
-
-A second sweep of 48 end-to-end pairs and 24 scheduling-timer pairs per
-request measured a 0.20–0.35 ms saving inside scheduling for lazy
-allocation. The pass timer reports in 0.1 ms steps, and the measured
-saving is roughly 0.3% of full generation time. The full generation
-command saved 0.20–0.60 ms in three cases and took 0.34 ms longer for K1
-with LTO off. Copy-cost caching showed no consistent end-to-end improvement
-in the first sweep.
+The tests shared an executable within each LTO build and a fresh BOLT 19.1.1
+profile trained on both kernels in all three modes. In a second sweep,
+scheduling savings from lazy allocation amounted to roughly 0.3% of full
+generation time and were close to the pass timer's reporting resolution.
+Full generation improved in three cases and regressed for K1 with LTO off.
+Copy-cost caching showed no consistent end-to-end improvement.
 
 The `gfx90a-host-bolt` CMake target reran on revision `bdc5487f4c3`.
 The BOLT adapter and both probes produced repeatable assembly for
@@ -797,8 +741,7 @@ copy-cost caching with `TL_SCHED_MODE=alternative`. Set
 `TL_SCHED_COUNTS=1` for operation counts. Codegen continues to use the
 pinned SDK scheduler by default.
 [Probe patch](results/gfx90a-selectiondag-scheduling-20261216/llvm-scheduler-probes.patch)
-[Paired timings](results/gfx90a-selectiondag-scheduling-20261216/timings.tsv)
-[Confirmation timings](results/gfx90a-selectiondag-scheduling-20261216/confirmation-timings.tsv)
+
 [Operation counts](results/gfx90a-selectiondag-scheduling-20261216/operation-counts.tsv)
 
 ### SelectionDAG pattern matching on gfx90a
@@ -819,19 +762,10 @@ backtracking snapshots directly in the scope stack, avoiding
 5,131–5,308 extra snapshot copies per request. Both probes used the
 same generated pattern tables and preserved the order of pattern tests.
 
-Neither probe consistently improved CPU generation time. The table
-shows median paired differences from the control in the same
-executable. Negative values mean less CPU time. The tests used a
+Neither probe consistently improved CPU generation time against the control in the same executable. The tests used a
 fresh BOLT 19.1.1 profile trained on both kernels in all three modes,
 with 32 generation rounds and 16 separate instruction-selection timer
 rounds per request on a Ryzen AI 7 PRO 350.
-
-| gfx90a request | Device LTO | Switch cache, selection | Switch cache, whole command | In-place scope, selection | In-place scope, whole command |
-| --- | --- | ---: | ---: | ---: | ---: |
-| K0 prefetch 2 | On | +0.10 ms | −0.50 ms | 0.00 ms | −0.06 ms |
-| K0 prefetch 2 | Off | +0.10 ms | +0.56 ms | +0.05 ms | +0.10 ms |
-| K1 | On | +0.05 ms | +0.33 ms | −0.05 ms | −0.34 ms |
-| K1 | Off | 0.00 ms | −0.18 ms | 0.00 ms | −0.16 ms |
 
 The selection timer includes selection work outside the interpreter.
 The switch cache showed no improvement in that timer across the four
@@ -852,7 +786,6 @@ and `TL_MATCH_MODE=alternative` enables in-place scope snapshots.
 [Probe patch](results/gfx90a-selectiondag-pattern-matching-20261216/llvm-matcher-probes.patch)
 [Profile samples](results/gfx90a-selectiondag-pattern-matching-20261216/profile-samples.tsv)
 [Operation counts](results/gfx90a-selectiondag-pattern-matching-20261216/operation-counts.tsv)
-[Paired timings](results/gfx90a-selectiondag-pattern-matching-20261216/timings.tsv)
 
 ### SelectionDAG instruction emission on gfx90a
 
@@ -894,28 +827,14 @@ executable. The tests used 28 paired generation rounds and 16 separate
 instruction-creation timer rounds per request. Negative values mean
 less CPU time.
 
-Combining the first four changes saved a median 0.10 ms in the
-instruction-creation timer in all four cases. Whole-command effects
-varied from 1.06 ms faster to 0.12 ms slower. Reserving the register map
-saved 0.05–0.10 ms in emission but increased the final table capacity.
+Combining the first four changes reduced instruction-creation time in all
+four cases. Reserving the register map reduced emission time but increased
+the final table capacity.
 
-| gfx90a request | Device LTO | Cache, emission | Cache, whole command | All six changes, emission | All six changes, whole command |
-| --- | --- | ---: | ---: | ---: | ---: |
-| K0 prefetch 2 | On | −0.10 ms | +0.49 ms | −0.20 ms | +0.50 ms |
-| K0 prefetch 2 | Off | −0.10 ms | +0.12 ms | −0.20 ms | −0.31 ms |
-| K1 | On | −0.10 ms | −0.05 ms | −0.10 ms | −0.40 ms |
-| K1 | Off | −0.10 ms | +0.19 ms | −0.10 ms | −0.63 ms |
-
-The per-block cache saved 0.10 ms inside instruction creation in all
-four cases. The full combination saved 0.10–0.20 ms. Neither showed
-an end-to-end gain in every case in this sweep.
-
-A confirmation sweep used 40 generation pairs and 24 instruction-
-creation timer pairs per request. It reproduced a 0.10 ms emission
-saving for the cache and a 0.10–0.20 ms saving for the full combination.
-The full combination reduced generation time in three cases and added
-0.59 ms for K1 with LTO off. The cache also had mixed whole-command
-results. Both changes remain bench probes.
+The confirmation sweep used 40 generation pairs and 24 instruction-creation
+timer pairs per request. The full combination reduced generation time in
+three cases and increased it for K1 with LTO off. The per-block cache also
+had mixed whole-command results. Both changes remain bench probes.
 
 On revision `1590fcecabd`, the standard `gfx90a-host-bolt` target
 passed. The probes passed 216 initial assembly comparisons across
@@ -937,13 +856,10 @@ host object overlays and linked ahead of the SDK SelectionDAG archive.
 [Emission probe patch](results/gfx90a-selectiondag-instruction-emission-20261216/emitter-probes.patch)
 [Register-class probe patch](results/gfx90a-selectiondag-instruction-emission-20261216/register-class-probes.patch)
 [Profile samples](results/gfx90a-selectiondag-instruction-emission-20261216/profile-samples.tsv)
-[Emission timings](results/gfx90a-selectiondag-instruction-emission-20261216/emitter-timings.tsv)
-[Register-class timings](results/gfx90a-selectiondag-instruction-emission-20261216/register-class-timings.tsv)
-[Confirmation timings](results/gfx90a-selectiondag-instruction-emission-20261216/confirmation-timings.tsv)
 
 ### Local LLVM CPU batch on gfx90a
 
-The standalone LLVM patch saved 1.94–3.24 ms of CPU time per gfx90a
+The standalone LLVM patch reduced CPU time for every measured gfx90a
 generation request with BOLT. The patch visits only physical registers
 written in the current block. Their definitions and uses still produce
 the same assembly and linked code objects.
@@ -953,21 +869,12 @@ combined build uses runtime probe controls. The standalone build uses
 the clean LLVM patch. K0 uses wide staging with prefetch 2 here. The
 parity matrices also cover K0 prefetch 0 and 1.
 
-| gfx90a request | Device LTO | Combined probes, BOLT | Standalone liveness, BOLT | Standalone liveness, no BOLT |
-| --- | --- | ---: | ---: | ---: |
-| K0 prefetch 2 | on | 5.27 ms | 2.80 ms | 2.08 ms |
-| K0 prefetch 2 | off | 4.76 ms | 1.94 ms | 1.81 ms |
-| K1 | on | 5.28 ms | 3.24 ms | 2.38 ms |
-| K1 | off | 5.45 ms | 2.05 ms | 1.71 ms |
-
 Each standalone BOLT executable uses the profile from its own source
 variant, trained with K0 prefetch 1 and K1 and device LTO off. The
 instrumented LTO-on builds crashed during profile collection, so the
 same variant-specific profiles were used for the LTO-on optimization.
-A repeat using a shared probe profile saved 1.37–1.72 ms per request.
-[Standalone timings with variant-specific BOLT profiles](results/gfx90a-llvm-cpu-batch-20261216/clean-fresh-bolt-time.tsv)
-[Standalone timings without BOLT](results/gfx90a-llvm-cpu-batch-20261216/clean-no-bolt-time.tsv)
-[Standalone timings with one shared BOLT profile](results/gfx90a-llvm-cpu-batch-20261216/clean-time.tsv)
+A repeat using a shared probe profile also reduced CPU time for every request.
+
 [All paired timing summaries](results/gfx90a-llvm-cpu-batch-20261216/timing-summary.tsv)
 
 Runs used a Ryzen AI 7 PRO 350, host Clang 20.1.2, BOLT 19.1.1
@@ -978,11 +885,10 @@ each round, after three warm-up rounds, and each timed output is
 compared with its stock assembly. LTO refers to device helper bitcode
 linking. BOLT optimizes the host generator executable.
 
-**Scheduling and emission together.** The combined mode saved
-0.39–1.19 ms of total CPU time in this sweep. Scheduling saved
-0.20–0.30 ms and instruction creation saved 0.20 ms. All 32 output
+**Scheduling and emission together.** The combined mode reduced total CPU time in this sweep. Both scheduling
+and instruction creation improved. All 32 output
 comparisons passed across both LTO settings and four modes.
-[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/combined-time.tsv)
+
 [Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/combined-verify.tsv)
 
 **Physical-register liveness.** LLVM's `LiveVariables` pass scans
@@ -996,7 +902,7 @@ for physical-register instructions (4), and a sparse register-mask scan
 register-mask scans. All 16 modes passed the 128-case assembly screen.
 The seven timed modes also passed 56 comparisons of complete assembly,
 assembled ELF, linked HSACO and a second generation. Using the sparse
-end scan and reset together saved 2.84–3.45 ms for the complete
+end scan and reset together reduced CPU time for the complete
 generation request by paired median. This is the combination in the
 standalone patch. The patch keeps the stock register-mask scan.
 The probe control evaluates the mode and counter checks during its
@@ -1008,14 +914,13 @@ wait-pass parity, prefetch variants, and kernel generation passed with
 LTO on and off.
 [Pinned LiveVariables source](https://github.com/RadeonOpenCompute/llvm-project/blob/f58b06dce1f9c15707c5f808fd002e18c2accf7e/llvm/lib/CodeGen/LiveVariables.cpp)
 [Operation counts](results/gfx90a-llvm-cpu-batch-20261216/live-counts.tsv)
-[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/live-time.tsv)
+
 [Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/live-verify.tsv)
 [Liveness probe patch](results/gfx90a-llvm-cpu-batch-20261216/liveness-probes.patch)
 [Standalone sparse liveness patch](results/gfx90a-llvm-cpu-batch-20261216/sparse-liveness.patch)
 
 The baseline samples located 965 of 1,280 liveness samples in the
-end-of-block scan. The samples came from the BOLT control, using 80
-fresh processes per request and a 1 ms CPU sampling interval. Of
+end-of-block scan. The samples came from the BOLT control, using 80 fresh processes per request and periodic CPU sampling. Of
 1,515 samples taken during interval joining, 283 landed inside
 `LiveIntervals::extendSegmentsToUses`. Another 76 landed in
 `SmallPtrSetImplBase::insert_imp_big` while that phase was active.
@@ -1033,7 +938,7 @@ All 40 gfx90a comparisons passed. The selected probes also matched
 stock assembly, assembled ELF and linked HSACO for K0 on gfx942 and
 gfx950 and K1 on gfx950 in 30 additional CPU comparisons.
 [Range probe patch](results/gfx90a-llvm-cpu-batch-20261216/live-range-probes.patch)
-[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/range-time.tsv)
+
 [Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/range-verify.tsv)
 [Cross-target parity](results/gfx90a-llvm-cpu-batch-20261216/cross-target.tsv)
 
@@ -1046,18 +951,18 @@ comparisons passed. Apply this probe after `liveness-probes.patch` to
 retain the interval-joining sample markers.
 [Operation counts](results/gfx90a-llvm-cpu-batch-20261216/coalesce-counts.tsv)
 [Probe patch](results/gfx90a-llvm-cpu-batch-20261216/coalescer-probes.patch)
-[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/coalesce-time.tsv)
+
 [Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/coalesce-verify.tsv)
 
-The standalone predecessor bit vector saved 0.35–0.60 ms in the
-coalescer and 0.39–0.99 ms per generation request without BOLT.
+The standalone predecessor bit vector reduced coalescer and total CPU
+time by paired median without BOLT.
 Both builds already include sparse liveness. The middle half of the
 generation deltas crossed zero in three of four cases. The pass
 timing is the clearer signal. This patch passed the coalescing
 verifier and complete stock parity on gfx90a. It also matched
 the eight gfx942 and gfx950 comparisons, including the 16x16 control.
 [Standalone predecessor patch](results/gfx90a-llvm-cpu-batch-20261216/sparse-interval-predecessors.patch)
-[Standalone timings](results/gfx90a-llvm-cpu-batch-20261216/clean-interval-time.tsv)
+
 [Standalone gfx90a parity](results/gfx90a-llvm-cpu-batch-20261216/clean-interval-verify.tsv)
 [Standalone cross-target parity](results/gfx90a-llvm-cpu-batch-20261216/interval-cross-target.tsv)
 
@@ -1065,9 +970,8 @@ the eight gfx942 and gfx950 comparisons, including the 16x16 control.
 scheduling and emission paths ran alongside sparse liveness in
 the same executable. Savings persisted with every output identical
 to the stock assembly, ELF and HSACO across 32 full comparisons.
-The middle half of paired CPU savings stayed above 3.2 ms in all
-four timed cases.
-[Paired timings](results/gfx90a-llvm-cpu-batch-20261216/cumulative-time.tsv)
+The middle half of paired changes showed savings in all four timed cases.
+
 [Parity matrix](results/gfx90a-llvm-cpu-batch-20261216/cumulative-verify.tsv)
 
 **Checking the standalone patch.** The standalone build also passed
@@ -1097,22 +1001,15 @@ and should be applied to a separate copy of the pinned source.
 
 ### Both register-analysis patches in one BOLT build
 
-The two standalone patches together saved **2.66–4.04 ms** per
-gfx90a request with BOLT and **2.49–3.64 ms** without it. The control
+Together, the two standalone patches reduced median gfx90a generation
+CPU time with BOLT enabled and disabled. The control
 recompiled the two original LLVM translation units with the same host
 flags. Each candidate used its own BOLT profile from K0 prefetch 1 and
 K1 with device LTO off, then applied that profile to both LTO builds.
 
-| gfx90a request | Device LTO | Sparse liveness only, BOLT | Both patches, BOLT | Both patches, no BOLT |
-| --- | --- | ---: | ---: | ---: |
-| K0 prefetch 2 | On | 3.31 ms | 4.01 ms | 2.59 ms |
-| K0 prefetch 2 | Off | 2.45 ms | 3.58 ms | 2.49 ms |
-| K1 | On | 3.41 ms | 4.04 ms | 3.50 ms |
-| K1 | Off | 2.08 ms | 2.66 ms | 3.64 ms |
-
 The figures are paired median savings over 60 rounds per case.
-The 24 pass-timed rounds attributed 2.40–2.65 ms of the combined BOLT
-change to liveness analysis and 0.40–0.65 ms to register coalescing. All
+The 24 pass-timed rounds attributed most of the combined BOLT savings to
+liveness analysis, with smaller gains in register coalescing. All
 48 gfx90a checks matched stock assembly, ELF and linked HSACO, including
 a second generation and LLVM's machine verifier. A separate matrix of
 48 checks covered gfx942 K0 and gfx950 K0, K1 and the 16x16 control.
@@ -1173,7 +1070,6 @@ The eight-round CMake check passed all 48 assembly, ELF and linked
 code-object comparisons, including repeat generation. It recorded 128
 timing rows covering both LTO settings and both BOLT settings.
 [Parity](results/gfx90a-llvm-register-followup-20261216/cmake-register-parity.tsv)
-[Timing rows](results/gfx90a-llvm-register-followup-20261216/cmake-register-timings.tsv)
 
 **Adding the register-table patches.** Set `TL_LLVM_REGISTER_TABLES=ON`
 in both builds to include a fourth variant. The stock control,
@@ -1217,12 +1113,10 @@ The five-variant target captures stock assembly twice per request and
 device-LTO build to prove that the reference is repeatable. It assembles
 and links one stock copy, then compares every candidate with those
 bytes. The candidate wait audit, ABI check, assembly repeat and
-independent ELF and HSACO checks still run per variant. The warm
-verification phase dropped from 160.94 to 146.32 seconds on CPU 3
-and from 154.83 to 146.15 seconds on CPU 1. Each before-and-after run
+independent ELF and HSACO checks still run per variant. The warm verification phase took 9.1% less time on CPU 3 and 5.6% less
+on CPU 1. Each before-and-after run
 reused the five BOLT artifact sets.
-[Verification times](results/gfx90a-bolt-cache-20261216/verification-reuse-timings.tsv) ·
-[Full parity](results/gfx90a-bolt-cache-20261216/verification-reuse-parity.tsv) ·
+[Full parity](results/gfx90a-bolt-cache-20261216/verification-reuse-parity.tsv)
 [First-byte diagnostics](results/gfx90a-bolt-cache-20261216/verification-reuse-mutations.tsv)
 
 Additional results cover [sparse liveness with stock LLVM headers](results/llvm-header-stable-liveness-20261216/README.md),
@@ -1263,16 +1157,14 @@ LLVM looked up roughly 15,000 register alias lists per gfx90a request.
 About 750 were new. The cache builder visited approximately twice as
 many aliases as it kept because its iterator can return the same
 register through multiple subregister paths. Marking each alias as it
-is collected and keeping the resulting vector capacity saved
-**0.96–1.60 ms** by paired median in the BOLT probe. The middle half of
+is collected and keeping the resulting vector capacity reduced CPU time by paired median in the BOLT probe. The middle half of
 the timing deltas crossed zero in all four cases. The combined mode
 uses a per-thread marking array and about 6,000 additional 16-bit
 capacity slots per tested request.
 
 Checking whether the subregister indices compose to the same value
 before intersecting register-class masks removed 96.1–96.7% of mask
-intersections. The coalescer's median CPU time fell 0.15–0.65 ms,
-while the generation deltas varied by kernel. These probes motivate
+intersections. Coalescer median CPU time fell, while the generation changes varied by kernel. These probes motivate
 the separately linked clean trials.
 
 All twelve modes passed 96 gfx90a comparisons of repeatable assembly,
@@ -1280,7 +1172,7 @@ assembled ELF and linked HSACO. A direct LLVM test also compared every
 alias list and 18,000 sampled superclass queries on gfx90a, gfx942,
 gfx950 and x86-64. Register ordering, the alias lists' self entries,
 the selected classes and both subregister outputs matched stock LLVM.
-[CPU and pass timing summary](results/gfx90a-llvm-register-queries-20261216/summary.tsv)
+
 [Operation counts](results/gfx90a-llvm-register-queries-20261216/register-query-counts.tsv)
 [gfx90a parity](results/gfx90a-llvm-register-queries-20261216/register-query-verify.tsv)
 [Direct register-query parity](results/gfx90a-llvm-register-queries-20261216/register-query-exhaustive.tsv)
@@ -1290,9 +1182,9 @@ the selected classes and both subregister outputs matched stock LLVM.
 
 ### Reading the LLVM launch ABI from assembly
 
-Starting ABI field lookups at the kernel descriptor saved 0.84–1.38 ms
-of CPU time in that step for gfx90a K0 and K1. The paired totals for
-the whole generator ranged from a 1.79 ms saving to a 1.36 ms increase.
+Starting ABI field lookups at the kernel descriptor reduced CPU time in
+that step for gfx90a K0 and K1. Whole-generator changes went in both
+directions.
 The probe used 48 interleaved rounds per request and device LTO setting.
 
 The generator now searches for the descriptor once and reads the
@@ -1302,21 +1194,18 @@ assembly, ELF and linked code objects across 17 checks, including a
 second generation on each request. The matrix includes gfx90a, gfx942,
 gfx950 and gfx1100. All 12 LLVM CTests passed in each LTO build.
 
-[Paired CPU timings](results/llvm-abi-scan-20261216/probe-timings.tsv)
 [Final parity matrix](results/llvm-abi-scan-20261216/parity.tsv)
 
 ### Known-bit calculation in the LLVM IR optimizer
 
 The branch-context follow-up compared three ways to reduce dominance
-or constant-pattern queries. The best BOLT case saved 0.87 ms, and
-other cases varied by request. The direct LLVM test matched stock
+or constant-pattern queries. The BOLT results varied by request. The direct LLVM test matched stock
 known-bit masks for 2,034 value and use-block pairs.
 [Branch-context results](results/gfx90a-knownbits-context-20261216/README.md)
 
-Combining two small changes to `ValueTracking` saved 1.91–4.26 ms
-of median paired CPU generation time in separately trained BOLT
-executables. Without BOLT, the combined changes ranged from a 1.23 ms
-saving to a 0.28 ms increase. The measurements include code layout
+Combining two small changes to `ValueTracking` reduced paired median CPU
+generation time in separately trained BOLT executables. Without BOLT,
+the results went in both directions. The measurements include code layout
 differences between the separately linked executables.
 
 One change constructs the secondary bit mask in the operator cases
@@ -1335,28 +1224,19 @@ per LTO setting showed mixed optimizer timings without BOLT. The
 separately linked BOLT figures capture the full build effect, including
 layout, so the known-bits changes remain experimental.
 
-[Timings with BOLT](results/gfx90a-llvm-knownbits-20261216/clean-fresh-bolt-time.tsv)
-[Timings without BOLT](results/gfx90a-llvm-knownbits-20261216/clean-no-bolt-time.tsv)
 [Optimized IR parity](results/gfx90a-llvm-knownbits-20261216/value-ir.tsv)
 [Combined patch](results/gfx90a-llvm-knownbits-20261216/both.patch)
 [Shared-executable comparison](results/gfx90a-llvm-knownbits-20261216/shared-executable.md)
 
 ### Verified gfx90a CPU generation results
 
-The final wait adapter saved 0.75–3.64 ms by paired median against
-stock LLVM with host BOLT. All eight gfx90a cases passed full assembly,
+The final wait adapter reduced median CPU generation time across all eight
+paired comparisons with stock LLVM when using host BOLT. All eight gfx90a cases passed full assembly,
 ELF, HSACO, and launch ABI checks with device LTO on and off. The
 comparison covers K0 prefetch 0, 1 and 2 and K1. [Stock LLVM comparison](results/gfx90a-wait-stock-llvm-20261216/README.md)
 
-| Work | Measured result |
-| --- | --- |
-| Compact register and block state | 1.46–1.90 ms CPU generation saving in the repeat against the previous adapter. [Report](results/gfx90a-wait-planning-20261216/README.md) |
-| Skip redundant wait scans | 0.20–0.35 ms planner saving against the compact adapter. [Report](results/gfx90a-wait-storage-followup-20261216/README.md) |
-| LLVM liveness and interval patches with the compact adapter | 2.42–3.84 ms CPU generation saving with the CMake comparison target. [Report](results/gfx90a-llvm-register-followup-20261216/compact-wait-result.md) |
-| LLVM alias and superclass patches | 2.28–2.63 ms CPU generation saving in the BOLT repeat. [Report](results/gfx90a-llvm-register-tables-20261216/README.md) |
-
-[Remaining CPU hotspots](results/gfx90a-after-wait-profile-20261216/README.md) ·
-[Opcode lookup experiment](results/gfx90a-amdgpu-opcode-lookup-20261216/README.md) ·
+[Remaining CPU hotspots](results/gfx90a-after-wait-profile-20261216/README.md)
+[Opcode lookup experiment](results/gfx90a-amdgpu-opcode-lookup-20261216/README.md)
 [Register-class filtering experiment](results/gfx90a-minimal-register-class-20261216/README.md)
 
 ## Run K0 on gfx942 or gfx950
@@ -1725,11 +1605,20 @@ both values.
 
 ## Read the result
 
+Published benchmark results report relative comparisons using named baselines.
+Tables that compare medians use the stated reference median. Paired
+percentages summarize changes between matched samples. Keep absolute timings,
+throughput, and raw profiler exports in the private run directory.
+
+Published JSON and TSV files contain the relative results and verification
+metadata. Manifest digests in the receipts identify the original run manifests.
+Use the original files when replaying an analysis that reads raw samples.
+
 - **Correctness.** The timing run checks its outputs again after each workload.
   The results table appears after all timed checks pass. A failed comparison
   produces an error for that workload and a nonzero exit.
-- **Timing.** The table shows median GPU time in microseconds and the median
-  paired change for each profile relative to the baseline. A negative change
+- **Timing.** The local runner shows elapsed GPU time and the median paired
+  change for each profile relative to the baseline. A negative change
   means the profile took less time. The runner shuffles launch order and times
   the baseline image under a second label to measure noise. With
   `--time-hipblaslt`, HIP events bracket each full dispatch on the same stream
@@ -1868,22 +1757,17 @@ GPU events. [Build and run options](#compare-early-loads-and-partial-waits)
 [Build manifest](results/gfx90a-k0-early-publish-20261215/manifest.json)
 [Correctness results](results/gfx90a-k0-early-publish-20261215/verification.json)
 
-Local wall time was approximately **2 min 36 sec** through the six-profile
-build and **3 min 54 sec** through correctness, benchmarking, and analysis.
-Both estimates start at container log creation and include container startup.
-The build estimate ends when the script wrote the manifest. The full-run
-estimate ends at the last write to the analysis file.
-
-Median GPU time per launch, with LTO enabled for the generated profiles.
+Change in median GPU time relative to installed hipBLASLt, with LTO enabled
+for the generated profiles.
 The hipBLASLt heuristic selected `MT32x32x32_MI16x16x1` (algorithm
 `16093`) for `large`.
 
-| Workload | Installed hipBLASLt | Prefetch 1 | Prefetch 2 | Prefetch 2, early publication |
-| --- | ---: | ---: | ---: | ---: |
-| Aligned | 678.40 µs | 768.16 µs | 759.91 µs | 756.64 µs |
-| Large | 33.50 ms | 36.21 ms | 36.13 ms | 35.77 ms |
-| Short K | 137.74 µs | 161.30 µs | 163.42 µs | 169.04 µs |
-| K-tail | 790.08 µs | 1,237.91 µs | 1,313.27 µs | 1,304.95 µs |
+| Workload | Prefetch 1 vs hipBLASLt | Prefetch 2 vs hipBLASLt | Prefetch 2, early publication vs hipBLASLt |
+| --- | ---: | ---: | ---: |
+| Aligned | +13.23% | +12.02% | +11.53% |
+| Large | +8.09% | +7.85% | +6.78% |
+| Short K | +17.10% | +18.64% | +22.72% |
+| K-tail | +56.68% | +66.22% | +65.17% |
 
 In matched prefetch-2 comparisons, 26 of 30 early-publication results overlapped
 the timing variation measured by running the same kernel image twice. Across
@@ -1904,20 +1788,17 @@ The December 15, 2026 run tested commit
 container as the early-publication run. Both new alternating-load profiles
 and the six controls passed all 15 workloads against CPU GEMM and installed
 hipBLASLt. The six control code objects matched the earlier build byte for byte.
-The eight-profile build took **120.783 sec**, correctness and benchmarking
-together took **93.502 sec**, and analysis took **0.424 sec**. The timings
-measure the commands inside the running container. [Build manifest](results/gfx90a-k0-alternating-20261215/manifest.json)
+ [Build manifest](results/gfx90a-k0-alternating-20261215/manifest.json)
 [Correctness results](results/gfx90a-k0-alternating-20261215/verification.json)
-[Stage durations](results/gfx90a-k0-alternating-20261215/elapsed.log)
 
-Median GPU time per launch from 101 measured rounds, with LTO on for LLVM:
+Change in median GPU time relative to installed hipBLASLt across 101 measured rounds, with LTO on for LLVM.
 
-| Workload | Installed hipBLASLt | Prefetch 2 | Early publication | Alternating loads |
-| --- | ---: | ---: | ---: | ---: |
-| Aligned | 680.56 µs | 767.84 µs | 768.56 µs | 750.08 µs |
-| Large | 33.48 ms | 36.15 ms | 35.75 ms | 34.90 ms |
-| Short K | 139.06 µs | 164.54 µs | 169.48 µs | 167.48 µs |
-| K-tail | 788.64 µs | 1,312.47 µs | 1,303.83 µs | 1,301.43 µs |
+| Workload | Prefetch 2 vs hipBLASLt | Early publication vs hipBLASLt | Alternating loads vs hipBLASLt |
+| --- | ---: | ---: | ---: |
+| Aligned | +12.82% | +12.93% | +10.22% |
+| Large | +7.97% | +6.78% | +4.24% |
+| Short K | +18.32% | +21.88% | +20.44% |
+| K-tail | +66.42% | +65.33% | +65.02% |
 
 On `large`, alternating loads reduced paired time relative to default
 prefetch 2 by **3.44%** with LTO on and **3.25%** with LTO off. Both settings
@@ -1941,8 +1822,7 @@ global loads. [Dispatch resources](results/gfx90a-k0-alternating-20261215/dispat
 [Installed code object](results/gfx90a-k0-alternating-20261215/hipblaslt-code-objects.json)
 
 The MI210 runs measured paired changes on one GPU. They did not record
-clocks or power state, so the absolute times cannot establish scaling
-across GPU models.
+clocks or power state. Use these comparisons within the measured run.
 
 ## gfx942 hipBLASLt smoke test on Alola
 
@@ -1951,9 +1831,7 @@ Slurm job `68879297` compiled and ran an FP32 GEMM inside the
 installed hipBLASLt library produced an exact CPU match for all 16,384
 outputs of a 128 × 128 × 128 GEMM with neither input transposed. This
 test exercised the container's installed gfx942 library. The LLVM K0
-comparisons above used gfx90a. Slurm recorded **1 min 11 sec** for the job and
-**1 min 8 sec** for the container step, which includes container setup,
-smoke-test compilation, and execution. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
+comparisons above used gfx90a. [Slurm result](results/gfx942-hipblaslt-smoke-68879297.log)
 
 ## gfx942 and gfx950 LLVM K0 results on Alola
 
@@ -1966,18 +1844,18 @@ Both profiles on each GPU passed all 15 correctness workloads against
 CPU GEMM and hipBLASLt. The four selected workloads used 10 warmup rounds
 and 31 measured rounds.
 
-Median GPU time per launch in microseconds:
+Change in median GPU time per launch relative to the installed hipBLASLt solution. Positive values mean the generated kernel took longer.
 
-| GPU target | Workload | Installed hipBLASLt | Scalar, LTO off | Other generated profile |
-| --- | --- | ---: | ---: | ---: |
-| gfx942 | `aligned` | 23.06 | 39.98 | 39.80 |
-| gfx942 | `short-k` | 5.98 | 7.97 | 8.16 |
-| gfx942 | `k-tail` | 24.37 | 41.13 | 40.77 |
-| gfx942 | `large` | 1,177.32 | 1,831.86 | 1,817.47 |
-| gfx950 | `aligned` | 18.91 | 33.94 | 20.74 |
-| gfx950 | `short-k` | 5.04 | 6.74 | 6.42 |
-| gfx950 | `k-tail` | 19.91 | 34.70 | 34.44 |
-| gfx950 | `large` | 808.65 | 1,308.45 | 712.40 |
+| GPU target | Workload | Scalar, LTO off vs hipBLASLt | Other generated profile vs hipBLASLt |
+| --- | --- | ---: | ---: |
+| gfx942 | `aligned` | +73.37% | +72.59% |
+| gfx942 | `short-k` | +33.28% | +36.45% |
+| gfx942 | `k-tail` | +68.77% | +67.30% |
+| gfx942 | `large` | +55.60% | +54.37% |
+| gfx950 | `aligned` | +79.48% | +9.68% |
+| gfx950 | `short-k` | +33.73% | +27.38% |
+| gfx950 | `k-tail` | +74.28% | +72.98% |
+| gfx950 | `large` | +61.81% | −11.90% |
 
 The other gfx942 profile uses scalar staging with LTO on. Installed
 hipBLASLt was faster than both profiles on all four timed workloads.
@@ -2028,22 +1906,22 @@ See the [MI350X](#performance-against-a-larger-hipblaslt-tile-on-mi350x)
 and [MI300X](#performance-against-a-larger-hipblaslt-tile-on-mi300x)
 comparisons for the algorithm IDs and run details.
 
-Median GPU time per launch in microseconds:
+Change in median GPU time per launch relative to the installed hipBLASLt solution. Positive values mean the generated kernel took longer.
 
-| GPU | Workload | Installed hipBLASLt | Scalar LLVM | Wide LLVM |
-| --- | --- | ---: | ---: | ---: |
-| MI300X | `aligned` | 22.59 | 39.28 | 24.21 |
-| MI300X | `short-k` | 6.15 | 7.91 | 7.61 |
-| MI300X | `k-tail` | 23.91 | 40.52 | 40.04 |
-| MI300X | `large` | 1,168.26 | 1,812.63 | 1,016.80 |
-| MI355X | `aligned` | 18.99 | 34.00 | 20.82 |
-| MI355X | `short-k` | 5.05 | 6.75 | 6.44 |
-| MI355X | `k-tail` | 19.95 | 34.83 | 34.52 |
-| MI355X | `large` | 809.80 | 1,316.13 | 692.57 |
-| MI350X | `aligned` | 21.99 | 39.41 | 23.92 |
-| MI350X | `short-k` | 5.50 | 7.27 | 6.92 |
-| MI350X | `k-tail` | 23.15 | 40.31 | 39.95 |
-| MI350X | `large` | 929.88 | 1,534.29 | 793.84 |
+| GPU | Workload | Scalar LLVM vs hipBLASLt | Wide LLVM vs hipBLASLt |
+| --- | --- | ---: | ---: |
+| MI300X | `aligned` | +73.88% | +7.17% |
+| MI300X | `short-k` | +28.62% | +23.74% |
+| MI300X | `k-tail` | +69.47% | +67.46% |
+| MI300X | `large` | +55.16% | −12.96% |
+| MI355X | `aligned` | +79.04% | +9.64% |
+| MI355X | `short-k` | +33.66% | +27.52% |
+| MI355X | `k-tail` | +74.59% | +73.03% |
+| MI355X | `large` | +62.53% | −14.48% |
+| MI350X | `aligned` | +79.22% | +8.78% |
+| MI350X | `short-k` | +32.18% | +25.82% |
+| MI350X | `k-tail` | +74.13% | +72.57% |
+| MI350X | `large` | +65.00% | −14.63% |
 
 [MI300X timing results](results/gfx942-k0-wide-alola-20261215/results.json) · [Correctness](results/gfx942-k0-wide-alola-20261215/verification.json) · [Build manifest](results/gfx942-k0-wide-alola-20261215/manifest.json) · [Paired analysis](results/gfx942-k0-wide-alola-20261215/analysis.tsv)
 

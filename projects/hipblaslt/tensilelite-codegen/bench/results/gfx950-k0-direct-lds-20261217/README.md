@@ -59,5 +59,5 @@ generated schedules with that wait.
   The assembled resources match the expected one-, two- and
   three-bank allocations and the original 176-byte launch layout.
 
-[Build the transfer matrix](../../README.md#compare-gfx950-k0-direct-lds-copies) ·
+[Build the transfer matrix](../../README.md#compare-gfx950-k0-direct-lds-copies)
 [LLVM gfx950 direct LDS lowering](https://github.com/llvm/llvm-project/pull/116680)

@@ -1,9 +1,0 @@
-lto	case	candidate	median_saved_ms	ci_low	ci_high
-off	k0-pgr0	alias-profile-all-requests	0.2860	-0.3840	0.9645
-off	k0-pgr1	alias-profile-all-requests	-0.1365	-1.1550	0.5740
-off	k0-pgr2	alias-profile-all-requests	-0.1165	-0.9880	0.7880
-off	k1	alias-profile-all-requests	-0.1615	-0.9917	0.1469
-on	k0-pgr0	alias-profile-all-requests	0.5365	0.0640	1.1090
-on	k0-pgr1	alias-profile-all-requests	-0.1680	-0.7880	0.4330
-on	k0-pgr2	alias-profile-all-requests	0.6920	0.2050	1.0220
-on	k1	alias-profile-all-requests	0.7930	0.2381	1.2438

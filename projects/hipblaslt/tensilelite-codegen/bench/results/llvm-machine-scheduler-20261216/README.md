@@ -20,7 +20,6 @@ separate rounds for the machine-scheduler phase in each K0 and K1 case.
 The median deltas varied across kernels and LTO settings. All candidate
 generation medians rose slightly for K1 with LTO on, so these probes
 remain experiments.
-[Paired CPU timings](timings.tsv)
 
-[Operation counts](counts.tsv) · [Parity matrix](parity.tsv) ·
+[Operation counts](counts.tsv) · [Parity matrix](parity.tsv)
 [LLVM probe patch](physical-dependency-probes.patch)

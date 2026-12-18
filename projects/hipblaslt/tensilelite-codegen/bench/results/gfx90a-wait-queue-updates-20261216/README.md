@@ -1,22 +1,15 @@
 # Where the wait planner spends CPU time
 
-Decoding registers and instructions for VMEM and LGKM together used
-1.0–1.3 ms in the combined adapter without BOLT. Propagating VMEM
-state used 0.23–0.31 ms for K0 prefetch 2 and 0.91–0.92 ms for K1.
-LGKM propagation used about 0.50–0.53 ms for either kernel. Each
-value is the median of 32 measurements per device-LTO configuration.
-Each measured assembly matched the corresponding independent stock
+For K1, propagating VMEM state took more time than propagating LGKM state. For K0 prefetch 2, VMEM propagation took less time than LGKM propagation. Each measured assembly matched the corresponding independent stock
 LLVM output.
 
 Two follow-up probes changed LGKM queue propagation.
 
 - **Revisit changed successors.** Use the same block order and
   make a block eligible when a predecessor's queue changes, as
-  the VMEM dataflow already does. Planner medians were 0.08–0.19 ms
-  lower. The full command showed mixed results.
+  the VMEM dataflow already does. Planner medians were lower. The full command showed mixed results.
 - **Check before copying.** Compare a predecessor's queue before
-  copying it into the merge. Planner medians ranged from a 0.03 ms
-  slowdown to a 0.08 ms saving.
+  copying it into the merge. Planner medians showed mixed results.
 
 These probes remain experiments. For each timed request and LTO
 configuration, the comparison used 30 paired planner measurements
@@ -31,6 +24,5 @@ and linked HSACO from stock LLVM, and repeated exactly. The cases
 cover K0 prefetch 0, 1 and 2 and K1, device LTO on and off, and all
 three versions. Apply each probe independently after the
 [combined wait-planner probe](../gfx90a-wait-planning-20261216/both-probe.patch).
-
-[Stage timings](decode-transfer.tsv) · [Paired summary](summary.tsv) ·
-[Raw timings](clean-no-bolt-time.tsv) · [Parity checks](clean-no-bolt-verify.tsv)
+[Paired summary](summary.tsv)
+[Parity checks](clean-no-bolt-verify.tsv)

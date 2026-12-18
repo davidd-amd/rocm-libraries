@@ -1,4 +1,0 @@
-variant	configure_s	clean_s	incremental_main_cpp_s
-native	0.2865	14.2649	0.7947
-hybrid	0.2804	18.7549	1.9093
-llvm	0.438	12.6699	1.6561

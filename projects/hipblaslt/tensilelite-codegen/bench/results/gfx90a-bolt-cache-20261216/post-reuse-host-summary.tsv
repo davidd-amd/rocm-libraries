@@ -1,9 +1,9 @@
-device_lto	request	cached_prep_wall_seconds	without_bolt_ms	with_bolt_ms	paired_saving_ms
-lto-off	k0-pgr0	0.38	89.357	79.720	9.876
-lto-off	k0-pgr1	0.38	82.054	74.375	7.849
-lto-off	k0-pgr2	0.38	88.637	79.991	8.666
-lto-off	k1	0.38	88.568	80.406	8.171
-lto-on	k0-pgr0	0.38	79.124	72.475	6.401
-lto-on	k0-pgr1	0.38	78.645	72.014	6.700
-lto-on	k0-pgr2	0.38	86.491	79.452	7.020
-lto-on	k1	0.38	86.876	79.542	7.306
+device_lto	request	paired_saving_pct_of_reference_median
+lto-off	k0-pgr0	11.0523
+lto-off	k0-pgr1	9.5657
+lto-off	k0-pgr2	9.7770
+lto-off	k1	9.2257
+lto-on	k0-pgr0	8.0898
+lto-on	k0-pgr1	8.5193
+lto-on	k0-pgr2	8.1165
+lto-on	k1	8.4097

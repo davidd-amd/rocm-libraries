@@ -53,45 +53,7 @@
       "object_sha256": "8f9d1dd2d119a09cc4b1af9e751ddfb6e1b2cf6c628fb04d56e71db1069f5cdb",
       "generator_sha256": "f95bf4c20bfb4c041386a6283aa582f2f065f556446d6985ce2487bdaf3115e7",
       "generation": {
-        "rounds": 5,
-        "samples_ms": [
-          {
-            "generate": 148.819949,
-            "assemble": 10.734373,
-            "link": 8.949211,
-            "code_object": 168.503533
-          },
-          {
-            "generate": 149.239607,
-            "assemble": 10.735244,
-            "link": 9.164501,
-            "code_object": 169.139352
-          },
-          {
-            "generate": 149.90439,
-            "assemble": 10.818329,
-            "link": 9.145765,
-            "code_object": 169.868484
-          },
-          {
-            "generate": 149.325586,
-            "assemble": 10.858513,
-            "link": 8.655857,
-            "code_object": 168.839956
-          },
-          {
-            "generate": 149.544693,
-            "assemble": 10.719705,
-            "link": 8.987262,
-            "code_object": 169.25166
-          }
-        ],
-        "median_ms": {
-          "generate": 149.325586,
-          "assemble": 10.735244,
-          "link": 8.987262,
-          "code_object": 169.139352
-        }
+        "rounds": 5
       },
       "staging": "wide",
       "prefetch": 2,
@@ -112,45 +74,7 @@
       "object_sha256": "38708c32bc8f80a44eba23b5f64bfd76f2a40eda72e863f5a3d82a102caf367b",
       "generator_sha256": "f95bf4c20bfb4c041386a6283aa582f2f065f556446d6985ce2487bdaf3115e7",
       "generation": {
-        "rounds": 5,
-        "samples_ms": [
-          {
-            "generate": 142.158721,
-            "assemble": 10.650327,
-            "link": 8.244645,
-            "code_object": 161.053693
-          },
-          {
-            "generate": 141.7053,
-            "assemble": 10.381198,
-            "link": 8.631923,
-            "code_object": 160.718421
-          },
-          {
-            "generate": 142.322445,
-            "assemble": 10.509957,
-            "link": 8.776501,
-            "code_object": 161.608903
-          },
-          {
-            "generate": 141.825053,
-            "assemble": 10.749431,
-            "link": 28.187088,
-            "code_object": 180.761572
-          },
-          {
-            "generate": 141.357135,
-            "assemble": 10.618387,
-            "link": 9.180891,
-            "code_object": 161.156413
-          }
-        ],
-        "median_ms": {
-          "generate": 141.825053,
-          "assemble": 10.618387,
-          "link": 8.776501,
-          "code_object": 161.156413
-        }
+        "rounds": 5
       },
       "staging": "wide",
       "prefetch": 2,

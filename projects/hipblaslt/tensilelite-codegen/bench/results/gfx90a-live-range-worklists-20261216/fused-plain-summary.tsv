@@ -1,9 +1,0 @@
-lto	case	candidate	median_saved_ms	ci_low	ci_high
-off	k0-pgr0	fused	2.1345	-0.0070	5.0600
-off	k0-pgr1	fused	0.1390	-2.4890	7.0290
-off	k0-pgr2	fused	1.2335	-0.6700	2.7680
-off	k1	fused	0.8315	-1.2380	2.2000
-on	k0-pgr0	fused	0.3375	-0.6850	1.7000
-on	k0-pgr1	fused	0.7060	-1.8750	2.2090
-on	k0-pgr2	fused	5.3335	1.1870	8.3820
-on	k1	fused	0.2865	-1.2810	1.7530

@@ -13,25 +13,23 @@ between them. Both modes therefore share a link and code layout.
 For BOLT, one profile contains equal training runs for both modes.
 The measurement interleaves 64 pairs on one CPU per batch.
 
-| Host build | Cases with a positive timing interval | Median saving in those cases |
-| --- | --- | ---: |
-| BOLT off | LTO-on K0 prefetch 0, 1 and 2 | 0.68–1.14 ms |
-| BOLT on | LTO-off K1 | 0.91 ms |
+| Host build | Cases with a positive timing interval |
+| --- | --- |
+| BOLT off | LTO-on K0 prefetch 0, 1 and 2 |
+| BOLT on | LTO-off K1 |
 
-[Probe patch](refinement-final-probe.patch) ·
-[Plain results](binary-plain-summary.tsv) · [BOLT results](binary-bolt-summary.tsv)
+[Probe patch](refinement-final-probe.patch)
 
 ## Compare two changes to the sparse path
 
-| Change | What it tested | Result |
-| --- | --- | --- |
-| Zero every word up front | Whether the first-touch branch cost more than initializing the full array | All 16 timing intervals included zero. |
-| Pre-size the result and write through an iterator | Whether writing into existing entries cost less than ordered appends | BOLT and LTO-on K0 prefetch 0 saved 1.32 ms. The other 15 timing intervals included zero. |
+| Change | What it tested |
+| --- | --- |
+| Zero every word up front | Whether the first-touch branch cost more than initializing the full array |
+| Pre-size the result and write through an iterator | Whether writing into existing entries cost less than ordered appends |
 
 The alternatives used 48 interleaved rounds without BOLT and 56 with BOLT.
 All 80 checks across these follow-ups matched independent stock LLVM
 assembly, assembled ELF, linked HSACO, and repeated assembly.
 
-[Zeroing patch](refinement-eager.patch) · [Pre-sizing patch](refinement-sized.patch) ·
-[Plain results](alternatives-plain-summary.tsv) · [BOLT results](alternatives-bolt-summary.tsv) ·
+[Zeroing patch](refinement-eager.patch) · [Pre-sizing patch](refinement-sized.patch)
 [Full parity](refinements-parity.tsv)

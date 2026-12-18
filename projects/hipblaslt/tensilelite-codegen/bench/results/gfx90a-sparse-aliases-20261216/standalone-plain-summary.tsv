@@ -1,9 +1,0 @@
-lto	case	candidate	median_saved_ms	ci_low	ci_high
-off	k0-pgr0	aliases/final	2.6210	1.8455	3.1485
-off	k0-pgr1	aliases/final	2.3835	2.0670	2.8970
-off	k0-pgr2	aliases/final	2.5505	1.7170	3.4200
-off	k1	aliases/final	2.7540	2.2475	3.7830
-on	k0-pgr0	aliases/final	1.6675	1.3550	2.1980
-on	k0-pgr1	aliases/final	1.5480	1.1830	1.9010
-on	k0-pgr2	aliases/final	1.5260	1.1870	2.0810
-on	k1	aliases/final	1.9860	1.3840	3.0350

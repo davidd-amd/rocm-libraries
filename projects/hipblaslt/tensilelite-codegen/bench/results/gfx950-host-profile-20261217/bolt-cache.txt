@@ -1,3 +1,2 @@
-Reused verified BOLT artifacts in 0.20 s
 lto-off: repeatable assembly, ELF and linked HSACO matched stock LLVM for every request
 lto-on: repeatable assembly, ELF and linked HSACO matched stock LLVM for every request

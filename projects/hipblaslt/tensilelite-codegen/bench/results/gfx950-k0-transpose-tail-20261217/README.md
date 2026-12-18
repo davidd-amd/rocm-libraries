@@ -1,16 +1,12 @@
 # gfx950 K0 combines transposing B reads with separate K-tail staging
 
-On MI355X, combining the two changes brought the 1024×1024×1025
-K-tail workload to **17.98 µs**. The combined kernel took 18.75%
-less GPU time than separate-tail staging alone, 45.53% less than
+On MI355X, the combined kernel ran the 1024×1024×1025 K-tail workload in 18.75% less GPU time than separate-tail staging alone, 45.53% less than
 transposing B reads alone, and 10.54% less than hipBLASLt's 32×32
-heuristic solution (`62155`, 20.18 µs). The middle half of the
+heuristic solution (`62155`). The middle half of the
 paired change against hipBLASLt was −11.22% to −10.35%. The
 duplicate LLVM control ranged from −0.28% to +0.47%.
 
-On 4096³, the combined kernel took 544.50 µs, 0.91% more than
-transposing B reads alone by paired median. hipBLASLt's explicit
-256×256 solution (`63943`) took 106.46 µs. On the aligned and
+On 4096³, the combined kernel took 0.91% more GPU time than transposing B reads alone by paired median. Its median GPU time was about 5.1× that of hipBLASLt's explicit 256×256 solution (`63943`). On the aligned and
 N-edge workloads, combining the changes added 2.26% and 0.91%
 relative to transposing B reads alone.
 

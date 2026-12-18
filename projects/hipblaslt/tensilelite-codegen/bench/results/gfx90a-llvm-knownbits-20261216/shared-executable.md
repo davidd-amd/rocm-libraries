@@ -11,8 +11,7 @@ Times cover 16 paired rounds for each of K0 prefetch 2 and K1, with a
 separate 16-round measurement around IR optimization. All 32 parity
 checks matched stock assembly, ELF and linked code objects and
 repeated exactly.
-
-[CPU timings](shared-executable-time.tsv) · [Parity](shared-executable-parity.tsv)
+[Parity](shared-executable-parity.tsv)
 
 ## Same executable with fresh BOLT
 
@@ -21,13 +20,6 @@ the same BOLT-optimized executable within each device-LTO setting. The BOLT prof
 prefetch 2 and K1 with all four modes active in separate invocations.
 This controls the linked code layout when switching modes. Switching
 modes itself introduces a runtime branch in the probe.
-
-| gfx90a request | Device LTO | IR optimizer saving | Full command saving |
-| --- | --- | ---: | ---: |
-| K0 prefetch 2 | On | -0.04 ms | -0.26 ms |
-| K0 prefetch 2 | Off | -0.08 ms | -0.21 ms |
-| K1 | On | -0.14 ms | -0.03 ms |
-| K1 | Off | -0.09 ms | +0.08 ms |
 
 Positive values mean less CPU time for both changes together. There
 were 40 full-command timing pairs and 24 IR-optimizer timing pairs
@@ -40,6 +32,5 @@ The earlier separate-executable timings measure code layout effects
 alongside the algorithm changes. The two source changes remain
 experiments.
 
-[Paired BOLT results](shared-bolt-summary.tsv) ·
-[Raw BOLT timings](shared-bolt-timings.tsv) ·
+[Paired BOLT results](shared-bolt-summary.tsv)
 [Full parity](shared-bolt-parity.tsv)

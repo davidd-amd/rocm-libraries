@@ -1,9 +1,9 @@
-lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
-none	gfx90a	register class	eligible	24	4.04327	1.75274	2.31621	2.22557	2.39276
-none	gfx90a	register class	membership	24	4.04327	1.74179	2.30148	2.23465	2.39614
-none	gfx942	register class	eligible	24	4.05093	1.77414	2.33457	2.25365	2.44907
-none	gfx942	register class	membership	24	4.05093	1.74844	2.30310	2.24788	2.41822
-none	gfx950	register class	eligible	24	4.39643	1.93079	2.41571	2.34777	2.47480
-none	gfx950	register class	membership	24	4.39643	1.94368	2.41169	2.38417	2.43882
-none	x86-64	register class	eligible	24	0.41087	0.14603	0.26026	0.23575	0.29552
-none	x86-64	register class	membership	24	0.41087	0.14549	0.27065	0.23628	0.29719
+lto	request	phase	candidate	rounds	paired_savings_pct_of_reference_median	paired_bootstrap_low_pct_of_reference_median	paired_bootstrap_high_pct_of_reference_median
+none	gfx90a	register class	eligible	24	57.2856	55.0438	59.1788
+none	gfx90a	register class	membership	24	56.9213	55.2684	59.2624
+none	gfx942	register class	eligible	24	57.6305	55.6329	60.4570
+none	gfx942	register class	membership	24	56.8536	55.4905	59.6954
+none	gfx950	register class	eligible	24	54.9471	53.4017	56.2911
+none	gfx950	register class	membership	24	54.8556	54.2297	55.4727
+none	x86-64	register class	eligible	24	63.3436	57.3782	71.9254
+none	x86-64	register class	membership	24	65.8724	57.5072	72.3319

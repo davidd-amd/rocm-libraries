@@ -2,7 +2,7 @@
 
 Checking register membership first avoided **99.89%** of LLVM's
 type legality checks at this call site in K0 and K1 on gfx90a.
-The full BOLT executable still took 0.29–0.50 ms longer with
+The full BOLT executable still took longer with
 device LTO on. The LTO-off intervals included zero. Both changes
 remain experiments.
 
@@ -16,8 +16,7 @@ and class selection.
 The direct check made 2,304 queries per variant on gfx90a, gfx942,
 gfx950, and x86-64. It compared the returned class IDs and null
 results for a deterministic subset of physical registers and nine
-machine value types. The membership probe saved 2.30–2.41 ms per
-2,304-query sweep on the three AMDGPU targets before BOLT. The full
+machine value types. The membership probe reduced CPU time per 2,304-query sweep on the three AMDGPU targets before BOLT. The full
 kernel generator makes 171–203 calls per measured case.
 
 The plain comparison had 44 paired full-command timing rounds per
@@ -34,6 +33,6 @@ Apply each patch separately. Link the object before the pinned LLVM
 archives. The counting patch records work and is separate from the
 timing variants.
 
-[Operation counts](counts.tsv) · [BOLT generation](fresh-bolt-summary.tsv) ·
-[Plain generation](no-bolt-summary.tsv) · [Direct timing](direct-summary.tsv) ·
+[Operation counts](counts.tsv) · [BOLT generation](fresh-bolt-summary.tsv)
+[Plain generation](no-bolt-summary.tsv) · [Direct timing](direct-summary.tsv)
 [Direct parity](direct-parity.tsv) · [Cross-target parity](cross-target.tsv)

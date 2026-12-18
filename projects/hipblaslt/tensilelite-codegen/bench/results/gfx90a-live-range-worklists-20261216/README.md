@@ -21,16 +21,11 @@ cache. [Operation counts](operations.tsv)
 
 ## CPU generation time
 
-Positive numbers show milliseconds saved. Each BOLT comparison used
+Each BOLT comparison used
 48 interleaved pairs on CPU 4 with fresh, separate host BOLT profiles
 for the control and candidate. The control recompiled the same two
 LLVM source files under the same flags and retained the existing four
 register patches. The reported intervals are 95% paired bootstrap intervals.
-
-| Device LTO | K0 prefetch 0 | K0 prefetch 1 | K0 prefetch 2 | K1 |
-| --- | ---: | ---: | ---: | ---: |
-| Off | +0.12 ms | −0.86 ms | +0.25 ms | −0.11 ms |
-| On | +0.69 ms | +0.45 ms | +1.79 ms | +0.42 ms |
 
 The same-executable probe, with 24 BOLT pairs per case, also had
 intervals crossing zero in all eight comparisons. The separate
@@ -38,9 +33,6 @@ host builds without BOLT had positive paired medians across all eight
 requests in 32 rounds. The interval excluded zero only for K0
 prefetch 2 with device LTO on. Other builds and checks shared the
 host during the non-BOLT timing run.
-[Clean BOLT samples](fused-bolt-timing.tsv) · [Paired intervals](fused-bolt-summary.tsv) ·
-[Same-executable BOLT samples](probe-bolt-timing.tsv) · [Paired intervals](probe-bolt-summary.tsv) ·
-[Plain host samples](fused-plain-timing.tsv) · [Paired intervals](fused-plain-summary.tsv)
 
 ## Correctness
 
@@ -59,14 +51,13 @@ host during the non-BOLT timing run.
 
 The starting application revision was `b5606623d94`. The two experiment
 patches apply to ROCm LLVM `f58b06dce1f9` after applying the existing
-predecessor bit-vector patch. [Fused update](fused.patch) ·
+predecessor bit-vector patch. [Fused update](fused.patch)
 [Block cache](cache.patch) · [Predecessor patch](../gfx90a-llvm-cpu-batch-20261216/sparse-interval-predecessors.patch)
 
 ## Profile after the register patches
 
 The BOLT control and four-patch executable each ran 100 fresh processes
-per request for K0 prefetch 2 and K1, with device LTO on and off. A 1 ms
-CPU sampler grouped the program counter by symbol. Every invocation
+per request for K0 prefetch 2 and K1, with device LTO on and off. A periodic CPU sampler grouped the program counter by symbol. Every invocation
 matched stock assembly. Live-range search and known-bit analysis remained
 among the largest named groups, while the live-variable block scan
 accounted for a much smaller share in the patched executable. The

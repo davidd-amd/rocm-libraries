@@ -1,5 +1,5 @@
-lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
-off	k0-pgr2	lookup	cache	40	0.42056	0.07659	0.34416	0.33722	0.35096
-off	k1	lookup	cache	40	0.44830	0.07691	0.37068	0.36885	0.37341
-on	k0-pgr2	lookup	cache	40	0.52633	0.09965	0.42600	0.42218	0.42790
-on	k1	lookup	cache	40	0.54205	0.09560	0.44603	0.44217	0.45262
+lto	request	phase	candidate	rounds	paired_savings_pct_of_reference_median	paired_bootstrap_low_pct_of_reference_median	paired_bootstrap_high_pct_of_reference_median
+off	k0-pgr2	lookup	cache	40	81.8337	80.1836	83.4506
+off	k1	lookup	cache	40	82.6857	82.2775	83.2947
+on	k0-pgr2	lookup	cache	40	80.9378	80.2120	81.2988
+on	k1	lookup	cache	40	82.2858	81.5737	83.5015

@@ -1,8 +1,0 @@
-on k0-pgr2 {'wait-stock': {'generation': 0.0}, 'wait-sparse': {'generation': -4.936}, 'wait-blocks': {'generation': -4.902}, 'wait-both': {'generation': -5.183}}
-on k0-pgr2 {'wait-stock': {'wait planning': 0.0}, 'wait-sparse': {'wait planning': -0.83}, 'wait-blocks': {'wait planning': -0.188}, 'wait-both': {'wait planning': -1.245}}
-on k1 {'wait-stock': {'generation': 0.0}, 'wait-sparse': {'generation': -5.011}, 'wait-blocks': {'generation': -2.696}, 'wait-both': {'generation': -5.964}}
-on k1 {'wait-stock': {'wait planning': 0.0}, 'wait-sparse': {'wait planning': -1.712}, 'wait-blocks': {'wait planning': -0.921}, 'wait-both': {'wait planning': -2.168}}
-off k0-pgr2 {'wait-stock': {'generation': 0.0}, 'wait-sparse': {'generation': 1.064}, 'wait-blocks': {'generation': -0.658}, 'wait-both': {'generation': -0.85}}
-off k0-pgr2 {'wait-stock': {'wait planning': 0.0}, 'wait-sparse': {'wait planning': -0.435}, 'wait-blocks': {'wait planning': -0.138}, 'wait-both': {'wait planning': -0.602}}
-off k1 {'wait-stock': {'generation': 0.0}, 'wait-sparse': {'generation': -0.312}, 'wait-blocks': {'generation': -1.896}, 'wait-both': {'generation': -1.493}}
-off k1 {'wait-stock': {'wait planning': 0.0}, 'wait-sparse': {'wait planning': -0.557}, 'wait-blocks': {'wait planning': -0.128}, 'wait-both': {'wait planning': -0.756}}

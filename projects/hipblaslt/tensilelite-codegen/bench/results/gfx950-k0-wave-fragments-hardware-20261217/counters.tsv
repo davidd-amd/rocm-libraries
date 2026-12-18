@@ -1,56 +1,56 @@
-workload	algorithm	profile	dispatch	counter	rows	sum
-large	63943	hipblaslt	2	SQ_LDS_BANK_CONFLICT	1	65536.000000
-large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_LDS_BANK_CONFLICT	1	33554432.000000
-large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_LDS_BANK_CONFLICT	1	33554432.000000
-large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	wide-p2-lto-off-32x64	9	SQ_LDS_BANK_CONFLICT	1	33554432.000000
-large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_LDS_BANK_CONFLICT	1	33554432.000000
-large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_LDS_BANK_CONFLICT	1	16777216.000000
-large	63943	hipblaslt	2	SQ_INSTS_LDS	1	3164160.000000
-large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_INSTS_LDS	1	37748736.000000
-large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_INSTS_LDS	1	29360128.000000
-large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_INSTS_LDS	1	25165824.000000
-large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_INSTS_LDS	1	37748736.000000
-large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_INSTS_LDS	1	29360128.000000
-large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_INSTS_LDS	1	25165824.000000
-large	63943	wide-p2-lto-off-32x64	9	SQ_INSTS_LDS	1	100663296.000000
-large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_INSTS_LDS	1	37748736.000000
-large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_INSTS_LDS	1	29360128.000000
-large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_INSTS_LDS	1	25165824.000000
-large	63943	hipblaslt	2	SQ_WAVES_sum	1	1024.000000
-large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_WAVES_sum	1	16384.000000
-large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_WAVES_sum	1	16384.000000
-large	63943	wide-p2-lto-off-32x64	9	SQ_WAVES_sum	1	65536.000000
-large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_WAVES_sum	1	32768.000000
-large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_WAVES_sum	1	16384.000000
-large	63943	hipblaslt	2	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p2-lto-off-32x64	9	SQ_INSTS_MFMA	1	16777216.000000
-large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_INSTS_MFMA	1	8388608.000000
-large	63943	hipblaslt	2	FETCH_SIZE	1	202916.500000
-large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	FETCH_SIZE	1	975999.812500
-large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	FETCH_SIZE	1	655126.937500
-large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	FETCH_SIZE	1	507896.750000
-large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	FETCH_SIZE	1	944418.375000
-large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	FETCH_SIZE	1	664349.000000
-large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	FETCH_SIZE	1	570276.125000
-large	63943	wide-p2-lto-off-32x64	9	FETCH_SIZE	1	1179250.875000
-large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	FETCH_SIZE	1	726734.625000
-large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	FETCH_SIZE	1	600607.750000
-large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	FETCH_SIZE	1	553715.875000
+workload	algorithm	profile	dispatch	counter	rows	count	pct_change_vs_hipblaslt
+large	63943	hipblaslt	2	SQ_LDS_BANK_CONFLICT	1		0.0000
+large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_LDS_BANK_CONFLICT	1		51100.0000
+large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_LDS_BANK_CONFLICT	1		51100.0000
+large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	wide-p2-lto-off-32x64	9	SQ_LDS_BANK_CONFLICT	1		51100.0000
+large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_LDS_BANK_CONFLICT	1		51100.0000
+large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_LDS_BANK_CONFLICT	1		25500.0000
+large	63943	hipblaslt	2	SQ_INSTS_LDS	1	3164160.000000	n/a
+large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_INSTS_LDS	1	37748736.000000	n/a
+large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_INSTS_LDS	1	29360128.000000	n/a
+large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_INSTS_LDS	1	25165824.000000	n/a
+large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_INSTS_LDS	1	37748736.000000	n/a
+large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_INSTS_LDS	1	29360128.000000	n/a
+large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_INSTS_LDS	1	25165824.000000	n/a
+large	63943	wide-p2-lto-off-32x64	9	SQ_INSTS_LDS	1	100663296.000000	n/a
+large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_INSTS_LDS	1	37748736.000000	n/a
+large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_INSTS_LDS	1	29360128.000000	n/a
+large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_INSTS_LDS	1	25165824.000000	n/a
+large	63943	hipblaslt	2	SQ_WAVES_sum	1	1024.000000	n/a
+large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_WAVES_sum	1	16384.000000	n/a
+large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_WAVES_sum	1	16384.000000	n/a
+large	63943	wide-p2-lto-off-32x64	9	SQ_WAVES_sum	1	65536.000000	n/a
+large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_WAVES_sum	1	32768.000000	n/a
+large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_WAVES_sum	1	16384.000000	n/a
+large	63943	hipblaslt	2	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p2-lto-off-32x64	9	SQ_INSTS_MFMA	1	16777216.000000	n/a
+large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	SQ_INSTS_MFMA	1	8388608.000000	n/a
+large	63943	hipblaslt	2	FETCH_SIZE	1		0.0000
+large	63943	wide-p0-lto-off-32x64-256-mfma32-padb8-b-read-transpose	3	FETCH_SIZE	1		380.9859
+large	63943	wide-p0-lto-off-64x32-256-mfma32-padb8-b-read-transpose	4	FETCH_SIZE	1		222.8554
+large	63943	wide-p0-lto-off-64x64-256-mfma32-padb8-b-read-transpose	5	FETCH_SIZE	1		150.2984
+large	63943	wide-p1-lto-off-32x64-256-mfma32-padb8-b-read-transpose	6	FETCH_SIZE	1		365.4222
+large	63943	wide-p1-lto-off-64x32-256-mfma32-padb8-b-read-transpose	7	FETCH_SIZE	1		227.4002
+large	63943	wide-p1-lto-off-64x64-256-mfma32-padb8-b-read-transpose	8	FETCH_SIZE	1		181.0398
+large	63943	wide-p2-lto-off-32x64	9	FETCH_SIZE	1		481.1508
+large	63943	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	10	FETCH_SIZE	1		258.1447
+large	63943	wide-p2-lto-off-64x32-256-mfma32-padb8-b-read-transpose	11	FETCH_SIZE	1		195.9876
+large	63943	wide-p2-lto-off-64x64-256-mfma32-padb8-b-read-transpose	12	FETCH_SIZE	1		172.8787

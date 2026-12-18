@@ -11,17 +11,15 @@ time by 14.56% against 8-byte padding with scalar B reads.
 | --- | ---: | ---: |
 | Wave instructions | 32,240 | 26,224 |
 | LDS instructions | 2,352 | 1,008 |
-| Modelled LDS cycles | 5,824 | 4,032 |
+| Modeled LDS cycle change vs scalar reads | Reference | −30.8% |
 | VGPRs per thread, LTO off | 124 | 108 |
 | LDS allocation | 14,592 B | 14,592 B |
 
 This is the 64×128×224 aligned problem with LTO off. Both images
-execute 224 MFMA instructions. The transpose introduces 896 modelled
-conflict cycles with 8-byte B padding and lowers total modelled LDS
-cycles. No B padding reduces the register count to 104 and increases
-the modelled LDS cycles to 5,824. The branch exposes these settings
-for hardware measurement. Moving the gap to each 128-byte B row
-also left 896 modelled conflict cycles with 8 bytes of padding.
+execute 224 MFMA instructions. Transposing reads with 8-byte B padding introduced bank conflicts and
+reduced total modeled LDS cycles. Removing B padding reduced the register
+count to 104 and brought modeled LDS cycles back to the scalar-read level.
+Moving the gap to each 128-byte B row left modeled conflict cycles unchanged.
 
 The builder still writes B's row-major tile to LDS. Each group of
 16 lanes issues wide reads from four successive K rows. LLVM's

@@ -1,17 +1,17 @@
-lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
-off	k0-pgr2	generation	wait-classify	30	196.55150	203.13150	0.23900	-11.17900	8.12950
-off	k0-pgr2	generation	wait-register-cache	30	196.55150	215.35200	-3.93850	-24.93500	-0.46050
-off	k0-pgr2	wait planning	wait-classify	24	1.11800	1.13300	0.03200	-0.01800	0.08800
-off	k0-pgr2	wait planning	wait-register-cache	24	1.11800	1.30950	-0.10000	-0.16100	-0.04750
-off	k1	generation	wait-classify	30	150.26000	149.98750	0.50450	-1.14200	2.00711
-off	k1	generation	wait-register-cache	30	150.26000	150.59000	-0.28600	-1.37600	0.36500
-off	k1	wait planning	wait-classify	24	1.76850	1.75650	0.01400	-0.06200	0.07700
-off	k1	wait planning	wait-register-cache	24	1.76850	1.84200	-0.11950	-0.16800	-0.06200
-on	k0-pgr2	generation	wait-classify	30	201.35600	209.24700	-12.10050	-17.40300	-4.52350
-on	k0-pgr2	generation	wait-register-cache	30	201.35600	204.13150	-4.67300	-14.07100	4.26000
-on	k0-pgr2	wait planning	wait-classify	24	1.48450	1.43900	0.07700	-0.05500	0.34772
-on	k0-pgr2	wait planning	wait-register-cache	24	1.48450	1.63750	-0.12200	-0.27700	-0.02300
-on	k1	generation	wait-classify	30	188.51600	199.27150	-6.99700	-24.38900	-1.32900
-on	k1	generation	wait-register-cache	30	188.51600	189.55800	0.11550	-9.56250	7.02550
-on	k1	wait planning	wait-classify	24	2.34000	2.24600	0.04800	-0.27300	0.27500
-on	k1	wait planning	wait-register-cache	24	2.34000	2.31950	-0.00600	-0.18150	0.15100
+lto	request	phase	candidate	rounds	paired_savings_pct_of_reference_median	paired_bootstrap_low_pct_of_reference_median	paired_bootstrap_high_pct_of_reference_median
+off	k0-pgr2	generation	wait-classify	30	0.1216	-5.6876	4.1361
+off	k0-pgr2	generation	wait-register-cache	30	-2.0038	-12.6862	-0.2343
+off	k0-pgr2	wait planning	wait-classify	24	2.8623	-1.6100	7.8712
+off	k0-pgr2	wait planning	wait-register-cache	24	-8.9445	-14.4007	-4.2487
+off	k1	generation	wait-classify	30	0.3358	-0.7600	1.3358
+off	k1	generation	wait-register-cache	30	-0.1903	-0.9157	0.2429
+off	k1	wait planning	wait-classify	24	0.7916	-3.5058	4.3540
+off	k1	wait planning	wait-register-cache	24	-6.7571	-9.4996	-3.5058
+on	k0-pgr2	generation	wait-classify	30	-6.0095	-8.6429	-2.2465
+on	k0-pgr2	generation	wait-register-cache	30	-2.3208	-6.9881	2.1157
+on	k0-pgr2	wait planning	wait-classify	24	5.1869	-3.7050	23.4234
+on	k0-pgr2	wait planning	wait-register-cache	24	-8.2183	-18.6595	-1.5493
+on	k1	generation	wait-classify	30	-3.7116	-12.9374	-0.7050
+on	k1	generation	wait-register-cache	30	0.0613	-5.0725	3.7267
+on	k1	wait planning	wait-classify	24	2.0513	-11.6667	11.7521
+on	k1	wait planning	wait-register-cache	24	-0.2564	-7.7564	6.4530

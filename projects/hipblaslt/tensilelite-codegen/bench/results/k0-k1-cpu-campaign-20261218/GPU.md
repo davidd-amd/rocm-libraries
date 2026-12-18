@@ -268,8 +268,10 @@ generation cost on an idle CPU host, rebuild with `--generation-rounds 31`
 and pass the new manifest to `gpu-tradeoff.py --generation-manifest`. The
 report only accepts CPU samples for the same code-object bytes.
 
-Save the manifest, `verification.json`, `results.json` where present and
-raw TSVs. If the installed catalog has no solution for a fixture, record
+Keep the original manifest, `verification.json`, `results.json` where present,
+and raw TSVs in the private run directory. Publish relative comparisons
+with the selected algorithm, code-object hashes, and correctness status.
+If the installed catalog has no solution for a fixture, record
 the error and the installed library version. To check the LLVM images
 against CPU GEMM on the device for an unsupported grouped fixture, set
 `fixture` to `skewed`, `aligned`, or `late` and run:

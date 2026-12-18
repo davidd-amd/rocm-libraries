@@ -1,86 +1,86 @@
-library_selection	workload	algorithm	launches_per_sample	profile	reference	median_gpu_us	paired_percent	p25_percent	p75_percent
-heuristic	large	62155	2	wide-p2-lto-off	wide-p2-lto-off-32x64	737.065494	11.866579	10.998504	12.573659
-heuristic	large	62155	2	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	658.824980	0.000000	0.000000	0.000000
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	673.264980	2.121982	1.427273	2.398515
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	734.085977	11.517312	10.770207	11.974522
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	775.525987	17.766143	17.043845	18.468796
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	733.865976	11.462238	10.631448	12.112709
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	632.145524	-4.073152	-4.431235	-3.632843
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	540.384471	-18.013723	-18.310161	-17.534429
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	704.845488	6.852287	6.285422	7.368569
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	638.365507	-3.055117	-3.593082	-2.629850
-heuristic	large	62155	2	hipblaslt	wide-p2-lto-off-32x64	810.306489	23.032142	22.192015	23.638943
-heuristic	large	62155	2	baseline-repeat	wide-p2-lto-off-32x64	657.245517	-0.009153	-0.613809	0.503290
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	632.145524	-13.834776	-14.195128	-13.574315
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	704.845488	11.368588	10.864145	11.808410
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	638.365507	0.991762	0.513628	1.355217
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	638.365507	-9.494671	-9.659044	-9.106863
-heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	540.384471	-14.565345	-14.730951	-14.232438
-heuristic	aligned	62155	64	wide-p2-lto-off	wide-p2-lto-off-32x64	20.547671	-0.941212	-1.277334	-0.808833
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	20.772671	0.000000	0.000000	0.000000
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	22.623938	8.701785	8.324228	9.344990
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	22.433937	8.096047	7.671233	8.371175
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	24.355203	17.270461	16.918283	17.483171
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	22.536438	8.440651	8.180624	8.880785
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	20.933922	0.563512	0.347216	1.063376
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	16.750749	-19.365108	-19.702769	-19.023637
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	23.580188	13.387927	12.908143	13.817927
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	21.220798	2.183011	1.659478	2.447944
-heuristic	aligned	62155	64	hipblaslt	wide-p2-lto-off-32x64	19.062657	-8.203474	-8.661176	-7.953956
-heuristic	aligned	62155	64	baseline-repeat	wide-p2-lto-off-32x64	20.775797	-0.207148	-0.431366	0.494750
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	20.933922	-6.799868	-7.001727	-6.516389
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	23.580188	12.707542	12.278590	12.896322
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	21.220798	1.409610	1.091563	1.730911
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	21.220798	-10.027325	-10.362359	-9.746466
-heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	16.750749	-19.995816	-20.243922	-19.696095
-heuristic	k-tail	62155	32	wide-p2-lto-off	wide-p2-lto-off-32x64	34.875251	3.541930	2.957325	3.738822
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	33.795282	0.000000	0.000000	0.000000
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	39.082780	15.732380	15.122550	16.463499
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	37.956532	12.166250	11.941789	12.963890
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	25.308937	-25.165103	-25.386521	-24.950255
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	23.552656	-30.337435	-30.624893	-29.976012
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	37.026532	9.512598	9.167725	9.855660
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	33.089031	-1.897339	-2.461029	-1.541238
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	24.382688	-27.834879	-28.164946	-27.478710
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	22.185188	-34.304831	-34.625036	-34.045920
-heuristic	k-tail	62155	32	hipblaslt	wide-p2-lto-off-32x64	20.261407	-40.082668	-40.270197	-39.574716
-heuristic	k-tail	62155	32	baseline-repeat	wide-p2-lto-off-32x64	33.781532	-0.073666	-0.398179	0.471678
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	37.026532	-2.477724	-2.825547	-2.247326
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	24.382688	-34.056069	-34.403074	-33.876052
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	22.185188	-40.061545	-40.291886	-39.853264
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	22.185188	-9.116571	-9.278395	-8.758008
-heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	33.089031	-10.669628	-10.865343	-10.146364
-heuristic	n-edge	62155	32	wide-p2-lto-off	wide-p2-lto-off-32x64	31.824000	-6.281180	-6.455761	-6.004255
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	33.927750	0.000000	0.000000	0.000000
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	39.204061	15.677378	15.172868	16.021853
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	39.059062	15.053298	14.868076	15.396020
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	39.394062	16.048529	15.659841	16.649224
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	38.821563	14.449606	14.249887	14.709243
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	37.242781	9.768787	9.398487	10.283891
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	32.423999	-4.445562	-4.575771	-4.163841
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	39.022811	15.017385	14.681955	15.492736
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	38.286563	12.781311	12.586026	13.076369
-heuristic	n-edge	62155	32	hipblaslt	wide-p2-lto-off-32x64	23.590187	-30.423745	-30.950982	-30.202385
-heuristic	n-edge	62155	32	baseline-repeat	wide-p2-lto-off-32x64	33.970281	0.176438	-0.162120	0.375601
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	37.242781	-4.542003	-4.980038	-4.357440
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	39.022811	4.794949	4.635458	5.026067
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	38.286563	2.788088	2.290449	3.080911
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	38.286563	-1.925650	-2.350458	-1.760018
-heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	32.423999	-12.968657	-13.222927	-12.753113
-larger-tile	large	63943	2	wide-p2-lto-off	wide-p2-lto-off-32x64	737.645984	11.592508	11.099171	11.971232
-larger-tile	large	63943	2	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	661.125481	0.000000	0.000000	0.000000
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	672.685504	1.900253	0.978172	2.883367
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	735.325992	11.300740	10.676057	11.667049
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	777.146518	17.549019	16.721977	18.366231
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	732.826471	10.902381	10.281410	11.751800
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	632.685006	-4.081802	-4.700073	-3.640732
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	540.664494	-17.991899	-18.527630	-17.617679
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	705.586016	6.708920	6.278611	7.394961
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	640.645504	-2.992390	-3.694368	-2.343939
-larger-tile	large	63943	2	hipblaslt	wide-p2-lto-off-32x64	107.321002	-83.767501	-83.943745	-83.619021
-larger-tile	large	63943	2	baseline-repeat	wide-p2-lto-off-32x64	659.446001	0.030345	-0.932333	0.360797
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	632.685006	-13.971606	-14.360717	-13.424767
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	705.586016	11.242562	10.792972	11.882629
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	640.645504	1.159460	0.650976	1.665960
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	640.645504	-9.313172	-9.890430	-8.693567
-larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	540.664494	-14.557659	-14.863565	-14.231689
+library_selection	workload	algorithm	launches_per_sample	profile	reference	paired_percent	p25_percent	p75_percent
+heuristic	large	62155	2	wide-p2-lto-off	wide-p2-lto-off-32x64	11.866579	10.998504	12.573659
+heuristic	large	62155	2	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	0.000000	0.000000	0.000000
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	2.121982	1.427273	2.398515
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	11.517312	10.770207	11.974522
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	17.766143	17.043845	18.468796
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	11.462238	10.631448	12.112709
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	-4.073152	-4.431235	-3.632843
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	-18.013723	-18.310161	-17.534429
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	6.852287	6.285422	7.368569
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	-3.055117	-3.593082	-2.629850
+heuristic	large	62155	2	hipblaslt	wide-p2-lto-off-32x64	23.032142	22.192015	23.638943
+heuristic	large	62155	2	baseline-repeat	wide-p2-lto-off-32x64	-0.009153	-0.613809	0.503290
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	-13.834776	-14.195128	-13.574315
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	11.368588	10.864145	11.808410
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	0.991762	0.513628	1.355217
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	-9.494671	-9.659044	-9.106863
+heuristic	large	62155	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	-14.565345	-14.730951	-14.232438
+heuristic	aligned	62155	64	wide-p2-lto-off	wide-p2-lto-off-32x64	-0.941212	-1.277334	-0.808833
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	0.000000	0.000000	0.000000
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	8.701785	8.324228	9.344990
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	8.096047	7.671233	8.371175
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	17.270461	16.918283	17.483171
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	8.440651	8.180624	8.880785
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	0.563512	0.347216	1.063376
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	-19.365108	-19.702769	-19.023637
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	13.387927	12.908143	13.817927
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	2.183011	1.659478	2.447944
+heuristic	aligned	62155	64	hipblaslt	wide-p2-lto-off-32x64	-8.203474	-8.661176	-7.953956
+heuristic	aligned	62155	64	baseline-repeat	wide-p2-lto-off-32x64	-0.207148	-0.431366	0.494750
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	-6.799868	-7.001727	-6.516389
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	12.707542	12.278590	12.896322
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	1.409610	1.091563	1.730911
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	-10.027325	-10.362359	-9.746466
+heuristic	aligned	62155	64	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	-19.995816	-20.243922	-19.696095
+heuristic	k-tail	62155	32	wide-p2-lto-off	wide-p2-lto-off-32x64	3.541930	2.957325	3.738822
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	0.000000	0.000000	0.000000
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	15.732380	15.122550	16.463499
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	12.166250	11.941789	12.963890
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	-25.165103	-25.386521	-24.950255
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	-30.337435	-30.624893	-29.976012
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	9.512598	9.167725	9.855660
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	-1.897339	-2.461029	-1.541238
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	-27.834879	-28.164946	-27.478710
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	-34.304831	-34.625036	-34.045920
+heuristic	k-tail	62155	32	hipblaslt	wide-p2-lto-off-32x64	-40.082668	-40.270197	-39.574716
+heuristic	k-tail	62155	32	baseline-repeat	wide-p2-lto-off-32x64	-0.073666	-0.398179	0.471678
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	-2.477724	-2.825547	-2.247326
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	-34.056069	-34.403074	-33.876052
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	-40.061545	-40.291886	-39.853264
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	-9.116571	-9.278395	-8.758008
+heuristic	k-tail	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	-10.669628	-10.865343	-10.146364
+heuristic	n-edge	62155	32	wide-p2-lto-off	wide-p2-lto-off-32x64	-6.281180	-6.455761	-6.004255
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	0.000000	0.000000	0.000000
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	15.677378	15.172868	16.021853
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	15.053298	14.868076	15.396020
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	16.048529	15.659841	16.649224
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	14.449606	14.249887	14.709243
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	9.768787	9.398487	10.283891
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	-4.445562	-4.575771	-4.163841
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	15.017385	14.681955	15.492736
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	12.781311	12.586026	13.076369
+heuristic	n-edge	62155	32	hipblaslt	wide-p2-lto-off-32x64	-30.423745	-30.950982	-30.202385
+heuristic	n-edge	62155	32	baseline-repeat	wide-p2-lto-off-32x64	0.176438	-0.162120	0.375601
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	-4.542003	-4.980038	-4.357440
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	4.794949	4.635458	5.026067
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	2.788088	2.290449	3.080911
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	-1.925650	-2.350458	-1.760018
+heuristic	n-edge	62155	32	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	-12.968657	-13.222927	-12.753113
+larger-tile	large	63943	2	wide-p2-lto-off	wide-p2-lto-off-32x64	11.592508	11.099171	11.971232
+larger-tile	large	63943	2	wide-p2-lto-off-32x64	wide-p2-lto-off-32x64	0.000000	0.000000	0.000000
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256	wide-p2-lto-off-32x64	1.900253	0.978172	2.883367
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32	wide-p2-lto-off-32x64	11.300740	10.676057	11.667049
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-tail-guarded	wide-p2-lto-off-32x64	17.549019	16.721977	18.366231
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-tail-separate	wide-p2-lto-off-32x64	10.902381	10.281410	11.751800
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64	-4.081802	-4.700073	-3.640732
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64	-17.991899	-18.527630	-17.617679
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64	6.708920	6.278611	7.394961
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64	-2.992390	-3.694368	-2.343939
+larger-tile	large	63943	2	hipblaslt	wide-p2-lto-off-32x64	-83.767501	-83.943745	-83.619021
+larger-tile	large	63943	2	baseline-repeat	wide-p2-lto-off-32x64	0.030345	-0.932333	0.360797
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8	wide-p2-lto-off-32x64-256-mfma32	-13.971606	-14.360717	-13.424767
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	wide-p2-lto-off-32x64-256-mfma32-padb8	11.242562	10.792972	11.882629
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8	1.159460	0.650976	1.665960
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-separate	wide-p2-lto-off-32x64-256-mfma32-padb8-tail-guarded	-9.313172	-9.890430	-8.693567
+larger-tile	large	63943	2	wide-p2-lto-off-32x64-256-mfma32-padb8-b-read-transpose	wide-p2-lto-off-32x64-256-mfma32-padb8	-14.557659	-14.863565	-14.231689

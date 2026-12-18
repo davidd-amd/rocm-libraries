@@ -30,13 +30,13 @@ The duplicate image in each group gives a control for run variation.
 The installed hipBLASLt version code was `100500`, revision `8faffed0f`.
 [Paired timing data](gfx90a-comparison.tsv) · [Selected library kernels](gfx90a-library.tsv)
 
-| MI210 comparison | LLVM median GPU time | Paired change | Middle half of paired change |
-| --- | ---: | ---: | ---: |
-| K0 4096³, alternating publish vs hipBLASLt `16093` | 34.738 ms | +4.32% | +4.16% to +4.55% |
-| K0 4096³, prefetch-0 direct LDS vs same-width register copy | 60.574 ms | −10.61% | −10.83% to −10.38% |
-| K0 K tail, wide full blocks plus scalar tail vs hipBLASLt `16093` | 1.144 ms | +45.74% | +43.76% to +46.85% |
-| Grouped K1, standard packed O2/LTO off vs hipBLASLt `13430` | 155.84 µs | −0.10% | −3.42% to +5.79% |
-| Grouped K1, skewed packed O2/LTO off vs hipBLASLt `13430` | 164.32 µs | +23.23% | +21.62% to +24.58% |
+| MI210 comparison | Paired change | Middle half of paired change |
+| --- | ---: | ---: |
+| K0 4096³, alternating publish vs hipBLASLt `16093` | +4.32% | +4.16% to +4.55% |
+| K0 4096³, prefetch-0 direct LDS vs same-width register copy | −10.61% | −10.83% to −10.38% |
+| K0 K tail, wide full blocks plus scalar tail vs hipBLASLt `16093` | +45.74% | +43.76% to +46.85% |
+| Grouped K1, standard packed O2/LTO off vs hipBLASLt `13430` | −0.10% | −3.42% to +5.79% |
+| Grouped K1, skewed packed O2/LTO off vs hipBLASLt `13430` | +23.23% | +21.62% to +24.58% |
 
 Alternating publish was the fastest shortlisted LLVM arm on the 4096³
 K0 run. hipBLASLt's selected solution used a 32×32 tile. The
@@ -100,8 +100,9 @@ python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
 ## Share a completed run
 
 Add a row with the board, source commit, ROCm version and a link to the
-result directory. Save the portable image manifest, `verification.json`,
-`results.json` if produced, and the raw timing TSVs. Keep the selected
+result directory. Publish the portable image metadata, correctness
+receipt, and relative timing comparisons. Keep raw timings and manifests
+that contain timings in the private run directory. Keep the selected
 hipBLASLt algorithm and library revision in the receipt so a later run can
 use the same reference. Include whether the run used CPU GEMM plus
 hipBLASLt or CPU GEMM alone.

@@ -1,9 +1,0 @@
-lto	case	candidate	median_saved_ms	ci_low	ci_high
-off	k0-pgr0	machine-cse/reuse	-0.4360	-2.2150	1.3845
-off	k0-pgr1	machine-cse/reuse	0.7155	-0.4125	2.4650
-off	k0-pgr2	machine-cse/reuse	0.9535	-2.5355	2.2295
-off	k1	machine-cse/reuse	-1.2090	-3.3340	3.4915
-on	k0-pgr0	machine-cse/reuse	1.2905	-0.1400	3.1345
-on	k0-pgr1	machine-cse/reuse	0.3335	-0.6565	1.6565
-on	k0-pgr2	machine-cse/reuse	1.1380	-0.1480	2.4870
-on	k1	machine-cse/reuse	0.0995	-1.8955	1.6105

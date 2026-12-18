@@ -1,9 +1,0 @@
-lto	request	variant	saved_ms	low_95_ms	high_95_ms
-off	k0-pgr0	machine-cse/reuse	0.000	-0.100	0.100
-off	k0-pgr1	machine-cse/reuse	0.050	-0.050	0.150
-off	k0-pgr2	machine-cse/reuse	0.000	0.000	0.000
-off	k1	machine-cse/reuse	0.000	-0.050	0.000
-on	k0-pgr0	machine-cse/reuse	0.000	0.000	0.000
-on	k0-pgr1	machine-cse/reuse	0.000	0.000	0.000
-on	k0-pgr2	machine-cse/reuse	0.000	-0.100	0.000
-on	k1	machine-cse/reuse	0.000	0.000	0.100

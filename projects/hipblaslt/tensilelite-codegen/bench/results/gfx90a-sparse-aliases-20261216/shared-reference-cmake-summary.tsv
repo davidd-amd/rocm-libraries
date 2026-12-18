@@ -1,17 +1,17 @@
-device_lto	bolt	request	rounds	combined_ms	sparse_aliases_ms	median_saved_ms	ci_low_ms	ci_high_ms
-lto-off	off	k0-pgr0	32	112.5925	112.6890	-0.2310	-2.4925	1.5730
-lto-off	off	k0-pgr1	32	112.9495	111.2995	0.7800	-0.8300	1.2170
-lto-off	off	k0-pgr2	32	127.0390	126.8950	-0.8495	-2.2180	2.5470
-lto-off	off	k1	32	113.4200	112.3940	1.5730	-1.3410	2.8565
-lto-off	on	k0-pgr0	32	78.7330	78.3965	0.4055	-0.1050	1.5720
-lto-off	on	k0-pgr1	32	80.2895	79.5955	1.1940	0.0660	2.5495
-lto-off	on	k0-pgr2	32	100.8995	99.3900	0.4990	-1.2055	2.4835
-lto-off	on	k1	32	81.3845	80.9380	0.1200	-1.7745	0.9210
-lto-on	off	k0-pgr0	32	92.4720	94.2025	-1.2930	-2.7690	-0.6265
-lto-on	off	k0-pgr1	32	94.3885	94.8265	-0.5840	-1.4830	0.3990
-lto-on	off	k0-pgr2	32	102.9420	102.4525	0.6445	0.1360	1.3740
-lto-on	off	k1	32	104.9380	105.4025	-0.5425	-2.8183	1.0890
-lto-on	on	k0-pgr0	32	87.6785	88.4670	1.0060	0.2680	1.6430
-lto-on	on	k0-pgr1	32	85.7305	85.8030	0.3535	-0.8700	1.2030
-lto-on	on	k0-pgr2	32	97.8850	96.0200	0.4205	-0.3830	2.3490
-lto-on	on	k1	32	94.0335	93.9920	-0.5775	-1.1785	0.2220
+device_lto	bolt	request	rounds	median_saved_pct_of_reference_median	ci_low_pct_of_reference_median	ci_high_pct_of_reference_median
+lto-off	off	k0-pgr0	32	-0.2052	-2.2137	1.3971
+lto-off	off	k0-pgr1	32	0.6906	-0.7348	1.0775
+lto-off	off	k0-pgr2	32	-0.6687	-1.7459	2.0049
+lto-off	off	k1	32	1.3869	-1.1823	2.5185
+lto-off	on	k0-pgr0	32	0.5150	-0.1334	1.9966
+lto-off	on	k0-pgr1	32	1.4871	0.0822	3.1754
+lto-off	on	k0-pgr2	32	0.4946	-1.1948	2.4614
+lto-off	on	k1	32	0.1474	-2.1804	1.1317
+lto-on	off	k0-pgr0	32	-1.3983	-2.9944	-0.6775
+lto-on	off	k0-pgr1	32	-0.6187	-1.5712	0.4227
+lto-on	off	k0-pgr2	32	0.6261	0.1321	1.3347
+lto-on	off	k1	32	-0.5170	-2.6857	1.0378
+lto-on	on	k0-pgr0	32	1.1474	0.3057	1.8739
+lto-on	on	k0-pgr1	32	0.4123	-1.0148	1.4032
+lto-on	on	k0-pgr2	32	0.4296	-0.3913	2.3998
+lto-on	on	k1	32	-0.6141	-1.2533	0.2361

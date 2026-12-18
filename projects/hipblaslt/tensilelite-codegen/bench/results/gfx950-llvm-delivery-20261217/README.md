@@ -2,27 +2,27 @@
 
 The standalone LLVM generator uses 67.6% less C++ library code and 70.4% less total generator code than the pinned handwritten generator. K0, grouped K1 and the 16×16 control pass the gfx950 assembly, launch ABI and repeatability checks. The median time to produce a linked code object is 4.3× the handwritten path for K0 and 3.7× for K1. These are CPU generation times. GPU throughput was outside this check.
 
-| Generator | C++ library lines | All generator lines | Clean build | Incremental CLI rebuild |
+| Generator | C++ library lines | All generator lines | Clean build vs handwritten | Incremental CLI rebuild vs handwritten |
 | --- | ---: | ---: | ---: | ---: |
-| Handwritten C++ | 7,455 | 9,820 | 14.26 s | 0.79 s |
-| LLVM split-count hybrid | 7,713 | 10,082 | 18.75 s | 1.91 s |
-| Whole-function LLVM | 2,418 | 2,902 | 12.67 s | 1.66 s |
+| Handwritten C++ | 7,455 | 9,820 | +0.0% | +0.0% |
+| LLVM split-count hybrid | 7,713 | 10,082 | +31.5% | +141.8% |
+| Whole-function LLVM | 2,418 | 2,902 | −11.2% | +110.1% |
 
-Generation timings are median / p95 in milliseconds.
+Generation timings show relative changes in median and p95 versus the handwritten generator.
 
 | Request | Generator | API | CLI | Assemble | Link | CLI to linked object |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| k0 | native | 2.41 / 2.60 | 4.20 / 4.96 | 12.37 / 15.37 | 4.30 / 5.47 | 20.90 / 25.14 |
-| k0 | hybrid | 6.07 / 6.45 | 11.77 / 13.58 | 12.72 / 14.55 | 4.56 / 5.70 | 29.20 / 33.41 |
-| k0 | llvm | 85.82 / 151.48 | 79.81 / 90.06 | 5.60 / 6.96 | 4.54 / 5.98 | 89.91 / 102.58 |
-| k1 | native | 3.19 / 3.47 | 4.94 / 6.48 | 16.80 / 19.69 | 4.66 / 5.62 | 26.38 / 33.21 |
-| k1 | hybrid | 3.19 / 3.61 | 6.79 / 8.29 | 16.59 / 19.37 | 4.43 / 5.67 | 27.71 / 32.99 |
-| k1 | llvm | 80.80 / 141.80 | 86.48 / 103.24 | 6.06 / 6.99 | 4.61 / 5.71 | 97.18 / 113.78 |
-| k0-16x16 | native | 2.49 / 2.63 | 4.29 / 5.24 | 12.54 / 15.15 | 4.38 / 5.56 | 21.27 / 25.11 |
-| k0-16x16 | hybrid | 2.43 / 2.67 | 6.07 / 8.39 | 12.81 / 15.92 | 4.45 / 5.99 | 23.34 / 31.36 |
-| k0-16x16 | llvm | 72.75 / 106.16 | 79.07 / 90.41 | 5.60 / 6.81 | 4.47 / 5.28 | 89.26 / 102.50 |
+| k0 | native | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% |
+| k0 | hybrid | +151.9% / +148.1% | +180.2% / +173.8% | +2.8% / −5.3% | +6.0% / +4.2% | +39.7% / +32.9% |
+| k0 | llvm | +3461.0% / +5726.2% | +1800.2% / +1715.7% | −54.7% / −54.7% | +5.6% / +9.3% | +330.2% / +308.0% |
+| k1 | native | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% |
+| k1 | hybrid | +0.0% / +4.0% | +37.4% / +27.9% | −1.3% / −1.6% | −4.9% / +0.9% | +5.0% / −0.7% |
+| k1 | llvm | +2432.9% / +3986.5% | +1650.6% / +1493.2% | −63.9% / −64.5% | −1.1% / +1.6% | +268.4% / +242.6% |
+| k0-16x16 | native | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% | +0.0% / +0.0% |
+| k0-16x16 | hybrid | −2.4% / +1.5% | +41.5% / +60.1% | +2.2% / +5.1% | +1.6% / +7.7% | +9.7% / +24.9% |
+| k0-16x16 | llvm | +2821.7% / +3936.5% | +1743.1% / +1625.4% | −55.3% / −55.0% | +2.1% / −5.0% | +319.7% / +308.2% |
 
-[Per-file inventory](inventory.tsv) · [Build times](build.tsv) · [Timing summary](timings.tsv) · [Raw samples](samples.tsv)
+[Per-file inventory](inventory.tsv)
 
 ## What LLVM replaces
 

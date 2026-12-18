@@ -1,5 +1,5 @@
-lto	request	phase	candidate	rounds	stock_ms	candidate_ms	paired_savings_ms	paired_bootstrap_low_ms	paired_bootstrap_high_ms
-off	k0-pgr2	generation	wait-membership	48	130.25400	131.91800	1.04800	-0.70100	5.10400
-off	k1	generation	wait-membership	48	119.40000	119.20650	0.41700	-1.27900	1.73350
-on	k0-pgr2	generation	wait-membership	48	114.20250	114.78050	-0.29400	-0.60300	-0.03500
-on	k1	generation	wait-membership	48	116.15800	116.11300	-0.49650	-1.06069	-0.00800
+lto	request	phase	candidate	rounds	paired_savings_pct_of_reference_median	paired_bootstrap_low_pct_of_reference_median	paired_bootstrap_high_pct_of_reference_median
+off	k0-pgr2	generation	wait-membership	48	0.8046	-0.5382	3.9185
+off	k1	generation	wait-membership	48	0.3492	-1.0712	1.4518
+on	k0-pgr2	generation	wait-membership	48	-0.2574	-0.5280	-0.0306
+on	k1	generation	wait-membership	48	-0.4274	-0.9131	-0.0069

@@ -1,15 +1,14 @@
 # Known-bit analysis with branch context
 
-The best BOLT result was **0.87 ms less CPU time** for K0 prefetch 2
-with device LTO on. The same change had mixed medians in the other
+K0 prefetch 2 with device LTO on showed the largest CPU-time saving with BOLT. The same change had mixed medians in the other
 requests. The tested code stays in the experimental patch.
 
-| Change | What it avoids | BOLT paired saving across six cases |
-| --- | --- | ---: |
-| Stop after the first dominating edge | A second edge test when the use is reachable and the first edge dominates it | −0.83 to +0.37 ms |
-| Reuse the use block’s dominator node | Looking up the same node for each branch edge | −0.37 to +0.52 ms |
-| Skip comparison analysis for a nonconstant right operand | Matching constant patterns when there is no constant operand to inspect | −0.32 to +0.87 ms |
-| Apply all three | The combined work above | −1.01 to +0.63 ms |
+| Change | What it avoids |
+| --- | --- |
+| Stop after the first dominating edge | A second edge test when the use is reachable and the first edge dominates it |
+| Reuse the use block’s dominator node | Looking up the same node for each branch edge |
+| Skip comparison analysis for a nonconstant right operand | Matching constant patterns when there is no constant operand to inspect |
+| Apply all three | The combined work above |
 
 Positive numbers are savings. The six timing cases are K0 prefetch 0,
 K0 prefetch 2 and K1, each with device LTO on and off. The BOLT runs
@@ -18,7 +17,6 @@ all five timed modes. The plain host runs used 20 rounds. Every plain
 host 95% paired interval included zero. The BOLT intervals support a
 gain in one case for the nonconstant guard and one for the combined
 mode, and a slowdown in one case for the first-edge shortcut.
-[Plain timings](dominance-plain-summary.tsv) · [BOLT timings](dominance-bolt-summary.tsv)
 
 ## What the counters showed
 
@@ -53,5 +51,4 @@ between two pointers. [Operation counts](operation-counts.tsv) · [IR cases](dom
 The experiment uses ROCm LLVM `f58b06dce1f9` and TensileLite
 `b5606623d94`. The probe patch is linked into the same standalone
 generator using the final wait adapter and register patches.
-[Probe patch](dominance-probes.patch) ·
-[BOLT samples](dominance-bolt-timing.tsv) · [Plain host samples](dominance-plain-timing.tsv)
+[Probe patch](dominance-probes.patch)
