@@ -62,3 +62,15 @@ pipelining. Both remain explicit options.
   including gfx90a K0 and K1 and gfx1100 K0, also reproduce exactly.
 
 [Raw rocJitsu counts](rocjitsu-profiles.tsv) · [Build and verify both options](../../README.md#compare-gfx1250-k1-transposing-global-loads)
+
+## Final prefetch and cross-target checks
+
+The published generator reproduced all 16 verified 16×16 K1
+prefetch images. Assembly, relocatable objects and linked code objects
+matched byte for byte across direct and LDS transposing B, O1/O2,
+PGR1/PGR2 and device LTO on/off.
+
+The full CPU suite passed all 112 tests with LTO on and all 112 with
+LTO off. The existing gfx90a K0 and K1, gfx1100 K0 and other cross-target
+reference builds retained their assembly and linked code-object bytes.
+The gfx90a and gfx1100 HIP launch paths also passed CPU GEMM in rocJitsu.

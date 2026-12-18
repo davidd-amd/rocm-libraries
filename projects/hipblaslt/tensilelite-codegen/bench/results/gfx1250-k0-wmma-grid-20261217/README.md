@@ -37,6 +37,19 @@ check tracks the registers left pending by partial waits. Increasing
 the first wait count in the 32×64 direct-transpose image deliberately
 leaves one B transfer pending and makes the check fail.
 
+The fractional sweep exercised the boundaries immediately below,
+at, and above the selected M and N tile sizes. Four images passed
+46,656 seeded CPU GEMM and output-padding checks above 4 GiB,
+including the masked-A option, both prefetch distances and both
+transposing B layouts. Use the same replay command with
+`--fractional-grid 64x64` or the selected tile size to repeat it.
+
+The same four tile sizes also passed 3,120 partial-workgroup
+dispatches. These cover signed workgroup mapping, XCC interleaving
+and batched rectangular grids. The check identifies exactly which D
+cells must be written at every dispatch prefix. Run
+`--mapping-grid 64x64` with the selected tile to repeat it.
+
 ## Split-K workspace
 
 The 96 tile images and six masked-A images passed four additional

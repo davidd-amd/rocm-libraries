@@ -33,8 +33,11 @@ O1/O2 and device LTO on/off. Each checked both routes against CPU
 GEMM and verified output padding. Coverage includes all K remainders through
 six full K blocks, odd strides, addresses above 4 GiB, partial
 grid prefixes, empty grouped records, and groups with up to 129
-records. The CPU packet test checks field offsets and packed
-workgroup starts for both tile heights. Replaying the 16×16 kernel
+records. Eight direct-transpose images covered both prefetch distances, O1/O2,
+and device LTO on/off. Those images passed 66,496 dispatches across
+the packed and external routes, plus 288 record-boundary checks.
+The CPU packet test checks field
+offsets and packed workgroup starts for both tile heights. Replaying the 16×16 kernel
 with a 32×16 packet leaves output cells unwritten and the oracle
 rejects it. The hardware runner checks each image's dispatch grid
 against the manifest and the record dimensions before accepting

@@ -585,11 +585,10 @@ std::vector<unsigned> interleaved_groups(unsigned groups, unsigned xcc, unsigned
 }
 
 std::size_t check_mapping_workload(const char* profile, const char* image, const char* symbol,
-                                   const k0_bench::workload& workload)
+                                   const k0_bench::workload& workload, k0_bench::launch_geometry geometry)
 {
-    constexpr auto tile = k0_bench::tile;
-    const auto rows = (workload.m + tile - 1) / tile;
-    const auto columns = (workload.n + tile - 1) / tile;
+    const auto rows = (workload.m + geometry.rows - 1) / geometry.rows;
+    const auto columns = (workload.n + geometry.columns - 1) / geometry.columns;
     const auto groups_per_batch = rows * columns;
     const k0_bench::problem data(workload);
     auto packet = data.args;
@@ -597,6 +596,7 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
     packet.b = b_base;
     packet.c = c_base;
     packet.d = d_base;
+    packet.groups = groups_per_batch * packet.batches;
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     constexpr std::array mappings{workgroup_mapping{1, 0}, workgroup_mapping{2, 0},
         workgroup_mapping{4, 0}, workgroup_mapping{2, 4}, workgroup_mapping{4, 4},
@@ -617,7 +617,7 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
                 for (unsigned batch = 0; batch < packet.batches; ++batch)
                     for (unsigned column = 0; column < packet.n; ++column)
                         for (unsigned row = 0; row < packet.m; ++row) {
-                            const auto group = batch * groups_per_batch + (column / tile) * rows + row / tile;
+                            const auto group = batch * groups_per_batch + (column / geometry.columns) * rows + row / geometry.rows;
                             const auto slot = batch * packet.batch_d + column * packet.stride_d + row;
                             if (active[group])
                                 expected[slot] = data.expected[slot];
@@ -625,7 +625,7 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
 
                 // Keep the full group count in kernarg while truncating the physical dispatch.
                 replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), prefix,
-                       k0_bench::threads / 2, [&](const auto& upload) {
+                       geometry.threads, [&](const auto& upload) {
                     upload(std::as_bytes(std::span(data.a)), a_base);
                     upload(std::as_bytes(std::span(data.b)), b_base);
                     upload(std::as_bytes(std::span(data.c)), c_base);
@@ -645,16 +645,19 @@ std::size_t check_mapping_workload(const char* profile, const char* image, const
     return dispatches;
 }
 
-void check_mapping(const char* profile, const char* image, const char* symbol)
+void check_mapping(const char* profile, const char* image, const char* symbol,
+                   k0_bench::launch_geometry geometry)
 {
-    constexpr k0_bench::workload workloads[]{
-        {"2x2 tiles, two batches", 47, 61, 65, 2, 0, 0, 0, 0, 2},
-        {"2x3 tiles, two batches", 47, 95, 65, 2, 0, 0, 0, 0, 2},
-        {"3x2 tiles, one batch", 95, 47, 65, 1, 0, 0, 0, 0, 2},
+    const auto rows = geometry.rows;
+    const auto columns = geometry.columns;
+    const k0_bench::workload workloads[]{
+        {"2x2 tiles, two batches", 2 * rows - 17, 2 * columns - 3, 65, 2, 0, 0, 0, 0, 2},
+        {"2x3 tiles, two batches", 2 * rows - 17, 3 * columns - 1, 65, 2, 0, 0, 0, 0, 2},
+        {"3x2 tiles, one batch", 3 * rows - 1, 2 * columns - 17, 65, 1, 0, 0, 0, 0, 2},
     };
     std::size_t dispatches = 0;
     for (const auto& workload : workloads)
-        dispatches += check_mapping_workload(profile, image, symbol, workload);
+        dispatches += check_mapping_workload(profile, image, symbol, workload, geometry);
     std::cout << dispatches << " partial gfx1250 grids wrote exactly their mapped GEMM tiles\n";
 }
 
@@ -1348,8 +1351,8 @@ int main(int argc, char** argv)
             check_late_grouped_mapping(argv[1], argv[2], argv[3], k1_tile(argc == 6 ? argv[5] : "16x16"));
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--mapping-grid") {
-            check_mapping(argv[1], argv[2], argv[3]);
+        if ((argc == 5 || argc == 6) && std::string_view(argv[4]) == "--mapping-grid") {
+            check_mapping(argv[1], argv[2], argv[3], gfx1250_geometry(argc == 6 ? argv[5] : "32x32"));
             return 0;
         }
         if (argc == 5 && std::string_view(argv[4]) == "--k1") {
@@ -1418,7 +1421,7 @@ int main(int argc, char** argv)
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
-                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
+                "--mapping-grid [SHAPE] | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "

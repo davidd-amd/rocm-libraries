@@ -35,7 +35,10 @@ the image's tile to calculate record starts and the total launch grid.
 All 96 wider-column code objects reproduced their assembly and linked
 with the same launch ABI across six staging modes, PGR1/PGR2, O1/O2,
 and device LTO on/off. Both launch routes matched CPU GEMM and preserved
-output padding on ordinary and mixed-epilogue fixtures. Launch receipts include each
+output padding on ordinary and mixed-epilogue fixtures. Six of the
+wider-column images also passed 48,996 dispatches across both routes,
+including every K remainder through six full K blocks, grouped record
+boundaries, and partial workgroup grids. Launch receipts include each
 image's actual grid and check it against the dimensions from the
 manifest. The explicit packet test compares packed starts and external
 workgroup totals for the new tile shapes. The packer rejects workgroup
@@ -50,6 +53,8 @@ within those buffers.
 
 The rocJitsu race detector reported no register or LDS races across
 320 K0 and K1 dispatches, including edge, K-tail and skewed grouped cases.
+The final 96 K1 wider-column images also passed both routes on the nine-record
+holdout with allocation and race checking enabled (192 dispatches).
 Raising the first global wait count in a K0 direct-transpose image
 produced a VGPR read hazard in the detector.
 
