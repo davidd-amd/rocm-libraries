@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 from gfx90a import (SOURCE, TARGET, digest, distribution, library_directory, measure_generation,
-                    path, publish_image, read_production)
+                    path, publish_image, read_production, select_profiles)
 from test_k0_composition import metadata_contract
 from test_llvm_gfx1250 import lds_bytes, verify_staging
 from test_llvm_ordinary_kernel import kernel_descriptor
@@ -222,13 +222,18 @@ def verify(args, image, symbol):
                         skewed_records=args.skewed_records, aligned_records=args.aligned_records, late_records=args.late_records)
 
 
-def load_matrix(manifest, target, llvm):
+def load_matrix(manifest, target, llvm, *, selected=None, baseline=None):
     spec = json.loads(manifest.read_text())
     if spec.get("version") != 1 or spec.get("target") != target:
         raise ValueError("K1 image manifest version or target does not match")
     profiles = spec.get("profiles")
     if not isinstance(profiles, dict) or len(profiles) < 2 or spec.get("baseline") not in profiles:
         raise ValueError("K1 manifest requires at least two named profiles and a known baseline")
+    baseline = baseline or spec["baseline"]
+    profiles = select_profiles(profiles, selected, baseline)
+    if len(profiles) < 2:
+        raise ValueError("Select at least two distinct profiles for a grouped K1 comparison")
+    spec = {**spec, "profiles": profiles, "baseline": baseline}
     images = {}
     symbol = None
     for name, profile in profiles.items():
@@ -246,7 +251,8 @@ def load_matrix(manifest, target, llvm):
 
 
 def run_matrix(args):
-    spec, images, symbol = load_matrix(args.manifest, args.target, args.llvm_bin or args.rocm / "lib/llvm/bin")
+    spec, images, symbol = load_matrix(args.manifest, args.target, args.llvm_bin or args.rocm / "lib/llvm/bin",
+                                      selected=args.profile, baseline=args.baseline)
     images["baseline-repeat"] = images[spec["baseline"]]
     exe = build_benchmark(args)
     reference = ["--cpu-only"] if args.cpu_only else []
@@ -282,6 +288,8 @@ def main():
     inputs.add_argument("--generator", type=path, help="generator-llvm-ordinary executable")
     inputs.add_argument("--manifest", type=path, help="versioned prebuilt K1 image matrix")
     parser.add_argument("--output", type=path, required=True, help="new directory for code object and check result")
+    parser.add_argument("--profile", action="append", help="select an exact profile name with --manifest")
+    parser.add_argument("--baseline", help="compare against this profile from the manifest")
     parser.add_argument("--rocm", type=path, default=path(os.environ.get("ROCM_PATH", "/opt/rocm")))
     parser.add_argument("--llvm-bin", type=path)
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
@@ -316,6 +324,8 @@ def main():
     if args.staging != "scalar" and not args.prefetch:
         parser.error("wide staging requires gfx1250 K1 prefetch 1 or 2")
 
+    if not args.manifest and (args.profile or args.baseline):
+        parser.error("--profile and --baseline require --manifest")
     if args.manifest:
         if args.build_only or args.generation_rounds:
             parser.error("--manifest uses prebuilt images and their recorded generation costs")

@@ -2470,6 +2470,12 @@ On gfx90a and gfx942, add `--lds-copy register32 --lds-copy direct32`
 to a `--staging wide` build. The [32-bit direct LDS report](results/gfx90a-gfx942-k0-direct-lds-20261217/README.md)
 shows the cross-target verification and instruction counts.
 
+For a smaller hardware run, pass `--profile NAME` once per image to
+`verify` or `run`. Use the exact keys in the manifest's `profiles` object.
+Include the manifest's baseline, or pass `--baseline NAME` to select a
+different control. The K1 runner accepts the same flags with `--manifest`.
+Each selected image still passes correctness before the runner records timing.
+
 ## Time grouped K1 separately
 
 Reuse the generator from the matrix and set `run_dir` to the directory printed

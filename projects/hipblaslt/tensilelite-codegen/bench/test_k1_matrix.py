@@ -77,6 +77,14 @@ class MatrixReceiptTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             read(records)
 
+    def test_profile_selection_requires_the_control(self):
+        profiles = {"a": 1, "b": 2, "c": 3}
+        self.assertEqual(list(k1.select_profiles(profiles, ["c", "b", "c"], "b")), ["c", "b"])
+        with self.assertRaisesRegex(ValueError, "Baseline"):
+            k1.select_profiles(profiles, ["c"], "b")
+        with self.assertRaisesRegex(ValueError, "Unknown profiles"):
+            k1.select_profiles(profiles, ["c", "unknown"], "c")
+
     def test_single_image_receipt(self):
         rows = self.rows(("packed", "external"))[:-1]
         result = k1.read_receipt("\n".join(rows), 3, 5, cpu_only=True)

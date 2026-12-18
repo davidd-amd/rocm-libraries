@@ -675,6 +675,16 @@ def write_generation_comparison(path, profiles, results):
                                 production.get("device_us", {}).get("median"), installed.get("median")))
 
 
+def select_profiles(profiles, selected, baseline):
+    names = dict.fromkeys(selected or profiles)
+    unknown = names.keys() - profiles.keys()
+    if unknown:
+        raise ValueError(f"Unknown profiles {', '.join(sorted(unknown))}. Available profiles: {', '.join(profiles)}")
+    if baseline not in names:
+        raise ValueError(f"Baseline {baseline!r} must be among the selected profiles: {', '.join(names)}")
+    return {name: profiles[name] for name in names}
+
+
 def run_benchmark(args):
     manifest = json.loads(args.manifest.read_text())
     profiles = manifest.get("profiles", {})
@@ -685,8 +695,7 @@ def run_benchmark(args):
             or (legacy and (target != TARGET or manifest.get("prefetch") != 2 or set(profiles) != set(DEFAULT_STAGING)))):
         raise ValueError("Expected a K0 benchmark manifest from the build command")
     baseline = getattr(args, "baseline", None) or manifest.get("baseline", "scalar")
-    if baseline not in profiles:
-        raise ValueError(f"Unknown baseline {baseline!r}. Available profiles: {', '.join(profiles)}")
+    profiles = select_profiles(profiles, getattr(args, "profile", None), baseline)
     runner_commit, runner_dirty = source_metadata(args.source_commit) if args.action == "run" else (None, None)
     modules = {}
     schema = manifest.get("geometry_schema")
@@ -897,6 +906,9 @@ def main():
     for command in (verify, benchmark, trace):
         command.add_argument("--manifest", type=path, required=True)
         command.add_argument("--device", type=int, default=0)
+        command.add_argument("--profile", action="append",
+                             help="select an exact profile name (repeatable, include the baseline)")
+        command.add_argument("--baseline", help="use this built profile as the comparison control")
     verify.add_argument("--conversion-image", type=path,
                         help="check final D with an explicit gfx90a or gfx1250 split-K conversion code object")
     fixtures = verify.add_mutually_exclusive_group()
@@ -912,7 +924,6 @@ def main():
     benchmark.add_argument("--warmups", type=int, default=5)
     benchmark.add_argument("--rounds", type=int, default=31)
     benchmark.add_argument("--case", action="append")
-    benchmark.add_argument("--baseline", help="compare timing samples to this built profile")
     benchmark.add_argument("--time-hipblaslt", action="store_true",
                            help="include the verified installed solution with shared stream-event timing")
     benchmark.add_argument("--hipblaslt-algorithm", type=int, metavar="INDEX",
