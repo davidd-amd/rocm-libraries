@@ -11,6 +11,7 @@ namespace tensilelite::codegen::llvm_ordinary {
 struct launch_routes {
     const ExternalRecordLayout& external;
     bool pointer_array;
+    bool round_extents_in_64_bits = false;
 };
 
 inline constexpr launch_routes k0_routes{k0::external_layout, true};

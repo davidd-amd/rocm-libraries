@@ -1109,12 +1109,22 @@ int main(int argc, char** argv)
         if (argc == 7 && std::string_view(argv[4]) == "--k1-instruction-profile") {
             const std::string_view route_name(argv[5]), workload_name(argv[6]);
             if ((route_name != "packed" && route_name != "external")
-                || (workload_name != "aligned" && workload_name != "holdout"))
-                throw std::invalid_argument("expected packed|external and aligned|holdout");
+                || (workload_name != "aligned" && workload_name != "holdout" && workload_name != "late-records"))
+                throw std::invalid_argument("expected packed|external and aligned|holdout|late-records");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            if (workload_name == "late-records") {
+                std::array<k0_bench::workload, 129> records;
+                records.fill({"empty", 0, 16, 32});
+                records[5] = {"early", 16, 16, 128};
+                records[64] = {"middle", 16, 32, 64};
+                records[128] = {"late", 32, 16, 96};
+                check_grouped(argv[1], argv[2], argv[3], records, route,
+                              {.high_addresses = true, .collect_metrics = true});
+                return 0;
+            }
             const std::span<const k0_bench::workload> cases = workload_name == "aligned"
                 ? std::span<const k0_bench::workload>(k1_bench::aligned_workloads)
                 : std::span<const k0_bench::workload>(k1_bench::skewed_workloads);
-            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             check_grouped(argv[1], argv[2], argv[3], cases, route,
                           {.high_addresses = true, .collect_metrics = true});
             return 0;
@@ -1232,7 +1242,7 @@ int main(int argc, char** argv)
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile 256 64 32|64 | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
-                "--k1-instruction-profile packed|external aligned|holdout | "
+                "--k1-instruction-profile packed|external aligned|holdout|late-records | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);

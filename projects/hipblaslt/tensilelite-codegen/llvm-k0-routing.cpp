@@ -92,7 +92,7 @@ struct selection {
 selection select_grouped_record(ir_builder& ir, const kernel::configuration& config,
                                 llvm::Value* records, llvm::Value* count, llvm::Value* split,
                                 llvm::Value* flat_workgroup, llvm::Value* external,
-                                unsigned external_stride, llvm::BasicBlock* done) {
+                                const launch_routes& routes, llvm::BasicBlock* done) {
     auto* search = block(ir, done, "route.search");
     auto* advance = block(ir, done, "route.advance");
     auto* selected = block(ir, done, "route.selected");
@@ -101,7 +101,7 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
     // Packed records follow one dword per group. External records begin at the pointer.
     auto* start = ir.CreateSelect(external, ir.getInt32(0),
                                   ir.CreateMul(count, ir.getInt32(k0::grouped_layout.table_entry_bytes)));
-    auto* stride = ir.CreateSelect(external, ir.getInt32(external_stride),
+    auto* stride = ir.CreateSelect(external, ir.getInt32(routes.external.stride),
                                    ir.getInt32(k0::grouped_layout.size));
     auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, ir.getInt32(0)));
     valid = ir.CreateAnd(valid, ir.CreateICmpNE(split, ir.getInt32(0)));
@@ -118,6 +118,11 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
         return read_field(ir, record, ir.getInt32Ty(), slot, grouped_alignment, name);
     };
     const auto tiles = [&](llvm::Value* extent, unsigned tile) {
+        if (routes.round_extents_in_64_bits) {
+            // Widen before adding the tile bias so even UINT32_MAX rounds without overflow.
+            auto* rounded = ir.CreateAdd(ir.CreateZExt(extent, ir.getInt64Ty()), ir.getInt64(tile - 1));
+            return ir.CreateTrunc(ir.CreateUDiv(rounded, ir.getInt64(tile)), ir.getInt32Ty());
+        }
         auto* divisor = ir.getInt32(tile);
         auto* extra = ir.CreateICmpNE(ir.CreateURem(extent, divisor), ir.getInt32(0));
         auto* result = ir.CreateAdd(ir.CreateUDiv(extent, divisor),
@@ -211,7 +216,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     auto* gemms = ir.CreateAnd(header, group_count_mask, "route.count");
     auto* split = ir.CreateAnd(packed_gsu, k0_gsu_encoding.count_mask);
     const auto selection = select_grouped_record(ir, config, record_ptr, gemms, split,
-                                                 flat_workgroup, is_external, routes.external.stride, done);
+                                                 flat_workgroup, is_external, routes, done);
     ir.CreateCondBr(is_external, external, packed);
 
     ir.SetInsertPoint(packed);

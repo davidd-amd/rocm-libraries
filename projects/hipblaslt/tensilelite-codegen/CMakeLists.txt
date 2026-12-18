@@ -86,6 +86,8 @@ if(TL_LLVM_GFX1250_K0_TRANSPOSE_B AND NOT
         (TL_ENABLE_LLVM_K0_WIDE_STAGING AND TL_LLVM_K0_WIDE_OPERAND STREQUAL "both"))
     message(FATAL_ERROR "gfx1250 K0 transposing B loads require both-wide staging")
 endif()
+option(TL_LLVM_K1_64BIT_TILE_ROUNDING
+    "Round grouped K1 extents by adding in 64 bits before dividing by tile size" OFF)
 set(TL_LLVM_GFX1250_K1_STAGING scalar CACHE STRING "Operand staging for gfx1250 K1 with prefetch enabled")
 set_property(CACHE TL_LLVM_GFX1250_K1_STAGING PROPERTY STRINGS scalar wide-a wide-b wide wide-transpose)
 if(NOT TL_LLVM_GFX1250_K1_STAGING MATCHES "^(scalar|wide-a|wide-b|wide|wide-transpose)$")
@@ -240,6 +242,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         string(REPLACE "-" "_" k1_staging_mode "${TL_LLVM_GFX1250_K1_STAGING}")
         target_compile_definitions(llvm-ordinary PRIVATE "TL_LLVM_K0_STAGING_MODE=${k0_staging_mode}"
             "TL_LLVM_GFX1250_K1_STAGING_MODE=${k1_staging_mode}")
+    endif()
+    if(TL_LLVM_K1_64BIT_TILE_ROUNDING)
+        target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K1_64BIT_TILE_ROUNDING)
     endif()
     target_compile_options(llvm-ordinary PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
     target_link_libraries(llvm-ordinary PUBLIC llvm-amdgpu)

@@ -8,7 +8,7 @@
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
 
-int main() {
+int main(int argc, char** argv) {
     namespace routing = tensilelite::codegen::llvm_ordinary;
     llvm::LLVMContext context;
     llvm::Module module("k0-routing-test", context);
@@ -25,8 +25,13 @@ int main() {
     auto* header = ir.CreateAlignedLoad(word, kernarg, llvm::Align(4));
     auto* split_addr = ir.CreateGEP(word, kernarg, ir.getInt32(1));
     auto* packed_gsu = ir.CreateAlignedLoad(word, split_addr, llvm::Align(4));
+    auto routes = routing::k0_routes;
+    if (argc == 2 && std::string_view(argv[1]) == "--round-extents-in-64-bits")
+        routes.round_extents_in_64_bits = true;
+    else if (argc != 1)
+        return 2;
     const auto routed = routing::route_arguments(ir, tensilelite::app::k0_configuration,
-        kernarg, header, packed_gsu, function->getArg(1), rejected);
+        kernarg, header, packed_gsu, function->getArg(1), rejected, routes);
     const auto& args = routed.values;
     const auto& offsets = routed.batch_offsets;
     const std::array fields{

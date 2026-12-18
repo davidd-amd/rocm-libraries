@@ -141,9 +141,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
+    auto routes = is_k1 ? k1_routes : k0_routes;
+#ifdef TL_LLVM_K1_64BIT_TILE_ROUNDING
+    routes.round_extents_in_64_bits = is_k1;
+#endif
     const auto launch = emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
                                     entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
-                                    tile_count, is_k1 ? k1_routes : k0_routes, instruction);
+                                    tile_count, routes, instruction);
     const auto& size = launch.route.values.size;
     const auto [a, b] = emit_launch_operands(ir, launch);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");

@@ -40,12 +40,12 @@ def check_routes(library):
     field_count = 6 + len(FIELD_VALUES)
     output_type = ct.c_uint64 * field_count
 
-    def verify(packet, workgroup, local, pointer_array=False):
+    def verify(packet, workgroup, local, pointer_array=False, fields=FIELD_VALUES):
         output = output_type()
         assert check(packet, workgroup, output) == 1
         expected = ((local, int(pointer_array))
                     + (BYTE_OFFSETS if pointer_array else (0, 0, 0, 0))
-                    + FIELD_VALUES)
+                    + fields)
         assert tuple(output) == expected, (list(output), expected)
 
     def reject(packet, workgroup):
@@ -84,6 +84,15 @@ def check_routes(library):
     write_fields(external, 228, EXTERNAL_OFFSETS)
     verify(grouped, 7, 5)
 
+    # Round UINT32_MAX to an exact 32-row tile count before selecting the next record.
+    max_extent = (1 << 32) - 1
+    last = (1 << 27) - 1
+    write_fields(external, 0, EXTERNAL_OFFSETS)
+    struct.pack_into("<III", external, 0, max_extent, 1, 1)
+    struct.pack_into("<II", grouped, 0, (2 << 30) | 2, 1)
+    verify(grouped, last, last, fields=(max_extent, 1, FIELD_VALUES[2], 1, *FIELD_VALUES[4:]))
+    verify(grouped, last + 1, 0)
+
     # The external record also stops when the only problem has N=0.
     struct.pack_into("<I", external, 4, 0)
     struct.pack_into("<II", grouped, 0, (2 << 30) | 1, 1)
@@ -104,14 +113,15 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tl-llvm-k0-routing-") as directory:
         work = Path(directory)
-        host_ir = work / "routing.ll"
-        host_ir.write_bytes(subprocess.check_output([args.program]))
-        obj, shared = work / "routing.o", work / "routing.so"
-        subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-filetype=obj",
-                        host_ir, "-o", obj], check=True)
-        subprocess.run([args.linker, "-shared", obj, "-o", shared], check=True)
-        check_routes(ct.CDLL(str(shared)))
-    print("All four K0 routes matched field and local-workgroup expectations on CPU.")
+        for mode, options in (("default", []), ("wide", ["--round-extents-in-64-bits"])):
+            host_ir = work / f"routing-{mode}.ll"
+            host_ir.write_bytes(subprocess.check_output([args.program, *options]))
+            obj, shared = host_ir.with_suffix(".o"), host_ir.with_suffix(".so")
+            subprocess.run([args.llc, "-O2", "-relocation-model=pic", "-filetype=obj",
+                            host_ir, "-o", obj], check=True)
+            subprocess.run([args.linker, "-shared", obj, "-o", shared], check=True)
+            check_routes(ct.CDLL(str(shared)))
+    print("Both rounding paths matched all four K0 routes, including the maximum unsigned extent.")
 
 
 if __name__ == "__main__":

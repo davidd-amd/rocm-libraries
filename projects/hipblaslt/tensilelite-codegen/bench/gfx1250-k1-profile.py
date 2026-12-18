@@ -16,7 +16,7 @@ from gfx90a import digest
 from rocjitsu_profile import profile_dispatch
 
 
-CASES = {"aligned": 5, "holdout": 116}
+CASES = {"aligned": 5, "holdout": 116, "late-records": 5}
 
 
 def main():
@@ -67,6 +67,8 @@ def main():
                         "workgroups": CASES[case],
                         "wave_instructions": dispatch["wave_instructions"],
                         "wmma": dispatch["families"]["matrix"]["executions"],
+                        "scalar_loads": sum(count["executions"] for op, count in counts.items()
+                                            if op.startswith("s_load_")),
                         "vmem": dispatch["families"]["global"]["executions"],
                         "lds": lds["issues"],
                         "load_waits": counts.get("s_wait_loadcnt", {}).get("executions", 0),
