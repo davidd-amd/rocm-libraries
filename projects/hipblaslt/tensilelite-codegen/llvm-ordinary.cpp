@@ -155,6 +155,8 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (id == kernel::configuration_id::k0)
         padding = {0, 0};
 #endif
+    if (config.lds_b_padding_bytes)
+        padding[1] = *config.lds_b_padding_bytes;
     const auto layout = make_ordinary_lds_layout(config, intervals, padding);
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);

@@ -9,13 +9,17 @@
 #include "embedded_schema.h"
 #include "rocjitsu/code/executable.h"
 #include "rocjitsu/config/config_loader.h"
+#include "rocjitsu/vm/plugins/plugin_loader.h"
 #include "rocjitsu/vm/soc.h"
 #include "simdojo/sim/simulation.h"
 #include "util/diagnostic.h"
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <random>
@@ -60,7 +64,7 @@ struct dispatch_request
 };
 
 void simulate(const char* profile, const auto& run,
-              rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
+              rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false)
 {
     util::StringDiagnostic diagnostic;
     auto config = rocjitsu::config::load_config(profile, rocjitsu::kEmbeddedSchema,
@@ -79,6 +83,20 @@ void simulate(const char* profile, const auto& run,
     if (loaded.wire_links(engine.topology(), diagnostic.emitter()).failed()
         || engine.create(diagnostic.emitter()).failed())
         throw std::runtime_error(diagnostic.message());
+
+    std::shared_ptr<rocjitsu::ExecutionPluginGroup> plugins;
+    if (collect_metrics) {
+        std::ifstream config_file(profile);
+        if (!config_file)
+            throw std::runtime_error("unable to read simulator plugin configuration");
+        const std::string source{std::istreambuf_iterator<char>(config_file), {}};
+        auto group = rocjitsu::PluginLoader::configure_plugin_group(source, {}, diagnostic.emitter());
+        if (group.failed())
+            throw std::runtime_error(diagnostic.message());
+        plugins = std::move(group).value();
+        soc->set_plugin_group(plugins);
+        plugins->onInit();
+    }
 
     const auto upload = [memory](std::span<const std::byte> bytes, std::uint64_t address) {
         memory->load_image(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size(), address);
@@ -132,18 +150,20 @@ void simulate(const char* profile, const auto& run,
                 ", simulator exit=" + engine.last_exit().message + ", symbol=" + std::string(request.symbol));
     };
     run(upload, read, dispatch);
+    if (plugins)
+        plugins->onShutdown();
 }
 
 void replay(const char* profile, const char* image, const char* symbol,
             std::span<const std::byte> packet, unsigned groups, unsigned threads,
             const auto& prepare, const auto& verify,
-            rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
+            rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false)
 {
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
         prepare(upload);
         dispatch({image, symbol, groups, threads, packet});
         verify(read);
-    }, target);
+    }, target, collect_metrics);
 }
 
 struct gemm_replay_options
@@ -154,7 +174,9 @@ struct gemm_replay_options
     bool high_addresses = false;
     unsigned stagger = 0;
     bool align_first_batch_operands = false;
-    unsigned gfx950_32x64_threads = 0;
+    unsigned gfx950_threads = 0;
+    unsigned gfx950_tile_columns = 64;
+    bool collect_metrics = false;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -190,12 +212,13 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         packet.c = packet.beta == 0 ? 0 : strided_c;
         packet.d = strided_d;
     }
-    const auto threads = options.gfx950_32x64_threads
-        ? options.gfx950_32x64_threads : k0_bench::threads / 2;
-    const auto target = options.gfx950_32x64_threads
+    const auto threads = options.gfx950_threads
+        ? options.gfx950_threads : k0_bench::threads / 2;
+    const auto target = options.gfx950_threads
         ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX1250;
-    if (options.gfx950_32x64_threads)
-        packet.groups = ((packet.m + 31) / 32) * ((packet.n + 63) / 64) * packet.batches;
+    if (options.gfx950_threads)
+        packet.groups = ((packet.m + 31) / 32) *
+            ((packet.n + options.gfx950_tile_columns - 1) / options.gfx950_tile_columns) * packet.batches;
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
@@ -227,7 +250,7 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
             for (std::size_t i = 0; i < batch_output.size(); ++i)
                 batch_output[i] = read(base + i * sizeof(float));
         }
-    }, target);
+    }, target, options.collect_metrics);
     const auto mismatch = std::ranges::mismatch(output, data.expected);
     if (options.wrong_second_a)
         return mismatch.in1 != output.end() &&
@@ -258,19 +281,19 @@ void check_gfx950_wide_tile(const char* profile, const char* image, const char* 
         {"batched-edge-and-beta", 33, 65, 97, 2, 1, 1, 0, 0, 2},
         {"column-fragment-boundary", 31, 17, 19, 2},
         {"last-column-fragment", 29, 49, 31, 2, 0, 0, 1, 1},
-        {"aligned-rows-and-k-tail", 32, 64, 225, 2, 7},
+        {"aligned-rows-and-k-tail", 32, 64, 225, 2},
         {"staggered-pipeline", 64, 128, 224, 2},
         {"null-input-alpha-zero", 33, 65, 35, 2, 0, 0, 0, 0, 2, 0},
     };
     for (const auto& workload : geometry_cases)
         check_gemm(profile, image, symbol, workload,
                    {.high_addresses = true, .stagger = workload.name == "staggered-pipeline" ? 16u : 0u,
-                    .gfx950_32x64_threads = threads});
+                    .gfx950_threads = threads});
     const k0_bench::workload pointer_batches{"distinct-pointer-batches", 33, 65, 97, 2};
     check_gemm(profile, image, symbol, pointer_batches,
-               {.pointer_array = true, .align_first_batch_operands = true, .gfx950_32x64_threads = threads});
+               {.pointer_array = true, .align_first_batch_operands = true, .gfx950_threads = threads});
     if (!check_gemm(profile, image, symbol, pointer_batches,
-                    {.pointer_array = true, .wrong_second_a = true, .gfx950_32x64_threads = threads}))
+                    {.pointer_array = true, .wrong_second_a = true, .gfx950_threads = threads}))
         throw std::runtime_error("wrong second-batch A base did not fail the gfx950 batch oracle");
     std::cout << "wrong second-batch A base rejected by the gfx950 CPU GEMM comparison\n";
 }
@@ -1106,13 +1129,34 @@ int main(int argc, char** argv)
             check_gfx950_wide_tile(argv[1], argv[2], argv[3], threads == "256" ? 256 : 512);
             return 0;
         }
+        if ((argc == 7 || argc == 8) && std::string_view(argv[4]) == "--gfx950-instruction-profile") {
+            const std::string_view threads(argv[5]), columns(argv[6]);
+            if ((threads != "256" && threads != "512") || (columns != "32" && columns != "64")
+                || (threads == "512" && columns != "64"))
+                throw std::invalid_argument("expected gfx950 geometry 256 32, 256 64, or 512 64");
+            constexpr k0_bench::workload workloads[]{
+                {"aligned", 64, 128, 224},
+                {"k-tail", 64, 128, 225},
+                {"misaligned-k-tail", 64, 128, 225, 1, 1},
+                {"n-edge", 64, 129, 224},
+            };
+            const std::string_view name = argc == 8 ? argv[7] : "aligned";
+            const auto workload = std::ranges::find(workloads, name, &k0_bench::workload::name);
+            if (workload == std::end(workloads))
+                throw std::invalid_argument("expected gfx950 workload aligned, k-tail, misaligned-k-tail, or n-edge");
+            check_gemm(argv[1], argv[2], argv[3], *workload,
+                       {.gfx950_threads = threads == "256" ? 256u : 512u,
+                        .gfx950_tile_columns = columns == "32" ? 32u : 64u, .collect_metrics = true});
+            return 0;
+        }
         const bool convert = argc == 6 && std::string_view(argv[4]) == "--conversion-image";
         if (argc != 4 && !convert)
             throw std::invalid_argument(
                 "expected ROCJITSU_PROFILE CODE_OBJECT SYMBOL [--k1 | --operand-grid | --fractional-grid | "
                 "--prefetch-grid | --k1-prefetch-grid | --k1-all-tail-grid | --k1-record-boundaries | "
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
-                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512]");
+                "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | "
+                "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD]]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

@@ -13,6 +13,7 @@
 #endif
 #include "generation.hpp"
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -107,11 +108,14 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-16x16-stdout")
         return emit_kernel(app::k0_16x16_request,{});
     if(argc>1 && std::string_view(argv[1])=="--emit-config") {
-        const bool has_prefetch = argc >= 7 && std::string_view(argv[argc - 2]) == "--prefetch";
-        const auto output = parse_output_arguments(argc - (has_prefetch ? 2 : 0), argv);
+        const std::string_view option = argc >= 7 ? argv[argc - 2] : "";
+        const bool has_prefetch = option == "--prefetch";
+        const bool has_lds_b_padding = option == "--lds-b-padding";
+        const auto output = parse_output_arguments(argc - (has_prefetch || has_lds_b_padding ? 2 : 0), argv);
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
-                     <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n";
+                     <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
+                     <<"       generator --emit-config k0-32x64-256-mfma32 --output PATH --lds-b-padding BYTES\n";
             return 2;
         }
         const auto emit = [&](tensilelite::kernel::request request) {
@@ -119,6 +123,23 @@ int main(int argc,char** argv) {
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
+        if (has_lds_b_padding) {
+            if (config != "k0-32x64-256-mfma32" || output->processor != tensilelite::kernel::target::gfx950) {
+                std::cerr << "--lds-b-padding requires gfx950 K0 32x64 MFMA32\n";
+                return 2;
+            }
+            const std::string_view value = argv[argc - 1];
+            unsigned bytes{};
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, bytes);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !app::valid_k0_wide_mfma_lds_b_padding(bytes)) {
+                std::cerr << "--lds-b-padding requires a multiple of 8 between 0 and 96 bytes\n";
+                return 2;
+            }
+            auto request = app::k0_32x64_256_mfma32_request;
+            request.options->lds_b_padding_bytes = bytes;
+            return emit(request);
+        }
         if (has_prefetch) {
             using tensilelite::kernel::global_read_prefetch;
             if (config != "k1" || output->processor != tensilelite::kernel::target::gfx1250) {

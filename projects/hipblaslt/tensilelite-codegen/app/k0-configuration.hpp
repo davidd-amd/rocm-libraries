@@ -30,6 +30,10 @@ inline constexpr auto k0_32x64_256_mfma32_configuration = [] {
 inline constexpr kernel::request k0_32x64_256_mfma32_request{
     kernel::target::gfx950,3,k0_32x64_256_mfma32_configuration};
 
+constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
+    return bytes <= 96 && bytes % 8 == 0;
+}
+
 static_assert(k0_32x64_configuration.workgroup[0] * k0_32x64_configuration.workgroup[1]
               * k0_32x64_configuration.workgroup[2] == k0_32x64_configuration.max_workgroup_size);
 static_assert(k0_32x64_256_configuration.workgroup[0] * k0_32x64_256_configuration.workgroup[1]

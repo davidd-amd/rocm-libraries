@@ -107,10 +107,12 @@ K0_WIDE_TILE = {"macro_tile": [32, 64], "threads": 512}
 K0_WIDE_TILE_256 = {"macro_tile": [32, 64], "threads": 256}
 K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256)
 K0_WIDE_TILE_LDS = 14976
+K0_WIDE_TILE_B_PADDING = 32
+K0_WIDE_TILE_PADDING_SWEEP = range(0, 97, 8)
 
 
 def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geometry=None,
-                  staging="scalar"):
+                  staging="scalar", lds_b_padding=K0_WIDE_TILE_B_PADDING):
     info = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -135,8 +137,10 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
+    # The 32×64 tile contains sixteen 256-byte B intervals in the last LDS bank.
+    wide_tile_lds = K0_WIDE_TILE_LDS + 16 * (lds_b_padding - K0_WIDE_TILE_B_PADDING)
     expected_lds = (gfx1250_lds_bytes(staging) if target == "gfx1250" else 0 if wave32
-                    else K0_WIDE_TILE_LDS if geometry in K0_WIDE_TILES
+                    else wide_tile_lds if geometry in K0_WIDE_TILES
                     else 8192 if lds_layout == "compact" else 12672)
     if descriptor["lds"] != expected_lds:
         raise ValueError(f"{image.name} has an unexpected LDS size for {lds_layout} layout")
@@ -219,11 +223,14 @@ def build(args):
     geometries = []
     if args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32:
         manifest["geometry_schema"] = 1
-        geometries.append(("32x64", K0_WIDE_TILE))
+        geometries.append(("32x64", K0_WIDE_TILE, None))
     if args.include_32x64_256 or args.include_32x64_mfma32:
-        geometries.append(("32x64-256", K0_WIDE_TILE_256))
+        geometries.append(("32x64-256", K0_WIDE_TILE_256, None))
     if args.include_32x64_mfma32:
-        geometries.append(("32x64-256-mfma32", K0_WIDE_TILE_256))
+        geometries.append(("32x64-256-mfma32", K0_WIDE_TILE_256, None))
+        geometries.extend(("32x64-256-mfma32", K0_WIDE_TILE_256, padding)
+                          for padding in dict.fromkeys(args.lds_b_padding or ())
+                          if padding != K0_WIDE_TILE_B_PADDING)
 
     placements = ["default"]
     if args.compare_early_publish:
@@ -321,24 +328,32 @@ def build(args):
             if geometries:
                 profile["geometry"] = {"macro_tile": [32, 32], "threads": 256}
             manifest["profiles"][name] = profile
-            for shape, geometry in geometries:
+            for shape, geometry, padding in geometries:
                 wide_name = f"{name}-{shape}"
+                wide_options = ()
+                if padding is not None:
+                    wide_name += f"-padb{padding}"
+                    wide_options = ("--lds-b-padding", str(padding))
                 outputs = tuple(args.output / f"{wide_name}.{suffix}" for suffix in ("s", "o", "hsaco"))
                 wide_command = [generator, "--emit-config", f"k0-{shape}", "--target", args.target]
-                publish_image(wide_command, llvm, args.target, outputs)
+                publish_image(wide_command, llvm, args.target, outputs, generator_options=wide_options)
                 if shape.endswith("-mfma32"):
                     instructions = outputs[0].read_text()
                     if ("v_mfma_f32_16x16x32_f16 " not in instructions
                             or "v_mfma_f32_16x16x16f16 " in instructions):
                         raise ValueError(f"{wide_name} requires 32-element MFMA reduction")
-                wide_descriptor = inspect_image(llvm, outputs[2], reference, args.target, geometry=geometry)
+                wide_descriptor = inspect_image(llvm, outputs[2], reference, args.target, geometry=geometry,
+                                                lds_b_padding=K0_WIDE_TILE_B_PADDING if padding is None else padding)
                 wide_hashes = tuple(digest(file) for file in outputs)
                 wide_profile = dict(profile, file=outputs[2].name, sha256=wide_hashes[2],
                                     assembly_sha256=wide_hashes[0], object_sha256=wide_hashes[1],
                                     geometry=geometry, lds_bytes=wide_descriptor["lds"])
+                if padding is not None:
+                    wide_profile["lds_b_padding_bytes"] = padding
                 if args.generation_rounds:
-                    wide_profile["generation"] = measure_generation(wide_command, llvm, args.target,
-                                                                   outputs, wide_hashes, args.generation_rounds)
+                    wide_profile["generation"] = measure_generation(
+                        wide_command, llvm, args.target, outputs, wide_hashes, args.generation_rounds,
+                        generator_options=wide_options)
                 manifest["profiles"][wide_name] = wide_profile
     if not legacy:
         names = manifest["profiles"]
@@ -598,8 +613,13 @@ def run_benchmark(args):
         if schema:
             if geometry not in ({"macro_tile": [32, 32], "threads": 256}, *K0_WIDE_TILES):
                 raise ValueError(f"Unsupported or missing geometry for {name}")
-            inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry)
-        elif geometry is not None:
+            padding = item.get("lds_b_padding_bytes", K0_WIDE_TILE_B_PADDING)
+            if (type(padding) is not int or padding not in K0_WIDE_TILE_PADDING_SWEEP
+                    or ("lds_b_padding_bytes" in item and geometry != K0_WIDE_TILE_256)):
+                raise ValueError(f"Unsupported LDS B padding for {name}")
+            inspect_image(args.rocm / "lib/llvm/bin", image, reference, target, geometry=geometry,
+                          lds_b_padding=padding)
+        elif geometry is not None or "lds_b_padding_bytes" in item:
             raise ValueError(f"Geometry schema missing for {name}")
         modules[name] = (image, geometry if geometry in K0_WIDE_TILES else None)
     link = []
@@ -737,6 +757,8 @@ def main():
                          help="include both gfx950 32x64 workgroup sizes")
     prepare.add_argument("--include-32x64-mfma32", action="store_true",
                          help="include both gfx950 32x64 workgroup sizes and the wider MFMA variant")
+    prepare.add_argument("--lds-b-padding", type=int, choices=K0_WIDE_TILE_PADDING_SWEEP, action="append",
+                         help="add a wide-MFMA image with this LDS B padding in bytes (repeatable)")
     prepare.add_argument("--matrix", action="store_true", help="build every prefetch and LTO combination")
     prepare.add_argument("--staging", choices=("scalar", *WIDE_OPERAND), action="append",
                          help="select a staging profile (repeatable, default: scalar and wide)")
@@ -811,6 +833,8 @@ def main():
                 parser.error("experimental schedulers require --target gfx90a")
             if args.compare_early_publish and args.target != TARGET:
                 parser.error("--compare-early-publish requires --target gfx90a")
+            if args.lds_b_padding and not args.include_32x64_mfma32:
+                parser.error("--lds-b-padding requires --include-32x64-mfma32")
             if (args.include_32x64 or args.include_32x64_256 or args.include_32x64_mfma32) and (
                 args.target != "gfx950" or args.staging != ["wide"] or args.prefetch != [2]
                 or args.compare_compact_lds or args.compare_early_publish or args.compare_wide_k_tail

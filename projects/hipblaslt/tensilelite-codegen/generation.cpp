@@ -89,6 +89,12 @@ result<generated> generate(const request& selection) {
     if (wide_tile && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 requires PrefetchGlobalRead 2"};
 
+    if (config.lds_b_padding_bytes &&
+        (expected != &app::k0_32x64_256_mfma32_configuration ||
+         !app::valid_k0_wide_mfma_lds_b_padding(*config.lds_b_padding_bytes)))
+        return diagnostic{error_code::invalid_configuration,
+            "LDS B padding is configurable for gfx950 K0 32x64 MFMA32 in multiples of 8 through 96 bytes"};
+
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = (selection.id == configuration_id::k0 ||

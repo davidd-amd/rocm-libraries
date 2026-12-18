@@ -254,6 +254,35 @@ For an isolated timing comparison, point `--baseline` at
 `wide-p2-lto-off-32x64-256-mfma32`. Reuse the preceding rocJitsu
 command with the wide-MFMA image name and the same 256 work-items.
 
+### Compare gfx950 K0 LDS B padding
+
+The 8-byte candidate removes the bank conflicts seen with 32 bytes
+in rocJitsu. See the CPU GEMM results and counts for aligned, K-tail,
+misaligned K-tail and N-edge workloads. [gfx950 padding sweep](results/gfx950-k0-lds-padding-20261217/README.md)
+
+```sh
+python3 bench/gfx90a.py build --target gfx950 --staging wide --prefetch 2 \
+  --lto off --lto on --include-32x64-mfma32 --lds-b-padding 8 \
+  --output "$out/gfx950-lds-padding"
+cmake --build "$rocjitsu_build" --target gfx1250_gemm_replay \
+  rocjitsu_plugin_instruction-mix_so rocjitsu_plugin_lds-banks_so --parallel
+LD_LIBRARY_PATH="$rocjitsu_build:${LD_LIBRARY_PATH:-}" \
+  python3 bench/gfx950-lds-profile.py \
+    --manifest "$out/gfx950-lds-padding/manifest.json" \
+    --rocjitsu-runner "$rocjitsu_build/gfx1250_gemm_replay" \
+    --rocjitsu-config "$rocjitsu_src/configs/gfx950_mi350x.json" \
+    --output "$out/gfx950-lds-profile"
+```
+
+The profiler checks CPU GEMM and output padding before writing
+`profile.tsv`. Each case directory includes the simulator's raw
+instruction counts and bank report. To replay the full padding sweep,
+repeat `--lds-b-padding` for each multiple of 8 from 0 through 96.
+
+For an isolated GPU comparison, use the same LTO setting for each
+image and compare `wide-p2-lto-off-32x64-256-mfma32-padb8` against
+`wide-p2-lto-off-32x64-256-mfma32` with the hardware commands above.
+
 ## CPU generation and code reuse on gfx950
 
 The standalone comparison measures native, hybrid and whole-function LLVM generation for K0, grouped K1 and the 16×16 control. It includes build times, API and CLI timings, and the linked C++ inventory. [Comparison and replay](results/gfx950-llvm-delivery-20261217/README.md)

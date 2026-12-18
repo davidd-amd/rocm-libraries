@@ -279,6 +279,29 @@ def run_checks(args, work):
         raise ValueError('the ordinary generator accepted or published an unsupported request')
 
 
+    if args.lds_pilot:
+        config = 'k0-32x64-256-mfma32'
+        baseline = emit(args.program, config, work / 'mfma32-default')
+        patched = work / 'mfma32-pad8.s'
+        subprocess.run([args.program, '--emit-config', config, '--output', patched,
+                        '--lds-b-padding', '8'], check=True)
+        inspection = assemble(args, patched, patched.with_suffix('.o'))
+        if (kernel_descriptor(inspection)['lds'] != 14592
+                or 'v_mfma_f32_16x16x32_f16 ' not in patched.read_text()
+                or metadata_contract(inspection)['args'] != metadata_contract(args.reference.read_text())['args']):
+            raise ValueError('8-byte B padding must change LDS allocation and preserve K0 launch fields')
+        repeated = work / 'mfma32-pad32.s'
+        subprocess.run([args.program, '--emit-config', config, '--output', repeated,
+                        '--lds-b-padding', '32'], check=True)
+        require_equal_bytes(baseline.read_bytes(), repeated.read_bytes(), 'explicit default LDS B padding')
+
+        for request, padding in ((config, '7'), (config, '104'), ('k0', '8'), ('k1', '8')):
+            result = subprocess.run([args.program, '--emit-config', request, '--output', rejected / 'kernel.s',
+                                     '--lds-b-padding', padding], capture_output=True)
+            if result.returncode == 0 or b'lds-b-padding' not in result.stderr or list(rejected.iterdir()):
+                raise ValueError(f'{request} accepted unsupported LDS B padding {padding}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('program', 'reference', 'control-reference', 'k1-reference', 'llvm-mc', 'llvm-readobj'):

@@ -25,6 +25,7 @@ struct configuration {
     unsigned max_workgroup_size;
     codegen::layout_view launch_layout;
     std::optional<global_read_prefetch> prefetch_global_read = std::nullopt;
+    std::optional<unsigned> lds_b_padding_bytes = std::nullopt;
 };
 
 struct request {
