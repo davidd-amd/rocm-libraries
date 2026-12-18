@@ -30,10 +30,14 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
     }
-    bool wide_tile = false;
+    const configuration* wide_tile = nullptr;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-    wide_tile = selection.id == configuration_id::k0 && selection.processor == target::gfx950
-                && selection.solution_index == app::k0_32x64_request.solution_index;
+    if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
+        if (selection.solution_index == app::k0_32x64_request.solution_index)
+            wide_tile = &app::k0_32x64_configuration;
+        else if (selection.solution_index == app::k0_32x64_256_request.solution_index)
+            wide_tile = &app::k0_32x64_256_configuration;
+    }
 #endif
     if(selection.solution_index!=0 && !wide_tile)
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
@@ -45,7 +49,7 @@ result<generated> generate(const request& selection) {
     std::string_view name;
     switch(selection.id) {
     case configuration_id::k0:
-        expected=wide_tile ? &app::k0_32x64_configuration : &app::k0_configuration;
+        expected=wide_tile ? wide_tile : &app::k0_configuration;
         name="K0";
         break;
     case configuration_id::k1:

@@ -120,11 +120,11 @@ def grouped_packet(packets, groups, *, external_stride, gsu=1, kernarg_bytes=176
     return launch
 
 
-def split_workspace_packet(matrices, gsu, *, pointer_array=False):
+def split_workspace_packet(matrices, gsu, *, pointer_array=False, tile_n=32):
     case = matrices.case
     plane = case.m * case.n * case.batches
     workspace = (ct.c_float * (2 * plane))(*([-12345] * (2 * plane)))
-    groups = 2 * case.batches * ((case.m + 31) // 32) * ((case.n + 31) // 32)
+    groups = 2 * case.batches * ((case.m + 31) // 32) * ((case.n + tile_n - 1) // tile_n)
     packet = matrices.packed_args(groups, gsu=gsu, pointer_array=pointer_array)
     struct.pack_into("<QQ4I", packet, 72, ct.addressof(workspace), ct.addressof(workspace),
                      case.m, case.m * case.n, case.m, case.m * case.n)
@@ -471,10 +471,14 @@ def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=
 def run_replay(args, work):
     ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
     ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
-    if args.k0_32x64:
-        library = compile_replay(args, work, "32x64", 176)
-        launch = launcher(library, 512)
-        cases = (Case(32, 64, 160, 1), Case(33, 65, 97, 2, beta=1), Case(1, 1, 3, 1))
+    if args.k0_32x64 or args.k0_32x64_256:
+        selection, threads = ("32x64-256", 256) if args.k0_32x64_256 else ("32x64", 512)
+        library = compile_replay(args, work, selection, 176)
+        launch = launcher(library, threads)
+        cases = (Case(32, 64, 160, 1), Case(33, 65, 97, 2, beta=1),
+                 Case(1, 1, 3, 1), Case(31, 47, 95, 2, alpha=3, beta=2),
+                 Case(32, 64, 0, 1, beta=1),
+                 Case(29, 53, 95, 2, beta=2, scale=True, bias_type=4, activation=5))
         for case in cases:
             matrices = Matrices(case)
             groups = ((case.m + 31) // 32) * ((case.n + 63) // 64) * case.batches
@@ -482,7 +486,14 @@ def run_replay(args, work):
             for group in range(groups):
                 launch(packet, group)
             matrices.check_output()
-        print("32x64: full tile, multi-tile edge and batch, and short tail match CPU GEMM", flush=True)
+        for k, coalesced in itertools.product((17, 201), (False, True)):
+            matrices = Matrices(Case(33, 65, k, 2))
+            workspace, packet = split_workspace_packet(matrices, 0x8002 if coalesced else 2, tile_n=64)
+            for group in range(16):
+                launch(packet, group)
+            check_split_workspace(matrices, workspace, coalesced)
+        print(f"{selection}: full tile, edges, batches, K tails, direct epilogue, and both split-K schedules "
+              "match CPU GEMM", flush=True)
         return
     if args.k1:
         verify_grouped_k1(compile_replay(args, work, "k1", 144))
@@ -513,7 +524,9 @@ def main():
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
-    parser.add_argument("--k0-32x64", action="store_true")
+    geometry = parser.add_mutually_exclusive_group()
+    geometry.add_argument("--k0-32x64", action="store_true")
+    geometry.add_argument("--k0-32x64-256", action="store_true")
     parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")

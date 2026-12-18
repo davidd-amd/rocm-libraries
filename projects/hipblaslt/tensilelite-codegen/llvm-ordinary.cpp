@@ -98,7 +98,13 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
 
     ir.SetInsertPoint(workspace);
     const auto workspace_d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
-    emit_workspace_output(ir, args.size, lane, args.c, workspace_d, lane.split_index, accumulator);
+    const auto fragment_value = [&](unsigned i) {
+        return lane.column_fragments == 1 ? accumulator : mfma_accumulator_fragment(ir, accumulator, i);
+    };
+    for (unsigned i = 0; i < lane.column_fragments; ++i) {
+        const auto output_lane = column_fragment(ir, lane, i);
+        emit_workspace_output(ir, args.size, output_lane, args.c, workspace_d, lane.split_index, fragment_value(i));
+    }
     ir.CreateBr(done);
 
     ir.SetInsertPoint(direct);
@@ -107,7 +113,10 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
                               output_reads_c(ir, args.output.beta));
     const auto d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch,
                               route.pointer_array, route.batch_offsets[3]);
-    emit_output(ir, args.size, lane, c, d, args.output, accumulator);
+    for (unsigned i = 0; i < lane.column_fragments; ++i) {
+        const auto output_lane = column_fragment(ir, lane, i);
+        emit_output(ir, args.size, output_lane, c, d, args.output, fragment_value(i));
+    }
     ir.CreateBr(done);
     ir.SetInsertPoint(done);
 }

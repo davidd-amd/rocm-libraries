@@ -17,8 +17,15 @@ inline constexpr kernel::configuration k0_32x64_configuration{
     kernel::global_read_prefetch::two_blocks_ahead};
 inline constexpr kernel::request k0_32x64_request{kernel::target::gfx950,1,k0_32x64_configuration};
 
+inline constexpr kernel::configuration k0_32x64_256_configuration{
+    {32,64},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout,
+    kernel::global_read_prefetch::two_blocks_ahead};
+inline constexpr kernel::request k0_32x64_256_request{kernel::target::gfx950,2,k0_32x64_256_configuration};
+
 static_assert(k0_32x64_configuration.workgroup[0] * k0_32x64_configuration.workgroup[1]
               * k0_32x64_configuration.workgroup[2] == k0_32x64_configuration.max_workgroup_size);
+static_assert(k0_32x64_256_configuration.workgroup[0] * k0_32x64_256_configuration.workgroup[1]
+              * k0_32x64_256_configuration.workgroup[2] == k0_32x64_256_configuration.max_workgroup_size);
 
 constexpr std::string_view invalid_k0_configuration_field(const kernel::configuration& config) {
     return kernel::invalid_configuration_field(config,k0_configuration);

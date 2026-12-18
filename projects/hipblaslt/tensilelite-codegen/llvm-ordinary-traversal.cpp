@@ -174,9 +174,14 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     constexpr unsigned elements_per_lane = 4;
     const bool wave32 = uses_wave32(instruction);
     const unsigned wave_size = wave32 ? 32 : 64;
+    const auto tile_fragments = (tile_m / matrix_tile) * (tile_n / matrix_tile);
+    const auto waves = config.max_workgroup_size / wave_size;
+    const auto column_fragments = waves ? tile_fragments / waves : 0;
     if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
         tile_m == 0 || tile_n == 0 || tile_m % matrix_m || tile_n % matrix_n ||
-        config.max_workgroup_size != wave_size * (tile_m / matrix_m) * (tile_n / matrix_n))
+        config.max_workgroup_size % wave_size || !column_fragments ||
+        tile_fragments != waves * column_fragments || (tile_n / matrix_n) % column_fragments ||
+        (column_fragments > 1 && wave32))
         throw std::invalid_argument("ordinary LLVM traversal requires 16x16 wave tiles matching the matrix instruction");
 
     const auto groups = [&](llvm::Value* extent, unsigned tile, llvm::StringRef name) -> llvm::Value* {
@@ -206,6 +211,8 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     auto* waves_m = ir.getInt32(tile_m / matrix_m);
     auto* wave_m = ir.CreateURem(wave, waves_m);
     auto* wave_n = ir.CreateUDiv(wave, waves_m);
+    if (column_fragments > 1)
+        wave_n = ir.CreateMul(wave_n, ir.getInt32(column_fragments));
     auto* lane_coordinate = ir.CreateURem(lane, ir.getInt32(matrix_m));
     auto* lane_group = ir.CreateUDiv(lane, ir.getInt32(matrix_m));
     auto* lane_group_base = ir.CreateMul(lane_group, ir.getInt32(elements_per_lane), "lane.k");
@@ -229,7 +236,27 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
             ir.CreateAdd(column_base, lane_coordinate, "operand.column"),
             ir.CreateAdd(column_base, output_column_offset, "output.column"),
             operand_k_offset,
-            split_index, count, tile_x, tile_y, groups_m, instruction == matrix_instruction::wmma_16 ? 2u : 1u, instruction};
+            split_index, count, tile_x, tile_y, groups_m, instruction == matrix_instruction::wmma_16 ? 2u : 1u,
+            instruction, column_fragments};
+}
+
+traversal column_fragment(ir_builder& ir, traversal lane, unsigned fragment) {
+    if (fragment) {
+        auto* offset = ir.getInt32(fragment * matrix_fragment_columns);
+        lane.operand_column = ir.CreateAdd(lane.operand_column, offset);
+        lane.output_column = ir.CreateAdd(lane.output_column, offset);
+    }
+    return lane;
+}
+
+llvm::Value* mfma_accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment) {
+    const auto width = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
+    if (width == mfma_accumulator_elements)
+        return accumulator;
+    std::array<int, mfma_accumulator_elements> indices;
+    for (unsigned i = 0; i < indices.size(); ++i)
+        indices[i] = static_cast<int>(fragment * mfma_accumulator_elements + i);
+    return ir.CreateShuffleVector(accumulator, indices);
 }
 
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,

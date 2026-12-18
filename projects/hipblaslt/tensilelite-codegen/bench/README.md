@@ -174,19 +174,58 @@ differences between images. The position-matched result remains close
 to the identical-image control.
 [MI210 holdout results](results/gfx90a-k1-skewed-20261217/README.md)
 
-To build the opt-in gfx950 32×64 K0 diagnostic alongside the ordinary
-32×32 control, use:
+### Compare gfx950 K0 workgroup sizes
+
+The 32×64 experiment keeps the K depth at 32, prefetch at two blocks
+and wide A/B staging. The 512-thread control assigns one 16×16 output
+fragment to each wave. The 256-thread candidate assigns two adjacent
+fragments to each wave and shares its A operand between them. The
+generator defaults to the original 32×32 tile.
+
+| K0 tile | Threads per group | Waves for 4096³ | LDS per group | VGPRs per thread, LTO off / on |
+| --- | ---: | ---: | ---: | ---: |
+| 32×32 | 256 | 65,536 | 12,672 B | 72 / 76 |
+| 32×64 control | 512 | 65,536 | 14,976 B | 63 / 63 |
+| 32×64 candidate | 256 | 32,768 | 14,976 B | 120 / 116 |
+
+All six code objects use the 176-byte launch packet and zero scratch.
+The candidate dispatches half as many waves as the control for this
+shape and uses more registers per thread. Measure both before choosing
+a geometry. The published MI350X and MI355X results cover the first
+two rows. [Branch-built MI350X results](results/gfx950-k0-32x64-confirm-20261217/README.md)
+
+Build the three images with the same compiler settings, verify them
+against CPU GEMM and the installed hipBLASLt on gfx950, then compare
+paired timings against the 512-thread control.
 
 ```sh
 python3 bench/gfx90a.py build --target gfx950 --staging wide --prefetch 2 \
-  --lto off --include-32x64 --generation-rounds 5 --output "$out/gfx950-geometry"
+  --lto off --include-32x64-256 --generation-rounds 5 --output "$out/gfx950-geometry"
+python3 bench/gfx90a.py verify --manifest "$out/gfx950-geometry/manifest.json" \
+  --output "$out/gfx950-geometry-verify"
+python3 bench/gfx90a.py run --manifest "$out/gfx950-geometry/manifest.json" \
+  --baseline wide-p2-lto-off-32x64 --case large --case k-tail --time-hipblaslt \
+  --warmups 10 --rounds 31 --output "$out/gfx950-geometry-timing"
 ```
 
-The manifest declares the geometry of each image. The runner checks the
-linked argument layout and workgroup size before launch. The candidate
-uses a 512-thread workgroup and keeps the 176-byte launch packet. The
-default K0 generation request still selects 32×32.
-[Branch-built MI350X results](results/gfx950-k0-32x64-confirm-20261217/README.md)
+The runner checks the linked launch layout, image hash and workgroup
+size. For a CPU preflight, build the
+[rocJitsu direct replay](#verify-gfx1250-k0-and-k1-in-rocjitsu)
+and set `vm.target` to `"gfx950"` in a copy of its functional
+`gfx950_mi350x.json` config. Use the geometry's actual workgroup size.
+
+```sh
+image="$out/gfx950-geometry/wide-p2-lto-off-32x64-256"
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2; exit}' "$image.s")
+"$rocjitsu_build/gfx1250_gemm_replay" "$gfx950_profile" "$image.hsaco" "$symbol" --gfx950-32x64 256
+```
+
+Each 32×64 image passed the same nine rocJitsu cases with LTO off and
+on. These cover separate matrix pointers per batch, positive K tails,
+stagger, beta, and output columns around fragment boundaries. The
+CPU GEMM comparison detects an intentionally wrong second-batch A
+pointer. The linked-IR CTests also check the direct epilogue and both
+split-K workspace schedules, including an empty split.
 
 ## CPU generation and code reuse on gfx950
 

@@ -176,6 +176,24 @@ void stage_lds(ir_builder& ir, const kernel::configuration& config,
     stage_tile(ir, config, layout, size, lane, a, b, workitem, start_k, bank, scalar_widths);
 }
 
+namespace {
+
+llvm::Value* read_lds_b(ir_builder& ir, const OrdinaryLdsLayout& layout, unsigned columns,
+                       llvm::Value* column, llvm::Value* k_base, llvm::Value* bank,
+                       llvm::FixedVectorType* vector) {
+    llvm::Value* b = llvm::PoisonValue::get(vector);
+    for (unsigned i = 0; i < fragment_width; ++i) {
+        auto* k = ir.CreateAdd(k_base, ir.getInt32(i));
+        auto* b_index = ir.CreateAdd(ir.CreateMul(k, ir.getInt32(columns)), column);
+        auto* b_value = ir.CreateAlignedLoad(ir.getHalfTy(), lds_element(ir, layout, bank, 1, b_index),
+                                             llvm::Align(2));
+        b = ir.CreateInsertElement(b, b_value, ir.getInt32(i));
+    }
+    return b;
+}
+
+}
+
 operands read_lds(ir_builder& ir, const kernel::configuration& config,
                   const OrdinaryLdsLayout& layout, const traversal& lane,
                   llvm::Value* inner_k, llvm::Value* bank, llvm::Align bank_alignment) {
@@ -195,15 +213,7 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* a_base = lds_element(ir, layout, bank, 0, a_index);
     auto* a = ir.CreateAlignedLoad(vector, a_base, std::min(bank_alignment, llvm::Align(fragment_bytes)),
                                    "lds.a.fragment");
-    llvm::Value* b = llvm::PoisonValue::get(vector);
-    for (unsigned i = 0; i < fragment_width; ++i) {
-        auto* k = ir.CreateAdd(k_base, ir.getInt32(i));
-        auto* b_index = ir.CreateAdd(ir.CreateMul(k, ir.getInt32(columns)), column);
-        auto* b_value = ir.CreateAlignedLoad(ir.getHalfTy(), lds_element(ir, layout, bank, 1, b_index),
-                                             llvm::Align(2));
-        b = ir.CreateInsertElement(b, b_value, ir.getInt32(i));
-    }
-    return {a, b};
+    return {a, read_lds_b(ir, layout, columns, column, k_base, bank, vector)};
 }
 
 namespace {
@@ -269,7 +279,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* second = block("lds.second.mfma");
     auto* release = block("lds.release");
     auto* done = block("lds.done");
-    auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), fragment_width);
+    auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(),
+                                                        mfma_accumulator_elements * lane.column_fragments);
     const auto join_prefetch = [&](prefetched_tile tile, llvm::BasicBlock* skipped,
                                    llvm::BasicBlock* ready) {
         auto* fetched = ir.GetInsertBlock();
@@ -377,12 +388,34 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
     }
-    const auto mfma = [&](unsigned inner, llvm::Value* acc) {
+    const auto mfma = [&](unsigned inner, llvm::Value* acc) -> llvm::Value* {
         const auto fragment = read_lds(ir, config, layout, lane, ir.getInt32(inner), bank,
                                        llvm::Align(ordinary_lds_alignment));
         auto* zero = ir.getInt32(0);
-        return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
-                                  {fragment.b, fragment.a, acc, zero, zero, zero});
+        const auto update = [&](llvm::Value* b, llvm::Value* c) {
+            return ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
+                                      {b, fragment.a, c, zero, zero, zero});
+        };
+        if (lane.column_fragments == 1)
+            return update(fragment.b, acc);
+
+        // The wave keeps independent N accumulators and reuses the same LDS A fragment.
+        auto* columns = ir.getInt32(config.macro_tile[1]);
+        auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
+        llvm::Value* result = llvm::PoisonValue::get(accumulator_type);
+        for (unsigned i = 0; i < lane.column_fragments; ++i) {
+            auto* b = fragment.b;
+            if (i) {
+                const auto next = column_fragment(ir, lane, i);
+                auto* column = ir.CreateURem(next.operand_column, columns);
+                b = read_lds_b(ir, layout, config.macro_tile[1], column, k_base, bank,
+                               llvm::cast<llvm::FixedVectorType>(b->getType()));
+            }
+            auto* value = update(b, mfma_accumulator_fragment(ir, acc, i));
+            result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
+                {result, value, ir.getInt64(i * mfma_accumulator_elements)});
+        }
+        return result;
     };
     auto* after_first = mfma(0, accumulator);
     auto* first_end = ir.GetInsertBlock();

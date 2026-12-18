@@ -434,14 +434,16 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            add_test(NAME llvm-k0-32x64-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k0-32x64
-                ${replay_pipeline_args}
-                --program "$<TARGET_FILE:llvm-ordinary-model>"
-                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
-                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            set_tests_properties(llvm-k0-32x64-linked-replay PROPERTIES LABELS "integration;cpu"
-                RUN_SERIAL TRUE TIMEOUT 180)
+            foreach(geometry IN ITEMS 32x64 32x64-256)
+                add_test(NAME llvm-k0-${geometry}-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k0-${geometry}
+                    ${replay_pipeline_args}
+                    --program "$<TARGET_FILE:llvm-ordinary-model>"
+                    --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                    --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+                set_tests_properties(llvm-k0-${geometry}-linked-replay PROPERTIES LABELS "integration;cpu"
+                    RUN_SERIAL TRUE TIMEOUT 180)
+            endforeach()
             set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
                 llvm-k0-gfx90a-linked-replay llvm-k1-gfx90a-linked-replay
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)

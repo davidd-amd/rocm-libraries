@@ -129,12 +129,13 @@ int main(int argc, char** argv)
         (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
-        if (argc >= 3 && std::string_view(argv[2]) == "k1") {
+        const auto selection = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+        if (selection == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
-        } else if (argc == 3 && std::string_view(argv[2]) == "32x64") {
+        } else if (argc == 3 && (selection == "32x64" || selection == "32x64-256")) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
-            config = app::k0_32x64_configuration;
+            config = selection == "32x64" ? app::k0_32x64_configuration : app::k0_32x64_256_configuration;
 #else
             return 2;
 #endif
