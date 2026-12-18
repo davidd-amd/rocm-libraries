@@ -1291,6 +1291,10 @@ attempt to open `/dev/dri/renderD131` returned `EINVAL` during topology
 discovery. A full four-GPU allocation on another Markham workstation
 returned `EINVAL` for render node 128 in both the ROCm 7.2.4 image
 (job `68896887`) and the staged TheRock 7.14 image (job `68896933`).
+Job `68902428` allocated all three GPUs on the workstation from job
+`68891225` and tried each assigned device with its own visibility mask.
+ROCm 7.2.4 returned `HSA_STATUS_ERROR_OUT_OF_RESOURCES` for all three
+attempts before K0 could launch.
 GPU correctness and timing still require an allocation where ROCm can
 initialize and report a gfx1100 agent.
 
