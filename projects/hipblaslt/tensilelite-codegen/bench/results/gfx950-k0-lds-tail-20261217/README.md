@@ -3,8 +3,9 @@
 **Both strategies reduce the instructions executed for an aligned
 GEMM with a short K tail.** Guarded staging retains the control's
 register count. A separate tail uses eight more vector registers and
-executes fewer instructions when every K block is full. The branch
-keeps both for physical GPU comparison.
+executes fewer instructions when every K block is full. On MI355X, guarded staging and a separate tail reduced K-tail GPU
+time by 34.06% and 40.06% against the 8-byte control.
+[MI355X timings and counters](../gfx950-k0-lds-hardware-20261217/README.md)
 
 K0's existing staging guard sends a whole workgroup through scalar
 loads when K has a remainder. Both candidates keep the wide loads

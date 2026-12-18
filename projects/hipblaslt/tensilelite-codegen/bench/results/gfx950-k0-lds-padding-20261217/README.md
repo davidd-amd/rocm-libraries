@@ -3,8 +3,10 @@
 **Eight bytes of B padding per 256-byte LDS interval eliminated all
 bank conflicts reported by rocJitsu on four workloads.** It reduced
 the allocation from 14,976 to 14,592 bytes and kept the VGPR count
-unchanged. This gives us a candidate for MI350X and MI355X timing.
+unchanged. On MI355X, eight-byte padding eliminated the measured bank conflicts
+with scalar B reads and reduced GPU time on 4096³ by 13.97%.
 The 32-byte setting remains the default.
+[MI355X timings and counters](../gfx950-k0-lds-hardware-20261217/README.md)
 
 ## What changed
 

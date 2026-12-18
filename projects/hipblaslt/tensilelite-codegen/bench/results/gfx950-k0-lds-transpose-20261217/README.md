@@ -3,7 +3,9 @@
 **Two transposing LDS reads replace eight scalar reads for each B
 fragment.** On the aligned rocJitsu workload, the kernel executes 57%
 fewer LDS instructions and uses 16 fewer vector registers per thread.
-Both images match CPU GEMM. Physical GPU timing remains open.
+Both images match CPU GEMM. On MI355X, transpose reduced 4096³ GPU
+time by 14.56% against 8-byte padding with scalar B reads.
+[MI355X timings and counters](../gfx950-k0-lds-hardware-20261217/README.md)
 
 | 32×64 K0, 256 threads, MFMA32, 8-byte B padding | Scalar B LDS reads | Transposing B LDS reads |
 | --- | ---: | ---: |
