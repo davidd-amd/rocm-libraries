@@ -2798,11 +2798,10 @@ python3 -B bench/gfx90a-k1.py --target gfx1250 --rocm "$rocm" \
 
 [Transposing loads and rocJitsu results](results/gfx1250-k1-global-transpose-20261217/README.md)
 
-Use `--tile-rows 32` with gfx1250 K1 PGR1 or PGR2 to try a grouped
-32×16 tile using the same WMMA builders as K0. The
-[grouped tile comparison](results/gfx1250-k1-wmma-rows-20261217/README.md)
-includes the packed and external argument routes, model results and
-commands for a device comparison.
+Use `--tile-rows 32` and/or `--tile-columns 32` with gfx1250 K1 PGR1 or
+PGR2 to compare grouped tile shapes using the same WMMA builders as K0.
+The [grouped tile comparison](results/gfx1250-k1-wmma-tiles-20261217/README.md)
+covers the packed and external routes and provides model and device commands.
 
 ### Compare gfx1250 K0 transposing global loads
 

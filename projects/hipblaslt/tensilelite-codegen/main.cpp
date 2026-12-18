@@ -192,6 +192,8 @@ int main(int argc,char** argv) {
             if (config == "k0-32x64-wmma32") return app::k0_32x64_wmma32_request;
             if (config == "k0-64x64-wmma32") return app::k0_64x64_wmma32_request;
             if (config == "k1-32x16-wmma32") return app::k1_32x16_wmma32_request;
+            if (config == "k1-16x32-wmma32") return app::k1_16x32_wmma32_request;
+            if (config == "k1-32x32-wmma32") return app::k1_32x32_wmma32_request;
             return std::nullopt;
         }();
         const bool has_prefetch = argc == output_args + 2 && std::string_view(argv[output_args]) == "--prefetch";

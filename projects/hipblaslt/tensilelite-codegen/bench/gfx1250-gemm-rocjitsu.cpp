@@ -15,7 +15,9 @@
 #include "util/diagnostic.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -63,6 +65,58 @@ struct dispatch_request
     std::uint64_t argument_address = packet_base;
 };
 
+struct buffer_bounds : rocjitsu::ExecutionPlugin
+{
+    struct buffer {
+        std::uint64_t address;
+        std::uint64_t size;
+    };
+    struct bad_access {
+        std::uint64_t address;
+        std::uint64_t bytes;
+        std::string_view operation;
+    };
+
+    buffer_bounds() : ExecutionPlugin("gemm-buffer-bounds") {}
+
+    bool observes_memory_routing() const override { return true; }
+    bool observes_before_execute_instruction() const override { return false; }
+    bool observes_after_execute_instruction() const override { return false; }
+    bool observes_memory_instruction_routing() const override { return false; }
+    bool requires_serial_hot_hooks() const override { return true; }
+
+    void onAmdgpuMemoryAccessRouted(const rocjitsu::amdgpu::MemoryAccessObservation& access) override
+    {
+        using rocjitsu::amdgpu::MemoryRoute;
+        if (access.route != MemoryRoute::GLOBAL && access.route != MemoryRoute::SCALAR)
+            return;
+        auto lanes = access.request_lane_mask & access.valid_lane_mask
+                   & ~(access.scratch_lane_mask | access.flat_local_lane_mask | access.flat_dds_lane_mask);
+        while (lanes && !violation) {
+            const auto lane = static_cast<unsigned>(std::countr_zero(lanes));
+            lanes &= lanes - 1;
+            for (unsigned element = 0; element < access.elements_per_lane && !violation; ++element) {
+                if (!access.element_lane_masks.empty()
+                    && ((access.element_lane_masks[element] >> lane) & 1u) == 0)
+                    continue;
+                const auto bytes = access.element_size_bytes;
+                const auto address = access.addresses[lane] + std::uint64_t{element} * bytes;
+                ++requests;
+                const auto fits = [&](const buffer& span) {
+                    return address >= span.address && bytes <= span.size
+                        && address - span.address <= span.size - bytes;
+                };
+                if (std::ranges::none_of(buffers, fits))
+                    violation = bad_access{address, bytes, access.mnemonic};
+            }
+        }
+    }
+
+    std::vector<buffer> buffers;
+    std::optional<bad_access> violation;
+    std::size_t requests = 0;
+};
+
 void simulate(const char* profile, const auto& run,
               rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false)
 {
@@ -94,12 +148,25 @@ void simulate(const char* profile, const auto& run,
         if (group.failed())
             throw std::runtime_error(diagnostic.message());
         plugins = std::move(group).value();
+    }
+    buffer_bounds* bounds = nullptr;
+    if (std::getenv("TL_ROCJITSU_CHECK_BUFFERS")) {
+        if (!plugins)
+            plugins = std::make_shared<rocjitsu::ExecutionPluginGroup>(rocjitsu::PluginSinkConfig{});
+        auto check = std::make_unique<buffer_bounds>();
+        bounds = check.get();
+        if (!plugins->add(std::move(check)))
+            throw std::runtime_error("unable to attach the GEMM buffer bounds check");
+    }
+    if (plugins) {
         soc->set_plugin_group(plugins);
         plugins->onInit();
     }
 
-    const auto upload = [memory](std::span<const std::byte> bytes, std::uint64_t address) {
+    const auto upload = [memory, bounds](std::span<const std::byte> bytes, std::uint64_t address) {
         memory->load_image(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size(), address);
+        if (bounds && !bytes.empty())
+            bounds->buffers.push_back({address, bytes.size()});
     };
     const auto read = [memory](std::uint64_t address) {
         return std::bit_cast<float>(memory->read32(address));
@@ -134,6 +201,10 @@ void simulate(const char* profile, const auto& run,
         aql.kernel_object = request.executable_address + descriptor;
         aql.kernarg_address = reinterpret_cast<void*>(request.argument_address);
         aql.completion_signal.handle = signal_address;
+        if (bounds) {
+            bounds->requests = 0;
+            bounds->violation.reset();
+        }
         queue.submit(aql);
         // Stop at packet completion so a second dispatch can use the same GPU memory.
         constexpr unsigned max_events = 10000000;
@@ -148,6 +219,13 @@ void simulate(const char* profile, const auto& run,
                 " simulator events, completion signal=" + std::to_string(remaining) +
                 ", compute packets=" + std::to_string(processor->dispatched_count() - previous_dispatches) +
                 ", simulator exit=" + engine.last_exit().message + ", symbol=" + std::string(request.symbol));
+        if (bounds && bounds->violation) {
+            const auto [address, bytes, op] = *bounds->violation;
+            throw std::runtime_error(std::string(op) + " requested " + std::to_string(bytes) +
+                                     " bytes outside uploaded buffers at " + std::to_string(address));
+        }
+        if (bounds && bounds->requests == 0)
+            throw std::runtime_error("GEMM buffer bounds check saw no issued memory accesses");
     };
     run(upload, read, dispatch);
     if (plugins)
@@ -959,8 +1037,9 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
 {
     constexpr unsigned reduction_sizes[]{0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 95, 96, 97,
         127, 128, 129, 159, 160, 161, 191, 192, 193, 224, 225, 257, 513};
-    const unsigned rows = tile[0];
-    const unsigned shapes[][2]{{rows, 16}, {rows + 1, 16}, {rows, 17}, {rows + 1, 17},
+    const auto [rows, columns] = tile;
+    const unsigned shapes[][2]{{rows, columns}, {rows + 1, columns},
+                                {rows, columns + 1}, {rows + 1, columns + 1},
                                 {32, 32}, {33, 19}, {19, 33}, {31, 16}};
     struct storage_case { unsigned extra_a, extra_b, shift_a, shift_b; };
     constexpr storage_case storage[]{{0, 0, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0},
@@ -1116,22 +1195,21 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
-        if (argc == 5 && std::string_view(argv[4]) == "--k1-32x16") {
+        const auto k1_tile = [](std::string_view shape) {
+            return k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
+        };
+        const bool k1_rows = argc == 5 && std::string_view(argv[4]) == "--k1-32x16";
+        if (k1_rows || (argc == 6 && std::string_view(argv[4]) == "--k1-wave-fragments")) {
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 for (auto cases : {std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
                                    std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
                                    std::span<const k0_bench::workload>(k1_bench::late_workloads)}) {
                     check_grouped(argv[1], argv[2], argv[3], cases, route,
-                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = {32, 16}});
+                        {.mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = k1_tile(k1_rows ? "32x16" : argv[5])});
                 }
             }
             return 0;
         }
-        const auto k1_tile = [](std::string_view shape) {
-            if (shape == "16x16") return std::array{16u, 16u};
-            if (shape == "32x16") return std::array{32u, 16u};
-            throw std::invalid_argument("expected K1 tile 16x16 or 32x16");
-        };
         if ((argc == 7 || argc == 8) && std::string_view(argv[4]) == "--k1-instruction-profile") {
             const auto tile = k1_tile(argc == 8 ? argv[7] : "16x16");
             const std::string_view route_name(argv[5]), workload_name(argv[6]);

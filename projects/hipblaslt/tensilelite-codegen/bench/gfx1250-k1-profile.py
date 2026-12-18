@@ -17,10 +17,12 @@ from rocjitsu_profile import profile_dispatch
 
 
 WORKGROUPS = {
-    16: {"aligned": 5, "holdout": 116, "late-records": 5},
-    32: {"aligned": 4, "holdout": 73, "late-records": 4},
+    (16, 16): {"aligned": 5, "holdout": 116, "late-records": 5},
+    (32, 16): {"aligned": 4, "holdout": 73, "late-records": 4},
+    (16, 32): {"aligned": 4, "holdout": 65, "late-records": 4},
+    (32, 32): {"aligned": 3, "holdout": 41, "late-records": 3},
 }
-CASES = tuple(WORKGROUPS[16])
+CASES = tuple(WORKGROUPS[(16, 16)])
 
 
 def main():
@@ -43,13 +45,13 @@ def main():
             if (receipt["target"] != "gfx1250" or receipt["kernarg_bytes"] != 144
                     or digest(image) != receipt["code_object_sha256"]):
                 raise ValueError(f"{name} does not match the linked gfx1250 K1 build receipt")
-            tile_rows = receipt.get("tile_rows", 16)
-            if (type(tile_rows) is not int or tile_rows not in WORKGROUPS
-                    or (tile_rows == 32 and receipt["prefetch"] not in (1, 2))):
-                raise ValueError(f"{name} has invalid gfx1250 K1 tile rows")
+            tile = receipt.get("tile_rows", 16), receipt.get("tile_columns", 16)
+            if (any(type(size) is not int for size in tile) or tile not in WORKGROUPS
+                    or (tile != (16, 16) and receipt["prefetch"] not in (1, 2))):
+                raise ValueError(f"{name} has invalid gfx1250 K1 tile geometry")
             profiles[name] = {
-                "file": os.path.relpath(image, args.output),
-                "tile_rows": tile_rows,
+                "file": os.path.relpath(image, args.output),                "tile_rows": tile[0],
+                "tile_columns": tile[1],
                 "sha256": receipt["code_object_sha256"],
                 "staging": receipt["staging"],
                 "prefetch": receipt["prefetch"],
@@ -57,8 +59,8 @@ def main():
             if "generation" in receipt:
                 profiles[name]["generation"] = receipt["generation"]
             for case in dict.fromkeys(args.case or CASES):
-                workgroups = WORKGROUPS[tile_rows][case]
-                geometry = ("32x16",) if tile_rows == 32 else ()
+                workgroups = WORKGROUPS[tile][case]
+                geometry = (f"{tile[0]}x{tile[1]}",) if tile != (16, 16) else ()
                 for route in ("packed", "external"):
                     output = args.output / name / case / route
                     dispatch, lds = profile_dispatch(
@@ -75,7 +77,8 @@ def main():
                         "code_object_sha256": receipt["code_object_sha256"],
                         "route": route,
                         "case": case,
-                        "tile_rows": tile_rows,
+                        "tile_rows": tile[0],
+                        "tile_columns": tile[1],
                         "workgroups": workgroups,
                         "wave_instructions": dispatch["wave_instructions"],
                         "wmma": dispatch["families"]["matrix"]["executions"],

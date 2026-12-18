@@ -39,9 +39,9 @@ wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned thread
 {
     const auto elements = std::uint64_t{columns} * wmma_k;
     const auto slice = threads ? elements / threads : 0;
-    if (!std::has_single_bit(columns) || (slice != wmma_fragment_width && slice != 2 * wmma_fragment_width)
+    if (!std::has_single_bit(columns) || (!std::has_single_bit(slice) || slice < wmma_fragment_width || slice > 4 * wmma_fragment_width)
         || slice > columns || elements != slice * threads)
-        throw std::invalid_argument("Wave32 B staging requires contiguous 16- or 32-byte slices per work-item");
+        throw std::invalid_argument("Wave32 B staging requires contiguous 16-, 32- or 64-byte slices per work-item");
     if (read == b_tile_read::global_transpose) {
         if (columns % 16 || threads % 32)
             throw std::invalid_argument("Direct transposing B loads require complete wave32 column tiles");

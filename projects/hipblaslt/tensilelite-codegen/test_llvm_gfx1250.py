@@ -20,7 +20,7 @@ def lds_bytes(staging, kernel='k0', *, b_fragments=1):
 
 
 def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a_fragments, b_fragments,
-                                *, transpose, lds_transpose):
+                                *, transpose, lds_transpose, barriers):
     def range_of(operand):
         match = re.fullmatch(r'v(?:\[(\d+):(\d+)\]|(\d+))', operand.rstrip(','))
         if match is None:
@@ -48,9 +48,9 @@ def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a
     if len(consumers) < expected_consumers:
         raise ValueError('gfx1250 prefetch omitted a queued WMMA fragment')
     last = consumers[expected_consumers - 1]
-    barrier_count = 2 * groups
+    barrier_count = barriers * groups
     releases = [i for i, op in enumerate(starts) if op == 's_barrier_wait -1']
-    if not transpose:
+    if not transpose and barriers:
         if len(releases) < barrier_count:
             raise ValueError('gfx1250 wide columns are missing the B LDS reuse barrier')
         last = max(last, releases[barrier_count - 1])
@@ -63,6 +63,24 @@ def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a
     matrix_operands = []
     stores = []
     reads = 0
+
+    def finish_lds_phase():
+        nonlocal lds_phase, reads
+        if pending_lds:
+            raise ValueError('gfx1250 reused B in LDS before its reads or writes completed')
+        if lds_phase % 2:
+            if reads != b_fragments * (2 if lds_transpose else 16):
+                raise ValueError('gfx1250 did not read each of the queued B columns')
+            reads = 0
+        else:
+            group = lds_phase // 2
+            begin = group * group_loads + a_load_count
+            expected = sorted(address_slice(load, 1) for load in issued[begin:(group + 1) * group_loads])
+            if sorted(stores) != expected:
+                raise ValueError('gfx1250 published the wrong B slices for the queued tile')
+            stores.clear()
+        lds_phase += 1
+
     for index, op in enumerate(phase):
         words = op.split()
         if op.startswith('s_wait_loadcnt '):
@@ -72,11 +90,15 @@ def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a
         elif op.startswith('global_load_'):
             pending_vmem.append(range_of(words[1]))
         elif op.startswith('ds_store_b128 '):
+            if not barriers and lds_phase % 2:
+                finish_lds_phase()
             if transpose or lds_phase % 2 or not ready(range_of(words[2]), pending_vmem):
                 raise ValueError('gfx1250 published a B tile before its global loads completed')
             stores.append(address_slice(op, 2))
             pending_lds.append(set())
         elif op.startswith(('ds_load_tr16_b128 ', 'ds_load_u16 ')):
+            if not barriers and lds_phase % 2 == 0:
+                finish_lds_phase()
             if transpose or lds_phase % 2 == 0:
                 raise ValueError('gfx1250 read B before synchronization of the LDS writes')
             regs = range_of(words[1])
@@ -84,20 +106,7 @@ def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a
             pending_lds.append(regs)
             reads += 1
         elif op == 's_barrier_wait -1':
-            if pending_lds:
-                raise ValueError('gfx1250 reused B in LDS before its reads or writes completed')
-            if lds_phase % 2:
-                if reads != b_fragments * (2 if lds_transpose else 16):
-                    raise ValueError('gfx1250 did not read each of the queued B columns')
-                reads = 0
-            else:
-                group = lds_phase // 2
-                begin = group * group_loads + a_load_count
-                expected = sorted(address_slice(load, 1) for load in issued[begin:(group + 1) * group_loads])
-                if sorted(stores) != expected:
-                    raise ValueError('gfx1250 published the wrong B slices for the queued tile')
-                stores.clear()
-            lds_phase += 1
+            finish_lds_phase()
         elif op.startswith(wmma_prefix):
             a, b = range_of(words[3]), range_of(words[2])
             if not ready(a | b, pending_vmem + pending_lds):
@@ -108,6 +117,11 @@ def verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a
                 raise ValueError('gfx1250 WMMA did not read the transposed B fragment from LDS')
             matrix_operands.append((frozenset(a), b_key, frozenset(b), words[1]))
 
+    if not transpose:
+        if not barriers and lds_phase % 2:
+            finish_lds_phase()
+        if lds_phase != 2 * groups:
+            raise ValueError('gfx1250 did not publish and drain the expected number of B tiles')
     consumers_per_group = a_fragments * b_fragments
     for group in range(groups):
         begin = group * group_loads
@@ -150,7 +164,7 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=Fals
         if any(op.startswith('s_wait_loadcnt ') for op in ops[entry:last_load]):
             raise ValueError('gfx1250 drained global reads before issuing all queued tiles')
         verify_wide_column_schedule(ops, start, issued, group_loads, a_load_count, a_fragments, b_fragments,
-                                    transpose=transpose, lds_transpose=lds_transpose)
+                                    transpose=transpose, lds_transpose=lds_transpose, barriers=barriers)
         return
 
     def register_and_offset(op, operand):
@@ -230,7 +244,7 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragment
     lds_transpose = staging == 'wide-lds-transpose'
     has_a = staging in ('wide-a', 'wide', 'wide-transpose', 'wide-lds-transpose')
     has_b = transpose or lds_bytes(staging, kernel) != 0
-    b_slices = (2 * b_fragments if transpose else 2 if kernel == 'k1' else b_fragments) if has_b else 0
+    b_slices = b_fragments * (2 if transpose or kernel == 'k1' else 1) if has_b else 0
     barriers_per_tile = 0 if kernel == 'k1' else 2
     load_sites = 1 + prefetch
     if prefetch and has_a and has_b:
@@ -284,7 +298,8 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     repeated = work / 'repeated.s'
     config = kernel
     if a_fragments * b_fragments > 1:
-        config = 'k1-32x16-wmma32' if kernel == 'k1' else f'k0-{32 * a_fragments}x{32 * b_fragments}-wmma32'
+        tile = 16 if kernel == 'k1' else 32
+        config = f'{kernel}-{tile * a_fragments}x{tile * b_fragments}-wmma32'
     request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', config]
     command = [args.program, *request, '--target', 'gfx1250', '--output']
     options = ['--prefetch', str(prefetch)] if explicit else []
@@ -362,10 +377,11 @@ def check(args, work):
         if result.returncode == 0 or invalid.exists() or b'wave fragments require prefetch' not in result.stderr:
             raise ValueError('gfx1250 64x32 accepted a request without prefetch')
     if args.kernel == 'k1':
-        for mode in (1, 2):
-            case = work / f'32x16-prefetch-{mode}'
-            case.mkdir()
-            check_image(args, case, expected, mode, explicit=True, a_fragments=2)
+        for a, b in ((2, 1), (1, 2), (2, 2)):
+            for mode in (1, 2):
+                case = work / f'{16 * a}x{16 * b}-prefetch-{mode}'
+                case.mkdir()
+                check_image(args, case, expected, mode, explicit=True, a_fragments=a, b_fragments=b)
         invalid = work / '32x16-no-prefetch.s'
         result = subprocess.run([args.program, '--emit-config', 'k1-32x16-wmma32', '--target', 'gfx1250',
                                  '--output', invalid, '--prefetch', '0'], capture_output=True)

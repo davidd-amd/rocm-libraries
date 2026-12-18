@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import (SOURCE, TARGET, digest, distribution, library_directory, measure_generation,
+from gfx90a import (SOURCE, TARGET, WIDE_OPERAND, digest, distribution, library_directory, measure_generation,
                     path, publish_image, read_production, select_profiles)
 from test_k0_composition import metadata_contract
 from test_llvm_gfx1250 import lds_bytes, verify_staging
@@ -50,8 +50,8 @@ def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
                 "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                 "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0}
     if target == "gfx1250":
-        if expected_lds is None and descriptor["lds"] not in (0, 1024):
-            raise ValueError("Linked gfx1250 K1 must use zero or 1024 bytes of LDS")
+        if expected_lds is None and descriptor["lds"] not in (0, 1024, 2048):
+            raise ValueError("Linked gfx1250 K1 has an unsupported LDS size")
         dispatch.update(lds=descriptor["lds"] if expected_lds is None else expected_lds,
                         user_sgprs=2, preload_length=0, wave32=1)
     if any(descriptor[key] != value for key, value in dispatch.items()):
@@ -67,15 +67,16 @@ def build(args):
     llvm = args.llvm_bin or args.rocm / "lib/llvm/bin"
     artifacts = tuple(args.output / f"k1.{suffix}" for suffix in ("s", "o", "hsaco"))
     _, _, image = artifacts
-    config = "k1-32x16-wmma32" if args.tile_rows == 32 else "k1"
+    tile = args.tile_rows, args.tile_columns
+    config = f"k1-{tile[0]}x{tile[1]}-wmma32" if tile != (16, 16) else "k1"
     command = [args.generator, "--emit-config", config, "--target", args.target]
     options = ("--prefetch", str(args.prefetch)) if args.prefetch is not None else ()
     publish_image(command, llvm, args.target, artifacts, generator_options=options)
     expected_lds = None
     if args.target == "gfx1250":
         verify_staging(artifacts[0].read_text(), args.staging, args.prefetch or 0, "k1",
-                       a_fragments=args.tile_rows // 16)
-        expected_lds = lds_bytes(args.staging, "k1")
+                       a_fragments=tile[0] // 16, b_fragments=tile[1] // 16)
+        expected_lds = lds_bytes(args.staging, "k1", b_fragments=tile[1] // 16)
     symbol, descriptor = linked_abi(llvm, image, args.target, expected_lds=expected_lds)
     hashes = tuple(digest(artifact) for artifact in artifacts)
     receipt = {"target": args.target, "symbol": symbol, "assembly_sha256": hashes[0],
@@ -84,7 +85,8 @@ def build(args):
                "kernarg_bytes": descriptor["arguments"], "lds_bytes": descriptor["lds"],
                "verification": "pending"}
     if args.target == "gfx1250":
-        receipt.update(prefetch=args.prefetch or 0, staging=args.staging, tile_rows=args.tile_rows)
+        receipt.update(prefetch=args.prefetch or 0, staging=args.staging,
+                       tile_rows=args.tile_rows, tile_columns=args.tile_columns)
     if args.generation_rounds:
         receipt["generation"] = measure_generation(command, llvm, args.target, artifacts, hashes,
                                                    args.generation_rounds, generator_options=options)
@@ -127,7 +129,7 @@ def read_samples(rows, rounds, warmups, profiles=PROFILES, *, baseline=None):
 
 def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, image_profiles=None,
                  baseline=None, skewed_records=False, aligned_records=False, late_records=False,
-                 tile_rows=None):
+                 tiles=None):
     rows = [line.split("\t") for line in output.splitlines()]
     devices = [row[1:] for row in rows if row[0] == "device"]
     problems = [row[1:] for row in rows if row[0] == "problem"]
@@ -174,19 +176,20 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
                "problems": [dict(zip(problem_fields, row, strict=True)) for row in problems],
                "verified_routes": verified[0],
                "fixture": fixture}
-    tiles = tile_rows or {}
+    tiles = tiles or {}
     grids = [row[1:] for row in rows if row[0] == "launch-grid"]
-    if grids or any(height == 32 for height in tiles.values()):
+    if grids or any(tile != (16, 16) for tile in tiles.values()):
         expected = []
         for name in expected_profiles:
-            height = tiles.get(name, 16)
-            groups = sum((int(problem["m"]) + height - 1) // height * ((int(problem["n"]) + 15) // 16)
-                         * int(problem["batches"]) for problem in receipt["problems"])
-            expected.append([name, str(height), str(groups)])
+            height, width = tiles.get(name, (16, 16))
+            groups = sum((int(problem["m"]) + height - 1) // height *
+                         ((int(problem["n"]) + width - 1) // width) * int(problem["batches"])
+                         for problem in receipt["problems"])
+            expected.append([name, str(height), str(width), str(groups)])
         if grids != expected:
             raise ValueError("K1 launch packets do not match the expected tile geometry and grid")
-        receipt["launch_grids"] = {name: {"macro_tile": [int(height), 16], "workgroups": int(groups)}
-                                   for name, height, groups in grids}
+        receipt["launch_grids"] = {name: {"macro_tile": [int(height), int(width)], "workgroups": int(groups)}
+                                   for name, height, width, groups in grids}
     if cpu_only:
         if any(row[0] == "hipblaslt" for row in rows):
             raise ValueError("Unexpected installed solution in the CPU-only comparison")
@@ -228,7 +231,8 @@ def verify(args, image, symbol):
     log = args.output / "k1.check.tsv"
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
-    tile = ["--tile32"] if args.tile_rows == 32 else []
+    geometry = args.tile_rows, args.tile_columns
+    tile = ["--tile", f"{geometry[0]}x{geometry[1]}"] if geometry != (16, 16) else []
     result = subprocess.run([exe, "--target", args.target, *reference, *fixture, *tile,
                              str(args.device), symbol, image,
                              str(args.warmups), str(args.rounds)],
@@ -238,7 +242,7 @@ def verify(args, image, symbol):
         raise ValueError(result.stderr.strip() or f"K1 comparison exited {result.returncode}")
     return read_receipt(result.stdout, args.rounds, args.warmups, args.target, cpu_only=args.cpu_only,
                         skewed_records=args.skewed_records, aligned_records=args.aligned_records,
-                        late_records=args.late_records, tile_rows=dict.fromkeys(PROFILES[:2], args.tile_rows))
+                        late_records=args.late_records, tiles=dict.fromkeys(PROFILES[:2], geometry))
 
 
 def load_matrix(manifest, target, llvm, *, selected=None, baseline=None):
@@ -258,14 +262,19 @@ def load_matrix(manifest, target, llvm, *, selected=None, baseline=None):
     for name, profile in profiles.items():
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name) or name in {"baseline-repeat", "hipblaslt"}:
             raise ValueError(f"Invalid or reserved K1 profile {name}")
-        tile_rows = profile.get("tile_rows", 16)
-        if (type(tile_rows) is not int or tile_rows not in (16, 32)
-                or (tile_rows == 32 and (target != "gfx1250" or profile.get("prefetch") not in (1, 2)))):
-            raise ValueError(f"Invalid K1 tile rows for {name}")
+        tile = profile.get("tile_rows", 16), profile.get("tile_columns", 16)
+        if (any(type(size) is not int or size not in (16, 32) for size in tile)
+                or (tile != (16, 16) and (target != "gfx1250" or profile.get("prefetch") not in (1, 2)))):
+            raise ValueError(f"Invalid K1 tile geometry for {name}")
         image = (manifest.parent / profile["file"]).resolve()
         if digest(image) != profile["sha256"]:
             raise ValueError(f"K1 image checksum mismatch for {name}")
-        image_symbol, _ = linked_abi(llvm, image, target)
+        stage = profile.get("staging")
+        if target == "gfx1250" and stage is not None and stage not in ("scalar", *WIDE_OPERAND):
+            raise ValueError(f"Unsupported gfx1250 K1 staging for {name}")
+        expected_lds = (lds_bytes(stage, "k1", b_fragments=tile[1] // 16)
+                        if target == "gfx1250" and stage is not None else None)
+        image_symbol, _ = linked_abi(llvm, image, target, expected_lds=expected_lds)
         if symbol is not None and symbol != image_symbol:
             raise ValueError("K1 images use different launch symbols")
         symbol = image_symbol
@@ -281,9 +290,13 @@ def run_matrix(args):
     reference = ["--cpu-only"] if args.cpu_only else []
     fixture = fixture_args(args)
     profiles = [item for name, image in images.items() for item in (name, image)]
-    wide_profiles = [name for name in images
-                     if spec["profiles"][spec["baseline"] if name == "baseline-repeat" else name].get("tile_rows") == 32]
-    tile = ["--tile32-profiles", ",".join(wide_profiles)] if wide_profiles else []
+    profile_tiles = {}
+    for name in images:
+        profile = spec["profiles"][spec["baseline"] if name == "baseline-repeat" else name]
+        profile_tiles[name] = profile.get("tile_rows", 16), profile.get("tile_columns", 16)
+    extra = [f"{name}={height}x{width}" for name, (height, width) in profile_tiles.items()
+             if (height, width) != (16, 16)]
+    tile = ["--profile-tiles", ",".join(extra)] if extra else []
     receipt = {"manifest_sha256": digest(args.manifest), "target": args.target, "profiles": spec["profiles"],
                "baseline": spec["baseline"], "alias": {"baseline-repeat": spec["baseline"]}, "routes": {}}
     for route in PROFILES[:2]:
@@ -297,7 +310,7 @@ def run_matrix(args):
                                      cpu_only=args.cpu_only, image_profiles=images,
                                      baseline=spec["baseline"], skewed_records=args.skewed_records,
                                      aligned_records=args.aligned_records, late_records=args.late_records,
-                                     tile_rows=dict.fromkeys(wide_profiles, 32))
+                                     tiles=profile_tiles)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
         if first := receipt["routes"].get("packed"):
             if any(route_receipt.get(key) != first.get(key) for key in ("device", "problems", "launch_grids")):
@@ -325,6 +338,8 @@ def main():
     parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="gfx1250 K1 global-read lookahead")
     parser.add_argument("--tile-rows", type=int, choices=(16, 32), default=16,
                         help="gfx1250 K1 grouped tile height")
+    parser.add_argument("--tile-columns", type=int, choices=(16, 32), default=16,
+                        help="gfx1250 K1 grouped tile width")
     parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide", "wide-transpose", "wide-lds-transpose"), default="scalar",
                         help="expected TL_LLVM_GFX1250_K1_STAGING for a prefetch build")
     fixtures = parser.add_mutually_exclusive_group()
@@ -350,8 +365,9 @@ def main():
         parser.error("--rounds requires a GPU verification run")
     if args.prefetch is not None and (args.target != "gfx1250" or args.manifest):
         parser.error("--prefetch requires a gfx1250 --generator build")
-    if args.tile_rows == 32 and (args.target != "gfx1250" or args.manifest or not args.prefetch):
-        parser.error("--tile-rows 32 requires a gfx1250 --generator build with prefetch 1 or 2")
+    if (args.tile_rows, args.tile_columns) != (16, 16) and (
+            args.target != "gfx1250" or args.manifest or not args.prefetch):
+        parser.error("experimental tile dimensions require a gfx1250 --generator build with prefetch 1 or 2")
     if args.staging != "scalar" and not args.prefetch:
         parser.error("wide staging requires gfx1250 K1 prefetch 1 or 2")
 

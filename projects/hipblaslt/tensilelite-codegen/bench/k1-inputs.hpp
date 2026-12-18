@@ -8,6 +8,9 @@
 #include "k0-inputs.hpp"
 
 #include <cstring>
+#include <limits>
+#include <stdexcept>
+#include <string_view>
 #include <span>
 
 namespace k1_bench {
@@ -48,6 +51,19 @@ inline constexpr auto late_workloads = [] {
 inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
 inline constexpr auto config = tensilelite::app::k1_configuration;
 inline constexpr auto gfx1250_wide_tile = tensilelite::app::k1_32x16_wmma32_configuration.macro_tile;
+inline constexpr std::array gfx1250_tiles{
+    config.macro_tile,
+    gfx1250_wide_tile,
+    tensilelite::app::k1_16x32_wmma32_configuration.macro_tile,
+    tensilelite::app::k1_32x32_wmma32_configuration.macro_tile};
+
+inline unsigned gfx1250_tile_index(std::string_view tile) {
+    if (tile == "16x16") return 0;
+    if (tile == "32x16") return 1;
+    if (tile == "16x32") return 2;
+    if (tile == "32x32") return 3;
+    throw std::invalid_argument("unsupported gfx1250 K1 tile");
+}
 inline constexpr auto packed_layout = tensilelite::codegen::k0::grouped_layout;
 inline constexpr auto external_layout = tensilelite::codegen::k1::external_layout;
 inline constexpr std::size_t launch_header_bytes = offsetof(k0_bench::launch_args, m);
@@ -56,9 +72,14 @@ static_assert(offsetof(k0_bench::launch_args, optional) < layout.payload_bytes);
 static_assert(packed_layout.table_entry_bytes == sizeof(std::uint32_t));
 
 constexpr unsigned workgroups(const k0_bench::launch_args& args, std::array<unsigned, 2> tile = config.macro_tile) {
-    const auto tiles_x = (args.m + tile[0] - 1) / tile[0];
-    const auto tiles_y = (args.n + tile[1] - 1) / tile[1];
-    return tiles_x * tiles_y * args.batches;
+    if (tile[0] == 0 || tile[1] == 0)
+        throw std::invalid_argument("K1 tile dimensions must be positive");
+    const auto tiles_x = args.m / tile[0] + (args.m % tile[0] != 0);
+    const auto tiles_y = args.n / tile[1] + (args.n % tile[1] != 0);
+    const auto groups = std::uint64_t{tiles_x} * tiles_y;
+    if (args.batches && groups > std::numeric_limits<std::uint32_t>::max() / args.batches)
+        throw std::overflow_error("K1 record workgroups exceed the 32-bit launch field");
+    return static_cast<std::uint32_t>(groups * args.batches);
 }
 
 enum class route : std::uint32_t { packed = 1, external = 2 };
@@ -90,6 +111,8 @@ struct grouped_launch {
             auto& input = inputs[i];
             auto* record = records.data() + prefix + i * stride;
             const auto record_groups = workgroups(input, tile);
+            if (record_groups > std::numeric_limits<std::uint32_t>::max() - groups)
+                throw std::overflow_error("K1 grouped workgroups exceed the 32-bit launch field");
             if (packed) {
                 const auto start = record_groups == 0 ? 0u : groups;
                 std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &start, sizeof(start));

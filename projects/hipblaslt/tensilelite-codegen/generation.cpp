@@ -64,10 +64,14 @@ result<generated> generate(const request& selection) {
             wide_tile = &app::k0_64x64_wmma32_configuration;
         wmma_variant = wide_tile != nullptr;
     }
-    if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250 &&
-        selection.solution_index == app::k1_32x16_wmma32_request.solution_index) {
-        wide_tile = &app::k1_32x16_wmma32_configuration;
-        wmma_variant = true;
+    if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250) {
+        if (selection.solution_index == app::k1_32x16_wmma32_request.solution_index)
+            wide_tile = &app::k1_32x16_wmma32_configuration;
+        else if (selection.solution_index == app::k1_16x32_wmma32_request.solution_index)
+            wide_tile = &app::k1_16x32_wmma32_configuration;
+        else if (selection.solution_index == app::k1_32x32_wmma32_request.solution_index)
+            wide_tile = &app::k1_32x32_wmma32_configuration;
+        wmma_variant = wide_tile != nullptr;
     }
 #endif
     if(selection.solution_index!=0 && !wide_tile)

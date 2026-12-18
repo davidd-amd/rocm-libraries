@@ -98,10 +98,40 @@ int main() {
     }();
     constexpr unsigned aligned_wide_starts[]{0, 1, 2};
     constexpr unsigned skewed_wide_starts[]{0, 1, 16, 20, 22, 58, 59, 62, 65};
+    constexpr unsigned aligned_column_starts[]{0, 1, 3};
+    check(k1_bench::aligned_workloads, aligned_column_starts, 4, k1_bench::gfx1250_tiles[2]);
+    check(k1_bench::aligned_workloads, aligned_wide_starts, 3, k1_bench::gfx1250_tiles[3]);
     check(k1_bench::aligned_workloads, aligned_wide_starts, 4, k1_bench::gfx1250_wide_tile);
     check(k1_bench::skewed_workloads, skewed_wide_starts, 73, k1_bench::gfx1250_wide_tile);
     check(k1_bench::late_workloads, late_starts, 4, k1_bench::gfx1250_wide_tile);
     check(k1_bench::late_workloads, late_starts, 5);
     check(k1_bench::workloads, screen_starts, 8);
     check(k1_bench::skewed_workloads, skewed_starts, 116);
+
+    constexpr auto max_extent = std::numeric_limits<std::uint32_t>::max();
+    constexpr auto edge = [] {
+        k0_bench::launch_args args{};
+        args.m = max_extent;
+        args.n = 16;
+        args.batches = 1;
+        return args;
+    }();
+    static_assert(k1_bench::workgroups(edge, {16, 16}) == 268435456);
+    static_assert(k1_bench::workgroups(edge, {32, 32}) == 134217728);
+    auto overflow = edge;
+    overflow.n = max_extent;
+    try {
+        (void)k1_bench::workgroups(overflow);
+        throw std::runtime_error("accepted a K1 record that overflows the launch count");
+    } catch (const std::overflow_error&) {}
+
+    auto large = edge;
+    large.n = 128;
+    const std::array large_group{large, large};
+    for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        try {
+            (void)k1_bench::grouped_launch(large_group, route);
+            throw std::runtime_error("accepted a K1 record group that overflows the launch count");
+        } catch (const std::overflow_error&) {}
+    }
 }

@@ -31,6 +31,23 @@ inline constexpr auto k1_32x16_wmma32_configuration = [] {
 inline constexpr kernel::request k1_32x16_wmma32_request{
     kernel::target::gfx1250, 14, k1_32x16_wmma32_configuration, kernel::configuration_id::k1};
 
+inline constexpr auto k1_16x32_wmma32_configuration = [] {
+    auto config = k1_32x16_wmma32_configuration;
+    config.macro_tile = {16, 32};
+    config.wave_fragments = {1, 2};
+    return config;
+}();
+inline constexpr auto k1_32x32_wmma32_configuration = [] {
+    auto config = k1_32x16_wmma32_configuration;
+    config.macro_tile = {32, 32};
+    config.wave_fragments = {2, 2};
+    return config;
+}();
+inline constexpr kernel::request k1_16x32_wmma32_request{
+    kernel::target::gfx1250, 15, k1_16x32_wmma32_configuration, kernel::configuration_id::k1};
+inline constexpr kernel::request k1_32x32_wmma32_request{
+    kernel::target::gfx1250, 16, k1_32x32_wmma32_configuration, kernel::configuration_id::k1};
+
 static_assert(k1_launch_argument_layout.slots.size()==29);
 static_assert(k1_launch_argument_layout.payload_bytes==140);
 static_assert(k1_launch_argument_layout.segment_bytes==144);

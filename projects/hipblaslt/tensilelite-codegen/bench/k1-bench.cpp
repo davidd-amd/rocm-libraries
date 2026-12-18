@@ -229,17 +229,24 @@ int run(int argc, char** argv) {
         --argc;
         ++argv;
     }
-    const bool tile32 = argc > 1 && std::string_view(argv[1]) == "--tile32";
-    if (tile32) {
-        --argc;
-        ++argv;
+    unsigned default_tile = 0;
+    const bool single_tile = argc >= 3 && std::string_view(argv[1]) == "--tile";
+    if (single_tile) {
+        default_tile = k1_bench::gfx1250_tile_index(argv[2]);
+        argc -= 2;
+        argv += 2;
     }
-    std::vector<std::string_view> tile32_profiles;
-    if (argc >= 3 && std::string_view(argv[1]) == "--tile32-profiles") {
+    std::vector<std::pair<std::string_view, unsigned>> profile_tiles;
+    const bool matrix_tiles = argc >= 3 && std::string_view(argv[1]) == "--profile-tiles";
+    if (matrix_tiles) {
         std::string_view profiles(argv[2]);
         while (!profiles.empty()) {
             const auto comma = profiles.find(',');
-            tile32_profiles.push_back(profiles.substr(0, comma));
+            const auto entry = profiles.substr(0, comma);
+            const auto equals = entry.find('=');
+            if (equals == std::string_view::npos)
+                throw std::invalid_argument("expected K1 profile=tile");
+            profile_tiles.emplace_back(entry.substr(0, equals), k1_bench::gfx1250_tile_index(entry.substr(equals + 1)));
             if (comma == std::string_view::npos) break;
             profiles.remove_prefix(comma + 1);
         }
@@ -247,9 +254,9 @@ int run(int argc, char** argv) {
         argv += 2;
     }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
-    if ((tile32 && (target != "gfx1250" || matrix)) ||
-        (!tile32_profiles.empty() && (target != "gfx1250" || !matrix)))
-        throw std::invalid_argument("32x16 K1 requires a gfx1250 launch and matching image profiles");
+    if ((single_tile && (target != "gfx1250" || matrix)) ||
+        (matrix_tiles && (target != "gfx1250" || !matrix)))
+        throw std::invalid_argument("experimental K1 tiles require a gfx1250 launch and matching image profiles");
     if ((target != "gfx90a" && target != "gfx950" && target != "gfx1250")
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
         throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
@@ -323,31 +330,32 @@ int run(int argc, char** argv) {
     } else {
         names = {"packed", "external"};
     }
-    for (const auto profile : tile32_profiles)
-        if (std::ranges::find(names, profile) == names.end())
-            throw std::invalid_argument("unknown 32x16 K1 profile");
-    std::vector<bool> wide;
-    for (const auto name : names)
-        wide.push_back(tile32 || std::ranges::find(tile32_profiles, name) != tile32_profiles.end());
-    std::array<std::optional<grouped_kernel>, 2> packed, external;
-    for (const bool use_wide : wide) {
-        if (packed[use_wide] || external[use_wide]) continue;
-        const auto tile = use_wide ? k1_bench::gfx1250_wide_tile : k1_bench::config.macro_tile;
+    std::vector<unsigned> tiles(names.size(), default_tile);
+    for (const auto& [profile, tile] : profile_tiles) {
+        const auto index = std::ranges::find(names, profile);
+        if (index == names.end())
+            throw std::invalid_argument("unknown K1 tile profile");
+        tiles[index - names.begin()] = tile;
+    }
+    std::array<std::optional<grouped_kernel>, k1_bench::gfx1250_tiles.size()> packed, external;
+    for (const auto index : tiles) {
+        if (packed[index] || external[index]) continue;
+        const auto tile = k1_bench::gfx1250_tiles[index];
         if (!matrix || route == "packed")
-            packed[use_wide].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::packed, tile));
+            packed[index].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::packed, tile));
         if (!matrix || route == "external")
-            external[use_wide].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::external, tile));
+            external[index].emplace(k1_bench::grouped_launch(inputs, k1_bench::route::external, tile));
     }
     const auto llvm_count = names.size();
     if (baseline) names.emplace_back("hipblaslt");
     const auto profile_count = names.size();
     const auto launch_packet = [&](std::size_t index) -> grouped_kernel& {
         auto& kernels = (matrix ? route == "packed" : index == 0) ? packed : external;
-        return *kernels[wide[index]];
+        return *kernels[tiles[index]];
     };
     for (std::size_t index = 0; index < llvm_count; ++index) {
-        const unsigned rows = wide[index] ? k1_bench::gfx1250_wide_tile[0] : k1_bench::config.macro_tile[0];
-        std::cout << "launch-grid\t" << names[index] << '\t' << rows << '\t'
+        const auto [rows, columns] = k1_bench::gfx1250_tiles[tiles[index]];
+        std::cout << "launch-grid\t" << names[index] << '\t' << rows << '\t' << columns << '\t'
                   << launch_packet(index).args.workgroups << '\n';
     }
     auto dispatch = [&](std::size_t index) {
