@@ -79,7 +79,9 @@ rocJitsu the separate K0 tail executed 7.2% fewer wave instructions
 than the guarded tail on the aligned tail fixture. Device timing will
 show whether that reduces the measured gap. K1's wide-B staging
 experiment also reduced wave instructions, and its runtime effect
-remains open.
+remains open. The follow-up includes 178,896 fractional CPU GEMM
+comparisons across the 24 K0 and 16 K1 experimental images. These cover
+shifted operands and both K1 launch routes.
 
 ## Image reproduction
 

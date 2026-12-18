@@ -52,6 +52,12 @@ ranged from 0.4% fewer to 4.1% more. All 21,624 CPU GEMM and address-route
 launches passed, and all 48 deliberately incorrect matrix or workspace
 addresses were detected. [All 96 instruction replays](k0-factorial-counts.tsv)
 
+All 24 images also passed 3,870 seeded fractional cases per image.
+These covered every K from 0 to 257, three output shapes, active beta,
+and shifted or odd-stride operands. The runner checked CPU GEMM and
+output padding with addresses above 4 GiB.
+[92,880 fractional checks by image](k0-fractional-tail-checks.tsv)
+
 ## K1 record-order control
 
 All three orders below run the same nine problems, 116 workgroups and
@@ -100,9 +106,14 @@ reduced packed skewed wave instructions by 2.0% to 2.1%. Both-wide
 staging had the lowest instruction count on the standard three-record
 fixture.
 
-Each image passed 1,312 grouped route and mapping checks. The patch
-reuses K0's staging routines and selects a separate scalar tail for
-the wide K1 builds. Configure a detached copy with the patch applied,
+Each image passed 1,312 grouped route and mapping checks. It also
+passed 5,376 fractional tail checks across both launch routes, covering
+K from 0 to 223, three operand layouts, mixed epilogues and allocations
+above 4 GiB. All 16 images matched CPU GEMM and preserved padding.
+[86,016 fractional checks by image](k1-fractional-tail-checks.tsv)
+
+The patch reuses K0's staging routines and selects a separate scalar
+tail for the wide K1 builds. Configure a detached copy with the patch applied,
 then build `generator-llvm-ordinary` using the same LLVM SDK as the GPU
 runbook. Use `TL_ENABLE_LLVM_K0_WIDE_STAGING=ON` and
 `TL_LLVM_K0_WIDE_OPERAND=b` for wide B, and select rounding and device
