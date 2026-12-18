@@ -2755,6 +2755,27 @@ python3 -B bench/gfx90a-k1.py --target gfx1250 --rocm "$rocm" \
 
 [Transposing loads and rocJitsu results](results/gfx1250-k1-global-transpose-20261217/README.md)
 
+### Compare gfx1250 K0 transposing global loads
+
+Build the wide LDS control and the direct B profile with the same
+prefetch and compiler settings. The direct profile uses the same
+transposing B load builder as grouped K1. RocJitsu checks CPU GEMM
+and counts the LDS, global memory and WMMA instructions.
+
+```bash
+python3 -B bench/gfx90a.py build --target gfx1250 --staging wide --staging wide-transpose \
+  --matrix --backend-opt 1 --backend-opt 2 --output "$run_dir/gfx1250-k0-transpose"
+python3 -B bench/gfx1250-k0-profile.py \
+  --manifest "$run_dir/gfx1250-k0-transpose/manifest.json" \
+  --rocjitsu-runner "$rocjitsu_build/gfx1250_gemm_replay" \
+  --rocjitsu-config "$rocjitsu_src/configs/gfx1250_mi455x.json" \
+  --output "$run_dir/gfx1250-k0-transpose-profile"
+```
+
+The same manifest works with the gfx1250 hardware commands below.
+See the [K0 transposing-load report](results/gfx1250-k0-global-transpose-20261217/README.md)
+for the differences in memory instructions and register use.
+
 ### Prepare gfx1250 images for a hardware comparison
 
 From the standalone generator directory, build up to 48 K0 profiles

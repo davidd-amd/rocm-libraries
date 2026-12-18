@@ -186,7 +186,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         && config.prefetch_global_read && prefetch != kernel::global_read_prefetch::none;
     if (instruction == matrix_instruction::wmma_32) {
         const auto operands = is_k1 && wave32_prefetch ? staging_mode::TL_LLVM_GFX1250_K1_STAGING_MODE : staging;
-        const bool transpose_b = operands == staging_mode::wide_transpose;
+#ifdef TL_LLVM_GFX1250_K0_TRANSPOSE_B
+        const bool direct_k0_b = id == kernel::configuration_id::k0;
+#else
+        constexpr bool direct_k0_b = false;
+#endif
+        const bool transpose_b = operands == staging_mode::wide_transpose || direct_k0_b;
         wave32_staging.wide_a = operands == staging_mode::wide || operands == staging_mode::wide_a || transpose_b;
         wave32_staging.a_rows = config.macro_tile[0];
         if (operands == staging_mode::wide_b || operands == staging_mode::wide || transpose_b) {

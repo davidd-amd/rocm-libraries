@@ -1119,6 +1119,19 @@ int main(int argc, char** argv)
                           {.high_addresses = true, .collect_metrics = true});
             return 0;
         }
+        if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-instruction-profile") {
+            constexpr k0_bench::workload workloads[]{
+                {"aligned", 64, 128, 224}, {"k-tail", 64, 128, 225},
+                {"misaligned", 64, 128, 224, 1, 1, 1}, {"n-edge", 64, 129, 224},
+            };
+            const auto workload = std::ranges::find(workloads, std::string_view(argv[5]),
+                                                    &k0_bench::workload::name);
+            if (workload == std::end(workloads))
+                throw std::invalid_argument("expected aligned, k-tail, misaligned, or n-edge");
+            check_gemm(argv[1], argv[2], argv[3], *workload,
+                       {.high_addresses = true, .collect_metrics = true});
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--gfx950-tail-grid") {
             check_gfx950_tail_grid(argv[1], argv[2], argv[3]);
             return 0;
@@ -1219,7 +1232,8 @@ int main(int argc, char** argv)
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid | --conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile 256 64 32|64 | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid | "
-                "--k1-instruction-profile packed|external aligned|holdout]");
+                "--k1-instruction-profile packed|external aligned|holdout | "
+                "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge]");
         for (const auto& workload : cases)
             check_gemm(argv[1], argv[2], argv[3], workload);
         const k0_bench::workload staggered{"aligned-staggered-groups", 64, 64, 224, 2};

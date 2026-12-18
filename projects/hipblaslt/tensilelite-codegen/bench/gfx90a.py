@@ -27,7 +27,7 @@ TARGETS = (TARGET, "gfx942", "gfx950", "gfx1100", "gfx1250")
 WAVE32_TARGETS = ("gfx1100", "gfx1250")
 SCHEDULERS = ("default", "max-ilp", "iterative-minreg")
 DEFAULT_STAGING = ("scalar", "wide")
-WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b"}
+WIDE_OPERAND = {"wide": "both", "wide-a": "a", "wide-b": "b", "wide-transpose": "both"}
 PROFILES = (*DEFAULT_STAGING, "scalar-repeat")
 
 sys.path.insert(0, str(SOURCE))
@@ -286,7 +286,8 @@ def build(args):
                 f"-DTL_LLVM_K0_WIDE_K_TAIL={'ON' if placement == 'wide-k-tail' else 'OFF'}",
                 f"-DTL_LLVM_K0_ALTERNATE_LOAD_REGISTERS={'ON' if placement == 'alternating' else 'OFF'}",
                 f"-DTL_ENABLE_LLVM_K0_WIDE_STAGING={'ON' if mode in WIDE_OPERAND else 'OFF'}",
-                f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}")
+                f"-DTL_LLVM_K0_WIDE_OPERAND={WIDE_OPERAND.get(mode, 'both')}",
+                f"-DTL_LLVM_GFX1250_K0_TRANSPOSE_B={'ON' if mode == 'wide-transpose' else 'OFF'}")
         checked("cmake", "--build", tree, "--target", "generator-llvm-ordinary", "--parallel", str(args.jobs))
         generator = tree / "generator-llvm-ordinary"
         generator_hash = digest(generator)
@@ -868,6 +869,8 @@ def main():
                 parser.error("--matrix selects all prefetch and LTO combinations")
             if args.target == "gfx1100" and (args.staging, args.prefetch, args.lto) != (["scalar"], [0], ["off"]):
                 parser.error("gfx1100 requires --staging scalar --prefetch 0 --lto off")
+            if args.target != "gfx1250" and "wide-transpose" in (args.staging or ()):
+                parser.error("wide-transpose requires --target gfx1250")
             if args.target == "gfx1250" and (not (args.matrix or args.prefetch) or not args.staging):
                 parser.error("gfx1250 requires an explicit staging and prefetch selection or --matrix")
             if args.target != TARGET and set(args.scheduler or ()) - {"default"}:

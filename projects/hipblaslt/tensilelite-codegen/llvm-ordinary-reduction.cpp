@@ -42,8 +42,8 @@ wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned thread
         || slice > columns || elements != slice * threads)
         throw std::invalid_argument("Wave32 B staging requires contiguous 16- or 32-byte slices per work-item");
     if (transpose) {
-        if (columns != 16 || threads != 32)
-            throw std::invalid_argument("Direct transposing B loads require a single 16-column wave32 tile");
+        if (columns % 16 || threads % 32)
+            throw std::invalid_argument("Direct transposing B loads require complete wave32 column tiles");
         return {nullptr, columns, static_cast<unsigned>(slice), true};
     }
     auto* function = ir.GetInsertBlock()->getParent();
@@ -148,7 +148,8 @@ llvm::Value* load_transposed_b([[maybe_unused]] ir_builder& ir, [[maybe_unused]]
                                [[maybe_unused]] llvm::Value* stride)
 {
 #if LLVM_VERSION_MAJOR >= 22
-    // Eight source lanes read adjacent B columns from eight successive K rows.
+    // Each wave uses its own contiguous column groups. Lanes in a group
+    // read eight successive K rows and return eight values per column.
     auto* word = ir.getInt64Ty();
     auto* lane_column = ir.CreateZExt(lane.operand_column, word);
     constexpr auto column_mask = std::uint64_t{wmma_fragment_width} - 1;

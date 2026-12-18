@@ -20,7 +20,7 @@ def lds_bytes(staging, kernel='k0'):
 
 
 def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=False):
-    # Each group starts with two A loads, then one K0 or two K1 B loads per lane.
+    # Each group contains two A loads and the configured B loads.
     group_loads = 2 + b_slices
     first_wait = f's_wait_loadcnt 0x{group_loads * prefetch:x}'
     if first_wait not in ops:
@@ -30,7 +30,7 @@ def verify_aligned_prefetch(ops, prefetch, b_slices, barriers, *, transpose=Fals
     load_prefixes = ('global_load_b128 ', 'global_load_tr16_b128 ') if transpose else ('global_load_b128 ',)
     issued = [op for op in ops[entry:start] if op.startswith(load_prefixes)]
     if len(issued) != group_loads * (prefetch + 1):
-        raise ValueError(f'gfx1250 prefetch {prefetch} did not issue all load groups before publishing to LDS')
+        raise ValueError(f'gfx1250 prefetch {prefetch} did not issue all load groups before the first wait')
 
     def register_and_offset(op, operand):
         offset = re.search(r'\boffset:(\d+)', op)
@@ -87,7 +87,7 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
     transpose = staging == 'wide-transpose'
     has_a = staging in ('wide-a', 'wide', 'wide-transpose')
     has_b = transpose or lds_bytes(staging, kernel) != 0
-    b_slices = (2 if kernel == 'k1' else 1) if has_b else 0
+    b_slices = (2 if transpose or kernel == 'k1' else 1) if has_b else 0
     barriers_per_tile = 0 if kernel == 'k1' else 2
     load_sites = 1 + prefetch
     if prefetch and has_a and has_b:
@@ -103,9 +103,12 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0'):
     if not has_b:
         return
     if transpose:
-        if kernel != 'k1' or not prefetch or any(op.startswith(('ds_load_', 'ds_store_', 's_barrier_')) for op in ops):
-            raise ValueError('Direct transposing B loads require gfx1250 K1 prefetch and zero LDS staging')
-        verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, transpose=True)
+        if any(op.startswith(('ds_load_', 'ds_store_', 's_barrier_')) for op in ops):
+            raise ValueError('Direct transposing B loads require zero LDS staging')
+        if prefetch:
+            verify_aligned_prefetch(ops, prefetch, b_slices, barriers_per_tile, transpose=True)
+        elif not any(op == 's_wait_loadcnt 0x0' for op in ops[transposed[-1] + 1:]):
+            raise ValueError('The transposed B fragment is missing a load wait')
         return
 
     stores = [i for i, op in enumerate(ops) if op.startswith('ds_store_b128 ')]
