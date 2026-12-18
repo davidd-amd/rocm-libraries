@@ -33,6 +33,29 @@ Fresh release builds passed all 112 CTest checks three times with device
 LTO on and three times with it off. The 11 Python benchmark checks also
 passed.
 
+## Why the GPU recipe pins the host compiler
+
+The MI210 campaign saw different code-object hashes with a GCC 13 build.
+We reproduced the mismatch with GCC 14.2 for gfx90a wide K0 at prefetch 1
+and grouped K1 at O2, both with device LTO off. Their launch ABIs still
+matched. The GCC K0 image passed 780 partial-grid checks and five
+prefetch fixtures in rocJitsu. The GCC K1 image passed eight packed and
+external launches.
+
+The shared grouped-record guard checks that the record pointer exists
+and the record count is nonzero. TensileLite builds both comparisons
+inside the argument list of `CreateAnd`. Clang and GCC insert those
+comparisons in opposite orders, as seen in the IR before optimization.
+Both host builds produced identical assembly when fed the same captured
+IR. Explicitly sequencing the affected IR calls in scratch GCC 14.2
+builds reproduced the assembly, object and code-object bytes for all
+59 shortlist images across the three targets.
+[Grouped-record guard](../../../llvm-k0-routing.cpp#L106)
+[Use the pinned compiler and verify the image hashes](GPU.md#cpu-build-setup)
+
+A separate build using AMD Clang 22 as the host compiler reproduced all
+59 published images, including their assembly and unlinked object bytes.
+
 ## Grouped K1 on gfx90a and gfx950
 
 **First GPU comparison** · Time four compiler settings on each device using

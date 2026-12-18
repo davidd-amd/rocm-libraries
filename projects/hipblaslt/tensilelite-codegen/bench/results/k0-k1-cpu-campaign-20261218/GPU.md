@@ -61,6 +61,10 @@ selected directory to the GPU host.
 
 The reference build uses AMD LLVM 22.0.0git at
 `f58b06dce1f9c15707c5f808fd002e18c2accf7e` and Ubuntu Clang 20.1.2.
+Use the pinned host compiler for the reference hashes. GCC can emit
+different IR with the same AMD LLVM SDK.
+[Host-compiler comparison](README.md#why-the-gpu-recipe-pins-the-host-compiler)
+
 The checksums identify the exact CPU-verified code objects. The proof table
 matches each shortlist image to the CPU result for its assembly, object
 and linked bytes. [Checksums](GPU-SHA256SUMS) · [Proof by image](GPU-VERIFICATION.tsv)
