@@ -932,7 +932,8 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
         std::cout << "All four unsupported Stream-K pair packets preserved D, counters and workspace\n";
 }
 
-void check_gfx950_stream_k_split2(const char* profile, const char* image, const char* symbol, bool rejected)
+void check_gfx950_stream_k_split2(const char* profile, const char* image, const char* symbol,
+                                  bool rejected, bool mixed)
 {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto geometry = k0_bench::stream_k::geometry;
@@ -946,6 +947,7 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
         unsigned grid;
         bool cancellation = false;
         change mutation = change::none;
+        unsigned split_tiles = 0;
     };
     constexpr fixture valid_cases[]{
         {{"two-full-split-tiles", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 4},
@@ -965,8 +967,21 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
         {{"missing-queue-workgroup", 320, 32, 128}, 3, false, change::grid},
         {{"missing-workspace", 320, 32, 128}, 4, false, change::workspace},
     };
-    const auto cases = rejected ? std::span<const fixture>(invalid_cases) : std::span<const fixture>(valid_cases);
-    for (const auto& [workload, grid, cancellation, mutation] : cases) {
+    constexpr fixture mixed_cases[]{
+        {{"one-whole-one-split-cancellation", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 3, true, change::none, 1},
+        {{"batched-mixed-queue-cancellation", 321, 35, 127, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true, change::none, 3},
+        {{"mixed-uneven-parts-and-one-value-tail", 321, 35, 65, 2, 0, 0, 0, 0, -0.5f}, 9, false, change::none, 3},
+    };
+    constexpr fixture mixed_rejections[]{
+        {{"mixed-all-split", 320, 32, 128}, 4, false, change::none, 2},
+        {{"mixed-no-split", 320, 32, 128}, 2},
+        {{"mixed-incorrect-item-count", 320, 32, 128}, 2, false, change::wrong_items, 1},
+        {{"mixed-missing-workspace", 320, 32, 128}, 3, false, change::workspace, 1},
+    };
+    const auto cases = mixed
+        ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
+        : (rejected ? std::span<const fixture>(invalid_cases) : std::span<const fixture>(valid_cases));
+    for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles] : cases) {
         auto data = k0_bench::problem(workload);
         auto& args = data.args;
         constexpr unsigned depth_u = 32;
@@ -975,6 +990,8 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
         const auto rows = (args.m + geometry.rows - 1) / geometry.rows;
         const auto columns = (args.n + geometry.columns - 1) / geometry.columns;
         const auto tiles = rows * columns * args.batches;
+        const auto split_tiles = mixed ? requested_split_tiles : tiles;
+        const auto whole_tiles = tiles - split_tiles;
         args.groups = tiles;
         args.a = a_base;
         args.b = b_base;
@@ -1015,14 +1032,17 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
             for (unsigned col = 0; col < args.n; ++col)
                 for (unsigned row = 0; row < args.m; ++row) {
                     const auto c = data.c[batch * args.batch_c + col * args.stride_c + row];
-                    const auto sum = dot(batch, row, col, 0, chunk) + dot(batch, row, col, chunk, args.k);
+                    const auto tile = batch * rows * columns + col / geometry.columns * rows + row / geometry.rows;
+                    const auto sum = tile < whole_tiles ? dot(batch, row, col, 0, args.k)
+                        : dot(batch, row, col, 0, chunk) + dot(batch, row, col, chunk, args.k);
                     const auto output = args.alpha * sum + args.beta * c;
                     data.expected[batch * args.batch_d + col * args.stride_d + row] = output;
                     sensitive |= output != args.alpha * dot(batch, row, col, 0, args.k) + args.beta * c;
                 }
         if (cancellation && !sensitive)
             throw std::runtime_error("the multi-tile oracle cannot distinguish split from unsplit accumulation");
-        stream_k::dynamic_words schedule{iterations, tiles * partials, stream_k::hybrid_dynamic | tiles,
+        stream_k::dynamic_words schedule{iterations, whole_tiles + split_tiles * partials,
+            stream_k::hybrid_dynamic | split_tiles,
             partials, iterations / partials, grid};
         if (mutation == change::mixed_tiles) {
             --schedule.stream_tiles_and_mode;
@@ -1035,14 +1055,14 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
         const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
         const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
-        const auto partial_elements = tiles * partials * elements;
+        const auto partial_elements = split_tiles * partials * elements;
         const std::vector<float> workspace(partial_elements + 32, k0_bench::unwritten);
         constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
         constexpr auto arrival_word = stream_k::gfx950_queue_count * queue_words;
-        std::vector<std::uint32_t> flags(arrival_word + tiles + 32, 0x40400000);
+        std::vector<std::uint32_t> flags(arrival_word + split_tiles + 32, 0x40400000);
         for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
             flags[queue * queue_words] = 0;
-        std::fill_n(flags.begin() + arrival_word, tiles, 0u);
+        std::fill_n(flags.begin() + arrival_word, split_tiles, 0u);
         replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
             upload(std::as_bytes(std::span(data.a)), args.a);
             upload(std::as_bytes(std::span(data.b)), args.b);
@@ -1056,7 +1076,7 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
                 if (const auto observed = read(args.d + index * sizeof(float)); observed != expected[index])
                     throw std::runtime_error(std::string(workload.name) + " D slot " + std::to_string(index) +
                         ": expected " + std::to_string(expected[index]) + ", observed " + std::to_string(observed));
-            for (unsigned tile = 0; tile < tiles; ++tile) {
+            for (unsigned tile = whole_tiles; tile < tiles; ++tile) {
                 const auto batch = tile / (rows * columns);
                 const auto tile_row = tile % rows * geometry.rows;
                 const auto tile_col = tile / rows % columns * geometry.columns;
@@ -1072,7 +1092,7 @@ void check_gfx950_stream_k_split2(const char* profile, const char* image, const 
                     for (unsigned part = 0; part < partials; ++part) {
                         const auto expected_partial = rejected ? k0_bench::unwritten
                             : dot(batch, row, col, part * chunk, std::min(args.k, (part + 1) * chunk));
-                        const auto slot = (tile * partials + part) * elements + index;
+                        const auto slot = ((tile - whole_tiles) * partials + part) * elements + index;
                         const auto observed = read(workspace_address + slot * sizeof(float));
                         if (expected_partial != observed)
                             throw std::runtime_error(std::string(workload.name) + " workspace slot " +
@@ -2441,8 +2461,10 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
-        if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections")) {
-            check_gfx950_stream_k_split2(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));
+        if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
+                         mode == "--gfx950-stream-k-mixed-split2" || mode == "--gfx950-stream-k-mixed-split2-rejections")) {
+            check_gfx950_stream_k_split2(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
+                mode.starts_with("--gfx950-stream-k-mixed"));
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||
