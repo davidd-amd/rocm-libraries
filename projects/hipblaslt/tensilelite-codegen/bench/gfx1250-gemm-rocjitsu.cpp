@@ -777,8 +777,8 @@ void check_gfx950_stream_k_dynamic(const char* profile, const char* image, const
     }
 }
 
-void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, const char* symbol,
-                                    bool rejected)
+void check_gfx950_stream_k_pair(const char* profile, const char* image, const char* symbol,
+                                       bool rejected, bool dynamic)
 {
     constexpr auto geometry = k0_bench::stream_k::geometry;
     constexpr unsigned chunk = 64;
@@ -822,13 +822,14 @@ void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, con
                                from_half(data.b[k * args.stride_b + column]), sum);
             return sum;
         };
-        std::vector<float> expected_partial(elements);
+        std::array<std::vector<float>, 2> partials{std::vector<float>(elements), std::vector<float>(elements)};
         bool sensitive = false;
         for (unsigned column = 0; column < args.n; ++column)
             for (unsigned row = 0; row < args.m; ++row) {
                 const auto start = dot(row, column, 0, chunk);
                 const auto end = dot(row, column, chunk, 2 * chunk);
-                expected_partial[column * args.m + row] = end;
+                partials[0][column * args.m + row] = start;
+                partials[1][column * args.m + row] = end;
                 const auto output = column * args.stride_d + row;
                 const auto c = data.c[column * args.stride_c + row];
                 data.expected[output] = args.alpha * (start + end) + args.beta * c;
@@ -838,22 +839,40 @@ void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, con
             throw std::runtime_error("the cancellation fixture failed to distinguish grouped partial accumulation");
         auto packet = k0_bench::stream_k::pack(args, {});
         constexpr std::uint32_t grid = 2;
-        // Pinned host StreamK::Static::calculateKernelArgs(1, 4, 2, tree, 1, false, false, 1).
-        tensilelite::stream_k::words schedule{4, 0x40000000u, 0, 2, grid, 1};
-        if (testcase == fixture::dynamic)
-            schedule.divisor_shift_and_modes |= tensilelite::stream_k::hybrid_dynamic;
-        if (testcase == fixture::uneven)
-            schedule.iterations_per_workgroup = 1;
-        constexpr std::uint64_t null_pointer = 0;
-        const auto flags_pointer = testcase == fixture::no_flags ? null_pointer : flag_address;
-        const auto workspace_pointer = testcase == fixture::no_workspace ? null_pointer : workspace_address;
+        namespace stream_k = tensilelite::stream_k;
+        const auto flags_pointer = testcase == fixture::no_flags ? std::uint64_t{0} : flag_address;
+        const auto workspace_pointer = testcase == fixture::no_workspace ? std::uint64_t{0} : workspace_address;
         std::memcpy(packet.data() + offsetof(k0_bench::launch_args, groups), &grid, sizeof(grid));
-        std::memcpy(packet.data() + 72, &schedule, sizeof(schedule));
         std::memcpy(packet.data() + 64, &flags_pointer, sizeof(flags_pointer));
         std::memcpy(packet.data() + 104, &workspace_pointer, sizeof(workspace_pointer));
+        if (dynamic) {
+            stream_k::dynamic_words schedule{4, 2, stream_k::hybrid_dynamic | 1u, 2, 2, grid};
+            if (testcase == fixture::dynamic)
+                schedule.stream_tiles_and_mode &= ~stream_k::hybrid_dynamic;
+            if (testcase == fixture::uneven)
+                schedule.iterations_per_item = 1;
+            constexpr auto mapping = stream_k::gfx950_xcc_mapping;
+            std::memcpy(packet.data() + offsetof(k0_bench::launch_args, wgm), &mapping, sizeof(mapping));
+            std::memcpy(packet.data() + 72, &schedule, sizeof(schedule));
+        } else {
+            stream_k::words schedule{4, 0x40000000u, 0, 2, grid, 1};
+            if (testcase == fixture::dynamic)
+                schedule.divisor_shift_and_modes |= stream_k::hybrid_dynamic;
+            if (testcase == fixture::uneven)
+                schedule.iterations_per_workgroup = 1;
+            std::memcpy(packet.data() + 72, &schedule, sizeof(schedule));
+        }
         const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
         const std::vector<float> empty_workspace(2 * elements, k0_bench::unwritten);
-        const std::array<std::uint32_t, 2> flags{};
+        constexpr auto queue_count = tensilelite::stream_k::gfx950_queue_count;
+        constexpr auto words_per_line = tensilelite::stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
+        constexpr auto arrival_word = queue_count * words_per_line;
+        std::vector<std::uint32_t> flags(2);
+        if (dynamic) {
+            flags.assign(arrival_word + words_per_line, 0x40400000);
+            for (unsigned q = 0; q <= queue_count; ++q)
+                flags[q * words_per_line] = 0;
+        }
         replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
             upload(std::as_bytes(std::span(data.a)), args.a);
             upload(std::as_bytes(std::span(data.b)), args.b);
@@ -865,32 +884,36 @@ void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, con
             const auto& expected_output = rejected ? pristine : data.expected;
             for (unsigned index = 0; index < expected_output.size(); ++index)
                 if (const auto actual = read(args.d + index * 4); actual != expected_output[index])
-                    throw std::runtime_error("tree pair D slot " + std::to_string(index) + ": expected "
+                    throw std::runtime_error("Stream-K pair D slot " + std::to_string(index) + ": expected "
                         + std::to_string(expected_output[index]) + ", observed " + std::to_string(actual));
             for (unsigned index = 0; index < elements; ++index) {
-                if (read(workspace_address + index * 4) != k0_bench::unwritten)
-                    throw std::runtime_error("tile owner unexpectedly stored its partial in slot zero");
                 const auto serial = index % geometry.threads;
                 const auto ordinal = index / geometry.threads;
                 const auto wave = serial / 64;
                 const auto lane = serial % 64;
                 const auto row = (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
                 const auto column = (wave / 2) * 16 + (lane / 16) * 4 + ordinal / 5;
-                const auto expected = rejected ? k0_bench::unwritten : expected_partial[column * args.m + row];
-                const auto actual = read(workspace_address + (elements + index) * 4);
-                if (actual != expected)
-                    throw std::runtime_error("producer workspace slot " + std::to_string(index) + ": expected "
-                        + std::to_string(expected) + ", observed " + std::to_string(actual));
+                const auto cell = column * args.m + row;
+                for (unsigned part = 0; part < 2; ++part) {
+                    const auto expected = rejected || (!dynamic && part == 0)
+                        ? k0_bench::unwritten : partials[part][cell];
+                    const auto actual = read(workspace_address + (part * elements + index) * 4);
+                    if (actual != expected)
+                        throw std::runtime_error("partial " + std::to_string(part) + ", workspace slot " +
+                            std::to_string(index) + ": expected " + std::to_string(expected) +
+                            ", observed " + std::to_string(actual));
+                }
             }
-            if (read(flag_address) != 0 || read(flag_address + 4) != 0)
-                throw std::runtime_error("tree ready flag was not reset after consumption");
+            for (std::size_t i = 0; i < flags.size(); ++i)
+                if (std::bit_cast<std::uint32_t>(read(flag_address + i * 4)) != flags[i])
+                    throw std::runtime_error("Stream-K counter or ready flag changed word " + std::to_string(i));
         }, ROCJITSU_CODE_TARGET_GFX950);
         if (!rejected)
             std::cout << (witness ? "cancellation witness" : indexed ? "workspace order witness" : "integer fixture")
-                      << ": 5,120 D cells, producer slot, untouched owner slot and reset flags match\n";
+                      << ": 5,120 D cells, partial workspace and reset counters match\n";
     }
     if (rejected)
-        std::cout << "All four unsupported tree-pair packets preserved D, flags and workspace\n";
+        std::cout << "All four unsupported Stream-K pair packets preserved D, counters and workspace\n";
 }
 
 void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol,
@@ -2110,8 +2133,11 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-tree-pair" ||
-                         mode == "--gfx950-stream-k-tree-pair-rejections")) {
-            check_gfx950_stream_k_tree_pair(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));
+                         mode == "--gfx950-stream-k-tree-pair-rejections" ||
+                         mode == "--gfx950-stream-k-dynamic-pair" ||
+                         mode == "--gfx950-stream-k-dynamic-pair-rejections")) {
+            check_gfx950_stream_k_pair(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
+                mode.starts_with("--gfx950-stream-k-dynamic-pair"));
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-static" || mode == "--gfx950-stream-k-persistent" ||

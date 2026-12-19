@@ -280,6 +280,11 @@ The profile accepts positive K, at least eight workgroups and at least as
 many tiles as workgroups. Use the original hybrid dynamic packet with
 workgroup mapping word `0x2000` and zero initial counters on an
 eight-XCD gfx950 device.
+A second dynamic profile splits one 160×32×128 tile into two work
+items. Both parts store an FP32 partial and update the tile's arrival
+counter. The last part combines both sums and applies alpha and beta.
+This profile uses two workgroups, two workspace slots and one arrival
+counter immediately after the eight queue cache lines.
 The catalog reader continues to reject Stream-K entries.
 
 ```sh
@@ -287,6 +292,7 @@ generator-llvm-ordinary --emit-config k0-160x32-sk5-static --target gfx950 --out
 generator-llvm-ordinary --emit-config k0-160x32-sk5-persistent --target gfx950 --output persistent.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-tree-pair --target gfx950 --output tree-pair.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic --target gfx950 --output dynamic.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic-pair --target gfx950 --output dynamic-pair.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 

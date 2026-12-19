@@ -99,15 +99,18 @@ def verify_named_profile(args, work, profile):
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     verify_stream_k_object(args, obj, symbol, relocatable=True)
     assembly = first.read_text()
-    if len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M)) != 5:
-        raise ValueError(f"{configuration} did not emit one five-fragment MFMA32 tile body")
-    if profile == "tree-pair":
+    mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
+    expected_counts = (5, 10) if profile == "dynamic-pair" else (5,)
+    if mfma_count not in expected_counts:
+        raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
+    if profile in ("tree-pair", "dynamic-pair"):
         for instruction in ("buffer_wbl2 sc1", "buffer_inv sc1", "s_barrier"):
             if instruction not in assembly:
                 raise ValueError(f"{configuration} omitted {instruction} from the peer flag protocol")
-    if profile == "dynamic":
-        if len(re.findall(r"^\s*(?:s|global|flat)_atomic_inc(?:_u32)? ", assembly, re.M)) != 1:
-            raise ValueError(f"{configuration} did not emit one wrapping queue increment")
+    if profile in ("dynamic", "dynamic-pair"):
+        atomic_count = 2 if profile == "dynamic-pair" else 1
+        if len(re.findall(r"^\s*(?:s|global|flat)_atomic_inc(?:_u32)? ", assembly, re.M)) != atomic_count:
+            raise ValueError(f"{configuration} did not emit {atomic_count} wrapping atomic increments")
         if "s_barrier" not in assembly:
             raise ValueError(f"{configuration} omitted the mailbox workgroup barrier")
     bad = work / f"{configuration}-incorrect-output.s"
@@ -121,7 +124,7 @@ def verify_named_profile(args, work, profile):
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
-        if profile in ("persistent", "tree-pair", "dynamic"):
+        if profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
 
 
@@ -147,7 +150,7 @@ def main():
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
-        for profile in ("static", "persistent", "tree-pair", "dynamic"):
+        for profile in ("static", "persistent", "tree-pair", "dynamic", "dynamic-pair"):
             verify_named_profile(args, work, profile)
         verify_catalog_guard(args, work)
 

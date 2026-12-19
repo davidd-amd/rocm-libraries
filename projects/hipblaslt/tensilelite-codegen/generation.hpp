@@ -15,7 +15,7 @@ namespace tensilelite::kernel {
 
 enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250, gfx1200, gfx1201 };
 enum class configuration_id { k0, k1, k0_16x16 };
-enum class tile_schedule { ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair, stream_k_dynamic };
+enum class tile_schedule { ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair, stream_k_dynamic, stream_k_dynamic_pair };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
