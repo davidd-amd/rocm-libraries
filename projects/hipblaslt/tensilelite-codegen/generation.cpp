@@ -18,14 +18,12 @@ result<generated> generate(const request& selection) {
     if (selection.processor != target::gfx950) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported =
-            ((selection.processor == target::gfx90a || selection.processor == target::gfx1250) &&
-             (selection.id == configuration_id::k0 || selection.id == configuration_id::k1)) ||
-            ((selection.processor == target::gfx942 || selection.processor == target::gfx1100) &&
-             selection.id == configuration_id::k0);
+            (selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
+              selection.processor == target::gfx1100 || selection.processor == target::gfx1250) &&
+            (selection.id == configuration_id::k0 || selection.id == configuration_id::k1);
         if (!supported)
             return diagnostic{error_code::unsupported_target,
-                "gfx90a supports LLVM K0 and K1. gfx942 and gfx1100 support LLVM K0. "
-                "gfx1250 supports LLVM K0 and K1."};
+                "gfx90a supports LLVM K0 and K1, as do gfx942, gfx1100 and gfx1250."};
 #else
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
@@ -113,17 +111,33 @@ result<generated> generate(const request& selection) {
 #endif
     if (selection.processor == target::gfx1100) {
 #ifdef TL_ENABLE_LLVM_LTO
-        if (selection.processor == target::gfx1100)
-            return diagnostic{error_code::unsupported_target,"gfx1100 K0 requires device LTO off"};
+        return diagnostic{error_code::unsupported_target,"gfx1100 requires device LTO off"};
 #endif
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
-            return diagnostic{error_code::invalid_configuration,"gfx1100 K0 requires PrefetchGlobalRead 0"};
+            return diagnostic{error_code::invalid_configuration,"gfx1100 requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
     if (wide_tile && !wmma_variant && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
+
+    if (config.operands != operand_layout{}) {
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+        const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
+            selection.processor == target::gfx950 || selection.processor == target::gfx1100;
+        const auto known = [](contiguous_axis axis) {
+            return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
+        };
+        const bool supported = supported_target && known(config.operands.a) && known(config.operands.b) &&
+            config.operand_copy == lds_operand_copy::ordinary && config.tail_staging == lds_tail_staging::scalar;
+#else
+        const bool supported = false;
+#endif
+        if (!supported)
+            return diagnostic{error_code::invalid_configuration,
+                "Alternate operand layouts require scalar LLVM operand loads and ordinary copies on gfx90a, gfx942, gfx950 or gfx1100"};
+    }
 
     if (config.lds_b_xor_shift && (!wide_mfma || *config.lds_b_xor_shift > 4))
         return diagnostic{error_code::invalid_configuration,
@@ -174,7 +188,8 @@ result<generated> generate(const request& selection) {
     if (config.prefetch_global_read) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = (selection.id == configuration_id::k0 ||
-            (selection.id == configuration_id::k1 && selection.processor == target::gfx1250)) &&
+            (selection.id == configuration_id::k1 &&
+             (selection.processor == target::gfx1100 || selection.processor == target::gfx1250))) &&
             *config.prefetch_global_read <= global_read_prefetch::two_blocks_ahead;
 #else
         const bool supported = false;
@@ -193,6 +208,14 @@ result<generated> generate(const request& selection) {
             return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
     }
 
+#ifndef TL_ENABLE_LLVM_ORDINARY
+    if (config.enable_bf16_bias)
+        return diagnostic{error_code::invalid_configuration,
+            "BF16 bias requires the whole-function LLVM generator"};
+    if (config.cd == cd_format::f16)
+        return diagnostic{error_code::invalid_configuration,
+            "FP16 C and D require the whole-function LLVM generator"};
+#endif
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,

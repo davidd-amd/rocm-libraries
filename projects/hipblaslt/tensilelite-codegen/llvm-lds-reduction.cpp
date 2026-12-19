@@ -103,9 +103,11 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             auto* valid = scalar ? ir.CreateAnd(ir.CreateICmpULT(free, extent),
                                                 ir.CreateICmpULT(k, ir.CreateZExt(size.k, wide))) : nullptr;
             auto* free64 = ir.CreateZExt(free, wide);
+            const auto contiguous = side ? config.operands.b : config.operands.a;
+            const bool free_contiguous = contiguous == kernel::contiguous_axis::free;
             auto* address = ir.CreateAdd(
-                ir.CreateMul(side ? k : free64, ir.CreateZExt(matrix.stride, wide)),
-                side ? free64 : k);
+                ir.CreateMul(free_contiguous ? k : free64, ir.CreateZExt(matrix.stride, wide)),
+                free_contiguous ? free64 : k);
             if (direct) {
                 // The instruction's LDS address is the base of a wave's contiguous range.
                 auto* wave_base = ir.CreateAnd(index, ir.getInt32(~(mfma_wave_size * elements_per_load - 1)));

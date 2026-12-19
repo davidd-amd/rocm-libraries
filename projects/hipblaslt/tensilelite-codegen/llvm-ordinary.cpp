@@ -4,6 +4,7 @@
 #include "llvm-ordinary.hpp"
 #include "llvm-amdgpu.hpp"
 #include "llvm-k0-routing.hpp"
+#include "gsu-encoding.hpp"
 #include "app/k0-symbol.hpp"
 #include "app/k1-configuration.hpp"
 #include "app/k1-grouped.hpp"
@@ -62,6 +63,12 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
                         llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction) {
+    if (config.cd == kernel::cd_format::f16) {
+        auto* single_split = region(ir, "launch.cd.direct");
+        auto* split_count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        ir.CreateCondBr(ir.CreateICmpEQ(split_count, ir.getInt32(1)), single_split, done);
+        ir.SetInsertPoint(single_split);
+    }
     auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
     auto route = route_arguments(ir, config, kernarg, header, packed_gsu, logical, done, routes);
     auto& args = route.values;
@@ -88,35 +95,41 @@ std::array<matrix_view, 2> emit_launch_operands(ir_builder& ir, const gemm_launc
                        route.pointer_array, route.batch_offsets[1], used)};
 }
 
-void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* accumulator) {
+void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* accumulator,
+                        const kernel::configuration& config) {
     const auto& [route, lane] = launch;
     const auto& args = route.values;
-    auto* workspace = region(ir, "output.workspace");
+    auto* cd_type = config.cd == kernel::cd_format::f16 ? ir.getHalfTy() : ir.getFloatTy();
+    auto* workspace = config.cd == kernel::cd_format::f32 ? region(ir, "output.workspace") : nullptr;
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");
-    ir.CreateCondBr(ir.CreateICmpUGT(lane.split_count, ir.getInt32(1)), workspace, direct);
-
-    ir.SetInsertPoint(workspace);
-    const auto workspace_d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
     const auto fragment_value = [&](unsigned i) {
         const unsigned width = uses_wave32(lane.instruction) ? 8 : mfma_accumulator_elements;
         return accumulator_fragment(ir, accumulator, i, width);
     };
-    for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
-        const auto output_lane = output_fragment(ir, lane, i);
-        emit_workspace_output(ir, args.size, output_lane, args.c, workspace_d, lane.split_index, fragment_value(i));
+    if (workspace) {
+        ir.CreateCondBr(ir.CreateICmpUGT(lane.split_count, ir.getInt32(1)), workspace, direct);
+        ir.SetInsertPoint(workspace);
+        const auto workspace_d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch);
+        for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
+            const auto output_lane = output_fragment(ir, lane, i);
+            emit_workspace_output(ir, args.size, output_lane, args.c, workspace_d, lane.split_index, fragment_value(i));
+        }
+        ir.CreateBr(done);
+    } else {
+        ir.CreateBr(direct);
     }
-    ir.CreateBr(done);
 
     ir.SetInsertPoint(direct);
-    const auto c = batch_base(ir, args.c, ir.getFloatTy(), lane.batch,
+    const auto c = batch_base(ir, args.c, cd_type, lane.batch,
                               route.pointer_array, route.batch_offsets[2],
                               output_reads_c(ir, args.output.beta));
-    const auto d = batch_base(ir, args.d, ir.getFloatTy(), lane.batch,
+    const auto d = batch_base(ir, args.d, cd_type, lane.batch,
                               route.pointer_array, route.batch_offsets[3]);
     for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
         const auto output_lane = output_fragment(ir, lane, i);
-        emit_output(ir, args.size, output_lane, c, d, args.output, fragment_value(i));
+        emit_output(ir, args.size, output_lane, c, d, args.output, fragment_value(i),
+                    cd_type, config.enable_bf16_bias);
     }
     ir.CreateBr(done);
     ir.SetInsertPoint(done);
@@ -169,7 +182,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto banks = kernel::direct_lds_copy(config.operand_copy)
         ? static_cast<unsigned>(prefetch) + 1 : 2;
     const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
-    const auto staging = id == kernel::configuration_id::k0
+    const auto staging = id == kernel::configuration_id::k0 && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
 #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
     const bool early_publish = processor == kernel::target::gfx90a
@@ -196,6 +209,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         tail_staging = kernel::lds_tail_staging::guarded;
 #endif
     wmma_staging wave32_staging;
+    wave32_staging.operands = config.operands;
     const bool wave32_prefetch = instruction == matrix_instruction::wmma_32
         && config.prefetch_global_read && prefetch != kernel::global_read_prefetch::none;
     if (instruction == matrix_instruction::wmma_32) {
@@ -233,7 +247,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
 #endif
-    emit_launch_output(ir, launch, acc);
+    emit_launch_output(ir, launch, acc, config);
     ir.CreateBr(done);
 
     ir.SetInsertPoint(done);

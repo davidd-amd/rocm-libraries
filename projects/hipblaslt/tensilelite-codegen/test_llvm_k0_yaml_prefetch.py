@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Verify gfx950 prefetch schedules and the retargeted gfx90a launch contract."""
+"""Verify gfx950 prefetch schedules and the retargeted CDNA launch contracts."""
 
 import argparse
 import os
@@ -29,6 +29,48 @@ Solutions:
   WorkGroup: [32, 8, 1]
   MatrixInstruction: [16, 16, 16, 1]
   PrefetchGlobalRead: 1
+"""
+
+K0_CATALOG = """\
+ArchitectureName: gfx950
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  ComputeDataType: 0
+  DestDataType: 0
+  IndexAssignmentsA: [3, 0, 2]
+  IndexAssignmentsB: [1, 3, 2]
+  Batched: true
+  StridedBatched: true
+  GroupedGemm: false
+DefaultSolution:
+  DepthU: -1
+  PrefetchGlobalRead: 2
+  WavefrontSize: 64
+  WorkGroup: [32, 8, 1]
+  MatrixInstruction: [16, 16, 32, 1]
+  MIWaveGroup: [2, 2]
+  NumThreads: 256
+  LocalSplitU: 1
+Solutions:
+- SolutionIndex: 0
+  MacroTile0: 256
+  MacroTile1: 256
+- SolutionIndex: 54
+  MacroTile0: 64
+  MacroTile1: 64
+  DepthU: 32
+  MIWaveTile: [2, 2]
+- SolutionIndex: 55
+  MacroTile0: 64
+  MacroTile1: 32
+  DepthU: 32
+  MIWaveTile: [2, 1]
+- SolutionIndex: 62
+  MacroTile0: 32
+  MacroTile1: 64
+  DepthU: 32
+  MIWaveTile: [1, 2]
 """
 
 
@@ -77,6 +119,45 @@ def verify_prefetch(mode, assembly, *, carried_copies=False, backend_opt_level=2
             raise ValueError("prefetch 2: an early global wait drains the queue before MFMA")
 
 
+def verify_indexed_catalog(args, work, baseline):
+    catalog = work / "catalog.yaml"
+    catalog.write_text(K0_CATALOG)
+    for index, config in ((54, "64x64"), (55, "64x32"), (62, "32x64")):
+        selected = work / f"catalog-{index}.s"
+        named = work / f"named-{index}.s"
+        subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", selected,
+                        "--solution-index", str(index)], check=True)
+        subprocess.run([args.program, "--emit-config", f"k0-{config}-256-mfma32", "--output", named], check=True)
+        require_equal_bytes(named.read_bytes(), selected.read_bytes(), f"catalog index {index}")
+        assemble(args, selected, selected.with_suffix(".o"))
+
+    catalog.write_text(K0_YAML.replace("SolutionIndex: 0", "SolutionIndex: 200"))
+    alias = work / "catalog-200.s"
+    subprocess.run([args.program, "--emit-k0-yaml", catalog, "--target", "gfx950", "--output", alias,
+                    "--solution-index", "200", "--scheduler", "default"], check=True)
+    require_equal_bytes(baseline.read_bytes(), alias.read_bytes(), "ordinary geometry at catalog index 200")
+
+    rejected = work / "invalid-catalog.s"
+    command = [args.program, "--emit-k0-yaml", catalog, "--output", rejected, "--solution-index"]
+    for yaml, index, diagnostic in (
+        (K0_CATALOG, "1337", b"exactly one solution with index 1337"),
+        (K0_CATALOG.replace("SolutionIndex: 55", "SolutionIndex: 54"), "54", b"exactly one solution with index 54"),
+        (K0_CATALOG, "0", b"Unsupported K0 YAML macro tile"),
+        (K0_CATALOG.replace("DepthU: 32", "DepthU: 64"), "54", b"Unsupported K0 depth_u"),
+        (K0_CATALOG.replace("MIWaveTile: [2, 2]", "MIWaveTile: [1, 4]"), "54", b"Unsupported K0 MIWaveTile"),
+        (K0_CATALOG.replace("GroupedGemm: false", "GroupedGemm: true"), "54", b"GroupedGemm disabled"),
+        (K0_CATALOG.replace("DataType: 4", "DataType: 7"), "54", b"requires FP16 A/B"),
+        (K0_CATALOG.replace("[3, 0, 2]", "[0, 3, 2]"), "54", b"Unsupported K0 ProblemType.IndexAssignments"),
+        (K0_CATALOG.replace("GroupedGemm: false", "GroupedGemm: false\n  UseE: true"), "54",
+         b"Unsupported K0 ProblemType.UseE"),
+        (K0_CATALOG, "-1", b"Expected an unsigned integer for --solution-index"),
+    ):
+        catalog.write_text(yaml)
+        result = subprocess.run([*command, index], capture_output=True)
+        if result.returncode == 0 or result.stdout or rejected.exists() or diagnostic not in result.stderr:
+            raise ValueError(f"invalid catalog selection {index} was not rejected with {diagnostic!r}")
+
+
 def run_checks(args, work):
     baseline = work / "default.s"
     subprocess.run([args.program, "--emit-config", "k0", "--output", baseline], check=True)
@@ -119,6 +200,7 @@ def run_checks(args, work):
         raise ValueError("changing the prefetch field must change the emitted kernel")
     require_equal_bytes(baseline.read_bytes(), (work / "mode-1" / "kernel.s").read_bytes(),
                         "explicit one-block prefetch and existing generator")
+    verify_indexed_catalog(args, work, baseline)
 
     for old, new, diagnostic in (
         ("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 3", b"Unsupported K0 PrefetchGlobalRead"),
@@ -191,17 +273,17 @@ def verify_early_publish(assembly, *, alternating=False):
         raise ValueError("gfx90a early LDS publication is missing steady-loop overlap")
 
 
-def run_gfx90a_checks(args, work):
+def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
     env = dict(os.environ, PATH="")
     if args.k1:
-        command = [args.program, "--emit-config", "k1", "--target", "gfx90a", "--output"]
+        command = [args.program, "--emit-config", "k1", "--target", args.target, "--output"]
         source, repeated = work / "k1.s", work / "repeat-k1.s"
         for output in (source, repeated):
             subprocess.run([*command, output], check=True, env=env)
-        verify_cdna_pair(args, source, repeated, expected, 144, 6528)
-        print("gfx90a K1: deterministic assembly and ELF, 144-byte ABI with 10 preloads")
+        verify_cdna_pair(args, source, repeated, expected, 144, 6528, target=args.target)
+        print(f"{args.target} K1: deterministic assembly and ELF with the original 144-byte ABI")
         return
     solution = work / "solution.yaml"
     outputs = set()
@@ -255,7 +337,7 @@ def main():
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda path: Path(path).resolve())
     parser.add_argument("--probe", type=lambda path: Path(path).resolve())
-    parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
+    parser.add_argument("--target", choices=("gfx950", "gfx90a", "gfx942"), default="gfx950")
     parser.add_argument("--k1", action="store_true")
     parser.set_defaults(lds_pilot=False)
     parser.add_argument("--k0-wide-staging", action="store_true")
@@ -264,12 +346,14 @@ def main():
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     parser.add_argument("--backend-opt-level", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
-    if args.k1 and args.target != "gfx90a":
-        parser.error("--k1 requires --target gfx90a")
+    if args.k1 and args.target == "gfx950":
+        parser.error("--k1 requires --target gfx90a or gfx942")
+    if args.target == "gfx942" and not args.k1:
+        parser.error("gfx942 K0 is checked with --target gfx90a")
     if args.target == "gfx950" and args.probe is None:
         parser.error("gfx950 schedule checks require --probe")
     with TemporaryDirectory(prefix="tl-k0-yaml-prefetch-") as work:
-        check = run_gfx90a_checks if args.target == "gfx90a" else run_checks
+        check = run_checks if args.target == "gfx950" else run_cdna_checks
         check(args, Path(work))
 
 

@@ -296,11 +296,12 @@ int run(int argc, char** argv) {
     if ((single_tile && (target != "gfx1250" || matrix)) ||
         (matrix_tiles && (target != "gfx1250" || !matrix)))
         throw std::invalid_argument("experimental K1 tiles require a gfx1250 launch and matching image profiles");
-    if ((target != "gfx90a" && target != "gfx950" && target != "gfx1250")
+    const bool wave32 = target == "gfx1100" || target == "gfx1250";
+    if ((target != "gfx90a" && target != "gfx942" && target != "gfx950" && !wave32)
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
         throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
-    const unsigned threads = target == "gfx1250" ? k1_bench::config.max_workgroup_size / 2
-                                                : k1_bench::config.max_workgroup_size;
+    const unsigned threads = wave32 ? k1_bench::config.max_workgroup_size / 2
+                                    : k1_bench::config.max_workgroup_size;
     const int device = std::stoi(argv[matrix ? 2 : 1]);
     const int warmups = matrix ? std::stoi(argv[3]) : argc == 6 ? std::stoi(argv[4]) : 0;
     const int rounds = matrix ? std::stoi(argv[4]) : argc == 6 ? std::stoi(argv[5]) : 0;

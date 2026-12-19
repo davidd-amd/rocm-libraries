@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Build K1 ahead of time and compare grouped GEMM outputs on gfx90a, gfx950, or gfx1250."""
+"""Build K1 ahead of time and compare grouped GEMM outputs on CDNA and RDNA targets."""
 
 import argparse
 import json
@@ -12,8 +12,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import (SOURCE, TARGET, WIDE_OPERAND, digest, distribution, library_directory, measure_generation,
-                    path, publish_image, read_production, select_profiles)
+from gfx90a import (SOURCE, TARGET, TARGETS, WAVE32_TARGETS, WIDE_OPERAND, digest, distribution,
+                    library_directory, measure_generation, path, publish_image, read_production,
+                    select_profiles)
 from test_k0_composition import metadata_contract
 from test_llvm_gfx1250 import lds_bytes, verify_staging
 from test_llvm_ordinary_kernel import kernel_descriptor
@@ -37,7 +38,7 @@ def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
         raise ValueError(f"K1 code object is missing its linked {target} ELF target")
     actual = metadata_contract(elf)
     expected = metadata_contract(REFERENCE.read_text())
-    if target == "gfx1250":
+    if target in WAVE32_TARGETS:
         expected["kernel"].update(max_flat_workgroup_size="32", wavefront_size="32")
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -49,11 +50,12 @@ def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
                 "preload_length": 10 if target == TARGET else 11, "preload_offset": 0,
                 "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                 "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0}
-    if target == "gfx1250":
-        if expected_lds is None and descriptor["lds"] not in (0, 1024, 2048):
-            raise ValueError("Linked gfx1250 K1 has an unsupported LDS size")
+    if target in WAVE32_TARGETS:
+        allowed_lds = (0, 1024, 2048) if target == "gfx1250" else (0,)
+        if expected_lds is None and descriptor["lds"] not in allowed_lds:
+            raise ValueError(f"Linked {target} K1 has an unsupported LDS size")
         dispatch.update(lds=descriptor["lds"] if expected_lds is None else expected_lds,
-                        user_sgprs=2, preload_length=0, wave32=1)
+                        user_sgprs=2 if target == "gfx1250" else 13, preload_length=0, wave32=1)
     if any(descriptor[key] != value for key, value in dispatch.items()):
         raise ValueError(f"Linked {target} K1 has an unexpected dispatch descriptor")
     symbol = actual["kernel"]["name"]
@@ -84,7 +86,7 @@ def build(args):
                "generator_sha256": digest(args.generator), "reference_sha256": digest(REFERENCE),
                "kernarg_bytes": descriptor["arguments"], "lds_bytes": descriptor["lds"],
                "verification": "pending"}
-    if args.target == "gfx1250":
+    if args.target in WAVE32_TARGETS:
         receipt.update(prefetch=args.prefetch or 0, staging=args.staging,
                        tile_rows=args.tile_rows, tile_columns=args.tile_columns)
     if args.generation_rounds:
@@ -414,8 +416,8 @@ def main():
     parser.add_argument("--llvm-bin", type=path)
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--target", choices=(TARGET, "gfx950", "gfx1250"), default=TARGET)
-    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="gfx1250 K1 global-read lookahead")
+    parser.add_argument("--target", choices=TARGETS, default=TARGET)
+    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="wave32 K1 global-read lookahead")
     parser.add_argument("--tile-rows", type=int, choices=(16, 32), default=16,
                         help="gfx1250 K1 grouped tile height")
     parser.add_argument("--tile-columns", type=int, choices=(16, 32), default=16,
@@ -459,8 +461,10 @@ def main():
         parser.error("use zero or at least three rounds and a nonnegative warmup count")
     if args.build_only and args.rounds:
         parser.error("--rounds requires a GPU verification run")
-    if args.prefetch is not None and (args.target != "gfx1250" or args.manifest):
-        parser.error("--prefetch requires a gfx1250 --generator build")
+    if args.prefetch is not None and (args.target not in WAVE32_TARGETS or args.manifest):
+        parser.error("--prefetch requires a wave32 --generator build")
+    if args.target == "gfx1100" and args.prefetch not in (None, 0):
+        parser.error("gfx1100 requires --prefetch 0")
     if (args.tile_rows, args.tile_columns) != (16, 16) and (
             args.target != "gfx1250" or args.manifest or not args.prefetch):
         parser.error("experimental tile dimensions require a gfx1250 --generator build with prefetch 1 or 2")

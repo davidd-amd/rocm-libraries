@@ -128,16 +128,26 @@ saved native object bytes.
 
 ### K0 solution YAML
 
-With the LDS builders enabled, the standalone generator reads solution index 0
-from the saved gfx950 K0 YAML. It reads the tile geometry, workgroup, matrix
-instruction, wave size, reduction depth and `PrefetchGlobalRead`. The C++ K0
-application supplies the launch layout and reports how many YAML fields are
-outside this reader's input contract.
+With the LDS builders enabled, the standalone generator selects a record from
+a gfx950 YAML catalog by `SolutionIndex`, defaulting to 0. It reads the tile,
+workgroup, matrix instruction, wave size, reduction depth and
+`PrefetchGlobalRead` from that record, with missing fields inherited from
+`DefaultSolution`. When a `ProblemType` is present, the reader checks for
+ordinary strided-batched GEMM with FP16 inputs, FP32 accumulation and output,
+and K0's operand index assignments. The C++ K0 application supplies the launch
+layout and applies its LLVM staging policies. The reader reports the number of
+YAML fields it skipped.
 
 ```sh
 cmake --build "$build" --target generator-llvm-ordinary
 "$build/generator-llvm-ordinary" --emit-k0-yaml "$k0_solution_yaml" --output "$out/k0-from-yaml.s"
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx950_origami_yaml" --output "$out/k0-64x64.s" --solution-index 54
 ```
+
+In `gfx950_Cijk_Alik_Bjlk_HSS_BH_BiasS_HAS_SAV_UserArgs.yaml` from the
+gfx950 Origami catalog, index 54 selects the 64×64, 256-thread MFMA32
+configuration. Its output matches `--emit-config k0-64x64-256-mfma32`
+with the same build settings.
 
 The output path is published after generation succeeds. The application
 rejects a destination that already exists. The same command is available

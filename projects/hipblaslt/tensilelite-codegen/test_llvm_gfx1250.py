@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Assemble full gfx1250 kernels and check their launch ABI against the original captures."""
+"""Assemble full wave32 kernels and check their launch ABI against the original captures."""
 
 import argparse
 from pathlib import Path
@@ -290,10 +290,11 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragment
         raise ValueError(f'gfx1250 {staging} does not complete each LDS dependency before use')
 
 
-def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1, b_fragments=1):
+def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1, b_fragments=1,
+                extra_options=()):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
-    label = f'gfx1250 {kernel.upper()}'
+    label = f'{args.target} {kernel.upper()}'
     output = work / f'{kernel}.s'
     repeated = work / 'repeated.s'
     config = kernel
@@ -301,24 +302,26 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         tile = 16 if kernel == 'k1' else 32
         config = f'{kernel}-{tile * a_fragments}x{tile * b_fragments}-wmma32'
     request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', config]
-    command = [args.program, *request, '--target', 'gfx1250', '--output']
+    command = [args.program, *request, '--target', args.target, '--output']
     options = ['--prefetch', str(prefetch)] if explicit else []
     for path in (output, repeated):
-        subprocess.run([*command, path, *options], check=True)
+        subprocess.run([*command, path, *options, *extra_options], check=True)
     require_equal_bytes(output.read_bytes(), repeated.read_bytes(), f'{label} repeatability')
     instructions = output.read_text()
-    if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', instructions, re.M):
+    width = 16 if args.target == 'gfx1100' else 32
+    if not re.search(rf'^\s*v_wmma_f32_16x16x{width}_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
     staging = 'scalar' if kernel == 'k1' and prefetch == 0 else args.staging
-    verify_staging(instructions, staging, prefetch, kernel, a_fragments=a_fragments, b_fragments=b_fragments)
+    if args.target == 'gfx1250':
+        verify_staging(instructions, staging, prefetch, kernel, a_fragments=a_fragments, b_fragments=b_fragments)
 
     compiled = work / f'{kernel}.o'
-    inspection = assemble(args, output, compiled, target='gfx1250')
+    inspection = assemble(args, output, compiled, target=args.target)
     repeated_object = repeated.with_suffix('.o')
-    assemble(args, repeated, repeated_object, target='gfx1250')
+    assemble(args, repeated, repeated_object, target=args.target)
     require_equal_bytes(compiled.read_bytes(), repeated_object.read_bytes(), f'{label} object repeatability')
     actual = metadata_contract(inspection)
-    verify_object(inspection, expected['kernel']['name'], target='gfx1250')
+    verify_object(inspection, expected['kernel']['name'], target=args.target)
     if actual['args'] != expected['args'] or actual['version'] != expected['version']:
         raise ValueError(f'{label} argument records or KernArgsVersion differ from the original')
     for field in ('name', 'symbol', 'kernarg_segment_size', 'kernarg_segment_align'):
@@ -346,9 +349,45 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     return output.read_bytes()
 
 
+def check_gfx1100(args, work, expected, baseline):
+    explicit_work = work / 'prefetch-0'
+    explicit_work.mkdir()
+    yaml = explicit_work / 'solution.yaml'
+    if args.kernel == 'k0':
+        yaml.write_text(K0_YAML.replace('PrefetchGlobalRead: 1', 'PrefetchGlobalRead: 0'))
+    explicit = check_image(args, explicit_work, expected, 0, yaml if args.kernel == 'k0' else None,
+                           explicit=args.kernel == 'k1')
+    require_equal_bytes(baseline, explicit, 'gfx1100 default and explicit prefetch 0')
+
+    outputs = {baseline}
+    for layout in ('a-free', 'b-k', 'a-free-b-k'):
+        case = work / layout
+        case.mkdir()
+        candidate = check_image(args, case, expected, 0, extra_options=['--operand-layout', layout])
+        if candidate in outputs:
+            raise ValueError(f'gfx1100 {args.kernel.upper()} did not apply operand layout {layout}')
+        outputs.add(candidate)
+
+    rejected = work / 'rejected.s'
+    if args.kernel == 'k0':
+        yaml.write_text(K0_YAML)
+        request = ['--emit-k0-yaml', yaml]
+        options = []
+    else:
+        request = ['--emit-config', 'k1']
+        options = ['--prefetch', '1']
+    result = subprocess.run([args.program, *request, '--target', 'gfx1100', '--output', rejected, *options],
+                            capture_output=True)
+    if result.returncode == 0 or rejected.exists() or b'gfx1100 requires PrefetchGlobalRead 0' not in result.stderr:
+        raise ValueError(f'gfx1100 {args.kernel.upper()} accepted prefetch 1')
+
+
 def check(args, work):
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     baseline = check_image(args, work, expected, 0)
+    if args.target == 'gfx1100':
+        check_gfx1100(args, work, expected, baseline)
+        return
     outputs = {baseline}
     for mode in (0, 1, 2):
         case = work / f'prefetch-{mode}'
@@ -403,6 +442,7 @@ def check(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
@@ -415,7 +455,9 @@ def main():
         parser.error('rocJitsu replay needs the runner, configuration and linker')
     if args.conversion_image and (args.kernel != 'k0' or not args.rocjitsu_runner):
         parser.error('a conversion image requires a K0 replay')
-    with TemporaryDirectory(prefix='tensilelite-gfx1250-') as scratch:
+    if args.target == 'gfx1100' and (args.staging != 'scalar' or args.rocjitsu_runner):
+        parser.error('gfx1100 requires scalar staging and the standalone ABI check')
+    with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
         check(args, Path(scratch))
 
 

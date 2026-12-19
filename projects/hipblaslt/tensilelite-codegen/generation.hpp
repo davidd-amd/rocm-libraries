@@ -47,6 +47,16 @@ struct fragment_grid {
     constexpr bool operator==(const fragment_grid&) const = default;
 };
 
+enum class contiguous_axis { free, reduction };
+enum class cd_format { f32, f16 };
+
+struct operand_layout {
+    contiguous_axis a = contiguous_axis::reduction;
+    contiguous_axis b = contiguous_axis::free;
+
+    constexpr bool operator==(const operand_layout&) const = default;
+};
+
 struct configuration {
     std::array<unsigned,2> macro_tile;
     unsigned depth_u;
@@ -60,6 +70,9 @@ struct configuration {
     fragment_grid wave_fragments{};
     std::optional<unsigned> lds_b_xor_shift = std::nullopt;
     lds_operand_copy operand_copy = lds_operand_copy::ordinary;
+    operand_layout operands{};
+    bool enable_bf16_bias = false;
+    cd_format cd = cd_format::f32;
 };
 
 struct request {

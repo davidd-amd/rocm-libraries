@@ -7,6 +7,6 @@
 
 namespace tensilelite::app {
 
-kernel::request load_k0_yaml(const char* path);
+kernel::request load_k0_yaml(const char* path, unsigned solution_index = 0);
 
 }

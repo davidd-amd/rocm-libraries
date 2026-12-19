@@ -113,15 +113,50 @@ int main(int argc,char** argv) {
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
+                     <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
+                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16]\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
             return 2;
         }
+        using tensilelite::kernel::contiguous_axis;
+        using tensilelite::kernel::operand_layout;
+        std::optional<operand_layout> layout;
+        bool bf16_bias = false;
+        bool f16_cd = false;
+        while (argc >= output_args + 2) {
+            const std::string_view option = argv[argc - 2], value = argv[argc - 1];
+            if (option == "--operand-layout" && !layout) {
+                if (value == "a-free")
+                    layout = {contiguous_axis::free, contiguous_axis::free};
+                else if (value == "b-k")
+                    layout = {contiguous_axis::reduction, contiguous_axis::reduction};
+                else if (value == "a-free-b-k")
+                    layout = {contiguous_axis::free, contiguous_axis::reduction};
+                else {
+                    std::cerr << "--operand-layout requires a-free, b-k, or a-free-b-k\n";
+                    return 2;
+                }
+            } else if (option == "--bias-format" && value == "bf16" && !bf16_bias) {
+                bf16_bias = true;
+            } else if (option == "--cd-format" && value == "f16" && !f16_cd) {
+                f16_cd = true;
+            } else {
+                break;
+            }
+            argc -= 2;
+        }
         const auto emit = [&](tensilelite::kernel::request request) {
             request.processor = output->processor;
+            if (layout)
+                request.options->operands = *layout;
+            if (bf16_bias)
+                request.options->enable_bf16_bias = true;
+            if (f16_cd)
+                request.options->cd = tensilelite::kernel::cd_format::f16;
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
@@ -199,9 +234,11 @@ int main(int argc,char** argv) {
         const bool has_prefetch = argc == output_args + 2 && std::string_view(argv[output_args]) == "--prefetch";
         if (has_prefetch) {
             using tensilelite::kernel::global_read_prefetch;
-            if ((config != "k1" && !wmma_request) ||
-                output->processor != tensilelite::kernel::target::gfx1250) {
-                std::cerr << "--prefetch with --emit-config requires gfx1250 grouped K1 or wave fragments\n";
+            const auto processor = output->processor;
+            const bool grouped_wave32 = config == "k1" &&
+                (processor == tensilelite::kernel::target::gfx1100 || processor == tensilelite::kernel::target::gfx1250);
+            if (!grouped_wave32 && (!wmma_request || processor != tensilelite::kernel::target::gfx1250)) {
+                std::cerr << "--prefetch with --emit-config requires wave32 grouped K1 or gfx1250 wave fragments\n";
                 return 2;
             }
             auto request = config == "k1" ? app::k1_request : *wmma_request;
@@ -230,41 +267,59 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
-        const bool has_scheduler = argc >= 7 && std::string_view(argv[argc - 2]) == "--scheduler";
-        const bool has_copy = argc >= 7 && std::string_view(argv[argc - 2]) == "--lds-copy";
-        const bool has_tail = argc >= 7 && std::string_view(argv[argc - 2]) == "--lds-tail";
-        const auto output = parse_output_arguments(argc - (has_scheduler || has_copy || has_tail ? 2 : 0), argv);
+        std::optional<unsigned> solution_index;
+        std::string_view tuning_option, tuning_value;
+        int output_argc = argc;
+        while (output_argc >= 7) {
+            const std::string_view option = argv[output_argc - 2], value = argv[output_argc - 1];
+            if (option == "--solution-index" && !solution_index) {
+                unsigned index{};
+                const auto end = value.data() + value.size();
+                const auto parsed = std::from_chars(value.data(), end, index);
+                if (parsed.ec != std::errc{} || parsed.ptr != end) {
+                    std::cerr << "Expected an unsigned integer for --solution-index.\n";
+                    return 2;
+                }
+                solution_index = index;
+            } else if (tuning_option.empty() &&
+                       (option == "--scheduler" || option == "--lds-copy" || option == "--lds-tail")) {
+                tuning_option = option;
+                tuning_value = value;
+            } else {
+                break;
+            }
+            output_argc -= 2;
+        }
+        const auto output = parse_output_arguments(output_argc, argv);
         if (!output) {
             std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250]"
-                         " --output PATH [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
+                         " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate]\n";
             return 2;
         }
         try {
             using tensilelite::kernel::llvm_scheduler;
-            auto request = app::load_k0_yaml(argv[2]);
+            auto request = app::load_k0_yaml(argv[2], solution_index.value_or(0));
             request.processor = output->processor;
-            if (has_tail) {
-                if (std::string_view(argv[argc - 1]) != "separate")
+            if (tuning_option == "--lds-tail") {
+                if (tuning_value != "separate")
                     throw std::invalid_argument("expected --lds-tail separate");
                 request.options->tail_staging = tensilelite::kernel::lds_tail_staging::separate;
             }
-            if (has_copy) {
+            if (tuning_option == "--lds-copy") {
                 using tensilelite::kernel::lds_operand_copy;
-                const std::string_view copy = argv[argc - 1];
-                if (copy == "register32")
+                if (tuning_value == "register32")
                     request.options->operand_copy = lds_operand_copy::register_32;
-                else if (copy == "direct32")
+                else if (tuning_value == "direct32")
                     request.options->operand_copy = lds_operand_copy::direct_32;
                 else
                     throw std::invalid_argument("expected --lds-copy register32 or direct32");
             }
-            if (has_scheduler) {
-                const std::string_view name = argv[argc - 1];
-                if (name == "max-ilp") request.scheduler = llvm_scheduler::max_ilp;
-                else if (name == "iterative-minreg") request.scheduler = llvm_scheduler::iterative_minreg;
-                else if (name != "default") {
-                    std::cerr << "Unknown LLVM scheduler: " << name << '\n';
+            if (tuning_option == "--scheduler") {
+                if (tuning_value == "max-ilp") request.scheduler = llvm_scheduler::max_ilp;
+                else if (tuning_value == "iterative-minreg") request.scheduler = llvm_scheduler::iterative_minreg;
+                else if (tuning_value != "default") {
+                    std::cerr << "Unknown LLVM scheduler: " << tuning_value << '\n';
                     return 2;
                 }
             }
@@ -283,7 +338,7 @@ int main(int argc,char** argv) {
         return emit_kernel(app::k0_request,argv[2]);
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
-    std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH\n";
+    std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
 #endif
     return 2;
 #else

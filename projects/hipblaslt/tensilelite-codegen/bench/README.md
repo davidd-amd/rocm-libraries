@@ -1,5 +1,8 @@
 # K0 and K1 GPU benchmarks
 
+[Expanded generator coverage and CPU replay results](results/llvm-coverage-20261219/README.md)
+
+
 Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
 GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner
 for packed and external grouped launches. [Run the full comparison](#verify-k1-and-k0-then-time-the-k0-matrix)
@@ -57,13 +60,20 @@ to compare matched settings and their interactions, including the LDS layout.
 
 For grouped K1, pass the generator from the build profile you want to
 measure. Its receipt includes generation cost and the packed and external
-record timings for the same image. The K1 runner supports gfx90a and gfx950.
+record timings for the same image. The K1 runner supports gfx90a, gfx942,
+gfx950, gfx1100 and gfx1250.
 
 ```sh
 python3 "$bench/gfx90a-k1.py" --target gfx90a \
   --generator "$out/k0-images/build/wide-lto-off/generator-llvm-ordinary" \
   --generation-rounds 5 --rounds 31 --output "$out/k1-gpu"
 ```
+
+On MI300-series hardware, use `--target gfx942` with the same generator.
+Use `--build-only` to assemble and link the gfx942 image and check its
+144-byte argument layout on the CPU. On the GPU, use `--cpu-only` if
+installed hipBLASLt cannot supply the grouped reference. Both launch routes
+must match CPU GEMM before the runner reports timings.
 
 K1 uses the shared grouped implementation with its own launch shape. The
 K0-specific staging, publication, tail and LDS flags leave K1 unchanged.
@@ -1420,6 +1430,75 @@ Alola job `68902163` checked the LLVM K0 object directly against CPU
 GEMM on the W7800. The `scalar-p0-lto-off` image differed at the first
 output of `one-tile`. The exact check stopped before the remaining
 workloads. Slurm cancelled dependent timing job `68902273`.
+
+### Build and check the gfx1100 grouped K1 kernel
+
+K1 uses one 32-lane wave per 16 × 16 tile. The same grouped K1 builders
+read the packed and external launch records and store the results. The
+gfx1100 target uses FP16 WMMA16 with FP32 accumulation, scalar operand
+loads, prefetch 0, and no LDS or device LTO. Its launch arguments use the
+same 144-byte layout as the original K1 kernel.
+
+With `generator` pointing to `generator-llvm-ordinary` from a build with
+`TL_ENABLE_LLVM_LDS_PILOT=ON` and `TL_ENABLE_LLVM_LTO=OFF`, run the
+linked ABI check from a CPU host. Then use the same command with
+`--cpu-only` in place of `--build-only` and a fresh output directory to
+compare both grouped launch routes with CPU GEMM on a gfx1100 GPU.
+
+```sh
+python3 -B "$bench/gfx90a-k1.py" --target gfx1100 --prefetch 0 \
+  --generator "$generator" --rocm "${ROCM_PATH:-/opt/rocm}" \
+  --llvm-bin "$LLVM_BIN" --output "$run_dir/k1-build" --build-only
+```
+
+The `llvm-k0-gfx1100-kernel` and `llvm-k1-gfx1100-kernel` CTests also
+check that the assembly and object files repeat byte for byte and that
+the generator rejects prefetch 1. Use `k1-build-matrix.py --target gfx1100`
+to package backend optimization levels 1 and 2 for a device comparison.
+
+For functional replay on the CPU, pass `k1.hsaco` and the symbol from
+`k1-build/verification.json` to the existing rocJitsu runner with the
+`gfx1100_w7900.json` configuration.
+
+```sh
+symbol=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["symbol"])' \
+  "$run_dir/k1-build/verification.json")
+"$rocjitsu_build/gfx1250_gemm_replay" "$rocjitsu_src/configs/gfx1100_w7900.json" \
+  "$run_dir/k1-build/k1.hsaco" "$symbol" --gfx1100-k1-bundle-fixtures
+```
+
+The replay checks packed and external records, including a 129-record
+launch, sparsely populated groups, and mixed epilogues. It also verifies
+that shifting one A pointer or omitting one bias is detected in the
+changed record. Device timing requires a physical gfx1100 run.
+
+### Check alternate operand layouts on gfx1100
+
+Use `--operand-layout a-free`, `b-k`, or `a-free-b-k` with `--emit-config
+k0` or `--emit-config k1`. The option selects which axis is contiguous
+in each input matrix. The scalar WMMA16 loader uses that axis to compute
+addresses while the launch argument layout stays the same. The caller
+must place the operands in the selected layout.
+
+```sh
+layout=a-free-b-k
+kernel="$run_dir/k1-$layout"
+"$generator" --emit-config k1 --target gfx1100 --output "$kernel.s" \
+  --operand-layout "$layout"
+"$LLVM_BIN/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1100 -filetype=obj \
+  "$kernel.s" -o "$kernel.o"
+"$LLVM_BIN/ld.lld" -shared --no-undefined "$kernel.o" -o "$kernel.hsaco"
+symbol=$(awk '$1 == ".amdhsa_kernel" {print $2}' "$kernel.s")
+TL_ROCJITSU_CHECK_BUFFERS=1 "$rocjitsu_build/gfx1250_gemm_replay" \
+  "$rocjitsu_src/configs/gfx1100_w7900.json" "$kernel.hsaco" "$symbol" \
+  --k1-operand-layout gfx1100 "$layout"
+```
+
+For K0, generate `k0` and use `--k0-operand-layout gfx1100 128 32 32
+"$layout"` for its 128-thread, 32 × 32 tile. The gfx1100 CTests assemble
+each layout twice and check its arguments, dispatch metadata, and exact
+repeatability. The functional replay checks both output values and padding
+and detects accesses outside the mapped buffers.
 
 ## Change the K0 experiment settings
 

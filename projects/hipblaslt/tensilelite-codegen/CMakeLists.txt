@@ -457,12 +457,37 @@ if(BUILD_TESTING)
                 --program "$<TARGET_FILE:llvm-ordinary-model>"
                 --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
-            add_test(NAME llvm-k1-gfx90a-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
-                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k1 --target gfx90a
-                ${replay_pipeline_args}
-                --program "$<TARGET_FILE:llvm-ordinary-model>"
-                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
-                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            foreach(target gfx90a gfx942)
+                add_test(NAME llvm-k1-${target}-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py" --k1 --target ${target}
+                    ${replay_pipeline_args}
+                    --program "$<TARGET_FILE:llvm-ordinary-model>"
+                    --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                    --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            endforeach()
+            foreach(target gfx950 gfx90a)
+                foreach(kernel k0 k1)
+                    set(grouped_replay_arg)
+                    if(kernel STREQUAL "k1")
+                        set(grouped_replay_arg --k1)
+                    endif()
+                    foreach(epilogue bf16-bias f16-cd f16-cd-bf16-bias)
+                        set(epilogue_args --${epilogue})
+                        if(epilogue STREQUAL "f16-cd-bf16-bias")
+                            set(epilogue_args --f16-cd --bf16-bias)
+                        endif()
+                        set(replay_name llvm-${kernel}-${target}-${epilogue}-linked-replay)
+                        add_test(NAME ${replay_name} COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                            --target ${target} ${epilogue_args} ${grouped_replay_arg} ${replay_pipeline_args}
+                            --program "$<TARGET_FILE:llvm-ordinary-model>"
+                            --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                            --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+                        set_tests_properties(${replay_name} PROPERTIES LABELS "integration;cpu"
+                            RUN_SERIAL TRUE TIMEOUT 180)
+                    endforeach()
+                endforeach()
+            endforeach()
             set(replay_geometries 32x64 32x64-256 32x64-256-mfma32 32x64-256-mfma32-transpose
                 64x32-256-mfma32 64x64-256-mfma32 64x64-256-mfma32-transpose)
             if(TL_ENABLE_LLVM_K0_WIDE_STAGING)
@@ -484,7 +509,7 @@ if(BUILD_TESTING)
                     RUN_SERIAL TRUE TIMEOUT 180)
             endforeach()
             set_tests_properties(llvm-k0-linked-replay llvm-k1-linked-replay
-                llvm-k0-gfx90a-linked-replay llvm-k1-gfx90a-linked-replay
+                llvm-k0-gfx90a-linked-replay llvm-k1-gfx90a-linked-replay llvm-k1-gfx942-linked-replay
                 PROPERTIES LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
         endif()
         if(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER)
@@ -557,12 +582,28 @@ if(BUILD_TESTING)
                     ${k0_early_publish_check_args} ${k0_wide_staging_check_args}
                     --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k0.s"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                add_test(NAME llvm-k1-gfx90a-kernel COMMAND "${Python3_EXECUTABLE}" -B
-                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --k1 --target gfx90a
-                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
-                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
-                set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel llvm-k1-gfx90a-kernel
+                foreach(target gfx90a gfx942)
+                    add_test(NAME llvm-k1-${target}-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                        "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_yaml_prefetch.py" --k1 --target ${target}
+                        --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
+                        --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                endforeach()
+                set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
+                    llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
                     PROPERTIES LABELS "integration;cpu-assembly")
+                if(NOT TL_ENABLE_LLVM_LTO)
+                    foreach(kernel k0 k1)
+                        set(gfx1100_reference "${fixture_dir}/k0.s")
+                        if(kernel STREQUAL "k1")
+                            set(gfx1100_reference "${fixture_dir}/k1/kernel.s")
+                        endif()
+                        add_test(NAME llvm-${kernel}-gfx1100-kernel COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250.py" --target gfx1100 --kernel ${kernel}
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${gfx1100_reference}"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        set_tests_properties(llvm-${kernel}-gfx1100-kernel PROPERTIES LABELS "integration;cpu-assembly")
+                    endforeach()
+                endif()
                 if(tl_llvm_version VERSION_GREATER_EQUAL 22)
                     if(TL_ROCJITSU_GFX1250_RUNNER)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"

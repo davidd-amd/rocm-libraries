@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import BENCH, SOURCE, WIDE_OPERAND, build_toolchain, checked, commit_id, source_metadata
+from gfx90a import BENCH, SOURCE, TARGETS, WIDE_OPERAND, build_toolchain, checked, commit_id, source_metadata
 
 
 TILES = ("16x16", "32x16", "16x32", "32x32")
@@ -24,7 +24,7 @@ def build_matrix(args):
     stages = tuple(dict.fromkeys(args.staging or ("scalar",)))
     tiles = tuple(dict.fromkeys(args.tile or ("16x16",)))
     depths = tuple(dict.fromkeys(args.prefetch or (0, 1, 2))) if args.target == "gfx1250" else (None,)
-    lto_modes = tuple(dict.fromkeys(args.lto or ("off", "on")))
+    lto_modes = tuple(dict.fromkeys(args.lto or (("off",) if args.target == "gfx1100" else ("off", "on"))))
     levels = tuple(dict.fromkeys(args.backend_opt or (2, 1)))
     rounding_modes = ("off", "on") if args.compare_round64 else ("off",)
     toolchain = build_toolchain(args, llvm, config, device_clang="on" in lto_modes)
@@ -79,7 +79,7 @@ def build_matrix(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", choices=("gfx90a", "gfx950", "gfx1250"), required=True)
+    parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--output", type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--build-dir", type=lambda value: Path(value).resolve())
     parser.add_argument("--rocm", type=Path, default=Path(os.environ.get("ROCM_PATH", "/opt/rocm")))
@@ -101,6 +101,8 @@ def main():
     args = parser.parse_args()
     if args.target != "gfx1250" and (args.staging or args.prefetch or args.tile):
         parser.error("explicit staging, prefetch and tile settings require gfx1250")
+    if args.target == "gfx1100" and args.lto and "on" in args.lto:
+        parser.error("gfx1100 requires device LTO off")
     if args.jobs < 1 or args.generation_rounds < 2:
         parser.error("use at least one build job and two generation rounds")
     try:

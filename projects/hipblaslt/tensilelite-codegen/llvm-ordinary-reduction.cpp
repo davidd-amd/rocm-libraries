@@ -344,17 +344,29 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     auto* limit_k = ir.CreateZExt(size.k, word);
     auto* valid_row = ir.CreateICmpULT(lane.row, size.m);
     auto* valid_column = ir.CreateICmpULT(lane.operand_column, size.n);
-    auto* a_row = ir.CreateMul(ir.CreateZExt(lane.row, word), ir.CreateZExt(a.stride, word));
+    const bool a_free_contiguous = staging.operands.a == kernel::contiguous_axis::free;
+    auto* row = ir.CreateZExt(lane.row, word);
+    auto* a_stride = ir.CreateZExt(a.stride, word);
+    auto* a_row = a_free_contiguous ? row : ir.CreateMul(row, a_stride);
     auto* b_column = ir.CreateZExt(lane.operand_column, word);
     const unsigned width = uses_wave32(lane.instruction) ? 16 : elements_per_lane;
     const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
-    auto* a_values = staging.wide_a
-        ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row)
-        : load_a_fragment(ir, a.base, first_k, limit_k, a_row, valid_row, width, second_eight_gap);
-    auto* b_values = staging.b.active()
-        ? load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)[0]
-        : load_vector(ir, b.base, first_k, limit_k, b_column, ir.CreateZExt(b.stride, word),
-                      valid_column, width, second_eight_gap);
+    llvm::Value* a_values;
+    if (staging.wide_a)
+        a_values = load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row);
+    else if (a_free_contiguous)
+        a_values = load_vector(ir, a.base, first_k, limit_k, a_row, a_stride, valid_row, width, second_eight_gap);
+    else
+        a_values = load_a_fragment(ir, a.base, first_k, limit_k, a_row, valid_row, width, second_eight_gap);
+
+    if (staging.b.active())
+        return {a_values, load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)[0]};
+    const bool b_k_contiguous = staging.operands.b == kernel::contiguous_axis::reduction;
+    auto* b_stride = ir.CreateZExt(b.stride, word);
+    auto* b_offset = b_k_contiguous ? ir.CreateMul(b_column, b_stride) : b_column;
+    auto* stride_k = b_k_contiguous ? ir.getInt64(1) : b_stride;
+    auto* b_values = load_vector(ir, b.base, first_k, limit_k, b_offset, stride_k,
+                                 valid_column, width, second_eight_gap);
     return {a_values, b_values};
 }
 

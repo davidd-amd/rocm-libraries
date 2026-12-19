@@ -46,7 +46,7 @@ llvm::Value* load_scale(ir_builder& ir, llvm::Value* base, llvm::Value* row) {
 }
 
 llvm::Value* load_bias(ir_builder& ir, const output_parameters& options,
-                       llvm::Value* batch, llvm::Value* row) {
+                       llvm::Value* batch, llvm::Value* row, bool enable_bf16_bias) {
     auto* check = ir.GetInsertBlock();
     auto* dispatch = block(ir, "output.bias.dispatch");
     auto* load_f32 = block(ir, "output.bias.f32");
@@ -57,7 +57,7 @@ llvm::Value* load_bias(ir_builder& ir, const output_parameters& options,
     ir.SetInsertPoint(dispatch);
     auto* index = ir.CreateAdd(row, ir.CreateMul(ir.CreateZExt(batch, ir.getInt64Ty()),
                                                  ir.CreateZExt(options.bias_stride, ir.getInt64Ty())));
-    auto* select = ir.CreateSwitch(options.bias_type, join, 2);
+    auto* select = ir.CreateSwitch(options.bias_type, join, enable_bf16_bias ? 3 : 2);
     select->addCase(ir.getInt32(0), load_f32);
     select->addCase(ir.getInt32(4), load_f16);
 
@@ -70,11 +70,24 @@ llvm::Value* load_bias(ir_builder& ir, const output_parameters& options,
     ir.CreateBr(join);
 
     ir.SetInsertPoint(join);
-    auto* bias = ir.CreatePHI(ir.getFloatTy(), 4, "output.bias");
+    auto* bias = ir.CreatePHI(ir.getFloatTy(), enable_bf16_bias ? 5 : 4, "output.bias");
     bias->addIncoming(number(ir, 0.0), check);
     bias->addIncoming(number(ir, 0.0), dispatch);
     bias->addIncoming(bias_f32, load_f32);
     bias->addIncoming(extended, load_f16);
+
+    if (enable_bf16_bias) {
+        constexpr unsigned bf16_bias_selector = 7;
+        auto* load_bf16 = block(ir, "output.bias.bf16");
+        select->addCase(ir.getInt32(bf16_bias_selector), load_bf16);
+        ir.SetInsertPoint(load_bf16);
+        auto* bf16_bits = load_element(ir, ir.getInt16Ty(), options.bias, index);
+        auto* fp32_bits = ir.CreateShl(ir.CreateZExt(bf16_bits, ir.getInt32Ty()), ir.getInt32(16));
+        auto* bias_bf16 = ir.CreateBitCast(fp32_bits, ir.getFloatTy());
+        ir.CreateBr(join);
+        bias->addIncoming(bias_bf16, load_bf16);
+        ir.SetInsertPoint(join);
+    }
     return bias;
 }
 
@@ -139,10 +152,10 @@ llvm::Value* emit_activation(ir_builder& ir, llvm::Value* value, const output_pa
     return result;
 }
 
-llvm::Value* output_slot(ir_builder& ir, const matrix_view& matrix,
+llvm::Value* output_slot(ir_builder& ir, llvm::Type* element, const matrix_view& matrix,
                          llvm::Value* row, llvm::Value* column) {
     auto* index = ir.CreateAdd(row, ir.CreateMul(column, ir.CreateZExt(matrix.stride, ir.getInt64Ty())));
-    return ir.CreateGEP(ir.getFloatTy(), matrix.base, index);
+    return ir.CreateGEP(element, matrix.base, index);
 }
 
 }
@@ -154,7 +167,8 @@ llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta) {
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
-                 const output_parameters& options, llvm::Value* accumulator) {
+                 const output_parameters& options, llvm::Value* accumulator,
+                 llvm::Type* cd_type, bool enable_bf16_bias) {
     auto* prepare = block(ir, "output.prepare");
     auto* loop = block(ir, "output.loop");
     auto* value = block(ir, "output.value");
@@ -171,7 +185,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     auto* first_column = ir.CreateZExt(lane.output_column, ir.getInt64Ty());
     auto* columns = ir.CreateZExt(size.n, ir.getInt64Ty());
     auto* scale = load_scale(ir, options.scale, row);
-    auto* bias = load_bias(ir, options, lane.batch, row);
+    auto* bias = load_bias(ir, options, lane.batch, row, enable_bf16_bias);
     auto* use_c = output_reads_c(ir, options.beta);
     auto* begin_loop = ir.GetInsertBlock();
     ir.CreateBr(loop);
@@ -194,7 +208,9 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     ir.CreateCondBr(use_c, load_c, store);
 
     ir.SetInsertPoint(load_c);
-    auto* previous = ir.CreateLoad(ir.getFloatTy(), output_slot(ir, c, row, column), true);
+    llvm::Value* previous = ir.CreateLoad(cd_type, output_slot(ir, cd_type, c, row, column), true);
+    if (cd_type->isHalfTy())
+        previous = ir.CreateFPExt(previous, ir.getFloatTy());
     auto* combined = multiply_add(ir, previous, options.beta, scaled);
     ir.CreateBr(store);
 
@@ -203,7 +219,9 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     sum->addIncoming(scaled, value);
     sum->addIncoming(combined, load_c);
     auto* result = emit_activation(ir, ir.CreateFAdd(sum, bias), options);
-    ir.CreateStore(result, output_slot(ir, d, row, column));
+    if (cd_type->isHalfTy())
+        result = ir.CreateFPTrunc(result, cd_type);
+    ir.CreateStore(result, output_slot(ir, cd_type, d, row, column));
     element->addIncoming(ir.CreateAdd(element, ir.getInt32(1)), ir.GetInsertBlock());
     ir.CreateBr(loop);
 

@@ -107,7 +107,7 @@ void emit_lane(llvm::Module& module, const kernel::configuration& config,
     } else {
         auto* vector = llvm::FixedVectorType::get(ir.getFloatTy(), 4);
         auto* accumulator = ir.CreateAlignedLoad(vector, function->getArg(3), llvm::Align(4));
-        ordinary::emit_launch_output(ir, launch, accumulator);
+        ordinary::emit_launch_output(ir, launch, accumulator, config);
     }
     ir.CreateRet(ir.getInt32(1));
 }
@@ -120,16 +120,25 @@ int main(int argc, char** argv)
     llvm::Module module("ordinary-model", context);
     namespace app = tensilelite::app;
     const auto mode = argc >= 2 ? std::string_view(argv[1]) : std::string_view{};
-    const bool gfx90a = argc == 4 && mode == "--optimized-device-ir" &&
-                       std::string_view(argv[3]) == "gfx90a";
+    const auto target_name = argc == 4 ? std::string_view(argv[3]) : std::string_view{};
+    const bool cdna_target = mode == "--optimized-device-ir" &&
+                             (target_name == "gfx90a" || target_name == "gfx942");
 #ifndef TL_ENABLE_LLVM_LDS_PILOT
-    if (gfx90a) return 2;
+    if (cdna_target) return 2;
 #endif
-    if ((argc == 2 || argc == 3 || gfx90a) &&
+    if ((argc == 2 || argc == 3 || cdna_target) &&
         (mode == "--device-ir" || mode == "--optimized-device-ir")) {
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
-        const auto selection = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+        auto selection = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+        constexpr std::string_view bf16_bias_suffix = "-bf16-bias";
+        constexpr std::string_view f16_cd_suffix = "-f16-cd";
+        const bool bf16_bias = selection.ends_with(bf16_bias_suffix);
+        if (bf16_bias)
+            selection.remove_suffix(bf16_bias_suffix.size());
+        const bool f16_cd = selection.ends_with(f16_cd_suffix);
+        if (f16_cd)
+            selection.remove_suffix(f16_cd_suffix.size());
         if (selection == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
@@ -176,10 +185,10 @@ int main(int argc, char** argv)
 #else
             return 2;
 #endif
-        } else if (argc >= 3) {
+        } else if (argc >= 3 && selection != "k0") {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
             unsigned mode = 0;
-            if (llvm::StringRef(argv[2]).getAsInteger(10, mode) ||
+            if (llvm::StringRef(selection).getAsInteger(10, mode) ||
                 mode > static_cast<unsigned>(kernel::global_read_prefetch::two_blocks_ahead))
                 return 2;
             config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(mode);
@@ -187,8 +196,15 @@ int main(int argc, char** argv)
             return 2;
 #endif
         }
+        config.enable_bf16_bias = bf16_bias;
+        if (f16_cd)
+            config.cd = kernel::cd_format::f16;
         if (mode == "--optimized-device-ir") {
-            const auto processor = gfx90a ? kernel::target::gfx90a : kernel::target::gfx950;
+            auto processor = kernel::target::gfx950;
+            if (target_name == "gfx90a")
+                processor = kernel::target::gfx90a;
+            else if (target_name == "gfx942")
+                processor = kernel::target::gfx942;
             ordinary::generate(processor, id, config, &llvm::outs());
             return 0;
         }

@@ -417,7 +417,7 @@ def verify_direct_epilogue_fixture(library):
           "match the scalar oracle with padded outputs.", flush=True)
 
 
-def verify_grouped_k1(library):
+def verify_grouped_k1(library, *, bf16_bias=False):
     launch = launcher(library, 64)
     kernarg_bytes = 144
     for stride in (None, 196):
@@ -426,6 +426,8 @@ def verify_grouped_k1(library):
         problems = [Matrices(Case(1, 0, 0, 1)),
                     Matrices(Case(16, 16, 129, 1)),
                     Matrices(Case(19, 9, 65, 2, beta=2, scale=True, bias_type=4, activation=5))]
+        if bf16_bias:
+            problems.append(Matrices(Case(21, 11, 33, 2, beta=2, scale=True, bias_type=7)))
         groups = sum(((p.case.m + 15) // 16) * ((p.case.n + 15) // 16) * p.case.batches
                      for p in problems)
         launch_packet = grouped_packet([p.packed_args(1) for p in problems], groups,
@@ -478,9 +480,98 @@ def verify_grouped_k1(library):
           flush=True)
 
 
+def verify_k0_bf16_bias(library):
+    launch = launcher(library, 256)
+    cases = (Case(21, 11, 33, 2, beta=2, scale=True, bias_type=7),
+             Case(17, 13, 0, 2, beta=2, bias_type=7),
+             Case(33, 11, 65, 2, beta=2, bias_type=0),
+             Case(19, 9, 65, 1, beta=2, scale=True, bias_type=4, activation=5),
+             Case(5, 11, 17, 1))
+    for case, pointer_array in itertools.product(cases, (False, True)):
+        matrices = Matrices(case)
+        groups = ((case.m + 31) // 32) * ((case.n + 31) // 32) * case.batches
+        packet = matrices.packed_args(groups, pointer_array=pointer_array)
+        for group in range(groups):
+            launch(packet, group)
+        matrices.check_output()
+    print("K0 BF16 bias: strided and pointer-array batches match the scalar GEMM.", flush=True)
+
+
+class F16RoundingMatrices(Matrices):
+    def __init__(self):
+        super().__init__(Case(3, 9, 0, 2, beta=1, bias_type=0), cd_is_f16=True)
+
+    @staticmethod
+    def c_value(batch, row, column):
+        if row == 2:
+            return -65504 if (column + batch) % 2 else 65504
+        return 1.0 + ((batch + row + column) % 2) / 1024
+
+    def bias_value(self, batch, row):
+        return 0.0 if row == 2 else 1 / 2048
+
+
+def verify_f16_cd(library, *, grouped, bf16_bias):
+    tile = 16 if grouped else 32
+    kernarg_bytes = 144 if grouped else 176
+    launch = launcher(library, 64 if grouped else 256)
+    cases = (Case(tile + 2, tile + 3, 65, 2, alpha=0.375, beta=1.25, scale=True,
+                  bias_type=7 if bf16_bias else 4),
+             Case(5, 3, 17, 2, beta=0),
+             Case(3, 7, 95, 2, alpha=0, beta=2))
+    problems = [Matrices(case, cd_is_f16=True) for case in cases] + [F16RoundingMatrices()]
+
+    def group_count(problem):
+        case = problem.case
+        return ((case.m + tile - 1) // tile) * ((case.n + tile - 1) // tile) * case.batches
+
+    def verify_route(selected, packet_for, label):
+        groups = sum(map(group_count, selected))
+        for problem in selected:
+            problem.d[:] = [problem.encode_cd(12345)] * len(problem.d)
+        before = [bytes(problem.d) for problem in selected]
+        for invalid in (0, 2, 0x8002):
+            packet = packet_for(groups, invalid)
+            for group in range(groups + 1):
+                launch(packet, group)
+            if [bytes(problem.d) for problem in selected] != before:
+                raise AssertionError(f"FP16 C/D {label} accepted GSU {invalid}")
+        packet = packet_for(groups, 1)
+        for group in range(groups + 1):
+            launch(packet, group)
+        for problem in selected:
+            problem.check_output()
+
+    for problem in problems:
+        def inline_packet(groups, split):
+            packet = problem.packed_args(groups, gsu=split)
+            return ct.create_string_buffer(packet.raw[:kernarg_bytes], kernarg_bytes) if grouped else packet
+
+        verify_route([problem], inline_packet, "inline")
+        if not grouped:
+            verify_route([problem],
+                         lambda groups, split: problem.packed_args(groups, gsu=split, pointer_array=True),
+                         "pointer-array")
+
+    if grouped:
+        packets = [problem.packed_args(1) for problem in problems]
+        for stride in (None, 196):
+            def grouped_launch(groups, split):
+                return grouped_packet(packets, groups, external_stride=stride, gsu=split,
+                                      kernarg_bytes=kernarg_bytes)
+
+            verify_route(problems, grouped_launch, "packed" if stride is None else "external")
+
+    rounding = problems[-1]
+    expected_ties = (0x3c00, 0x3c02, 0x7bff)
+    if tuple(rounding.d[:3]) != expected_ties:
+        raise AssertionError(f"FP16 C/D failed ties-to-even or max finite: {tuple(rounding.d[:3])}")
+    print("FP16 C/D: scalar results, exact ties, untouched padding, and split rejection", flush=True)
+
+
 def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=0):
     command = [args.program, "--optimized-device-ir", selection]
-    if args.target == "gfx90a":
+    if args.target != "gfx950":
         command.append(args.target)
     device = subprocess.check_output(command, text=True, env=dict(os.environ, PATH=""))
     ir = work / f"host-{selection}.ll"
@@ -535,8 +626,19 @@ def run_replay(args, work):
         print(f"{selection}: full tile, edges, batches, K tails, direct epilogue, and both split-K schedules "
               "match CPU GEMM", flush=True)
         return
+    if args.f16_cd:
+        selection = "k1-f16-cd" if args.k1 else "k0-f16-cd"
+        if args.bf16_bias:
+            selection += "-bf16-bias"
+        library = compile_replay(args, work, selection, 144 if args.k1 else 176)
+        verify_f16_cd(library, grouped=args.k1, bf16_bias=args.bf16_bias)
+        return
     if args.k1:
-        verify_grouped_k1(compile_replay(args, work, "k1", 144))
+        selection = "k1-bf16-bias" if args.bf16_bias else "k1"
+        verify_grouped_k1(compile_replay(args, work, selection, 144), bf16_bias=args.bf16_bias)
+        return
+    if args.bf16_bias:
+        verify_k0_bf16_bias(compile_replay(args, work, "k0-bf16-bias", 176))
         return
 
     for mode in range(3):
@@ -564,6 +666,8 @@ def main():
     for name in ("program", "runtime", "llc", "linker"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
+    parser.add_argument("--bf16-bias", action="store_true")
+    parser.add_argument("--f16-cd", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
     for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
                   "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate",
@@ -572,7 +676,7 @@ def main():
                   "64x64-256-mfma32-direct128-p2", "64x64-256-mfma32-interleaved128-p1",
                   "64x64-256-mfma32-interleaved128-p2", "64x64-256-mfma32-direct128-separate-p1"):
         geometry.add_argument(f"--k0-{shape}", dest="k0_geometry", action="store_const", const=shape)
-    parser.add_argument("--target", choices=("gfx950", "gfx90a"), default="gfx950")
+    parser.add_argument("--target", choices=("gfx950", "gfx90a", "gfx942"), default="gfx950")
     parser.add_argument("--per-module", action="store_true")
     parser.add_argument("--k0-wide-staging", action="store_true")
     parser.add_argument("--early-lds-publish", action="store_true")

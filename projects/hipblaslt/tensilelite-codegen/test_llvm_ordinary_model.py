@@ -31,9 +31,15 @@ def half_bits(value):
     return struct.unpack("<H", struct.pack("<e", value))[0]
 
 
+def bfloat16_bits(value):
+    return struct.unpack("<I", struct.pack("<f", value))[0] >> 16
+
+
 class Matrices:
-    def __init__(self, case, *, operand_alignments=(1, 1)):
+    def __init__(self, case, *, operand_alignments=(1, 1), cd_is_f16=False):
         self.case = case
+        self.cd_storage = ct.c_uint16 if cd_is_f16 else ct.c_float
+        self.encode_cd = half_bits if cd_is_f16 else float
         align_a, align_b = operand_alignments
 
         def round_up(elements, alignment):
@@ -50,11 +56,12 @@ class Matrices:
         self.bias_stride = case.m + 23
         self.a = (ct.c_uint16 * (self.ba * case.batches))()
         self.b = (ct.c_uint16 * (self.bb * case.batches))()
-        self.c = (ct.c_float * (self.bc * case.batches))()
-        self.d = (ct.c_float * (self.bd * case.batches))()
+        self.c = (self.cd_storage * (self.bc * case.batches))()
+        self.d = (self.cd_storage * (self.bd * case.batches))()
         self.scale = (ct.c_float * case.m)(
             *(0.5 if row % 2 else 2.0 for row in range(case.m)))
-        bias_type = ct.c_uint16 if case.bias_type == 4 else ct.c_float
+        encode_bias = {4: half_bits, 7: bfloat16_bits}.get(case.bias_type)
+        bias_type = ct.c_uint16 if encode_bias else ct.c_float
         self.bias = (bias_type * (self.bias_stride * case.batches))()
         # Nonzero padding catches loads that escape the logical matrix bounds.
         for i in range(len(self.a)):
@@ -62,12 +69,12 @@ class Matrices:
         for i in range(len(self.b)):
             self.b[i] = half_bits(-29)
         for i in range(len(self.d)):
-            self.d[i] = 12345
+            self.d[i] = self.encode_cd(12345)
         for batch in range(case.batches):
             for row in range(case.m):
                 bias = self.bias_value(batch, row)
                 self.bias[batch * self.bias_stride + row] = (
-                    half_bits(bias) if case.bias_type == 4 else bias)
+                    encode_bias(bias) if encode_bias else bias)
                 for k in range(case.k):
                     self.a[batch * self.ba + row * self.sa + k] = half_bits(
                         self.a_value(batch, row, k))
@@ -77,8 +84,8 @@ class Matrices:
                         self.b_value(batch, k, column))
             for column in range(case.n):
                 for row in range(case.m):
-                    self.c[batch * self.bc + column * self.sc + row] = self.c_value(
-                        batch, row, column)
+                    self.c[batch * self.bc + column * self.sc + row] = self.encode_cd(
+                        self.c_value(batch, row, column))
 
     @staticmethod
     def a_value(batch, row, k):
@@ -92,9 +99,9 @@ class Matrices:
     def c_value(batch, row, column):
         return (3 * batch + column + 2 * row) % 7 - 3
 
-    @staticmethod
-    def bias_value(batch, row):
-        return (2 * batch + row) % 5 - 2
+    def bias_value(self, batch, row):
+        value = (2 * batch + row) % 5 - 2
+        return value * 0.625 if self.case.bias_type == 7 else value
 
     def packed_args(self, workgroups, gsu=1, pointer_array=False):
         case = self.case
@@ -117,9 +124,10 @@ class Matrices:
                          case.activation)
         if pointer_array:
             tables = []
+            cd_bytes = ct.sizeof(self.cd_storage)
             specifications = (
-                (72, 92, 140, ct.addressof(self.d), self.bd * 4, 12),
-                (80, 100, 148, c_ptr, self.bc * 4, 16),
+                (72, 92, 140, ct.addressof(self.d), self.bd * cd_bytes, 12),
+                (80, 100, 148, c_ptr, self.bc * cd_bytes, 16),
                 (32, 52, 156, a_ptr, self.ba * 2, 4),
                 (40, 60, 164, b_ptr, self.bb * 2, 8),
             )
@@ -136,7 +144,7 @@ class Matrices:
 
     def check_output(self):
         case = self.case
-        expected = [12345] * len(self.d)
+        expected = [self.encode_cd(12345)] * len(self.d)
         for batch in range(case.batches):
             for column in range(case.n):
                 for row in range(case.m):
@@ -150,7 +158,7 @@ class Matrices:
                         value += self.bias_value(batch, row)
                     if case.activation == 5:
                         value = max(0, value)
-                    expected[batch * self.bd + column * self.sd + row] = value
+                    expected[batch * self.bd + column * self.sd + row] = self.encode_cd(value)
         actual = list(self.d)
         assert actual == expected, (
             case, next((i, found, want) for i, (found, want)
