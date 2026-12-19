@@ -1,15 +1,23 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,490 distinct linked binaries**
-that passed functional rocJitsu replay. The count deduplicates by HSACO
-hash across the sweeps. Multiple build modes, storage layouts and
-schedules can produce distinct binaries for the same library solution.
-The new results measure correctness on the CPU.
+targets. The results measure functional correctness in CPU replay.
+
+| Coverage | Current |
+| --- | ---: |
+| Distinct linked binaries passing replay | 1,494 |
+| Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
+| gfx90a grouped source rows accepted in the pinned sample | 6 of 2,200 |
+| Explicit gfx950 Stream-K launch profiles | 11 |
+
+Binary counts deduplicate by linked HSACO hash. Distinct build modes,
+storage layouts and schedules can generate separate binaries for one
+catalog solution.
 
 The integrated generator passed all 165 CTests with device LTO off
 and 163 with it on, plus all 16 benchmark Python unit tests. The two
-gfx1100 runtime-generation tests require device LTO off.
+gfx1100 runtime-generation tests require device LTO off. A separate
+legacy build with LLVM code generation disabled passed all 82 CTests.
 
 | Capability | Reuse and scope | Correctness proof |
 | --- | --- | --- |
@@ -117,7 +125,7 @@ all 33 argument records and the complete numerical replay logs.
 
 ## gfx950 Stream-K launch profiles
 
-Three explicit 160×32 profiles share the traversal, staging, reduction
+The first three explicit 160×32 profiles share the traversal, staging, reduction
 and output builders. They cover one tile per workgroup, persistent
 whole tiles and one tile split across two workgroups. The two-workgroup
 test compares FP32 workspace values as well as the final output and
@@ -298,7 +306,7 @@ All-split and mixed profiles use the same loop for two FP32 partials per
 split tile. Replay checks both partials, final D and arrival counters.
 [All-split report](gfx950-stream-k-split2.md) · [Mixed report](gfx950-stream-k-mixed-split2.md) · [Artifact hashes](stream-k-split2-artifacts.tsv)
 
-The grouped gfx90a sample now admits two of 2,200 rows. The HHS row
+The two K-contiguous gfx90a grouped kernels at DepthU32 share the same GEMM code. The HHS row
 reuses K1's FP16 output and gives the existing C and D addresses FP16
 metadata, with the same 144-byte layout. The packed and external route
 checks preserve the argument records and their guards.
@@ -323,5 +331,10 @@ four of 2,200. Both reuse the existing K1 builders.
 [Next catalog candidates and open checks](next-catalog-coverage.md)
 
 The final generator also reproduced the complete assembly for every
-previously accepted row in the audit, 388 comparisons across the two
+previously accepted row in the audit, 392 comparisons across the two
 LTO builds. [Per-row assembly hashes](catalog-existing-assembly-parity.tsv)
+
+Two further gfx90a HSS catalog rows select the existing A-free K1
+builders with B contiguous along K or N. Both selected binaries match the prior
+CPU-tested named artifacts in each build.
+[A-free HSS report](gfx90a-k1-a-free-hss.md) · [Linked hashes](gfx90a-k1-a-free-linked.tsv)

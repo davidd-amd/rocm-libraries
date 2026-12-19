@@ -1,6 +1,6 @@
 # gfx950 Stream-K with DepthU128
 
-The standalone LLVM generator can run the pinned HSS Origami writer's two- and three-way partial schedules with 13,188 bytes of LDS and zero scratch. It keeps the writer's 128-element scheduling blocks and stages the data in 32-element blocks through one LDS bank. The original uses 54,784 bytes of LDS and zero scratch. Both forms pass exact CPU replay. The experiment leaves physical GPU correctness, forward progress and timing to device validation.
+The standalone LLVM generator can run the pinned HSS Origami writer's two- and three-way partial schedules with 13,188 bytes of LDS and zero scratch. It keeps the writer's 128-element scheduling blocks and stages the data in 32-element blocks through one LDS bank. The original uses 54,784 bytes of LDS and zero scratch. Both forms pass exact CPU replay. With compact LDS enabled, both use 12,292 bytes and retain zero scratch. The experiment leaves physical GPU correctness, forward progress and timing to device validation.
 
 ## Request and reuse
 
