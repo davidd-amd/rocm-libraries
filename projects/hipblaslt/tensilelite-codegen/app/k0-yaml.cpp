@@ -185,8 +185,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("GlobalSplitU", fields.global_split);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         const bool gfx942 = context && context->read_gfx942_depth128;
+        const bool gfx90a_grouped = context && context->read_gfx90a_grouped;
         if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
-                        context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942)) {
+                        context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942 || gfx90a_grouped)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
             io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
@@ -212,7 +213,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("PackedC0IndicesX", fields.packed_c0);
             io.mapOptional("PackedC1IndicesX", fields.packed_c1);
         }
-        if (gfx942 || (context && context->read_gfx90a_geometry)) {
+        if (gfx942 || gfx90a_grouped || (context && context->read_gfx90a_geometry)) {
             io.mapOptional("SourceSwap", fields.source_swap);
             io.mapOptional("StaggerU", fields.stagger);
             io.mapOptional("StaggerUStride", fields.stagger_stride);
@@ -221,7 +222,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AdaptiveGemmNTAB", fields.adaptive_ntab);
             io.mapOptional("CustomKernelName", fields.custom_kernel);
         }
-        if (gfx942) {
+        if (gfx942 || gfx90a_grouped) {
             io.mapOptional("InternalSupportParams", fields.internal_support);
             io.mapOptional("SpaceFillingAlgo", fields.space_filling);
             io.mapOptional("_staggerStrideShift", fields.stagger_shift);
@@ -240,8 +241,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_library& library) {
         io.mapRequired("ArchitectureName", library.architecture);
         auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
-        if (context && context->mode == tensilelite::app::catalog_mode::grouped)
-            context->read_gfx90a_grouped = library.architecture == "gfx90a";
+        if (context && context->mode == tensilelite::app::catalog_mode::grouped &&
+            library.architecture == "gfx90a") {
+            context->read_gfx90a_grouped = true;
+            io.mapOptional("LibraryType", library.library_type);
+        }
         if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.architecture == "gfx90a") {
             context->read_gfx90a_geometry = true;
             io.mapOptional("LibraryType", library.library_type);
@@ -322,8 +326,8 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped, bo
         throw std::runtime_error("K1 ProblemType requires strided batching, GroupedGemm and SupportUserArgs");
     if (grouped && !gfx90a_grouped && (a_free || b_reduction))
         throw std::runtime_error("K1 catalog requires A contiguous along K and B contiguous along N");
-    if (gfx90a_grouped && (a_free || !b_reduction || destination_type != fp32))
-        throw std::runtime_error("gfx90a K1 requires K-contiguous A and B and FP32 C/D");
+    if (gfx90a_grouped && (a_free || !b_reduction))
+        throw std::runtime_error("gfx90a K1 requires K-contiguous A and B");
     if (gfx90a_grouped &&
         (!problem.universal_args.value_or(true) || !problem.use_beta ||
          !problem.high_precision_accumulation || problem.stochastic_rounding ||
@@ -632,6 +636,32 @@ void require_gfx90a_grouped_geometry(const k0_yaml_geometry& selected, const k0_
         throw std::runtime_error("gfx90a K1 requires the verified standalone v3 GridBased schedule");
 }
 
+void require_gfx90a_grouped_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
+    const auto& defaults = library.defaults;
+    constexpr auto name = "gfx90a K1 HHS";
+    const auto& support = selected.internal_support ? selected.internal_support : defaults.internal_support;
+    const auto& curve = selected.space_filling ? selected.space_filling : defaults.space_filling;
+    if (library.library_type != "GridBased" || (curve && !curve->empty()) ||
+        (support && (support->version.value_or(3) != 3 || !support->universal || !support->custom_mapping ||
+                     !support->user_gsu || support->use_sfc)))
+        throw std::runtime_error("gfx90a K1 HHS requires the GridBased v3 launch packet");
+    const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
+    if (required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
+        (!accumulation.empty() && accumulation != "null") ||
+        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
+        required_geometry(selected.split_round_robin, defaults.split_round_robin,
+                          "GlobalSplitUWorkGroupMappingRoundRobin", name) ||
+        required_geometry(selected.stagger, defaults.stagger, "StaggerU", name) != 0 ||
+        required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name) != 0 ||
+        required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name) != 1 ||
+        selected.stagger_shift.value_or(defaults.stagger_shift.value_or(0)) != 0 ||
+        !required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) ||
+        !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
+        selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
+        selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
+        throw std::runtime_error("gfx90a K1 HHS requires the verified non-coalesced single-split schedule with stagger disabled");
+}
+
 void require_gfx90a_mfma32_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
     constexpr kernel::operand_layout layout{kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
     if (contract.operands != layout || contract.ab != kernel::ab_format::f16 ||
@@ -855,6 +885,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     }
     if (gfx90a_grouped)
         require_gfx90a_grouped_geometry(selected, library.defaults);
+    const bool gfx90a_grouped_hhs = gfx90a_grouped && contract->cd == kernel::cd_format::f16;
+    if (gfx90a_grouped_hhs)
+        require_gfx90a_grouped_hhs_source(library, selected);
     const bool preshuffled_a = contract && contract->operands.preshuffled();
     if (preshuffled_a &&
         (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||
@@ -896,6 +929,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request);
+    if (gfx90a_grouped_hhs)
+        mapped = {"k1-32x32-mfma16-hhs", k1_gfx90a_hhs_request};
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;

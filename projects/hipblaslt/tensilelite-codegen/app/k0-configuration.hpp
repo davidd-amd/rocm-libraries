@@ -158,19 +158,8 @@ constexpr codegen::layout_view k0_narrow_split_layout(kernel::ab_format ab) {
     return ab == kernel::ab_format::f16 ? k0_hhs_argument_layout : k0_bbs_argument_layout;
 }
 
-constexpr bool same_k0_packet_shape(codegen::layout_view candidate) {
-    const codegen::layout_view ordinary = k0_launch_argument_layout;
-    return ordinary.segment_bytes == candidate.segment_bytes &&
-           ordinary.payload_bytes == candidate.payload_bytes &&
-           ordinary.segment_alignment == candidate.segment_alignment &&
-           std::ranges::equal(ordinary.slots, candidate.slots, [](auto lhs, auto rhs) {
-               return lhs.argument.name == rhs.argument.name && lhs.offset == rhs.offset &&
-                      codegen::bytes(lhs.argument.type) == codegen::bytes(rhs.argument.type);
-           });
-}
-
-static_assert(same_k0_packet_shape(k0_hhs_argument_layout));
-static_assert(same_k0_packet_shape(k0_bbs_argument_layout));
+static_assert(same_gemm_packet_shape(k0_launch_argument_layout, k0_hhs_argument_layout));
+static_assert(same_gemm_packet_shape(k0_launch_argument_layout, k0_bbs_argument_layout));
 
 constexpr bool supports_k0_depth64(unsigned solution_index) {
     return solution_index == k0_request.solution_index

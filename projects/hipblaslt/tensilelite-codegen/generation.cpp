@@ -43,6 +43,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k1_16x32_mfma16_request.options;
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
+        else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_request.solution_index)
+            wide_tile = &app::k1_gfx90a_hhs_configuration;
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx90a) {
         wide_tile = app::gfx90a_mfma_32x32x8_config(selection.solution_index);
@@ -144,6 +146,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const auto& config=selection.options?*selection.options:*expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (expected == &app::k1_gfx90a_hhs_configuration &&
+        (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
+         config.operands != expected->operands || config.enable_bf16_bias ||
+         config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx90a K1 HHS requires FP16 A/B/C/D, K-contiguous operands and prefetch 2"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
         app::is_gfx942_hhs_depth128_solution(selection.solution_index) &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||

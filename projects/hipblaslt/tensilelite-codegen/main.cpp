@@ -127,6 +127,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0-64x16-mfma16-fp8-b --target gfx942 --output PATH\n"
                      <<"       Append -scaled to a gfx942 FP8 configuration to use the scalar-scale launch packet\n"
                      <<"       generator --emit-config k1-32x32-mfma16|k1-16x32-mfma16|k1-32x16-mfma16 --target gfx90a|gfx942|gfx950 --output PATH [--prefetch 0|1|2]\n"
+                     <<"       generator --emit-config k1-32x32-mfma16-hhs --target gfx90a --output PATH\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64]\n"
@@ -279,6 +280,7 @@ int main(int argc,char** argv) {
                     return app::k0_gfx942_mfma16_request((*tile)[0], (*tile)[1], 128);
             }
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
+            if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (config == "k1-16x32-mfma16") return app::k1_16x32_mfma16_request;
             if (config == "k1-32x16-mfma16") return app::k1_32x16_mfma16_request;
             return std::nullopt;

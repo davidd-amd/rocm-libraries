@@ -2059,6 +2059,7 @@ struct grouped_replay_options {
     operand_layout operands{};
     matrix_storage output = matrix_storage::f32;
     bool bf16_inputs = false;
+    bool verify_record_workspace = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2112,6 +2113,16 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         inputs.push_back(packet);
     }
     const k1_bench::grouped_launch grouped(inputs, route, options.tile);
+    constexpr std::size_t record_guard_words = 4;
+    constexpr std::size_t record_guard_bytes = record_guard_words * sizeof(std::uint32_t);
+    const auto workspace_address = record_base - record_guard_bytes;
+    std::vector<std::uint32_t> guarded_records;
+    if (options.verify_record_workspace) {
+        const auto payload_words = (grouped.records.size() + sizeof(std::uint32_t) - 1) / sizeof(std::uint32_t);
+        guarded_records.assign(payload_words + 2 * record_guard_words, 0x51a732e9u);
+        auto payload = std::as_writable_bytes(std::span(guarded_records)).subspan(record_guard_bytes);
+        std::ranges::copy(grouped.records, payload.begin());
+    }
     auto packet = grouped.arguments(record_base);
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
@@ -2149,7 +2160,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                 : k1_bench::config.max_workgroup_size * waves;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), physical_groups,
            threads, [&](const auto& upload) {
-        upload(std::span(grouped.records), record_base);
+        if (guarded_records.empty())
+            upload(std::span(grouped.records), record_base);
+        else
+            upload(std::as_bytes(std::span(guarded_records)), workspace_address);
         for (std::size_t i = 0; i < workloads.size(); ++i) {
             const auto put = [&](const auto& buffer, unsigned matrix) {
                 const auto bytes = std::as_bytes(std::span(buffer));
@@ -2171,6 +2185,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 outputs[i].upload_to(upload);
         }
     }, [&](const auto& read) {
+        for (std::size_t i = 0; i < guarded_records.size(); ++i)
+            if (std::bit_cast<std::uint32_t>(read(workspace_address + i * sizeof(std::uint32_t))) != guarded_records[i])
+                throw std::runtime_error("grouped argument workspace changed at word " + std::to_string(i));
         for (std::size_t i = 0; i < workloads.size(); ++i)
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
@@ -2253,6 +2270,25 @@ void check_grouped_bundle_fixtures(const char* profile, const char* image, const
                       {.mode = grouped_case::wrong_second_bias, .fractional_rng = &random,
                        .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
                            .output = precision.output, .bf16_inputs = precision.bf16_inputs});
+    }
+}
+
+void check_gfx90a_k1_hhs_workspace(const char* profile, const char* image, const char* symbol)
+{
+    for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        for (const bool prefix : {false, true}) {
+            std::mt19937 random(902);
+            grouped_replay_options options{.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                .high_addresses = true, .tile = {32, 32}, .target = ROCJITSU_CODE_TARGET_GFX90A,
+                .operands = parse_operand_layout("b-k"), .output = matrix_storage::f16,
+                .verify_record_workspace = true};
+            if (prefix)
+                options.mapping = grouped_mapping{7, 8, {1, 110}};
+            check_grouped(profile, image, symbol, k1_bench::skewed_workloads, route, options);
+            std::cout << (prefix ? "prefix" : "full") << " dispatch preserved "
+                      << (route == k1_bench::route::packed ? "packed" : "external")
+                      << " argument records and both workspace guards\n";
+        }
     }
 }
 
@@ -2443,6 +2479,11 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k1-hhs-workspace") {
+            check_gfx90a_k1_hhs_workspace(argv[1], argv[2], argv[3]);
+            return 0;
+        }
+
         if (argc == 10 && std::string_view(argv[4]) == "--gfx942-hhs-depth128") {
             const auto rows = static_cast<unsigned>(std::stoul(argv[5]));
             const auto columns = static_cast<unsigned>(std::stoul(argv[6]));

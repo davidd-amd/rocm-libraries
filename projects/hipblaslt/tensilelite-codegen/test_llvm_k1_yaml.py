@@ -227,7 +227,7 @@ def verify_gfx90a_catalog(args, work):
     for old, new, reason in (
         ("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]", b"K-contiguous A and B"),
         ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]", b"K-contiguous A and B"),
-        ("DestDataType: 0", "DestDataType: 4", b"FP32 C/D"),
+        ("DestDataType: 0", "DestDataType: 7", b"matching FP32 or FP16 C/D"),
         ("UseBeta: true", "UseBeta: false", b"standalone v3 beta"),
         ("UseBias: 1", "UseBias: 0", b"standalone v3 beta"),
         ("UseBias: 1", "UseBias: 1\n  UseUniversalArgs: false", b"standalone v3 beta"),
@@ -244,6 +244,75 @@ def verify_gfx90a_catalog(args, work):
             raise ValueError(f"gfx90a grouped emission accepted catalog mutation {new!r}")
 
 
+def verify_gfx90a_hhs_catalog(args, work):
+    fixture = (GFX90A_CATALOG.replace("ArchitectureName: gfx90a", "ArchitectureName: gfx90a\nLibraryType: GridBased")
+               .replace("DestDataType: 0", "DestDataType: 4")
+               .replace("GlobalSplitU: 1", """GlobalSplitU: 1
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  StaggerU: 0
+  StaggerUStride: 0
+  StaggerUMapping: 1""")
+               .replace("NumThreads: 256", "NumThreads: 256\n  SourceSwap: true"))
+    path = work / "gfx90a-hhs.yaml"
+    path.write_text(fixture)
+    env = dict(os.environ, PATH="")
+    source, named, legacy = (work / f"hhs-{kind}.s" for kind in ("catalog", "named", "legacy"))
+    config = "k1-32x32-mfma16-hhs"
+    named_cli = [args.program, "--emit-config", config, "--target", "gfx90a", "--output"]
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    index = ["--solution-index", "2"]
+    abi = ["--launch-abi", "standalone-v3"]
+    subprocess.run([*emit, source, *abi, *index], check=True, env=env)
+    subprocess.run([*named_cli, named], check=True, env=env)
+    subprocess.run([args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a",
+                    "--output", legacy, "--operand-layout", "b-k", "--cd-format", "f16"], check=True, env=env)
+    require_equal_bytes(named.read_bytes().partition(b".amdgpu_metadata")[0],
+                        legacy.read_bytes().partition(b".amdgpu_metadata")[0], "gfx90a HHS K1 code and descriptor")
+    expected = metadata_contract(assemble(args, args.reference, work / "hhs-reference.o"))
+    expected["kernel"]["max_flat_workgroup_size"] = "256"
+    expected["args"] = [{**field, "value_type": "f16"} if field["name"] in ("C", "D") else field
+                        for field in expected["args"]]
+    verify_cdna_pair(args, source, named, expected, 144, 12928, target="gfx90a")
+    if args.rocjitsu_runner:
+        replay_gfx90a(args, source.with_suffix(".o"), expected,
+                      "--k1-operand-layout", "gfx90a", "b-k", "32x32", "f16", "f16")
+        replay_gfx90a(args, source.with_suffix(".o"), expected, "--gfx90a-k1-hhs-workspace")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path], env=env))
+    row, = report["solutions"]
+    if (row["status"], row["configuration"], row["cd_format"], report["launch_abi"]) != (
+            "accepted", config, "f16", "standalone-v3"):
+        raise ValueError("gfx90a grouped catalog did not select the typed FP16 ABI")
+
+    rejected = work / "hhs-rejected.s"
+    mismatch = [args.program, "--emit-config", config, "--target", "gfx942", "--output", rejected]
+    for options in (mismatch, [*named_cli, rejected, "--operand-layout", "a-free"],
+                    [*named_cli, rejected, "--prefetch", "1"],
+                    [*named_cli, rejected, "--ab-format", "bf16"]):
+        run = subprocess.run(options, capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx90a HHS named configuration accepted {options}")
+    for options in ([], ["--launch-abi", "universal-v2"]):
+        run = subprocess.run([*emit, rejected, *index, *options], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or b"requires --launch-abi" not in run.stderr:
+            raise ValueError("gfx90a HHS selection accepted an unverified packet version")
+    for old, new, reason in (
+        ("LibraryType: GridBased", "LibraryType: Equality", b"GridBased v3 launch packet"),
+        ("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true", b"non-coalesced single-split"),
+        ("SourceSwap: true", "SourceSwap: false", b"non-coalesced single-split"),
+        ("StaggerU: 0", "StaggerU: 32", b"stagger disabled"),
+        ("WorkGroupMapping: 8", "WorkGroupMapping: 1", b"GridBased schedule"),
+        ("UseBias: 1", "UseBias: 0", b"standalone v3 beta"),
+        ("StaggerUMapping: 1", "StaggerUMapping: 1\n  InternalSupportParams: {KernArgsVersion: 2}",
+         b"GridBased v3 launch packet"),
+    ):
+        path.write_text(fixture.replace(old, new, 1))
+        run = subprocess.run([*emit, rejected, *index, *abi], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx90a HHS catalog accepted {new!r} with {run.stderr!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
@@ -253,8 +322,11 @@ def main():
     args = parser.parse_args()
     validate_gfx90a_replay_arguments(parser, args)
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
-        verify = verify_gfx90a_catalog if args.target == "gfx90a" else verify_catalog
-        verify(args, Path(work))
+        if args.target == "gfx90a":
+            verify_gfx90a_catalog(args, Path(work))
+            verify_gfx90a_hhs_catalog(args, Path(work))
+        else:
+            verify_catalog(args, Path(work))
 
 
 if __name__ == "__main__":

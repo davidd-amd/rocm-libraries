@@ -24,8 +24,6 @@ inline constexpr auto k0_launch_fields=[] {
 inline constexpr codegen::Layout<k0_launch_fields.size()> k0_launch_argument_layout =
     codegen::make_packed_launch_argument_layout(k0_launch_fields);
 
-enum class matrix_launch_field : std::size_t { a = 8, b = 9, d = 16, c = 17 };
-
 constexpr auto k0_argument_layout(codegen::Value ab, codegen::Value cd) {
     auto fields = k0_launch_fields;
     const auto set_type = [&](matrix_launch_field field, codegen::Value type) {

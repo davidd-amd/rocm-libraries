@@ -37,6 +37,24 @@ inline constexpr kernel::request k1_16x32_mfma16_request{
 inline constexpr kernel::request k1_32x16_mfma16_request{
     kernel::target::gfx950, 19, k1_mfma16_configuration({32, 16}), kernel::configuration_id::k1};
 
+inline constexpr auto k1_hhs_launch_argument_layout = [] {
+    auto fields = gemm_launch_fields;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
+    return codegen::make_packed_launch_argument_layout(fields);
+}();
+static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_hhs_launch_argument_layout));
+
+inline constexpr auto k1_gfx90a_hhs_configuration = [] {
+    auto config = k1_mfma16_configuration({32, 32});
+    config.operands.b = kernel::contiguous_axis::reduction;
+    config.cd = kernel::cd_format::f16;
+    config.launch_layout = k1_hhs_launch_argument_layout;
+    return config;
+}();
+inline constexpr kernel::request k1_gfx90a_hhs_request{
+    kernel::target::gfx90a, 20, k1_gfx90a_hhs_configuration, kernel::configuration_id::k1};
+
 inline constexpr auto k1_32x16_wmma32_configuration = [] {
     auto config = k1_configuration;
     config.macro_tile = {32, 16};

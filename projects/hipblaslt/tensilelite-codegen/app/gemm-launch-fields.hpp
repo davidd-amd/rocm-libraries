@@ -7,6 +7,18 @@
 
 namespace tensilelite::app {
 
+enum class matrix_launch_field : std::size_t { a = 8, b = 9, d = 16, c = 17 };
+
+constexpr bool same_gemm_packet_shape(codegen::layout_view reference, codegen::layout_view candidate) {
+    return reference.segment_bytes == candidate.segment_bytes &&
+           reference.payload_bytes == candidate.payload_bytes &&
+           reference.segment_alignment == candidate.segment_alignment &&
+           std::ranges::equal(reference.slots, candidate.slots, [](auto lhs, auto rhs) {
+               return lhs.argument.name == rhs.argument.name && lhs.offset == rhs.offset &&
+                      codegen::bytes(lhs.argument.type) == codegen::bytes(rhs.argument.type);
+           });
+}
+
 inline constexpr std::array<codegen::Argument, 22> gemm_base_launch_fields{{
     {"Gemm info", codegen::Value::U32},
     {"kernel info0", codegen::Value::U32},
