@@ -294,6 +294,9 @@ The mixed split-2 profile uses whole tiles at the beginning and
 two-way partial tiles at the end, matching the original host's split
 override. Allocate the workspace and arrival words for the partial
 tiles. Whole tiles take the same output path without using those slots.
+The split-3 profile gives each tile three parts. It reads all three
+FP32 workspace slots in part order so the sum is independent of which part
+arrives last. It requires at least three K blocks per tile.
 The catalog reader continues to reject Stream-K entries.
 
 ```sh
@@ -304,6 +307,7 @@ generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic --target gfx950 --ou
 generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic-pair --target gfx950 --output dynamic-pair.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-split2 --target gfx950 --output split2.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-mixed-split2 --target gfx950 --output mixed-split2.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-split3 --target gfx950 --output split3.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 
