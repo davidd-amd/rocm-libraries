@@ -65,6 +65,110 @@ struct stream_k_loop {
     llvm::BasicBlock* header = nullptr;
 };
 
+gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& config,
+                                 llvm::Value* kernarg, llvm::Function* entry, llvm::Value* workgroup,
+                                 llvm::Value* workitem, llvm::BasicBlock* done,
+                                 llvm::Function* tile_count, matrix_instruction instruction,
+                                 llvm::BasicBlock*& next_item) {
+    constexpr unsigned num_queues = stream_k::gfx950_queue_count;
+    constexpr unsigned queue_stride = stream_k::gfx950_queue_stride;
+    auto* one = ir.getInt32(1);
+    auto* zero = ir.getInt32(0);
+    auto* i32 = ir.getInt32Ty();
+    auto* i64 = ir.getInt64Ty();
+    const auto word = [&](std::size_t offset) {
+        constexpr auto schedule = app::stream_k_launch_argument_layout.slots[app::stream_k_word_index];
+        auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(schedule.offset + offset));
+        return ir.CreateAlignedLoad(i32, address, llvm::Align(4));
+    };
+    const auto match = [&](llvm::Value* value, llvm::Value* expected) {
+        return ir.CreateICmpEQ(value, expected);
+    };
+    const auto round_up = [&](llvm::Value* extent, unsigned tile) {
+        return ir.CreateUDiv(ir.CreateAdd(ir.CreateZExt(extent, i64), ir.getInt64(tile - 1)), ir.getInt64(tile));
+    };
+    auto args = load_arguments(ir, config.launch_layout, kernarg, entry->getArg(0), one);
+    constexpr auto flags_slot = app::stream_k_launch_argument_layout.slots[app::stream_k_flags_index];
+    auto* flags_address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(flags_slot.offset));
+    auto* flags = ir.CreateAlignedLoad(ir.getPtrTy(1), flags_address, llvm::Align(8));
+    auto* items = word(offsetof(stream_k::dynamic_words, total_items));
+    auto* grid = word(offsetof(stream_k::dynamic_words, workgroups));
+    auto* iterations = ir.CreateTrunc(round_up(args.size.k, config.depth_u), i32);
+    auto* splits = ir.CreateSelect(ir.CreateICmpULT(iterations, ir.getInt32(2)), one, ir.getInt32(2));
+    auto* planes = ir.CreateMul(round_up(args.size.m, config.macro_tile[0]),
+                               round_up(args.size.n, config.macro_tile[1]));
+    auto* tiles = ir.CreateMul(planes, ir.CreateZExt(args.size.batches, i64));
+    auto* valid = launch_valid(ir, args);
+    for (auto* condition : {
+             match(entry->getArg(0), one), match(entry->getArg(1), zero),
+             match(entry->getArg(2), ir.getInt32(stream_k::gfx950_xcc_mapping)),
+             match(entry->getArg(3), grid),
+             match(word(offsetof(stream_k::dynamic_words, stream_tiles_and_mode)), ir.getInt32(stream_k::hybrid_dynamic)),
+             match(word(offsetof(stream_k::dynamic_words, iterations_per_tile)), iterations),
+             match(word(offsetof(stream_k::dynamic_words, splits)), splits),
+             match(word(offsetof(stream_k::dynamic_words, iterations_per_item)), ir.CreateUDiv(iterations, splits)),
+             ir.CreateICmpNE(iterations, zero), ir.CreateICmpUGE(grid, ir.getInt32(num_queues)),
+             ir.CreateICmpULE(grid, items), ir.CreateICmpULT(workgroup, grid),
+             ir.CreateICmpULE(planes, ir.getInt64(0xffffffffu)),
+             ir.CreateICmpULE(ir.CreateAdd(ir.CreateZExt(grid, i64), ir.CreateZExt(items, i64)),
+                              ir.getInt64(0xffffffffu)),
+             match(tiles, ir.CreateZExt(items, i64)), ir.CreateIsNotNull(flags),
+             match(ir.CreateAnd(ir.CreatePtrToInt(flags, i64), ir.getInt64(queue_stride - 1)), ir.getInt64(0)),
+         })
+        valid = ir.CreateAnd(valid, condition);
+
+    auto* setup = region(ir, "stream.k.queue.setup");
+    next_item = region(ir, "stream.k.queue.next");
+    auto* pop = region(ir, "stream.k.queue.pop");
+    auto* broadcast = region(ir, "stream.k.queue.broadcast");
+    auto* tile_region = region(ir, "stream.k.queue.tile");
+    ir.CreateCondBr(valid, setup, done);
+    ir.SetInsertPoint(setup);
+    auto* queue = ir.CreateURem(workgroup, ir.getInt32(num_queues));
+    auto* counter = ir.CreateGEP(ir.getInt8Ty(), flags, ir.CreateMul(queue, ir.getInt32(queue_stride)));
+    const auto count = [&](llvm::Value* total) {
+        auto* base = ir.CreateUDiv(total, ir.getInt32(num_queues));
+        auto* remainder = ir.CreateURem(total, ir.getInt32(num_queues));
+        auto* extra = ir.CreateZExt(ir.CreateICmpULT(queue, remainder), i32);
+        return ir.CreateAdd(base, extra);
+    };
+    auto* limit = ir.CreateSub(ir.CreateAdd(count(items), count(grid)), one);
+    auto* mailbox = new llvm::GlobalVariable(*entry->getParent(), i32, false,
+        llvm::GlobalValue::InternalLinkage, llvm::UndefValue::get(i32), "stream.k.queue.mailbox", nullptr,
+        llvm::GlobalValue::NotThreadLocal, 3);
+    mailbox->setAlignment(llvm::Align(4));
+    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    ir.CreateBr(next_item);
+
+    ir.SetInsertPoint(next_item);
+    ir.CreateCondBr(match(workitem, zero), pop, broadcast);
+    ir.SetInsertPoint(pop);
+    const auto agent = ir.getContext().getOrInsertSyncScopeID("agent");
+    auto* ticket = ir.CreateAtomicRMW(llvm::AtomicRMWInst::UIncWrap, counter, limit, llvm::Align(4),
+                                      llvm::AtomicOrdering::Monotonic, agent);
+    ir.CreateAlignedStore(ticket, mailbox, llvm::Align(4));
+    ir.CreateBr(broadcast);
+
+    ir.SetInsertPoint(broadcast);
+    emit_workgroup_barrier(ir, workgroup_memory::lds);
+    auto* read = ir.CreateAlignedLoad(i32, mailbox, llvm::Align(4));
+    auto* index = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_readfirstlane, {i32}, {read});
+    emit_workgroup_barrier(ir, workgroup_memory::lds);
+    auto* interleaved = ir.CreateAdd(ir.CreateMul(ir.CreateZExt(index, i64), ir.getInt64(num_queues)),
+                                    ir.CreateZExt(queue, i64));
+    ir.CreateCondBr(ir.CreateICmpULT(interleaved, ir.CreateZExt(items, i64)), tile_region, done);
+
+    ir.SetInsertPoint(tile_region);
+    // With one worker per tile, the writer matches the contiguous static XCD remap.
+    auto* prefix = ir.CreateAdd(ir.CreateMul(queue, ir.CreateUDiv(items, ir.getInt32(num_queues))),
+        ir.CreateIntrinsic(llvm::Intrinsic::umin, {i32}, {queue, ir.CreateURem(items, ir.getInt32(num_queues))}));
+    auto* contiguous = ir.CreateAdd(prefix, index);
+    auto* tile = ir.CreateSelect(match(grid, items), contiguous, ir.CreateTrunc(interleaved, i32));
+    const auto lane = emit_traversal(ir, config, tile, workitem,
+        args.size.m, args.size.n, one, zero, tile_count, instruction);
+    return {{args, tile, {}, nullptr}, lane};
+}
+
 constexpr unsigned stream_k_pair_splits = 2;
 constexpr unsigned stream_k_pair_blocks = 4;
 constexpr unsigned stream_k_pair_gsu = stream_k_pair_splits | k0_gsu_encoding.coalesced_k;
@@ -386,6 +490,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     llvm::Value* packed_gsu = entry->getArg(1);
     const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
     const bool tree_pair = config.schedule == kernel::tile_schedule::stream_k_tree_pair;
+    const bool dynamic_queue = config.schedule == kernel::tile_schedule::stream_k_dynamic;
     if (stream_k_launch)
         packed_gsu = ir.getInt32(tree_pair ? stream_k_pair_gsu : 1);
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
@@ -397,7 +502,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
     stream_k_loop persistent_tiles;
     stream_k_peer peer{};
-    auto launch = tree_pair
+    llvm::BasicBlock* next_item = nullptr;
+    auto launch = dynamic_queue
+        ? emit_stream_k_dynamic(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, next_item)
+        : tree_pair
         ? emit_stream_k_tree_pair(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, peer)
         : stream_k_launch
         ? emit_stream_k_whole_tile(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, persistent_tiles)
@@ -502,7 +610,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         launch.lane.split_count = ir.getInt32(1);
     }
     emit_launch_output(ir, launch, acc, config);
-    if (persistent_tiles.tile) {
+    if (next_item) {
+        emit_workgroup_barrier(ir, workgroup_memory::lds);
+        ir.CreateBr(next_item);
+    } else if (persistent_tiles.tile) {
         auto* next = ir.CreateAdd(persistent_tiles.tile, persistent_tiles.grid, "stream.k.next.tile");
         auto* synchronize = region(ir, "stream.k.next.tile.synchronize");
         ir.CreateCondBr(ir.CreateICmpULT(next, persistent_tiles.count), synchronize, done);
@@ -603,6 +714,7 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_static: symbol = "tensilelite_stream_k5_static"; break;
         case kernel::tile_schedule::stream_k_persistent: symbol = "tensilelite_stream_k5_persistent"; break;
         case kernel::tile_schedule::stream_k_tree_pair: symbol = "tensilelite_stream_k5_tree_pair"; break;
+        case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         }
         break;
     case kernel::configuration_id::k1:

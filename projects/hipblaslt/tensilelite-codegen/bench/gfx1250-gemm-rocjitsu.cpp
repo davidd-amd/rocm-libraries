@@ -674,6 +674,109 @@ void check_gfx950_stream_k(const char* profile, const char* image, const char* s
     }
 }
 
+void check_gfx950_stream_k_dynamic(const char* profile, const char* image, const char* symbol,
+                                  bool rejected)
+{
+    namespace stream_k = tensilelite::stream_k;
+    constexpr auto geometry = k0_bench::stream_k::geometry;
+    constexpr auto flag_address = k0_bench::stream_k::flag_address;
+    constexpr std::uint64_t workspace_address = 0x900000;
+    enum class mode { valid, mixed, all_partial, static_mode, invalid_xcc, null_flags, short_grid };
+    struct test_case {
+        k0_bench::workload problem;
+        unsigned grid;
+        mode packet = mode::valid;
+    };
+    constexpr test_case valid_cases[]{
+        {{"eight-full-tiles", 640, 64, 64}, 8},
+        {{"contiguous-tile-remap", 641, 33, 65, 1, 0, 0, 0, 0, -0.5f}, 10},
+        {{"more-tiles-than-workgroups", 641, 63, 97, 2, 0, 0, 0, 0, 2}, 9},
+    };
+    constexpr test_case invalid_cases[]{
+        {{"mixed-partial-and-whole", 641, 33, 65}, 8, mode::mixed},
+        {{"all-partial", 641, 33, 65}, 8, mode::all_partial},
+        {{"static-alias-words", 641, 33, 65}, 8, mode::static_mode},
+        {{"unsupported-xcd-count", 641, 33, 65}, 8, mode::invalid_xcc},
+        {{"null-flags-pointer", 641, 33, 65}, 8, mode::null_flags},
+        {{"fewer-workgroups-than-queues", 641, 33, 65}, 7, mode::short_grid},
+    };
+    const auto cases = rejected ? std::span<const test_case>(invalid_cases)
+                                : std::span<const test_case>(valid_cases);
+    for (const auto& [workload, grid, test_mode] : cases) {
+        auto data = k0_bench::problem(workload);
+        auto& args = data.args;
+        args.groups = (args.m + geometry.rows - 1) / geometry.rows *
+            ((args.n + geometry.columns - 1) / geometry.columns) * args.batches;
+        args.a = a_base;
+        args.b = b_base;
+        args.c = c_base;
+        args.d = d_base;
+        auto packet = k0_bench::stream_k::pack(args, {});
+        // Hybrid slot aliases, with host Dynamic::computeSplit's whole-tile defaults.
+        const auto iterations = std::max(1u, (args.k + 31) / 32);
+        const auto splits = std::min(2u, iterations);
+        stream_k::dynamic_words schedule{iterations, args.groups, stream_k::hybrid_dynamic, splits, iterations / splits, grid};
+        if (test_mode == mode::mixed) {
+            schedule.stream_tiles_and_mode |= 1;
+            ++schedule.total_items;
+        }
+        if (test_mode == mode::all_partial) {
+            schedule.stream_tiles_and_mode |= args.groups;
+            schedule.total_items *= splits;
+        }
+        if (test_mode == mode::static_mode)
+            schedule.stream_tiles_and_mode = 0;
+        const auto xcc = test_mode == mode::invalid_xcc ? 4u << 10 : stream_k::gfx950_xcc_mapping;
+        const auto flags_pointer = test_mode == mode::null_flags ? std::uint64_t{0} : flag_address;
+        std::memcpy(packet.data() + offsetof(k0_bench::launch_args, wgm), &xcc, sizeof(xcc));
+        std::memcpy(packet.data() + offsetof(k0_bench::launch_args, groups), &grid, sizeof(grid));
+        std::memcpy(packet.data() + 64, &flags_pointer, sizeof(flags_pointer));
+        std::memcpy(packet.data() + 72, &schedule, sizeof(schedule));
+        std::memcpy(packet.data() + 104, &workspace_address, sizeof(workspace_address));
+        const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+        constexpr float unused = 3.0f;
+        constexpr auto words_per_queue = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
+        std::array<std::uint32_t, (stream_k::gfx950_queue_count + 1) * words_per_queue> counters;
+        counters.fill(std::bit_cast<std::uint32_t>(unused));
+        for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
+            counters[queue * words_per_queue] = 0;
+        const std::array workspace{unused, unused};
+        const auto prepare = [&](const auto& upload) {
+            upload(std::as_bytes(std::span(data.a)), args.a);
+            upload(std::as_bytes(std::span(data.b)), args.b);
+            upload(std::as_bytes(std::span(data.c)), args.c);
+            upload(std::as_bytes(std::span(counters)), flag_address);
+            upload(std::as_bytes(std::span(workspace)), workspace_address);
+        };
+        const auto verify = [&](const auto& read) {
+            const auto& expected = rejected ? pristine : data.expected;
+            for (std::size_t index = 0; index < expected.size(); ++index)
+                if (const auto actual = read(args.d + index * sizeof(float)); actual != expected[index])
+                    throw std::runtime_error(std::string(workload.name) + " changed D slot " +
+                        std::to_string(index) + ": expected " + std::to_string(expected[index]) +
+                        ", observed " + std::to_string(actual));
+            for (std::size_t i = 0; i < counters.size(); ++i)
+                if (std::bit_cast<std::uint32_t>(read(flag_address + i * sizeof(std::uint32_t))) != counters[i])
+                    throw std::runtime_error(std::string(workload.name) + " changed counter or flag word " + std::to_string(i));
+            for (std::size_t i = 0; i < workspace.size(); ++i)
+                if (read(workspace_address + i * sizeof(float)) != workspace[i])
+                    throw std::runtime_error(std::string(workload.name) + " unexpectedly wrote partial workspace");
+        };
+        simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+            prepare(upload);
+            const unsigned repeats = rejected ? 1 : 2;
+            for (unsigned i = 0; i < repeats; ++i) {
+                upload(std::as_bytes(std::span(pristine)), args.d);
+                dispatch({image, symbol, grid, geometry.threads, packet});
+                verify(read);
+            }
+        }, ROCJITSU_CODE_TARGET_GFX950);
+        std::cout << workload.name << ": " << workload.m * workload.n * workload.batches
+                  << " output cells, padding, queue counters and workspace match"
+                  << (rejected ? "\n" : " across two launches with the same queues\n");
+    }
+}
+
 void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, const char* symbol,
                                     bool rejected)
 {
@@ -2001,6 +2104,11 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||
+                         mode == "--gfx950-stream-k-dynamic-rejections")) {
+            check_gfx950_stream_k_dynamic(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));
+            return 0;
+        }
         if (argc == 5 && (mode == "--gfx950-stream-k-tree-pair" ||
                          mode == "--gfx950-stream-k-tree-pair-rejections")) {
             check_gfx950_stream_k_tree_pair(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));

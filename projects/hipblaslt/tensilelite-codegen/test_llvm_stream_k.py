@@ -105,6 +105,11 @@ def verify_named_profile(args, work, profile):
         for instruction in ("buffer_wbl2 sc1", "buffer_inv sc1", "s_barrier"):
             if instruction not in assembly:
                 raise ValueError(f"{configuration} omitted {instruction} from the peer flag protocol")
+    if profile == "dynamic":
+        if len(re.findall(r"^\s*(?:s|global|flat)_atomic_inc(?:_u32)? ", assembly, re.M)) != 1:
+            raise ValueError(f"{configuration} did not emit one wrapping queue increment")
+        if "s_barrier" not in assembly:
+            raise ValueError(f"{configuration} omitted the mailbox workgroup barrier")
     bad = work / f"{configuration}-incorrect-output.s"
     result = subprocess.run([*command, bad, "--ab-format", "bf16"], capture_output=True, text=True)
     if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
@@ -116,7 +121,7 @@ def verify_named_profile(args, work, profile):
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
-        if profile in ("persistent", "tree-pair"):
+        if profile in ("persistent", "tree-pair", "dynamic"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
 
 
@@ -142,7 +147,7 @@ def main():
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
-        for profile in ("static", "persistent", "tree-pair"):
+        for profile in ("static", "persistent", "tree-pair", "dynamic"):
             verify_named_profile(args, work, profile)
         verify_catalog_guard(args, work)
 

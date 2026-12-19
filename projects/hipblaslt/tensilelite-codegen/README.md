@@ -274,12 +274,19 @@ version-3 packet. A third profile uses the same packet for a
 160×32×128 GEMM with one batch and two workgroups. Each workgroup
 computes half of K. The second publishes its FP32 partial to workspace,
 and the first combines the partials and applies alpha and beta once.
+The dynamic profile takes whole tiles from eight work queues. Each queue
+uses one 128-byte counter line and resets its counter after the launch.
+The profile accepts positive K, at least eight workgroups and at least as
+many tiles as workgroups. Use the original hybrid dynamic packet with
+workgroup mapping word `0x2000` and zero initial counters on an
+eight-XCD gfx950 device.
 The catalog reader continues to reject Stream-K entries.
 
 ```sh
 generator-llvm-ordinary --emit-config k0-160x32-sk5-static --target gfx950 --output static.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-persistent --target gfx950 --output persistent.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-tree-pair --target gfx950 --output tree-pair.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic --target gfx950 --output dynamic.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 

@@ -82,6 +82,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_persistent_configuration;
         else if (selection.solution_index == app::k0_stream_k_tree_pair_request.solution_index)
             wide_tile = &app::k0_stream_k_tree_pair_configuration;
+        else if (selection.solution_index == app::k0_stream_k_dynamic_request.solution_index)
+            wide_tile = &app::k0_stream_k_dynamic_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
