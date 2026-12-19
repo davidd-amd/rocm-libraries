@@ -5,9 +5,9 @@ targets. The results measure functional correctness in CPU replay.
 
 | Coverage | Current |
 | --- | ---: |
-| Distinct linked binaries passing replay | 1,494 |
+| Distinct linked binaries passing replay | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
-| gfx90a grouped source rows accepted in the pinned sample | 6 of 2,200 |
+| gfx90a grouped source rows accepted in the pinned sample | 8 of 2,200 |
 | Explicit gfx950 Stream-K launch profiles | 11 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
@@ -331,10 +331,15 @@ four of 2,200. Both reuse the existing K1 builders.
 [Next catalog candidates and open checks](next-catalog-coverage.md)
 
 The final generator also reproduced the complete assembly for every
-previously accepted row in the audit, 392 comparisons across the two
+previously accepted row in the audit, 396 comparisons across the two
 LTO builds. [Per-row assembly hashes](catalog-existing-assembly-parity.tsv)
 
 Two further gfx90a HSS catalog rows select the existing A-free K1
 builders with B contiguous along K or N. Both selected binaries match the prior
 CPU-tested named artifacts in each build.
 [A-free HSS report](gfx90a-k1-a-free-hss.md) · [Linked hashes](gfx90a-k1-a-free-linked.tsv)
+
+The matching two HHS rows reuse the same A-free builders with FP16
+C and D pointer metadata. The linked packets match all 29 original
+launch records and the packed and external CPU replays in both LTO builds.
+[A-free HHS report](gfx90a-k1-a-free-hhs.md)

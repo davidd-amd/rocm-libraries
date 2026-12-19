@@ -154,10 +154,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     if (expected == &app::k1_gfx90a_hhs_configuration &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
-         config.operands != expected->operands || config.enable_bf16_bias ||
+         (config.operands.a != contiguous_axis::free && config.operands != expected->operands) ||
+         config.enable_bf16_bias ||
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx90a K1 HHS requires FP16 A/B/C/D, K-contiguous operands and prefetch 2"};
+                          "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
         app::is_gfx942_hhs_depth128_solution(selection.solution_index) &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||

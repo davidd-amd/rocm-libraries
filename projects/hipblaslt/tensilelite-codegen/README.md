@@ -394,6 +394,13 @@ describes the existing C and D pointers as FP16.
     --output "$out/k1-hhs.s" --solution-index 2 --launch-abi standalone-v3
 ```
 
+The gfx90a 110CU GridBased HHS row 2 for `Ailk_Bjlk` and `Ailk_Bljk`
+uses the same typed launch packet with A contiguous along M. The named
+HHS request uses `--operand-layout a-free` for B contiguous along N or
+`--operand-layout a-free-b-k` for B contiguous along K. Both use DepthU32
+and scalar output stores.
+[A-free HHS verification](bench/results/llvm-coverage-20261219/gfx90a-k1-a-free-hhs.md)
+
 The raw CPU runner's `--gfx90a-k1-hhs-workspace` check exercises packed
 and external records. It checks all argument-record bytes and both
 guard regions while replaying complete and partial workgroup grids.

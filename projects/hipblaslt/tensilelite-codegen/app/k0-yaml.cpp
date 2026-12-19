@@ -326,8 +326,8 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped, bo
         throw std::runtime_error("K1 ProblemType requires strided batching, GroupedGemm and SupportUserArgs");
     if (grouped && !gfx90a_grouped && (a_free || b_reduction))
         throw std::runtime_error("K1 catalog requires A contiguous along K and B contiguous along N");
-    if (gfx90a_grouped && (a_free ? destination_type != fp32 : !b_reduction))
-        throw std::runtime_error("gfx90a K1 requires K-contiguous A and B, or A-free FP16 A/B with FP32 C/D");
+    if (gfx90a_grouped && !a_free && !b_reduction)
+        throw std::runtime_error("gfx90a K1 requires K-contiguous A and B, or A contiguous along M");
     if (gfx90a_grouped &&
         (!problem.universal_args.value_or(true) || !problem.use_beta ||
          !problem.high_precision_accumulation || problem.stochastic_rounding ||
@@ -894,7 +894,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         (required_geometry(selected.depth_u, library.defaults.depth_u, "DepthU", "gfx90a K1") != 32 ||
          required_geometry(selected.global_write_width, library.defaults.global_write_width,
                            "GlobalWriteVectorWidth", "gfx90a K1") != 1))
-        throw std::runtime_error("gfx90a K1 A-free HSS requires DepthU32 and scalar output stores");
+        throw std::runtime_error("gfx90a K1 with A contiguous along M requires DepthU32 and scalar output stores");
     if (gfx90a_grouped && (gfx90a_grouped_hhs || gfx90a_grouped_a_free ||
         selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64))
         require_gfx90a_grouped_source(library, selected);
