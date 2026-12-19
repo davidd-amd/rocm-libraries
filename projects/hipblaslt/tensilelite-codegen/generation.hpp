@@ -15,6 +15,7 @@ namespace tensilelite::kernel {
 
 enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250, gfx1200, gfx1201 };
 enum class configuration_id { k0, k1, k0_16x16 };
+enum class tile_schedule { ordinary, stream_k_static, stream_k_persistent };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
@@ -95,6 +96,7 @@ struct configuration {
     ab_format ab = ab_format::f16;
     bool enable_narrow_split_workspace = false;
     epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
+    tile_schedule schedule = tile_schedule::ordinary;
 };
 
 struct request {
@@ -117,6 +119,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.mfma!=expected.mfma) return "mfma";
     if(actual.max_workgroup_size!=expected.max_workgroup_size) return "max_workgroup_size";
     if(actual.wave_fragments!=expected.wave_fragments) return "wave_fragments";
+    if(actual.schedule!=expected.schedule) return "tile_schedule";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

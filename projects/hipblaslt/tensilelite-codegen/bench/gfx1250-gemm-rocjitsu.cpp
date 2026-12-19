@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "k0-inputs.hpp"
+#include "stream-k-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "../activation-kind.hpp"
 
@@ -489,6 +490,7 @@ struct gemm_replay_options
     std::optional<rj_code_target_id_t> target{};
     std::uint64_t strided_spacing = a_base;
     matrix_storage output = matrix_storage::f32;
+    std::optional<k0_bench::stream_k::replay_mode> stream_k;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -541,8 +543,21 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     }
     const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
     auto output = pristine;
-    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
+    std::array<std::byte, k0_bench::stream_k::segment_bytes> stream_packet;
+    auto bytes = std::as_bytes(std::span(&packet, 1));
+    unsigned launch_groups = packet.groups;
+    if (options.stream_k) {
+        stream_packet = k0_bench::stream_k::pack(packet, *options.stream_k);
+        bytes = std::span<const std::byte>(stream_packet);
+        if (options.stream_k->persistent_grid)
+            launch_groups = options.stream_k->persistent_grid;
+    }
+    replay(profile, image, symbol, bytes, launch_groups,
            threads, [&](const auto& upload) {
+        if (options.stream_k) {
+            const std::array<std::uint32_t, 1024> flags{};
+            upload(std::as_bytes(std::span(flags)), k0_bench::stream_k::flag_address);
+        }
         if (!options.pointer_array) {
             upload(std::as_bytes(std::span(data.a)), strided_a);
             upload(std::as_bytes(std::span(data.b)), strided_b);
@@ -594,6 +609,42 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
                 const k0_bench::workload& workload, gemm_replay_options options = {})
 {
     return check_gemm(profile, image, symbol, workload, k0_bench::problem(workload), options);
+}
+
+void check_gfx950_stream_k(const char* profile, const char* image, const char* symbol, std::string_view mode)
+{
+    const auto& [rows, columns, threads] = k0_bench::stream_k::geometry;
+    const auto options = [&](k0_bench::stream_k::replay_mode schedule) {
+        return gemm_replay_options{.gfx950_threads=threads, .gfx950_tile_rows=rows,
+            .gfx950_tile_columns=columns, .target=ROCJITSU_CODE_TARGET_GFX950, .stream_k=schedule};
+    };
+    if (mode == "--gfx950-stream-k-static") {
+        const k0_bench::workload cases[]{
+            {"stream-k-one-full-tile", 160, 32, 64},
+            {"stream-k-two-full-tiles", 320, 32, 96},
+            {"stream-k-four-workgroups-with-tails", 161, 33, 65, 1, 0, 0, 0, 0, -0.5f},
+            {"stream-k-zero-k-beta-active", 160, 32, 0, 1, 0, 0, 0, 0, 1},
+        };
+        for (const auto& workload : cases)
+            check_gemm(profile, image, symbol, workload, options({}));
+    } else if (mode == "--gfx950-stream-k-persistent") {
+        const std::pair<k0_bench::workload, unsigned> cases[]{
+            {{"persistent-three-tiles-one-workgroup", 480, 32, 96}, 1},
+            {{"persistent-ten-tiles-three-workgroups", 641, 33, 65, 1, 0, 0, 0, 0, -0.5f}, 3},
+            {{"persistent-six-tiles-four-workgroups", 321, 33, 97}, 4},
+            {{"persistent-eight-tiles-two-batches", 161, 33, 97, 2, 0, 0, 0, 0, 1}, 3},
+            {{"persistent-zero-k-beta-active", 161, 33, 0, 2, 0, 0, 0, 0, 1}, 3},
+        };
+        for (const auto& [workload, grid] : cases)
+            check_gemm(profile, image, symbol, workload, options({grid}));
+    } else {
+        using change = k0_bench::stream_k::packet_change;
+        const k0_bench::workload workload{"persistent-rejected-packet", 161, 33, 65};
+        auto data = k0_bench::problem(workload);
+        std::fill(data.expected.begin(), data.expected.end(), k0_bench::unwritten);
+        for (const auto mutation : {change::dynamic, change::partial, change::no_uniform, change::null_flags})
+            check_gemm(profile, image, symbol, workload, data, options({3, mutation}));
+    }
 }
 
 void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol,
@@ -1807,6 +1858,11 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && (mode == "--gfx950-stream-k-static" || mode == "--gfx950-stream-k-persistent" ||
+                         mode == "--gfx950-stream-k-persistent-rejections")) {
+            check_gfx950_stream_k(argv[1], argv[2], argv[3], mode);
+            return 0;
+        }
         if (argc == 5 && (mode == "--gfx90a-k1-tail-grid" || mode == "--gfx950-k1-tail-grid")) {
             const auto target = mode == "--gfx950-k1-tail-grid"
                 ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX90A;

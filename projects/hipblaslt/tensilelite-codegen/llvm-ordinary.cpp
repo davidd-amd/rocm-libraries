@@ -6,9 +6,11 @@
 #include "llvm-k0-routing.hpp"
 #include "gsu-encoding.hpp"
 #include "app/k0-symbol.hpp"
+#include "app/k0-launch-fields.hpp"
 #include "app/k1-configuration.hpp"
 #include "app/k1-grouped.hpp"
 #include "app/k1-symbol.hpp"
+#include "stream-k-launch.hpp"
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
 #include "llvm-lds-reduction.hpp"
 #endif
@@ -54,6 +56,85 @@ matrix_view batch_base(ir_builder& ir, const matrix& argument, llvm::Type* eleme
     base->addIncoming(strided, before);
     base->addIncoming(adjusted, load);
     return {base, argument.stride};
+}
+
+struct stream_k_loop {
+    llvm::PHINode* tile = nullptr;
+    llvm::Value* grid = nullptr;
+    llvm::Value* count = nullptr;
+    llvm::BasicBlock* header = nullptr;
+};
+
+gemm_launch emit_stream_k_whole_tile(ir_builder& ir, const kernel::configuration& config,
+                                    llvm::Value* kernarg, llvm::Function* entry, llvm::Value* workgroup,
+                                    llvm::Value* workitem, llvm::BasicBlock* done,
+                                    llvm::Function* tile_count, matrix_instruction instruction,
+                                    stream_k_loop& loop) {
+    const bool persistent = config.schedule == kernel::tile_schedule::stream_k_persistent;
+    auto* one = ir.getInt32(1);
+    const auto match = [&](llvm::Value* value, llvm::Value* expected) {
+        return ir.CreateICmpEQ(value, expected);
+    };
+    const auto word = [&](app::stream_k_word field) {
+        const auto slot = app::stream_k_slot(field);
+        auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot.offset));
+        return ir.CreateAlignedLoad(ir.getInt32Ty(), address, llvm::Align(4), slot.argument.name);
+    };
+    const auto round_up = [&](llvm::Value* extent, unsigned tile) {
+        auto* wide = ir.CreateZExt(extent, ir.getInt64Ty());
+        return ir.CreateUDiv(ir.CreateAdd(wide, ir.getInt64(tile - 1)), ir.getInt64(tile));
+    };
+    auto args = load_arguments(ir, config.launch_layout, kernarg, entry->getArg(0), one);
+    constexpr auto flags_slot = app::stream_k_launch_argument_layout.slots[app::stream_k_flags_index];
+    auto* flags_ptr = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(flags_slot.offset));
+    auto* synchronizer = ir.CreateAlignedLoad(ir.getPtrTy(1), flags_ptr, llvm::Align(8));
+    auto* grid = word(app::stream_k_word::grid);
+    auto* flags = word(app::stream_k_word::shift);
+    auto* iterations = ir.CreateSelect(match(args.size.k, ir.getInt32(0)), one,
+        ir.CreateTrunc(round_up(args.size.k, config.depth_u), ir.getInt32Ty()));
+    auto* planes = ir.CreateMul(round_up(args.size.m, config.macro_tile[0]),
+                                round_up(args.size.n, config.macro_tile[1]));
+    auto* tiles = ir.CreateMul(planes, ir.CreateZExt(args.size.batches, ir.getInt64Ty()));
+    auto* grid64 = ir.CreateZExt(grid, ir.getInt64Ty());
+    auto* in_range = ir.CreateICmpULE(planes, ir.getInt64(0xffffffffu));
+    auto* flat_range = ir.CreateMul(persistent ? tiles : grid64,
+                                   ir.CreateZExt(iterations, ir.getInt64Ty()));
+    auto* valid = ir.CreateAnd(in_range, ir.CreateICmpULE(flat_range, ir.getInt64(0xffffffffu)));
+    const auto mode = persistent ? stream_k::uniform_order : 0u;
+    llvm::Value* stream_tiles = grid;
+    llvm::Value* per_workgroup = iterations;
+    if (persistent)
+        stream_tiles = per_workgroup = ir.getInt32(0);
+    for (auto* condition : {
+             match(entry->getArg(0), one), match(entry->getArg(1), ir.getInt32(0)),
+             match(entry->getArg(2), ir.getInt32(0)), match(entry->getArg(3), grid),
+             ir.CreateIsNotNull(synchronizer),
+             match(ir.CreateAnd(flags, ir.getInt32(~(stream_k::magic_add | stream_k::shift_mask))), ir.getInt32(mode)),
+             match(word(app::stream_k_word::tiles), stream_tiles),
+             persistent ? ir.CreateICmpULT(grid64, tiles) : match(tiles, grid64),
+             match(word(app::stream_k_word::iterations), iterations),
+             match(word(app::stream_k_word::iterations_per_wg), per_workgroup),
+             ir.CreateICmpULT(workgroup, grid), launch_valid(ir, args),
+         })
+        valid = ir.CreateAnd(valid, condition);
+    if (persistent)
+        valid = ir.CreateAnd(valid, ir.CreateICmpULE(tiles, ir.getInt64(0xffffffffu)));
+    auto* dispatch = ir.GetInsertBlock();
+    auto* initial_tile = persistent ? ir.CreateZExt(workgroup, ir.getInt64Ty()) : nullptr;
+    auto* checked = region(ir, "stream.k.whole.tile");
+    ir.CreateCondBr(valid, checked, done);
+    ir.SetInsertPoint(checked);
+    auto* tile = workgroup;
+    if (persistent) {
+        auto* cursor = ir.CreatePHI(ir.getInt64Ty(), 2, "stream.k.tile");
+        cursor->addIncoming(initial_tile, dispatch);
+        loop = {cursor, grid64, tiles, checked};
+        tile = ir.CreateTrunc(cursor, ir.getInt32Ty());
+    }
+    const auto lane = emit_traversal(ir, config, tile, workitem,
+        args.size.m, args.size.n, one, ir.getInt32(0), tile_count, instruction);
+    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    return {{args, tile, {}, nullptr}, lane};
 }
 
 }
@@ -165,7 +246,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     auto* flattened = region(ir, "launch.flattened");
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
-    auto* packed_gsu = entry->getArg(1);
+    llvm::Value* packed_gsu = entry->getArg(1);
+    const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
+    if (stream_k_launch)
+        packed_gsu = ir.getInt32(1);
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
@@ -173,7 +257,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #ifdef TL_LLVM_K1_64BIT_TILE_ROUNDING
     routes.round_extents_in_64_bits = is_k1;
 #endif
-    const auto launch = emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
+    stream_k_loop persistent_tiles;
+    const auto launch = stream_k_launch
+        ? emit_stream_k_whole_tile(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, persistent_tiles)
+        : emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
                                     entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
                                     tile_count, routes, instruction);
     const auto& size = launch.route.values.size;
@@ -264,7 +351,17 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split, {}, config.ab);
 #endif
     emit_launch_output(ir, launch, acc, config);
-    ir.CreateBr(done);
+    if (persistent_tiles.tile) {
+        auto* next = ir.CreateAdd(persistent_tiles.tile, persistent_tiles.grid, "stream.k.next.tile");
+        auto* synchronize = region(ir, "stream.k.next.tile.synchronize");
+        ir.CreateCondBr(ir.CreateICmpULT(next, persistent_tiles.count), synchronize, done);
+        ir.SetInsertPoint(synchronize);
+        emit_workgroup_barrier(ir, workgroup_memory::lds);
+        ir.CreateBr(persistent_tiles.header);
+        persistent_tiles.tile->addIncoming(next, synchronize);
+    } else {
+        ir.CreateBr(done);
+    }
 
     ir.SetInsertPoint(done);
     ir.CreateRetVoid();
@@ -350,7 +447,11 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     std::string_view symbol;
     switch (id) {
     case kernel::configuration_id::k0:
-        symbol = k0::kernel_symbol;
+        switch (config.schedule) {
+        case kernel::tile_schedule::ordinary: symbol = k0::kernel_symbol; break;
+        case kernel::tile_schedule::stream_k_static: symbol = "tensilelite_stream_k5_static"; break;
+        case kernel::tile_schedule::stream_k_persistent: symbol = "tensilelite_stream_k5_persistent"; break;
+        }
         break;
     case kernel::configuration_id::k1:
         symbol = k1::kernel_symbol;

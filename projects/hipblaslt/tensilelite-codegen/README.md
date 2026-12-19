@@ -257,6 +257,25 @@ This command uses the scalar-scale source catalog. Pass
 The four verified source records use index 27 in the A-FNUZ and B-FNUZ
 files for each layout.
 
+### gfx950 Stream-K whole tiles
+
+The standalone generator has two Stream-K 5 profiles for FP16 A/B,
+FP32 C/D and a 160×32 macro tile. The static profile assigns one tile to
+each workgroup. The persistent profile advances by the grid size and
+runs the same tile body again. Both use the original 216-byte
+version-3 packet. The catalog reader continues to reject Stream-K entries.
+
+```sh
+generator-llvm-ordinary --emit-config k0-160x32-sk5-static --target gfx950 --output static.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-persistent --target gfx950 --output persistent.s
+ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
+```
+
+The tests check launch fields and byte-for-byte repeatability. Configure
+`TL_ROCJITSU_GFX950_RUNNER` and `TL_ROCJITSU_GFX950_CONFIG` to include
+numerical and rejected-packet checks with functional rocJitsu on the CPU.
+[Stream-K verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-whole-tiles.md)
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,

@@ -182,6 +182,22 @@ inline constexpr auto k0_128x64_512_mfma32_configuration = mfma32_configuration(
 inline constexpr kernel::request k0_128x64_512_mfma32_request{
     kernel::target::gfx950,6,k0_128x64_512_mfma32_configuration};
 
+inline constexpr auto k0_stream_k_whole_tiles_configuration = [] {
+    auto config = mfma32_configuration({160,32}, 256, {5,1});
+    config.launch_layout = stream_k_launch_argument_layout;
+    config.schedule = kernel::tile_schedule::stream_k_static;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_whole_tiles_request{
+    kernel::target::gfx950,80,k0_stream_k_whole_tiles_configuration};
+inline constexpr auto k0_stream_k_persistent_configuration = [] {
+    auto config = k0_stream_k_whole_tiles_configuration;
+    config.schedule = kernel::tile_schedule::stream_k_persistent;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_persistent_request{
+    kernel::target::gfx950,81,k0_stream_k_persistent_configuration};
+
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});
 inline constexpr kernel::request k0_64x128_512_mfma32_request{

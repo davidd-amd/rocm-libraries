@@ -72,6 +72,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_256x128_512_mfma32_configuration;
         else if (selection.solution_index == app::k0_256x256_1024_mfma32_request.solution_index)
             wide_tile = &app::k0_256x256_1024_mfma32_configuration;
+        else if (selection.solution_index == app::k0_stream_k_whole_tiles_request.solution_index)
+            wide_tile = &app::k0_stream_k_whole_tiles_configuration;
+        else if (selection.solution_index == app::k0_stream_k_persistent_request.solution_index)
+            wide_tile = &app::k0_stream_k_persistent_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -150,6 +154,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, std::string(processor) + " requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
+    if (config.schedule != tile_schedule::ordinary &&
+        (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
+         config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != ab_format::f16 ||
+         config.operands != operand_layout{} || config.enable_narrow_split_workspace ||
+         config.epilogue != epilogue_fields::scale_bias_activation))
+        return diagnostic{error_code::invalid_configuration, "Unsupported Stream-K static whole-tile configuration"};
     if (!config.wave_fragments.fits(4)
         && (config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar
             || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))

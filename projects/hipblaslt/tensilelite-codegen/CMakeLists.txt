@@ -14,6 +14,15 @@ option(TL_ENABLE_ASSEMBLY_CHECKS "Assemble the gfx950 probes with LLVM tools" ON
 option(TL_ENABLE_LLVM_CODEGEN "Generate the K0 full-tile split count with LLVM 20.1.2" OFF)
 option(TL_ENABLE_LLVM_ORDINARY "Build the whole-function ordinary gfx950 LLVM generator" OFF)
 option(TL_ENABLE_LLVM_LTO "Use full device LTO in the standalone LLVM generator" OFF)
+set(TL_ROCJITSU_GFX950_RUNNER "" CACHE FILEPATH "Optional shared GEMM rocJitsu runner for gfx950")
+set(TL_ROCJITSU_GFX950_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx950")
+if(TL_ROCJITSU_GFX950_RUNNER OR TL_ROCJITSU_GFX950_CONFIG)
+    if(NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
+            AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
+            AND EXISTS "${TL_ROCJITSU_GFX950_RUNNER}" AND EXISTS "${TL_ROCJITSU_GFX950_CONFIG}"))
+        message(FATAL_ERROR "gfx950 rocJitsu tests require assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
+    endif()
+endif()
 set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
 set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
@@ -653,6 +662,20 @@ if(BUILD_TESTING)
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
                     llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel llvm-k1-gfx942-catalog
                     PROPERTIES LABELS "integration;cpu-assembly")
+                set(stream_k_test "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py"
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                add_test(NAME llvm-k0-gfx950-stream-k COMMAND ${stream_k_test})
+                set_tests_properties(llvm-k0-gfx950-stream-k PROPERTIES LABELS "integration;cpu-assembly")
+                if(TL_ROCJITSU_GFX950_RUNNER)
+                    find_program(TL_LLVM_GFX950_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
+                        NO_DEFAULT_PATH REQUIRED)
+                    add_test(NAME llvm-k0-gfx950-stream-k-rocjitsu COMMAND ${stream_k_test}
+                        --rocjitsu-runner "${TL_ROCJITSU_GFX950_RUNNER}"
+                        --rocjitsu-config "${TL_ROCJITSU_GFX950_CONFIG}" --ld-lld "${TL_LLVM_GFX950_LLD}")
+                    set_tests_properties(llvm-k0-gfx950-stream-k-rocjitsu
+                        PROPERTIES LABELS "integration;cpu;rocjitsu")
+                endif()
                 if(NOT TL_ENABLE_LLVM_LTO)
                     foreach(kernel k0 k1)
                         set(gfx1100_reference "${fixture_dir}/k0.s")

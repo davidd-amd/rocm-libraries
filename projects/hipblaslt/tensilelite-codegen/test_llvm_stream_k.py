@@ -1,0 +1,146 @@
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+
+"""Check the two explicit gfx950 Stream-K whole-tile profiles."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+from artifact_compare import require_equal_bytes
+from test_k0_composition import metadata_contract, verify_object
+from test_llvm_k0_yaml_prefetch import K0_CATALOG
+from test_llvm_ordinary_kernel import assemble, kernel_descriptor
+
+
+# Linked writer capture of gfx950 HSS Origami solution 31 at 507324fffa5.
+EXPECTED_ARGUMENTS = (
+    ("Gemm info", 0, "u32"), ("kernel info0", 4, "u32"),
+    ("kernel info1", 8, "u32"), ("numWG", 12, "u32"),
+    ("SizesFree0", 16, "u32"), ("SizesFree1", 20, "u32"),
+    ("SizesFree2", 24, "u32"), ("SizesSum0", 28, "u32"),
+    ("A", 32, "f16*"), ("B", 40, "f16*"),
+    ("strideA0", 48, "u32"), ("strideA1", 52, "u32"),
+    ("strideB0", 56, "u32"), ("strideB1", 60, "u32"),
+    ("AddressFlags", 64, "f32*"),
+    ("ItersPerTile", 72, "u32"), ("MagicNumberItersPerTile", 76, "u32"),
+    ("MagicShiftItersPerTile", 80, "u32"), ("SKItersPerWG", 84, "u32"),
+    ("skGrid", 88, "u32"), ("skTiles", 92, "u32"),
+    ("alpha", 96, "f32"), ("beta", 100, "f32"), ("AddressWS", 104, "f32*"),
+    ("D", 112, "f32*"), ("C", 120, "f32*"),
+    ("strideD0", 128, "u32"), ("strideD1", 132, "u32"),
+    ("strideC0", 136, "u32"), ("strideC1", 140, "u32"),
+    ("AddressScaleAlphaVec", 144, "f32*"), ("bias", 152, "void*"),
+    ("biasType", 160, "u32"), ("StrideBias", 164, "u32"),
+    ("activationAlpha", 168, "f32"), ("activationBeta", 172, "f32"),
+    ("activationType", 176, "u32"), ("batchOffsetD", 180, "u64"),
+    ("batchOffsetC", 188, "u64"), ("batchOffsetA", 196, "u64"),
+    ("batchOffsetB", 204, "u64"),
+)
+
+
+def expected_argument(name, offset, encoding):
+    pointer = encoding.endswith("*")
+    record = {
+        "name": name,
+        "offset": str(offset),
+        "size": "8" if pointer or encoding == "u64" else "4",
+        "value_kind": "global_buffer" if pointer else "by_value",
+        "value_type": encoding.removesuffix("*"),
+    }
+    if pointer:
+        record["address_space"] = "generic"
+    return record
+
+
+def verify_stream_k_object(args, obj, symbol, *, relocatable):
+    dump = subprocess.check_output(
+        [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
+         "--relocations", "--hex-dump=.rodata", obj], text=True)
+    if relocatable:
+        verify_object(dump, symbol)
+    metadata = metadata_contract(dump)
+    kernel = metadata["kernel"]
+    if metadata["version"] != 3 or any(kernel.get(field) != value for field, value in (
+        ("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "216"),
+        ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "256"), ("wavefront_size", "64"),
+    )):
+        raise ValueError(f"{symbol} changed its version, symbol, argument size or geometry")
+    expected = [expected_argument(*field) for field in EXPECTED_ARGUMENTS]
+    if metadata["args"] != expected:
+        for index, (original, candidate) in enumerate(zip(expected, metadata["args"])):
+            if original != candidate:
+                raise ValueError(f"{symbol} argument {index} changed from {original} to {candidate}")
+        raise ValueError(f"{symbol} expected {len(expected)} argument records, got {len(metadata['args'])}")
+    descriptor = kernel_descriptor(dump)
+    for field, value in (
+        ("arguments", 216), ("user_sgprs", 13), ("kernarg_pointer", 1),
+        ("workgroup_x", 1), ("workgroup_y", 1), ("workgroup_z", 1),
+        ("workitem_id", 0), ("wave32", 0), ("preload_length", 11), ("preload_offset", 0),
+    ):
+        if descriptor[field] != value:
+            raise ValueError(f"{symbol} descriptor {field} expected {value}, got {descriptor[field]}")
+
+
+def verify_named_profile(args, work, profile):
+    configuration = f"k0-160x32-sk5-{profile}"
+    symbol = f"tensilelite_stream_k5_{profile}"
+    first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
+    command = [args.program, "--emit-config", configuration, "--target", "gfx950", "--output"]
+    for source in (first, second):
+        subprocess.run([*command, source], check=True)
+        assemble(args, source, source.with_suffix(".o"))
+    require_equal_bytes(first.read_bytes(), second.read_bytes(), f"{configuration} repeat assembly")
+    obj = first.with_suffix(".o")
+    require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
+    verify_stream_k_object(args, obj, symbol, relocatable=True)
+    if len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", first.read_text(), re.M)) != 5:
+        raise ValueError(f"{configuration} did not emit one five-fragment MFMA32 tile body")
+    bad = work / f"{configuration}-incorrect-output.s"
+    result = subprocess.run([*command, bad, "--ab-format", "bf16"], capture_output=True, text=True)
+    if result.returncode == 0 or bad.exists() or "Stream-K static whole-tile configuration" not in result.stderr:
+        raise ValueError(f"{configuration} accepted an incompatible FP16 ABI option: {result.stderr}")
+    if args.rocjitsu_runner:
+        image = work / f"{configuration}.hsaco"
+        subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
+        verify_stream_k_object(args, image, symbol, relocatable=False)
+        runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
+        env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+        subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
+        if profile == "persistent":
+            subprocess.run([*runner, "--gfx950-stream-k-persistent-rejections"], check=True, env=env)
+
+
+def verify_catalog_guard(args, work):
+    catalog = work / "stream-k-catalog.yaml"
+    catalog.write_text(K0_CATALOG.replace("DefaultSolution:", "DefaultSolution:\n  StreamK: 5"))
+    inspection = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], text=True))
+    solutions = inspection["solutions"]
+    if not solutions or any(entry["status"] != "rejected" or "require StreamK: 0" not in entry["reason"]
+                            for entry in solutions):
+        raise ValueError("The ordinary catalog reader accepted a Stream-K=5 solution")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("program", "llvm-mc", "llvm-readobj"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    for name in ("rocjitsu-runner", "rocjitsu-config", "ld-lld"):
+        parser.add_argument("--" + name, type=Path)
+    args = parser.parse_args()
+    replay = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
+    if any(replay) and not all(replay):
+        parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
+    with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
+        work = Path(directory)
+        for profile in ("static", "persistent"):
+            verify_named_profile(args, work, profile)
+        verify_catalog_guard(args, work)
+
+
+if __name__ == "__main__":
+    main()

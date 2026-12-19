@@ -119,6 +119,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k0|k1 --target gfx1200|gfx1201 --output PATH --prefetch 0\n"
+                     <<"       generator --emit-config k0-160x32-sk5-static|k0-160x32-sk5-persistent --target gfx950 --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-preshuffled-a --target gfx942 --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-fp8-a|k0-32x16-mfma16-fp8-b --target gfx942 --output PATH\n"
                      <<"       Append -scaled to either gfx942 FP8 configuration to use the scalar-scale launch packet\n"
@@ -308,6 +309,8 @@ int main(int argc,char** argv) {
             return 2;
         }
         if(config=="k0") return emit(app::k0_request);
+        if(config=="k0-160x32-sk5-static") return emit(app::k0_stream_k_whole_tiles_request);
+        if(config=="k0-160x32-sk5-persistent") return emit(app::k0_stream_k_persistent_request);
         if(config=="k0-32x16-mfma16-fp8-a") return emit(app::k0_fp8_a_request);
         if(config=="k0-32x16-mfma16-fp8-b") return emit(app::k0_fp8_b_request);
         if(config=="k0-32x16-mfma16-fp8-a-scaled") return emit(app::k0_scaled_fp8_a_request);
