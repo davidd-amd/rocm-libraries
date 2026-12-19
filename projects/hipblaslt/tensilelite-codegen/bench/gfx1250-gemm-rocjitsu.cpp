@@ -1746,6 +1746,91 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
               << " CPU outputs and preserved D padding\n";
 }
 
+void check_gfx942_depth128_hhs(const char* profile, const char* image, const char* symbol,
+                               k0_bench::launch_geometry tile, unsigned packed_wgm, unsigned packed_gsu,
+                               std::string_view check)
+{
+    constexpr auto storage = matrix_storage::f16;
+    constexpr std::uint64_t scale_base = 0x800000, bias_base = 0x810000;
+    const unsigned xcc = (packed_wgm >> 16) & 63;
+    const auto mapping = static_cast<std::int16_t>(packed_wgm);
+    const unsigned chunk = packed_wgm >> 22;
+    if ((xcc != 1 && xcc != 8) || (packed_gsu & 4095) != 1)
+        throw std::invalid_argument("gfx942 HHS DepthU128 replay requires split 1 and either one or eight XCC stripes");
+    if (check != "full" && check != "wrong-activation" &&
+        (xcc != 8 || (check != "prefix" && check != "wrong-xcc")))
+        throw std::invalid_argument("expected full, wrong-activation, or an eight-XCC prefix or wrong-xcc check");
+    const bool remove_activation = check == "wrong-activation";
+    const bool remove_xcc = check == "wrong-xcc";
+
+    const unsigned grid_axis = xcc == 1 ? 2u : 4u;
+    const k0_bench::workload workload{"gfx942-hhs-depth128", tile.rows * grid_axis, tile.columns * grid_axis,
+                                    xcc == 1 ? 1153u : 257u, 1, 0, 0, 0, 0, -0.5f, 0.25f};
+    std::mt19937 random(942128);
+    auto data = fractional_problem(workload, random);
+    pack_operands(data, workload, parse_operand_layout("b-k"));
+    auto packet = data.args;
+    packet.a = a_base;
+    packet.b = b_base;
+    packet.c = c_base;
+    packet.d = d_base;
+    packet.groups = grid_axis * grid_axis;
+    packet.wgm = remove_xcc ? (packed_wgm & ~(63u << 16)) | (1u << 16) : packed_wgm;
+    packet.gsu = packed_gsu;
+    const epilogue_fixture fixture(data, Activation::Relu, true, scale_base, bias_base);
+    auto epilogue = fixture.args;
+    if (remove_activation)
+        epilogue.activation_type = static_cast<unsigned>(Activation::None);
+    k0_bench::store_epilogue(packet, epilogue);
+
+    const auto prefix = check == "prefix" || remove_xcc ? 5u : packet.groups;
+    const auto striped = interleaved_groups(packet.groups, xcc, chunk);
+    const auto mapped = mapped_tiles(grid_axis, grid_axis, mapping);
+    std::vector<bool> active(packet.groups);
+    for (unsigned i = 0; i < prefix; ++i)
+        active[mapped[striped[i]]] = true;
+    const std::vector<float> untouched(data.expected.size(), k0_bench::unwritten);
+    auto expected = untouched;
+    for (unsigned column = 0; column < packet.n; ++column)
+        for (unsigned row = 0; row < packet.m; ++row)
+            if (active[(column / tile.columns) * grid_axis + row / tile.rows]) {
+                const auto slot = column * packet.stride_d + row;
+                expected[slot] = fixture.expected[slot];
+            }
+
+    unsigned mismatches = 0;
+    std::uint64_t digest = 14695981039346656037ull;
+    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), prefix, tile.threads,
+           [&](const auto& upload) {
+               upload(std::as_bytes(std::span(data.a)), a_base);
+               upload(std::as_bytes(std::span(data.b)), b_base);
+               upload_output(upload, data.c, c_base, storage);
+               upload_output(upload, untouched, d_base, storage);
+               fixture.upload_to(upload);
+           }, [&](const auto& read) {
+               for (std::size_t i = 0; i < expected.size(); ++i) {
+                   const auto actual = read_output(read, d_base + i * sizeof(std::uint16_t), storage);
+                   const auto want = rounded_output(expected[i], storage);
+                   if (actual != want) {
+                       if (!remove_xcc && !(remove_activation && expected[i] != k0_bench::unwritten))
+                           throw std::runtime_error("gfx942 HHS replay mismatch at D slot " + std::to_string(i) +
+                               ", expected " + std::to_string(want) + ", observed " + std::to_string(actual));
+                       ++mismatches;
+                   }
+                   digest = (digest ^ encode_narrow(actual, storage)) * 1099511628211ull;
+               }
+           }, ROCJITSU_CODE_TARGET_GFX942);
+    if (remove_activation || remove_xcc) {
+        if (!mismatches)
+            throw std::runtime_error("the selected HHS negative control escaped the oracle");
+        std::cout << check << " detected on " << mismatches << " output slots\n";
+        return;
+    }
+    const auto cells = prefix * tile.rows * tile.columns;
+    std::cout << check << " replay matched " << cells << " CPU values and preserved "
+              << expected.size() - cells << " D slots, digest " << digest << "\n";
+}
+
 enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias };
 
 struct grouped_mapping {
@@ -2150,6 +2235,18 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
+        if (argc == 10 && std::string_view(argv[4]) == "--gfx942-hhs-depth128") {
+            const auto rows = static_cast<unsigned>(std::stoul(argv[5]));
+            const auto columns = static_cast<unsigned>(std::stoul(argv[6]));
+            const auto request = tensilelite::app::k0_gfx942_mfma16_request(rows, columns, 128);
+            if (!request || !tensilelite::app::is_gfx942_hhs_depth128_solution(request->solution_index))
+                throw std::invalid_argument("expected a named HHS DepthU128 tile");
+            check_gfx942_depth128_hhs(argv[1], argv[2], argv[3],
+                {rows, columns, request->options->max_workgroup_size},
+                static_cast<unsigned>(std::stoul(argv[7])), static_cast<unsigned>(std::stoul(argv[8])), argv[9]);
+            return 0;
+        }
+
         const auto k1_tile = [](std::string_view shape) {
             return k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
         };

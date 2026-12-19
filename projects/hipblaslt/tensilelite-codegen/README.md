@@ -317,23 +317,30 @@ ABI and 26 argument fields. Each family has its own C/D pointer type.
     --output "$out/k0-from-yaml.s" --solution-index 16 --launch-abi standalone-v3-136
 ```
 
-### gfx942 64×32 DepthU 128 solution YAML
+### gfx942 FP16 DepthU 128 solution YAML
 
-The Aquavanjaram `Alik_Bljk` HHS Equality catalog can select the shared
-64×32 MFMA16 kernel at DepthU 128. It uses FP16 A/B/C/D and FP32
-accumulation. Both operands are contiguous along K. The selected
-solutions use the 176-byte version 3 launch packet with alpha scale,
-bias and activation.
+The Aquavanjaram `Alik_Bljk` HHS Equality catalog selects two MFMA16
+kernels at DepthU 128. Both use FP16 A/B/C/D, FP32 accumulation and
+K-contiguous operands. The 176-byte version 3 launch packet includes
+an alpha scale vector, D bias and activation.
+
+| Tile | Wave group | Catalog solution indices |
+| --- | --- | --- |
+| 64×32 | 2×2 | 13, 24, 38, 74, 125, 135, 164, 180, 220, 221 |
+| 32×64 | 1×4 | 23, 51, 186, 200, 211, 248 |
 
 ```sh
 "$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx942_hhs_yaml"
 "$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx942_hhs_yaml" \
-    --output "$out/k0-from-yaml.s" --solution-index 13 --launch-abi standalone-v3-176
+    --output "$out/k0-from-yaml.s" --solution-index 23 --launch-abi standalone-v3-176
 ```
 
-The named request is `k0-64x32-256-mfma16-depth128`. It uses the same
-FP16 typed layout and prefetch 2. The selector admits the
-verified launch and workgroup mapping profiles with GlobalSplitU 1.
+Both named requests use `k0-TILE-256-mfma16-depth128` with prefetch 2.
+Selection checks GlobalSplitU 1 and the replayed source profiles.
+The raw CPU runner's `--gfx942-hhs-depth128 ROWS COLUMNS WGM GSU CHECK`
+option accepts the packed workgroup-mapping and split/stagger words.
+Use `full` for a complete grid, or `prefix` to check which D tiles a
+five-workgroup dispatch writes with eight XCC stripes.
 
 ### K1 grouped solution YAML
 

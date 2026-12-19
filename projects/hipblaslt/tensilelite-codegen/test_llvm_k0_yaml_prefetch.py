@@ -686,6 +686,42 @@ def verify_gfx942_hhs_depth128(args, work, expected, env):
             raise ValueError(f"gfx942 64x32 DepthU128 accepted {new!r} with {run.stderr!r}")
 
 
+    config = "k0-32x64-256-mfma16-depth128"
+    source, named_output = work / f"{config}-source.s", work / f"{config}-named.s"
+    subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named_output],
+                   check=True, env=env)
+    base = (GFX942_HHS_DEPTH128.replace("MacroTile0: 64", "MacroTile0: 32")
+            .replace("MacroTile1: 32", "MacroTile1: 64")
+            .replace("WorkGroup: [32, 8, 1]", "WorkGroup: [16, 16, 1]")
+            .replace("MIWaveGroup: [2, 2]", "MIWaveGroup: [1, 4]"))
+    staggered = base.replace("StaggerUStride: 256", "StaggerUStride: 512\n  _staggerStrideShift: 1")
+    zero_stagger = (base.replace("StaggerU: 8", "StaggerU: 0")
+                    .replace("StaggerUStride: 256", "StaggerUStride: 0")
+                    .replace("StaggerUMapping: 1", "StaggerUMapping: 0"))
+    striped = (zero_stagger.replace("WorkGroupMapping: 8", "WorkGroupMapping: 1")
+               .replace("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8")
+               .replace("WorkGroupMappingXCCGroup: -1", "WorkGroupMappingXCCGroup: 304"))
+    coalesced = (staggered.replace("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true")
+                 .replace("StaggerUMapping: 1", "StaggerUMapping: 0"))
+    for fixture in (striped, coalesced):
+        path.write_text(fixture)
+        if source.exists():
+            source.unlink()
+        subprocess.run([*emit, "--output", source, *index, *abi], check=True, env=env)
+        verify_cdna_pair(args, source, named_output, {**expected, "args": fields},
+                         176, 59904, target="gfx942")
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", path], env=env))["solutions"]
+        if (row["configuration"], row["status"], row["launch_abi"]) != (config, "accepted", "standalone-v3-176"):
+            raise ValueError("gfx942 32x64 DepthU128 did not select the verified 1x4 wave configuration")
+    for unverified in (striped.replace("WorkGroupMappingXCCGroup: 304", "WorkGroupMappingXCCGroup: 303"),
+                       coalesced.replace("_staggerStrideShift: 1", "_staggerStrideShift: 0"),
+                       coalesced.replace("MIWaveGroup: [1, 4]", "MIWaveGroup: [2, 2]")):
+        path.write_text(unverified)
+        run = subprocess.run([*emit, "--output", rejected, *index, *abi], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists():
+            raise ValueError("gfx942 32x64 DepthU128 accepted unverified mapping or wave geometry")
+
+
 def verify_gfx90a_narrow_split(args, work, expected, env):
     command = [args.program, "--emit-config", "k0", "--target", "gfx90a", "--output"]
     split = ["--operand-layout", "b-k", "--depth-u", "64", "--narrow-split-workspace", "2"]

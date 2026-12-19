@@ -179,6 +179,11 @@ constexpr bool supports_k0_depth64(unsigned solution_index) {
 
 inline constexpr unsigned k0_gfx942_mfma16_solution_base = 128;
 inline constexpr unsigned k0_gfx942_hhs_64x32_depth128_solution = k0_gfx942_mfma16_solution_base + 17;
+inline constexpr unsigned k0_gfx942_hhs_32x64_depth128_solution = k0_gfx942_mfma16_solution_base + 18;
+
+constexpr bool is_gfx942_hhs_depth128_solution(unsigned index) {
+    return index == k0_gfx942_hhs_64x32_depth128_solution || index == k0_gfx942_hhs_32x64_depth128_solution;
+}
 inline constexpr auto k0_gfx942_mfma16_configurations = [] {
     const auto make = [](unsigned m, unsigned n, unsigned depth) {
         auto config = k0_configuration;
@@ -188,7 +193,7 @@ inline constexpr auto k0_gfx942_mfma16_configurations = [] {
         config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
         return config;
     };
-    std::array<kernel::configuration, 18> configs{};
+    std::array<kernel::configuration, 19> configs{};
     for (unsigned m = 1; m <= 4; ++m)
         for (unsigned n = 1; n <= 4; ++n)
             configs[(m - 1) * 4 + n - 1] = make(m, n, 64);
@@ -196,7 +201,10 @@ inline constexpr auto k0_gfx942_mfma16_configurations = [] {
     auto hhs = make(2, 1, 128);
     hhs.operands.b = kernel::contiguous_axis::reduction;
     hhs.cd = kernel::cd_format::f16;
-    configs[17] = hhs;
+    configs[k0_gfx942_hhs_64x32_depth128_solution - k0_gfx942_mfma16_solution_base] = hhs;
+    hhs.macro_tile = {32, 64};
+    hhs.workgroup = {16, 16, 1};
+    configs[k0_gfx942_hhs_32x64_depth128_solution - k0_gfx942_mfma16_solution_base] = hhs;
     return configs;
 }();
 

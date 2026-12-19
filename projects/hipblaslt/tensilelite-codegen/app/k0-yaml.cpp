@@ -66,6 +66,7 @@ struct k0_yaml_geometry {
     std::optional<k0_yaml_problem> problem;
     std::optional<k0_yaml_internal_support> internal_support;
     std::optional<std::vector<int>> space_filling;
+    std::optional<int> stagger_shift;
 };
 
 struct k0_yaml_fields : k0_yaml_geometry {
@@ -223,6 +224,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         if (gfx942) {
             io.mapOptional("InternalSupportParams", fields.internal_support);
             io.mapOptional("SpaceFillingAlgo", fields.space_filling);
+            io.mapOptional("_staggerStrideShift", fields.stagger_shift);
         }
     }
 };
@@ -706,10 +708,11 @@ kernel::request gfx90a_mfma32_source(const k0_yaml_library& library, const k0_ya
     return *request;
 }
 
-bool is_gfx942_hhs_64x32_depth128(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
+bool is_gfx942_hhs_depth128_shape(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
     const auto& matrix = selected.matrix_instruction ? selected.matrix_instruction : defaults.matrix_instruction;
-    return selected.tile_m.value_or(defaults.tile_m.value_or(0)) == 64 &&
-        selected.tile_n.value_or(defaults.tile_n.value_or(0)) == 32 &&
+    const auto rows = selected.tile_m.value_or(defaults.tile_m.value_or(0));
+    const auto columns = selected.tile_n.value_or(defaults.tile_n.value_or(0));
+    return ((rows == 64 && columns == 32) || (rows == 32 && columns == 64)) &&
         selected.depth_u.value_or(defaults.depth_u.value_or(0)) == 128 &&
         matrix && std::ranges::equal(*matrix, std::array{16, 16, 16, 1});
 }
@@ -717,26 +720,26 @@ bool is_gfx942_hhs_64x32_depth128(const k0_yaml_geometry& selected, const k0_yam
 void require_gfx942_hhs_depth128_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
     constexpr kernel::operand_layout layout{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
     if (contract.operands != layout || contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f16)
-        throw std::runtime_error("gfx942 64x32 DepthU128 requires FP16 A/B/C/D and A-K/B-K operands");
+        throw std::runtime_error("gfx942 HHS DepthU128 requires FP16 A/B/C/D and A-K/B-K operands");
     if (!problem.user_args || !problem.use_beta || problem.bias_mode != 1 || problem.beta_only_bias ||
         problem.bias_source != "D" || !std::ranges::equal(problem.bias_types, std::array{0u, 4u}) ||
         problem.scale_alpha_vector != 1 || !problem.activation || problem.activation_type != "hipblaslt_all" ||
         problem.activation_compute_type != 0 || problem.activation_no_guard ||
         !problem.high_precision_accumulation || problem.stochastic_rounding ||
         !problem.universal_args.value_or(true))
-        throw std::runtime_error("gfx942 64x32 DepthU128 requires the v3 alpha-scale, D bias and activation packet");
+        throw std::runtime_error("gfx942 HHS DepthU128 requires the v3 alpha-scale, D bias and activation packet");
 }
 
 void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
     const auto& defaults = library.defaults;
-    constexpr auto name = "gfx942 64x32 DepthU128";
+    constexpr auto name = "gfx942 HHS DepthU128";
     if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
         required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != 1 ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
         required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
         !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
         !(selected.wave_group || defaults.wave_group))
-        throw std::runtime_error("gfx942 64x32 DepthU128 requires Equality, explicit wave geometry and ordinary split 1");
+        throw std::runtime_error("gfx942 HHS DepthU128 requires Equality, explicit wave geometry and ordinary split 1");
 
     const auto& support = required_geometry(selected.internal_support, defaults.internal_support,
                                             "InternalSupportParams", name);
@@ -744,7 +747,7 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
     if (support.version.value_or(3) != 3 || !support.universal ||
         !support.custom_stagger || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
         (curve && !curve->empty()) || !selected.universal_args.value_or(defaults.universal_args.value_or(true)))
-        throw std::runtime_error("gfx942 64x32 DepthU128 requires the v3 mapping and stagger launch words");
+        throw std::runtime_error("gfx942 HHS DepthU128 requires the v3 mapping and stagger launch words");
 
     const std::array multiples{
         required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
@@ -752,26 +755,25 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
         required_geometry(selected.k_multiple, defaults.k_multiple, "AssertSummationElementMultiple", name),
     };
     if (multiples != std::array{1, 1, 1} ||
-        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
-        required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
         !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
                             std::array{0}) ||
         !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
                             std::array{1}) ||
         required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
         required_geometry(selected.split_accumulation, defaults.split_accumulation, "_GlobalAccumulation", name) != "MultipleBuffer" ||
-        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
         !required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) ||
         !required_geometry(selected.activation_fused, defaults.activation_fused, "ActivationFused", name) ||
         required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != 2 ||
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error("gfx942 64x32 DepthU128 requires the verified ordinary HHS source schedule");
+        throw std::runtime_error("gfx942 HHS DepthU128 requires the verified ordinary HHS source schedule");
 
     struct schedule {
         int mapping, stagger, stride, stagger_mapping;
         bool round_robin;
+        int xcc = 1, xcc_group = -1;
+        bool coalesced = false;
         bool operator==(const schedule&) const = default;
     };
     const schedule requested{
@@ -780,15 +782,27 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
         required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name),
         required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name),
         required_geometry(selected.split_round_robin, defaults.split_round_robin,
-                          "GlobalSplitUWorkGroupMappingRoundRobin", name)
+                          "GlobalSplitUWorkGroupMappingRoundRobin", name),
+        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name),
+        required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name),
+        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name)
     };
-    constexpr std::array proved{
+    constexpr std::array profiles_64x32{
         schedule{8, 8, 256, 1, true}, schedule{8, 8, 512, 0, true}, schedule{8, 0, 0, 0, true},
         schedule{1, 8, 256, 0, false}, schedule{1, 0, 0, 0, false}, schedule{8, 8, 256, 1, false},
         schedule{1, 0, 0, 0, true}, schedule{1, 8, 256, 1, false}
     };
-    if (std::ranges::find(proved, requested) == proved.end())
-        throw std::runtime_error("gfx942 64x32 DepthU128 source mapping and stagger profile is unverified");
+    constexpr std::array profiles_32x64{
+        schedule{8, 0, 0, 0, false}, schedule{8, 8, 512, 0, true}, schedule{8, 8, 512, 0, true, 1, -1, true},
+        schedule{8, 8, 512, 1, true}, schedule{8, 8, 256, 1, false}, schedule{1, 0, 0, 0, true, 8, 304}
+    };
+    const auto columns = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
+    const auto profiles = columns == 64 ? std::span<const schedule>(profiles_32x64)
+                                        : std::span<const schedule>(profiles_64x32);
+    const auto expected_shift = requested.stride == 512 ? 1 : 0;
+    if (std::ranges::find(profiles, requested) == profiles.end() ||
+        selected.stagger_shift.value_or(defaults.stagger_shift.value_or(expected_shift)) != expected_shift)
+        throw std::runtime_error("gfx942 HHS DepthU128 source mapping and stagger profile is unverified");
 }
 
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
@@ -811,7 +825,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const bool gfx90a_mfma32 = mode == catalog_mode::ordinary && library.target->processor == kernel::target::gfx90a &&
         matrix && std::ranges::equal(*matrix, std::array{32, 32, 8, 1});
     const bool gfx942_hhs_depth128 = mode == catalog_mode::ordinary &&
-        library.target->processor == kernel::target::gfx942 && is_gfx942_hhs_64x32_depth128(selected, library.defaults);
+        library.target->processor == kernel::target::gfx942 && is_gfx942_hhs_depth128_shape(selected, library.defaults);
     std::optional<problem_contract> contract;
     const std::optional<k0_yaml_problem>* const declarations[]{
         &library.problem, &library.defaults.problem, &selected.problem
@@ -877,7 +891,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     }
     if (gfx942_hhs_depth128) {
         if (!contract)
-            throw std::runtime_error("gfx942 64x32 DepthU128 requires ProblemType");
+            throw std::runtime_error("gfx942 HHS DepthU128 requires ProblemType");
         require_gfx942_hhs_depth128_source(library, selected);
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
@@ -904,7 +918,7 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
 k0_yaml_launch_abi required_catalog_abi(const kernel::request& request) {
     const auto& config = *request.options;
     if (request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k0 &&
-        request.solution_index == k0_gfx942_hhs_64x32_depth128_solution)
+        is_gfx942_hhs_depth128_solution(request.solution_index))
         return k0_yaml_launch_abi::v3_176;
     if (config.operands.mixed_fp8())
         return config.epilogue == kernel::epilogue_fields::scalar_ab
