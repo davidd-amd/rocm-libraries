@@ -932,6 +932,167 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
         std::cout << "All four unsupported Stream-K pair packets preserved D, counters and workspace\n";
 }
 
+void check_gfx950_stream_k_split2(const char* profile, const char* image, const char* symbol, bool rejected)
+{
+    namespace stream_k = tensilelite::stream_k;
+    constexpr auto geometry = k0_bench::stream_k::geometry;
+    constexpr unsigned partials = 2;
+    constexpr unsigned elements = geometry.rows * geometry.columns;
+    constexpr std::uint64_t workspace_address = 0x900000;
+    constexpr auto flags_address = k0_bench::stream_k::flag_address;
+    enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace };
+    struct fixture {
+        k0_bench::workload problem;
+        unsigned grid;
+        bool cancellation = false;
+        change mutation = change::none;
+    };
+    constexpr fixture valid_cases[]{
+        {{"two-full-split-tiles", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 4},
+        {{"batched-split-tiles-and-queue-reuse", 321, 35, 128, 2, 0, 0, 0, 0, 2, 0.5f}, 9},
+        {{"batched-edges-k-tail-cancellation", 321, 35, 127, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
+        {{"short-second-part", 320, 32, 33, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"uneven-k-blocks-and-one-value-tail", 320, 32, 65, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"uneven-full-k-blocks", 320, 32, 96, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"uneven-batched-edge-tail", 321, 35, 95, 2, 0, 0, 0, 0, 2, 0.5f}, 9},
+        {{"long-even-block-count", 320, 32, 191, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"long-uneven-batched-cancellation", 321, 35, 257, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
+    };
+    constexpr fixture invalid_cases[]{
+        {{"mixed-tiles", 320, 32, 128}, 3, false, change::mixed_tiles},
+        {{"incorrect-item-count", 320, 32, 128}, 3, false, change::wrong_items},
+        {{"incorrect-block-count", 320, 32, 128}, 4, false, change::k_blocks},
+        {{"missing-queue-workgroup", 320, 32, 128}, 3, false, change::grid},
+        {{"missing-workspace", 320, 32, 128}, 4, false, change::workspace},
+    };
+    const auto cases = rejected ? std::span<const fixture>(invalid_cases) : std::span<const fixture>(valid_cases);
+    for (const auto& [workload, grid, cancellation, mutation] : cases) {
+        auto data = k0_bench::problem(workload);
+        auto& args = data.args;
+        constexpr unsigned depth_u = 32;
+        const auto iterations = (args.k + depth_u - 1) / depth_u;
+        const auto chunk = ((iterations + 1) / partials) * depth_u;
+        const auto rows = (args.m + geometry.rows - 1) / geometry.rows;
+        const auto columns = (args.n + geometry.columns - 1) / geometry.columns;
+        const auto tiles = rows * columns * args.batches;
+        args.groups = tiles;
+        args.a = a_base;
+        args.b = b_base;
+        args.c = c_base;
+        args.d = d_base;
+        const auto a_index = [&](unsigned batch, unsigned row, unsigned k) {
+            return batch * args.batch_a + row * args.stride_a + k;
+        };
+        const auto b_index = [&](unsigned batch, unsigned col, unsigned k) {
+            return batch * args.batch_b + k * args.stride_b + col;
+        };
+        const auto half = [](float x) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(x)); };
+        const auto fp32 = [](std::uint16_t x) { return static_cast<float>(std::bit_cast<_Float16>(x)); };
+        if (cancellation) {
+            std::fill(data.a.begin(), data.a.end(), 0);
+            std::fill(data.b.begin(), data.b.end(), 0);
+            for (unsigned batch = 0; batch < args.batches; ++batch) {
+                for (unsigned row = 0; row < args.m; ++row) {
+                    data.a[a_index(batch, row, 0)] = half(65504);
+                    data.a[a_index(batch, row, chunk)] = half(-65504);
+                    data.a[a_index(batch, row, chunk + 32)] = half(1);
+                }
+                for (unsigned col = 0; col < args.n; ++col) {
+                    data.b[b_index(batch, col, 0)] = half(65504);
+                    data.b[b_index(batch, col, chunk)] = half(65504);
+                    data.b[b_index(batch, col, chunk + 32)] = half(1);
+                }
+            }
+        }
+        const auto dot = [&](unsigned batch, unsigned row, unsigned col, unsigned begin, unsigned end) {
+            float sum = 0;
+            for (unsigned k = begin; k < end; ++k)
+                sum = std::fma(fp32(data.a[a_index(batch, row, k)]), fp32(data.b[b_index(batch, col, k)]), sum);
+            return sum;
+        };
+        bool sensitive = false;
+        for (unsigned batch = 0; batch < args.batches; ++batch)
+            for (unsigned col = 0; col < args.n; ++col)
+                for (unsigned row = 0; row < args.m; ++row) {
+                    const auto c = data.c[batch * args.batch_c + col * args.stride_c + row];
+                    const auto sum = dot(batch, row, col, 0, chunk) + dot(batch, row, col, chunk, args.k);
+                    const auto output = args.alpha * sum + args.beta * c;
+                    data.expected[batch * args.batch_d + col * args.stride_d + row] = output;
+                    sensitive |= output != args.alpha * dot(batch, row, col, 0, args.k) + args.beta * c;
+                }
+        if (cancellation && !sensitive)
+            throw std::runtime_error("the multi-tile oracle cannot distinguish split from unsplit accumulation");
+        stream_k::dynamic_words schedule{iterations, tiles * partials, stream_k::hybrid_dynamic | tiles,
+            partials, iterations / partials, grid};
+        if (mutation == change::mixed_tiles) {
+            --schedule.stream_tiles_and_mode;
+            --schedule.total_items;
+        }
+        if (mutation == change::wrong_items)
+            --schedule.total_items;
+        if (mutation == change::k_blocks)
+            ++schedule.iterations_per_tile;
+        const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
+        const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
+        const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+        const auto partial_elements = tiles * partials * elements;
+        const std::vector<float> workspace(partial_elements + 32, k0_bench::unwritten);
+        constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
+        constexpr auto arrival_word = stream_k::gfx950_queue_count * queue_words;
+        std::vector<std::uint32_t> flags(arrival_word + tiles + 32, 0x40400000);
+        for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
+            flags[queue * queue_words] = 0;
+        std::fill_n(flags.begin() + arrival_word, tiles, 0u);
+        replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
+            upload(std::as_bytes(std::span(data.a)), args.a);
+            upload(std::as_bytes(std::span(data.b)), args.b);
+            upload(std::as_bytes(std::span(data.c)), args.c);
+            upload(std::as_bytes(std::span(pristine)), args.d);
+            upload(std::as_bytes(std::span(workspace)), workspace_address);
+            upload(std::as_bytes(std::span(flags)), flags_address);
+        }, [&](const auto& read) {
+            const auto& expected = rejected ? pristine : data.expected;
+            for (std::size_t index = 0; index < expected.size(); ++index)
+                if (const auto observed = read(args.d + index * sizeof(float)); observed != expected[index])
+                    throw std::runtime_error(std::string(workload.name) + " D slot " + std::to_string(index) +
+                        ": expected " + std::to_string(expected[index]) + ", observed " + std::to_string(observed));
+            for (unsigned tile = 0; tile < tiles; ++tile) {
+                const auto batch = tile / (rows * columns);
+                const auto tile_row = tile % rows * geometry.rows;
+                const auto tile_col = tile / rows % columns * geometry.columns;
+                for (unsigned index = 0; index < elements; ++index) {
+                    const auto serial = index % geometry.threads;
+                    const auto ordinal = index / geometry.threads;
+                    const auto wave = serial / 64;
+                    const auto lane = serial % 64;
+                    const auto row = tile_row + (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
+                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / 5;
+                    if (!rejected && (row >= args.m || col >= args.n))
+                        continue;
+                    for (unsigned part = 0; part < partials; ++part) {
+                        const auto expected_partial = rejected ? k0_bench::unwritten
+                            : dot(batch, row, col, part * chunk, std::min(args.k, (part + 1) * chunk));
+                        const auto slot = (tile * partials + part) * elements + index;
+                        const auto observed = read(workspace_address + slot * sizeof(float));
+                        if (expected_partial != observed)
+                            throw std::runtime_error(std::string(workload.name) + " workspace slot " +
+                                std::to_string(slot) + ": expected " + std::to_string(expected_partial) +
+                                ", observed " + std::to_string(observed));
+                    }
+                }
+            }
+            for (auto i = partial_elements; i < workspace.size(); ++i)
+                if (read(workspace_address + i * sizeof(float)) != workspace[i])
+                    throw std::runtime_error("workspace write touched the tail guard");
+            for (std::size_t i = 0; i < flags.size(); ++i)
+                if (std::bit_cast<std::uint32_t>(read(flags_address + i * sizeof(std::uint32_t))) != flags[i])
+                    throw std::runtime_error("unexpected queue or arrival flag at word " + std::to_string(i));
+        }, ROCJITSU_CODE_TARGET_GFX950);
+        std::cout << workload.name << ": " << tiles << " tiles, " << grid << " workgroups, "
+                  << args.m * args.n * args.batches << " output cells and partial slots checked\n";
+    }
+}
+
 void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol,
                             unsigned threads, unsigned tile_rows = 32, unsigned tile_columns = 64)
 {
@@ -2280,6 +2441,10 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections")) {
+            check_gfx950_stream_k_split2(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));
+            return 0;
+        }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||
                          mode == "--gfx950-stream-k-dynamic-rejections")) {
             check_gfx950_stream_k_dynamic(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));

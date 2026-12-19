@@ -285,6 +285,11 @@ items. Both parts store an FP32 partial and update the tile's arrival
 counter. The last part combines both sums and applies alpha and beta.
 This profile uses two workgroups, two workspace slots and one arrival
 counter immediately after the eight queue cache lines.
+The split-2 profile extends the same arrival and output path to at
+least two tiles. It requires at least two 32-element K blocks per tile
+and gives the first part the extra block when the count is odd. It
+handles M/N edges, K tails and strided batches. Allocate two FP32 workspace slots and one arrival
+counter per tile, and give each nonempty queue a workgroup.
 The catalog reader continues to reject Stream-K entries.
 
 ```sh
@@ -293,6 +298,7 @@ generator-llvm-ordinary --emit-config k0-160x32-sk5-persistent --target gfx950 -
 generator-llvm-ordinary --emit-config k0-160x32-sk5-tree-pair --target gfx950 --output tree-pair.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic --target gfx950 --output dynamic.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic-pair --target gfx950 --output dynamic-pair.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-split2 --target gfx950 --output split2.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 

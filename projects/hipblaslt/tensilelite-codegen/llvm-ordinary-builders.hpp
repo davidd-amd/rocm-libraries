@@ -98,6 +98,10 @@ struct split_plan {
     unsigned matrix_k;
 };
 
+split_plan emit_contiguous_k_range(ir_builder& ir, const kernel::configuration& config,
+                                   llvm::Value* effective_k, llvm::Value* begin_block,
+                                   llvm::Value* end_block);
+
 struct reduction_step {
     llvm::Value *k_tile, *active;
 };

@@ -280,6 +280,21 @@ llvm::Value* accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsi
     return ir.CreateShuffleVector(accumulator, llvm::ArrayRef(indices.data(), width));
 }
 
+split_plan emit_contiguous_k_range(ir_builder& ir, const kernel::configuration& config,
+                                   llvm::Value* effective_k, llvm::Value* begin_block,
+                                   llvm::Value* end_block)
+{
+    auto* depth = ir.getInt32(config.depth_u);
+    auto* type = ir.getInt32Ty();
+    const auto [full, remainder] = divide(ir, effective_k, depth);
+    auto* first = ir.CreateIntrinsic(llvm::Intrinsic::umin, {type}, {begin_block, full});
+    auto* end = ir.CreateIntrinsic(llvm::Intrinsic::umin, {type}, {end_block, full});
+    auto* includes_tail = ir.CreateAnd(ir.CreateICmpULE(begin_block, full), ir.CreateICmpULT(full, end_block));
+    auto* tail = ir.CreateSelect(includes_tail, remainder, ir.getInt32(0));
+    return {first, ir.getInt32(1), ir.CreateSub(end, first), ir.CreateMul(full, depth), tail,
+            ir.getInt32(0), config.depth_u, config.mfma[2]};
+}
+
 split_plan emit_split_plan(ir_builder& ir, const kernel::configuration& config,
                            const traversal& lane, llvm::Value* effective_k, llvm::Value* packed_gsu,
                            llvm::Value* packed_stagger)
