@@ -126,6 +126,8 @@ def verify_named_profile(args, work, profile):
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
+        if profile in ("dynamic", "split2", "mixed-split2"):
+            subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile], check=True, env=env)
         if profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
 

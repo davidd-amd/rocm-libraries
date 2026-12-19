@@ -1969,6 +1969,93 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
               << " CPU outputs and preserved D padding\n";
 }
 
+void check_gfx950_stream_k_epilogue(const char* profile, const char* image, const char* symbol,
+                                     std::string_view schedule_name)
+{
+    namespace stream_k = tensilelite::stream_k;
+    constexpr auto geometry = k0_bench::stream_k::geometry;
+    constexpr k0_bench::workload problem{"stream-k-epilogue", 321, 35, 65, 2,
+                                          0, 0, 0, 0, -0.5f, 0.5f};
+    constexpr unsigned tiles = ((problem.m + geometry.rows - 1) / geometry.rows)
+        * ((problem.n + geometry.columns - 1) / geometry.columns) * problem.batches;
+    constexpr unsigned iterations = (problem.k + 31) / 32;
+    constexpr unsigned grid = 9, parts = 2;
+    constexpr std::uint64_t workspace_address = 0x900000;
+    constexpr std::uint64_t scale_address = 0xa00000, bias_address = 0xb00000;
+    constexpr auto flag_address = k0_bench::stream_k::flag_address;
+    constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
+    constexpr auto arrival_word = stream_k::gfx950_queue_count * queue_words;
+
+    const unsigned split_tiles = schedule_name == "dynamic" ? 0 : schedule_name == "split2" ? tiles : 3;
+    const stream_k::dynamic_words schedule{iterations, tiles + split_tiles,
+        stream_k::hybrid_dynamic | split_tiles, parts, iterations / parts, grid};
+    const unsigned workspace_values = split_tiles * parts * geometry.rows * geometry.columns;
+    std::vector<std::uint32_t> flags(arrival_word + split_tiles + queue_words, 0x40400000);
+    for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
+        flags[queue * queue_words] = 0;
+    std::fill_n(flags.begin() + arrival_word, split_tiles, 0u);
+
+    enum class test_case { all_active, null_operands, disabled_relu };
+    for (auto test : {test_case::all_active, test_case::null_operands, test_case::disabled_relu}) {
+        auto workload = problem;
+        if (test == test_case::null_operands)
+            workload.alpha = 0;
+        auto data = k0_bench::problem(workload);
+        auto& args = data.args;
+        if (workload.alpha != 0) {
+            args.a = a_base;
+            args.b = b_base;
+        }
+        args.c = c_base;
+        args.d = d_base;
+        const auto activation = test == test_case::disabled_relu ? Activation::None : Activation::Relu;
+        const epilogue_fixture epilogue(data, activation, false, scale_address, bias_address);
+        k0_bench::store_epilogue(args, epilogue.args);
+        const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, workspace_address);
+        const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+        const std::vector<float> workspace(workspace_values + 32, k0_bench::unwritten);
+        unsigned negative_cells = 0;
+        replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
+            if (workload.alpha != 0) {
+                upload(std::as_bytes(std::span(data.a)), args.a);
+                upload(std::as_bytes(std::span(data.b)), args.b);
+            }
+            upload(std::as_bytes(std::span(data.c)), args.c);
+            upload(std::as_bytes(std::span(pristine)), args.d);
+            upload(std::as_bytes(std::span(workspace)), workspace_address);
+            upload(std::as_bytes(std::span(flags)), flag_address);
+            epilogue.upload_to(upload);
+        }, [&](const auto& read) {
+            for (std::size_t i = 0; i < epilogue.expected.size(); ++i) {
+                const float reference = epilogue.expected[i];
+                const float actual = read(args.d + i * sizeof(float));
+                if (test == test_case::disabled_relu && reference != k0_bench::unwritten && reference < 0)
+                    ++negative_cells;
+                if (std::bit_cast<std::uint32_t>(actual) != std::bit_cast<std::uint32_t>(reference))
+                    throw std::runtime_error(std::string(schedule_name) + " epilogue D slot " + std::to_string(i)
+                        + " at alpha=" + std::to_string(workload.alpha)
+                        + ": expected " + std::to_string(reference) + ", observed " + std::to_string(actual));
+            }
+            for (std::size_t i = workspace_values; i < workspace.size(); ++i)
+                if (read(workspace_address + i * sizeof(float)) != workspace[i])
+                    throw std::runtime_error(std::string(schedule_name) + " epilogue changed workspace guard");
+            for (std::size_t i = 0; i < flags.size(); ++i)
+                if (std::bit_cast<std::uint32_t>(read(flag_address + i * sizeof(std::uint32_t))) != flags[i])
+                    throw std::runtime_error(std::string(schedule_name) + " epilogue changed flag " + std::to_string(i));
+        }, ROCJITSU_CODE_TARGET_GFX950);
+
+        if (test == test_case::disabled_relu) {
+            if (!negative_cells)
+                throw std::runtime_error(std::string(schedule_name) + " epilogue did not detect removed ReLU");
+            std::cout << schedule_name << " epilogue detected removed ReLU on " << negative_cells << " D cells\n";
+        } else {
+            std::cout << schedule_name << " epilogue " << (workload.alpha == 0 ? "null A/B" : "all active")
+                      << " matched " << problem.m * problem.n * problem.batches << " D cells and preserved "
+                      << pristine.size() - problem.m * problem.n * problem.batches << " D padding slots\n";
+        }
+    }
+}
+
 void check_gfx942_depth128_hhs(const char* profile, const char* image, const char* symbol,
                                k0_bench::launch_geometry tile, unsigned packed_wgm, unsigned packed_gsu,
                                std::string_view check)
@@ -2544,6 +2631,13 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 6 && mode == "--gfx950-stream-k-epilogue") {
+            const std::string_view schedule = argv[5];
+            if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2")
+                throw std::invalid_argument("expected dynamic, split2 or mixed-split2 Stream-K epilogue");
+            check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule);
+            return 0;
+        }
         if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
                          mode == "--gfx950-stream-k-mixed-split2" || mode == "--gfx950-stream-k-mixed-split2-rejections" ||
                          mode == "--gfx950-stream-k-split3" || mode == "--gfx950-stream-k-split3-rejections" ||
