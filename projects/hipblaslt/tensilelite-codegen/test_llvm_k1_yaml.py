@@ -12,7 +12,9 @@ from tempfile import TemporaryDirectory
 
 from artifact_compare import require_equal_bytes
 from test_k0_composition import metadata_contract
-from test_llvm_k0_yaml_prefetch import assemble, verify_cdna_pair
+from test_llvm_k0_yaml_prefetch import (
+    add_gfx90a_replay_arguments, assemble, replay_gfx90a, validate_gfx90a_replay_arguments, verify_cdna_pair,
+)
 
 CATALOG = """\
 ArchitectureName: gfx942
@@ -199,6 +201,9 @@ def verify_gfx90a_catalog(args, work):
     expected = metadata_contract(assemble(args, args.reference, work / "original.o"))
     expected["kernel"]["max_flat_workgroup_size"] = "256"
     verify_cdna_pair(args, source, named, expected, 144, 12928, target="gfx90a")
+    if args.rocjitsu_runner:
+        replay_gfx90a(args, source.with_suffix(".o"), expected,
+                      "--k1-operand-layout", "gfx90a", "b-k", "32x32", "f16", "f32")
 
     command = [args.program, "--inspect-k1-yaml", path]
     first = subprocess.check_output(command, env=env)
@@ -244,7 +249,9 @@ def main():
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda value: Path(value).resolve())
     parser.add_argument("--target", choices=("gfx942", "gfx90a"), default="gfx942")
+    add_gfx90a_replay_arguments(parser)
     args = parser.parse_args()
+    validate_gfx90a_replay_arguments(parser, args)
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
         verify = verify_gfx90a_catalog if args.target == "gfx90a" else verify_catalog
         verify(args, Path(work))

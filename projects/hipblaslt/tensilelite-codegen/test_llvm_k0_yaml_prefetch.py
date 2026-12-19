@@ -1018,6 +1018,31 @@ def verify_gfx90a_mfma_catalog(args, work, env):
         raise ValueError("gfx90a scratch catalog accepted an unverified write vector width")
 
 
+def add_gfx90a_replay_arguments(parser):
+    for name in ("rocjitsu-runner", "rocjitsu-config", "ld-lld"):
+        parser.add_argument("--" + name, type=lambda value: Path(value).absolute())
+
+
+def validate_gfx90a_replay_arguments(parser, args):
+    inputs = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
+    if any(inputs) and (not all(inputs) or args.target != "gfx90a"):
+        parser.error("gfx90a replay requires --target gfx90a, --rocjitsu-runner, --rocjitsu-config and --ld-lld")
+
+
+def replay_gfx90a(args, obj, expected, *options):
+    image = obj.with_suffix(".hsaco")
+    subprocess.run([args.ld_lld, "-shared", "--no-undefined", obj, "-o", image], check=True)
+    dump = subprocess.check_output([args.llvm_readobj, "--notes", image], text=True)
+    linked = metadata_contract(dump)
+    fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
+              "max_flat_workgroup_size", "wavefront_size")
+    if (linked["version"] != expected["version"] or linked["args"] != expected["args"] or
+            any(linked["kernel"][name] != expected["kernel"][name] for name in fields)):
+        raise ValueError(f"{image} changed the gfx90a launch contract during linking")
+    subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, image, linked["kernel"]["name"], *options],
+                   check=True, env=dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1"))
+
+
 def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
     omitted = {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
                "activationType", "activationAlpha", "activationBeta"}
@@ -1045,6 +1070,9 @@ def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
                 subprocess.run([*command, output], check=True, env=env)
             verify_cdna_pair(args, source, repeat, metadata, 136, lds,
                              matrix_opcode=rb"v_mfma_f32_32x32x8f16 ")
+            if args.rocjitsu_runner:
+                mode = "--gfx90a-mfma-32x32x8" + ("-hhs" if hhs else "")
+                replay_gfx90a(args, source.with_suffix(".o"), metadata, mode, *shape.split("x"))
             rejected = work / f"{config}-bad-format.s"
             bad = subprocess.run([*command, rejected, "--cd-format", "bf16"], capture_output=True, env=env)
             if bad.returncode == 0 or rejected.exists():
@@ -1326,7 +1354,11 @@ def main():
     parser.add_argument("--alternate-load-registers", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     parser.add_argument("--backend-opt-level", type=int, choices=(1, 2), default=2)
+    add_gfx90a_replay_arguments(parser)
     args = parser.parse_args()
+    validate_gfx90a_replay_arguments(parser, args)
+    if args.k1 and args.rocjitsu_runner:
+        parser.error("use test_llvm_k1_yaml.py for grouped gfx90a replay")
     if args.k1 and args.target == "gfx950":
         parser.error("--k1 requires --target gfx90a or gfx942")
     if args.target == "gfx942" and not args.k1:
