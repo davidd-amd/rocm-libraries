@@ -1440,9 +1440,24 @@ exact check still gates gfx1100 timing.
 Job `68919237` compared the original image with a diagnostic image that
 stores the WMMA accumulator directly. Both had the same mismatch counts
 and maximum absolute error at each K. The discrepancy is present before
-epilogue arithmetic. A standalone WMMA check with these signed-integer
-operands would isolate the instruction from K0 operand packing and
-output mapping.
+epilogue arithmetic.
+
+Standalone job `68919626` ran one wave32 WMMA on a Radeon Pro W7800
+using the HIP compiler builtin and independent operand construction.
+All-ones and lane-distinct single-product controls matched CPU GEMM
+exactly. The signed operands from the K=16 K0 fixture differed at 144
+of 256 outputs. Every difference rounded to the expected integer.
+This reproduces the discrepancy without K0's operand loads, reduction
+loop, or epilogue. The standalone probe reports the signed differences
+and exits with failure if either exact control differs.
+
+Build and run the probe inside a ROCm container with a gfx1100 GPU.
+
+```sh
+hipcc -O2 -std=c++17 --offload-arch=gfx1100 "$bench/gfx1100-wmma-probe.cpp" -o "$run_dir/gfx1100-wmma-probe"
+"$run_dir/gfx1100-wmma-probe"
+```
+[Standalone WMMA probe](gfx1100-wmma-probe.cpp)
 
 ### Build and check the gfx1100 grouped K1 kernel
 
