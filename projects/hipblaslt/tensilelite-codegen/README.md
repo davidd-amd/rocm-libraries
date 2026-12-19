@@ -266,7 +266,7 @@ version-3 options apply.
 
 ### gfx950 Stream-K launch profiles
 
-The standalone generator has two Stream-K 5 profiles for FP16 A/B,
+The standalone generator has two whole-tile Stream-K 5 profiles for FP16 A/B,
 FP32 C/D and a 160×32 macro tile. The static profile assigns one tile to
 each workgroup. The persistent profile advances by the grid size and
 runs the same tile body again. Both use the original 216-byte

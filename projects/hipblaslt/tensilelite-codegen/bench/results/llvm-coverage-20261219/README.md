@@ -1,14 +1,14 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,032 distinct linked binaries**
+targets. The receipts below contain **1,450 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
 The new results measure correctness on the CPU.
 
-The integrated generator passed all 161 CTests with device LTO off
-and 159 with it on, plus all 16 benchmark Python unit tests. The two
+The integrated generator passed all 163 CTests with device LTO off
+and 161 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
@@ -101,6 +101,31 @@ scale fields.
 
 [Unscaled FP8 report](gfx942-unscaled-fp8-shared.md) · [Scalar-scaled FP8 report](gfx942-scaled-fp8-shared.md)
 
+The same FP8 path also builds 64×16 B-FNUZ tiles with DepthU128. Two
+typed requests cover 12 catalog rows and pass the original packet and
+CPU replay comparisons with device LTO on and off.
+[Wider FP8 report](gfx942-fp8-64x16.md) · [YAML proof](gfx942-fp8-64x16-yaml-proof.tsv)
+
+## Deeper gfx942 MFMA16 tiles
+
+Sixteen tiles at DepthU64 and a 64×64 tile at DepthU128 reuse the same
+LDS staging and MFMA16 reduction. The 408 linked binaries passed
+2,040 numerical and padding checks. Sixteen distinct requests cover
+130 additional real YAML rows. Four original writer kernels matched
+all 33 argument records and the complete numerical replay logs.
+[Deep gfx942 report](gfx942-deep-mfma16.md)
+
+## gfx950 Stream-K launch profiles
+
+Three explicit 160×32 profiles share the traversal, staging, reduction
+and output builders. They cover one tile per workgroup, persistent
+whole tiles and one tile split across two workgroups. The two-workgroup
+test compares FP32 workspace values as well as the final output and
+checks that alpha and beta run once. Six linked images passed 24
+numerical launches and 16 rejected-packet checks. These profiles use
+the original 216-byte version-3 argument packet.
+[Whole-tile report](gfx950-stream-k-whole-tiles.md) · [Two-workgroup report](gfx950-stream-k-tree-pair.md) · [Linked results](gfx950-stream-k-results.tsv)
+
 The grouped gfx950 solution at production index 478706 uses a version 2
 launch packet. Its 144-byte size matches the standalone version 3
 packet, but its field at byte 32 is the D pointer where the standalone
@@ -140,17 +165,19 @@ one distinct gfx90a kernel per LTO mode. All eleven selected source rows
 generate the same assembly, relocatable object and linked image as their
 named requests. The nine prior rows kept their exact bytes.
 
-| Target | Rows inspected | Before BF16 mapping | With BF16 mapping |
-| --- | ---: | ---: | ---: |
-| gfx90a | 1,450 | 3 | 5 |
-| gfx942 | 2,719 | 3 | 3 |
-| gfx950 | 1,580 | 3 | 3 |
-| Total | 5,749 | 9 | 11 |
+| Target | Rows inspected | Before BF16 mapping | After BF16 mapping | Current inspector |
+| --- | ---: | ---: | ---: | ---: |
+| gfx90a | 1,450 | 3 | 5 | 5 |
+| gfx942 | 2,719 | 3 | 3 | 150 |
+| gfx950 | 1,580 | 3 | 3 | 3 |
+| Total | 5,749 | 9 | 11 | 158 |
 
-The preshuffled-A importer adds one gfx942 row to that sample under
-default selection. With `--narrow-split-workspace 2`, the importer
-also accepts three gfx90a rows with the fixed two-plane workspace
-contract. Two of those rows share the same generated kernel.
+The current gfx942 count adds 130 deeper MFMA16 rows, 16 FP8 rows
+and one preshuffled-A row. FP8 emission requires the version-3
+option matching the 136- or 192-byte packet reported by inspection.
+The three gfx90a narrow split-K rows require an explicit workspace
+option and sit outside the default count. Two of those rows share the
+same generated kernel.
 [Preshuffled-A YAML proof](gfx942-preshuffled-a-yaml.tsv) · [Two-plane YAML proof](gfx90a-fixed-two-split-yaml.tsv)
 
 The sample uses ROCm/rocm-libraries source commit

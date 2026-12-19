@@ -4,7 +4,7 @@ Both the pinned TensileLite writer and the standalone LLVM generator compute the
 
 ## Launch and ownership
 
-The reference is HSS Origami solution 31 from ROCm Libraries commit `507324fffa540b53e9e2d4da45ddce57742c5417`. Its linked program is `/tmp/tl-streamk.Np0r2e/original-stream-k-31.hsaco`, SHA-256 `09aeae18027fbbed94804da238d02496b7914091089d3bcb7f171a4dfc158f3d`. The packet is the original version-3, 216-byte layout with 41 argument records. The six schedule words start at byte 72. `AddressFlags` is at byte 64 and `AddressWS` is at byte 104.
+The reference is HSS Origami solution 31 from ROCm Libraries commit `507324fffa540b53e9e2d4da45ddce57742c5417`. The original linked image has SHA-256 `09aeae18027fbbed94804da238d02496b7914091089d3bcb7f171a4dfc158f3d`. The version-3 packet has 216 bytes and 41 argument records. Its six schedule words start at byte 72. `AddressFlags` is at byte 64 and `AddressWS` is at byte 104.
 
 For one 160×32 tile and two workgroups, the host's `StreamK::Static::calculateKernelArgs(1, 4, 2, tree, 1, false, false, 1)` calculation gives `{4, 0x40000000, 0, 2, 2, 1}`. The four iterations cover 32 K elements apiece. The header selects one ordinary record and an X grid of two. The four low header dwords are `{1, 0, 0, 2}`. The A and B operands use FP16 and C and D use FP32. The host initializes two 32-bit ready flags to zero and allocates 40,960 bytes of working storage for two FP32 partial slots.
 
@@ -30,4 +30,6 @@ The existing traversal and split planner produce the two coalesced K intervals. 
 
 The reproduced scope is one full tile with two equal K intervals. General static partial scheduling, remainder tiles, more participants, dynamic scheduling, concurrent launches, and inter-XCD cache ordering and progress still need separate evidence. The original whole-tile K=0 issue remains unresolved in the standalone writer replay. The tree-pair fixtures use K=128.
 
-Logs and patch are under `/tmp/tl-sk5-partial.lAtV6S`. The patch `stream-k-tree-pair-374b439ddcc.patch` was apply-checked against the product worktree. All implementation and tests above were run in scratch.
+Configure the functional gfx950 profile and shared GEMM replay runner, then run
+`ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure`
+with device LTO enabled and disabled.
