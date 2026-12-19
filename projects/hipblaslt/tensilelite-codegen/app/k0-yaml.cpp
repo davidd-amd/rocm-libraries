@@ -54,7 +54,9 @@ struct k0_yaml_geometry {
     std::optional<std::vector<int>> packed_c0, packed_c1;
     std::optional<std::string> split_algorithm, split_accumulation;
     std::optional<bool> split_coalesced, split_round_robin;
-    std::optional<int> global_write_width;
+    std::optional<int> global_write_width, stagger, stagger_stride, stagger_mapping, adaptive_gsu, adaptive_ntab;
+    std::optional<bool> source_swap;
+    std::optional<std::string> custom_kernel;
     std::optional<bool> activation_fused, universal_args;
     std::optional<k0_yaml_problem> problem;
 };
@@ -70,7 +72,7 @@ struct catalog_target {
 };
 
 struct k0_yaml_library {
-    std::string architecture;
+    std::string architecture, library_type;
     std::optional<k0_yaml_problem> problem;
     k0_yaml_geometry defaults;
     std::vector<k0_yaml_fields> solutions;
@@ -85,6 +87,7 @@ struct catalog_read_context {
     bool read_preshuffled_geometry = false;
     bool read_fp8_geometry = false;
     bool read_gfx90a_grouped = false;
+    bool read_gfx90a_geometry = false;
 };
 
 }
@@ -113,7 +116,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("GroupedGemm", problem.grouped, false);
         io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-        if (context && (context->mode == tensilelite::app::catalog_mode::grouped || problem.swizzle_a || problem.has_fp8()))
+        const bool gfx90a = context && context->read_gfx90a_geometry;
+        if (context && (context->mode == tensilelite::app::catalog_mode::grouped ||
+                        problem.swizzle_a || problem.has_fp8() || gfx90a))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -124,7 +129,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("UseInitialStridesAB", problem.initial_strides_ab, false);
         io.mapOptional("UseInitialStridesCD", problem.initial_strides_cd, false);
         io.mapOptional("SwizzleTensorB", problem.swizzle_b, false);
-        if (problem.has_fp8() || (context && context->read_gfx90a_grouped)) {
+        if (problem.has_fp8() || gfx90a || (context && context->read_gfx90a_grouped)) {
             io.mapOptional("UseUniversalArgs", problem.universal_args);
             io.mapOptional("UseBeta", problem.use_beta, false);
             io.mapOptional("UseBias", problem.bias_mode, 0u);
@@ -159,7 +164,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("GlobalSplitU", fields.global_split);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
-                        context->read_fp8_geometry)) {
+                        context->read_fp8_geometry || context->read_gfx90a_geometry)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
             io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
@@ -169,7 +174,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
-        if (context && (context->read_fp8_geometry || context->read_gfx90a_grouped)) {
+        if (context && (context->read_fp8_geometry || context->read_gfx90a_grouped || context->read_gfx90a_geometry)) {
             io.mapOptional("ActivationFused", fields.activation_fused);
             io.mapOptional("UseUniversalArgs", fields.universal_args);
             io.mapOptional("AssertFree0ElementMultiple", fields.m_multiple);
@@ -177,12 +182,21 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AssertSummationElementMultiple", fields.k_multiple);
         }
         if (context && (context->read_preshuffled_geometry || context->read_fp8_geometry ||
-                        context->read_gfx90a_grouped)) {
+                        context->read_gfx90a_grouped || context->read_gfx90a_geometry)) {
             io.mapOptional("WorkGroupMapping", fields.mapping);
             io.mapOptional("WorkGroupMappingXCC", fields.mapping_xcc);
             io.mapOptional("WorkGroupMappingXCCGroup", fields.mapping_group);
             io.mapOptional("PackedC0IndicesX", fields.packed_c0);
             io.mapOptional("PackedC1IndicesX", fields.packed_c1);
+        }
+        if (context && context->read_gfx90a_geometry) {
+            io.mapOptional("SourceSwap", fields.source_swap);
+            io.mapOptional("StaggerU", fields.stagger);
+            io.mapOptional("StaggerUStride", fields.stagger_stride);
+            io.mapOptional("StaggerUMapping", fields.stagger_mapping);
+            io.mapOptional("AdaptiveGemmGSUA", fields.adaptive_gsu);
+            io.mapOptional("AdaptiveGemmNTAB", fields.adaptive_ntab);
+            io.mapOptional("CustomKernelName", fields.custom_kernel);
         }
     }
 };
@@ -200,6 +214,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
         auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
         if (context && context->mode == tensilelite::app::catalog_mode::grouped)
             context->read_gfx90a_grouped = library.architecture == "gfx90a";
+        if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.architecture == "gfx90a") {
+            context->read_gfx90a_geometry = true;
+            io.mapOptional("LibraryType", library.library_type);
+        }
         io.mapOptional("ProblemType", library.problem);
         if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.problem) {
             context->read_preshuffled_geometry = library.problem->swizzle_a;
@@ -350,7 +368,8 @@ named_request select_fp8_request(const problem_contract& problem, int tile_rows)
 
 catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
                                 bool grouped, bool preshuffled_a, const std::optional<named_request>& fp8,
-                                kernel::target target) {
+                                kernel::target target,
+                                const std::optional<kernel::request>& gfx90a_mfma32) {
     const std::string name = grouped ? "K1" : "K0";
     const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
@@ -417,9 +436,12 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto origami = !grouped && !preshuffled_a && !fp8 && geometry == candidates.end()
         ? k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n))
         : std::nullopt;
-    if (!use_gfx942_geometry && geometry == candidates.end() && (!origami || !matches(*origami->options)))
+    if (gfx90a_mfma32 && !matches(*gfx90a_mfma32->options))
+        throw std::runtime_error("Unsupported gfx90a MFMA 32x32x8 workgroup");
+    if (!gfx90a_mfma32 && !use_gfx942_geometry && geometry == candidates.end() &&
+        (!origami || !matches(*origami->options)))
         throw std::runtime_error("Unsupported " + name + " YAML macro tile, workgroup, or matrix instruction");
-    auto request = use_gfx942_geometry ? *gfx942_mfma16 :
+    auto request = gfx90a_mfma32 ? *gfx90a_mfma32 : use_gfx942_geometry ? *gfx942_mfma16 :
         geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
     const bool extended_depth = !grouped && depth == 64 && supports_k0_depth64(request.solution_index);
@@ -440,6 +462,9 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     if (const auto threads = selected.threads ? selected.threads : defaults.threads;
         threads && !std::cmp_equal(*threads, config.max_workgroup_size))
         throw std::runtime_error("Unsupported " + name + " NumThreads");
+    if (gfx90a_mfma32)
+        return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-mfma-32x32x8" +
+                    (config.cd == kernel::cd_format::f16 ? "-hhs" : ""), request};
     if (use_gfx942_geometry)
         return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) +
                     "-256-mfma16-depth" + std::to_string(depth), request};
@@ -573,6 +598,75 @@ void require_gfx90a_grouped_geometry(const k0_yaml_geometry& selected, const k0_
         throw std::runtime_error("gfx90a K1 requires the verified standalone v3 GridBased schedule");
 }
 
+void require_gfx90a_mfma32_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
+    constexpr kernel::operand_layout layout{kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    if (contract.operands != layout || contract.ab != kernel::ab_format::f16 ||
+        (contract.cd != kernel::cd_format::f32 && contract.cd != kernel::cd_format::f16))
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires FP16 A-free/B-K operands and FP32 or FP16 C/D");
+    if (problem.user_args || problem.universal_args || !problem.use_beta ||
+        problem.bias_mode || !problem.bias_types.empty() || problem.scale_alpha_vector ||
+        problem.activation || problem.activation_type != "none" ||
+        !problem.high_precision_accumulation || problem.stochastic_rounding)
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires the standalone v3 alpha/beta packet");
+}
+
+kernel::request gfx90a_mfma32_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
+                                      kernel::cd_format cd) {
+    const auto& defaults = library.defaults;
+    constexpr auto name = "gfx90a MFMA 32x32x8";
+    const auto m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
+    const auto n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
+    const auto request = gfx90a_mfma_32x32x8_request(static_cast<unsigned>(m), static_cast<unsigned>(n), cd);
+    if (!request)
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires a verified 64x128 or 128x128 macro tile");
+    if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
+        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != 1 ||
+        required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
+        required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
+        required_geometry(selected.prefetch, defaults.prefetch, "PrefetchGlobalRead", name) != 2 ||
+        !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
+        !(selected.wave_group || defaults.wave_group))
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires Equality, ISA, explicit waves, split 1, prefetch 2 and StreamK 0");
+
+    const std::array multiples{
+        required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
+        required_geometry(selected.n_multiple, defaults.n_multiple, "AssertFree1ElementMultiple", name),
+        required_geometry(selected.k_multiple, defaults.k_multiple, "AssertSummationElementMultiple", name),
+    };
+    const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
+    if (selected.universal_args || defaults.universal_args || multiples != std::array{8, 1, 1} ||
+        !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
+        selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
+        selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)) ||
+        required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
+        (!accumulation.empty() && accumulation != "null") ||
+        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
+        required_geometry(selected.split_round_robin, defaults.split_round_robin, "GlobalSplitUWorkGroupMappingRoundRobin", name) ||
+        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
+        required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
+        !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
+                            std::array{0}) ||
+        !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
+                            std::array{1}))
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires the verified strided alpha/beta launch schedule");
+
+    const auto mapping = required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name);
+    const auto source_swap = required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name);
+    const auto stagger = required_geometry(selected.stagger, defaults.stagger, "StaggerU", name);
+    const auto stride = required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name);
+    const auto write_width = required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name);
+    const std::array source_profile{mapping, static_cast<int>(source_swap), stagger, stride, write_width};
+    constexpr std::array profiles_64{std::array{1, 1, 0, 0, 1}, std::array{16, 0, 0, 0, 8}};
+    constexpr std::array profiles_128{
+        std::array{21, 0, 4, 128, 1}, std::array{15, 0, 4, 256, 2}, std::array{8, 1, 4, 128, 2}};
+    const auto profiles = m == 64 ? std::span<const std::array<int, 5>>(profiles_64)
+                                  : std::span<const std::array<int, 5>>(profiles_128);
+    if (required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name) != 1 ||
+        std::ranges::find(profiles, source_profile) == profiles.end())
+        throw std::runtime_error("gfx90a MFMA 32x32x8 source mapping and stagger profile is unverified");
+    return *request;
+}
+
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
     const bool grouped = mode == catalog_mode::grouped;
     const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
@@ -589,6 +683,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         throw std::runtime_error(name + " Solution ISA does not match ArchitectureName " + library.architecture);
     if (selected.stream_k.value_or(library.defaults.stream_k.value_or(0)) != 0)
         throw std::runtime_error(name + " catalog entries require StreamK: 0");
+    const auto& matrix = selected.matrix_instruction ? selected.matrix_instruction : library.defaults.matrix_instruction;
+    const bool gfx90a_mfma32 = mode == catalog_mode::ordinary && library.target->processor == kernel::target::gfx90a &&
+        matrix && std::ranges::equal(*matrix, std::array{32, 32, 8, 1});
     std::optional<problem_contract> contract;
     const std::optional<k0_yaml_problem>* const declarations[]{
         &library.problem, &library.defaults.problem, &selected.problem
@@ -596,6 +693,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     for (const auto* problem : declarations) {
         if (!*problem) continue;
         const auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
+        if (gfx90a_mfma32)
+            require_gfx90a_mfma32_problem(**problem, checked);
         if (contract && *contract != checked)
             throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
         contract = checked;
@@ -642,8 +741,14 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         fp8 = select_fp8_request(*contract, required_geometry(selected.tile_m, library.defaults.tile_m, "MacroTile0", name));
         require_fp8_source(library, selected, global_split, *fp8->second->options, contract->fp8_user_args);
     }
+    std::optional<kernel::request> gfx90a_request;
+    if (gfx90a_mfma32) {
+        if (!contract)
+            throw std::runtime_error("gfx90a MFMA 32x32x8 requires ProblemType");
+        gfx90a_request = gfx90a_mfma32_source(library, selected, contract->cd);
+    }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
-                                 library.target->processor);
+                                  library.target->processor, gfx90a_request);
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
@@ -663,10 +768,13 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
     counts[key.str()] = previous + 1;
 }
 
-k0_yaml_launch_abi required_fp8_abi(const kernel::configuration& config) {
-    if (!config.operands.mixed_fp8()) return k0_yaml_launch_abi::ordinary;
-    return config.epilogue == kernel::epilogue_fields::scalar_ab
-        ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;
+k0_yaml_launch_abi required_catalog_abi(const kernel::configuration& config) {
+    if (config.operands.mixed_fp8())
+        return config.epilogue == kernel::epilogue_fields::scalar_ab
+            ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;
+    if (config.mfma == std::array{32u, 32u, 8u} && config.epilogue == kernel::epilogue_fields::alpha_beta)
+        return k0_yaml_launch_abi::v3_136;
+    return k0_yaml_launch_abi::ordinary;
 }
 
 kernel::request load_catalog_request(const char* path, unsigned solution_index, catalog_mode mode,
@@ -680,11 +788,11 @@ kernel::request load_catalog_request(const char* path, unsigned solution_index, 
         throw std::runtime_error("Solution YAML must contain exactly one solution with index " +
                                  std::to_string(solution_index));
     const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), mode).request;
-    const auto required_abi = required_fp8_abi(*request.options);
+    const auto required_abi = required_catalog_abi(*request.options);
     if (abi != required_abi) {
         if (required_abi == k0_yaml_launch_abi::ordinary)
-            throw std::runtime_error("The FP8 launch ABI option requires a mixed FP8 catalog row");
-        throw std::runtime_error("Mixed FP8 catalog emission requires --launch-abi " +
+            throw std::runtime_error("The compact launch ABI option requires a verified compact-packet catalog row");
+        throw std::runtime_error("This catalog row requires --launch-abi " +
                                  std::string(k0_yaml_abi_name(required_abi)));
     }
     if (warnings)
@@ -726,18 +834,20 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             row["prefetch_global_read"] = static_cast<unsigned>(config.prefetch_global_read.value_or(k1_prefetch));
             row["a_contiguous_axis"] = a_axis;
             row["b_contiguous_axis"] = b_axis;
-            const auto fp8_abi = required_fp8_abi(config);
-            if (fp8_abi != k0_yaml_launch_abi::ordinary) {
+            const auto required_abi = required_catalog_abi(config);
+            if (config.operands.mixed_fp8()) {
                 const bool fp8_a = config.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz;
                 row["a_format"] = fp8_a ? "fp8-fnuz" : "f16";
                 row["b_format"] = fp8_a ? "f16" : "fp8-fnuz";
-                row["launch_abi"] = k0_yaml_abi_name(fp8_abi).data();
+            } else if (!grouped) {
+                row["ab_format"] = ab;
+            }
+            if (required_abi != k0_yaml_launch_abi::ordinary) {
+                row["launch_abi"] = k0_yaml_abi_name(required_abi).data();
                 row["kernarg_abi_version"] = 3;
                 row["kernarg_bytes"] = config.launch_layout.segment_bytes;
                 row["argument_fields"] = config.launch_layout.slots.size();
                 row["requires_explicit_launch_abi"] = true;
-            } else if (!grouped) {
-                row["ab_format"] = ab;
             }
             row["cd_format"] = cd;
             if (config.operands.preshuffled()) {
@@ -757,7 +867,7 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
                 row["status"] = "accepted";
                 count(configurations, mapped.configuration);
                 const char* input_format = config.ab == kernel::ab_format::bf16 ? "bf16 A/B, " : "";
-                if (fp8_abi != k0_yaml_launch_abi::ordinary)
+                if (config.operands.mixed_fp8())
                     input_format = config.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz
                         ? "FP8 FNUZ A, FP16 B, " : "FP16 A, FP8 FNUZ B, ";
                 count(capabilities, std::string(input_format) + cd + " C/D, A contiguous along " +

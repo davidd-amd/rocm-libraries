@@ -414,7 +414,8 @@ int main(int argc,char** argv) {
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate] [--narrow-split-workspace 2]\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
-                         " or standalone-v3-192 (scalar A/B scales).\n";
+                         " or standalone-v3-192 (scalar A/B scales).\n"
+                         "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n";
             return 2;
         }
         const bool override_target = std::string_view(argv[3]) == "--target";
@@ -434,19 +435,18 @@ int main(int argc,char** argv) {
             return 2;
         }
         using app::k0_yaml_launch_abi;
-        auto fp8_abi = k0_yaml_launch_abi::ordinary;
+        auto catalog_abi = k0_yaml_launch_abi::ordinary;
         if (!grouped && launch_abi) {
             if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_136))
-                fp8_abi = k0_yaml_launch_abi::v3_136;
+                catalog_abi = k0_yaml_launch_abi::v3_136;
             else if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_192))
-                fp8_abi = k0_yaml_launch_abi::v3_192;
+                catalog_abi = k0_yaml_launch_abi::v3_192;
             else {
-                std::cerr << "K0 FP8 launch ABI must be standalone-v3-136 or standalone-v3-192.\n";
+                std::cerr << "K0 compact launch ABI must be standalone-v3-136 or standalone-v3-192.\n";
                 return 2;
             }
-            if (narrow_split || !tuning_option.empty() ||
-                (override_target && output->processor != tensilelite::kernel::target::gfx942)) {
-                std::cerr << "K0 FP8 YAML emission requires gfx942 without split-workspace or tuning overrides.\n";
+            if (narrow_split || !tuning_option.empty()) {
+                std::cerr << "K0 compact catalog emission excludes split-workspace and tuning overrides.\n";
                 return 2;
             }
         }
@@ -455,9 +455,11 @@ int main(int argc,char** argv) {
             using app::k0_yaml_output;
             const auto index = solution_index.value_or(0);
             const auto mode = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
-            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, fp8_abi);
+            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
+            if (!grouped && launch_abi && override_target && request.processor != output->processor)
+                throw std::invalid_argument("Compact catalog launch ABI requires an output target matching ArchitectureName");
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {

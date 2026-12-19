@@ -301,6 +301,22 @@ The tests check launch fields and byte-for-byte repeatability. Configure
 numerical and rejected-packet checks with functional rocJitsu on the CPU.
 [Whole-tile verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-whole-tiles.md) · [Two-workgroup reduction verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-tree-pair.md)
 
+### gfx90a MFMA 32×32×8 solution YAML
+
+The 110CU aldebaran Equality HSS and HHS catalogs for `Ailk_Bljk` can
+select the FP16 A/B alpha/beta configurations directly. In each catalog
+indices 16 and 29 select 64×128 with DepthU 64, and indices 1, 2 and 18
+select 128×128 with DepthU 32. The selector checks the catalog's operand
+axes, types, geometry and launch schedule, then uses the same request as
+`--emit-config`. The inspector reports the 136-byte standalone v3 launch
+ABI and 26 argument fields. Each family has its own C/D pointer type.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx90a_hss_yaml"
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx90a_hss_yaml" \
+    --output "$out/k0-from-yaml.s" --solution-index 16 --launch-abi standalone-v3-136
+```
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,

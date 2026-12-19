@@ -741,6 +741,116 @@ def verify_gfx90a_split_catalog(args, work, env):
             raise ValueError(f"two-plane catalog accepted invalid options {options!r}")
 
 
+GFX90A_MFMA_CATALOG = """\
+ArchitectureName: gfx90a
+LibraryType: Equality
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  ComputeDataType: 0
+  DestDataType: 0
+  IndexAssignmentsA: [0, 3, 2]
+  IndexAssignmentsB: [3, 1, 2]
+  Batched: true
+  StridedBatched: true
+  HighPrecisionAccumulate: true
+  UseBeta: true
+  UseBias: 0
+  Activation: false
+  ActivationType: none
+DefaultSolution:
+  ISA: [9, 0, 10]
+  WavefrontSize: 64
+  MIWaveGroup: [2, 2]
+  MatrixInstruction: [32, 32, 8, 1]
+  WorkGroup: [64, 4, 1]
+  NumThreads: 256
+  PrefetchGlobalRead: 2
+  GlobalSplitU: 1
+  LocalSplitU: 1
+  StreamK: 0
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  WorkGroupMappingXCC: 1
+  WorkGroupMappingXCCGroup: -1
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  StaggerUMapping: 1
+  AssertFree0ElementMultiple: 8
+  AssertFree1ElementMultiple: 1
+  AssertSummationElementMultiple: 1
+Solutions:
+- SolutionIndex: 16
+  MacroTile0: 64
+  MacroTile1: 128
+  DepthU: 64
+  MIWaveTile: [1, 2]
+  WorkGroupMapping: 1
+  SourceSwap: true
+  StaggerU: 0
+  StaggerUStride: 0
+  GlobalWriteVectorWidth: 1
+- SolutionIndex: 18
+  MacroTile0: 128
+  MacroTile1: 128
+  DepthU: 32
+  MIWaveTile: [2, 2]
+  WorkGroupMapping: 8
+  SourceSwap: true
+  StaggerU: 4
+  StaggerUStride: 128
+  GlobalWriteVectorWidth: 2
+"""
+
+
+def verify_gfx90a_mfma_catalog(args, work, env):
+    catalog = work / "gfx90a-mfma32.yaml"
+    select = [args.program, "--emit-k0-yaml", catalog]
+    abi = ["--launch-abi", "standalone-v3-136"]
+    for hhs in (False, True):
+        fixture = GFX90A_MFMA_CATALOG
+        if hhs:
+            fixture = fixture.replace("DestDataType: 0", "DestDataType: 4")
+        catalog.write_text(fixture)
+        report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
+        if report["summary"]["accepted"] != 2:
+            raise ValueError("gfx90a MFMA 32x32x8 catalog did not admit both verified shapes")
+        for row, (index, shape) in zip(report["solutions"], ((16, "64x128"), (18, "128x128")), strict=True):
+            config = f"k0-{shape}-mfma-32x32x8" + ("-hhs" if hhs else "")
+            if (row["solution_index"], row["configuration"], row["launch_abi"], row["kernarg_bytes"],
+                row["argument_fields"], row["ab_format"], row["cd_format"], row["requires_explicit_launch_abi"]) != (
+                    index, config, abi[-1], 136, 26, "f16", "f16" if hhs else "f32", True):
+                raise ValueError("gfx90a MFMA 32x32x8 catalog report lost its typed launch contract")
+            output = work / f"{config}-catalog.s"
+            subprocess.run([*select, "--output", output, "--solution-index", str(index), *abi], check=True, env=env)
+            require_equal_bytes(output.read_bytes(), (work / f"{config}-first.s").read_bytes(), config)
+
+    rejected = work / "gfx90a-mfma32-rejected.s"
+    destination = ["--output", rejected, "--solution-index", "16"]
+    base = [*select, *destination]
+    for target, packet, reason in (
+        ([], [], b"requires --launch-abi standalone-v3-136"),
+        ([], ["--launch-abi", "standalone-v3-192"], b"requires --launch-abi standalone-v3-136"),
+        (["--target", "gfx942"], abi, b"output target matching ArchitectureName"),
+    ):
+        result = subprocess.run([*select, *target, *destination, *packet], capture_output=True, env=env)
+        if result.returncode == 0 or rejected.exists() or reason not in result.stderr:
+            raise ValueError(f"gfx90a MFMA 32x32x8 accepted launch options {target + packet} {result.stderr!r}")
+    for old, new, reason in (
+        ("MacroTile0: 64", "MacroTile0: 256", b"requires a verified 64x128 or 128x128 macro tile"),
+        ("WorkGroupMapping: 1", "WorkGroupMapping: 6", b"stagger profile is unverified"),
+        ("UseBias: 0", "UseBias: 1", b"standalone v3 alpha/beta packet"),
+        ("UseBias: 0", "UseBias: 0\n  UseUniversalArgs: false", b"standalone v3 alpha/beta packet"),
+        ("LibraryType: Equality", "LibraryType: GridBased", b"requires Equality"),
+        ("GlobalSplitU: 1", "GlobalSplitU: 2", b"requires Equality"),
+    ):
+        catalog.write_text(GFX90A_MFMA_CATALOG.replace(old, new, 1))
+        result = subprocess.run([*base, *abi], capture_output=True, env=env)
+        if result.returncode == 0 or rejected.exists() or reason not in result.stderr:
+            raise ValueError(f"gfx90a MFMA 32x32x8 accepted catalog mutation {new!r} {result.stderr!r}")
+
+
 def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
     omitted = {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
                "activationType", "activationAlpha", "activationBeta"}
@@ -992,6 +1102,7 @@ def run_cdna_checks(args, work):
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
     verify_gfx90a_mfma_32x32x8(args, work, expected, env)
+    verify_gfx90a_mfma_catalog(args, work, env)
     verify_gfx90a_narrow_split(args, work, expected, env)
     verify_gfx90a_split_catalog(args, work, env)
     verify_gfx90a_catalog_target(args, work, env)
