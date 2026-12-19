@@ -112,7 +112,9 @@ inline constexpr auto stream_k_launch_argument_layout = [] {
     std::copy(k0_launch_fields.begin() + 16, k0_launch_fields.end(), next);
     return codegen::make_packed_launch_argument_layout(fields);
 }();
+inline constexpr std::size_t stream_k_workspace_index = stream_k_word_index + stream_k_words.size() + 2;
 static_assert(stream_k_launch_argument_layout.slots[stream_k_word_index].offset == 72);
+static_assert(stream_k_launch_argument_layout.slots[stream_k_workspace_index].offset == 104);
 static_assert(stream_k_launch_argument_layout.segment_bytes == 216);
 
 constexpr codegen::Slot stream_k_slot(stream_k_word word) {

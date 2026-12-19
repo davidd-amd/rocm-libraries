@@ -80,6 +80,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_whole_tiles_configuration;
         else if (selection.solution_index == app::k0_stream_k_persistent_request.solution_index)
             wide_tile = &app::k0_stream_k_persistent_configuration;
+        else if (selection.solution_index == app::k0_stream_k_tree_pair_request.solution_index)
+            wide_tile = &app::k0_stream_k_tree_pair_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -171,7 +173,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != ab_format::f16 ||
          config.operands != operand_layout{} || config.enable_narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
-        return diagnostic{error_code::invalid_configuration, "Unsupported Stream-K static whole-tile configuration"};
+        return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
     if (!config.wave_fragments.fits(4)
         && (config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar
             || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))

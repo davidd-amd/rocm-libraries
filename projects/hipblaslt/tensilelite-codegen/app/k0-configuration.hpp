@@ -245,6 +245,13 @@ inline constexpr auto k0_stream_k_persistent_configuration = [] {
 }();
 inline constexpr kernel::request k0_stream_k_persistent_request{
     kernel::target::gfx950,81,k0_stream_k_persistent_configuration};
+inline constexpr auto k0_stream_k_tree_pair_configuration = [] {
+    auto config = k0_stream_k_whole_tiles_configuration;
+    config.schedule = kernel::tile_schedule::stream_k_tree_pair;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_tree_pair_request{
+    kernel::target::gfx950,82,k0_stream_k_tree_pair_configuration};
 
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});

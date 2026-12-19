@@ -264,24 +264,29 @@ row uses mapping 16 and 8/1/1. The scaled GridBased rows use mapping 1
 or 20 and 1/1/1, with user arguments enabled. The same 136- and 192-byte
 version-3 options apply.
 
-### gfx950 Stream-K whole tiles
+### gfx950 Stream-K launch profiles
 
 The standalone generator has two Stream-K 5 profiles for FP16 A/B,
 FP32 C/D and a 160×32 macro tile. The static profile assigns one tile to
 each workgroup. The persistent profile advances by the grid size and
 runs the same tile body again. Both use the original 216-byte
-version-3 packet. The catalog reader continues to reject Stream-K entries.
+version-3 packet. A third profile uses the same packet for a
+160×32×128 GEMM with one batch and two workgroups. Each workgroup
+computes half of K. The second publishes its FP32 partial to workspace,
+and the first combines the partials and applies alpha and beta once.
+The catalog reader continues to reject Stream-K entries.
 
 ```sh
 generator-llvm-ordinary --emit-config k0-160x32-sk5-static --target gfx950 --output static.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-persistent --target gfx950 --output persistent.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-tree-pair --target gfx950 --output tree-pair.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 
 The tests check launch fields and byte-for-byte repeatability. Configure
 `TL_ROCJITSU_GFX950_RUNNER` and `TL_ROCJITSU_GFX950_CONFIG` to include
 numerical and rejected-packet checks with functional rocJitsu on the CPU.
-[Stream-K verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-whole-tiles.md)
+[Whole-tile verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-whole-tiles.md) · [Two-workgroup reduction verification](bench/results/llvm-coverage-20261219/gfx950-stream-k-tree-pair.md)
 
 ### K1 grouped solution YAML
 

@@ -674,6 +674,122 @@ void check_gfx950_stream_k(const char* profile, const char* image, const char* s
     }
 }
 
+void check_gfx950_stream_k_tree_pair(const char* profile, const char* image, const char* symbol,
+                                    bool rejected)
+{
+    constexpr auto geometry = k0_bench::stream_k::geometry;
+    constexpr unsigned chunk = 64;
+    constexpr unsigned elements = geometry.rows * geometry.columns;
+    constexpr std::uint64_t workspace_address = 0x900000;
+    constexpr auto flag_address = k0_bench::stream_k::flag_address;
+    enum class fixture { integer, indexed, cancellation, dynamic, uneven, no_flags, no_workspace };
+    constexpr std::array valid_cases{fixture::indexed, fixture::integer, fixture::cancellation};
+    constexpr std::array invalid_cases{fixture::dynamic, fixture::uneven, fixture::no_flags, fixture::no_workspace};
+    const auto cases = rejected ? std::span<const fixture>(invalid_cases) : std::span<const fixture>(valid_cases);
+    for (const auto testcase : cases) {
+        const bool indexed = testcase == fixture::indexed;
+        const bool witness = testcase == fixture::cancellation;
+        auto data = k0_bench::problem({"static-tree-pair", geometry.rows, geometry.columns, 2 * chunk,
+            1, 0, 0, 0, 0, 2, 0.5f});
+        auto& args = data.args;
+        args.groups = 1;
+        args.a = a_base;
+        args.b = b_base;
+        args.c = c_base;
+        args.d = d_base;
+        if (witness || indexed) {
+            std::fill(data.a.begin(), data.a.end(), 0);
+            std::fill(data.b.begin(), data.b.end(), 0);
+            const auto half = [](float value) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value)); };
+            for (unsigned row = 0; row < args.m; ++row) {
+                data.a[row * args.stride_a] = half(witness ? 65504 : 2);
+                data.a[row * args.stride_a + chunk] = half(witness ? -65504 : static_cast<float>(row + 1));
+                data.a[row * args.stride_a + chunk + 32] = half(1);
+            }
+            for (unsigned column = 0; column < args.n; ++column) {
+                data.b[column] = half(witness ? 65504 : 1);
+                data.b[chunk * args.stride_b + column] = half(witness ? 65504 : 1);
+                data.b[(chunk + 32) * args.stride_b + column] = half(witness ? 1 : static_cast<float>(column * args.m));
+            }
+        }
+        const auto from_half = [](std::uint16_t bits) { return static_cast<float>(std::bit_cast<_Float16>(bits)); };
+        const auto dot = [&](unsigned row, unsigned column, unsigned begin, unsigned end, float sum = 0.0f) {
+            for (unsigned k = begin; k < end; ++k)
+                sum = std::fma(from_half(data.a[row * args.stride_a + k]),
+                               from_half(data.b[k * args.stride_b + column]), sum);
+            return sum;
+        };
+        std::vector<float> expected_partial(elements);
+        bool sensitive = false;
+        for (unsigned column = 0; column < args.n; ++column)
+            for (unsigned row = 0; row < args.m; ++row) {
+                const auto start = dot(row, column, 0, chunk);
+                const auto end = dot(row, column, chunk, 2 * chunk);
+                expected_partial[column * args.m + row] = end;
+                const auto output = column * args.stride_d + row;
+                const auto c = data.c[column * args.stride_c + row];
+                data.expected[output] = args.alpha * (start + end) + args.beta * c;
+                sensitive |= data.expected[output] != args.alpha * dot(row, column, 0, 2 * chunk) + args.beta * c;
+            }
+        if (witness && !sensitive)
+            throw std::runtime_error("the cancellation fixture failed to distinguish grouped partial accumulation");
+        auto packet = k0_bench::stream_k::pack(args, {});
+        constexpr std::uint32_t grid = 2;
+        // Pinned host StreamK::Static::calculateKernelArgs(1, 4, 2, tree, 1, false, false, 1).
+        tensilelite::stream_k::words schedule{4, 0x40000000u, 0, 2, grid, 1};
+        if (testcase == fixture::dynamic)
+            schedule.divisor_shift_and_modes |= tensilelite::stream_k::hybrid_dynamic;
+        if (testcase == fixture::uneven)
+            schedule.iterations_per_workgroup = 1;
+        constexpr std::uint64_t null_pointer = 0;
+        const auto flags_pointer = testcase == fixture::no_flags ? null_pointer : flag_address;
+        const auto workspace_pointer = testcase == fixture::no_workspace ? null_pointer : workspace_address;
+        std::memcpy(packet.data() + offsetof(k0_bench::launch_args, groups), &grid, sizeof(grid));
+        std::memcpy(packet.data() + 72, &schedule, sizeof(schedule));
+        std::memcpy(packet.data() + 64, &flags_pointer, sizeof(flags_pointer));
+        std::memcpy(packet.data() + 104, &workspace_pointer, sizeof(workspace_pointer));
+        const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+        const std::vector<float> empty_workspace(2 * elements, k0_bench::unwritten);
+        const std::array<std::uint32_t, 2> flags{};
+        replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
+            upload(std::as_bytes(std::span(data.a)), args.a);
+            upload(std::as_bytes(std::span(data.b)), args.b);
+            upload(std::as_bytes(std::span(data.c)), args.c);
+            upload(std::as_bytes(std::span(pristine)), args.d);
+            upload(std::as_bytes(std::span(empty_workspace)), workspace_address);
+            upload(std::as_bytes(std::span(flags)), flag_address);
+        }, [&](const auto& read) {
+            const auto& expected_output = rejected ? pristine : data.expected;
+            for (unsigned index = 0; index < expected_output.size(); ++index)
+                if (const auto actual = read(args.d + index * 4); actual != expected_output[index])
+                    throw std::runtime_error("tree pair D slot " + std::to_string(index) + ": expected "
+                        + std::to_string(expected_output[index]) + ", observed " + std::to_string(actual));
+            for (unsigned index = 0; index < elements; ++index) {
+                if (read(workspace_address + index * 4) != k0_bench::unwritten)
+                    throw std::runtime_error("tile owner unexpectedly stored its partial in slot zero");
+                const auto serial = index % geometry.threads;
+                const auto ordinal = index / geometry.threads;
+                const auto wave = serial / 64;
+                const auto lane = serial % 64;
+                const auto row = (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
+                const auto column = (wave / 2) * 16 + (lane / 16) * 4 + ordinal / 5;
+                const auto expected = rejected ? k0_bench::unwritten : expected_partial[column * args.m + row];
+                const auto actual = read(workspace_address + (elements + index) * 4);
+                if (actual != expected)
+                    throw std::runtime_error("producer workspace slot " + std::to_string(index) + ": expected "
+                        + std::to_string(expected) + ", observed " + std::to_string(actual));
+            }
+            if (read(flag_address) != 0 || read(flag_address + 4) != 0)
+                throw std::runtime_error("tree ready flag was not reset after consumption");
+        }, ROCJITSU_CODE_TARGET_GFX950);
+        if (!rejected)
+            std::cout << (witness ? "cancellation witness" : indexed ? "workspace order witness" : "integer fixture")
+                      << ": 5,120 D cells, producer slot, untouched owner slot and reset flags match\n";
+    }
+    if (rejected)
+        std::cout << "All four unsupported tree-pair packets preserved D, flags and workspace\n";
+}
+
 void check_gfx950_wide_tile(const char* profile, const char* image, const char* symbol,
                             unsigned threads, unsigned tile_rows = 32, unsigned tile_columns = 64)
 {
@@ -1885,6 +2001,11 @@ int main(int argc, char** argv)
             return 0;
         }
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && (mode == "--gfx950-stream-k-tree-pair" ||
+                         mode == "--gfx950-stream-k-tree-pair-rejections")) {
+            check_gfx950_stream_k_tree_pair(argv[1], argv[2], argv[3], mode.ends_with("-rejections"));
+            return 0;
+        }
         if (argc == 5 && (mode == "--gfx950-stream-k-static" || mode == "--gfx950-stream-k-persistent" ||
                          mode == "--gfx950-stream-k-persistent-rejections")) {
             check_gfx950_stream_k(argv[1], argv[2], argv[3], mode);

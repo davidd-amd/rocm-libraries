@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Check the two explicit gfx950 Stream-K whole-tile profiles."""
+"""Check the explicit gfx950 Stream-K launch profiles."""
 
 import argparse
 import json
@@ -88,7 +88,7 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable):
 
 def verify_named_profile(args, work, profile):
     configuration = f"k0-160x32-sk5-{profile}"
-    symbol = f"tensilelite_stream_k5_{profile}"
+    symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
     first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
     command = [args.program, "--emit-config", configuration, "--target", "gfx950", "--output"]
     for source in (first, second):
@@ -98,11 +98,16 @@ def verify_named_profile(args, work, profile):
     obj = first.with_suffix(".o")
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     verify_stream_k_object(args, obj, symbol, relocatable=True)
-    if len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", first.read_text(), re.M)) != 5:
+    assembly = first.read_text()
+    if len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M)) != 5:
         raise ValueError(f"{configuration} did not emit one five-fragment MFMA32 tile body")
+    if profile == "tree-pair":
+        for instruction in ("buffer_wbl2 sc1", "buffer_inv sc1", "s_barrier"):
+            if instruction not in assembly:
+                raise ValueError(f"{configuration} omitted {instruction} from the peer flag protocol")
     bad = work / f"{configuration}-incorrect-output.s"
     result = subprocess.run([*command, bad, "--ab-format", "bf16"], capture_output=True, text=True)
-    if result.returncode == 0 or bad.exists() or "Stream-K static whole-tile configuration" not in result.stderr:
+    if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
         raise ValueError(f"{configuration} accepted an incompatible FP16 ABI option: {result.stderr}")
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
@@ -111,8 +116,8 @@ def verify_named_profile(args, work, profile):
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
-        if profile == "persistent":
-            subprocess.run([*runner, "--gfx950-stream-k-persistent-rejections"], check=True, env=env)
+        if profile in ("persistent", "tree-pair"):
+            subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
 
 
 def verify_catalog_guard(args, work):
@@ -137,7 +142,7 @@ def main():
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
-        for profile in ("static", "persistent"):
+        for profile in ("static", "persistent", "tree-pair"):
             verify_named_profile(args, work, profile)
         verify_catalog_guard(args, work)
 
