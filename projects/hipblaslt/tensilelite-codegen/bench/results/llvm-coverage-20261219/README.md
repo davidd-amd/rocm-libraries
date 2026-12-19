@@ -1,14 +1,14 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,464 distinct linked binaries**
+targets. The receipts below contain **1,476 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
 The new results measure correctness on the CPU.
 
-The integrated generator passed all 164 CTests with device LTO off
-and 162 with it on, plus all 16 benchmark Python unit tests. The two
+The integrated generator passed all 165 CTests with device LTO off
+and 163 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
@@ -174,10 +174,10 @@ named requests. The nine prior rows kept their exact bytes.
 
 | Target | Rows inspected | Before BF16 mapping | After BF16 mapping | Current inspector |
 | --- | ---: | ---: | ---: | ---: |
-| gfx90a | 1,450 | 3 | 5 | 15 |
-| gfx942 | 2,719 | 3 | 3 | 150 |
+| gfx90a | 1,450 | 3 | 5 | 23 |
+| gfx942 | 2,719 | 3 | 3 | 166 |
 | gfx950 | 1,580 | 3 | 3 | 3 |
-| Total | 5,749 | 9 | 11 | 168 |
+| Total | 5,749 | 9 | 11 | 192 |
 
 The current gfx942 count adds 130 deeper MFMA16 rows, 16 FP8 rows
 and one preshuffled-A row. FP8 emission requires the version-3
@@ -282,3 +282,18 @@ python3 -B bench/verify-operand-layouts.py \
 ```
 
 [GPU campaign and outstanding device results](../k0-k1-gpu-shortlists-20261218/README.md)
+
+## Source coverage added after the initial sweep
+
+Eight gfx90a 256×128 rows share two MFMA32 requests that use private
+scratch. The opt-in rocJitsu queue provisions scratch with bounds
+checking enabled. [Scratch fixture and catalog evidence](gfx90a-scratch-queue.md)
+
+The 64×32 and 32×64 FP16 C/D configurations add 16 DepthU128 catalog
+rows using the same MFMA16, LDS staging and epilogue builders. The
+32×64 replay also verifies an eight-XCC launch and five-workgroup prefix.
+[64×32 evidence](gfx942-64x32-depth128-hhs.md) · [32×64 evidence](gfx942-32x64-depth128-hhs.md)
+
+All-split and mixed profiles use the same loop for two FP32 partials per
+split tile. Replay checks both partials, final D and arrival counters.
+[All-split report](gfx950-stream-k-split2.md) · [Mixed report](gfx950-stream-k-mixed-split2.md) · [Artifact hashes](stream-k-split2-artifacts.tsv)
