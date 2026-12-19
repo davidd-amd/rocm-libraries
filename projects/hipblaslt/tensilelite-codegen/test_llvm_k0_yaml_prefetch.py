@@ -434,7 +434,7 @@ def run_checks(args, work):
 
 
 def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes, *, target="gfx90a",
-                     ab_type="f16"):
+                     ab_type="f16", matrix_opcode=None):
     symbol = expected["kernel"]["name"]
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -459,7 +459,7 @@ def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes
             raise ValueError(f"{target} descriptor {name} is {descriptor[name]}, expected {value}")
     instruction = (rb"v_mfma_f32_16x16x16_?f16 " if ab_type == "f16"
                    else rb"v_mfma_f32_16x16x16_?bf16_1k ")
-    if not re.search(instruction, assembly):
+    if not re.search(matrix_opcode or instruction, assembly):
         raise ValueError(f"No {target} {ab_type} matrix instruction")
     return assembly
 
@@ -741,6 +741,46 @@ def verify_gfx90a_split_catalog(args, work, env):
             raise ValueError(f"two-plane catalog accepted invalid options {options!r}")
 
 
+def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
+    omitted = {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
+               "activationType", "activationAlpha", "activationBeta"}
+    for hhs in (False, True):
+        fields = []
+        for argument in expected["args"]:
+            name = argument["name"]
+            if name in omitted:
+                continue
+            field = {**argument}
+            if hhs and name in ("C", "D"):
+                field["value_type"] = "f16"
+            if name.startswith("batchOffset"):
+                field["offset"] = str(int(field["offset"]) - 36)
+            fields.append(field)
+        metadata = {**expected, "args": fields,
+                    "kernel": {**expected["kernel"], "kernarg_segment_size": "136",
+                               "max_flat_workgroup_size": "256"}}
+        for shape, lds in (("64x128", 59904), ("128x128", 50688)):
+            config = f"k0-{shape}-mfma-32x32x8" + ("-hhs" if hhs else "")
+            source, repeat = (work / f"{config}-{name}.s" for name in ("first", "repeat"))
+            command = [args.program, "--emit-config", config, "--target", "gfx90a", "--output"]
+            for output in (source, repeat):
+                subprocess.run([*command, output], check=True, env=env)
+            verify_cdna_pair(args, source, repeat, metadata, 136, lds,
+                             matrix_opcode=rb"v_mfma_f32_32x32x8f16 ")
+            rejected = work / f"{config}-bad-format.s"
+            bad = subprocess.run([*command, rejected, "--cd-format", "bf16"], capture_output=True, env=env)
+            if bad.returncode == 0 or rejected.exists():
+                raise ValueError("gfx90a MFMA32x32x8 accepted a mismatched C/D packet")
+
+
+    for unsupported in ("128x192", "256x128"):
+        rejected = work / f"gfx90a-mfma-32x32x8-{unsupported}-rejected.s"
+        bad = subprocess.run([args.program, "--emit-config", f"k0-{unsupported}-mfma-32x32x8",
+                              "--target", "gfx90a", "--output", rejected], capture_output=True, env=env)
+        if bad.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx90a MFMA 32x32x8 accepted unverified tile {unsupported}")
+
+
 def verify_gfx942_fp8(args, work, expected, env, *, scaled):
     skipped = set() if scaled else {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
                                    "activationType", "activationAlpha", "activationBeta"}
@@ -951,6 +991,7 @@ def run_cdna_checks(args, work):
         print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
+    verify_gfx90a_mfma_32x32x8(args, work, expected, env)
     verify_gfx90a_narrow_split(args, work, expected, env)
     verify_gfx90a_split_catalog(args, work, env)
     verify_gfx90a_catalog_target(args, work, env)

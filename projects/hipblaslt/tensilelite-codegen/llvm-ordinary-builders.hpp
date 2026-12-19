@@ -39,10 +39,12 @@ struct arguments {
     output_parameters output;
 };
 
-enum class matrix_instruction { mfma, mfma_32, wmma_16, wmma_16_gfx12, wmma_32 };
+enum class matrix_instruction { mfma, mfma_32, mfma_32x32x8, wmma_16, wmma_16_gfx12, wmma_32 };
 
 constexpr matrix_instruction matrix_instruction_for(kernel::target processor, unsigned matrix_k = 16) {
     switch (processor) {
+    case kernel::target::gfx90a:
+        return matrix_k == 8 ? matrix_instruction::mfma_32x32x8 : matrix_instruction::mfma;
     case kernel::target::gfx950:
         return matrix_k == 32 ? matrix_instruction::mfma_32 : matrix_instruction::mfma;
     case kernel::target::gfx1100: return matrix_instruction::wmma_16;
@@ -59,7 +61,12 @@ constexpr bool uses_wave32(matrix_instruction instruction) {
 }
 
 constexpr unsigned reduction_width(matrix_instruction instruction) {
-    return instruction == matrix_instruction::wmma_32 || instruction == matrix_instruction::mfma_32 ? 32 : 16;
+    switch (instruction) {
+    case matrix_instruction::wmma_32:
+    case matrix_instruction::mfma_32: return 32;
+    case matrix_instruction::mfma_32x32x8: return 8;
+    default: return 16;
+    }
 }
 
 struct traversal {
@@ -72,7 +79,16 @@ struct traversal {
 
 inline constexpr unsigned matrix_fragment_columns = 16;
 inline constexpr unsigned mfma_accumulator_elements = 4;
+constexpr unsigned matrix_extent(matrix_instruction instruction) {
+    return instruction == matrix_instruction::mfma_32x32x8 ? 32 : matrix_fragment_columns;
+}
+
+constexpr unsigned accumulator_width(matrix_instruction instruction) {
+    return matrix_extent(instruction) * matrix_extent(instruction) / (uses_wave32(instruction) ? 32 : 64);
+}
+
 traversal output_fragment(ir_builder& ir, traversal lane, unsigned fragment);
+llvm::Value* output_element_offset(ir_builder& ir, const traversal& lane, llvm::Value* element);
 llvm::Value* accumulator_fragment(ir_builder& ir, llvm::Value* accumulator, unsigned fragment,
                                   unsigned width = mfma_accumulator_elements);
 

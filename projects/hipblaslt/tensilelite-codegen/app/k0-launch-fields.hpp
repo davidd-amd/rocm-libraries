@@ -44,12 +44,21 @@ constexpr void set_fp8_matrix_types(std::span<codegen::Argument> fields, matrix_
     fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
 }
 
-constexpr auto unscaled_fp8_launch_layout(matrix_launch_field side) {
+constexpr auto alpha_beta_launch_layout(codegen::Value a, codegen::Value b, codegen::Value cd) {
     std::array<codegen::Argument, gemm_base_launch_fields.size() + pointer_array_launch_fields.size()> fields{};
     const auto next = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
     std::copy(pointer_array_launch_fields.begin(), pointer_array_launch_fields.end(), next);
-    set_fp8_matrix_types(fields, side);
+    fields[static_cast<std::size_t>(matrix_launch_field::a)].type = a;
+    fields[static_cast<std::size_t>(matrix_launch_field::b)].type = b;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = cd;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = cd;
     return codegen::make_packed_launch_argument_layout(fields);
+}
+
+constexpr auto unscaled_fp8_launch_layout(matrix_launch_field side) {
+    const auto a = side == matrix_launch_field::a ? codegen::Value::FP8FnuzPointer : codegen::Value::F16Pointer;
+    const auto b = side == matrix_launch_field::b ? codegen::Value::FP8FnuzPointer : codegen::Value::F16Pointer;
+    return alpha_beta_launch_layout(a, b, codegen::Value::F16Pointer);
 }
 
 inline constexpr std::array<codegen::Argument, 2> scalar_ab_launch_fields{{

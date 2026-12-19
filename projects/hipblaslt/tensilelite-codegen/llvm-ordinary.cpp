@@ -502,7 +502,7 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");
     const auto fragment_value = [&](unsigned i) {
-        const unsigned width = uses_wave32(lane.instruction) ? 8 : mfma_accumulator_elements;
+        const unsigned width = accumulator_width(lane.instruction);
         return accumulator_fragment(ir, accumulator, i, width);
     };
     if (workspace) {

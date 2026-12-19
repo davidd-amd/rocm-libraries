@@ -518,6 +518,7 @@ struct gemm_replay_options
     std::uint64_t strided_spacing = a_base;
     matrix_storage output = matrix_storage::f32;
     std::optional<k0_bench::stream_k::replay_mode> stream_k;
+    bool alpha_beta_packet = false;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -578,6 +579,9 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         bytes = std::span<const std::byte>(stream_packet);
         if (options.stream_k->persistent_grid)
             launch_groups = options.stream_k->persistent_grid;
+    } else if (options.alpha_beta_packet) {
+        // This strided layout puts the four unused batch offsets after stride C.
+        bytes = bytes.first(136);
     }
     replay(profile, image, symbol, bytes, launch_groups,
            threads, [&](const auto& upload) {
@@ -1224,6 +1228,25 @@ void check_k0_operand_layout(const char* profile, const char* image, const char*
                     .high_addresses = true, .gfx950_threads = threads,
                     .gfx950_tile_rows = rows, .gfx950_tile_columns = columns, .target = target,
                     .output = precision.output});
+    }
+}
+
+void check_gfx90a_mfma_32x32x8(const char* profile, const char* image, const char* symbol,
+                              matrix_storage output, k0_bench::launch_geometry geometry)
+{
+    const auto [m, n, threads] = geometry;
+    const k0_bench::workload workloads[]{
+        {"gfx90a-mfma-32x32x8-aligned", m, n, 128},
+        {"gfx90a-mfma-32x32x8-edge-tail-batch-beta", m + 8, n + 3, 129, 2, 0, 0, 0, 0, -0.5f},
+    };
+    std::mt19937 random(1257);
+    for (const auto& workload : workloads) {
+        auto data = fractional_problem(workload, random);
+        pack_operands(data, workload, parse_operand_layout("a-free-b-k"));
+        check_gemm(profile, image, symbol, workload, data,
+                   {.gfx950_threads = threads, .gfx950_tile_rows = m,
+                    .gfx950_tile_columns = n, .target = ROCJITSU_CODE_TARGET_GFX90A,
+                    .output = output, .alpha_beta_packet = true});
     }
 }
 
@@ -2260,6 +2283,20 @@ int main(int argc, char** argv)
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 40, 19, 129, 2, fp8_control::correct);
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::wrong_width);
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::wrong_format);
+            return 0;
+        }
+        if ((argc == 5 || argc == 7) &&
+            (mode == "--gfx90a-mfma-32x32x8" || mode == "--gfx90a-mfma-32x32x8-hhs")) {
+            const auto output = mode.ends_with("-hhs") ? matrix_storage::f16 : matrix_storage::f32;
+            const auto cd = output == matrix_storage::f16
+                ? tensilelite::kernel::cd_format::f16 : tensilelite::kernel::cd_format::f32;
+            const auto rows = argc == 7 ? static_cast<unsigned>(std::stoul(argv[5])) : 64;
+            const auto columns = argc == 7 ? static_cast<unsigned>(std::stoul(argv[6])) : 128;
+            const auto request = tensilelite::app::gfx90a_mfma_32x32x8_request(rows, columns, cd);
+            if (!request)
+                throw std::invalid_argument("unknown gfx90a MFMA 32x32x8 replay tile");
+            check_gfx90a_mfma_32x32x8(argv[1], argv[2], argv[3], output,
+                                      {rows, columns, request->options->max_workgroup_size});
             return 0;
         }
         if ((argc == 10 || argc == 12) && mode == "--k0-operand-layout") {

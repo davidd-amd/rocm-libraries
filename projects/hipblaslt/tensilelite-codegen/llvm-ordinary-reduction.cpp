@@ -463,7 +463,9 @@ llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::a
     auto* a = input.a;
     auto* b = input.b;
     llvm::Intrinsic::ID intrinsic;
-    if (format == kernel::ab_format::bf16) {
+    if (instruction == matrix_instruction::mfma_32x32x8) {
+        intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_32x32x8f16;
+    } else if (format == kernel::ab_format::bf16) {
         const bool wide = instruction == matrix_instruction::mfma_32;
         auto* element = wide ? ir.getBFloatTy() : ir.getInt16Ty();
         auto* fragment = llvm::FixedVectorType::get(element, wide ? 8 : 4);
@@ -516,7 +518,8 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
             {accumulator_type, a_values->getType()}, {b_values, a_values, accumulator});
         break;
     case matrix_instruction::mfma_32:
-        throw std::invalid_argument("32-wide MFMA requires the LDS reduction");
+    case matrix_instruction::mfma_32x32x8:
+        throw std::invalid_argument("This MFMA instruction requires the LDS reduction");
     case matrix_instruction::mfma:
         next = emit_mfma(ir, lane.instruction, format, {a_values, b_values}, accumulator);
         break;

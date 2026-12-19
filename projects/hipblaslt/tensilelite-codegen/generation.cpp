@@ -32,6 +32,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const configuration* wide_tile = nullptr;
     bool wmma_variant = false;
+    bool gfx90a_mfma_32x32x8 = false;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const bool cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
         selection.processor == target::gfx950;
@@ -42,6 +43,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k1_16x32_mfma16_request.options;
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
+    }
+    if (selection.id == configuration_id::k0 && selection.processor == target::gfx90a) {
+        wide_tile = app::gfx90a_mfma_32x32x8_config(selection.solution_index);
+        gfx90a_mfma_32x32x8 = wide_tile != nullptr;
     }
     const bool catalog_fp8 = selection.id == configuration_id::k0 && selection.processor == target::gfx942
         && selection.solution_index >= app::k0_fp8_base
@@ -152,6 +157,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
     if (config.enable_narrow_split_workspace)
         supported_geometry.launch_layout = app::k0_narrow_split_layout(config.ab);
+    if (gfx90a_mfma_32x32x8 &&
+        (config.cd != expected->cd || config.operands != expected->operands ||
+         config.prefetch_global_read != expected->prefetch_global_read ||
+         config.operand_copy != lds_operand_copy::ordinary || config.enable_bf16_bias))
+        return diagnostic{error_code::invalid_configuration,
+            "gfx90a MFMA 32x32x8 requires the named HSS or HHS packet, A-free/B-K operands and prefetch 2"};
+
     const auto invalid=invalid_configuration_field(config,supported_geometry);
     if(!invalid.empty())
         return diagnostic{error_code::invalid_configuration,

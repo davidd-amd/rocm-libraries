@@ -291,7 +291,7 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
     auto* row = ir.CreateURem(lane.row, ir.getInt32(rows));
     auto* column = ir.CreateURem(lane.operand_column, ir.getInt32(columns));
     auto* k_base = ir.CreateAdd(inner_k, lane.k_lane);
-    const unsigned fragment_width = config.mfma[2] / 4;
+    const unsigned fragment_width = config.mfma[2] * matrix_extent(lane.instruction) / mfma_wave_size;
     auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
     auto* a = read_lds_a(ir, config, layout, row, k_base, bank, vector, bank_alignment);
     return {a, read_lds_b(ir, config, layout, column, k_base, bank, vector)};
@@ -380,6 +380,7 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
         return update(fragment.a, fragment.b, acc);
 
     const auto [fragment_rows, fragment_columns] = lane.wave_fragments;
+    const auto accumulator_elements = accumulator_width(lane.instruction);
     auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
     auto* vector = llvm::cast<llvm::FixedVectorType>(fragment.a->getType());
     std::array<llvm::Value*, kernel::fragment_grid::mfma32_axis_limit> b_fragments{fragment.b};
@@ -393,9 +394,9 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
             if (!m && n)
                 b_fragments[n] = ready ? ready->b[n] : next_lds_b(ir, config, layout, lane, bank, k_base, vector, n);
             const auto i = m * fragment_columns + n;
-            auto* value = update(a, b_fragments[n], accumulator_fragment(ir, acc, i));
+            auto* value = update(a, b_fragments[n], accumulator_fragment(ir, acc, i, accumulator_elements));
             result = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, value->getType()},
-                {result, value, ir.getInt64(i * mfma_accumulator_elements)});
+                {result, value, ir.getInt64(i * accumulator_elements)});
         }
     }
     return result;
@@ -433,7 +434,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* release = block("lds.release");
     auto* done = block("lds.done");
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(),
-                                                        mfma_accumulator_elements * lane.wave_fragments.size());
+                                                        accumulator_width(lane.instruction) * lane.wave_fragments.size());
     const auto join_prefetch = [&](prefetched_tile tile, llvm::BasicBlock* skipped,
                                    llvm::BasicBlock* ready) {
         auto* fetched = ir.GetInsertBlock();
@@ -688,7 +689,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (config.transpose_lds_b && split.matrix_k != 32)
         throw std::invalid_argument("Transposing LDS B reads require MFMA32");
-    if ((split.matrix_k == 32 || config.depth_u != 32) && publication != lds_publication::normal)
+    if ((split.matrix_k != 16 || config.depth_u != 32) && publication != lds_publication::normal)
         throw std::invalid_argument("Alternate publication requires the two-step MFMA16 loop");
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
         split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128))

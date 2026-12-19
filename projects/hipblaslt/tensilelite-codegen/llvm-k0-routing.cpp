@@ -161,7 +161,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
                                  llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                                  llvm::Value* flat_workgroup, llvm::BasicBlock* done,
                                  const launch_routes& routes) {
-    if (config.operands.mixed_fp8()) {
+    if (config.epilogue != kernel::epilogue_fields::scale_bias_activation) {
         auto* direct = block(ir, done, "route.inline");
         auto* route = ir.CreateLShr(header, launch_route_shift, "route.type");
         auto* ordinary = ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));

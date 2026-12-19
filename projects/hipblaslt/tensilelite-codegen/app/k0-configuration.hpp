@@ -11,6 +11,55 @@ namespace tensilelite::app {
 inline constexpr kernel::configuration k0_configuration{
     {32,32},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout};
 inline constexpr kernel::request k0_request{kernel::target::gfx950,0,k0_configuration};
+inline constexpr auto k0_hss_alpha_beta_layout =
+    alpha_beta_launch_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer, codegen::Value::F32Pointer);
+inline constexpr auto k0_hhs_alpha_beta_layout =
+    alpha_beta_launch_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer, codegen::Value::F16Pointer);
+inline constexpr unsigned gfx90a_mfma_32x32x8_solution_base = 1101;
+inline constexpr std::array gfx90a_mfma_32x32x8_shapes{
+    std::array{64u, 128u, 64u},
+    std::array{128u, 128u, 32u},
+};
+
+inline constexpr auto gfx90a_mfma_32x32x8_configs = [] {
+    std::array<kernel::configuration, gfx90a_mfma_32x32x8_shapes.size() * 2> configurations{};
+    for (unsigned i = 0; i < gfx90a_mfma_32x32x8_shapes.size(); ++i) {
+        const auto [m, n, depth] = gfx90a_mfma_32x32x8_shapes[i];
+        auto config = k0_configuration;
+        config.macro_tile = {m, n};
+        config.depth_u = depth;
+        config.workgroup = {64, 4, 1};
+        config.mfma = {32, 32, 8};
+        config.wave_fragments = {m / (2 * config.mfma[0]), n / (2 * config.mfma[1])};
+        config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+        config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+        config.launch_layout = k0_hss_alpha_beta_layout;
+        config.epilogue = kernel::epilogue_fields::alpha_beta;
+        configurations[i * 2] = config;
+        config.cd = kernel::cd_format::f16;
+        config.launch_layout = k0_hhs_alpha_beta_layout;
+        configurations[i * 2 + 1] = config;
+    }
+    return configurations;
+}();
+
+constexpr const kernel::configuration* gfx90a_mfma_32x32x8_config(unsigned solution_index) {
+    const auto offset = solution_index - gfx90a_mfma_32x32x8_solution_base;
+    return offset < gfx90a_mfma_32x32x8_configs.size() ? &gfx90a_mfma_32x32x8_configs[offset] : nullptr;
+}
+
+constexpr std::optional<kernel::request> gfx90a_mfma_32x32x8_request(unsigned m, unsigned n,
+                                                                     kernel::cd_format cd) {
+    for (unsigned i = 0; i < gfx90a_mfma_32x32x8_configs.size(); ++i) {
+        const auto& config = gfx90a_mfma_32x32x8_configs[i];
+        if (config.macro_tile == std::array{m, n} && config.cd == cd)
+            return kernel::request{kernel::target::gfx90a, gfx90a_mfma_32x32x8_solution_base + i, config};
+    }
+    return std::nullopt;
+}
+static_assert(k0_hss_alpha_beta_layout.segment_bytes == 136 && k0_hhs_alpha_beta_layout.segment_bytes == 136);
+static_assert(k0_hss_alpha_beta_layout.slots.size() == 26);
+
 inline constexpr auto k0_preshuffled_configuration = [] {
     auto config = k0_configuration;
     config.macro_tile = {32, 16};

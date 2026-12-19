@@ -198,9 +198,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     ir.SetInsertPoint(loop);
     auto* element = ir.CreatePHI(ir.getInt32Ty(), 2, "output.element");
     element->addIncoming(ir.getInt32(0), begin_loop);
-    auto* offset = ir.CreateZExt(element, ir.getInt64Ty());
-    if (lane.output_column_stride != 1)
-        offset = ir.CreateMul(offset, ir.getInt64(lane.output_column_stride));
+    auto* offset = output_element_offset(ir, lane, ir.CreateZExt(element, ir.getInt64Ty()));
     auto* column = ir.CreateAdd(first_column, offset);
     unsigned count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
     auto* in_bounds = ir.CreateAnd(ir.CreateICmpULT(element, ir.getInt32(count)),
