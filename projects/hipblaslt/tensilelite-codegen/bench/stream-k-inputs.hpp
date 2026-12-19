@@ -125,8 +125,8 @@ inline void set_row162_order_witness(problem& input)
     const auto& args = input.args;
     constexpr auto high = std::bit_cast<std::uint16_t>(_Float16{16384});
     constexpr auto low = std::bit_cast<std::uint16_t>(_Float16{-16384});
-    constexpr auto unit = std::bit_cast<std::uint16_t>(_Float16{1.0 / 16384});
-    constexpr auto triple = std::bit_cast<std::uint16_t>(_Float16{3.0 / 16384});
+    constexpr auto unit = std::bit_cast<std::uint16_t>(static_cast<_Float16>(1.0 / 16384));
+    constexpr auto triple = std::bit_cast<std::uint16_t>(static_cast<_Float16>(3.0 / 16384));
     constexpr unsigned second = 2 * row162_depth;
     constexpr unsigned third = 3 * row162_depth;
     constexpr unsigned tail = 4 * row162_depth;
