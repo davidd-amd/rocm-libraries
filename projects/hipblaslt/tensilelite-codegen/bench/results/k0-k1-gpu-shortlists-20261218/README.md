@@ -526,6 +526,25 @@ Positive paired changes mean the LLVM kernel took more GPU time.
 MI355X job `68909301` reached its Slurm time limit. A completed receipt
 is pending. The MI350X results apply to that board and catalog.
 
+### Assembly comparison on gfx950
+
+The exact image from the winning LLVM arm uses direct-to-LDS global
+loads and transposing LDS reads. The explicit 256×256 library solution
+uses a K step of 64, buffer loads into VGPRs, and separate wide LDS
+stores. Its steady loop interleaves LDS reads and operand permutations
+with MFMA instructions. The different tile sizes and schedules make
+the timing gap a joint effect.
+
+The LLVM 64×64 loop moves one MFMA accumulator fragment from AGPRs to
+VGPRs and back on the loop path. The library keeps its accumulator
+fragments in AGPRs through the steady loop. A focused LLVM experiment
+can carry each MFMA fragment as a separate loop PHI and combine them at
+the output boundary. Keep the tile, staging, prefetch and epilogue fixed.
+Check for the removed copies in the linked image, then verify the same
+output and padding before timing against the original LLVM image and
+explicit algorithm `63943`.
+[LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
+
 ## gfx950 4096³ control
 
 After the gfx950 checks pass, continue in the same Bash session. Repeat
