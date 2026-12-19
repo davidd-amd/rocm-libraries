@@ -3,6 +3,7 @@
 
 #include "k0-yaml.hpp"
 #include "k0-configuration.hpp"
+#include "k1-configuration.hpp"
 
 #include <llvm/Support/JSON.h>
 #include <llvm/Support/MemoryBuffer.h>
@@ -15,6 +16,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -28,7 +30,7 @@ struct k0_yaml_problem {
     unsigned data_type{}, compute_type{}, destination_type{}, sparse{};
     std::optional<unsigned> data_type_a, data_type_b, data_type_c;
     std::vector<unsigned> indices_a, indices_b, mirror_a, mirror_b;
-    bool batched{}, strided{}, grouped{}, gradient{}, aux_output{}, amax_output{}, scale_cd{};
+    bool batched{}, strided{}, grouped{}, user_args{}, gradient{}, aux_output{}, amax_output{}, scale_cd{};
     bool initial_strides_ab{}, initial_strides_cd{}, swizzle_a{}, swizzle_b{};
     std::optional<bool> transpose_a, transpose_b;
 };
@@ -57,6 +59,11 @@ struct k0_yaml_library {
     const catalog_target* target{};
 };
 
+struct catalog_read_context {
+    bool grouped;
+    unsigned& warnings;
+};
+
 }
 
 LLVM_YAML_IS_SEQUENCE_VECTOR(tensilelite::app::k0_yaml_fields)
@@ -81,6 +88,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapRequired("Batched", problem.batched);
         io.mapRequired("StridedBatched", problem.strided);
         io.mapOptional("GroupedGemm", problem.grouped, false);
+        if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+            context && context->grouped)
+            io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
         io.mapOptional("UseE", problem.aux_output, false);
@@ -137,28 +147,38 @@ namespace {
 
 struct problem_contract {
     kernel::operand_layout operands;
+    kernel::ab_format ab;
     kernel::cd_format cd;
 
     bool operator==(const problem_contract&) const = default;
 };
 
-problem_contract verify_problem(const k0_yaml_problem& problem) {
+problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
+    const std::string name = grouped ? "K1" : "K0";
     if (problem.operation != "GEMM")
-        throw std::runtime_error("Unsupported K0 ProblemType.OperationType");
-    constexpr unsigned fp16 = 4, fp32 = 0;
-    if (problem.data_type != fp16 || problem.data_type_a.value_or(problem.data_type) != fp16 ||
-        problem.data_type_b.value_or(problem.data_type) != fp16 || problem.compute_type != fp32)
-        throw std::runtime_error("K0 ProblemType requires FP16 A/B and FP32 accumulation");
+        throw std::runtime_error("Unsupported " + name + " ProblemType.OperationType");
+    constexpr unsigned fp32 = 0, fp16 = 4, bf16 = 7;
+    const auto input_type = problem.data_type;
+    if ((input_type != fp16 && (grouped || input_type != bf16)) ||
+        problem.data_type_a.value_or(input_type) != input_type ||
+        problem.data_type_b.value_or(input_type) != input_type || problem.compute_type != fp32)
+        throw std::runtime_error(grouped ? "K1 ProblemType requires FP16 A/B and FP32 accumulation"
+            : "K0 ProblemType requires matching FP16 or BF16 A/B and FP32 accumulation");
     const auto destination_type = problem.destination_type;
-    if ((destination_type != fp32 && destination_type != fp16) ||
+    if ((destination_type != fp32 && destination_type != fp16 && (grouped || destination_type != bf16)) ||
         problem.data_type_c.value_or(destination_type) != destination_type)
-        throw std::runtime_error("K0 ProblemType requires matching FP32 or FP16 C/D");
+        throw std::runtime_error(grouped ? "K1 ProblemType requires matching FP32 or FP16 C/D"
+            : "K0 ProblemType requires matching FP32, FP16 or BF16 C/D");
     const bool a_free = std::ranges::equal(problem.indices_a, std::array{0u, 3u, 2u});
     const bool b_reduction = std::ranges::equal(problem.indices_b, std::array{3u, 1u, 2u});
     if ((!a_free && !std::ranges::equal(problem.indices_a, std::array{3u, 0u, 2u})) ||
         (!b_reduction && !std::ranges::equal(problem.indices_b, std::array{1u, 3u, 2u})))
-        throw std::runtime_error("Unsupported K0 ProblemType.IndexAssignmentsA or IndexAssignmentsB");
-    if (!problem.batched || !problem.strided || problem.grouped)
+        throw std::runtime_error("Unsupported " + name + " ProblemType.IndexAssignmentsA or IndexAssignmentsB");
+    if (grouped && (!problem.batched || !problem.strided || !problem.grouped || !problem.user_args))
+        throw std::runtime_error("K1 ProblemType requires strided batching, GroupedGemm and SupportUserArgs");
+    if (grouped && (a_free || b_reduction))
+        throw std::runtime_error("K1 catalog requires A contiguous along K and B contiguous along N");
+    if (!grouped && (!problem.batched || !problem.strided || problem.grouped))
         throw std::runtime_error("K0 ProblemType requires strided batching with GroupedGemm disabled");
     const std::pair<bool, const char*> unsupported[] = {
         {problem.transpose_a && *problem.transpose_a == a_free, "TransposeA"},
@@ -172,21 +192,25 @@ problem_contract verify_problem(const k0_yaml_problem& problem) {
     };
     for (const auto& [requested, field] : unsupported) {
         if (requested)
-            throw std::runtime_error(std::string("Unsupported K0 ProblemType.") + field);
+            throw std::runtime_error("Unsupported " + name + " ProblemType." + field);
     }
     kernel::operand_layout layout;
     if (a_free) layout.a = kernel::contiguous_axis::free;
     if (b_reduction) layout.b = kernel::contiguous_axis::reduction;
-    const auto cd = destination_type == fp16 ? kernel::cd_format::f16 : kernel::cd_format::f32;
-    return {layout, cd};
+    const auto ab = input_type == bf16 ? kernel::ab_format::bf16 : kernel::ab_format::f16;
+    auto cd = kernel::cd_format::f32;
+    if (destination_type == fp16) cd = kernel::cd_format::f16;
+    if (destination_type == bf16) cd = kernel::cd_format::bf16;
+    return {layout, ab, cd};
 }
 
 template<class Value>
 const Value& required_geometry(const std::optional<Value>& selected,
-                               const std::optional<Value>& defaults, const char* field) {
+                               const std::optional<Value>& defaults, const char* field,
+                               const std::string& name) {
     if (selected) return *selected;
     if (defaults) return *defaults;
-    throw std::runtime_error(std::string("Missing K0 YAML field ") + field);
+    throw std::runtime_error("Missing " + name + " YAML field " + field);
 }
 
 struct catalog_request {
@@ -194,24 +218,28 @@ struct catalog_request {
     kernel::request request;
 };
 
-catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
-    const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0");
-    const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1");
-    const auto depth = required_geometry(selected.depth_u, defaults.depth_u, "DepthU");
-    const auto wavefront = required_geometry(selected.wavefront, defaults.wavefront, "WavefrontSize");
-    const auto prefetch = required_geometry(selected.prefetch, defaults.prefetch, "PrefetchGlobalRead");
-    const auto& workgroup = required_geometry(selected.workgroup, defaults.workgroup, "WorkGroup");
+catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
+                                bool grouped) {
+    const std::string name = grouped ? "K1" : "K0";
+    const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
+    const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
+    const auto depth = required_geometry(selected.depth_u, defaults.depth_u, "DepthU", name);
+    const auto wavefront = required_geometry(selected.wavefront, defaults.wavefront, "WavefrontSize", name);
+    const auto prefetch = required_geometry(selected.prefetch, defaults.prefetch, "PrefetchGlobalRead", name);
+    const auto& workgroup = required_geometry(selected.workgroup, defaults.workgroup, "WorkGroup", name);
     const auto& instruction = required_geometry(selected.matrix_instruction, defaults.matrix_instruction,
-                                                 "MatrixInstruction");
+                                                 "MatrixInstruction", name);
     if (workgroup.size() != 3 || instruction.size() != 4 || instruction[3] != 1 || wavefront != 64)
-        throw std::runtime_error("Unsupported K0 workgroup, matrix instruction, or wavefront");
+        throw std::runtime_error("Unsupported " + name + " workgroup, matrix instruction, or wavefront");
+    if (grouped && prefetch != static_cast<int>(k1_prefetch))
+        throw std::runtime_error("K1 catalog requires PrefetchGlobalRead: 2");
     if (prefetch < 0 || prefetch > static_cast<int>(kernel::global_read_prefetch::two_blocks_ahead))
-        throw std::runtime_error("Unsupported K0 PrefetchGlobalRead");
+        throw std::runtime_error("Unsupported " + name + " PrefetchGlobalRead");
     if (selected.local_split.value_or(defaults.local_split.value_or(1)) != 1)
-        throw std::runtime_error("Unsupported K0 LocalSplitU");
+        throw std::runtime_error("Unsupported " + name + " LocalSplitU");
 
     // A catalog index only identifies its record. Geometry selects an application configuration.
-    constexpr std::array candidates{
+    constexpr std::array k0_candidates{
         std::pair{"k0", &k0_request},
         std::pair{"k0-32x64", &k0_32x64_request},
         std::pair{"k0-32x64-256", &k0_32x64_256_request},
@@ -224,6 +252,14 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         std::pair{"k0-256x128-512-mfma32", &k0_256x128_512_mfma32_request},
         std::pair{"k0-256x256-1024-mfma32", &k0_256x256_1024_mfma32_request}
     };
+    constexpr std::array k1_candidates{
+        std::pair{"k1", &k1_request},
+        std::pair{"k1-32x16-mfma16", &k1_32x16_mfma16_request},
+        std::pair{"k1-32x32-mfma16", &k1_32x32_mfma16_request}
+    };
+    using candidate = std::pair<const char*, const kernel::request*>;
+    const auto candidates = grouped ? std::span<const candidate>(k1_candidates)
+                                    : std::span<const candidate>(k0_candidates);
     const auto matches = [&](const kernel::configuration& config) {
         return std::cmp_equal(tile_m, config.macro_tile[0]) && std::cmp_equal(tile_n, config.macro_tile[1]) &&
             std::ranges::equal(workgroup, config.workgroup, std::cmp_equal<int, unsigned>) &&
@@ -232,45 +268,49 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
         return matches(*candidate.second->options);
     });
-    const auto origami = k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n));
-    if (geometry == candidates.end() &&
-        (!origami || !matches(*origami->options)))
-        throw std::runtime_error("Unsupported K0 YAML macro tile, workgroup, or matrix instruction");
+    const auto origami = !grouped && geometry == candidates.end()
+        ? k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n))
+        : std::nullopt;
+    if (geometry == candidates.end() && (!origami || !matches(*origami->options)))
+        throw std::runtime_error("Unsupported " + name + " YAML macro tile, workgroup, or matrix instruction");
     auto request = geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
-    if (!std::cmp_equal(depth, config.depth_u) && !(depth == 64 && supports_k0_depth64(request.solution_index)))
-        throw std::runtime_error("Unsupported K0 depth_u");
+    const bool extended_depth = !grouped && depth == 64 && supports_k0_depth64(request.solution_index);
+    if (!std::cmp_equal(depth, config.depth_u) && !extended_depth)
+        throw std::runtime_error("Unsupported " + name + " depth_u");
     config.depth_u = static_cast<unsigned>(depth);
-    config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(prefetch);
+    if (!grouped)
+        config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(prefetch);
     const auto& wave_tile = selected.wave_tile ? selected.wave_tile : defaults.wave_tile;
     const auto& wave_group = selected.wave_group ? selected.wave_group : defaults.wave_group;
     const std::array fragments{config.wave_fragments.rows, config.wave_fragments.columns};
     const std::array waves{config.macro_tile[0] / (config.mfma[0] * fragments[0]),
                            config.macro_tile[1] / (config.mfma[1] * fragments[1])};
     if (wave_tile && !std::ranges::equal(*wave_tile, fragments, std::cmp_equal<int, unsigned>))
-        throw std::runtime_error("Unsupported K0 MIWaveTile");
+        throw std::runtime_error("Unsupported " + name + " MIWaveTile");
     if (wave_group && !std::ranges::equal(*wave_group, waves, std::cmp_equal<int, unsigned>))
-        throw std::runtime_error("Unsupported K0 MIWaveGroup");
+        throw std::runtime_error("Unsupported " + name + " MIWaveGroup");
     if (const auto threads = selected.threads ? selected.threads : defaults.threads;
         threads && !std::cmp_equal(*threads, config.max_workgroup_size))
-        throw std::runtime_error("Unsupported K0 NumThreads");
-    const auto name = geometry == candidates.end()
-        ? "k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32"
-        : geometry->first;
-    return {name, request};
+        throw std::runtime_error("Unsupported " + name + " NumThreads");
+    if (geometry != candidates.end())
+        return {geometry->first, request};
+    return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32", request};
 }
 
-k0_yaml_library read_catalog(const char* path, unsigned& warnings) {
+k0_yaml_library read_catalog(const char* path, unsigned& warnings, bool grouped) {
     auto file = llvm::MemoryBuffer::getFile(path);
     if (!file)
         throw std::runtime_error("Cannot read solution YAML");
-    llvm::yaml::Input input((*file)->getBuffer(), nullptr,
-        [](const llvm::SMDiagnostic& diagnostic, void* context) {
+    catalog_read_context context{grouped, warnings};
+    llvm::yaml::Input input((*file)->getBuffer(), &context,
+        [](const llvm::SMDiagnostic& diagnostic, void* data) {
+            auto& context = *static_cast<catalog_read_context*>(data);
             if (diagnostic.getKind() == llvm::SourceMgr::DK_Warning)
-                ++*static_cast<unsigned*>(context);
+                ++context.warnings;
             else
-                diagnostic.print("K0 solution", llvm::errs());
-        }, &warnings);
+                diagnostic.print(context.grouped ? "K1 solution" : "K0 solution", llvm::errs());
+        }, &context);
     input.setAllowUnknownKeys(true);
     k0_yaml_library library;
     input >> library;
@@ -285,35 +325,46 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings) {
         return candidate.name == library.architecture;
     });
     if (target == targets.end())
-        throw std::runtime_error("K0 catalog ArchitectureName must be gfx950, gfx90a, or gfx942");
+        throw std::runtime_error(grouped ? "K1 catalog ArchitectureName must be gfx942"
+                                        : "K0 catalog ArchitectureName must be gfx950, gfx90a, or gfx942");
     library.target = &*target;
     return library;
 }
 
-catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected) {
+catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, bool grouped) {
+    const std::string name = grouped ? "K1" : "K0";
+    if (grouped && library.target->processor != kernel::target::gfx942)
+        throw std::runtime_error("K1 catalog ArchitectureName must be gfx942");
     const auto& isa = selected.isa ? selected.isa : library.defaults.isa;
+    if (grouped && !isa)
+        throw std::runtime_error("K1 catalog requires ISA");
     if (isa && !std::ranges::equal(*isa, library.target->isa))
-        throw std::runtime_error("K0 Solution ISA does not match ArchitectureName " + library.architecture);
+        throw std::runtime_error(name + " Solution ISA does not match ArchitectureName " + library.architecture);
     if (selected.stream_k.value_or(library.defaults.stream_k.value_or(0)) != 0)
-        throw std::runtime_error("K0 catalog entries require StreamK: 0");
+        throw std::runtime_error(name + " catalog entries require StreamK: 0");
     std::optional<problem_contract> contract;
     const std::optional<k0_yaml_problem>* const declarations[]{
         &library.problem, &library.defaults.problem, &selected.problem
     };
     for (const auto* problem : declarations) {
         if (!*problem) continue;
-        const auto checked = verify_problem(**problem);
+        const auto checked = verify_problem(**problem, grouped);
         if (contract && *contract != checked)
-            throw std::runtime_error("Conflicting K0 ProblemType operand layout or C/D format");
+            throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
         contract = checked;
     }
-    if (contract && contract->cd == kernel::cd_format::f16 &&
-        selected.global_split.value_or(library.defaults.global_split.value_or(0)) != 1)
-        throw std::runtime_error("K0 FP16 C/D catalog entries require GlobalSplitU: 1");
-    auto mapped = select_geometry(selected, library.defaults);
+    const auto global_split = selected.global_split.value_or(library.defaults.global_split.value_or(0));
+    if (grouped && !contract)
+        throw std::runtime_error("K1 catalog requires ProblemType");
+    if (grouped && global_split != 1)
+        throw std::runtime_error("K1 catalog entries require GlobalSplitU: 1");
+    if (!grouped && contract && contract->cd != kernel::cd_format::f32 && global_split != 1)
+        throw std::runtime_error("K0 FP16 or BF16 C/D catalog entries require GlobalSplitU: 1");
+    auto mapped = select_geometry(selected, library.defaults, grouped);
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
+        mapped.request.options->ab = contract->ab;
         mapped.request.options->cd = contract->cd;
     }
     return mapped;
@@ -324,27 +375,25 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
     counts[key.str()] = previous + 1;
 }
 
-}
-
-kernel::request load_k0_yaml(const char* path, unsigned solution_index) {
+kernel::request load_catalog_request(const char* path, unsigned solution_index, bool grouped) {
     unsigned warnings = 0;
-    const auto library = read_catalog(path, warnings);
+    const auto library = read_catalog(path, warnings, grouped);
     const auto has_index = [solution_index](const k0_yaml_fields& fields) {
         return fields.index == solution_index;
     };
     if (std::ranges::count_if(library.solutions, has_index) != 1)
         throw std::runtime_error("Solution YAML must contain exactly one solution with index " +
                                  std::to_string(solution_index));
-    const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index)).request;
+    const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), grouped).request;
     if (warnings)
-        llvm::errs() << "K0 catalog reader skipped "
+        llvm::errs() << (grouped ? "K1" : "K0") << " catalog reader skipped "
                   << warnings << " YAML keys\n";
     return request;
 }
 
-std::string inspect_k0_yaml(const char* path) {
+std::string inspect_catalog(const char* path, bool grouped) {
     unsigned warnings = 0;
-    const auto library = read_catalog(path, warnings);
+    const auto library = read_catalog(path, warnings, grouped);
     std::map<unsigned, unsigned> occurrences;
     for (const auto& selected : library.solutions)
         ++occurrences[selected.index];
@@ -358,19 +407,24 @@ std::string inspect_k0_yaml(const char* path) {
         try {
             if (occurrences.at(selected.index) != 1)
                 throw std::runtime_error("Duplicate SolutionIndex");
-            const auto mapped = map_solution(library, selected);
+            const auto mapped = map_solution(library, selected, grouped);
             const auto& config = *mapped.request.options;
             const char* a_axis = config.operands.a == kernel::contiguous_axis::free ? "M" : "K";
             const char* b_axis = config.operands.b == kernel::contiguous_axis::free ? "N" : "K";
-            const char* cd = config.cd == kernel::cd_format::f16 ? "f16" : "f32";
+            const char* ab = config.ab == kernel::ab_format::bf16 ? "bf16" : "f16";
+            const char* cd = "f32";
+            if (config.cd == kernel::cd_format::f16) cd = "f16";
+            if (config.cd == kernel::cd_format::bf16) cd = "bf16";
             row["configuration"] = mapped.configuration;
             row["configuration_index"] = mapped.request.solution_index;
             row["macro_tile"] = llvm::json::Array{config.macro_tile[0], config.macro_tile[1]};
             row["workgroup_size"] = config.max_workgroup_size;
             row["matrix_instruction"] = llvm::json::Array{config.mfma[0], config.mfma[1], config.mfma[2]};
-            row["prefetch_global_read"] = static_cast<unsigned>(*config.prefetch_global_read);
+            row["prefetch_global_read"] = static_cast<unsigned>(config.prefetch_global_read.value_or(k1_prefetch));
             row["a_contiguous_axis"] = a_axis;
             row["b_contiguous_axis"] = b_axis;
+            if (!grouped)
+                row["ab_format"] = ab;
             row["cd_format"] = cd;
             if (const auto failure = kernel::validate_request(mapped.request)) {
                 stage = "request-validation";
@@ -379,8 +433,9 @@ std::string inspect_k0_yaml(const char* path) {
                 ++accepted;
                 row["status"] = "accepted";
                 count(configurations, mapped.configuration);
-                count(capabilities, std::string(cd) + " C/D, A contiguous along " + a_axis +
-                                    ", B contiguous along " + b_axis);
+                const char* input_format = config.ab == kernel::ab_format::bf16 ? "bf16 A/B, " : "";
+                count(capabilities, std::string(input_format) + cd + " C/D, A contiguous along " +
+                                    a_axis + ", B contiguous along " + b_axis);
             }
         } catch (const std::runtime_error& error) {
             reason = error.what();
@@ -402,12 +457,33 @@ std::string inspect_k0_yaml(const char* path) {
     std::string output;
     llvm::raw_string_ostream stream(output);
     llvm::json::OStream json(stream, 2);
-    json.value(llvm::json::Object{
+    llvm::json::Object report{
         {"version", 1}, {"architecture", library.architecture}, {"skipped_yaml_keys", warnings},
         {"summary", std::move(summary)}, {"solutions", std::move(solutions)}
-    });
+    };
+    if (grouped)
+        report["launch_abi"] = k1_yaml_launch_abi.data();
+    json.value(std::move(report));
     stream << '\n';
     return output;
+}
+
+}
+
+kernel::request load_k0_yaml(const char* path, unsigned solution_index) {
+    return load_catalog_request(path, solution_index, false);
+}
+
+kernel::request load_k1_yaml(const char* path, unsigned solution_index) {
+    return load_catalog_request(path, solution_index, true);
+}
+
+std::string inspect_k0_yaml(const char* path) {
+    return inspect_catalog(path, false);
+}
+
+std::string inspect_k1_yaml(const char* path) {
+    return inspect_catalog(path, true);
 }
 
 }

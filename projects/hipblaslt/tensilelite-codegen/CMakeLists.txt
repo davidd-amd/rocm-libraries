@@ -646,8 +646,12 @@ if(BUILD_TESTING)
                         --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
                         --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 endforeach()
+                add_test(NAME llvm-k1-gfx942-catalog COMMAND "${Python3_EXECUTABLE}" -B
+                    "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k1_yaml.py"
+                    --program "$<TARGET_FILE:generator-llvm-ordinary>" --reference "${fixture_dir}/k1/kernel.s"
+                    --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
                 set_tests_properties(llvm-k0-yaml-prefetch llvm-k0-gfx90a-kernel
-                    llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel
+                    llvm-k1-gfx90a-kernel llvm-k1-gfx942-kernel llvm-k1-gfx942-catalog
                     PROPERTIES LABELS "integration;cpu-assembly")
                 if(NOT TL_ENABLE_LLVM_LTO)
                     foreach(kernel k0 k1)

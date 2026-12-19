@@ -106,17 +106,62 @@ and the catalog loader rejects those Stream-K launch requests.
 
 ## Catalog coverage
 
-The gfx950 inspector applies the same request validation as generation.
-Of 1,307 entries in the ten pinned catalogs, 1,303 request Stream-K
-scheduling. The earlier geometry and data type scan found 14 matches.
-Twelve of those also request Stream-K. The two remaining compatible
-rows are the ordinary K0 grid choice and a direct FP16 C/D solution
-with one split. The full counts describe this sample, which contains
-mostly Origami catalogs.
-[Initial geometry audit and catalog source hashes](k0-catalog-coverage.tsv)
+An audit of 164 production Equality and GridBased catalogs checked 5,749
+source rows. Mapping BF16 A/B and C/D adds two source rows that select
+one distinct gfx90a kernel per LTO mode. All eleven selected source rows
+generate the same assembly, relocatable object and linked image as their
+named requests. The nine prior rows kept their exact bytes.
+
+| Target | Rows inspected | Before BF16 mapping | With BF16 mapping |
+| --- | ---: | ---: | ---: |
+| gfx90a | 1,450 | 3 | 5 |
+| gfx942 | 2,719 | 3 | 3 |
+| gfx950 | 1,580 | 3 | 3 |
+| Total | 5,749 | 9 | 11 |
+
+The sample uses ROCm/rocm-libraries source commit
+`e5f73a02845b4d3458fb4cf7c590de2e0357948c`. Paths in the receipts are
+relative to
+`projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full`.
+It includes files up to 4,000,000 bytes in the HSS, HHS, BSS and BBS
+families from Aldebaran 104CU and 110CU, native gfx942 Aquavanjaram, and
+the base gfx950 catalogs. The file filter excludes names tagged `GG`.
+The row validator still checks grouped and batching flags. Both LTO
+builds used host Clang 20.1.2 and AMD LLVM 22.0.0git from ROCm 7.2.4
+at commit `f58b06dce1f9c15707c5f808fd002e18c2accf7e`.
+
+Of the 1,017 uniform BF16 rows previously blocked on precision, 573
+reach the narrow C/D split condition and 321 reach the tile condition.
+Two pass. The other 121 request features such as swizzles and auxiliary
+output. The 902 mixed FP16 and Float8 FNUZ rows still require a
+separate input path. The earlier ten-catalog, mostly Origami audit
+remains separate from this sample.
+[Exact K0 sample and file hashes](k0-catalog-source-scope.tsv) ·
+[K0 assembly and CPU replay results](k0-catalog-native-results.tsv) ·
+[Earlier Origami sample](k0-catalog-coverage.tsv)
+
+The two real gfx90a BBS index-0 rows select identical bytes within each
+LTO mode. The simulator ran five buffer-checked GEMM cases per mode and
+caught an intentionally misencoded input. The 176-byte standalone K0
+argument layout is recorded in the K0 receipt.
+
+Grouped K1 admits six real gfx942 HSS/HHS FreeSize source rows under the
+explicit `standalone-v3` launch ABI. The tiles are 16×16, 32×16 and 32×32
+at indices 0, 2 and 6 in each source catalog. Assembly, object and linked
+bytes match their named requests in each LTO build. The twelve image
+checks cover 144 successful GEMMs and detect 48 deliberately malformed
+records. The original writer ABI and packed and external launch
+comparisons cover HSS index 6.
+[Exact K1 catalogs and CPU replay results](k1-gfx942-catalog-native-results.tsv) ·
+[Original writer comparison](gfx942-k1-writer-v3.tsv)
 
 ```bash
-"$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog"
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$k0_catalog"
+"$build/generator-llvm-ordinary" --inspect-k1-yaml "$k1_catalog"
+"$build/generator-llvm-ordinary" --emit-k1-yaml "$k1_catalog" \
+  --output "$out/k1-from-catalog.s" --launch-abi standalone-v3 --solution-index 6
+ctest --test-dir "$build" --output-on-failure \
+  -R '^(llvm-k0-yaml-prefetch|llvm-k1-gfx942-catalog)$'
 ```
 
 ## Reproduce the operand-layout sweep

@@ -310,21 +310,25 @@ int main(int argc,char** argv) {
     }
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
-    if (argc > 1 && std::string_view(argv[1]) == "--inspect-k0-yaml") {
+    const auto yaml_mode = argc > 1 ? std::string_view(argv[1]) : std::string_view{};
+    if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
         if (argc != 3) {
-            std::cerr << "Usage: generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
+            std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT\n";
             return 2;
         }
         try {
-            std::cout << app::inspect_k0_yaml(argv[2]);
+            std::cout << (yaml_mode == "--inspect-k1-yaml" ? app::inspect_k1_yaml(argv[2])
+                                                         : app::inspect_k0_yaml(argv[2]));
             return std::cout ? 0 : 1;
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
             return 1;
         }
     }
-    if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
+    if (yaml_mode == "--emit-k0-yaml" || yaml_mode == "--emit-k1-yaml") {
+        const bool grouped = yaml_mode == "--emit-k1-yaml";
         std::optional<unsigned> solution_index;
+        std::optional<std::string_view> launch_abi;
         std::string_view tuning_option, tuning_value;
         int output_argc = argc;
         while (output_argc >= 7) {
@@ -338,7 +342,9 @@ int main(int argc,char** argv) {
                     return 2;
                 }
                 solution_index = index;
-            } else if (tuning_option.empty() &&
+            } else if (grouped && option == "--launch-abi" && !launch_abi) {
+                launch_abi = value;
+            } else if (!grouped && tuning_option.empty() &&
                        (option == "--scheduler" || option == "--lds-copy" || option == "--lds-tail")) {
                 tuning_option = option;
                 tuning_value = value;
@@ -349,15 +355,29 @@ int main(int argc,char** argv) {
         }
         const auto output = parse_output_arguments(output_argc, argv);
         if (!output) {
-            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
+            if (grouped)
+                std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx942]"
+                             " --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
+            else
+                std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate]\n";
             return 2;
         }
+        const bool override_target = std::string_view(argv[3]) == "--target";
+        if (grouped && launch_abi != app::k1_yaml_launch_abi) {
+            std::cerr << "K1 YAML emission requires --launch-abi standalone-v3.\n";
+            return 2;
+        }
+        if (grouped && override_target && output->processor != tensilelite::kernel::target::gfx942) {
+            std::cerr << "K1 YAML emission requires output target gfx942.\n";
+            return 2;
+        }
         try {
             using tensilelite::kernel::llvm_scheduler;
-            auto request = app::load_k0_yaml(argv[2], solution_index.value_or(0));
-            if (std::string_view(argv[3]) == "--target")
+            const auto index = solution_index.value_or(0);
+            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index);
+            if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {
                 if (tuning_value != "separate")
@@ -398,6 +418,8 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
+    std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";
 #endif
     return 2;
 #else

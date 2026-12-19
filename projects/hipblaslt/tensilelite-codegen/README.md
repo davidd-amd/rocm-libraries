@@ -134,8 +134,8 @@ It reads the tile,
 workgroup, matrix instruction, wave size, reduction depth and
 `PrefetchGlobalRead` from that record, with missing fields inherited from
 `DefaultSolution`. When a `ProblemType` is present, the reader checks for
-ordinary strided-batched GEMM with FP16 inputs, FP32 accumulation, matching C/D formats,
-and supported operand index assignments. A can be contiguous along K
+ordinary strided-batched GEMM with matching FP16 or BF16 inputs, FP32
+accumulation, matching C/D formats and supported operand index assignments. A can be contiguous along K
 (`Alik`) or M (`Ailk`). B can be contiguous along N (`Bjlk`) or
 K (`Bljk`). An explicit `ISA` must agree with the catalog architecture, and
 the effective `StreamK` value must be 0. Generation targets the catalog's
@@ -146,40 +146,35 @@ The reader reports the number of YAML fields it skipped.
 ```sh
 cmake --build "$build" --target generator-llvm-ordinary
 "$build/generator-llvm-ordinary" --emit-k0-yaml "$k0_solution_yaml" --output "$out/k0-from-yaml.s"
-"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx950_origami_yaml" --output "$out/k0-64x64.s" --solution-index 54
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx950_hhs_yaml" --output "$out/k0-f16-cd.s" --solution-index 0
 ```
-
-In `gfx950_Cijk_Alik_Bjlk_HSS_BH_BiasS_HAS_SAV_UserArgs.yaml` from the
-gfx950 Origami catalog, index 54 selects the 64×64, 256-thread MFMA32
-configuration. Its output matches `--emit-config k0-64x64-256-mfma32`
-with the same build settings.
 
 Index 0 of the gfx90a Aldebaran GridBased catalog
 `aldebaran_Cijk_Alik_Bjlk_HSS_BH_Bias_HAH_SAV.yaml` selects the 32×32 K0
 configuration with `PrefetchGlobalRead: 2`. Its default output matches the
 named configuration with `--target gfx90a --prefetch 2`.
 
-The corresponding `Ailk_Bjlk`, `Alik_Bljk`, and `Ailk_Bljk` Origami catalogs
-use the same three solution indices 54, 55 and 62. Their operand index
-assignments select `--operand-layout a-free`, `b-k`, and `a-free-b-k`,
-respectively.
-
-The reader supports FP32 C/D and direct FP16 C/D. A solution with FP16 C/D
-must resolve to `GlobalSplitU: 1` after applying the selected record over
-`DefaultSolution`. The C++ generator uses its half-precision C/D path, and
-the launcher supplies FP16 C/D buffers and an encoded split count of 1.
+The reader maps uniform FP16 or BF16 A/B to the corresponding instruction
+path. C and D must share a storage format. With FP16 or BF16 C/D, the
+solution must resolve to `GlobalSplitU: 1` after applying the selected
+record over `DefaultSolution`. The launcher supplies C/D buffers in the
+catalog's format and an encoded split count of 1.
 Index 0 of the gfx950 Equality catalog
 `gfx950_Cijk_Alik_Bjlk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml` uses that format.
 The gfx942 Aquavanjaram Equality catalog
 `aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_HAS_SAV_UserArgs.yaml` also supplies
 direct FP16 C/D at indices 0, 83 and 93. Those entries select B contiguous
 along K and use `StreamK: 0` with single-split output.
+The 104CU and 110CU gfx90a Aldebaran GridBased catalogs
+`aldebaran_Cijk_Alik_Bjlk_BBS_BH_Bias_HAH_SAV.yaml` both select BF16 A/B
+and C/D at index 0. They produce the same assembly as
+`--emit-config k0 --target gfx90a --prefetch 2 --ab-format bf16 --cd-format bf16`.
 
 Use `--inspect-k0-yaml INPUT` to print a JSON report for every solution in
 a catalog. The report counts accepted requests by configuration and data
 format and records rejection reasons, including restrictions from the
 generator's request validator. Each accepted row gives the original
-`SolutionIndex`, its named K0 configuration, operand layout, C/D format,
+`SolutionIndex`, its named K0 configuration, operand layout, A/B and C/D formats,
 and prefetch value. Inspection reads the input and writes the report to
 standard output. Assembly and runtime tests follow during generation and
 verification.
@@ -196,6 +191,28 @@ gfx950 backend drains both queued read groups just before LDS publication in
 the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
+
+### K1 grouped solution YAML
+
+The standalone generator reads gfx942 grouped catalog records with FP16 A/B,
+FP32 accumulation and FP32 or FP16 C/D. The accepted rows use K-contiguous
+A, N-contiguous B, grouped user arguments, DepthU 32, wave64 MFMA16,
+prefetch 2, local and global split 1, and StreamK 0. The reader checks their
+ISA and geometry against the named 16×16, 32×16 or 32×32 K1 request.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k1-yaml "$gfx942_grouped_yaml"
+"$build/generator-llvm-ordinary" --emit-k1-yaml "$gfx942_grouped_yaml" \
+    --output "$out/k1-from-yaml.s" --launch-abi standalone-v3 --solution-index 2
+```
+
+In the Aquavanjaram HSS and HHS FreeSize catalogs for `Alik_Bjlk` grouped
+user arguments, indices 0, 2 and 6 select 16×16, 32×16 and 32×32,
+respectively. Generated metadata uses the standalone v3 K1 launch layout
+with a 144-byte argument segment. Pack launch arguments with that schema.
+The inspector identifies `standalone-v3` and reports accepted configurations
+and rejection reasons. The emission command rejects a missing schema or
+a different packet version before publishing a file.
 
 ### K0 and K1 on gfx90a
 

@@ -222,7 +222,7 @@ def verify_indexed_catalog(args, work, baseline):
         (K0_CATALOG.replace("DepthU: 32", "DepthU: 64"), "54", b"Unsupported K0 depth_u"),
         (K0_CATALOG.replace("MIWaveTile: [2, 2]", "MIWaveTile: [1, 4]"), "54", b"Unsupported K0 MIWaveTile"),
         (K0_CATALOG.replace("GroupedGemm: false", "GroupedGemm: true"), "54", b"GroupedGemm disabled"),
-        (K0_CATALOG.replace("DataType: 4", "DataType: 7"), "54", b"requires FP16 A/B"),
+        (K0_CATALOG.replace("  DataType: 4", "  DataType: 4\n  DataTypeB: 7"), "54", b"requires matching FP16 or BF16 A/B"),
         (K0_CATALOG.replace("[3, 0, 2]", "[0, 2, 3]"), "54", b"Unsupported K0 ProblemType.IndexAssignments"),
         (a_free_catalog.replace("TransposeA: false", "TransposeA: true"), "54", b"Unsupported K0 ProblemType.TransposeA"),
         (K0_CATALOG.replace("TransposeB: true", "TransposeB: false"), "54", b"Unsupported K0 ProblemType.TransposeB"),
@@ -279,12 +279,49 @@ def verify_hhs_catalog(args, work):
     for yaml, diagnostic in (
         (inherited.replace("  MacroTile0:", "  GlobalSplitU: 2\n  MacroTile0:"), b"require GlobalSplitU: 1"),
         (HHS_CATALOG.replace("  GlobalSplitU: 1\n", ""), b"require GlobalSplitU: 1"),
-        (HHS_CATALOG.replace("DestDataType: 4", "DestDataType: 4\n  DataTypeC: 0"), b"matching FP32 or FP16 C/D"),
+        (HHS_CATALOG.replace("DestDataType: 4", "DestDataType: 4\n  DataTypeC: 0"), b"matching FP32, FP16 or BF16 C/D"),
     ):
         catalog.write_text(yaml)
         result = subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", rejected], capture_output=True)
         if result.returncode == 0 or result.stdout or rejected.exists() or diagnostic not in result.stderr:
             raise ValueError(f"invalid HHS catalog was not rejected with {diagnostic!r}")
+
+
+def verify_bf16_catalog(args, work):
+    catalog = work / "bf16.yaml"
+    fixtures = (
+        ("bf16-input", 7, 0, ("--ab-format", "bf16"), "bf16", "f32"),
+        ("bf16-output", 4, 7, ("--cd-format", "bf16"), "f16", "bf16"),
+        ("bf16-input-output", 7, 7, ("--ab-format", "bf16", "--cd-format", "bf16"), "bf16", "bf16"),
+    )
+    command = [args.program, "--emit-k0-yaml", catalog, "--output"]
+    for label, data_type, destination_type, options, ab, cd in fixtures:
+        yaml = HHS_CATALOG.replace("  DataType: 4", f"  DataType: {data_type}").replace(
+            "  DestDataType: 4", f"  DestDataType: {destination_type}")
+        catalog.write_text(yaml)
+        output = work / f"{label}-catalog.s"
+        named = work / f"{label}-named.s"
+        subprocess.run([*command, output], check=True)
+        subprocess.run([args.program, "--emit-config", "k0", "--output", named, *options], check=True)
+        require_equal_bytes(named.read_bytes(), output.read_bytes(), label)
+        assemble(args, output, output.with_suffix(".o"))
+        inspect = [args.program, "--inspect-k0-yaml", catalog]
+        row, = json.loads(subprocess.check_output(inspect))["solutions"]
+        if (row["status"], row["ab_format"], row["cd_format"]) != ("accepted", ab, cd):
+            raise ValueError(f"inspection did not select {ab} A/B and {cd} C/D")
+    bbs = HHS_CATALOG.replace("  DataType: 4", "  DataType: 7").replace("  DestDataType: 4", "  DestDataType: 7")
+    cases = (
+        (bbs.replace("  GlobalSplitU: 1", "  GlobalSplitU: 2"), b"require GlobalSplitU: 1"),
+        (bbs.replace("  GlobalSplitU: 1", "  GlobalSplitU: 1\n  StreamK: 3"), b"require StreamK: 0"),
+        (bbs.replace("  DataType: 7", "  DataType: 7\n  DataTypeA: 4"), b"requires matching FP16 or BF16 A/B"),
+        (bbs.replace("  DestDataType: 7", "  DestDataType: 7\n  DataTypeC: 4"), b"matching FP32, FP16 or BF16 C/D"),
+    )
+    for invalid, diagnostic in cases:
+        catalog.write_text(invalid)
+        output = work / "invalid-bf16-catalog.s"
+        result = subprocess.run([*command, output], capture_output=True)
+        if result.returncode == 0 or result.stdout or output.exists() or diagnostic not in result.stderr:
+            raise ValueError(f"invalid BF16 catalog was not rejected with {diagnostic!r}")
 
 
 def verify_catalog_inspection(args, work):
@@ -377,6 +414,7 @@ def run_checks(args, work):
                         "explicit one-block prefetch and existing generator")
     verify_indexed_catalog(args, work, baseline)
     verify_hhs_catalog(args, work)
+    verify_bf16_catalog(args, work)
     verify_catalog_inspection(args, work)
 
     for old, new, diagnostic in (
