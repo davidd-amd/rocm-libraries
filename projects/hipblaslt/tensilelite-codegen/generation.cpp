@@ -47,10 +47,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.solution_index == app::k0_preshuffled_request.solution_index)
         wide_tile = &app::k0_preshuffled_configuration;
     const bool catalog_fp8 = selection.id == configuration_id::k0 && selection.processor == target::gfx942
-        && selection.solution_index >= app::k0_unscaled_fp8_base
-        && selection.solution_index - app::k0_unscaled_fp8_base < app::k0_unscaled_fp8_configurations.size();
+        && selection.solution_index >= app::k0_fp8_base
+        && selection.solution_index - app::k0_fp8_base < app::k0_fp8_configurations.size();
     if (catalog_fp8)
-        wide_tile = &app::k0_unscaled_fp8_configurations[selection.solution_index - app::k0_unscaled_fp8_base];
+        wide_tile = &app::k0_fp8_configurations[selection.solution_index - app::k0_fp8_base];
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
@@ -170,14 +170,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
           config.ab != ab_format::f16 || config.cd != cd_format::f32)))
         return diagnostic{error_code::invalid_configuration,
             "Preshuffled operands require gfx942 K0 32x16, FP16 A, PGR2, and strided B"};
-    const bool selected_fp8 = wide_tile == &app::k0_unscaled_fp8_configurations[0] ||
-                              wide_tile == &app::k0_unscaled_fp8_configurations[1];
-    const bool alpha_beta_only = config.epilogue == epilogue_fields::alpha_beta;
-    if (selected_fp8 != config.operands.mixed_fp8() || selected_fp8 != alpha_beta_only ||
+    const bool selected_fp8 = expected->operands.mixed_fp8();
+    if (selected_fp8 != config.operands.mixed_fp8() || config.epilogue != expected->epilogue ||
         (selected_fp8 && (config.operands != expected->operands || config.cd != cd_format::f16 ||
                           config.ab != ab_format::f16 || config.enable_bf16_bias)))
         return diagnostic{error_code::invalid_configuration,
-            "Mixed FP8 requires a named gfx942 unscaled FP16/FNUZ configuration"};
+            "Mixed FP8 requires a named gfx942 FP16/FNUZ configuration and its launch schema"};
     if (config.operands != operand_layout{}) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||

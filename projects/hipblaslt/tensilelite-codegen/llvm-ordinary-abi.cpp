@@ -92,9 +92,15 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
             auto* zero_float = llvm::ConstantFP::get(ir.getFloatTy(), 0.0);
             return {alpha, beta, no_pointer, no_pointer, zero, zero, zero, zero_float, zero_float};
         }
+        llvm::Value* scalar_scale_a = nullptr;
+        llvm::Value* scalar_scale_b = nullptr;
+        if (epilogue == kernel::epilogue_fields::scalar_ab) {
+            scalar_scale_a = load("AddressScaleA");
+            scalar_scale_b = load("AddressScaleB");
+        }
         return {alpha, beta, load("AddressScaleAlphaVec"), load("bias"),
                 load("biasType"), load("StrideBias"), load("activationType"),
-                load("activationAlpha"), load("activationBeta")};
+                load("activationAlpha"), load("activationBeta"), scalar_scale_a, scalar_scale_b};
     };
     return {
         header, packed_gsu,

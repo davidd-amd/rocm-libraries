@@ -38,18 +38,44 @@ constexpr auto k0_argument_layout(codegen::Value ab, codegen::Value cd) {
     return codegen::make_packed_launch_argument_layout(fields);
 }
 
+constexpr void set_fp8_matrix_types(std::span<codegen::Argument> fields, matrix_launch_field side) {
+    fields[static_cast<std::size_t>(side)].type = codegen::Value::FP8FnuzPointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
+}
+
 constexpr auto unscaled_fp8_launch_layout(matrix_launch_field side) {
     std::array<codegen::Argument, gemm_base_launch_fields.size() + pointer_array_launch_fields.size()> fields{};
     const auto next = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
     std::copy(pointer_array_launch_fields.begin(), pointer_array_launch_fields.end(), next);
-    fields[static_cast<std::size_t>(side)].type = codegen::Value::FP8FnuzPointer;
-    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
-    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
+    set_fp8_matrix_types(fields, side);
+    return codegen::make_packed_launch_argument_layout(fields);
+}
+
+inline constexpr std::array<codegen::Argument, 2> scalar_ab_launch_fields{{
+    {"AddressScaleA", codegen::Value::F32Pointer},
+    {"AddressScaleB", codegen::Value::F32Pointer},
+}};
+
+constexpr auto scaled_fp8_launch_layout(matrix_launch_field side) {
+    std::array<codegen::Argument, k0_launch_fields.size() + scalar_ab_launch_fields.size()> fields{};
+    const auto scale = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
+    const auto epilogue = std::copy(scalar_ab_launch_fields.begin(), scalar_ab_launch_fields.end(), scale);
+    const auto batch = std::copy(gemm_optional_output_launch_fields.begin(), gemm_optional_output_launch_fields.end(), epilogue);
+    std::copy(pointer_array_launch_fields.begin(), pointer_array_launch_fields.end(), batch);
+    set_fp8_matrix_types(fields, side);
     return codegen::make_packed_launch_argument_layout(fields);
 }
 
 inline constexpr auto k0_fp8_a_layout = unscaled_fp8_launch_layout(matrix_launch_field::a);
 inline constexpr auto k0_fp8_b_layout = unscaled_fp8_launch_layout(matrix_launch_field::b);
+inline constexpr auto k0_scaled_fp8_a_layout = scaled_fp8_launch_layout(matrix_launch_field::a);
+inline constexpr auto k0_scaled_fp8_b_layout = scaled_fp8_launch_layout(matrix_launch_field::b);
+static_assert(k0_scaled_fp8_a_layout.segment_bytes == 192 && k0_scaled_fp8_b_layout.segment_bytes == 192);
+static_assert(k0_scaled_fp8_a_layout.slots.size() == 35);
+static_assert(k0_scaled_fp8_a_layout.find("AddressScaleA").offset == 104);
+static_assert(k0_scaled_fp8_a_layout.find("AddressScaleB").offset == 112);
+static_assert(k0_scaled_fp8_a_layout.find("batchOffsetD").offset == 156);
 static_assert(k0_fp8_a_layout.segment_bytes == 136 && k0_fp8_b_layout.segment_bytes == 136);
 static_assert(k0_fp8_a_layout.slots.size() == 26 && k0_fp8_a_layout.find("batchOffsetD").offset == 104);
 

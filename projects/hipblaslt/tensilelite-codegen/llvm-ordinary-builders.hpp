@@ -28,6 +28,8 @@ struct output_parameters {
     llvm::Value *alpha, *beta, *scale, *bias;
     llvm::Value *bias_type, *bias_stride;
     llvm::Value *activation, *activation_alpha, *activation_beta;
+    llvm::Value* scalar_scale_a = nullptr;
+    llvm::Value* scalar_scale_b = nullptr;
 };
 
 struct arguments {

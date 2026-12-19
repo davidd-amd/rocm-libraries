@@ -25,7 +25,7 @@ inline constexpr auto k0_preshuffled_configuration = [] {
 inline constexpr kernel::request k0_preshuffled_request{
     kernel::target::gfx942, 1001, k0_preshuffled_configuration};
 
-constexpr kernel::configuration k0_unscaled_fp8_configuration(bool fp8_a) {
+constexpr kernel::configuration k0_fp8_configuration(bool fp8_a, kernel::epilogue_fields epilogue) {
     auto config = k0_configuration;
     config.macro_tile = {32, 16};
     config.workgroup = {32, 4, 1};
@@ -35,18 +35,28 @@ constexpr kernel::configuration k0_unscaled_fp8_configuration(bool fp8_a) {
     config.cd = kernel::cd_format::f16;
     config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
     config.operands.encodings[fp8_a ? 0 : 1] = kernel::operand_encoding::fp8_fnuz;
-    config.epilogue = kernel::epilogue_fields::alpha_beta;
-    config.launch_layout = fp8_a ? k0_fp8_a_layout : k0_fp8_b_layout;
+    config.epilogue = epilogue;
+    if (epilogue == kernel::epilogue_fields::scalar_ab)
+        config.launch_layout = fp8_a ? k0_scaled_fp8_a_layout : k0_scaled_fp8_b_layout;
+    else
+        config.launch_layout = fp8_a ? k0_fp8_a_layout : k0_fp8_b_layout;
     return config;
 }
 
-inline constexpr std::array k0_unscaled_fp8_configurations{
-    k0_unscaled_fp8_configuration(true), k0_unscaled_fp8_configuration(false)};
-inline constexpr unsigned k0_unscaled_fp8_base = 1002;
+inline constexpr std::array k0_fp8_configurations{
+    k0_fp8_configuration(true, kernel::epilogue_fields::alpha_beta),
+    k0_fp8_configuration(false, kernel::epilogue_fields::alpha_beta),
+    k0_fp8_configuration(true, kernel::epilogue_fields::scalar_ab),
+    k0_fp8_configuration(false, kernel::epilogue_fields::scalar_ab)};
+inline constexpr unsigned k0_fp8_base = 1002;
 inline constexpr kernel::request k0_fp8_a_request{
-    kernel::target::gfx942, k0_unscaled_fp8_base, k0_unscaled_fp8_configurations[0]};
+    kernel::target::gfx942, k0_fp8_base, k0_fp8_configurations[0]};
 inline constexpr kernel::request k0_fp8_b_request{
-    kernel::target::gfx942, k0_unscaled_fp8_base + 1, k0_unscaled_fp8_configurations[1]};
+    kernel::target::gfx942, k0_fp8_base + 1, k0_fp8_configurations[1]};
+inline constexpr kernel::request k0_scaled_fp8_a_request{
+    kernel::target::gfx942, k0_fp8_base + 2, k0_fp8_configurations[2]};
+inline constexpr kernel::request k0_scaled_fp8_b_request{
+    kernel::target::gfx942, k0_fp8_base + 3, k0_fp8_configurations[3]};
 
 
 inline constexpr kernel::configuration k0_32x64_configuration{

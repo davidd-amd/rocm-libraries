@@ -335,8 +335,15 @@ std::uint8_t encode_ocp_counterexample(std::uint8_t fnuz) {
     return static_cast<std::uint8_t>((fnuz & 0x80) | equivalent);
 }
 
+struct fp8_epilogue_case {
+    bool scalar_scales = false;
+    std::optional<float> a, b;
+    bool order_probe = false;
+};
+
 void check_shared_mixed_fp8(const char* profile, const char* image, const char* symbol, bool fp8_a,
-                            unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control) {
+                            unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control,
+                            fp8_epilogue_case epilogue = {}) {
     constexpr std::array<std::uint8_t, 13> codes{0x00, 0x08, 0x0a, 0x0e, 0x12, 0x40, 0x4e,
                                                 0x51, 0x58, 0x88, 0x8a, 0xc2, 0xd1};
     const unsigned ld_c = m + 4, ld_d = m + 8;
@@ -345,26 +352,35 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     const auto batch_c = ld_c * n + 16, batch_d = ld_d * n + 16;
     std::vector<std::uint8_t> a_narrow(batch_a * batches), b_narrow(batch_b * batches);
     std::vector<std::uint16_t> a_half(batch_a * batches), b_half(batch_b * batches);
-    const auto logical_half = [](unsigned batch, unsigned free, unsigned reduction) {
+    const auto logical_half = [&](unsigned batch, unsigned free, unsigned reduction) {
+        if (epilogue.order_probe)
+            return free == 0 && reduction == 0 ? 1.0f : 0.0f;
         return 0.125f * static_cast<float>(
             static_cast<int>((batch*7 + free*5 + reduction*3 + free*reduction) % 17) - 8);
+    };
+    const auto storage_byte = [&](unsigned free, unsigned reduction, unsigned fixture_index) {
+        if (epilogue.order_probe)
+            return static_cast<std::uint8_t>(free == 0 && reduction == 0 ? 0x40 : 0);
+        return codes[fixture_index % codes.size()];
     };
     for (unsigned batch = 0; batch < batches; ++batch) {
         for (unsigned i = 0; i < m; ++i)
             for (unsigned j = 0; j < k; ++j) {
                 const auto idx = batch*batch_a + i + j*m;
-                a_narrow[idx] = codes[(batch*11 + i*3 + j*7 + i*j) % codes.size()];
+                a_narrow[idx] = storage_byte(i, j, batch*11 + i*3 + j*7 + i*j);
                 a_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
             }
         for (unsigned i = 0; i < n; ++i)
             for (unsigned j = 0; j < k; ++j) {
                 const auto idx = batch*batch_b + j + i*tile_k;
-                b_narrow[idx] = codes[(batch*9 + i*5 + j*7 + i*j) % codes.size()];
+                b_narrow[idx] = storage_byte(i, j, batch*9 + i*5 + j*7 + i*j);
                 b_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
             }
     }
-    constexpr float alpha = 1.25f, beta = 0.5f, guard = -256.0f;
+    constexpr float beta = 0.5f, guard = -256.0f;
     constexpr unsigned padding = 8;
+    const float alpha = epilogue.order_probe ? std::bit_cast<float>(0x3fa014c1u) : 1.25f;
+    const float effective_alpha = (alpha * epilogue.a.value_or(1.0f)) * epilogue.b.value_or(1.0f);
     std::vector<float> c(batch_c * batches, guard), d(batch_d * batches + 2 * padding, guard);
     auto expected = d;
     for (unsigned batch = 0; batch < batches; ++batch)
@@ -378,10 +394,11 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
                                          : decode_fp8_fnuz(b_narrow[batch*batch_b + reduction + column*tile_k]);
                     dot += a*b;
                 }
-                const float cv = k0_bench::c_value(batch, row, column);
+                const float cv = epilogue.order_probe && row == 0 && column == 0
+                    ? 0.0f : k0_bench::c_value(batch, row, column);
                 c[batch*batch_c + row + column*ld_c] = cv;
                 expected[padding + batch*batch_d + row + column*ld_d] =
-                    rounded_output(alpha * dot + cv*beta, matrix_storage::f16);
+                    rounded_output(effective_alpha * dot + cv*beta, matrix_storage::f16);
             }
     auto& narrow = fp8_a ? a_narrow : b_narrow;
     auto& half = fp8_a ? a_half : b_half;
@@ -399,15 +416,24 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
         .alpha=alpha, .beta=beta, .d=d_base+padding*sizeof(std::uint16_t), .c=c_base,
         .stride_d=ld_d, .batch_d=batch_d, .stride_c=ld_c, .batch_c=batch_c,
     };
-    std::array<std::byte, 136> packet{};
+    constexpr std::uint64_t scale_base = 0x570000;
+    const std::array scale_values{epilogue.a.value_or(1.0f), epilogue.b.value_or(1.0f)};
+    const std::array<std::uint64_t, 2> scale_pointers{epilogue.a ? scale_base : 0,
+        epilogue.b ? scale_base + sizeof(float) : 0};
+    std::array<std::byte, 192> packet{};
     std::memcpy(packet.data(), &common, offsetof(k0_bench::launch_args, optional));
+    if (epilogue.scalar_scales)
+        std::memcpy(packet.data() + 104, scale_pointers.data(), sizeof(scale_pointers));
+    const auto launch = std::span(packet).first(epilogue.scalar_scales ? 192 : 136);
     unsigned differing = 0;
     const bool use_fp8_upload = control != fp8_control::wrong_width;
-    replay(profile, image, symbol, packet, grid, 128, [&](const auto& upload) {
+    replay(profile, image, symbol, launch, grid, 128, [&](const auto& upload) {
         upload(fp8_a && use_fp8_upload ? std::as_bytes(std::span(a_narrow)) : std::as_bytes(std::span(a_half)), a_base);
         upload(!fp8_a && use_fp8_upload ? std::as_bytes(std::span(b_narrow)) : std::as_bytes(std::span(b_half)), b_base);
         upload_output(upload, c, c_base, matrix_storage::f16);
         upload_output(upload, d, d_base, matrix_storage::f16);
+        if (epilogue.scalar_scales)
+            upload(std::as_bytes(std::span(scale_values)), scale_base);
     }, [&](const auto& read) {
         for (std::size_t i = 0; i < d.size(); ++i) {
             const auto actual = read_output(read, d_base + i*sizeof(std::uint16_t), matrix_storage::f16);
@@ -424,8 +450,21 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     }, ROCJITSU_CODE_TARGET_GFX942);
     if (control == fp8_control::correct) {
         std::cout << "FNUZ " << (fp8_a ? 'A' : 'B') << " " << m << "x" << n << "x" << k
-                  << ", " << batches << " batches: " << m*n*batches << " F16 outputs and "
+                  << ", " << batches << " batches";
+        if (epilogue.scalar_scales)
+            std::cout << ", scales " << epilogue.a.has_value() << epilogue.b.has_value();
+        std::cout << ": " << m*n*batches << " F16 outputs and "
                   << d.size() - m*n*batches << " guards match\n";
+        if (epilogue.order_probe) {
+            const auto ordered = rounded_output(effective_alpha, matrix_storage::f16);
+            const auto reversed = rounded_output((alpha * epilogue.b.value()) * epilogue.a.value(),
+                                                 matrix_storage::f16);
+            const auto combined = rounded_output(alpha * (epilogue.a.value() * epilogue.b.value()),
+                                                 matrix_storage::f16);
+            if (ordered != 1.0f || reversed != 1.0009765625f || combined != reversed)
+                throw std::runtime_error("alpha-scale order witness does not distinguish reassociation");
+            std::cout << "Scale order witness writes 1.0. Reversed or reassociated scales give 1.0009765625.\n";
+        }
         return;
     }
     if (!differing)
@@ -1846,6 +1885,23 @@ int main(int argc, char** argv)
         }
         if (argc == 5 && mode == "--gfx942-preshuffled-a") {
             check_preshuffled_a(argv[1], argv[2], argv[3]);
+            return 0;
+        }
+        if (argc == 6 && mode == "--gfx942-scaled-fp8") {
+            const std::string_view side = argv[5];
+            if (side != "a" && side != "b")
+                throw std::invalid_argument("expected FP8 operand a or b");
+            const bool fp8_a = side == "a";
+            for (const auto shape : {std::array{32u, 16u, 64u, 1u}, std::array{40u, 19u, 129u, 2u}})
+                for (bool a : {false, true})
+                    for (bool b : {false, true})
+                        check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, shape[0], shape[1],
+                            shape[2], shape[3], fp8_control::correct,
+                            {.scalar_scales=true, .a=a ? std::optional<float>{0.75f} : std::nullopt,
+                             .b=b ? std::optional<float>{-0.5f} : std::nullopt});
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::correct,
+                {.scalar_scales=true, .a=std::bit_cast<float>(0x3f86625eu),
+                 .b=std::bit_cast<float>(0x3f431121u), .order_probe=true});
             return 0;
         }
         if (argc == 6 && mode == "--gfx942-shared-fp8") {

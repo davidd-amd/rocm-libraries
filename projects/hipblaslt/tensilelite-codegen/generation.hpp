@@ -56,7 +56,7 @@ struct fragment_grid {
 enum class contiguous_axis { free, reduction };
 enum class storage_order { strided, col16_4r8 };
 enum class operand_encoding { mfma_operand, fp8_fnuz };
-enum class epilogue_fields { scale_bias_activation, alpha_beta };
+enum class epilogue_fields { scale_bias_activation, alpha_beta, scalar_ab };
 enum class ab_format { f16, bf16 };
 enum class cd_format { f32, f16, bf16 };
 

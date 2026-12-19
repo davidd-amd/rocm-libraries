@@ -184,6 +184,11 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     auto* row = ir.CreateZExt(lane.row, ir.getInt64Ty());
     auto* first_column = ir.CreateZExt(lane.output_column, ir.getInt64Ty());
     auto* columns = ir.CreateZExt(size.n, ir.getInt64Ty());
+    auto* alpha = options.alpha;
+    if (options.scalar_scale_a) {
+        auto* first = ir.CreateFMul(alpha, load_scale(ir, options.scalar_scale_a, ir.getInt64(0)));
+        alpha = ir.CreateFMul(first, load_scale(ir, options.scalar_scale_b, ir.getInt64(0)));
+    }
     auto* scale = load_scale(ir, options.scale, row);
     auto* bias = load_bias(ir, options, lane.batch, row, enable_bf16_bias);
     auto* use_c = output_reads_c(ir, options.beta);
@@ -203,7 +208,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     ir.CreateCondBr(in_bounds, value, done);
 
     ir.SetInsertPoint(value);
-    auto* product = ir.CreateFMul(ir.CreateExtractElement(accumulator, element), options.alpha);
+    auto* product = ir.CreateFMul(ir.CreateExtractElement(accumulator, element), alpha);
     auto* scaled = ir.CreateFMul(product, scale);
     ir.CreateCondBr(use_c, load_c, store);
 
