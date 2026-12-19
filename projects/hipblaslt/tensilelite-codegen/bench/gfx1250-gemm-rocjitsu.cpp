@@ -258,6 +258,7 @@ struct gemm_replay_options
     bool collect_metrics = false;
     std::optional<k0_bench::launch_geometry> gfx1250_geometry{};
     std::optional<rj_code_target_id_t> target{};
+    std::uint64_t strided_spacing = a_base;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -266,10 +267,10 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
 {
     auto packet = data.args;
     const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
-    const auto strided_a = a_base + address_offset + workload.shift_a * sizeof(std::uint16_t);
-    const auto strided_b = b_base + address_offset + workload.shift_b * sizeof(std::uint16_t);
-    const auto strided_c = c_base + address_offset;
-    const auto strided_d = d_base + address_offset;
+    const auto strided_a = options.strided_spacing + address_offset + workload.shift_a * sizeof(std::uint16_t);
+    const auto strided_b = 2 * options.strided_spacing + address_offset + workload.shift_b * sizeof(std::uint16_t);
+    const auto strided_c = 3 * options.strided_spacing + address_offset;
+    const auto strided_d = 4 * options.strided_spacing + address_offset;
     const std::array bases{a_base, b_base, c_base, d_base};
     constexpr std::array tables{0x600000UL, 0x610000UL, 0x620000UL, 0x630000UL};
     const auto batch_span = [](auto& data, unsigned batch, unsigned batches) {
@@ -543,7 +544,8 @@ void check_prefetch_grid(const char* profile, const char* image, const char* sym
 }
 
 void check_long_reduction(const char* profile, const char* image, const char* symbol,
-                          k0_bench::launch_geometry geometry)
+                          k0_bench::launch_geometry geometry,
+                          rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     const auto rows = geometry.rows;
     const auto columns = geometry.columns;
@@ -553,10 +555,19 @@ void check_long_reduction(const char* profile, const char* image, const char* sy
         {"shifted-long-k-tail-b", rows, columns + 1, 4097, 1, 0, 0, 0, 1, -0.5f},
         {"odd-stride-long-k-tail", rows + 1, columns + 1, 4097, 1, 1, 1, 0, 0, -0.5f},
     };
+    gemm_replay_options options{.high_addresses = true, .target = target};
+    if (target == ROCJITSU_CODE_TARGET_GFX950) {
+        options.gfx950_threads = geometry.threads;
+        options.gfx950_tile_rows = rows;
+        options.gfx950_tile_columns = columns;
+        // A full 256-row tile at K=4097 needs more than 2 MiB for A.
+        options.strided_spacing = 0x400000;
+    } else {
+        options.gfx1250_geometry = geometry;
+    }
     std::mt19937 random(1254);
     for (const auto& workload : workloads)
-        check_gemm(profile, image, symbol, workload, fractional_problem(workload, random),
-                   {.high_addresses = true, .gfx1250_geometry = geometry});
+        check_gemm(profile, image, symbol, workload, fractional_problem(workload, random), options);
 }
 
 struct workgroup_mapping
@@ -800,6 +811,22 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
                   << " final D slots\n";
     }
     return true;
+}
+
+void check_fragment_split(const char* profile, const char* image, const char* symbol,
+                          k0_bench::launch_geometry geometry, const char* converter,
+                          rj_code_target_id_t target)
+{
+    const k0_bench::workload workspaces[]{
+        {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+        {"wave-fragments-coalesced", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+        {"wave-fragments-empty-coalesced", geometry.rows - 1, geometry.columns + 1, 17, 2, 4, 7, 0, 0, 2},
+        {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
+    };
+    for (const auto& workload : workspaces)
+        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target);
+    if (!check_split_workspace(profile, image, symbol, workspaces[0], true, nullptr, geometry, target))
+        throw std::runtime_error("shifted wave-fragment workspace was not rejected");
 }
 
 using tensilelite::codegen::Activation;
@@ -1137,7 +1164,8 @@ void check_grouped_prefetch_grid(const char* profile, const char* image, const c
 }
 
 void check_grouped_long_reduction(const char* profile, const char* image, const char* symbol,
-                                  std::array<unsigned, 2> tile)
+                                  std::array<unsigned, 2> tile,
+                                  rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
 {
     const auto [rows, columns] = tile;
     const k0_bench::workload workloads[]{
@@ -1151,7 +1179,7 @@ void check_grouped_long_reduction(const char* profile, const char* image, const 
         std::mt19937 random(1255);
         check_grouped(profile, image, symbol, workloads, route,
                       {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
-                       .high_addresses = true, .tile = tile});
+                       .high_addresses = true, .tile = tile, .target = target});
     }
 }
 
@@ -1302,9 +1330,11 @@ int main(int argc, char** argv)
             check_late_grouped_mapping(argv[1], argv[2], argv[3], tile, target);
             return 0;
         }
-        if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k1-tail-grid") {
-            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true, k1_bench::config.macro_tile,
-                                        ROCJITSU_CODE_TARGET_GFX90A);
+        const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
+        if (argc == 5 && (mode == "--gfx90a-k1-tail-grid" || mode == "--gfx950-k1-tail-grid")) {
+            const auto target = mode == "--gfx950-k1-tail-grid"
+                ? ROCJITSU_CODE_TARGET_GFX950 : ROCJITSU_CODE_TARGET_GFX90A;
+            check_grouped_prefetch_grid(argv[1], argv[2], argv[3], true, k1_bench::config.macro_tile, target);
             return 0;
         }
         if (argc == 6 && std::string_view(argv[4]) == "--k1-cdna") {
@@ -1367,23 +1397,36 @@ int main(int argc, char** argv)
             check_long_reduction(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]));
             return 0;
         }
+        if (argc == 8 && std::string_view(argv[4]) == "--gfx950-k0-long-k") {
+            const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[6])),
+                                                     static_cast<unsigned>(std::stoul(argv[7])),
+                                                     static_cast<unsigned>(std::stoul(argv[5]))};
+            if (!k0_bench::valid_gfx950_geometry(geometry))
+                throw std::invalid_argument("unsupported gfx950 long-K tile");
+            check_long_reduction(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
+        if (argc == 5 && std::string_view(argv[4]) == "--gfx950-k1-long-k") {
+            check_grouped_long_reduction(argv[1], argv[2], argv[3], k1_bench::config.macro_tile,
+                                         ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
         if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-k1-long-k") {
             check_grouped_long_reduction(argv[1], argv[2], argv[3], k1_tile(argv[5]));
             return 0;
         }
-        if ((argc == 6 || argc == 7) && std::string_view(argv[4]) == "--gfx1250-fragment-split") {
-            const auto geometry = gfx1250_geometry(argv[5]);
-            const k0_bench::workload workspaces[]{
-                {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
-                {"wave-fragments-coalesced", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
-                {"wave-fragments-empty-coalesced", geometry.rows - 1, geometry.columns + 1, 17, 2, 4, 7, 0, 0, 2},
-                {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
-            };
-            const char* converter = argc == 7 ? argv[6] : nullptr;
-            for (const auto& workload : workspaces)
-                check_split_workspace(argv[1], argv[2], argv[3], workload, false, converter, geometry);
-            if (!check_split_workspace(argv[1], argv[2], argv[3], workspaces[0], true, nullptr, geometry))
-                throw std::runtime_error("shifted wave-fragment workspace was not rejected");
+        if ((argc == 6 || argc == 7) && mode == "--gfx1250-fragment-split") {
+            check_fragment_split(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]),
+                                 argc == 7 ? argv[6] : nullptr, ROCJITSU_CODE_TARGET_GFX1250);
+            return 0;
+        }
+        if (argc == 9 && mode == "--gfx950-fragment-split") {
+            const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[6])),
+                                                     static_cast<unsigned>(std::stoul(argv[7])),
+                                                     static_cast<unsigned>(std::stoul(argv[5]))};
+            if (!k0_bench::valid_gfx950_geometry(geometry))
+                throw std::invalid_argument("unsupported gfx950 split tile");
+            check_fragment_split(argv[1], argv[2], argv[3], geometry, argv[8], ROCJITSU_CODE_TARGET_GFX950);
             return 0;
         }
         if ((argc == 5 && std::string_view(argv[4]) == "--gfx1250-64x32") ||
@@ -1649,8 +1692,10 @@ int main(int argc, char** argv)
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
+                "--gfx950-fragment-split THREADS TILE_ROWS TILE_COLUMNS CONVERSION_IMAGE | "
                 "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
-                "--k1-cdna gfx90a|gfx950 | "
+                "--gfx950-k0-long-k THREADS TILE_ROWS TILE_COLUMNS | --gfx950-k1-long-k | "
+                "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge | "
                 "--gfx90a-instruction-profile PREFETCH_CASE | "

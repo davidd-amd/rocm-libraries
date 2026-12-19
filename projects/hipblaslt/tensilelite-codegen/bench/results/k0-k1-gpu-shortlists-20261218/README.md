@@ -304,6 +304,65 @@ used ROCm 10.2, the pinned AMD LLVM 22 backend
 produced different hashes and did not enter the GPU campaign.
 [Published shortlist proof](../k0-k1-cpu-campaign-20261218/GPU-VERIFICATION.tsv)
 
+## CPU replay of the gfx950 and gfx1250 bundles
+
+All 35 exact bundle images passed 112 buffer-checked long-reduction
+launches in rocJitsu. K0 ran four cases per image at K=4096 or K=4097
+with full or edge tiles, shifted operands and odd strides. K1 ran both
+grouped launch routes per image, with five records covering K=2016 and
+K=4097 and mixed epilogues. The runner checked GPU addresses above
+4 GiB, compared output with CPU GEMM and checked output padding.
+[Results by code-object hash](bundle-long-reduction.tsv)
+
+Use the [pinned rocJitsu build](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu).
+Set `sim` to a copy of `gfx950_mi350x.json` with `vm.target` set to
+`gfx950`, or a copy of `gfx1250_mi455x.json` with `max_ticks` set to
+`2000000`. Use the image and launch geometry in the bundle manifest.
+Set the symbol from the image and run the matching pair.
+
+```bash
+replay="$rocjitsu_build/gfx1250_gemm_replay"
+export TL_ROCJITSU_CHECK_BUFFERS=1
+
+# gfx950
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx950-k0-long-k "$threads" "$rows" "$columns"
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx950-k1-long-k
+
+# gfx1250
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx1250-k0-long-k "$k0_tile"
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx1250-k1-long-k "$k1_tile"
+```
+
+All 21 K0 images also passed four split-K dispatches each followed by
+the original writer's conversion kernel for that target. Both workspace
+planes, guard values, final D and output padding matched the CPU
+reference across 84 dispatch pairs. Each image detected a deliberately
+offset workspace pointer. The converter hashes are in the receipt.
+[Split and conversion results](bundle-split-conversion.tsv)
+
+```bash
+# Use the original conversion image for the selected target.
+# gfx950
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx950-fragment-split "$threads" "$rows" "$columns" "$converter"
+
+# gfx1250
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx1250-fragment-split "$k0_tile" "$converter"
+```
+
+All 14 gfx950 images also passed 60,204 fractional tail-grid launches.
+K0 covered K=0–257 on three output shapes with five operand layouts.
+K1 covered K=0–223 on four output shapes and three layouts, across both
+packed and external launch routes. Both grids checked output and padding
+above 4 GiB. [gfx950 tail-grid results](bundle-gfx950-tail-grid.tsv)
+
+```bash
+# gfx950
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx950-tail-grid "$threads" "$rows" "$columns"
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx950-k1-tail-grid
+```
+
+Device correctness against hipBLASLt and timing remain pending.
+
 ## Run gfx950 or gfx1250 with prebuilt images
 
 Run all three blocks in the same Bash session on the matching GPU host.
