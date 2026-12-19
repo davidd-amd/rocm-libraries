@@ -225,7 +225,7 @@ def verify_gfx90a_catalog(args, work):
         raise ValueError("gfx90a grouped catalog allowed a mismatched output target")
 
     for old, new, reason in (
-        ("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]", b"K-contiguous A and B"),
+        ("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]", b"ProblemType.TransposeA"),
         ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]", b"K-contiguous A and B"),
         ("DestDataType: 0", "DestDataType: 7", b"matching FP32 or FP16 C/D"),
         ("UseBeta: true", "UseBeta: false", b"standalone v3 beta"),
@@ -338,6 +338,29 @@ def verify_gfx90a_hhs_catalog(args, work):
     run = subprocess.run([*emit, rejected, *abi, *depth64_index], capture_output=True, env=env)
     if run.returncode == 0 or rejected.exists() or b"Unsupported K1 depth_u" not in run.stderr:
         raise ValueError("gfx90a grouped emission accepted an unverified reduction depth")
+
+    a_free = fixture.replace("DestDataType: 4", "DestDataType: 0").replace(
+        "IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]").replace(
+        "TransposeA: true", "TransposeA: false").replace(
+        "NumThreads: 256", "NumThreads: 256\n  GlobalWriteVectorWidth: 1")
+    for layout in ("a-free-b-k", "a-free"):
+        path.write_text(a_free if layout == "a-free-b-k" else a_free.replace(
+            "IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]").replace(
+            "TransposeB: false", "TransposeB: true"))
+        source, named = (work / f"{layout}-{kind}.s" for kind in ("catalog", "named"))
+        subprocess.run([*emit, source, *abi, *index], check=True, env=env)
+        subprocess.run([args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a",
+                        "--output", named, "--operand-layout", layout], check=True, env=env)
+        require_equal_bytes(source.read_bytes(), named.read_bytes(), f"gfx90a grouped {layout} HSS")
+    for old, new, reason in (
+        ("DestDataType: 0", "DestDataType: 4", b"K-contiguous A and B"),
+        ("DepthU: 32", "DepthU: 64", b"DepthU32"),
+        ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 4", b"scalar output stores"),
+    ):
+        path.write_text(a_free.replace(old, new))
+        run = subprocess.run([*emit, rejected, *abi, *index], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx90a A-free HSS accepted unverified catalog field {new!r}")
 
 
 def main():
