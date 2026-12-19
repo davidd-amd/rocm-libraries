@@ -8,7 +8,7 @@ commands, image checksums, correctness steps and timing commands.
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
 | MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Repeat split-accumulator K0 timing to resolve the small difference. [Alola results](#gfx950-results-on-alola) |
-| MI355X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. The catalog had no skewed K1 solution. | Check skewed K1 against CPU GEMM. [Alola results](#gfx950-results-on-alola) |
+| MI355X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Compare the verified results. [Alola results](#gfx950-results-on-alola) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
 ## MI210 results
@@ -528,7 +528,6 @@ workloads, and standard grouped K1 verification and timing on both
 routes. The missing skewed K1 solution set the job's exit status.
 The separate explicit-library 4096³ comparison completed.
 The fastest LLVM arm used the same 64×64 interleaved image as on MI350X.
-Job `68921686` checks and times skewed K1 against CPU GEMM on MI355X.
 
 | MI355X hipBLASLt reference | LLVM paired median change | Middle half of paired changes |
 | --- | ---: | ---: |
@@ -545,6 +544,15 @@ external records by paired median. The identical-image median change
 was zero on both routes. The middle half of O2 LTO-on changes reached
 zero on both routes.
 [Relative timing comparisons](gfx950-k1-skewed-position-matched.tsv)
+
+MI355X job `68921686` repeated the CPU-reference skewed K1 check and
+timing. All nine records passed on both routes, including the checks
+after timing. Using the same position-matching method, both O1 variants
+took 3.32% longer on packed records and 2.06% longer on external records
+by paired median versus O2/LTO off. Both identical-image medians were
+zero. The middle half of the O2 LTO-on changes overlapped the
+identical-image control on both routes.
+[MI355X relative comparisons](gfx950-mi355x-k1-skewed-position-matched.tsv)
 
 ### Assembly comparison on gfx950
 
@@ -581,7 +589,9 @@ the timing run's correctness check with hipBLASLt algorithm `63943`.
 
 The candidate's middle half overlaps the identical-image control.
 Keep the PHI change as a prototype pending a repeat that resolves
-the timing difference.
+the timing difference. MI350X job `68921715` uses four and 32 launches
+per sample in the same allocation, with identical images and an
+identical-image control at both counts.
 [Prototype patch](gfx950-split-accumulator-phi.patch) · [LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
 
 ## gfx950 4096³ control
