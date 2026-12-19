@@ -661,7 +661,7 @@ for lto in OFF ON; do
     -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
     -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
     -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="$lto"
-  cmake --build "$build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-4}"
+  cmake --build "$build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
   for parts in 2 3 4; do
     base="$out/$lto/split$parts"
     "$build/generator-llvm-ordinary" --emit-config "k0-160x32-sk5-split${parts}-depth128" \
@@ -737,8 +737,41 @@ Compare the LLVM and original times for the same part count in each LTO
 run. Each `row162_sample` line gives the round, pair position, part count,
 implementation, and GPU time in microseconds. The runner rotates launch
 order and excludes buffer initialization and readback from those samples.
-The final timing TSV is published after the post-timing correctness check.
-Keep the verification and timing TSVs with the image hashes and source revision.
+The command renames the timing TSV after the post-timing correctness check.
+Keep raw samples and timing receipts in the private run archive with the
+verification TSVs, image hashes and source revision.
+
+### MI350X results
+
+Alola job `68922673` ran on a full MI350X with HIP runtime and driver
+`71460850`. The images came from `5f32b9f2c6e` using AMD LLVM 22
+`f58b06dce` and host Clang 20.1.2. The device container built the runner
+at `324762a3f15` with GCC 13.3.1. The original and both LLVM four-part
+images matched the published CPU replay hashes.
+
+For both LTO settings, the original and all three LLVM images passed
+the batched edge and dense cases against CPU GEMM. Checks covered final D,
+valid workspace partials, guards, padding, and restored counters. The dense
+case passed again after timing. Each row below has 102 matched pairs after
+12 warmup rounds, with alternating implementation order.
+
+| Device LTO | Parts | Median GPU time change vs. pinned row 162 | Middle half of paired changes |
+| --- | ---: | ---: | ---: |
+| Off | 2 | +485.97% | +479.59% to +493.03% |
+| Off | 3 | +485.64% | +478.35% to +492.25% |
+| Off | 4 | +461.28% | +454.95% to +471.96% |
+| On | 2 | +500.71% | +496.02% to +508.67% |
+| On | 3 | +491.73% | +481.60% to +500.48% |
+| On | 4 | +460.42% | +455.18% to +467.09% |
+
+In both four-part LLVM images the descriptor sets
+`.amdhsa_next_free_vgpr` to 256 and reserves 13,188 bytes of LDS. The
+original sets it to 204 and reserves 54,784 bytes of LDS. Its assembly
+issues 128-bit buffer loads and uses two-step global prefetch. LLVM
+uses 32-element LDS staging within each logical K block of 128.
+The archived assemblies support a controlled follow-up on the staging
+and prefetch schedule. The timing comparison holds the launch packet
+and part count fixed and measures the complete kernel.
 
 ## Share a completed run
 
@@ -752,6 +785,7 @@ hipBLASLt.
 | Board and comparison | Generator commit | ROCm | Device checks | Timing evidence |
 | --- | --- | --- | --- | --- |
 | MI210 original shortlist | `19bb571c39f` | 10.2 | 24 images passed against CPU GEMM and hipBLASLt | [Paired timings](gfx90a-comparison.tsv) · [K1 position-matched timings](k1-position-matched.tsv) |
+| MI350X Stream-K row 162 | `5f32b9f2c6e` | 7.2.4 LLVM SDK | Original and six LLVM images passed against CPU GEMM | [Paired relative timings](#mi350x-results) |
 
 Save one receipt per board and comparison. When a run fails or the
 installed library catalog has no solution for a fixture, record the
