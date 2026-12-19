@@ -1,7 +1,7 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,024 distinct linked binaries**
+targets. The receipts below contain **1,032 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
@@ -86,6 +86,21 @@ It matches all 33 launch argument records and the original writer's
 ordinary A storage where the kernel expects COL16_4R8 fails the numerical
 comparison. [Preshuffled-A report](gfx942-k0-preshuffled-a.md)
 
+## Mixed FP16 and FP8 on gfx942
+
+A or B can use one-byte FP8 FNUZ storage. The scalar staging code asks
+LLVM to widen those values and feeds the existing FP16 matrix
+instruction. The output builder applies scalar input scales to alpha in
+the original multiplication order when the selected packet contains
+scale fields.
+
+| Launch contract | Evidence across both operand positions and LTO settings |
+| --- | --- |
+| Unscaled, 26 arguments in 136 bytes | Exact original v3 metadata, deterministic binaries, 2,032 checked outputs and 512 guards per binary. Wrong element width and wrong FP8 encoding both fail the numerical check. |
+| Scalar-scaled, 35 arguments in 192 bytes | Exact original v3 metadata, deterministic binaries, 8,640 checked outputs and 2,208 guards per binary. A rounding fixture detects reassociation of the two scales. |
+
+[Unscaled FP8 report](gfx942-unscaled-fp8-shared.md) · [Scalar-scaled FP8 report](gfx942-scaled-fp8-shared.md)
+
 The grouped gfx950 solution at production index 478706 uses a version 2
 launch packet. Its 144-byte size matches the standalone version 3
 packet, but its field at byte 32 is the D pointer where the standalone
@@ -131,6 +146,12 @@ named requests. The nine prior rows kept their exact bytes.
 | gfx942 | 2,719 | 3 | 3 |
 | gfx950 | 1,580 | 3 | 3 |
 | Total | 5,749 | 9 | 11 |
+
+The preshuffled-A importer adds one gfx942 row to that sample under
+default selection. With `--narrow-split-workspace 2`, the importer
+also accepts three gfx90a rows with the fixed two-plane workspace
+contract. Two of those rows share the same generated kernel.
+[Preshuffled-A YAML proof](gfx942-preshuffled-a-yaml.tsv) · [Two-plane YAML proof](gfx90a-fixed-two-split-yaml.tsv)
 
 The sample uses ROCm/rocm-libraries source commit
 `e5f73a02845b4d3458fb4cf7c590de2e0357948c`. Paths in the receipts are
