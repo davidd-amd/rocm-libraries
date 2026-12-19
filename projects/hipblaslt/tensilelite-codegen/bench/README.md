@@ -1416,12 +1416,10 @@ revision `dabb6df2b9` returned `12.999998` at output slot 0, where the CPU
 reference expected `13.000000`. That check ran before the LLVM K0
 comparison, and dependent timing job `68898993` was cancelled.
 
-Alola job `68902163` checks the same LLVM object on gfx1100 against the
-CPU reference directly. After that check, it probes the default
-hipBLASLt solution and explicit algorithms `1137` and `1143` on
-`one-tile`. Timing job `68902273` depends on the 15-workload CPU check
-and verifies the hipBLASLt output for each timed workload before
-recording that comparison.
+Alola job `68902163` checked the LLVM K0 object directly against CPU
+GEMM on the W7800. The `scalar-p0-lto-off` image differed at the first
+output of `one-tile`. The exact check stopped before the remaining
+workloads. Slurm cancelled dependent timing job `68902273`.
 
 ## Change the K0 experiment settings
 

@@ -7,8 +7,8 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Verify and time the shortlist, then run 4096³ against hipBLASLt algorithm `63943`. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
-| MI355X · gfx950 | 10 K0 + 4 K1 | CPU-verified images ready. Device receipt pending. | Run the same comparison on this board and save its own timing samples. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 needs a CPU-only check. | Re-run skewed K1 against CPU GEMM. [Alola results](#gfx950-results-on-alola) |
+| MI355X · gfx950 | 10 K0 + 4 K1 | Slurm job reached its time limit before producing a completed receipt. | Repeat the comparison with a longer allocation. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
 ## MI210 results
@@ -456,6 +456,28 @@ printf 'Device receipts are in %s\n' "$out"
 The bundles omit CPU generation samples. Use CPU build manifests for
 reports that compare generation cost with GPU runtime.
 [Build from source](../k0-k1-cpu-campaign-20261218/GPU.md#cpu-build-setup)
+
+## gfx950 results on Alola
+
+MI350X job `68909281` passed the K0 prefetch fixtures and all 15 K0
+workloads against CPU GEMM and installed hipBLASLt, then completed
+K0 screen and confirmation timing. Standard grouped K1 passed
+verification and both timing stages on the packed and external routes.
+The installed catalog had no solution for skewed K1. The separate
+4096³ comparison with explicit hipBLASLt algorithm `63943` passed.
+
+The fastest LLVM arm in both 4096³ comparisons used a 64×64 tile,
+prefetch 1, transposing B reads, and interleaved direct-to-LDS staging
+with LTO off. The library version code was `100400`, revision `9811f2ea`.
+Positive paired changes mean the LLVM kernel took more GPU time.
+
+| hipBLASLt reference | LLVM paired median change | Middle half of paired changes |
+| --- | ---: | ---: |
+| Heuristic `62155`, 32×32 tile | −66.02% | −66.30% to −65.77% |
+| Explicit `63943`, 256×256 tile | +184.37% | +181.22% to +187.03% |
+
+MI355X job `68909301` reached its Slurm time limit. A completed receipt
+is pending. The MI350X results apply to that board and catalog.
 
 ## gfx950 4096³ control
 
