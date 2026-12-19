@@ -1,0 +1,9 @@
+catalog	mode	layout	cd	note_differences	assembly_sha256	replay_sha256
+aldebaran_Cijk_Ailk_Bjlk_HHS_BH_Bias_GG_HAH_SAV	off	a-free	f16	"[[""D"", ""f16"", ""f32""], [""C"", ""f16"", ""f32""]]"	5d413d08c5027ebb2998bb5a3d546777d748482551e2912369ff2a5b96ecb90e	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bjlk_HSS_BH_Bias_GG_HAH_SAV	off	a-free	f32	[]	55804d75b617ba2ea6a57f6eae689752c5b3b9943c9667c5325325dc2a1e2b37	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bljk_HHS_BH_Bias_GG_HAH_SAV	off	a-free-b-k	f16	"[[""D"", ""f16"", ""f32""], [""C"", ""f16"", ""f32""]]"	b9deac6eb1622cb4dd7453ea1a7e156f515c1cb9304607d4f82cab21e5f2915b	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bljk_HSS_BH_Bias_GG_HAH_SAV	off	a-free-b-k	f32	[]	83fee3249450472193dcfbde825c4707e5c20cb6ebd7bd79b52b8a2b96a3ad9e	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bjlk_HHS_BH_Bias_GG_HAH_SAV	on	a-free	f16	"[[""D"", ""f16"", ""f32""], [""C"", ""f16"", ""f32""]]"	112951538b013ead1ea22d1dc232adc3a8f45ae3067b838bb6dea1ec3834fa75	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bjlk_HSS_BH_Bias_GG_HAH_SAV	on	a-free	f32	[]	ad4c5a70d14af220583ab3cab616313988fe0d11be688c2518be6541487aeca5	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bljk_HHS_BH_Bias_GG_HAH_SAV	on	a-free-b-k	f16	"[[""D"", ""f16"", ""f32""], [""C"", ""f16"", ""f32""]]"	bd80ad7aecbca512e5823bd153cdf381933db2a381ab884acdbc78b307c71bc6	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe
+aldebaran_Cijk_Ailk_Bljk_HSS_BH_Bias_GG_HAH_SAV	on	a-free-b-k	f32	[]	bb0f7d32ce52a9c6742edd8a62871c5e38e95e921d5153fc53487a4c1c031e48	1f153e7d56e9d8e1cc29dc4a611d648e9b392d08b21a4b3d5bef7c312a8300fe

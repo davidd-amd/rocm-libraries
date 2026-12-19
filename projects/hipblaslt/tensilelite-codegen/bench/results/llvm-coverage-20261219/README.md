@@ -1,7 +1,7 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,482 distinct linked binaries**
+targets. The receipts below contain **1,490 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
@@ -309,3 +309,19 @@ across three partials. The same builders handle DepthU32 and DepthU64.
 A separate replay exercises active scale, FP32 bias, ReLU and beta, and
 alpha zero with null A and B, across whole, split and mixed schedules.
 [Ordered fold](gfx950-stream-k-split3.md) · [DepthU64](gfx950-stream-k-split3-depth64.md) · [Epilogue](gfx950-stream-k-epilogue.md) · [Binary hashes](stream-k-split3-artifacts.tsv)
+
+The 160×32 DepthU128 profiles keep the writer's launch partition while
+staging K in smaller blocks. Both part counts match the writer in CPU
+replay. The linked descriptors use 13,188 bytes of padded LDS and zero
+scratch. Compact LDS uses 12,292 bytes and passes the same checks.
+[DepthU128 evidence](gfx950-stream-k-depth128.md) · [Artifact hashes](stream-k-depth128-artifacts.tsv)
+
+DepthU64 adds two gfx90a grouped catalog rows, bringing that sample to
+four of 2,200. Both reuse the existing K1 builders.
+[Grouped DepthU64 evidence](gfx90a-k1-depth64.md) · [Linked hashes](gfx90a-k1-depth64-linked.tsv)
+
+[Next catalog candidates and open checks](next-catalog-coverage.md)
+
+The final generator also reproduced the complete assembly for every
+previously accepted row in the audit, 388 comparisons across the two
+LTO builds. [Per-row assembly hashes](catalog-existing-assembly-parity.tsv)
