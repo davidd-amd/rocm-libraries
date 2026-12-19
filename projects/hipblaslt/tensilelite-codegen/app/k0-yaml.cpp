@@ -38,6 +38,8 @@ struct k0_yaml_problem {
 struct k0_yaml_geometry {
     std::optional<int> tile_m, tile_n, depth_u, wavefront, prefetch, threads, local_split, global_split, stream_k;
     std::optional<std::vector<int>> workgroup, matrix_instruction, wave_tile, wave_group, isa;
+    std::optional<int> mapping, mapping_xcc, mapping_group;
+    std::optional<std::vector<int>> packed_c0, packed_c1;
     std::optional<k0_yaml_problem> problem;
 };
 
@@ -62,6 +64,7 @@ struct k0_yaml_library {
 struct catalog_read_context {
     bool grouped;
     unsigned& warnings;
+    bool read_preshuffled_geometry = false;
 };
 
 }
@@ -88,8 +91,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapRequired("Batched", problem.batched);
         io.mapRequired("StridedBatched", problem.strided);
         io.mapOptional("GroupedGemm", problem.grouped, false);
+        io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-            context && context->grouped)
+            context && (context->grouped || problem.swizzle_a))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -99,7 +103,6 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("UseScaleCD", problem.scale_cd, false);
         io.mapOptional("UseInitialStridesAB", problem.initial_strides_ab, false);
         io.mapOptional("UseInitialStridesCD", problem.initial_strides_cd, false);
-        io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         io.mapOptional("SwizzleTensorB", problem.swizzle_b, false);
     }
 };
@@ -121,6 +124,14 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
+        const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+        if (context && context->read_preshuffled_geometry) {
+            io.mapOptional("WorkGroupMapping", fields.mapping);
+            io.mapOptional("WorkGroupMappingXCC", fields.mapping_xcc);
+            io.mapOptional("WorkGroupMappingXCCGroup", fields.mapping_group);
+            io.mapOptional("PackedC0IndicesX", fields.packed_c0);
+            io.mapOptional("PackedC1IndicesX", fields.packed_c1);
+        }
     }
 };
 
@@ -135,6 +146,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_library& library) {
         io.mapRequired("ArchitectureName", library.architecture);
         io.mapOptional("ProblemType", library.problem);
+        if (auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
+            context && !context->grouped)
+            context->read_preshuffled_geometry = library.problem && library.problem->swizzle_a;
         io.mapOptional("DefaultSolution", library.defaults);
         io.mapRequired("Solutions", library.solutions);
     }
@@ -188,13 +202,17 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
         {problem.aux_output, "UseE"}, {problem.amax_output, "OutputAmaxD"},
         {!problem.scale_ab.empty(), "UseScaleAB"}, {problem.scale_cd, "UseScaleCD"},
         {problem.initial_strides_ab, "UseInitialStridesAB"}, {problem.initial_strides_cd, "UseInitialStridesCD"},
-        {problem.swizzle_a, "SwizzleTensorA"}, {problem.swizzle_b, "SwizzleTensorB"},
+        {problem.swizzle_b, "SwizzleTensorB"},
     };
     for (const auto& [requested, field] : unsupported) {
         if (requested)
             throw std::runtime_error("Unsupported " + name + " ProblemType." + field);
     }
+    if (problem.swizzle_a && (grouped || a_free || !b_reduction || !problem.user_args ||
+                              input_type != fp16 || destination_type != fp32))
+        throw std::runtime_error("SwizzleTensorA requires ordinary FP16 A/B, FP32 C/D, K-contiguous operands and SupportUserArgs");
     kernel::operand_layout layout;
+    if (problem.swizzle_a) layout.a_order = kernel::storage_order::col16_4r8;
     if (a_free) layout.a = kernel::contiguous_axis::free;
     if (b_reduction) layout.b = kernel::contiguous_axis::reduction;
     const auto ab = input_type == bf16 ? kernel::ab_format::bf16 : kernel::ab_format::f16;
@@ -219,7 +237,7 @@ struct catalog_request {
 };
 
 catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
-                                bool grouped) {
+                                bool grouped, bool preshuffled_a) {
     const std::string name = grouped ? "K1" : "K0";
     const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
@@ -233,6 +251,8 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         throw std::runtime_error("Unsupported " + name + " workgroup, matrix instruction, or wavefront");
     if (grouped && prefetch != static_cast<int>(k1_prefetch))
         throw std::runtime_error("K1 catalog requires PrefetchGlobalRead: 2");
+    if (preshuffled_a && prefetch != static_cast<int>(*k0_preshuffled_configuration.prefetch_global_read))
+        throw std::runtime_error("SwizzleTensorA requires PrefetchGlobalRead: 2");
     if (prefetch < 0 || prefetch > static_cast<int>(kernel::global_read_prefetch::two_blocks_ahead))
         throw std::runtime_error("Unsupported " + name + " PrefetchGlobalRead");
     if (selected.local_split.value_or(defaults.local_split.value_or(1)) != 1)
@@ -257,9 +277,13 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         std::pair{"k1-32x16-mfma16", &k1_32x16_mfma16_request},
         std::pair{"k1-32x32-mfma16", &k1_32x32_mfma16_request}
     };
+    constexpr std::array preshuffled_candidates{
+        std::pair{"k0-32x16-mfma16-preshuffled-a", &k0_preshuffled_request}
+    };
     using candidate = std::pair<const char*, const kernel::request*>;
-    const auto candidates = grouped ? std::span<const candidate>(k1_candidates)
-                                    : std::span<const candidate>(k0_candidates);
+    auto candidates = std::span<const candidate>(k0_candidates);
+    if (grouped) candidates = std::span<const candidate>(k1_candidates);
+    if (preshuffled_a) candidates = std::span<const candidate>(preshuffled_candidates);
     const auto matches = [&](const kernel::configuration& config) {
         return std::cmp_equal(tile_m, config.macro_tile[0]) && std::cmp_equal(tile_n, config.macro_tile[1]) &&
             std::ranges::equal(workgroup, config.workgroup, std::cmp_equal<int, unsigned>) &&
@@ -268,7 +292,7 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
         return matches(*candidate.second->options);
     });
-    const auto origami = !grouped && geometry == candidates.end()
+    const auto origami = !grouped && !preshuffled_a && geometry == candidates.end()
         ? k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n))
         : std::nullopt;
     if (geometry == candidates.end() && (!origami || !matches(*origami->options)))
@@ -360,7 +384,28 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         throw std::runtime_error("K1 catalog entries require GlobalSplitU: 1");
     if (!grouped && contract && contract->cd != kernel::cd_format::f32 && global_split != 1)
         throw std::runtime_error("K0 FP16 or BF16 C/D catalog entries require GlobalSplitU: 1");
-    auto mapped = select_geometry(selected, library.defaults, grouped);
+    const bool preshuffled_a = contract && contract->operands.preshuffled();
+    if (preshuffled_a &&
+        (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||
+         required_geometry(selected.stream_k, library.defaults.stream_k, "StreamK", name) != 0 ||
+         required_geometry(selected.local_split, library.defaults.local_split, "LocalSplitU", name) != 1 ||
+         !(selected.wave_tile || library.defaults.wave_tile) ||
+         !(selected.wave_group || library.defaults.wave_group) ||
+         !(selected.threads || library.defaults.threads)))
+        throw std::runtime_error("SwizzleTensorA requires native gfx942, explicit wave geometry, GSU 1 and StreamK 0");
+    if (preshuffled_a) {
+        const auto& defaults = library.defaults;
+        if (required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name) != 6 ||
+            required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 8 ||
+            required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
+            !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
+                                std::array{0}) ||
+            !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
+                                std::array{1}))
+            throw std::runtime_error("SwizzleTensorA requires WorkGroupMapping=6, WorkGroupMappingXCC=8, "
+                                     "WorkGroupMappingXCCGroup=-1 and C axes [0] and [1]");
+    }
+    auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a);
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
@@ -426,6 +471,10 @@ std::string inspect_catalog(const char* path, bool grouped) {
             if (!grouped)
                 row["ab_format"] = ab;
             row["cd_format"] = cd;
+            if (config.operands.preshuffled()) {
+                row["a_storage"] = "COL16_4R8";
+                row["b_storage"] = "strided";
+            }
             if (const auto failure = kernel::validate_request(mapped.request)) {
                 stage = "request-validation";
                 reason = failure->message;
@@ -435,7 +484,8 @@ std::string inspect_catalog(const char* path, bool grouped) {
                 count(configurations, mapped.configuration);
                 const char* input_format = config.ab == kernel::ab_format::bf16 ? "bf16 A/B, " : "";
                 count(capabilities, std::string(input_format) + cd + " C/D, A contiguous along " +
-                                    a_axis + ", B contiguous along " + b_axis);
+                                    a_axis + ", B contiguous along " + b_axis +
+                                    (config.operands.preshuffled() ? ", A stored as COL16_4R8" : ""));
             }
         } catch (const std::runtime_error& error) {
             reason = error.what();

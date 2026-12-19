@@ -192,6 +192,24 @@ the two-block prototype. The CTest compares each assembled ABI with the
 original capture, checks instruction order, and checks assembly and object
 repeatability.
 
+### gfx942 catalog with preshuffled A
+
+The native gfx942 HSS GridBased solution at index 0 in
+`aquavanjaram_Cijk_Alik_Bljk_HSS_STA_BH_Bias_HA_S_SAV_UserArgs.yaml`
+selects the existing `k0-32x16-mfma16-preshuffled-a` request. The
+catalog's `SwizzleTensorA: true` declares the storage format. The
+caller packs A into `COL16_4R8` and keeps B K-contiguous. The kernel
+uses FP16 A and B, FP32 C and D, DepthU64, prefetch 2 and one split.
+The source specifies workgroup mapping 6, XCC settings 8 and −1, and
+separate C axes. The launch takes the same 176-byte argument layout as the pinned
+original version-3 kernel.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx942_hss_preshuffled_catalog"
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx942_hss_preshuffled_catalog" \
+  --output "$out/gfx942-hss-preshuffled.s" --solution-index 0
+```
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,

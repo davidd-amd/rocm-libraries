@@ -577,6 +577,75 @@ def verify_gfx942_preshuffled_a(args, work, expected, env):
     metadata = {**expected, "kernel": {**expected["kernel"], "max_flat_workgroup_size": "128"}}
     verify_cdna_pair(args, source, repeated, metadata, 176, None, target="gfx942")
 
+    fixture = """\
+ArchitectureName: gfx942
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  DestDataType: 0
+  ComputeDataType: 0
+  IndexAssignmentsA: [3, 0, 2]
+  IndexAssignmentsB: [3, 1, 2]
+  Batched: true
+  StridedBatched: true
+  SupportUserArgs: true
+  SwizzleTensorA: true
+  SwizzleTensorB: false
+DefaultSolution:
+  ISA: [9, 4, 2]
+  GlobalSplitU: 1
+  StreamK: 0
+  WorkGroupMappingXCC: 8
+  WorkGroupMappingXCCGroup: -1
+Solutions:
+- SolutionIndex: 0
+  LocalSplitU: 1
+  WorkGroupMapping: 6
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  MacroTile0: 32
+  MacroTile1: 16
+  DepthU: 64
+  WavefrontSize: 64
+  WorkGroup: [32, 4, 1]
+  MatrixInstruction: [16, 16, 16, 1]
+  MIWaveTile: [1, 1]
+  MIWaveGroup: [2, 1]
+  NumThreads: 128
+  PrefetchGlobalRead: 2
+"""
+    catalog = work / "preshuffled-a.yaml"
+    catalog.write_text(fixture)
+    yaml_output = work / "preshuffled-a-catalog.s"
+    emit = [args.program, "--emit-k0-yaml", catalog]
+    subprocess.run([*emit, "--output", yaml_output], check=True, env=env)
+    require_equal_bytes(source.read_bytes(), yaml_output.read_bytes(), "gfx942 preshuffled A catalog")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
+    row, = report["solutions"]
+    if (row["status"], row["a_storage"], row["b_storage"]) != ("accepted", "COL16_4R8", "strided"):
+        raise ValueError("gfx942 catalog report omitted the preshuffled operand storage contract")
+    rejected = work / "preshuffled-a-invalid-catalog.s"
+    for old, new, diagnostic in (
+        ("SwizzleTensorA: true", "SwizzleTensorA: false", b"Unsupported K0 YAML macro tile"),
+        ("SwizzleTensorB: false", "SwizzleTensorB: true", b"Unsupported K0 ProblemType.SwizzleTensorB"),
+        ("SupportUserArgs: true", "SupportUserArgs: false", b"SupportUserArgs"),
+        ("GlobalSplitU: 1", "GlobalSplitU: -1", b"GSU 1"),
+        ("StreamK: 0", "StreamK: 5", b"require StreamK: 0"),
+        ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1", b"SwizzleTensorA requires PrefetchGlobalRead: 2"),
+        ("MIWaveGroup: [2, 1]", "MIWaveGroup: [1, 2]", b"Unsupported K0 MIWaveGroup"),
+        ("WorkGroupMapping: 6", "WorkGroupMapping: 1", b"WorkGroupMapping=6"),
+        ("PackedC0IndicesX: [0]", "PackedC0IndicesX: [0, 2]", b"C axes [0] and [1]"),
+        ("DestDataType: 0", "DestDataType: 4", b"FP32 C/D"),
+    ):
+        catalog.write_text(fixture.replace(old, new, 1))
+        run = subprocess.run([*emit, "--output", rejected], capture_output=True, env=env)
+        if run.returncode != 1 or rejected.exists() or diagnostic not in run.stderr:
+            raise ValueError(f"preshuffled A catalog did not reject {new!r} with {diagnostic!r}: {run.stderr!r}")
+    catalog.write_text(fixture)
+    run = subprocess.run([*emit, "--target", "gfx950", "--output", rejected], capture_output=True, env=env)
+    if run.returncode == 0 or rejected.exists():
+        raise ValueError("preshuffled A catalog permitted an unsupported ISA override")
+
     rejected = work / "preshuffled-a-invalid-target.s"
     result = subprocess.run([*command, "gfx950", "--output", rejected], capture_output=True, env=env)
     if result.returncode == 0 or rejected.exists():
