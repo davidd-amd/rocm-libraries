@@ -109,6 +109,39 @@ constexpr bool supports_k0_depth64(unsigned solution_index) {
         || solution_index == k0_32x64_256_mfma32_request.solution_index;
 }
 
+inline constexpr unsigned k0_gfx942_mfma16_solution_base = 128;
+inline constexpr auto k0_gfx942_mfma16_configurations = [] {
+    const auto make = [](unsigned m, unsigned n, unsigned depth) {
+        auto config = k0_configuration;
+        config.macro_tile = {32 * m, 32 * n};
+        config.depth_u = depth;
+        config.wave_fragments = {m, n};
+        config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+        return config;
+    };
+    std::array<kernel::configuration, 17> configs{};
+    for (unsigned m = 1; m <= 4; ++m)
+        for (unsigned n = 1; n <= 4; ++n)
+            configs[(m - 1) * 4 + n - 1] = make(m, n, 64);
+    configs.back() = make(2, 2, 128);
+    return configs;
+}();
+
+constexpr bool is_k0_gfx942_mfma16_solution(unsigned index) {
+    return index >= k0_gfx942_mfma16_solution_base &&
+        index - k0_gfx942_mfma16_solution_base < k0_gfx942_mfma16_configurations.size();
+}
+
+constexpr std::optional<kernel::request> k0_gfx942_mfma16_request(unsigned rows, unsigned columns,
+                                                               unsigned depth) {
+    for (unsigned index = 0; index < k0_gfx942_mfma16_configurations.size(); ++index) {
+        const auto& config = k0_gfx942_mfma16_configurations[index];
+        if (config.macro_tile == std::array{rows, columns} && config.depth_u == depth)
+            return kernel::request{kernel::target::gfx942, k0_gfx942_mfma16_solution_base + index, config};
+    }
+    return std::nullopt;
+}
+
 inline constexpr auto k0_64x32_256_mfma32_configuration = [] {
     auto config = k0_32x64_256_mfma32_configuration;
     config.macro_tile = {64, 32};

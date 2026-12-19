@@ -28,14 +28,14 @@ def experiments_for(target, layouts, base_tiles_only):
                 config = kernel if a == b == 1 else f"{kernel}-{rows}x{columns}-wmma32"
                 for depth in ((0, 1, 2) if config == kernel else (1, 2)):
                     for layout in layouts:
-                        yield config, layout, depth, rows, columns
+                        yield config, layout, depth, rows, columns, 32
         else:
             for layout in layouts:
-                yield kernel, layout, None, tile, tile
+                yield kernel, layout, None, tile, tile, 32
     if target == "gfx950" and not base_tiles_only:
         for layout in layouts:
             for depth in (0, 1, 2):
-                yield "k0-64x64-256-mfma32", layout, depth, 64, 64
+                yield "k0-64x64-256-mfma32", layout, depth, 64, 64, 32
 
 
 def origami_experiments(layouts):
@@ -43,7 +43,7 @@ def origami_experiments(layouts):
         rows, columns = geometry["macro_tile"]
         for prefetch in (0, 1, 2):
             for layout in layouts:
-                yield f"k0-{rows}x{columns}-256-mfma32", layout, prefetch, rows, columns
+                yield f"k0-{rows}x{columns}-256-mfma32", layout, prefetch, rows, columns, 32
 
 
 def large_origami_experiments(layouts):
@@ -51,11 +51,19 @@ def large_origami_experiments(layouts):
         rows, columns = geometry["macro_tile"]
         tile_layouts = layouts or (ORIGAMI_LAYOUTS if {rows, columns} == {64, 256} else ("default",))
         for layout in tile_layouts:
-            yield f"k0-{rows}x{columns}-256-mfma32", layout, 2, rows, columns
+            yield f"k0-{rows}x{columns}-256-mfma32", layout, 2, rows, columns, 32
+
+
+def gfx942_deep_experiments(layouts):
+    for geometry in k0_benchmark.K0_GFX942_DEEP_TILES:
+        rows, columns = geometry["macro_tile"]
+        depth = geometry["depth_u"]
+        for layout in layouts:
+            yield f"k0-{rows}x{columns}-256-mfma16-depth{depth}", layout, 2, rows, columns, depth
 
 
 def verify_layout(args, experiment):
-    config, layout, prefetch, rows, columns = experiment
+    config, layout, prefetch, rows, columns, depth = experiment
     kernel = config.partition("-")[0]
     output = args.output / f"{config}-{layout}-p{prefetch if prefetch is not None else 'default'}"
     output.mkdir()
@@ -63,12 +71,11 @@ def verify_layout(args, experiment):
     repeat = tuple(output / f"repeat.{suffix}" for suffix in ("s", "o", "hsaco"))
     command = [args.generator, "--emit-config", config, "--target", args.target]
     options = () if layout == "default" else ("--operand-layout", layout)
-    if args.precision:
-        ab, cd = args.precision
-        if ab == "bf16":
-            options += ("--ab-format", ab)
-        if cd != "f32":
-            options += ("--cd-format", cd)
+    ab, cd = args.precision or ("f16", "f32")
+    if ab == "bf16":
+        options += ("--ab-format", ab)
+    if cd != "f32":
+        options += ("--cd-format", cd)
     if prefetch is not None:
         options = ("--prefetch", str(prefetch), *options)
     for images in (artifacts, repeat):
@@ -88,6 +95,11 @@ def verify_layout(args, experiment):
         threads = 128 if args.target in k0_benchmark.WAVE32_TARGETS else 256
         geometry = {"macro_tile": [rows, columns], "threads": threads}
         reference = k0_benchmark.metadata_contract((SOURCE / "tests/fixtures/k0.s").read_text())
+        if args.gfx942_deep_tiles:
+            geometry["depth_u"] = depth
+            types = {"A": ab, "B": ab, "C": cd, "D": cd}
+            reference["args"] = [{**field, "value_type": types[field["name"]]}
+                                 if field["name"] in types else field for field in reference["args"]]
         k0_benchmark.inspect_image(args.llvm_bin, artifacts[-1], reference, args.target,
                                    geometry=geometry if config != "k0" else None, prefetch=prefetch)
         symbol = reference["kernel"]["name"]
@@ -125,11 +137,13 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--layout", choices=ORIGAMI_LAYOUTS, action="append",
                         help="select a stored layout, repeat to select multiple layouts")
-    origami = parser.add_mutually_exclusive_group()
-    origami.add_argument("--origami-tiles", action="store_true",
-                         help="verify gfx950 256-thread MFMA32 tiles with up to four fragments per axis")
-    origami.add_argument("--origami-large-tiles", action="store_true",
-                         help="verify gfx950 256-thread MFMA32 tiles with more than four fragments on one axis")
+    tiles = parser.add_mutually_exclusive_group()
+    tiles.add_argument("--origami-tiles", action="store_true",
+                       help="verify gfx950 256-thread MFMA32 tiles with up to four fragments per axis")
+    tiles.add_argument("--origami-large-tiles", action="store_true",
+                       help="verify gfx950 256-thread MFMA32 tiles with more than four fragments on one axis")
+    tiles.add_argument("--gfx942-deep-tiles", action="store_true",
+                       help="verify gfx942 256-thread MFMA16 tiles with DepthU 64 or 128")
     parser.add_argument("--base-tiles-only", action="store_true",
                         help="limit verification to the base K0 and K1 tile shapes")
     parser.add_argument("--precision", nargs=2, metavar=("AB", "CD"),
@@ -144,12 +158,16 @@ def main():
     if (args.origami_tiles or args.origami_large_tiles) and (
             args.target != "gfx950" or args.base_tiles_only or args.precision):
         parser.error("Origami verification requires gfx950 and the default precision")
-    default_layouts = ORIGAMI_LAYOUTS if args.origami_tiles else LAYOUTS
+    if args.gfx942_deep_tiles and (args.target != "gfx942" or args.base_tiles_only):
+        parser.error("--gfx942-deep-tiles requires gfx942")
+    default_layouts = ORIGAMI_LAYOUTS if args.origami_tiles or args.gfx942_deep_tiles else LAYOUTS
     layouts = tuple(dict.fromkeys(args.layout)) if args.layout else default_layouts
     if args.origami_tiles:
         experiments = tuple(origami_experiments(layouts))
     elif args.origami_large_tiles:
         experiments = tuple(large_origami_experiments(layouts if args.layout else ()))
+    elif args.gfx942_deep_tiles:
+        experiments = tuple(gfx942_deep_experiments(layouts))
     else:
         experiments = tuple(experiments_for(args.target, layouts, args.base_tiles_only))
     try:

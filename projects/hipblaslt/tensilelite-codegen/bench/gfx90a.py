@@ -135,6 +135,11 @@ K0_ORIGAMI_LARGE_TILES = tuple({"macro_tile": [32 * m, 32 * n], "threads": 256}
                               for m in range(1, 9) for n in range(1, 9)
                               if max(m, n) > 4 and m * n <= 16)
 K0_PADDED_MFMA32_TILES = (*K0_WIDE_TILES, *K0_ORIGAMI_TILES, *K0_ORIGAMI_LARGE_TILES)
+K0_GFX942_DEEP_TILES = (
+    *({"macro_tile": [32 * m, 32 * n], "threads": 256, "depth_u": 64}
+      for m in range(1, 5) for n in range(1, 5)),
+    {"macro_tile": [64, 64], "threads": 256, "depth_u": 128},
+)
 K0_WIDE_TILE_B_PADDING = 32
 K0_WIDE_TILE_PADDING_SWEEP = range(0, 97, 8)
 
@@ -152,7 +157,8 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     wave32 = target in WAVE32_TARGETS
     if wave32:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": "128", "wavefront_size": "32"}
-    if geometry in K0_PADDED_MFMA32_TILES:
+    cdna_tile = geometry in (*K0_PADDED_MFMA32_TILES, *K0_GFX942_DEEP_TILES)
+    if cdna_tile:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": str(geometry["threads"])}
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -165,16 +171,22 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    if geometry in K0_PADDED_MFMA32_TILES:
-        # DepthU is 32 FP16 values. A pads each 128 bytes; B pads each 256 bytes.
+    if cdna_tile:
         rows, columns = geometry["macro_tile"]
-        a_bytes, b_bytes = rows * 64, columns * 64
-        a_padded = a_bytes if lds_copy else a_bytes + (a_bytes // 128) * 8
-        b_padded = b_bytes if lds_copy else b_bytes + (b_bytes // 256) * lds_b_padding
+        block_bytes = geometry.get("depth_u", 32) * 2
+        a_bytes, b_bytes = rows * block_bytes, columns * block_bytes
         align = lambda size: (size + 127) // 128 * 128
-        bank_bytes = 1 << (align(a_padded) + align(b_padded) - 1).bit_length()
         banks = prefetch + 1 if lds_copy in ("direct128", "interleaved128") else 2
-        expected_lds = (banks - 1) * bank_bytes + align(a_padded) + b_padded
+
+        def allocation(a_padding, b_padding):
+            a_padded = a_bytes + (a_bytes // 128) * a_padding
+            b_padded = b_bytes + (b_bytes // 256) * b_padding
+            bank_bytes = 1 << (align(a_padded) + align(b_padded) - 1).bit_length()
+            return (banks - 1) * bank_bytes + align(a_padded) + b_padded
+
+        expected_lds = allocation(0, 0) if lds_copy else allocation(8, lds_b_padding)
+        if target == "gfx942" and geometry in K0_GFX942_DEEP_TILES and expected_lds > 65536:
+            expected_lds = allocation(0, 0)
     elif lds_copy in CDNA_LDS_COPY:
         expected_lds = 4096 * (prefetch + 1 if lds_copy == "direct32" else 2)
     else:

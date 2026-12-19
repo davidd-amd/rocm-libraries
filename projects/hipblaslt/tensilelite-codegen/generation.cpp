@@ -43,14 +43,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
     }
-    if (selection.id == configuration_id::k0 && selection.processor == target::gfx942 &&
-        selection.solution_index == app::k0_preshuffled_request.solution_index)
-        wide_tile = &app::k0_preshuffled_configuration;
     const bool catalog_fp8 = selection.id == configuration_id::k0 && selection.processor == target::gfx942
         && selection.solution_index >= app::k0_fp8_base
         && selection.solution_index - app::k0_fp8_base < app::k0_fp8_configurations.size();
     if (catalog_fp8)
         wide_tile = &app::k0_fp8_configurations[selection.solution_index - app::k0_fp8_base];
+    if (selection.id == configuration_id::k0 && selection.processor == target::gfx942) {
+        if (selection.solution_index == app::k0_preshuffled_request.solution_index)
+            wide_tile = &app::k0_preshuffled_configuration;
+        else if (app::is_k0_gfx942_mfma16_solution(selection.solution_index))
+            wide_tile = &app::k0_gfx942_mfma16_configurations[
+                selection.solution_index - app::k0_gfx942_mfma16_solution_base];
+    }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
@@ -122,6 +126,14 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
     }
     const auto& config=selection.options?*selection.options:*expected;
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (selection.processor == target::gfx942 && selection.id == configuration_id::k0
+        && app::is_k0_gfx942_mfma16_solution(selection.solution_index)
+        && (config.operand_copy != lds_operand_copy::ordinary
+            || config.tail_staging != lds_tail_staging::scalar || config.transpose_lds_b))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx942 deep MFMA16 tiles require ordinary scalar LDS staging"};
+#endif
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     if ((selection.processor == target::gfx950 ||
@@ -317,6 +329,28 @@ result<const configuration*> resolve_configuration(const request& selection) {
     return &config;
 }
 
+#ifdef TL_ENABLE_LLVM_ORDINARY
+codegen::layout_view gfx942_mfma16_layout(ab_format ab, cd_format cd) {
+    using codegen::Value;
+    static constexpr std::array f16_ab{
+        app::k0_launch_argument_layout, app::k0_hhs_argument_layout,
+        app::k0_argument_layout(Value::F16Pointer, Value::BF16Pointer),
+    };
+    static constexpr std::array bf16_ab{
+        app::k0_argument_layout(Value::BF16Pointer, Value::F32Pointer),
+        app::k0_argument_layout(Value::BF16Pointer, Value::F16Pointer),
+        app::k0_bbs_argument_layout,
+    };
+    const auto& layouts = ab == ab_format::bf16 ? bf16_ab : f16_ab;
+    switch(cd) {
+    case cd_format::f16: return layouts[1];
+    case cd_format::bf16: return layouts[2];
+    case cd_format::f32: return layouts[0];
+    }
+    throw std::invalid_argument("Unsupported gfx942 C/D format");
+}
+#endif
+
 }
 
 std::optional<diagnostic> validate_request(const request& selection) {
@@ -331,12 +365,16 @@ result<generated> generate(const request& selection) {
     const auto* chosen = std::get_if<const configuration*>(&resolved);
     if (!chosen)
         return std::get<diagnostic>(resolved);
-    const auto& config = **chosen;
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
+        auto config = **chosen;
+        if (selection.processor == target::gfx942 && selection.id == configuration_id::k0
+            && app::is_k0_gfx942_mfma16_solution(selection.solution_index))
+            config.launch_layout = gfx942_mfma16_layout(config.ab, config.cd);
         return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,
                                                  selection.scheduler);
 #else
+        const auto& config = **chosen;
         std::ostringstream out;
         out.exceptions(std::ios::badbit|std::ios::failbit);
         std::string symbol;

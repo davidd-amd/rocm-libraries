@@ -318,7 +318,8 @@ named_request select_fp8_request(const problem_contract& problem) {
 }
 
 catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
-                                bool grouped, bool preshuffled_a, const std::optional<named_request>& fp8) {
+                                bool grouped, bool preshuffled_a, const std::optional<named_request>& fp8,
+                                kernel::target target) {
     const std::string name = grouped ? "K1" : "K0";
     const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
@@ -375,12 +376,20 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
         return matches(*candidate.second->options);
     });
+    const auto gfx942_mfma16 = !grouped && !preshuffled_a && !fp8 && target == kernel::target::gfx942 && depth > 32
+        ? k0_gfx942_mfma16_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n),
+                                  static_cast<unsigned>(depth))
+        : std::nullopt;
+    const bool use_gfx942_geometry = gfx942_mfma16 && matches(*gfx942_mfma16->options);
+    if (use_gfx942_geometry && prefetch != 2)
+        throw std::runtime_error("gfx942 MFMA16 DepthU 64 and 128 require PrefetchGlobalRead: 2");
     const auto origami = !grouped && !preshuffled_a && !fp8 && geometry == candidates.end()
         ? k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n))
         : std::nullopt;
-    if (geometry == candidates.end() && (!origami || !matches(*origami->options)))
+    if (!use_gfx942_geometry && geometry == candidates.end() && (!origami || !matches(*origami->options)))
         throw std::runtime_error("Unsupported " + name + " YAML macro tile, workgroup, or matrix instruction");
-    auto request = geometry == candidates.end() ? *origami : *geometry->second;
+    auto request = use_gfx942_geometry ? *gfx942_mfma16 :
+        geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
     const bool extended_depth = !grouped && depth == 64 && supports_k0_depth64(request.solution_index);
     if (!std::cmp_equal(depth, config.depth_u) && !extended_depth)
@@ -400,6 +409,9 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     if (const auto threads = selected.threads ? selected.threads : defaults.threads;
         threads && !std::cmp_equal(*threads, config.max_workgroup_size))
         throw std::runtime_error("Unsupported " + name + " NumThreads");
+    if (use_gfx942_geometry)
+        return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) +
+                    "-256-mfma16-depth" + std::to_string(depth), request};
     if (geometry != candidates.end())
         return {geometry->first, request};
     return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32", request};
@@ -553,7 +565,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         require_fp8_source(library, selected, global_split);
         fp8 = select_fp8_request(*contract);
     }
-    auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8);
+    auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
+                                 library.target->processor);
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;

@@ -282,7 +282,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
     const auto banks = kernel::direct_lds_copy(config.operand_copy)
         ? static_cast<unsigned>(prefetch) + 1 : 2;
-    const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
+    auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
+    constexpr unsigned gfx942_lds_capacity = 65536;
+    if (processor == kernel::target::gfx942 && !is_k1 && config.depth_u > 32 &&
+        layout.allocated_bytes > gfx942_lds_capacity)
+        layout = make_ordinary_lds_layout(config, intervals, {0, 0}, banks);
+    if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
+        throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
     const auto staging = id == kernel::configuration_id::k0 && config.depth_u == 32
         && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}

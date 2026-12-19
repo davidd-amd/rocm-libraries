@@ -548,6 +548,34 @@ def verify_gfx942_catalog_target(args, work, env, expected):
         raise ValueError("catalog reader accepted a gfx942 StreamK solution")
 
 
+def verify_gfx942_deep_tiles(args, work, expected, env):
+    base = (HHS_CATALOG.replace("gfx950", "gfx942")
+            .replace("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 2")
+            .replace("DefaultSolution:", "DefaultSolution:\n  ISA: [9, 4, 2]\n  StreamK: 0"))
+    fields = [{**argument, "value_type": "f16"} if argument["name"] in ("C", "D") else argument
+              for argument in expected["args"]]
+    metadata = {**expected, "args": fields}
+    catalog = work / "gfx942-deep-tile.yaml"
+    command = [args.program, "--emit-k0-yaml", catalog, "--output"]
+    for rows, columns, depth, lds in ((128, 96, 64, 64000), (64, 64, 128, 65536)):
+        fixture = (base.replace("MacroTile0: 32", f"MacroTile0: {rows}")
+                   .replace("MacroTile1: 32", f"MacroTile1: {columns}")
+                   .replace("DepthU: 32", f"DepthU: {depth}")
+                   + f"  MIWaveTile: [{rows // 32}, {columns // 32}]\n  MIWaveGroup: [2, 2]\n")
+        catalog.write_text(fixture)
+        source, named = work / f"deep-{depth}.s", work / f"deep-{depth}-named.s"
+        subprocess.run([*command, source], check=True, env=env)
+        subprocess.run([args.program, "--emit-config", f"k0-{rows}x{columns}-256-mfma16-depth{depth}",
+                        "--target", "gfx942", "--output", named, "--cd-format", "f16"], check=True, env=env)
+        verify_cdna_pair(args, source, named, metadata, 176, lds, target="gfx942")
+
+    catalog.write_text(fixture.replace("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"))
+    rejected = work / "gfx942-deep-unsupported.s"
+    run = subprocess.run([*command, rejected], capture_output=True, env=env)
+    if run.returncode == 0 or rejected.exists() or b"require PrefetchGlobalRead: 2" not in run.stderr:
+        raise ValueError("gfx942 deep tile catalog accepted an unsupported prefetch mode")
+
+
 def verify_gfx90a_narrow_split(args, work, expected, env):
     command = [args.program, "--emit-config", "k0", "--target", "gfx90a", "--output"]
     split = ["--operand-layout", "b-k", "--depth-u", "64", "--narrow-split-workspace", "2"]
@@ -891,6 +919,7 @@ def run_cdna_checks(args, work):
     verify_gfx942_fp8_catalog(args, work, env)
     verify_gfx942_fp8(args, work, expected, env, scaled=False)
     verify_gfx942_fp8(args, work, expected, env, scaled=True)
+    verify_gfx942_deep_tiles(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

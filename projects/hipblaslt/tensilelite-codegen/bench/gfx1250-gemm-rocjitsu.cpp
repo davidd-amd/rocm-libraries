@@ -1979,11 +1979,16 @@ int main(int argc, char** argv)
             const bool rdna = target == ROCJITSU_CODE_TARGET_GFX1100 || target == ROCJITSU_CODE_TARGET_GFX1200 ||
                 target == ROCJITSU_CODE_TARGET_GFX1201;
             const unsigned standard_threads = rdna ? 128 : 256;
+            const bool gfx942_large = target == ROCJITSU_CODE_TARGET_GFX942 &&
+                std::ranges::any_of(tensilelite::app::k0_gfx942_mfma16_configurations, [&](const auto& config) {
+                    return geometry == k0_bench::launch_geometry{
+                        config.macro_tile[0], config.macro_tile[1], config.max_workgroup_size};
+                });
             const bool supported = target == ROCJITSU_CODE_TARGET_GFX1250
                 ? k0_bench::valid_gfx1250_geometry(geometry)
                 : target == ROCJITSU_CODE_TARGET_GFX950
                     ? k0_bench::valid_gfx950_geometry(geometry)
-                    : geometry == k0_bench::launch_geometry{32, 32, standard_threads};
+                    : gfx942_large || geometry == k0_bench::launch_geometry{32, 32, standard_threads};
             if (!supported)
                 throw std::invalid_argument("unsupported operand-layout replay tile");
             const auto precision = argc == 12 ? parse_precision(argv[10], argv[11]) : replay_precision{};

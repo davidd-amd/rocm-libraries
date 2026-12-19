@@ -187,16 +187,8 @@ int main(int argc,char** argv) {
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
-        const auto mfma32_request = [&]() -> std::optional<tensilelite::kernel::request> {
-            if (config == "k0-32x64-256-mfma32") return app::k0_32x64_256_mfma32_request;
-            if (config == "k0-64x32-256-mfma32") return app::k0_64x32_256_mfma32_request;
-            if (config == "k0-64x64-256-mfma32") return app::k0_64x64_256_mfma32_request;
-            if (config == "k0-128x64-512-mfma32") return app::k0_128x64_512_mfma32_request;
-            if (config == "k0-64x128-512-mfma32") return app::k0_64x128_512_mfma32_request;
-            if (config == "k0-128x128-512-mfma32") return app::k0_128x128_512_mfma32_request;
-            if (config == "k0-256x128-512-mfma32") return app::k0_256x128_512_mfma32_request;
-            if (config == "k0-256x256-1024-mfma32") return app::k0_256x256_1024_mfma32_request;
-            constexpr std::string_view prefix = "k0-", suffix = "-256-mfma32";
+        const auto tile_shape = [config](std::string_view suffix) -> std::optional<std::array<unsigned, 2>> {
+            constexpr std::string_view prefix = "k0-";
             if (!config.starts_with(prefix) || !config.ends_with(suffix))
                 return std::nullopt;
             const auto tile = config.substr(prefix.size(), config.size() - prefix.size() - suffix.size());
@@ -210,7 +202,20 @@ int main(int argc,char** argv) {
             const auto n = std::from_chars(split + 1, end, columns);
             if (m.ec != std::errc{} || m.ptr != split || n.ec != std::errc{} || n.ptr != end)
                 return std::nullopt;
-            return app::k0_origami_request(rows, columns);
+            return std::array{rows, columns};
+        };
+        const auto mfma32_request = [&]() -> std::optional<tensilelite::kernel::request> {
+            if (config == "k0-32x64-256-mfma32") return app::k0_32x64_256_mfma32_request;
+            if (config == "k0-64x32-256-mfma32") return app::k0_64x32_256_mfma32_request;
+            if (config == "k0-64x64-256-mfma32") return app::k0_64x64_256_mfma32_request;
+            if (config == "k0-128x64-512-mfma32") return app::k0_128x64_512_mfma32_request;
+            if (config == "k0-64x128-512-mfma32") return app::k0_64x128_512_mfma32_request;
+            if (config == "k0-128x128-512-mfma32") return app::k0_128x128_512_mfma32_request;
+            if (config == "k0-256x128-512-mfma32") return app::k0_256x128_512_mfma32_request;
+            if (config == "k0-256x256-1024-mfma32") return app::k0_256x256_1024_mfma32_request;
+            if (const auto tile = tile_shape("-256-mfma32"))
+                return app::k0_origami_request((*tile)[0], (*tile)[1]);
+            return std::nullopt;
         }();
         if (mfma32_request && output->processor == tensilelite::kernel::target::gfx950) {
             auto request = *mfma32_request;
@@ -264,6 +269,12 @@ int main(int argc,char** argv) {
             return emit(request);
         }
         const auto mfma16_request = [&]() -> std::optional<tensilelite::kernel::request> {
+            if (output->processor == tensilelite::kernel::target::gfx942) {
+                if (const auto tile = tile_shape("-256-mfma16-depth64"))
+                    return app::k0_gfx942_mfma16_request((*tile)[0], (*tile)[1], 64);
+                if (const auto tile = tile_shape("-256-mfma16-depth128"))
+                    return app::k0_gfx942_mfma16_request((*tile)[0], (*tile)[1], 128);
+            }
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-16x32-mfma16") return app::k1_16x32_mfma16_request;
             if (config == "k1-32x16-mfma16") return app::k1_32x16_mfma16_request;

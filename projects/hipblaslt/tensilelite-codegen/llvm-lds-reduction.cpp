@@ -691,10 +691,10 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     if ((split.matrix_k == 32 || config.depth_u != 32) && publication != lds_publication::normal)
         throw std::invalid_argument("Alternate publication requires the two-step MFMA16 loop");
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
-        split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64))
-        throw std::invalid_argument("LDS reduction requires DepthU 32 or 64 and a matching MFMA instruction");
-    if (config.depth_u == 64 && (staging != staging_mode::scalar || copy_elements || guarded_tail || separate_tail))
-        throw std::invalid_argument("DepthU 64 requires ordinary scalar LDS staging");
+        split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128))
+        throw std::invalid_argument("LDS reduction requires DepthU 32, 64 or 128 and a matching MFMA instruction");
+    if (config.depth_u > 32 && (staging != staging_mode::scalar || copy_elements || guarded_tail || separate_tail))
+        throw std::invalid_argument("DepthU above 32 requires ordinary scalar LDS staging");
 
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();
