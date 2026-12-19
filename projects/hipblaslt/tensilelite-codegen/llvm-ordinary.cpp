@@ -63,7 +63,7 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
                         llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction) {
-    if (config.cd == kernel::cd_format::f16) {
+    if (config.cd != kernel::cd_format::f32) {
         auto* single_split = region(ir, "launch.cd.direct");
         auto* split_count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
         ir.CreateCondBr(ir.CreateICmpEQ(split_count, ir.getInt32(1)), single_split, done);
@@ -99,7 +99,12 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
                         const kernel::configuration& config) {
     const auto& [route, lane] = launch;
     const auto& args = route.values;
-    auto* cd_type = config.cd == kernel::cd_format::f16 ? ir.getHalfTy() : ir.getFloatTy();
+    llvm::Type* cd_type = ir.getFloatTy();
+    switch (config.cd) {
+    case kernel::cd_format::f32: break;
+    case kernel::cd_format::f16: cd_type = ir.getHalfTy(); break;
+    case kernel::cd_format::bf16: cd_type = ir.getBFloatTy(); break;
+    }
     auto* workspace = config.cd == kernel::cd_format::f32 ? region(ir, "output.workspace") : nullptr;
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");
@@ -212,7 +217,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     wave32_staging.operands = config.operands;
     const bool wave32_prefetch = instruction == matrix_instruction::wmma_32
         && config.prefetch_global_read && prefetch != kernel::global_read_prefetch::none;
-    if (instruction == matrix_instruction::wmma_32) {
+    if (instruction == matrix_instruction::wmma_32 && config.operands == kernel::operand_layout{}) {
         const auto operands = is_k1 && wave32_prefetch ? staging_mode::TL_LLVM_GFX1250_K1_STAGING_MODE : staging;
 #ifdef TL_LLVM_GFX1250_K0_TRANSPOSE_B
         const bool direct_k0_b = id == kernel::configuration_id::k0;
@@ -245,7 +250,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
                                  prefetch, staging, publication, tail_staging);
     }
 #else
-    auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split);
+    auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split, {}, config.ab);
 #endif
     emit_launch_output(ir, launch, acc, config);
     ir.CreateBr(done);

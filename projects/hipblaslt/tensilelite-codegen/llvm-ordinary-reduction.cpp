@@ -101,9 +101,10 @@ llvm::Value* load_vector(ir_builder& ir, llvm::Value* base, llvm::Value* first_k
 
 llvm::Value* load_a_fragment(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
                              llvm::Value* limit_k, llvm::Value* row_offset, llvm::Value* valid_row,
-                             unsigned width = 16, unsigned second_eight_gap = 8) {
+                             unsigned width = 16, unsigned second_eight_gap = 8,
+                             [[maybe_unused]] bool allow_masked = true) {
 #ifdef TL_LLVM_GFX1250_MASKED_A
-    if (width == 16 && second_eight_gap == 8) {
+    if (allow_masked && width == 16 && second_eight_gap == 8) {
         auto* half = ir.getHalfTy();
         auto* type = llvm::FixedVectorType::get(half, wmma_fragment_width);
         auto* lanes = llvm::ConstantDataVector::get(ir.getContext(),
@@ -123,6 +124,44 @@ llvm::Value* load_a_fragment(ir_builder& ir, llvm::Value* base, llvm::Value* fir
 #endif
     return load_vector(ir, base, first_k, limit_k, row_offset, ir.getInt64(1), valid_row,
                        width, second_eight_gap);
+}
+
+struct a_fragment_address {
+    llvm::Value* offset;
+    llvm::Value* reduction_stride;
+};
+
+a_fragment_address locate_a_fragment(ir_builder& ir, llvm::Value* row, llvm::Value* stride,
+                                     kernel::contiguous_axis contiguous)
+{
+    row = ir.CreateZExt(row, ir.getInt64Ty());
+    stride = ir.CreateZExt(stride, ir.getInt64Ty());
+    if (contiguous == kernel::contiguous_axis::free)
+        return {row, stride};
+    return {ir.CreateMul(row, stride), nullptr};
+}
+
+llvm::Value* load_scalar_a_fragment(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
+                                    llvm::Value* limit_k, a_fragment_address address,
+                                    llvm::Value* valid, unsigned width, unsigned second_eight_gap,
+                                    bool allow_masked)
+{
+    if (address.reduction_stride)
+        return load_vector(ir, base, first_k, limit_k, address.offset, address.reduction_stride,
+                           valid, width, second_eight_gap);
+    return load_a_fragment(ir, base, first_k, limit_k, address.offset, valid, width, second_eight_gap,
+                           allow_masked);
+}
+
+llvm::Value* load_scalar_b_fragment(ir_builder& ir, llvm::Value* base, llvm::Value* first_k,
+                                    llvm::Value* limit_k, llvm::Value* column, llvm::Value* stride,
+                                    llvm::Value* valid, unsigned width, unsigned second_eight_gap,
+                                    kernel::contiguous_axis contiguous)
+{
+    if (contiguous == kernel::contiguous_axis::reduction)
+        return load_vector(ir, base, first_k, limit_k, ir.CreateMul(column, stride), ir.getInt64(1),
+                           valid, width, second_eight_gap);
+    return load_vector(ir, base, first_k, limit_k, column, stride, valid, width, second_eight_gap);
 }
 
 llvm::Value* load_aligned_a(ir_builder& ir, llvm::Value* address)
@@ -344,29 +383,20 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     auto* limit_k = ir.CreateZExt(size.k, word);
     auto* valid_row = ir.CreateICmpULT(lane.row, size.m);
     auto* valid_column = ir.CreateICmpULT(lane.operand_column, size.n);
-    const bool a_free_contiguous = staging.operands.a == kernel::contiguous_axis::free;
-    auto* row = ir.CreateZExt(lane.row, word);
-    auto* a_stride = ir.CreateZExt(a.stride, word);
-    auto* a_row = a_free_contiguous ? row : ir.CreateMul(row, a_stride);
+    const auto a_address = locate_a_fragment(ir, lane.row, a.stride, staging.operands.a);
     auto* b_column = ir.CreateZExt(lane.operand_column, word);
     const unsigned width = uses_wave32(lane.instruction) ? 16 : elements_per_lane;
     const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
-    llvm::Value* a_values;
-    if (staging.wide_a)
-        a_values = load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_row, valid_row);
-    else if (a_free_contiguous)
-        a_values = load_vector(ir, a.base, first_k, limit_k, a_row, a_stride, valid_row, width, second_eight_gap);
-    else
-        a_values = load_a_fragment(ir, a.base, first_k, limit_k, a_row, valid_row, width, second_eight_gap);
+    const bool allow_masked = staging.operands == kernel::operand_layout{};
+    auto* a_values = staging.wide_a
+        ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit_k, a_address.offset, valid_row)
+        : load_scalar_a_fragment(ir, a.base, first_k, limit_k, a_address, valid_row,
+                                 width, second_eight_gap, allow_masked);
 
     if (staging.b.active())
         return {a_values, load_gfx1250_b(ir, size, lane, b, k_tile, first_k, limit_k, valid_column, staging)[0]};
-    const bool b_k_contiguous = staging.operands.b == kernel::contiguous_axis::reduction;
-    auto* b_stride = ir.CreateZExt(b.stride, word);
-    auto* b_offset = b_k_contiguous ? ir.CreateMul(b_column, b_stride) : b_column;
-    auto* stride_k = b_k_contiguous ? ir.getInt64(1) : b_stride;
-    auto* b_values = load_vector(ir, b.base, first_k, limit_k, b_offset, stride_k,
-                                 valid_column, width, second_eight_gap);
+    auto* b_values = load_scalar_b_fragment(ir, b.base, first_k, limit_k, b_column,
+        ir.CreateZExt(b.stride, word), valid_column, width, second_eight_gap, staging.operands.b);
     return {a_values, b_values};
 }
 
@@ -415,8 +445,29 @@ reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm
     return {ir.CreateSelect(is_full, full_k, tail_k, "k.tile"), active};
 }
 
+llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::ab_format format,
+                       const operands& input, llvm::Value* accumulator) {
+    auto* zero = ir.getInt32(0);
+    auto* a = input.a;
+    auto* b = input.b;
+    llvm::Intrinsic::ID intrinsic;
+    if (format == kernel::ab_format::bf16) {
+        auto* fragment = llvm::FixedVectorType::get(ir.getInt16Ty(), 4);
+        a = ir.CreateBitCast(a, fragment);
+        b = ir.CreateBitCast(b, fragment);
+        intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_16x16x16bf16_1k;
+    } else {
+        intrinsic = instruction == matrix_instruction::mfma_32
+            ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16
+            : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
+    }
+    // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
+    return ir.CreateIntrinsic(intrinsic, {}, {b, a, accumulator, zero, zero, zero});
+}
+
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
-                            const matrix_view& a, const matrix_view& b, const split_plan* split, wmma_staging staging)
+                            const matrix_view& a, const matrix_view& b, const split_plan* split,
+                            wmma_staging staging, kernel::ab_format format)
 {
     auto* before = ir.GetInsertBlock();
     auto* function = before->getParent();
@@ -439,8 +490,6 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
 
     ir.SetInsertPoint(body);
     const auto [a_values, b_values] = emit_operands(ir, size, lane, a, b, k_tile, staging);
-    auto* zero = ir.getInt32(0);
-    // SourceSwap maps the intrinsic's accumulator columns to the GEMM rows.
     llvm::Value* next;
     switch (lane.instruction) {
     case matrix_instruction::wmma_32:
@@ -453,8 +502,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
     case matrix_instruction::mfma_32:
         throw std::invalid_argument("32-wide MFMA requires the LDS reduction");
     case matrix_instruction::mfma:
-        next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16, {},
-            {b_values, a_values, accumulator, zero, zero, zero});
+        next = emit_mfma(ir, lane.instruction, format, {a_values, b_values}, accumulator);
         break;
     default:
         throw std::invalid_argument("unknown LLVM matrix instruction");
@@ -492,11 +540,12 @@ wmma_operand_fragments fetch_wmma_fragments(ir_builder& ir, const extents& size,
         const auto next = output_fragment(ir, lane, i * lane.wave_fragments.columns);
         auto* first_k = ir.CreateAdd(k_tile, ir.CreateZExt(lane.k_lane, word));
         auto* limit = ir.CreateZExt(size.k, word);
-        auto* row = ir.CreateMul(ir.CreateZExt(next.row, word), ir.CreateZExt(a.stride, word));
+        const auto address = locate_a_fragment(ir, next.row, a.stride, staging.operands.a);
         auto* valid = ir.CreateICmpULT(next.row, size.m);
         fragments.a[i] = staging.wide_a
-            ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit, row, valid)
-            : load_a_fragment(ir, a.base, first_k, limit, row, valid);
+            ? load_gfx1250_a(ir, a.base, first_k, k_tile, limit, address.offset, valid)
+            : load_scalar_a_fragment(ir, a.base, first_k, limit, address, valid, 16, 8,
+                                     staging.operands == kernel::operand_layout{});
     }
     if (lane.wave_fragments.columns == 1)
         return fragments;
@@ -511,7 +560,8 @@ wmma_operand_fragments fetch_wmma_fragments(ir_builder& ir, const extents& size,
             const auto next = output_fragment(ir, lane, j);
             auto* column = ir.CreateZExt(next.operand_column, word);
             auto* valid = ir.CreateICmpULT(next.operand_column, size.n);
-            fragments.b[j] = load_vector(ir, b.base, first_k, limit, column, stride, valid, 16, 8);
+            fragments.b[j] = load_scalar_b_fragment(ir, b.base, first_k, limit, column, stride,
+                                                    valid, 16, 8, staging.operands.b);
         }
     }
     return fragments;

@@ -112,11 +112,13 @@ int main(int argc,char** argv) {
         const auto output = argc >= output_args ? parse_output_arguments(output_args, argv) : std::nullopt;
         if (!output) {
             std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
+                     <<"       generator --emit-config k0 --target gfx90a|gfx942|gfx950 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
+                     <<"       generator --emit-config k0 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
-                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16]\n"
+                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16]\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
@@ -126,7 +128,8 @@ int main(int argc,char** argv) {
         using tensilelite::kernel::operand_layout;
         std::optional<operand_layout> layout;
         bool bf16_bias = false;
-        bool f16_cd = false;
+        std::optional<tensilelite::kernel::cd_format> cd;
+        bool bf16_ab = false;
         while (argc >= output_args + 2) {
             const std::string_view option = argv[argc - 2], value = argv[argc - 1];
             if (option == "--operand-layout" && !layout) {
@@ -142,8 +145,10 @@ int main(int argc,char** argv) {
                 }
             } else if (option == "--bias-format" && value == "bf16" && !bf16_bias) {
                 bf16_bias = true;
-            } else if (option == "--cd-format" && value == "f16" && !f16_cd) {
-                f16_cd = true;
+            } else if (option == "--cd-format" && !cd && (value == "f16" || value == "bf16")) {
+                cd = value == "f16" ? tensilelite::kernel::cd_format::f16 : tensilelite::kernel::cd_format::bf16;
+            } else if (option == "--ab-format" && value == "bf16" && !bf16_ab) {
+                bf16_ab = true;
             } else {
                 break;
             }
@@ -155,8 +160,10 @@ int main(int argc,char** argv) {
                 request.options->operands = *layout;
             if (bf16_bias)
                 request.options->enable_bf16_bias = true;
-            if (f16_cd)
-                request.options->cd = tensilelite::kernel::cd_format::f16;
+            if (cd)
+                request.options->cd = *cd;
+            if (bf16_ab)
+                request.options->ab = tensilelite::kernel::ab_format::bf16;
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
@@ -235,16 +242,21 @@ int main(int argc,char** argv) {
         if (has_prefetch) {
             using tensilelite::kernel::global_read_prefetch;
             const auto processor = output->processor;
-            const bool grouped_wave32 = config == "k1" &&
-                (processor == tensilelite::kernel::target::gfx1100 || processor == tensilelite::kernel::target::gfx1250);
-            if (!grouped_wave32 && (!wmma_request || processor != tensilelite::kernel::target::gfx1250)) {
-                std::cerr << "--prefetch with --emit-config requires wave32 grouped K1 or gfx1250 wave fragments\n";
+            using tensilelite::kernel::target;
+            const bool k0 = config == "k0";
+            const bool k1 = config == "k1";
+            const bool cdna = processor == target::gfx90a || processor == target::gfx942 || processor == target::gfx950;
+            const bool supported = (cdna && k0) || (processor == target::gfx1100 && k1)
+                || (processor == target::gfx1250 && (k0 || k1 || wmma_request.has_value()));
+            if (!supported) {
+                std::cerr << "--prefetch with --emit-config requires CDNA K0, gfx1250 K0/K1, or gfx1100 K1\n";
                 return 2;
             }
-            auto request = config == "k1" ? app::k1_request : *wmma_request;
+            auto request = wmma_request.value_or(k0 ? app::k0_request : app::k1_request);
             const std::string_view value = argv[argc - 1];
             if (value.size() != 1 || value[0] < '0' || value[0] > '2') {
-                std::cerr << (request.id == tensilelite::kernel::configuration_id::k1 ? "K1" : "gfx1250 K0") << " --prefetch must be 0, 1, or 2\n";
+                std::cerr << (request.id == tensilelite::kernel::configuration_id::k1 ? "K1" : "K0")
+                          << " --prefetch must be 0, 1, or 2\n";
                 return 2;
             }
             request.options->prefetch_global_read = static_cast<global_read_prefetch>(value[0] - '0');
@@ -266,6 +278,19 @@ int main(int argc,char** argv) {
     }
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
+    if (argc > 1 && std::string_view(argv[1]) == "--inspect-k0-yaml") {
+        if (argc != 3) {
+            std::cerr << "Usage: generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
+            return 2;
+        }
+        try {
+            std::cout << app::inspect_k0_yaml(argv[2]);
+            return std::cout ? 0 : 1;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--emit-k0-yaml") {
         std::optional<unsigned> solution_index;
         std::string_view tuning_option, tuning_value;
@@ -339,6 +364,7 @@ int main(int argc,char** argv) {
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
 #endif
     return 2;
 #else

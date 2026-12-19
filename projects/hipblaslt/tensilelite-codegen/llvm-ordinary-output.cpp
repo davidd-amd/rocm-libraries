@@ -209,7 +209,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
 
     ir.SetInsertPoint(load_c);
     llvm::Value* previous = ir.CreateLoad(cd_type, output_slot(ir, cd_type, c, row, column), true);
-    if (cd_type->isHalfTy())
+    if (!cd_type->isFloatTy())
         previous = ir.CreateFPExt(previous, ir.getFloatTy());
     auto* combined = multiply_add(ir, previous, options.beta, scaled);
     ir.CreateBr(store);
@@ -219,7 +219,7 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     sum->addIncoming(scaled, value);
     sum->addIncoming(combined, load_c);
     auto* result = emit_activation(ir, ir.CreateFAdd(sum, bias), options);
-    if (cd_type->isHalfTy())
+    if (!cd_type->isFloatTy())
         result = ir.CreateFPTrunc(result, cd_type);
     ir.CreateStore(result, output_slot(ir, cd_type, d, row, column));
     element->addIncoming(ir.CreateAdd(element, ir.getInt32(1)), ir.GetInsertBlock());

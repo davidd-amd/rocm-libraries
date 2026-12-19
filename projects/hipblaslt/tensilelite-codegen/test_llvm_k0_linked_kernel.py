@@ -26,6 +26,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.sched.barrier": "cpu_sched_barrier",
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
     "llvm.amdgcn.mfma.f32.16x16x32.f16": "cpu_mfma_wide_k_vector",
+    "llvm.amdgcn.mfma.f32.16x16x16bf16.1k": "cpu_mfma_bf16_vector",
     "llvm.amdgcn.ds.read.tr16.b64.v4f16": "cpu_lds_transpose_vector",
     "llvm.amdgcn.global.load.lds": "cpu_lds_copy_vector",
 }
@@ -58,7 +59,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         # Remove GPU intrinsic attributes from the CPU callbacks.
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
     text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
-    text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_)?vector\(.*\)\n", "", text, flags=re.M)
+    text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_|bf16_)?vector\(.*\)\n", "", text, flags=re.M)
     text = re.sub(r"^declare .*@cpu_lds_(transpose|copy)_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
@@ -70,9 +71,12 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         if count != expected_wide_loads:
             raise ValueError(f"Expected {expected_wide_loads} wide global sites, found {count}")
         text += "\ndeclare void @cpu_record_wide_load()\n"
-    adapters = "declare void @cpu_mfma(ptr, ptr, ptr, i32)\n"
-    for name, width in (("cpu_mfma_vector", 4), ("cpu_mfma_wide_k_vector", 8)):
-        operand = f"<{width} x half>"
+    adapters = "declare void @cpu_mfma(ptr, ptr, ptr, i32, i32)\n"
+    for name, width, element in (("cpu_mfma_vector", 4, "half"),
+                                  ("cpu_mfma_wide_k_vector", 8, "half"),
+                                  ("cpu_mfma_bf16_vector", 4, "i16")):
+        operand = f"<{width} x {element}>"
+        bf16 = int(element == "i16")
         adapters += (
             f"define internal <4 x float> @{name}("
             f"{operand} %b, {operand} %a, <4 x float> %acc, i32 %cbsz, i32 %abid, i32 %blgp) {{\n"
@@ -82,7 +86,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
             f"  store {operand} %b, ptr %b_ptr, align 16\n"
             f"  store {operand} %a, ptr %a_ptr, align 16\n"
             f"  store <4 x float> %acc, ptr %acc_ptr, align 16\n"
-            f"  call void @cpu_mfma(ptr %b_ptr, ptr %a_ptr, ptr %acc_ptr, i32 {width})\n"
+            f"  call void @cpu_mfma(ptr %b_ptr, ptr %a_ptr, ptr %acc_ptr, i32 {width}, i32 {bf16})\n"
             f"  %out = load <4 x float>, ptr %acc_ptr, align 16\n"
             f"  ret <4 x float> %out\n"
             f"}}\n"
@@ -497,21 +501,22 @@ def verify_k0_bf16_bias(library):
     print("K0 BF16 bias: strided and pointer-array batches match the scalar GEMM.", flush=True)
 
 
-class F16RoundingMatrices(Matrices):
-    def __init__(self):
-        super().__init__(Case(3, 9, 0, 2, beta=1, bias_type=0), cd_is_f16=True)
+class RoundingMatrices(Matrices):
+    def __init__(self, cd_format):
+        self.mantissa_scale = 128 if cd_format == "bf16" else 1024
+        self.max_finite = float.fromhex("0x1.fep127") if cd_format == "bf16" else 65504
+        super().__init__(Case(3, 9, 0, 2, beta=1, bias_type=0), cd_format=cd_format)
 
-    @staticmethod
-    def c_value(batch, row, column):
+    def c_value(self, batch, row, column):
         if row == 2:
-            return -65504 if (column + batch) % 2 else 65504
-        return 1.0 + ((batch + row + column) % 2) / 1024
+            return -self.max_finite if (column + batch) % 2 else self.max_finite
+        return 1.0 + ((batch + row + column) % 2) / self.mantissa_scale
 
     def bias_value(self, batch, row):
-        return 0.0 if row == 2 else 1 / 2048
+        return 0.0 if row == 2 else 0.5 / self.mantissa_scale
 
 
-def verify_f16_cd(library, *, grouped, bf16_bias):
+def verify_precision(library, *, grouped, cd_format, bf16_bias, bf16_ab):
     tile = 16 if grouped else 32
     kernarg_bytes = 144 if grouped else 176
     launch = launcher(library, 64 if grouped else 256)
@@ -519,7 +524,10 @@ def verify_f16_cd(library, *, grouped, bf16_bias):
                   bias_type=7 if bf16_bias else 4),
              Case(5, 3, 17, 2, beta=0),
              Case(3, 7, 95, 2, alpha=0, beta=2))
-    problems = [Matrices(case, cd_is_f16=True) for case in cases] + [F16RoundingMatrices()]
+    problems = [Matrices(case, cd_format=cd_format, ab_is_bf16=bf16_ab) for case in cases]
+    narrow_output = cd_format != "f32"
+    if narrow_output:
+        problems.append(RoundingMatrices(cd_format))
 
     def group_count(problem):
         case = problem.case
@@ -530,12 +538,12 @@ def verify_f16_cd(library, *, grouped, bf16_bias):
         for problem in selected:
             problem.d[:] = [problem.encode_cd(12345)] * len(problem.d)
         before = [bytes(problem.d) for problem in selected]
-        for invalid in (0, 2, 0x8002):
+        for invalid in ((0, 2, 0x8002) if narrow_output else ()):
             packet = packet_for(groups, invalid)
             for group in range(groups + 1):
                 launch(packet, group)
             if [bytes(problem.d) for problem in selected] != before:
-                raise AssertionError(f"FP16 C/D {label} accepted GSU {invalid}")
+                raise AssertionError(f"{cd_format} C/D {label} accepted GSU {invalid}")
         packet = packet_for(groups, 1)
         for group in range(groups + 1):
             launch(packet, group)
@@ -562,11 +570,26 @@ def verify_f16_cd(library, *, grouped, bf16_bias):
 
             verify_route(problems, grouped_launch, "packed" if stride is None else "external")
 
-    rounding = problems[-1]
-    expected_ties = (0x3c00, 0x3c02, 0x7bff)
-    if tuple(rounding.d[:3]) != expected_ties:
-        raise AssertionError(f"FP16 C/D failed ties-to-even or max finite: {tuple(rounding.d[:3])}")
-    print("FP16 C/D: scalar results, exact ties, untouched padding, and split rejection", flush=True)
+    if narrow_output:
+        rounding = problems[-1]
+        expected_ties = (0x3f80, 0x3f82, 0x7f7f) if cd_format == "bf16" else (0x3c00, 0x3c02, 0x7bff)
+        if tuple(rounding.d[:3]) != expected_ties:
+            raise AssertionError(f"{cd_format} C/D failed ties-to-even or max finite: {tuple(rounding.d[:3])}")
+        print(f"{cd_format} C/D: scalar results, exact ties, untouched padding, and split rejection", flush=True)
+    if bf16_ab and not narrow_output:
+        for coalesced in (False, True):
+            problem = Matrices(Case(3, 5, 201, 2, alpha=7, beta=5), ab_is_bf16=True)
+            gsu = 0x8002 if coalesced else 2
+            workspace, packet = split_workspace_packet(problem, gsu, tile_m=tile, tile_n=tile)
+            groups = 2 * group_count(problem)
+            if grouped:
+                packet = grouped_packet([packet], groups, external_stride=196,
+                                        gsu=gsu, kernarg_bytes=kernarg_bytes)
+            for group in range(groups):
+                launch(packet, group)
+            check_split_workspace(problem, workspace, coalesced)
+    if bf16_ab:
+        print("BF16 A/B: fractional input scalar results match", flush=True)
 
 
 def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=0):
@@ -626,12 +649,15 @@ def run_replay(args, work):
         print(f"{selection}: full tile, edges, batches, K tails, direct epilogue, and both split-K schedules "
               "match CPU GEMM", flush=True)
         return
-    if args.f16_cd:
-        selection = "k1-f16-cd" if args.k1 else "k0-f16-cd"
-        if args.bf16_bias:
-            selection += "-bf16-bias"
+    if args.cd_format != "f32" or args.bf16_ab:
+        selection = "k1" if args.k1 else str(args.prefetch) if args.prefetch is not None else "k0"
+        for flag, suffix in ((args.cd_format != "f32", f"-{args.cd_format}-cd"),
+                             (args.bf16_bias, "-bf16-bias"), (args.bf16_ab, "-bf16-ab")):
+            if flag:
+                selection += suffix
         library = compile_replay(args, work, selection, 144 if args.k1 else 176)
-        verify_f16_cd(library, grouped=args.k1, bf16_bias=args.bf16_bias)
+        verify_precision(library, grouped=args.k1, cd_format=args.cd_format,
+                         bf16_bias=args.bf16_bias, bf16_ab=args.bf16_ab)
         return
     if args.k1:
         selection = "k1-bf16-bias" if args.bf16_bias else "k1"
@@ -667,7 +693,12 @@ def main():
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--k1", action="store_true")
     parser.add_argument("--bf16-bias", action="store_true")
-    parser.add_argument("--f16-cd", action="store_true")
+    cd = parser.add_mutually_exclusive_group()
+    cd.add_argument("--f16-cd", dest="cd_format", action="store_const", const="f16")
+    cd.add_argument("--bf16-cd", dest="cd_format", action="store_const", const="bf16")
+    parser.set_defaults(cd_format="f32")
+    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2))
+    parser.add_argument("--bf16-ab", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
     for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
                   "32x64-256-mfma32-guarded", "32x64-256-mfma32-separate",
@@ -684,6 +715,9 @@ def main():
     parser.add_argument("--wide-k-tail", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
+    if args.prefetch is not None and (args.k1 or args.k0_geometry or
+                                     (args.cd_format == "f32" and not args.bf16_ab)):
+        parser.error("--prefetch requires the precision replay for ordinary 32x32 K0")
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
         run_replay(args, Path(work))
 

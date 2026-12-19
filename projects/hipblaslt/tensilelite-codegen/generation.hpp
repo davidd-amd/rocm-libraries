@@ -48,7 +48,8 @@ struct fragment_grid {
 };
 
 enum class contiguous_axis { free, reduction };
-enum class cd_format { f32, f16 };
+enum class ab_format { f16, bf16 };
+enum class cd_format { f32, f16, bf16 };
 
 struct operand_layout {
     contiguous_axis a = contiguous_axis::reduction;
@@ -73,6 +74,7 @@ struct configuration {
     operand_layout operands{};
     bool enable_bf16_bias = false;
     cd_format cd = cd_format::f32;
+    ab_format ab = ab_format::f16;
 };
 
 struct request {
@@ -126,6 +128,7 @@ enum class error_code { unsupported_target, unsupported_solution, invalid_config
 struct diagnostic { error_code code; std::string message; };
 template<class T> using result=std::variant<T,diagnostic>;
 
+std::optional<diagnostic> validate_request(const request& selection);
 result<generated> generate(const request& selection);
 
 }

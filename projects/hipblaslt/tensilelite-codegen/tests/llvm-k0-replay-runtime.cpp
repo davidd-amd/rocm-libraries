@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -43,12 +44,19 @@ void cpu_lds_copy(const void* source, void* wave_base, unsigned bytes, unsigned 
     cpu_record_wide_load();
 }
 
-void cpu_mfma(const _Float16* b, const _Float16* a, float accumulator[output_fragment],
-              unsigned k_elements_per_lane) {
+void cpu_mfma(const void* b, const void* a, float accumulator[output_fragment],
+              unsigned k_elements_per_lane, unsigned bf16) {
+    const auto decode = [bf16](const void* input, unsigned index) {
+        std::uint16_t bits;
+        std::memcpy(&bits, static_cast<const char*>(input) + index * sizeof(bits), sizeof(bits));
+        if (bf16)
+            return std::bit_cast<float>(std::uint32_t{bits} << 16);
+        return static_cast<float>(std::bit_cast<_Float16>(bits));
+    };
     // Four source lanes supply the K elements of each dot product.
     for (unsigned i = 0; i < k_elements_per_lane; ++i) {
-        a_fragments[lane][i] = static_cast<float>(a[i]);
-        b_fragments[lane][i] = static_cast<float>(b[i]);
+        a_fragments[lane][i] = decode(a, i);
+        b_fragments[lane][i] = decode(b, i);
     }
     cpu_barrier();
     const unsigned wave = lane / wavefront * wavefront;

@@ -13,8 +13,9 @@
 #include "app/k1-configuration.hpp"
 
 namespace tensilelite::kernel {
+namespace {
 
-result<generated> generate(const request& selection) {
+result<const configuration*> resolve_configuration(const request& selection) {
     if (selection.processor != target::gfx950) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported =
@@ -76,9 +77,6 @@ result<generated> generate(const request& selection) {
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
 
     const configuration* expected;
-#ifndef TL_ENABLE_LLVM_ORDINARY
-    bool grouped=false;
-#endif
     std::string_view name;
     switch(selection.id) {
     case configuration_id::k0:
@@ -87,9 +85,6 @@ result<generated> generate(const request& selection) {
         break;
     case configuration_id::k1:
         expected=wide_tile ? wide_tile : &app::k1_configuration;
-#ifndef TL_ENABLE_LLVM_ORDINARY
-        grouped=true;
-#endif
         name="K1";
         break;
     case configuration_id::k0_16x16:
@@ -125,7 +120,8 @@ result<generated> generate(const request& selection) {
     if (config.operands != operand_layout{}) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
-            selection.processor == target::gfx950 || selection.processor == target::gfx1100;
+            selection.processor == target::gfx950 || selection.processor == target::gfx1100 ||
+            selection.processor == target::gfx1250;
         const auto known = [](contiguous_axis axis) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
@@ -136,7 +132,7 @@ result<generated> generate(const request& selection) {
 #endif
         if (!supported)
             return diagnostic{error_code::invalid_configuration,
-                "Alternate operand layouts require scalar LLVM operand loads and ordinary copies on gfx90a, gfx942, gfx950 or gfx1100"};
+                "Alternate operand layouts require scalar LLVM operand loads and ordinary copies"};
     }
 
     if (config.lds_b_xor_shift && (!wide_mfma || *config.lds_b_xor_shift > 4))
@@ -208,6 +204,18 @@ result<generated> generate(const request& selection) {
             return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
     }
 
+    if (config.ab == ab_format::bf16) {
+#ifdef TL_ENABLE_LLVM_ORDINARY
+        const bool supported = config.mfma[2] == 16
+            && (selection.processor == target::gfx90a || selection.processor == target::gfx942
+                || selection.processor == target::gfx950);
+#else
+        const bool supported = false;
+#endif
+        if (!supported)
+            return diagnostic{error_code::invalid_configuration,
+                "BF16 A and B require the whole-function LLVM MFMA16 generator for gfx90a, gfx942, or gfx950"};
+    }
 #ifndef TL_ENABLE_LLVM_ORDINARY
     if (config.enable_bf16_bias)
         return diagnostic{error_code::invalid_configuration,
@@ -215,7 +223,28 @@ result<generated> generate(const request& selection) {
     if (config.cd == cd_format::f16)
         return diagnostic{error_code::invalid_configuration,
             "FP16 C and D require the whole-function LLVM generator"};
+    if (config.cd == cd_format::bf16)
+        return diagnostic{error_code::invalid_configuration,
+            "BF16 C and D require the whole-function LLVM generator"};
 #endif
+    return &config;
+}
+
+}
+
+std::optional<diagnostic> validate_request(const request& selection) {
+    const auto resolved = resolve_configuration(selection);
+    if (const auto* failure = std::get_if<diagnostic>(&resolved))
+        return *failure;
+    return std::nullopt;
+}
+
+result<generated> generate(const request& selection) {
+    const auto resolved = resolve_configuration(selection);
+    const auto* chosen = std::get_if<const configuration*>(&resolved);
+    if (!chosen)
+        return std::get<diagnostic>(resolved);
+    const auto& config = **chosen;
     try {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         return codegen::llvm_ordinary::generate(selection.processor, selection.id, config, nullptr,
@@ -228,6 +257,7 @@ result<generated> generate(const request& selection) {
 #ifdef TL_ENABLE_LLVM_CODEGEN
         if(selection.id==configuration_id::k0) lower_split_count=codegen::lower_llvm_split_count;
 #endif
+        const bool grouped=selection.id==configuration_id::k1;
         const auto descriptor=grouped?codegen::write_k1_kernel(out,config)
                                      :codegen::write_ordinary_kernel(out,config,symbol,lower_split_count);
         const auto layout=config.launch_layout;

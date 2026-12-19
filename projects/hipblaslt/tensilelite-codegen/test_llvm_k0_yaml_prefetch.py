@@ -4,6 +4,7 @@
 """Verify gfx950 prefetch schedules and the retargeted CDNA launch contracts."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -40,6 +41,8 @@ ProblemType:
   DestDataType: 0
   IndexAssignmentsA: [3, 0, 2]
   IndexAssignmentsB: [1, 3, 2]
+  TransposeA: true
+  TransposeB: true
   Batched: true
   StridedBatched: true
   GroupedGemm: false
@@ -47,6 +50,7 @@ DefaultSolution:
   DepthU: -1
   PrefetchGlobalRead: 2
   WavefrontSize: 64
+  ISA: [9, 5, 0]
   WorkGroup: [32, 8, 1]
   MatrixInstruction: [16, 16, 32, 1]
   MIWaveGroup: [2, 2]
@@ -71,6 +75,31 @@ Solutions:
   MacroTile1: 64
   DepthU: 32
   MIWaveTile: [1, 2]
+"""
+
+HHS_CATALOG = """\
+ArchitectureName: gfx950
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  ComputeDataType: 0
+  DestDataType: 4
+  IndexAssignmentsA: [3, 0, 2]
+  IndexAssignmentsB: [1, 3, 2]
+  Batched: true
+  StridedBatched: true
+DefaultSolution:
+  GlobalSplitU: 0
+Solutions:
+- SolutionIndex: 0
+  GlobalSplitU: 1
+  MacroTile0: 32
+  MacroTile1: 32
+  DepthU: 32
+  WavefrontSize: 64
+  WorkGroup: [32, 8, 1]
+  MatrixInstruction: [16, 16, 16, 1]
+  PrefetchGlobalRead: 1
 """
 
 
@@ -121,15 +150,26 @@ def verify_prefetch(mode, assembly, *, carried_copies=False, backend_opt_level=2
 
 def verify_indexed_catalog(args, work, baseline):
     catalog = work / "catalog.yaml"
-    catalog.write_text(K0_CATALOG)
-    for index, config in ((54, "64x64"), (55, "64x32"), (62, "32x64")):
-        selected = work / f"catalog-{index}.s"
-        named = work / f"named-{index}.s"
-        subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", selected,
-                        "--solution-index", str(index)], check=True)
-        subprocess.run([args.program, "--emit-config", f"k0-{config}-256-mfma32", "--output", named], check=True)
-        require_equal_bytes(named.read_bytes(), selected.read_bytes(), f"catalog index {index}")
-        assemble(args, selected, selected.with_suffix(".o"))
+    a_free_catalog = K0_CATALOG.replace("[3, 0, 2]", "[0, 3, 2]").replace("TransposeA: true", "TransposeA: false")
+    variants = [
+        ("default", K0_CATALOG), ("a-free", a_free_catalog),
+        ("b-k", K0_CATALOG.replace("[1, 3, 2]", "[3, 1, 2]").replace("TransposeB: true", "TransposeB: false")),
+        ("a-free-b-k", a_free_catalog.replace("[1, 3, 2]", "[3, 1, 2]").replace("TransposeB: true", "TransposeB: false")),
+    ]
+    for layout, yaml in variants:
+        catalog.write_text(yaml)
+        options = () if layout == "default" else ("--operand-layout", layout)
+        for index, config in ((54, "64x64"), (55, "64x32"), (62, "32x64")):
+            selected = work / f"catalog-{layout}-{index}.s"
+            named = work / f"named-{layout}-{index}.s"
+            subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", selected,
+                            "--solution-index", str(index)], check=True)
+            subprocess.run([args.program, "--emit-config", f"k0-{config}-256-mfma32", "--output", named, *options],
+                           check=True)
+            require_equal_bytes(named.read_bytes(), selected.read_bytes(), f"{layout} catalog index {index}")
+            assemble(args, selected, selected.with_suffix(".o"))
+            if layout != "default" and selected.read_bytes() == (work / f"catalog-default-{index}.s").read_bytes():
+                raise ValueError(f"catalog index {index} ignored the operand layout {layout}")
 
     catalog.write_text(K0_YAML.replace("SolutionIndex: 0", "SolutionIndex: 200"))
     alias = work / "catalog-200.s"
@@ -147,7 +187,11 @@ def verify_indexed_catalog(args, work, baseline):
         (K0_CATALOG.replace("MIWaveTile: [2, 2]", "MIWaveTile: [1, 4]"), "54", b"Unsupported K0 MIWaveTile"),
         (K0_CATALOG.replace("GroupedGemm: false", "GroupedGemm: true"), "54", b"GroupedGemm disabled"),
         (K0_CATALOG.replace("DataType: 4", "DataType: 7"), "54", b"requires FP16 A/B"),
-        (K0_CATALOG.replace("[3, 0, 2]", "[0, 3, 2]"), "54", b"Unsupported K0 ProblemType.IndexAssignments"),
+        (K0_CATALOG.replace("[3, 0, 2]", "[0, 2, 3]"), "54", b"Unsupported K0 ProblemType.IndexAssignments"),
+        (a_free_catalog.replace("TransposeA: false", "TransposeA: true"), "54", b"Unsupported K0 ProblemType.TransposeA"),
+        (K0_CATALOG.replace("TransposeB: true", "TransposeB: false"), "54", b"Unsupported K0 ProblemType.TransposeB"),
+        (K0_CATALOG.replace("[1, 3, 2]", "[1, 2, 3]"), "54", b"Unsupported K0 ProblemType.IndexAssignments"),
+        (a_free_catalog.replace("ISA: [9, 5, 0]", "ISA: [9, 4, 2]"), "54", b"does not match ArchitectureName gfx950"),
         (K0_CATALOG.replace("GroupedGemm: false", "GroupedGemm: false\n  UseE: true"), "54",
          b"Unsupported K0 ProblemType.UseE"),
         (K0_CATALOG, "-1", b"Expected an unsigned integer for --solution-index"),
@@ -156,6 +200,77 @@ def verify_indexed_catalog(args, work, baseline):
         result = subprocess.run([*command, index], capture_output=True)
         if result.returncode == 0 or result.stdout or rejected.exists() or diagnostic not in result.stderr:
             raise ValueError(f"invalid catalog selection {index} was not rejected with {diagnostic!r}")
+
+
+def verify_hhs_catalog(args, work):
+    catalog = work / "hhs.yaml"
+    named = work / "hhs-named.s"
+    subprocess.run([args.program, "--emit-config", "k0", "--output", named, "--cd-format", "f16"], check=True)
+    inherited = HHS_CATALOG.replace("GlobalSplitU: 0", "GlobalSplitU: 1").replace(
+        "  GlobalSplitU: 1\n  MacroTile0:", "  MacroTile0:")
+    for case, yaml in (("override", HHS_CATALOG), ("inherited", inherited)):
+        catalog.write_text(yaml)
+        generated = work / f"hhs-{case}.s"
+        subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", generated], check=True)
+        require_equal_bytes(named.read_bytes(), generated.read_bytes(), f"direct FP16 C/D {case}")
+        assemble(args, generated, generated.with_suffix(".o"))
+
+    rejected = work / "invalid-hhs.s"
+    for yaml, diagnostic in (
+        (inherited.replace("  MacroTile0:", "  GlobalSplitU: 2\n  MacroTile0:"), b"require GlobalSplitU: 1"),
+        (HHS_CATALOG.replace("  GlobalSplitU: 1\n", ""), b"require GlobalSplitU: 1"),
+        (HHS_CATALOG.replace("DestDataType: 4", "DestDataType: 4\n  DataTypeC: 0"), b"matching FP32 or FP16 C/D"),
+    ):
+        catalog.write_text(yaml)
+        result = subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", rejected], capture_output=True)
+        if result.returncode == 0 or result.stdout or rejected.exists() or diagnostic not in result.stderr:
+            raise ValueError(f"invalid HHS catalog was not rejected with {diagnostic!r}")
+
+
+def verify_catalog_inspection(args, work):
+    catalog = work / "inspect.yaml"
+    catalog.write_text(K0_CATALOG + """\
+- SolutionIndex: 900
+  MacroTile0: 256
+  MacroTile1: 128
+  DepthU: 32
+  WorkGroup: [32, 16, 1]
+  MIWaveTile: [4, 4]
+  MIWaveGroup: [4, 2]
+  NumThreads: 512
+- SolutionIndex: 901
+- SolutionIndex: 901
+""")
+    files = sorted(work.iterdir())
+    contents = catalog.read_bytes()
+    cmd = [args.program, "--inspect-k0-yaml", catalog]
+    env = dict(os.environ, PATH="")
+    first = subprocess.check_output(cmd, env=env)
+    require_equal_bytes(first, subprocess.check_output(cmd, env=env), "repeat catalog inspection")
+    if sorted(work.iterdir()) != files or catalog.read_bytes() != contents:
+        raise ValueError("catalog inspection changed files")
+    report = json.loads(first)
+    if report["version"] != 1 or report["architecture"] != "gfx950":
+        raise ValueError("catalog inspection did not identify the expected schema or architecture")
+    summary = report["summary"]
+    accepted = [row for row in report["solutions"] if row["status"] == "accepted"]
+    if ([row["solution_index"] for row in accepted] != [54, 55, 62] or
+            [row["configuration_index"] for row in accepted] != [5, 4, 3] or
+            [row["configuration"] for row in accepted] != [
+                "k0-64x64-256-mfma32", "k0-64x32-256-mfma32", "k0-32x64-256-mfma32"] or
+            summary["accepted"] != 3 or summary["rejected"] != 4 or
+            summary["by_capability"] != {"f32 C/D, A contiguous along K, B contiguous along N": 3} or
+            summary["rejection_reasons"]["Duplicate SolutionIndex"] != 2):
+        raise ValueError("catalog inspection reports the wrong requests or summary counts")
+    wide = next(row for row in report["solutions"] if row["solution_index"] == 900)
+    if (wide["status"] != "rejected" or wide["stage"] != "request-validation" or
+            "require direct128" not in wide["reason"] or wide["configuration"] != "k0-256x128-512-mfma32"):
+        raise ValueError("catalog inspection accepted an unsupported staging configuration")
+    absent = work / "unsupported-generate.s"
+    run = subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", absent,
+                          "--solution-index", "900"], capture_output=True)
+    if run.returncode == 0 or absent.exists() or wide["reason"].encode() not in run.stderr:
+        raise ValueError("inspection and emission disagree on the staging restriction")
 
 
 def run_checks(args, work):
@@ -201,6 +316,8 @@ def run_checks(args, work):
     require_equal_bytes(baseline.read_bytes(), (work / "mode-1" / "kernel.s").read_bytes(),
                         "explicit one-block prefetch and existing generator")
     verify_indexed_catalog(args, work, baseline)
+    verify_hhs_catalog(args, work)
+    verify_catalog_inspection(args, work)
 
     for old, new, diagnostic in (
         ("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 3", b"Unsupported K0 PrefetchGlobalRead"),

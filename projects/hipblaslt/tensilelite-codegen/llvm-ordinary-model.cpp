@@ -131,14 +131,22 @@ int main(int argc, char** argv)
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
         auto selection = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+        constexpr std::string_view bf16_ab_suffix = "-bf16-ab";
+        const bool bf16_ab = selection.ends_with(bf16_ab_suffix);
+        if (bf16_ab)
+            selection.remove_suffix(bf16_ab_suffix.size());
         constexpr std::string_view bf16_bias_suffix = "-bf16-bias";
         constexpr std::string_view f16_cd_suffix = "-f16-cd";
+        constexpr std::string_view bf16_cd_suffix = "-bf16-cd";
         const bool bf16_bias = selection.ends_with(bf16_bias_suffix);
         if (bf16_bias)
             selection.remove_suffix(bf16_bias_suffix.size());
         const bool f16_cd = selection.ends_with(f16_cd_suffix);
         if (f16_cd)
             selection.remove_suffix(f16_cd_suffix.size());
+        const bool bf16_cd = selection.ends_with(bf16_cd_suffix);
+        if (bf16_cd)
+            selection.remove_suffix(bf16_cd_suffix.size());
         if (selection == "k1") {
             config = app::k1_configuration;
             id = kernel::configuration_id::k1;
@@ -197,8 +205,12 @@ int main(int argc, char** argv)
 #endif
         }
         config.enable_bf16_bias = bf16_bias;
+        if (bf16_ab)
+            config.ab = kernel::ab_format::bf16;
         if (f16_cd)
             config.cd = kernel::cd_format::f16;
+        else if (bf16_cd)
+            config.cd = kernel::cd_format::bf16;
         if (mode == "--optimized-device-ir") {
             auto processor = kernel::target::gfx950;
             if (target_name == "gfx90a")

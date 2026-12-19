@@ -244,6 +244,77 @@ void replay(const char* profile, const char* image, const char* symbol,
     }, target, collect_metrics);
 }
 
+enum class matrix_storage { f32, f16, bf16 };
+
+struct replay_precision {
+    bool bf16_inputs = false;
+    matrix_storage output = matrix_storage::f32;
+};
+
+replay_precision parse_precision(std::string_view ab, std::string_view cd)
+{
+    if (ab != "f16" && ab != "bf16")
+        throw std::invalid_argument("expected f16 or bf16 for A and B");
+    if (cd == "f32") return {ab == "bf16", matrix_storage::f32};
+    if (cd == "f16") return {ab == "bf16", matrix_storage::f16};
+    if (cd == "bf16") return {ab == "bf16", matrix_storage::bf16};
+    throw std::invalid_argument("expected f32, f16 or bf16 for C and D");
+}
+
+std::size_t storage_bytes(matrix_storage format)
+{
+    return format == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
+}
+
+std::uint16_t encode_narrow(float value, matrix_storage format)
+{
+    if (format == matrix_storage::f16)
+        return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value));
+    const auto bits = std::bit_cast<std::uint32_t>(value);
+    return static_cast<std::uint16_t>((bits + 0x7fff + ((bits >> 16) & 1)) >> 16);
+}
+
+float decode_narrow(std::uint16_t bits, matrix_storage format)
+{
+    if (format == matrix_storage::f16)
+        return static_cast<float>(std::bit_cast<_Float16>(bits));
+    return std::bit_cast<float>(static_cast<std::uint32_t>(bits) << 16);
+}
+
+float rounded_output(float value, matrix_storage format)
+{
+    return format == matrix_storage::f32 ? value : decode_narrow(encode_narrow(value, format), format);
+}
+
+void upload_output(const auto& upload, std::span<const float> values, std::uint64_t address,
+                   matrix_storage format)
+{
+    if (format == matrix_storage::f32) {
+        upload(std::as_bytes(values), address);
+        return;
+    }
+    std::vector<std::uint16_t> packed;
+    packed.reserve(values.size());
+    for (float value : values)
+        packed.push_back(encode_narrow(value, format));
+    upload(std::as_bytes(std::span(packed)), address);
+}
+
+float read_output(const auto& read, std::uint64_t address, matrix_storage format)
+{
+    if (format == matrix_storage::f32)
+        return read(address);
+    const auto word = std::bit_cast<std::uint32_t>(read(address & ~std::uint64_t{3}));
+    return decode_narrow(static_cast<std::uint16_t>(word >> (8 * (address & 3))), format);
+}
+
+void encode_bf16_inputs(k0_bench::problem& data)
+{
+    for (auto* values : {&data.a, &data.b})
+        for (auto& bits : *values)
+            bits = encode_narrow(decode_narrow(bits, matrix_storage::f16), matrix_storage::bf16);
+}
+
 struct gemm_replay_options
 {
     bool pointer_array = false;
@@ -259,6 +330,7 @@ struct gemm_replay_options
     std::optional<k0_bench::launch_geometry> gfx1250_geometry{};
     std::optional<rj_code_target_id_t> target{};
     std::uint64_t strided_spacing = a_base;
+    matrix_storage output = matrix_storage::f32;
 };
 
 bool check_gemm(const char* profile, const char* image, const char* symbol,
@@ -316,8 +388,8 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         if (!options.pointer_array) {
             upload(std::as_bytes(std::span(data.a)), strided_a);
             upload(std::as_bytes(std::span(data.b)), strided_b);
-            upload(std::as_bytes(std::span(data.c)), strided_c);
-            upload(std::as_bytes(std::span(pristine)), strided_d);
+            upload_output(upload, data.c, strided_c, options.output);
+            upload_output(upload, pristine, strided_d, options.output);
             return;
         }
         for (unsigned matrix = 0; matrix < bases.size(); ++matrix) {
@@ -329,19 +401,22 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
         for (unsigned batch = 0; batch < packet.batches; ++batch) {
             upload(std::as_bytes(batch_span(data.a, batch, packet.batches)), matrix_address(0, batch));
             upload(std::as_bytes(batch_span(data.b, batch, packet.batches)), matrix_address(1, batch));
-            upload(std::as_bytes(batch_span(data.c, batch, packet.batches)), matrix_address(2, batch));
-            upload(std::as_bytes(batch_span(pristine, batch, packet.batches)), matrix_address(3, batch));
+            upload_output(upload, batch_span(data.c, batch, packet.batches), matrix_address(2, batch), options.output);
+            upload_output(upload, batch_span(pristine, batch, packet.batches), matrix_address(3, batch), options.output);
         }
     }, [&](const auto& read) {
+        const auto bytes = storage_bytes(options.output);
         for (unsigned batch = 0; batch < packet.batches; ++batch) {
             auto batch_output = batch_span(output, batch, packet.batches);
             const auto base = options.pointer_array ? matrix_address(3, batch)
-                                           : strided_d + batch * batch_output.size_bytes();
+                                           : strided_d + batch * batch_output.size() * bytes;
             for (std::size_t i = 0; i < batch_output.size(); ++i)
-                batch_output[i] = read(base + i * sizeof(float));
+                batch_output[i] = read_output(read, base + i * bytes, options.output);
         }
     }, target, options.collect_metrics);
-    const auto mismatch = std::ranges::mismatch(output, data.expected);
+    const auto mismatch = std::ranges::mismatch(output, data.expected, [&](float actual, float expected) {
+        return actual == rounded_output(expected, options.output);
+    });
     if (options.wrong_second_a)
         return mismatch.in1 != output.end() &&
             std::size_t(mismatch.in1 - output.begin()) >= data.args.batch_d;
@@ -481,6 +556,7 @@ void pack_operands(k0_bench::problem& data, const k0_bench::workload& workload, 
 
 operand_layout parse_operand_layout(std::string_view name)
 {
+    if (name == "default") return {};
     if (name == "a-free") return {contiguous_axis::free, contiguous_axis::free};
     if (name == "b-k") return {contiguous_axis::reduction, contiguous_axis::reduction};
     if (name == "a-free-b-k") return {contiguous_axis::free, contiguous_axis::reduction};
@@ -647,7 +723,7 @@ void check_long_pointer_array(const char* profile, const char* image, const char
 
 void check_k0_operand_layout(const char* profile, const char* image, const char* symbol,
                              k0_bench::launch_geometry geometry, rj_code_target_id_t target,
-                             operand_layout layout)
+                             operand_layout layout, replay_precision precision = {})
 {
     const auto [rows, columns, threads] = geometry;
     const k0_bench::workload workloads[]{
@@ -661,10 +737,13 @@ void check_k0_operand_layout(const char* profile, const char* image, const char*
     for (const auto& workload : workloads) {
         auto data = fractional_problem(workload, random);
         pack_operands(data, workload, layout);
+        if (precision.bf16_inputs)
+            encode_bf16_inputs(data);
         check_gemm(profile, image, symbol, workload, data,
                    {.pointer_array = workload.name == "layout-pointer-array",
                     .high_addresses = true, .gfx950_threads = threads,
-                    .gfx950_tile_rows = rows, .gfx950_tile_columns = columns, .target = target});
+                    .gfx950_tile_rows = rows, .gfx950_tile_columns = columns, .target = target,
+                    .output = precision.output});
     }
 }
 
@@ -1067,6 +1146,8 @@ struct grouped_replay_options {
     std::array<unsigned, 2> tile = k1_bench::config.macro_tile;
     rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250;
     operand_layout operands{};
+    matrix_storage output = matrix_storage::f32;
+    bool bf16_inputs = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -1099,6 +1180,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         else
             data.emplace_back(workload);
         pack_operands(data.back(), workload, options.operands);
+        if (options.bf16_inputs)
+            encode_bf16_inputs(data.back());
         auto packet = data.back().args;
         const bool reads_operands = packet.k && packet.alpha != 0;
         packet.a = reads_operands ? address(i, 0) : 0;
@@ -1149,8 +1232,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     bool second_record_failed = false;
     const bool wave32 = options.target == ROCJITSU_CODE_TARGET_GFX1250 ||
         options.target == ROCJITSU_CODE_TARGET_GFX1100;
+    const auto waves = (options.tile[0] / 16) * (options.tile[1] / 16);
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
-                                : k1_bench::config.max_workgroup_size;
+                                : k1_bench::config.max_workgroup_size * waves;
     replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), physical_groups,
            threads, [&](const auto& upload) {
         upload(std::span(grouped.records), record_base);
@@ -1163,9 +1247,14 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             };
             put(data[i].a, 0);
             put(data[i].b, 1);
-            put(data[i].c, 2);
+            const auto put_output = [&](std::span<const float> values, unsigned matrix) {
+                if (values.size() * storage_bytes(options.output) > allocation_size)
+                    throw std::runtime_error("grouped output fixture exceeds matrix allocation");
+                upload_output(upload, values, address(i, matrix), options.output);
+            };
+            put_output(data[i].c, 2);
             const std::vector<float> pristine(data[i].expected.size(), k0_bench::unwritten);
-            put(pristine, 3);
+            put_output(pristine, 3);
             if (mixed_epilogues)
                 outputs[i].upload_to(upload);
         }
@@ -1186,8 +1275,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                     if (!active_tiles[i][group])
                         expected = k0_bench::unwritten;
                 }
-                const float observed = read(address(i, 3) + slot * sizeof(float));
+                const auto slot_address = address(i, 3) + slot * storage_bytes(options.output);
+                const float observed = read_output(read, slot_address, options.output);
                 const bool is_padding = expected == k0_bench::unwritten;
+                expected = rounded_output(expected, options.output);
                 if (observed != expected) {
                     if ((!wrong_second_a && !wrong_second_bias) || i != 1 || is_padding)
                         throw std::runtime_error(std::string(workloads[i].name) +
@@ -1215,7 +1306,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
 
 void check_grouped_bundle_fixtures(const char* profile, const char* image, const char* symbol,
                                    std::array<unsigned, 2> tile, rj_code_target_id_t target,
-                                   operand_layout layout = {})
+                                   operand_layout layout = {}, replay_precision precision = {})
 {
     std::array<k0_bench::workload, 129> sparse;
     sparse.fill({"empty", 0, 16, 32});
@@ -1230,21 +1321,26 @@ void check_grouped_bundle_fixtures(const char* profile, const char* image, const
                              std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
                              std::span<const k0_bench::workload>(k1_bench::late_workloads)})
             check_grouped(profile, image, symbol, fixture, route,
-                          {.high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout});
+                          {.high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
+                           .output = precision.output, .bf16_inputs = precision.bf16_inputs});
         std::mt19937 random(6121);
         check_grouped(profile, image, symbol, sparse, route,
                       {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
-                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout});
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
+                           .output = precision.output, .bf16_inputs = precision.bf16_inputs});
         check_grouped(profile, image, symbol, sparse, route,
                       {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
                        .high_addresses = true, .mapping = grouped_mapping{3, -3, {4, 8}},
-                       .collect_metrics = true, .tile = tile, .target = target, .operands = layout});
+                       .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
+                           .output = precision.output, .bf16_inputs = precision.bf16_inputs});
         check_grouped(profile, image, symbol, controls, route,
                       {.mode = grouped_case::wrong_second_a, .fractional_rng = &random,
-                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout});
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
+                           .output = precision.output, .bf16_inputs = precision.bf16_inputs});
         check_grouped(profile, image, symbol, controls, route,
                       {.mode = grouped_case::wrong_second_bias, .fractional_rng = &random,
-                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout});
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
+                           .output = precision.output, .bf16_inputs = precision.bf16_inputs});
     }
 }
 
@@ -1544,7 +1640,7 @@ int main(int argc, char** argv)
             check_long_pointer_array(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
             return 0;
         }
-        if (argc == 10 && mode == "--k0-operand-layout") {
+        if ((argc == 10 || argc == 12) && mode == "--k0-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
             const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[7])),
                                                      static_cast<unsigned>(std::stoul(argv[8])),
@@ -1557,16 +1653,19 @@ int main(int argc, char** argv)
                     : geometry == k0_bench::launch_geometry{32, 32, standard_threads};
             if (!supported)
                 throw std::invalid_argument("unsupported operand-layout replay tile");
-            check_k0_operand_layout(argv[1], argv[2], argv[3], geometry, target, parse_operand_layout(argv[9]));
+            const auto precision = argc == 12 ? parse_precision(argv[10], argv[11]) : replay_precision{};
+            check_k0_operand_layout(argv[1], argv[2], argv[3], geometry, target,
+                                    parse_operand_layout(argv[9]), precision);
             return 0;
         }
-        if ((argc == 7 || argc == 8) && mode == "--k1-operand-layout") {
+        if ((argc == 7 || argc == 8 || argc == 10) && mode == "--k1-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
-            if (argc == 8 && target != ROCJITSU_CODE_TARGET_GFX1250)
-                throw std::invalid_argument("alternate grouped tiles require gfx1250");
-            const auto tile = argc == 8 ? k1_tile(argv[7]) : k1_bench::config.macro_tile;
+            const auto tile = argc >= 8 ? k1_tile(argv[7]) : k1_bench::config.macro_tile;
+            if (tile != k1_bench::config.macro_tile && target == ROCJITSU_CODE_TARGET_GFX1100)
+                throw std::invalid_argument("gfx1100 replay requires the base grouped tile");
+            const auto precision = argc == 10 ? parse_precision(argv[8], argv[9]) : replay_precision{};
             check_grouped_bundle_fixtures(argv[1], argv[2], argv[3], tile, target,
-                                          parse_operand_layout(argv[6]));
+                                          parse_operand_layout(argv[6]), precision);
             return 0;
         }
         if (argc == 5 && mode == "--gfx942-k1-bundle-fixtures") {
@@ -1892,8 +1991,8 @@ int main(int argc, char** argv)
                 "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
                 "--gfx950-k0-long-k THREADS TILE_ROWS TILE_COLUMNS | --gfx950-k1-long-k | "
                 "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "
-                "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT | "
-                "--k1-operand-layout TARGET LAYOUT [TILE] | "
+                "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
+                "--k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "

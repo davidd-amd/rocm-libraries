@@ -35,11 +35,21 @@ def bfloat16_bits(value):
     return struct.unpack("<I", struct.pack("<f", value))[0] >> 16
 
 
+def bfloat16_rounded_bits(value):
+    bits = struct.unpack("<I", struct.pack("<f", value))[0]
+    upper, remainder = divmod(bits, 0x10000)
+    if (bits & 0x7fffffff) > 0x7f800000:
+        return upper | 0x40
+    rounds_up = remainder > 0x8000 or (remainder == 0x8000 and upper % 2 == 1)
+    return upper + rounds_up
+
+
 class Matrices:
-    def __init__(self, case, *, operand_alignments=(1, 1), cd_is_f16=False):
+    def __init__(self, case, *, operand_alignments=(1, 1), cd_format="f32", ab_is_bf16=False):
         self.case = case
-        self.cd_storage = ct.c_uint16 if cd_is_f16 else ct.c_float
-        self.encode_cd = half_bits if cd_is_f16 else float
+        self.ab_is_bf16 = ab_is_bf16
+        self.cd_storage = ct.c_float if cd_format == "f32" else ct.c_uint16
+        self.encode_cd = {"f32": float, "f16": half_bits, "bf16": bfloat16_rounded_bits}[cd_format]
         align_a, align_b = operand_alignments
 
         def round_up(elements, alignment):
@@ -63,11 +73,12 @@ class Matrices:
         encode_bias = {4: half_bits, 7: bfloat16_bits}.get(case.bias_type)
         bias_type = ct.c_uint16 if encode_bias else ct.c_float
         self.bias = (bias_type * (self.bias_stride * case.batches))()
+        encode_ab = bfloat16_bits if ab_is_bf16 else half_bits
         # Nonzero padding catches loads that escape the logical matrix bounds.
         for i in range(len(self.a)):
-            self.a[i] = half_bits(31)
+            self.a[i] = encode_ab(31)
         for i in range(len(self.b)):
-            self.b[i] = half_bits(-29)
+            self.b[i] = encode_ab(-29)
         for i in range(len(self.d)):
             self.d[i] = self.encode_cd(12345)
         for batch in range(case.batches):
@@ -76,24 +87,24 @@ class Matrices:
                 self.bias[batch * self.bias_stride + row] = (
                     encode_bias(bias) if encode_bias else bias)
                 for k in range(case.k):
-                    self.a[batch * self.ba + row * self.sa + k] = half_bits(
+                    self.a[batch * self.ba + row * self.sa + k] = encode_ab(
                         self.a_value(batch, row, k))
             for k in range(case.k):
                 for column in range(case.n):
-                    self.b[batch * self.bb + k * self.sb + column] = half_bits(
+                    self.b[batch * self.bb + k * self.sb + column] = encode_ab(
                         self.b_value(batch, k, column))
             for column in range(case.n):
                 for row in range(case.m):
                     self.c[batch * self.bc + column * self.sc + row] = self.encode_cd(
                         self.c_value(batch, row, column))
 
-    @staticmethod
-    def a_value(batch, row, k):
-        return (7 * batch + 3 * row + k) % 9 - 4
+    def a_value(self, batch, row, k):
+        value = (7 * batch + 3 * row + k) % 9 - 4
+        return value + 0.1875 if self.ab_is_bf16 else value
 
-    @staticmethod
-    def b_value(batch, k, column):
-        return (5 * batch + 4 * k + 3 * column) % 11 - 5
+    def b_value(self, batch, k, column):
+        value = (5 * batch + 4 * k + 3 * column) % 11 - 5
+        return 0.5 * value - 0.125 if self.ab_is_bf16 else value
 
     @staticmethod
     def c_value(batch, row, column):

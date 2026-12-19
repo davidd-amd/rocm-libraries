@@ -1,7 +1,7 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator now builds grouped K1 on gfx942 and gfx1100.
-Both kernel families accept alternate A/B layouts on four targets. The
+Both kernel families accept alternate A/B layouts on five targets. The
 launch packets retain their existing byte layouts, and the new storage
 formats are explicit configuration options.
 
@@ -35,6 +35,42 @@ grouped pointer and bias perturbations were detected. Each result is
 tied to the assembly, object and code-object hashes.
 [Results by configuration](operand-layouts.tsv)
 
+## gfx1250 layouts and mixed precision
+
+The gfx1250 wave32 path now reuses the scalar operand loaders for
+alternate layouts even in builds that enable wide staging. Across both
+device LTO modes, the sweep covered 108 configurations and produced
+108 distinct binaries. All 918 rocJitsu launches and 216 negative
+controls passed. The larger tiles use prefetch 1 or 2. The base tiles
+also cover prefetch 0.
+[gfx1250 results](gfx1250-operand-layouts.tsv)
+
+BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
+as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
+when storing D. That direct-output path requires a split count of one.
+The raw replay encoded the expected storage bits separately, then
+dispatched the actual linked binaries. Across gfx90a, gfx942, gfx950,
+gfx1100 and gfx1250, 264 distinct layout and precision combinations
+passed 2,244 buffer-checked launches and detected 528 injected faults.
+BF16 A/B was exercised on the three CDNA targets. The wave32 tests
+used FP16 A/B with either narrow C/D format.
+[Mixed-precision results](mixed-precision-layouts.tsv)
+
+## Catalog coverage
+
+The gfx950 inspector applies the same request validation as generation.
+It accepted **14 of 1,307 solutions** from ten pinned catalogs. The
+accepted set includes all four A/B layouts and one FP16 C/D solution
+with a split count of one. Geometry was the largest remaining first
+rejection, followed by the FP16 C/D split requirement and BF16 input
+rows that need a different matrix-instruction shape. Counts describe
+these ten input files.
+[Catalog paths, hashes and per-file results](k0-catalog-coverage.tsv)
+
+```bash
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog"
+```
+
 ## Reproduce the operand-layout sweep
 
 Use the pinned [rocJitsu build](../../README.md#verify-gfx1250-k0-and-k1-in-rocjitsu).
@@ -47,6 +83,12 @@ python3 -B bench/verify-operand-layouts.py \
   --generator "$build/generator-llvm-ordinary" --llvm-bin "$LLVM_BIN" \
   --runner "$rocjitsu_build/gfx1250_gemm_replay" --sim "$sim" --target "$target" \
   --output "$out/layout-$target"
+
+# Example for BF16 A/B and BF16 C/D on a CDNA target.
+python3 -B bench/verify-operand-layouts.py \
+  --generator "$build/generator-llvm-ordinary" --llvm-bin "$LLVM_BIN" \
+  --runner "$rocjitsu_build/gfx1250_gemm_replay" --sim "$sim" --target "$target" \
+  --base-tiles-only --precision bf16 bf16 --output "$out/bbs-$target"
 ```
 
 [GPU campaign and outstanding device results](../k0-k1-gpu-shortlists-20261218/README.md)

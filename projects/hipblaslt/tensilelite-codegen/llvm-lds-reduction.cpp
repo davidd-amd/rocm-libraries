@@ -358,11 +358,8 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
     auto* accumulator_type = llvm::cast<llvm::FixedVectorType>(acc->getType());
     const auto fragment = ready ? operands{ready->a[0], ready->b[0]}
         : read_lds(ir, config, layout, lane, ir.getInt32(inner), bank, llvm::Align(ordinary_lds_alignment));
-    auto* zero = ir.getInt32(0);
-    const auto instruction = lane.instruction == matrix_instruction::mfma_32
-        ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16 : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16f16;
     const auto update = [&](llvm::Value* a, llvm::Value* b, llvm::Value* c) {
-        return ir.CreateIntrinsic(instruction, {}, {b, a, c, zero, zero, zero});
+        return emit_mfma(ir, lane.instruction, config.ab, {a, b}, c);
     };
     if (lane.wave_fragments.size() == 1)
         return update(fragment.a, fragment.b, acc);

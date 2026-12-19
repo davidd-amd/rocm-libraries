@@ -294,7 +294,7 @@ if(TL_ENABLE_LLVM_ORDINARY)
     if(TL_ENABLE_LLVM_LDS_PILOT)
         add_library(llvm-k0-yaml STATIC app/k0-yaml.cpp)
         target_compile_options(llvm-k0-yaml PRIVATE -Wall -Wextra -Werror -O1 -UNDEBUG)
-        target_link_libraries(llvm-k0-yaml PUBLIC llvm-amdgpu)
+        target_link_libraries(llvm-k0-yaml PUBLIC llvm-ordinary)
         target_compile_definitions(generator-llvm-ordinary PRIVATE TL_ENABLE_LLVM_LDS_PILOT)
         target_link_libraries(generator-llvm-ordinary PRIVATE llvm-k0-yaml)
     endif()
@@ -471,10 +471,15 @@ if(BUILD_TESTING)
                     if(kernel STREQUAL "k1")
                         set(grouped_replay_arg --k1)
                     endif()
-                    foreach(epilogue bf16-bias f16-cd f16-cd-bf16-bias)
+                    foreach(epilogue bf16-bias f16-cd f16-cd-bf16-bias bf16-ab
+                            f16-cd-bf16-bias-bf16-ab bf16-cd-bf16-ab)
                         set(epilogue_args --${epilogue})
                         if(epilogue STREQUAL "f16-cd-bf16-bias")
                             set(epilogue_args --f16-cd --bf16-bias)
+                        elseif(epilogue STREQUAL "f16-cd-bf16-bias-bf16-ab")
+                            set(epilogue_args --f16-cd --bf16-bias --bf16-ab)
+                        elseif(epilogue STREQUAL "bf16-cd-bf16-ab")
+                            set(epilogue_args --bf16-cd --bf16-ab)
                         endif()
                         set(replay_name llvm-${kernel}-${target}-${epilogue}-linked-replay)
                         add_test(NAME ${replay_name} COMMAND "${Python3_EXECUTABLE}" -B
@@ -488,6 +493,14 @@ if(BUILD_TESTING)
                     endforeach()
                 endforeach()
             endforeach()
+            add_test(NAME llvm-k0-gfx942-bbs-prefetch2-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                --target gfx942 --bf16-ab --bf16-cd --prefetch 2 ${replay_pipeline_args}
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-gfx942-bbs-prefetch2-linked-replay PROPERTIES
+                LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
             set(replay_geometries 32x64 32x64-256 32x64-256-mfma32 32x64-256-mfma32-transpose
                 64x32-256-mfma32 64x64-256-mfma32 64x64-256-mfma32-transpose)
             if(TL_ENABLE_LLVM_K0_WIDE_STAGING)

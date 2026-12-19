@@ -132,11 +132,14 @@ struct wmma_staging {
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read = b_tile_read::scalar);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
+llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::ab_format format,
+                       const operands& input, llvm::Value* accumulator);
 operands emit_operands(ir_builder& ir, const extents& size, const traversal& lane,
                        const matrix_view& a, const matrix_view& b, llvm::Value* k_tile, wmma_staging staging = {});
 llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal& lane,
                             const matrix_view& a, const matrix_view& b,
-                            const split_plan* split = nullptr, wmma_staging staging = {});
+                            const split_plan* split = nullptr, wmma_staging staging = {},
+                            kernel::ab_format format = kernel::ab_format::f16);
 llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const traversal& lane, const matrix_view& a,
                                            const matrix_view& b, const split_plan& split,
