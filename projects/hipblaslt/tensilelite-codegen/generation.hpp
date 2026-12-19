@@ -15,7 +15,11 @@ namespace tensilelite::kernel {
 
 enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250, gfx1200, gfx1201 };
 enum class configuration_id { k0, k1, k0_16x16 };
-enum class tile_schedule { ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair, stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split2, stream_k_dynamic_mixed, stream_k_dynamic_split3 };
+enum class tile_schedule {
+    ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair,
+    stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed
+};
+enum class stream_k_part_count : unsigned { two = 2, three = 3, four = 4 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
@@ -105,6 +109,7 @@ struct configuration {
     epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
     tile_schedule schedule = tile_schedule::ordinary;
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
+    std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
 };
 
 struct request {
@@ -128,6 +133,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.max_workgroup_size!=expected.max_workgroup_size) return "max_workgroup_size";
     if(actual.wave_fragments!=expected.wave_fragments) return "wave_fragments";
     if(actual.schedule!=expected.schedule) return "tile_schedule";
+    if(actual.stream_k_parts!=expected.stream_k_parts) return "stream_k_parts";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {

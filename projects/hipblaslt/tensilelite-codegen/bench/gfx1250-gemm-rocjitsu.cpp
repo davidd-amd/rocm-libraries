@@ -938,15 +938,18 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     namespace stream_k = tensilelite::stream_k;
     constexpr auto geometry = k0_bench::stream_k::geometry;
     constexpr unsigned elements = geometry.rows * geometry.columns;
-    constexpr std::uint64_t workspace_address = 0x900000;
+    constexpr std::uint64_t workspace_allocation = 0x900000;
+    const unsigned front_guard = partials == 4 ? 32 : 0;
+    const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
     constexpr auto flags_address = k0_bench::stream_k::flag_address;
-    enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace };
+    enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace, three_parts };
     struct fixture {
         k0_bench::workload problem;
         unsigned grid;
         bool cancellation = false;
         change mutation = change::none;
         unsigned split_tiles = 0;
+        std::optional<stream_k::dynamic_words> host_schedule = std::nullopt;
     };
     constexpr fixture valid_cases[]{
         {{"two-full-split-tiles", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 4},
@@ -1011,26 +1014,47 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         {{"depth128-three-parts-127-value-tail", 320, 32, 383, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
         {{"depth128-three-parts-uneven-edge", 481, 67, 385, 1, 0, 0, 0, 0, 2, 0.5f}, 11, true},
     };
+    constexpr fixture depth128_four_part_cases[]{
+        {{"depth128-four-parts-minimum-blocks", 320, 32, 385, 1, 0, 0, 0, 0, 2, 0.5f}, 8, true,
+         change::none, 0, stream_k::dynamic_words{4, 8, 0x40000002, 4, 1, 8}},
+        {{"depth128-four-parts-batched-one-value-tail", 321, 35, 513, 2, 0, 0, 0, 0, 2, 0.5f}, 11, true,
+         change::none, 0, stream_k::dynamic_words{5, 48, 0x4000000c, 4, 1, 11}},
+        {{"depth128-four-parts-order-witness", 320, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, true,
+         change::none, 0, stream_k::dynamic_words{10, 8, 0x40000002, 4, 2, 8}},
+        {{"depth128-four-parts-uneven-edge", 481, 67, 897, 1, 0, 0, 0, 0, 2, 0.5f}, 11, true,
+         change::none, 0, stream_k::dynamic_words{8, 48, 0x4000000c, 4, 2, 11}},
+    };
     const auto depth128_grid = 2 * partials;
     const fixture depth128_rejections[]{
-        {{"depth128-mixed-tiles", 320, 32, 513}, depth128_grid, false, change::mixed_tiles},
+        {{"depth128-mixed-tiles", 320, 32, 513}, partials == 4 ? 5u : depth128_grid,
+         false, change::mixed_tiles},
         {{"depth128-incorrect-item-count", 320, 32, 513}, depth128_grid, false, change::wrong_items},
         {{"depth128-staging-count-in-launch-packet", 320, 32, 513}, depth128_grid, false, change::k_blocks},
         {{"depth128-missing-queue-workgroup", 320, 32, 513}, depth128_grid - 1, false, change::grid},
         {{"depth128-missing-workspace", 320, 32, 513}, depth128_grid, false, change::workspace},
-        {{"depth128-fewer-blocks-than-parts", 320, 32, partials == 2 ? 128u : 129u}, depth128_grid},
+        {{"depth128-fewer-blocks-than-parts", 320, 32,
+          partials == 4 ? 384u : partials == 3 ? 129u : 128u}, depth128_grid},
+        {{"depth128-three-packet-in-four-part-kernel", 320, 32, 513}, 6, false, change::three_parts},
     };
+    auto depth128_faults = std::span<const fixture>(depth128_rejections);
+    if (partials != 4)
+        depth128_faults = depth128_faults.first(depth128_faults.size() - 1);
     const auto cases = mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
         : depth_u == 64
         ? (rejected ? std::span<const fixture>(depth64_rejections) : std::span<const fixture>(depth64_cases))
         : depth_u == 128
-        ? (rejected ? std::span<const fixture>(depth128_rejections)
+        ? (rejected ? depth128_faults
+            : partials == 4 ? std::span<const fixture>(depth128_four_part_cases)
             : partials == 3 ? std::span<const fixture>(depth128_three_part_cases)
                             : std::span<const fixture>(depth128_two_part_cases))
         : (rejected ? std::span<const fixture>(invalid_cases)
             : partials == 3 ? std::span<const fixture>(three_part_cases) : std::span<const fixture>(valid_cases));
-    for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles] : cases) {
+    const auto equal = [partials](float actual, float expected) {
+        return partials == 4 ? std::bit_cast<std::uint32_t>(actual) == std::bit_cast<std::uint32_t>(expected)
+                             : actual == expected;
+    };
+    for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles, host_schedule] : cases) {
         auto data = k0_bench::problem(workload);
         auto& args = data.args;
         const auto iterations = (args.k + depth_u - 1) / depth_u;
@@ -1042,7 +1066,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             return std::array{begin * depth_u, std::min(args.k, end * depth_u)};
         };
         const auto second_start = block_range(1)[0];
-        const auto last_product = partials == 3 ? block_range(2)[0]
+        const auto last_product = partials >= 3 ? block_range(2)[0]
             : second_start + (depth_u == 128 ? 32 : depth_u);
         const auto rows = (args.m + geometry.rows - 1) / geometry.rows;
         const auto columns = (args.n + geometry.columns - 1) / geometry.columns;
@@ -1067,14 +1091,27 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             std::fill(data.b.begin(), data.b.end(), 0);
             for (unsigned batch = 0; batch < args.batches; ++batch) {
                 for (unsigned row = 0; row < args.m; ++row) {
-                    data.a[a_index(batch, row, 0)] = half(65504);
-                    data.a[a_index(batch, row, second_start)] = half(-65504);
-                    data.a[a_index(batch, row, last_product)] = half(1);
+                    if (partials == 4) {
+                        constexpr auto high = 16384.f, unit = 1.f / high;
+                        data.a[a_index(batch, row, 0)] = half(high);
+                        data.a[a_index(batch, row, second_start)] = half(row % 2 == 0 ? -high : unit);
+                        data.a[a_index(batch, row, last_product)] = half(row % 2 == 0 ? unit : -high);
+                        data.a[a_index(batch, row, block_range(3)[0])] = half(3 * unit);
+                    } else {
+                        data.a[a_index(batch, row, 0)] = half(65504);
+                        data.a[a_index(batch, row, second_start)] = half(-65504);
+                        data.a[a_index(batch, row, last_product)] = half(1);
+                    }
                 }
                 for (unsigned col = 0; col < args.n; ++col) {
-                    data.b[b_index(batch, col, 0)] = half(65504);
-                    data.b[b_index(batch, col, second_start)] = half(65504);
-                    data.b[b_index(batch, col, last_product)] = half(1);
+                    if (partials == 4) {
+                        for (unsigned part = 0; part < 4; ++part)
+                            data.b[b_index(batch, col, block_range(part)[0])] = half(16384);
+                    } else {
+                        data.b[b_index(batch, col, 0)] = half(65504);
+                        data.b[b_index(batch, col, second_start)] = half(65504);
+                        data.b[b_index(batch, col, last_product)] = half(1);
+                    }
                 }
             }
         }
@@ -1084,7 +1121,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                 sum = std::fma(fp32(data.a[a_index(batch, row, k)]), fp32(data.b[b_index(batch, col, k)]), sum);
             return sum;
         };
-        bool sensitive = false;
+        bool sensitive = false, sensitive_to_balanced = false;
         for (unsigned batch = 0; batch < args.batches; ++batch)
             for (unsigned col = 0; col < args.n; ++col)
                 for (unsigned row = 0; row < args.m; ++row) {
@@ -1094,23 +1131,30 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                     auto sum = complete;
                     auto alternative = complete;
                     if (tile >= whole_tiles) {
-                        const auto [start0, end0] = block_range(0);
-                        const auto [start1, end1] = block_range(1);
-                        const auto value0 = dot(batch, row, col, start0, end0);
-                        const auto value1 = dot(batch, row, col, start1, end1);
-                        sum = value0 + value1;
-                        if (partials == 3) {
-                            const auto [start2, end2] = block_range(2);
-                            const auto value2 = dot(batch, row, col, start2, end2);
-                            sum += value2;
-                            alternative = value0 + (value1 + value2);
+                        std::array<float, 4> values{};
+                        for (unsigned part = 0; part < partials; ++part) {
+                            const auto [begin, end] = block_range(part);
+                            values[part] = dot(batch, row, col, begin, end);
+                        }
+                        sum = values[0];
+                        for (unsigned part = 1; part < partials; ++part)
+                            sum += values[part];
+                        if (partials >= 3) {
+                            alternative = values[partials - 1];
+                            for (unsigned part = partials - 1; part != 0; --part)
+                                alternative = values[part - 1] + alternative;
+                        }
+                        if (partials == 4) {
+                            const auto balanced = (values[0] + values[1]) + (values[2] + values[3]);
+                            sensitive_to_balanced |=
+                                args.alpha * sum + args.beta * c != args.alpha * balanced + args.beta * c;
                         }
                     }
                     const auto output = args.alpha * sum + args.beta * c;
                     data.expected[batch * args.batch_d + col * args.stride_d + row] = output;
                     sensitive |= output != args.alpha * alternative + args.beta * c;
                 }
-        if (cancellation && !sensitive)
+        if (cancellation && (!sensitive || (partials == 4 && !sensitive_to_balanced)))
             throw std::runtime_error("the multi-tile fixture failed to distinguish the expected FP32 accumulation order");
         stream_k::dynamic_words schedule{iterations, whole_tiles + split_tiles * partials,
             stream_k::hybrid_dynamic | split_tiles,
@@ -1120,17 +1164,27 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             schedule.total_items -= partials - 1;
         }
         if (mutation == change::wrong_items)
-            --schedule.total_items;
+            schedule.total_items = partials == 4 ? schedule.total_items + 1
+                                                 : schedule.total_items - 1;
         if (mutation == change::k_blocks)
             schedule.iterations_per_tile = depth_u == 128 ? (args.k + 31) / 32 : iterations + 1;
+        if (mutation == change::three_parts) {
+            schedule.splits = 3;
+            schedule.total_items = 3 * tiles;
+            schedule.iterations_per_item = iterations / 3;
+        }
         const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
+        using schedule_bits = std::array<std::uint32_t, 6>;
+        if (host_schedule && std::bit_cast<schedule_bits>(schedule) != std::bit_cast<schedule_bits>(*host_schedule))
+            throw std::runtime_error("four-part packet differs from the pinned host solver");
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
         const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
         const auto partial_elements = split_tiles * partials * elements;
-        const std::vector<float> workspace(partial_elements + 32, k0_bench::unwritten);
+        const std::vector<float> workspace(front_guard + partial_elements + 32, k0_bench::unwritten);
         constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
         constexpr auto arrival_word = stream_k::gfx950_queue_count * queue_words;
-        std::vector<std::uint32_t> flags(arrival_word + split_tiles + 32, 0x40400000);
+        const auto flag_slots = partials == 4 ? split_tiles * partials : split_tiles;
+        std::vector<std::uint32_t> flags(arrival_word + flag_slots + 32, 0x40400000);
         for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
             flags[queue * queue_words] = 0;
         std::fill_n(flags.begin() + arrival_word, split_tiles, 0u);
@@ -1139,12 +1193,12 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             upload(std::as_bytes(std::span(data.b)), args.b);
             upload(std::as_bytes(std::span(data.c)), args.c);
             upload(std::as_bytes(std::span(pristine)), args.d);
-            upload(std::as_bytes(std::span(workspace)), workspace_address);
+            upload(std::as_bytes(std::span(workspace)), workspace_allocation);
             upload(std::as_bytes(std::span(flags)), flags_address);
         }, [&](const auto& read) {
             const auto& expected = rejected ? pristine : data.expected;
             for (std::size_t index = 0; index < expected.size(); ++index)
-                if (const auto observed = read(args.d + index * sizeof(float)); observed != expected[index])
+                if (const auto observed = read(args.d + index * sizeof(float)); !equal(observed, expected[index]))
                     throw std::runtime_error(std::string(workload.name) + " D slot " + std::to_string(index) +
                         ": expected " + std::to_string(expected[index]) + ", observed " + std::to_string(observed));
             for (unsigned tile = whole_tiles; tile < tiles; ++tile) {
@@ -1165,15 +1219,18 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                         const auto expected_partial = rejected ? k0_bench::unwritten : dot(batch, row, col, begin, end);
                         const auto slot = ((tile - whole_tiles) * partials + part) * elements + index;
                         const auto observed = read(workspace_address + slot * sizeof(float));
-                        if (expected_partial != observed)
+                        if (!equal(observed, expected_partial))
                             throw std::runtime_error(std::string(workload.name) + " workspace slot " +
                                 std::to_string(slot) + ": expected " + std::to_string(expected_partial) +
                                 ", observed " + std::to_string(observed));
                     }
                 }
             }
-            for (auto i = partial_elements; i < workspace.size(); ++i)
-                if (read(workspace_address + i * sizeof(float)) != workspace[i])
+            for (unsigned i = 0; i < front_guard; ++i)
+                if (read(workspace_allocation + i * sizeof(float)) != workspace[i])
+                    throw std::runtime_error("workspace write touched the front guard");
+            for (auto i = front_guard + partial_elements; i < workspace.size(); ++i)
+                if (read(workspace_allocation + i * sizeof(float)) != workspace[i])
                     throw std::runtime_error("workspace write touched the tail guard");
             for (std::size_t i = 0; i < flags.size(); ++i)
                 if (std::bit_cast<std::uint32_t>(read(flags_address + i * sizeof(std::uint32_t))) != flags[i])
@@ -2099,7 +2156,8 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
     constexpr auto geometry = k0_bench::stream_k::geometry;
     const bool depth128 = schedule_name.ends_with("-depth128");
     const unsigned depth = depth128 ? 128 : 32;
-    const unsigned parts = schedule_name == "split3-depth128" ? 3 : 2;
+    const unsigned parts = schedule_name == "split4-depth128" ? 4
+        : schedule_name == "split3-depth128" ? 3 : 2;
     const unsigned k = depth128 ? (parts - 1) * depth + 1 : 65;
     const k0_bench::workload problem{"stream-k-epilogue", 321, 35, k, 2, 0, 0, 0, 0, -0.5f, 0.5f};
     const unsigned tiles = ((problem.m + geometry.rows - 1) / geometry.rows)
@@ -2761,7 +2819,8 @@ int main(int argc, char** argv)
         if (argc == 6 && mode == "--gfx950-stream-k-epilogue") {
             const std::string_view schedule = argv[5];
             if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2" &&
-                schedule != "split2-depth128" && schedule != "split3-depth128")
+                schedule != "split2-depth128" && schedule != "split3-depth128" &&
+                schedule != "split4-depth128")
                 throw std::invalid_argument("unknown Stream-K epilogue profile");
             check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule);
             return 0;
@@ -2774,8 +2833,11 @@ int main(int argc, char** argv)
                          mode == "--gfx950-stream-k-split2-depth128" ||
                          mode == "--gfx950-stream-k-split2-depth128-rejections" ||
                          mode == "--gfx950-stream-k-split3-depth128" ||
-                         mode == "--gfx950-stream-k-split3-depth128-rejections")) {
-            const unsigned parts = mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
+                         mode == "--gfx950-stream-k-split3-depth128-rejections" ||
+                         mode == "--gfx950-stream-k-split4-depth128" ||
+                         mode == "--gfx950-stream-k-split4-depth128-rejections")) {
+            const unsigned parts = mode.starts_with("--gfx950-stream-k-split4") ? 4
+                : mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
             const unsigned depth = mode.find("-depth128") != mode.npos ? 128
                 : mode.find("-depth64") != mode.npos ? 64 : 32;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),

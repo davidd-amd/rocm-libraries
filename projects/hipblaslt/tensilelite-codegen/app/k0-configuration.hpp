@@ -321,11 +321,14 @@ inline constexpr auto k0_stream_k_dynamic_pair_configuration = [] {
 }();
 inline constexpr kernel::request k0_stream_k_dynamic_pair_request{
     kernel::target::gfx950,84,k0_stream_k_dynamic_pair_configuration};
-inline constexpr auto k0_stream_k_dynamic_split2_configuration = [] {
+constexpr kernel::configuration stream_k_split_configuration(kernel::stream_k_part_count parts) {
     auto config = k0_stream_k_whole_tiles_configuration;
-    config.schedule = kernel::tile_schedule::stream_k_dynamic_split2;
+    config.schedule = kernel::tile_schedule::stream_k_dynamic_split;
+    config.stream_k_parts = parts;
     return config;
-}();
+}
+inline constexpr auto k0_stream_k_dynamic_split2_configuration =
+    stream_k_split_configuration(kernel::stream_k_part_count::two);
 inline constexpr kernel::request k0_stream_k_dynamic_split2_request{
     kernel::target::gfx950,85,k0_stream_k_dynamic_split2_configuration};
 inline constexpr auto k0_stream_k_dynamic_mixed_configuration = [] {
@@ -335,11 +338,8 @@ inline constexpr auto k0_stream_k_dynamic_mixed_configuration = [] {
 }();
 inline constexpr kernel::request k0_stream_k_dynamic_mixed_request{
     kernel::target::gfx950,86,k0_stream_k_dynamic_mixed_configuration};
-inline constexpr auto k0_stream_k_dynamic_split3_configuration = [] {
-    auto config = k0_stream_k_whole_tiles_configuration;
-    config.schedule = kernel::tile_schedule::stream_k_dynamic_split3;
-    return config;
-}();
+inline constexpr auto k0_stream_k_dynamic_split3_configuration =
+    stream_k_split_configuration(kernel::stream_k_part_count::three);
 inline constexpr kernel::request k0_stream_k_dynamic_split3_request{
     kernel::target::gfx950,87,k0_stream_k_dynamic_split3_configuration};
 inline constexpr auto k0_stream_k_dynamic_split3_depth64_configuration = [] {
@@ -367,6 +367,10 @@ inline constexpr kernel::request k0_stream_k_dynamic_split2_depth128_request{
     kernel::target::gfx950,89,k0_stream_k_dynamic_split2_depth128_configuration};
 inline constexpr kernel::request k0_stream_k_dynamic_split3_depth128_request{
     kernel::target::gfx950,90,k0_stream_k_dynamic_split3_depth128_configuration};
+inline constexpr auto k0_stream_k_dynamic_split4_depth128_configuration =
+    stream_k_depth128(stream_k_split_configuration(kernel::stream_k_part_count::four));
+inline constexpr kernel::request k0_stream_k_dynamic_split4_depth128_request{
+    kernel::target::gfx950,91,k0_stream_k_dynamic_split4_depth128_configuration};
 
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});

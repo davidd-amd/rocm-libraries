@@ -65,7 +65,7 @@ struct stream_k_loop {
     llvm::BasicBlock* header = nullptr;
 };
 
-constexpr unsigned stream_k_pair_splits = 2;
+constexpr unsigned stream_k_pair_splits = static_cast<unsigned>(kernel::stream_k_part_count::two);
 constexpr unsigned stream_k_pair_blocks = 4;
 constexpr unsigned stream_k_pair_gsu = stream_k_pair_splits | k0_gsu_encoding.coalesced_k;
 
@@ -111,12 +111,11 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
     constexpr unsigned num_queues = stream_k::gfx950_queue_count;
     constexpr unsigned queue_stride = stream_k::gfx950_queue_stride;
     constexpr auto max_tiles = stream_k::uniform_order - 1;
-    const bool split3 = config.schedule == kernel::tile_schedule::stream_k_dynamic_split3;
-    const bool split_tiles = split3 || config.schedule == kernel::tile_schedule::stream_k_dynamic_split2;
+    const bool split_tiles = config.schedule == kernel::tile_schedule::stream_k_dynamic_split;
     const bool mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool ranged = split_tiles || mixed;
     const bool partial = ranged || config.schedule == kernel::tile_schedule::stream_k_dynamic_pair;
-    loop.parts = split3 ? 3 : stream_k_pair_splits;
+    loop.parts = static_cast<unsigned>(config.stream_k_parts.value_or(kernel::stream_k_part_count::two));
     auto* one = ir.getInt32(1);
     auto* zero = ir.getInt32(0);
     auto* i32 = ir.getInt32Ty();
@@ -263,7 +262,7 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
         auto* part = ir.CreateURem(partial_item, parts);
         if (mixed)
             part = ir.CreateSelect(loop.split_tile, part, zero);
-        if (split3) {
+        if (loop.parts > stream_k_pair_splits) {
             auto* blocks = ir.CreateUDiv(iterations, parts);
             auto* extra = ir.CreateURem(iterations, parts);
             auto* prefix = ir.CreateIntrinsic(llvm::Intrinsic::umin, {i32}, {part, extra});
@@ -281,7 +280,7 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
         auto* rows = ir.CreateTrunc(tile_rows, i32);
         auto* tile_x = ir.CreateURem(output_tile, rows);
         auto* plane_row = ir.CreateUDiv(output_tile, rows);
-        // Arrange the two K parts within each Y stripe for the shared traversal.
+        // Arrange the K parts within each Y stripe for the shared traversal.
         auto* split_y = ir.CreateAdd(ir.CreateMul(plane_row, split_count), part);
         tile = ir.CreateAdd(ir.CreateMul(split_y, rows), tile_x);
         auto* workspace_size = ir.getInt64(loop.parts * config.macro_tile[0] * config.macro_tile[1]);
@@ -670,8 +669,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
     const bool tree_pair = config.schedule == kernel::tile_schedule::stream_k_tree_pair;
     const bool dynamic_pair = config.schedule == kernel::tile_schedule::stream_k_dynamic_pair
-        || config.schedule == kernel::tile_schedule::stream_k_dynamic_split2
-        || config.schedule == kernel::tile_schedule::stream_k_dynamic_split3;
+        || config.schedule == kernel::tile_schedule::stream_k_dynamic_split;
     const bool dynamic_mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool dynamic_queue = dynamic_pair || dynamic_mixed || config.schedule == kernel::tile_schedule::stream_k_dynamic;
     if (stream_k_launch)
@@ -929,13 +927,20 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_tree_pair: symbol = "tensilelite_stream_k5_tree_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
-        case kernel::tile_schedule::stream_k_dynamic_split2:
-            symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split2_depth128" : "tensilelite_stream_k5_split2";
-            break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;
-        case kernel::tile_schedule::stream_k_dynamic_split3:
-            symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split3_depth128" :
-                config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
+        case kernel::tile_schedule::stream_k_dynamic_split:
+            switch (config.stream_k_parts.value()) {
+            case kernel::stream_k_part_count::two:
+                symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split2_depth128" : "tensilelite_stream_k5_split2";
+                break;
+            case kernel::stream_k_part_count::three:
+                symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split3_depth128" :
+                    config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
+                break;
+            case kernel::stream_k_part_count::four:
+                symbol = "tensilelite_stream_k5_split4_depth128";
+                break;
+            }
             break;
         }
         break;

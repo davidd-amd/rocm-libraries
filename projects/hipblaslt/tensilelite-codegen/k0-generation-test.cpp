@@ -14,6 +14,9 @@ int main() {
         return config;
     }();
     static_assert(app::invalid_k0_configuration_field(wrong_mfma)=="mfma");
+    static_assert(kernel::invalid_configuration_field(
+        app::k0_stream_k_dynamic_split3_depth128_configuration,
+        app::k0_stream_k_dynamic_split4_depth128_configuration) == "stream_k_parts");
     const auto result=kernel::generate(kernel::k0_request);
     const auto configured=kernel::generate(app::k0_request);
     const auto& generated=std::get<kernel::generated>(result);

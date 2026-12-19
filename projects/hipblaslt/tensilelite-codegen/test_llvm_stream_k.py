@@ -17,7 +17,7 @@ from test_llvm_k0_yaml_prefetch import K0_CATALOG
 from test_llvm_ordinary_kernel import assemble, kernel_descriptor
 
 
-# Linked writer capture of gfx950 HSS Origami solution 31 at 507324fffa5.
+# Linked writer capture of gfx950 HSS Origami solutions 31 and 162 at 507324fffa5.
 EXPECTED_ARGUMENTS = (
     ("Gemm info", 0, "u32"), ("kernel info0", 4, "u32"),
     ("kernel info1", 8, "u32"), ("numWG", 12, "u32"),
@@ -162,7 +162,8 @@ def main():
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
         for profile in ("static", "persistent", "tree-pair", "dynamic", "dynamic-pair", "split2",
-                        "mixed-split2", "split3", "split3-depth64", "split2-depth128", "split3-depth128"):
+                        "mixed-split2", "split3", "split3-depth64", "split2-depth128",
+                        "split3-depth128", "split4-depth128"):
             verify_named_profile(args, work, profile)
         verify_catalog_guard(args, work)
 
