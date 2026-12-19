@@ -350,6 +350,24 @@ inline constexpr auto k0_stream_k_dynamic_split3_depth64_configuration = [] {
 inline constexpr kernel::request k0_stream_k_dynamic_split3_depth64_request{
     kernel::target::gfx950,88,k0_stream_k_dynamic_split3_depth64_configuration};
 
+constexpr kernel::configuration stream_k_depth128(kernel::configuration config) {
+    config.depth_u = 128;
+    config.lds_staging = kernel::lds_staging_geometry{32, 1};
+    return config;
+}
+inline constexpr auto k0_stream_k_dynamic_split2_depth128_configuration =
+    stream_k_depth128(k0_stream_k_dynamic_split2_configuration);
+inline constexpr auto k0_stream_k_dynamic_split3_depth128_configuration =
+    stream_k_depth128(k0_stream_k_dynamic_split3_configuration);
+static_assert(k0_stream_k_dynamic_split2_depth128_configuration.depth_u %
+    k0_stream_k_dynamic_split2_depth128_configuration.lds_staging->block_depth == 0);
+static_assert(k0_stream_k_dynamic_split2_depth128_configuration.lds_staging->block_depth ==
+    k0_stream_k_dynamic_split2_depth128_configuration.mfma[2]);
+inline constexpr kernel::request k0_stream_k_dynamic_split2_depth128_request{
+    kernel::target::gfx950,89,k0_stream_k_dynamic_split2_depth128_configuration};
+inline constexpr kernel::request k0_stream_k_dynamic_split3_depth128_request{
+    kernel::target::gfx950,90,k0_stream_k_dynamic_split3_depth128_configuration};
+
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});
 inline constexpr kernel::request k0_64x128_512_mfma32_request{

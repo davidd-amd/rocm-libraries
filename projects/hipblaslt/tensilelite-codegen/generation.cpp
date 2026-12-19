@@ -101,6 +101,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_dynamic_split3_configuration;
         else if (selection.solution_index == app::k0_stream_k_dynamic_split3_depth64_request.solution_index)
             wide_tile = &app::k0_stream_k_dynamic_split3_depth64_configuration;
+        else if (selection.solution_index == app::k0_stream_k_dynamic_split2_depth128_request.solution_index)
+            wide_tile = &app::k0_stream_k_dynamic_split2_depth128_configuration;
+        else if (selection.solution_index == app::k0_stream_k_dynamic_split3_depth128_request.solution_index)
+            wide_tile = &app::k0_stream_k_dynamic_split3_depth128_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[

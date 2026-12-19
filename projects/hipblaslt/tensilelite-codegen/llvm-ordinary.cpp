@@ -698,8 +698,18 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto& size = launch.route.values.size;
     const auto [a, b] = emit_launch_operands(ir, launch, config.operands);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
+    auto staging_config = config;
+    if (config.lds_staging)
+        staging_config.depth_u = config.lds_staging->block_depth;
+    // Queue indices use the launch packet's DepthU. The reduction can stage smaller contiguous blocks.
+    const auto staging_block = [&](llvm::Value* block) {
+        if (!config.lds_staging)
+            return block;
+        return ir.CreateMul(block, ir.getInt32(config.depth_u / staging_config.depth_u));
+    };
     const auto split = queue.begin_block
-        ? emit_contiguous_k_range(ir, config, size.k, queue.begin_block, queue.end_block)
+        ? emit_contiguous_k_range(ir, staging_config, size.k,
+                                  staging_block(queue.begin_block), staging_block(queue.end_block))
         : emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     const auto intervals = is_k1 ? app::k1_lds_padding_intervals : ordinary_lds_padding_intervals;
@@ -714,13 +724,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
-    const auto banks = kernel::direct_lds_copy(config.operand_copy)
-        ? static_cast<unsigned>(prefetch) + 1 : 2;
-    auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
+    const auto banks = config.lds_staging ? config.lds_staging->banks :
+        kernel::direct_lds_copy(config.operand_copy) ? static_cast<unsigned>(prefetch) + 1 : 2;
+    auto layout = make_ordinary_lds_layout(staging_config, intervals, padding, banks);
     constexpr unsigned gfx942_lds_capacity = 65536;
     if (processor == kernel::target::gfx942 && !is_k1 && config.depth_u > 32 &&
         layout.allocated_bytes > gfx942_lds_capacity)
-        layout = make_ordinary_lds_layout(config, intervals, {0, 0}, banks);
+        layout = make_ordinary_lds_layout(staging_config, intervals, {0, 0}, banks);
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
@@ -784,7 +794,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {
-        acc = emit_lds_reduction(ir, config, layout, size, launch.lane, a, b, split, workitem,
+        acc = emit_lds_reduction(ir, staging_config, layout, size, launch.lane, a, b, split, workitem,
                                  prefetch, staging, publication, tail_staging);
     }
 #else
@@ -919,10 +929,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_tree_pair: symbol = "tensilelite_stream_k5_tree_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
-        case kernel::tile_schedule::stream_k_dynamic_split2: symbol = "tensilelite_stream_k5_split2"; break;
+        case kernel::tile_schedule::stream_k_dynamic_split2:
+            symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split2_depth128" : "tensilelite_stream_k5_split2";
+            break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;
         case kernel::tile_schedule::stream_k_dynamic_split3:
-            symbol = config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
+            symbol = config.depth_u == 128 ? "tensilelite_stream_k5_split3_depth128" :
+                config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
             break;
         }
         break;

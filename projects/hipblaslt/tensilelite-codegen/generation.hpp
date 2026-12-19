@@ -77,6 +77,13 @@ struct operand_layout {
     constexpr bool operator==(const operand_layout&) const = default;
 };
 
+struct lds_staging_geometry {
+    unsigned block_depth;
+    unsigned banks;
+
+    constexpr bool operator==(const lds_staging_geometry&) const = default;
+};
+
 struct configuration {
     std::array<unsigned,2> macro_tile;
     unsigned depth_u;
@@ -97,6 +104,7 @@ struct configuration {
     bool enable_narrow_split_workspace = false;
     epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
     tile_schedule schedule = tile_schedule::ordinary;
+    std::optional<lds_staging_geometry> lds_staging = std::nullopt;
 };
 
 struct request {
@@ -120,6 +128,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.max_workgroup_size!=expected.max_workgroup_size) return "max_workgroup_size";
     if(actual.wave_fragments!=expected.wave_fragments) return "wave_fragments";
     if(actual.schedule!=expected.schedule) return "tile_schedule";
+    if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

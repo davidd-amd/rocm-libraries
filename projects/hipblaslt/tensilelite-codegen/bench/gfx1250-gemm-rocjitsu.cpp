@@ -996,10 +996,38 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         {{"depth64-missing-workspace", 320, 32, 256}, 6, false, change::workspace},
         {{"depth64-fewer-blocks-than-parts", 320, 32, 128}, 6},
     };
+    constexpr fixture depth128_two_part_cases[]{
+        {{"depth128-two-parts-one-value-tail", 320, 32, 129, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"depth128-two-parts-uneven-one-value-tail", 320, 32, 257, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"depth128-two-parts-31-value-tail", 320, 32, 159, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"depth128-two-parts-33-value-tail", 320, 32, 161, 1, 0, 0, 0, 0, -0.5f}, 4},
+        {{"depth128-two-parts-cancellation", 321, 35, 385, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
+    };
+    constexpr fixture depth128_three_part_cases[]{
+        {{"depth128-three-parts-order-witness", 320, 32, 896, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth128-three-parts-batched-one-value-tail", 321, 35, 513, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
+        {{"depth128-three-parts-minimum-blocks", 320, 32, 257, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth128-three-parts-64-value-tail", 320, 32, 320, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth128-three-parts-127-value-tail", 320, 32, 383, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth128-three-parts-uneven-edge", 481, 67, 385, 1, 0, 0, 0, 0, 2, 0.5f}, 11, true},
+    };
+    const auto depth128_grid = 2 * partials;
+    const fixture depth128_rejections[]{
+        {{"depth128-mixed-tiles", 320, 32, 513}, depth128_grid, false, change::mixed_tiles},
+        {{"depth128-incorrect-item-count", 320, 32, 513}, depth128_grid, false, change::wrong_items},
+        {{"depth128-staging-count-in-launch-packet", 320, 32, 513}, depth128_grid, false, change::k_blocks},
+        {{"depth128-missing-queue-workgroup", 320, 32, 513}, depth128_grid - 1, false, change::grid},
+        {{"depth128-missing-workspace", 320, 32, 513}, depth128_grid, false, change::workspace},
+        {{"depth128-fewer-blocks-than-parts", 320, 32, partials == 2 ? 128u : 129u}, depth128_grid},
+    };
     const auto cases = mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
         : depth_u == 64
         ? (rejected ? std::span<const fixture>(depth64_rejections) : std::span<const fixture>(depth64_cases))
+        : depth_u == 128
+        ? (rejected ? std::span<const fixture>(depth128_rejections)
+            : partials == 3 ? std::span<const fixture>(depth128_three_part_cases)
+                            : std::span<const fixture>(depth128_two_part_cases))
         : (rejected ? std::span<const fixture>(invalid_cases)
             : partials == 3 ? std::span<const fixture>(three_part_cases) : std::span<const fixture>(valid_cases));
     for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles] : cases) {
@@ -1014,7 +1042,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             return std::array{begin * depth_u, std::min(args.k, end * depth_u)};
         };
         const auto second_start = block_range(1)[0];
-        const auto last_product = partials == 3 ? block_range(2)[0] : second_start + depth_u;
+        const auto last_product = partials == 3 ? block_range(2)[0]
+            : second_start + (depth_u == 128 ? 32 : depth_u);
         const auto rows = (args.m + geometry.rows - 1) / geometry.rows;
         const auto columns = (args.n + geometry.columns - 1) / geometry.columns;
         const auto tiles = rows * columns * args.batches;
@@ -1093,7 +1122,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         if (mutation == change::wrong_items)
             --schedule.total_items;
         if (mutation == change::k_blocks)
-            ++schedule.iterations_per_tile;
+            schedule.iterations_per_tile = depth_u == 128 ? (args.k + 31) / 32 : iterations + 1;
         const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
         const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
@@ -1974,20 +2003,24 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
 {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto geometry = k0_bench::stream_k::geometry;
-    constexpr k0_bench::workload problem{"stream-k-epilogue", 321, 35, 65, 2,
-                                          0, 0, 0, 0, -0.5f, 0.5f};
-    constexpr unsigned tiles = ((problem.m + geometry.rows - 1) / geometry.rows)
+    const bool depth128 = schedule_name.ends_with("-depth128");
+    const unsigned depth = depth128 ? 128 : 32;
+    const unsigned parts = schedule_name == "split3-depth128" ? 3 : 2;
+    const unsigned k = depth128 ? (parts - 1) * depth + 1 : 65;
+    const k0_bench::workload problem{"stream-k-epilogue", 321, 35, k, 2, 0, 0, 0, 0, -0.5f, 0.5f};
+    const unsigned tiles = ((problem.m + geometry.rows - 1) / geometry.rows)
         * ((problem.n + geometry.columns - 1) / geometry.columns) * problem.batches;
-    constexpr unsigned iterations = (problem.k + 31) / 32;
-    constexpr unsigned grid = 9, parts = 2;
+    const unsigned iterations = (problem.k + depth - 1) / depth;
+    constexpr unsigned grid = 9;
     constexpr std::uint64_t workspace_address = 0x900000;
     constexpr std::uint64_t scale_address = 0xa00000, bias_address = 0xb00000;
     constexpr auto flag_address = k0_bench::stream_k::flag_address;
     constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
     constexpr auto arrival_word = stream_k::gfx950_queue_count * queue_words;
 
-    const unsigned split_tiles = schedule_name == "dynamic" ? 0 : schedule_name == "split2" ? tiles : 3;
-    const stream_k::dynamic_words schedule{iterations, tiles + split_tiles,
+    const unsigned split_tiles = schedule_name == "dynamic" ? 0
+        : schedule_name == "mixed-split2" ? 3 : tiles;
+    const stream_k::dynamic_words schedule{iterations, tiles + (parts - 1) * split_tiles,
         stream_k::hybrid_dynamic | split_tiles, parts, iterations / parts, grid};
     const unsigned workspace_values = split_tiles * parts * geometry.rows * geometry.columns;
     std::vector<std::uint32_t> flags(arrival_word + split_tiles + queue_words, 0x40400000);
@@ -2633,8 +2666,9 @@ int main(int argc, char** argv)
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
         if (argc == 6 && mode == "--gfx950-stream-k-epilogue") {
             const std::string_view schedule = argv[5];
-            if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2")
-                throw std::invalid_argument("expected dynamic, split2 or mixed-split2 Stream-K epilogue");
+            if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2" &&
+                schedule != "split2-depth128" && schedule != "split3-depth128")
+                throw std::invalid_argument("unknown Stream-K epilogue profile");
             check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule);
             return 0;
         }
@@ -2642,9 +2676,14 @@ int main(int argc, char** argv)
                          mode == "--gfx950-stream-k-mixed-split2" || mode == "--gfx950-stream-k-mixed-split2-rejections" ||
                          mode == "--gfx950-stream-k-split3" || mode == "--gfx950-stream-k-split3-rejections" ||
                          mode == "--gfx950-stream-k-split3-depth64" ||
-                         mode == "--gfx950-stream-k-split3-depth64-rejections")) {
+                         mode == "--gfx950-stream-k-split3-depth64-rejections" ||
+                         mode == "--gfx950-stream-k-split2-depth128" ||
+                         mode == "--gfx950-stream-k-split2-depth128-rejections" ||
+                         mode == "--gfx950-stream-k-split3-depth128" ||
+                         mode == "--gfx950-stream-k-split3-depth128-rejections")) {
             const unsigned parts = mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
-            const unsigned depth = mode.starts_with("--gfx950-stream-k-split3-depth64") ? 64 : 32;
+            const unsigned depth = mode.find("-depth128") != mode.npos ? 128
+                : mode.find("-depth64") != mode.npos ? 64 : 32;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
                 mode.starts_with("--gfx950-stream-k-mixed"), parts, depth);
             return 0;

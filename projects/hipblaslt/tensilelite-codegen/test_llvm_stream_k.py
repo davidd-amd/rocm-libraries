@@ -57,7 +57,7 @@ def expected_argument(name, offset, encoding):
     return record
 
 
-def verify_stream_k_object(args, obj, symbol, *, relocatable):
+def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -77,6 +77,8 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable):
                 raise ValueError(f"{symbol} argument {index} changed from {original} to {candidate}")
         raise ValueError(f"{symbol} expected {len(expected)} argument records, got {len(metadata['args'])}")
     descriptor = kernel_descriptor(dump)
+    if depth128 and (descriptor["lds"], descriptor["scratch"]) != (13188, 0):
+        raise ValueError(f"{symbol} did not preserve one 32-K LDS bank with zero scratch")
     for field, value in (
         ("arguments", 216), ("user_sgprs", 13), ("kernarg_pointer", 1),
         ("workgroup_x", 1), ("workgroup_y", 1), ("workgroup_z", 1),
@@ -97,7 +99,8 @@ def verify_named_profile(args, work, profile):
     require_equal_bytes(first.read_bytes(), second.read_bytes(), f"{configuration} repeat assembly")
     obj = first.with_suffix(".o")
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
-    verify_stream_k_object(args, obj, symbol, relocatable=True)
+    depth128 = profile.endswith("-depth128")
+    verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128)
     assembly = first.read_text()
     mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
@@ -105,11 +108,11 @@ def verify_named_profile(args, work, profile):
         expected_counts = (10,)
     if mfma_count not in expected_counts:
         raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
-    if profile in ("tree-pair", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
+    if depth128 or profile in ("tree-pair", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
         for instruction in ("buffer_wbl2 sc1", "buffer_inv sc1", "s_barrier"):
             if instruction not in assembly:
                 raise ValueError(f"{configuration} omitted {instruction} from the peer flag protocol")
-    if profile in ("dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
+    if depth128 or profile in ("dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
         atomic_count = 1 if profile == "dynamic" else 2
         if len(re.findall(r"^\s*(?:s|global|flat)_atomic_inc(?:_u32)? ", assembly, re.M)) != atomic_count:
             raise ValueError(f"{configuration} did not emit {atomic_count} wrapping atomic increments")
@@ -122,13 +125,13 @@ def verify_named_profile(args, work, profile):
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
-        verify_stream_k_object(args, image, symbol, relocatable=False)
+        verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
-        if profile in ("dynamic", "split2", "mixed-split2"):
+        if depth128 or profile in ("dynamic", "split2", "mixed-split2"):
             subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile], check=True, env=env)
-        if profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
+        if depth128 or profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections"], check=True, env=env)
 
 
@@ -154,7 +157,8 @@ def main():
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
-        for profile in ("static", "persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
+        for profile in ("static", "persistent", "tree-pair", "dynamic", "dynamic-pair", "split2",
+                        "mixed-split2", "split3", "split3-depth64", "split2-depth128", "split3-depth128"):
             verify_named_profile(args, work, profile)
         verify_catalog_guard(args, work)
 
