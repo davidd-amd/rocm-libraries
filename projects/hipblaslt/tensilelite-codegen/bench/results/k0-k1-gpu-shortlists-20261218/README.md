@@ -7,7 +7,7 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. The catalog had no solution for skewed K1. | Re-run skewed K1 on the MI350X using CPU GEMM as the reference. [Alola results](#gfx950-results-on-alola) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Time the verified split-accumulator K0 variant. [Alola results](#gfx950-results-on-alola) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | Slurm job reached its time limit before producing a completed receipt. | Repeat the comparison with a longer allocation. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
@@ -524,9 +524,18 @@ Positive paired changes mean the LLVM kernel took more GPU time.
 | Explicit `63943`, 256×256 tile | +184.37% | +181.22% to +187.03% |
 
 MI355X job `68909301` reached its Slurm time limit. Retry `68919154`
-uses the same staged inputs and a longer allocation. MI350X job
-`68919155` verifies and times skewed K1 against CPU GEMM because the
-installed catalog lacks a grouped solution for that fixture.
+uses the same staged inputs and a longer allocation.
+
+MI350X job `68919155` verified all nine skewed K1 records on both
+packed and external routes against CPU GEMM, including the checks
+after timing. The installed catalog lacks a grouped solution for this
+fixture. Pairing by launch position across complete five-round rotations
+gave 100 comparisons per route. Relative to O2 with LTO off, the O1
+profiles took 3.10–3.49% longer on packed records and 2.32% longer on
+external records by paired median. The identical-image median change
+was zero on both routes. The middle half of O2 LTO-on changes reached
+zero on both routes.
+[Relative timing comparisons](gfx950-k1-skewed-position-matched.tsv)
 
 ### Assembly comparison on gfx950
 
@@ -547,9 +556,11 @@ directory at `38e5dc25137` and build with the pinned container from
 
 The linked 64×64 variant with prefetch 1 kept all four MFMA operations
 and both direct-to-LDS loads in the steady loop. The four accumulator
-reads and four writes disappeared from that loop. Slurm job `68919166`
-checks both images on MI350X and times 4096³ against hipBLASLt `63943`
-after correctness passes.
+reads and four writes disappeared from that loop. Both images passed
+the five prefetch fixtures and all 15 workloads on MI350X in job
+`68919166`. The archived runner required a source commit before starting
+timing. Job `68919625` retries the 4096³ comparison with that commit
+recorded and hipBLASLt `63943` as the library reference.
 [Prototype patch](gfx950-split-accumulator-phi.patch) · [LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
 
 ## gfx950 4096³ control
