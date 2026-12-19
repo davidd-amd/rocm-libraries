@@ -8,7 +8,7 @@ commands, image checksums, correctness steps and timing commands.
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
 | MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Repeat split-accumulator K0 timing to resolve the small difference. [Alola results](#gfx950-results-on-alola) |
-| MI355X · gfx950 | 10 K0 + 4 K1 | Slurm job reached its time limit before producing a completed receipt. | Repeat the comparison with a longer allocation. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
+| MI355X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. The catalog had no skewed K1 solution. | Check skewed K1 against CPU GEMM. [Alola results](#gfx950-results-on-alola) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
 ## MI210 results
@@ -523,8 +523,17 @@ Positive paired changes mean the LLVM kernel took more GPU time.
 | Heuristic `62155`, 32×32 tile | −66.02% | −66.30% to −65.77% |
 | Explicit `63943`, 256×256 tile | +184.37% | +181.22% to +187.03% |
 
-MI355X job `68909301` reached its Slurm time limit. Retry `68919154`
-uses the same staged inputs and a longer allocation.
+MI355X retry `68919154` passed the K0 prefetch fixtures, all 15 K0
+workloads, and standard grouped K1 verification and timing on both
+routes. The missing skewed K1 solution set the job's exit status.
+The separate explicit-library 4096³ comparison completed.
+The fastest LLVM arm used the same 64×64 interleaved image as on MI350X.
+Job `68921686` checks and times skewed K1 against CPU GEMM on MI355X.
+
+| MI355X hipBLASLt reference | LLVM paired median change | Middle half of paired changes |
+| --- | ---: | ---: |
+| Heuristic `62155`, 32×32 tile | −65.20% | −65.42% to −65.09% |
+| Explicit `63943`, 256×256 tile | +170.08% | +168.71% to +173.54% |
 
 MI350X job `68919155` verified all nine skewed K1 records on both
 packed and external routes against CPU GEMM, including the checks

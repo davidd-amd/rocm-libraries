@@ -633,7 +633,7 @@ def inspect_conversion(llvm, image, target):
 
 def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmups=0, rounds=0,
                  time_hipblaslt=False, batch_timing=False, hipblaslt_algorithm=None, launcher=(), cpu_only=False,
-                 conversion_image=None):
+                 conversion_image=None, launches_per_sample=None):
     reference_args = ["--cpu-only"] if cpu_only else []
     conversion_args = ["--conversion-image", conversion_image] if conversion_image else []
     library_args = [] if hipblaslt_algorithm is None else ["--hipblaslt-algorithm", str(hipblaslt_algorithm)]
@@ -647,6 +647,8 @@ def capture_case(exe, device, symbol, case, modules, log_path, *, target, warmup
         module_args.append("--time-hipblaslt")
     if batch_timing:
         module_args.append("--batch-timing")
+    if launches_per_sample is not None:
+        module_args.append(f"--launches-per-sample={launches_per_sample}")
     with log_path.open("w") as log:
         proc = subprocess.run([*launcher, exe, "--target", target, *reference_args, *conversion_args, *library_args, str(device), str(warmups), str(rounds),
                                case, symbol, *geometry_args, *module_args],
@@ -889,10 +891,12 @@ def run_benchmark(args):
             text = capture_case(exe, args.device, manifest["symbol"], case, modules, args.output / f"{case}.tsv",
                                 target=target, warmups=args.warmups, rounds=args.rounds, time_hipblaslt=time_hipblaslt,
                                 batch_timing=args.batch_timing, hipblaslt_algorithm=algorithm,
-                                cpu_only=args.cpu_only)
+                                cpu_only=args.cpu_only, launches_per_sample=args.launches_per_sample)
             result = parse_samples(text, args.rounds, timing_profiles, baseline, target)
             if args.batch_timing and "launches_per_sample" not in result:
                 raise ValueError("Missing launch count for batched timing")
+            if args.launches_per_sample is not None and result["launches_per_sample"] != args.launches_per_sample:
+                raise ValueError("Reported launch count differs from --launches-per-sample")
             proven = verification["verified"][case]
             if result["device"] != proven["device"] or result["problem"] != proven["problem"]:
                 raise ValueError("Timed device or workload differs from the correctness comparison")
@@ -1032,12 +1036,19 @@ def main():
                            help="select this installed hipBLASLt solution for the named timing cases")
     benchmark.add_argument("--batch-timing", action="store_true",
                            help="time back-to-back launches with a shared launch count per workload")
+    benchmark.add_argument("--launches-per-sample", type=int, metavar="COUNT",
+                           help="use a fixed count from 1 to 1024 with --batch-timing")
     trace.add_argument("--case", nargs=1, default=["aligned"])
     args = parser.parse_args()
     if getattr(args, "conversion_image", None) and not args.split_workspace:
         parser.error("--conversion-image requires --split-workspace")
     if args.action == "run" and args.cpu_only and args.time_hipblaslt:
         parser.error("--cpu-only cannot be combined with --time-hipblaslt")
+    if args.action == "run" and args.launches_per_sample is not None:
+        if not args.batch_timing:
+            parser.error("--launches-per-sample requires --batch-timing")
+        if not 1 <= args.launches_per_sample <= 1024:
+            parser.error("--launches-per-sample requires a count from 1 to 1024")
     algorithm = getattr(args, "hipblaslt_algorithm", None)
     if algorithm is not None:
         if not 0 <= algorithm <= 2**31 - 1:

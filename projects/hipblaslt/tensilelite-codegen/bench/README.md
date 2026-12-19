@@ -1732,8 +1732,10 @@ Use the original files when replaying an analysis that reads raw samples.
 - **Batched timing.** Add `--batch-timing` to measure back-to-back launches
   with one pair of stream events per sample. The runner doubles the batch
   size on the first generated profile until a sample reaches 1 ms or uses
-  1,024 launches. All profiles use that count and reuse their input and output
-  buffers. The TSV and JSON record `launches_per_sample`. Device and host
+  1,024 launches. Set `--launches-per-sample COUNT` with `--batch-timing`
+  to use the same fixed count across repeat runs. All profiles use that count
+  and reuse their input and output buffers. The TSV and JSON record
+  `launches_per_sample`. Device and host
   times are reported per launch. This is useful for short workloads where
   single-launch measurements vary more.
 - **Decision.** “Wide faster” or “wide slower” means the middle half of paired

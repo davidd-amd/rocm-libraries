@@ -413,7 +413,24 @@ int run(int argc, char** argv) {
         for (int i = 8; i < argc; ++i) argv[i - 2] = argv[i];
         argc -= 2;
     }
+    constexpr int max_launches = 1024;
+    int requested_launches = 0;
+    constexpr std::string_view launch_count_option = "--launches-per-sample=";
+    if (argc > 1) {
+        const std::string_view last(argv[argc - 1]);
+        if (last.starts_with(launch_count_option)) {
+            const auto text = last.substr(launch_count_option.size());
+            const char* end = text.data() + text.size();
+            const auto [parsed, error] = std::from_chars(text.data(), end, requested_launches);
+            if (error != std::errc{} || parsed != end || requested_launches < 1 ||
+                requested_launches > max_launches)
+                throw std::invalid_argument("--launches-per-sample requires a count from 1 to 1024");
+            --argc;
+        }
+    }
     const bool batch_timing = argc > 1 && std::string_view(argv[argc - 1]) == "--batch-timing";
+    if (requested_launches && !batch_timing)
+        throw std::invalid_argument("--launches-per-sample requires --batch-timing");
     const int timing_args_end = argc - batch_timing;
     const bool time_hipblaslt = timing_args_end > 1
         && std::string_view(argv[timing_args_end - 1]) == "--time-hipblaslt";
@@ -421,7 +438,7 @@ int run(int argc, char** argv) {
     if (image_args_end < 8 || (image_args_end - 6) % 2)
         throw std::invalid_argument(
             "expected [--target TARGET] [--cpu-only] [--hipblaslt-algorithm INDEX] [--rocke IMAGE SYMBOL [--rocke-tile SIZE]] DEVICE WARMUPS ROUNDS WORKLOAD SYMBOL LABEL IMAGE [LABEL IMAGE...] "
-            "[--time-hipblaslt] [--batch-timing]");
+            "[--time-hipblaslt] [--batch-timing [--launches-per-sample=COUNT]]");
     const int device = std::stoi(argv[1]);
     const int warmups = std::stoi(argv[2]);
     const int rounds = std::stoi(argv[3]);
@@ -765,11 +782,14 @@ int run(int argc, char** argv) {
     int launches = 1;
     if (batch_timing) {
         constexpr float target_ms = 1.0f;
-        constexpr int max_launches = 1024;
-        while (true) {
-            launch(kernels.front(), true, launches);
-            if (elapsed_ms() >= target_ms || launches == max_launches) break;
-            launches *= 2;
+        if (requested_launches) {
+            launches = requested_launches;
+        } else {
+            while (true) {
+                launch(kernels.front(), true, launches);
+                if (elapsed_ms() >= target_ms || launches == max_launches) break;
+                launches *= 2;
+            }
         }
         std::cout << "launches_per_sample\t" << launches << '\n';
     }
