@@ -55,6 +55,8 @@ struct fragment_grid {
 
 enum class contiguous_axis { free, reduction };
 enum class storage_order { strided, col16_4r8 };
+enum class operand_encoding { mfma_operand, fp8_fnuz };
+enum class epilogue_fields { scale_bias_activation, alpha_beta };
 enum class ab_format { f16, bf16 };
 enum class cd_format { f32, f16, bf16 };
 
@@ -63,6 +65,10 @@ struct operand_layout {
     contiguous_axis b = contiguous_axis::free;
     storage_order a_order = storage_order::strided;
     storage_order b_order = storage_order::strided;
+    std::array<operand_encoding, 2> encodings{};
+    constexpr bool mixed_fp8() const {
+        return encodings[0] == operand_encoding::fp8_fnuz || encodings[1] == operand_encoding::fp8_fnuz;
+    }
 
     constexpr bool preshuffled() const {
         return a_order != storage_order::strided || b_order != storage_order::strided;
@@ -88,6 +94,7 @@ struct configuration {
     cd_format cd = cd_format::f32;
     ab_format ab = ab_format::f16;
     bool enable_narrow_split_workspace = false;
+    epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
 };
 
 struct request {

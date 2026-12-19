@@ -713,6 +713,36 @@ def verify_gfx90a_split_catalog(args, work, env):
             raise ValueError(f"two-plane catalog accepted invalid options {options!r}")
 
 
+def verify_gfx942_unscaled_fp8(args, work, expected, env):
+    skipped = {"AddressScaleAlphaVec", "bias", "biasType", "StrideBias",
+               "activationType", "activationAlpha", "activationBeta"}
+    for side in ("a", "b"):
+        dtype = {side.upper(): "fp8", "C": "f16", "D": "f16"}
+        fields = []
+        for argument in expected["args"]:
+            name = argument["name"]
+            if name in skipped:
+                continue
+            field = {**argument, "value_type": dtype.get(name, argument["value_type"])}
+            if name.startswith("batchOffset"):
+                field["offset"] = str(int(argument["offset"]) - 36)
+            fields.append(field)
+        metadata = {**expected, "args": fields,
+                    "kernel": {**expected["kernel"], "kernarg_segment_size": "136",
+                               "max_flat_workgroup_size": "128"}}
+        source, repeated = (work / f"fp8-{side}-{name}.s" for name in ("first", "repeat"))
+        command = [args.program, "--emit-config", f"k0-32x16-mfma16-fp8-{side}", "--target"]
+        for output in (source, repeated):
+            subprocess.run([*command, "gfx942", "--output", output], check=True, env=env)
+        assembly = verify_cdna_pair(args, source, repeated, metadata, 136, None, target="gfx942")
+        if not re.search(rb"\bv_cvt_f32_fp8", assembly):
+            raise ValueError("gfx942 FNUZ input did not widen through LLVM's native converter")
+        rejected = work / f"fp8-{side}-invalid-target.s"
+        result = subprocess.run([*command, "gfx950", "--output", rejected], capture_output=True, env=env)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError("gfx950 accepted the gfx942 FNUZ encoding")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -745,6 +775,7 @@ def run_cdna_checks(args, work):
     verify_gfx90a_catalog_target(args, work, env)
     verify_gfx942_catalog_target(args, work, env, expected)
     verify_gfx942_preshuffled_a(args, work, expected, env)
+    verify_gfx942_unscaled_fp8(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

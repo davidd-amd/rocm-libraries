@@ -7,7 +7,7 @@
 
 namespace tensilelite::app {
 
-inline constexpr std::array<codegen::Argument, 29> gemm_launch_fields{{
+inline constexpr std::array<codegen::Argument, 22> gemm_base_launch_fields{{
     {"Gemm info", codegen::Value::U32},
     {"kernel info0", codegen::Value::U32},
     {"kernel info1", codegen::Value::U32},
@@ -30,6 +30,9 @@ inline constexpr std::array<codegen::Argument, 29> gemm_launch_fields{{
     {"strideD1", codegen::Value::U32},
     {"strideC0", codegen::Value::U32},
     {"strideC1", codegen::Value::U32},
+}};
+
+inline constexpr std::array<codegen::Argument, 7> gemm_optional_output_launch_fields{{
     {"AddressScaleAlphaVec", codegen::Value::F32Pointer},
     {"bias", codegen::Value::VoidPointer},
     {"biasType", codegen::Value::U32},
@@ -38,5 +41,12 @@ inline constexpr std::array<codegen::Argument, 29> gemm_launch_fields{{
     {"activationBeta", codegen::Value::F32},
     {"activationType", codegen::Value::U32},
 }};
+
+inline constexpr auto gemm_launch_fields = [] {
+    std::array<codegen::Argument, gemm_base_launch_fields.size() + gemm_optional_output_launch_fields.size()> fields{};
+    const auto next = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
+    std::copy(gemm_optional_output_launch_fields.begin(), gemm_optional_output_launch_fields.end(), next);
+    return fields;
+}();
 
 }

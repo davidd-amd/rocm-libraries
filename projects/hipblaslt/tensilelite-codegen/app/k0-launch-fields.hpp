@@ -38,6 +38,21 @@ constexpr auto k0_argument_layout(codegen::Value ab, codegen::Value cd) {
     return codegen::make_packed_launch_argument_layout(fields);
 }
 
+constexpr auto unscaled_fp8_launch_layout(matrix_launch_field side) {
+    std::array<codegen::Argument, gemm_base_launch_fields.size() + pointer_array_launch_fields.size()> fields{};
+    const auto next = std::copy(gemm_base_launch_fields.begin(), gemm_base_launch_fields.end(), fields.begin());
+    std::copy(pointer_array_launch_fields.begin(), pointer_array_launch_fields.end(), next);
+    fields[static_cast<std::size_t>(side)].type = codegen::Value::FP8FnuzPointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = codegen::Value::F16Pointer;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = codegen::Value::F16Pointer;
+    return codegen::make_packed_launch_argument_layout(fields);
+}
+
+inline constexpr auto k0_fp8_a_layout = unscaled_fp8_launch_layout(matrix_launch_field::a);
+inline constexpr auto k0_fp8_b_layout = unscaled_fp8_launch_layout(matrix_launch_field::b);
+static_assert(k0_fp8_a_layout.segment_bytes == 136 && k0_fp8_b_layout.segment_bytes == 136);
+static_assert(k0_fp8_a_layout.slots.size() == 26 && k0_fp8_a_layout.find("batchOffsetD").offset == 104);
+
 static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::a)].name == "A");
 static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::b)].name == "B");
 static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::d)].name == "D");

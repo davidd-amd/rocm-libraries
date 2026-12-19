@@ -63,7 +63,7 @@ llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
 
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
                          llvm::Value* header, llvm::Value* packed_gsu,
-                         unsigned maximum_alignment) {
+                         unsigned maximum_alignment, kernel::epilogue_fields epilogue) {
     const auto value_type = [&](Value type) -> llvm::Type* {
         switch (type) {
         case Value::U32: return ir.getInt32Ty();
@@ -83,6 +83,19 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot->offset));
         return ir.CreateAlignedLoad(value_type(slot->argument.type), address, llvm::Align(alignment), name);
     };
+    const auto output = [&]() -> output_parameters {
+        auto* alpha = load("alpha");
+        auto* beta = load("beta");
+        if (epilogue == kernel::epilogue_fields::alpha_beta) {
+            auto* no_pointer = llvm::ConstantPointerNull::get(ir.getPtrTy(1));
+            auto* zero = ir.getInt32(0);
+            auto* zero_float = llvm::ConstantFP::get(ir.getFloatTy(), 0.0);
+            return {alpha, beta, no_pointer, no_pointer, zero, zero, zero, zero_float, zero_float};
+        }
+        return {alpha, beta, load("AddressScaleAlphaVec"), load("bias"),
+                load("biasType"), load("StrideBias"), load("activationType"),
+                load("activationAlpha"), load("activationBeta")};
+    };
     return {
         header, packed_gsu,
         {load("SizesFree0"), load("SizesFree1"), load("SizesSum0"), load("SizesFree2")},
@@ -90,9 +103,7 @@ arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernar
         {load("B"), load("strideB0"), load("strideB1")},
         {load("C"), load("strideC0"), load("strideC1")},
         {load("D"), load("strideD0"), load("strideD1")},
-        {load("alpha"), load("beta"), load("AddressScaleAlphaVec"), load("bias"),
-         load("biasType"), load("StrideBias"), load("activationType"),
-         load("activationAlpha"), load("activationBeta")}
+        output()
     };
 }
 

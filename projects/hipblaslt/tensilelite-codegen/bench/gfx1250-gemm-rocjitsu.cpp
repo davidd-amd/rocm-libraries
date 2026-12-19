@@ -315,6 +315,125 @@ void encode_bf16_inputs(k0_bench::problem& data)
             bits = encode_narrow(decode_narrow(bits, matrix_storage::f16), matrix_storage::bf16);
 }
 
+float decode_fp8_fnuz(std::uint8_t value) {
+    if (value == 0x80)
+        return std::numeric_limits<float>::quiet_NaN();
+    const unsigned exponent = (value >> 3) & 0xf, fraction = value & 7;
+    const float decoded = exponent == 0
+        ? std::ldexp(static_cast<float>(fraction), -10)
+        : std::ldexp(static_cast<float>(8 + fraction), static_cast<int>(exponent) - 11);
+    return (value & 0x80) ? -decoded : decoded;
+}
+
+enum class fp8_control { correct, wrong_width, wrong_format };
+
+std::uint8_t encode_ocp_counterexample(std::uint8_t fnuz) {
+    const auto magnitude = fnuz & 0x7f;
+    if (magnitude == 0)
+        return 0;
+    const auto equivalent = magnitude < 16 ? magnitude / 2 : magnitude - 8;
+    return static_cast<std::uint8_t>((fnuz & 0x80) | equivalent);
+}
+
+void check_shared_mixed_fp8(const char* profile, const char* image, const char* symbol, bool fp8_a,
+                            unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control) {
+    constexpr std::array<std::uint8_t, 13> codes{0x00, 0x08, 0x0a, 0x0e, 0x12, 0x40, 0x4e,
+                                                0x51, 0x58, 0x88, 0x8a, 0xc2, 0xd1};
+    const unsigned ld_c = m + 4, ld_d = m + 8;
+    const unsigned tile_k = (k + 63) / 64 * 64;
+    const auto batch_a = m * tile_k + 32, batch_b = n * tile_k + 32;
+    const auto batch_c = ld_c * n + 16, batch_d = ld_d * n + 16;
+    std::vector<std::uint8_t> a_narrow(batch_a * batches), b_narrow(batch_b * batches);
+    std::vector<std::uint16_t> a_half(batch_a * batches), b_half(batch_b * batches);
+    const auto logical_half = [](unsigned batch, unsigned free, unsigned reduction) {
+        return 0.125f * static_cast<float>(
+            static_cast<int>((batch*7 + free*5 + reduction*3 + free*reduction) % 17) - 8);
+    };
+    for (unsigned batch = 0; batch < batches; ++batch) {
+        for (unsigned i = 0; i < m; ++i)
+            for (unsigned j = 0; j < k; ++j) {
+                const auto idx = batch*batch_a + i + j*m;
+                a_narrow[idx] = codes[(batch*11 + i*3 + j*7 + i*j) % codes.size()];
+                a_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
+            }
+        for (unsigned i = 0; i < n; ++i)
+            for (unsigned j = 0; j < k; ++j) {
+                const auto idx = batch*batch_b + j + i*tile_k;
+                b_narrow[idx] = codes[(batch*9 + i*5 + j*7 + i*j) % codes.size()];
+                b_half[idx] = encode_narrow(logical_half(batch, i, j), matrix_storage::f16);
+            }
+    }
+    constexpr float alpha = 1.25f, beta = 0.5f, guard = -256.0f;
+    constexpr unsigned padding = 8;
+    std::vector<float> c(batch_c * batches, guard), d(batch_d * batches + 2 * padding, guard);
+    auto expected = d;
+    for (unsigned batch = 0; batch < batches; ++batch)
+        for (unsigned column = 0; column < n; ++column)
+            for (unsigned row = 0; row < m; ++row) {
+                float dot = 0;
+                for (unsigned reduction = 0; reduction < k; ++reduction) {
+                    const auto a = fp8_a ? decode_fp8_fnuz(a_narrow[batch*batch_a + row + reduction*m])
+                                         : logical_half(batch, row, reduction);
+                    const auto b = fp8_a ? logical_half(batch, column, reduction)
+                                         : decode_fp8_fnuz(b_narrow[batch*batch_b + reduction + column*tile_k]);
+                    dot += a*b;
+                }
+                const float cv = k0_bench::c_value(batch, row, column);
+                c[batch*batch_c + row + column*ld_c] = cv;
+                expected[padding + batch*batch_d + row + column*ld_d] =
+                    rounded_output(alpha * dot + cv*beta, matrix_storage::f16);
+            }
+    auto& narrow = fp8_a ? a_narrow : b_narrow;
+    auto& half = fp8_a ? a_half : b_half;
+    if (control == fp8_control::wrong_width)
+        std::ranges::transform(narrow, half.begin(), [](auto code) {
+            return encode_narrow(decode_fp8_fnuz(code), matrix_storage::f16);
+        });
+    if (control == fp8_control::wrong_format)
+        std::ranges::transform(narrow, narrow.begin(), encode_ocp_counterexample);
+
+    const unsigned grid = ((m + 31)/32) * ((n + 15)/16) * batches;
+    const k0_bench::launch_args common{
+        .groups=grid, .m=m, .n=n, .batches=batches, .k=k,
+        .a=a_base, .b=b_base, .stride_a=m, .batch_a=batch_a, .stride_b=tile_k, .batch_b=batch_b,
+        .alpha=alpha, .beta=beta, .d=d_base+padding*sizeof(std::uint16_t), .c=c_base,
+        .stride_d=ld_d, .batch_d=batch_d, .stride_c=ld_c, .batch_c=batch_c,
+    };
+    std::array<std::byte, 136> packet{};
+    std::memcpy(packet.data(), &common, offsetof(k0_bench::launch_args, optional));
+    unsigned differing = 0;
+    const bool use_fp8_upload = control != fp8_control::wrong_width;
+    replay(profile, image, symbol, packet, grid, 128, [&](const auto& upload) {
+        upload(fp8_a && use_fp8_upload ? std::as_bytes(std::span(a_narrow)) : std::as_bytes(std::span(a_half)), a_base);
+        upload(!fp8_a && use_fp8_upload ? std::as_bytes(std::span(b_narrow)) : std::as_bytes(std::span(b_half)), b_base);
+        upload_output(upload, c, c_base, matrix_storage::f16);
+        upload_output(upload, d, d_base, matrix_storage::f16);
+    }, [&](const auto& read) {
+        for (std::size_t i = 0; i < d.size(); ++i) {
+            const auto actual = read_output(read, d_base + i*sizeof(std::uint16_t), matrix_storage::f16);
+            if (actual == expected[i])
+                continue;
+            const auto local = (i >= padding ? (i - padding) % batch_d : batch_d);
+            const bool active = i >= padding && i < padding + batch_d*batches
+                && local/ld_d < n && local%ld_d < m;
+            if (!active || control == fp8_control::correct)
+                throw std::runtime_error("shared unscaled FP8 mismatch at D slot " + std::to_string(i)
+                    + ": expected " + std::to_string(expected[i]) + ", observed " + std::to_string(actual));
+            ++differing;
+        }
+    }, ROCJITSU_CODE_TARGET_GFX942);
+    if (control == fp8_control::correct) {
+        std::cout << "FNUZ " << (fp8_a ? 'A' : 'B') << " " << m << "x" << n << "x" << k
+                  << ", " << batches << " batches: " << m*n*batches << " F16 outputs and "
+                  << d.size() - m*n*batches << " guards match\n";
+        return;
+    }
+    if (!differing)
+        throw std::runtime_error("incorrect FP8 operand storage unexpectedly matched");
+    std::cout << (control == fp8_control::wrong_width ? "two-byte FP16 storage" : "OCP E4M3 encoding")
+              << " rejected numerically at " << differing << " active D slots, all guards intact\n";
+}
+
 struct gemm_replay_options
 {
     bool pointer_array = false;
@@ -1727,6 +1846,17 @@ int main(int argc, char** argv)
         }
         if (argc == 5 && mode == "--gfx942-preshuffled-a") {
             check_preshuffled_a(argv[1], argv[2], argv[3]);
+            return 0;
+        }
+        if (argc == 6 && mode == "--gfx942-shared-fp8") {
+            const std::string_view side = argv[5];
+            if (side != "a" && side != "b")
+                throw std::invalid_argument("expected FP8 operand a or b");
+            const bool fp8_a = side == "a";
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::correct);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 40, 19, 129, 2, fp8_control::correct);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::wrong_width);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::wrong_format);
             return 0;
         }
         if ((argc == 10 || argc == 12) && mode == "--k0-operand-layout") {

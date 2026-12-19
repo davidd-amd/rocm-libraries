@@ -56,25 +56,36 @@ wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned thread
     return {tile, columns, static_cast<unsigned>(slice), read};
 }
 
+llvm::Type* operand_memory_type(ir_builder& ir, kernel::operand_encoding encoding) {
+    if (encoding == kernel::operand_encoding::fp8_fnuz)
+        return ir.getInt8Ty();
+    return ir.getHalfTy();
+}
+
 llvm::Value* load_operand(ir_builder& ir, llvm::Value* matrix_base, llvm::Value* index,
-                          llvm::Value* valid)
+                          llvm::Value* valid, kernel::operand_encoding encoding)
 {
     auto* before = ir.GetInsertBlock();
     auto* function = before->getParent();
     auto* read = llvm::BasicBlock::Create(ir.getContext(), "operand.read", function);
     auto* join = llvm::BasicBlock::Create(ir.getContext(), "operand.join", function);
-    auto* half = ir.getHalfTy();
+    auto* element = operand_memory_type(ir, encoding);
     ir.CreateCondBr(valid, read, join);
 
     ir.SetInsertPoint(read);
-    auto* address = ir.CreateGEP(half, matrix_base, index);
-    auto* loaded = ir.CreateAlignedLoad(half, address, llvm::Align(2));
+    auto* address = ir.CreateGEP(element, matrix_base, index);
+    auto* loaded = ir.CreateAlignedLoad(element, address, llvm::Align(element->getScalarSizeInBits() / 8));
     ir.CreateBr(join);
 
     ir.SetInsertPoint(join);
-    auto* result = ir.CreatePHI(half, 2);
-    result->addIncoming(llvm::Constant::getNullValue(half), before);
+    auto* result = ir.CreatePHI(element, 2);
+    result->addIncoming(llvm::Constant::getNullValue(element), before);
     result->addIncoming(loaded, read);
+    if (encoding == kernel::operand_encoding::fp8_fnuz) {
+        auto* bits = ir.CreateZExt(result, ir.getInt32Ty());
+        auto* wide = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_cvt_f32_fp8, {}, {bits, ir.getInt32(0)});
+        return ir.CreateFPTrunc(wide, ir.getHalfTy());
+    }
     return result;
 }
 

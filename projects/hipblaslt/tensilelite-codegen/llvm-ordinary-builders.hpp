@@ -92,7 +92,11 @@ llvm::Function* create_entry(llvm::Module& module, std::string_view symbol,
                              const kernel::configuration& config, kernel::target processor);
 arguments load_arguments(ir_builder& ir, layout_view layout, llvm::Value* kernarg,
                          llvm::Value* header, llvm::Value* packed_gsu,
-                         unsigned maximum_alignment = 8);
+                         unsigned maximum_alignment = 8,
+                         kernel::epilogue_fields epilogue = kernel::epilogue_fields::scale_bias_activation);
+llvm::Type* operand_memory_type(ir_builder& ir, kernel::operand_encoding encoding);
+llvm::Value* load_operand(ir_builder& ir, llvm::Value* base, llvm::Value* index, llvm::Value* valid,
+                          kernel::operand_encoding encoding = kernel::operand_encoding::mfma_operand);
 llvm::Value* launch_valid(ir_builder& ir, const arguments& args);
 llvm::Value* emit_effective_k(ir_builder& ir, llvm::Value* k, llvm::Value* alpha);
 kernel::generated attach_abi(std::string assembly, std::string_view symbol,

@@ -132,7 +132,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                     {source, lds, ir.getInt32(elements_per_load * ordinary_element_bytes),
                      ir.getInt32(0), ir.getInt32(0)});
             } else if (scalar) {
-                tile[side].push_back(load_operand(ir, matrix.base, address, valid));
+                tile[side].push_back(load_operand(ir, matrix.base, address, valid, config.operands.encodings[side]));
             } else if (partial_k) {
                 // The wide-path guard already proves a complete M/N tile.
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);

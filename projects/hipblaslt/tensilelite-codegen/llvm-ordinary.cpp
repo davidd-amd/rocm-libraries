@@ -92,13 +92,14 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
     return {route, lane};
 }
 
-std::array<matrix_view, 2> emit_launch_operands(ir_builder& ir, const gemm_launch& launch) {
+std::array<matrix_view, 2> emit_launch_operands(ir_builder& ir, const gemm_launch& launch,
+                                               kernel::operand_layout storage) {
     const auto& [route, lane] = launch;
     const auto& args = route.values;
     auto* used = ir.CreateICmpNE(args.size.k, ir.getInt32(0));
-    return {batch_base(ir, args.a, ir.getHalfTy(), lane.batch,
+    return {batch_base(ir, args.a, operand_memory_type(ir, storage.encodings[0]), lane.batch,
                        route.pointer_array, route.batch_offsets[0], used),
-            batch_base(ir, args.b, ir.getHalfTy(), lane.batch,
+            batch_base(ir, args.b, operand_memory_type(ir, storage.encodings[1]), lane.batch,
                        route.pointer_array, route.batch_offsets[1], used)};
 }
 
@@ -176,7 +177,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
                                     entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
                                     tile_count, routes, instruction);
     const auto& size = launch.route.values.size;
-    const auto [a, b] = emit_launch_operands(ir, launch);
+    const auto [a, b] = emit_launch_operands(ir, launch, config.operands);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
     const auto split = emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
