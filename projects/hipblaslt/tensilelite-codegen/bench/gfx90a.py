@@ -128,6 +128,13 @@ K0_DIRECT_LARGE_TILES = {
 }
 K0_WIDE_TILES = (K0_WIDE_TILE, K0_WIDE_TILE_256, *K0_MULTIFRAGMENT_TILES.values(),
                  *K0_LARGE_TILES.values(), *K0_DIRECT_LARGE_TILES.values())
+K0_ORIGAMI_TILE_EXTENTS = (32, 64, 96, 128)
+K0_ORIGAMI_TILES = tuple({"macro_tile": [rows, columns], "threads": 256}
+                         for rows in K0_ORIGAMI_TILE_EXTENTS for columns in K0_ORIGAMI_TILE_EXTENTS)
+K0_ORIGAMI_LARGE_TILES = tuple({"macro_tile": [32 * m, 32 * n], "threads": 256}
+                              for m in range(1, 9) for n in range(1, 9)
+                              if max(m, n) > 4 and m * n <= 16)
+K0_PADDED_MFMA32_TILES = (*K0_WIDE_TILES, *K0_ORIGAMI_TILES, *K0_ORIGAMI_LARGE_TILES)
 K0_WIDE_TILE_B_PADDING = 32
 K0_WIDE_TILE_PADDING_SWEEP = range(0, 97, 8)
 
@@ -145,7 +152,7 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     wave32 = target in WAVE32_TARGETS
     if wave32:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": "128", "wavefront_size": "32"}
-    if geometry in K0_WIDE_TILES:
+    if geometry in K0_PADDED_MFMA32_TILES:
         expected_kernel = expected_kernel | {"max_flat_workgroup_size": str(geometry["threads"])}
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -158,7 +165,7 @@ def inspect_image(llvm, image, reference, target, *, lds_layout="padded", geomet
     preload_length = 0 if wave32 else 10 if target == "gfx90a" else 11
     if (descriptor["arguments"], descriptor["preload_length"], descriptor["preload_offset"]) != (176, preload_length, 0):
         raise ValueError(f"{image.name} has an unexpected {target} kernel descriptor")
-    if geometry in K0_WIDE_TILES:
+    if geometry in K0_PADDED_MFMA32_TILES:
         # DepthU is 32 FP16 values. A pads each 128 bytes; B pads each 256 bytes.
         rows, columns = geometry["macro_tile"]
         a_bytes, b_bytes = rows * 64, columns * 64

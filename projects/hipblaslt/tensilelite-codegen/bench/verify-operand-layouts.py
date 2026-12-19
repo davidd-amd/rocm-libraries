@@ -15,6 +15,7 @@ k0_benchmark = import_module("gfx90a")
 k1_benchmark = import_module("gfx90a-k1")
 
 LAYOUTS = ("a-free", "b-k", "a-free-b-k")
+ORIGAMI_LAYOUTS = ("default", *LAYOUTS)
 SOURCE = Path(__file__).resolve().parent.parent
 
 
@@ -37,6 +38,22 @@ def experiments_for(target, layouts, base_tiles_only):
                 yield "k0-64x64-256-mfma32", layout, depth, 64, 64
 
 
+def origami_experiments(layouts):
+    for geometry in k0_benchmark.K0_ORIGAMI_TILES:
+        rows, columns = geometry["macro_tile"]
+        for prefetch in (0, 1, 2):
+            for layout in layouts:
+                yield f"k0-{rows}x{columns}-256-mfma32", layout, prefetch, rows, columns
+
+
+def large_origami_experiments(layouts):
+    for geometry in k0_benchmark.K0_ORIGAMI_LARGE_TILES:
+        rows, columns = geometry["macro_tile"]
+        tile_layouts = layouts or (ORIGAMI_LAYOUTS if {rows, columns} == {64, 256} else ("default",))
+        for layout in tile_layouts:
+            yield f"k0-{rows}x{columns}-256-mfma32", layout, 2, rows, columns
+
+
 def verify_layout(args, experiment):
     config, layout, prefetch, rows, columns = experiment
     kernel = config.partition("-")[0]
@@ -45,7 +62,7 @@ def verify_layout(args, experiment):
     artifacts = tuple(output / f"kernel.{suffix}" for suffix in ("s", "o", "hsaco"))
     repeat = tuple(output / f"repeat.{suffix}" for suffix in ("s", "o", "hsaco"))
     command = [args.generator, "--emit-config", config, "--target", args.target]
-    options = ("--operand-layout", layout)
+    options = () if layout == "default" else ("--operand-layout", layout)
     if args.precision:
         ab, cd = args.precision
         if ab == "bf16":
@@ -59,6 +76,8 @@ def verify_layout(args, experiment):
     hashes = tuple(k0_benchmark.digest(path) for path in artifacts)
     if hashes != tuple(k0_benchmark.digest(path) for path in repeat):
         raise ValueError(f"{output.name} produced different bytes on a second build")
+    for path in repeat:
+        path.unlink()
 
     if args.target == "gfx1250":
         tile = 32 if kernel == "k0" else 16
@@ -104,8 +123,13 @@ def main():
     parser.add_argument("--sim", type=Path, required=True)
     parser.add_argument("--target", choices=k0_benchmark.TARGETS, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--layout", choices=LAYOUTS, action="append",
+    parser.add_argument("--layout", choices=ORIGAMI_LAYOUTS, action="append",
                         help="select a stored layout, repeat to select multiple layouts")
+    origami = parser.add_mutually_exclusive_group()
+    origami.add_argument("--origami-tiles", action="store_true",
+                         help="verify gfx950 256-thread MFMA32 tiles with up to four fragments per axis")
+    origami.add_argument("--origami-large-tiles", action="store_true",
+                         help="verify gfx950 256-thread MFMA32 tiles with more than four fragments on one axis")
     parser.add_argument("--base-tiles-only", action="store_true",
                         help="limit verification to the base K0 and K1 tile shapes")
     parser.add_argument("--precision", nargs=2, metavar=("AB", "CD"),
@@ -117,8 +141,17 @@ def main():
     if args.precision and (args.precision[0] not in ("f16", "bf16")
                            or args.precision[1] not in ("f32", "f16", "bf16")):
         parser.error("--precision expects A/B f16 or bf16, and C/D f32, f16 or bf16")
-    layouts = tuple(dict.fromkeys(args.layout)) if args.layout else LAYOUTS
-    experiments = tuple(experiments_for(args.target, layouts, args.base_tiles_only))
+    if (args.origami_tiles or args.origami_large_tiles) and (
+            args.target != "gfx950" or args.base_tiles_only or args.precision):
+        parser.error("Origami verification requires gfx950 and the default precision")
+    default_layouts = ORIGAMI_LAYOUTS if args.origami_tiles else LAYOUTS
+    layouts = tuple(dict.fromkeys(args.layout)) if args.layout else default_layouts
+    if args.origami_tiles:
+        experiments = tuple(origami_experiments(layouts))
+    elif args.origami_large_tiles:
+        experiments = tuple(large_origami_experiments(layouts if args.layout else ()))
+    else:
+        experiments = tuple(experiments_for(args.target, layouts, args.base_tiles_only))
     try:
         args.output.mkdir(parents=True)
         with ThreadPoolExecutor(args.jobs) as pool:

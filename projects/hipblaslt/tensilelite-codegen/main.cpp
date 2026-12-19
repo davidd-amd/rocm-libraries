@@ -185,7 +185,21 @@ int main(int argc,char** argv) {
             if (config == "k0-128x128-512-mfma32") return app::k0_128x128_512_mfma32_request;
             if (config == "k0-256x128-512-mfma32") return app::k0_256x128_512_mfma32_request;
             if (config == "k0-256x256-1024-mfma32") return app::k0_256x256_1024_mfma32_request;
-            return std::nullopt;
+            constexpr std::string_view prefix = "k0-", suffix = "-256-mfma32";
+            if (!config.starts_with(prefix) || !config.ends_with(suffix))
+                return std::nullopt;
+            const auto tile = config.substr(prefix.size(), config.size() - prefix.size() - suffix.size());
+            const auto separator = tile.find('x');
+            if (separator == std::string_view::npos)
+                return std::nullopt;
+            unsigned rows{}, columns{};
+            const auto* split = tile.data() + separator;
+            const auto* end = tile.data() + tile.size();
+            const auto m = std::from_chars(tile.data(), split, rows);
+            const auto n = std::from_chars(split + 1, end, columns);
+            if (m.ec != std::errc{} || m.ptr != split || n.ec != std::errc{} || n.ptr != end)
+                return std::nullopt;
+            return app::k0_origami_request(rows, columns);
         }();
         if (mfma32_request && output->processor == tensilelite::kernel::target::gfx950) {
             auto request = *mfma32_request;

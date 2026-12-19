@@ -190,7 +190,7 @@ const Value& required_geometry(const std::optional<Value>& selected,
 }
 
 struct catalog_request {
-    const char* configuration;
+    std::string configuration;
     kernel::request request;
 };
 
@@ -224,16 +224,19 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         std::pair{"k0-256x128-512-mfma32", &k0_256x128_512_mfma32_request},
         std::pair{"k0-256x256-1024-mfma32", &k0_256x256_1024_mfma32_request}
     };
-    const auto matches = [&](const auto& candidate) {
-        const auto& config = *candidate.second->options;
+    const auto matches = [&](const kernel::configuration& config) {
         return std::cmp_equal(tile_m, config.macro_tile[0]) && std::cmp_equal(tile_n, config.macro_tile[1]) &&
             std::ranges::equal(workgroup, config.workgroup, std::cmp_equal<int, unsigned>) &&
             std::ranges::equal(instruction | std::views::take(3), config.mfma, std::cmp_equal<int, unsigned>);
     };
-    const auto geometry = std::ranges::find_if(candidates, matches);
-    if (geometry == candidates.end())
+    const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
+        return matches(*candidate.second->options);
+    });
+    const auto origami = k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n));
+    if (geometry == candidates.end() &&
+        (!origami || !matches(*origami->options)))
         throw std::runtime_error("Unsupported K0 YAML macro tile, workgroup, or matrix instruction");
-    auto request = *geometry->second;
+    auto request = geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
     if (!std::cmp_equal(depth, config.depth_u) && !(depth == 64 && supports_k0_depth64(request.solution_index)))
         throw std::runtime_error("Unsupported K0 depth_u");
@@ -251,7 +254,10 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     if (const auto threads = selected.threads ? selected.threads : defaults.threads;
         threads && !std::cmp_equal(*threads, config.max_workgroup_size))
         throw std::runtime_error("Unsupported K0 NumThreads");
-    return {geometry->first, request};
+    const auto name = geometry == candidates.end()
+        ? "k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32"
+        : geometry->first;
+    return {name, request};
 }
 
 k0_yaml_library read_catalog(const char* path, unsigned& warnings) {

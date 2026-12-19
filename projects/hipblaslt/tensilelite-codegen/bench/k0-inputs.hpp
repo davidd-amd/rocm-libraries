@@ -36,6 +36,8 @@ constexpr bool valid_gfx950_geometry(launch_geometry shape) {
         tensilelite::app::k0_128x128_512_mfma32_configuration, tensilelite::app::k0_256x128_512_mfma32_configuration,
         tensilelite::app::k0_256x256_1024_mfma32_configuration,
     };
+    if (shape.threads == 256 && tensilelite::app::valid_k0_origami_tile(shape.rows, shape.columns))
+        return true;
     for (const auto& config : configurations) {
         if (shape == launch_geometry{config.macro_tile[0], config.macro_tile[1], config.max_workgroup_size})
             return true;

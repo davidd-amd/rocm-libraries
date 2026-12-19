@@ -189,7 +189,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
     const auto staging = id == kernel::configuration_id::k0 && config.depth_u == 32
-        && !bf16_mfma32 && config.operands == kernel::operand_layout{}
+        && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
 #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
     const bool early_publish = processor == kernel::target::gfx90a

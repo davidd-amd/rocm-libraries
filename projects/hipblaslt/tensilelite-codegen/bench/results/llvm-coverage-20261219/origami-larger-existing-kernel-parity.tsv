@@ -1,0 +1,23 @@
+LTO	config	target	options	status	assembly_sha256_or_diagnostic
+on	k0	gfx950	default	assembly parity	1eff0f9331ebc3ff96dbe1de10f3edc6202758a96af0a7842f2ccb98e88e8469
+on	k1	gfx950	default	assembly parity	26ab2367912daa33299af4660a312c707979809201753c121f54ebeeb4b9b69e
+on	k0-16x16	gfx950	default	assembly parity	93d2d666be5573af7b8c18814c248ca639bb2553eb21a7da961151d26e715254
+on	k0	gfx90a	default	assembly parity	82711c940832dc770d569ec5a654fb7daf4b78f4d6ccf6e41fab9bd14bec5095
+on	k1	gfx90a	default	assembly parity	2fd88c349b1b66e43d8065e85aa4ed37bc203c8e18a8f215ca99ca1640cd8bfe
+on	k0	gfx942	default	assembly parity	a475de343cb2bab07d06deb701ce73538d7515b86246a2987caf8d0bdb8f8ec3
+on	k1	gfx942	default	assembly parity	80e0f7003e94d453264dce3fad3a9c4709ffea13604b68651d22c77cda1378e3
+on	k1-32x32-mfma16	gfx942	default	assembly parity	f1f1e677b695d7319f68a64a60016d5e67174bcc0aeaf0fca188ca3fda7d67d7
+on	k1-16x32-mfma16	gfx942	default	assembly parity	96338b6d54f69e6654f7512022b00f7dedc307afe94ad396c99bb0c76a38e53d
+on	k0-256x128-512-mfma32	gfx950	--prefetch 2 --lds-copy direct128	same refusal	LDS copies require both-wide staging
+on	k0-256x256-1024-mfma32	gfx950	--prefetch 2 --lds-copy direct128	same refusal	LDS copies require both-wide staging
+off	k0	gfx950	default	assembly parity	705398567ab6591bf7fc4488d16f945f5b756e5362885b928d8597fb1e5df7b9
+off	k1	gfx950	default	assembly parity	5eb6bfd9cb96e69b02a38afbbc7f290680a8d2f92276c51b26cf8b5393a67cca
+off	k0-16x16	gfx950	default	assembly parity	53a45873cd8c46c7aa64f697ac60bb6142b655581400c9cc73c78d38f84fd50a
+off	k0	gfx90a	default	assembly parity	05ff6faf55231ce743863fd1b686af5aebb6640253973d7d1c29c12426234dc5
+off	k1	gfx90a	default	assembly parity	e19be9ea2543441f44c3906d1caaca440af6cbf2598d382a897be76ee42b372e
+off	k0	gfx942	default	assembly parity	0ce64058bd4fd5092e1e8c45befd9bda8fbbc806057edbe3b16a3e0d768b67a2
+off	k1	gfx942	default	assembly parity	116a6e4657f82208b44333c4ca084df08f53fb1ef87bc99423fb82d2462393dc
+off	k1-32x32-mfma16	gfx942	default	assembly parity	a2a8cbd2d257c6d037700cb398b225ebd816c0564e6322a6a33d252c835c3dd4
+off	k1-16x32-mfma16	gfx942	default	assembly parity	81ebfe374944c11b0f55c807578a052dbd4d6147117c0a0d943be610bd7cd731
+off	k0-256x128-512-mfma32	gfx950	--prefetch 2 --lds-copy direct128	same refusal	LDS copies require both-wide staging
+off	k0-256x256-1024-mfma32	gfx950	--prefetch 2 --lds-copy direct128	same refusal	LDS copies require both-wide staging

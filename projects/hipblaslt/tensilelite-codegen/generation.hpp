@@ -40,10 +40,16 @@ constexpr unsigned lds_copy_bytes(lds_operand_copy copy) {
 }
 
 struct fragment_grid {
+    static constexpr unsigned mfma32_axis_limit = 8;
+    static constexpr unsigned wave_limit = 16;
+
     unsigned rows = 1;
     unsigned columns = 1;
 
     constexpr unsigned size() const { return rows * columns; }
+    constexpr bool fits(unsigned axis_limit) const {
+        return rows > 0 && columns > 0 && rows <= axis_limit && columns <= axis_limit && size() <= wave_limit;
+    }
     constexpr bool operator==(const fragment_grid&) const = default;
 };
 

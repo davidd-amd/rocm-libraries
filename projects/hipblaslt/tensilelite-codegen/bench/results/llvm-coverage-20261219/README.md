@@ -1,14 +1,14 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **600 distinct linked binaries**
+targets. The receipts below contain **1,014 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
 The new results measure correctness on the CPU.
 
-The integrated build passed all 160 CTests with device LTO off and
-158 with it on, plus all 16 benchmark Python unit tests. The two
+The target and precision expansion passed all 160 CTests with device LTO off
+and 158 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
@@ -85,6 +85,25 @@ kernels passed the same 12 positive and four deliberately invalid
 grouped launches, including the packed and external argument routes.
 [gfx942 writer comparison](gfx942-k1-writer-v3.tsv)
 
+## Ordinary gfx950 tiles drawn from Origami geometry
+
+The 256-thread MFMA32 K0 builder derives a wave's fragment grid from the
+tile dimensions. It handles 34 shapes with axes from 32 to 256 elements.
+Each axis is a multiple of 32, with at most eight fragments along either
+axis and sixteen fragments per wave.
+
+| CPU sweep | Linked binaries | Correctness launches |
+| --- | ---: | ---: |
+| Sixteen tiles with both axes from 32 to 128, four layouts, three prefetch choices, both LTO settings | 384 | 1,920 |
+| Eighteen larger tiles, prefetch 2 and representative alternate layouts, both LTO settings | 48 | 240 |
+
+Both sweeps checked the linked launch ABI and repeatability. The
+rocJitsu fixtures compare against GEMM computed on the CPU and check
+destination padding. The 216 pinned larger Origami rows all request
+Stream-K 5. The named kernels reuse their geometry for ordinary GEMM,
+and the catalog loader rejects those Stream-K launch requests.
+[Tile results](origami-layouts.tsv) · [Larger tile report](origami-larger-preflight.md) · [Stream-K rejection receipts](origami-larger-streamk-rejections.tsv)
+
 ## Catalog coverage
 
 The gfx950 inspector applies the same request validation as generation.
@@ -118,6 +137,12 @@ python3 -B bench/verify-operand-layouts.py \
   --generator "$build/generator-llvm-ordinary" --llvm-bin "$LLVM_BIN" \
   --runner "$rocjitsu_build/gfx1250_gemm_replay" --sim "$sim" --target "$target" \
   --base-tiles-only --precision bf16 bf16 --output "$out/bbs-$target"
+
+# Use a gfx950 simulator profile and a generator configured for scalar staging.
+python3 -B bench/verify-operand-layouts.py \
+  --generator "$build/generator-llvm-ordinary" --llvm-bin "$LLVM_BIN" \
+  --runner "$rocjitsu_build/gfx1250_gemm_replay" --sim "$sim" --target gfx950 \
+  --origami-large-tiles --output "$out/origami-large"
 ```
 
 [GPU campaign and outstanding device results](../k0-k1-gpu-shortlists-20261218/README.md)

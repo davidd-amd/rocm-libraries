@@ -64,6 +64,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_256x128_512_mfma32_configuration;
         else if (selection.solution_index == app::k0_256x256_1024_mfma32_request.solution_index)
             wide_tile = &app::k0_256x256_1024_mfma32_configuration;
+        else if (selection.solution_index >= app::k0_origami_solution_base &&
+                 selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
+            wide_tile = &app::k0_origami_mfma32_configurations[
+                selection.solution_index - app::k0_origami_solution_base];
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx1250) {
         if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
@@ -134,6 +138,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, std::string(processor) + " requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
+    if (!config.wave_fragments.fits(4)
+        && (config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar
+            || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
+        return diagnostic{error_code::invalid_configuration,
+            "Origami tiles with more than four fragments on one axis require ordinary scalar LDS staging"};
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
     if (selection.id == configuration_id::k0 && wide_tile && !wmma_variant && !wide_mfma &&
@@ -188,7 +197,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             "Interleaved LDS transfers require prefetch 1 or 2"};
 
     const auto [tile_m, tile_n] = config.macro_tile;
-    if ((tile_m == 256 || tile_n == 256) && config.operand_copy != lds_operand_copy::direct_128)
+    if ((tile_m == 256 || tile_n == 256) && config.wave_fragments.fits(4)
+        && config.operand_copy != lds_operand_copy::direct_128)
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 

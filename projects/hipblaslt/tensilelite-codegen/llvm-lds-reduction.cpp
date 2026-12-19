@@ -320,7 +320,7 @@ void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
 #endif
 
 struct wave_fragments {
-    std::array<llvm::Value*, 4> a, b;
+    std::array<llvm::Value*, kernel::fragment_grid::mfma32_axis_limit> a, b;
 };
 
 llvm::Value* next_lds_a(ir_builder& ir, const kernel::configuration& config,
@@ -368,7 +368,7 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
     const auto [fragment_rows, fragment_columns] = lane.wave_fragments;
     auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
     auto* vector = llvm::cast<llvm::FixedVectorType>(fragment.a->getType());
-    std::array<llvm::Value*, 4> b_fragments{fragment.b};
+    std::array<llvm::Value*, kernel::fragment_grid::mfma32_axis_limit> b_fragments{fragment.b};
     llvm::Value* result = llvm::PoisonValue::get(accumulator_type);
     // Each A row fragment is shared across N and each B column fragment across M.
     for (unsigned m = 0; m < fragment_rows; ++m) {

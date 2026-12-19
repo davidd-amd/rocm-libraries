@@ -67,6 +67,46 @@ constexpr auto mfma32_configuration(std::array<unsigned, 2> tile, unsigned worki
     return config;
 }
 
+inline constexpr unsigned k0_origami_solution_base = 32;
+
+constexpr bool valid_k0_origami_tile(unsigned rows, unsigned columns) {
+    return rows % 32 == 0 && columns % 32 == 0
+        && kernel::fragment_grid{rows / 32, columns / 32}.fits(kernel::fragment_grid::mfma32_axis_limit);
+}
+
+inline constexpr unsigned k0_origami_configuration_count = [] {
+    unsigned count = 0;
+    for (unsigned m = 1; m <= kernel::fragment_grid::mfma32_axis_limit; ++m)
+        for (unsigned n = 1; n <= kernel::fragment_grid::mfma32_axis_limit; ++n)
+            count += valid_k0_origami_tile(32 * m, 32 * n);
+    return count;
+}();
+
+inline constexpr auto k0_origami_mfma32_configurations = [] {
+    std::array<kernel::configuration, k0_origami_configuration_count> configs{};
+    unsigned index = 0;
+    for (unsigned m = 1; m <= 4; ++m)
+        for (unsigned n = 1; n <= 4; ++n)
+            configs[index++] = mfma32_configuration({32 * m, 32 * n}, 256, {m, n});
+    for (unsigned m = 1; m <= kernel::fragment_grid::mfma32_axis_limit; ++m)
+        for (unsigned n = 1; n <= kernel::fragment_grid::mfma32_axis_limit; ++n)
+            if ((m > 4 || n > 4) && valid_k0_origami_tile(32 * m, 32 * n))
+                configs[index++] = mfma32_configuration({32 * m, 32 * n}, 256, {m, n});
+    return configs;
+}();
+
+static_assert(k0_origami_mfma32_configurations.size() == 34);
+
+constexpr std::optional<kernel::request> k0_origami_request(unsigned rows, unsigned columns) {
+    const std::array tile{rows, columns};
+    for (unsigned index = 0; index < k0_origami_mfma32_configurations.size(); ++index) {
+        const auto& config = k0_origami_mfma32_configurations[index];
+        if (config.macro_tile == tile)
+            return kernel::request{kernel::target::gfx950, k0_origami_solution_base + index, config};
+    }
+    return std::nullopt;
+}
+
 inline constexpr auto k0_128x64_512_mfma32_configuration = mfma32_configuration(
     {128, 64}, 512, {2, 2});
 inline constexpr kernel::request k0_128x64_512_mfma32_request{

@@ -194,6 +194,25 @@ def verify_indexed_catalog(args, work, baseline):
     require_equal_bytes(named_mfma32.read_bytes(), yaml_mfma32.read_bytes(), "MFMA32 K0 DepthU 64 from YAML")
     assemble(args, yaml_mfma32, yaml_mfma32.with_suffix(".o"))
 
+    origami = K0_CATALOG + """\
+- SolutionIndex: 301
+  MacroTile0: 96
+  MacroTile1: 128
+  DepthU: 32
+  MIWaveTile: [3, 4]
+- SolutionIndex: 302
+  MacroTile0: 160
+  MacroTile1: 32
+  DepthU: 32
+  MIWaveTile: [5, 1]
+- SolutionIndex: 303
+  MacroTile0: 64
+  MacroTile1: 256
+  DepthU: 32
+  MIWaveTile: [2, 8]
+"""
+    verify_origami_catalog(args, work, origami)
+
     rejected = work / "invalid-catalog.s"
     command = [args.program, "--emit-k0-yaml", catalog, "--output", rejected, "--solution-index"]
     for yaml, index, diagnostic in (
@@ -217,6 +236,30 @@ def verify_indexed_catalog(args, work, baseline):
         result = subprocess.run([*command, index], capture_output=True)
         if result.returncode == 0 or result.stdout or rejected.exists() or diagnostic not in result.stderr:
             raise ValueError(f"invalid catalog selection {index} was not rejected with {diagnostic!r}")
+
+
+def verify_origami_catalog(args, work, yaml):
+    catalog = work / "origami.yaml"
+    select = [args.program, "--emit-k0-yaml", catalog]
+    catalog.write_text(yaml)
+    for index, m, n in ((301, 96, 128), (302, 160, 32), (303, 64, 256)):
+        selected, named = work / f"catalog-{m}x{n}.s", work / f"named-{m}x{n}.s"
+        subprocess.run([*select, "--output", selected, "--solution-index", str(index)], check=True)
+        subprocess.run([args.program, "--emit-config", f"k0-{m}x{n}-256-mfma32", "--output", named], check=True)
+        require_equal_bytes(named.read_bytes(), selected.read_bytes(), f"gfx950 Origami {m}x{n} catalog index")
+        assemble(args, selected, selected.with_suffix(".o"))
+
+    rejected = work / "invalid-origami.s"
+    for index, edited, reason in (
+        (301, yaml.replace("MIWaveTile: [3, 4]", "MIWaveTile: [4, 3]"), b"Unsupported K0 MIWaveTile"),
+        (301, yaml.replace("MacroTile1: 128", "MacroTile1: 192"), b"Unsupported K0 YAML macro tile"),
+        (302, yaml.replace("MacroTile0: 160", "MacroTile0: 288"), b"Unsupported K0 YAML macro tile"),
+        (303, yaml.replace("SolutionIndex: 303", "SolutionIndex: 303\n  StreamK: 5"), b"require StreamK: 0"),
+    ):
+        catalog.write_text(edited)
+        run = subprocess.run([*select, "--output", rejected, "--solution-index", str(index)], capture_output=True)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"Origami catalog did not reject {index} with {reason!r}: {run.stderr!r}")
 
 
 def verify_hhs_catalog(args, work):
