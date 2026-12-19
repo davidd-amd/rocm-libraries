@@ -1,0 +1,38 @@
+--- a/llvm-lds-reduction.cpp
++++ b/llvm-lds-reduction.cpp
+@@ -502,2 +502,15 @@
+-    auto* accumulator = ir.CreatePHI(accumulator_type, 2, "lds.accumulator");
+-    accumulator->addIncoming(llvm::Constant::getNullValue(accumulator_type), staged);
++    const bool split_accumulator = interleaved && steps_per_block == 1 && lane.wave_fragments.size() > 1;
++    auto* fragment_type = llvm::FixedVectorType::get(ir.getFloatTy(), mfma_accumulator_elements);
++    std::array<llvm::PHINode*, 16> accumulator_fragments{};
++    llvm::Value* accumulator = nullptr;
++    if (split_accumulator) {
++        for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
++            auto* phi = ir.CreatePHI(fragment_type, 2, "lds.accumulator.fragment");
++            phi->addIncoming(llvm::Constant::getNullValue(fragment_type), staged);
++            accumulator_fragments[i] = phi;
++        }
++    } else {
++        auto* phi = ir.CreatePHI(accumulator_type, 2, "lds.accumulator");
++        phi->addIncoming(llvm::Constant::getNullValue(accumulator_type), staged);
++        accumulator = phi;
++    }
+@@ -511,0 +525,8 @@
++    if (split_accumulator) {
++        accumulator = llvm::PoisonValue::get(accumulator_type);
++        for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
++            accumulator = ir.CreateIntrinsic(
++                llvm::Intrinsic::vector_insert, {accumulator_type, fragment_type},
++                {accumulator, accumulator_fragments[i], ir.getInt64(i * mfma_accumulator_elements)});
++        }
++    }
+@@ -597,0 +619,6 @@
++    if (split_accumulator) {
++        for (unsigned i = 0; i < lane.wave_fragments.size(); ++i)
++            accumulator_fragments[i]->addIncoming(accumulator_fragment(ir, result, i), published);
++    } else {
++        llvm::cast<llvm::PHINode>(accumulator)->addIncoming(result, published);
++    }
+@@ -600 +626,0 @@
+-    accumulator->addIncoming(result, published);

@@ -523,8 +523,10 @@ Positive paired changes mean the LLVM kernel took more GPU time.
 | Heuristic `62155`, 32×32 tile | −66.02% | −66.30% to −65.77% |
 | Explicit `63943`, 256×256 tile | +184.37% | +181.22% to +187.03% |
 
-MI355X job `68909301` reached its Slurm time limit. A completed receipt
-is pending. The MI350X results apply to that board and catalog.
+MI355X job `68909301` reached its Slurm time limit. Retry `68919154`
+uses the same staged inputs and a longer allocation. MI350X job
+`68919155` verifies and times skewed K1 against CPU GEMM because the
+installed catalog lacks a grouped solution for that fixture.
 
 ### Assembly comparison on gfx950
 
@@ -535,15 +537,20 @@ stores. Its steady loop interleaves LDS reads and operand permutations
 with MFMA instructions. The different tile sizes and schedules make
 the timing gap a joint effect.
 
-The LLVM 64×64 loop moves one MFMA accumulator fragment from AGPRs to
-VGPRs and back on the loop path. The library keeps its accumulator
-fragments in AGPRs through the steady loop. A focused LLVM experiment
-can carry each MFMA fragment as a separate loop PHI and combine them at
-the output boundary. Keep the tile, staging, prefetch and epilogue fixed.
-Check for the removed copies in the linked image, then verify the same
-output and padding before timing against the original LLVM image and
-explicit algorithm `63943`.
-[LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
+The LLVM 64×64 loop moved one MFMA accumulator fragment from AGPRs to
+VGPRs and back on the loop path. The library kept its accumulator
+fragments in AGPRs through the steady loop. The patch carries each MFMA
+fragment as a separate loop PHI on the interleaved path when each LDS
+block contains one MFMA step. Apply it with `patch -p1` in the codegen
+directory at `38e5dc25137` and build with the pinned container from
+[the GPU runbook](../k0-k1-cpu-campaign-20261218/GPU.md).
+
+The linked 64×64 variant with prefetch 1 kept all four MFMA operations
+and both direct-to-LDS loads in the steady loop. The four accumulator
+reads and four writes disappeared from that loop. Slurm job `68919166`
+checks both images on MI350X and times 4096³ against hipBLASLt `63943`
+after correctness passes.
+[Prototype patch](gfx950-split-accumulator-phi.patch) · [LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
 
 ## gfx950 4096³ control
 
