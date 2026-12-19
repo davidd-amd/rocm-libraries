@@ -10,8 +10,17 @@
 namespace tensilelite::app {
 
 enum class k0_yaml_output { ordinary, narrow_split_workspace };
+enum class k0_yaml_launch_abi { ordinary, v3_136, v3_192 };
+
+constexpr std::string_view k0_yaml_abi_name(k0_yaml_launch_abi abi) {
+    if (abi == k0_yaml_launch_abi::v3_136) return "standalone-v3-136";
+    if (abi == k0_yaml_launch_abi::v3_192) return "standalone-v3-192";
+    return {};
+}
+
 kernel::request load_k0_yaml(const char* path, unsigned solution_index = 0,
-                             k0_yaml_output output = k0_yaml_output::ordinary);
+                             k0_yaml_output output = k0_yaml_output::ordinary,
+                             k0_yaml_launch_abi abi = k0_yaml_launch_abi::ordinary);
 std::string inspect_k0_yaml(const char* path, k0_yaml_output output = k0_yaml_output::ordinary);
 
 inline constexpr std::string_view k1_yaml_launch_abi = "standalone-v3";

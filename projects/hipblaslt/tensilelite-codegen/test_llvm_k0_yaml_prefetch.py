@@ -752,6 +752,110 @@ def verify_gfx942_fp8(args, work, expected, env, *, scaled):
             raise ValueError("gfx950 accepted the gfx942 FNUZ encoding")
 
 
+def verify_gfx942_fp8_catalog(args, work, env):
+    catalog = work / "mixed-fp8.yaml"
+    rejected = work / "mixed-fp8-rejected.s"
+    select = [args.program, "--emit-k0-yaml", catalog, "--output"]
+    fixture = """\
+ArchitectureName: gfx942
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  DataTypeA: {a}
+  DataTypeB: {b}
+  DestDataType: 4
+  ComputeDataType: 0
+  IndexAssignmentsA: [0, 3, 2]
+  IndexAssignmentsB: [3, 1, 2]
+  Batched: true
+  StridedBatched: true
+  UseBeta: true
+  HighPrecisionAccumulate: true
+{epilogue}
+DefaultSolution:
+  ISA: [9, 4, 2]
+  GlobalSplitU: 1
+  StreamK: 0
+  WorkGroupMappingXCC: 1
+  WorkGroupMappingXCCGroup: -1
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  ActivationFused: true
+Solutions:
+- SolutionIndex: 27
+  LocalSplitU: 1
+  GlobalWriteVectorWidth: 1
+  WorkGroupMapping: 15
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  MacroTile0: 32
+  MacroTile1: 16
+  DepthU: 64
+  WavefrontSize: 64
+  WorkGroup: [32, 4, 1]
+  MatrixInstruction: [16, 16, 16, 1]
+  MIWaveTile: [1, 1]
+  MIWaveGroup: [2, 1]
+  NumThreads: 128
+  PrefetchGlobalRead: 2
+"""
+    unscaled = "  ActivationType: none"
+    scaled = """\
+  UseScaleAB: Scalar
+  UseScaleAlphaVec: 1
+  UseBias: 1
+  BiasDataTypeList: [0, 4]
+  Activation: true
+  ActivationType: hipblaslt_all"""
+    for side, a, b in (("a", 11, 4), ("b", 4, 11)):
+        for epilogue, suffix, size, count in ((unscaled, "", 136, 26), (scaled, "-scaled", 192, 35)):
+            yaml = fixture.format(a=a, b=b, epilogue=epilogue)
+            catalog.write_text(yaml)
+            abi = f"standalone-v3-{size}"
+            label = f"k0-32x16-mfma16-fp8-{side}{suffix}"
+            output, named = work / f"{label}-catalog.s", work / f"{label}-named.s"
+            subprocess.run([*select, output, "--solution-index", "27", "--launch-abi", abi], check=True, env=env)
+            subprocess.run([args.program, "--emit-config", label, "--target", "gfx942", "--output", named],
+                           check=True, env=env)
+            require_equal_bytes(named.read_bytes(), output.read_bytes(), label)
+            report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
+            row, = report["solutions"]
+            formats = ("fp8-fnuz", "f16") if side == "a" else ("f16", "fp8-fnuz")
+            if (row["status"], row["launch_abi"], row["kernarg_abi_version"], row["kernarg_bytes"],
+                row["argument_fields"], row["a_format"], row["b_format"], row["requires_explicit_launch_abi"]) != (
+                    "accepted", abi, 3, size, count, *formats, True):
+                raise ValueError(f"wrong FP8 packet in the catalog report for {label}")
+            wrong_abi = "standalone-v3-192" if size == 136 else "standalone-v3-136"
+            for options in ([], ["--launch-abi", wrong_abi]):
+                result = subprocess.run([*select, rejected, "--solution-index", "27", *options],
+                                        capture_output=True, env=env)
+                if result.returncode != 1 or rejected.exists() or abi.encode() not in result.stderr:
+                    raise ValueError(f"FP8 catalog emission accepted an unconfirmed launch ABI for {label}")
+
+    scaled_b = fixture.format(a=4, b=11, epilogue=scaled)
+    for old, new, diagnostic in (
+        ("DataTypeA: 4", "DataTypeA: 11", b"requires matching FP16 or BF16 A/B"),
+        ("DestDataType: 4", "DestDataType: 0", b"requires strided A-free/B-K operands and FP16 C/D"),
+        ("UseScaleAB: Scalar", "UseScaleAB: Vector", b"Scalar A/B scales"),
+        ("UseBias: 1", "UseBias: 0", b"Scalar A/B scales"),
+        ("UseBeta: true", "UseBeta: false", b"requires beta"),
+        ("UseBeta: true", "UseBeta: true\n  UseUniversalArgs: true", b"requires the standalone v3 launch packet"),
+        ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 1\n  _GlobalAccumulation: MultipleBufferSingleKernel",
+         b"requires the scalar non-coalesced MultipleBuffer"),
+        ("GlobalSplitU: 1", "GlobalSplitU: -1", b"require GlobalSplitU: 1"),
+        ("StreamK: 0", "StreamK: 5", b"require StreamK: 0"),
+        ("WorkGroupMapping: 15", "WorkGroupMapping: 1", b"requires WorkGroupMapping=15"),
+        ("PackedC1IndicesX: [1]", "PackedC1IndicesX: [1, 2]", b"C axes [0] and [1]"),
+        ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1", b"Mixed FP8 requires PrefetchGlobalRead: 2"),
+    ):
+        catalog.write_text(scaled_b.replace(old, new, 1))
+        result = subprocess.run([*select, rejected, "--solution-index", "27", "--launch-abi", "standalone-v3-192"],
+                                capture_output=True, env=env)
+        if result.returncode != 1 or rejected.exists() or diagnostic not in result.stderr:
+            raise ValueError(f"FP8 input did not reject {new!r} with {diagnostic!r}: {result.stderr!r}")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -784,6 +888,7 @@ def run_cdna_checks(args, work):
     verify_gfx90a_catalog_target(args, work, env)
     verify_gfx942_catalog_target(args, work, env, expected)
     verify_gfx942_preshuffled_a(args, work, expected, env)
+    verify_gfx942_fp8_catalog(args, work, env)
     verify_gfx942_fp8(args, work, expected, env, scaled=False)
     verify_gfx942_fp8(args, work, expected, env, scaled=True)
 

@@ -363,7 +363,7 @@ int main(int argc,char** argv) {
                     return 2;
                 }
                 solution_index = index;
-            } else if (grouped && option == "--launch-abi" && !launch_abi) {
+            } else if (option == "--launch-abi" && !launch_abi) {
                 launch_abi = value;
             } else if (!grouped && option == "--narrow-split-workspace" && value == "2" && !narrow_split) {
                 narrow_split = true;
@@ -384,7 +384,9 @@ int main(int argc,char** argv) {
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
-                         " | --lds-tail separate] [--narrow-split-workspace 2]\n";
+                         " | --lds-tail separate] [--narrow-split-workspace 2]\n"
+                         "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
+                         " or standalone-v3-192 (scalar A/B scales).\n";
             return 2;
         }
         const bool override_target = std::string_view(argv[3]) == "--target";
@@ -401,12 +403,29 @@ int main(int argc,char** argv) {
             std::cerr << "K0 YAML narrow split workspace requires gfx90a without tuning overrides.\n";
             return 2;
         }
+        using app::k0_yaml_launch_abi;
+        auto fp8_abi = k0_yaml_launch_abi::ordinary;
+        if (!grouped && launch_abi) {
+            if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_136))
+                fp8_abi = k0_yaml_launch_abi::v3_136;
+            else if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_192))
+                fp8_abi = k0_yaml_launch_abi::v3_192;
+            else {
+                std::cerr << "K0 FP8 launch ABI must be standalone-v3-136 or standalone-v3-192.\n";
+                return 2;
+            }
+            if (narrow_split || !tuning_option.empty() ||
+                (override_target && output->processor != tensilelite::kernel::target::gfx942)) {
+                std::cerr << "K0 FP8 YAML emission requires gfx942 without split-workspace or tuning overrides.\n";
+                return 2;
+            }
+        }
         try {
             using tensilelite::kernel::llvm_scheduler;
             using app::k0_yaml_output;
             const auto index = solution_index.value_or(0);
             const auto mode = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
-            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode);
+            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, fp8_abi);
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {
@@ -448,6 +467,7 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
+    std::cerr<<"       gfx942 FP8 K0 YAML requires --launch-abi standalone-v3-136 or standalone-v3-192\n";
     std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";
 #endif

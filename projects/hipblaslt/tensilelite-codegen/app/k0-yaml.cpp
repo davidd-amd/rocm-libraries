@@ -25,14 +25,24 @@
 
 namespace tensilelite::app {
 
+constexpr unsigned yaml_fp8_fnuz = 11;
+
 struct k0_yaml_problem {
-    std::string operation, scale_ab;
+    std::string operation, scale_ab, activation_type, bias_source;
     unsigned data_type{}, compute_type{}, destination_type{}, sparse{};
     std::optional<unsigned> data_type_a, data_type_b, data_type_c;
     std::vector<unsigned> indices_a, indices_b, mirror_a, mirror_b;
     bool batched{}, strided{}, grouped{}, user_args{}, gradient{}, aux_output{}, amax_output{}, scale_cd{};
     bool initial_strides_ab{}, initial_strides_cd{}, swizzle_a{}, swizzle_b{};
-    std::optional<bool> transpose_a, transpose_b;
+    std::optional<bool> transpose_a, transpose_b, universal_args;
+    std::vector<unsigned> bias_types;
+    unsigned bias_mode{}, scale_alpha_vector{}, activation_compute_type{};
+    bool use_beta{}, activation{}, activation_no_guard{}, high_precision_accumulation{}, stochastic_rounding{};
+
+    bool has_fp8() const {
+        return data_type_a.value_or(data_type) == yaml_fp8_fnuz ||
+               data_type_b.value_or(data_type) == yaml_fp8_fnuz;
+    }
 };
 
 struct k0_yaml_geometry {
@@ -43,6 +53,7 @@ struct k0_yaml_geometry {
     std::optional<std::string> split_algorithm, split_accumulation;
     std::optional<bool> split_coalesced, split_round_robin;
     std::optional<int> global_write_width;
+    std::optional<bool> activation_fused, universal_args;
     std::optional<k0_yaml_problem> problem;
 };
 
@@ -70,6 +81,7 @@ struct catalog_read_context {
     catalog_mode mode;
     unsigned& warnings;
     bool read_preshuffled_geometry = false;
+    bool read_fp8_geometry = false;
 };
 
 }
@@ -109,6 +121,20 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("UseInitialStridesAB", problem.initial_strides_ab, false);
         io.mapOptional("UseInitialStridesCD", problem.initial_strides_cd, false);
         io.mapOptional("SwizzleTensorB", problem.swizzle_b, false);
+        if (problem.has_fp8()) {
+            io.mapOptional("UseUniversalArgs", problem.universal_args);
+            io.mapOptional("UseBeta", problem.use_beta, false);
+            io.mapOptional("UseBias", problem.bias_mode, 0u);
+            io.mapOptional("UseScaleAlphaVec", problem.scale_alpha_vector, 0u);
+            io.mapOptional("BiasDataTypeList", problem.bias_types);
+            io.mapOptional("BiasSrc", problem.bias_source);
+            io.mapOptional("Activation", problem.activation, false);
+            io.mapOptional("ActivationType", problem.activation_type);
+            io.mapOptional("ActivationComputeDataType", problem.activation_compute_type, 0u);
+            io.mapOptional("ActivationNoGuard", problem.activation_no_guard, false);
+            io.mapOptional("HighPrecisionAccumulate", problem.high_precision_accumulation, false);
+            io.mapOptional("StochasticRounding", problem.stochastic_rounding, false);
+        }
     }
 };
 
@@ -126,8 +152,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("NumThreads", fields.threads);
         io.mapOptional("LocalSplitU", fields.local_split);
         io.mapOptional("GlobalSplitU", fields.global_split);
-        if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-            context && context->mode == tensilelite::app::catalog_mode::narrow_split_workspace) {
+        const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+        if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
+                        context->read_fp8_geometry)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
             io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
@@ -137,8 +164,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
-        const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-        if (context && context->read_preshuffled_geometry) {
+        if (context && context->read_fp8_geometry) {
+            io.mapOptional("ActivationFused", fields.activation_fused);
+            io.mapOptional("UseUniversalArgs", fields.universal_args);
+        }
+        if (context && (context->read_preshuffled_geometry || context->read_fp8_geometry)) {
             io.mapOptional("WorkGroupMapping", fields.mapping);
             io.mapOptional("WorkGroupMappingXCC", fields.mapping_xcc);
             io.mapOptional("WorkGroupMappingXCCGroup", fields.mapping_group);
@@ -160,8 +190,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
         io.mapRequired("ArchitectureName", library.architecture);
         io.mapOptional("ProblemType", library.problem);
         if (auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
-            context && context->mode == tensilelite::app::catalog_mode::ordinary)
-            context->read_preshuffled_geometry = library.problem && library.problem->swizzle_a;
+            context && context->mode == tensilelite::app::catalog_mode::ordinary && library.problem) {
+            context->read_preshuffled_geometry = library.problem->swizzle_a;
+            context->read_fp8_geometry = library.problem->has_fp8();
+        }
         io.mapOptional("DefaultSolution", library.defaults);
         io.mapRequired("Solutions", library.solutions);
     }
@@ -176,9 +208,28 @@ struct problem_contract {
     kernel::operand_layout operands;
     kernel::ab_format ab;
     kernel::cd_format cd;
+    kernel::epilogue_fields epilogue;
 
     bool operator==(const problem_contract&) const = default;
 };
+
+kernel::epilogue_fields fp8_epilogue(const k0_yaml_problem& problem) {
+    using kernel::epilogue_fields;
+    if (problem.universal_args)
+        throw std::runtime_error("Mixed FP8 requires the standalone v3 launch packet");
+    if (!problem.use_beta || !problem.high_precision_accumulation || problem.stochastic_rounding ||
+        problem.activation_compute_type != 0 || problem.activation_no_guard)
+        throw std::runtime_error("Mixed FP8 requires beta and FP32 accumulation with the standard rounding and activation guards");
+    if (problem.scale_ab.empty() && problem.scale_alpha_vector == 0 && problem.bias_mode == 0 &&
+        problem.bias_types.empty() && !problem.activation && problem.activation_type == "none")
+        return epilogue_fields::alpha_beta;
+    if (problem.scale_ab == "Scalar" && problem.scale_alpha_vector == 1 && problem.bias_mode == 1 &&
+        std::ranges::equal(problem.bias_types, std::array{0u, 4u}) &&
+        (problem.bias_source.empty() || problem.bias_source == "D") &&
+        problem.activation && problem.activation_type == "hipblaslt_all")
+        return epilogue_fields::scalar_ab;
+    throw std::runtime_error("Mixed FP8 requires an alpha/beta packet or Scalar A/B scales with scale vector, bias and activation");
+}
 
 problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
     const std::string name = grouped ? "K1" : "K0";
@@ -186,9 +237,12 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
         throw std::runtime_error("Unsupported " + name + " ProblemType.OperationType");
     constexpr unsigned fp32 = 0, fp16 = 4, bf16 = 7;
     const auto input_type = problem.data_type;
-    if ((input_type != fp16 && (grouped || input_type != bf16)) ||
-        problem.data_type_a.value_or(input_type) != input_type ||
-        problem.data_type_b.value_or(input_type) != input_type || problem.compute_type != fp32)
+    const auto input_a = problem.data_type_a.value_or(input_type);
+    const auto input_b = problem.data_type_b.value_or(input_type);
+    const bool mixed_fp8 = !grouped && input_type == fp16 &&
+        ((input_a == yaml_fp8_fnuz && input_b == fp16) || (input_a == fp16 && input_b == yaml_fp8_fnuz));
+    if ((!mixed_fp8 && ((input_type != fp16 && (grouped || input_type != bf16)) ||
+                       input_a != input_type || input_b != input_type)) || problem.compute_type != fp32)
         throw std::runtime_error(grouped ? "K1 ProblemType requires FP16 A/B and FP32 accumulation"
             : "K0 ProblemType requires matching FP16 or BF16 A/B and FP32 accumulation");
     const auto destination_type = problem.destination_type;
@@ -213,7 +267,7 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
         {!problem.mirror_a.empty(), "MirrorDimsA"}, {!problem.mirror_b.empty(), "MirrorDimsB"},
         {problem.sparse != 0, "Sparse"}, {problem.gradient, "Gradient"},
         {problem.aux_output, "UseE"}, {problem.amax_output, "OutputAmaxD"},
-        {!problem.scale_ab.empty(), "UseScaleAB"}, {problem.scale_cd, "UseScaleCD"},
+        {!problem.scale_ab.empty() && !mixed_fp8, "UseScaleAB"}, {problem.scale_cd, "UseScaleCD"},
         {problem.initial_strides_ab, "UseInitialStridesAB"}, {problem.initial_strides_cd, "UseInitialStridesCD"},
         {problem.swizzle_b, "SwizzleTensorB"},
     };
@@ -224,7 +278,10 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
     if (problem.swizzle_a && (grouped || a_free || !b_reduction || !problem.user_args ||
                               input_type != fp16 || destination_type != fp32))
         throw std::runtime_error("SwizzleTensorA requires ordinary FP16 A/B, FP32 C/D, K-contiguous operands and SupportUserArgs");
+    if (mixed_fp8 && (!a_free || !b_reduction || destination_type != fp16 || problem.swizzle_a))
+        throw std::runtime_error("Mixed FP8 requires strided A-free/B-K operands and FP16 C/D");
     kernel::operand_layout layout;
+    if (mixed_fp8) layout.encodings[input_a == yaml_fp8_fnuz ? 0 : 1] = kernel::operand_encoding::fp8_fnuz;
     if (problem.swizzle_a) layout.a_order = kernel::storage_order::col16_4r8;
     if (a_free) layout.a = kernel::contiguous_axis::free;
     if (b_reduction) layout.b = kernel::contiguous_axis::reduction;
@@ -232,7 +289,7 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
     auto cd = kernel::cd_format::f32;
     if (destination_type == fp16) cd = kernel::cd_format::f16;
     if (destination_type == bf16) cd = kernel::cd_format::bf16;
-    return {layout, ab, cd};
+    return {layout, ab, cd, mixed_fp8 ? fp8_epilogue(problem) : kernel::epilogue_fields::scale_bias_activation};
 }
 
 template<class Value>
@@ -249,8 +306,19 @@ struct catalog_request {
     kernel::request request;
 };
 
+using named_request = std::pair<const char*, const kernel::request*>;
+
+named_request select_fp8_request(const problem_contract& problem) {
+    const bool fp8_a = problem.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz;
+    if (problem.epilogue == kernel::epilogue_fields::scalar_ab)
+        return fp8_a ? named_request{"k0-32x16-mfma16-fp8-a-scaled", &k0_scaled_fp8_a_request}
+                     : named_request{"k0-32x16-mfma16-fp8-b-scaled", &k0_scaled_fp8_b_request};
+    return fp8_a ? named_request{"k0-32x16-mfma16-fp8-a", &k0_fp8_a_request}
+                 : named_request{"k0-32x16-mfma16-fp8-b", &k0_fp8_b_request};
+}
+
 catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
-                                bool grouped, bool preshuffled_a) {
+                                bool grouped, bool preshuffled_a, const std::optional<named_request>& fp8) {
     const std::string name = grouped ? "K1" : "K0";
     const auto tile_m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto tile_n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
@@ -266,6 +334,8 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         throw std::runtime_error("K1 catalog requires PrefetchGlobalRead: 2");
     if (preshuffled_a && prefetch != static_cast<int>(*k0_preshuffled_configuration.prefetch_global_read))
         throw std::runtime_error("SwizzleTensorA requires PrefetchGlobalRead: 2");
+    if (fp8 && prefetch != static_cast<int>(*fp8->second->options->prefetch_global_read))
+        throw std::runtime_error("Mixed FP8 requires PrefetchGlobalRead: 2");
     if (prefetch < 0 || prefetch > static_cast<int>(kernel::global_read_prefetch::two_blocks_ahead))
         throw std::runtime_error("Unsupported " + name + " PrefetchGlobalRead");
     if (selected.local_split.value_or(defaults.local_split.value_or(1)) != 1)
@@ -293,10 +363,10 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     constexpr std::array preshuffled_candidates{
         std::pair{"k0-32x16-mfma16-preshuffled-a", &k0_preshuffled_request}
     };
-    using candidate = std::pair<const char*, const kernel::request*>;
-    auto candidates = std::span<const candidate>(k0_candidates);
-    if (grouped) candidates = std::span<const candidate>(k1_candidates);
-    if (preshuffled_a) candidates = std::span<const candidate>(preshuffled_candidates);
+    auto candidates = std::span<const named_request>(k0_candidates);
+    if (grouped) candidates = std::span<const named_request>(k1_candidates);
+    if (preshuffled_a) candidates = std::span<const named_request>(preshuffled_candidates);
+    if (fp8) candidates = std::span<const named_request>(&*fp8, 1);
     const auto matches = [&](const kernel::configuration& config) {
         return std::cmp_equal(tile_m, config.macro_tile[0]) && std::cmp_equal(tile_n, config.macro_tile[1]) &&
             std::ranges::equal(workgroup, config.workgroup, std::cmp_equal<int, unsigned>) &&
@@ -305,7 +375,7 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
         return matches(*candidate.second->options);
     });
-    const auto origami = !grouped && !preshuffled_a && geometry == candidates.end()
+    const auto origami = !grouped && !preshuffled_a && !fp8 && geometry == candidates.end()
         ? k0_origami_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n))
         : std::nullopt;
     if (geometry == candidates.end() && (!origami || !matches(*origami->options)))
@@ -387,6 +457,36 @@ void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_ya
         throw std::runtime_error("K0 narrow split workspace requires the scalar non-coalesced MultipleBuffer schedule");
 }
 
+void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& selected, int global_split) {
+    const auto& defaults = library.defaults;
+    constexpr const char* name = "K0 FP8";
+    if (library.target->processor != kernel::target::gfx942 || !(selected.isa || defaults.isa) ||
+        global_split != 1 || required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
+        required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
+        !(selected.wave_tile || defaults.wave_tile) || !(selected.wave_group || defaults.wave_group) ||
+        !(selected.threads || defaults.threads))
+        throw std::runtime_error("Mixed FP8 requires a native gfx942 ISA, explicit wave geometry, GlobalSplitU: 1 and StreamK: 0");
+    if (required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name) != 15 ||
+        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
+        required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
+        !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
+                            std::array{0}) ||
+        !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
+                            std::array{1}))
+        throw std::runtime_error("Mixed FP8 requires WorkGroupMapping=15, WorkGroupMappingXCC=1, "
+                                 "WorkGroupMappingXCCGroup=-1 and C axes [0] and [1]");
+    const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
+    if (selected.universal_args || defaults.universal_args)
+        throw std::runtime_error("Mixed FP8 requires the standalone v3 launch packet");
+    if (required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
+        (!accumulation.empty() && accumulation != "null") ||
+        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
+        required_geometry(selected.split_round_robin, defaults.split_round_robin, "GlobalSplitUWorkGroupMappingRoundRobin", name) ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != 1 ||
+        !required_geometry(selected.activation_fused, defaults.activation_fused, "ActivationFused", name))
+        throw std::runtime_error("Mixed FP8 requires the scalar non-coalesced MultipleBuffer source schedule with ActivationFused");
+}
+
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
     const bool grouped = mode == catalog_mode::grouped;
     const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
@@ -446,7 +546,14 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
             throw std::runtime_error("SwizzleTensorA requires WorkGroupMapping=6, WorkGroupMappingXCC=8, "
                                      "WorkGroupMappingXCCGroup=-1 and C axes [0] and [1]");
     }
-    auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a);
+    std::optional<named_request> fp8;
+    if (contract && contract->operands.mixed_fp8()) {
+        if (mode != catalog_mode::ordinary)
+            throw std::runtime_error("Mixed FP8 requires ordinary K0 catalog intake");
+        require_fp8_source(library, selected, global_split);
+        fp8 = select_fp8_request(*contract);
+    }
+    auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8);
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
@@ -466,7 +573,14 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
     counts[key.str()] = previous + 1;
 }
 
-kernel::request load_catalog_request(const char* path, unsigned solution_index, catalog_mode mode) {
+k0_yaml_launch_abi required_fp8_abi(const kernel::configuration& config) {
+    if (!config.operands.mixed_fp8()) return k0_yaml_launch_abi::ordinary;
+    return config.epilogue == kernel::epilogue_fields::scalar_ab
+        ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;
+}
+
+kernel::request load_catalog_request(const char* path, unsigned solution_index, catalog_mode mode,
+                                     k0_yaml_launch_abi abi = k0_yaml_launch_abi::ordinary) {
     unsigned warnings = 0;
     const auto library = read_catalog(path, warnings, mode);
     const auto has_index = [solution_index](const k0_yaml_fields& fields) {
@@ -476,6 +590,13 @@ kernel::request load_catalog_request(const char* path, unsigned solution_index, 
         throw std::runtime_error("Solution YAML must contain exactly one solution with index " +
                                  std::to_string(solution_index));
     const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), mode).request;
+    const auto required_abi = required_fp8_abi(*request.options);
+    if (abi != required_abi) {
+        if (required_abi == k0_yaml_launch_abi::ordinary)
+            throw std::runtime_error("The FP8 launch ABI option requires a mixed FP8 catalog row");
+        throw std::runtime_error("Mixed FP8 catalog emission requires --launch-abi " +
+                                 std::string(k0_yaml_abi_name(required_abi)));
+    }
     if (warnings)
         llvm::errs() << (mode == catalog_mode::grouped ? "K1" : "K0") << " catalog reader skipped "
                   << warnings << " YAML keys\n";
@@ -515,8 +636,19 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             row["prefetch_global_read"] = static_cast<unsigned>(config.prefetch_global_read.value_or(k1_prefetch));
             row["a_contiguous_axis"] = a_axis;
             row["b_contiguous_axis"] = b_axis;
-            if (!grouped)
+            const auto fp8_abi = required_fp8_abi(config);
+            if (fp8_abi != k0_yaml_launch_abi::ordinary) {
+                const bool fp8_a = config.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz;
+                row["a_format"] = fp8_a ? "fp8-fnuz" : "f16";
+                row["b_format"] = fp8_a ? "f16" : "fp8-fnuz";
+                row["launch_abi"] = k0_yaml_abi_name(fp8_abi).data();
+                row["kernarg_abi_version"] = 3;
+                row["kernarg_bytes"] = config.launch_layout.segment_bytes;
+                row["argument_fields"] = config.launch_layout.slots.size();
+                row["requires_explicit_launch_abi"] = true;
+            } else if (!grouped) {
                 row["ab_format"] = ab;
+            }
             row["cd_format"] = cd;
             if (config.operands.preshuffled()) {
                 row["a_storage"] = "COL16_4R8";
@@ -535,6 +667,9 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
                 row["status"] = "accepted";
                 count(configurations, mapped.configuration);
                 const char* input_format = config.ab == kernel::ab_format::bf16 ? "bf16 A/B, " : "";
+                if (fp8_abi != k0_yaml_launch_abi::ordinary)
+                    input_format = config.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz
+                        ? "FP8 FNUZ A, FP16 B, " : "FP16 A, FP8 FNUZ B, ";
                 count(capabilities, std::string(input_format) + cd + " C/D, A contiguous along " +
                                     a_axis + ", B contiguous along " + b_axis +
                                     (config.operands.preshuffled() ? ", A stored as COL16_4R8" : ""));
@@ -572,9 +707,10 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
 
 }
 
-kernel::request load_k0_yaml(const char* path, unsigned solution_index, k0_yaml_output output) {
+kernel::request load_k0_yaml(const char* path, unsigned solution_index, k0_yaml_output output,
+                             k0_yaml_launch_abi abi) {
     return load_catalog_request(path, solution_index, output == k0_yaml_output::narrow_split_workspace
-        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary);
+        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary, abi);
 }
 
 kernel::request load_k1_yaml(const char* path, unsigned solution_index) {

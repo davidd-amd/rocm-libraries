@@ -230,6 +230,33 @@ CPU replay covers Aldebaran 104CU Equality HHS index 15 and BBS index
 21. BBS index 22 selects the same assembly as index 21. The ordinary
 invocation still requires one split for narrow C/D.
 
+### gfx942 mixed FP16 and FP8 FNUZ from YAML
+
+The gfx942 Equality catalogs describe which operand holds one-byte
+FP8 FNUZ elements. The other operand, C and D use FP16. The generator
+uses the existing shared FP16 matrix instructions and accumulates in
+FP32. A is contiguous along M and B along K. The source must describe
+the verified 32×16, 128-thread shape with DepthU64, prefetch 2, one split
+and Stream-K disabled.
+
+The inspector reports each operand format, the argument count and byte
+size, and the launch ABI to pass to emission. The alpha/beta layout uses
+26 arguments and 136 bytes (`standalone-v3-136`). The layout with
+nullable scalar A/B scale pointers and the scale-vector, bias and
+activation fields uses 35 arguments and 192 bytes
+(`standalone-v3-192`). Both are version 3.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx942_fp8_catalog"
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx942_fp8_catalog" \
+  --output "$out/fp8.s" --solution-index 27 --launch-abi standalone-v3-192
+```
+
+This command uses the scalar-scale source catalog. Pass
+`standalone-v3-136` for the source record with the alpha/beta layout.
+The four verified source records use index 27 in the A-FNUZ and B-FNUZ
+files for each layout.
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,
