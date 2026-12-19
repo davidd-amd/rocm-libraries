@@ -1,7 +1,7 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,476 distinct linked binaries**
+targets. The receipts below contain **1,482 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
@@ -297,3 +297,15 @@ rows using the same MFMA16, LDS staging and epilogue builders. The
 All-split and mixed profiles use the same loop for two FP32 partials per
 split tile. Replay checks both partials, final D and arrival counters.
 [All-split report](gfx950-stream-k-split2.md) · [Mixed report](gfx950-stream-k-mixed-split2.md) · [Artifact hashes](stream-k-split2-artifacts.tsv)
+
+The grouped gfx90a sample now admits two of 2,200 rows. The HHS row
+reuses K1's FP16 output and gives the existing C and D addresses FP16
+metadata, with the same 144-byte layout. The packed and external route
+checks preserve the argument records and their guards.
+[Grouped FP16 proof](gfx90a-k1-hhs.md)
+
+Ordered Stream-K reduction preserves the writer's FP32 addition order
+across three partials. The same builders handle DepthU32 and DepthU64.
+A separate replay exercises active scale, FP32 bias, ReLU and beta, and
+alpha zero with null A and B, across whole, split and mixed schedules.
+[Ordered fold](gfx950-stream-k-split3.md) · [DepthU64](gfx950-stream-k-split3-depth64.md) · [Epilogue](gfx950-stream-k-epilogue.md) · [Binary hashes](stream-k-split3-artifacts.tsv)

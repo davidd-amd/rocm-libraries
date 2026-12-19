@@ -24,4 +24,4 @@ The linked notes expose the same version-3, 216-byte launch packet with all 41 a
 | LLVM device LTO off | `c7439f021e8059bec87cf7b61c7b14d893e97dbc7fdcb0d9304f1a3ecb1a0a2f` |
 | LLVM device LTO on | `72390f533f6ef3274f7265c6d586f10e146ec1c13544aaf97fe63eca91adf97a` |
 
-Select the scratch profile with `--emit-config k0-160x32-sk5-split3-depth64 --target gfx950`. Build and replay receipts are under `/tmp/tl-sk5-depth64.4s7VQk`. The ordinary YAML selection remains gated. The patch is relative to the preferred three-part local-fold implementation.
+Select the explicit profile with `--emit-config k0-160x32-sk5-split3-depth64 --target gfx950`. The ordinary YAML selector still rejects Stream-K. Run `ctest --test-dir "$build" -R '^llvm-k0-gfx950-stream-k' --output-on-failure` in both LTO builds.
