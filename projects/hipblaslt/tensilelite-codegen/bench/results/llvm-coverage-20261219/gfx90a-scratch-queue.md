@@ -56,3 +56,13 @@ The catalog selector also admits the eight verified 256×128 entries under the e
 The existing Equality, shape, operand-layout and launch restrictions still apply. Across both complete source catalogs, only those eight rows change status. Each emits the exact named configuration's assembly, links for gfx90a, and matches its original argument metadata in both LTO settings. All ten previously admitted rows retain their inspection results and assembly bytes. The selector refuses an omitted or 192-byte ABI and refuses mutations to schedule geometry, workgroup mapping, source swap or output width before writing any file.
 
 [Selector checks and holdout hashes](gfx90a-scratch-yaml-selection.tsv)
+
+Configure both device LTO builds with
+`-DTL_ROCJITSU_GFX90A_RUNNER="$runner"` and
+`-DTL_ROCJITSU_GFX90A_CONFIG="$profile"`. Then run the scratch witness,
+two named MFMA32 families and grouped replay through CTest.
+
+```bash
+ctest --test-dir "$build" --output-on-failure \
+  -R '^(llvm-k0-gfx90a-kernel|llvm-k1-gfx90a-catalog|llvm-k0-gfx90a-scratch)$'
+```

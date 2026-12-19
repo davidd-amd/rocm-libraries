@@ -15,8 +15,8 @@ The counter prefix has eight 128-byte lines. Each tile adds one zero-initialized
 ## CPU proof
 
 - The original and both LTO variants agree on each output, each valid FP32 partial, output padding, queue and arrival counters, and the workspace tail guard. Two cancellation fixtures distinguish ordered split accumulation from an unsplit loop. Beta is active.
-- Routing callbacks confirm each workgroup touches its expected queue. Queue claims are exactly the assigned items plus one exit per workgroup. Each tile's arrival address receives exactly two atomics from the two expected worker queues. The report includes the separate routed-event logs for the original and both LLVM artifacts.
+- Routing callbacks confirm each workgroup touches its expected queue. Queue claims are exactly the assigned items plus one exit per workgroup. Each tile's arrival address receives exactly two atomics from the two expected worker queues. The routed-event checks cover the original and both LLVM artifacts.
 - Both LTO modes pass ELF/assembly repeatability and the 216-byte argument comparison. Five malformed packets preserve output, workspace and counters. All five previous Stream-K and nine representative ordinary/preshuffled/FP8 profiles retain their exact assembly bytes in both modes.
 - The generated descriptors report 29,572 LDS bytes, no private segment, and next-free VGPR counts of 260/264 without/with LTO. The pinned writer reports 31,360 LDS bytes and next-free VGPR 84. Hardware occupancy, cross-XCD coherence and runtime performance remain to be measured.
 
-Use `generator-llvm-ordinary --emit-config k0-160x32-sk5-split2 --target gfx950 --output split2.s`. Pinned source, test logs, and the apply-checked patch are under `/tmp/tl-sk5-split2-ranges.ORcvKj`. The profile is explicitly selected. The ordinary catalog reader continues to reject Stream-K.
+Use `generator-llvm-ordinary --emit-config k0-160x32-sk5-split2 --target gfx950 --output split2.s`. Run the checks with `ctest --test-dir "$build" -R '^llvm-k0-gfx950-stream-k' --output-on-failure`. The profile is explicitly selected. The ordinary catalog reader continues to reject Stream-K.

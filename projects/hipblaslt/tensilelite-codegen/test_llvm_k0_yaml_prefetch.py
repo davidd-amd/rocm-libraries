@@ -1070,7 +1070,7 @@ def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
                 subprocess.run([*command, output], check=True, env=env)
             verify_cdna_pair(args, source, repeat, metadata, 136, lds,
                              matrix_opcode=rb"v_mfma_f32_32x32x8f16 ")
-            if args.rocjitsu_runner:
+            if args.rocjitsu_runner and not profile:
                 mode = "--gfx90a-mfma-32x32x8" + ("-hhs" if hhs else "")
                 replay_gfx90a(args, source.with_suffix(".o"), metadata, mode, *shape.split("x"))
             rejected = work / f"{config}-bad-format.s"
