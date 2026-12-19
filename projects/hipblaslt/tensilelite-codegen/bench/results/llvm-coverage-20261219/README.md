@@ -7,8 +7,8 @@ hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
 The new results measure correctness on the CPU.
 
-The target and precision expansion passed all 160 CTests with device LTO off
-and 158 with it on, plus all 16 benchmark Python unit tests. The two
+The integrated generator passed all 161 CTests with device LTO off
+and 159 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
