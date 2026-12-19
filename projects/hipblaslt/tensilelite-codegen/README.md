@@ -317,6 +317,24 @@ ABI and 26 argument fields. Each family has its own C/D pointer type.
     --output "$out/k0-from-yaml.s" --solution-index 16 --launch-abi standalone-v3-136
 ```
 
+### gfx942 64×32 DepthU 128 solution YAML
+
+The Aquavanjaram `Alik_Bljk` HHS Equality catalog can select the shared
+64×32 MFMA16 kernel at DepthU 128. It uses FP16 A/B/C/D and FP32
+accumulation. Both operands are contiguous along K. The selected
+solutions use the 176-byte version 3 launch packet with alpha scale,
+bias and activation.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx942_hhs_yaml"
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx942_hhs_yaml" \
+    --output "$out/k0-from-yaml.s" --solution-index 13 --launch-abi standalone-v3-176
+```
+
+The named request is `k0-64x32-256-mfma16-depth128`. It uses the same
+FP16 typed layout and prefetch 2. The selector admits the
+verified launch and workgroup mapping profiles with GlobalSplitU 1.
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,

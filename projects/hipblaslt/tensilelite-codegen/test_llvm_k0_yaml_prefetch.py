@@ -576,6 +576,116 @@ def verify_gfx942_deep_tiles(args, work, expected, env):
         raise ValueError("gfx942 deep tile catalog accepted an unsupported prefetch mode")
 
 
+GFX942_HHS_DEPTH128 = """\
+ArchitectureName: gfx942
+LibraryType: Equality
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  ComputeDataType: 0
+  DestDataType: 4
+  IndexAssignmentsA: [3, 0, 2]
+  IndexAssignmentsB: [3, 1, 2]
+  Batched: true
+  StridedBatched: true
+  SupportUserArgs: true
+  HighPrecisionAccumulate: true
+  UseBeta: true
+  UseBias: 1
+  BiasSrc: D
+  BiasDataTypeList: [0, 4]
+  Activation: true
+  ActivationType: hipblaslt_all
+  UseScaleAlphaVec: 1
+DefaultSolution:
+  ISA: [9, 4, 2]
+  GlobalSplitU: 1
+  LocalSplitU: 1
+  StreamK: 0
+  GlobalSplitUAlgorithm: MultipleBuffer
+  _GlobalAccumulation: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: true
+  WorkGroupMapping: 8
+  WorkGroupMappingXCC: 1
+  WorkGroupMappingXCCGroup: -1
+  StaggerU: 8
+  StaggerUStride: 256
+  StaggerUMapping: 1
+  AssertFree0ElementMultiple: 1
+  AssertFree1ElementMultiple: 1
+  AssertSummationElementMultiple: 1
+  ActivationFused: true
+Solutions:
+- SolutionIndex: 13
+  MacroTile0: 64
+  MacroTile1: 32
+  DepthU: 128
+  WavefrontSize: 64
+  PrefetchGlobalRead: 2
+  WorkGroup: [32, 8, 1]
+  NumThreads: 256
+  MIWaveTile: [2, 1]
+  MIWaveGroup: [2, 2]
+  MatrixInstruction: [16, 16, 16, 1]
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  SourceSwap: true
+  GlobalWriteVectorWidth: 2
+  InternalSupportParams:
+    SupportCustomStaggerU: true
+    SupportCustomWGM: true
+    SupportUserGSU: true
+    UseUniversalArgs: true
+"""
+
+
+def verify_gfx942_hhs_depth128(args, work, expected, env):
+    path = work / "gfx942-64x32-depth128.yaml"
+    path.write_text(GFX942_HHS_DEPTH128)
+    config = "k0-64x32-256-mfma16-depth128"
+    emit = [args.program, "--emit-k0-yaml", path]
+    named = [args.program, "--emit-config", config, "--target", "gfx942"]
+    source, named_output = work / f"{config}-source.s", work / f"{config}-named.s"
+    abi = ["--launch-abi", "standalone-v3-176"]
+    index = ["--solution-index", "13"]
+    subprocess.run([*emit, "--output", source, *index, *abi], check=True, env=env)
+    subprocess.run([*named, "--output", named_output], check=True, env=env)
+    fields = [{**arg, "value_type": "f16"} if arg["name"] in ("A", "B", "C", "D") else arg
+              for arg in expected["args"]]
+    verify_cdna_pair(args, source, named_output, {**expected, "args": fields},
+                     176, 59392, target="gfx942")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", path], env=env))
+    row, = report["solutions"]
+    if (row["configuration"], row["status"], row["launch_abi"], row["kernarg_bytes"],
+        row["argument_fields"], row["requires_explicit_launch_abi"]) != (
+            config, "accepted", "standalone-v3-176", 176, 33, True):
+        raise ValueError("gfx942 64x32 DepthU128 catalog lost the verified v3 launch layout")
+
+    rejected = work / f"{config}-rejected.s"
+    for options in ([], ["--launch-abi", "standalone-v3-136"], ["--launch-abi", "standalone-v3-192"]):
+        run = subprocess.run([*emit, "--output", rejected, *index, *options], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or b"requires --launch-abi standalone-v3-176" not in run.stderr:
+            raise ValueError("gfx942 64x32 DepthU128 accepted the wrong launch schema")
+    for options in (["--operand-layout", "a-free"], ["--cd-format", "bf16"], ["--prefetch", "1"]):
+        run = subprocess.run([*named, "--output", rejected, *options], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or b"FP16 A/B/C/D, A-K/B-K operands and prefetch 2" not in run.stderr:
+            raise ValueError(f"gfx942 HHS named configuration accepted {options}")
+    for old, new, reason in (
+        ("UseBias: 1", "UseBias: 0", b"requires the v3 alpha-scale"),
+        ("BiasSrc: D", "BiasSrc: A", b"requires the v3 alpha-scale"),
+        ("UseUniversalArgs: true", "UseUniversalArgs: false", b"requires the v3 mapping and stagger"),
+        ("UseUniversalArgs: true", "UseUniversalArgs: true\n    KernArgsVersion: 2", b"requires the v3 mapping and stagger"),
+        ("UseUniversalArgs: true", "UseUniversalArgs: true\n    UseSFC: true", b"requires the v3 mapping and stagger"),
+        ("SourceSwap: true", "SourceSwap: false", b"requires the verified ordinary HHS source schedule"),
+        ("StaggerUStride: 256", "StaggerUStride: 1024", b"mapping and stagger profile is unverified"),
+    ):
+        path.write_text(GFX942_HHS_DEPTH128.replace(old, new, 1))
+        run = subprocess.run([*emit, "--output", rejected, *index, *abi], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 64x32 DepthU128 accepted {new!r} with {run.stderr!r}")
+
+
 def verify_gfx90a_narrow_split(args, work, expected, env):
     command = [args.program, "--emit-config", "k0", "--target", "gfx90a", "--output"]
     split = ["--operand-layout", "b-k", "--depth-u", "64", "--narrow-split-workspace", "2"]
@@ -1134,6 +1244,7 @@ def run_cdna_checks(args, work):
     verify_gfx942_fp8(args, work, expected, env, scaled=False)
     verify_gfx942_fp8(args, work, expected, env, scaled=True)
     verify_gfx942_deep_tiles(args, work, expected, env)
+    verify_gfx942_hhs_depth128(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

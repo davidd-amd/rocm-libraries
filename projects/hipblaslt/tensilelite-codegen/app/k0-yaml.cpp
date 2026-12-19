@@ -46,6 +46,11 @@ struct k0_yaml_problem {
     }
 };
 
+struct k0_yaml_internal_support {
+    std::optional<unsigned> version;
+    bool custom_stagger{}, custom_mapping{}, user_gsu{}, universal{}, use_sfc{};
+};
+
 struct k0_yaml_geometry {
     std::optional<int> tile_m, tile_n, depth_u, wavefront, prefetch, threads, local_split, global_split, stream_k;
     std::optional<std::vector<int>> workgroup, matrix_instruction, wave_tile, wave_group, isa;
@@ -59,6 +64,8 @@ struct k0_yaml_geometry {
     std::optional<std::string> custom_kernel;
     std::optional<bool> activation_fused, universal_args;
     std::optional<k0_yaml_problem> problem;
+    std::optional<k0_yaml_internal_support> internal_support;
+    std::optional<std::vector<int>> space_filling;
 };
 
 struct k0_yaml_fields : k0_yaml_geometry {
@@ -88,6 +95,7 @@ struct catalog_read_context {
     bool read_fp8_geometry = false;
     bool read_gfx90a_grouped = false;
     bool read_gfx90a_geometry = false;
+    bool read_gfx942_depth128 = false;
 };
 
 }
@@ -117,8 +125,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         const bool gfx90a = context && context->read_gfx90a_geometry;
+        const bool gfx942 = context && context->read_gfx942_depth128;
         if (context && (context->mode == tensilelite::app::catalog_mode::grouped ||
-                        problem.swizzle_a || problem.has_fp8() || gfx90a))
+                        problem.swizzle_a || problem.has_fp8() || gfx90a || gfx942))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -129,11 +138,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("UseInitialStridesAB", problem.initial_strides_ab, false);
         io.mapOptional("UseInitialStridesCD", problem.initial_strides_cd, false);
         io.mapOptional("SwizzleTensorB", problem.swizzle_b, false);
-        if (problem.has_fp8() || gfx90a || (context && context->read_gfx90a_grouped)) {
+        if (problem.has_fp8() || gfx90a || gfx942 || (context && context->read_gfx90a_grouped)) {
             io.mapOptional("UseUniversalArgs", problem.universal_args);
             io.mapOptional("UseBeta", problem.use_beta, false);
             io.mapOptional("UseBias", problem.bias_mode, 0u);
-            if (context && context->read_gfx90a_grouped)
+            if (gfx942 || (context && context->read_gfx90a_grouped))
                 io.mapOptional("BetaOnlyUseBias", problem.beta_only_bias, false);
             io.mapOptional("UseScaleAlphaVec", problem.scale_alpha_vector, 0u);
             io.mapOptional("BiasDataTypeList", problem.bias_types);
@@ -145,6 +154,17 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
             io.mapOptional("HighPrecisionAccumulate", problem.high_precision_accumulation, false);
             io.mapOptional("StochasticRounding", problem.stochastic_rounding, false);
         }
+    }
+};
+
+template<> struct MappingTraits<tensilelite::app::k0_yaml_internal_support> {
+    static void mapping(IO& io, tensilelite::app::k0_yaml_internal_support& support) {
+        io.mapOptional("KernArgsVersion", support.version);
+        io.mapOptional("SupportCustomStaggerU", support.custom_stagger, false);
+        io.mapOptional("SupportCustomWGM", support.custom_mapping, false);
+        io.mapOptional("SupportUserGSU", support.user_gsu, false);
+        io.mapOptional("UseUniversalArgs", support.universal, false);
+        io.mapOptional("UseSFC", support.use_sfc, false);
     }
 };
 
@@ -163,8 +183,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("LocalSplitU", fields.local_split);
         io.mapOptional("GlobalSplitU", fields.global_split);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+        const bool gfx942 = context && context->read_gfx942_depth128;
         if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
-                        context->read_fp8_geometry || context->read_gfx90a_geometry)) {
+                        context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
             io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
@@ -174,7 +195,8 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
-        if (context && (context->read_fp8_geometry || context->read_gfx90a_grouped || context->read_gfx90a_geometry)) {
+        if (context && (context->read_fp8_geometry || context->read_gfx90a_grouped ||
+                        context->read_gfx90a_geometry || gfx942)) {
             io.mapOptional("ActivationFused", fields.activation_fused);
             io.mapOptional("UseUniversalArgs", fields.universal_args);
             io.mapOptional("AssertFree0ElementMultiple", fields.m_multiple);
@@ -182,14 +204,14 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AssertSummationElementMultiple", fields.k_multiple);
         }
         if (context && (context->read_preshuffled_geometry || context->read_fp8_geometry ||
-                        context->read_gfx90a_grouped || context->read_gfx90a_geometry)) {
+                        context->read_gfx90a_grouped || context->read_gfx90a_geometry || gfx942)) {
             io.mapOptional("WorkGroupMapping", fields.mapping);
             io.mapOptional("WorkGroupMappingXCC", fields.mapping_xcc);
             io.mapOptional("WorkGroupMappingXCCGroup", fields.mapping_group);
             io.mapOptional("PackedC0IndicesX", fields.packed_c0);
             io.mapOptional("PackedC1IndicesX", fields.packed_c1);
         }
-        if (context && context->read_gfx90a_geometry) {
+        if (gfx942 || (context && context->read_gfx90a_geometry)) {
             io.mapOptional("SourceSwap", fields.source_swap);
             io.mapOptional("StaggerU", fields.stagger);
             io.mapOptional("StaggerUStride", fields.stagger_stride);
@@ -197,6 +219,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AdaptiveGemmGSUA", fields.adaptive_gsu);
             io.mapOptional("AdaptiveGemmNTAB", fields.adaptive_ntab);
             io.mapOptional("CustomKernelName", fields.custom_kernel);
+        }
+        if (gfx942) {
+            io.mapOptional("InternalSupportParams", fields.internal_support);
+            io.mapOptional("SpaceFillingAlgo", fields.space_filling);
         }
     }
 };
@@ -217,6 +243,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
         if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.architecture == "gfx90a") {
             context->read_gfx90a_geometry = true;
             io.mapOptional("LibraryType", library.library_type);
+        }
+        if (context && context->mode == tensilelite::app::catalog_mode::ordinary &&
+            library.architecture == "gfx942") {
+            io.mapOptional("LibraryType", library.library_type);
+            context->read_gfx942_depth128 = library.library_type == "Equality";
         }
         io.mapOptional("ProblemType", library.problem);
         if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.problem) {
@@ -675,6 +706,91 @@ kernel::request gfx90a_mfma32_source(const k0_yaml_library& library, const k0_ya
     return *request;
 }
 
+bool is_gfx942_hhs_64x32_depth128(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
+    const auto& matrix = selected.matrix_instruction ? selected.matrix_instruction : defaults.matrix_instruction;
+    return selected.tile_m.value_or(defaults.tile_m.value_or(0)) == 64 &&
+        selected.tile_n.value_or(defaults.tile_n.value_or(0)) == 32 &&
+        selected.depth_u.value_or(defaults.depth_u.value_or(0)) == 128 &&
+        matrix && std::ranges::equal(*matrix, std::array{16, 16, 16, 1});
+}
+
+void require_gfx942_hhs_depth128_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
+    constexpr kernel::operand_layout layout{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
+    if (contract.operands != layout || contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f16)
+        throw std::runtime_error("gfx942 64x32 DepthU128 requires FP16 A/B/C/D and A-K/B-K operands");
+    if (!problem.user_args || !problem.use_beta || problem.bias_mode != 1 || problem.beta_only_bias ||
+        problem.bias_source != "D" || !std::ranges::equal(problem.bias_types, std::array{0u, 4u}) ||
+        problem.scale_alpha_vector != 1 || !problem.activation || problem.activation_type != "hipblaslt_all" ||
+        problem.activation_compute_type != 0 || problem.activation_no_guard ||
+        !problem.high_precision_accumulation || problem.stochastic_rounding ||
+        !problem.universal_args.value_or(true))
+        throw std::runtime_error("gfx942 64x32 DepthU128 requires the v3 alpha-scale, D bias and activation packet");
+}
+
+void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
+    const auto& defaults = library.defaults;
+    constexpr auto name = "gfx942 64x32 DepthU128";
+    if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
+        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != 1 ||
+        required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
+        required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
+        !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
+        !(selected.wave_group || defaults.wave_group))
+        throw std::runtime_error("gfx942 64x32 DepthU128 requires Equality, explicit wave geometry and ordinary split 1");
+
+    const auto& support = required_geometry(selected.internal_support, defaults.internal_support,
+                                            "InternalSupportParams", name);
+    const auto& curve = selected.space_filling ? selected.space_filling : defaults.space_filling;
+    if (support.version.value_or(3) != 3 || !support.universal ||
+        !support.custom_stagger || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
+        (curve && !curve->empty()) || !selected.universal_args.value_or(defaults.universal_args.value_or(true)))
+        throw std::runtime_error("gfx942 64x32 DepthU128 requires the v3 mapping and stagger launch words");
+
+    const std::array multiples{
+        required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
+        required_geometry(selected.n_multiple, defaults.n_multiple, "AssertFree1ElementMultiple", name),
+        required_geometry(selected.k_multiple, defaults.k_multiple, "AssertSummationElementMultiple", name),
+    };
+    if (multiples != std::array{1, 1, 1} ||
+        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
+        required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
+        !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
+                            std::array{0}) ||
+        !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
+                            std::array{1}) ||
+        required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
+        required_geometry(selected.split_accumulation, defaults.split_accumulation, "_GlobalAccumulation", name) != "MultipleBuffer" ||
+        required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
+        !required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) ||
+        !required_geometry(selected.activation_fused, defaults.activation_fused, "ActivationFused", name) ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != 2 ||
+        !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
+        selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
+        selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
+        throw std::runtime_error("gfx942 64x32 DepthU128 requires the verified ordinary HHS source schedule");
+
+    struct schedule {
+        int mapping, stagger, stride, stagger_mapping;
+        bool round_robin;
+        bool operator==(const schedule&) const = default;
+    };
+    const schedule requested{
+        required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name),
+        required_geometry(selected.stagger, defaults.stagger, "StaggerU", name),
+        required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name),
+        required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name),
+        required_geometry(selected.split_round_robin, defaults.split_round_robin,
+                          "GlobalSplitUWorkGroupMappingRoundRobin", name)
+    };
+    constexpr std::array proved{
+        schedule{8, 8, 256, 1, true}, schedule{8, 8, 512, 0, true}, schedule{8, 0, 0, 0, true},
+        schedule{1, 8, 256, 0, false}, schedule{1, 0, 0, 0, false}, schedule{8, 8, 256, 1, false},
+        schedule{1, 0, 0, 0, true}, schedule{1, 8, 256, 1, false}
+    };
+    if (std::ranges::find(proved, requested) == proved.end())
+        throw std::runtime_error("gfx942 64x32 DepthU128 source mapping and stagger profile is unverified");
+}
+
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
     const bool grouped = mode == catalog_mode::grouped;
     const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
@@ -694,6 +810,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const auto& matrix = selected.matrix_instruction ? selected.matrix_instruction : library.defaults.matrix_instruction;
     const bool gfx90a_mfma32 = mode == catalog_mode::ordinary && library.target->processor == kernel::target::gfx90a &&
         matrix && std::ranges::equal(*matrix, std::array{32, 32, 8, 1});
+    const bool gfx942_hhs_depth128 = mode == catalog_mode::ordinary &&
+        library.target->processor == kernel::target::gfx942 && is_gfx942_hhs_64x32_depth128(selected, library.defaults);
     std::optional<problem_contract> contract;
     const std::optional<k0_yaml_problem>* const declarations[]{
         &library.problem, &library.defaults.problem, &selected.problem
@@ -703,6 +821,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         const auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
         if (gfx90a_mfma32)
             require_gfx90a_mfma32_problem(**problem, checked);
+        if (gfx942_hhs_depth128)
+            require_gfx942_hhs_depth128_problem(**problem, checked);
         if (contract && *contract != checked)
             throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
         contract = checked;
@@ -755,6 +875,11 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
             throw std::runtime_error("gfx90a MFMA 32x32x8 requires ProblemType");
         gfx90a_request = gfx90a_mfma32_source(library, selected, contract->cd);
     }
+    if (gfx942_hhs_depth128) {
+        if (!contract)
+            throw std::runtime_error("gfx942 64x32 DepthU128 requires ProblemType");
+        require_gfx942_hhs_depth128_source(library, selected);
+    }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request);
     mapped.request.processor = library.target->processor;
@@ -776,7 +901,11 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
     counts[key.str()] = previous + 1;
 }
 
-k0_yaml_launch_abi required_catalog_abi(const kernel::configuration& config) {
+k0_yaml_launch_abi required_catalog_abi(const kernel::request& request) {
+    const auto& config = *request.options;
+    if (request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k0 &&
+        request.solution_index == k0_gfx942_hhs_64x32_depth128_solution)
+        return k0_yaml_launch_abi::v3_176;
     if (config.operands.mixed_fp8())
         return config.epilogue == kernel::epilogue_fields::scalar_ab
             ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;
@@ -796,10 +925,10 @@ kernel::request load_catalog_request(const char* path, unsigned solution_index, 
         throw std::runtime_error("Solution YAML must contain exactly one solution with index " +
                                  std::to_string(solution_index));
     const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), mode).request;
-    const auto required_abi = required_catalog_abi(*request.options);
+    const auto required_abi = required_catalog_abi(request);
     if (abi != required_abi) {
         if (required_abi == k0_yaml_launch_abi::ordinary)
-            throw std::runtime_error("The compact launch ABI option requires a verified compact-packet catalog row");
+            throw std::runtime_error("The explicit launch ABI option requires a verified launch schema for that catalog row");
         throw std::runtime_error("This catalog row requires --launch-abi " +
                                  std::string(k0_yaml_abi_name(required_abi)));
     }
@@ -842,7 +971,7 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             row["prefetch_global_read"] = static_cast<unsigned>(config.prefetch_global_read.value_or(k1_prefetch));
             row["a_contiguous_axis"] = a_axis;
             row["b_contiguous_axis"] = b_axis;
-            const auto required_abi = required_catalog_abi(config);
+            const auto required_abi = required_catalog_abi(mapped.request);
             if (config.operands.mixed_fp8()) {
                 const bool fp8_a = config.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz;
                 row["a_format"] = fp8_a ? "fp8-fnuz" : "f16";

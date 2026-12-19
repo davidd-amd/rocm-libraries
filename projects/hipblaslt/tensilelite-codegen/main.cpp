@@ -423,7 +423,8 @@ int main(int argc,char** argv) {
                          " | --lds-tail separate] [--narrow-split-workspace 2]\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
-                         "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n";
+                         "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
+                         "       gfx942 64x32 DepthU128 requires --launch-abi standalone-v3-176.\n";
             return 2;
         }
         const bool override_target = std::string_view(argv[3]) == "--target";
@@ -447,14 +448,16 @@ int main(int argc,char** argv) {
         if (!grouped && launch_abi) {
             if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_136))
                 catalog_abi = k0_yaml_launch_abi::v3_136;
+            else if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_176))
+                catalog_abi = k0_yaml_launch_abi::v3_176;
             else if (launch_abi == app::k0_yaml_abi_name(k0_yaml_launch_abi::v3_192))
                 catalog_abi = k0_yaml_launch_abi::v3_192;
             else {
-                std::cerr << "K0 compact launch ABI must be standalone-v3-136 or standalone-v3-192.\n";
+                std::cerr << "K0 launch ABI must be standalone-v3-136, standalone-v3-176 or standalone-v3-192.\n";
                 return 2;
             }
             if (narrow_split || !tuning_option.empty()) {
-                std::cerr << "K0 compact catalog emission excludes split-workspace and tuning overrides.\n";
+                std::cerr << "K0 explicit launch ABI excludes split-workspace and tuning overrides.\n";
                 return 2;
             }
         }
@@ -467,7 +470,7 @@ int main(int argc,char** argv) {
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
             if (!grouped && launch_abi && override_target && request.processor != output->processor)
-                throw std::invalid_argument("Compact catalog launch ABI requires an output target matching ArchitectureName");
+                throw std::invalid_argument("Explicit catalog launch ABI requires an output target matching ArchitectureName");
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {

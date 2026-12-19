@@ -138,6 +138,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const auto& config=selection.options?*selection.options:*expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
+        selection.solution_index == app::k0_gfx942_hhs_64x32_depth128_solution &&
+        (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
+         config.operands != expected->operands || config.enable_bf16_bias ||
+         config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx942 64x32 DepthU128 requires FP16 A/B/C/D, A-K/B-K operands and prefetch 2"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0
         && app::is_k0_gfx942_mfma16_solution(selection.solution_index)
         && (config.operand_copy != lds_operand_copy::ordinary
