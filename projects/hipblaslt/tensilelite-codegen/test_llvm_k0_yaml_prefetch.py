@@ -886,6 +886,44 @@ Solutions:
             raise ValueError(f"FP8 input did not reject {new!r} with {diagnostic!r}: {result.stderr!r}")
 
 
+    wide = fixture.replace("MacroTile0: 32", "MacroTile0: 64").replace(
+        "DepthU: 64", "DepthU: 128").replace("WorkGroup: [32, 4, 1]", "WorkGroup: [64, 4, 1]").replace(
+        "MIWaveGroup: [2, 1]", "MIWaveGroup: [4, 1]").replace("NumThreads: 128", "NumThreads: 256")
+    for epilogue, suffix, size, mapping, multiples, user_args in (
+        (unscaled, "", 136, 1, (8, 8, 32), ""),
+        (scaled, "-scaled", 192, 1, (1, 1, 1), "\n  SupportUserArgs: true"),
+        (scaled, "-scaled", 192, 16, (8, 1, 1), ""),
+    ):
+        m, n, k = multiples
+        yaml = wide.format(a=4, b=11, epilogue=epilogue + user_args).replace("  WorkGroupMapping: 15",
+            f"  WorkGroupMapping: {mapping}\n  AssertFree0ElementMultiple: {m}"
+            f"\n  AssertFree1ElementMultiple: {n}\n  AssertSummationElementMultiple: {k}")
+        catalog.write_text(yaml)
+        name = f"k0-64x16-mfma16-fp8-b{suffix}"
+        abi = f"standalone-v3-{size}"
+        output, named = work / f"fp8-wide-{size}-{mapping}-catalog.s", work / f"fp8-wide-{size}-{mapping}-named.s"
+        subprocess.run([*select, output, "--solution-index", "27", "--launch-abi", abi], check=True, env=env)
+        subprocess.run([args.program, "--emit-config", name, "--target", "gfx942", "--output", named],
+                       check=True, env=env)
+        require_equal_bytes(named.read_bytes(), output.read_bytes(), name)
+        inspected, = json.loads(subprocess.check_output(
+            [args.program, "--inspect-k0-yaml", catalog], env=env))["solutions"]
+        if (inspected["status"], inspected["configuration"], inspected["launch_abi"]) != ("accepted", name, abi):
+            raise ValueError("wrong 64x16 mixed FP8 row selected")
+
+    for old, new, diagnostic in (
+        ("DataTypeA: 4\n  DataTypeB: 11", "DataTypeA: 11\n  DataTypeB: 4", b"requires FNUZ on B"),
+        ("WorkGroupMapping: 16", "WorkGroupMapping: 15", b"M/N/K element multiples"),
+        ("AssertFree0ElementMultiple: 8", "AssertFree0ElementMultiple: 16", b"M/N/K element multiples"),
+        ("DepthU: 128", "DepthU: 64", b"Unsupported K0 depth_u"),
+    ):
+        catalog.write_text(yaml.replace(old, new, 1))
+        run = subprocess.run([*select, rejected, "--solution-index", "27", "--launch-abi", "standalone-v3-192"],
+                             capture_output=True, env=env)
+        if run.returncode != 1 or rejected.exists() or diagnostic not in run.stderr:
+            raise ValueError(f"64x16 mixed FP8 did not reject {new!r} with {diagnostic!r}: {run.stderr!r}")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)

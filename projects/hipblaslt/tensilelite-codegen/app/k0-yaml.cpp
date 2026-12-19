@@ -49,6 +49,7 @@ struct k0_yaml_geometry {
     std::optional<int> tile_m, tile_n, depth_u, wavefront, prefetch, threads, local_split, global_split, stream_k;
     std::optional<std::vector<int>> workgroup, matrix_instruction, wave_tile, wave_group, isa;
     std::optional<int> mapping, mapping_xcc, mapping_group;
+    std::optional<int> m_multiple, n_multiple, k_multiple;
     std::optional<std::vector<int>> packed_c0, packed_c1;
     std::optional<std::string> split_algorithm, split_accumulation;
     std::optional<bool> split_coalesced, split_round_robin;
@@ -110,7 +111,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("GroupedGemm", problem.grouped, false);
         io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-            context && (context->mode == tensilelite::app::catalog_mode::grouped || problem.swizzle_a))
+            context && (context->mode == tensilelite::app::catalog_mode::grouped || problem.swizzle_a || problem.has_fp8()))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -167,6 +168,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         if (context && context->read_fp8_geometry) {
             io.mapOptional("ActivationFused", fields.activation_fused);
             io.mapOptional("UseUniversalArgs", fields.universal_args);
+            io.mapOptional("AssertFree0ElementMultiple", fields.m_multiple);
+            io.mapOptional("AssertFree1ElementMultiple", fields.n_multiple);
+            io.mapOptional("AssertSummationElementMultiple", fields.k_multiple);
         }
         if (context && (context->read_preshuffled_geometry || context->read_fp8_geometry)) {
             io.mapOptional("WorkGroupMapping", fields.mapping);
@@ -209,6 +213,7 @@ struct problem_contract {
     kernel::ab_format ab;
     kernel::cd_format cd;
     kernel::epilogue_fields epilogue;
+    bool fp8_user_args;
 
     bool operator==(const problem_contract&) const = default;
 };
@@ -289,7 +294,8 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped) {
     auto cd = kernel::cd_format::f32;
     if (destination_type == fp16) cd = kernel::cd_format::f16;
     if (destination_type == bf16) cd = kernel::cd_format::bf16;
-    return {layout, ab, cd, mixed_fp8 ? fp8_epilogue(problem) : kernel::epilogue_fields::scale_bias_activation};
+    return {layout, ab, cd, mixed_fp8 ? fp8_epilogue(problem) : kernel::epilogue_fields::scale_bias_activation,
+            mixed_fp8 && problem.user_args};
 }
 
 template<class Value>
@@ -308,9 +314,16 @@ struct catalog_request {
 
 using named_request = std::pair<const char*, const kernel::request*>;
 
-named_request select_fp8_request(const problem_contract& problem) {
+named_request select_fp8_request(const problem_contract& problem, int tile_rows) {
     const bool fp8_a = problem.operands.encodings[0] == kernel::operand_encoding::fp8_fnuz;
-    if (problem.epilogue == kernel::epilogue_fields::scalar_ab)
+    const bool scaled = problem.epilogue == kernel::epilogue_fields::scalar_ab;
+    if (tile_rows == 64) {
+        if (fp8_a)
+            throw std::runtime_error("64x16 mixed FP8 requires FNUZ on B");
+        return scaled ? named_request{"k0-64x16-mfma16-fp8-b-scaled", &k0_scaled_fp8_64x16_b_request}
+                      : named_request{"k0-64x16-mfma16-fp8-b", &k0_fp8_64x16_b_request};
+    }
+    if (scaled)
         return fp8_a ? named_request{"k0-32x16-mfma16-fp8-a-scaled", &k0_scaled_fp8_a_request}
                      : named_request{"k0-32x16-mfma16-fp8-b-scaled", &k0_scaled_fp8_b_request};
     return fp8_a ? named_request{"k0-32x16-mfma16-fp8-a", &k0_fp8_a_request}
@@ -469,7 +482,8 @@ void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_ya
         throw std::runtime_error("K0 narrow split workspace requires the scalar non-coalesced MultipleBuffer schedule");
 }
 
-void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& selected, int global_split) {
+void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& selected, int global_split,
+                         const kernel::configuration& config, bool user_args) {
     const auto& defaults = library.defaults;
     constexpr const char* name = "K0 FP8";
     if (library.target->processor != kernel::target::gfx942 || !(selected.isa || defaults.isa) ||
@@ -478,15 +492,31 @@ void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& se
         !(selected.wave_tile || defaults.wave_tile) || !(selected.wave_group || defaults.wave_group) ||
         !(selected.threads || defaults.threads))
         throw std::runtime_error("Mixed FP8 requires a native gfx942 ISA, explicit wave geometry, GlobalSplitU: 1 and StreamK: 0");
-    if (required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name) != 15 ||
-        required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
+    const auto mapping = required_geometry(selected.mapping, defaults.mapping, "WorkGroupMapping", name);
+    if (required_geometry(selected.mapping_xcc, defaults.mapping_xcc, "WorkGroupMappingXCC", name) != 1 ||
         required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name) != -1 ||
         !std::ranges::equal(required_geometry(selected.packed_c0, defaults.packed_c0, "PackedC0IndicesX", name),
                             std::array{0}) ||
         !std::ranges::equal(required_geometry(selected.packed_c1, defaults.packed_c1, "PackedC1IndicesX", name),
                             std::array{1}))
-        throw std::runtime_error("Mixed FP8 requires WorkGroupMapping=15, WorkGroupMappingXCC=1, "
+        throw std::runtime_error("Mixed FP8 requires WorkGroupMappingXCC=1, "
                                  "WorkGroupMappingXCCGroup=-1 and C axes [0] and [1]");
+    if (config.macro_tile[0] == 32 && mapping != 15)
+        throw std::runtime_error("32x16 mixed FP8 requires WorkGroupMapping=15");
+    if (config.macro_tile[0] == 64) {
+        const std::array multiples{
+            required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
+            required_geometry(selected.n_multiple, defaults.n_multiple, "AssertFree1ElementMultiple", name),
+            required_geometry(selected.k_multiple, defaults.k_multiple, "AssertSummationElementMultiple", name),
+        };
+        const bool scaled = config.epilogue == kernel::epilogue_fields::scalar_ab;
+        const bool unscaled_equality = !scaled && !user_args && mapping == 1 && multiples == std::array{8, 8, 32};
+        const bool scaled_equality = scaled && !user_args && mapping == 16 && multiples == std::array{8, 1, 1};
+        const bool scaled_grid = scaled && user_args && (mapping == 1 || mapping == 20) &&
+                                 multiples == std::array{1, 1, 1};
+        if (!unscaled_equality && !scaled_equality && !scaled_grid)
+            throw std::runtime_error("64x16 B-FNUZ requires a verified mapping and M/N/K element multiples");
+    }
     const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
     if (selected.universal_args || defaults.universal_args)
         throw std::runtime_error("Mixed FP8 requires the standalone v3 launch packet");
@@ -562,8 +592,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (contract && contract->operands.mixed_fp8()) {
         if (mode != catalog_mode::ordinary)
             throw std::runtime_error("Mixed FP8 requires ordinary K0 catalog intake");
-        require_fp8_source(library, selected, global_split);
-        fp8 = select_fp8_request(*contract);
+        fp8 = select_fp8_request(*contract, required_geometry(selected.tile_m, library.defaults.tile_m, "MacroTile0", name));
+        require_fp8_source(library, selected, global_split, *fp8->second->options, contract->fp8_user_args);
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                  library.target->processor);

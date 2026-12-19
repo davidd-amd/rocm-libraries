@@ -257,6 +257,13 @@ This command uses the scalar-scale source catalog. Pass
 The four verified source records use index 27 in the A-FNUZ and B-FNUZ
 files for each layout.
 
+The B-FNUZ catalog path also supports the verified 64×16, 256-thread
+DepthU128 selections. The unscaled Equality rows use workgroup
+mapping 1 and M/N/K element multiples of 8/8/32. The scaled Equality
+row uses mapping 16 and 8/1/1. The scaled GridBased rows use mapping 1
+or 20 and 1/1/1, with user arguments enabled. The same 136- and 192-byte
+version-3 options apply.
+
 ### gfx950 Stream-K whole tiles
 
 The standalone generator has two Stream-K 5 profiles for FP16 A/B,
