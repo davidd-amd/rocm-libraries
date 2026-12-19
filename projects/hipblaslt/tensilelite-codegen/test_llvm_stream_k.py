@@ -77,8 +77,11 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128):
                 raise ValueError(f"{symbol} argument {index} changed from {original} to {candidate}")
         raise ValueError(f"{symbol} expected {len(expected)} argument records, got {len(metadata['args'])}")
     descriptor = kernel_descriptor(dump)
-    if depth128 and (descriptor["lds"], descriptor["scratch"]) != (13188, 0):
-        raise ValueError(f"{symbol} did not preserve one 32-K LDS bank with zero scratch")
+    if depth128:
+        expected_lds = 12292 if args.compact_lds else 13188
+        if (descriptor["lds"], descriptor["scratch"]) != (expected_lds, 0):
+            raise ValueError(f"{symbol} expected {expected_lds} LDS bytes and zero scratch, "
+                             f"got {descriptor['lds']} LDS bytes and {descriptor['scratch']} scratch bytes")
     for field, value in (
         ("arguments", 216), ("user_sgprs", 13), ("kernarg_pointer", 1),
         ("workgroup_x", 1), ("workgroup_y", 1), ("workgroup_z", 1),
@@ -147,6 +150,7 @@ def verify_catalog_guard(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     for name in ("program", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("rocjitsu-runner", "rocjitsu-config", "ld-lld"):

@@ -700,6 +700,9 @@ if(BUILD_TESTING)
                 set(stream_k_test "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py"
                     --program "$<TARGET_FILE:generator-llvm-ordinary>"
                     --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                if(TL_LLVM_K0_COMPACT_LDS)
+                    list(APPEND stream_k_test --compact-lds)
+                endif()
                 add_test(NAME llvm-k0-gfx950-stream-k COMMAND ${stream_k_test})
                 set_tests_properties(llvm-k0-gfx950-stream-k PROPERTIES LABELS "integration;cpu-assembly")
                 if(TL_ROCJITSU_GFX950_RUNNER)
