@@ -74,6 +74,17 @@ std::array<llvm::Value*, 2> staging_first_elements(ir_builder& ir, llvm::Value* 
     return {a, b};
 }
 
+llvm::Value* preshuffled_offset(ir_builder& ir, llvm::Value* free, llvm::Value* k,
+                                   llvm::Value* logical_k) {
+    auto* padded_k = ir.CreateAnd(ir.CreateAdd(logical_k, ir.getInt64(31)), ir.getInt64(~31ull));
+    auto* free_block_offset = ir.CreateMul(ir.CreateAnd(free, ir.getInt64(~15ull)), padded_k);
+    auto* flat_k_block_offset = ir.CreateShl(ir.CreateAnd(k, ir.getInt64(~7ull)), 4);
+    auto* free_lane_offset = ir.CreateShl(ir.CreateAnd(free, ir.getInt64(15)), 3);
+    auto* k_lane_offset = ir.CreateAnd(k, ir.getInt64(7));
+    return ir.CreateAdd(ir.CreateAdd(free_block_offset, flat_k_block_offset),
+                        ir.CreateAdd(free_lane_offset, k_lane_offset));
+}
+
 prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& config, const extents& size,
                              const traversal& lane, const matrix_view& a, const matrix_view& b,
                              llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
@@ -106,9 +117,12 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             auto* free64 = ir.CreateZExt(free, wide);
             const auto contiguous = side ? config.operands.b : config.operands.a;
             const bool free_contiguous = contiguous == kernel::contiguous_axis::free;
-            auto* address = ir.CreateAdd(
-                ir.CreateMul(free_contiguous ? k : free64, ir.CreateZExt(matrix.stride, wide)),
-                free_contiguous ? free64 : k);
+            const auto order = side ? config.operands.b_order : config.operands.a_order;
+            auto* address = order == kernel::storage_order::col16_4r8
+                ? preshuffled_offset(ir, free64, k, ir.CreateZExt(size.k, wide))
+                : ir.CreateAdd(ir.CreateMul(free_contiguous ? k : free64,
+                                            ir.CreateZExt(matrix.stride, wide)),
+                               free_contiguous ? free64 : k);
             if (direct) {
                 // The instruction's LDS address is the base of a wave's contiguous range.
                 auto* wave_base = ir.CreateAnd(index, ir.getInt32(~(mfma_wave_size * elements_per_load - 1)));

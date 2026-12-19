@@ -119,6 +119,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k0|k1 --target gfx1200|gfx1201 --output PATH --prefetch 0\n"
+                     <<"       generator --emit-config k0-32x16-mfma16-preshuffled-a --target gfx942 --output PATH\n"
                      <<"       generator --emit-config k1-32x32-mfma16|k1-16x32-mfma16|k1-32x16-mfma16 --target gfx90a|gfx942|gfx950 --output PATH [--prefetch 0|1|2]\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
@@ -305,6 +306,7 @@ int main(int argc,char** argv) {
             return 2;
         }
         if(config=="k0") return emit(app::k0_request);
+        if(config=="k0-32x16-mfma16-preshuffled-a") return emit(app::k0_preshuffled_request);
         if(mfma16_request) return emit(*mfma16_request);
         if(wmma_request) return emit(*wmma_request);
         if(config=="k1") return emit(app::k1_request);

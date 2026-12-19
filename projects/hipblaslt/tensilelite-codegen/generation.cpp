@@ -43,6 +43,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
     }
+    if (selection.id == configuration_id::k0 && selection.processor == target::gfx942 &&
+        selection.solution_index == app::k0_preshuffled_request.solution_index)
+        wide_tile = &app::k0_preshuffled_configuration;
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
@@ -153,6 +156,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
         config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
 
+    const bool preshuffled = config.operands.preshuffled();
+    const bool selected_preshuffled = wide_tile == &app::k0_preshuffled_configuration;
+    if (preshuffled != selected_preshuffled ||
+        (preshuffled &&
+         (config.operands != app::k0_preshuffled_configuration.operands ||
+          config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
+          config.ab != ab_format::f16 || config.cd != cd_format::f32)))
+        return diagnostic{error_code::invalid_configuration,
+            "Preshuffled operands require gfx942 K0 32x16, FP16 A, PGR2, and strided B"};
     if (config.operands != operand_layout{}) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||

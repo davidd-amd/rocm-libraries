@@ -54,13 +54,19 @@ struct fragment_grid {
 };
 
 enum class contiguous_axis { free, reduction };
+enum class storage_order { strided, col16_4r8 };
 enum class ab_format { f16, bf16 };
 enum class cd_format { f32, f16, bf16 };
 
 struct operand_layout {
     contiguous_axis a = contiguous_axis::reduction;
     contiguous_axis b = contiguous_axis::free;
+    storage_order a_order = storage_order::strided;
+    storage_order b_order = storage_order::strided;
 
+    constexpr bool preshuffled() const {
+        return a_order != storage_order::strided || b_order != storage_order::strided;
+    }
     constexpr bool operator==(const operand_layout&) const = default;
 };
 

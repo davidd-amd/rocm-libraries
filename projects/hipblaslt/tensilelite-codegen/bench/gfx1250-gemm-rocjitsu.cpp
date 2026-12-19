@@ -749,6 +749,69 @@ void check_k0_operand_layout(const char* profile, const char* image, const char*
     }
 }
 
+void stage_preshuffled_a(k0_bench::problem& data, bool ordinary) {
+    const auto& dims = data.args;
+    const auto padded_rows = (dims.m + 15) / 16 * 16;
+    const auto padded_k = (dims.k + 31) / 32 * 32;
+    const auto batch_elements = padded_rows * padded_k + 32;
+    std::vector<std::uint16_t> staged(batch_elements * dims.batches, 0);
+    for (unsigned batch = 0; batch < dims.batches; ++batch) {
+        const auto at = [&](unsigned row, unsigned k) {
+            return row < dims.m && k < dims.k
+                ? data.a[batch * dims.batch_a + row * dims.stride_a + k] : std::uint16_t{};
+        };
+        auto dest = staged.begin() + batch * batch_elements;
+        if (ordinary) {
+            for (unsigned row = 0; row < padded_rows; ++row)
+                for (unsigned k = 0; k < padded_k; ++k)
+                    *dest++ = at(row, k);
+            continue;
+        }
+        for (unsigned row_block = 0; row_block < padded_rows; row_block += 16)
+            for (unsigned k_block = 0; k_block < padded_k; k_block += 32)
+                for (unsigned k_slice = 0; k_slice < 32; k_slice += 8)
+                    for (unsigned row = row_block; row < row_block + 16; ++row)
+                        for (unsigned k = k_block + k_slice; k < k_block + k_slice + 8; ++k)
+                            *dest++ = at(row, k);
+    }
+    data.a = std::move(staged);
+    data.args.stride_a = padded_k;
+    data.args.batch_a = batch_elements;
+}
+
+void check_preshuffled_a(const char* profile, const char* image, const char* symbol) {
+    constexpr k0_bench::workload workloads[]{
+        {"swizzled-aligned", 32, 16, 128},
+        {"swizzled-four-tiles", 64, 32, 224},
+        {"swizzled-padded-batch-and-k-tail", 33, 17, 129, 2, 0, 1, 0, 0, -0.5f},
+        {"swizzled-short-k-tail", 31, 15, 17},
+    };
+    const gemm_replay_options options{.high_addresses=true, .gfx950_threads=128,
+                                     .gfx950_tile_rows=32, .gfx950_tile_columns=16,
+                                     .target=ROCJITSU_CODE_TARGET_GFX942};
+    constexpr operand_layout bk{contiguous_axis::reduction, contiguous_axis::reduction};
+    for (const auto& work : workloads) {
+        k0_bench::problem data(work);
+        pack_operands(data, work, bk);
+        stage_preshuffled_a(data, false);
+        check_gemm(profile, image, symbol, work, data, options);
+    }
+
+    const auto& negative = workloads[0];
+    k0_bench::problem ordinary(negative);
+    pack_operands(ordinary, negative, bk);
+    stage_preshuffled_a(ordinary, true);
+    try {
+        check_gemm(profile, image, symbol, negative, ordinary, options);
+    } catch (const std::runtime_error& failure) {
+        if (std::string_view(failure.what()).find("GEMM or padding mismatch") == std::string_view::npos)
+            throw;
+        std::cout << "same-sized ordinary A failed the GEMM comparison\n";
+        return;
+    }
+    throw std::runtime_error("ordinary A unexpectedly matched the swizzled output");
+}
+
 struct workgroup_mapping
 {
     unsigned xcc;
@@ -1662,6 +1725,10 @@ int main(int argc, char** argv)
             check_long_pointer_array(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
             return 0;
         }
+        if (argc == 5 && mode == "--gfx942-preshuffled-a") {
+            check_preshuffled_a(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if ((argc == 10 || argc == 12) && mode == "--k0-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
             const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[7])),
@@ -2043,6 +2110,7 @@ int main(int argc, char** argv)
                 "--gfx950-k0-long-k THREADS TILE_ROWS TILE_COLUMNS | --gfx950-k1-long-k | "
                 "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
+                "--gfx942-preshuffled-a | "
                 "--k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "

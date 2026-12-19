@@ -11,6 +11,20 @@ namespace tensilelite::app {
 inline constexpr kernel::configuration k0_configuration{
     {32,32},32,{32,8,1},{16,16,16},256,k0_launch_argument_layout};
 inline constexpr kernel::request k0_request{kernel::target::gfx950,0,k0_configuration};
+inline constexpr auto k0_preshuffled_configuration = [] {
+    auto config = k0_configuration;
+    config.macro_tile = {32, 16};
+    config.workgroup = {32, 4, 1};
+    config.max_workgroup_size = 128;
+    config.depth_u = 64;
+    config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+    config.operands = {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction,
+                       kernel::storage_order::col16_4r8};
+    return config;
+}();
+inline constexpr kernel::request k0_preshuffled_request{
+    kernel::target::gfx942, 1001, k0_preshuffled_configuration};
+
 
 inline constexpr kernel::configuration k0_32x64_configuration{
     {32,64},32,{32,16,1},{16,16,16},512,k0_launch_argument_layout,

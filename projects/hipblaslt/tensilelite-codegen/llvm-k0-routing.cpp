@@ -173,6 +173,14 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     const auto is_type = [&](launch_route type) {
         return ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(type)));
     };
+    if (config.operands.preshuffled()) {
+        auto* valid = block(ir, done, "route.preshuffled");
+        auto* split = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        auto* strided_single_split = ir.CreateAnd(
+            is_type(launch_route::ordinary), ir.CreateICmpEQ(split, ir.getInt32(1)));
+        ir.CreateCondBr(strided_single_split, valid, done);
+        ir.SetInsertPoint(valid);
+    }
     auto* is_pointer_array = is_type(launch_route::pointer_array);
     auto* is_external = is_type(launch_route::external);
     if (routes.pointer_array) {

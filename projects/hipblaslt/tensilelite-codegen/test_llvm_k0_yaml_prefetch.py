@@ -569,6 +569,20 @@ def verify_gfx90a_narrow_split(args, work, expected, env):
         raise ValueError("narrow split workspace accepted the unsupported PGR1 configuration")
 
 
+def verify_gfx942_preshuffled_a(args, work, expected, env):
+    command = [args.program, "--emit-config", "k0-32x16-mfma16-preshuffled-a", "--target"]
+    source, repeated = work / "preshuffled-a.s", work / "preshuffled-a-repeat.s"
+    for output in (source, repeated):
+        subprocess.run([*command, "gfx942", "--output", output], check=True, env=env)
+    metadata = {**expected, "kernel": {**expected["kernel"], "max_flat_workgroup_size": "128"}}
+    verify_cdna_pair(args, source, repeated, metadata, 176, None, target="gfx942")
+
+    rejected = work / "preshuffled-a-invalid-target.s"
+    result = subprocess.run([*command, "gfx950", "--output", rejected], capture_output=True, env=env)
+    if result.returncode == 0 or rejected.exists():
+        raise ValueError("gfx950 accepted the gfx942 preshuffled A configuration")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -599,6 +613,7 @@ def run_cdna_checks(args, work):
     verify_gfx90a_narrow_split(args, work, expected, env)
     verify_gfx90a_catalog_target(args, work, env)
     verify_gfx942_catalog_target(args, work, env, expected)
+    verify_gfx942_preshuffled_a(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

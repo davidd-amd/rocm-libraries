@@ -1,7 +1,7 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,014 distinct linked binaries**
+targets. The receipts below contain **1,024 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
@@ -72,6 +72,19 @@ used FP16 A/B with either narrow C/D format.
 | Split-K output | The replay reads each output plane back and compares it with a reference that accounts for the requested operand layout, precision and reduction depth. gfx950 also runs the original conversion kernel. | 51 binaries passed 204 split launches and caught all 51 deliberately shifted workspace arguments. Twelve binaries were new to the other sweeps. |
 
 [RDNA4 results](rdna4-coverage-results.tsv) · [Grouped CDNA results](cdna-k1-geometry-results.tsv) · [gfx942 FP16 C/D results](gfx942-hhs-k1.tsv) · [Split-K results](split-layouts.tsv)
+
+Two gfx90a K0 kernels with FP16 or BF16 output write FP32 split-K
+workspace. The original writer's converter reads the planes and writes
+the final narrow output. rocJitsu compared all plane and output values
+and detected a deliberately shifted workspace argument with each LTO
+setting. [Narrow split-K report](gfx90a-k0-narrow-split.md)
+
+The gfx942 K0 preshuffled-A configuration reuses the scalar MFMA staging
+path with an address calculation for hipBLASLt's COL16_4R8 storage.
+It matches all 33 launch argument records and the original writer's
+4,147 GEMM values and 799 padding checks in each LTO mode. Supplying
+ordinary A storage where the kernel expects COL16_4R8 fails the numerical
+comparison. [Preshuffled-A report](gfx942-k0-preshuffled-a.md)
 
 The grouped gfx950 solution at production index 478706 uses a version 2
 launch packet. Its 144-byte size matches the standalone version 3
