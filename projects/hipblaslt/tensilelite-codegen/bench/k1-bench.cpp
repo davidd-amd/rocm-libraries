@@ -293,15 +293,14 @@ int run(int argc, char** argv) {
         argv += 2;
     }
     const bool matrix = argc > 1 && std::string_view(argv[1]) == "--matrix";
-    if ((single_tile && (target != "gfx1250" || matrix)) ||
-        (matrix_tiles && (target != "gfx1250" || !matrix)))
-        throw std::invalid_argument("experimental K1 tiles require a gfx1250 launch and matching image profiles");
+    const bool cdna = target == "gfx90a" || target == "gfx942" || target == "gfx950";
+    const bool supports_tiles = cdna || target == "gfx1250";
+    if ((single_tile && (!supports_tiles || matrix)) || (matrix_tiles && (!supports_tiles || !matrix)))
+        throw std::invalid_argument("expanded K1 tiles require a CDNA or gfx1250 launch and matching image profiles");
     const bool wave32 = target == "gfx1100" || target == "gfx1250";
-    if ((target != "gfx90a" && target != "gfx942" && target != "gfx950" && !wave32)
+    if ((!cdna && !wave32)
         || (matrix ? argc < 11 || (argc - 7) % 2 != 0 : argc != 4 && argc != 6))
         throw std::invalid_argument("invalid single-image or matrix K1 launch arguments");
-    const unsigned threads = wave32 ? k1_bench::config.max_workgroup_size / 2
-                                    : k1_bench::config.max_workgroup_size;
     const int device = std::stoi(argv[matrix ? 2 : 1]);
     const int warmups = matrix ? std::stoi(argv[3]) : argc == 6 ? std::stoi(argv[4]) : 0;
     const int rounds = matrix ? std::stoi(argv[4]) : argc == 6 ? std::stoi(argv[5]) : 0;
@@ -409,17 +408,22 @@ int run(int argc, char** argv) {
         auto& kernels = (matrix ? route == "packed" : index == 0) ? packed : external;
         return *kernels[tiles[index]];
     };
+    const auto workgroup_threads = [&](std::size_t index) {
+        const auto [rows, columns] = k1_bench::gfx1250_tiles[tiles[index]];
+        return wave32 ? 32u : rows * columns / 4;
+    };
     for (std::size_t index = 0; index < llvm_count; ++index) {
         const auto [rows, columns] = k1_bench::gfx1250_tiles[tiles[index]];
         std::cout << "launch-grid\t" << names[index] << '\t' << rows << '\t' << columns << '\t'
                   << launch_packet(index).args.workgroups << '\n';
+        std::cout << "launch-threads\t" << names[index] << '\t' << workgroup_threads(index) << '\n';
     }
     auto dispatch = [&](std::size_t index) {
         if (index == llvm_count) {
             baseline->launch(hip.stream);
             return;
         }
-        launch_packet(index).launch(hip.stream, functions[matrix ? index : 0], threads);
+        launch_packet(index).launch(hip.stream, functions[matrix ? index : 0], workgroup_threads(index));
     };
     auto verify = [&] {
         for (std::size_t index = 0; index < llvm_count; ++index) {

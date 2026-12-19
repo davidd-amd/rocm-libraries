@@ -20,11 +20,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported =
             (selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
-              selection.processor == target::gfx1100 || selection.processor == target::gfx1250) &&
+              selection.processor == target::gfx1100 || selection.processor == target::gfx1250 ||
+              selection.processor == target::gfx1200 || selection.processor == target::gfx1201) &&
             (selection.id == configuration_id::k0 || selection.id == configuration_id::k1);
         if (!supported)
             return diagnostic{error_code::unsupported_target,
-                "gfx90a supports LLVM K0 and K1, as do gfx942, gfx1100 and gfx1250."};
+                "gfx90a supports LLVM K0 and K1, as do gfx942, gfx1100, gfx1200, gfx1201 and gfx1250."};
 #else
         return diagnostic{error_code::unsupported_target,"This generator requires gfx950"};
 #endif
@@ -32,6 +33,16 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const configuration* wide_tile = nullptr;
     bool wmma_variant = false;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    const bool cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
+        selection.processor == target::gfx950;
+    if (selection.id == configuration_id::k1 && cdna) {
+        if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
+            wide_tile = &*app::k1_32x32_mfma16_request.options;
+        else if (selection.solution_index == app::k1_16x32_mfma16_request.solution_index)
+            wide_tile = &*app::k1_16x32_mfma16_request.options;
+        else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
+            wide_tile = &*app::k1_32x16_mfma16_request.options;
+    }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
@@ -95,7 +106,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::unsupported_solution,"Unsupported kernel configuration or solution index"};
     }
     const auto& config=selection.options?*selection.options:*expected;
-    const auto invalid=invalid_configuration_field(config,*expected);
+    auto supported_geometry = *expected;
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (selection.processor == target::gfx950 && selection.id == configuration_id::k0
+        && app::supports_k0_depth64(selection.solution_index) && config.depth_u == 64
+        && config.operand_copy == lds_operand_copy::ordinary
+        && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b)
+        supported_geometry.depth_u = 64;
+#endif
+    const auto invalid=invalid_configuration_field(config,supported_geometry);
     if(!invalid.empty())
         return diagnostic{error_code::invalid_configuration,
             "Unsupported "+std::string(name)+" "+std::string(invalid)};
@@ -104,24 +123,29 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (selection.processor == target::gfx1250)
         return diagnostic{error_code::unsupported_target,"gfx1250 requires the ROCm LLVM 22 SDK"};
 #endif
-    if (selection.processor == target::gfx1100) {
+    if (selection.processor == target::gfx1100 || selection.processor == target::gfx1200 ||
+        selection.processor == target::gfx1201) {
+        const auto* processor = selection.processor == target::gfx1100 ? "gfx1100" :
+            selection.processor == target::gfx1200 ? "gfx1200" : "gfx1201";
 #ifdef TL_ENABLE_LLVM_LTO
-        return diagnostic{error_code::unsupported_target,"gfx1100 requires device LTO off"};
+        return diagnostic{error_code::unsupported_target, std::string(processor) + " requires device LTO off"};
 #endif
         if (config.prefetch_global_read && *config.prefetch_global_read != global_read_prefetch::none)
-            return diagnostic{error_code::invalid_configuration,"gfx1100 requires PrefetchGlobalRead 0"};
+            return diagnostic{error_code::invalid_configuration, std::string(processor) + " requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
-    if (wide_tile && !wmma_variant && !wide_mfma && config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
+    if (selection.id == configuration_id::k0 && wide_tile && !wmma_variant && !wide_mfma &&
+        config.prefetch_global_read != global_read_prefetch::two_blocks_ahead)
         return diagnostic{error_code::invalid_configuration,"K0 32x64 MFMA16 requires PrefetchGlobalRead 2"};
 
     if (config.operands != operand_layout{}) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
             selection.processor == target::gfx950 || selection.processor == target::gfx1100 ||
-            selection.processor == target::gfx1250;
+            selection.processor == target::gfx1250 || selection.processor == target::gfx1200 ||
+            selection.processor == target::gfx1201;
         const auto known = [](contiguous_axis axis) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
@@ -185,7 +209,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported = (selection.id == configuration_id::k0 ||
             (selection.id == configuration_id::k1 &&
-             (selection.processor == target::gfx1100 || selection.processor == target::gfx1250))) &&
+             (selection.processor == target::gfx1100 || selection.processor == target::gfx1250 ||
+              selection.processor == target::gfx1200 || selection.processor == target::gfx1201 || wide_tile))) &&
             *config.prefetch_global_read <= global_read_prefetch::two_blocks_ahead;
 #else
         const bool supported = false;
@@ -206,15 +231,21 @@ result<const configuration*> resolve_configuration(const request& selection) {
 
     if (config.ab == ab_format::bf16) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
-        const bool supported = config.mfma[2] == 16
+        const bool mfma16 = config.mfma[2] == 16
             && (selection.processor == target::gfx90a || selection.processor == target::gfx942
                 || selection.processor == target::gfx950);
+        const bool mfma32 = config.mfma[2] == 32 && selection.processor == target::gfx950
+            && selection.id == configuration_id::k0
+            && selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index
+            && config.operand_copy == lds_operand_copy::ordinary
+            && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
+        const bool supported = mfma16 || mfma32;
 #else
         const bool supported = false;
 #endif
         if (!supported)
             return diagnostic{error_code::invalid_configuration,
-                "BF16 A and B require the whole-function LLVM MFMA16 generator for gfx90a, gfx942, or gfx950"};
+                "BF16 A and B require LLVM MFMA16 on CDNA or the gfx950 32x64 MFMA32 configuration"};
     }
 #ifndef TL_ENABLE_LLVM_ORDINARY
     if (config.enable_bf16_bias)

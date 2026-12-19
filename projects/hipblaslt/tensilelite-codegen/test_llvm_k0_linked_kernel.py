@@ -27,6 +27,7 @@ REPLACEMENTS = {
     "llvm.amdgcn.mfma.f32.16x16x16f16": "cpu_mfma_vector",
     "llvm.amdgcn.mfma.f32.16x16x32.f16": "cpu_mfma_wide_k_vector",
     "llvm.amdgcn.mfma.f32.16x16x16bf16.1k": "cpu_mfma_bf16_vector",
+    "llvm.amdgcn.mfma.f32.16x16x32.bf16": "cpu_mfma_wide_k_bf16_vector",
     "llvm.amdgcn.ds.read.tr16.b64.v4f16": "cpu_lds_transpose_vector",
     "llvm.amdgcn.global.load.lds": "cpu_lds_copy_vector",
 }
@@ -59,7 +60,7 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
         # Remove GPU intrinsic attributes from the CPU callbacks.
         text = re.sub(r"^(declare .*@" + replacement + r"\(.*\)) #\d+$", r"\1", text, flags=re.M)
     text = text.replace("@cpu_sched_barrier(i32 immarg)", "@cpu_sched_barrier(i32)")
-    text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_|bf16_)?vector\(.*\)\n", "", text, flags=re.M)
+    text = re.sub(r"^declare .*@cpu_mfma_(?:wide_k_)?(?:bf16_)?vector\(.*\)\n", "", text, flags=re.M)
     text = re.sub(r"^declare .*@cpu_lds_(transpose|copy)_vector\(.*\)\n", "", text, flags=re.M)
     if "@llvm.amdgcn." in text:
         raise ValueError("Unmapped device intrinsic")
@@ -74,9 +75,10 @@ def host_ir(device_ir, kernarg_bytes=176, *, expected_wide_loads=0, per_module=F
     adapters = "declare void @cpu_mfma(ptr, ptr, ptr, i32, i32)\n"
     for name, width, element in (("cpu_mfma_vector", 4, "half"),
                                   ("cpu_mfma_wide_k_vector", 8, "half"),
-                                  ("cpu_mfma_bf16_vector", 4, "i16")):
+                                  ("cpu_mfma_bf16_vector", 4, "i16"),
+                                  ("cpu_mfma_wide_k_bf16_vector", 8, "bfloat")):
         operand = f"<{width} x {element}>"
-        bf16 = int(element == "i16")
+        bf16 = int(element != "half")
         adapters += (
             f"define internal <4 x float> @{name}("
             f"{operand} %b, {operand} %a, <4 x float> %acc, i32 %cbsz, i32 %abid, i32 %blgp) {{\n"
@@ -161,10 +163,10 @@ def split_workspace_packet(matrices, gsu, *, pointer_array=False, tile_m=32, til
     return workspace, packet
 
 
-def check_split_workspace(matrices, workspace, coalesced):
+def check_split_workspace(matrices, workspace, coalesced, *, depth_u=32):
     case = matrices.case
     plane = case.m * case.n * case.batches
-    full_blocks = case.k // 32
+    full_blocks = case.k // depth_u
     if coalesced:
         first_slice_end = (full_blocks + 1) // 2
         blocks = [range(first_slice_end), range(first_slice_end, full_blocks)]
@@ -174,9 +176,10 @@ def check_split_workspace(matrices, workspace, coalesced):
         tail_owner = full_blocks % 2
     for split, batch, column, row in itertools.product(
             range(2), range(case.batches), range(case.n), range(case.m)):
-        reduction = [k for block in blocks[split] for k in range(32 * block, 32 * block + 32)]
+        reduction = [k for block in blocks[split]
+                     for k in range(depth_u * block, depth_u * (block + 1))]
         if split == tail_owner:
-            reduction.extend(range(full_blocks * 32, case.k))
+            reduction.extend(range(full_blocks * depth_u, case.k))
         index = split * plane + (batch * case.n + column) * case.m + row
         expected = sum(matrices.a_value(batch, row, k) * matrices.b_value(batch, k, column)
                        for k in reduction)
@@ -516,22 +519,28 @@ class RoundingMatrices(Matrices):
         return 0.0 if row == 2 else 0.5 / self.mantissa_scale
 
 
-def verify_precision(library, *, grouped, cd_format, bf16_bias, bf16_ab):
-    tile = 16 if grouped else 32
+def verify_precision(library, *, grouped, cd_format, bf16_bias, bf16_ab, matrix_k=16, depth_u=32,
+                     b_k_contiguous=False):
+    tile_m = 16 if grouped else 32
+    tile_n = 64 if matrix_k == 32 else tile_m
     kernarg_bytes = 144 if grouped else 176
     launch = launcher(library, 64 if grouped else 256)
-    cases = (Case(tile + 2, tile + 3, 65, 2, alpha=0.375, beta=1.25, scale=True,
+    cases = (Case(tile_m + 2, tile_n + 3, 65, 2, alpha=0.375, beta=1.25, scale=True,
                   bias_type=7 if bf16_bias else 4),
              Case(5, 3, 17, 2, beta=0),
              Case(3, 7, 95, 2, alpha=0, beta=2))
-    problems = [Matrices(case, cd_format=cd_format, ab_is_bf16=bf16_ab) for case in cases]
+    if matrix_k == 32:
+        cases += tuple(Case(7, 11, k, 1, beta=2)
+                       for k in (0, 31, 32, 33, 63, 64, 127, 128, 129, 257))
+    problems = [Matrices(case, cd_format=cd_format, ab_is_bf16=bf16_ab, b_k_contiguous=b_k_contiguous)
+                for case in cases]
     narrow_output = cd_format != "f32"
     if narrow_output:
         problems.append(RoundingMatrices(cd_format))
 
     def group_count(problem):
         case = problem.case
-        return ((case.m + tile - 1) // tile) * ((case.n + tile - 1) // tile) * case.batches
+        return ((case.m + tile_m - 1) // tile_m) * ((case.n + tile_n - 1) // tile_n) * case.batches
 
     def verify_route(selected, packet_for, label):
         groups = sum(map(group_count, selected))
@@ -578,16 +587,17 @@ def verify_precision(library, *, grouped, cd_format, bf16_bias, bf16_ab):
         print(f"{cd_format} C/D: scalar results, exact ties, untouched padding, and split rejection", flush=True)
     if bf16_ab and not narrow_output:
         for coalesced in (False, True):
-            problem = Matrices(Case(3, 5, 201, 2, alpha=7, beta=5), ab_is_bf16=True)
+            problem = Matrices(Case(3, 5, 201, 2, alpha=7, beta=5), ab_is_bf16=True,
+                               b_k_contiguous=b_k_contiguous)
             gsu = 0x8002 if coalesced else 2
-            workspace, packet = split_workspace_packet(problem, gsu, tile_m=tile, tile_n=tile)
+            workspace, packet = split_workspace_packet(problem, gsu, tile_m=tile_m, tile_n=tile_n)
             groups = 2 * group_count(problem)
             if grouped:
                 packet = grouped_packet([packet], groups, external_stride=196,
                                         gsu=gsu, kernarg_bytes=kernarg_bytes)
             for group in range(groups):
                 launch(packet, group)
-            check_split_workspace(problem, workspace, coalesced)
+            check_split_workspace(problem, workspace, coalesced, depth_u=depth_u)
     if bf16_ab:
         print("BF16 A/B: fractional input scalar results match", flush=True)
 
@@ -608,9 +618,41 @@ def compile_replay(args, work, selection, kernarg_bytes, *, expected_wide_loads=
     return ct.CDLL(str(shared))
 
 
+def verify_depth64(library, *, tile_n):
+    launch = launcher(library, 256)
+    for k in (*range(128), 128, 129, 191, 192, 193, 257):
+        problem = Matrices(Case(7, 11, k, 1, alpha=0.5, beta=2))
+        packet = problem.packed_args(1)
+        launch(packet, 0)
+        problem.check_output()
+
+    for pointer_array in (False, True):
+        problem = Matrices(Case(33, tile_n + 15, 225, 2, beta=1, scale=True, bias_type=4))
+        packet = problem.packed_args(8, pointer_array=pointer_array)
+        for group in range(8):
+            launch(packet, group)
+        problem.check_output()
+
+    for k, coalesced in itertools.product((31, 65, 128, 193, 321), (False, True)):
+        problem = Matrices(Case(3, 5, k, 2, alpha=7, beta=5))
+        gsu = 0x8002 if coalesced else 2
+        workspace, packet = split_workspace_packet(problem, gsu, tile_n=tile_n)
+        for group in range(4):
+            launch(packet, group)
+        check_split_workspace(problem, workspace, coalesced, depth_u=64)
+    print("DepthU 64: all K tails, multi-block and pointer-array GEMMs, and both split workspaces match",
+          flush=True)
+
+
 def run_replay(args, work):
     ct.CDLL("libm.so.6", mode=ct.RTLD_GLOBAL)
     ct.CDLL("libgcc_s.so.1", mode=ct.RTLD_GLOBAL)
+    if args.depth64 and not args.bf16_ab:
+        prefetch = args.prefetch if args.prefetch is not None else 1
+        suffix = "-depth64-mfma32-profile" if args.matrix_k == 32 else "-depth64"
+        tile_n = 64 if args.matrix_k == 32 else 32
+        verify_depth64(compile_replay(args, work, f"{prefetch}{suffix}", 176), tile_n=tile_n)
+        return
     if args.k0_geometry:
         selection = args.k0_geometry
         tile_m, tile_n = map(int, selection.split("-", 1)[0].split("x"))
@@ -652,12 +694,15 @@ def run_replay(args, work):
     if args.cd_format != "f32" or args.bf16_ab:
         selection = "k1" if args.k1 else str(args.prefetch) if args.prefetch is not None else "k0"
         for flag, suffix in ((args.cd_format != "f32", f"-{args.cd_format}-cd"),
-                             (args.bf16_bias, "-bf16-bias"), (args.bf16_ab, "-bf16-ab")):
+                             (args.bf16_bias, "-bf16-bias"), (args.bf16_ab, "-bf16-ab"),
+                             (args.depth64, "-depth64"), (args.matrix_k == 32, "-mfma32-profile"),
+                             (args.b_k, "-b-k")):
             if flag:
                 selection += suffix
         library = compile_replay(args, work, selection, 144 if args.k1 else 176)
-        verify_precision(library, grouped=args.k1, cd_format=args.cd_format,
-                         bf16_bias=args.bf16_bias, bf16_ab=args.bf16_ab)
+        verify_precision(library, grouped=args.k1, cd_format=args.cd_format, bf16_bias=args.bf16_bias,
+                         bf16_ab=args.bf16_ab, matrix_k=args.matrix_k, depth_u=64 if args.depth64 else 32,
+                         b_k_contiguous=args.b_k)
         return
     if args.k1:
         selection = "k1-bf16-bias" if args.bf16_bias else "k1"
@@ -698,6 +743,9 @@ def main():
     cd.add_argument("--bf16-cd", dest="cd_format", action="store_const", const="bf16")
     parser.set_defaults(cd_format="f32")
     parser.add_argument("--prefetch", type=int, choices=(0, 1, 2))
+    parser.add_argument("--depth64", action="store_true")
+    parser.add_argument("--matrix-k", type=int, choices=(16, 32), default=16)
+    parser.add_argument("--b-k", action="store_true")
     parser.add_argument("--bf16-ab", action="store_true")
     geometry = parser.add_mutually_exclusive_group()
     for shape in ("32x64", "32x64-256", "32x64-256-mfma32",
@@ -715,9 +763,18 @@ def main():
     parser.add_argument("--wide-k-tail", action="store_true")
     parser.add_argument("--k0-wide-operand", choices=("both", "a", "b"), default="both")
     args = parser.parse_args()
+    special_k = args.depth64 or args.matrix_k == 32
+    if args.b_k and not (args.bf16_ab and args.matrix_k == 32):
+        parser.error("--b-k requires the BF16 MFMA32 replay")
+    if args.matrix_k == 32 and not (args.depth64 or args.bf16_ab):
+        parser.error("--matrix-k requires --depth64 or --bf16-ab")
+    if special_k and (args.k1 or args.k0_geometry or args.target != "gfx950"):
+        parser.error("DepthU 64 and MFMA32 precision replay cover gfx950 K0")
+    if args.depth64 and not args.bf16_ab and (args.cd_format != "f32" or args.bf16_bias):
+        parser.error("--depth64 alternate output format replay requires --bf16-ab")
     if args.prefetch is not None and (args.k1 or args.k0_geometry or
-                                     (args.cd_format == "f32" and not args.bf16_ab)):
-        parser.error("--prefetch requires the precision replay for ordinary 32x32 K0")
+                                     (args.cd_format == "f32" and not args.bf16_ab and not args.depth64)):
+        parser.error("--prefetch requires the precision or DepthU 64 replay for ordinary 32x32 K0")
     with TemporaryDirectory(prefix="tensilelite-linked-replay-") as work:
         run_replay(args, Path(work))
 

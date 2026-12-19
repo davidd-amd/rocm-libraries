@@ -1,9 +1,15 @@
 # LLVM GEMM coverage expansion
 
-The standalone generator now builds grouped K1 on gfx942 and gfx1100.
-Both kernel families accept alternate A/B layouts on five targets. The
-launch packets retain their existing byte layouts, and the new storage
-formats are explicit configuration options.
+The standalone generator builds ordinary K0 and grouped K1 on seven
+targets. The receipts below contain **600 distinct linked binaries**
+that passed functional rocJitsu replay. The count deduplicates by HSACO
+hash across the sweeps. Multiple build modes, storage layouts and
+schedules can produce distinct binaries for the same library solution.
+The new results measure correctness on the CPU.
+
+The integrated build passed all 160 CTests with device LTO off and
+158 with it on, plus all 16 benchmark Python unit tests. The two
+gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
 | --- | --- | --- |
@@ -12,7 +18,7 @@ formats are explicit configuration options.
 | Alternate A/B layouts | The configuration states which axis is contiguous for each operand. The scalar loaders use those axes while matrix multiplication and output stay shared. | Repeat builds match assembly, object and linked bytes. CPU replay checks non-square shapes, padding, odd strides, shifted addresses and pointer-array or grouped launches. |
 | BF16 bias | Bias selector 7 converts BF16 to FP32 before the existing epilogue. | ABI, repeatability and linked CPU execution tested for K0 and K1 on gfx90a and gfx950 with LTO on and off. |
 | FP16 C/D with FP32 accumulation | C loads widen to FP32 and the epilogue rounds D once for storage. The option supports direct output with one split. | Linked CPU tests cover exact FP16 stores, rounding ties, odd strides, padding and untouched output on unsupported split counts. They also exercise BF16 bias and FP16 C/D together. |
-| Select real gfx950 catalog solutions | The YAML reader resolves a solution index and maps supported geometry into existing builders. | Origami indices 54, 55 and 62 produce identical assembly to the corresponding named LLVM configurations. The frozen K0 input reproduces its prior bytes. |
+| Select ordinary CDNA catalog solutions | The YAML reader resolves a solution index, validates its source ISA and maps supported geometry into existing builders. | The frozen K0 input reproduces its prior bytes. Native gfx90a and gfx942 selections match named configurations. The reader rejects catalog rows that request Stream-K scheduling. |
 
 K0 is ordinary GEMM and K1 is grouped GEMM. The default A layout has
 K contiguous. The default B layout has its free matrix axis contiguous.
@@ -56,16 +62,39 @@ BF16 A/B was exercised on the three CDNA targets. The wave32 tests
 used FP16 A/B with either narrow C/D format.
 [Mixed-precision results](mixed-precision-layouts.tsv)
 
+## Additional target, tile and split coverage
+
+| Capability | What changed in the generator | Functional verification |
+| --- | --- | --- |
+| K0 and K1 on gfx1200 and gfx1201 | The same wave32 WMMA16 implementation handles both targets, four operand layouts and three C/D formats. This path uses prefetch 0 with device LTO off. | 96 binaries at backend O1 and O2, 816 successful launches and 192 detected faults. gfx1201 uses the R9700 functional profile. gfx1200 uses a retargeted synthetic profile. |
+| Larger grouped K1 tiles on gfx90a, gfx942 and gfx950 | The K1 routing and launch packet are reused for 16×32, 32×16 and 32×32 tiles with prefetch 0, 1 or 2. | 54 binaries with LTO on and off, 648 successful launches and 216 detected faults. Six more gfx942 FP16 C/D binaries passed 72 launches and detected 24 faults. |
+| K0 DepthU64 and BF16 MFMA32 on gfx950 | The same reduction builder stages 64 K elements per block for the 32×32 MFMA16 and 32×64 MFMA32 tiles. BF16 A/B also uses the MFMA32 tile at DepthU32 or 64. | Focused checks cover partial and full blocks, the launch ABI, repeatability and the existing DepthU32 assembly. |
+| Split-K output | The replay reads each output plane back and compares it with a reference that accounts for the requested operand layout, precision and reduction depth. gfx950 also runs the original conversion kernel. | 51 binaries passed 204 split launches and caught all 51 deliberately shifted workspace arguments. Twelve binaries were new to the other sweeps. |
+
+[RDNA4 results](rdna4-coverage-results.tsv) · [Grouped CDNA results](cdna-k1-geometry-results.tsv) · [gfx942 FP16 C/D results](gfx942-hhs-k1.tsv) · [Split-K results](split-layouts.tsv)
+
+The grouped gfx950 solution at production index 478706 uses a version 2
+launch packet. Its 144-byte size matches the standalone version 3
+packet, but its field at byte 32 is the D pointer where the standalone
+kernel expects A. Catalog geometry and launch compatibility therefore
+have separate checks. [Packaged K1 ABI comparison](grouped-k1-production-abi.tsv)
+
+The original writer and standalone generator both emit version 3 for
+gfx942 HSS solution 6. All 29 launch argument records match. Both linked
+kernels passed the same 12 positive and four deliberately invalid
+grouped launches, including the packed and external argument routes.
+[gfx942 writer comparison](gfx942-k1-writer-v3.tsv)
+
 ## Catalog coverage
 
 The gfx950 inspector applies the same request validation as generation.
-It accepted **14 of 1,307 solutions** from ten pinned catalogs. The
-accepted set includes all four A/B layouts and one FP16 C/D solution
-with a split count of one. Geometry was the largest remaining first
-rejection, followed by the FP16 C/D split requirement and BF16 input
-rows that need a different matrix-instruction shape. Counts describe
-these ten input files.
-[Catalog paths, hashes and per-file results](k0-catalog-coverage.tsv)
+Of 1,307 entries in the ten pinned catalogs, 1,303 request Stream-K
+scheduling. The earlier geometry and data type scan found 14 matches.
+Twelve of those also request Stream-K. The two remaining compatible
+rows are the ordinary K0 grid choice and a direct FP16 C/D solution
+with one split. The full counts describe this sample, which contains
+mostly Origami catalogs.
+[Initial geometry audit and catalog source hashes](k0-catalog-coverage.tsv)
 
 ```bash
 "$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog"

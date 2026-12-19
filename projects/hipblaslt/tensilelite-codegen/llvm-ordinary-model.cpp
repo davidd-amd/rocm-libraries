@@ -131,6 +131,19 @@ int main(int argc, char** argv)
         auto config = app::k0_configuration;
         auto id = kernel::configuration_id::k0;
         auto selection = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+        constexpr std::string_view b_k_suffix = "-b-k";
+        const bool b_k = selection.ends_with(b_k_suffix);
+        if (b_k)
+            selection.remove_suffix(b_k_suffix.size());
+        constexpr std::string_view mfma32_profile_suffix = "-mfma32-profile";
+        if (selection.ends_with(mfma32_profile_suffix)) {
+            config = app::k0_32x64_256_mfma32_configuration;
+            selection.remove_suffix(mfma32_profile_suffix.size());
+        }
+        constexpr std::string_view depth64_suffix = "-depth64";
+        const bool depth64 = selection.ends_with(depth64_suffix);
+        if (depth64)
+            selection.remove_suffix(depth64_suffix.size());
         constexpr std::string_view bf16_ab_suffix = "-bf16-ab";
         const bool bf16_ab = selection.ends_with(bf16_ab_suffix);
         if (bf16_ab)
@@ -204,6 +217,10 @@ int main(int argc, char** argv)
             return 2;
 #endif
         }
+        if (depth64)
+            config.depth_u = 64;
+        if (b_k)
+            config.operands.b = kernel::contiguous_axis::reduction;
         config.enable_bf16_bias = bf16_bias;
         if (bf16_ab)
             config.ab = kernel::ab_format::bf16;

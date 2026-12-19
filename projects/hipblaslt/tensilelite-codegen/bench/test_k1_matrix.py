@@ -159,15 +159,21 @@ class MatrixReceiptTest(unittest.TestCase):
         problems = ["\t".join(("problem", str(i), "33", "17", "32", "2", *("1",) * 10)) for i in range(3)]
         grid = ["launch-grid\tstock\t16\t16\t36", "launch-grid\twide\t32\t32\t12",
                 "launch-grid\tbaseline-repeat\t16\t16\t36"]
-        def read(grids):
-            return k1.read_receipt("\n".join([self.device, *problems, *grids, *self.rows(profiles)[4:]]),
+        threads = ("launch-threads\tstock\t64", "launch-threads\twide\t256",
+                   "launch-threads\tbaseline-repeat\t64")
+        def read(grids, dispatch=threads):
+            return k1.read_receipt("\n".join([self.device, *problems, *grids, *dispatch, *self.rows(profiles)[4:]]),
                                    3, 5, cpu_only=True, image_profiles=profiles, baseline="stock",
                                    tiles={"wide": (32, 32)})
-        self.assertEqual(read(grid)["launch_grids"]["wide"], {"macro_tile": [32, 32], "workgroups": 12})
+        receipt = read(grid)
+        self.assertEqual(receipt["launch_grids"]["wide"], {"macro_tile": [32, 32], "workgroups": 12})
+        self.assertEqual(receipt["workgroup_threads"], {"stock": 64, "wide": 256, "baseline-repeat": 64})
         with self.assertRaisesRegex(ValueError, "tile geometry"):
             read([])
         with self.assertRaisesRegex(ValueError, "tile geometry"):
             read([grid[0], "launch-grid\twide\t32\t16\t24", grid[2]])
+        with self.assertRaisesRegex(ValueError, "wrong number of threads"):
+            read(grid, [threads[0], "launch-threads\twide\t64", threads[2]])
 
     def test_single_image_receipt(self):
         rows = self.rows(("packed", "external"))[:-1]

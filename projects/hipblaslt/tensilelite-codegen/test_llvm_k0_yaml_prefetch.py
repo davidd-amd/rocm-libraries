@@ -177,6 +177,23 @@ def verify_indexed_catalog(args, work, baseline):
                     "--solution-index", "200", "--scheduler", "default"], check=True)
     require_equal_bytes(baseline.read_bytes(), alias.read_bytes(), "ordinary geometry at catalog index 200")
 
+    catalog.write_text(K0_YAML.replace("DepthU: 32", "DepthU: 64"))
+    yaml_depth64, named_depth64 = work / "yaml-depth64.s", work / "named-depth64.s"
+    subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", yaml_depth64], check=True)
+    subprocess.run([args.program, "--emit-config", "k0", "--output", named_depth64, "--depth-u", "64"],
+                   check=True)
+    require_equal_bytes(named_depth64.read_bytes(), yaml_depth64.read_bytes(), "K0 DepthU 64 from YAML")
+    assemble(args, yaml_depth64, yaml_depth64.with_suffix(".o"))
+
+    catalog.write_text(K0_CATALOG.replace("DepthU: 32", "DepthU: 64"))
+    yaml_mfma32, named_mfma32 = work / "yaml-mfma32-depth64.s", work / "named-mfma32-depth64.s"
+    subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", yaml_mfma32,
+                    "--solution-index", "62"], check=True)
+    subprocess.run([args.program, "--emit-config", "k0-32x64-256-mfma32", "--output", named_mfma32,
+                    "--depth-u", "64"], check=True)
+    require_equal_bytes(named_mfma32.read_bytes(), yaml_mfma32.read_bytes(), "MFMA32 K0 DepthU 64 from YAML")
+    assemble(args, yaml_mfma32, yaml_mfma32.with_suffix(".o"))
+
     rejected = work / "invalid-catalog.s"
     command = [args.program, "--emit-k0-yaml", catalog, "--output", rejected, "--solution-index"]
     for yaml, index, diagnostic in (
@@ -322,7 +339,7 @@ def run_checks(args, work):
     for old, new, diagnostic in (
         ("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 3", b"Unsupported K0 PrefetchGlobalRead"),
         ("  PrefetchGlobalRead: 1\n", "", b"PrefetchGlobalRead"),
-        ("DepthU: 32", "DepthU: 64", b"Unsupported K0 depth_u"),
+        ("DepthU: 32", "DepthU: 96", b"Unsupported K0 depth_u"),
     ):
         solution.write_text(K0_YAML.replace(old, new))
         result = subprocess.run([args.probe, solution], capture_output=True)
@@ -390,6 +407,63 @@ def verify_early_publish(assembly, *, alternating=False):
         raise ValueError("gfx90a early LDS publication is missing steady-loop overlap")
 
 
+def verify_gfx90a_catalog_target(args, work, env):
+    catalog = work / "gfx90a-catalog.yaml"
+    yaml = (K0_YAML.replace("gfx950", "gfx90a").replace("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 2")
+            .replace("Solutions:", "DefaultSolution:\n  ISA: [9, 0, 10]\n  StreamK: 3\nSolutions:")
+            .replace("SolutionIndex: 0", "SolutionIndex: 0\n  StreamK: 0"))
+    catalog.write_text(yaml)
+    command = [args.program, "--emit-k0-yaml", catalog]
+    native = work / "catalog-native.s"
+    subprocess.run([*command, "--output", native], check=True, env=env)
+    require_equal_bytes((work / "first-2.s").read_bytes(), native.read_bytes(), "native gfx90a catalog target")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
+    if report["architecture"] != "gfx90a" or report["solutions"][0]["status"] != "accepted":
+        raise ValueError("inspection did not use the gfx90a catalog target")
+
+    retargeted, named = work / "catalog-retargeted.s", work / "named-gfx950.s"
+    subprocess.run([*command, "--target", "gfx950", "--output", retargeted], check=True, env=env)
+    subprocess.run([args.program, "--emit-config", "k0", "--output", named, "--prefetch", "2"],
+                   check=True, env=env)
+    require_equal_bytes(named.read_bytes(), retargeted.read_bytes(), "explicit override of gfx90a catalog target")
+
+    rejected = work / "invalid-gfx90a-catalog.s"
+    for invalid, target, reason in (
+        (yaml.replace("[9, 0, 10]", "[9, 4, 2]"), "gfx942", b"ISA does not match ArchitectureName gfx90a"),
+        (yaml.replace("  StreamK: 0\n", ""), "gfx950", b"require StreamK: 0"),
+    ):
+        catalog.write_text(invalid)
+        run = subprocess.run([*command, "--target", target, "--output", rejected], env=env, capture_output=True)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"catalog target override bypassed source validation {reason!r}")
+
+
+def verify_gfx942_catalog_target(args, work, env, expected):
+    catalog = work / "gfx942-catalog.yaml"
+    yaml = (HHS_CATALOG.replace("gfx950", "gfx942").replace("[1, 3, 2]", "[3, 1, 2]")
+            .replace("PrefetchGlobalRead: 1", "PrefetchGlobalRead: 2")
+            .replace("DefaultSolution:", "DefaultSolution:\n  ISA: [9, 4, 2]\n  StreamK: 0")
+            .replace("SolutionIndex: 0", "SolutionIndex: 83"))
+    catalog.write_text(yaml)
+    source, named = work / "gfx942-catalog.s", work / "gfx942-named.s"
+    command = [args.program, "--emit-k0-yaml", catalog, "--output"]
+    subprocess.run([*command, source, "--solution-index", "83"], check=True, env=env)
+    subprocess.run([args.program, "--emit-config", "k0", "--target", "gfx942", "--output", named,
+                    "--prefetch", "2", "--operand-layout", "b-k", "--cd-format", "f16"], check=True, env=env)
+    verify_cdna_pair(args, source, named, expected, 176, 12672, target="gfx942")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
+    row = report["solutions"][0]
+    if (report["architecture"] != "gfx942" or row["status"] != "accepted" or row["solution_index"] != 83 or
+            row["cd_format"] != "f16" or row["b_contiguous_axis"] != "K"):
+        raise ValueError("inspection did not preserve gfx942 B layout and direct FP16 C/D")
+
+    catalog.write_text(yaml.replace("SolutionIndex: 83", "SolutionIndex: 83\n  StreamK: 3"))
+    rejected = work / "invalid-gfx942-catalog.s"
+    run = subprocess.run([*command, rejected, "--solution-index", "83"], env=env, capture_output=True)
+    if run.returncode == 0 or rejected.exists() or b"require StreamK: 0" not in run.stderr:
+        raise ValueError("catalog reader accepted a gfx942 StreamK solution")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -417,6 +491,8 @@ def run_cdna_checks(args, work):
         print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
+    verify_gfx90a_catalog_target(args, work, env)
+    verify_gfx942_catalog_target(args, work, env, expected)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

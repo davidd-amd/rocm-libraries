@@ -45,7 +45,8 @@ def bfloat16_rounded_bits(value):
 
 
 class Matrices:
-    def __init__(self, case, *, operand_alignments=(1, 1), cd_format="f32", ab_is_bf16=False):
+    def __init__(self, case, *, operand_alignments=(1, 1), cd_format="f32", ab_is_bf16=False,
+                 b_k_contiguous=False):
         self.case = case
         self.ab_is_bf16 = ab_is_bf16
         self.cd_storage = ct.c_float if cd_format == "f32" else ct.c_uint16
@@ -56,11 +57,12 @@ class Matrices:
             return (elements + alignment - 1) // alignment * alignment
 
         self.sa = round_up(case.k + 3, align_a)
-        self.sb = round_up(case.n + 2, align_b)
+        b_inner, b_outer = (case.k, case.n) if b_k_contiguous else (case.n, case.k)
+        self.sb = round_up(b_inner + 2, align_b)
         self.sc = case.m + 5
         self.sd = case.m + 7
         self.ba = round_up(self.sa * case.m + 11, align_a)
-        self.bb = round_up(self.sb * case.k + 13, align_b)
+        self.bb = round_up(self.sb * b_outer + 13, align_b)
         self.bc = self.sc * case.n + 17
         self.bd = self.sd * case.n + 19
         self.bias_stride = case.m + 23
@@ -91,8 +93,8 @@ class Matrices:
                         self.a_value(batch, row, k))
             for k in range(case.k):
                 for column in range(case.n):
-                    self.b[batch * self.bb + k * self.sb + column] = encode_ab(
-                        self.b_value(batch, k, column))
+                    b_index = column * self.sb + k if b_k_contiguous else k * self.sb + column
+                    self.b[batch * self.bb + b_index] = encode_ab(self.b_value(batch, k, column))
             for column in range(case.n):
                 for row in range(case.m):
                     self.c[batch * self.bc + column * self.sc + row] = self.encode_cd(

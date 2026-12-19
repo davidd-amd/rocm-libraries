@@ -501,6 +501,51 @@ if(BUILD_TESTING)
                 --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
             set_tests_properties(llvm-k0-gfx942-bbs-prefetch2-linked-replay PROPERTIES
                 LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
+            foreach(matrix_k 16 32)
+                foreach(prefetch RANGE 0 2)
+                    set(replay_name llvm-k0-gfx950-mfma${matrix_k}-depth64-pgr${prefetch}-linked-replay)
+                    add_test(NAME ${replay_name} COMMAND "${Python3_EXECUTABLE}" -B
+                        "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                        --depth64 --prefetch ${prefetch} --matrix-k ${matrix_k} ${replay_pipeline_args}
+                        --program "$<TARGET_FILE:llvm-ordinary-model>"
+                        --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                        --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+                    set_tests_properties(${replay_name} PROPERTIES LABELS "integration;cpu"
+                        RUN_SERIAL TRUE TIMEOUT 180)
+                endforeach()
+            endforeach()
+            foreach(depth 32 64)
+                set(depth_args)
+                if(depth EQUAL 64)
+                    set(depth_args --depth64)
+                endif()
+                foreach(prefetch RANGE 0 2)
+                    foreach(cd_format f32 bf16)
+                        set(cd_args)
+                        if(cd_format STREQUAL "bf16")
+                            set(cd_args --bf16-cd)
+                        endif()
+                        set(replay_name llvm-k0-gfx950-bf16-mfma32-depth${depth}-pgr${prefetch}-${cd_format}-linked-replay)
+                        add_test(NAME ${replay_name} COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                            --bf16-ab --matrix-k 32 --prefetch ${prefetch}
+                            ${depth_args} ${cd_args} ${replay_pipeline_args}
+                            --program "$<TARGET_FILE:llvm-ordinary-model>"
+                            --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                            --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+                        set_tests_properties(${replay_name} PROPERTIES LABELS "integration;cpu"
+                            RUN_SERIAL TRUE TIMEOUT 180)
+                    endforeach()
+                endforeach()
+            endforeach()
+            add_test(NAME llvm-k0-gfx950-bbs-catalog-depth64-linked-replay COMMAND "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_k0_linked_kernel.py"
+                --bf16-ab --bf16-cd --bf16-bias --b-k --matrix-k 32 --depth64 --prefetch 2 ${replay_pipeline_args}
+                --program "$<TARGET_FILE:llvm-ordinary-model>"
+                --runtime "$<TARGET_OBJECTS:llvm-k0-replay-runtime>"
+                --llc "${TL_LLVM_LLC}" --linker "${TL_HOST_LINKER}")
+            set_tests_properties(llvm-k0-gfx950-bbs-catalog-depth64-linked-replay PROPERTIES
+                LABELS "integration;cpu" RUN_SERIAL TRUE TIMEOUT 180)
             set(replay_geometries 32x64 32x64-256 32x64-256-mfma32 32x64-256-mfma32-transpose
                 64x32-256-mfma32 64x64-256-mfma32 64x64-256-mfma32-transpose)
             if(TL_ENABLE_LLVM_K0_WIDE_STAGING)

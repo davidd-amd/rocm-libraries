@@ -266,9 +266,8 @@ struct split_workspace_reference {
     const std::size_t plane;
     std::vector<float> values;
 
-    split_workspace_reference(const launch_args& args, bool coalesced)
+    split_workspace_reference(const launch_args& args, bool coalesced, unsigned depth = 32)
         : plane(std::size_t(args.m) * args.n * args.batches), values(2 * plane) {
-        constexpr unsigned depth = 32;
         const unsigned blocks = args.k / depth;
         const unsigned midpoint = (blocks + 1) / 2;
         const unsigned tail_owner = coalesced ? (blocks != 0) : blocks % 2;

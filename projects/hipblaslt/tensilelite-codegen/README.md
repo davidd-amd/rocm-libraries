@@ -129,18 +129,19 @@ saved native object bytes.
 ### K0 solution YAML
 
 With the LDS builders enabled, the standalone generator selects a record from
-a gfx950 YAML catalog by `SolutionIndex`, defaulting to 0. It reads the tile,
+a gfx950, gfx90a, or gfx942 YAML catalog by `SolutionIndex`, defaulting to 0.
+It reads the tile,
 workgroup, matrix instruction, wave size, reduction depth and
 `PrefetchGlobalRead` from that record, with missing fields inherited from
 `DefaultSolution`. When a `ProblemType` is present, the reader checks for
 ordinary strided-batched GEMM with FP16 inputs, FP32 accumulation, matching C/D formats,
 and supported operand index assignments. A can be contiguous along K
 (`Alik`) or M (`Ailk`). B can be contiguous along N (`Bjlk`) or
-K (`Bljk`). An explicit
-`ISA` in a solution must agree with the gfx950 catalog architecture.
-The C++ K0 application supplies the launch
-layout and applies its LLVM staging policies. The reader reports the number of
-YAML fields it skipped.
+K (`Bljk`). An explicit `ISA` must agree with the catalog architecture, and
+the effective `StreamK` value must be 0. Generation targets the catalog's
+`ArchitectureName` unless a caller supplies `--target`. The C++ K0
+application supplies the launch layout and applies its LLVM staging policies.
+The reader reports the number of YAML fields it skipped.
 
 ```sh
 cmake --build "$build" --target generator-llvm-ordinary
@@ -153,6 +154,11 @@ gfx950 Origami catalog, index 54 selects the 64×64, 256-thread MFMA32
 configuration. Its output matches `--emit-config k0-64x64-256-mfma32`
 with the same build settings.
 
+Index 0 of the gfx90a Aldebaran GridBased catalog
+`aldebaran_Cijk_Alik_Bjlk_HSS_BH_Bias_HAH_SAV.yaml` selects the 32×32 K0
+configuration with `PrefetchGlobalRead: 2`. Its default output matches the
+named configuration with `--target gfx90a --prefetch 2`.
+
 The corresponding `Ailk_Bjlk`, `Alik_Bljk`, and `Ailk_Bljk` Origami catalogs
 use the same three solution indices 54, 55 and 62. Their operand index
 assignments select `--operand-layout a-free`, `b-k`, and `a-free-b-k`,
@@ -164,6 +170,10 @@ must resolve to `GlobalSplitU: 1` after applying the selected record over
 the launcher supplies FP16 C/D buffers and an encoded split count of 1.
 Index 0 of the gfx950 Equality catalog
 `gfx950_Cijk_Alik_Bjlk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml` uses that format.
+The gfx942 Aquavanjaram Equality catalog
+`aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_HAS_SAV_UserArgs.yaml` also supplies
+direct FP16 C/D at indices 0, 83 and 93. Those entries select B contiguous
+along K and use `StreamK: 0` with single-split output.
 
 Use `--inspect-k0-yaml INPUT` to print a JSON report for every solution in
 a catalog. The report counts accepted requests by configuration and data

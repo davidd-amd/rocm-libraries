@@ -34,6 +34,11 @@ inline constexpr auto k0_32x64_256_mfma32_configuration = [] {
 inline constexpr kernel::request k0_32x64_256_mfma32_request{
     kernel::target::gfx950,3,k0_32x64_256_mfma32_configuration};
 
+constexpr bool supports_k0_depth64(unsigned solution_index) {
+    return solution_index == k0_request.solution_index
+        || solution_index == k0_32x64_256_mfma32_request.solution_index;
+}
+
 inline constexpr auto k0_64x32_256_mfma32_configuration = [] {
     auto config = k0_32x64_256_mfma32_configuration;
     config.macro_tile = {64, 32};

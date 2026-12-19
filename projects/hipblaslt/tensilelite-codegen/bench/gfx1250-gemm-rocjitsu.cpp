@@ -569,8 +569,10 @@ rj_code_target_id_t operand_replay_target(std::string_view name)
     if (name == "gfx942") return ROCJITSU_CODE_TARGET_GFX942;
     if (name == "gfx950") return ROCJITSU_CODE_TARGET_GFX950;
     if (name == "gfx1100") return ROCJITSU_CODE_TARGET_GFX1100;
+    if (name == "gfx1200") return ROCJITSU_CODE_TARGET_GFX1200;
+    if (name == "gfx1201") return ROCJITSU_CODE_TARGET_GFX1201;
     if (name == "gfx1250") return ROCJITSU_CODE_TARGET_GFX1250;
-    throw std::invalid_argument("expected gfx90a, gfx942, gfx950, gfx1100 or gfx1250");
+    throw std::invalid_argument("expected gfx90a, gfx942, gfx950, gfx1100, gfx1200, gfx1201 or gfx1250");
 }
 
 void check_cdna_tail_grid(const char* profile, const char* image, const char* symbol,
@@ -901,18 +903,28 @@ static_assert(offsetof(conversion_packet, global_offset) == 168);
 static_assert(offsetof(conversion_packet, grid_dimensions) == 192);
 static_assert(sizeof(conversion_packet) == 384);
 
+struct split_input_format {
+    operand_layout operands{};
+    bool bf16 = false;
+    unsigned depth = 32;
+};
+
 bool check_split_workspace(const char* profile, const char* image, const char* symbol,
                            const k0_bench::workload& workload, bool wrong_offset = false,
                            const char* conversion_image = nullptr,
                            std::optional<k0_bench::launch_geometry> geometry = std::nullopt,
-                           rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
+                           rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250,
+                           split_input_format input = {})
 {
     constexpr std::uint64_t allocation = 0x700000;
     constexpr std::size_t guard_slots = 8;
     constexpr auto workspace = allocation + guard_slots * sizeof(float);
     const bool coalesced = workload.name.ends_with("-coalesced");
-    const k0_bench::problem data(workload);
-    const k0_bench::split_workspace_reference reference(data.args, coalesced);
+    k0_bench::problem data(workload);
+    pack_operands(data, workload, input.operands);
+    if (input.bf16)
+        encode_bf16_inputs(data);
+    const k0_bench::split_workspace_reference reference(data.args, coalesced, input.depth);
 
     auto args = data.args;
     args.a = a_base;
@@ -992,7 +1004,7 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
 
 void check_fragment_split(const char* profile, const char* image, const char* symbol,
                           k0_bench::launch_geometry geometry, const char* converter,
-                          rj_code_target_id_t target)
+                          rj_code_target_id_t target, split_input_format input = {})
 {
     const k0_bench::workload workspaces[]{
         {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
@@ -1001,8 +1013,8 @@ void check_fragment_split(const char* profile, const char* image, const char* sy
         {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
     };
     for (const auto& workload : workspaces)
-        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target);
-    if (!check_split_workspace(profile, image, symbol, workspaces[0], true, nullptr, geometry, target))
+        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target, input);
+    if (!check_split_workspace(profile, image, symbol, workspaces[0], true, nullptr, geometry, target, input))
         throw std::runtime_error("shifted wave-fragment workspace was not rejected");
 }
 
@@ -1231,7 +1243,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     std::size_t padding = 0;
     bool second_record_failed = false;
     const bool wave32 = options.target == ROCJITSU_CODE_TARGET_GFX1250 ||
-        options.target == ROCJITSU_CODE_TARGET_GFX1100;
+        options.target == ROCJITSU_CODE_TARGET_GFX1100 || options.target == ROCJITSU_CODE_TARGET_GFX1200 ||
+        options.target == ROCJITSU_CODE_TARGET_GFX1201;
     const auto waves = (options.tile[0] / 16) * (options.tile[1] / 16);
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
@@ -1645,7 +1658,9 @@ int main(int argc, char** argv)
             const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[7])),
                                                      static_cast<unsigned>(std::stoul(argv[8])),
                                                      static_cast<unsigned>(std::stoul(argv[6]))};
-            const unsigned standard_threads = target == ROCJITSU_CODE_TARGET_GFX1100 ? 128 : 256;
+            const bool rdna = target == ROCJITSU_CODE_TARGET_GFX1100 || target == ROCJITSU_CODE_TARGET_GFX1200 ||
+                target == ROCJITSU_CODE_TARGET_GFX1201;
+            const unsigned standard_threads = rdna ? 128 : 256;
             const bool supported = target == ROCJITSU_CODE_TARGET_GFX1250
                 ? k0_bench::valid_gfx1250_geometry(geometry)
                 : target == ROCJITSU_CODE_TARGET_GFX950
@@ -1661,8 +1676,10 @@ int main(int argc, char** argv)
         if ((argc == 7 || argc == 8 || argc == 10) && mode == "--k1-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
             const auto tile = argc >= 8 ? k1_tile(argv[7]) : k1_bench::config.macro_tile;
-            if (tile != k1_bench::config.macro_tile && target == ROCJITSU_CODE_TARGET_GFX1100)
-                throw std::invalid_argument("gfx1100 replay requires the base grouped tile");
+            if (tile != k1_bench::config.macro_tile &&
+                (target == ROCJITSU_CODE_TARGET_GFX1100 || target == ROCJITSU_CODE_TARGET_GFX1200 ||
+                 target == ROCJITSU_CODE_TARGET_GFX1201))
+                throw std::invalid_argument("RDNA replay requires the base grouped tile");
             const auto precision = argc == 10 ? parse_precision(argv[8], argv[9]) : replay_precision{};
             check_grouped_bundle_fixtures(argv[1], argv[2], argv[3], tile, target,
                                           parse_operand_layout(argv[6]), precision);
@@ -1713,6 +1730,21 @@ int main(int argc, char** argv)
         if ((argc == 6 || argc == 7) && mode == "--gfx1250-fragment-split") {
             check_fragment_split(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]),
                                  argc == 7 ? argv[6] : nullptr, ROCJITSU_CODE_TARGET_GFX1250);
+            return 0;
+        }
+        if ((argc == 12 || argc == 13) && mode == "--k0-split-fixtures") {
+            const auto target = operand_replay_target(argv[5]);
+            const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[7])),
+                                                     static_cast<unsigned>(std::stoul(argv[8])),
+                                                     static_cast<unsigned>(std::stoul(argv[6]))};
+            const auto depth = std::stoul(argv[9]);
+            if (depth != 32 && depth != 64)
+                throw std::invalid_argument("expected DepthU 32 or 64 for split workspace replay");
+            const auto precision = parse_precision(argv[11], "f32");
+            check_fragment_split(argv[1], argv[2], argv[3], geometry, argc == 13 ? argv[12] : nullptr,
+                                 target, {parse_operand_layout(argv[10]), precision.bf16_inputs,
+                                          static_cast<unsigned>(depth)});
+            std::cout << "Shifted split workspace detected\n";
             return 0;
         }
         if (argc == 9 && mode == "--gfx950-fragment-split") {
@@ -1988,6 +2020,7 @@ int main(int argc, char** argv)
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "
                 "--gfx1250-fragment-split SHAPE [CONVERSION_IMAGE] | "
                 "--gfx950-fragment-split THREADS TILE_ROWS TILE_COLUMNS CONVERSION_IMAGE | "
+                "--k0-split-fixtures TARGET THREADS TILE_ROWS TILE_COLUMNS DEPTH LAYOUT AB [CONVERTER] | "
                 "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
                 "--gfx950-k0-long-k THREADS TILE_ROWS TILE_COLUMNS | --gfx950-k1-long-k | "
                 "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "

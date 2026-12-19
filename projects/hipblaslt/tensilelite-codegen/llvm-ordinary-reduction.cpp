@@ -385,7 +385,8 @@ operands emit_operands(ir_builder& ir, const extents& size, const traversal& lan
     auto* valid_column = ir.CreateICmpULT(lane.operand_column, size.n);
     const auto a_address = locate_a_fragment(ir, lane.row, a.stride, staging.operands.a);
     auto* b_column = ir.CreateZExt(lane.operand_column, word);
-    const unsigned width = uses_wave32(lane.instruction) ? 16 : elements_per_lane;
+    const unsigned width = lane.instruction == matrix_instruction::wmma_16_gfx12 ? 8 :
+        uses_wave32(lane.instruction) ? 16 : elements_per_lane;
     const unsigned second_eight_gap = lane.instruction == matrix_instruction::wmma_32 ? 8 : 0;
     const bool allow_masked = staging.operands == kernel::operand_layout{};
     auto* a_values = staging.wide_a
@@ -452,10 +453,13 @@ llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::a
     auto* b = input.b;
     llvm::Intrinsic::ID intrinsic;
     if (format == kernel::ab_format::bf16) {
-        auto* fragment = llvm::FixedVectorType::get(ir.getInt16Ty(), 4);
+        const bool wide = instruction == matrix_instruction::mfma_32;
+        auto* element = wide ? ir.getBFloatTy() : ir.getInt16Ty();
+        auto* fragment = llvm::FixedVectorType::get(element, wide ? 8 : 4);
         a = ir.CreateBitCast(a, fragment);
         b = ir.CreateBitCast(b, fragment);
-        intrinsic = llvm::Intrinsic::amdgcn_mfma_f32_16x16x16bf16_1k;
+        intrinsic = wide ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_bf16
+                         : llvm::Intrinsic::amdgcn_mfma_f32_16x16x16bf16_1k;
     } else {
         intrinsic = instruction == matrix_instruction::mfma_32
             ? llvm::Intrinsic::amdgcn_mfma_f32_16x16x32_f16
@@ -496,6 +500,7 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
         next = emit_wave32_wmma(ir, {a_values, b_values}, accumulator);
         break;
     case matrix_instruction::wmma_16:
+    case matrix_instruction::wmma_16_gfx12:
         next = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_wmma_f32_16x16x16_f16,
             {accumulator_type, a_values->getType()}, {b_values, a_values, accumulator});
         break;

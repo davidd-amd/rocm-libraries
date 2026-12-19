@@ -17,6 +17,7 @@
 #include <ranges>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -33,7 +34,7 @@ struct k0_yaml_problem {
 };
 
 struct k0_yaml_geometry {
-    std::optional<int> tile_m, tile_n, depth_u, wavefront, prefetch, threads, local_split, global_split;
+    std::optional<int> tile_m, tile_n, depth_u, wavefront, prefetch, threads, local_split, global_split, stream_k;
     std::optional<std::vector<int>> workgroup, matrix_instruction, wave_tile, wave_group, isa;
     std::optional<k0_yaml_problem> problem;
 };
@@ -42,11 +43,18 @@ struct k0_yaml_fields : k0_yaml_geometry {
     unsigned index{};
 };
 
+struct catalog_target {
+    std::string_view name;
+    kernel::target processor;
+    std::array<int, 3> isa;
+};
+
 struct k0_yaml_library {
     std::string architecture;
     std::optional<k0_yaml_problem> problem;
     k0_yaml_geometry defaults;
     std::vector<k0_yaml_fields> solutions;
+    const catalog_target* target{};
 };
 
 }
@@ -100,6 +108,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("NumThreads", fields.threads);
         io.mapOptional("LocalSplitU", fields.local_split);
         io.mapOptional("GlobalSplitU", fields.global_split);
+        io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
     }
@@ -226,8 +235,9 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         throw std::runtime_error("Unsupported K0 YAML macro tile, workgroup, or matrix instruction");
     auto request = *geometry->second;
     auto& config = *request.options;
-    if (!std::cmp_equal(depth, config.depth_u))
+    if (!std::cmp_equal(depth, config.depth_u) && !(depth == 64 && supports_k0_depth64(request.solution_index)))
         throw std::runtime_error("Unsupported K0 depth_u");
+    config.depth_u = static_cast<unsigned>(depth);
     config.prefetch_global_read = static_cast<kernel::global_read_prefetch>(prefetch);
     const auto& wave_tile = selected.wave_tile ? selected.wave_tile : defaults.wave_tile;
     const auto& wave_group = selected.wave_group ? selected.wave_group : defaults.wave_group;
@@ -260,15 +270,26 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings) {
     input >> library;
     if (input.error())
         throw std::runtime_error("Invalid solution YAML");
-    if (library.architecture != "gfx950")
-        throw std::runtime_error("K0 requires gfx950");
+    static constexpr std::array targets{
+        catalog_target{"gfx950", kernel::target::gfx950, {9, 5, 0}},
+        catalog_target{"gfx90a", kernel::target::gfx90a, {9, 0, 10}},
+        catalog_target{"gfx942", kernel::target::gfx942, {9, 4, 2}},
+    };
+    const auto target = std::ranges::find_if(targets, [&](const auto& candidate) {
+        return candidate.name == library.architecture;
+    });
+    if (target == targets.end())
+        throw std::runtime_error("K0 catalog ArchitectureName must be gfx950, gfx90a, or gfx942");
+    library.target = &*target;
     return library;
 }
 
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected) {
     const auto& isa = selected.isa ? selected.isa : library.defaults.isa;
-    if (isa && !std::ranges::equal(*isa, std::array{9, 5, 0}))
-        throw std::runtime_error("K0 Solution ISA does not match ArchitectureName gfx950");
+    if (isa && !std::ranges::equal(*isa, library.target->isa))
+        throw std::runtime_error("K0 Solution ISA does not match ArchitectureName " + library.architecture);
+    if (selected.stream_k.value_or(library.defaults.stream_k.value_or(0)) != 0)
+        throw std::runtime_error("K0 catalog entries require StreamK: 0");
     std::optional<problem_contract> contract;
     const std::optional<k0_yaml_problem>* const declarations[]{
         &library.problem, &library.defaults.problem, &selected.problem
@@ -284,6 +305,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         selected.global_split.value_or(library.defaults.global_split.value_or(0)) != 1)
         throw std::runtime_error("K0 FP16 C/D catalog entries require GlobalSplitU: 1");
     auto mapped = select_geometry(selected, library.defaults);
+    mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
         mapped.request.options->cd = contract->cd;

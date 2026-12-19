@@ -21,6 +21,9 @@ from test_llvm_ordinary_kernel import kernel_descriptor
 
 BENCH = Path(__file__).resolve().parent
 REFERENCE = SOURCE / "tests/fixtures/k1/kernel.s"
+CDNA_TARGETS = ("gfx90a", "gfx942", "gfx950")
+DEFAULT_TILE = (16, 16)
+CDNA_TILE_LDS = {DEFAULT_TILE: 6528, (16, 32): 7808, (32, 16): 7552, (32, 32): 12928}
 PROFILES = ("packed", "external", "hipblaslt")
 ALIGNED_RECORDS = ("16x16", "32x16", "16x32")
 LATE_RECORDS = tuple({5: "early", 64: "middle", 128: "late"}.get(index, "empty") for index in range(129))
@@ -29,7 +32,11 @@ SKEWED_RECORDS = ("tiny-tail", "many-tiles", "skinny-batched", "both-edges-beta"
                   "late-batched-beta")
 
 
-def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
+def workgroup_threads(target, tile):
+    return 32 if target in WAVE32_TARGETS else tile[0] * tile[1] // 4
+
+
+def linked_abi(llvm, image, target=TARGET, *, tile=DEFAULT_TILE, expected_lds=None):
     elf = subprocess.check_output([
         llvm / "llvm-readobj", "--file-headers", "--notes", "--dyn-symbols",
         "--hex-dump=.rodata", image,
@@ -38,15 +45,16 @@ def linked_abi(llvm, image, target=TARGET, *, expected_lds=None):
         raise ValueError(f"K1 code object is missing its linked {target} ELF target")
     actual = metadata_contract(elf)
     expected = metadata_contract(REFERENCE.read_text())
+    expected["kernel"]["max_flat_workgroup_size"] = str(workgroup_threads(target, tile))
     if target in WAVE32_TARGETS:
-        expected["kernel"].update(max_flat_workgroup_size="32", wavefront_size="32")
+        expected["kernel"]["wavefront_size"] = "32"
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
     if (actual["args"] != expected["args"] or actual["version"] != expected["version"]
             or any(actual["kernel"][key] != expected["kernel"][key] for key in fields)):
         raise ValueError(f"Linked {target} K1 changes the original host argument layout")
     descriptor = kernel_descriptor(elf)
-    dispatch = {"arguments": 144, "lds": 6528, "user_sgprs": 16 if target == TARGET else 13,
+    dispatch = {"arguments": 144, "lds": CDNA_TILE_LDS[tile], "user_sgprs": 16 if target == TARGET else 13,
                 "preload_length": 10 if target == TARGET else 11, "preload_offset": 0,
                 "workgroup_x": 1, "workgroup_y": 1, "workgroup_z": 1,
                 "workitem_id": 0, "kernarg_pointer": 1, "wave32": 0}
@@ -70,7 +78,8 @@ def build(args):
     artifacts = tuple(args.output / f"k1.{suffix}" for suffix in ("s", "o", "hsaco"))
     _, _, image = artifacts
     tile = args.tile_rows, args.tile_columns
-    config = f"k1-{tile[0]}x{tile[1]}-wmma32" if tile != (16, 16) else "k1"
+    instruction = "mfma16" if args.target in CDNA_TARGETS else "wmma32"
+    config = f"k1-{tile[0]}x{tile[1]}-{instruction}" if tile != DEFAULT_TILE else "k1"
     command = [args.generator, "--emit-config", config, "--target", args.target]
     options = ("--prefetch", str(args.prefetch)) if args.prefetch is not None else ()
     publish_image(command, llvm, args.target, artifacts, generator_options=options)
@@ -79,16 +88,18 @@ def build(args):
         verify_staging(artifacts[0].read_text(), args.staging, args.prefetch or 0, "k1",
                        a_fragments=tile[0] // 16, b_fragments=tile[1] // 16)
         expected_lds = lds_bytes(args.staging, "k1", b_fragments=tile[1] // 16)
-    symbol, descriptor = linked_abi(llvm, image, args.target, expected_lds=expected_lds)
+    symbol, descriptor = linked_abi(llvm, image, args.target, tile=tile, expected_lds=expected_lds)
     hashes = tuple(digest(artifact) for artifact in artifacts)
     receipt = {"target": args.target, "symbol": symbol, "assembly_sha256": hashes[0],
                "object_sha256": hashes[1], "code_object_sha256": hashes[2],
                "generator_sha256": digest(args.generator), "reference_sha256": digest(REFERENCE),
                "kernarg_bytes": descriptor["arguments"], "lds_bytes": descriptor["lds"],
+               "tile_rows": tile[0], "tile_columns": tile[1], "workgroup_threads": workgroup_threads(args.target, tile),
                "verification": "pending"}
     if args.target in WAVE32_TARGETS:
-        receipt.update(prefetch=args.prefetch or 0, staging=args.staging,
-                       tile_rows=args.tile_rows, tile_columns=args.tile_columns)
+        receipt.update(prefetch=args.prefetch or 0, staging=args.staging)
+    elif tile != DEFAULT_TILE:
+        receipt.update(prefetch=2 if args.prefetch is None else args.prefetch, staging="scalar")
     if args.generation_rounds:
         receipt["generation"] = measure_generation(command, llvm, args.target, artifacts, hashes,
                                                    args.generation_rounds, generator_options=options)
@@ -247,6 +258,13 @@ def read_receipt(output, rounds, warmups, target=TARGET, *, cpu_only=False, imag
             raise ValueError("K1 launch packets do not match the expected tile geometry and grid")
         receipt["launch_grids"] = {name: {"macro_tile": [int(height), int(width)], "workgroups": int(groups)}
                                    for name, height, width, groups in grids}
+    threads = [row[1:] for row in rows if row[0] == "launch-threads"]
+    if threads or (target in CDNA_TARGETS and any(tile != DEFAULT_TILE for tile in tiles.values())):
+        expected = [[name, str(workgroup_threads(target, tiles.get(name, DEFAULT_TILE)))]
+                    for name in expected_profiles]
+        if threads != expected:
+            raise ValueError("K1 dispatch used the wrong number of threads for a profile")
+        receipt["workgroup_threads"] = {name: int(count) for name, count in threads}
     if cpu_only:
         if any(row[0] == "hipblaslt" for row in rows):
             raise ValueError("Unexpected installed solution in the CPU-only comparison")
@@ -339,9 +357,16 @@ def load_matrix(manifest, target, llvm, *, selected=None, baseline=None):
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name) or name in {"baseline-repeat", "hipblaslt"}:
             raise ValueError(f"Invalid or reserved K1 profile {name}")
         tile = profile.get("tile_rows", 16), profile.get("tile_columns", 16)
-        if (any(type(size) is not int or size not in (16, 32) for size in tile)
-                or (tile != (16, 16) and (target != "gfx1250" or profile.get("prefetch") not in (1, 2)))):
+        if any(type(size) is not int or size not in (16, 32) for size in tile):
             raise ValueError(f"Invalid K1 tile geometry for {name}")
+        depth = profile.get("prefetch")
+        if tile != DEFAULT_TILE and not (target in CDNA_TARGETS + ("gfx1250",) and
+                type(depth) is int and depth in ((1, 2) if target == "gfx1250" else (0, 1, 2))):
+            raise ValueError(f"Invalid K1 tile geometry for {name}")
+        threads = profile.get("workgroup_threads")
+        if ("workgroup_threads" in profile or target in CDNA_TARGETS and tile != DEFAULT_TILE) and (
+                type(threads) is not int or threads != workgroup_threads(target, tile)):
+            raise ValueError(f"Invalid K1 workgroup thread count for {name}")
         image = (manifest.parent / profile["file"]).resolve()
         if digest(image) != profile["sha256"]:
             raise ValueError(f"K1 image checksum mismatch for {name}")
@@ -350,7 +375,9 @@ def load_matrix(manifest, target, llvm, *, selected=None, baseline=None):
             raise ValueError(f"Unsupported gfx1250 K1 staging for {name}")
         expected_lds = (lds_bytes(stage, "k1", b_fragments=tile[1] // 16)
                         if target == "gfx1250" and stage is not None else None)
-        image_symbol, _ = linked_abi(llvm, image, target, expected_lds=expected_lds)
+        image_symbol, descriptor = linked_abi(llvm, image, target, tile=tile, expected_lds=expected_lds)
+        if "lds_bytes" in profile and profile["lds_bytes"] != descriptor["lds"]:
+            raise ValueError(f"K1 LDS receipt differs from the linked descriptor for {name}")
         if symbol is not None and symbol != image_symbol:
             raise ValueError("K1 images use different launch symbols")
         symbol = image_symbol
@@ -395,7 +422,8 @@ def run_matrix(args):
                                      tiles=profile_tiles)
         route_receipt["verified_profiles"] = route_receipt.pop("verified_routes")
         if first := receipt["routes"].get("packed"):
-            if any(route_receipt.get(key) != first.get(key) for key in ("device", "problems", "launch_grids")):
+            if any(route_receipt.get(key) != first.get(key)
+                   for key in ("device", "problems", "launch_grids", "workgroup_threads")):
                 raise ValueError("Grouped routes ran on different devices, records or grids")
         receipt["routes"][route] = route_receipt
     for name, profile in spec["profiles"].items():
@@ -417,11 +445,11 @@ def main():
     parser.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--target", choices=TARGETS, default=TARGET)
-    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="wave32 K1 global-read lookahead")
+    parser.add_argument("--prefetch", type=int, choices=(0, 1, 2), help="K1 global-read lookahead")
     parser.add_argument("--tile-rows", type=int, choices=(16, 32), default=16,
-                        help="gfx1250 K1 grouped tile height")
+                        help="K1 grouped tile height")
     parser.add_argument("--tile-columns", type=int, choices=(16, 32), default=16,
-                        help="gfx1250 K1 grouped tile width")
+                        help="K1 grouped tile width")
     parser.add_argument("--staging", choices=("scalar", "wide-a", "wide-b", "wide", "wide-transpose", "wide-lds-transpose"), default="scalar",
                         help="expected TL_LLVM_GFX1250_K1_STAGING for a prefetch build")
     fixtures = parser.add_mutually_exclusive_group()
@@ -461,14 +489,15 @@ def main():
         parser.error("use zero or at least three rounds and a nonnegative warmup count")
     if args.build_only and args.rounds:
         parser.error("--rounds requires a GPU verification run")
-    if args.prefetch is not None and (args.target not in WAVE32_TARGETS or args.manifest):
-        parser.error("--prefetch requires a wave32 --generator build")
+    expanded = (args.tile_rows, args.tile_columns) != DEFAULT_TILE
+    cdna_tile = args.target in CDNA_TARGETS and expanded
+    if args.prefetch is not None and (args.manifest or not (args.target in WAVE32_TARGETS or cdna_tile)):
+        parser.error("--prefetch requires a wave32 or expanded CDNA --generator build")
     if args.target == "gfx1100" and args.prefetch not in (None, 0):
         parser.error("gfx1100 requires --prefetch 0")
-    if (args.tile_rows, args.tile_columns) != (16, 16) and (
-            args.target != "gfx1250" or args.manifest or not args.prefetch):
-        parser.error("experimental tile dimensions require a gfx1250 --generator build with prefetch 1 or 2")
-    if args.staging != "scalar" and not args.prefetch:
+    if expanded and (args.manifest or not (cdna_tile or args.target == "gfx1250" and args.prefetch in (1, 2))):
+        parser.error("expanded dimensions require a CDNA --generator build or gfx1250 with prefetch 1 or 2")
+    if args.staging != "scalar" and (args.target != "gfx1250" or args.prefetch not in (1, 2)):
         parser.error("wide staging requires gfx1250 K1 prefetch 1 or 2")
 
     if not args.manifest and (args.profile or args.baseline):

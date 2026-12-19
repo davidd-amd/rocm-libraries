@@ -177,7 +177,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const auto [fragment_rows, fragment_columns] = config.wave_fragments;
     if (config.mfma != std::array{matrix_tile, matrix_tile, reduction_width(instruction)} ||
         fragment_rows < 1 || fragment_rows > 4 || fragment_columns < 1 || fragment_columns > 4 ||
-        (instruction == matrix_instruction::wmma_16 && config.wave_fragments.size() != 1) ||
+        (wave32 && instruction != matrix_instruction::wmma_32 && config.wave_fragments.size() != 1) ||
         tile_m == 0 || tile_n == 0 || tile_m % (matrix_m * fragment_rows) ||
         tile_n % (matrix_n * fragment_columns) || config.max_workgroup_size % wave_size ||
         (tile_m / (matrix_m * fragment_rows)) * (tile_n / (matrix_n * fragment_columns)) !=
@@ -222,7 +222,7 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     auto* operand_k_offset = wave32 ? ir.getInt32(0) : lane_group_base;
     if (instruction == matrix_instruction::mfma_32)
         operand_k_offset = ir.CreateMul(lane_group, ir.getInt32(8));
-    if (instruction == matrix_instruction::wmma_32) {
+    if (instruction == matrix_instruction::wmma_16_gfx12 || instruction == matrix_instruction::wmma_32) {
         // Each half-wave starts eight K elements apart and owns eight consecutive output columns.
         auto* half_wave_base = ir.CreateMul(lane_group, ir.getInt32(8));
         output_column_offset = half_wave_base;

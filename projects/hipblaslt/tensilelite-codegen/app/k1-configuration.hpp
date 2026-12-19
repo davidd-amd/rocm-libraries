@@ -21,6 +21,22 @@ static_assert(codegen::make_ordinary_lds_layout(k1_configuration,k1_lds_padding_
 inline constexpr kernel::request k1_request{
     kernel::target::gfx950,0,k1_configuration,kernel::configuration_id::k1};
 
+constexpr kernel::configuration k1_mfma16_configuration(std::array<unsigned, 2> tile) {
+    auto config = k1_configuration;
+    config.macro_tile = tile;
+    const auto waves = (tile[0] / config.mfma[0]) * (tile[1] / config.mfma[1]);
+    config.max_workgroup_size *= waves;
+    config.workgroup = {tile[0], config.max_workgroup_size / tile[0], 1};
+    return config;
+}
+
+inline constexpr kernel::request k1_32x32_mfma16_request{
+    kernel::target::gfx950, 17, k1_mfma16_configuration({32, 32}), kernel::configuration_id::k1};
+inline constexpr kernel::request k1_16x32_mfma16_request{
+    kernel::target::gfx950, 18, k1_mfma16_configuration({16, 32}), kernel::configuration_id::k1};
+inline constexpr kernel::request k1_32x16_mfma16_request{
+    kernel::target::gfx950, 19, k1_mfma16_configuration({32, 16}), kernel::configuration_id::k1};
+
 inline constexpr auto k1_32x16_wmma32_configuration = [] {
     auto config = k1_configuration;
     config.macro_tile = {32, 16};

@@ -11,10 +11,23 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gfx90a import BENCH, SOURCE, TARGETS, WIDE_OPERAND, build_toolchain, checked, commit_id, source_metadata
+from gfx90a import BENCH, SOURCE, TARGETS, WAVE32_TARGETS, WIDE_OPERAND, build_toolchain, checked, commit_id, source_metadata
 
 
 TILES = ("16x16", "32x16", "16x32", "32x32")
+
+
+def profile_requests(target, tiles, stage, prefetch):
+    for tile in tiles:
+        if target == "gfx1250":
+            for depth in prefetch:
+                if depth != 0 or (tile == "16x16" and stage == "scalar"):
+                    yield tile, depth
+        elif tile != "16x16":
+            for depth in prefetch:
+                yield tile, depth
+        else:
+            yield tile, None
 
 
 def build_matrix(args):
@@ -23,15 +36,14 @@ def build_matrix(args):
     config = args.llvm_config or llvm / "llvm-config"
     stages = tuple(dict.fromkeys(args.staging or ("scalar",)))
     tiles = tuple(dict.fromkeys(args.tile or ("16x16",)))
-    depths = tuple(dict.fromkeys(args.prefetch or (0, 1, 2))) if args.target == "gfx1250" else (None,)
+    depths = tuple(dict.fromkeys(args.prefetch or (0, 1, 2)))
     lto_modes = tuple(dict.fromkeys(args.lto or (("off",) if args.target == "gfx1100" else ("off", "on"))))
     levels = tuple(dict.fromkeys(args.backend_opt or (2, 1)))
     rounding_modes = ("off", "on") if args.compare_round64 else ("off",)
     toolchain = build_toolchain(args, llvm, config, device_clang="on" in lto_modes)
     profiles = {}
     for opt, lto, stage, rounding in product(levels, lto_modes, stages, rounding_modes):
-        requests = [(tile, depth) for tile, depth in product(tiles, depths)
-                    if depth != 0 or (tile == "16x16" and stage == "scalar")]
+        requests = tuple(profile_requests(args.target, tiles, stage, depths))
         if not requests:
             continue
         label = f"o{opt}-lto-{lto}"
@@ -63,7 +75,7 @@ def build_matrix(args):
             if args.compare_round64:
                 profile["tile_rounding"] = "64-bit" if rounding == "on" else "default"
             for key in ("assembly_sha256", "object_sha256", "generator_sha256", "lds_bytes", "staging", "prefetch",
-                        "tile_rows", "tile_columns", "generation"):
+                        "tile_rows", "tile_columns", "workgroup_threads", "generation"):
                 if key in receipt:
                     profile[key] = receipt[key]
             profiles[name] = profile
@@ -99,8 +111,13 @@ def main():
     parser.add_argument("--compare-round64", action="store_true",
                         help="build matching K1 images with 64-bit tile rounding enabled and disabled")
     args = parser.parse_args()
-    if args.target != "gfx1250" and (args.staging or args.prefetch or args.tile):
-        parser.error("explicit staging, prefetch and tile settings require gfx1250")
+    cdna = args.target not in WAVE32_TARGETS
+    if args.target != "gfx1250" and args.staging:
+        parser.error("explicit staging requires gfx1250")
+    if not cdna and args.target != "gfx1250" and (args.prefetch or args.tile):
+        parser.error("explicit tile and prefetch settings require CDNA or gfx1250")
+    if cdna and args.prefetch and not any(tile != "16x16" for tile in (args.tile or ())):
+        parser.error("explicit CDNA prefetch requires an expanded K1 tile")
     if args.target == "gfx1100" and args.lto and "on" in args.lto:
         parser.error("gfx1100 requires device LTO off")
     if args.jobs < 1 or args.generation_rounds < 2:

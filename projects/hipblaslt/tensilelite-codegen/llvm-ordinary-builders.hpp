@@ -37,20 +37,23 @@ struct arguments {
     output_parameters output;
 };
 
-enum class matrix_instruction { mfma, mfma_32, wmma_16, wmma_32 };
+enum class matrix_instruction { mfma, mfma_32, wmma_16, wmma_16_gfx12, wmma_32 };
 
 constexpr matrix_instruction matrix_instruction_for(kernel::target processor, unsigned matrix_k = 16) {
     switch (processor) {
     case kernel::target::gfx950:
         return matrix_k == 32 ? matrix_instruction::mfma_32 : matrix_instruction::mfma;
     case kernel::target::gfx1100: return matrix_instruction::wmma_16;
+    case kernel::target::gfx1200:
+    case kernel::target::gfx1201: return matrix_instruction::wmma_16_gfx12;
     case kernel::target::gfx1250: return matrix_instruction::wmma_32;
     default: return matrix_instruction::mfma;
     }
 }
 
 constexpr bool uses_wave32(matrix_instruction instruction) {
-    return instruction == matrix_instruction::wmma_16 || instruction == matrix_instruction::wmma_32;
+    return instruction == matrix_instruction::wmma_16 || instruction == matrix_instruction::wmma_16_gfx12 ||
+        instruction == matrix_instruction::wmma_32;
 }
 
 constexpr unsigned reduction_width(matrix_instruction instruction) {

@@ -7,6 +7,7 @@
 #include <llvm/Transforms/Utils/Cloning.h>
 #endif
 
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/IR/IntrinsicsAMDGPU.h>
 
 #include <algorithm>
@@ -414,7 +415,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* publish = block("lds.publish");
     llvm::BasicBlock* check_drain = nullptr;
     llvm::BasicBlock* drain = nullptr;
-    auto* second = steps_per_block == 2 ? block("lds.second.mfma") : nullptr;
+    auto* second = steps_per_block > 1 ? block("lds.second.mfma") : nullptr;
     auto* release = block("lds.release");
     auto* done = block("lds.done");
     auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(),
@@ -562,18 +563,24 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                              operands ? &*operands : nullptr);
     llvm::Value* result = after_first;
     if (second) {
-        auto* first_end = ir.GetInsertBlock();
-        auto* next_step = ir.CreateAdd(first_step, ir.getInt64(1));
-        ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, second, release);
-
-        ir.SetInsertPoint(second);
-        auto* after_second = compute_lds_fragment(ir, config, layout, lane, bank, split.matrix_k, after_first);
+        llvm::SmallVector<std::pair<llvm::Value*, llvm::BasicBlock*>, 4> completed;
+        auto* step_block = second;
+        for (unsigned step = 1; step < steps_per_block; ++step) {
+            completed.emplace_back(result, ir.GetInsertBlock());
+            auto* next_step = ir.CreateAdd(first_step, ir.getInt64(step));
+            ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, step_block, release);
+            ir.SetInsertPoint(step_block);
+            result = compute_lds_fragment(ir, config, layout, lane, bank, step * split.matrix_k, result);
+            if (step + 1 < steps_per_block)
+                step_block = block("lds.next.mfma");
+        }
+        completed.emplace_back(result, ir.GetInsertBlock());
         ir.CreateBr(release);
 
         ir.SetInsertPoint(release);
-        auto* accumulated = ir.CreatePHI(accumulator_type, 2);
-        accumulated->addIncoming(after_first, first_end);
-        accumulated->addIncoming(after_second, second);
+        auto* accumulated = ir.CreatePHI(accumulator_type, completed.size());
+        for (const auto& [value, predecessor] : completed)
+            accumulated->addIncoming(value, predecessor);
         result = accumulated;
     } else {
         ir.CreateBr(release);
@@ -667,11 +674,13 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (config.transpose_lds_b && split.matrix_k != 32)
         throw std::invalid_argument("Transposing LDS B reads require MFMA32");
-    if (split.matrix_k == 32 && publication != lds_publication::normal)
-        throw std::invalid_argument("Alternate publication requires the two-step MFMA loop");
+    if ((split.matrix_k == 32 || config.depth_u != 32) && publication != lds_publication::normal)
+        throw std::invalid_argument("Alternate publication requires the two-step MFMA16 loop");
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
-        split.depth_u != config.depth_u || config.depth_u != 32)
-        throw std::invalid_argument("LDS pilot requires a 32-element block and a matching MFMA instruction");
+        split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64))
+        throw std::invalid_argument("LDS reduction requires DepthU 32 or 64 and a matching MFMA instruction");
+    if (config.depth_u == 64 && (staging != staging_mode::scalar || copy_elements || guarded_tail || separate_tail))
+        throw std::invalid_argument("DepthU 64 requires ordinary scalar LDS staging");
 
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();

@@ -187,7 +187,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const auto banks = kernel::direct_lds_copy(config.operand_copy)
         ? static_cast<unsigned>(prefetch) + 1 : 2;
     const auto layout = make_ordinary_lds_layout(config, intervals, padding, banks);
-    const auto staging = id == kernel::configuration_id::k0 && config.operands == kernel::operand_layout{}
+    const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
+    const auto staging = id == kernel::configuration_id::k0 && config.depth_u == 32
+        && !bf16_mfma32 && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
 #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
     const bool early_publish = processor == kernel::target::gfx90a
@@ -319,6 +321,8 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     case kernel::target::gfx90a: cpu = "gfx90a"; break;
     case kernel::target::gfx942: cpu = "gfx942"; break;
     case kernel::target::gfx1100: cpu = "gfx1100"; break;
+    case kernel::target::gfx1200: cpu = "gfx1200"; break;
+    case kernel::target::gfx1201: cpu = "gfx1201"; break;
     case kernel::target::gfx1250: cpu = "gfx1250"; break;
     case kernel::target::gfx950: cpu = "gfx950"; break;
     default: throw std::invalid_argument("unsupported LLVM processor");

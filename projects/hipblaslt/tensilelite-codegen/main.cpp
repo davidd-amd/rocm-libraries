@@ -41,6 +41,8 @@ std::optional<output_request> parse_output_arguments(int argc, char** argv) {
     if (processor == "gfx90a") return output_request{argv[6], target::gfx90a};
     if (processor == "gfx942") return output_request{argv[6], target::gfx942};
     if (processor == "gfx1100") return output_request{argv[6], target::gfx1100};
+    if (processor == "gfx1200") return output_request{argv[6], target::gfx1200};
+    if (processor == "gfx1201") return output_request{argv[6], target::gfx1201};
     if (processor == "gfx1250") return output_request{argv[6], target::gfx1250};
     return std::nullopt;
 }
@@ -111,14 +113,16 @@ int main(int argc,char** argv) {
         const int output_args = argc >= 4 && std::string_view(argv[3]) == "--target" ? 7 : 5;
         const auto output = argc >= output_args ? parse_output_arguments(output_args, argv) : std::nullopt;
         if (!output) {
-            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250] --output PATH\n"
+            std::cerr<<"Usage: generator --emit-config k0|k1|k0-16x16|k0-32x64|k0-32x64-256|k0-32x64-256-mfma32|k0-64x32-256-mfma32|k0-64x64-256-mfma32 [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250] --output PATH\n"
                      <<"       generator --emit-config k0 --target gfx90a|gfx942|gfx950 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k0 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
+                     <<"       generator --emit-config k0|k1 --target gfx1200|gfx1201 --output PATH --prefetch 0\n"
+                     <<"       generator --emit-config k1-32x32-mfma16|k1-16x32-mfma16|k1-32x16-mfma16 --target gfx90a|gfx942|gfx950 --output PATH [--prefetch 0|1|2]\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
-                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16]\n"
+                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64]\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
@@ -130,6 +134,7 @@ int main(int argc,char** argv) {
         bool bf16_bias = false;
         std::optional<tensilelite::kernel::cd_format> cd;
         bool bf16_ab = false;
+        bool depth64 = false;
         while (argc >= output_args + 2) {
             const std::string_view option = argv[argc - 2], value = argv[argc - 1];
             if (option == "--operand-layout" && !layout) {
@@ -149,6 +154,8 @@ int main(int argc,char** argv) {
                 cd = value == "f16" ? tensilelite::kernel::cd_format::f16 : tensilelite::kernel::cd_format::bf16;
             } else if (option == "--ab-format" && value == "bf16" && !bf16_ab) {
                 bf16_ab = true;
+            } else if (option == "--depth-u" && value == "64" && !depth64) {
+                depth64 = true;
             } else {
                 break;
             }
@@ -164,6 +171,8 @@ int main(int argc,char** argv) {
                 request.options->cd = *cd;
             if (bf16_ab)
                 request.options->ab = tensilelite::kernel::ab_format::bf16;
+            if (depth64)
+                request.options->depth_u = 64;
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];
@@ -229,6 +238,12 @@ int main(int argc,char** argv) {
             }
             return emit(request);
         }
+        const auto mfma16_request = [&]() -> std::optional<tensilelite::kernel::request> {
+            if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
+            if (config == "k1-16x32-mfma16") return app::k1_16x32_mfma16_request;
+            if (config == "k1-32x16-mfma16") return app::k1_32x16_mfma16_request;
+            return std::nullopt;
+        }();
         const auto wmma_request = [&]() -> std::optional<tensilelite::kernel::request> {
             if (config == "k0-64x32-wmma32") return app::k0_64x32_wmma32_request;
             if (config == "k0-32x64-wmma32") return app::k0_32x64_wmma32_request;
@@ -246,13 +261,15 @@ int main(int argc,char** argv) {
             const bool k0 = config == "k0";
             const bool k1 = config == "k1";
             const bool cdna = processor == target::gfx90a || processor == target::gfx942 || processor == target::gfx950;
-            const bool supported = (cdna && k0) || (processor == target::gfx1100 && k1)
+            const bool rdna4_wmma16 = processor == target::gfx1200 || processor == target::gfx1201;
+            const bool supported = (cdna && (k0 || mfma16_request)) || (processor == target::gfx1100 && k1)
+                || (rdna4_wmma16 && (k0 || k1))
                 || (processor == target::gfx1250 && (k0 || k1 || wmma_request.has_value()));
             if (!supported) {
-                std::cerr << "--prefetch with --emit-config requires CDNA K0, gfx1250 K0/K1, or gfx1100 K1\n";
+                std::cerr << "--prefetch with --emit-config is unavailable for this kernel and target\n";
                 return 2;
             }
-            auto request = wmma_request.value_or(k0 ? app::k0_request : app::k1_request);
+            auto request = wmma_request.value_or(mfma16_request.value_or(k0 ? app::k0_request : app::k1_request));
             const std::string_view value = argv[argc - 1];
             if (value.size() != 1 || value[0] < '0' || value[0] > '2') {
                 std::cerr << (request.id == tensilelite::kernel::configuration_id::k1 ? "K1" : "K0")
@@ -267,6 +284,7 @@ int main(int argc,char** argv) {
             return 2;
         }
         if(config=="k0") return emit(app::k0_request);
+        if(mfma16_request) return emit(*mfma16_request);
         if(wmma_request) return emit(*wmma_request);
         if(config=="k1") return emit(app::k1_request);
         if(config=="k0-16x16") return emit(app::k0_16x16_request);
@@ -317,7 +335,7 @@ int main(int argc,char** argv) {
         }
         const auto output = parse_output_arguments(output_argc, argv);
         if (!output) {
-            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1250]"
+            std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate]\n";
             return 2;
@@ -325,7 +343,8 @@ int main(int argc,char** argv) {
         try {
             using tensilelite::kernel::llvm_scheduler;
             auto request = app::load_k0_yaml(argv[2], solution_index.value_or(0));
-            request.processor = output->processor;
+            if (std::string_view(argv[3]) == "--target")
+                request.processor = output->processor;
             if (tuning_option == "--lds-tail") {
                 if (tuning_value != "separate")
                     throw std::invalid_argument("expected --lds-tail separate");
