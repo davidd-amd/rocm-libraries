@@ -55,6 +55,11 @@ inline constexpr auto k1_gfx90a_hhs_configuration = [] {
 inline constexpr kernel::request k1_gfx90a_hhs_request{
     kernel::target::gfx90a, 20, k1_gfx90a_hhs_configuration, kernel::configuration_id::k1};
 
+constexpr bool supports_k1_gfx90a_depth64(unsigned solution_index) {
+    return solution_index == k1_32x32_mfma16_request.solution_index ||
+           solution_index == k1_gfx90a_hhs_request.solution_index;
+}
+
 inline constexpr auto k1_32x16_wmma32_configuration = [] {
     auto config = k1_configuration;
     config.macro_tile = {32, 16};

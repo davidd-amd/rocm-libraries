@@ -312,6 +312,33 @@ def verify_gfx90a_hhs_catalog(args, work):
         if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
             raise ValueError(f"gfx90a HHS catalog accepted {new!r} with {run.stderr!r}")
 
+    depth64 = fixture.replace("DepthU: 32", "DepthU: 64").replace("SolutionIndex: 2", "SolutionIndex: 126")
+    depth64_index = ["--solution-index", "126"]
+    for cd in ("f16", "f32"):
+        narrow = cd == "f16"
+        path.write_text(depth64 if narrow else depth64.replace("DestDataType: 4", "DestDataType: 0"))
+        chosen = config if narrow else "k1-32x32-mfma16"
+        source, named = (work / f"depth64-{cd}-{kind}.s" for kind in ("catalog", "named"))
+        subprocess.run([*emit, source, *abi, *depth64_index], check=True, env=env)
+        subprocess.run([args.program, "--emit-config", chosen, "--target", "gfx90a", "--output", named,
+                        "--operand-layout", "b-k", "--depth-u", "64"], check=True, env=env)
+        packet = {**expected, "args": [
+            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+            for field in expected["args"]]}
+        verify_cdna_pair(args, source, named, packet, 144, 25856, target="gfx90a")
+        report = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path], env=env))
+        row, = report["solutions"]
+        if (row["status"], row["configuration"], row["depth_u"], row["cd_format"]) != (
+                "accepted", chosen, 64, cd):
+            raise ValueError("gfx90a DepthU64 report omitted the typed grouped configuration")
+        if args.rocjitsu_runner:
+            replay_gfx90a(args, source.with_suffix(".o"), packet,
+                          "--k1-operand-layout", "gfx90a", "b-k", "32x32", "f16", cd)
+    path.write_text(depth64.replace("DepthU: 64", "DepthU: 128"))
+    run = subprocess.run([*emit, rejected, *abi, *depth64_index], capture_output=True, env=env)
+    if run.returncode == 0 or rejected.exists() or b"Unsupported K1 depth_u" not in run.stderr:
+        raise ValueError("gfx90a grouped emission accepted an unverified reduction depth")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

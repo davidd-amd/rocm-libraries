@@ -174,6 +174,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (selection.processor == target::gfx90a && selection.id == configuration_id::k1 &&
+        config.depth_u == 64 && app::supports_k1_gfx90a_depth64(selection.solution_index)) {
+        if (config.ab != ab_format::f16 || config.cd != expected->cd || config.enable_bf16_bias ||
+            config.operands.a != contiguous_axis::reduction ||
+            config.operands.b != contiguous_axis::reduction ||
+            config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
+            config.operand_copy != lds_operand_copy::ordinary ||
+            config.tail_staging != lds_tail_staging::scalar)
+            return diagnostic{error_code::invalid_configuration,
+                "gfx90a K1 DepthU64 requires the K-contiguous HSS or HHS request and prefetch 2"};
+        supported_geometry.depth_u = 64;
+    }
     if ((selection.processor == target::gfx950 ||
          (selection.processor == target::gfx90a && selection.solution_index == 0
           && config.enable_narrow_split_workspace)) && selection.id == configuration_id::k0

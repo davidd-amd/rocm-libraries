@@ -481,7 +481,9 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     auto request = gfx90a_mfma32 ? *gfx90a_mfma32 : use_gfx942_geometry ? *gfx942_mfma16 :
         geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
-    const bool extended_depth = !grouped && depth == 64 && supports_k0_depth64(request.solution_index);
+    const bool extended_depth = depth == 64 &&
+        (grouped ? target == kernel::target::gfx90a && supports_k1_gfx90a_depth64(request.solution_index)
+                 : supports_k0_depth64(request.solution_index));
     if (!std::cmp_equal(depth, config.depth_u) && !extended_depth)
         throw std::runtime_error("Unsupported " + name + " depth_u");
     config.depth_u = static_cast<unsigned>(depth);
@@ -636,15 +638,15 @@ void require_gfx90a_grouped_geometry(const k0_yaml_geometry& selected, const k0_
         throw std::runtime_error("gfx90a K1 requires the verified standalone v3 GridBased schedule");
 }
 
-void require_gfx90a_grouped_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
+void require_gfx90a_grouped_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
     const auto& defaults = library.defaults;
-    constexpr auto name = "gfx90a K1 HHS";
+    constexpr auto name = "gfx90a K1";
     const auto& support = selected.internal_support ? selected.internal_support : defaults.internal_support;
     const auto& curve = selected.space_filling ? selected.space_filling : defaults.space_filling;
     if (library.library_type != "GridBased" || (curve && !curve->empty()) ||
         (support && (support->version.value_or(3) != 3 || !support->universal || !support->custom_mapping ||
                      !support->user_gsu || support->use_sfc)))
-        throw std::runtime_error("gfx90a K1 HHS requires the GridBased v3 launch packet");
+        throw std::runtime_error("gfx90a K1 requires the GridBased v3 launch packet");
     const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
     if (required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
         (!accumulation.empty() && accumulation != "null") ||
@@ -659,7 +661,7 @@ void require_gfx90a_grouped_hhs_source(const k0_yaml_library& library, const k0_
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error("gfx90a K1 HHS requires the verified non-coalesced single-split schedule with stagger disabled");
+        throw std::runtime_error("gfx90a K1 requires the verified non-coalesced single-split schedule with stagger disabled");
 }
 
 void require_gfx90a_mfma32_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
@@ -886,8 +888,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx90a_grouped)
         require_gfx90a_grouped_geometry(selected, library.defaults);
     const bool gfx90a_grouped_hhs = gfx90a_grouped && contract->cd == kernel::cd_format::f16;
-    if (gfx90a_grouped_hhs)
-        require_gfx90a_grouped_hhs_source(library, selected);
+    if (gfx90a_grouped && (gfx90a_grouped_hhs ||
+        selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64))
+        require_gfx90a_grouped_source(library, selected);
     const bool preshuffled_a = contract && contract->operands.preshuffled();
     if (preshuffled_a &&
         (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||
@@ -929,8 +932,11 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request);
-    if (gfx90a_grouped_hhs)
+    if (gfx90a_grouped_hhs) {
+        const auto depth = mapped.request.options->depth_u;
         mapped = {"k1-32x32-mfma16-hhs", k1_gfx90a_hhs_request};
+        mapped.request.options->depth_u = depth;
+    }
     mapped.request.processor = library.target->processor;
     if (contract) {
         mapped.request.options->operands = contract->operands;
@@ -1016,6 +1022,7 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             row["configuration_index"] = mapped.request.solution_index;
             row["macro_tile"] = llvm::json::Array{config.macro_tile[0], config.macro_tile[1]};
             row["workgroup_size"] = config.max_workgroup_size;
+            row["depth_u"] = config.depth_u;
             row["matrix_instruction"] = llvm::json::Array{config.mfma[0], config.mfma[1], config.mfma[2]};
             row["prefetch_global_read"] = static_cast<unsigned>(config.prefetch_global_read.value_or(k1_prefetch));
             row["a_contiguous_axis"] = a_axis;
