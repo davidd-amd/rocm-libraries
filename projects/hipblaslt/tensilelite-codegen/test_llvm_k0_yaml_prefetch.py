@@ -576,7 +576,7 @@ def verify_gfx942_deep_tiles(args, work, expected, env):
         raise ValueError("gfx942 deep tile catalog accepted an unsupported prefetch mode")
 
 
-GFX942_HHS_DEPTH128 = """\
+GFX942_HHS_HEADER = """\
 ArchitectureName: gfx942
 LibraryType: Equality
 ProblemType:
@@ -597,6 +597,9 @@ ProblemType:
   Activation: true
   ActivationType: hipblaslt_all
   UseScaleAlphaVec: 1
+"""
+
+GFX942_HHS_DEPTH128 = GFX942_HHS_HEADER + """\
 DefaultSolution:
   ISA: [9, 4, 2]
   GlobalSplitU: 1
@@ -720,6 +723,93 @@ def verify_gfx942_hhs_depth128(args, work, expected, env):
         run = subprocess.run([*emit, "--output", rejected, *index, *abi], capture_output=True, env=env)
         if run.returncode == 0 or rejected.exists():
             raise ValueError("gfx942 32x64 DepthU128 accepted unverified mapping or wave geometry")
+
+
+GFX942_HHS_NARROW_SPLIT = GFX942_HHS_HEADER + """\
+DefaultSolution:
+  ISA: [9, 4, 2]
+  GlobalSplitU: 2
+  LocalSplitU: 1
+  StreamK: 0
+  GlobalSplitUAlgorithm: MultipleBuffer
+  _GlobalAccumulation: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  WorkGroupMapping: 1
+  WorkGroupMappingXCC: 32
+  WorkGroupMappingXCCGroup: 0
+  StaggerU: 4
+  StaggerUStride: 512
+  StaggerUMapping: 1
+  _staggerStrideShift: 2
+  AssertFree0ElementMultiple: 1
+  AssertFree1ElementMultiple: 1
+  AssertSummationElementMultiple: 1
+  ActivationFused: true
+Solutions:
+- SolutionIndex: 327
+  MacroTile0: 96
+  MacroTile1: 128
+  DepthU: 64
+  WavefrontSize: 64
+  PrefetchGlobalRead: 2
+  WorkGroup: [32, 8, 1]
+  NumThreads: 256
+  MIWaveTile: [3, 4]
+  MIWaveGroup: [2, 2]
+  MatrixInstruction: [16, 16, 16, 1]
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  SourceSwap: true
+  GlobalWriteVectorWidth: 1
+  InternalSupportParams:
+    SupportCustomStaggerU: true
+    SupportCustomWGM: true
+    SupportUserGSU: true
+    UseUniversalArgs: true
+"""
+
+
+def verify_gfx942_narrow_split(args, work, expected, env):
+    path = work / "gfx942-hhs-split.yaml"
+    path.write_text(GFX942_HHS_NARROW_SPLIT)
+    config = "k0-96x128-256-mfma16-depth64"
+    source, named = work / "gfx942-hhs-split.s", work / "gfx942-hhs-split-named.s"
+    split = ["--narrow-split-workspace", "2"]
+    emit = [args.program, "--emit-k0-yaml", path]
+    index = ["--solution-index", "327"]
+    subprocess.run([*emit, "--output", source, *index, *split], check=True, env=env)
+    subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
+                    "--operand-layout", "b-k", "--cd-format", "f16", *split], check=True, env=env)
+    fields = [{**arg, "value_type": "f16"} if arg["name"] in {"A", "B", "C", "D"} else arg
+              for arg in expected["args"]]
+    verify_cdna_pair(args, source, named, {**expected, "args": fields},
+                     176, 64256, target="gfx942")
+    report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", path, *split], env=env))
+    row, = report["solutions"]
+    if (row["configuration"], row["status"], row["workspace_planes"],
+        row["workspace_element_type"], row["requires_conversion"]) != (config, "accepted", 2, "f32", True):
+        raise ValueError("gfx942 row 327 lost the two-plane FP32 workspace contract")
+
+    rejected = work / "gfx942-hhs-split-rejected.s"
+    for command, reason in (
+        ([*emit, "--output", rejected, *index], b"require GlobalSplitU: 1"),
+        ([*emit, "--target", "gfx90a", "--output", rejected, *index, *split],
+         b"output target matching ArchitectureName"),
+    ):
+        run = subprocess.run(command, capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 row 327 did not reject {command[3:]} with {reason!r}: {run.stderr!r}")
+    for old, new, reason in (
+        ("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true", b"non-coalesced"),
+        ("WorkGroupMappingXCC: 32", "WorkGroupMappingXCC: 4", b"mapping and stagger profile"),
+        ("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0", b"requires the v3 alpha-scale"),
+        ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1", b"PrefetchGlobalRead: 2"),
+    ):
+        path.write_text(GFX942_HHS_NARROW_SPLIT.replace(old, new, 1))
+        run = subprocess.run([*emit, "--output", rejected, *index, *split], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 row 327 accepted {new!r} with {run.stderr!r}")
 
 
 def verify_gfx90a_narrow_split(args, work, expected, env):
@@ -1309,6 +1399,7 @@ def run_cdna_checks(args, work):
     verify_gfx942_fp8(args, work, expected, env, scaled=True)
     verify_gfx942_deep_tiles(args, work, expected, env)
     verify_gfx942_hhs_depth128(args, work, expected, env)
+    verify_gfx942_narrow_split(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

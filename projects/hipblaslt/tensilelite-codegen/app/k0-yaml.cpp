@@ -96,7 +96,7 @@ struct catalog_read_context {
     bool read_fp8_geometry = false;
     bool read_gfx90a_grouped = false;
     bool read_gfx90a_geometry = false;
-    bool read_gfx942_depth128 = false;
+    bool read_gfx942_source = false;
 };
 
 }
@@ -126,7 +126,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         const bool gfx90a = context && context->read_gfx90a_geometry;
-        const bool gfx942 = context && context->read_gfx942_depth128;
+        const bool gfx942 = context && context->read_gfx942_source;
         if (context && (context->mode == tensilelite::app::catalog_mode::grouped ||
                         problem.swizzle_a || problem.has_fp8() || gfx90a || gfx942))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
@@ -184,7 +184,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("LocalSplitU", fields.local_split);
         io.mapOptional("GlobalSplitU", fields.global_split);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-        const bool gfx942 = context && context->read_gfx942_depth128;
+        const bool gfx942 = context && context->read_gfx942_source;
         const bool gfx90a_grouped = context && context->read_gfx90a_grouped;
         if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
                         context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942 || gfx90a_grouped)) {
@@ -250,10 +250,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
             context->read_gfx90a_geometry = true;
             io.mapOptional("LibraryType", library.library_type);
         }
-        if (context && context->mode == tensilelite::app::catalog_mode::ordinary &&
+        if (context && context->mode != tensilelite::app::catalog_mode::grouped &&
             library.architecture == "gfx942") {
             io.mapOptional("LibraryType", library.library_type);
-            context->read_gfx942_depth128 = library.library_type == "Equality";
+            context->read_gfx942_source = library.library_type == "Equality";
         }
         io.mapOptional("ProblemType", library.problem);
         if (context && context->mode == tensilelite::app::catalog_mode::ordinary && library.problem) {
@@ -749,29 +749,30 @@ bool is_gfx942_hhs_depth128_shape(const k0_yaml_geometry& selected, const k0_yam
         matrix && std::ranges::equal(*matrix, std::array{16, 16, 16, 1});
 }
 
-void require_gfx942_hhs_depth128_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
+void require_gfx942_hhs_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
     constexpr kernel::operand_layout layout{kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
     if (contract.operands != layout || contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f16)
-        throw std::runtime_error("gfx942 HHS DepthU128 requires FP16 A/B/C/D and A-K/B-K operands");
+        throw std::runtime_error("gfx942 HHS requires FP16 A/B/C/D and A-K/B-K operands");
     if (!problem.user_args || !problem.use_beta || problem.bias_mode != 1 || problem.beta_only_bias ||
         problem.bias_source != "D" || !std::ranges::equal(problem.bias_types, std::array{0u, 4u}) ||
         problem.scale_alpha_vector != 1 || !problem.activation || problem.activation_type != "hipblaslt_all" ||
         problem.activation_compute_type != 0 || problem.activation_no_guard ||
         !problem.high_precision_accumulation || problem.stochastic_rounding ||
         !problem.universal_args.value_or(true))
-        throw std::runtime_error("gfx942 HHS DepthU128 requires the v3 alpha-scale, D bias and activation packet");
+        throw std::runtime_error("gfx942 HHS requires the v3 alpha-scale, D bias and activation packet");
 }
 
-void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0_yaml_geometry& selected) {
+void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
+                               bool narrow_split) {
     const auto& defaults = library.defaults;
-    constexpr auto name = "gfx942 HHS DepthU128";
+    const auto name = narrow_split ? "gfx942 HHS split workspace" : "gfx942 HHS DepthU128";
     if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
-        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != 1 ||
+        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != (narrow_split ? 2 : 1) ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
         required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
         !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
         !(selected.wave_group || defaults.wave_group))
-        throw std::runtime_error("gfx942 HHS DepthU128 requires Equality, explicit wave geometry and ordinary split 1");
+        throw std::runtime_error(std::string(name) + " requires Equality and explicit ordinary wave geometry");
 
     const auto& support = required_geometry(selected.internal_support, defaults.internal_support,
                                             "InternalSupportParams", name);
@@ -779,7 +780,7 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
     if (support.version.value_or(3) != 3 || !support.universal ||
         !support.custom_stagger || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
         (curve && !curve->empty()) || !selected.universal_args.value_or(defaults.universal_args.value_or(true)))
-        throw std::runtime_error("gfx942 HHS DepthU128 requires the v3 mapping and stagger launch words");
+        throw std::runtime_error(std::string(name) + " requires the v3 mapping and stagger launch words");
 
     const std::array multiples{
         required_geometry(selected.m_multiple, defaults.m_multiple, "AssertFree0ElementMultiple", name),
@@ -795,11 +796,11 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
         required_geometry(selected.split_accumulation, defaults.split_accumulation, "_GlobalAccumulation", name) != "MultipleBuffer" ||
         !required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) ||
         !required_geometry(selected.activation_fused, defaults.activation_fused, "ActivationFused", name) ||
-        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != 2 ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != (narrow_split ? 1 : 2) ||
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error("gfx942 HHS DepthU128 requires the verified ordinary HHS source schedule");
+        throw std::runtime_error(std::string(name) + " requires the verified ordinary HHS source schedule");
 
     struct schedule {
         int mapping, stagger, stride, stagger_mapping;
@@ -819,6 +820,12 @@ void require_gfx942_hhs_depth128_source(const k0_yaml_library& library, const k0
         required_geometry(selected.mapping_group, defaults.mapping_group, "WorkGroupMappingXCCGroup", name),
         required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name)
     };
+    if (narrow_split) {
+        if (requested != schedule{1, 4, 512, 1, false, 32, 0} ||
+            required_geometry(selected.stagger_shift, defaults.stagger_shift, "_staggerStrideShift", name) != 2)
+            throw std::runtime_error("gfx942 HHS split workspace mapping and stagger profile is unverified");
+        return;
+    }
     constexpr std::array profiles_64x32{
         schedule{8, 8, 256, 1, true}, schedule{8, 8, 512, 0, true}, schedule{8, 0, 0, 0, true},
         schedule{1, 8, 256, 0, false}, schedule{1, 0, 0, 0, false}, schedule{8, 8, 256, 1, false},
@@ -847,8 +854,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const auto& isa = selected.isa ? selected.isa : library.defaults.isa;
     if (grouped && !isa)
         throw std::runtime_error("K1 catalog requires ISA");
-    if (narrow_split && (library.target->processor != kernel::target::gfx90a || !isa))
-        throw std::runtime_error("K0 narrow split workspace requires a native gfx90a catalog with ISA");
+    const bool gfx942_narrow_split = narrow_split && library.target->processor == kernel::target::gfx942;
+    if (narrow_split && ((!gfx942_narrow_split && library.target->processor != kernel::target::gfx90a) || !isa))
+        throw std::runtime_error("K0 narrow split workspace requires a native gfx90a or gfx942 catalog with ISA");
     if (isa && !std::ranges::equal(*isa, library.target->isa))
         throw std::runtime_error(name + " Solution ISA does not match ArchitectureName " + library.architecture);
     if (selected.stream_k.value_or(library.defaults.stream_k.value_or(0)) != 0)
@@ -867,8 +875,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         const auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
         if (gfx90a_mfma32)
             require_gfx90a_mfma32_problem(**problem, checked);
-        if (gfx942_hhs_depth128)
-            require_gfx942_hhs_depth128_problem(**problem, checked);
+        if (gfx942_hhs_depth128 || gfx942_narrow_split)
+            require_gfx942_hhs_problem(**problem, checked);
         if (contract && *contract != checked)
             throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
         contract = checked;
@@ -932,10 +940,10 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
             throw std::runtime_error("gfx90a MFMA 32x32x8 requires ProblemType");
         gfx90a_request = gfx90a_mfma32_source(library, selected, contract->cd);
     }
-    if (gfx942_hhs_depth128) {
+    if (gfx942_hhs_depth128 || gfx942_narrow_split) {
         if (!contract)
-            throw std::runtime_error("gfx942 HHS DepthU128 requires ProblemType");
-        require_gfx942_hhs_depth128_source(library, selected);
+            throw std::runtime_error("gfx942 HHS requires ProblemType");
+        require_gfx942_hhs_source(library, selected, gfx942_narrow_split);
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request);

@@ -1752,130 +1752,6 @@ static_assert(offsetof(conversion_packet, global_offset) == 168);
 static_assert(offsetof(conversion_packet, grid_dimensions) == 192);
 static_assert(sizeof(conversion_packet) == 384);
 
-struct split_input_format {
-    operand_layout operands{};
-    bool bf16 = false;
-    unsigned depth = 32;
-    matrix_storage cd = matrix_storage::f32;
-};
-
-bool check_split_workspace(const char* profile, const char* image, const char* symbol,
-                           const k0_bench::workload& workload, bool wrong_offset = false,
-                           const char* conversion_image = nullptr,
-                           std::optional<k0_bench::launch_geometry> geometry = std::nullopt,
-                           rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250,
-                           split_input_format input = {})
-{
-    constexpr std::uint64_t allocation = 0x700000;
-    constexpr std::size_t guard_slots = 8;
-    constexpr auto workspace = allocation + guard_slots * sizeof(float);
-    const bool coalesced = workload.name.ends_with("-coalesced");
-    k0_bench::problem data(workload);
-    pack_operands(data, workload, input.operands);
-    if (input.bf16)
-        encode_bf16_inputs(data);
-    const k0_bench::split_workspace_reference reference(data.args, coalesced, input.depth);
-
-    auto args = data.args;
-    args.a = a_base;
-    args.b = b_base;
-    args.c = c_base;
-    args.d = d_base;
-    if (geometry)
-        args.groups = ((args.m + geometry->rows - 1) / geometry->rows)
-                      * ((args.n + geometry->columns - 1) / geometry->columns) * args.batches;
-    const auto threads = geometry ? geometry->threads
-        : target == ROCJITSU_CODE_TARGET_GFX1250 ? k0_bench::threads / 2 : k0_bench::threads;
-    const auto packet = k0_bench::split_workspace_packet(
-        args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
-    const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
-    auto observed = pristine;
-    const auto final_cd_bytes = storage_bytes(input.cd);
-    const auto padding = rounded_output(k0_bench::unwritten, input.cd);
-    const std::vector<float> untouched(data.expected.size(), padding);
-    auto expected = pristine;
-    std::ranges::copy(reference.values, expected.begin() + guard_slots);
-    auto converted = untouched;
-    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
-        upload(std::as_bytes(std::span(data.a)), a_base);
-        upload(std::as_bytes(std::span(data.b)), b_base);
-        upload_output(upload, data.c, c_base, input.cd);
-        upload_output(upload, untouched, d_base, input.cd);
-        upload(std::as_bytes(std::span(pristine)), allocation);
-        dispatch({image, symbol, packet.groups, threads,
-                  std::as_bytes(std::span(&packet, 1))});
-        for (std::size_t i = 0; i < observed.size(); ++i)
-            observed[i] = read(allocation + i * sizeof(float));
-        for (std::size_t i = 0; i < untouched.size(); ++i)
-            if (read_output(read, d_base + i * final_cd_bytes, input.cd) != untouched[i])
-                throw std::runtime_error("split K0 wrote to the final D buffer");
-
-        if (!conversion_image || observed != expected)
-            return;
-
-        using tensilelite::codegen::k0_output_format;
-        const auto format = input.cd == matrix_storage::f16 ? k0_output_format::f16
-            : input.cd == matrix_storage::bf16 ? k0_output_format::bf16 : k0_output_format::f32;
-        const auto output = k0_bench::split_workspace_dispatch(args, workspace, format).after_gemm.value();
-        const conversion_packet converted_args{output.arguments, {output.work_groups, 1, 1},
-                                               {output.work_group_size, 1, 1}};
-        constexpr std::uint64_t conversion_base = 0x2000000;
-        constexpr std::uint64_t conversion_args = packet_base + 0x1000;
-        dispatch({conversion_image, output.symbol, output.work_groups, output.work_group_size,
-                  std::as_bytes(std::span(&converted_args, 1)), conversion_base, conversion_args});
-        for (std::size_t i = 0; i < converted.size(); ++i)
-            converted[i] = read_output(read, d_base + i * final_cd_bytes, input.cd);
-        for (std::size_t i = 0; i < observed.size(); ++i)
-            if (read(allocation + i * sizeof(float)) != observed[i])
-                throw std::runtime_error("conversion changed the workspace");
-    }, target);
-
-    const auto planes = std::span(observed).subspan(guard_slots, reference.values.size());
-    if (wrong_offset)
-        return observed != expected && observed[guard_slots] == k0_bench::unwritten &&
-            observed[guard_slots + planes.size()] != k0_bench::unwritten;
-    const auto mismatch = std::ranges::mismatch(observed, expected);
-    if (mismatch.in1 != observed.end())
-        throw std::runtime_error(std::string(workload.name) + " split plane or guard mismatch at slot "
-                                 + std::to_string(mismatch.in1 - observed.begin()));
-    auto final_d = untouched;
-    reference.finish(data, planes, final_d);
-    const auto round_cd = [&](float value) { return rounded_output(value, input.cd); };
-    std::ranges::transform(final_d, final_d.begin(), round_cd);
-    std::ranges::transform(data.expected, data.expected.begin(), round_cd);
-    if (final_d != data.expected)
-        throw std::runtime_error(std::string(workload.name) + " CPU conversion did not reproduce CPU GEMM");
-    std::cout << workload.name << " matched " << planes.size()
-              << " split-plane values, preserved workspace and D guards, and reproduced CPU GEMM\n";
-    if (conversion_image) {
-        const auto mismatch = std::ranges::mismatch(converted, data.expected);
-        if (mismatch.in1 != converted.end())
-            throw std::runtime_error(std::string(workload.name) + " writer conversion mismatch at D slot "
-                                     + std::to_string(mismatch.in1 - converted.begin()) + ": expected "
-                                     + std::to_string(*mismatch.in2) + ", observed "
-                                     + std::to_string(*mismatch.in1));
-        std::cout << workload.name << " original writer conversion matched all " << converted.size()
-                  << " final D slots\n";
-    }
-    return true;
-}
-
-void check_fragment_split(const char* profile, const char* image, const char* symbol,
-                          k0_bench::launch_geometry geometry, const char* converter,
-                          rj_code_target_id_t target, split_input_format input = {})
-{
-    const k0_bench::workload workspaces[]{
-        {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
-        {"wave-fragments-coalesced", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
-        {"wave-fragments-empty-coalesced", geometry.rows - 1, geometry.columns + 1, 17, 2, 4, 7, 0, 0, 2},
-        {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
-    };
-    for (const auto& workload : workspaces)
-        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target, input);
-    if (!check_split_workspace(profile, image, symbol, workspaces[0], true, nullptr, geometry, target, input))
-        throw std::runtime_error("shifted wave-fragment workspace was not rejected");
-}
-
 using tensilelite::codegen::Activation;
 
 float reference_activation(Activation activation, float input)
@@ -1936,6 +1812,224 @@ struct epilogue_fixture
                                    : std::as_bytes(std::span(bias)), args.bias);
     }
 };
+
+struct split_input_format {
+    operand_layout operands{};
+    bool bf16 = false;
+    unsigned depth = 32;
+    matrix_storage cd = matrix_storage::f32;
+    std::uint32_t workgroup_word = 0;
+    std::uint32_t stagger_word = 0;
+};
+
+struct split_conversion_check {
+    unsigned width = 0;
+    std::optional<bool> half_bias;
+    bool shifted_workspace = false;
+};
+
+bool check_split_workspace(const char* profile, const char* image, const char* symbol,
+                           const k0_bench::workload& workload, bool wrong_offset = false,
+                           const char* conversion_image = nullptr,
+                           std::optional<k0_bench::launch_geometry> geometry = std::nullopt,
+                           rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250,
+                           split_input_format input = {}, split_conversion_check conversion = {})
+{
+    constexpr std::uint64_t allocation = 0x700000;
+    constexpr std::size_t guard_slots = 8;
+    constexpr auto workspace = allocation + guard_slots * sizeof(float);
+    const bool coalesced = workload.name.ends_with("-coalesced");
+    k0_bench::problem data(workload);
+    pack_operands(data, workload, input.operands);
+    if (input.bf16)
+        encode_bf16_inputs(data);
+    const k0_bench::split_workspace_reference reference(data.args, coalesced, input.depth);
+
+    auto args = data.args;
+    args.a = a_base;
+    args.b = b_base;
+    args.c = c_base;
+    args.d = d_base;
+    args.wgm = input.workgroup_word;
+    if (geometry)
+        args.groups = ((args.m + geometry->rows - 1) / geometry->rows)
+                      * ((args.n + geometry->columns - 1) / geometry->columns) * args.batches;
+    const auto threads = geometry ? geometry->threads
+        : target == ROCJITSU_CODE_TARGET_GFX1250 ? k0_bench::threads / 2 : k0_bench::threads;
+    auto packet = k0_bench::split_workspace_packet(
+        args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
+    packet.gsu |= input.stagger_word << 16;
+    const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
+    auto observed = pristine;
+    const auto final_cd_bytes = storage_bytes(input.cd);
+    const auto padding = rounded_output(k0_bench::unwritten, input.cd);
+    const std::vector<float> untouched(data.expected.size(), padding);
+    auto expected = pristine;
+    std::ranges::copy(reference.values, expected.begin() + guard_slots);
+    auto converted = untouched;
+    std::optional<epilogue_fixture> epilogue;
+    if (conversion.half_bias.has_value())
+        epilogue.emplace(data, Activation::Relu, *conversion.half_bias, 0x800000, 0x810000);
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+        upload(std::as_bytes(std::span(data.a)), a_base);
+        upload(std::as_bytes(std::span(data.b)), b_base);
+        upload_output(upload, data.c, c_base, input.cd);
+        upload_output(upload, untouched, d_base, input.cd);
+        upload(std::as_bytes(std::span(pristine)), allocation);
+        dispatch({image, symbol, packet.groups, threads,
+                  std::as_bytes(std::span(&packet, 1))});
+        for (std::size_t i = 0; i < observed.size(); ++i)
+            observed[i] = read(allocation + i * sizeof(float));
+        for (std::size_t i = 0; i < untouched.size(); ++i)
+            if (read_output(read, d_base + i * final_cd_bytes, input.cd) != untouched[i])
+                throw std::runtime_error("split K0 wrote to the final D buffer");
+
+        if (!conversion_image || observed != expected)
+            return;
+
+        using tensilelite::codegen::k0_output_format;
+        const auto format = input.cd == matrix_storage::f16 ? k0_output_format::f16
+            : input.cd == matrix_storage::bf16 ? k0_output_format::bf16 : k0_output_format::f32;
+        auto output = k0_bench::split_workspace_dispatch(args, workspace, format).after_gemm.value();
+        if (conversion.width) {
+            const auto elements = std::uint64_t{args.m} * args.n * args.batches;
+            const auto work_per_group = 256 * conversion.width;
+            if (output.symbol.back() != '0' + conversion.width ||
+                output.work_groups != (elements + work_per_group - 1) / work_per_group ||
+                output.work_group_size != 256)
+                throw std::runtime_error("split converter width and grid differ from host policy");
+        }
+        if (epilogue) {
+            const auto& options = epilogue->args;
+            epilogue->upload_to(upload);
+            output.arguments.bias = options.bias;
+            output.arguments.scale_alpha_vector = options.scale;
+            output.arguments.stride_bias = options.bias_stride;
+            output.arguments.activation_alpha = options.activation_alpha;
+            output.arguments.activation_beta = options.activation_beta;
+            output.arguments.activation_type = options.activation_type;
+            if (*conversion.half_bias) {
+                constexpr std::array half_bias_symbols{
+                    "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW1",
+                    "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW2",
+                    "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW4",
+                };
+                const auto index = conversion.width == 4 ? 2 : conversion.width == 2 ? 1 : 0;
+                output.symbol = half_bias_symbols[index];
+            }
+        }
+        conversion_packet converted_args{output.arguments, {output.work_groups, 1, 1},
+                                        {output.work_group_size, 1, 1}};
+        if (conversion.shifted_workspace)
+            converted_args.args.workspace += sizeof(float);
+        constexpr std::uint64_t conversion_base = 0x2000000;
+        constexpr std::uint64_t conversion_args = packet_base + 0x1000;
+        dispatch({conversion_image, output.symbol, output.work_groups, output.work_group_size,
+                  std::as_bytes(std::span(&converted_args, 1)), conversion_base, conversion_args});
+        for (std::size_t i = 0; i < converted.size(); ++i)
+            converted[i] = read_output(read, d_base + i * final_cd_bytes, input.cd);
+        for (std::size_t i = 0; i < observed.size(); ++i)
+            if (read(allocation + i * sizeof(float)) != observed[i])
+                throw std::runtime_error("conversion changed the workspace");
+    }, target);
+
+    const auto planes = std::span(observed).subspan(guard_slots, reference.values.size());
+    if (wrong_offset)
+        return observed != expected && observed[guard_slots] == k0_bench::unwritten &&
+            observed[guard_slots + planes.size()] != k0_bench::unwritten;
+    const auto mismatch = std::ranges::mismatch(observed, expected);
+    if (mismatch.in1 != observed.end())
+        throw std::runtime_error(std::string(workload.name) + " split plane or guard mismatch at slot "
+                                 + std::to_string(mismatch.in1 - observed.begin()));
+    auto final_d = untouched;
+    reference.finish(data, planes, final_d);
+    const auto round_cd = [&](float value) { return rounded_output(value, input.cd); };
+    std::ranges::transform(final_d, final_d.begin(), round_cd);
+    std::ranges::transform(data.expected, data.expected.begin(), round_cd);
+    if (final_d != data.expected)
+        throw std::runtime_error(std::string(workload.name) + " CPU conversion did not reproduce CPU GEMM");
+    if (conversion.shifted_workspace) {
+        for (std::size_t i = 0; i < converted.size(); ++i)
+            if (data.expected[i] == padding && converted[i] != padding)
+                throw std::runtime_error("shifted converter changed a final D guard");
+        return converted != data.expected;
+    }
+    if (epilogue)
+        std::ranges::transform(epilogue->expected, epilogue->expected.begin(), round_cd);
+    std::cout << workload.name << " matched " << planes.size()
+              << " split-plane values, preserved workspace and D guards, and reproduced CPU GEMM\n";
+    if (conversion_image) {
+        const auto& expected_d = epilogue ? epilogue->expected : data.expected;
+        const auto mismatch = std::ranges::mismatch(converted, expected_d);
+        if (mismatch.in1 != converted.end())
+            throw std::runtime_error(std::string(workload.name) + " writer conversion mismatch at D slot "
+                                     + std::to_string(mismatch.in1 - converted.begin()) + ": expected "
+                                     + std::to_string(*mismatch.in2) + ", observed "
+                                     + std::to_string(*mismatch.in1));
+        std::cout << workload.name << " original writer conversion matched all " << converted.size()
+                  << " final D slots";
+        if (conversion.width)
+            std::cout << " with VW" << conversion.width;
+        if (epilogue)
+            std::cout << ", FP" << (*conversion.half_bias ? 16 : 32) << " bias, scale and ReLU";
+        std::cout << '\n';
+    }
+    return true;
+}
+
+void check_fragment_split(const char* profile, const char* image, const char* symbol,
+                          k0_bench::launch_geometry geometry, const char* converter,
+                          rj_code_target_id_t target, split_input_format input = {})
+{
+    const k0_bench::workload workspaces[]{
+        {"interleaved-wave-fragments", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+        {"wave-fragments-coalesced", geometry.rows + 1, geometry.columns + 1, 225, 2, 4, 7, 0, 0, 2},
+        {"wave-fragments-empty-coalesced", geometry.rows - 1, geometry.columns + 1, 17, 2, 4, 7, 0, 0, 2},
+        {"interleaved-wave-fragments-aligned", 2 * geometry.rows, geometry.columns, 224, 1, 0, 0, 0, 0, 2},
+    };
+    for (const auto& workload : workspaces)
+        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target, input);
+    if (!check_split_workspace(profile, image, symbol, workspaces[0], true, nullptr, geometry, target, input))
+        throw std::runtime_error("shifted wave-fragment workspace was not rejected");
+}
+
+void check_gfx942_row327_split(const char* profile, const char* image, const char* symbol,
+                                const char* converter)
+{
+    constexpr k0_bench::launch_geometry geometry{96, 128, 256};
+    constexpr auto target = ROCJITSU_CODE_TARGET_GFX942;
+    // Row 327 uses WGM=1, 32 XCC stripes, no XCC chunk, stagger=4, shift=2 and Y mapping.
+    constexpr std::uint32_t workgroup_word = 1 | (32u << 16);
+    constexpr std::uint32_t stagger_word = 4 | (2u << 8) | (1u << 13);
+    const split_input_format input{parse_operand_layout("b-k"), false, 64, matrix_storage::f16,
+                                   workgroup_word, stagger_word};
+    constexpr k0_bench::workload workloads[]{
+        {"gfx942-row327-aligned", 96, 128, 256, 1, 0, 0, 0, 0, -0.5f, 0.25f},
+        {"gfx942-row327-batched-edges-and-k-tail", 97, 129, 225, 2, 4, 4, 0, 0, -0.5f, 0.25f},
+        {"gfx942-row327-empty-split", 95, 129, 17, 2, 4, 4, 0, 0, 2, 0.5f},
+        {"gfx942-row327-multiblock-stagger", 96, 256, 1089, 1, 4, 4, 0, 0, 2, 0.5f},
+    };
+    constexpr std::array widths{4u, 1u, 1u, 4u};
+    for (unsigned i = 0; i < std::size(workloads); ++i)
+        check_split_workspace(profile, image, symbol, workloads[i], false, converter, geometry, target,
+                              input, {.width = widths[i]});
+    const auto& edge = workloads[1];
+    if (!check_split_workspace(profile, image, symbol, edge, true, nullptr, geometry, target, input))
+        throw std::runtime_error("gfx942 row 327 shifted GEMM workspace escaped the split-plane oracle");
+    std::cout << "gfx942 row 327 shifted GEMM workspace detected\n";
+    if (!check_split_workspace(profile, image, symbol, edge, false, converter, geometry, target,
+                               input, {.width = 1, .shifted_workspace = true}))
+        throw std::runtime_error("gfx942 row 327 shifted converter workspace escaped the final D oracle");
+    std::cout << "gfx942 row 327 shifted converter workspace detected\n";
+
+    constexpr k0_bench::workload vector2{"gfx942-row327-even-not-multiple-of-four",
+        98, 129, 129, 2, 4, 4, 0, 0, -0.5f, 0.25f};
+    const std::array epilogues{edge, vector2, workloads[0]};
+    for (unsigned index = 0; index < epilogues.size(); ++index)
+        for (bool half_bias : {false, true})
+            check_split_workspace(profile, image, symbol, epilogues[index], false, converter,
+                                  geometry, target, input, {.width = 1u << index, .half_bias = half_bias});
+}
 
 void check_epilogue(const char* profile, const char* image, const char* symbol,
                     Activation activation, bool half_bias, bool wrong_activation = false)
@@ -2925,6 +3019,10 @@ int main(int argc, char** argv)
                                  argc == 7 ? argv[6] : nullptr, ROCJITSU_CODE_TARGET_GFX1250);
             return 0;
         }
+        if (argc == 6 && mode == "--gfx942-narrow-split-row327") {
+            check_gfx942_row327_split(argv[1], argv[2], argv[3], argv[5]);
+            return 0;
+        }
         if (argc == 8 && mode == "--gfx90a-narrow-split") {
             const auto precision = parse_precision(argv[5], argv[6]);
             check_fragment_split(argv[1], argv[2], argv[3], {32, 32, 256}, argv[7],
@@ -3217,6 +3315,7 @@ int main(int argc, char** argv)
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid [SHAPE] | --gfx90a-mapping-grid | --gfx950-mapping-grid THREADS TILE_ROWS TILE_COLUMNS | "
                 "--gfx90a-narrow-split AB CD CONVERTER_IMAGE | "
+                "--gfx942-narrow-split-row327 CONVERTER_IMAGE | "
                 "--conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "

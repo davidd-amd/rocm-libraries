@@ -447,8 +447,9 @@ int main(int argc,char** argv) {
             return 2;
         }
         if (narrow_split && (!tuning_option.empty() ||
-            (override_target && output->processor != tensilelite::kernel::target::gfx90a))) {
-            std::cerr << "K0 YAML narrow split workspace requires gfx90a without tuning overrides.\n";
+            (override_target && output->processor != tensilelite::kernel::target::gfx90a &&
+             output->processor != tensilelite::kernel::target::gfx942))) {
+            std::cerr << "K0 YAML narrow split workspace requires gfx90a or gfx942 without tuning overrides.\n";
             return 2;
         }
         using app::k0_yaml_launch_abi;
@@ -477,8 +478,8 @@ int main(int argc,char** argv) {
             auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
-            if (!grouped && launch_abi && override_target && request.processor != output->processor)
-                throw std::invalid_argument("Explicit catalog launch ABI requires an output target matching ArchitectureName");
+            if (!grouped && (launch_abi || narrow_split) && override_target && request.processor != output->processor)
+                throw std::invalid_argument("Catalog launch ABI requires an output target matching ArchitectureName");
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {

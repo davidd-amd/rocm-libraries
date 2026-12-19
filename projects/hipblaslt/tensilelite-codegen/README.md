@@ -210,7 +210,7 @@ original version-3 kernel.
   --output "$out/gfx942-hss-preshuffled.s" --solution-index 0
 ```
 
-### gfx90a two-plane workspace from YAML
+### Two-plane FP32 workspace from YAML
 
 The optional `--narrow-split-workspace 2` selects the fixed
 `MultipleBuffer` workspace contract for native gfx90a K0. It accepts
@@ -229,6 +229,21 @@ the matching original conversion kernel to produce FP16 or BF16 D.
 CPU replay covers Aldebaran 104CU Equality HHS index 15 and BBS index
 21. BBS index 22 selects the same assembly as index 21. The ordinary
 invocation still requires one split for narrow C/D.
+
+The same option accepts Aquavanjaram gfx942 HHS row 327 from the
+`Alik_Bljk_HHS_BH_Bias_HAS_SAV_UserArgs` catalog. It reuses the
+96×128 MFMA16 tile with DepthU64 and checks the row's v3 launch
+packet, non-coalesced split, and mapping and stagger settings.
+
+```sh
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx942_hhs_catalog" \
+  --output "$out/gfx942-hhs-split.s" --solution-index 327 --narrow-split-workspace 2
+```
+
+The original host selects its `PostGSU2` converter family. The gfx942
+CPU replay compares both FP32 workspace planes and final FP16 D
+with the pinned original for both device LTO modes. It checks all
+three widths with FP32 and FP16 bias. [Row 327 verification and commands](bench/results/llvm-coverage-20261219/gfx942-k0-split-row327.md)
 
 ### gfx942 mixed FP16 and FP8 FNUZ from YAML
 

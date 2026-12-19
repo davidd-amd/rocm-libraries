@@ -346,15 +346,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
     }
 
+    const bool gfx90a_narrow_split = selection.processor == target::gfx90a && selection.solution_index == 0;
+    const bool gfx942_narrow_split = selection.processor == target::gfx942 &&
+        app::is_k0_gfx942_mfma16_solution(selection.solution_index) &&
+        config.macro_tile == std::array{96u, 128u} && config.ab == ab_format::f16;
     if (config.enable_narrow_split_workspace &&
-        (selection.processor != target::gfx90a || selection.id != configuration_id::k0
-         || selection.solution_index != 0
+        ((!gfx90a_narrow_split && !gfx942_narrow_split) || selection.id != configuration_id::k0
          || (config.ab == ab_format::f16 ? config.cd != cd_format::f16 : config.cd != cd_format::bf16)
          || config.depth_u != 64 || config.operands.b != contiguous_axis::reduction
          || config.operands.a != contiguous_axis::reduction
          || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
         return diagnostic{error_code::invalid_configuration,
-            "Narrow split workspace requires gfx90a base K0, narrow C and D, B-K operands, DepthU64 and PrefetchGlobalRead 2"};
+            "Narrow split workspace requires gfx90a base K0 or gfx942 96x128 HHS, narrow C/D, A-K/B-K, DepthU64 and prefetch 2"};
     if (config.ab == ab_format::bf16) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         const bool mfma16 = config.mfma[2] == 16
