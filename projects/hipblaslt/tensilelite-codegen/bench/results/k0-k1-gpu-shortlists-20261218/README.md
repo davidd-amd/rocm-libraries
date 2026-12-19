@@ -7,7 +7,7 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 needs a CPU-only check. | Re-run skewed K1 against CPU GEMM. [Alola results](#gfx950-results-on-alola) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. The catalog had no solution for skewed K1. | Re-run skewed K1 on the MI350X using CPU GEMM as the reference. [Alola results](#gfx950-results-on-alola) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | Slurm job reached its time limit before producing a completed receipt. | Repeat the comparison with a longer allocation. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
@@ -361,7 +361,42 @@ above 4 GiB. [gfx950 tail-grid results](bundle-gfx950-tail-grid.tsv)
 "$replay" "$sim" "$k1_image" "$k1_symbol" --gfx950-k1-tail-grid
 ```
 
-Device correctness against hipBLASLt and timing remain pending.
+### High-address pointer arrays and sparse grouped launches
+
+The earlier suites checked long reductions, batch pointers and grouped
+record boundaries separately. The combined cases check that those paths
+work together, using the exact 35 images in the device bundles.
+
+| Kernel | Positive launches | Deliberate errors detected | What the checks cover |
+| --- | ---: | ---: | --- |
+| K0 | 42 | 21 | Two distinct batches with pointer tables and matrices above 4 GiB. The cases use K=512 and K=513, staggered traversal, mixed alignment, odd strides and active beta. Redirecting batch two to batch one's A matrix must produce a mismatch only in batch two. |
+| K1 | 168 | 56 | The standard, aligned, skewed and 129-record benchmark fixtures on both routes. The additional sparse fixture puts nonempty records at indices 31, 63, 127 and 128, combines K=513 tails with active beta and mixed epilogues, and checks that a partial mapped launch preserves untouched output. A shifted A pointer and missing bias must each affect only the selected record. |
+
+Every launch checked memory accesses against the uploaded buffers. The
+rocJitsu race detector reported zero races across all 287 launches,
+including the deliberately perturbed cases.
+[Combined checks by code-object hash](bundle-combined-fixtures.tsv)
+
+The four gfx950 K1 images matched CPU GEMM on the same nine-record
+workload used by the MI350X skewed benchmark. Repeat on hardware to
+check that launch against CPU GEMM on the board itself.
+
+Use the same simulator profiles and replay executable as above. To
+reproduce the race checks, add `"wait_checking": "on"`,
+`"require_all_plugins": true`, `"plugins": {"race": {}}` and
+`"sinks": {"types": ["stderr"]}` at the top level of the simulator
+configuration. Put the directory containing `librocjitsu_plugin_race.so`
+on `LD_LIBRARY_PATH`. The runner reports one race summary per launch.
+
+```bash
+# gfx950
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx950-k0-long-pointer-array "$threads" "$rows" "$columns"
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx950-k1-bundle-fixtures
+
+# gfx1250
+"$replay" "$sim" "$k0_image" "$k0_symbol" --gfx1250-k0-long-pointer-array "$k0_tile"
+"$replay" "$sim" "$k1_image" "$k1_symbol" --gfx1250-k1-bundle-fixtures "$k1_tile"
+```
 
 ## Run gfx950 or gfx1250 with prebuilt images
 
@@ -465,6 +500,18 @@ K0 screen and confirmation timing. Standard grouped K1 passed
 verification and both timing stages on the packed and external routes.
 The installed catalog had no solution for skewed K1. The separate
 4096³ comparison with explicit hipBLASLt algorithm `63943` passed.
+
+For the catalog-limited skewed K1 fixture, use the gfx950 bundle setup
+above and run the four K1 profiles against CPU GEMM on the MI350X.
+This records device correctness on both launch routes and collects
+zero timing samples.
+
+```bash
+[[ $target == gfx950 ]] && check_images &&
+python3 -B bench/gfx90a-k1.py --target gfx950 --device "$device" \
+  --manifest "$out/gfx950-k1/manifest.json" --skewed-records --cpu-only \
+  --rounds 0 --output "$out/gfx950-k1-skewed-cpu-reference-verify"
+```
 
 The fastest LLVM arm in both 4096³ comparisons used a 64×64 tile,
 prefetch 1, transposing B reads, and interleaved direct-to-LDS staging

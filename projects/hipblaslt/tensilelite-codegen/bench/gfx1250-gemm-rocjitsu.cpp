@@ -272,13 +272,17 @@ bool check_gemm(const char* profile, const char* image, const char* symbol,
     const auto strided_c = 3 * options.strided_spacing + address_offset;
     const auto strided_d = 4 * options.strided_spacing + address_offset;
     const std::array bases{a_base, b_base, c_base, d_base};
-    constexpr std::array tables{0x600000UL, 0x610000UL, 0x620000UL, 0x630000UL};
+    const std::array tables{address_offset + 0x600000, address_offset + 0x610000,
+                            address_offset + 0x620000, address_offset + 0x630000};
     const auto batch_span = [](auto& data, unsigned batch, unsigned batches) {
         const auto length = data.size() / batches;
         return std::span(data).subspan(batch * length, length);
     };
     const auto matrix_address = [&](unsigned matrix, unsigned batch) {
-        const auto address = bases[matrix] + batch * 0x40000 + k0_bench::pointer_array_byte_offsets[matrix];
+        const auto base = options.high_addresses
+            ? address_offset + 0x1000000 + (2 * matrix + batch) * options.strided_spacing
+            : bases[matrix] + batch * 0x40000;
+        const auto address = base + k0_bench::pointer_array_byte_offsets[matrix];
         // Keep the same packet offsets while making only the first batch's A and B aligned.
         return options.align_first_batch_operands && batch == 0 && matrix < 2
             ? (address + 15) & ~std::uint64_t{15} : address;
@@ -568,6 +572,33 @@ void check_long_reduction(const char* profile, const char* image, const char* sy
     std::mt19937 random(1254);
     for (const auto& workload : workloads)
         check_gemm(profile, image, symbol, workload, fractional_problem(workload, random), options);
+}
+
+void check_long_pointer_array(const char* profile, const char* image, const char* symbol,
+                              k0_bench::launch_geometry geometry, rj_code_target_id_t target)
+{
+    gemm_replay_options options{.pointer_array = true, .high_addresses = true, .stagger = 16,
+                               .align_first_batch_operands = true, .collect_metrics = true,
+                               .target = target};
+    if (target == ROCJITSU_CODE_TARGET_GFX950) {
+        options.gfx950_threads = geometry.threads;
+        options.gfx950_tile_rows = geometry.rows;
+        options.gfx950_tile_columns = geometry.columns;
+    } else {
+        options.gfx1250_geometry = geometry;
+    }
+    const k0_bench::workload aligned{"pointer-array-aligned-and-misaligned-batches",
+        geometry.rows, geometry.columns, 512, 2};
+    const k0_bench::workload edge{"pointer-array-long-tail-with-beta",
+        geometry.rows + 1, geometry.columns + 1, 513, 2, 1, 1, 0, 0, -0.5f};
+    std::mt19937 random(6120);
+    check_gemm(profile, image, symbol, aligned, fractional_problem(aligned, random), options);
+    const auto data = fractional_problem(edge, random);
+    check_gemm(profile, image, symbol, edge, data, options);
+    options.wrong_second_a = true;
+    if (!check_gemm(profile, image, symbol, edge, data, options))
+        throw std::runtime_error("wrong second-batch A base did not fail the high-address oracle");
+    std::cout << "Wrong second-batch A base detected above 4 GiB\n";
 }
 
 struct workgroup_mapping
@@ -1111,6 +1142,40 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     return {cells, padding};
 }
 
+void check_grouped_bundle_fixtures(const char* profile, const char* image, const char* symbol,
+                                   std::array<unsigned, 2> tile, rj_code_target_id_t target)
+{
+    std::array<k0_bench::workload, 129> sparse;
+    sparse.fill({"empty", 0, 16, 32});
+    sparse[31] = {"aligned-long", 16, 16, 512};
+    sparse[63] = {"odd-batched-tail", 17, 19, 513, 2, 1, 1, 0, 0, -0.5f};
+    sparse[127] = {"zero-alpha", 16, 17, 33, 1, 0, 0, 0, 0, 1, 0};
+    sparse[128] = {"shifted-operand", 17, 16, 513, 1, 0, 0, 1, 0, 1};
+    const std::array controls{sparse[31], sparse[63]};
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::workloads),
+                             std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
+                             std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
+                             std::span<const k0_bench::workload>(k1_bench::late_workloads)})
+            check_grouped(profile, image, symbol, fixture, route,
+                          {.high_addresses = true, .collect_metrics = true, .tile = tile, .target = target});
+        std::mt19937 random(6121);
+        check_grouped(profile, image, symbol, sparse, route,
+                      {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target});
+        check_grouped(profile, image, symbol, sparse, route,
+                      {.mode = grouped_case::mixed_epilogues, .fractional_rng = &random,
+                       .high_addresses = true, .mapping = grouped_mapping{3, -3, {4, 8}},
+                       .collect_metrics = true, .tile = tile, .target = target});
+        check_grouped(profile, image, symbol, controls, route,
+                      {.mode = grouped_case::wrong_second_a, .fractional_rng = &random,
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target});
+        check_grouped(profile, image, symbol, controls, route,
+                      {.mode = grouped_case::wrong_second_bias, .fractional_rng = &random,
+                       .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target});
+    }
+}
+
 void check_grouped_prefetch_grid(const char* profile, const char* image, const char* symbol,
                                   bool all_tails, std::array<unsigned, 2> tile,
                                   rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250)
@@ -1393,6 +1458,30 @@ int main(int argc, char** argv)
             if (shape == "64x64") return {64, 64, 128};
             throw std::invalid_argument("unknown gfx1250 tile");
         };
+        if (argc == 6 && mode == "--gfx1250-k0-long-pointer-array") {
+            check_long_pointer_array(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]),
+                                     ROCJITSU_CODE_TARGET_GFX1250);
+            return 0;
+        }
+        if (argc == 8 && mode == "--gfx950-k0-long-pointer-array") {
+            const k0_bench::launch_geometry geometry{static_cast<unsigned>(std::stoul(argv[6])),
+                                                     static_cast<unsigned>(std::stoul(argv[7])),
+                                                     static_cast<unsigned>(std::stoul(argv[5]))};
+            if (!k0_bench::valid_gfx950_geometry(geometry))
+                throw std::invalid_argument("unsupported gfx950 pointer-array tile");
+            check_long_pointer_array(argv[1], argv[2], argv[3], geometry, ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
+        if (argc == 5 && mode == "--gfx950-k1-bundle-fixtures") {
+            check_grouped_bundle_fixtures(argv[1], argv[2], argv[3], k1_bench::config.macro_tile,
+                                          ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
+        if (argc == 6 && mode == "--gfx1250-k1-bundle-fixtures") {
+            check_grouped_bundle_fixtures(argv[1], argv[2], argv[3], k1_tile(argv[5]),
+                                          ROCJITSU_CODE_TARGET_GFX1250);
+            return 0;
+        }
         if (argc == 6 && std::string_view(argv[4]) == "--gfx1250-k0-long-k") {
             check_long_reduction(argv[1], argv[2], argv[3], gfx1250_geometry(argv[5]));
             return 0;
@@ -1695,6 +1784,8 @@ int main(int argc, char** argv)
                 "--gfx950-fragment-split THREADS TILE_ROWS TILE_COLUMNS CONVERSION_IMAGE | "
                 "--gfx1250-k0-long-k SHAPE | --gfx1250-k1-long-k TILE | "
                 "--gfx950-k0-long-k THREADS TILE_ROWS TILE_COLUMNS | --gfx950-k1-long-k | "
+                "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "
+                "--gfx950-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "
                 "--gfx1250-instruction-profile aligned|k-tail|misaligned|n-edge | "
