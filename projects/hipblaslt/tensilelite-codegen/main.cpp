@@ -397,7 +397,7 @@ int main(int argc,char** argv) {
         const auto output = parse_output_arguments(output_argc, argv);
         if (!output) {
             if (grouped)
-                std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx942]"
+                std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx90a|gfx942]"
                              " --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
@@ -412,8 +412,10 @@ int main(int argc,char** argv) {
             std::cerr << "K1 YAML emission requires --launch-abi standalone-v3.\n";
             return 2;
         }
-        if (grouped && override_target && output->processor != tensilelite::kernel::target::gfx942) {
-            std::cerr << "K1 YAML emission requires output target gfx942.\n";
+        if (grouped && override_target &&
+            output->processor != tensilelite::kernel::target::gfx90a &&
+            output->processor != tensilelite::kernel::target::gfx942) {
+            std::cerr << "K1 YAML emission requires output target gfx90a or gfx942.\n";
             return 2;
         }
         if (narrow_split && (!tuning_option.empty() ||
@@ -444,6 +446,8 @@ int main(int argc,char** argv) {
             const auto index = solution_index.value_or(0);
             const auto mode = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
             auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, fp8_abi);
+            if (grouped && override_target && request.processor != output->processor)
+                throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {

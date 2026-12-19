@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Verify gfx942 grouped catalog intake and the standalone launch ABI."""
+"""Verify gfx942 and gfx90a grouped catalog intake and the standalone launch ABI."""
 
 import argparse
 import json
@@ -104,7 +104,7 @@ def verify_catalog(args, work):
             raise ValueError(f"grouped emission accepted invalid launch ABI options {options}")
     wrong_target = subprocess.run([*emit, "--target", "gfx950", "--output", rejected, *abi],
                                   capture_output=True, env=env)
-    if wrong_target.returncode == 0 or rejected.exists() or b"requires output target gfx942" not in wrong_target.stderr:
+    if wrong_target.returncode == 0 or rejected.exists() or b"requires output target gfx90a or gfx942" not in wrong_target.stderr:
         raise ValueError("grouped catalog emission accepted an unsupported output target")
     ordinary = subprocess.run([args.program, "--emit-k0-yaml", path, "--output", rejected],
                               capture_output=True, env=env)
@@ -115,7 +115,7 @@ def verify_catalog(args, work):
         ("  SupportUserArgs: true\n", "", b"GroupedGemm and SupportUserArgs"),
         ("GroupedGemm: true", "GroupedGemm: false", b"GroupedGemm and SupportUserArgs"),
         ("SolutionIndex: 2", "SolutionIndex: 0", b"exactly one solution with index 0"),
-        ("ArchitectureName: gfx942", "ArchitectureName: gfx950", b"ArchitectureName must be gfx942"),
+        ("ArchitectureName: gfx942", "ArchitectureName: gfx950", b"ArchitectureName must be gfx90a or gfx942"),
         ("ISA: [9, 4, 2]", "ISA: [9, 5, 0]", b"ISA does not match ArchitectureName gfx942"),
         ("  ISA: [9, 4, 2]\n", "", b"requires ISA"),
         ("StreamK: 0", "StreamK: 3", b"require StreamK: 0"),
@@ -133,13 +133,121 @@ def verify_catalog(args, work):
             raise ValueError(f"grouped emission accepted catalog mutation {new!r}")
 
 
+GFX90A_CATALOG = """\
+ArchitectureName: gfx90a
+ProblemType:
+  OperationType: GEMM
+  DataType: 4
+  ComputeDataType: 0
+  DestDataType: 0
+  IndexAssignmentsA: [3, 0, 2]
+  IndexAssignmentsB: [3, 1, 2]
+  TransposeA: true
+  TransposeB: false
+  Batched: true
+  StridedBatched: true
+  GroupedGemm: true
+  SupportUserArgs: true
+  UseBeta: true
+  UseBias: 1
+  BetaOnlyUseBias: false
+  BiasDataTypeList: [0, 4]
+  UseScaleAlphaVec: 1
+  Activation: true
+  ActivationType: hipblaslt_all
+  HighPrecisionAccumulate: true
+DefaultSolution:
+  ActivationFused: true
+  ISA: [9, 0, 10]
+  WavefrontSize: 64
+  DepthU: 32
+  MatrixInstruction: [16, 16, 16, 1]
+  MIWaveTile: [1, 1]
+  PrefetchGlobalRead: 2
+  LocalSplitU: 1
+  GlobalSplitU: 1
+  StreamK: 0
+  WorkGroupMapping: 8
+  WorkGroupMappingXCC: 1
+  WorkGroupMappingXCCGroup: -1
+  AssertFree0ElementMultiple: 1
+  AssertFree1ElementMultiple: 1
+  AssertSummationElementMultiple: 1
+Solutions:
+- SolutionIndex: 2
+  MacroTile0: 32
+  MacroTile1: 32
+  WorkGroup: [32, 8, 1]
+  NumThreads: 256
+  MIWaveGroup: [2, 2]
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+"""
+
+
+def verify_gfx90a_catalog(args, work):
+    path = work / "grouped-gfx90a.yaml"
+    path.write_text(GFX90A_CATALOG)
+    env = dict(os.environ, PATH="")
+    emit = [args.program, "--emit-k1-yaml", path]
+    abi = ["--launch-abi", "standalone-v3"]
+    index = ["--solution-index", "2"]
+    source, named = work / "catalog-gfx90a.s", work / "named-gfx90a.s"
+    subprocess.run([*emit, "--output", source, *abi, *index], check=True, env=env)
+    subprocess.run([args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a",
+                    "--output", named, "--operand-layout", "b-k"], check=True, env=env)
+    expected = metadata_contract(assemble(args, args.reference, work / "original.o"))
+    expected["kernel"]["max_flat_workgroup_size"] = "256"
+    verify_cdna_pair(args, source, named, expected, 144, 12928, target="gfx90a")
+
+    command = [args.program, "--inspect-k1-yaml", path]
+    first = subprocess.check_output(command, env=env)
+    require_equal_bytes(first, subprocess.check_output(command, env=env), "repeat gfx90a grouped catalog report")
+    report = json.loads(first)
+    row, = report["solutions"]
+    if (report["architecture"], report["launch_abi"], row["status"], row["solution_index"],
+        row["configuration"], row["a_contiguous_axis"], row["b_contiguous_axis"], row["cd_format"]) != (
+            "gfx90a", "standalone-v3", "accepted", 2, "k1-32x32-mfma16", "K", "K", "f32"):
+        raise ValueError("gfx90a grouped catalog report failed to identify the verified launch contract")
+
+    repeat = work / "catalog-gfx90a-explicit.s"
+    subprocess.run([*emit, "--target", "gfx90a", "--output", repeat, *abi, *index], check=True, env=env)
+    require_equal_bytes(source.read_bytes(), repeat.read_bytes(), "explicit output target")
+    rejected = work / "rejected.s"
+    run = subprocess.run([*emit, "--target", "gfx942", "--output", rejected, *abi, *index],
+                         capture_output=True, env=env)
+    if run.returncode == 0 or rejected.exists() or b"output target must match ArchitectureName" not in run.stderr:
+        raise ValueError("gfx90a grouped catalog allowed a mismatched output target")
+
+    for old, new, reason in (
+        ("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]", b"K-contiguous A and B"),
+        ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]", b"K-contiguous A and B"),
+        ("DestDataType: 0", "DestDataType: 4", b"FP32 C/D"),
+        ("UseBeta: true", "UseBeta: false", b"standalone v3 beta"),
+        ("UseBias: 1", "UseBias: 0", b"standalone v3 beta"),
+        ("UseBias: 1", "UseBias: 1\n  UseUniversalArgs: false", b"standalone v3 beta"),
+        ("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0", b"standalone v3 beta"),
+        ("Activation: true", "Activation: false", b"standalone v3 beta"),
+        ("ActivationFused: true", "ActivationFused: false", b"GridBased schedule"),
+        ("ActivationFused: true", "ActivationFused: true\n  UseUniversalArgs: false", b"GridBased schedule"),
+        ("WorkGroupMapping: 8", "WorkGroupMapping: 7", b"GridBased schedule"),
+        ("MacroTile0: 32", "MacroTile0: 16", b"32x32 MFMA16"),
+    ):
+        path.write_text(GFX90A_CATALOG.replace(old, new, 1))
+        run = subprocess.run([*emit, "--output", rejected, *abi, *index], capture_output=True, env=env)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx90a grouped emission accepted catalog mutation {new!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, required=True, type=lambda value: Path(value).resolve())
+    parser.add_argument("--target", choices=("gfx942", "gfx90a"), default="gfx942")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="tl-k1-yaml-") as work:
-        verify_catalog(args, Path(work))
+        verify = verify_gfx90a_catalog if args.target == "gfx90a" else verify_catalog
+        verify(args, Path(work))
 
 
 if __name__ == "__main__":

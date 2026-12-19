@@ -310,6 +310,14 @@ The inspector identifies `standalone-v3` and reports accepted configurations
 and rejection reasons. The emission command rejects a missing schema or
 a different packet version before publishing a file.
 
+On gfx90a, the 110CU GridBased catalog
+`aldebaran_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml` selects
+`k1-32x32-mfma16` at index 2. Both operands are K-contiguous and C/D are
+FP32. The row uses the 29-field standalone v3 packet with beta, D bias,
+an alpha scale vector and activation. The original writer and selected
+LLVM kernel agree on all 29 fields in the 144-byte launch packet and
+pass both grouped argument routes. An explicit output target must match the catalog's architecture.
+
 ### K0 and K1 on gfx90a
 
 Build `generator-llvm-ordinary` with `TL_ENABLE_LLVM_ORDINARY=ON` and
