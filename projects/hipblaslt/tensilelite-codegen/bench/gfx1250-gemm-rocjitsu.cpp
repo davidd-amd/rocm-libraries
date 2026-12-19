@@ -933,7 +933,7 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
 }
 
 void check_gfx950_stream_k_parts(const char* profile, const char* image, const char* symbol,
-                                bool rejected, bool mixed, unsigned partials)
+                                bool rejected, bool mixed, unsigned partials, unsigned depth_u)
 {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto geometry = k0_bench::stream_k::geometry;
@@ -982,14 +982,29 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         {{"three-parts-batched-one-value-tail", 321, 35, 129, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
         {{"three-parts-minimum-iterations", 320, 32, 65, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
     };
+    constexpr fixture depth64_cases[]{
+        {{"depth64-full-tile-order-witness", 320, 32, 448, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth64-batched-one-value-tail", 321, 35, 257, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true},
+        {{"depth64-minimum-iterations", 320, 32, 129, 1, 0, 0, 0, 0, 2, 0.5f}, 6, true},
+        {{"depth64-edge-and-nonuniform-grid", 481, 67, 193, 1, 0, 0, 0, 0, 2, 0.5f}, 11, true},
+    };
+    constexpr fixture depth64_rejections[]{
+        {{"depth64-mixed-tiles", 320, 32, 256}, 4, false, change::mixed_tiles},
+        {{"depth64-incorrect-item-count", 320, 32, 256}, 5, false, change::wrong_items},
+        {{"depth64-incorrect-block-count", 320, 32, 256}, 6, false, change::k_blocks},
+        {{"depth64-missing-queue-workgroup", 320, 32, 256}, 5, false, change::grid},
+        {{"depth64-missing-workspace", 320, 32, 256}, 6, false, change::workspace},
+        {{"depth64-fewer-blocks-than-parts", 320, 32, 128}, 6},
+    };
     const auto cases = mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
+        : depth_u == 64
+        ? (rejected ? std::span<const fixture>(depth64_rejections) : std::span<const fixture>(depth64_cases))
         : (rejected ? std::span<const fixture>(invalid_cases)
             : partials == 3 ? std::span<const fixture>(three_part_cases) : std::span<const fixture>(valid_cases));
     for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles] : cases) {
         auto data = k0_bench::problem(workload);
         auto& args = data.args;
-        constexpr unsigned depth_u = 32;
         const auto iterations = (args.k + depth_u - 1) / depth_u;
         const auto block_range = [&](unsigned part) {
             const auto base_blocks = iterations / partials;
@@ -1073,7 +1088,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             partials, iterations / partials, grid};
         if (mutation == change::mixed_tiles) {
             --schedule.stream_tiles_and_mode;
-            --schedule.total_items;
+            schedule.total_items -= partials - 1;
         }
         if (mutation == change::wrong_items)
             --schedule.total_items;
@@ -2531,10 +2546,13 @@ int main(int argc, char** argv)
         const auto mode = argc >= 5 ? std::string_view(argv[4]) : std::string_view{};
         if (argc == 5 && (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
                          mode == "--gfx950-stream-k-mixed-split2" || mode == "--gfx950-stream-k-mixed-split2-rejections" ||
-                         mode == "--gfx950-stream-k-split3" || mode == "--gfx950-stream-k-split3-rejections")) {
+                         mode == "--gfx950-stream-k-split3" || mode == "--gfx950-stream-k-split3-rejections" ||
+                         mode == "--gfx950-stream-k-split3-depth64" ||
+                         mode == "--gfx950-stream-k-split3-depth64-rejections")) {
             const unsigned parts = mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
+            const unsigned depth = mode.starts_with("--gfx950-stream-k-split3-depth64") ? 64 : 32;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
-                mode.starts_with("--gfx950-stream-k-mixed"), parts);
+                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

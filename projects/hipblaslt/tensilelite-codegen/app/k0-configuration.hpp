@@ -342,6 +342,13 @@ inline constexpr auto k0_stream_k_dynamic_split3_configuration = [] {
 }();
 inline constexpr kernel::request k0_stream_k_dynamic_split3_request{
     kernel::target::gfx950,87,k0_stream_k_dynamic_split3_configuration};
+inline constexpr auto k0_stream_k_dynamic_split3_depth64_configuration = [] {
+    auto config = k0_stream_k_dynamic_split3_configuration;
+    config.depth_u = 64;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_dynamic_split3_depth64_request{
+    kernel::target::gfx950,88,k0_stream_k_dynamic_split3_depth64_configuration};
 
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});

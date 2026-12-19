@@ -297,6 +297,8 @@ tiles. Whole tiles take the same output path without using those slots.
 The split-3 profile gives each tile three parts. It reads all three
 FP32 workspace slots in part order so the sum is independent of which part
 arrives last. It requires at least three K blocks per tile.
+The DepthU64 split-3 profile reuses the same launch and ordered fold for
+the 64-element K blocks described by gfx950 HSS Origami solution 111.
 The catalog reader continues to reject Stream-K entries.
 
 ```sh
@@ -308,6 +310,7 @@ generator-llvm-ordinary --emit-config k0-160x32-sk5-dynamic-pair --target gfx950
 generator-llvm-ordinary --emit-config k0-160x32-sk5-split2 --target gfx950 --output split2.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-mixed-split2 --target gfx950 --output mixed-split2.s
 generator-llvm-ordinary --emit-config k0-160x32-sk5-split3 --target gfx950 --output split3.s
+generator-llvm-ordinary --emit-config k0-160x32-sk5-split3-depth64 --target gfx950 --output split3-depth64.s
 ctest --test-dir <build> -R '^llvm-k0-gfx950-stream-k' --output-on-failure
 ```
 

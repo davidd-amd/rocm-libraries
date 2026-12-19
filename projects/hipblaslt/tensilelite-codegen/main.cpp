@@ -119,7 +119,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0 --target gfx1250 --output PATH --prefetch 0|1|2\n"
                      <<"       generator --emit-config k1 --target gfx1100 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k0|k1 --target gfx1200|gfx1201 --output PATH --prefetch 0\n"
-                     <<"       generator --emit-config k0-160x32-sk5-static|k0-160x32-sk5-persistent|k0-160x32-sk5-tree-pair|k0-160x32-sk5-dynamic|k0-160x32-sk5-dynamic-pair|k0-160x32-sk5-split2|k0-160x32-sk5-mixed-split2|k0-160x32-sk5-split3 --target gfx950 --output PATH\n"
+                     <<"       generator --emit-config k0-160x32-sk5-static|k0-160x32-sk5-persistent|k0-160x32-sk5-tree-pair|k0-160x32-sk5-dynamic|k0-160x32-sk5-dynamic-pair|k0-160x32-sk5-split2|k0-160x32-sk5-mixed-split2|k0-160x32-sk5-split3|k0-160x32-sk5-split3-depth64 --target gfx950 --output PATH\n"
                      <<"       generator --emit-config k0-TILE-mfma-32x32x8[-hhs] --target gfx90a --output PATH (TILE 64x128 or 128x128)\n"
                      <<"       generator --emit-config k0-256x128-mfma-32x32x8-scratch[-hhs] --target gfx90a --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-preshuffled-a --target gfx942 --output PATH\n"
@@ -333,6 +333,7 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split2") return emit(app::k0_stream_k_dynamic_split2_request);
         if(config=="k0-160x32-sk5-mixed-split2") return emit(app::k0_stream_k_dynamic_mixed_request);
         if(config=="k0-160x32-sk5-split3") return emit(app::k0_stream_k_dynamic_split3_request);
+        if(config=="k0-160x32-sk5-split3-depth64") return emit(app::k0_stream_k_dynamic_split3_depth64_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {
             const auto suffix = cd_format == tensilelite::kernel::cd_format::f32
                 ? "-mfma-32x32x8" : "-mfma-32x32x8-hhs";

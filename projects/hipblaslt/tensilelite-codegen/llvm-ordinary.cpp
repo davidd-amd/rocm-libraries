@@ -921,7 +921,9 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic_split2: symbol = "tensilelite_stream_k5_split2"; break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;
-        case kernel::tile_schedule::stream_k_dynamic_split3: symbol = "tensilelite_stream_k5_split3"; break;
+        case kernel::tile_schedule::stream_k_dynamic_split3:
+            symbol = config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
+            break;
         }
         break;
     case kernel::configuration_id::k1:
