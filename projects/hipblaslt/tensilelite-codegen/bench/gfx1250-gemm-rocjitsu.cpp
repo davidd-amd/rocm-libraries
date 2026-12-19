@@ -6,7 +6,7 @@
 #include "k1-inputs.hpp"
 #include "../activation-kind.hpp"
 
-#include "aql_queue.h"
+#include "gfx90a-scratch-queue.hpp"
 #include "embedded_schema.h"
 #include "rocjitsu/code/executable.h"
 #include "rocjitsu/config/config_loader.h"
@@ -173,7 +173,16 @@ void simulate(const char* profile, const auto& run,
         return std::bit_cast<float>(memory->read32(address));
     };
     auto* processor = soc->xcd(0)->command_processor();
-    rocjitsu::test::AqlQueue queue(memory, processor);
+    std::optional<rocjitsu::test::AqlQueue> queue;
+    std::optional<tensilelite::bench::gfx90a_scratch_queue> scratch_queue;
+    if (const auto* requested = std::getenv("TL_ROCJITSU_GFX90A_SCRATCH_QUEUE");
+        requested && std::string_view(requested) == "1") {
+        if (target != ROCJITSU_CODE_TARGET_GFX90A)
+            throw std::invalid_argument("the scratch replay queue requires a gfx90a profile");
+        scratch_queue.emplace(*memory, *processor);
+    } else {
+        queue.emplace(memory, processor);
+    }
     const auto dispatch = [&](const dispatch_request& request) {
         rocjitsu::Executable executable(request.image);
         if (!executable.is_valid())
@@ -206,7 +215,10 @@ void simulate(const char* profile, const auto& run,
             bounds->requests = 0;
             bounds->violation.reset();
         }
-        queue.submit(aql);
+        if (scratch_queue)
+            scratch_queue->submit(aql);
+        else
+            queue->submit(aql);
         // Stop at packet completion so a second dispatch can use the same GPU memory.
         constexpr unsigned max_events = 10000000;
         unsigned events = 0;
@@ -1229,6 +1241,27 @@ void check_k0_operand_layout(const char* profile, const char* image, const char*
                     .gfx950_tile_rows = rows, .gfx950_tile_columns = columns, .target = target,
                     .output = precision.output});
     }
+}
+
+void check_gfx90a_private_buffer(const char* profile, const char* image, const char* symbol)
+{
+    constexpr unsigned lanes = 64, result_words_per_lane = 8, scratch_value = 0x42;
+    const std::array<std::uint32_t, lanes * result_words_per_lane> sentinel{};
+    const std::uint64_t destination = d_base;
+    replay(profile, image, symbol, std::as_bytes(std::span(&destination, 1)), 1, lanes,
+        [&](const auto& upload) {
+            upload(std::as_bytes(std::span(sentinel)), d_base);
+        }, [&](const auto& read) {
+            unsigned matching = 0;
+            for (unsigned lane = 0; lane < lanes; ++lane) {
+                const auto base = d_base + (lane * result_words_per_lane) * sizeof(std::uint32_t);
+                const auto value = std::bit_cast<std::uint32_t>(read(base + 4 * sizeof(std::uint32_t)));
+                matching += value == scratch_value + lane;
+            }
+            if (matching != lanes)
+                throw std::runtime_error(std::to_string(matching) + " of 64 scratch round trips match");
+            std::cout << "64 of 64 scratch round trips match\n";
+        }, ROCJITSU_CODE_TARGET_GFX90A);
 }
 
 void check_gfx90a_mfma_32x32x8(const char* profile, const char* image, const char* symbol,
@@ -2285,6 +2318,10 @@ int main(int argc, char** argv)
             check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::wrong_format);
             return 0;
         }
+        if (argc == 5 && mode == "--gfx90a-private-buffer") {
+            check_gfx90a_private_buffer(argv[1], argv[2], argv[3]);
+            return 0;
+        }
         if ((argc == 5 || argc == 7) &&
             (mode == "--gfx90a-mfma-32x32x8" || mode == "--gfx90a-mfma-32x32x8-hhs")) {
             const auto output = mode.ends_with("-hhs") ? matrix_storage::f16 : matrix_storage::f32;
@@ -2292,7 +2329,7 @@ int main(int argc, char** argv)
                 ? tensilelite::kernel::cd_format::f16 : tensilelite::kernel::cd_format::f32;
             const auto rows = argc == 7 ? static_cast<unsigned>(std::stoul(argv[5])) : 64;
             const auto columns = argc == 7 ? static_cast<unsigned>(std::stoul(argv[6])) : 128;
-            const auto request = tensilelite::app::gfx90a_mfma_32x32x8_request(rows, columns, cd);
+            const auto request = tensilelite::app::gfx90a_mfma_32x32x8_request(rows, columns, cd, true);
             if (!request)
                 throw std::invalid_argument("unknown gfx90a MFMA 32x32x8 replay tile");
             check_gfx90a_mfma_32x32x8(argv[1], argv[2], argv[3], output,

@@ -264,7 +264,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
             "Interleaved LDS transfers require prefetch 1 or 2"};
 
     const auto [tile_m, tile_n] = config.macro_tile;
-    if ((tile_m == 256 || tile_n == 256) && config.wave_fragments.fits(4)
+    if (!gfx90a_mfma_32x32x8 && (tile_m == 256 || tile_n == 256) && config.wave_fragments.fits(4)
         && config.operand_copy != lds_operand_copy::direct_128)
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};

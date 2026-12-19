@@ -121,6 +121,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0|k1 --target gfx1200|gfx1201 --output PATH --prefetch 0\n"
                      <<"       generator --emit-config k0-160x32-sk5-static|k0-160x32-sk5-persistent|k0-160x32-sk5-tree-pair|k0-160x32-sk5-dynamic|k0-160x32-sk5-dynamic-pair --target gfx950 --output PATH\n"
                      <<"       generator --emit-config k0-TILE-mfma-32x32x8[-hhs] --target gfx90a --output PATH (TILE 64x128 or 128x128)\n"
+                     <<"       generator --emit-config k0-256x128-mfma-32x32x8-scratch[-hhs] --target gfx90a --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-preshuffled-a --target gfx942 --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-fp8-a|k0-32x16-mfma16-fp8-b --target gfx942 --output PATH\n"
                      <<"       generator --emit-config k0-64x16-mfma16-fp8-b --target gfx942 --output PATH\n"
@@ -333,6 +334,13 @@ int main(int argc,char** argv) {
             if (const auto tile = tile_shape(suffix))
                 if (const auto request = app::gfx90a_mfma_32x32x8_request((*tile)[0], (*tile)[1], cd_format))
                     return emit(*request);
+        }
+        if (config == "k0-256x128-mfma-32x32x8-scratch" ||
+            config == "k0-256x128-mfma-32x32x8-scratch-hhs") {
+            const auto cd = config.ends_with("-hhs") ? tensilelite::kernel::cd_format::f16
+                                                     : tensilelite::kernel::cd_format::f32;
+            if (const auto request = app::gfx90a_mfma_32x32x8_request(256, 128, cd, true))
+                return emit(*request);
         }
         if(config=="k0-32x16-mfma16-fp8-a") return emit(app::k0_fp8_a_request);
         if(config=="k0-32x16-mfma16-fp8-b") return emit(app::k0_fp8_b_request);

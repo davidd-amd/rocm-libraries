@@ -464,6 +464,7 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         throw std::runtime_error("Unsupported " + name + " NumThreads");
     if (gfx90a_mfma32)
         return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-mfma-32x32x8" +
+                    (config.macro_tile[0] == 256 ? "-scratch" : "") +
                     (config.cd == kernel::cd_format::f16 ? "-hhs" : ""), request};
     if (use_gfx942_geometry)
         return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) +
@@ -616,9 +617,10 @@ kernel::request gfx90a_mfma32_source(const k0_yaml_library& library, const k0_ya
     constexpr auto name = "gfx90a MFMA 32x32x8";
     const auto m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
-    const auto request = gfx90a_mfma_32x32x8_request(static_cast<unsigned>(m), static_cast<unsigned>(n), cd);
+    const auto request = gfx90a_mfma_32x32x8_request(static_cast<unsigned>(m), static_cast<unsigned>(n), cd,
+                                                    m == 256 && n == 128);
     if (!request)
-        throw std::runtime_error("gfx90a MFMA 32x32x8 requires a verified 64x128 or 128x128 macro tile");
+        throw std::runtime_error("gfx90a MFMA 32x32x8 requires a verified 64x128, 128x128 or 256x128 macro tile");
     if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
         required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != 1 ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
@@ -659,8 +661,14 @@ kernel::request gfx90a_mfma32_source(const k0_yaml_library& library, const k0_ya
     constexpr std::array profiles_64{std::array{1, 1, 0, 0, 1}, std::array{16, 0, 0, 0, 8}};
     constexpr std::array profiles_128{
         std::array{21, 0, 4, 128, 1}, std::array{15, 0, 4, 256, 2}, std::array{8, 1, 4, 128, 2}};
-    const auto profiles = m == 64 ? std::span<const std::array<int, 5>>(profiles_64)
-                                  : std::span<const std::array<int, 5>>(profiles_128);
+    constexpr std::array profiles_256{
+        std::array{1, 1, 0, 0, 4}, std::array{1, 1, 0, 0, 2},
+        std::array{15, 1, 0, 0, 2}, std::array{1, 1, 0, 0, 1}};
+    std::span<const std::array<int, 5>> profiles = profiles_128;
+    if (m == 64)
+        profiles = profiles_64;
+    else if (m == 256)
+        profiles = profiles_256;
     if (required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name) != 1 ||
         std::ranges::find(profiles, source_profile) == profiles.end())
         throw std::runtime_error("gfx90a MFMA 32x32x8 source mapping and stagger profile is unverified");

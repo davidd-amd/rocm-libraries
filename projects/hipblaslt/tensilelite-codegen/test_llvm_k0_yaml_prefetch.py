@@ -801,6 +801,16 @@ Solutions:
   StaggerU: 4
   StaggerUStride: 128
   GlobalWriteVectorWidth: 2
+- SolutionIndex: 5
+  MacroTile0: 256
+  MacroTile1: 128
+  DepthU: 32
+  MIWaveTile: [4, 2]
+  WorkGroupMapping: 1
+  SourceSwap: true
+  StaggerU: 0
+  StaggerUStride: 0
+  GlobalWriteVectorWidth: 4
 """
 
 
@@ -814,10 +824,11 @@ def verify_gfx90a_mfma_catalog(args, work, env):
             fixture = fixture.replace("DestDataType: 0", "DestDataType: 4")
         catalog.write_text(fixture)
         report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog], env=env))
-        if report["summary"]["accepted"] != 2:
-            raise ValueError("gfx90a MFMA 32x32x8 catalog did not admit both verified shapes")
-        for row, (index, shape) in zip(report["solutions"], ((16, "64x128"), (18, "128x128")), strict=True):
-            config = f"k0-{shape}-mfma-32x32x8" + ("-hhs" if hhs else "")
+        expected = ((16, "64x128", ""), (18, "128x128", ""), (5, "256x128", "-scratch"))
+        if report["summary"]["accepted"] != len(expected):
+            raise ValueError("gfx90a MFMA 32x32x8 catalog did not admit the verified shapes")
+        for row, (index, shape, profile) in zip(report["solutions"], expected, strict=True):
+            config = f"k0-{shape}-mfma-32x32x8{profile}" + ("-hhs" if hhs else "")
             if (row["solution_index"], row["configuration"], row["launch_abi"], row["kernarg_bytes"],
                 row["argument_fields"], row["ab_format"], row["cd_format"], row["requires_explicit_launch_abi"]) != (
                     index, config, abi[-1], 136, 26, "f16", "f16" if hhs else "f32", True):
@@ -829,16 +840,18 @@ def verify_gfx90a_mfma_catalog(args, work, env):
     rejected = work / "gfx90a-mfma32-rejected.s"
     destination = ["--output", rejected, "--solution-index", "16"]
     base = [*select, *destination]
-    for target, packet, reason in (
-        ([], [], b"requires --launch-abi standalone-v3-136"),
-        ([], ["--launch-abi", "standalone-v3-192"], b"requires --launch-abi standalone-v3-136"),
-        (["--target", "gfx942"], abi, b"output target matching ArchitectureName"),
-    ):
-        result = subprocess.run([*select, *target, *destination, *packet], capture_output=True, env=env)
-        if result.returncode == 0 or rejected.exists() or reason not in result.stderr:
-            raise ValueError(f"gfx90a MFMA 32x32x8 accepted launch options {target + packet} {result.stderr!r}")
+    for index in ("16", "5"):
+        for target, packet, reason in (
+            ([], [], b"requires --launch-abi standalone-v3-136"),
+            ([], ["--launch-abi", "standalone-v3-192"], b"requires --launch-abi standalone-v3-136"),
+            (["--target", "gfx942"], abi, b"output target matching ArchitectureName"),
+        ):
+            result = subprocess.run([*select, *target, "--output", rejected, "--solution-index", index, *packet],
+                                    capture_output=True, env=env)
+            if result.returncode == 0 or rejected.exists() or reason not in result.stderr:
+                raise ValueError(f"gfx90a MFMA 32x32x8 accepted launch options {target + packet} {result.stderr!r}")
     for old, new, reason in (
-        ("MacroTile0: 64", "MacroTile0: 256", b"requires a verified 64x128 or 128x128 macro tile"),
+        ("MacroTile0: 64", "MacroTile0: 192", b"requires a verified 64x128, 128x128 or 256x128 macro tile"),
         ("WorkGroupMapping: 1", "WorkGroupMapping: 6", b"stagger profile is unverified"),
         ("UseBias: 0", "UseBias: 1", b"standalone v3 alpha/beta packet"),
         ("UseBias: 0", "UseBias: 0\n  UseUniversalArgs: false", b"standalone v3 alpha/beta packet"),
@@ -849,6 +862,14 @@ def verify_gfx90a_mfma_catalog(args, work, env):
         result = subprocess.run([*base, *abi], capture_output=True, env=env)
         if result.returncode == 0 or rejected.exists() or reason not in result.stderr:
             raise ValueError(f"gfx90a MFMA 32x32x8 accepted catalog mutation {new!r} {result.stderr!r}")
+
+
+    catalog.write_text(GFX90A_MFMA_CATALOG.replace("GlobalWriteVectorWidth: 4", "GlobalWriteVectorWidth: 8"))
+    result = subprocess.run([*select, "--output", rejected, "--solution-index", "5", *abi],
+                            capture_output=True, env=env)
+    if (result.returncode == 0 or rejected.exists()
+            or b"stagger profile is unverified" not in result.stderr):
+        raise ValueError("gfx90a scratch catalog accepted an unverified write vector width")
 
 
 def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
@@ -869,8 +890,9 @@ def verify_gfx90a_mfma_32x32x8(args, work, expected, env):
         metadata = {**expected, "args": fields,
                     "kernel": {**expected["kernel"], "kernarg_segment_size": "136",
                                "max_flat_workgroup_size": "256"}}
-        for shape, lds in (("64x128", 59904), ("128x128", 50688)):
-            config = f"k0-{shape}-mfma-32x32x8" + ("-hhs" if hhs else "")
+        for shape, lds, profile in (("64x128", 59904, ""), ("128x128", 50688, ""),
+                                    ("256x128", 59392, "-scratch")):
+            config = f"k0-{shape}-mfma-32x32x8{profile}" + ("-hhs" if hhs else "")
             source, repeat = (work / f"{config}-{name}.s" for name in ("first", "repeat"))
             command = [args.program, "--emit-config", config, "--target", "gfx90a", "--output"]
             for output in (source, repeat):

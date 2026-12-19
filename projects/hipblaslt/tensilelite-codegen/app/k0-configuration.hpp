@@ -19,6 +19,7 @@ inline constexpr unsigned gfx90a_mfma_32x32x8_solution_base = 1101;
 inline constexpr std::array gfx90a_mfma_32x32x8_shapes{
     std::array{64u, 128u, 64u},
     std::array{128u, 128u, 32u},
+    std::array{256u, 128u, 32u},
 };
 
 inline constexpr auto gfx90a_mfma_32x32x8_configs = [] {
@@ -49,7 +50,10 @@ constexpr const kernel::configuration* gfx90a_mfma_32x32x8_config(unsigned solut
 }
 
 constexpr std::optional<kernel::request> gfx90a_mfma_32x32x8_request(unsigned m, unsigned n,
-                                                                     kernel::cd_format cd) {
+                                                                     kernel::cd_format cd,
+                                                                     bool allow_scratch = false) {
+    if (m == 256 && !allow_scratch)
+        return std::nullopt;
     for (unsigned i = 0; i < gfx90a_mfma_32x32x8_configs.size(); ++i) {
         const auto& config = gfx90a_mfma_32x32x8_configs[i];
         if (config.macro_tile == std::array{m, n} && config.cd == cd)
