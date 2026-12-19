@@ -746,7 +746,9 @@ def verify_gfx942_fp8(args, work, expected, env, *, scaled):
                                    "activationType", "activationAlpha", "activationBeta"}
     scale_pointer = {"size": "8", "value_kind": "global_buffer",
                      "value_type": "f32", "address_space": "generic"}
-    for side in ("a", "b"):
+    for side, tile, threads, lds_bytes in (("a", "32x16", 128, None),
+                                            ("b", "32x16", 128, None),
+                                            ("b", "64x16", 256, 54784)):
         dtype = {side.upper(): "fp8", "C": "f16", "D": "f16"}
         fields = []
         for argument in expected["args"]:
@@ -765,13 +767,13 @@ def verify_gfx942_fp8(args, work, expected, env, *, scaled):
         argument_bytes = 192 if scaled else 136
         metadata = {**expected, "args": fields,
                     "kernel": {**expected["kernel"], "kernarg_segment_size": str(argument_bytes),
-                               "max_flat_workgroup_size": "128"}}
-        config = f"k0-32x16-mfma16-fp8-{side}" + ("-scaled" if scaled else "")
+                               "max_flat_workgroup_size": str(threads)}}
+        config = f"k0-{tile}-mfma16-fp8-{side}" + ("-scaled" if scaled else "")
         source, repeated = (work / f"{config}-{name}.s" for name in ("first", "repeat"))
         command = [args.program, "--emit-config", config, "--target"]
         for output in (source, repeated):
             subprocess.run([*command, "gfx942", "--output", output], check=True, env=env)
-        assembly = verify_cdna_pair(args, source, repeated, metadata, argument_bytes, None, target="gfx942")
+        assembly = verify_cdna_pair(args, source, repeated, metadata, argument_bytes, lds_bytes, target="gfx942")
         if not re.search(rb"\bv_cvt_f32_fp8", assembly):
             raise ValueError("gfx942 FNUZ input did not widen through LLVM's native converter")
         rejected = work / f"{config}-invalid-target.s"

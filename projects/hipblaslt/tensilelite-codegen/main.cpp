@@ -122,7 +122,8 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k0-160x32-sk5-static|k0-160x32-sk5-persistent --target gfx950 --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-preshuffled-a --target gfx942 --output PATH\n"
                      <<"       generator --emit-config k0-32x16-mfma16-fp8-a|k0-32x16-mfma16-fp8-b --target gfx942 --output PATH\n"
-                     <<"       Append -scaled to either gfx942 FP8 configuration to use the scalar-scale launch packet\n"
+                     <<"       generator --emit-config k0-64x16-mfma16-fp8-b --target gfx942 --output PATH\n"
+                     <<"       Append -scaled to a gfx942 FP8 configuration to use the scalar-scale launch packet\n"
                      <<"       generator --emit-config k1-32x32-mfma16|k1-16x32-mfma16|k1-32x16-mfma16 --target gfx90a|gfx942|gfx950 --output PATH [--prefetch 0|1|2]\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
@@ -326,6 +327,8 @@ int main(int argc,char** argv) {
         if(config=="k0-32x16-mfma16-fp8-b") return emit(app::k0_fp8_b_request);
         if(config=="k0-32x16-mfma16-fp8-a-scaled") return emit(app::k0_scaled_fp8_a_request);
         if(config=="k0-32x16-mfma16-fp8-b-scaled") return emit(app::k0_scaled_fp8_b_request);
+        if(config=="k0-64x16-mfma16-fp8-b") return emit(app::k0_fp8_64x16_b_request);
+        if(config=="k0-64x16-mfma16-fp8-b-scaled") return emit(app::k0_scaled_fp8_64x16_b_request);
         if(config=="k0-32x16-mfma16-preshuffled-a") return emit(app::k0_preshuffled_request);
         if(mfma16_request) return emit(*mfma16_request);
         if(wmma_request) return emit(*wmma_request);

@@ -43,11 +43,22 @@ constexpr kernel::configuration k0_fp8_configuration(bool fp8_a, kernel::epilogu
     return config;
 }
 
+constexpr kernel::configuration k0_fp8_64x16_configuration(kernel::epilogue_fields epilogue) {
+    auto config = k0_fp8_configuration(false, epilogue);
+    config.macro_tile = {64, 16};
+    config.workgroup = {64, 4, 1};
+    config.max_workgroup_size = 256;
+    config.depth_u = 128;
+    return config;
+}
+
 inline constexpr std::array k0_fp8_configurations{
     k0_fp8_configuration(true, kernel::epilogue_fields::alpha_beta),
     k0_fp8_configuration(false, kernel::epilogue_fields::alpha_beta),
     k0_fp8_configuration(true, kernel::epilogue_fields::scalar_ab),
-    k0_fp8_configuration(false, kernel::epilogue_fields::scalar_ab)};
+    k0_fp8_configuration(false, kernel::epilogue_fields::scalar_ab),
+    k0_fp8_64x16_configuration(kernel::epilogue_fields::alpha_beta),
+    k0_fp8_64x16_configuration(kernel::epilogue_fields::scalar_ab)};
 inline constexpr unsigned k0_fp8_base = 1002;
 inline constexpr kernel::request k0_fp8_a_request{
     kernel::target::gfx942, k0_fp8_base, k0_fp8_configurations[0]};
@@ -57,6 +68,10 @@ inline constexpr kernel::request k0_scaled_fp8_a_request{
     kernel::target::gfx942, k0_fp8_base + 2, k0_fp8_configurations[2]};
 inline constexpr kernel::request k0_scaled_fp8_b_request{
     kernel::target::gfx942, k0_fp8_base + 3, k0_fp8_configurations[3]};
+inline constexpr kernel::request k0_fp8_64x16_b_request{
+    kernel::target::gfx942, k0_fp8_base + 4, k0_fp8_configurations[4]};
+inline constexpr kernel::request k0_scaled_fp8_64x16_b_request{
+    kernel::target::gfx942, k0_fp8_base + 5, k0_fp8_configurations[5]};
 
 
 inline constexpr kernel::configuration k0_32x64_configuration{

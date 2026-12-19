@@ -336,6 +336,14 @@ std::uint8_t encode_ocp_counterexample(std::uint8_t fnuz) {
     return static_cast<std::uint8_t>((fnuz & 0x80) | equivalent);
 }
 
+struct mixed_fp8_geometry {
+    k0_bench::launch_geometry launch;
+    unsigned depth;
+};
+
+inline constexpr mixed_fp8_geometry fp8_32x16{{32,16,128},64};
+inline constexpr mixed_fp8_geometry fp8_64x16{{64,16,256},128};
+
 struct fp8_epilogue_case {
     bool scalar_scales = false;
     std::optional<float> a, b;
@@ -344,11 +352,11 @@ struct fp8_epilogue_case {
 
 void check_shared_mixed_fp8(const char* profile, const char* image, const char* symbol, bool fp8_a,
                             unsigned m, unsigned n, unsigned k, unsigned batches, fp8_control control,
-                            fp8_epilogue_case epilogue = {}) {
+                            fp8_epilogue_case epilogue = {}, mixed_fp8_geometry geometry = fp8_32x16) {
     constexpr std::array<std::uint8_t, 13> codes{0x00, 0x08, 0x0a, 0x0e, 0x12, 0x40, 0x4e,
                                                 0x51, 0x58, 0x88, 0x8a, 0xc2, 0xd1};
     const unsigned ld_c = m + 4, ld_d = m + 8;
-    const unsigned tile_k = (k + 63) / 64 * 64;
+    const unsigned tile_k = (k + geometry.depth - 1) / geometry.depth * geometry.depth;
     const auto batch_a = m * tile_k + 32, batch_b = n * tile_k + 32;
     const auto batch_c = ld_c * n + 16, batch_d = ld_d * n + 16;
     std::vector<std::uint8_t> a_narrow(batch_a * batches), b_narrow(batch_b * batches);
@@ -410,7 +418,8 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     if (control == fp8_control::wrong_format)
         std::ranges::transform(narrow, narrow.begin(), encode_ocp_counterexample);
 
-    const unsigned grid = ((m + 31)/32) * ((n + 15)/16) * batches;
+    const auto [rows, columns, threads] = geometry.launch;
+    const unsigned grid = ((m + rows - 1) / rows) * ((n + columns - 1) / columns) * batches;
     const k0_bench::launch_args common{
         .groups=grid, .m=m, .n=n, .batches=batches, .k=k,
         .a=a_base, .b=b_base, .stride_a=m, .batch_a=batch_a, .stride_b=tile_k, .batch_b=batch_b,
@@ -428,7 +437,7 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
     const auto launch = std::span(packet).first(epilogue.scalar_scales ? 192 : 136);
     unsigned differing = 0;
     const bool use_fp8_upload = control != fp8_control::wrong_width;
-    replay(profile, image, symbol, launch, grid, 128, [&](const auto& upload) {
+    replay(profile, image, symbol, launch, grid, threads, [&](const auto& upload) {
         upload(fp8_a && use_fp8_upload ? std::as_bytes(std::span(a_narrow)) : std::as_bytes(std::span(a_half)), a_base);
         upload(!fp8_a && use_fp8_upload ? std::as_bytes(std::span(b_narrow)) : std::as_bytes(std::span(b_half)), b_base);
         upload_output(upload, c, c_base, matrix_storage::f16);
@@ -472,6 +481,24 @@ void check_shared_mixed_fp8(const char* profile, const char* image, const char* 
         throw std::runtime_error("incorrect FP8 operand storage unexpectedly matched");
     std::cout << (control == fp8_control::wrong_width ? "two-byte FP16 storage" : "OCP E4M3 encoding")
               << " rejected numerically at " << differing << " active D slots, all guards intact\n";
+}
+
+void check_scaled_mixed_fp8(const char* profile, const char* image, const char* symbol,
+                            bool fp8_a, mixed_fp8_geometry geometry) {
+    const auto [rows, columns, _] = geometry.launch;
+    const std::array shapes{std::array{rows, columns, geometry.depth, 1u},
+                            std::array{rows + 8, columns + 3, geometry.depth*2 + 1, 2u}};
+    for (const auto shape : shapes)
+        for (bool a : {false, true})
+            for (bool b : {false, true})
+                check_shared_mixed_fp8(profile, image, symbol, fp8_a, shape[0], shape[1], shape[2],
+                    shape[3], fp8_control::correct,
+                    {.scalar_scales=true, .a=a ? std::optional<float>{0.75f} : std::nullopt,
+                     .b=b ? std::optional<float>{-0.5f} : std::nullopt}, geometry);
+    check_shared_mixed_fp8(profile, image, symbol, fp8_a, rows, columns, geometry.depth, 1,
+        fp8_control::correct,
+        {.scalar_scales=true, .a=std::bit_cast<float>(0x3f86625eu),
+         .b=std::bit_cast<float>(0x3f431121u), .order_probe=true}, geometry);
 }
 
 struct gemm_replay_options
@@ -1948,16 +1975,25 @@ int main(int argc, char** argv)
             if (side != "a" && side != "b")
                 throw std::invalid_argument("expected FP8 operand a or b");
             const bool fp8_a = side == "a";
-            for (const auto shape : {std::array{32u, 16u, 64u, 1u}, std::array{40u, 19u, 129u, 2u}})
-                for (bool a : {false, true})
-                    for (bool b : {false, true})
-                        check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, shape[0], shape[1],
-                            shape[2], shape[3], fp8_control::correct,
-                            {.scalar_scales=true, .a=a ? std::optional<float>{0.75f} : std::nullopt,
-                             .b=b ? std::optional<float>{-0.5f} : std::nullopt});
-            check_shared_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, 32, 16, 64, 1, fp8_control::correct,
-                {.scalar_scales=true, .a=std::bit_cast<float>(0x3f86625eu),
-                 .b=std::bit_cast<float>(0x3f431121u), .order_probe=true});
+            check_scaled_mixed_fp8(argv[1], argv[2], argv[3], fp8_a, fp8_32x16);
+            return 0;
+        }
+        if (argc == 6 && mode == "--gfx942-fp8-64x16") {
+            const std::string_view epilogue = argv[5];
+            if (epilogue == "scaled") {
+                check_scaled_mixed_fp8(argv[1], argv[2], argv[3], false, fp8_64x16);
+                return 0;
+            }
+            if (epilogue != "unscaled")
+                throw std::invalid_argument("expected scaled or unscaled FP8 packet");
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, 64, 16, 128, 1,
+                fp8_control::correct, {}, fp8_64x16);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, 72, 24, 288, 2,
+                fp8_control::correct, {}, fp8_64x16);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, 64, 16, 128, 1,
+                fp8_control::wrong_width, {}, fp8_64x16);
+            check_shared_mixed_fp8(argv[1], argv[2], argv[3], false, 64, 16, 128, 1,
+                fp8_control::wrong_format, {}, fp8_64x16);
             return 0;
         }
         if (argc == 6 && mode == "--gfx942-shared-fp8") {
