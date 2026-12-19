@@ -1,14 +1,14 @@
 # LLVM GEMM coverage expansion
 
 The standalone generator builds ordinary K0 and grouped K1 on seven
-targets. The receipts below contain **1,450 distinct linked binaries**
+targets. The receipts below contain **1,464 distinct linked binaries**
 that passed functional rocJitsu replay. The count deduplicates by HSACO
 hash across the sweeps. Multiple build modes, storage layouts and
 schedules can produce distinct binaries for the same library solution.
 The new results measure correctness on the CPU.
 
-The integrated generator passed all 163 CTests with device LTO off
-and 161 with it on, plus all 16 benchmark Python unit tests. The two
+The integrated generator passed all 164 CTests with device LTO off
+and 162 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off.
 
 | Capability | Reuse and scope | Correctness proof |
@@ -126,6 +126,13 @@ numerical launches and 16 rejected-packet checks. These profiles use
 the original 216-byte version-3 argument packet.
 [Whole-tile report](gfx950-stream-k-whole-tiles.md) · [Two-workgroup report](gfx950-stream-k-tree-pair.md) · [Linked results](gfx950-stream-k-results.tsv)
 
+Two more explicit profiles use eight XCD queues. One assigns whole
+tiles to workgroups and the other folds two partials for one tile.
+Both retain the 216-byte packet. The whole-tile profile passed two
+launches per workload with the same queue memory. The two-partial
+profile also checked workspace ordering using a cancellation case.
+[Dynamic whole-tile report](gfx950-stream-k-dynamic.md) · [Dynamic pair report](gfx950-stream-k-dynamic-pair.md) · [Artifact and replay hashes](dynamic-stream-k-and-gfx90a-k1.tsv)
+
 The grouped gfx950 solution at production index 478706 uses a version 2
 launch packet. Its 144-byte size matches the standalone version 3
 packet, but its field at byte 32 is the D pointer where the standalone
@@ -167,14 +174,19 @@ named requests. The nine prior rows kept their exact bytes.
 
 | Target | Rows inspected | Before BF16 mapping | After BF16 mapping | Current inspector |
 | --- | ---: | ---: | ---: | ---: |
-| gfx90a | 1,450 | 3 | 5 | 5 |
+| gfx90a | 1,450 | 3 | 5 | 15 |
 | gfx942 | 2,719 | 3 | 3 | 150 |
 | gfx950 | 1,580 | 3 | 3 | 3 |
-| Total | 5,749 | 9 | 11 | 158 |
+| Total | 5,749 | 9 | 11 | 168 |
 
 The current gfx942 count adds 130 deeper MFMA16 rows, 16 FP8 rows
 and one preshuffled-A row. FP8 emission requires the version-3
 option matching the 136- or 192-byte packet reported by inspection.
+Ten gfx90a MFMA 32×32×8 rows select four shared 64×128 and 128×128
+configurations with the explicit 136-byte v3 packet. The CPU replay
+uses each row's original workgroup mapping and stagger values.
+[MFMA32 configuration and replay evidence](gfx90a-mfma-32x32x8.md)
+
 The three gfx90a narrow split-K rows require an explicit workspace
 option and sit outside the default count. Two of those rows share the
 same generated kernel.
@@ -215,6 +227,24 @@ records. The original writer ABI and packed and external launch
 comparisons cover HSS index 6.
 [Exact K1 catalogs and CPU replay results](k1-gfx942-catalog-native-results.tsv) ·
 [Original writer comparison](gfx942-k1-writer-v3.tsv)
+
+The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
+selects the 32×32 K/K operand configuration with the original 144-byte
+version-3 packet. Both LTO binaries reproduce the writer's packed and
+external routes in 12 CPU scenarios and catch four deliberately
+invalid records.
+[gfx90a grouped selection and replay](gfx90a-k1-catalog.md)
+
+Run the same hashed sample against a new generator build from the
+codegen component. Use the pinned ROCm Libraries source for
+`$source_root`. For grouped GEMM, use `--mode k1` and the
+`k1-gfx90a-catalog-source-scope.tsv` sample.
+
+```bash
+python3 -B bench/catalog_coverage.py --program "$build/generator-llvm-ordinary" \
+  --source-root "$source_root" --mode k0 \
+  --sample bench/results/llvm-coverage-20261219/k0-catalog-source-scope.tsv > "$out/catalog-audit.json"
+```
 
 ```bash
 "$build/generator-llvm-ordinary" --inspect-k0-yaml "$k0_catalog"

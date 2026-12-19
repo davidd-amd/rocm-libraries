@@ -37,4 +37,4 @@ Six rejected packets preserve D, workspace and the counter region. The cases cov
 
 The generated profile uses 29,572 LDS bytes and zero private-segment bytes. The descriptor reports next-free VGPR counts of 240 without LTO and 244 with LTO, compared with 84 in the original writer. Device occupancy, physical cache behavior and throughput remain measurement questions. Dynamic partials, neighbor stealing, prefetch across persistent iterations and other hardware partitions are outside this profile.
 
-Scratch receipts and logs are under `/tmp/tl-sk5-dynamic.OtqX67`. The tests used Clang 20.1.2, ROCm 7.2.4 LLVM device tools and the functional gfx950 rocJitsu profile.
+Run the assembly, ABI and bounds-checked replay with `ctest --test-dir "$build" -R '^llvm-k0-gfx950-stream-k' --output-on-failure` in each LTO configuration. [Integrated artifact and replay hashes](dynamic-stream-k-and-gfx90a-k1.tsv)

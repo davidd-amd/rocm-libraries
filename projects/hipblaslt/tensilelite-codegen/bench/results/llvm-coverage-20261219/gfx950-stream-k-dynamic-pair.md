@@ -26,4 +26,4 @@ Both partials use the same interleaved writer workspace layout as the static pai
 
 The experiment covers one tile, K=128, two equal parts, 256-thread workgroups, no work stealing and the eight-XCD topology. CPU replay provides functional evidence. Physical cache ordering and scheduling across XCDs, other arrival orders, arbitrary split counts and mixed whole/partial scheduling need separate evidence.
 
-The scratch tree, patch and logs are under `/tmp/tl-sk5-dynpartial.Huni0C`.
+Run the assembly, ABI and bounds-checked replay with `ctest --test-dir "$build" -R '^llvm-k0-gfx950-stream-k' --output-on-failure` in each LTO configuration. [Integrated artifact and replay hashes](dynamic-stream-k-and-gfx90a-k1.tsv)
