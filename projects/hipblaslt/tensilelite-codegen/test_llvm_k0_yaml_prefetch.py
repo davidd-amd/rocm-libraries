@@ -433,7 +433,8 @@ def run_checks(args, work):
             raise ValueError(f"invalid YAML input {new!r} reached the application output")
 
 
-def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes, *, target="gfx90a"):
+def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes, *, target="gfx90a",
+                     ab_type="f16"):
     symbol = expected["kernel"]["name"]
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -454,10 +455,12 @@ def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes
     verify_object(inspection, symbol, target=target)
     descriptor = kernel_descriptor(inspection)
     for name, value in descriptor_fields.items():
-        if descriptor[name] != value:
+        if value is not None and descriptor[name] != value:
             raise ValueError(f"{target} descriptor {name} is {descriptor[name]}, expected {value}")
-    if not re.search(rb"v_mfma_f32_16x16x16_?f16 ", assembly):
-        raise ValueError(f"No {target} FP16 matrix instruction")
+    instruction = (rb"v_mfma_f32_16x16x16_?f16 " if ab_type == "f16"
+                   else rb"v_mfma_f32_16x16x16_?bf16_1k ")
+    if not re.search(instruction, assembly):
+        raise ValueError(f"No {target} {ab_type} matrix instruction")
     return assembly
 
 
@@ -545,6 +548,27 @@ def verify_gfx942_catalog_target(args, work, env, expected):
         raise ValueError("catalog reader accepted a gfx942 StreamK solution")
 
 
+def verify_gfx90a_narrow_split(args, work, expected, env):
+    command = [args.program, "--emit-config", "k0", "--target", "gfx90a", "--output"]
+    split = ["--operand-layout", "b-k", "--depth-u", "64", "--narrow-split-workspace", "2"]
+    for dtype in ("f16", "bf16"):
+        precision = ["--cd-format", dtype]
+        if dtype == "bf16":
+            precision += ["--ab-format", "bf16"]
+        source, repeat = (work / f"{dtype}-split-{name}.s" for name in ("first", "repeat"))
+        for output in (source, repeat):
+            subprocess.run([*command, output, "--prefetch", "2", *split, *precision], check=True, env=env)
+        fields = [{**arg, "value_type": dtype} if arg["name"] in {"A", "B", "C", "D"}
+                  else arg for arg in expected["args"]]
+        verify_cdna_pair(args, source, repeat, {**expected, "args": fields},
+                         176, None, ab_type=dtype)
+    rejected = work / "unsupported-narrow-split.s"
+    result = subprocess.run([*command, rejected, "--prefetch", "1", *split, "--cd-format", "f16"],
+                            capture_output=True, env=env)
+    if result.returncode != 1 or rejected.exists() or b"Narrow split workspace requires gfx90a" not in result.stderr:
+        raise ValueError("narrow split workspace accepted the unsupported PGR1 configuration")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -572,6 +596,7 @@ def run_cdna_checks(args, work):
         print(f"gfx90a PGR {mode}: deterministic assembly and ELF, 176-byte ABI with 10 preloads")
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
+    verify_gfx90a_narrow_split(args, work, expected, env)
     verify_gfx90a_catalog_target(args, work, env)
     verify_gfx942_catalog_target(args, work, env, expected)
 

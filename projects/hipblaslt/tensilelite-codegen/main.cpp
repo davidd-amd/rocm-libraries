@@ -123,6 +123,7 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64]\n"
+                     <<"       gfx90a K0 narrow split: --prefetch 2 --operand-layout b-k --cd-format f16|bf16 --depth-u 64 --narrow-split-workspace 2 (add --ab-format bf16 for BF16 C/D)\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
@@ -135,6 +136,7 @@ int main(int argc,char** argv) {
         std::optional<tensilelite::kernel::cd_format> cd;
         bool bf16_ab = false;
         bool depth64 = false;
+        bool narrow_split_workspace = false;
         while (argc >= output_args + 2) {
             const std::string_view option = argv[argc - 2], value = argv[argc - 1];
             if (option == "--operand-layout" && !layout) {
@@ -154,6 +156,8 @@ int main(int argc,char** argv) {
                 cd = value == "f16" ? tensilelite::kernel::cd_format::f16 : tensilelite::kernel::cd_format::bf16;
             } else if (option == "--ab-format" && value == "bf16" && !bf16_ab) {
                 bf16_ab = true;
+            } else if (option == "--narrow-split-workspace" && value == "2" && !narrow_split_workspace) {
+                narrow_split_workspace = true;
             } else if (option == "--depth-u" && value == "64" && !depth64) {
                 depth64 = true;
             } else {
@@ -163,6 +167,7 @@ int main(int argc,char** argv) {
         }
         const auto emit = [&](tensilelite::kernel::request request) {
             request.processor = output->processor;
+            request.options->enable_narrow_split_workspace = narrow_split_workspace;
             if (layout)
                 request.options->operands = *layout;
             if (bf16_bias)
@@ -173,6 +178,8 @@ int main(int argc,char** argv) {
                 request.options->ab = tensilelite::kernel::ab_format::bf16;
             if (depth64)
                 request.options->depth_u = 64;
+            if (narrow_split_workspace)
+                request.options->launch_layout = app::k0_narrow_split_layout(request.options->ab);
             return emit_kernel(request, output->path);
         };
         const std::string_view config=argv[2];

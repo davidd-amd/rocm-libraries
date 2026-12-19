@@ -66,7 +66,14 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
     if (config.cd != kernel::cd_format::f32) {
         auto* single_split = region(ir, "launch.cd.direct");
         auto* split_count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
-        ir.CreateCondBr(ir.CreateICmpEQ(split_count, ir.getInt32(1)), single_split, done);
+        auto* supported_split = ir.CreateICmpEQ(split_count, ir.getInt32(1));
+        if (config.enable_narrow_split_workspace) {
+            auto* ordinary_route = ir.CreateICmpEQ(ir.CreateLShr(header, ir.getInt32(launch_route_shift)),
+                ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
+            auto* split_two = ir.CreateICmpEQ(split_count, ir.getInt32(2));
+            supported_split = ir.CreateOr(supported_split, ir.CreateAnd(ordinary_route, split_two));
+        }
+        ir.CreateCondBr(supported_split, single_split, done);
         ir.SetInsertPoint(single_split);
     }
     auto* logical = emit_xcc_workgroup(ir, workgroup, packed_wgm, num_workgroups);
@@ -105,7 +112,8 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     case kernel::cd_format::f16: cd_type = ir.getHalfTy(); break;
     case kernel::cd_format::bf16: cd_type = ir.getBFloatTy(); break;
     }
-    auto* workspace = config.cd == kernel::cd_format::f32 ? region(ir, "output.workspace") : nullptr;
+    auto* workspace = config.cd == kernel::cd_format::f32 || config.enable_narrow_split_workspace
+        ? region(ir, "output.workspace") : nullptr;
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");
     const auto fragment_value = [&](unsigned i) {

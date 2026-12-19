@@ -8,13 +8,11 @@
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
 
-constexpr unsigned route_shift = 30;
-constexpr unsigned group_count_mask = (1u << route_shift) - 1;
+constexpr unsigned group_count_mask = (1u << launch_route_shift) - 1;
 constexpr unsigned launch_header_bytes = 16;
 constexpr std::size_t launch_header_fields = 4;
 constexpr unsigned grouped_alignment = 4;
 constexpr unsigned batch_offset_alignment = 4;
-enum class route_type : unsigned { ordinary, packed, external, pointer_array };
 enum class batch_field : std::size_t { d, c, a, b };
 
 llvm::BasicBlock* block(ir_builder& ir, llvm::BasicBlock* done, llvm::StringRef name) {
@@ -171,20 +169,20 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     auto* external = block(ir, done, "route.external");
     auto* joined = block(ir, done, "route.join");
 
-    auto* route = ir.CreateLShr(header, route_shift, "route.type");
-    const auto is_type = [&](route_type type) {
+    auto* route = ir.CreateLShr(header, launch_route_shift, "route.type");
+    const auto is_type = [&](launch_route type) {
         return ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(type)));
     };
-    auto* is_pointer_array = is_type(route_type::pointer_array);
-    auto* is_external = is_type(route_type::external);
+    auto* is_pointer_array = is_type(launch_route::pointer_array);
+    auto* is_external = is_type(launch_route::external);
     if (routes.pointer_array) {
-        ir.CreateCondBr(ir.CreateOr(is_type(route_type::ordinary), is_pointer_array), inline_record, grouped);
+        ir.CreateCondBr(ir.CreateOr(is_type(launch_route::ordinary), is_pointer_array), inline_record, grouped);
     } else {
         // This launch layout ends before the pointer-array byte offsets.
         auto* supported = block(ir, done, "route.supported");
         ir.CreateCondBr(is_pointer_array, done, supported);
         ir.SetInsertPoint(supported);
-        ir.CreateCondBr(is_type(route_type::ordinary), inline_record, grouped);
+        ir.CreateCondBr(is_type(launch_route::ordinary), inline_record, grouped);
     }
 
     ir.SetInsertPoint(inline_record);

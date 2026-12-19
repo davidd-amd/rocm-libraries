@@ -81,6 +81,7 @@ struct configuration {
     bool enable_bf16_bias = false;
     cd_format cd = cd_format::f32;
     ab_format ab = ab_format::f16;
+    bool enable_narrow_split_workspace = false;
 };
 
 struct request {

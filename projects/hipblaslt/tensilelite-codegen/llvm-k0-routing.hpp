@@ -8,6 +8,10 @@
 
 namespace tensilelite::codegen::llvm_ordinary {
 
+inline constexpr unsigned launch_route_shift = 30;
+enum class launch_route : unsigned { ordinary, packed, external, pointer_array };
+
+
 struct launch_routes {
     const ExternalRecordLayout& external;
     bool pointer_array;

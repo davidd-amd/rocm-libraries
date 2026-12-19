@@ -112,12 +112,16 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const auto& config=selection.options?*selection.options:*expected;
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-    if (selection.processor == target::gfx950 && selection.id == configuration_id::k0
+    if ((selection.processor == target::gfx950 ||
+         (selection.processor == target::gfx90a && selection.solution_index == 0
+          && config.enable_narrow_split_workspace)) && selection.id == configuration_id::k0
         && app::supports_k0_depth64(selection.solution_index) && config.depth_u == 64
         && config.operand_copy == lds_operand_copy::ordinary
         && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b)
         supported_geometry.depth_u = 64;
 #endif
+    if (config.enable_narrow_split_workspace)
+        supported_geometry.launch_layout = app::k0_narrow_split_layout(config.ab);
     const auto invalid=invalid_configuration_field(config,supported_geometry);
     if(!invalid.empty())
         return diagnostic{error_code::invalid_configuration,
@@ -239,6 +243,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
     }
 
+    if (config.enable_narrow_split_workspace &&
+        (selection.processor != target::gfx90a || selection.id != configuration_id::k0
+         || selection.solution_index != 0
+         || (config.ab == ab_format::f16 ? config.cd != cd_format::f16 : config.cd != cd_format::bf16)
+         || config.depth_u != 64 || config.operands.b != contiguous_axis::reduction
+         || config.operands.a != contiguous_axis::reduction
+         || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
+        return diagnostic{error_code::invalid_configuration,
+            "Narrow split workspace requires gfx90a base K0, narrow C and D, B-K operands, DepthU64 and PrefetchGlobalRead 2"};
     if (config.ab == ab_format::bf16) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         const bool mfma16 = config.mfma[2] == 16

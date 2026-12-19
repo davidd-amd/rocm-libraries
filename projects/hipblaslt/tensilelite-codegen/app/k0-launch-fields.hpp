@@ -24,6 +24,25 @@ inline constexpr auto k0_launch_fields=[] {
 inline constexpr codegen::Layout<k0_launch_fields.size()> k0_launch_argument_layout =
     codegen::make_packed_launch_argument_layout(k0_launch_fields);
 
+enum class matrix_launch_field : std::size_t { a = 8, b = 9, d = 16, c = 17 };
+
+constexpr auto k0_argument_layout(codegen::Value ab, codegen::Value cd) {
+    auto fields = k0_launch_fields;
+    const auto set_type = [&](matrix_launch_field field, codegen::Value type) {
+        fields[static_cast<std::size_t>(field)].type = type;
+    };
+    set_type(matrix_launch_field::a, ab);
+    set_type(matrix_launch_field::b, ab);
+    set_type(matrix_launch_field::d, cd);
+    set_type(matrix_launch_field::c, cd);
+    return codegen::make_packed_launch_argument_layout(fields);
+}
+
+static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::a)].name == "A");
+static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::b)].name == "B");
+static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::d)].name == "D");
+static_assert(k0_launch_fields[static_cast<std::size_t>(matrix_launch_field::c)].name == "C");
+
 static_assert(k0_launch_argument_layout.find("A").offset==32);
 static_assert(k0_launch_argument_layout.find("batchOffsetD").offset==140);
 static_assert(k0_launch_argument_layout.find("batchOffsetC").offset==148);

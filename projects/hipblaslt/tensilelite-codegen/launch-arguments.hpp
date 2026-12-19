@@ -12,17 +12,18 @@
 
 namespace tensilelite::codegen {
 
-enum class Value { U32, U64, F32, F16Pointer, F32Pointer, VoidPointer };
+enum class Value { U32, U64, F32, F16Pointer, F32Pointer, VoidPointer, BF16Pointer };
 struct Argument { std::string_view name; Value type; };
 constexpr unsigned bytes(Value type) {
     switch(type) {
     case Value::U32: case Value::F32: return 4;
-    case Value::U64: case Value::F16Pointer: case Value::F32Pointer: case Value::VoidPointer: return 8;
+    case Value::U64: case Value::F16Pointer: case Value::F32Pointer: case Value::VoidPointer: case Value::BF16Pointer: return 8;
     }
     throw std::invalid_argument("unsupported value type");
 }
 constexpr bool pointer(Value type) {
-    return type == Value::F16Pointer || type == Value::F32Pointer || type == Value::VoidPointer;
+    return type == Value::F16Pointer || type == Value::F32Pointer ||
+           type == Value::VoidPointer || type == Value::BF16Pointer;
 }
 struct Slot { Argument argument; unsigned offset; };
 
@@ -114,7 +115,8 @@ inline void argument_metadata(std::ostream& out,const auto& layout,
         property("        .size:",bytes(type));
         property("        .offset:",slot.offset);
         property("        .value_kind:",pointer(type)?"global_buffer":"by_value");
-        property("        .value_type:",type==Value::F16Pointer?"f16":type==Value::VoidPointer?"void":
+        property("        .value_type:",type==Value::F16Pointer?"f16":type==Value::BF16Pointer?"bf16":
+                                        type==Value::VoidPointer?"void":
                                         type==Value::F32Pointer||type==Value::F32?"f32":
                                         type==Value::U64?"u64":"u32");
         if(pointer(type)) property("        .address_space:","generic");

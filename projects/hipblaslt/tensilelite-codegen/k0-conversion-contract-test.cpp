@@ -67,6 +67,22 @@ void check_vector_width()
     assert(codegen::describe_k0_output_dispatch(split).after_gemm->symbol.back() == '2');
 }
 
+void check_narrow_conversion_symbols()
+{
+    auto split = request;
+    split.split_count = 2;
+    const auto ordinary = codegen::describe_k0_output_dispatch(split).after_gemm.value();
+    split.output_format = codegen::k0_output_format::f16;
+    const auto fp16 = codegen::describe_k0_output_dispatch(split).after_gemm.value();
+    split.output_format = codegen::k0_output_format::bf16;
+    const auto bf16 = codegen::describe_k0_output_dispatch(split).after_gemm.value();
+    assert(fp16.symbol == "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1");
+    assert(bf16.symbol == "Cijk_SB_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1");
+    assert(fp16.bytes_per_split == ordinary.bytes_per_split && bf16.bytes_per_split == ordinary.bytes_per_split);
+    assert(std::memcmp(&fp16.arguments, &ordinary.arguments, sizeof(ordinary.arguments)) == 0);
+    assert(std::memcmp(&bf16.arguments, &ordinary.arguments, sizeof(ordinary.arguments)) == 0);
+}
+
 void reject_missing_workspace()
 {
     auto split = request;
@@ -115,6 +131,7 @@ int main()
     check_direct_output();
     check_split_output();
     check_vector_width();
+    check_narrow_conversion_symbols();
     reject_missing_workspace();
     reject_workspace_overflow();
 }

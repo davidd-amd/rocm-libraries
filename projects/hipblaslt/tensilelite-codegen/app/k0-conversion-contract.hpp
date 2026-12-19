@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -18,6 +19,26 @@ struct K0MatrixOutput
     std::uint32_t batch_stride;
 };
 
+enum class k0_output_format { f32, f16, bf16 };
+
+constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format) {
+    switch (format) {
+    case k0_output_format::f32:
+        return {"Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1",
+                "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW2",
+                "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW4"};
+    case k0_output_format::f16:
+        return {"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW2",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW4"};
+    case k0_output_format::bf16:
+        return {"Cijk_SB_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1",
+                "Cijk_SB_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW2",
+                "Cijk_SB_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW4"};
+    }
+    throw std::invalid_argument("unsupported K0 converter output format");
+}
+
 struct K0OutputRequest
 {
     std::uint32_t m, n, batches;
@@ -29,6 +50,7 @@ struct K0OutputRequest
     float activation_alpha, activation_beta;
     std::uint32_t activation_type;
     std::int64_t batch_offset_d, batch_offset_c;
+    k0_output_format output_format = k0_output_format::f32;
 };
 
 // These fields reproduce the by-value strided F32-bias helper signature in
@@ -93,18 +115,13 @@ inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& reque
     if (elements > (std::numeric_limits<std::uint64_t>::max() - request.workspace) / 8)
         throw std::overflow_error("K0 workspace range overflows");
 
-    std::uint32_t width = 1;
-    std::string_view symbol = "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1";
+    std::size_t width_index = 0;
     if (elements > 2048 && request.m % 4 == 0)
-    {
-        width = 4;
-        symbol = "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW4";
-    }
+        width_index = 2;
     else if (elements > 2048 && request.m % 2 == 0)
-    {
-        width = 2;
-        symbol = "Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW2";
-    }
+        width_index = 1;
+    const auto width = 1u << width_index;
+    const auto symbol = k0_conversion_symbols(request.output_format)[width_index];
     const std::uint32_t elements_per_group = K0OutputConversion::work_group_size * width;
     const std::uint64_t groups = (elements + elements_per_group - 1) / elements_per_group;
     if (groups > std::numeric_limits<std::uint32_t>::max() / K0OutputConversion::work_group_size)

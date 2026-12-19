@@ -244,11 +244,13 @@ struct problem {
     }
 };
 
-inline auto split_workspace_dispatch(const launch_args& packet, std::uint64_t workspace) {
+inline auto split_workspace_dispatch(const launch_args& packet, std::uint64_t workspace,
+                                     tensilelite::codegen::k0_output_format output =
+                                         tensilelite::codegen::k0_output_format::f32) {
     return tensilelite::codegen::describe_k0_output_dispatch({
         packet.m, packet.n, packet.batches, 2,
         {packet.d, packet.stride_d, packet.batch_d}, {packet.c, packet.stride_c, packet.batch_c},
-        workspace, 0, 0, 0, packet.alpha, packet.beta, 0, 0, 0, 0, 0});
+        workspace, 0, 0, 0, packet.alpha, packet.beta, 0, 0, 0, 0, 0, output});
 }
 
 inline launch_args split_workspace_packet(launch_args packet, std::uint64_t workspace, bool coalesced) {
