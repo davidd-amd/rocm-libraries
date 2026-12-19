@@ -652,6 +652,67 @@ Solutions:
         raise ValueError("gfx950 accepted the gfx942 preshuffled A configuration")
 
 
+def verify_gfx90a_split_catalog(args, work, env):
+    catalog = work / "gfx90a-narrow-split.yaml"
+    emit = [args.program, "--emit-k0-yaml", catalog, "--output"]
+    inspect = [args.program, "--inspect-k0-yaml", catalog]
+    opt_in = ["--narrow-split-workspace", "2"]
+    fixture = HHS_CATALOG.replace("ArchitectureName: gfx950", "ArchitectureName: gfx90a").replace(
+        "IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]").replace(
+        "  GlobalSplitU: 0",
+        """  GlobalSplitU: 2
+  GlobalSplitUAlgorithm: MultipleBuffer
+  _GlobalAccumulation: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  GlobalWriteVectorWidth: 1
+  StreamK: 0
+  LocalSplitU: 1
+  ISA: [9, 0, 10]
+  NumThreads: 256
+  MIWaveTile: [1, 1]
+  MIWaveGroup: [2, 2]""").replace("  GlobalSplitU: 1\n", "").replace(
+        "  DepthU: 32", "  DepthU: 64").replace("  PrefetchGlobalRead: 1", "  PrefetchGlobalRead: 2")
+    rejected = work / "narrow-catalog-rejected.s"
+    for dtype, yaml in (("f16", fixture), ("bf16", fixture.replace("DataType: 4", "DataType: 7"))):
+        catalog.write_text(yaml)
+        source = work / f"{dtype}-split-catalog.s"
+        subprocess.run([*emit, source, *opt_in], check=True, env=env)
+        named = work / f"{dtype}-split-first.s"
+        require_equal_bytes(named.read_bytes(), source.read_bytes(), f"{dtype} two-plane catalog assembly")
+        row, = json.loads(subprocess.check_output([*inspect, *opt_in], env=env))["solutions"]
+        if (row["status"], row["workspace_planes"], row["workspace_element_type"], row["requires_conversion"]) != (
+                "accepted", 2, "f32", True):
+            raise ValueError("two-plane catalog inspection did not identify the conversion contract")
+        run = subprocess.run([*emit, rejected], capture_output=True, env=env)
+        if run.returncode != 1 or rejected.exists() or b"require GlobalSplitU: 1" not in run.stderr:
+            raise ValueError("ordinary catalog emission accepted an implicit two-plane launch")
+
+    for old, new, diagnostic in (
+        ("GlobalSplitU: 2", "GlobalSplitU: -1", b"GlobalSplitU: 2"),
+        ("MacroTile0: 32", "GlobalSplitU: 1\n  MacroTile0: 32", b"GlobalSplitU: 2"),
+        ("GlobalSplitUAlgorithm: MultipleBuffer", "GlobalSplitUAlgorithm: SingleBuffer", b"MultipleBuffer"),
+        ("_GlobalAccumulation: MultipleBuffer", "_GlobalAccumulation: SingleBuffer", b"MultipleBuffer"),
+        ("GlobalSplitUWorkGroupMappingRoundRobin: false", "GlobalSplitUWorkGroupMappingRoundRobin: true",
+         b"non-coalesced"),
+        ("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true", b"non-coalesced"),
+        ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 2", b"non-coalesced"),
+        ("StreamK: 0", "StreamK: 5", b"StreamK: 0"),
+        ("DepthU: 64", "DepthU: 32", b"Narrow split workspace requires gfx90a"),
+        ("MIWaveTile: [1, 1]", "MIWaveTile: [1, 2]", b"Unsupported K0 MIWaveTile"),
+    ):
+        catalog.write_text(fixture.replace(old, new, 1))
+        run = subprocess.run([*emit, rejected, *opt_in], capture_output=True, env=env)
+        if run.returncode != 1 or rejected.exists() or diagnostic not in run.stderr:
+            raise ValueError(f"two-plane catalog accepted {new!r}: {run.stderr!r}")
+
+    catalog.write_text(fixture)
+    for options in (["--narrow-split-workspace", "3"], [*opt_in, *opt_in], [*opt_in, "--scheduler", "default"]):
+        run = subprocess.run([*emit, rejected, *options], capture_output=True, env=env)
+        if run.returncode != 2 or rejected.exists():
+            raise ValueError(f"two-plane catalog accepted invalid options {options!r}")
+
+
 def run_cdna_checks(args, work):
     reference = assemble(args, args.reference, work / "original.o")
     expected = metadata_contract(reference)
@@ -680,6 +741,7 @@ def run_cdna_checks(args, work):
     if len(outputs) != 3:
         raise ValueError("gfx90a did not use PrefetchGlobalRead")
     verify_gfx90a_narrow_split(args, work, expected, env)
+    verify_gfx90a_split_catalog(args, work, env)
     verify_gfx90a_catalog_target(args, work, env)
     verify_gfx942_catalog_target(args, work, env, expected)
     verify_gfx942_preshuffled_a(args, work, expected, env)

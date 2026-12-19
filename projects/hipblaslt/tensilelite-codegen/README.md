@@ -210,6 +210,26 @@ original version-3 kernel.
   --output "$out/gfx942-hss-preshuffled.s" --solution-index 0
 ```
 
+### gfx90a two-plane workspace from YAML
+
+The optional `--narrow-split-workspace 2` selects the fixed
+`MultipleBuffer` workspace contract for native gfx90a K0. It accepts
+the 32×32 MFMA16 tile with B contiguous along K, DepthU64 and prefetch
+2. It checks the explicit source split count, workgroup and wave
+geometry, and the accumulation and scheduling options. The GEMM
+writes two FP32 workspace planes. The caller passes those planes to
+the matching original conversion kernel to produce FP16 or BF16 D.
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$gfx90a_hhs_catalog" --narrow-split-workspace 2
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$gfx90a_hhs_catalog" \
+  --output "$out/hhs-split.s" --solution-index 15 --narrow-split-workspace 2
+```
+
+CPU replay covers Aldebaran 104CU Equality HHS index 15 and BBS index
+21. BBS index 22 selects the same assembly as index 21. The ordinary
+invocation still requires one split for narrow C/D.
+
 ### K1 grouped solution YAML
 
 The standalone generator reads gfx942 grouped catalog records with FP16 A/B,

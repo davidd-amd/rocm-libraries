@@ -321,13 +321,18 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     const auto yaml_mode = argc > 1 ? std::string_view(argv[1]) : std::string_view{};
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
-        if (argc != 3) {
-            std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT\n";
+        const bool grouped = yaml_mode == "--inspect-k1-yaml";
+        const bool narrow_split = !grouped && argc == 5 &&
+            std::string_view(argv[3]) == "--narrow-split-workspace" && std::string_view(argv[4]) == "2";
+        if (argc != 3 && !narrow_split) {
+            std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
+                      << (grouped ? "" : " [--narrow-split-workspace 2]") << '\n';
             return 2;
         }
         try {
-            std::cout << (yaml_mode == "--inspect-k1-yaml" ? app::inspect_k1_yaml(argv[2])
-                                                         : app::inspect_k0_yaml(argv[2]));
+            using app::k0_yaml_output;
+            const auto output = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
+            std::cout << (grouped ? app::inspect_k1_yaml(argv[2]) : app::inspect_k0_yaml(argv[2], output));
             return std::cout ? 0 : 1;
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
@@ -338,6 +343,7 @@ int main(int argc,char** argv) {
         const bool grouped = yaml_mode == "--emit-k1-yaml";
         std::optional<unsigned> solution_index;
         std::optional<std::string_view> launch_abi;
+        bool narrow_split = false;
         std::string_view tuning_option, tuning_value;
         int output_argc = argc;
         while (output_argc >= 7) {
@@ -353,6 +359,8 @@ int main(int argc,char** argv) {
                 solution_index = index;
             } else if (grouped && option == "--launch-abi" && !launch_abi) {
                 launch_abi = value;
+            } else if (!grouped && option == "--narrow-split-workspace" && value == "2" && !narrow_split) {
+                narrow_split = true;
             } else if (!grouped && tuning_option.empty() &&
                        (option == "--scheduler" || option == "--lds-copy" || option == "--lds-tail")) {
                 tuning_option = option;
@@ -370,7 +378,7 @@ int main(int argc,char** argv) {
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
-                         " | --lds-tail separate]\n";
+                         " | --lds-tail separate] [--narrow-split-workspace 2]\n";
             return 2;
         }
         const bool override_target = std::string_view(argv[3]) == "--target";
@@ -382,10 +390,17 @@ int main(int argc,char** argv) {
             std::cerr << "K1 YAML emission requires output target gfx942.\n";
             return 2;
         }
+        if (narrow_split && (!tuning_option.empty() ||
+            (override_target && output->processor != tensilelite::kernel::target::gfx90a))) {
+            std::cerr << "K0 YAML narrow split workspace requires gfx90a without tuning overrides.\n";
+            return 2;
+        }
         try {
             using tensilelite::kernel::llvm_scheduler;
+            using app::k0_yaml_output;
             const auto index = solution_index.value_or(0);
-            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index);
+            const auto mode = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
+            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode);
             if (override_target)
                 request.processor = output->processor;
             if (tuning_option == "--lds-tail") {

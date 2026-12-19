@@ -40,6 +40,9 @@ struct k0_yaml_geometry {
     std::optional<std::vector<int>> workgroup, matrix_instruction, wave_tile, wave_group, isa;
     std::optional<int> mapping, mapping_xcc, mapping_group;
     std::optional<std::vector<int>> packed_c0, packed_c1;
+    std::optional<std::string> split_algorithm, split_accumulation;
+    std::optional<bool> split_coalesced, split_round_robin;
+    std::optional<int> global_write_width;
     std::optional<k0_yaml_problem> problem;
 };
 
@@ -61,8 +64,10 @@ struct k0_yaml_library {
     const catalog_target* target{};
 };
 
+enum class catalog_mode { ordinary, narrow_split_workspace, grouped };
+
 struct catalog_read_context {
-    bool grouped;
+    catalog_mode mode;
     unsigned& warnings;
     bool read_preshuffled_geometry = false;
 };
@@ -93,7 +98,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("GroupedGemm", problem.grouped, false);
         io.mapOptional("SwizzleTensorA", problem.swizzle_a, false);
         if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-            context && (context->grouped || problem.swizzle_a))
+            context && (context->mode == tensilelite::app::catalog_mode::grouped || problem.swizzle_a))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -121,6 +126,14 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("NumThreads", fields.threads);
         io.mapOptional("LocalSplitU", fields.local_split);
         io.mapOptional("GlobalSplitU", fields.global_split);
+        if (const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+            context && context->mode == tensilelite::app::catalog_mode::narrow_split_workspace) {
+            io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
+            io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
+            io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
+            io.mapOptional("GlobalSplitUWorkGroupMappingRoundRobin", fields.split_round_robin);
+            io.mapOptional("GlobalWriteVectorWidth", fields.global_write_width);
+        }
         io.mapOptional("StreamK", fields.stream_k);
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
@@ -147,7 +160,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
         io.mapRequired("ArchitectureName", library.architecture);
         io.mapOptional("ProblemType", library.problem);
         if (auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
-            context && !context->grouped)
+            context && context->mode == tensilelite::app::catalog_mode::ordinary)
             context->read_preshuffled_geometry = library.problem && library.problem->swizzle_a;
         io.mapOptional("DefaultSolution", library.defaults);
         io.mapRequired("Solutions", library.solutions);
@@ -322,18 +335,19 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32", request};
 }
 
-k0_yaml_library read_catalog(const char* path, unsigned& warnings, bool grouped) {
+k0_yaml_library read_catalog(const char* path, unsigned& warnings, catalog_mode mode) {
+    const bool grouped = mode == catalog_mode::grouped;
     auto file = llvm::MemoryBuffer::getFile(path);
     if (!file)
         throw std::runtime_error("Cannot read solution YAML");
-    catalog_read_context context{grouped, warnings};
+    catalog_read_context context{mode, warnings};
     llvm::yaml::Input input((*file)->getBuffer(), &context,
         [](const llvm::SMDiagnostic& diagnostic, void* data) {
             auto& context = *static_cast<catalog_read_context*>(data);
             if (diagnostic.getKind() == llvm::SourceMgr::DK_Warning)
                 ++context.warnings;
             else
-                diagnostic.print(context.grouped ? "K1 solution" : "K0 solution", llvm::errs());
+                diagnostic.print(context.mode == catalog_mode::grouped ? "K1 solution" : "K0 solution", llvm::errs());
         }, &context);
     input.setAllowUnknownKeys(true);
     k0_yaml_library library;
@@ -355,13 +369,35 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings, bool grouped)
     return library;
 }
 
-catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, bool grouped) {
+void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
+    if (required_geometry(selected.stream_k, defaults.stream_k, "StreamK", "K0") != 0 ||
+        required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", "K0") != 1 ||
+        !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
+        !(selected.wave_group || defaults.wave_group))
+        throw std::runtime_error("K0 narrow split workspace requires explicit ordinary wave geometry");
+    if (required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", "K0") !=
+            "MultipleBuffer" ||
+        required_geometry(selected.split_accumulation, defaults.split_accumulation, "_GlobalAccumulation", "K0") !=
+            "MultipleBuffer")
+        throw std::runtime_error("K0 narrow split workspace requires MultipleBuffer accumulation");
+    if (required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", "K0") ||
+        required_geometry(selected.split_round_robin, defaults.split_round_robin,
+                          "GlobalSplitUWorkGroupMappingRoundRobin", "K0") ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", "K0") != 1)
+        throw std::runtime_error("K0 narrow split workspace requires the scalar non-coalesced MultipleBuffer schedule");
+}
+
+catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
+    const bool grouped = mode == catalog_mode::grouped;
+    const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
     const std::string name = grouped ? "K1" : "K0";
     if (grouped && library.target->processor != kernel::target::gfx942)
         throw std::runtime_error("K1 catalog ArchitectureName must be gfx942");
     const auto& isa = selected.isa ? selected.isa : library.defaults.isa;
     if (grouped && !isa)
         throw std::runtime_error("K1 catalog requires ISA");
+    if (narrow_split && (library.target->processor != kernel::target::gfx90a || !isa))
+        throw std::runtime_error("K0 narrow split workspace requires a native gfx90a catalog with ISA");
     if (isa && !std::ranges::equal(*isa, library.target->isa))
         throw std::runtime_error(name + " Solution ISA does not match ArchitectureName " + library.architecture);
     if (selected.stream_k.value_or(library.defaults.stream_k.value_or(0)) != 0)
@@ -382,8 +418,13 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         throw std::runtime_error("K1 catalog requires ProblemType");
     if (grouped && global_split != 1)
         throw std::runtime_error("K1 catalog entries require GlobalSplitU: 1");
-    if (!grouped && contract && contract->cd != kernel::cd_format::f32 && global_split != 1)
+    if (narrow_split) {
+        if (!contract || global_split != 2)
+            throw std::runtime_error("K0 narrow split workspace requires ProblemType and GlobalSplitU: 2");
+        require_narrow_split_schedule(selected, library.defaults);
+    } else if (!grouped && contract && contract->cd != kernel::cd_format::f32 && global_split != 1) {
         throw std::runtime_error("K0 FP16 or BF16 C/D catalog entries require GlobalSplitU: 1");
+    }
     const bool preshuffled_a = contract && contract->operands.preshuffled();
     if (preshuffled_a &&
         (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||
@@ -412,6 +453,11 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         mapped.request.options->ab = contract->ab;
         mapped.request.options->cd = contract->cd;
     }
+    if (narrow_split) {
+        auto& config = *mapped.request.options;
+        config.enable_narrow_split_workspace = true;
+        config.launch_layout = k0_narrow_split_layout(config.ab);
+    }
     return mapped;
 }
 
@@ -420,25 +466,26 @@ void count(llvm::json::Object& counts, llvm::StringRef key) {
     counts[key.str()] = previous + 1;
 }
 
-kernel::request load_catalog_request(const char* path, unsigned solution_index, bool grouped) {
+kernel::request load_catalog_request(const char* path, unsigned solution_index, catalog_mode mode) {
     unsigned warnings = 0;
-    const auto library = read_catalog(path, warnings, grouped);
+    const auto library = read_catalog(path, warnings, mode);
     const auto has_index = [solution_index](const k0_yaml_fields& fields) {
         return fields.index == solution_index;
     };
     if (std::ranges::count_if(library.solutions, has_index) != 1)
         throw std::runtime_error("Solution YAML must contain exactly one solution with index " +
                                  std::to_string(solution_index));
-    const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), grouped).request;
+    const auto request = map_solution(library, *std::ranges::find_if(library.solutions, has_index), mode).request;
     if (warnings)
-        llvm::errs() << (grouped ? "K1" : "K0") << " catalog reader skipped "
+        llvm::errs() << (mode == catalog_mode::grouped ? "K1" : "K0") << " catalog reader skipped "
                   << warnings << " YAML keys\n";
     return request;
 }
 
-std::string inspect_catalog(const char* path, bool grouped) {
+std::string inspect_catalog(const char* path, catalog_mode mode) {
+    const bool grouped = mode == catalog_mode::grouped;
     unsigned warnings = 0;
-    const auto library = read_catalog(path, warnings, grouped);
+    const auto library = read_catalog(path, warnings, mode);
     std::map<unsigned, unsigned> occurrences;
     for (const auto& selected : library.solutions)
         ++occurrences[selected.index];
@@ -452,7 +499,7 @@ std::string inspect_catalog(const char* path, bool grouped) {
         try {
             if (occurrences.at(selected.index) != 1)
                 throw std::runtime_error("Duplicate SolutionIndex");
-            const auto mapped = map_solution(library, selected, grouped);
+            const auto mapped = map_solution(library, selected, mode);
             const auto& config = *mapped.request.options;
             const char* a_axis = config.operands.a == kernel::contiguous_axis::free ? "M" : "K";
             const char* b_axis = config.operands.b == kernel::contiguous_axis::free ? "N" : "K";
@@ -474,6 +521,11 @@ std::string inspect_catalog(const char* path, bool grouped) {
             if (config.operands.preshuffled()) {
                 row["a_storage"] = "COL16_4R8";
                 row["b_storage"] = "strided";
+            }
+            if (config.enable_narrow_split_workspace) {
+                row["workspace_planes"] = 2;
+                row["workspace_element_type"] = "f32";
+                row["requires_conversion"] = true;
             }
             if (const auto failure = kernel::validate_request(mapped.request)) {
                 stage = "request-validation";
@@ -520,20 +572,22 @@ std::string inspect_catalog(const char* path, bool grouped) {
 
 }
 
-kernel::request load_k0_yaml(const char* path, unsigned solution_index) {
-    return load_catalog_request(path, solution_index, false);
+kernel::request load_k0_yaml(const char* path, unsigned solution_index, k0_yaml_output output) {
+    return load_catalog_request(path, solution_index, output == k0_yaml_output::narrow_split_workspace
+        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary);
 }
 
 kernel::request load_k1_yaml(const char* path, unsigned solution_index) {
-    return load_catalog_request(path, solution_index, true);
+    return load_catalog_request(path, solution_index, catalog_mode::grouped);
 }
 
-std::string inspect_k0_yaml(const char* path) {
-    return inspect_catalog(path, false);
+std::string inspect_k0_yaml(const char* path, k0_yaml_output output) {
+    return inspect_catalog(path, output == k0_yaml_output::narrow_split_workspace
+        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary);
 }
 
 std::string inspect_k1_yaml(const char* path) {
-    return inspect_catalog(path, true);
+    return inspect_catalog(path, catalog_mode::grouped);
 }
 
 }
