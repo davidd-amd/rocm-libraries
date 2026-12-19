@@ -1431,6 +1431,19 @@ GEMM on the W7800. The `scalar-p0-lto-off` image differed at the first
 output of `one-tile`. The exact check stopped before the remaining
 workloads. Slurm cancelled dependent timing job `68902273`.
 
+W7800 diagnostic job `68919179` reproduced the exact comparison failure
+at K=16, 32 and 48 on the same 32×32 output tile. In all three cases
+every differing output rounded to the expected integer, and padding
+matched exactly. The K=16 case uses one WMMA step, so the discrepancy
+already appears before a second reduction step can contribute. The
+exact check still gates gfx1100 timing.
+Job `68919237` compared the original image with a diagnostic image that
+stores the WMMA accumulator directly. Both had the same mismatch counts
+and maximum absolute error at each K. The discrepancy is present before
+epilogue arithmetic. A standalone WMMA check with these signed-integer
+operands would isolate the instruction from K0 operand packing and
+output mapping.
+
 ### Build and check the gfx1100 grouped K1 kernel
 
 K1 uses one 32-lane wave per 16 × 16 tile. The same grouped K1 builders
