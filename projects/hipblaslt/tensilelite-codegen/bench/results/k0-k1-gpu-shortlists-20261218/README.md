@@ -7,7 +7,7 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Time the verified split-accumulator K0 variant. [Alola results](#gfx950-results-on-alola) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Repeat split-accumulator K0 timing to resolve the small difference. [Alola results](#gfx950-results-on-alola) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | Slurm job reached its time limit before producing a completed receipt. | Repeat the comparison with a longer allocation. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
@@ -558,9 +558,21 @@ The linked 64×64 variant with prefetch 1 kept all four MFMA operations
 and both direct-to-LDS loads in the steady loop. The four accumulator
 reads and four writes disappeared from that loop. Both images passed
 the five prefetch fixtures and all 15 workloads on MI350X in job
-`68919166`. The archived runner required a source commit before starting
-timing. Job `68919625` retries the 4096³ comparison with that commit
-recorded and hipBLASLt `63943` as the library reference.
+`68919166`. Job `68919625` completed the 4096³ comparison over
+101 rounds at four launches per sample. The source commit recorded in
+the timing receipt identifies the archived runner. Both images passed
+the timing run's correctness check with hipBLASLt algorithm `63943`.
+
+| Paired comparison | Median GPU time change | Middle half of paired changes |
+| --- | ---: | ---: |
+| Split accumulator vs original LLVM | −1.20% | −1.91% to −0.36% |
+| Identical-image repeat vs original LLVM | +0.23% | −0.78% to +0.90% |
+| Split accumulator vs hipBLASLt `63943` | +176.48% | +173.24% to +179.31% |
+
+
+The candidate's middle half overlaps the identical-image control.
+Keep the PHI change as a prototype pending a repeat that resolves
+the timing difference.
 [Prototype patch](gfx950-split-accumulator-phi.patch) · [LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
 
 ## gfx950 4096³ control
