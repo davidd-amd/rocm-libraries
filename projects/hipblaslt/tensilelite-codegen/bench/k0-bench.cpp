@@ -1,7 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "k0-inputs.hpp"
+#include "stream-k-inputs.hpp"
 
 #include <hip/hip_runtime.h>
 #include <hip/hip_ext.h>
@@ -297,8 +297,247 @@ void hipblaslt_operation::launch(const k0_bench::launch_args& args, hipStream_t 
                           &choice.algo, workspace->address, choice.workspaceSize, stream), "launch installed hipBLASLt");
 }
 
+struct stream_k_guarded_words {
+    static constexpr std::size_t guard = 32;
+    buffer device;
+    std::vector<std::uint32_t> pristine, observed;
+
+    explicit stream_k_guarded_words(std::size_t values, std::uint32_t fill)
+        : device((values + 2 * guard) * sizeof(std::uint32_t)),
+          pristine(values + 2 * guard, fill), observed(pristine.size()) {}
+
+    std::uint64_t address() const {
+        return reinterpret_cast<std::uint64_t>(static_cast<std::uint32_t*>(device.address) + guard);
+    }
+
+    void reset() const {
+        check(hipMemcpy(device.address, pristine.data(), pristine.size() * sizeof(pristine[0]),
+                        hipMemcpyHostToDevice), "reset Stream-K buffer");
+    }
+
+    std::span<const std::uint32_t> read(std::string_view name) {
+        check(hipMemcpy(observed.data(), device.address, observed.size() * sizeof(observed[0]),
+                        hipMemcpyDeviceToHost), "read Stream-K buffer");
+        if (!std::equal(pristine.begin(), pristine.begin() + guard, observed.begin()) ||
+            !std::equal(pristine.end() - guard, pristine.end(), observed.end() - guard))
+            throw std::runtime_error(std::string(name) + " modified an allocation guard");
+        return std::span(observed).subspan(guard, observed.size() - 2 * guard);
+    }
+};
+
+struct row162_pair {
+    unsigned parts;
+    k0_bench::stream_k::row162_reference reference;
+    stream_k_guarded_words workspace;
+    std::array<std::byte, k0_bench::stream_k::segment_bytes> packet;
+
+    row162_pair(const k0_bench::problem& data, const k0_bench::stream_k::row162_case& test,
+                unsigned count, unsigned tiles, std::uint64_t flags)
+        : parts(count), reference(data, count, test.cancellation),
+          workspace(std::size_t{tiles} * count * k0_bench::stream_k::geometry.rows
+                    * k0_bench::stream_k::geometry.columns, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
+        namespace stream_k = tensilelite::stream_k;
+        const auto depth = k0_bench::stream_k::row162_depth;
+        const auto iterations = (data.args.k + depth - 1) / depth;
+        const stream_k::dynamic_words schedule{iterations, tiles * parts, stream_k::hybrid_dynamic | tiles,
+                                               parts, iterations / parts, test.grid};
+        packet = k0_bench::stream_k::pack_launch(data.args, std::as_bytes(std::span(&schedule, 1)), test.grid,
+            stream_k::gfx950_xcc_mapping, flags, workspace.address());
+    }
+};
+
+void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
+                    const k0_bench::stream_k::row162_case& test, int warmups, int rounds) {
+    namespace stream_k = tensilelite::stream_k;
+    constexpr auto tile = k0_bench::stream_k::geometry;
+    constexpr unsigned tile_values = tile.rows * tile.columns;
+    constexpr std::uint32_t unwritten = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
+    constexpr unsigned queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
+    constexpr unsigned arrivals = stream_k::gfx950_queue_count * queue_words;
+    auto data = k0_bench::stream_k::make_row162_problem(test);
+    auto& args = data.args;
+    const auto rows = (args.m + tile.rows - 1) / tile.rows;
+    const auto columns = (args.n + tile.columns - 1) / tile.columns;
+    const auto tiles = rows * columns * args.batches;
+    const auto bytes_a = data.a.size() * sizeof(data.a[0]);
+    const auto bytes_b = data.b.size() * sizeof(data.b[0]);
+    const auto bytes_c = data.c.size() * sizeof(data.c[0]);
+    buffer a(bytes_a), b(bytes_b), c(bytes_c);
+    stream_k_guarded_words d(data.expected.size(), unwritten);
+    constexpr std::array part_counts{2u, 3u, 4u};
+    // Match the host's capacity bound of one flag word per potential partial.
+    stream_k_guarded_words flags(arrivals + tiles * part_counts.back(), 0x40400000u);
+    args.a = reinterpret_cast<std::uint64_t>(a.address);
+    args.b = reinterpret_cast<std::uint64_t>(b.address);
+    args.c = reinterpret_cast<std::uint64_t>(c.address);
+    args.d = d.address();
+    constexpr auto vector_width = k0_bench::stream_k::row162_operand_vector;
+    if ((args.a | args.b) % (vector_width * sizeof(data.a[0]))
+        || args.stride_a % vector_width || args.stride_b % vector_width
+        || args.batch_a % vector_width || args.batch_b % vector_width)
+        throw std::runtime_error("row 162 requires aligned FP16 vector loads");
+    if (flags.address() % stream_k::gfx950_queue_stride)
+        throw std::runtime_error("HIP allocated an unaligned Stream-K flag array");
+    for (unsigned q = 0; q < stream_k::gfx950_queue_count; ++q)
+        flags.pristine[flags.guard + q * queue_words] = 0;
+    std::fill_n(flags.pristine.begin() + flags.guard + arrivals, tiles, 0u);
+    check(hipMemcpy(a.address, data.a.data(), bytes_a, hipMemcpyHostToDevice), "upload Stream-K A");
+    check(hipMemcpy(b.address, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload Stream-K B");
+    check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload Stream-K C");
+
+    std::deque<row162_pair> pairs;
+    for (unsigned parts : part_counts)
+        pairs.emplace_back(data, test, parts, tiles, flags.address());
+    const auto launch = [&](row162_pair& pair, bool llvm, bool timed) {
+        d.reset();
+        flags.reset();
+        pair.workspace.reset();
+        std::size_t bytes = pair.packet.size();
+        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, pair.packet.data(),
+                      HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
+        if (timed)
+            check(hipEventRecord(hip.start, hip.stream), "start Stream-K timing");
+        check(hipExtModuleLaunchKernel(kernels[llvm ? pair.parts - 1 : 0], test.grid * tile.threads, 1, 1,
+                                       tile.threads, 1, 1, 0, hip.stream, nullptr, extra,
+                                       nullptr, nullptr, 0), "launch row 162 Stream-K");
+        if (timed)
+            check(hipEventRecord(hip.stop, hip.stream), "stop Stream-K timing");
+        check(hipStreamSynchronize(hip.stream), "synchronize row 162 Stream-K");
+    };
+
+    const auto verify = [&](row162_pair& pair, bool llvm) {
+        launch(pair, llvm, false);
+        const auto output = d.read("D");
+        const auto workspace = pair.workspace.read("workspace");
+        const auto counters = flags.read("flags");
+        if (!std::equal(counters.begin(), counters.end(), flags.pristine.begin() + flags.guard))
+            throw std::runtime_error("Stream-K failed to restore a queue or arrival counter");
+
+        const auto label = llvm ? "llvm" : "original";
+        for (std::size_t slot = 0; slot < output.size(); ++slot) {
+            const auto batch = static_cast<unsigned>(slot / args.batch_d);
+            const auto in_batch = slot % args.batch_d;
+            const auto col = static_cast<unsigned>(in_batch / args.stride_d);
+            const auto row = static_cast<unsigned>(in_batch % args.stride_d);
+            const auto expected = row < args.m && col < args.n
+                ? std::bit_cast<std::uint32_t>(pair.reference.output(data, batch, row, col)) : unwritten;
+            if (output[slot] != expected)
+                throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
+                    + " " + std::to_string(pair.parts) + " parts differ at D slot " + std::to_string(slot));
+        }
+        for (unsigned output_tile = 0; output_tile < tiles; ++output_tile) {
+            const auto batch = output_tile / (rows * columns);
+            const auto first_row = output_tile % rows * tile.rows;
+            const auto first_col = output_tile / rows % columns * tile.columns;
+            for (unsigned lane_slot = 0; lane_slot < tile_values; ++lane_slot) {
+                const auto ordinal = lane_slot / tile.threads;
+                const auto wave = lane_slot % tile.threads / 64;
+                const auto lane = lane_slot % 64;
+                const auto row = first_row + (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
+                const auto col = first_col + wave / 2 * 16 + lane / 16 * 4 + ordinal / 5;
+                if (row >= args.m || col >= args.n)
+                    continue;
+                for (unsigned part = 0; part < pair.parts; ++part) {
+                    const auto slot = (std::size_t{output_tile} * pair.parts + part) * tile_values + lane_slot;
+                    const auto expected = std::bit_cast<std::uint32_t>(pair.reference.partial(batch, part, row, col));
+                    if (workspace[slot] != expected)
+                        throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
+                            + " " + std::to_string(pair.parts) + " parts differ at workspace slot "
+                            + std::to_string(slot));
+                }
+            }
+        }
+        std::cout << "row162_verified\t" << test.dimensions.name << '\t' << pair.parts << '\t' << label << '\t'
+                  << args.m * args.n * args.batches << '\t' << args.m * args.n * args.batches * pair.parts << '\n';
+    };
+    std::cout << "row162_problem\t" << test.dimensions.name << '\t' << args.m << '\t'
+              << args.n << '\t' << args.k << '\t' << args.batches << '\t' << test.grid << '\n';
+    for (auto& pair : pairs)
+        for (bool llvm : {false, true})
+            verify(pair, llvm);
+    if (!rounds)
+        return;
+
+    check(hipEventCreate(&hip.start), "create Stream-K start event");
+    check(hipEventCreate(&hip.stop), "create Stream-K stop event");
+    for (int round = -warmups; round < rounds; ++round) {
+        const auto index = static_cast<std::size_t>(static_cast<std::int64_t>(round) + warmups);
+        for (std::size_t position = 0; position < pairs.size(); ++position) {
+            auto& pair = pairs[(index + position) % pairs.size()];
+            const bool llvm_first = (index + pair.parts) % 2 != 0;
+            for (bool llvm : {llvm_first, !llvm_first}) {
+                launch(pair, llvm, round >= 0);
+                if (round < 0)
+                    continue;
+                float milliseconds{};
+                check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 162 Stream-K");
+                if (!std::isfinite(milliseconds) || milliseconds <= 0)
+                    throw std::runtime_error("invalid row 162 timing");
+                std::cout << "row162_sample\t" << round << '\t' << position << '\t' << pair.parts << '\t'
+                          << (llvm ? "llvm" : "original") << '\t' << 1000 * milliseconds << '\n';
+            }
+        }
+    }
+    for (auto& pair : pairs)
+        for (bool llvm : {false, true})
+            verify(pair, llvm);
+}
+
+int run_stream_k_row162(int argc, char** argv) {
+    const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
+    if ((action != "verify" || argc != 8) && (action != "time" || argc != 10))
+        throw std::invalid_argument(
+            "expected --stream-k-row162 verify|time ORIGINAL ORIGINAL_SYMBOL SPLIT2 SPLIT3 SPLIT4 [WARMUPS ROUNDS]");
+    const auto read_count = [](std::string_view text) {
+        int count{};
+        const auto* end = text.data() + text.size();
+        const auto [next, error] = std::from_chars(text.data(), end, count);
+        if (error != std::errc{} || next != end || count < 0)
+            throw std::invalid_argument("expected a nonnegative Stream-K repetition count");
+        return count;
+    };
+    const int warmups = action == "time" ? read_count(argv[8]) : 0;
+    const int rounds = action == "time" ? read_count(argv[9]) : 0;
+    if (action == "time" && rounds == 0)
+        throw std::invalid_argument("Stream-K timing requires at least one round");
+
+    check(hipSetDevice(0), "select row 162 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0), "read row 162 device properties");
+    const auto arch = std::string_view(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx950")
+        throw std::runtime_error("row 162 Stream-K requires gfx950");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
+              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
+    const std::array<const char*, 4> symbols{
+        argv[4],
+        "tensilelite_stream_k5_split2_depth128",
+        "tensilelite_stream_k5_split3_depth128",
+        "tensilelite_stream_k5_split4_depth128",
+    };
+    const std::array<const char*, 4> images{argv[3], argv[5], argv[6], argv[7]};
+    std::array<hipFunction_t, 4> kernels{};
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
+        hipModule_t module{};
+        check(hipModuleLoad(&module, images[i]), "load row 162 code object");
+        hip.modules.push_back(module);
+        check(hipModuleGetFunction(&kernels[i], module, symbols[i]), "look up row 162 symbol");
+    }
+    run_row162_case(hip, kernels, k0_bench::stream_k::row162_edge, 0, 0);
+    run_row162_case(hip, kernels, k0_bench::stream_k::row162_dense, warmups, rounds);
+    return 0;
+}
+
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")
+        return run_stream_k_row162(argc, argv);
     if (argc == 2 && std::string_view(argv[1]) == "--list") {
         for (const auto& item : k0_bench::workloads)
             std::cout << item.name << '\n';

@@ -618,6 +618,128 @@ python3 -B bench/gfx90a.py run --batch-timing --time-hipblaslt \
   --output "$out/gfx950-k0-large-63943"
 ```
 
+## Verify and time gfx950 Stream-K row 162
+
+Run on a full gfx950 device with eight XCDs, using the ROCm 7.2.4 LLVM SDK
+and a compatible HIP and hipBLASLt development installation.
+This comparison launches the pinned original hipBLASLt row 162 code object
+directly. It uses the same 216-byte packet, matrices, and workgroup grid
+for each original/LLVM pair. Row 162 is a catalog-local identifier. The
+installed hipBLASLt heuristic can select a different kernel or split count.
+[CPU replay and original artifact hashes](../llvm-coverage-20261219/gfx950-stream-k-four-parts.md)
+
+### Build the six LLVM images and the HIP runner
+
+Run the blocks in the same Bash session from your fork checkout.
+
+```bash
+set -euo pipefail
+git switch codex/tensilelite-llvm-codegen
+git pull --ff-only https://github.com/davidd-amd/rocm-libraries.git codex/tensilelite-llvm-codegen
+repo=$(git rev-parse --show-toplevel)
+cd "$repo/projects/hipblaslt/tensilelite-codegen"
+
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+llvm="$sdk/lib/llvm/bin"
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
+host_cxx=${CXX:-/usr/bin/clang++-20}
+out=$(mktemp -d /tmp/gfx950-stream-k-row162.XXXXXX)
+export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
+
+"$host_cxx" --version | tee "$out/host-cxx.txt"
+"$llvm_config" --version | tee "$out/llvm-config.txt"
+"$llvm/clang++" --version | tee "$out/device-clang.txt"
+grep -F 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$out/device-clang.txt"
+git rev-parse HEAD > "$out/revision.txt"
+
+for lto in OFF ON; do
+  build="$out/build-$lto"
+  mkdir -p "$out/$lto"
+  cmake -S . -B "$build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm_config" \
+    -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
+    -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
+    -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="$lto"
+  cmake --build "$build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-4}"
+  for parts in 2 3 4; do
+    base="$out/$lto/split$parts"
+    "$build/generator-llvm-ordinary" --emit-config "k0-160x32-sk5-split${parts}-depth128" \
+      --target gfx950 --output "$base.s"
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx950 -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+  done
+done
+
+link=()
+for name in amdhip64 hipblaslt; do
+  libdir="$runtime/lib"
+  [[ -f "$libdir/lib$name.so" ]] || libdir="$runtime/lib64"
+  test -f "$libdir/lib$name.so"
+  link+=("-L$libdir" "-Wl,-rpath,$libdir")
+done
+"$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$runtime/include" bench/k0-bench.cpp "${link[@]}" \
+  -lhipblaslt -lamdhip64 -o "$out/k0-bench"
+```
+
+### Prepare the pinned original
+
+Use `uv` to build the pinned writer's Python environment in a separate
+worktree. To use a prebuilt copy from another machine, set
+`ROW162_ORIGINAL` to its path before running this block. The helper
+verifies the code object's hash and prints the ELF symbol in either case.
+
+```bash
+original="$out/original-162.hsaco"
+writer="$out/row162-writer"
+if [[ -n ${ROW162_ORIGINAL:-} ]]; then cp "$ROW162_ORIGINAL" "$original"; fi
+if [[ -f "$original" ]]; then
+  python3 -B bench/prepare-gfx950-stream-k-row162.py --rocm-root "$sdk" \
+    --output "$original" > "$out/original-162.log"
+else
+  git -C "$repo" worktree add --detach "$writer" 507324fffa540b53e9e2d4da45ddce57742c5417
+  (cd "$writer/projects/hipblaslt/tensilelite" && ROCM_PATH="$sdk" uv sync)
+  python3 -B bench/prepare-gfx950-stream-k-row162.py --writer-root "$writer" \
+    --writer-python "$writer/projects/hipblaslt/tensilelite/.venv/bin/python" \
+    --rocm-root "$sdk" --output "$original" > "$out/original-162.log"
+fi
+original_symbol=$(tail -n 1 "$out/original-162.log")
+test -n "$original_symbol"
+```
+
+### Check correctness, then time
+
+The runner checks each original and LLVM image against the same CPU
+reference on a batched edge and cancellation case (321×35×513, batch 2)
+and a dense case (2560×1024×4096). Each part count must pass the workspace,
+final D, guard, and flag checks. The timing command repeats both checks
+before measuring the dense case.
+
+```bash
+for lto in OFF ON; do
+  "$out/k0-bench" --stream-k-row162 verify "$original" "$original_symbol" \
+    "$out/$lto/split2.hsaco" "$out/$lto/split3.hsaco" "$out/$lto/split4.hsaco" \
+    | tee "$out/verify-$lto.tsv"
+done
+
+for lto in OFF ON; do
+  "$out/k0-bench" --stream-k-row162 time "$original" "$original_symbol" \
+    "$out/$lto/split2.hsaco" "$out/$lto/split3.hsaco" "$out/$lto/split4.hsaco" 12 102 \
+    | tee "$out/timing-$lto.partial.tsv"
+  mv "$out/timing-$lto.partial.tsv" "$out/timing-$lto.tsv"
+done
+sha256sum "$original" "$out"/{OFF,ON}/split{2,3,4}.hsaco | tee "$out/images.sha256"
+printf 'Results and provenance in %s\n' "$out"
+```
+
+Compare the LLVM and original times for the same part count in each LTO
+run. Each `row162_sample` line gives the round, pair position, part count,
+implementation, and GPU time in microseconds. The runner rotates launch
+order and excludes buffer initialization and readback from those samples.
+The final timing TSV is published after the post-timing correctness check.
+Keep the verification and timing TSVs with the image hashes and source revision.
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,

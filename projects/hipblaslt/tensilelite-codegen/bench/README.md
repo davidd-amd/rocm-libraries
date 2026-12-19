@@ -9,6 +9,8 @@ for packed and external grouped launches. [Run the full comparison](#verify-k1-a
 
 [Current CPU-verified images and GPU commands](results/k0-k1-cpu-campaign-20261218/README.md)
 
+[gfx950 row 162 correctness and timing](results/k0-k1-gpu-shortlists-20261218/README.md#verify-and-time-gfx950-stream-k-row-162)
+
 ## Sweep GPU kernel techniques
 
 Build the variants on the development CPU or on the GPU host. Run the
