@@ -7,7 +7,7 @@ commands, image checksums, correctness steps and timing commands.
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |
-| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Repeat split-accumulator K0 timing to resolve the small difference. [Alola results](#gfx950-results-on-alola) |
+| MI350X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Split-accumulator repeat was inconclusive at both sample sizes. [Alola results](#gfx950-results-on-alola) |
 | MI355X · gfx950 | 10 K0 + 4 K1 | K0 and standard K1 passed on device. Skewed K1 passed against CPU GEMM. | Compare the verified results. [Alola results](#gfx950-results-on-alola) |
 | gfx1250 | 11 K0 + 10 K1 | CPU-verified images ready. Device and compatible ROCm catalog needed. | Verify K0 and both K1 launch routes, then time the shortlist, including the aligned, skewed and 129-record K1 cases. [Run the bundle](#run-gfx950-or-gfx1250-with-prebuilt-images) |
 
@@ -587,11 +587,20 @@ the timing run's correctness check with hipBLASLt algorithm `63943`.
 | Split accumulator vs hipBLASLt `63943` | +176.48% | +173.24% to +179.31% |
 
 
-The candidate's middle half overlaps the identical-image control.
-Keep the PHI change as a prototype pending a repeat that resolves
-the timing difference. MI350X job `68921715` uses four and 32 launches
-per sample in the same allocation, with identical images and an
-identical-image control at both counts.
+MI350X repeat job `68921715` used the same frozen images and explicit
+hipBLASLt algorithm `63943` for the 4096³ workload. Both sample sizes
+passed all 15 correctness workloads. The runner at `4344feaef23` used
+101 rounds and 10 warmups at each sample size in one allocation.
+
+| Launches per sample | Split accumulator median (middle half) | Identical-image control median (middle half) |
+| ---: | ---: | ---: |
+| 4 | −1.28% (−1.92% to −0.36%) | +0.07% (−0.61% to +0.83%) |
+| 32 | −2.18% (−3.74% to −1.05%) | −0.13% (−2.55% to +2.51%) |
+
+Both columns show paired GPU time changes relative to original LLVM.
+The middle halves overlap at both sample sizes, so the PHI change
+remains a prototype.
+
 [Prototype patch](gfx950-split-accumulator-phi.patch) · [LLVM accumulation loop](../../../llvm-lds-reduction.cpp)
 
 ## gfx950 4096³ control
