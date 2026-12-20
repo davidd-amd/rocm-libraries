@@ -3799,6 +3799,27 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
             auto wrong_n = packet;
             wrong_n.n = columns - 1;
             run_gemm(wrong_n, schedule, 0);
+            if (launch.tail_k) {
+                auto wrong_k = packet;
+                wrong_k.k = launch.padded_operand_stride();
+                run_gemm(wrong_k, schedule, 0);
+
+                auto short_a = packet;
+                short_a.stride_a = k_elements - 1;
+                short_a.batch_a = rows * short_a.stride_a;
+                run_gemm(short_a, schedule, 0);
+                auto short_b = packet;
+                short_b.stride_b = k_elements - 1;
+                short_b.batch_b = columns * short_b.stride_b;
+                run_gemm(short_b, schedule, 0);
+
+                auto wrong_a_batch = packet;
+                ++wrong_a_batch.batch_a;
+                run_gemm(wrong_a_batch, schedule, 0);
+                auto wrong_b_batch = packet;
+                ++wrong_b_batch.batch_b;
+                run_gemm(wrong_b_batch, schedule, 0);
+            }
             using launch_args = decltype(output_args);
             for (const auto stride : {&launch_args::stride_a, &launch_args::stride_b,
                                       &launch_args::stride_c, &launch_args::stride_d}) {
@@ -3865,6 +3886,10 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
                                          + " expected " + std::to_string(expected) + " got " + std::to_string(actual));
         }
     });
+    if (launch.tail_k) {
+        const auto [stride_a, stride_b] = launch.operand_strides();
+        std::cout << "row246 K" << k_elements << " A stride " << stride_a << ", B stride " << stride_b << '\n';
+    }
     if (test.reject_invalid) {
         std::cout << "row246 parallel rejected nonnull flags, wrong split count, invalid dimensions and strides"
                      " and mismatched workspace aliases without writes\n";
@@ -3915,8 +3940,12 @@ int main(int argc, char** argv)
             const auto* launch = row246::find_parallel_profile(name);
             if (launch && (zero ? argc == 6 : !(reject || prefixes) || argc == 5)) {
                 const auto run = [&](const auto& options) {
-                    check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], argc == 6 ? argv[5] : nullptr,
-                                                 *launch, options);
+                    auto shape = *launch;
+                    for (const auto dense : row246::operand_stride_cases(*launch)) {
+                        shape.dense_operands = dense;
+                        check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], argc == 6 ? argv[5] : nullptr,
+                                                     shape, options);
+                    }
                 };
                 test.reject_invalid = reject;
                 if (zero) {
@@ -3924,15 +3953,16 @@ int main(int argc, char** argv)
                         test.alpha = alpha;
                         run(test);
                     }
-                } else if (prefixes && launch->schedule.workgroups > launch->split_count()) {
-                    for (unsigned groups = 1; groups <= launch->schedule.workgroups; groups += launch->split_count()) {
+                } else if (prefixes && (launch->tail_k || launch->schedule.workgroups > launch->split_count())) {
+                    const auto stride = launch->tail_k ? 1 : launch->split_count();
+                    for (unsigned groups = 1; groups <= launch->schedule.workgroups; groups += stride) {
                         test.active_groups = groups;
                         run(test);
                     }
                 } else if (!prefixes) {
                     run(test);
                 } else {
-                    throw std::invalid_argument("row246 prefixes require multiple output tiles");
+                    throw std::invalid_argument("row246 prefixes require multiple tiles or an uneven K split");
                 }
                 return 0;
             }
@@ -4372,8 +4402,8 @@ int main(int argc, char** argv)
             const std::string_view tile_option = positional == 8 ? argv[7] : "16x16";
             if ((output != "f16" && output != "f32") || positional < 6 || positional > 8 ||
                 (depth_option != "32" && depth_option != "64" && depth_option != "128") ||
-                (tile_option != "16x16" && tile_option != "32x16"))
-                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16] [writer-slack]");
+                (tile_option != "16x16" && tile_option != "32x16" && tile_option != "64x16"))
+                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16] [writer-slack]");
             const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
             const auto tile = k1_replay_tile(tile_option, true);
             const auto slack = writer_slack ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
@@ -4809,7 +4839,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

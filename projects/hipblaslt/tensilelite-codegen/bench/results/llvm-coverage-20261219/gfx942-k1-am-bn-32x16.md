@@ -33,7 +33,7 @@ All 12 original images needed 32 bytes of readable A/B allocation slack on eithe
 DepthU128 LLVM includes the accumulator bank in the reported vector register total and uses no private scratch memory in either build. These resource counts are available for selecting device measurements. [Per-row hashes, counts and resources](gfx942-k1-am-bn-32x16.tsv)
 
 
-Both LTO builds add exactly 12 entries in the 16,659-row, 22-file gfx942 grouped census, growing the accepted set from 127 to 139. All 254 earlier catalog assembly comparisons and 20 named K0 and K1 controls are byte-identical. All 36 admitted A-M/B-N row projections pass the focused catalog test in both builds, including deliberate schema mutations. The old 16×16 replay commands retain their exact output. The gfx942 grouped catalog and linked kernel checks pass in both builds. [Prior catalog assembly comparisons](prior-assembly.tsv) [Named control comparisons](named-controls.tsv)
+Both LTO builds add exactly 12 entries in the 16,659-row, 22-file gfx942 grouped census, growing the accepted set from 127 to 139. All 254 earlier catalog assembly comparisons and 20 named K0 and K1 controls are byte-identical. All 36 admitted A-M/B-N row projections pass the focused catalog test in both builds, including deliberate schema mutations. The old 16×16 replay commands retain their exact output. The gfx942 grouped catalog and linked kernel checks pass in both builds. [Prior catalog assembly comparisons](gfx942-k1-am-bn-32x16-prior-assembly.tsv) [Named control comparisons](gfx942-k1-am-bn-32x16-named-controls.tsv)
 
 ## Remaining source scope
 

@@ -22,10 +22,25 @@ struct parallel_profile {
     const char* llvm_main;
     std::string_view converter;
     unsigned converter_groups = 4;
+    unsigned tail_k = 0;
+    std::array<bool, 2> dense_operands{};
 
-    constexpr unsigned k_elements() const { return schedule.iterations_per_tile * block_depth; }
+    constexpr unsigned padded_operand_stride() const { return schedule.iterations_per_tile * block_depth; }
+    constexpr unsigned k_elements() const { return tail_k ? tail_k : padded_operand_stride(); }
+    constexpr std::array<unsigned, 2> operand_strides() const {
+        const auto padded = padded_operand_stride();
+        return {dense_operands[0] ? k_elements() : padded, dense_operands[1] ? k_elements() : padded};
+    }
     constexpr unsigned split_count() const { return schedule.stream_tiles; }
 };
+
+inline constexpr std::array dense_operand_cases{
+    std::array{false, false}, std::array{true, true}, std::array{true, false}, std::array{false, true},
+};
+
+constexpr auto operand_stride_cases(const parallel_profile& profile) {
+    return std::span{dense_operand_cases}.first(profile.tail_k ? dense_operand_cases.size() : 1);
+}
 
 inline constexpr std::array parallel_profiles{
     parallel_profile{"--gfx1250-row246-parallel", {m, n}, {64, 0x04000000u, 0, 8, parts, parts},
@@ -42,6 +57,8 @@ inline constexpr std::array parallel_profiles{
         "tensilelite_stream_k_static_wmma_parallel_32x63_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1", 8},
     parallel_profile{"--gfx1250-row246-parallel63x33", {63, 33}, {64, 0x04000000u, 0, 8, 32, 8},
         "tensilelite_stream_k_static_wmma_parallel_63x33_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1", 9},
+    parallel_profile{"--gfx1250-row246-parallel-k4097", {32, 32}, {65, 0xfc0fc0fdu, 6, 8, 8, 8},
+        "tensilelite_stream_k_static_wmma_parallel_k4097_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1", 4, 4097},
 };
 
 constexpr const parallel_profile* find_parallel_profile(std::string_view option) {
@@ -57,10 +74,11 @@ struct fixture {
     std::vector<std::uint16_t> d;
 
     explicit fixture(const parallel_profile& profile)
-        : a(profile.matrix[0] * profile.k_elements()), b(profile.matrix[1] * profile.k_elements()),
+        : a(profile.matrix[0] * profile.operand_strides()[0]), b(profile.matrix[1] * profile.operand_strides()[1]),
           c(profile.matrix[0] * profile.matrix[1]), workspace(profile.split_count() * c.size()), d(c.size()) {
         const auto [m, n] = profile.matrix;
         const auto k_elements = profile.k_elements();
+        const auto [stride_a, stride_b] = profile.operand_strides();
         const auto split_count = profile.split_count();
         const auto plane = m * n;
         const auto left = [](unsigned part, unsigned row, unsigned endpoint) {
@@ -69,19 +87,45 @@ struct fixture {
         const auto right = [](unsigned part, unsigned row, unsigned col, unsigned endpoint) {
             return float(1 + part + row + 2 * col + 3 * endpoint) / 32;
         };
-        const unsigned part_k = k_elements / split_count;
+        const unsigned base_blocks = profile.schedule.iterations_per_tile / split_count;
+        const unsigned extra_blocks = profile.schedule.iterations_per_tile % split_count;
+        const unsigned full_k = k_elements / block_depth * block_depth;
         // Mark both ends of every interval so a wrong split or a truncated interval changes its plane.
-        for (unsigned part = 0; part < split_count; ++part)
+        for (unsigned part = 0; part < split_count; ++part) {
+            const auto first = (part * base_blocks + std::min(part, extra_blocks)) * block_depth;
+            const auto end = first + (base_blocks + (part < extra_blocks)) * block_depth;
+            const auto full_end = std::min(full_k, end);
             for (unsigned endpoint = 0; endpoint < 2; ++endpoint)
                 for (unsigned row = 0; row < m; ++row) {
-                    const unsigned block = part * part_k + (endpoint ? part_k - m : 0);
-                    a[k_elements * row + block + row] = encode_narrow(left(part, row, endpoint), format);
+                    const unsigned at = (endpoint ? full_end - m : first) + row;
+                    a[stride_a * row + at] = encode_narrow(left(part, row, endpoint), format);
                     for (unsigned col = 0; col < n; ++col) {
                         const auto value = right(part, row, col, endpoint);
-                        b[k_elements * col + block + row] = encode_narrow(value, format);
+                        b[stride_b * col + at] = encode_narrow(value, format);
                         workspace[part * plane + col * m + row] += left(part, row, endpoint) * value;
                     }
                 }
+            // A separate marker proves that the owner processes the partial final block.
+            if (full_k < k_elements && end > full_k)
+                for (unsigned row = 0; row < m; ++row) {
+                    const auto value_a = left(part, row, 2);
+                    a[stride_a * row + full_k] = encode_narrow(value_a, format);
+                    for (unsigned col = 0; col < n; ++col) {
+                        const auto value_b = float(1 + col) / 16;
+                        b[stride_b * col + full_k] = encode_narrow(value_b, format);
+                        workspace[part * plane + col * m + row] += value_a * value_b;
+                    }
+                }
+        }
+        // Padding is mapped but outside logical K. Nonzero padding detects a missing mask.
+        const auto padding = encode_narrow(7.0f, format);
+        const auto fill_padding = [&](std::vector<std::uint16_t>& operand, unsigned extent, unsigned stride) {
+            if (stride > k_elements)
+                for (unsigned index = 0; index < extent; ++index)
+                    std::fill_n(operand.begin() + index * stride + k_elements, stride - k_elements, padding);
+        };
+        fill_padding(a, m, stride_a);
+        fill_padding(b, n, stride_b);
         for (unsigned col = 0; col < n; ++col)
             for (unsigned row = 0; row < m; ++row) {
                 const unsigned slot = m * col + row;
@@ -99,6 +143,7 @@ inline launch_args arguments(std::uint64_t a, std::uint64_t b, std::uint64_t c, 
                              const parallel_profile& profile) {
     const auto [m, n] = profile.matrix;
     const auto k_elements = profile.k_elements();
+    const auto [stride_a, stride_b] = profile.operand_strides();
     launch_args args{};
     args.m = m;
     args.n = n;
@@ -108,9 +153,10 @@ inline launch_args arguments(std::uint64_t a, std::uint64_t b, std::uint64_t c, 
     args.b = b;
     args.c = c;
     args.d = d;
-    args.stride_a = args.stride_b = k_elements;
-    args.batch_a = m * k_elements;
-    args.batch_b = n * k_elements;
+    args.stride_a = stride_a;
+    args.stride_b = stride_b;
+    args.batch_a = m * stride_a;
+    args.batch_b = n * stride_b;
     args.stride_c = args.stride_d = m;
     args.batch_c = args.batch_d = m * n;
     args.alpha = 0.5f;

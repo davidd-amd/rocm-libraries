@@ -2847,6 +2847,7 @@ tree reduction.
 | M32 N32 K6144 | `--gfx1250-row246-parallel12` | 12 | 12 | 48 KiB | 1,024 values | `PostGSU16_VW1` |
 | M32 N32 K8192 | `--gfx1250-row246-parallel16` | 16 | 16 | 64 KiB | 1,024 values | `PostGSU16_VW1` |
 | M64 N64 K4096 | `--gfx1250-row246-parallel64` | 8 | 32 | 128 KiB | 4,096 values | `PostGSU8_VW4` |
+| M32 N32 K4097 | `--gfx1250-row246-parallel-k4097` | 8 | 8 | 32 KiB | 1,024 values | `PostGSU8_VW1` |
 
 Use a HIP runtime and driver that enumerate a gfx1250 device. The runner
 checks the architecture of visible device 0 and prints HIP driver and runtime
@@ -2906,6 +2907,7 @@ compare_row246 k0-64x64-wmma32-static-parallel-kk --gfx1250-row246-parallel64
 compare_row246 k0-96x32-wmma32-static-parallel-kk --gfx1250-row246-parallel96
 compare_row246 k0-32x63-wmma32-static-parallel-kk --gfx1250-row246-parallel63
 compare_row246 k0-63x33-wmma32-static-parallel-kk --gfx1250-row246-parallel63x33
+compare_row246 k0-32x32-wmma32-static-parallel-k4097-kk --gfx1250-row246-parallel-k4097
 ```
 
 The two expected original SHA-256 values are
@@ -2924,8 +2926,17 @@ and microseconds for GEMM plus conversion on the same stream. Transfers and
 initialization precede the timing events. Samples are printed after both arms
 pass the post-timing correctness checks. Compare times within the same round.
 
-The strict HIP build and CPU replay passed for all four profiles with device LTO
-on and off. Device execution and timing await a gfx1250 GPU.
+For `--gfx1250-row246-parallel-k4097`, both actions run four A/B leading stride
+pairs in elements. The pairs are `4160/4160`, `4097/4097`, `4097/4160`, and
+`4160/4097`. The runner loads each main and converter image once. The
+`row246_strides` record identifies the A and B strides for the following
+`row246_problem`, `row246_verified`, and `row246_sample` records. Warmup and
+round counts apply separately to each stride pair. A K4097 timing run publishes
+these records after all four pairs pass. Compare native and LLVM samples
+within the same stride pair and round.
+
+The strict HIP build passed. CPU replay covers all four K4097 stride pairs with
+device LTO on and off. Device execution and timing await a gfx1250 GPU.
 
 ### Prepare gfx1250 images for a hardware comparison
 

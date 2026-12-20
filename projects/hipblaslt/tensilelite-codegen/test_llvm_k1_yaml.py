@@ -687,6 +687,16 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
             (64, 36, 15104, ("0uR2vq5qwxBs", "0uR2vq5pyzxh")),
             (128, 65, 30208, ("0uR2vq5oxaK4", "0uR2vq5pcD3I")),
         )),
+        (64, "f32", "k1-64x16-mfma16-a-m-b-n", (
+            (32, 6, 13824, ("0uR2vq70QJ30", "0uR2vq6zo7bl")),
+            (64, 38, 27648, ("0uR2vq6zQnQc", "0uR2vq6zOcOs")),
+            (128, 67, 55296, ("0uR2vq6xuU39", "0uR2vq6xMfia")),
+        )),
+        (64, "f16", "k1-64x16-mfma16-hhs-a-m-b-n", (
+            (32, 6, 13824, ("0uR2vq5sc1Xt", "0uR2vq5t6K2O")),
+            (64, 38, 27648, ("0uR2vq5qxloo", "0uR2vq5qvZr3")),
+            (128, 67, 55296, ("0uR2vq5ph5LD", "0uR2vq5p8skl")),
+        )),
     )
     path = work / "gfx942-k1-am-bn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
@@ -702,7 +712,11 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
                      for field in reference["args"]],
         }
         for depth, first_index, lds, uids in cohorts:
-            widths = ((8, 8), (1, 8), (8, 1), (1, 1)) if m == 16 else ((8, 4 if depth == 32 else 8), (8, 1))
+            if m == 16:
+                widths = ((8, 8), (1, 8), (8, 1), (1, 1))
+            else:
+                read_b = min(8, depth // (m // 4))
+                widths = ((8, read_b), (8, 1))
             for index, (uid, (read_a, read_b)) in enumerate(zip(uids, widths, strict=True), start=first_index):
                 fixture = typed.replace("DepthU: 64", f"DepthU: {depth}") + f"""Solutions:
 - SolutionIndex: {index}
@@ -732,7 +746,7 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
             ("DepthU: 128", "DepthU: 64"),
             ("DepthU: 128", "DepthU: 256"),
-            (f"MacroTile0: {m}", "MacroTile0: 64"),
+            (f"MacroTile0: {m}", "MacroTile0: 128"),
             ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
             ("GlobalReadVectorWidthB: 1", "GlobalReadVectorWidthB: 2"),

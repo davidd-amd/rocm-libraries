@@ -726,7 +726,7 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
         return profile == grouped_catalog_profile::gfx942_full_typed && n == 16 &&
             matches_catalog_read_widths(depth == 32 ? 4 : 8, 1);
     };
-    if (rectangular) {
+    if (rectangular && profile != grouped_catalog_profile::gfx942_am_bn) {
         if (depth != 32 && depth != 64 && depth != 128)
             throw std::runtime_error("gfx942 K1 64x16 and 16x64 source rows require DepthU 32, 64, or 128");
         const auto [width_a, width_b] = [&] {
@@ -1207,6 +1207,18 @@ const gfx942_am_bn_source_row* find_gfx942_am_bn_row(const k0_yaml_library& libr
         gfx942_am_bn_source_row{37, "0uR2vq6zALyw", cd_format::f32, 64, 8, 1, {32, 16}},
         gfx942_am_bn_source_row{65, "0uR2vq6xb9uV", cd_format::f32, 128, 8, 8, {32, 16}},
         gfx942_am_bn_source_row{66, "0uR2vq6xhDtp", cd_format::f32, 128, 8, 1, {32, 16}},
+        gfx942_am_bn_source_row{6, "0uR2vq5sc1Xt", cd_format::f16, 32, 8, 2, {64, 16}},
+        gfx942_am_bn_source_row{7, "0uR2vq5t6K2O", cd_format::f16, 32, 8, 1, {64, 16}},
+        gfx942_am_bn_source_row{38, "0uR2vq5qxloo", cd_format::f16, 64, 8, 4, {64, 16}},
+        gfx942_am_bn_source_row{39, "0uR2vq5qvZr3", cd_format::f16, 64, 8, 1, {64, 16}},
+        gfx942_am_bn_source_row{67, "0uR2vq5ph5LD", cd_format::f16, 128, 8, 8, {64, 16}},
+        gfx942_am_bn_source_row{68, "0uR2vq5p8skl", cd_format::f16, 128, 8, 1, {64, 16}},
+        gfx942_am_bn_source_row{6, "0uR2vq70QJ30", cd_format::f32, 32, 8, 2, {64, 16}},
+        gfx942_am_bn_source_row{7, "0uR2vq6zo7bl", cd_format::f32, 32, 8, 1, {64, 16}},
+        gfx942_am_bn_source_row{38, "0uR2vq6zQnQc", cd_format::f32, 64, 8, 4, {64, 16}},
+        gfx942_am_bn_source_row{39, "0uR2vq6zOcOs", cd_format::f32, 64, 8, 1, {64, 16}},
+        gfx942_am_bn_source_row{67, "0uR2vq6xuU39", cd_format::f32, 128, 8, 8, {64, 16}},
+        gfx942_am_bn_source_row{68, "0uR2vq6xMfia", cd_format::f32, 128, 8, 1, {64, 16}},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
         return candidate.index == selected.index && candidate.uid == selected.uid;

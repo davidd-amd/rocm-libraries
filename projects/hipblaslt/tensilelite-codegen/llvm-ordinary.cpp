@@ -381,7 +381,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
                  : matches_extent(args.size.m, total_rows, extent.edge_rows),
              parallel ? match(args.size.n, ir.getInt32(parallel_matrix[1]))
                  : matches_extent(args.size.n, total_columns, extent.tail_columns),
-             matches_extent(args.size.k, full_k, config.static_stream_k.tail_k),
+             parallel ? match(args.size.k, ir.getInt32(extent.tail_k.value_or(full_k)))
+                 : matches_extent(args.size.k, full_k, extent.tail_k),
              match(args.size.batches, ir.getInt32(extent.strided_batches)),
              match(word(app::stream_k_word::iterations), ir.getInt32(blocks)),
              match(word(app::stream_k_word::multiplier), ir.getInt32(divider.multiplier)),
@@ -397,11 +398,18 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
          })
         valid = ir.CreateAnd(valid, condition);
     if (wave32) {
+        const bool allow_dense_tail_strides = parallel && extent.tail_k
+            && config.operands.a == kernel::contiguous_axis::reduction
+            && config.operands.b == kernel::contiguous_axis::reduction;
         auto* k_stride = config.static_stream_k.tail_k ? ir.getInt32(full_k) : args.size.k;
         auto* a_stride = config.operands.a == kernel::contiguous_axis::reduction ? k_stride
             : tiles == 1 ? args.size.m : ir.getInt32(total_rows);
+        const auto matches_stride = [&](llvm::Value* stride, llvm::Value* padded) -> llvm::Value* {
+            auto* padded_match = match(stride, padded);
+            return allow_dense_tail_strides ? ir.CreateOr(padded_match, match(stride, args.size.k)) : padded_match;
+        };
         for (auto* condition : {
-                 match(args.a.stride, a_stride), match(args.b.stride, k_stride),
+                 matches_stride(args.a.stride, a_stride), matches_stride(args.b.stride, k_stride),
                  match(args.c.stride, args.size.m), match(args.d.stride, args.size.m),
                  ir.CreateIsNull(args.output.scale), ir.CreateIsNull(args.output.bias),
                  match(args.output.activation, zero),
@@ -410,8 +418,10 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
         if (batched || parallel) {
             const auto [m, n] = parallel_matrix;
             for (auto* condition : {
-                     match(args.a.batch_stride, ir.getInt32(m * full_k)),
-                     match(args.b.batch_stride, ir.getInt32(n * full_k)),
+                     match(args.a.batch_stride, allow_dense_tail_strides
+                         ? ir.CreateMul(args.a.stride, ir.getInt32(m)) : ir.getInt32(m * full_k)),
+                     match(args.b.batch_stride, allow_dense_tail_strides
+                         ? ir.CreateMul(args.b.stride, ir.getInt32(n)) : ir.getInt32(n * full_k)),
                      match(args.c.batch_stride, ir.getInt32(m * n)),
                      match(args.d.batch_stride, ir.getInt32(m * n)),
                  })
@@ -484,6 +494,16 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
         auto* active = region(ir, "stream.k.static.parallel.active");
         ir.CreateCondBr(ir.CreateOr(has_reduction, first_plane), active, done);
         ir.SetInsertPoint(active);
+        if (extent.tail_k) {
+            // Partition scheduled blocks, including the partial last block, before masking to logical K.
+            auto* base = ir.getInt32(base_chunk);
+            auto* extra = ir.getInt32(blocks % splits);
+            auto* rank = lane.split_index;
+            auto* preceding_extras = ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {rank, extra});
+            auto* count = ir.CreateAdd(base, ir.CreateZExt(ir.CreateICmpULT(rank, extra), ir.getInt32Ty()));
+            loop.begin_block = ir.CreateAdd(ir.CreateMul(rank, base), preceding_extras);
+            loop.end_block = ir.CreateAdd(loop.begin_block, count);
+        }
     }
     return {{args, tile, {}, nullptr}, lane};
 }
@@ -1336,6 +1356,8 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                 symbol += "_" + std::to_string(m) + "x" + std::to_string(n);
             } else if (config.static_stream_k.splits_per_tile() != 8)
                 symbol += std::to_string(config.static_stream_k.splits_per_tile());
+            if (config.static_stream_k.tail_k)
+                symbol += "_k" + std::to_string(*config.static_stream_k.tail_k);
             symbol += "_kk";
             break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;

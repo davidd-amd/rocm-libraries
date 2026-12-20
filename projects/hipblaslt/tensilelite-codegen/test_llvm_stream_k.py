@@ -230,12 +230,13 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
     target = "gfx1250"
     large = profile == "parallel16-converter"
     case = profile.removesuffix("-converter")
+    tail = case == "parallel-k4097"
     multi = GFX1250_STATIC_PARALLEL_TILES.get(case)
     tile, width = multi or ("32x32", 1)
     symbol = f"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU{16 if large else 8}_VW{width}"
     suffixes = ("12", "16") if large else ("", "")
     command = [args.program, "--emit-converter"]
-    configuration = f"k0-{tile}-wmma32-static-parallel{{}}-kk"
+    configuration = f"k0-{tile}-wmma32-static-parallel{{}}{'-k4097' if tail else ''}-kk"
     first, second = (work / f"converter-{i}.s" for i in range(2))
     for source, suffix in zip((first, second), suffixes):
         subprocess.run([*command, configuration.format(suffix), "--target", target, "--output", source], check=True)
@@ -284,8 +285,8 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
             assemble(args, main, main_object, target=target)
             main_image = main.with_suffix(".hsaco")
             subprocess.run([args.ld_lld, "-shared", "--no-undefined", main_object, "-o", main_image], check=True)
-            symbol_suffix = f"_{tile}" if multi else suffix
-            fixture_name = case if multi else f"parallel{suffix}"
+            symbol_suffix = f"_{tile}" if multi else "_k4097" if tail else suffix
+            fixture_name = case if multi or tail else f"parallel{suffix}"
             main_launch = [args.rocjitsu_runner, args.rocjitsu_config, main_image,
                            f"tensilelite_stream_k_static_wmma_parallel{symbol_suffix}_kk"]
             fixture = f"--gfx1250-row246-{fixture_name}"
@@ -372,7 +373,7 @@ def verify_gfx1250_static_partials(args, work, profile):
         elif parallel:
             base = "--gfx1250-row246-" + profile.removesuffix("-kk")
             modes = (base, base + "-reject")
-            if multi:
+            if multi or profile == "parallel-k4097-kk":
                 modes += (base + "-prefixes",)
         elif profile == "cross-tile":
             modes += (fixture + "-edge",)
@@ -611,7 +612,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-k4097-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter", "parallel-k4097-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):

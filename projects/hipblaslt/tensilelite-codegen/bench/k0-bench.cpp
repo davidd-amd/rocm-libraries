@@ -1068,6 +1068,112 @@ int run_gfx942_split(int argc, char** argv, bool four_planes) {
     return 0;
 }
 
+struct row246_arm {
+    std::string_view label;
+    hipFunction_t main;
+    hipFunction_t converter;
+};
+
+void run_gfx1250_row246_pair(launch_context& hip, const std::array<row246_arm, 2>& arms,
+                           const k0_bench::gfx1250_row246::parallel_profile& profile,
+                           int warmups, int rounds, std::ostream& out) {
+    namespace row246 = k0_bench::gfx1250_row246;
+    const row246::fixture data(profile);
+    buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
+    buffer c(data.c.size() * sizeof(data.c[0]));
+    stream_k_guarded_u32 workspace(data.workspace.size(), std::bit_cast<std::uint32_t>(row246::poison));
+    const auto d_canary = k0_bench::encode_narrow(row246::poison, row246::format);
+    stream_k_guarded_u16 d(data.d.size(), d_canary);
+    const auto addresses = row246::arguments(reinterpret_cast<std::uint64_t>(a.address),
+        reinterpret_cast<std::uint64_t>(b.address), reinterpret_cast<std::uint64_t>(c.address),
+        d.address(), profile);
+    const auto output = row246::output_dispatch(addresses, workspace.address(), profile);
+    auto conversion = output.after_gemm.value();
+    auto packet = row246::pack_gemm(row246::bind_workspace(addresses, output), workspace.address(), profile.schedule);
+    const auto upload = [](const buffer& target, const auto& input, const char* operation) {
+        check(hipMemcpy(target.address, input.data(), input.size() * sizeof(input[0]), hipMemcpyHostToDevice), operation);
+    };
+    upload(a, data.a, "upload row 246 A");
+    upload(b, data.b, "upload row 246 B");
+    upload(c, data.c, "upload row 246 C");
+
+    const auto main = [&](const row246_arm& variant) {
+        submit_raw_kernel(hip, variant.main, packet.data(), packet.size(), profile.schedule.workgroups, row246::threads,
+                          "launch row 246 main kernel");
+    };
+    const auto convert = [&](const row246_arm& variant) {
+        // HIP fills the implicit AMDHSA arguments after this 128-byte explicit packet.
+        submit_raw_kernel(hip, variant.converter, &conversion.arguments, sizeof(conversion.arguments),
+                          conversion.work_groups, conversion.work_group_size, "launch row 246 converter");
+    };
+    const auto sync = [&] { check(hipStreamSynchronize(hip.stream), "synchronize row 246 stream"); };
+    const auto reset = [&] { workspace.reset(); d.reset(); };
+    const auto stride_label = profile.tail_k
+        ? " A stride " + std::to_string(addresses.stride_a) + ", B stride " + std::to_string(addresses.stride_b)
+        : std::string{};
+    const auto verify_all = [&] {
+        for (const auto& variant : arms) {
+            const auto label = std::string(variant.label) + stride_label;
+            const auto verify_workspace = [&] {
+                const auto values = workspace.read(label + " workspace");
+                for (std::size_t slot = 0; slot < values.size(); ++slot)
+                    if (values[slot] != std::bit_cast<std::uint32_t>(data.workspace[slot]))
+                        throw std::runtime_error(label + " workspace mismatch at slot " + std::to_string(slot));
+            };
+            reset();
+            main(variant);
+            sync();
+            verify_workspace();
+            if (!std::ranges::all_of(d.read(label + " D after main"),
+                                     [d_canary](auto value) { return value == d_canary; }))
+                throw std::runtime_error(label + " main kernel modified final D");
+            convert(variant);
+            sync();
+            verify_workspace();
+            const auto values = d.read(label + " D after conversion");
+            const auto mismatch = std::ranges::mismatch(values, data.d);
+            if (mismatch.in1 != values.end())
+                throw std::runtime_error(label + " D mismatch at slot " + std::to_string(mismatch.in1 - values.begin()));
+            out << "row246_verified\t" << variant.label << '\t' << data.workspace.size()
+                      << '\t' << data.d.size() << '\t' << conversion.symbol << '\n';
+        }
+    };
+    if (profile.tail_k)
+        out << "row246_strides\t" << addresses.stride_a << '\t' << addresses.stride_b << '\n';
+    out << "row246_problem\t" << profile.matrix[0] << '\t' << profile.matrix[1] << '\t' << profile.k_elements()
+              << "\t1\t" << profile.split_count() << '\n';
+    verify_all();
+    if (!rounds)
+        return;
+
+    struct sample { int round; unsigned position; std::string_view label; float microseconds; };
+    std::vector<sample> results;
+    for (int round = -warmups; round < rounds; ++round)
+        for (unsigned position = 0; position < arms.size(); ++position) {
+            const auto order = (static_cast<std::int64_t>(round) + warmups + position) % arms.size();
+            const auto& variant = arms[order];
+            reset();
+            if (round >= 0)
+                check(hipEventRecord(hip.start, hip.stream), "start row 246 pair timing");
+            main(variant);
+            convert(variant);
+            if (round >= 0)
+                check(hipEventRecord(hip.stop, hip.stream), "stop row 246 pair timing");
+            sync();
+            if (round >= 0) {
+                float milliseconds{};
+                check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 246 kernel pair");
+                if (!std::isfinite(milliseconds) || milliseconds <= 0)
+                    throw std::runtime_error("invalid row 246 pair timing");
+                results.push_back({round, position, variant.label, milliseconds * 1000});
+            }
+        }
+    verify_all();
+    for (const auto& result : results)
+        out << "row246_sample\t" << result.round << '\t' << result.position << '\t'
+                  << result.label << '\t' << result.microseconds << '\n';
+}
+
 int run_gfx1250_row246_parallel(int argc, char** argv, const k0_bench::gfx1250_row246::parallel_profile& profile) {
     namespace row246 = k0_bench::gfx1250_row246;
     const auto action = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
@@ -1101,109 +1207,27 @@ int run_gfx1250_row246_parallel(int argc, char** argv, const k0_bench::gfx1250_r
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row 246 stream");
-    const row246::fixture data(profile);
-    buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
-    buffer c(data.c.size() * sizeof(data.c[0]));
-    stream_k_guarded_u32 workspace(data.workspace.size(), std::bit_cast<std::uint32_t>(row246::poison));
-    const auto d_canary = k0_bench::encode_narrow(row246::poison, row246::format);
-    stream_k_guarded_u16 d(data.d.size(), d_canary);
-    const auto addresses = row246::arguments(reinterpret_cast<std::uint64_t>(a.address),
-        reinterpret_cast<std::uint64_t>(b.address), reinterpret_cast<std::uint64_t>(c.address),
-        d.address(), profile);
-    const auto output = row246::output_dispatch(addresses, workspace.address(), profile);
-    auto conversion = output.after_gemm.value();
-    auto packet = row246::pack_gemm(row246::bind_workspace(addresses, output), workspace.address(), profile.schedule);
-    const auto upload = [](const buffer& target, const auto& input, const char* operation) {
-        check(hipMemcpy(target.address, input.data(), input.size() * sizeof(input[0]), hipMemcpyHostToDevice), operation);
-    };
-    upload(a, data.a, "upload row 246 A");
-    upload(b, data.b, "upload row 246 B");
-    upload(c, data.c, "upload row 246 C");
-
-    struct arm {
-        std::string_view label;
-        hipFunction_t main;
-        hipFunction_t converter;
-    };
     const auto load = [&](const char* image, const char* symbol) {
         return load_kernel(hip, image, symbol, "load row 246 code object", "look up row 246 symbol");
     };
     const std::array arms{
-        arm{"native", load(argv[3], argv[4]), load(argv[5], conversion.symbol.data())},
-        arm{"llvm", load(argv[6], profile.llvm_main), load(argv[7], conversion.symbol.data())},
+        row246_arm{"native", load(argv[3], argv[4]), load(argv[5], profile.converter.data())},
+        row246_arm{"llvm", load(argv[6], profile.llvm_main), load(argv[7], profile.converter.data())},
     };
-    const auto main = [&](const arm& variant) {
-        submit_raw_kernel(hip, variant.main, packet.data(), packet.size(), profile.schedule.workgroups, row246::threads,
-                          "launch row 246 main kernel");
-    };
-    const auto convert = [&](const arm& variant) {
-        // HIP fills the implicit AMDHSA arguments after this 128-byte explicit packet.
-        submit_raw_kernel(hip, variant.converter, &conversion.arguments, sizeof(conversion.arguments),
-                          conversion.work_groups, conversion.work_group_size, "launch row 246 converter");
-    };
-    const auto sync = [&] { check(hipStreamSynchronize(hip.stream), "synchronize row 246 stream"); };
-    const auto reset = [&] { workspace.reset(); d.reset(); };
-    const auto verify_all = [&] {
-        for (const auto& variant : arms) {
-            const auto label = std::string(variant.label);
-            const auto verify_workspace = [&] {
-                const auto values = workspace.read(label + " workspace");
-                for (std::size_t slot = 0; slot < values.size(); ++slot)
-                    if (values[slot] != std::bit_cast<std::uint32_t>(data.workspace[slot]))
-                        throw std::runtime_error(label + " workspace mismatch at slot " + std::to_string(slot));
-            };
-            reset();
-            main(variant);
-            sync();
-            verify_workspace();
-            if (!std::ranges::all_of(d.read(label + " D after main"),
-                                     [d_canary](auto value) { return value == d_canary; }))
-                throw std::runtime_error(label + " main kernel modified final D");
-            convert(variant);
-            sync();
-            verify_workspace();
-            const auto values = d.read(label + " D after conversion");
-            const auto mismatch = std::ranges::mismatch(values, data.d);
-            if (mismatch.in1 != values.end())
-                throw std::runtime_error(label + " D mismatch at slot " + std::to_string(mismatch.in1 - values.begin()));
-            std::cout << "row246_verified\t" << variant.label << '\t' << data.workspace.size()
-                      << '\t' << data.d.size() << '\t' << conversion.symbol << '\n';
-        }
-    };
-    std::cout << "row246_problem\t" << profile.matrix[0] << '\t' << profile.matrix[1] << '\t' << profile.k_elements()
-              << "\t1\t" << profile.split_count() << '\n';
-    verify_all();
-    if (!rounds)
-        return 0;
 
-    check(hipEventCreate(&hip.start), "create row 246 start event");
-    check(hipEventCreate(&hip.stop), "create row 246 stop event");
-    struct sample { int round; unsigned position; std::string_view label; float microseconds; };
-    std::vector<sample> results;
-    for (int round = -warmups; round < rounds; ++round)
-        for (unsigned position = 0; position < arms.size(); ++position) {
-            const auto order = (static_cast<std::int64_t>(round) + warmups + position) % arms.size();
-            const auto& variant = arms[order];
-            reset();
-            if (round >= 0)
-                check(hipEventRecord(hip.start, hip.stream), "start row 246 pair timing");
-            main(variant);
-            convert(variant);
-            if (round >= 0)
-                check(hipEventRecord(hip.stop, hip.stream), "stop row 246 pair timing");
-            sync();
-            if (round >= 0) {
-                float milliseconds{};
-                check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 246 kernel pair");
-                if (!std::isfinite(milliseconds) || milliseconds <= 0)
-                    throw std::runtime_error("invalid row 246 pair timing");
-                results.push_back({round, position, variant.label, milliseconds * 1000});
-            }
-        }
-    verify_all();
-    for (const auto& result : results)
-        std::cout << "row246_sample\t" << result.round << '\t' << result.position << '\t'
-                  << result.label << '\t' << result.microseconds << '\n';
+    if (rounds) {
+        check(hipEventCreate(&hip.start), "create row 246 start event");
+        check(hipEventCreate(&hip.stop), "create row 246 stop event");
+    }
+    std::ostringstream stride_results;
+    std::ostream& out = profile.tail_k ? static_cast<std::ostream&>(stride_results) : std::cout;
+    auto shape = profile;
+    for (const auto dense : row246::operand_stride_cases(profile)) {
+        shape.dense_operands = dense;
+        run_gfx1250_row246_pair(hip, arms, shape, warmups, rounds, out);
+    }
+    if (profile.tail_k)
+        std::cout << stride_results.str();
     return 0;
 }
 

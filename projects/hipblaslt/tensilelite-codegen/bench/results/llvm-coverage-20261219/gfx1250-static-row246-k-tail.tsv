@@ -1,0 +1,3 @@
+profile	lto	stride_pairs	workgroup_prefixes_per_pair	workspace_values	d_values	hsaco_sha256	converter_hsaco_sha256	status
+k0-32x32-wmma32-static-parallel-k4097-kk	OFF	4	8	32768	4096	e096db5d746374d1ade5728ae49b82bbe7aabbe19d191c03021cce75d66462a2	101ae63db6fc8edcfd2bf93d58461b71a4841cc79d5459e88d9f61d756839d9e	pass
+k0-32x32-wmma32-static-parallel-k4097-kk	ON	4	8	32768	4096	6e7e4f8799bd9ecb0434892cc0705d4db99a14084dcf6ace2db36dd105d8bc06	e73144eea7abdf6f8955f4d1ef7e56eecda8a754177d6007768268ee401ddf8b	pass
