@@ -44,6 +44,12 @@ adds the B-only and A+B staging choices to the same comparison. The
 [gfx950 K-contiguous B checks](../llvm-coverage-20261219/gfx950-stream-k-layout-device.md)
 cover rows 158 and 169. GPU results are pending.
 
+The [gfx950 row 165 workspace check](../llvm-coverage-20261219/gfx950-stream-k-hhs-workspace-device.md)
+compares the pinned writer with LLVM's scalar and vector workspace paths.
+Both alignment cases must pass before any aligned timing samples. The MI210
+five-arm recipe also accepts prefetch 1 and records each prefetch depth
+in its own cohort.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

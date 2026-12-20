@@ -8,6 +8,7 @@ runtime=${ROCM_PATH:-/opt/rocm}
 llvm=${LLVM_BIN:-"$runtime/lib/llvm/bin"}
 host_cxx=${CXX:-/usr/bin/clang++-20}
 compare_b=${COMPARE_B_STAGING:-0}
+prefetch=${PREFETCH_GLOBAL_READ:-2}
 mode_flag=--gfx90a-register128
 default_rounds=18
 default_receipt=gfx90a-k1-register128.tsv
@@ -22,11 +23,26 @@ case $compare_b in
     ;;
   *) echo "COMPARE_B_STAGING must be 0 or 1" >&2; exit 2 ;;
 esac
+prefetch_args=()
+case $prefetch in
+  0|1)
+    if [[ $compare_b != 1 ]]; then
+      echo "PREFETCH_GLOBAL_READ=$prefetch requires COMPARE_B_STAGING=1" >&2
+      exit 2
+    fi
+    prefetch_args=(--prefetch "$prefetch")
+    default_receipt="gfx90a-k1-pgr${prefetch}.tsv"
+    ;;
+  2) ;;
+  *) echo "PREFETCH_GLOBAL_READ must be 0, 1, or 2" >&2; exit 2 ;;
+esac
 receipt=${REGISTER128_REFERENCE_TSV:-"$recipe/$default_receipt"}
 llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
-out=$(mktemp -d "${TMPDIR:-/tmp}/gfx90a-k1-register128.XXXXXX")
+out=$(mktemp -d "${TMPDIR:-/tmp}/gfx90a-k1-pgr${prefetch}.XXXXXX")
 export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
-echo "Writing receipts to $out"
+printf 'prefetch_global_read\tstaging_comparison\tnative_solution_index\treference_manifest\n%s\t%s\t2\t%s\n' \
+  "$prefetch" "$mode_flag" "${receipt##*/}" > "$out/cohort.tsv"
+echo "Writing prefetch $prefetch receipts to $out"
 
 catalog_pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
 logic=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full
@@ -80,15 +96,19 @@ for lto in off on; do
     -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_ENABLE_LLVM_LTO="${lto^^}"
   cmake --build "$out/build-$lto" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
   gen="$out/build-$lto/generator-llvm-ordinary"
-  "$gen" --emit-k1-yaml "$out/catalog.yaml" --output "$out/$lto/scalar.s" \
-    --launch-abi standalone-v3 --solution-index 2
   emit=("$gen" --emit-config k1-32x32-mfma16 --target gfx90a --output)
-  "${emit[@]}" "$out/$lto/scalar-repeat.s" --operand-layout b-k
+  if [[ $prefetch == 2 ]]; then
+    "$gen" --emit-k1-yaml "$out/catalog.yaml" --output "$out/$lto/scalar.s" \
+      --launch-abi standalone-v3 --solution-index 2
+  else
+    "${emit[@]}" "$out/$lto/scalar.s" "${prefetch_args[@]}" --operand-layout b-k
+  fi
+  "${emit[@]}" "$out/$lto/scalar-repeat.s" "${prefetch_args[@]}" --operand-layout b-k
   for label in "${labels[@]:1}"; do
     copy=register128
     [[ $label == wide ]] || copy+="-$label"
-    "${emit[@]}" "$out/$lto/$label.s" --operand-layout b-k --lds-copy "$copy"
-    "${emit[@]}" "$out/$lto/$label-repeat.s" --operand-layout b-k --lds-copy "$copy"
+    "${emit[@]}" "$out/$lto/$label.s" "${prefetch_args[@]}" --operand-layout b-k --lds-copy "$copy"
+    "${emit[@]}" "$out/$lto/$label-repeat.s" "${prefetch_args[@]}" --operand-layout b-k --lds-copy "$copy"
   done
   for label in "${labels[@]}"; do
     for repeat in '' -repeat; do
@@ -99,7 +119,20 @@ for lto in off on; do
     for ext in s o hsaco; do cmp "$out/$lto/$label.$ext" "$out/$lto/$label-repeat.$ext"; done
   done
 done
-if [[ $compare_b == 1 ]]; then
+if [[ $prefetch != 2 ]]; then
+  awk -F '\t' -v depth="$prefetch" 'NR == 1 {
+    if ($1 != "lto" || $2 != "prefetch" || $3 != "arm" || $6 != "hsaco_sha256") exit 1
+    next
+  }
+  $2 == depth {
+    lto = tolower($1)
+    if (lto !~ /^(off|on)$/ || $3 !~ /^(scalar|a|b|ab)$/ || seen[lto,$3]++) exit 1
+    arm = ($3 == "a" ? "wide" : $3)
+    printf "%s  %s/%s.s\n%s  %s/%s.o\n%s  %s/%s.hsaco\n", $4, lto, arm, $5, lto, arm, $6, lto, arm
+    ++verified
+  }
+  END { if (verified != 8) exit 1 }' "$receipt" > "$out/generator.sha256"
+elif [[ $compare_b == 1 ]]; then
   awk -F '\t' 'NR == 1 {
     if ($1 != "device_lto" || $2 != "arm" || $5 != "image_sha256") exit 1
     next
@@ -138,7 +171,12 @@ if [[ ${PREPARE_ONLY:-0} != 1 ]]; then
     expected_marker=verification_complete
     [[ $mode == verify ]] || expected_marker=postverification_complete
     log="$out/$lto-$mode.tsv"
-    "$out/k1-bench" "$mode_flag" "$mode" "${images[@]}" "$@" | tee "$log.incomplete"
+    {
+      if [[ $compare_b == 1 ]]; then
+        printf 'cohort\tgfx90a-row-2\tprefetch_global_read\t%s\tdevice_lto\t%s\n' "$prefetch" "$lto"
+      fi
+      "$out/k1-bench" "$mode_flag" "$mode" "${images[@]}" "$@"
+    } | tee "$log.incomplete"
     grep -Fqx "$expected_marker" "$log.incomplete"
     mv "$log.incomplete" "$log"
   }

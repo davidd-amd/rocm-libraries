@@ -102,19 +102,25 @@ void check_five_arm_workloads() {
     constexpr std::array alignment{
         std::array{true, true}, std::array{false, true}, std::array{true, false}, std::array{true, true},
     };
+    const auto check = [](const k0_bench::workload& workload, unsigned extent, unsigned expected_k,
+                          std::array<bool, 2> expected_alignment) {
+        k0_bench::problem problem(workload);
+        k0_bench::pack_operands(problem, workload, k1_bench::gfx90a_register128.kernel.operands);
+        const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
+        const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
+                                aligned(problem.args.stride_b, workload.shift_b)};
+        if (actual != expected_alignment || problem.args.m != extent || problem.args.n != extent ||
+            problem.args.k != expected_k)
+            throw std::runtime_error("incorrect dimensions or alignment for gfx90a staging fixture");
+    };
     for (std::size_t cohort = 0; cohort < alignment.size(); ++cohort) {
-        for (const auto& workload : k1_bench::gfx90a_register128_five_timing[cohort]) {
-            k0_bench::problem problem(workload);
-            k0_bench::pack_operands(problem, workload, k1_bench::gfx90a_register128.kernel.operands);
-            const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
-            const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
-                                    aligned(problem.args.stride_b, workload.shift_b)};
-            const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
-            if (actual != alignment[cohort] || problem.args.m != 64 || problem.args.n != 64 ||
-                problem.args.k != expected_k)
-                throw std::runtime_error("incorrect dimensions or alignment for gfx90a staging timing cohort");
-        }
+        const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
+        for (const auto& workload : k1_bench::gfx90a_register128_five_timing[cohort])
+            check(workload, 64, expected_k, alignment[cohort]);
     }
+    const auto& long_checks = k1_bench::gfx90a_register128_long_checks;
+    check(long_checks[0], 32, 224, {true, true});
+    check(long_checks[1], 32, 225, {true, true});
 }
 
 }

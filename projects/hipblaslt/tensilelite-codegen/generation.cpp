@@ -151,6 +151,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_64x32_hhs_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_128x32_hhs_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_128x32_hhs_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_128x32_hhs_vector_workspace_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_128x32_hhs_vector_workspace_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -383,18 +385,19 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "Mixed FP8 requires a named gfx942 FP16/FNUZ configuration and its launch schema"};
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    const auto k1_prefetch = config.prefetch_global_read.value_or(app::k1_prefetch);
     const bool k1_register128 = selection.id == configuration_id::k1 &&
         config.depth_u == 32 && config.ab == ab_format::f16 && config.cd == cd_format::f32 &&
         config.epilogue == epilogue_fields::scale_bias_activation &&
         register_128_copy(config.operand_copy) &&
-        config.prefetch_global_read.value_or(app::k1_prefetch) == app::k1_prefetch &&
         config.tail_staging == lds_tail_staging::scalar && !config.enable_bf16_bias;
     const bool gfx942_k1_register128 = k1_register128 && selection.processor == target::gfx942 &&
         selection.solution_index == app::k1_request.solution_index && config.operands == operand_layout{} &&
-        config.operand_copy == lds_operand_copy::register_128;
+        config.operand_copy == lds_operand_copy::register_128 && k1_prefetch == app::k1_prefetch;
     const bool gfx90a_k1_register128 = k1_register128 && selection.processor == target::gfx90a &&
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
-        config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction};
+        config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
+        k1_prefetch <= global_read_prefetch::two_blocks_ahead;
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;

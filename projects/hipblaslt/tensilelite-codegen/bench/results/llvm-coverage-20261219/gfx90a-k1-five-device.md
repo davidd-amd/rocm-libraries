@@ -4,22 +4,26 @@ The five-arm runner is ready for MI210. One pinned TensileLite writer image and 
 
 ## Run on MI210
 
-From the ROCm Libraries checkout, use the ROCm 7.2.4 developer SDK pinned to AMD LLVM `f58b06dce1f9c15707c5f808fd002e18c2accf7e` and host Clang 20.1.2. Keep the script, writer helper and two reference TSVs together. Point `GFX90A_ROW2_ORIGINAL` to the pinned writer image, or set `WRITER_TENSILELITE` and `WRITER_PYTHON` for the helper to generate it. The helper was verified with Python 3.12 and `rocisa` source from `507324fffa540b53e9e2d4da45ddce57742c5417`.
+From the ROCm libraries checkout, use the ROCm 7.2.4 developer SDK pinned to AMD LLVM `f58b06dce1f9c15707c5f808fd002e18c2accf7e` and host Clang 20.1.2. Point `GFX90A_ROW2_ORIGINAL` to the pinned writer image, or set `WRITER_TENSILELITE` and `WRITER_PYTHON` so the script can rebuild it. The writer helper was verified with Python 3.12 and `rocisa` source from `507324fffa540b53e9e2d4da45ddce57742c5417`.
 
 ```sh
 export ROCM_PATH=/opt/rocm
 export CXX=/usr/bin/clang++-20
 export GFX90A_ROW2_ORIGINAL=/absolute/path/to/original.hsaco
-repo=$(git rev-parse --show-toplevel)
-recipe="$repo/projects/hipblaslt/tensilelite-codegen/bench/results/llvm-coverage-20261219"
-COMPARE_B_STAGING=1 HIP_DEVICE=0 bash "$recipe/gfx90a-k1-register128-mi210.sh"
+recipe=projects/hipblaslt/tensilelite-codegen/bench/results/llvm-coverage-20261219
+
+COMPARE_B_STAGING=1 PREFETCH_GLOBAL_READ=2 HIP_DEVICE=0 bash "$recipe/gfx90a-k1-register128-mi210.sh"
+COMPARE_B_STAGING=1 PREFETCH_GLOBAL_READ=1 HIP_DEVICE=0 bash "$recipe/gfx90a-k1-register128-mi210.sh"
+COMPARE_B_STAGING=1 PREFETCH_GLOBAL_READ=0 HIP_DEVICE=0 bash "$recipe/gfx90a-k1-register128-mi210.sh"
 ```
 
-The script checks catalog row 2 and the original image by SHA-256, builds both LTO modes with the same input and backend settings, and checks expected assembly, object and image hashes for all eight LLVM artifacts. Both builds must pass all device verification cases before the first timing command. `VERIFY_ONLY=1` ends after device verification. `PREPARE_ONLY=1` builds and checks artifacts for a host without a GPU. Omit `COMPARE_B_STAGING=1` to run the existing native/scalar/A-only comparison.
+Prefetch depth 2 is the default. Each command uses its selected prefetch depth for all four LLVM arms and the same pinned TensileLite writer image for catalog row 2. Each command builds both LTO modes and checks all 24 assembly, object and code-object hashes against its manifest. Both LTO builds must pass device correctness before timing. `VERIFY_ONLY=1` ends after that check. `PREPARE_ONLY=1` builds and validates the artifacts on the host. The existing native/scalar/A-only comparison runs with `COMPARE_B_STAGING=0` at the default prefetch depth.
+
+The recipe writes a separate directory and `cohort.tsv` for each invocation. Each five-arm verification and timing file also records its prefetch depth and LTO mode. Report prefetch 0, 1 and 2 latencies as separate cohorts. The common native image gives each cohort a reference. A direct prefetch-depth comparison needs a single device run that interleaves both depths on the same uploaded buffers and inputs.
 
 ## What is measured
 
-The five arms share the same loaded inputs and launch records. Each runs all nine single-workload checks and all four 80-record groups on the packed and external routes before and after timing. Each D value, padding slot and guard is checked against the CPU fixture. The runner verifies that the kernel leaves the argument records intact.
+The five arms share the same loaded inputs and launch records. Each runs all eleven single-workload checks and all four 80-record groups on the packed and external routes before and after timing. K224 drives seven full blocks. K225 drives the same blocks plus a one-element drain with 16-byte A and B strides. Both are correctness checks. Each D value, padding slot and guard is checked against the CPU fixture. The runner verifies that the kernel leaves the argument records intact.
 
 | Timed cohort | A-only uses wide loads | B-only uses wide loads | A+B uses wide loads |
 | --- | --- | --- | --- |
@@ -32,4 +36,4 @@ Each 20-round cycle puts every image in each of five positions four times. Every
 
 ## Verified locally
 
-The HIP runner built with the real ROCm headers and libraries. The C++ fixture test checks the complete order cycle at compile time and the packed alignment of all 320 timed records at runtime. The preparation command built both LLVM modes and checked all 24 assembly, object and code-object hashes. The shared rocJitsu cases matched all 26 case/route combinations for each of the nine linked images, including 2,641,792 D values and 307,026 untouched padding slots per image. The MI210 launches and timing require the physical device.
+The HIP runner built with the real ROCm headers and libraries. The C++ fixture test checks the complete order cycle at compile time and checks the packed strides for all 320 timed records and both long correctness cases. Each preparation command checks 24 artifact hashes with the same pinned original. The pinned original and all twenty-four LLVM images passed the same 30 shared rocJitsu case and route combinations, including 2,645,888 D values and 308,018 untouched padding slots per image. The device correctness and timing checks still need MI210.

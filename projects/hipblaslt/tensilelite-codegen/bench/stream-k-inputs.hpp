@@ -100,6 +100,7 @@ enum class block_depth : unsigned { k32 = 32, k64 = 64, k128 = 128 };
 
 enum class fixture_data { periodic, cancellation, workspace_markers };
 enum class fixture_epilogue { alpha_beta, relu_fp32_bias, relu_fp16_bias };
+enum class workspace_alignment { align16, offset4 };
 
 struct matrix_formats {
     tensilelite::codegen::k0_output_format inputs = tensilelite::codegen::k0_output_format::f16;
@@ -112,7 +113,13 @@ struct verification_case {
     fixture_data inputs;
     block_depth depth = block_depth::k128;
     fixture_epilogue epilogue = fixture_epilogue::alpha_beta;
+    workspace_alignment workspace = workspace_alignment::align16;
 };
+
+constexpr unsigned workspace_front_guard(const verification_case& test)
+{
+    return device_guard_words + (test.workspace == workspace_alignment::offset4);
+}
 
 inline constexpr verification_case row162_edge{
     {"row162-cancellation-edge", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, fixture_data::cancellation};
@@ -223,6 +230,14 @@ inline constexpr catalog_profile row162_bss{
         verification_case{{"row162-bss-batched-edge-k-tail", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
     }, scalar_160x32, bss_formats};
+inline constexpr catalog_profile row165{
+    4, std::array{
+        verification_case{{"row165-aligned-markers", 256, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row165-offset4-batched-edge", 257, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp16_bias,
+                          workspace_alignment::offset4},
+    }, packed_128x32, hhs_formats};
 inline constexpr catalog_profile row174{
     4, std::array{
         verification_case{{"row174-aligned-markers", 128, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
@@ -257,6 +272,8 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row161;
     if (row == "162-bss")
         return &row162_bss;
+    if (row == "165")
+        return &row165;
     if (row == "166")
         return &row166;
     if (row == "169")

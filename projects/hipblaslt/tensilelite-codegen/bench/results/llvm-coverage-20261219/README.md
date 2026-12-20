@@ -21,7 +21,7 @@ and 175 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
 legacy build with LLVM code generation disabled passed all 82 CTests. The
 gfx1250 StaticGrid, gfx950 Stream-K and gfx90a/gfx942 grouped additions
-passed 25 focused CTests in each LTO build.
+passed 29 focused CTests in each LTO build.
 
 ## Shared builders
 
@@ -81,7 +81,13 @@ across all 128 threads. The same table defines CLI help, dispatch and
 validation for the named requests. [Component-major workspace proof](gfx1250-static-row246.md)
 The same map works for two output tiles, including a partial second tile
 and separate and combined K/N tails.
-[Two output tiles](gfx1250-static-row246-cross.md) · [K/N masks and workspace zeros](gfx1250-static-row246-tails.md)
+[Two output tiles](gfx1250-static-row246-cross.md) · [K/N masks and workspace zeros](gfx1250-static-row246-tails.md) · [Whole and split tiles](gfx1250-static-row246-mixed-whole.md)
+
+The shared traversal also covers row 246 at its exact Equality shape.
+With 4,096 strided batches, it visits 4,092 whole batches and then
+performs the four Stream-K batches. Each LTO build matches 4,194,304
+native FP16 outputs and both peer workspace planes.
+[Exact Equality launch](gfx1250-static-row246-equality.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -199,6 +205,12 @@ Row 158 makes M contiguous for A. Both LTO modes match native D and
 FP32 partials. [HSS row 169](gfx950-stream-k-hss-row169.md) · [HSS row 158](gfx950-stream-k-hss-row158.md) · [Device correctness](gfx950-stream-k-layout-device.md)
 HHS row 165 reuses the four-value workspace layout for a 128×32 tile
 and the existing FP16 C/D path. [HHS row 165](gfx950-stream-k-hhs-row165.md)
+
+An opt-in workspace variant for that row uses vector loads and stores
+with lane shuffles. It matches the scalar fold, flags and typed output.
+The emitted shuffle and wait counts also rise, so the recipe compares
+both generated kernels with the pinned writer on hardware.
+[Vector workspace evidence](gfx950-stream-k-hhs-workspace-vector.md) · [Device check](gfx950-stream-k-hhs-workspace-device.md)
 
 [HHS row 161](gfx950-stream-k-hhs-row161.md) · [HHS row 174](gfx950-stream-k-hhs-row174.md) · [Typed device check](gfx950-stream-k-typed-device.md)
 
@@ -335,6 +347,12 @@ indices. This keeps the reduction's reads and launch ABI intact.
 The B-only and A+B options add LDS writes. GPU timing will show the
 cost of those writes against the wider global loads.
 [Instruction and correctness evidence](gfx90a-k1-b-wide.md) · [Five-arm MI210 recipe](gfx90a-k1-five-device.md)
+
+The same staging paths use zero, one or two blocks of prefetch. Each
+hardware run compares native, scalar, A-only, B-only and A+B at one
+prefetch depth on the same inputs. The recipe identifies each timing
+cohort by depth and LTO mode.
+[Prefetch 0 evidence](gfx90a-k1-pgr0.md) · [Prefetch 1 evidence](gfx90a-k1-pgr1.md)
 
 The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
 selects the 32×32 K/K operand configuration with the original 144-byte

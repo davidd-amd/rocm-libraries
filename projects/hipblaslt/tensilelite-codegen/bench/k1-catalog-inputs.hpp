@@ -179,15 +179,25 @@ inline constexpr auto gfx90a_register128_five_timing = [] {
     return cohorts;
 }();
 
+inline constexpr std::array gfx90a_register128_long_checks{
+    k0_bench::workload{"aligned-k224", 32, 32, 224, 1, 0, 0, 0, 0, -0.5f},
+    k0_bench::workload{"aligned-stride-k225-tail", 32, 32, 225, 1, 4, 4, 0, 0, -0.5f},
+};
+
 inline constexpr auto gfx90a_register128_five_cases = [] {
     constexpr std::array names{"aligned-80-records", "unaligned-a-80-records",
                               "unaligned-b-80-records", "k-tail-80-records"};
     constexpr auto singles = gfx90a_register128_singles.size();
-    std::array<register128_case, singles + names.size()> cases{};
+    constexpr auto long_checks = gfx90a_register128_long_checks.size();
+    std::array<register128_case, singles + long_checks + names.size()> cases{};
     for (std::size_t i = 0; i < singles; ++i)
         cases[i] = gfx90a_register128_cases[i];
+    for (std::size_t i = 0; i < long_checks; ++i) {
+        const auto& workload = gfx90a_register128_long_checks[i];
+        cases[singles + i] = {workload.name, {&workload, 1}};
+    }
     for (std::size_t i = 0; i < names.size(); ++i)
-        cases[singles + i] = {names[i], gfx90a_register128_five_timing[i], true};
+        cases[singles + long_checks + i] = {names[i], gfx90a_register128_five_timing[i], true};
     return cases;
 }();
 

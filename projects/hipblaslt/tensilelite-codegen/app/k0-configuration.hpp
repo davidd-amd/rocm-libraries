@@ -438,6 +438,13 @@ inline constexpr auto k0_stream_k_split4_128x32_hhs_configuration =
     stream_k_hhs_output(k0_stream_k_split4_128x32_configuration);
 inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_request{
     kernel::target::gfx950,105,k0_stream_k_split4_128x32_hhs_configuration};
+inline constexpr auto k0_stream_k_split4_128x32_hhs_vector_workspace_configuration = [] {
+    auto config = k0_stream_k_split4_128x32_hhs_configuration;
+    config.workspace_memory = kernel::stream_k_workspace_memory::packed_vector;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_vector_workspace_request{
+    kernel::target::gfx950,106,k0_stream_k_split4_128x32_hhs_vector_workspace_configuration};
 inline constexpr auto k0_stream_k_split4_hhs_configuration =
     stream_k_hhs_output(k0_stream_k_dynamic_split4_depth128_configuration);
 inline constexpr auto k0_stream_k_split4_64x32_hhs_configuration =
@@ -610,6 +617,26 @@ inline constexpr auto k0_32x32_wmma32_static_cross_tile_tails_kk_configuration =
 inline constexpr kernel::request k0_32x32_wmma32_static_cross_tile_tails_kk_request{
     kernel::target::gfx1250, 25, k0_32x32_wmma32_static_cross_tile_tails_kk_configuration};
 
+inline constexpr auto k0_32x32_wmma32_static_mixed_whole_kk_configuration = [] {
+    auto config = k0_32x32_wmma32_static_cross_tile_kk_configuration;
+    config.stream_k_parts = kernel::stream_k_part_count::two;
+    config.static_stream_k = {
+        .tiles = 3, .workspace = kernel::wmma_workspace_layout::component_planes};
+    return config;
+}();
+inline constexpr kernel::request k0_32x32_wmma32_static_mixed_whole_kk_request{
+    kernel::target::gfx1250, 26, k0_32x32_wmma32_static_mixed_whole_kk_configuration};
+
+inline constexpr auto k0_32x32_wmma32_static_mixed_batched_kk_configuration = [] {
+    auto config = k0_32x32_wmma32_static_cross_tile_kk_configuration;
+    config.static_stream_k = {
+        .tiles = 4, .workspace = kernel::wmma_workspace_layout::component_planes,
+        .strided_batches = 4096, .blocks_per_tile = 3};
+    return config;
+}();
+inline constexpr kernel::request k0_32x32_wmma32_static_mixed_batched_kk_request{
+    kernel::target::gfx1250, 27, k0_32x32_wmma32_static_mixed_batched_kk_configuration};
+
 struct named_static_grid_request {
     std::string_view name;
     const kernel::request& request;
@@ -624,6 +651,10 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_32x32_wmma32_static_cross_tile_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-cross-tile-tails-kk",
         k0_32x32_wmma32_static_cross_tile_tails_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-mixed-whole-kk",
+        k0_32x32_wmma32_static_mixed_whole_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-mixed-batched-kk",
+        k0_32x32_wmma32_static_mixed_batched_kk_request},
     named_static_grid_request{"k0-64x32-wmma32-static-three",
         k0_64x32_wmma32_static_three_request},
     named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",

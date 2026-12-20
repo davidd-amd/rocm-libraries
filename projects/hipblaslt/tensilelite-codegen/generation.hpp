@@ -28,6 +28,7 @@ struct split_workspace_layout {
 };
 enum class stream_k_part_count : unsigned { two = 2, three = 3, four = 4 };
 enum class stream_k_workspace_packing : unsigned { scalar = 1, vector2 = 2, vector4 = 4 };
+enum class stream_k_workspace_memory { scalar, packed_vector };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
@@ -116,6 +117,8 @@ struct static_stream_k_extent {
     std::optional<unsigned> tail_columns{};
     std::optional<unsigned> tail_k{};
     wmma_workspace_layout workspace = wmma_workspace_layout::row_vectors;
+    unsigned strided_batches = 1;
+    unsigned blocks_per_tile = 4;
 
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };
@@ -144,6 +147,7 @@ struct configuration {
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
+    stream_k_workspace_memory workspace_memory = stream_k_workspace_memory::scalar;
 };
 
 struct request {
@@ -169,6 +173,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.schedule!=expected.schedule) return "tile_schedule";
     if(actual.stream_k_parts!=expected.stream_k_parts) return "stream_k_parts";
     if(actual.workspace_packing!=expected.workspace_packing) return "workspace_packing";
+    if(actual.workspace_memory!=expected.workspace_memory) return "workspace_memory";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;

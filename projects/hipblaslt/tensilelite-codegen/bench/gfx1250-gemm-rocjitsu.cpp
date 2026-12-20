@@ -120,7 +120,8 @@ struct buffer_bounds : rocjitsu::ExecutionPlugin
 };
 
 void simulate(const char* profile, const auto& run,
-              rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false)
+              rj_code_target_id_t target = ROCJITSU_CODE_TARGET_GFX1250, bool collect_metrics = false,
+              std::uint64_t minimum_tick_budget = 0)
 {
     util::StringDiagnostic diagnostic;
     auto config = rocjitsu::config::load_config(profile, rocjitsu::kEmbeddedSchema,
@@ -134,6 +135,8 @@ void simulate(const char* profile, const auto& run,
     auto* soc = loaded.soc();
     auto* memory = loaded.memory();
     loaded.engine_config.num_threads = 1;
+    if (loaded.engine_config.max_ticks && loaded.engine_config.max_ticks < minimum_tick_budget)
+        loaded.engine_config.max_ticks = minimum_tick_budget;
     simdojo::SimulationEngine engine(loaded.engine_config);
     engine.topology().set_root(loaded.take_root());
     if (loaded.wire_links(engine.topology(), diagnostic.emitter()).failed()
@@ -926,7 +929,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                                 bool workspace_markers = false,
                                 matrix_storage input = matrix_storage::f16,
                                 matrix_storage output = matrix_storage::f32,
-                                operand_layout operands = {})
+                                operand_layout operands = {},
+                                bool misaligned_workspace = false)
 {
     namespace stream_k = tensilelite::stream_k;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
@@ -937,7 +941,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     const unsigned workspace_width = geometry.rows == 128 ? 4 : geometry.rows == 64 ? 2 : 1;
     const unsigned m_groups = m_fragments / workspace_width;
     constexpr std::uint64_t workspace_allocation = 0x900000;
-    const unsigned front_guard = partials == 4 ? 32 : 0;
+    const unsigned front_guard = partials == 4 ? 32 + misaligned_workspace : 0;
     const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
     constexpr auto flags_address = k0_bench::stream_k::flag_address;
     enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace, three_parts };
@@ -1306,8 +1310,9 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     namespace fixtures = k0_bench::stream_k;
     namespace stream_k = tensilelite::stream_k;
     const auto* catalog = fixtures::find_catalog_profile(row);
-    if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "169" && row != "174"))
-        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 169 or 174");
+    if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
+                     row != "169" && row != "174"))
+        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, 169 or 174");
 
     const auto tile = catalog->workspace.tile;
     const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16
@@ -1315,7 +1320,6 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     const auto output_bytes = output == matrix_storage::f16 ? sizeof(std::uint16_t) : sizeof(float);
     constexpr auto guard = fixtures::device_guard_words;
     constexpr std::uint64_t workspace_base = 0x900000;
-    constexpr auto workspace_address = workspace_base + guard * sizeof(float);
     constexpr auto flags_address = fixtures::flag_address;
     constexpr auto flags_base = flags_address - guard * sizeof(std::uint32_t);
     constexpr auto queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
@@ -1326,6 +1330,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     };
 
     for (const auto& test : catalog->cases) {
+        const auto workspace_front = fixtures::workspace_front_guard(test);
+        const auto workspace_address = workspace_base + workspace_front * sizeof(float);
         auto data = fixtures::make_problem(test, catalog->formats, catalog->operands);
         auto& args = data.args;
         args.a = a_base;
@@ -1341,7 +1347,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         k0_bench::store_epilogue(args, epilogue.args);
         const auto packet = fixtures::pack_case(args, test, catalog->parts, tiles, flags_address, workspace_address);
         const std::vector<float> d(data.expected.size() + 2 * guard, k0_bench::unwritten);
-        const std::vector<float> workspace(tiles * catalog->parts * values + 2 * guard, k0_bench::unwritten);
+        const std::vector<float> workspace(tiles * catalog->parts * values + workspace_front + guard,
+                                           k0_bench::unwritten);
         std::vector<std::uint32_t> flags(arrival_word + tiles * 4 + 2 * guard, 0x40400000);
         for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
             flags[guard + queue * queue_words] = 0;
@@ -1361,10 +1368,12 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
                 if (!equal(read_output(read, d_base + i * output_bytes, output), rounded_output(expected, output)))
                     throw std::runtime_error(std::string(test.dimensions.name) + " D mismatch at slot " + std::to_string(i));
             }
+            for (unsigned i = 0; i < workspace_front; ++i)
+                if (!equal(read(workspace_base + i * sizeof(float)), k0_bench::unwritten))
+                    throw std::runtime_error("Stream-K changed the workspace front guard");
             for (unsigned i = 0; i < guard; ++i)
-                if (!equal(read(workspace_base + i * sizeof(float)), k0_bench::unwritten) ||
-                    !equal(read(workspace_base + (workspace.size() - guard + i) * sizeof(float)), k0_bench::unwritten))
-                    throw std::runtime_error("Stream-K changed a workspace guard");
+                if (!equal(read(workspace_base + (workspace.size() - guard + i) * sizeof(float)), k0_bench::unwritten))
+                    throw std::runtime_error("Stream-K changed the workspace tail guard");
             for (std::size_t i = 0; i < flags.size(); ++i)
                 if (std::bit_cast<std::uint32_t>(read(flags_base + i * sizeof(std::uint32_t))) != flags[i])
                     throw std::runtime_error("Stream-K changed a queue or arrival flag");
@@ -3426,12 +3435,152 @@ void check_gfx1250_static_cross_tile(const char* profile, const char* image, con
               << " exact FP32 workspace slots, untouched owner plane, reset flags and guards\n";
 }
 
+void check_gfx1250_static_row246_equality(const char* profile, const char* image, const char* symbol,
+                                          unsigned grid, bool bad_batch_stride)
+{
+    constexpr unsigned m = 32, n = 32, k = 192, batches = 4096, threads = 128, k_step = 64;
+    constexpr unsigned tile_values = m * n, batch_a = m * k, batch_b = n * k;
+    constexpr std::uint64_t flags_address = 0x800000, workspace_address = 0x900000;
+    constexpr std::uint32_t guard = 0x5a5aa5a5;
+    constexpr float poison = -321.0f;
+    constexpr auto format = matrix_storage::f16;
+    const bool mixed_split = grid == 3;
+    const unsigned sk_tiles = mixed_split ? 4 : 2;
+    const unsigned iterations = 3 * sk_tiles / grid;
+    k0_bench::launch_args packet{};
+    packet.m = m;
+    packet.n = n;
+    packet.k = k;
+    packet.batches = batches;
+    packet.a = 0x10000000;
+    packet.b = 0x18000000;
+    packet.c = 0x20000000;
+    packet.d = 0x24000000;
+    packet.stride_a = packet.stride_b = k;
+    packet.stride_c = packet.stride_d = m;
+    packet.batch_a = batch_a + unsigned(bad_batch_stride);
+    packet.batch_b = batch_b;
+    packet.batch_c = packet.batch_d = tile_values;
+    packet.alpha = 0.5f;
+    packet.beta = 0.25f;
+
+    if (std::getenv("TL_ROCJITSU_CHECK_BUFFERS") == nullptr)
+        throw std::invalid_argument("The row246 Equality fixture requires buffer bounds checking");
+    // Pinned host code computes magicNumberAlg2(3) and the StaticGrid tile split.
+    const tensilelite::stream_k::words schedule{3, 0xaaaaaaabu, 1, iterations, grid, sk_tiles};
+    constexpr std::uint32_t identity_mapping = (1u << 10) | 1u;
+    const auto bytes = k0_bench::stream_k::pack_launch(packet, std::as_bytes(std::span(&schedule, 1)),
+                                                      grid, identity_mapping, flags_address, workspace_address);
+    if (bad_batch_stride) {
+        simulate(profile, [&](const auto&, const auto&, const auto& dispatch) {
+            dispatch({image, symbol, grid, threads, bytes});
+        });
+        std::cout << "row246 Equality rejected the noncompact A batch stride without data access\n";
+        return;
+    }
+
+    // Two base-64 digits distinguish every batch independently in A and B.
+    // Only the first contribution carries A's digits and only the second carries B's.
+    const auto digit = [](unsigned batch, unsigned parity) { return 1u + ((batch >> (6 * (parity & 1))) & 63u); };
+    const auto a_weight = [&](unsigned batch, unsigned block, unsigned row) {
+        return block == 0 ? 4 * digit(batch, row) : block == 1 ? 1 + row % 4 : 2 + row % 4;
+    };
+    const auto b_weight = [&](unsigned batch, unsigned block, unsigned col) {
+        return block == 0 ? unsigned(col < 16) : block == 1 ? (col < 16 ? 0 : 4 * digit(batch, col)) : 3 + col % 4;
+    };
+    const auto c_value = [](unsigned batch, unsigned row, unsigned col) {
+        return (batch ^ (batch >> 6) ^ row ^ col) & 3u;
+    };
+    const auto contribution = [&](unsigned batch, unsigned block, unsigned row, unsigned col) {
+        return a_weight(batch, block, row) * b_weight(batch, block, col);
+    };
+    std::vector<std::uint16_t> a(batches * batch_a), b(batches * batch_b), c(batches * tile_values);
+    std::vector<std::uint16_t> d(batches * tile_values + 4, encode_narrow(poison, format));
+    for (unsigned batch = 0; batch < batches; ++batch) {
+        for (unsigned block = 0; block < 3; ++block) {
+            for (unsigned row = 0; row < m; ++row)
+                a[batch * batch_a + k * row + block * k_step + row]
+                    = encode_narrow(a_weight(batch, block, row), format);
+            for (unsigned col = 0; col < n; ++col) {
+                const auto value = encode_narrow(b_weight(batch, block, col), format);
+                for (unsigned row = 0; row < m; ++row)
+                    b[batch * batch_b + k * col + block * k_step + row] = value;
+            }
+        }
+        for (unsigned col = 0; col < n; ++col)
+            for (unsigned row = 0; row < m; ++row)
+                c[batch * tile_values + m * col + row] = encode_narrow(c_value(batch, row, col), format);
+    }
+    std::vector<float> workspace(grid * tile_values + 4, poison);
+    std::vector<std::uint32_t> flags(grid + 2, guard);
+    if (mixed_split)
+        std::fill(flags.begin() + 1, flags.begin() + grid, 0u);
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+        upload(std::as_bytes(std::span(a)), packet.a);
+        upload(std::as_bytes(std::span(b)), packet.b);
+        upload(std::as_bytes(std::span(c)), packet.c);
+        upload(std::as_bytes(std::span(d)), packet.d);
+        upload(std::as_bytes(std::span(workspace)), workspace_address);
+        upload(std::as_bytes(std::span(flags)), flags_address);
+        dispatch({image, symbol, grid, threads, bytes});
+        std::size_t mismatches = 0;
+        for (unsigned batch = 0; batch < batches; ++batch) {
+            for (unsigned col = 0; col < n; ++col) {
+                for (unsigned row = 0; row < m; ++row) {
+                    const auto element = batch * tile_values + m * col + row;
+                    const auto sum = contribution(batch, 0, row, col) + contribution(batch, 1, row, col)
+                        + contribution(batch, 2, row, col);
+                    const auto expected = rounded_output(packet.alpha * sum + packet.beta * c_value(batch, row, col), format);
+                    const auto actual = read_output(read, packet.d + 2 * element, format);
+                    if (actual != expected) {
+                        if (mismatches < 8)
+                            std::cerr << "row246 D batch " << batch << " row " << row << " col " << col
+                                      << " expected " << expected << " got " << actual << '\n';
+                        ++mismatches;
+                    }
+                }
+            }
+        }
+        for (unsigned i = batches * tile_values; i < d.size(); ++i)
+            if (read_output(read, packet.d + 2 * i, format) != poison)
+                throw std::runtime_error("row246 output guard changed");
+        for (unsigned slot = 0; slot < workspace.size(); ++slot) {
+            const unsigned rank = slot / tile_values;
+            float expected = poison;
+            if (mixed_split && rank != 0 && rank < grid) {
+                const auto [row, col] = row246_workspace_coordinates(slot % tile_values);
+                expected = rank == 1 ? contribution(batches - 3, 1, row, col) + contribution(batches - 3, 2, row, col)
+                                     : contribution(batches - 2, 2, row, col);
+            }
+            const auto actual = read(workspace_address + 4 * slot);
+            if (actual != expected)
+                throw std::runtime_error("row246 Equality workspace slot " + std::to_string(slot) +
+                                         " expected " + std::to_string(expected) + " got " + std::to_string(actual));
+        }
+        for (unsigned i = 0; i < flags.size(); ++i)
+            if (std::bit_cast<std::uint32_t>(read(flags_address + 4 * i)) != flags[i])
+                throw std::runtime_error("row246 Equality flag " + std::to_string(i) + " failed its reset or guard check");
+        if (mismatches)
+            throw std::runtime_error("row246 Equality " + std::to_string(mismatches) + " mismatched FP16 D cells");
+    }, ROCJITSU_CODE_TARGET_GFX1250, false, 60000000);
+    std::cout << "row246 Equality fixed grid " << grid << " matched " << batches * tile_values
+              << " exact FP16 cells across " << batches - sk_tiles << " DP and " << sk_tiles
+              << " Stream-K batches, " << (mixed_split ? 2 * tile_values : 0) << " exact written workspace slots, flags and guards\n";
+}
+
 }
 
 int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (argc == 5 && (command == "--gfx1250-row246-equality-grid3" ||
+                         command == "--gfx1250-row246-equality-grid2" ||
+                         command == "--gfx1250-row246-equality-reject")) {
+            check_gfx1250_static_row246_equality(argv[1], argv[2], argv[3], command.ends_with("grid2") ? 2 : 3,
+                                                  command.ends_with("-reject"));
+            return 0;
+        }
         struct static_cross_tile_replay {
             std::string_view mode;
             unsigned m, n, k;
@@ -3456,6 +3605,8 @@ int main(int argc, char** argv)
             static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-n-tail", 64, 29, 256, false, 3, true},
             static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-kn-tail", 64, 29, 209, false, 3, true},
             static_cross_tile_replay{"--gfx1250-static-row246-cross-tile-kn-tail-reject", 64, 29, 209, true, 3, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-mixed-whole", 96, 32, 256, false, 2, true},
+            static_cross_tile_replay{"--gfx1250-static-row246-mixed-whole-reject", 96, 32, 256, true, 2, true},
         };
         if (argc == 5) {
             const auto fixture = std::ranges::find(cross_tile_profiles, command, &static_cross_tile_replay::mode);
@@ -3592,7 +3743,9 @@ int main(int argc, char** argv)
             hhs_workspace_markers || bf16_workspace_markers;
         const bool bf16 = bf16_workspace_markers || mode == "--gfx950-stream-k-split4-depth128-bf16" ||
             mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
-        const bool hhs = hhs_workspace_markers || mode == "--gfx950-stream-k-split4-depth128-hhs" ||
+        const bool misaligned_workspace = mode == "--gfx950-stream-k-split4-depth128-hhs-misaligned-workspace";
+        const bool hhs = misaligned_workspace || hhs_workspace_markers ||
+            mode == "--gfx950-stream-k-split4-depth128-hhs" ||
             mode == "--gfx950-stream-k-split4-depth128-hhs-rejections";
         const bool a_free = mode == "--gfx950-stream-k-split4-depth128-a-free-b-k" ||
             mode == "--gfx950-stream-k-split4-depth128-a-free-b-k-rejections";
@@ -3621,7 +3774,7 @@ int main(int argc, char** argv)
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
                 mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"),
                 geometry, workspace_markers, bf16 ? matrix_storage::bf16 : matrix_storage::f16,
-                hhs ? matrix_storage::f16 : matrix_storage::f32, operands);
+                hhs ? matrix_storage::f16 : matrix_storage::f32, operands, misaligned_workspace);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

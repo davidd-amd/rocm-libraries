@@ -141,6 +141,13 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         expected_counts = (tile_rows // 32,)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
+    if experiment == "workspace-vector":
+        for operation in ("load", "store"):
+            opcode = rf"^\s*(?:global|flat|buffer)_{operation}_(?:dwordx4|b128) "
+            if not re.search(opcode, assembly, re.M):
+                raise ValueError(f"{configuration} omitted the 128-bit workspace {operation}")
+        if "ds_bpermute_b32" not in assembly:
+            raise ValueError(f"{configuration} omitted the packed workspace lane exchange")
     if mfma_count not in expected_counts:
         raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
     if depth128 or profile in ("tree-pair", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
@@ -184,7 +191,11 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         if tile_rows in (64, 128):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-workspace-markers", *geometry],
                            check=True, env=env)
-        device_row = {(160, "f16"): "161", (64, "f16"): "174"}.get((tile_rows, output_encoding))
+        if experiment == "workspace-vector":
+            subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-misaligned-workspace", *geometry],
+                           check=True, env=env)
+        device_row = {(160, "f16"): "161", (128, "f16"): "165", (64, "f16"): "174"}.get(
+            (tile_rows, output_encoding))
         if input_encoding == "bf16" and tile_rows == 160:
             device_row = "162-bss"
         if operand_layout:
@@ -247,6 +258,11 @@ def verify_gfx1250_static_partials(args, work, profile):
         elif profile == "cross-tile-kk":
             base = "--gfx1250-static-row246-cross-tile"
             modes = (base, base + "-edge", base + "-reject")
+        elif profile == "mixed-whole-kk":
+            base = "--gfx1250-static-row246-mixed-whole"
+            modes = (base, base + "-reject")
+        elif profile == "mixed-batched-kk":
+            modes = ("--gfx1250-row246-equality-grid3", "--gfx1250-row246-equality-reject")
         elif profile == "cross-tile":
             modes += (fixture + "-edge",)
         elif profile in ("cross-tile-tails", "cross-tile-tails-kk"):
@@ -481,7 +497,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -506,6 +522,8 @@ def main():
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, output_encoding="f16")
+        verify_named_profile(args, work, "split4-depth128", "workspace-vector", tile_rows=128,
+                             output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", output_encoding="f16")

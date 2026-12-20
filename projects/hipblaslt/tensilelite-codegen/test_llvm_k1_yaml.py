@@ -690,6 +690,20 @@ def verify_gfx90a_k1_register128(args, work):
     if b"global_load_dwordx4" in scalar.read_bytes():
         raise ValueError("gfx90a grouped default must keep scalar staging")
 
+    def verify_prefetch_depths(profile, qualifiers, default_assembly, wide):
+        assemblies = {default_assembly}
+        for prefetch in (0, 1):
+            first, repeat = (work / f"gfx90a-k1-{profile}-pgr{prefetch}-{kind}.s" for kind in ("first", "repeat"))
+            for path in (first, repeat):
+                subprocess.run([*selector, path, "--prefetch", str(prefetch), *layout, *qualifiers], check=True)
+            assembly = verify_cdna_pair(args, first, repeat, reference, 144, 12928)
+            if ((b"global_load_dwordx4" in assembly) != wide or b"global_load_ushort" not in assembly or
+                    assembly in assemblies):
+                raise ValueError(f"gfx90a grouped {profile} must use its own staging at prefetch {prefetch}")
+            assemblies.add(assembly)
+
+    verify_prefetch_depths("scalar", (), scalar.read_bytes(), False)
+
     for profile, load_sites in (("register128", 3), ("register128-b", 3), ("register128-ab", 6)):
         wide, repeated = (work / f"gfx90a-k1-{profile}-{kind}.s" for kind in ("first", "repeat"))
         for path in (wide, repeated):
@@ -698,8 +712,13 @@ def verify_gfx90a_k1_register128(args, work):
         if assembly.count(b"global_load_dwordx4 ") != load_sites or b"global_load_ushort" not in assembly:
             raise ValueError(f"gfx90a grouped {profile} requires the selected wide loads and scalar fallback")
 
+        verify_prefetch_depths(profile, ("--lds-copy", profile), assembly, True)
+
         for qualifiers in ((), ("--operand-layout", "a-free-b-k"),
-                           (*layout, "--depth-u", "64"), (*layout, "--cd-format", "f16")):
+                           (*layout, "--depth-u", "64"), (*layout, "--cd-format", "f16"),
+                           ("--prefetch", "0", *layout, "--depth-u", "64"),
+                           ("--prefetch", "0", "--operand-layout", "a-free-b-k"),
+                           ("--prefetch", "1", *layout, "--cd-format", "f16")):
             rejected = work / "gfx90a-k1-register128-rejected.s"
             run = subprocess.run([*selector, rejected, *qualifiers, "--lds-copy", profile], capture_output=True)
             if run.returncode == 0 or rejected.exists():
