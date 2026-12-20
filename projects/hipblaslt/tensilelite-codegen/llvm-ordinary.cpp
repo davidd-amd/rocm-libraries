@@ -982,6 +982,8 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                 symbol = "tensilelite_stream_k5_split4_depth128";
                 if (config.macro_tile != std::array{160u, 32u})
                     symbol += "_" + std::to_string(config.macro_tile[0]) + "x" + std::to_string(config.macro_tile[1]);
+                if (config.ab == kernel::ab_format::bf16)
+                    symbol += "_bf16";
                 break;
             }
             break;

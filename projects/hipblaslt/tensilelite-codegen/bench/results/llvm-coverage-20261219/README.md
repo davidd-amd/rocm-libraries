@@ -9,7 +9,7 @@ targets. The results measure functional correctness in CPU replay.
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
 | gfx942 compact grouped rows accepted in the pinned sample | 12 of 920 |
-| Explicit gfx950 Stream-K launch profiles | 19 |
+| Explicit gfx950 Stream-K launch profiles | 20 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
@@ -166,6 +166,10 @@ The inspector reports the selected schedule and launch metadata. The
 caller supplies the all-split packet, including queue, workspace and
 arrival counters. Device timing for rows 31 and 111 is pending.
 [Two-part replay](gfx950-stream-k-split2.md) · [Three-part DepthU64 replay](gfx950-stream-k-split3-depth64.md)
+
+The BSS catalog's row 162 reuses the four-part profile with BF16 inputs
+and FP32 output. Both device LTO builds match the original writer's
+workspace and D results in CPU replay. [BSS row 162](gfx950-stream-k-bss-row162.md)
 
 ```sh
 "$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog" --stream-k-parts 3

@@ -402,6 +402,14 @@ inline constexpr kernel::request k0_stream_k_split4_128x32_request{
     kernel::target::gfx950,97,k0_stream_k_split4_128x32_configuration};
 inline constexpr kernel::request k0_stream_k_split4_64x32_request{
     kernel::target::gfx950,98,k0_stream_k_split4_64x32_configuration};
+inline constexpr auto k0_stream_k_split4_bf16_configuration = [] {
+    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+    config.ab = kernel::ab_format::bf16;
+    config.launch_layout = stream_k_bf16_launch_argument_layout;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_bf16_request{
+    kernel::target::gfx950,99,k0_stream_k_split4_bf16_configuration};
 
 inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;

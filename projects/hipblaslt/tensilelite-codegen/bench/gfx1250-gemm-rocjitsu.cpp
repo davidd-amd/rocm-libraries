@@ -939,7 +939,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                                 bool rejected, bool mixed, unsigned partials, unsigned depth_u,
                                 bool profile_aligned = false,
                                 k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry,
-                                bool workspace_markers = false)
+                                bool workspace_markers = false,
+                                matrix_storage input = matrix_storage::f16)
 {
     namespace stream_k = tensilelite::stream_k;
     const unsigned elements = geometry.rows * geometry.columns;
@@ -1101,7 +1102,6 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             return batch * args.batch_b + k * args.stride_b + col;
         };
         const auto half = [](float x) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(x)); };
-        const auto fp32 = [](std::uint16_t x) { return static_cast<float>(std::bit_cast<_Float16>(x)); };
         if (workspace_markers) {
             // Two nonzero products encode row, column, batch and part in each exact FP32 sum.
             std::ranges::fill(data.a, 0);
@@ -1152,10 +1152,13 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                 }
             }
         }
+        if (input == matrix_storage::bf16)
+            encode_bf16_inputs(data);
         const auto dot = [&](unsigned batch, unsigned row, unsigned col, unsigned begin, unsigned end) {
             float sum = 0;
             for (unsigned k = begin; k < end; ++k)
-                sum = std::fma(fp32(data.a[a_index(batch, row, k)]), fp32(data.b[b_index(batch, col, k)]), sum);
+                sum = std::fma(decode_narrow(data.a[a_index(batch, row, k)], input),
+                               decode_narrow(data.b[b_index(batch, col, k)], input), sum);
             return sum;
         };
         bool sensitive = false, sensitive_to_balanced = false;
@@ -2273,7 +2276,8 @@ void check_epilogue(const char* profile, const char* image, const char* symbol,
 
 void check_gfx950_stream_k_epilogue(const char* profile, const char* image, const char* symbol,
                                    std::string_view schedule_name,
-                                   k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry)
+                                   k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry,
+                                   matrix_storage input = matrix_storage::f16)
 {
     namespace stream_k = tensilelite::stream_k;
     const bool depth128 = schedule_name.ends_with("-depth128");
@@ -2308,6 +2312,8 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
         if (test == test_case::null_operands)
             workload.alpha = 0;
         auto data = k0_bench::problem(workload);
+        if (input == matrix_storage::bf16)
+            encode_bf16_inputs(data);
         auto& args = data.args;
         if (workload.alpha != 0) {
             args.a = a_base;
@@ -3068,18 +3074,24 @@ int main(int argc, char** argv)
             return geometry;
         };
         if ((argc == 6 || argc == 7) && mode == "--gfx950-stream-k-epilogue") {
-            const std::string_view schedule = argv[5];
+            std::string_view schedule = argv[5];
+            const bool bf16 = schedule == "split4-depth128-bf16";
+            if (bf16)
+                schedule.remove_suffix(std::string_view("-bf16").size());
             if (schedule != "dynamic" && schedule != "split2" && schedule != "mixed-split2" &&
                 schedule != "split2-depth128" && schedule != "split3-depth128" &&
                 schedule != "split4-depth128")
                 throw std::invalid_argument("unknown Stream-K epilogue profile");
-            if (argc == 7 && schedule != "split4-depth128")
+            if (argc == 7 && (schedule != "split4-depth128" || bf16))
                 throw std::invalid_argument("Stream-K tile rows require split4-depth128");
             const auto geometry = argc == 7 ? stream_k_geometry(argv[6]) : k0_bench::stream_k::geometry;
-            check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule, geometry);
+            check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule, geometry,
+                bf16 ? matrix_storage::bf16 : matrix_storage::f16);
             return 0;
         }
         const bool workspace_markers = mode == "--gfx950-stream-k-split4-depth128-workspace-markers";
+        const bool bf16 = mode == "--gfx950-stream-k-split4-depth128-bf16" ||
+            mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
         const bool four_part_shape = workspace_markers || mode == "--gfx950-stream-k-split4-depth128" ||
             mode == "--gfx950-stream-k-split4-depth128-rejections";
         if ((argc == 5 || (argc == 6 && four_part_shape)) &&
@@ -3092,7 +3104,7 @@ int main(int argc, char** argv)
                          mode == "--gfx950-stream-k-split2-depth128-rejections" ||
                          mode == "--gfx950-stream-k-split3-depth128" ||
                          mode == "--gfx950-stream-k-split3-depth128-rejections" ||
-                         mode == "--gfx950-stream-k-split4-depth128-profile" || four_part_shape)) {
+                         mode == "--gfx950-stream-k-split4-depth128-profile" || four_part_shape || bf16)) {
             const unsigned parts = mode.starts_with("--gfx950-stream-k-split4") ? 4
                 : mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
             const unsigned depth = mode.find("-depth128") != mode.npos ? 128
@@ -3100,7 +3112,7 @@ int main(int argc, char** argv)
             const auto geometry = argc == 6 ? stream_k_geometry(argv[5]) : k0_bench::stream_k::geometry;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
                 mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"),
-                geometry, workspace_markers);
+                geometry, workspace_markers, bf16 ? matrix_storage::bf16 : matrix_storage::f16);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

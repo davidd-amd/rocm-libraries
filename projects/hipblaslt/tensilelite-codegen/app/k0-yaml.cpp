@@ -973,6 +973,8 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_128x32_request},
         profile{175, "0uR2gHqmFjLY", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128",
                 &k0_stream_k_split4_64x32_request},
+        profile{162, "0uR2gHotteih", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-bf16",
+                &k0_stream_k_split4_bf16_request},
     };
     const auto match = std::ranges::find_if(profiles, [&](const auto& candidate) {
         return selected.index == candidate.index && selected.uid == candidate.uid &&
@@ -983,19 +985,20 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
 
     if (!library.problem)
         throw std::runtime_error("Stream-K catalog requires a top-level ProblemType");
+    const auto& config = *match->request->options;
     for (const auto* declaration : {&library.problem, &library.defaults.problem, &selected.problem}) {
         if (!*declaration) continue;
         const auto& problem = **declaration;
         const auto contract = verify_problem(problem, false, library.target->processor);
-        if (contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f32 ||
-            contract.operands != kernel::operand_layout{} || !problem.user_args ||
+        if (contract.ab != config.ab || contract.cd != config.cd ||
+            contract.operands != config.operands || !problem.user_args ||
             !problem.universal_args.value_or(true) || !problem.use_beta || problem.bias_mode != 1 ||
             problem.beta_only_bias || problem.bias_source != "D" || problem.scale_alpha_vector != 1 ||
             !std::ranges::equal(problem.bias_types, std::array{0u}) || !problem.activation ||
             problem.activation_type != "hipblaslt_all" || problem.activation_compute_type != 0 ||
             problem.activation_no_guard || problem.activation_func_call ||
             !problem.high_precision_accumulation || problem.stochastic_rounding)
-            throw std::runtime_error("Stream-K requires the verified HSS T/T beta, D bias, scale and activation ProblemType");
+            throw std::runtime_error("Stream-K requires the verified input types, layout, beta, D bias, scale and activation");
     }
 
     const std::string name = "Stream-K";
@@ -1006,7 +1009,6 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         return selected.*member ? selected.*member : library.defaults.*member;
     };
     using geometry = k0_yaml_geometry;
-    const auto& config = *match->request->options;
     if (!std::ranges::equal(field(&geometry::isa, "ISA"), library.target->isa) ||
         field(&geometry::tile_m, "MacroTile0") != static_cast<int>(config.macro_tile[0]) ||
         field(&geometry::tile_n, "MacroTile1") != static_cast<int>(config.macro_tile[1]) ||

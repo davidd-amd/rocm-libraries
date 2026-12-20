@@ -132,6 +132,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_128x32_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_64x32_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_64x32_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_bf16_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -282,7 +284,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
     if (config.schedule != tile_schedule::ordinary &&
         (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
-         config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != ab_format::f16 ||
+         config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != expected->ab ||
          config.operands != operand_layout{} || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
@@ -428,7 +430,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 || selection.processor == target::gfx950);
         const bool mfma32 = config.mfma[2] == 32 && selection.processor == target::gfx950
             && selection.id == configuration_id::k0
-            && selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index
+            && (selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index
+                || selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
         const bool supported = mfma16 || mfma32;
@@ -437,7 +440,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
         if (!supported)
             return diagnostic{error_code::invalid_configuration,
-                "BF16 A and B require LLVM MFMA16 on CDNA or the gfx950 32x64 MFMA32 configuration"};
+                "BF16 A and B require LLVM MFMA16 on CDNA or a verified gfx950 MFMA32 configuration"};
     }
 #ifndef TL_ENABLE_LLVM_ORDINARY
     if (config.enable_bf16_bias)

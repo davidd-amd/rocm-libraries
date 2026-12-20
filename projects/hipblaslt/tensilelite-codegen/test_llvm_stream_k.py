@@ -57,7 +57,8 @@ def expected_argument(name, offset, encoding):
     return record
 
 
-def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank, tile_rows=160):
+def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank,
+                           tile_rows=160, input_encoding="f16"):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -70,7 +71,8 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
         ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "256"), ("wavefront_size", "64"),
     )):
         raise ValueError(f"{symbol} changed its version, symbol, argument size or geometry")
-    expected = [expected_argument(*field) for field in EXPECTED_ARGUMENTS]
+    expected = [expected_argument(name, offset, f"{input_encoding}*" if name in ("A", "B") else encoding)
+                for name, offset, encoding in EXPECTED_ARGUMENTS]
     if metadata["args"] != expected:
         for index, (original, candidate) in enumerate(zip(expected, metadata["args"])):
             if original != candidate:
@@ -97,11 +99,12 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
             raise ValueError(f"{symbol} descriptor {field} expected {value}, got {descriptor[field]}")
 
 
-def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160):
-    configuration = f"k0-{tile_rows}x32-sk5-{profile}"
+def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160, input_encoding="f16"):
+    profile_name = profile if input_encoding == "f16" else f"{profile}-{input_encoding}"
+    configuration = f"k0-{tile_rows}x32-sk5-{profile_name}"
     if experiment:
         configuration += f"-{experiment}"
-    symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
+    symbol = f"tensilelite_stream_k5_{profile_name.replace('-', '_')}"
     if tile_rows != 160:
         symbol += f"_{tile_rows}x32"
     first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
@@ -115,9 +118,9 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160)
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
-                           double_bank=double_bank, tile_rows=tile_rows)
+                           double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding)
     assembly = first.read_text()
-    mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
+    mfma_count = len(re.findall(rf"^\s*v_mfma_f32_16x16x32_{input_encoding} ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
     wide = experiment in ("wide128", "wide128-prefetch2")
     if profile == "split3-depth64" or wide:
@@ -139,22 +142,23 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160)
         if "s_barrier" not in assembly:
             raise ValueError(f"{configuration} omitted the mailbox workgroup barrier")
     bad = work / f"{configuration}-incorrect-output.s"
-    result = subprocess.run([*command, bad, "--ab-format", "bf16"], capture_output=True, text=True)
+    incompatible = ["--ab-format", "bf16"] if input_encoding == "f16" else ["--operand-layout", "b-k"]
+    result = subprocess.run([*command, bad, *incompatible], capture_output=True, text=True)
     if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
-        raise ValueError(f"{configuration} accepted an incompatible FP16 ABI option: {result.stderr}")
+        raise ValueError(f"{configuration} accepted an incompatible input option: {result.stderr}")
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
         verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128,
-                               double_bank=double_bank, tile_rows=tile_rows)
+                               double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         geometry = [] if tile_rows == 160 else [str(tile_rows)]
-        subprocess.run([*runner, f"--gfx950-stream-k-{profile}", *geometry], check=True, env=env)
+        subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}", *geometry], check=True, env=env)
         if depth128 or profile in ("dynamic", "split2", "mixed-split2"):
-            subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile, *geometry], check=True, env=env)
+            subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile_name, *geometry], check=True, env=env)
         if depth128 or profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
-            subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections", *geometry], check=True, env=env)
+            subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-rejections", *geometry], check=True, env=env)
         if tile_rows in (64, 128):
             subprocess.run([*runner, "--gfx950-stream-k-split4-depth128-workspace-markers", *geometry],
                            check=True, env=env)
@@ -226,6 +230,39 @@ def verify_stream_k_catalog(args, work):
             raise ValueError(f"Stream-K unexpectedly accepted {fixture.name} {options}")
 
 
+def verify_bf16_catalog(args, work):
+    fp16_catalog = Path(__file__).parent / "tests" / "fixtures" / "gfx950-stream-k-origami.yaml"
+    defaults = fp16_catalog.read_text().split("Solutions:\n", 1)[0]
+    # These defaults affect admission for both pinned original layouts.
+    source = defaults.replace("  DataType: 4\n", "  DataType: 7\n") + """\
+Solutions:
+- SolutionIndex: 162
+  SolutionUID: 0uR2gHotteih
+  DepthU: 128
+  StaggerUStride: 256
+"""
+    catalog = work / "origami-bss.yaml"
+    catalog.write_text(source)
+    schedule = ["--stream-k-parts", "4"]
+    inspected = json.loads(subprocess.check_output(
+        [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
+    row, = inspected["solutions"]
+    if (row["status"], row["solution_index"], row["ab_format"], row["kernarg_bytes"]) != (
+        "accepted", 162, "bf16", 216,
+    ):
+        raise ValueError(f"Stream-K BSS row 162 reported {row}")
+    output = work / "catalog-bss-162.s"
+    emit = [args.program, "--emit-k0-yaml", catalog, "--output", output, "--solution-index", "162", *schedule]
+    subprocess.run(emit, check=True)
+    named = work / "k0-160x32-sk5-split4-depth128-bf16-0.s"
+    require_equal_bytes(named.read_bytes(), output.read_bytes(), "Stream-K BSS catalog row 162")
+    output.unlink()
+    catalog.write_text(source.replace("  DataType: 7\n", "  DataType: 4\n"))
+    result = subprocess.run(emit, capture_output=True, text=True)
+    if result.returncode == 0 or output.exists():
+        raise ValueError("Stream-K BSS row accepted an incompatible FP16 source type")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
@@ -247,8 +284,10 @@ def main():
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
+        verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_catalog_guard(args, work)
         verify_stream_k_catalog(args, work)
+        verify_bf16_catalog(args, work)
 
 
 if __name__ == "__main__":

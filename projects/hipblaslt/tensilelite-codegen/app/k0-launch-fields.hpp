@@ -109,20 +109,25 @@ inline constexpr std::array<codegen::Argument,6> stream_k_words{{
 }};
 inline constexpr std::size_t stream_k_word_index = 15;
 inline constexpr std::size_t stream_k_flags_index = stream_k_word_index - 1;
-inline constexpr auto stream_k_launch_argument_layout = [] {
+constexpr auto stream_k_argument_layout(codegen::Value ab) {
     std::array<codegen::Argument,k0_launch_fields.size()+8> fields{};
     auto next = std::copy_n(k0_launch_fields.begin(), 14, fields.begin());
+    fields[static_cast<std::size_t>(matrix_launch_field::a)].type = ab;
+    fields[static_cast<std::size_t>(matrix_launch_field::b)].type = ab;
     *next++ = {"AddressFlags", codegen::Value::F32Pointer};
     next = std::copy(stream_k_words.begin(), stream_k_words.end(), next);
     next = std::copy_n(k0_launch_fields.begin() + 14, 2, next);
     *next++ = {"AddressWS", codegen::Value::F32Pointer};
     std::copy(k0_launch_fields.begin() + 16, k0_launch_fields.end(), next);
     return codegen::make_packed_launch_argument_layout(fields);
-}();
+}
+inline constexpr auto stream_k_launch_argument_layout = stream_k_argument_layout(codegen::Value::F16Pointer);
+inline constexpr auto stream_k_bf16_launch_argument_layout = stream_k_argument_layout(codegen::Value::BF16Pointer);
 inline constexpr std::size_t stream_k_workspace_index = stream_k_word_index + stream_k_words.size() + 2;
 static_assert(stream_k_launch_argument_layout.slots[stream_k_word_index].offset == 72);
 static_assert(stream_k_launch_argument_layout.slots[stream_k_workspace_index].offset == 104);
 static_assert(stream_k_launch_argument_layout.segment_bytes == 216);
+static_assert(stream_k_bf16_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
 
 constexpr codegen::Slot stream_k_slot(stream_k_word word) {
     return stream_k_launch_argument_layout.slots[stream_k_word_index + static_cast<std::size_t>(word)];

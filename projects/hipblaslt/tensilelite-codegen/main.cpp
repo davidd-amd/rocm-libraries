@@ -347,6 +347,7 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split2-depth128") return emit(app::k0_stream_k_dynamic_split2_depth128_request);
         if(config=="k0-160x32-sk5-split3-depth128") return emit(app::k0_stream_k_dynamic_split3_depth128_request);
         if(config=="k0-160x32-sk5-split4-depth128") return emit(app::k0_stream_k_dynamic_split4_depth128_request);
+        if(config=="k0-160x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_bf16_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);
