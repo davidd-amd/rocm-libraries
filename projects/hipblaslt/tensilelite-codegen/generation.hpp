@@ -17,7 +17,8 @@ enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250, gfx1200, gfx1201 }
 enum class configuration_id { k0, k1, k0_16x16 };
 enum class tile_schedule {
     ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair, stream_k_static_partials,
-    stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed
+    stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed,
+    stream_k_static_parallel
 };
 enum class split_workspace_planes : unsigned { two = 2, four = 4 };
 enum class split_workgroup_order { interleaved, round_robin };

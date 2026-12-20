@@ -27,6 +27,10 @@ constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format
         return {"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW1",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW4"};
+    if (format == k0_output_format::f16 && split_count == 8)
+        return {"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW2",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"};
     if (split_count != 2)
         throw std::invalid_argument("unsupported K0 converter split count");
     switch (format) {
@@ -122,7 +126,10 @@ struct K0WorkspaceDispatch {
 inline K0WorkspaceDispatch describe_k0_workspace(const K0OutputRequest& request) {
     if (request.m == 0 || request.n == 0 || request.batches == 0)
         throw std::invalid_argument("K0 output dimensions must be nonzero");
-    if ((request.split_count != 2 && request.split_count != 4) || request.workspace == 0)
+    const bool static_parallel = request.split_count == 8 && request.output_format == k0_output_format::f16
+        && request.m == 32 && request.n == 32 && request.batches == 1
+        && !request.bias && !request.scale_alpha_vector && !request.activation_type;
+    if ((request.split_count != 2 && request.split_count != 4 && !static_parallel) || request.workspace == 0)
         throw std::invalid_argument("K0 conversion requires a supported split count and workspace");
 
     const std::uint64_t batch_stride = std::uint64_t{request.m} * request.n;
@@ -143,8 +150,7 @@ inline K0WorkspaceDispatch describe_k0_workspace(const K0OutputRequest& request)
             elements * sizeof(float), width_index, static_cast<std::uint32_t>(groups)};
 }
 
-// The pinned generated K0 solution resolves MultipleBuffer without StreamK.
-// This is a CPU contract for its non-grouped strided F32-bias split fixtures.
+// The converter consumes the dense FP32 planes from MultipleBuffer or static parallel reduction.
 inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& request)
 {
     using Accumulation = K0OutputDispatch::Accumulation;

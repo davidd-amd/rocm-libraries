@@ -186,6 +186,38 @@ void check_four_plane_bf16_conversion()
     assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SB_PostGSU4_VW2");
 }
 
+void check_static_parallel_conversion()
+{
+    const codegen::K0OutputRequest parallel{
+        .m = 32, .n = 32, .batches = 1, .split_count = 8,
+        .d = {request.d.address, 32, 1024}, .c = {request.c.address, 32, 1024},
+        .workspace = request.workspace, .bias = 0, .scale_alpha_vector = 0, .bias_batch_stride = 0,
+        .alpha = 0.5f, .beta = 0.25f, .activation_alpha = 0, .activation_beta = 0,
+        .activation_type = 0, .batch_offset_d = 0, .batch_offset_c = 0,
+        .output_format = codegen::k0_output_format::f16};
+    const auto dispatch = codegen::describe_k0_output_dispatch(parallel);
+    const auto& convert = dispatch.after_gemm.value();
+    assert(dispatch.gemm_d.address == parallel.workspace && dispatch.gemm_c.address == parallel.workspace);
+    assert(convert.symbol == "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1");
+    assert(convert.work_groups == 4 && convert.bytes_per_split == 4096);
+    assert(convert.arguments.alpha == parallel.alpha && convert.arguments.beta == parallel.beta);
+    assert(convert.arguments.split_count == 8 && convert.arguments.stride_w2 == 1024);
+
+    const auto rejects = [](const auto& unsupported) {
+        try {
+            (void)codegen::describe_k0_output_dispatch(unsupported);
+            assert(false && "unsupported static parallel converter request");
+        } catch (const std::invalid_argument&) {
+        }
+    };
+    auto unsupported = parallel;
+    unsupported.batches = 2;
+    rejects(unsupported);
+    unsupported = parallel;
+    unsupported.bias = request.bias;
+    rejects(unsupported);
+}
+
 void reject_missing_workspace()
 {
     auto split = request;
@@ -238,6 +270,7 @@ int main()
     check_compact_conversion();
     check_four_plane_conversion();
     check_four_plane_bf16_conversion();
+    check_static_parallel_conversion();
     reject_missing_workspace();
     reject_workspace_overflow();
 }

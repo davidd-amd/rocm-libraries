@@ -138,7 +138,7 @@ int main(int argc,char** argv) {
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n"
-                     <<"       gfx942 K1 16x16 HSS: --lds-copy register128|register128-b\n"
+                     <<"       gfx942 K1 16x16 HSS: [--prefetch 0|1|2] [--lds-copy register128|register128-b]\n"
                      <<"       gfx90a K1 32x32 HSS: --operand-layout b-k --lds-copy register128|register128-b|register128-ab\n";
             for (const auto& profile : app::k0_gfx1250_static_requests)
                 std::cerr << "       generator --emit-config " << profile.name << " --target gfx1250 --output PATH\n";
@@ -344,7 +344,7 @@ int main(int argc,char** argv) {
             const bool cdna = processor == target::gfx90a || processor == target::gfx942 || processor == target::gfx950;
             const bool rdna4_wmma16 = processor == target::gfx1200 || processor == target::gfx1201;
             const bool supported = (cdna && (k0 || mfma16_request)) || (processor == target::gfx1100 && k1)
-                || (rdna4_wmma16 && (k0 || k1))
+                || (processor == target::gfx942 && k1) || (rdna4_wmma16 && (k0 || k1))
                 || (processor == target::gfx1250 && (k0 || k1 || wmma_request.has_value()));
             if (!supported) {
                 std::cerr << "--prefetch with --emit-config is unavailable for this kernel and target\n";
@@ -393,6 +393,8 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_128x32_hhs_vector_workspace_request);
         if(config=="k0-128x32-sk5-split4-depth128-hhs-workspace-quad")
             return emit(app::k0_stream_k_split4_128x32_hhs_quad_workspace_request);
+        if(config=="k0-128x32-sk5-split4-depth128-hhs-wide128-workspace-quad")
+            return emit(app::k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);

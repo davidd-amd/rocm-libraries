@@ -21,7 +21,7 @@ and 179 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
 legacy build with LLVM code generation disabled passed all 82 CTests. The
 gfx1250 StaticGrid, gfx950 Stream-K and gfx90a/gfx942 grouped additions
-passed 35 focused CTests in each LTO build.
+passed 38 focused CTests in each LTO build.
 
 ## Shared builders
 
@@ -94,6 +94,11 @@ grids. Grid 96 uses 393,216 bytes of workspace and writes 64 peer planes.
 The grid-4,096 fallback writes each batch directly to D and leaves the
 peer addresses untouched. Both grids match all native output values.
 [Grid 96](gfx1250-static-row246-grid96.md) · [Grid 4,096](gfx1250-static-row246-grid4096.md)
+
+The same WMMA and StaticGrid builders also generate an explicit long-K
+row 246 launch with eight independent FP32 planes. The host-selected
+native converter produces the final FP16 values in CPU replay.
+[Eight-plane launch and checks](gfx1250-static-row246-parallel.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once

@@ -664,6 +664,24 @@ def verify_gfx942_register128(args, work):
     if b"global_load_dwordx4" in baseline.read_bytes():
         raise ValueError("the gfx942 grouped default changed its scalar staging")
 
+    def verify_prefetch_depths(profile, qualifiers, default_assembly, wide):
+        assemblies = {default_assembly}
+        for depth in (0, 1):
+            first, second = (work / f"gfx942-k1-{profile}-pgr{depth}-{kind}.s" for kind in ("first", "repeat"))
+            for path in (first, second):
+                subprocess.run([*emit, path, "--prefetch", str(depth), *qualifiers], check=True)
+            generated = verify_cdna_pair(args, first, second, reference, 144, 6528, target="gfx942")
+            if ((b"global_load_dwordx4" in generated) != wide or b"global_load_ushort" not in generated or
+                    generated in assemblies):
+                raise ValueError(f"gfx942 grouped {profile} must use its own staging at prefetch {depth}")
+            assemblies.add(generated)
+        explicit = work / f"gfx942-k1-{profile}-pgr2-explicit.s"
+        subprocess.run([*emit, explicit, "--prefetch", "2", *qualifiers], check=True)
+        if explicit.read_bytes() != default_assembly:
+            raise ValueError(f"gfx942 grouped {profile} explicit prefetch 2 changed default assembly")
+
+    verify_prefetch_depths("scalar", (), baseline.read_bytes(), False)
+    rejected = work / "gfx942-k1-register128-rejected.s"
     for profile, load_sites in (("register128", 6), ("register128-b", 3)):
         first, second = (work / f"gfx942-k1-{profile}-{kind}.s" for kind in ("first", "repeat"))
         for path in (first, second):
@@ -671,8 +689,8 @@ def verify_gfx942_register128(args, work):
         wide = verify_cdna_pair(args, first, second, reference, 144, 6528, target="gfx942")
         if wide.count(b"global_load_dwordx4 ") != load_sites or b"global_load_ushort" not in wide:
             raise ValueError(f"gfx942 grouped {profile} requires the selected wide loads and a scalar fallback")
+        verify_prefetch_depths(profile, ("--lds-copy", profile), wide, True)
 
-        rejected = work / "gfx942-k1-register128-rejected.s"
         for name, processor, qualifiers in (
             ("k1", "gfx90a", ()), ("k1", "gfx950", ()), ("k1-32x16-mfma16", "gfx942", ()),
             ("k1-16x16-mfma16-compact", "gfx942", ()), ("k1", "gfx942", ("--operand-layout", "b-k")),
@@ -682,6 +700,14 @@ def verify_gfx942_register128(args, work):
                                     "--lds-copy", profile, *qualifiers], capture_output=True)
             if trial.returncode == 0 or rejected.exists():
                 raise ValueError(f"gfx942 grouped {profile} unexpectedly accepted {name}, {processor}, {qualifiers}")
+
+    for depth in (0, 1):
+        for qualifiers in (("--depth-u", "64"), ("--cd-format", "f16"), ("--operand-layout", "b-k"),
+                           ("--bias-format", "bf16"), ("--lds-copy", "register128-ab")):
+            run = subprocess.run([*emit, rejected, "--prefetch", str(depth), *qualifiers], capture_output=True)
+            if run.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 grouped prefetch {depth} unexpectedly accepted {qualifiers}")
+
 
 def verify_gfx90a_k1_register128(args, work):
     selector = [args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a", "--output"]

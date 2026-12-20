@@ -12,13 +12,15 @@ export CXX=/usr/bin/clang++-20
 export GFX942_ROW0_ORIGINAL=/absolute/path/to/original.hsaco
 recipe=projects/hipblaslt/tensilelite-codegen/bench/results/llvm-coverage-20261219
 HIP_DEVICE=0 bash "$recipe/gfx942-k1-four-device.sh"
+PREFETCH_GLOBAL_READ=1 HIP_DEVICE=0 bash "$recipe/gfx942-k1-four-device.sh"
+PREFETCH_GLOBAL_READ=0 HIP_DEVICE=0 bash "$recipe/gfx942-k1-four-device.sh"
 ```
 
-The script validates the original writer and catalog, builds both LTO modes, and checks 18 pinned assembly, object and image hashes. `PREPARE_ONLY=1` builds and checks the artifacts on the CPU host. `VERIFY_ONLY=1` runs GPU correctness for both LTO modes. A full run verifies both modes before measuring either mode.
+The first command uses prefetch 2, the default. Each command builds both LTO modes, checks the same original writer and catalog, and verifies 18 pinned assembly, object and image hashes for its selected depth. `PREPARE_ONLY=1` builds and checks the artifacts on the CPU host. `VERIFY_ONLY=1` runs GPU correctness for both LTO modes. A full run verifies both modes before measuring either mode.
 
 ## What runs on the device
 
-Every image runs both the packed and external v3 routes on the same uploaded buffers and records. The runner checks nine directed fixtures and four 80-record cohorts against the CPU output, padding and argument-record checks. Each timed record is 32×32 with K64 or K65. The source is the pinned gfx942 row 0 16×16 DepthU32 kernel with prefetch 2.
+Every image runs both the packed and external v3 routes on the same uploaded buffers and records. The runner checks nine directed fixtures and four 80-record cohorts against the CPU output, padding and argument-record checks. Each timed record is 32×32 with K64 or K65. The source is the pinned gfx942 row 0 16×16 DepthU32 kernel. The native image and all correctness inputs stay the same across the three prefetch depths of the LLVM kernels.
 
 | 80-record cohort | B-only uses wide loads | A+B uses wide loads |
 | --- | --- | --- |
@@ -27,8 +29,8 @@ Every image runs both the packed and external v3 routes on the same uploaded buf
 | Odd B stride or shifted B base | — | — |
 | K65 with both row strides aligned | — | — |
 
-Each 12-round cycle places every image in every position three times and uses each distinct ordered predecessor pair four times across the cyclic sequence. The default is six warmup rounds, twelve measured rounds and twenty launches per sample. `ROUNDS` must be a positive multiple of twelve. All cases are checked again after timing. Each verification and timing file records the device LTO mode and the pinned cohort.
+Each 12-round cycle places every image in every position three times and uses each distinct ordered predecessor pair four times across the cyclic sequence. The default is six warmup rounds, twelve measured rounds and twenty launches per sample. `ROUNDS` must be a positive multiple of twelve. All cases are checked again after timing. Each invocation writes a separate receipt directory with `cohort.tsv`. Every verification and timing file identifies prefetch depth and device LTO mode.
 
 ## Local evidence
 
-The runner builds with the real HIP SDK. The C++ fixture test checks the 12-round schedule at compile time and both operand strides for each timed record. The pinned native and six LLVM images passed all 26 case and route checks in CPU replay. Each image matched 660,416 D values and preserved 161,426 padding slots. The exported timing files serve a separate gfx942 cohort. [Pinned generator hashes and resource counts](gfx942-k1-b-only.tsv)
+All three `PREPARE_ONLY=1` runs built the real HIP runner and both LTO generators and verified all 54 artifact hashes. The three runs used byte-identical native and HIP runner binaries. The C++ fixture test checks the 12-round schedule at compile time and both operand strides for each timed record. The pinned native and all eighteen LLVM images passed the same 26 case and route checks in CPU replay. Each image matched 660,416 D values and preserved 161,426 padding slots. Report latency separately for each prefetch cohort. A direct depth comparison needs a single device run that interleaves both depths on the same uploaded buffers and inputs. [Prefetch 0 and 1 hashes](gfx942-k1-prefetch.tsv) · [Default prefetch 2 hashes](gfx942-k1-b-only.tsv)

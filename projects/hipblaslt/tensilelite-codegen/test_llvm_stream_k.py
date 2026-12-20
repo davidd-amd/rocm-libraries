@@ -134,21 +134,22 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     assembly = first.read_text()
     mfma_count = len(re.findall(rf"^\s*v_mfma_f32_16x16x32_{input_encoding} ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
-    wide = experiment in ("wide128", "wide128-prefetch2")
+    wide = experiment in ("wide128", "wide128-prefetch2", "wide128-workspace-quad")
     if profile == "split3-depth64" or wide:
         expected_counts = (10,)
     if tile_rows != 160:
-        expected_counts = (tile_rows // 32,)
+        expected_counts = (tile_rows // 32 * (2 if wide else 1),)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
-    if experiment in ("workspace-vector", "workspace-quad"):
+    quad_workspace = experiment in ("workspace-quad", "wide128-workspace-quad")
+    if experiment == "workspace-vector" or quad_workspace:
         for operation in ("load", "store"):
             opcode = rf"^\s*(?:global|flat|buffer)_{operation}_(?:dwordx4|b128) "
             if not re.search(opcode, assembly, re.M):
                 raise ValueError(f"{configuration} omitted the 128-bit workspace {operation}")
         if experiment == "workspace-vector" and "ds_bpermute_b32" not in assembly:
             raise ValueError(f"{configuration} omitted the packed workspace lane exchange")
-        if experiment == "workspace-quad" and ("quad_perm:" not in assembly or "ds_bpermute_b32" in assembly):
+        if quad_workspace and ("quad_perm:" not in assembly or "ds_bpermute_b32" in assembly):
             raise ValueError(f"{configuration} did not use quad-permute for the packed workspace exchanges")
     if mfma_count not in expected_counts:
         raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
@@ -193,7 +194,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         if tile_rows in (64, 128):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-workspace-markers", *geometry],
                            check=True, env=env)
-        if experiment in ("workspace-vector", "workspace-quad"):
+        if experiment == "workspace-vector" or quad_workspace:
             subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}-misaligned-workspace", *geometry],
                            check=True, env=env)
         device_row = {(160, "f16"): "161", (128, "f16"): "165", (64, "f16"): "174"}.get(
@@ -239,8 +240,11 @@ def verify_gfx1250_static_partials(args, work, profile):
     )) or descriptor["wave32"] != 1 or descriptor["scratch"] != 0:
         raise ValueError(f"{configuration} changed the wave32 launch or descriptor")
     assembly = first.read_text()
-    needs_peer_sync = profile not in ("whole-batched-kk", "grid4096-batched-kk")
-    for instruction in ("v_wmma_f32_16x16x32_f16", "s_barrier_signal", "s_barrier_wait"):
+    needs_peer_sync = profile not in ("whole-batched-kk", "grid4096-batched-kk", "parallel-kk")
+    instructions = ("v_wmma_f32_16x16x32_f16",)
+    if profile != "parallel-kk":
+        instructions += ("s_barrier_signal", "s_barrier_wait")
+    for instruction in instructions:
         if instruction not in assembly:
             raise ValueError(f"{configuration} omitted {instruction}")
     if ("scope:SCOPE_DEV" in assembly) != needs_peer_sync:
@@ -277,6 +281,8 @@ def verify_gfx1250_static_partials(args, work, profile):
         elif profile == "grid4096-batched-kk":
             modes = ("--gfx1250-row246-equality-no-workspace",
                      "--gfx1250-row246-equality-no-workspace-reject-null-synchronizer")
+        elif profile == "parallel-kk":
+            modes = ("--gfx1250-row246-parallel", "--gfx1250-row246-parallel-reject")
         elif profile == "cross-tile":
             modes += (fixture + "-edge",)
         elif profile in ("cross-tile-tails", "cross-tile-tails-kk"):
@@ -284,7 +290,10 @@ def verify_gfx1250_static_partials(args, work, profile):
             base = f"--gfx1250-static-row{row}-cross-tile"
             modes = (base,) + tuple(base + suffix for suffix in ("-k-tail", "-n-tail", "-kn-tail", "-kn-tail-reject"))
         for mode in modes:
-            subprocess.run([*launch, mode], check=True, env=env)
+            command = [*launch, mode]
+            if mode == "--gfx1250-row246-parallel" and args.rocjitsu_converter:
+                command.append(args.rocjitsu_converter)
+            subprocess.run(command, check=True, env=env)
 
 
 def verify_catalog_guard(args, work):
@@ -511,13 +520,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("rocjitsu-runner", "rocjitsu-config", "ld-lld"):
         parser.add_argument("--" + name, type=Path)
+    parser.add_argument("--rocjitsu-converter", type=Path)
     args = parser.parse_args()
     replay = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
     if any(replay) and not all(replay):
@@ -543,6 +553,11 @@ def main():
         lds_wait = r"^\s*s_waitcnt[^\n]*\blgkmcnt\("
         if len(re.findall(lds_wait, quad_workspace, re.M)) >= len(re.findall(lds_wait, vector_workspace, re.M)):
             raise ValueError("Quad-permute did not reduce packed workspace lgkmcnt waits")
+        wide_quad_workspace = verify_named_profile(args, work, "split4-depth128", "wide128-workspace-quad",
+                                                   tile_rows=128, output_encoding="f16")
+        vector_load = r"^\s*(?:global|flat|buffer)_load_(?:dwordx4|b128) "
+        if len(re.findall(vector_load, wide_quad_workspace, re.M)) <= len(re.findall(vector_load, quad_workspace, re.M)):
+            raise ValueError("Wide operand staging did not add 128-bit operand loads alongside quad workspace reads")
         verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", output_encoding="f16")

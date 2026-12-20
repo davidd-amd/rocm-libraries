@@ -2,6 +2,8 @@
 
 [Expanded generator coverage and CPU replay results](results/llvm-coverage-20261219/README.md)
 
+[Group staging and prefetch on gfx942](results/llvm-coverage-20261219/gfx942-k1-four-device.md) · [Five matched gfx950 row 165 arms](results/llvm-coverage-20261219/gfx950-stream-k-hhs-wide128-workspace-quad.md) · [gfx1250 eight-part reduction](results/llvm-coverage-20261219/gfx1250-static-row246-parallel.md)
+
 
 Build the 48 K0 variants, check K1 and K0 against installed hipBLASLt and CPU
 GEMM on the gfx90a machine, then time the K0 matrix. K1 uses its own runner

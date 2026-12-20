@@ -327,7 +327,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     const auto tiles = extent.tiles;
     const auto blocks = extent.blocks_per_tile;
     const bool batched = extent.strided_batches > 1;
-    const bool needs_peers = static_stream_k_needs_peers(config);
+    const bool parallel = config.schedule == kernel::tile_schedule::stream_k_static_parallel;
+    const bool needs_peers = !parallel && static_stream_k_needs_peers(config);
     if (batched && (tiles > extent.strided_batches || (extent.strided_batches - tiles) % parts))
         throw std::invalid_argument("StaticGrid requires a whole number of data-parallel batches per workgroup");
     const auto dp_tiles = batched ? extent.strided_batches - tiles : 0;
@@ -350,7 +351,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     };
     auto args = load_arguments(ir, config.launch_layout, kernarg, entry->getArg(0), one);
     auto* ready = pointer(app::stream_k_flags_index);
-    auto* workspace = needs_peers ? pointer(app::stream_k_workspace_index) : nullptr;
+    auto* workspace = needs_peers || parallel ? pointer(app::stream_k_workspace_index) : nullptr;
     auto* valid = launch_valid(ir, args);
     const bool wave32 = instruction == matrix_instruction::wmma_32;
     // gfx1250's static identity mapping packs WGM=1 and XCC=1 in the v3 header.
@@ -361,6 +362,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
             return ir.CreateOr(full, match(extent, ir.getInt32(*tail)));
         return full;
     };
+    const unsigned multiplier = parallel ? 0x04000000u : blocks == 3 ? 0xaaaaaaabu : 0x40000000u;
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
              match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
@@ -369,13 +371,15 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              matches_extent(args.size.k, full_k, config.static_stream_k.tail_k),
              match(args.size.batches, ir.getInt32(extent.strided_batches)),
              match(word(app::stream_k_word::iterations), ir.getInt32(blocks)),
-             match(word(app::stream_k_word::multiplier), ir.getInt32(blocks == 3 ? 0xaaaaaaabu : 0x40000000u)),
+             match(word(app::stream_k_word::multiplier), ir.getInt32(multiplier)),
              match(word(app::stream_k_word::shift), ir.getInt32(blocks == 3 ? 1 : 0)),
              match(word(app::stream_k_word::iterations_per_wg), ir.getInt32(base_chunk)),
              match(word(app::stream_k_word::grid), workers),
-             match(word(app::stream_k_word::tiles), ir.getInt32(tiles)),
+             // The parallel packet carries splits per output tile in the final schedule word.
+             match(word(app::stream_k_word::tiles), ir.getInt32(parallel ? parts / tiles : tiles)),
              // A null synchronizer identifies parallel reduction for the native ABI.
-             ir.CreateIsNotNull(ready), needs_peers ? ir.CreateIsNotNull(workspace) : ir.getTrue(),
+             parallel ? ir.CreateIsNull(ready) : ir.CreateIsNotNull(ready),
+             needs_peers || parallel ? ir.CreateIsNotNull(workspace) : ir.getTrue(),
              ir.CreateICmpULT(workgroup, workers),
          })
         valid = ir.CreateAnd(valid, condition);
@@ -390,7 +394,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
                  match(args.output.activation, zero),
              })
             valid = ir.CreateAnd(valid, condition);
-        if (batched) {
+        if (batched || parallel) {
             const auto [m, n] = config.macro_tile;
             for (auto* condition : {
                      match(args.a.batch_stride, ir.getInt32(m * full_k)),
@@ -401,7 +405,11 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
                 valid = ir.CreateAnd(valid, condition);
         }
     }
-    auto* checked = region(ir, "stream.k.tree.pair");
+    if (parallel) {
+        valid = ir.CreateAnd(valid, match(args.c.base, workspace));
+        valid = ir.CreateAnd(valid, match(args.d.base, workspace));
+    }
+    auto* checked = region(ir, parallel ? "stream.k.static.parallel" : "stream.k.tree.pair");
     ir.CreateCondBr(valid, checked, done);
     ir.SetInsertPoint(checked);
     if (needs_peers) {
@@ -450,7 +458,9 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     }
     const auto lane = emit_traversal(ir, config, tile, workitem,
         args.size.m, args.size.n, traversal_gsu, zero, tile_count, instruction);
-    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    // The separate converter applies alpha and beta to the dense FP32 planes.
+    if (!parallel)
+        args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
     return {{args, tile, {}, nullptr}, lane};
 }
 
@@ -892,7 +902,8 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     case kernel::cd_format::f16: cd_type = ir.getHalfTy(); break;
     case kernel::cd_format::bf16: cd_type = ir.getBFloatTy(); break;
     }
-    auto* workspace = config.cd == kernel::cd_format::f32 || config.narrow_split_workspace
+    const bool static_parallel = config.schedule == kernel::tile_schedule::stream_k_static_parallel;
+    auto* workspace = config.cd == kernel::cd_format::f32 || config.narrow_split_workspace || static_parallel
         ? region(ir, "output.workspace") : nullptr;
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");
@@ -946,13 +957,14 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.SetInsertPoint(flattened);
     llvm::Value* packed_gsu = entry->getArg(1);
     const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
+    const bool static_parallel = config.schedule == kernel::tile_schedule::stream_k_static_parallel;
     const bool static_partials = config.schedule == kernel::tile_schedule::stream_k_tree_pair ||
                                  config.schedule == kernel::tile_schedule::stream_k_static_partials;
     const bool dynamic_pair = config.schedule == kernel::tile_schedule::stream_k_dynamic_pair
         || config.schedule == kernel::tile_schedule::stream_k_dynamic_split;
     const bool dynamic_mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool dynamic_queue = dynamic_pair || dynamic_mixed || config.schedule == kernel::tile_schedule::stream_k_dynamic;
-    if (static_partials)
+    if (static_partials || static_parallel)
         packed_gsu = ir.getInt32(config.static_stream_k.workgroups | k0_gsu_encoding.coalesced_k);
     else if (stream_k_launch)
         packed_gsu = ir.getInt32(dynamic_pair ? stream_k_pair_gsu : 1);
@@ -970,7 +982,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     stream_k_queue queue;
     auto launch = dynamic_queue
         ? emit_stream_k_dynamic(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, queue)
-        : static_partials
+        : static_partials || static_parallel
         ? emit_stream_k_static_partials(ir, config, kernarg, entry, workgroup, workitem, done,
                                         tile_count, instruction, peer, static_tiles)
         : stream_k_launch
@@ -1288,6 +1300,9 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                     : "tensilelite_stream_k_static_wmma_cross_tile";
             break;
         }
+        case kernel::tile_schedule::stream_k_static_parallel:
+            symbol = "tensilelite_stream_k_static_wmma_parallel_kk";
+            break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;

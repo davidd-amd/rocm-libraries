@@ -732,7 +732,7 @@ if(BUILD_TESTING)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                             NO_DEFAULT_PATH REQUIRED)
                     endif()
-                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk)
+                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk)
                         set(gfx1250_static_test "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-${static_profile}
                             --program "$<TARGET_FILE:generator-llvm-ordinary>"
@@ -740,9 +740,15 @@ if(BUILD_TESTING)
                         add_test(NAME llvm-k0-gfx1250-static-${static_profile} COMMAND ${gfx1250_static_test})
                         set_tests_properties(llvm-k0-gfx1250-static-${static_profile} PROPERTIES LABELS "integration;cpu-assembly")
                         if(TL_ROCJITSU_GFX1250_RUNNER)
+                            set(gfx1250_static_replay_args)
+                            if(static_profile STREQUAL "parallel-kk" AND TL_ROCJITSU_GFX1250_CONVERTER)
+                                list(APPEND gfx1250_static_replay_args
+                                    --rocjitsu-converter "${TL_ROCJITSU_GFX1250_CONVERTER}")
+                            endif()
                             add_test(NAME llvm-k0-gfx1250-static-${static_profile}-rocjitsu COMMAND ${gfx1250_static_test}
                                 --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
-                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" --ld-lld "${TL_LLVM_GFX1250_LLD}")
+                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" --ld-lld "${TL_LLVM_GFX1250_LLD}"
+                                ${gfx1250_static_replay_args})
                             set_tests_properties(llvm-k0-gfx1250-static-${static_profile}-rocjitsu
                                 PROPERTIES LABELS "integration;cpu;rocjitsu")
                         endif()

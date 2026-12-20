@@ -452,6 +452,13 @@ inline constexpr auto k0_stream_k_split4_128x32_hhs_quad_workspace_configuration
 }();
 inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_quad_workspace_request{
     kernel::target::gfx950,107,k0_stream_k_split4_128x32_hhs_quad_workspace_configuration};
+inline constexpr auto k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_configuration = [] {
+    auto config = k0_stream_k_split4_128x32_hhs_quad_workspace_configuration;
+    config.operand_copy = kernel::lds_operand_copy::register_128;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_request{
+    kernel::target::gfx950,108,k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_configuration};
 inline constexpr auto k0_stream_k_split4_hhs_configuration =
     stream_k_hhs_output(k0_stream_k_dynamic_split4_depth128_configuration);
 inline constexpr auto k0_stream_k_split4_64x32_hhs_configuration =
@@ -669,6 +676,16 @@ inline constexpr auto k0_32x32_wmma32_static_grid4096_batched_kk_configuration =
 inline constexpr kernel::request k0_32x32_wmma32_static_grid4096_batched_kk_request{
     kernel::target::gfx1250, 30, k0_32x32_wmma32_static_grid4096_batched_kk_configuration};
 
+inline constexpr auto k0_32x32_wmma32_static_parallel_kk_configuration = [] {
+    auto config = k0_32x32_wmma32_static_pair_kk_configuration;
+    config.schedule = kernel::tile_schedule::stream_k_static_parallel;
+    config.static_stream_k.blocks_per_tile = 64;
+    config.static_stream_k.workgroups = 8;
+    return config;
+}();
+inline constexpr kernel::request k0_32x32_wmma32_static_parallel_kk_request{
+    kernel::target::gfx1250, 31, k0_32x32_wmma32_static_parallel_kk_configuration};
+
 struct named_static_grid_request {
     std::string_view name;
     const kernel::request& request;
@@ -693,6 +710,8 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_32x32_wmma32_static_grid96_batched_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-grid4096-batched-kk",
         k0_32x32_wmma32_static_grid4096_batched_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-parallel-kk",
+        k0_32x32_wmma32_static_parallel_kk_request},
     named_static_grid_request{"k0-64x32-wmma32-static-three",
         k0_64x32_wmma32_static_three_request},
     named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",
