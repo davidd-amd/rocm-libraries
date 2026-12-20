@@ -9,7 +9,7 @@
 
 namespace tensilelite::app {
 
-enum class k0_yaml_output { ordinary, narrow_split_workspace };
+enum class k0_yaml_output { ordinary, narrow_split_workspace, stream_k_two, stream_k_three };
 enum class k0_yaml_launch_abi { ordinary, v3_136, v3_176, v3_192 };
 
 constexpr std::string_view k0_yaml_abi_name(k0_yaml_launch_abi abi) {

@@ -30,7 +30,7 @@ the next catalog batches add independently verified cases.
 
 | Order | Catalog batch | Evidence and next check |
 | --- | --- | --- |
-| 1 | gfx950 Origami HSS T/T rows 31 and 111 | The named 160×32 Stream-K builders matched the pinned writer in CPU replay with LTO off and on. Verify exact YAML selection for two and three partials on row 31 and three partials on row 111. |
+| Done | gfx950 Origami HSS T/T rows 31 and 111 | The explicit catalog route selects the verified two- and three-part profiles. [Exact selection and replay](#catalog-selection-for-gfx950-stream-k) |
 | 2 | gfx90a grouped HSS and HHS rows 86 and 90 | The four original kernels share the existing 144-byte argument layout. Reuse the K1 reduction and A-contiguous-along-M loaders at DepthU64 and replay packed and external launches. |
 | 3 | gfx942 split-K HHS row 119 | The original uses row 327's 96×128 tile and two workspace planes, with the existing compact 136-byte launch layout. Verify both workspace planes and final FP16 D through the original alpha/beta-only converter. |
 | 4 | gfx950 Origami HSS T/T rows 170 and 181 | The original 96×32 and 32×32 kernels passed the scalar four-part workspace check. Add the tile requests and prove the LLVM output with the same edge, tail and cancellation fixtures. |
@@ -163,6 +163,34 @@ Both retain the 216-byte packet. The whole-tile profile passed two
 launches per workload with the same queue memory. The two-partial
 profile also checked workspace ordering using a cancellation case.
 [Dynamic whole-tile report](gfx950-stream-k-dynamic.md) · [Dynamic pair report](gfx950-stream-k-dynamic-pair.md) · [Artifact and replay hashes](dynamic-stream-k-and-gfx90a-k1.tsv)
+
+### Catalog selection for gfx950 Stream-K
+
+The explicit YAML route selects the existing 160×32 scalar profiles and
+preserves their assembly and linked code objects byte for byte in both
+LTO builds. It admits these all-split launch schedules for the pinned
+`gfx950_Cijk_Alik_Bjlk_HSS_BH_BiasS_HAS_SAV_UserArgs.yaml` catalog at
+`507324fffa540b53e9e2d4da45ddce57742c5417` (SHA-256
+`63d2e61aa113e22cfcfbe9b61a20726c53e2604120f93b01ecdb0e753a069d4d`).
+
+| Solution index | DepthU | Parts | Independent CPU replay against the original writer |
+| --- | ---: | ---: | --- |
+| 31 | 32 | 2 | Nine cases for partials, output and buffer checks |
+| 31 | 32 | 3 | Three cases for ordered folding, output and buffer checks |
+| 111 | 64 | 3 | Four cases including batched K tails and a nonuniform grid |
+
+Every pair uses the writer's 41 argument records in a 216-byte packet.
+The inspector reports the selected schedule and launch metadata. The
+caller supplies the all-split packet, including queue, workspace and
+arrival counters. Device timing for rows 31 and 111 is pending.
+[Two-part replay](gfx950-stream-k-split2.md) · [Three-part DepthU64 replay](gfx950-stream-k-split3-depth64.md)
+
+```sh
+"$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog" --stream-k-parts 3
+"$build/generator-llvm-ordinary" --emit-k0-yaml "$catalog" --output "$out/row111.s" \
+  --solution-index 111 --stream-k-parts 3
+ctest --test-dir "$build" -R '^llvm-k0-gfx950-stream-k' --no-tests=error --output-on-failure
+```
 
 The grouped gfx950 solution at production index 478706 uses a version 2
 launch packet. Its 144-byte size matches the standalone version 3

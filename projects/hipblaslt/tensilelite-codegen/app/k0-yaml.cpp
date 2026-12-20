@@ -38,7 +38,7 @@ struct k0_yaml_problem {
     std::vector<unsigned> bias_types;
     unsigned bias_mode{}, scale_alpha_vector{}, activation_compute_type{};
     bool use_beta{}, activation{}, activation_no_guard{}, high_precision_accumulation{}, stochastic_rounding{};
-    bool beta_only_bias{};
+    bool beta_only_bias{}, activation_func_call{};
 
     bool has_fp8() const {
         return data_type_a.value_or(data_type) == yaml_fp8_fnuz ||
@@ -67,10 +67,14 @@ struct k0_yaml_geometry {
     std::optional<k0_yaml_internal_support> internal_support;
     std::optional<std::vector<int>> space_filling;
     std::optional<int> stagger_shift;
+    std::optional<int> stream_k_atomic, stream_k_xcc_mapping, store_width, non_temporal_a, non_temporal_b;
+    std::optional<bool> activation_func_call;
+    std::optional<std::string> stream_k_reduction, tile_processing, work_assignment;
 };
 
 struct k0_yaml_fields : k0_yaml_geometry {
     unsigned index{};
+    std::string uid;
 };
 
 struct catalog_target {
@@ -87,7 +91,11 @@ struct k0_yaml_library {
     const catalog_target* target{};
 };
 
-enum class catalog_mode { ordinary, narrow_split_workspace, grouped };
+enum class catalog_mode { ordinary, narrow_split_workspace, grouped, stream_k_two, stream_k_three };
+
+constexpr bool stream_k_catalog(catalog_mode mode) {
+    return mode == catalog_mode::stream_k_two || mode == catalog_mode::stream_k_three;
+}
 
 struct catalog_read_context {
     catalog_mode mode;
@@ -127,8 +135,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         const bool gfx90a = context && context->read_gfx90a_geometry;
         const bool gfx942 = context && context->read_gfx942_source;
+        const bool stream_k = context && tensilelite::app::stream_k_catalog(context->mode);
         if (context && (context->mode == tensilelite::app::catalog_mode::grouped ||
-                        problem.swizzle_a || problem.has_fp8() || gfx90a || gfx942))
+                        problem.swizzle_a || problem.has_fp8() || gfx90a || gfx942 || stream_k))
             io.mapOptional("SupportUserArgs", problem.user_args, false);
         io.mapOptional("Sparse", problem.sparse, 0u);
         io.mapOptional("Gradient", problem.gradient, false);
@@ -139,11 +148,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
         io.mapOptional("UseInitialStridesAB", problem.initial_strides_ab, false);
         io.mapOptional("UseInitialStridesCD", problem.initial_strides_cd, false);
         io.mapOptional("SwizzleTensorB", problem.swizzle_b, false);
-        if (problem.has_fp8() || gfx90a || gfx942 || (context && context->read_gfx90a_grouped)) {
+        if (problem.has_fp8() || gfx90a || gfx942 || stream_k || (context && context->read_gfx90a_grouped)) {
             io.mapOptional("UseUniversalArgs", problem.universal_args);
             io.mapOptional("UseBeta", problem.use_beta, false);
             io.mapOptional("UseBias", problem.bias_mode, 0u);
-            if (gfx942 || (context && context->read_gfx90a_grouped))
+            if (gfx942 || stream_k || (context && context->read_gfx90a_grouped))
                 io.mapOptional("BetaOnlyUseBias", problem.beta_only_bias, false);
             io.mapOptional("UseScaleAlphaVec", problem.scale_alpha_vector, 0u);
             io.mapOptional("BiasDataTypeList", problem.bias_types);
@@ -155,6 +164,8 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
             io.mapOptional("HighPrecisionAccumulate", problem.high_precision_accumulation, false);
             io.mapOptional("StochasticRounding", problem.stochastic_rounding, false);
         }
+        if (stream_k)
+            io.mapOptional("ActivationFuncCall", problem.activation_func_call, false);
     }
 };
 
@@ -186,8 +197,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         const bool gfx942 = context && context->read_gfx942_source;
         const bool gfx90a_grouped = context && context->read_gfx90a_grouped;
+        const bool stream_k = context && tensilelite::app::stream_k_catalog(context->mode);
         if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
-                        context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942 || gfx90a_grouped)) {
+                        context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942 || gfx90a_grouped || stream_k)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
             io.mapOptional("GlobalSplitUCoalesced", fields.split_coalesced);
@@ -198,7 +210,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         io.mapOptional("ISA", fields.isa);
         io.mapOptional("ProblemType", fields.problem);
         if (context && (context->read_fp8_geometry || context->read_gfx90a_grouped ||
-                        context->read_gfx90a_geometry || gfx942)) {
+                        context->read_gfx90a_geometry || gfx942 || stream_k)) {
             io.mapOptional("ActivationFused", fields.activation_fused);
             io.mapOptional("UseUniversalArgs", fields.universal_args);
             io.mapOptional("AssertFree0ElementMultiple", fields.m_multiple);
@@ -206,14 +218,14 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AssertSummationElementMultiple", fields.k_multiple);
         }
         if (context && (context->read_preshuffled_geometry || context->read_fp8_geometry ||
-                        context->read_gfx90a_grouped || context->read_gfx90a_geometry || gfx942)) {
+                        context->read_gfx90a_grouped || context->read_gfx90a_geometry || gfx942 || stream_k)) {
             io.mapOptional("WorkGroupMapping", fields.mapping);
             io.mapOptional("WorkGroupMappingXCC", fields.mapping_xcc);
             io.mapOptional("WorkGroupMappingXCCGroup", fields.mapping_group);
             io.mapOptional("PackedC0IndicesX", fields.packed_c0);
             io.mapOptional("PackedC1IndicesX", fields.packed_c1);
         }
-        if (gfx942 || gfx90a_grouped || (context && context->read_gfx90a_geometry)) {
+        if (gfx942 || gfx90a_grouped || stream_k || (context && context->read_gfx90a_geometry)) {
             io.mapOptional("SourceSwap", fields.source_swap);
             io.mapOptional("StaggerU", fields.stagger);
             io.mapOptional("StaggerUStride", fields.stagger_stride);
@@ -222,10 +234,21 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("AdaptiveGemmNTAB", fields.adaptive_ntab);
             io.mapOptional("CustomKernelName", fields.custom_kernel);
         }
-        if (gfx942 || gfx90a_grouped) {
+        if (gfx942 || gfx90a_grouped || stream_k) {
             io.mapOptional("InternalSupportParams", fields.internal_support);
             io.mapOptional("SpaceFillingAlgo", fields.space_filling);
             io.mapOptional("_staggerStrideShift", fields.stagger_shift);
+        }
+        if (stream_k) {
+            io.mapOptional("StreamKAtomic", fields.stream_k_atomic);
+            io.mapOptional("StreamKXCCMapping", fields.stream_k_xcc_mapping);
+            io.mapOptional("StreamKReduction", fields.stream_k_reduction);
+            io.mapOptional("TileProcessingStrategy", fields.tile_processing);
+            io.mapOptional("WorkAssignment", fields.work_assignment);
+            io.mapOptional("StoreVectorWidth", fields.store_width);
+            io.mapOptional("NonTemporalA", fields.non_temporal_a);
+            io.mapOptional("NonTemporalB", fields.non_temporal_b);
+            io.mapOptional("ActivationFuncCall", fields.activation_func_call);
         }
     }
 };
@@ -233,6 +256,9 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
 template<> struct MappingTraits<tensilelite::app::k0_yaml_fields> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_fields& fields) {
         io.mapRequired("SolutionIndex", fields.index);
+        const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
+        if (context && tensilelite::app::stream_k_catalog(context->mode))
+            io.mapOptional("SolutionUID", fields.uid);
         MappingTraits<tensilelite::app::k0_yaml_geometry>::mapping(io, fields);
     }
 };
@@ -241,6 +267,8 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_library& library) {
         io.mapRequired("ArchitectureName", library.architecture);
         auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
+        if (context && tensilelite::app::stream_k_catalog(context->mode))
+            io.mapOptional("LibraryType", library.library_type);
         if (context && context->mode == tensilelite::app::catalog_mode::grouped &&
             library.architecture == "gfx90a") {
             context->read_gfx90a_grouped = true;
@@ -844,7 +872,119 @@ void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geo
         throw std::runtime_error("gfx942 HHS DepthU128 source mapping and stagger profile is unverified");
 }
 
+catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_yaml_fields& selected,
+                                      catalog_mode mode) {
+    if (library.target->processor != kernel::target::gfx950 || library.library_type != "Prediction")
+        throw std::runtime_error("Stream-K catalog intake requires native gfx950 Origami Prediction YAML");
+
+    struct profile {
+        unsigned index;
+        std::string_view uid;
+        catalog_mode mode;
+        const char* name;
+        const kernel::request* request;
+    };
+    static constexpr std::array profiles{
+        profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_two, "k0-160x32-sk5-split2",
+                &k0_stream_k_dynamic_split2_request},
+        profile{31, "0uR2gHqhhqja", catalog_mode::stream_k_three, "k0-160x32-sk5-split3",
+                &k0_stream_k_dynamic_split3_request},
+        profile{111, "0uR2gHqjq3kG", catalog_mode::stream_k_three, "k0-160x32-sk5-split3-depth64",
+                &k0_stream_k_dynamic_split3_depth64_request},
+    };
+    const auto match = std::ranges::find_if(profiles, [&](const auto& candidate) {
+        return selected.index == candidate.index && selected.uid == candidate.uid &&
+               mode == candidate.mode;
+    });
+    if (match == profiles.end())
+        throw std::runtime_error("Stream-K catalog row, SolutionUID or requested part count is unverified");
+
+    if (!library.problem)
+        throw std::runtime_error("Stream-K catalog requires a top-level ProblemType");
+    for (const auto* declaration : {&library.problem, &library.defaults.problem, &selected.problem}) {
+        if (!*declaration) continue;
+        const auto& problem = **declaration;
+        const auto contract = verify_problem(problem, false, false);
+        if (contract.ab != kernel::ab_format::f16 || contract.cd != kernel::cd_format::f32 ||
+            contract.operands != kernel::operand_layout{} || !problem.user_args ||
+            !problem.universal_args.value_or(true) || !problem.use_beta || problem.bias_mode != 1 ||
+            problem.beta_only_bias || problem.bias_source != "D" || problem.scale_alpha_vector != 1 ||
+            !std::ranges::equal(problem.bias_types, std::array{0u}) || !problem.activation ||
+            problem.activation_type != "hipblaslt_all" || problem.activation_compute_type != 0 ||
+            problem.activation_no_guard || problem.activation_func_call ||
+            !problem.high_precision_accumulation || problem.stochastic_rounding)
+            throw std::runtime_error("Stream-K requires the verified HSS T/T beta, D bias, scale and activation ProblemType");
+    }
+
+    const std::string name = "Stream-K";
+    const auto field = [&](auto member, const char* label) -> const auto& {
+        return required_geometry(selected.*member, library.defaults.*member, label, name);
+    };
+    const auto supplied = [&](auto member) -> const auto& {
+        return selected.*member ? selected.*member : library.defaults.*member;
+    };
+    using geometry = k0_yaml_geometry;
+    const auto& config = *match->request->options;
+    if (!std::ranges::equal(field(&geometry::isa, "ISA"), library.target->isa) ||
+        field(&geometry::tile_m, "MacroTile0") != static_cast<int>(config.macro_tile[0]) ||
+        field(&geometry::tile_n, "MacroTile1") != static_cast<int>(config.macro_tile[1]) ||
+        field(&geometry::depth_u, "DepthU") != static_cast<int>(config.depth_u) ||
+        !std::ranges::equal(field(&geometry::workgroup, "WorkGroup"), config.workgroup) ||
+        !std::ranges::equal(field(&geometry::matrix_instruction, "MatrixInstruction"), std::array{16, 16, 32, 1}) ||
+        !std::ranges::equal(field(&geometry::wave_group, "MIWaveGroup"), std::array{2, 2}) ||
+        !std::ranges::equal(field(&geometry::wave_tile, "MIWaveTile"), std::array{5, 1}) ||
+        field(&geometry::threads, "NumThreads") != static_cast<int>(config.max_workgroup_size) ||
+        field(&geometry::wavefront, "WavefrontSize") != 64)
+        throw std::runtime_error("Stream-K row has unverified ISA, tile, DepthU or wave geometry");
+
+    const auto& support = field(&geometry::internal_support, "InternalSupportParams");
+    const auto& curve = supplied(&geometry::space_filling);
+    if (support.version.value_or(3) != 3 || !support.universal || !support.custom_stagger ||
+        !support.custom_mapping || support.user_gsu || support.use_sfc || (curve && !curve->empty()) ||
+        !supplied(&geometry::universal_args).value_or(true) ||
+        field(&geometry::stream_k, "StreamK") != 5 ||
+        field(&geometry::stream_k_atomic, "StreamKAtomic") != 0 ||
+        field(&geometry::stream_k_xcc_mapping, "StreamKXCCMapping") != 0 ||
+        supplied(&geometry::stream_k_reduction) || supplied(&geometry::tile_processing) ||
+        supplied(&geometry::work_assignment) ||
+        field(&geometry::local_split, "LocalSplitU") != 1 ||
+        field(&geometry::global_split, "GlobalSplitU") != 0 ||
+        field(&geometry::split_algorithm, "GlobalSplitUAlgorithm") != "MultipleBuffer" ||
+        field(&geometry::split_accumulation, "_GlobalAccumulation") != "PartialsBuffer" ||
+        field(&geometry::split_coalesced, "GlobalSplitUCoalesced") ||
+        field(&geometry::split_round_robin, "GlobalSplitUWorkGroupMappingRoundRobin") ||
+        field(&geometry::mapping, "WorkGroupMapping") != 0 ||
+        field(&geometry::mapping_xcc, "WorkGroupMappingXCC") != -1 ||
+        field(&geometry::mapping_group, "WorkGroupMappingXCCGroup") != -1 ||
+        field(&geometry::stagger, "StaggerU") != 0 ||
+        field(&geometry::stagger_stride, "StaggerUStride") != static_cast<int>(2 * config.depth_u) ||
+        field(&geometry::stagger_mapping, "StaggerUMapping") != 1 ||
+        supplied(&geometry::stagger_shift).value_or(0) != 0 ||
+        supplied(&geometry::adaptive_gsu).value_or(0) != 0 ||
+        supplied(&geometry::adaptive_ntab).value_or(0) != 0 ||
+        !supplied(&geometry::custom_kernel).value_or("").empty())
+        throw std::runtime_error("Stream-K row has an unverified v3 queue, workspace, or traversal contract");
+
+    if (!field(&geometry::source_swap, "SourceSwap") ||
+        !field(&geometry::activation_fused, "ActivationFused") ||
+        supplied(&geometry::activation_func_call).value_or(false) ||
+        field(&geometry::global_write_width, "GlobalWriteVectorWidth") != 1 ||
+        field(&geometry::store_width, "StoreVectorWidth") != 1 ||
+        field(&geometry::m_multiple, "AssertFree0ElementMultiple") != 1 ||
+        field(&geometry::n_multiple, "AssertFree1ElementMultiple") != 1 ||
+        field(&geometry::k_multiple, "AssertSummationElementMultiple") != 1 ||
+        !std::ranges::equal(field(&geometry::packed_c0, "PackedC0IndicesX"), std::array{0}) ||
+        !std::ranges::equal(field(&geometry::packed_c1, "PackedC1IndicesX"), std::array{1}) ||
+        field(&geometry::prefetch, "PrefetchGlobalRead") != 2 ||
+        supplied(&geometry::non_temporal_a).value_or(0) != 0 ||
+        supplied(&geometry::non_temporal_b).value_or(0) != 0)
+        throw std::runtime_error("Stream-K row requires the verified scalar workspace and prefetch-2 profile");
+    return {match->name, *match->request};
+}
+
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
+    if (stream_k_catalog(mode))
+        return map_stream_k_solution(library, selected, mode);
     const bool grouped = mode == catalog_mode::grouped;
     const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
     const std::string name = grouped ? "K1" : "K0";
@@ -1050,12 +1190,17 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             } else if (!grouped) {
                 row["ab_format"] = ab;
             }
-            if (required_abi != k0_yaml_launch_abi::ordinary) {
-                row["launch_abi"] = k0_yaml_abi_name(required_abi).data();
+            const bool stream_k = stream_k_catalog(mode);
+            if (stream_k || required_abi != k0_yaml_launch_abi::ordinary) {
+                row["launch_abi"] = stream_k ? "standalone-v3-216" : k0_yaml_abi_name(required_abi).data();
                 row["kernarg_abi_version"] = 3;
                 row["kernarg_bytes"] = config.launch_layout.segment_bytes;
                 row["argument_fields"] = config.launch_layout.slots.size();
-                row["requires_explicit_launch_abi"] = true;
+                row["requires_explicit_launch_abi"] = !stream_k;
+            }
+            if (stream_k) {
+                row["stream_k_parts"] = static_cast<unsigned>(*config.stream_k_parts);
+                row["stream_k_schedule"] = "all-split";
             }
             row["cd_format"] = cd;
             if (config.operands.preshuffled()) {
@@ -1113,12 +1258,21 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
     return output;
 }
 
+catalog_mode k0_catalog_mode(k0_yaml_output output) {
+    switch (output) {
+    case k0_yaml_output::narrow_split_workspace: return catalog_mode::narrow_split_workspace;
+    case k0_yaml_output::stream_k_two: return catalog_mode::stream_k_two;
+    case k0_yaml_output::stream_k_three: return catalog_mode::stream_k_three;
+    case k0_yaml_output::ordinary: return catalog_mode::ordinary;
+    }
+    throw std::invalid_argument("Unknown K0 catalog output");
+}
+
 }
 
 kernel::request load_k0_yaml(const char* path, unsigned solution_index, k0_yaml_output output,
                              k0_yaml_launch_abi abi) {
-    return load_catalog_request(path, solution_index, output == k0_yaml_output::narrow_split_workspace
-        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary, abi);
+    return load_catalog_request(path, solution_index, k0_catalog_mode(output), abi);
 }
 
 kernel::request load_k1_yaml(const char* path, unsigned solution_index) {
@@ -1126,8 +1280,7 @@ kernel::request load_k1_yaml(const char* path, unsigned solution_index) {
 }
 
 std::string inspect_k0_yaml(const char* path, k0_yaml_output output) {
-    return inspect_catalog(path, output == k0_yaml_output::narrow_split_workspace
-        ? catalog_mode::narrow_split_workspace : catalog_mode::ordinary);
+    return inspect_catalog(path, k0_catalog_mode(output));
 }
 
 std::string inspect_k1_yaml(const char* path) {

@@ -17,7 +17,7 @@ from test_llvm_k0_yaml_prefetch import K0_CATALOG
 from test_llvm_ordinary_kernel import assemble, kernel_descriptor
 
 
-# Linked writer capture of gfx950 HSS Origami solutions 31 and 162 at 507324fffa5.
+# Linked writer capture of gfx950 HSS Origami solutions 31, 111 and 162 at 507324fffa5.
 EXPECTED_ARGUMENTS = (
     ("Gemm info", 0, "u32"), ("kernel info0", 4, "u32"),
     ("kernel info1", 8, "u32"), ("numWG", 12, "u32"),
@@ -156,6 +156,48 @@ def verify_catalog_guard(args, work):
         raise ValueError("The ordinary catalog reader accepted a Stream-K=5 solution")
 
 
+def verify_stream_k_catalog(args, work):
+    catalog = Path(__file__).parent / "tests" / "fixtures" / "gfx950-stream-k-origami.yaml"
+    profiles = {
+        2: {31: "k0-160x32-sk5-split2"},
+        3: {31: "k0-160x32-sk5-split3", 111: "k0-160x32-sk5-split3-depth64"},
+    }
+    for parts, expected in profiles.items():
+        schedule = ["--stream-k-parts", str(parts)]
+        inspected = json.loads(subprocess.check_output(
+            [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
+        accepted = {row["solution_index"]: row for row in inspected["solutions"]
+                    if row["status"] == "accepted"}
+        if accepted.keys() != expected.keys():
+            raise ValueError(f"Stream-K with {parts} parts admitted {sorted(accepted)}, expected {sorted(expected)}")
+        for index, configuration in expected.items():
+            for name, value in {
+                "configuration": configuration, "stream_k_parts": parts, "stream_k_schedule": "all-split",
+                "launch_abi": "standalone-v3-216", "kernarg_bytes": 216, "argument_fields": 41,
+            }.items():
+                if accepted[index][name] != value:
+                    raise ValueError(f"Stream-K row {index} reported {name}={accepted[index][name]}, expected {value}")
+            output = work / f"catalog-{index}-{parts}.s"
+            subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", output,
+                            "--solution-index", str(index), *schedule], check=True)
+            named = work / f"{configuration}-0.s"
+            require_equal_bytes(named.read_bytes(), output.read_bytes(), f"Stream-K catalog row {index}, {parts} parts")
+
+    altered = work / "origami-vector-store.yaml"
+    altered.write_text(catalog.read_text().replace("StoreVectorWidth: 1", "StoreVectorWidth: 2"))
+    rejected = work / "rejected.s"
+    for fixture, options in (
+        (catalog, ["--solution-index", "31"]),
+        (catalog, ["--stream-k-parts", "3"]),
+        (catalog, ["--solution-index", "111", "--stream-k-parts", "2"]),
+        (altered, ["--solution-index", "31", "--stream-k-parts", "2"]),
+    ):
+        result = subprocess.run([args.program, "--emit-k0-yaml", fixture, "--output", rejected, *options],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"Stream-K unexpectedly accepted {fixture.name} {options}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
@@ -176,6 +218,7 @@ def main():
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         verify_catalog_guard(args, work)
+        verify_stream_k_catalog(args, work)
 
 
 if __name__ == "__main__":

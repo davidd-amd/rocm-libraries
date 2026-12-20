@@ -374,18 +374,26 @@ int main(int argc,char** argv) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     const auto yaml_mode = argc > 1 ? std::string_view(argv[1]) : std::string_view{};
+    using app::k0_yaml_output;
+    const auto stream_k_output = [](std::string_view value) -> std::optional<k0_yaml_output> {
+        if (value == "2") return k0_yaml_output::stream_k_two;
+        if (value == "3") return k0_yaml_output::stream_k_three;
+        return std::nullopt;
+    };
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
         const bool grouped = yaml_mode == "--inspect-k1-yaml";
         const bool narrow_split = !grouped && argc == 5 &&
             std::string_view(argv[3]) == "--narrow-split-workspace" && std::string_view(argv[4]) == "2";
-        if (argc != 3 && !narrow_split) {
+        const auto stream_k = !grouped && argc == 5 && std::string_view(argv[3]) == "--stream-k-parts"
+            ? stream_k_output(argv[4]) : std::nullopt;
+        if (argc != 3 && !narrow_split && !stream_k) {
             std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
-                      << (grouped ? "" : " [--narrow-split-workspace 2]") << '\n';
+                      << (grouped ? "" : " [--narrow-split-workspace 2 | --stream-k-parts 2|3]") << '\n';
             return 2;
         }
         try {
-            using app::k0_yaml_output;
-            const auto output = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
+            const auto output = stream_k.value_or(
+                narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary);
             std::cout << (grouped ? app::inspect_k1_yaml(argv[2]) : app::inspect_k0_yaml(argv[2], output));
             return std::cout ? 0 : 1;
         } catch (const std::exception& error) {
@@ -397,6 +405,7 @@ int main(int argc,char** argv) {
         const bool grouped = yaml_mode == "--emit-k1-yaml";
         std::optional<unsigned> solution_index;
         std::optional<std::string_view> launch_abi;
+        std::optional<k0_yaml_output> stream_k;
         bool narrow_split = false;
         std::string_view tuning_option, tuning_value;
         int output_argc = argc;
@@ -415,6 +424,12 @@ int main(int argc,char** argv) {
                 launch_abi = value;
             } else if (!grouped && option == "--narrow-split-workspace" && value == "2" && !narrow_split) {
                 narrow_split = true;
+            } else if (!grouped && option == "--stream-k-parts" && !stream_k) {
+                stream_k = stream_k_output(value);
+                if (!stream_k) {
+                    std::cerr << "K0 YAML --stream-k-parts must be 2 or 3.\n";
+                    return 2;
+                }
             } else if (!grouped && tuning_option.empty() &&
                        (option == "--scheduler" || option == "--lds-copy" || option == "--lds-tail")) {
                 tuning_option = option;
@@ -432,7 +447,8 @@ int main(int argc,char** argv) {
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
-                         " | --lds-tail separate] [--narrow-split-workspace 2]\n"
+                         " | --lds-tail separate] [--narrow-split-workspace 2 | --stream-k-parts 2|3]\n"
+                         "       gfx950 Stream-K requires an explicit solution index and part count.\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
                          "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
@@ -456,6 +472,11 @@ int main(int argc,char** argv) {
             std::cerr << "K0 YAML narrow split workspace requires gfx90a or gfx942 without tuning overrides.\n";
             return 2;
         }
+        if (stream_k && (!solution_index || narrow_split || launch_abi || !tuning_option.empty() ||
+                         (override_target && output->processor != tensilelite::kernel::target::gfx950))) {
+            std::cerr << "Stream-K YAML requires an explicit solution index, target gfx950 and no other overrides.\n";
+            return 2;
+        }
         using app::k0_yaml_launch_abi;
         auto catalog_abi = k0_yaml_launch_abi::ordinary;
         if (!grouped && launch_abi) {
@@ -476,9 +497,9 @@ int main(int argc,char** argv) {
         }
         try {
             using tensilelite::kernel::llvm_scheduler;
-            using app::k0_yaml_output;
             const auto index = solution_index.value_or(0);
-            const auto mode = narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary;
+            const auto mode = stream_k.value_or(
+                narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary);
             auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
@@ -524,7 +545,7 @@ int main(int argc,char** argv) {
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
-    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3]\n";
     std::cerr<<"       gfx942 FP8 K0 YAML requires --launch-abi standalone-v3-136 or standalone-v3-192\n";
     std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";
