@@ -2850,11 +2850,14 @@ tree reduction.
 | M32 N32 K4097 | `--gfx1250-row246-parallel-k4097` | 8 | 8 | 32 KiB | 1,024 values | `PostGSU8_VW1` |
 | M32 N32 K6145 | `--gfx1250-row246-parallel12-k6145` | 12 | 12 | 48 KiB | 1,024 values | `PostGSU16_VW1` |
 | M32 N32 K8193 | `--gfx1250-row246-parallel16-k8193` | 16 | 16 | 64 KiB | 1,024 values | `PostGSU16_VW1` |
+| M32 N32 K8641 | `--gfx1250-row246-parallel17-k8641` | 17 | 17 | 68 KiB | 1,024 values | `PostGSU16_VW1` |
 
 Use a HIP runtime and driver that enumerate a gfx1250 device. The runner
 checks the architecture of visible device 0 and prints HIP driver and runtime
 versions before loading any image. The 12-split launch passes 12 as the
-actual split count to the PostGSU16 converter.
+actual split count to the PostGSU16 converter. The symbol suffix names
+the unroll chunk. The K8641 profile emits a separate LLVM artifact
+that accepts exactly 17 planes under the same launch ABI.
 
 Start in the codegen directory with the pinned original-reference archive
 and a generator built with the gfx1250 CMake recipe above. Pick the generator
@@ -2912,6 +2915,7 @@ compare_row246 k0-63x33-wmma32-static-parallel-kk --gfx1250-row246-parallel63x33
 compare_row246 k0-32x32-wmma32-static-parallel-k4097-kk --gfx1250-row246-parallel-k4097
 compare_row246 k0-32x32-wmma32-static-parallel12-k6145-kk --gfx1250-row246-parallel12-k6145
 compare_row246 k0-32x32-wmma32-static-parallel16-k8193-kk --gfx1250-row246-parallel16-k8193
+compare_row246 k0-32x32-wmma32-static-parallel17-k8641-kk --gfx1250-row246-parallel17-k8641
 ```
 
 The two expected original SHA-256 values are
@@ -2932,14 +2936,14 @@ pass the post-timing correctness checks. Compare times within the same round.
 
 Each tail case runs four A/B leading-stride pairs in elements. The
 K4097 case combines 4,097 and 4,160. K6145 combines 6,145 and 6,208.
-K8193 combines 8,193 and 8,256.
+K8193 combines 8,193 and 8,256. K8641 combines 8,641 and 8,704.
 The runner loads each image once and verifies the dense pair, padded
 pair and both mixed pairs. Each `row246_strides` header applies to the
 following problem, correctness and sample records. Warmup and round
 counts apply separately to each pair. The runner prints samples after
 all four pairs pass. Compare the two arms within a stride pair and round.
 
-The strict HIP build and CPU replay cover the three tail cases with LTO
+The strict HIP build and CPU replay cover the tail cases with LTO
 on and off. The row is supplied explicitly for these comparisons.
 Device execution and timing await a gfx1250 GPU.
 

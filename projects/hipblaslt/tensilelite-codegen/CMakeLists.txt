@@ -186,6 +186,9 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
             set(${output} "${result}" PARENT_SCOPE)
         endfunction()
         tl_llvm_config(tl_llvm_version --version)
+        if(TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT)
+            tl_llvm_config(tl_llvm_rtti --has-rtti)
+        endif()
         if(TL_ROCJITSU_GFX1250_RUNNER AND tl_llvm_version VERSION_LESS 22)
             message(FATAL_ERROR "gfx1250 rocJitsu tests require the ROCm LLVM 22 SDK")
         endif()
@@ -260,7 +263,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         endif()
         if(TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS)
-            # LLVM's cloning map uses CallbackVH from the ROCm LLVM SDK, built without RTTI.
+        endif()
+        if(NOT tl_llvm_rtti STREQUAL "YES")
+            # LLVM's cloning map uses CallbackVH. Match the no-RTTI SDK ABI when needed.
             set_property(SOURCE llvm-lds-reduction.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-rtti)
         endif()
         if(TL_LLVM_GFX1250_MASKED_A)
@@ -738,7 +743,7 @@ if(BUILD_TESTING)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                             NO_DEFAULT_PATH REQUIRED)
                     endif()
-                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel12-kk parallel16-kk parallel64-kk parallel96-kk parallel63-kk parallel63x33-kk parallel-k4097-kk parallel12-k6145-kk parallel16-k8193-kk parallel-converter parallel16-converter parallel64-converter parallel96-converter parallel63-converter parallel63x33-converter parallel-k4097-converter parallel12-k6145-converter parallel16-k8193-converter)
+                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel12-kk parallel16-kk parallel64-kk parallel96-kk parallel63-kk parallel63x33-kk parallel-k4097-kk parallel12-k6145-kk parallel16-k8193-kk parallel17-k8641-kk parallel-converter parallel16-converter parallel64-converter parallel96-converter parallel63-converter parallel63x33-converter parallel-k4097-converter parallel12-k6145-converter parallel16-k8193-converter parallel17-k8641-converter)
                         set(gfx1250_static_test "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-${static_profile}
                             --program "$<TARGET_FILE:generator-llvm-ordinary>"

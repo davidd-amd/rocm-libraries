@@ -27,7 +27,7 @@ inline constexpr std::string_view fp16_static_parallel_converter16 =
     "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1";
 
 constexpr bool k0_static_parallel_split_count(unsigned count) {
-    return count == 8 || count == 12 || count == 16;
+    return count == 8 || count == 12 || count == 16 || count == 17;
 }
 
 constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format,
@@ -40,7 +40,7 @@ constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format
         return {fp16_static_parallel_converter,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"};
-    if (format == k0_output_format::f16 && (split_count == 12 || split_count == 16))
+    if (format == k0_output_format::f16 && (split_count == 12 || split_count == 16 || split_count == 17))
         return {fp16_static_parallel_converter16,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW4"};

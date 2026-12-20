@@ -45,7 +45,9 @@ llvm::Function* static_parallel_entry(llvm::Module& module, std::string_view sym
 }
 
 void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsigned cols,
-                                      unsigned width, bool post_gsu16) {
+                                      unsigned width, unsigned split_count) {
+    const bool post_gsu16 = split_count > 8;
+    const bool exact_seventeen = split_count == 17;
     auto& context = entry.getContext();
     auto* valid = llvm::BasicBlock::Create(context, "convert", &entry);
     auto* read_c = llvm::BasicBlock::Create(context, "load.c", &entry);
@@ -97,6 +99,8 @@ void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsi
     };
     llvm::Value* sixteen_splits = nullptr;
     const auto valid_splits = [&] {
+        if (exact_seventeen)
+            return matches(offsetof(packet, split_count), split_count);
         if (!post_gsu16)
             return matches(offsetof(packet, split_count), 8);
         auto* splits = load(i32, offsetof(packet, split_count));
@@ -136,8 +140,8 @@ void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsi
         }
         return sum;
     };
-    auto* sum = add_planes(zero, 0, post_gsu16 ? 12 : 8);
-    if (post_gsu16) {
+    auto* sum = add_planes(zero, 0, exact_seventeen ? split_count : post_gsu16 ? 12 : 8);
+    if (post_gsu16 && !exact_seventeen) {
         auto* extra = llvm::BasicBlock::Create(context, "convert.last.four", &entry, read_c);
         auto* join = llvm::BasicBlock::Create(context, "convert.sum", &entry, read_c);
         ir.CreateCondBr(sixteen_splits, extra, join);
@@ -195,7 +199,7 @@ std::string generate_static_parallel_converter(const kernel::configuration& conf
         llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(llvm::Type::getInt32Ty(context), 2)),
         llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(llvm::Type::getInt32Ty(context), 0))}));
     auto* entry = static_parallel_entry(module, symbol);
-    build_static_parallel_conversion(*entry, rows, cols, 1u << width_index, splits > 8);
+    build_static_parallel_conversion(*entry, rows, cols, 1u << width_index, splits);
     pipeline.prepare_module(module, *entry, kernel::llvm_scheduler::default_strategy);
     if (llvm::verifyModule(module))
         throw std::runtime_error("Invalid static parallel converter IR");

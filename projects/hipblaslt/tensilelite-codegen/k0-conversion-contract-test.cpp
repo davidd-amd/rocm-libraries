@@ -203,6 +203,14 @@ void check_static_parallel_conversion()
     assert(convert.arguments.alpha == parallel.alpha && convert.arguments.beta == parallel.beta);
     assert(convert.arguments.split_count == 8 && convert.arguments.stride_w2 == 1024);
 
+    auto seventeen = parallel;
+    seventeen.split_count = 17;
+    const auto seventeen_dispatch = codegen::describe_k0_output_dispatch(seventeen);
+    const auto& seventeen_conversion = seventeen_dispatch.after_gemm.value();
+    assert(seventeen_conversion.symbol == "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1");
+    assert(seventeen_conversion.arguments.split_count == 17 && seventeen_conversion.work_groups == 4);
+    assert(seventeen_conversion.bytes_per_split * seventeen.split_count == 69632);
+
     const auto rejects = [](const auto& unsupported) {
         try {
             (void)codegen::describe_k0_output_dispatch(unsupported);
@@ -215,6 +223,9 @@ void check_static_parallel_conversion()
     rejects(unsupported);
     unsupported = parallel;
     unsupported.bias = request.bias;
+    rejects(unsupported);
+    unsupported = seventeen;
+    unsupported.split_count = 18;
     rejects(unsupported);
 }
 

@@ -3,12 +3,11 @@
 
 #include "llvm-lds-reduction.hpp"
 
-#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
-#include <llvm/Transforms/Utils/Cloning.h>
-#endif
-
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/IR/CFG.h>
 #include <llvm/IR/IntrinsicsAMDGPU.h>
+#include <llvm/Transforms/Utils/Cloning.h>
 
 #include <algorithm>
 
@@ -386,7 +385,6 @@ operands read_lds(ir_builder& ir, const kernel::configuration& config,
 
 namespace {
 
-#ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
 void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
                                 llvm::BasicBlock* entry, llvm::BasicBlock* latch,
                                 llvm::BasicBlock* exiting, llvm::PHINode* result) {
@@ -418,7 +416,6 @@ void alternate_reduction_phases(llvm::ArrayRef<llvm::BasicBlock*> phase,
     result->addIncoming(copies.lookup(result->getIncomingValueForBlock(exiting)),
                         llvm::cast<llvm::BasicBlock>(copies.lookup(exiting)));
 }
-#endif
 
 struct wave_fragments {
     std::array<llvm::Value*, kernel::fragment_grid::mfma32_axis_limit> a, b;
@@ -772,6 +769,16 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         alternate_reduction_phases({loop, prefetch, check_drain, drain, compute, second, release, publish},
                                    staged, published, release, final);
 #endif
+    if (config.alternate_operand_registers && widths != scalar_widths) {
+        // Clone the wide loop, including the guarded load blocks, but share its exit.
+        llvm::SmallPtrSet<llvm::BasicBlock*, 16> visited{done, loop};
+        llvm::SmallVector<llvm::BasicBlock*, 16> phase{loop};
+        for (unsigned i = 0; i < phase.size(); ++i)
+            for (auto* successor : llvm::successors(phase[i]))
+                if (visited.insert(successor).second)
+                    phase.push_back(successor);
+        alternate_reduction_phases(phase, staged, published, drained, final);
+    }
     return final;
 }
 

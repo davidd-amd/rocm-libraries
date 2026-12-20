@@ -354,7 +354,7 @@ struct stream_k_pair {
 enum class stream_k_comparison {
     part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad, workspace_compound,
     workspace_bss, panel_variants, panel_fragment_variants, transpose_variants, global_b_variants, pad_a_variants,
-    prefetch_depth_variants,
+    prefetch_depth_variants, register_rotation_variants,
 };
 
 using stream_k_kernels = std::array<hipFunction_t, 5>;
@@ -446,6 +446,9 @@ constexpr std::array row162_campaigns{
     row162_campaign{stream_k_comparison::prefetch_depth_variants, "--stream-k-row162-prefetch-depth",
         "row162_prefetch_depth_sample", "PAD_A32_PGR2 PAD_A32_PGR1",
         {"original", "pad-a32-pgr2", "pad-a32-pgr1"}, 3},
+    row162_campaign{stream_k_comparison::register_rotation_variants, "--stream-k-row162-register-rotation",
+        "row162_register_rotation_sample", "PAD_A32_PGR2 PAD_A32_PGR1 PAD_A32_PGR2_ROTATE",
+        {"original", "pad-a32-pgr2", "pad-a32-pgr1", "pad-a32-pgr2-rotate"}, 4},
 };
 
 const row162_campaign* find_row162_campaign(stream_k_comparison comparison) {

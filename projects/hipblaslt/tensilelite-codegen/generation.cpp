@@ -148,6 +148,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_pad_lds_a32_pgr1_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr1_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
@@ -254,8 +256,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
-    const bool a_free_depth = config.depth_u == expected->depth_u ||
-        (expected->operands.b == contiguous_axis::free && (config.depth_u == 64 || config.depth_u == 128));
+    const bool a_free_depth = config.depth_u == 32 || config.depth_u == 64 || config.depth_u == 128;
     if (gfx942_a_free &&
         (!a_free_depth ||
          config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||

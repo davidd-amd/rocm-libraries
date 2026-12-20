@@ -174,6 +174,22 @@ inline constexpr std::array k1_gfx942_a_free_requests{
                             kernel::contiguous_axis::reduction),
     k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-k", 45, {16, 16}, kernel::cd_format::f16,
                             kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-32x16-mfma16-a-m-b-k", 46, {32, 16}, kernel::cd_format::f32,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-32x16-mfma16-hhs-a-m-b-k", 47, {32, 16}, kernel::cd_format::f16,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-64x16-mfma16-a-m-b-k", 48, {64, 16}, kernel::cd_format::f32,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-64x16-mfma16-hhs-a-m-b-k", 49, {64, 16}, kernel::cd_format::f16,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-32x32-mfma16-a-m-b-k", 50, {32, 32}, kernel::cd_format::f32,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-32x32-mfma16-hhs-a-m-b-k", 51, {32, 32}, kernel::cd_format::f16,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-16x64-mfma16-a-m-b-k", 52, {16, 64}, kernel::cd_format::f32,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-16x64-mfma16-hhs-a-m-b-k", 53, {16, 64}, kernel::cd_format::f16,
+                            kernel::contiguous_axis::reduction),
 };
 
 constexpr const kernel::configuration* k1_gfx942_a_free_config(unsigned index) {

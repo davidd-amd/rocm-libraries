@@ -98,7 +98,7 @@ peer addresses untouched. Both grids match all native output values.
 The same WMMA and StaticGrid builders also generate an explicit long-K
 row 246 launch with eight independent FP32 planes. The host-selected
 native converter produces the final FP16 values in CPU replay.
-[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md) · [Longer reductions and multiple tiles](gfx1250-static-row246-more-splits.md) · [Odd-N edge tile](gfx1250-static-row246-odd-n.md) · [Partial K block](gfx1250-static-row246-k-tail.md) · [K6145 and twelve split planes](gfx1250-static-row246-k6145.md) · [K8193 and sixteen split planes](gfx1250-static-row246-k8193.md)
+[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md) · [Longer reductions and multiple tiles](gfx1250-static-row246-more-splits.md) · [Odd-N edge tile](gfx1250-static-row246-odd-n.md) · [Partial K block](gfx1250-static-row246-k-tail.md) · [K6145 and twelve split planes](gfx1250-static-row246-k6145.md) · [K8193 and sixteen split planes](gfx1250-static-row246-k8193.md) · [Seventeen-plane converter](gfx1250-static-row246-k8641.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -173,8 +173,10 @@ Timing for these rows remains open.
 Four full-epilogue A-M/B-K rows use the same grouped launch and
 reduction, with B contiguous in K and an explicit C/D type.
 They increase the pinned census to 173. Both native CPU routes
-and the launch metadata match in each LTO build.
-[First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md)
+and the launch metadata match in each LTO build. The next 38 use
+the same builders at five tile geometries and three depths. The
+census now admits 211 rows.
+[First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 
 ## Grouped operand staging on gfx942
 
@@ -198,7 +200,7 @@ all 33 argument records and the complete numerical replay logs.
 The optional row 162 wide-load panel of 64 K elements uses the same
 workspace and output protocol. On the dense CPU trace it issues fewer
 instructions and uses more registers than the 32-element control.
-[Instruction counts and four-arm timing commands](gfx950-stream-k-row162-panel64.md) · [Fragment accumulators and five-arm timing commands](gfx950-stream-k-row162-fragment-phi.md) · [Transposed B reads and three-arm timing](gfx950-stream-k-row162-transpose.md) · [Dense global B offset arm](gfx950-stream-k-row162-narrow-global-b.md) · [A LDS padding and the three-arm timing commands](gfx950-stream-k-row162-a-lds-padding.md) · [One versus two prefetched panels](gfx950-stream-k-row162-prefetch-depth.md)
+[Instruction counts and four-arm timing commands](gfx950-stream-k-row162-panel64.md) · [Fragment accumulators and five-arm timing commands](gfx950-stream-k-row162-fragment-phi.md) · [Transposed B reads and three-arm timing](gfx950-stream-k-row162-transpose.md) · [Dense global B offset arm](gfx950-stream-k-row162-narrow-global-b.md) · [A LDS padding and the three-arm timing commands](gfx950-stream-k-row162-a-lds-padding.md) · [One versus two prefetched panels](gfx950-stream-k-row162-prefetch-depth.md) · [Rotate the two operand register sets](gfx950-stream-k-row162-register-rotation.md)
 
 The A padding arm replaces two 64-bit LDS reads with a 128-bit read
 where the old padding left a fragment eight-byte aligned. It uses
@@ -209,6 +211,10 @@ The one-panel prefetch arm uses the same A padding and operand layout.
 It removes a loop-backedge block of register copies and reduces
 dense CPU replay instructions by 12.5–13.5%. The corresponding GPU
 comparison retains both prefetch choices.
+
+The register-rotation arm preserves two-panel lookahead and
+reduces CPU replay instructions by 15.5–17.5% against regular A32
+prefetch 2. The GPU timing cohort includes all three LLVM schedules.
 
 The first three explicit 160×32 profiles share the traversal, staging, reduction
 and output builders. They cover one tile per workgroup, persistent

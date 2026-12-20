@@ -724,12 +724,73 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
         common = common.replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
         rows = (
             ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-k", (
-                (32, 0, 6528, ("0uR2vqRWi7hX", "0uR2vqRWttMn")),
+                (32, 0, 6528, ('0uR2vqRWi7hX', '0uR2vqRWttMn')),
+                (64, 33, 12928, ('0uR2vqRW06SU', '0uR2vqRW40yN')),
+                (128, 66, 25856, ('0uR2vqRU9x4x', '0uR2vqRV7C8b')),
             )),
             ((16, 16), "f16", "k1-16x16-mfma16-hhs-a-m-b-k", (
-                (32, 0, 6528, ("0uR2vqP4iTIY", "0uR2vqP4QXlz")),
+                (32, 0, 6528, ('0uR2vqP4iTIY', '0uR2vqP4QXlz')),
+                (64, 33, 12928, ('0uR2vqP22r5H', '0uR2vqP2xvQ6')),
+                (128, 66, 25856, ('0uR2vqOzhgWp', '0uR2vqP02w0r')),
+            )),
+            ((32, 16), "f32", "k1-32x16-mfma16-a-m-b-k", (
+                (32, 2, 7552, ('0uR2vqRXBriM',)),
+                (64, 35, 15104, ('0uR2vqRVYnRY',)),
+                (128, 68, 30208, ('0uR2vqRUaqkk',)),
+            )),
+            ((32, 16), "f16", "k1-32x16-mfma16-hhs-a-m-b-k", (
+                (32, 2, 7552, ('0uR2vqP48aMg',)),
+                (64, 35, 15104, ('0uR2vqP2iaq4',)),
+                (128, 68, 30208, ('0uR2vqP0Jmbp',)),
+            )),
+            ((64, 16), "f32", "k1-64x16-mfma16-a-m-b-k", (
+                (32, 3, 13824, ('0uR2vqRWeg0S',)),
+                (64, 36, 27648, ('0uR2vqRVI2PW',)),
+                (128, 69, 55296, ('0uR2vqRUof7q',)),
+            )),
+            ((64, 16), "f16", "k1-64x16-mfma16-hhs-a-m-b-k", (
+                (32, 3, 13824, ('0uR2vqP4cVJB',)),
+                (64, 36, 27648, ('0uR2vqP2JErX',)),
+                (128, 69, 55296, ('0uR2vqP0FPBh',)),
+            )),
+            ((32, 32), "f32", "k1-32x32-mfma16-a-m-b-k", (
+                (32, 4, 12928, ('0uR2vqRX4Do4',)),
+                (64, 37, 25856, ('0uR2vqRW5brQ',)),
+                (128, 70, 51712, ('0uR2vqRUAgob',)),
+            )),
+            ((32, 32), "f16", "k1-32x32-mfma16-hhs-a-m-b-k", (
+                (32, 4, 12928, ('0uR2vqP5FGDt',)),
+                (64, 37, 25856, ('0uR2vqP2uQSF',)),
+                (128, 70, 51712, ('0uR2vqOzwHRO',)),
+            )),
+            ((16, 64), "f32", "k1-16x64-mfma16-a-m-b-k", (
+                (32, 7, 14464, ('0uR2vqRXE2j5', '0uR2vqRWg2NJ')),
+                (64, 40, 28800, ('0uR2vqRVyge9', '0uR2vqRVcSWy')),
+                (128, 72, 57600, ('0uR2vqRUUe8r', '0uR2vqRUQr2U')),
+            )),
+            ((16, 64), "f16", "k1-16x64-mfma16-hhs-a-m-b-k", (
+                (32, 7, 14464, ('0uR2vqP47Qxh', '0uR2vqP3OHTs')),
+                (64, 40, 28800, ('0uR2vqP2JttO', '0uR2vqP0mEI6')),
+                (128, 72, 57600, ('0uR2vqP0UUKc', '0uR2vqP0MsoF')),
             )),
         )
+        b_k_widths = {
+            (16, 16, 32): ((8, 4), (1, 4)),
+            (16, 16, 64): ((8, 8), (1, 8)),
+            (16, 16, 128): ((8, 8), (1, 8)),
+            (32, 16, 32): ((8, 4),),
+            (32, 16, 64): ((8, 8),),
+            (32, 16, 128): ((8, 8),),
+            (64, 16, 32): ((8, 2),),
+            (64, 16, 64): ((8, 4),),
+            (64, 16, 128): ((8, 8),),
+            (32, 32, 32): ((4, 4),),
+            (32, 32, 64): ((8, 8),),
+            (32, 32, 128): ((8, 8),),
+            (16, 64, 32): ((2, 4), (1, 4)),
+            (16, 64, 64): ((4, 8), (1, 8)),
+            (16, 64, 128): ((8, 8), (1, 8)),
+        }
     path = work / f"gfx942-k1-{suffix}.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
@@ -745,7 +806,7 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
         }
         for depth, first_index, lds, uids in cohorts:
             if b_reduction:
-                widths = ((8, 4), (1, 4))
+                widths = b_k_widths[m, n, depth]
             elif n == 64:
                 widths = ((depth // 16, 8), (1, 8))
             elif n == 32:
@@ -782,11 +843,10 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
                                 *depth_option], check=True)
                 verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
         if b_reduction:
-            for deeper in (64, 128):
-                failure = subprocess.run([args.program, "--emit-config", config, "--target", "gfx942",
-                                          "--output", reject, "--depth-u", str(deeper)], capture_output=True)
-                if failure.returncode == 0 or reject.exists():
-                    raise ValueError(f"gfx942 {suffix} admitted unverified DepthU{deeper}")
+            failure = subprocess.run([args.program, "--emit-config", config, "--target", "gfx942",
+                                      "--output", reject, "--depth-u", "256"], capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError(f"gfx942 {suffix} admitted unverified DepthU256")
         for before, after in (
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
             (f"DepthU: {depth}", f"DepthU: {64 if depth == 128 else 128}"),

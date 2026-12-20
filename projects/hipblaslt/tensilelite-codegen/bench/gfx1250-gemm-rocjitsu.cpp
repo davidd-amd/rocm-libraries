@@ -3649,21 +3649,33 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
 {
     const auto [m, n] = fixture.matrix;
     const auto plane = m * n;
-    constexpr unsigned splits = 8, guards = 8;
+    constexpr unsigned guards = 8;
+    const auto splits = fixture.split_count();
+    const bool seventeenth_plane = splits == 17;
+    const auto workspace_guards = seventeenth_plane ? 0u : guards;
     const auto stride_c = m + 4, stride_d = m + 8;
     constexpr auto format = matrix_storage::f16;
     constexpr float poison = -321.0f;
-    constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
+    constexpr std::uint64_t allocation = 0x700000;
+    const auto workspace = allocation + workspace_guards * sizeof(float);
     // The second addition loses one at 2^24. A reordered fold changes the output.
-    constexpr std::array<float, splits> ordered_terms{16777216.0f, 1.0f, -16777216.0f, 1.0f,
+    constexpr std::array<float, 8> eight_terms{16777216.0f, 1.0f, -16777216.0f, 1.0f,
                                                         3.0f, -3.0f, 4.0f, -2.0f};
     const auto variation = [](unsigned slot) { return float(static_cast<int>(slot % 31) - 15) / 16; };
     const auto c_value = [](unsigned row, unsigned col) { return float((row ^ col) % 7) / 2; };
-    std::vector<float> initial_workspace(splits * plane + 2 * guards, poison);
+    // A fractional seventeenth value would be lost if folded before the cancellation in plane 16.
+    constexpr std::array<float, 17> seventeen_terms{16777216.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -16777216.0f, 0.5f};
+    const auto terms = seventeenth_plane ? std::span<const float>(seventeen_terms) : std::span<const float>(eight_terms);
+    const auto last_plane_variation = [&](unsigned slot) {
+        return variation(slot) * (seventeenth_plane ? 0.5f : 1.0f);
+    };
+    const bool omit_inputs = seventeenth_plane && reject_invalid;
+    std::vector<float> initial_workspace(splits * plane + 2 * workspace_guards, poison);
     for (unsigned part = 0; part < splits; ++part)
         for (unsigned slot = 0; slot < plane; ++slot)
-            initial_workspace[guards + part * plane + slot] = ordered_terms[part] +
-                (part + 1 == splits ? variation(slot) : 0);
+            initial_workspace[workspace_guards + part * plane + slot] = terms[part] +
+                (part + 1 == splits ? last_plane_variation(slot) : 0);
     std::vector<std::uint16_t> c(n * stride_c, encode_narrow(poison, format));
     const std::vector<std::uint16_t> d(n * stride_d + guards, encode_narrow(poison, format));
     for (unsigned col = 0; col < n; ++col)
@@ -3686,9 +3698,10 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
         if (conversion.symbol != fixture.converter || groups != fixture.converter_groups)
             throw std::runtime_error("row246 converter dispatch changed its pinned symbol or grid");
         simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
-            upload(std::as_bytes(std::span(initial_workspace)), allocation);
+            if (!omit_inputs)
+                upload(std::as_bytes(std::span(initial_workspace)), allocation);
             upload(std::as_bytes(std::span(d)), d_base);
-            if (beta != 0)
+            if (beta != 0 && !omit_inputs)
                 upload(std::as_bytes(std::span(c)), c_base);
             const auto run = [&](const auto& args) {
                 const conversion_packet packet{args, {groups, 1, 1}, {threads, 1, 1}};
@@ -3701,7 +3714,9 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
                     mutate(input);
                     run(input);
                 };
-                reject([](auto& input) { input.split_count = 7; });
+                reject([splits](auto& input) { input.split_count = splits - 1; });
+                if (seventeenth_plane)
+                    reject([splits](auto& input) { input.split_count = splits + 1; });
                 reject([](auto& input) { ++input.stride_w1; });
                 reject([](auto& input) { ++input.stride_w2; });
                 reject([m](auto& input) { input.stride_d1 = m - 1; });
@@ -3716,13 +3731,14 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
                 const unsigned row = i % stride_d, col = i / stride_d;
                 float expected = poison;
                 if (!reject_invalid && row < m && col < n) {
-                    const auto scaled = 0.5f * (3.0f + variation(col * m + row));
+                    const auto sum = (seventeenth_plane ? 0.5f : 3.0f) + last_plane_variation(col * m + row);
+                    const auto scaled = 0.5f * sum;
                     expected = rounded_output(scaled + beta * c_value(row, col), format);
                 }
                 if (read_output(read, d_base + sizeof(std::uint16_t) * i, format) != expected)
                     throw std::runtime_error("gfx1250 converter output or padded guard mismatch at " + std::to_string(i));
             }
-            for (unsigned i = 0; i < initial_workspace.size(); ++i)
+            for (unsigned i = 0; !omit_inputs && i < initial_workspace.size(); ++i)
                 if (read(allocation + sizeof(float) * i) != initial_workspace[i])
                     throw std::runtime_error("gfx1250 converter changed an input workspace element");
         });
@@ -3923,7 +3939,7 @@ int main(int argc, char** argv)
             const auto mode = reject ? command.substr(0, command.size() - 7) : command;
             if (mode.ends_with("-converter")) {
                 const auto* launch = k0_bench::gfx1250_row246::find_parallel_profile(mode.substr(0, mode.size() - 10));
-                if (launch && launch->split_count() == 8) {
+                if (launch && (launch->split_count() == 8 || launch->split_count() == 17)) {
                     check_gfx1250_row246_converter(argv[1], argv[2], argv[3], reject, *launch);
                     return 0;
                 }

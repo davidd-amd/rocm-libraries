@@ -171,6 +171,7 @@ struct configuration {
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
     stream_k_workspace_memory workspace_memory = stream_k_workspace_memory::scalar;
+    bool alternate_operand_registers = false;
 };
 
 struct request {
@@ -201,6 +202,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
     if(actual.bounded_global_b!=expected.bounded_global_b) return "bounded_global_b";
     if(actual.lds_a_padding_bytes!=expected.lds_a_padding_bytes) return "lds_a_padding_bytes";
+    if(actual.alternate_operand_registers!=expected.alternate_operand_registers) return "alternate_operand_registers";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
