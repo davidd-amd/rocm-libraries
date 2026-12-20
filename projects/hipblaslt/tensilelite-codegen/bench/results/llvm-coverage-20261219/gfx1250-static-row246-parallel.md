@@ -46,12 +46,12 @@ main and converter code object hashes from the pinned check are below.
 | GEMM | `870e6eccab357e1f05d99f5c2a8b75c19d8176565c755951962a60af77e50812` |
 | Converter | `07661366263396fc9c688df4d4e9d14d447ad0098b41809eceedae9ea65e5b77` |
 
-Set `TL_ROCJITSU_GFX1250_CONVERTER` to that converter's HSACO when
+Set `TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER` to that converter's HSACO when
 configuring each device LTO build with rocJitsu enabled. Run the
 reduction and conversion contract checks together.
 
 ```sh
-cmake -S . -B "$build" -DTL_ROCJITSU_GFX1250_CONVERTER="$converter"
+cmake -S . -B "$build" -DTL_ROCJITSU_GFX1250_PARALLEL_CONVERTER="$converter"
 ctest --test-dir "$build" --output-on-failure --no-tests=error \
   -R '^(llvm-k0-gfx1250-static-parallel-kk(-rocjitsu)?|gsu-workspace-test)$'
 ```

@@ -1,0 +1,13 @@
+catalog	candidate_row	uid	accepted_row	tile	depth_u	previous_A_width	candidate_A_width	B_width	store_width	workgroup	wave_group	kernarg_bytes	before_rejection
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	1	0uR2vqQkYY7v	0	16x16	32	1	8	4	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	8	0uR2vqQjXDyU	7	16x64	32	1	2	4	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	34	0uR2vqQjDjkF	33	16x16	64	1	8	8	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	41	0uR2vqQjDKei	40	16x64	64	1	4	8	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	67	0uR2vqQhAS6y	66	16x16	128	1	8	8	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HHS_BH_GG_UserArgs.yaml	73	0uR2vqQhBIiw	72	16x64	128	1	8	8	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	1	0uR2vqSaJ5Pv	0	16x16	32	1	8	4	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	8	0uR2vqSZehtN	7	16x64	32	1	2	4	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	34	0uR2vqSYuThK	33	16x16	64	1	8	8	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	41	0uR2vqSYOkDU	40	16x64	64	1	4	8	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	67	0uR2vqSXnwTZ	66	16x16	128	1	8	8	1	64	[1, 1]	104	gfx942 compact K1 requires the verified A read width for this tile and depth
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Ailk_Bljk_HSS_BH_GG_UserArgs.yaml	73	0uR2vqSXUi9T	72	16x64	128	1	8	8	1	256	[1, 4]	104	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output

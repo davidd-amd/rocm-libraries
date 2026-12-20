@@ -445,11 +445,20 @@ inline constexpr auto k0_stream_k_split4_128x32_hhs_vector_workspace_configurati
 }();
 inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_vector_workspace_request{
     kernel::target::gfx950,106,k0_stream_k_split4_128x32_hhs_vector_workspace_configuration};
-inline constexpr auto k0_stream_k_split4_128x32_hhs_quad_workspace_configuration = [] {
-    auto config = k0_stream_k_split4_128x32_hhs_configuration;
+constexpr auto stream_k_quad_workspace(kernel::configuration config) {
     config.workspace_memory = kernel::stream_k_workspace_memory::packed_quad;
     return config;
-}();
+}
+inline constexpr auto k0_stream_k_split4_128x32_hhs_quad_workspace_configuration =
+    stream_k_quad_workspace(k0_stream_k_split4_128x32_hhs_configuration);
+inline constexpr auto k0_stream_k_split4_128x32_bf16_configuration =
+    stream_k_bf16_inputs(k0_stream_k_split4_128x32_configuration);
+inline constexpr auto k0_stream_k_split4_128x32_bf16_quad_workspace_configuration =
+    stream_k_quad_workspace(k0_stream_k_split4_128x32_bf16_configuration);
+inline constexpr kernel::request k0_stream_k_split4_128x32_bf16_request{
+    kernel::target::gfx950,109,k0_stream_k_split4_128x32_bf16_configuration};
+inline constexpr kernel::request k0_stream_k_split4_128x32_bf16_quad_workspace_request{
+    kernel::target::gfx950,110,k0_stream_k_split4_128x32_bf16_quad_workspace_configuration};
 inline constexpr kernel::request k0_stream_k_split4_128x32_hhs_quad_workspace_request{
     kernel::target::gfx950,107,k0_stream_k_split4_128x32_hhs_quad_workspace_configuration};
 inline constexpr auto k0_stream_k_split4_128x32_hhs_wide128_quad_workspace_configuration = [] {

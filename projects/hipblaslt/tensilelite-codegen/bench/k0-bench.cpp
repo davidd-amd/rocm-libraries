@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "epilogue-inputs.hpp"
+#include "gfx1250-row246-inputs.hpp"
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -350,10 +352,16 @@ struct stream_k_pair {
 
 enum class stream_k_comparison {
     part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad, workspace_compound,
+    workspace_bss,
 };
 
 using stream_k_kernels = std::array<hipFunction_t, 5>;
 using workspace_round = std::array<unsigned, 5>;
+
+constexpr std::array three_arm_order{
+    workspace_round{0, 1, 2}, workspace_round{0, 2, 1}, workspace_round{2, 1, 0},
+    workspace_round{1, 0, 2}, workspace_round{1, 2, 0}, workspace_round{2, 0, 1},
+};
 
 constexpr auto row165_workspace_order = [] {
     constexpr std::array starts{0u, 0u, 1u, 1u, 2u, 2u, 3u, 3u, 0u, 3u, 2u, 1u};
@@ -404,6 +412,7 @@ constexpr bool balanced_workspace_order(std::span<const workspace_round> rounds,
     return true;
 }
 
+static_assert(balanced_workspace_order(three_arm_order, 3));
 static_assert(balanced_workspace_order(row165_workspace_order, 4));
 static_assert(balanced_workspace_order(row165_compound_order, 5));
 
@@ -491,19 +500,23 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
     const bool combined = comparison == stream_k_comparison::combined_variants;
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
-    const bool row165 = workspace_compound || workspace_quad || comparison == stream_k_comparison::workspace_vectors;
+    const bool workspace_bss = comparison == stream_k_comparison::workspace_bss;
+    const bool workspace_comparison = workspace_compound || workspace_quad || workspace_bss
+        || comparison == stream_k_comparison::workspace_vectors;
     std::deque<stream_k_pair> pairs;
     const std::span<const unsigned> selected_counts = catalog_parts
         ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
         pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address(), formats, operands);
-    if (row165) {
+    if (workspace_comparison) {
         const auto residue = pairs.front().workspace.address() % 16;
         const auto expected = test.workspace == k0_bench::stream_k::workspace_alignment::offset4
             ? sizeof(float) : 0;
         if (residue != expected)
-            throw std::runtime_error("row 165 workspace address has unexpected alignment");
-        std::cout << "row165_workspace_mod16\t" << test.dimensions.name << '\t' << residue << '\n';
+            throw std::runtime_error(workspace_bss ? "row 166 workspace address has unexpected alignment"
+                                                   : "row 165 workspace address has unexpected alignment");
+        const auto record = workspace_bss ? "row166_workspace_mod16" : "row165_workspace_mod16";
+        std::cout << record << '\t' << test.dimensions.name << '\t' << residue << '\n';
     }
     const std::array<stream_k_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
@@ -513,7 +526,8 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         {"original", kernels[0]}, {"load128", kernels[1]}, {"combined", kernels[2]},
     }};
     const std::array<stream_k_arm, 3> workspace_arms{{
-        {"original", kernels[0]}, {"scalar-workspace", kernels[1]}, {"vector-workspace", kernels[2]},
+        {"original", kernels[0]}, {"scalar-workspace", kernels[1]},
+        {workspace_bss ? "quad-workspace" : "vector-workspace", kernels[2]},
     }};
     const std::array<stream_k_arm, 5> workspace_campaign_arms{{
         {"original", kernels[0]}, {"scalar-workspace", kernels[1]},
@@ -525,7 +539,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         variant_arms = combined_arms;
     else if (workspace_compound || workspace_quad)
         variant_arms = std::span(workspace_campaign_arms).first(workspace_compound ? 5 : 4);
-    else if (row165)
+    else if (workspace_comparison)
         variant_arms = workspace_arms;
     const auto part_count_arms = [&](const stream_k_pair& pair) {
         return std::array{stream_k_arm{"original", kernels[0]}, stream_k_arm{"llvm", kernels[pair.parts - 1]}};
@@ -616,11 +630,14 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         if (round < 0)
             return;
         float milliseconds{};
-        check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop),
-              row165 ? "measure row 165 Stream-K" : "measure row 162 Stream-K");
+        const auto measure = workspace_bss ? "measure row 166 Stream-K"
+            : workspace_comparison ? "measure row 165 Stream-K" : "measure row 162 Stream-K";
+        check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), measure);
         if (!std::isfinite(milliseconds) || milliseconds <= 0)
-            throw std::runtime_error(row165 ? "invalid row 165 timing" : "invalid row 162 timing");
-        const auto record = row165 ? "row165_workspace_sample"
+            throw std::runtime_error(workspace_bss ? "invalid row 166 timing"
+                : workspace_comparison ? "invalid row 165 timing" : "invalid row 162 timing");
+        const auto record = workspace_bss ? "row166_workspace_sample"
+            : workspace_comparison ? "row165_workspace_sample"
             : combined ? "row162_combined_sample" : fixed_parts ? "row162_four_sample" : "row162_sample";
         std::cout << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
@@ -633,14 +650,9 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
             const auto& order = schedule[index % schedule.size()];
             for (std::size_t position = 0; position < variant_arms.size(); ++position)
                 sample(pairs.front(), variant_arms[order[position]], round, position);
-        } else if (combined || row165) {
-            // The full cycle balances both positions and predecessors, including between rounds.
-            constexpr std::array combined_order{
-                std::array{0u, 1u, 2u}, std::array{0u, 2u, 1u}, std::array{2u, 1u, 0u},
-                std::array{1u, 0u, 2u}, std::array{1u, 2u, 0u}, std::array{2u, 0u, 1u},
-            };
-            const auto& order = combined_order[index % combined_order.size()];
-            for (std::size_t position = 0; position < order.size(); ++position)
+        } else if (combined || workspace_comparison) {
+            const auto& order = three_arm_order[index % three_arm_order.size()];
+            for (std::size_t position = 0; position < variant_arms.size(); ++position)
                 sample(pairs.front(), variant_arms[order[position]], round, position);
         } else if (fixed_parts) {
             // Over four rounds, each arm visits every position and follows each other arm once.
@@ -678,13 +690,20 @@ void select_stream_k_device(bool catalog = false) {
               << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
 }
 
-hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const char* symbol, bool catalog = false) {
+hipFunction_t load_kernel(launch_context& hip, const char* image, const char* symbol,
+                          const char* load_operation, const char* lookup_operation) {
     hipModule_t module{};
-    check(hipModuleLoad(&module, image), catalog ? "load Stream-K catalog code object" : "load row 162 code object");
+    check(hipModuleLoad(&module, image), load_operation);
     hip.modules.push_back(module);
     hipFunction_t function{};
-    check(hipModuleGetFunction(&function, module, symbol), catalog ? "look up Stream-K catalog symbol" : "look up row 162 symbol");
+    check(hipModuleGetFunction(&function, module, symbol), lookup_operation);
     return function;
+}
+
+hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const char* symbol, bool catalog = false) {
+    return load_kernel(hip, image, symbol,
+                       catalog ? "load Stream-K catalog code object" : "load row 162 code object",
+                       catalog ? "look up Stream-K catalog symbol" : "look up row 162 symbol");
 }
 
 int run_stream_k_comparison(int argc, char** argv, stream_k_comparison comparison) {
@@ -693,11 +712,15 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_vectors = comparison == stream_k_comparison::workspace_vectors;
-    const bool row165 = workspace_compound || workspace_quad || workspace_vectors;
-    const bool three_arms = combined || workspace_vectors;
+    const bool workspace_bss = comparison == stream_k_comparison::workspace_bss;
+    const bool workspace_comparison = workspace_compound || workspace_quad || workspace_vectors || workspace_bss;
+    const bool three_arms = combined || workspace_vectors || workspace_bss;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
     const int verify_argc = three_arms ? 7 : workspace_compound ? 9 : 8;
     if ((action != "verify" || argc != verify_argc) && (action != "time" || argc != verify_argc + 2)) {
+        if (workspace_bss)
+            throw std::invalid_argument(
+                "expected --stream-k-row166-workspace verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR QUAD [WARMUPS ROUNDS]");
         if (workspace_compound)
             throw std::invalid_argument(
                 "expected --stream-k-row165-workspace-compound verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR DS_VECTOR DPP_VECTOR COMPOUND [WARMUPS ROUNDS]");
@@ -732,15 +755,20 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     if (workspace_quad && action == "time"
         && (!warmups || warmups % row165_workspace_order.size() || rounds % row165_workspace_order.size()))
         throw std::invalid_argument("row 165 four-arm timing requires positive multiples of 12 for warmups and rounds");
-    if (row165 && std::string_view(argv[4]).empty())
-        throw std::invalid_argument("row 165 verification requires the original kernel symbol");
+    if (workspace_bss && action == "time"
+        && (!warmups || warmups % three_arm_order.size() || rounds % three_arm_order.size()))
+        throw std::invalid_argument("row 166 timing requires positive multiples of 6 for warmups and rounds");
+    if (workspace_comparison && std::string_view(argv[4]).empty())
+        throw std::invalid_argument(workspace_bss ? "row 166 verification requires the original kernel symbol"
+                                                  : "row 165 verification requires the original kernel symbol");
 
-    select_stream_k_device(row165);
+    select_stream_k_device(workspace_comparison);
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
-    const auto* split4_symbol = row165 ? "tensilelite_stream_k5_split4_depth128_128x32_hhs"
-                                      : "tensilelite_stream_k5_split4_depth128";
+    const auto* split4_symbol = workspace_bss ? "tensilelite_stream_k5_split4_depth128_128x32_bf16"
+        : workspace_comparison ? "tensilelite_stream_k5_split4_depth128_128x32_hhs"
+                               : "tensilelite_stream_k5_split4_depth128";
     const std::array<const char*, 5> symbols{
         argv[4],
         fixed_parts ? split4_symbol : "tensilelite_stream_k5_split2_depth128",
@@ -754,9 +782,9 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     stream_k_kernels kernels{};
     const auto image_count = three_arms ? 3u : workspace_compound ? 5u : 4u;
     for (std::size_t i = 0; i < image_count; ++i)
-        kernels[i] = load_stream_k_image(hip, images[i], symbols[i], row165);
-    if (row165) {
-        constexpr auto& profile = k0_bench::stream_k::row165;
+        kernels[i] = load_stream_k_image(hip, images[i], symbols[i], workspace_comparison);
+    if (workspace_comparison) {
+        const auto& profile = workspace_bss ? k0_bench::stream_k::row166_bss : k0_bench::stream_k::row165;
         const auto run = [&](const k0_bench::stream_k::verification_case& test, int repetitions, int samples) {
             run_stream_k_case(hip, kernels, test, repetitions, samples, comparison, profile.parts,
                               profile.workspace, profile.formats, profile.operands);
@@ -775,12 +803,12 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
 int run_stream_k_catalog(int argc, char** argv) {
     if (argc != 8 || std::string_view(argv[2]) != "verify")
         throw std::invalid_argument(
-            "expected --stream-k-catalog verify 31|111|158|161|162-bss|165|166|169|170|174|175|181 "
+            "expected --stream-k-catalog verify 31|111|158|161|162-bss|165|166|166-bss|169|170|174|175|181 "
             "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
         throw std::invalid_argument(
-            "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 169, 170, 174, 175 or 181");
+            "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, 170, 174, 175 or 181");
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
         throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
 
@@ -796,6 +824,13 @@ int run_stream_k_catalog(int argc, char** argv) {
         run_stream_k_case(hip, kernels, test, 0, 0, stream_k_comparison::part_counts,
                           profile->parts, profile->workspace, profile->formats, profile->operands);
     return 0;
+}
+
+void submit_raw_kernel(launch_context& hip, hipFunction_t function, void* packet, std::size_t bytes,
+                       unsigned groups, unsigned threads, const char* operation) {
+    void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packet, HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes,
+                  HIP_LAUNCH_PARAM_END};
+    check(hipModuleLaunchKernel(function, groups, 1, 1, threads, 1, 1, 0, hip.stream, nullptr, extra), operation);
 }
 
 void verify_gfx942_split_case(launch_context& hip, const std::array<kernel, 2>& arms, hipModule_t converter,
@@ -865,10 +900,7 @@ void verify_gfx942_split_case(launch_context& hip, const std::array<kernel, 2>& 
                                                                          splits);
     const auto launch = [&](hipFunction_t function, void* packet, std::size_t bytes, unsigned groups,
                             unsigned threads, const char* operation) {
-        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packet, HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes,
-                      HIP_LAUNCH_PARAM_END};
-        check(hipModuleLaunchKernel(function, groups, 1, 1, threads, 1, 1, 0, hip.stream, nullptr, extra),
-              operation);
+        submit_raw_kernel(hip, function, packet, bytes, groups, threads, operation);
         check(hipStreamSynchronize(hip.stream), "synchronize gfx942 split-K");
     };
     const auto convert = [&](auto& conversion) {
@@ -984,14 +1016,155 @@ int run_gfx942_split(int argc, char** argv, bool four_planes) {
     return 0;
 }
 
+int run_gfx1250_row246_parallel(int argc, char** argv) {
+    namespace row246 = k0_bench::gfx1250_row246;
+    const auto action = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
+    if (!((action == "verify" && argc == 8) || (action == "time" && argc == 10)))
+        throw std::invalid_argument("expected --gfx1250-row246-parallel verify|time ORIGINAL_MAIN ORIGINAL_SYMBOL "
+                                    "ORIGINAL_CONVERTER LLVM_MAIN LLVM_CONVERTER [WARMUPS ROUNDS]");
+    const auto count = [](std::string_view text, int minimum) {
+        int number{};
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+        if (error != std::errc{} || end != text.data() + text.size() || number < minimum)
+            throw std::invalid_argument("expected nonnegative warmups and positive timing rounds");
+        return number;
+    };
+    const int warmups = action == "time" ? count(argv[8], 0) : 0;
+    const int rounds = action == "time" ? count(argv[9], 1) : 0;
+    if (std::string_view(argv[4]).empty())
+        throw std::invalid_argument("row 246 requires the pinned original main symbol");
+
+    check(hipSetDevice(0), "select gfx1250 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0), "read gfx1250 device properties");
+    const std::string_view arch(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx1250")
+        throw std::runtime_error("row 246 device verification requires gfx1250");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
+              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row 246 stream");
+    const row246::fixture data;
+    buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
+    buffer c(data.c.size() * sizeof(data.c[0]));
+    stream_k_guarded_u32 workspace(data.workspace.size(), std::bit_cast<std::uint32_t>(row246::poison));
+    const auto d_canary = k0_bench::encode_narrow(row246::poison, row246::format);
+    stream_k_guarded_u16 d(data.d.size(), d_canary);
+    const auto addresses = row246::arguments(reinterpret_cast<std::uint64_t>(a.address),
+        reinterpret_cast<std::uint64_t>(b.address), reinterpret_cast<std::uint64_t>(c.address), d.address());
+    const auto output = row246::output_dispatch(addresses, workspace.address());
+    auto conversion = output.after_gemm.value();
+    auto packet = row246::pack_gemm(row246::bind_workspace(addresses, output), workspace.address());
+    const auto upload = [](const buffer& target, const auto& input, const char* operation) {
+        check(hipMemcpy(target.address, input.data(), input.size() * sizeof(input[0]), hipMemcpyHostToDevice), operation);
+    };
+    upload(a, data.a, "upload row 246 A");
+    upload(b, data.b, "upload row 246 B");
+    upload(c, data.c, "upload row 246 C");
+
+    struct arm {
+        std::string_view label;
+        hipFunction_t main;
+        hipFunction_t converter;
+    };
+    const auto load = [&](const char* image, const char* symbol) {
+        return load_kernel(hip, image, symbol, "load row 246 code object", "look up row 246 symbol");
+    };
+    const std::array arms{
+        arm{"native", load(argv[3], argv[4]), load(argv[5], conversion.symbol.data())},
+        arm{"llvm", load(argv[6], row246::llvm_main_symbol), load(argv[7], conversion.symbol.data())},
+    };
+    const auto main = [&](const arm& variant) {
+        submit_raw_kernel(hip, variant.main, packet.data(), packet.size(), row246::parts, row246::threads,
+                          "launch row 246 main kernel");
+    };
+    const auto convert = [&](const arm& variant) {
+        // HIP fills the implicit AMDHSA arguments after this 128-byte explicit packet.
+        submit_raw_kernel(hip, variant.converter, &conversion.arguments, sizeof(conversion.arguments),
+                          conversion.work_groups, conversion.work_group_size, "launch row 246 converter");
+    };
+    const auto sync = [&] { check(hipStreamSynchronize(hip.stream), "synchronize row 246 stream"); };
+    const auto reset = [&] { workspace.reset(); d.reset(); };
+    const auto verify_all = [&] {
+        for (const auto& variant : arms) {
+            const auto label = std::string(variant.label);
+            const auto verify_workspace = [&] {
+                const auto values = workspace.read(label + " workspace");
+                for (std::size_t slot = 0; slot < values.size(); ++slot)
+                    if (values[slot] != std::bit_cast<std::uint32_t>(data.workspace[slot]))
+                        throw std::runtime_error(label + " workspace mismatch at slot " + std::to_string(slot));
+            };
+            reset();
+            main(variant);
+            sync();
+            verify_workspace();
+            if (!std::ranges::all_of(d.read(label + " D after main"),
+                                     [d_canary](auto value) { return value == d_canary; }))
+                throw std::runtime_error(label + " main kernel modified final D");
+            convert(variant);
+            sync();
+            verify_workspace();
+            const auto values = d.read(label + " D after conversion");
+            const auto mismatch = std::ranges::mismatch(values, data.d);
+            if (mismatch.in1 != values.end())
+                throw std::runtime_error(label + " D mismatch at slot " + std::to_string(mismatch.in1 - values.begin()));
+            std::cout << "row246_verified\t" << variant.label << '\t' << data.workspace.size()
+                      << '\t' << data.d.size() << '\t' << conversion.symbol << '\n';
+        }
+    };
+    std::cout << "row246_problem\t" << row246::m << '\t' << row246::n << '\t' << row246::k
+              << "\t1\t" << row246::parts << '\n';
+    verify_all();
+    if (!rounds)
+        return 0;
+
+    check(hipEventCreate(&hip.start), "create row 246 start event");
+    check(hipEventCreate(&hip.stop), "create row 246 stop event");
+    struct sample { int round; unsigned position; std::string_view label; float microseconds; };
+    std::vector<sample> results;
+    for (int round = -warmups; round < rounds; ++round)
+        for (unsigned position = 0; position < arms.size(); ++position) {
+            const auto order = (static_cast<std::int64_t>(round) + warmups + position) % arms.size();
+            const auto& variant = arms[order];
+            reset();
+            if (round >= 0)
+                check(hipEventRecord(hip.start, hip.stream), "start row 246 pair timing");
+            main(variant);
+            convert(variant);
+            if (round >= 0)
+                check(hipEventRecord(hip.stop, hip.stream), "stop row 246 pair timing");
+            sync();
+            if (round >= 0) {
+                float milliseconds{};
+                check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 246 kernel pair");
+                if (!std::isfinite(milliseconds) || milliseconds <= 0)
+                    throw std::runtime_error("invalid row 246 pair timing");
+                results.push_back({round, position, variant.label, milliseconds * 1000});
+            }
+        }
+    verify_all();
+    for (const auto& result : results)
+        std::cout << "row246_sample\t" << result.round << '\t' << result.position << '\t'
+                  << result.label << '\t' << result.microseconds << '\n';
+    return 0;
+}
+
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row246-parallel")
+        return run_gfx1250_row246_parallel(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row119")
         return run_gfx942_split(argc, argv, false);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-four-split")
         return run_gfx942_split(argc, argv, true);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-catalog")
         return run_stream_k_catalog(argc, argv);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row166-workspace")
+        return run_stream_k_comparison(argc, argv, stream_k_comparison::workspace_bss);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row165-workspace")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::workspace_vectors);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row165-workspace-quad")

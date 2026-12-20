@@ -34,7 +34,8 @@ enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_block
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
 enum class lds_operand_copy {
-    ordinary, register_32, direct_32, register_128, direct_128, interleaved_128, register_128_b, register_128_ab
+    ordinary, register_32, direct_32, register_128, direct_128, interleaved_128, register_128_b, register_128_ab,
+    register_128_a
 };
 
 constexpr bool explicit_register_128_b_copy(lds_operand_copy copy) {
@@ -42,7 +43,8 @@ constexpr bool explicit_register_128_b_copy(lds_operand_copy copy) {
 }
 
 constexpr bool register_128_copy(lds_operand_copy copy) {
-    return copy == lds_operand_copy::register_128 || explicit_register_128_b_copy(copy);
+    return copy == lds_operand_copy::register_128 || copy == lds_operand_copy::register_128_a
+        || explicit_register_128_b_copy(copy);
 }
 
 constexpr bool direct_lds_copy(lds_operand_copy copy) {
@@ -56,6 +58,7 @@ constexpr unsigned lds_copy_bytes(lds_operand_copy copy) {
     case lds_operand_copy::direct_32:
         return 4;
     case lds_operand_copy::register_128:
+    case lds_operand_copy::register_128_a:
     case lds_operand_copy::register_128_b:
     case lds_operand_copy::register_128_ab:
     case lds_operand_copy::direct_128:

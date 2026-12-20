@@ -467,14 +467,14 @@ def verify_gfx942_compact_catalog(args, work):
     for cd in ("f32", "f16"):
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4")
         for index, m, n, threads, depth, lds, read_a, read_b in (
-                (0, 16, 16, 64, 32, 6528, 1, 4), (2, 32, 16, 128, 32, 7552, 8, 4),
-                (4, 32, 32, 256, 32, 12928, 4, 4), (33, 16, 16, 64, 64, 12928, 1, 8),
+                (0, 16, 16, 64, 32, 6528, 1, 4), (1, 16, 16, 64, 32, 6528, 8, 4), (2, 32, 16, 128, 32, 7552, 8, 4),
+                (4, 32, 32, 256, 32, 12928, 4, 4), (33, 16, 16, 64, 64, 12928, 1, 8), (34, 16, 16, 64, 64, 12928, 8, 8),
                 (35, 32, 16, 128, 64, 15104, 8, 8), (37, 32, 32, 256, 64, 25856, 8, 8),
-                (66, 16, 16, 64, 128, 25856, 1, 8), (68, 32, 16, 128, 128, 30208, 8, 8),
+                (66, 16, 16, 64, 128, 25856, 1, 8), (67, 16, 16, 64, 128, 25856, 8, 8), (68, 32, 16, 128, 128, 30208, 8, 8),
                 (70, 32, 32, 256, 128, 51712, 8, 8), (3, 64, 16, 256, 32, 13824, 8, 2),
-                (7, 16, 64, 256, 32, 14464, 1, 4), (36, 64, 16, 256, 64, 27648, 8, 4),
-                (40, 16, 64, 256, 64, 28800, 1, 8), (69, 64, 16, 256, 128, 55296, 8, 8),
-                (72, 16, 64, 256, 128, 57600, 1, 8)):
+                (7, 16, 64, 256, 32, 14464, 1, 4), (8, 16, 64, 256, 32, 14464, 2, 4), (36, 64, 16, 256, 64, 27648, 8, 4),
+                (40, 16, 64, 256, 64, 28800, 1, 8), (41, 16, 64, 256, 64, 28800, 4, 8), (69, 64, 16, 256, 128, 55296, 8, 8),
+                (72, 16, 64, 256, 128, 57600, 1, 8), (73, 16, 64, 256, 128, 57600, 8, 8)):
             shape = f"{m}x{n}"
             selection = (typed.replace("SolutionIndex: 4", f"SolutionIndex: {index}")
                          .replace("MacroTile0: 32", f"MacroTile0: {m}")
@@ -487,7 +487,7 @@ def verify_gfx942_compact_catalog(args, work):
                                   f"\n  GlobalReadVectorWidthB: {read_b}"))
             catalog.write_text(selection)
             config = f"k1-{shape}-mfma16" + ("-hhs" if cd == "f16" else "") + "-compact"
-            source, named = (work / f"gfx942-compact-{shape}-{depth}-{cd}-{suffix}.s" for suffix in ("catalog", "named"))
+            source, named = (work / f"gfx942-compact-{index}-{cd}-{suffix}.s" for suffix in ("catalog", "named"))
             subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
             depth_option = ["--depth-u", str(depth)] if depth > 32 else []
             subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
@@ -502,13 +502,13 @@ def verify_gfx942_compact_catalog(args, work):
                 row["a_contiguous_axis"], row["b_contiguous_axis"], row["depth_u"], row["workgroup_size"]) != (
                     "accepted", config, "standalone-v3-104", 104, 22, "M", "K", depth, threads):
                 raise ValueError("gfx942 compact selector returned an unexpected launch contract")
-            if index in (0, 33, 66, 37, 70):
+            if index in (0, 1, 8, 33, 34, 37, 41, 66, 67, 70, 73):
                 if index in (37, 70):
                     variant = selection.replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4")
                     reason = b"requires B read width 8"
                 else:
-                    variant = selection.replace("GlobalReadVectorWidthA: 1", "GlobalReadVectorWidthA: 8")
-                    reason = b"verified A read width"
+                    variant = selection.replace(f"GlobalReadVectorWidthA: {read_a}", "GlobalReadVectorWidthA: 16")
+                    reason = b"requires the catalog read widths" if n == 64 else b"verified A read width"
                 rejected_width = work / "gfx942-compact-wrong-width.s"
                 catalog.write_text(variant)
                 run = subprocess.run([*emit, rejected_width, *abi, "--solution-index", str(index)], capture_output=True)
@@ -567,31 +567,37 @@ def verify_gfx942_full_deep_catalog(args, work):
     reference = metadata_contract(assemble(args, args.reference, work / "gfx942-full-depth64-reference.o"))
     for deep in (64, 128):
         depth_fixture = common.replace("DepthU: 64", f"DepthU: {deep}")
-        for cd in ("f32", "f16"):
-            path.write_text(depth_fixture if cd == "f32" else depth_fixture.replace("DestDataType: 0", "DestDataType: 4")
-                            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
-            info = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))
-            for row, (index, name, threads, lds) in zip(info["solutions"], CASES, strict=True):
-                if (row["status"], row["solution_index"], row["configuration"], row["workgroup_size"],
-                        row["depth_u"], row["cd_format"], row["a_contiguous_axis"], row["b_contiguous_axis"]) != (
-                        "accepted", index, name, threads, deep, cd, "K", "N"):
-                    raise ValueError(f"gfx942 full DepthU{deep} selected the wrong contract for row {index}")
-                source, named = (work / f"gfx942-full-depth{deep}-{index}-{cd}-{suffix}.s"
-                                 for suffix in ("catalog", "named"))
-                subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
-                cd_option = ["--cd-format", "f16"] if cd == "f16" else []
-                subprocess.run([args.program, "--emit-config", name, "--target", "gfx942", "--output", named,
-                                "--depth-u", str(deep), *cd_option], check=True)
-                metadata = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
-                            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
-                                     for field in reference["args"]]}
-                depth64_lds = 12928 if threads == 64 else 2 * lds
-                verify_cdna_pair(args, source, named, metadata, 144, depth64_lds * (deep // 64), target="gfx942")
+        for width_b in (8, 1):
+            width_fixture = depth_fixture.replace("GlobalReadVectorWidthB: 8", f"GlobalReadVectorWidthB: {width_b}")
+            for cd in ("f32", "f16"):
+                path.write_text(width_fixture if cd == "f32" else width_fixture.replace("DestDataType: 0", "DestDataType: 4")
+                                .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
+                info = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))
+                for row, (index, name, threads, lds) in zip(info["solutions"], CASES, strict=True):
+                    if width_b == 1 and threads == 256:
+                        if row["status"] != "rejected":
+                            raise ValueError("gfx942 full 32x32 accepted an unverified scalar B read")
+                        continue
+                    if (row["status"], row["solution_index"], row["configuration"], row["workgroup_size"],
+                            row["depth_u"], row["cd_format"], row["a_contiguous_axis"], row["b_contiguous_axis"]) != (
+                            "accepted", index, name, threads, deep, cd, "K", "N"):
+                        raise ValueError(f"gfx942 full DepthU{deep} selected the wrong contract for row {index}")
+                    source, named = (work / f"gfx942-full-depth{deep}-{index}-{cd}-b{width_b}-{suffix}.s"
+                                     for suffix in ("catalog", "named"))
+                    subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
+                    cd_option = ["--cd-format", "f16"] if cd == "f16" else []
+                    subprocess.run([args.program, "--emit-config", name, "--target", "gfx942", "--output", named,
+                                    "--depth-u", str(deep), *cd_option], check=True)
+                    metadata = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+                                "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                                         for field in reference["args"]]}
+                    depth64_lds = 12928 if threads == 64 else 2 * lds
+                    verify_cdna_pair(args, source, named, metadata, 144, depth64_lds * (deep // 64), target="gfx942")
 
     rectangular_cases = (
-        (4, 64, 16, 32, 4, 2, 13824), (10, 16, 64, 32, 2, 8, 14464),
-        (31, 64, 16, 64, 8, 4, 27648), (37, 16, 64, 64, 4, 8, 28800),
-        (55, 64, 16, 128, 8, 8, 55296), (59, 16, 64, 128, 8, 8, 57600),
+        (4, 64, 16, 32, 4, 2, 13824), (5, 64, 16, 32, 4, 1, 13824), (10, 16, 64, 32, 2, 8, 14464),
+        (31, 64, 16, 64, 8, 4, 27648), (32, 64, 16, 64, 8, 1, 27648), (37, 16, 64, 64, 4, 8, 28800),
+        (55, 64, 16, 128, 8, 8, 55296), (56, 64, 16, 128, 8, 1, 55296), (59, 16, 64, 128, 8, 8, 57600),
     )
     for index, m, n, depth, width_a, width_b, lds in rectangular_cases:
         fixture = (common.split("Solutions:", 1)[0].replace("DepthU: 64", f"DepthU: {depth}")
@@ -638,8 +644,8 @@ def verify_gfx942_full_deep_catalog(args, work):
 
     rejected = work / "gfx942-full-depth64-rejected.s"
     for old, new, reason in (
-        ("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 4", b"source A/B read widths 8/8"),
-        ("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 1", b"source A/B read widths 8/8"),
+        ("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 4", b"verified source A/B read widths"),
+        ("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 2", b"verified source A/B read widths"),
         ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 2", b"output width 1"),
         ("WorkGroupMapping: 1", "WorkGroupMapping: 2", b"FreeSize schedule"),
         ("SourceSwap: false", "SourceSwap: true", b"non-coalesced single-split"),
@@ -682,7 +688,7 @@ def verify_gfx942_register128(args, work):
 
     verify_prefetch_depths("scalar", (), baseline.read_bytes(), False)
     rejected = work / "gfx942-k1-register128-rejected.s"
-    for profile, load_sites in (("register128", 6), ("register128-b", 3)):
+    for profile, load_sites in (("register128", 6), ("register128-a", 3), ("register128-b", 3)):
         first, second = (work / f"gfx942-k1-{profile}-{kind}.s" for kind in ("first", "repeat"))
         for path in (first, second):
             subprocess.run([*emit, path, "--lds-copy", profile], check=True)

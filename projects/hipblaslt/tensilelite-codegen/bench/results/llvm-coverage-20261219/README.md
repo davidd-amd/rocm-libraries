@@ -98,7 +98,7 @@ peer addresses untouched. Both grids match all native output values.
 The same WMMA and StaticGrid builders also generate an explicit long-K
 row 246 launch with eight independent FP32 planes. The host-selected
 native converter produces the final FP16 values in CPU replay.
-[Eight-plane launch and checks](gfx1250-static-row246-parallel.md)
+[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -154,6 +154,24 @@ The same FP8 path also builds 64×16 B-FNUZ tiles with DepthU128. Two
 typed requests cover 12 catalog rows and pass the original packet and
 CPU replay comparisons with device LTO on and off.
 [Wider FP8 report](gfx942-fp8-64x16.md) · [YAML proof](gfx942-fp8-64x16-yaml-proof.tsv)
+
+## Grouped catalog coverage on gfx942
+
+Two groups of source rows differ from accepted neighbors in the
+native writer's operand read width. Twelve compact rows change A
+width and fourteen full-epilogue rows change B width. Each row keeps
+the accepted LLVM implementation and matches its own native ABI and
+both CPU launch routes. The pinned 16,659-row census increases from
+76 eligible rows to 102.
+[Compact cases](gfx942-k1-compact-read-widths.md) · [Full cases](gfx942-k1-full-read-widths.md) · [Census](gfx942-grouped-coverage.md)
+
+## Grouped operand staging on gfx942
+
+One 16×16 HSS row can compare scalar, wide A, wide B and wide A+B at
+prefetch depths 0, 1 and 2 using the same launch packet and reducer.
+CPU replay checks both launch routes, alignment fallbacks and output
+against the original. Device timing remains pending.
+[Prefetch alternatives](gfx942-k1-prefetch.md) · [A-only staging](gfx942-k1-a-only.md) · [Device commands](gfx942-k1-four-device.md)
 
 ## Deeper gfx942 MFMA16 tiles
 

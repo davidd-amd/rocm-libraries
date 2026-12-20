@@ -35,7 +35,9 @@ endif()
 set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
 set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
-if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX1250_CONVERTER)
+set(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER "" CACHE FILEPATH "Optional pinned gfx1250 row 246 converter")
+if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX1250_CONVERTER
+        OR TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER)
     if(NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
             AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
             AND EXISTS "${TL_ROCJITSU_GFX1250_RUNNER}" AND EXISTS "${TL_ROCJITSU_GFX1250_CONFIG}"))
@@ -43,6 +45,9 @@ if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX12
     endif()
     if(TL_ROCJITSU_GFX1250_CONVERTER AND NOT EXISTS "${TL_ROCJITSU_GFX1250_CONVERTER}")
         message(FATAL_ERROR "The gfx1250 conversion code object does not exist")
+    endif()
+    if(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER AND NOT EXISTS "${TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER}")
+        message(FATAL_ERROR "The gfx1250 row 246 conversion code object does not exist")
     endif()
 endif()
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
@@ -233,6 +238,7 @@ endif()
 if(TL_ENABLE_LLVM_ORDINARY)
     add_library(llvm-ordinary STATIC generation.cpp llvm-ordinary.cpp llvm-ordinary-abi.cpp
         llvm-ordinary-traversal.cpp llvm-ordinary-reduction.cpp llvm-ordinary-output.cpp
+        llvm-output-conversion.cpp
         llvm-k0-routing.cpp llvm-k0-workspace.cpp)
     set(llvm_backend_opt Default)
     if(TL_LLVM_BACKEND_OPT_LEVEL STREQUAL "1")
@@ -732,7 +738,7 @@ if(BUILD_TESTING)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                             NO_DEFAULT_PATH REQUIRED)
                     endif()
-                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk)
+                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel-converter)
                         set(gfx1250_static_test "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-${static_profile}
                             --program "$<TARGET_FILE:generator-llvm-ordinary>"
@@ -741,9 +747,9 @@ if(BUILD_TESTING)
                         set_tests_properties(llvm-k0-gfx1250-static-${static_profile} PROPERTIES LABELS "integration;cpu-assembly")
                         if(TL_ROCJITSU_GFX1250_RUNNER)
                             set(gfx1250_static_replay_args)
-                            if(static_profile STREQUAL "parallel-kk" AND TL_ROCJITSU_GFX1250_CONVERTER)
+                            if(static_profile STREQUAL "parallel-kk" AND TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER)
                                 list(APPEND gfx1250_static_replay_args
-                                    --rocjitsu-converter "${TL_ROCJITSU_GFX1250_CONVERTER}")
+                                    --rocjitsu-converter "${TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER}")
                             endif()
                             add_test(NAME llvm-k0-gfx1250-static-${static_profile}-rocjitsu COMMAND ${gfx1250_static_test}
                                 --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"

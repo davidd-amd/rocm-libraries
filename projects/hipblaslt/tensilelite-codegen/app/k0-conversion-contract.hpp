@@ -21,6 +21,9 @@ struct K0MatrixOutput
 
 enum class k0_output_format { f32, f16, bf16 };
 
+inline constexpr std::string_view fp16_static_parallel_converter =
+    "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1";
+
 constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format,
                                                                 std::uint32_t split_count = 2) {
     if (format == k0_output_format::f16 && split_count == 4)
@@ -28,7 +31,7 @@ constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW4"};
     if (format == k0_output_format::f16 && split_count == 8)
-        return {"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1",
+        return {fp16_static_parallel_converter,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"};
     if (split_count != 2)

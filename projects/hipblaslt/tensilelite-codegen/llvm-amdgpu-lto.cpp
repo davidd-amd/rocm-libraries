@@ -39,7 +39,7 @@ llvm::ArrayRef<unsigned char> tile_count_bitcode(llvm::StringRef processor) {
 }
 
 void add_module(llvm::lto::LTO& linker, llvm::MemoryBufferRef buffer,
-                llvm::StringRef entry, bool kernel_module)
+                llvm::StringRef entry, bool kernel_module, bool expects_tile_count)
 {
     auto file = llvm::lto::InputFile::create(buffer);
     if (!file)
@@ -55,7 +55,7 @@ void add_module(llvm::lto::LTO& linker, llvm::MemoryBufferRef buffer,
             resolution.Prevailing = true;
             resolution.VisibleToRegularObj = true;
             resolution.ExportDynamic = true;
-        } else if (symbol.getName() == tile_count_name &&
+        } else if (expects_tile_count && symbol.getName() == tile_count_name &&
                    symbol.isUndefined() == kernel_module && !found_tile_count) {
             found_tile_count = true;
             resolution.Prevailing = !symbol.isUndefined();
@@ -65,8 +65,8 @@ void add_module(llvm::lto::LTO& linker, llvm::MemoryBufferRef buffer,
         }
         resolutions.push_back(resolution);
     }
-    if (found_entry != kernel_module || !found_tile_count)
-        throw std::runtime_error("The generated kernel and tile-count bitcode have incompatible symbols");
+    if (found_entry != kernel_module || found_tile_count != expects_tile_count)
+        throw std::runtime_error("Unexpected device LTO module interface");
     if (auto error = linker.add(std::move(*file), resolutions))
         throw std::runtime_error(llvm::toString(std::move(error)));
 }
@@ -89,7 +89,7 @@ std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& 
     llvm::SmallVector<char, 0> kernel_bitcode, assembly;
     llvm::raw_svector_ostream bitcode_stream(kernel_bitcode);
     llvm::WriteBitcodeToFile(module, bitcode_stream);
-    const auto helper = tile_count_bitcode(machine.getTargetCPU());
+    const bool needs_tile_count = module.getFunction(tile_count_name) != nullptr;
 
     std::string diagnostics;
     llvm::lto::Config config;
@@ -118,9 +118,13 @@ std::string compile_amdgpu_lto(llvm::Module& module, const llvm::TargetMachine& 
     }
 
     llvm::lto::LTO linker(std::move(config));
-    add_module(linker, {{kernel_bitcode.data(), kernel_bitcode.size()}, "kernel.bc"}, entry, true);
-    add_module(linker, {{reinterpret_cast<const char*>(helper.data()), helper.size()}, "tile-count.bc"},
-               entry, false);
+    add_module(linker, {{kernel_bitcode.data(), kernel_bitcode.size()}, "kernel.bc"}, entry, true,
+               needs_tile_count);
+    if (needs_tile_count) {
+        const auto helper = tile_count_bitcode(machine.getTargetCPU());
+        add_module(linker, {{reinterpret_cast<const char*>(helper.data()), helper.size()}, "tile-count.bc"},
+                   entry, false, true);
+    }
     auto output = [&](unsigned task, const llvm::Twine&) ->
                       llvm::Expected<std::unique_ptr<llvm::CachedFileStream>> {
         if (task != 0)

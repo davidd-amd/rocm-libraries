@@ -3,6 +3,7 @@
 
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
+#include "gfx1250-row246-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "k1-catalog-inputs.hpp"
 
@@ -1311,8 +1312,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     namespace stream_k = tensilelite::stream_k;
     const auto* catalog = fixtures::find_catalog_profile(row);
     if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
-                     row != "169" && row != "174"))
-        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, 169 or 174");
+                     row != "166-bss" && row != "169" && row != "174"))
+        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, 166-bss, 169 or 174");
 
     const auto tile = catalog->workspace.tile;
     const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16
@@ -3592,93 +3593,190 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
               << (omit_peer_buffers ? ", workspace and flags unmapped, D guards intact\n" : ", flags and guards\n");
 }
 
-void check_gfx1250_row246_parallel(const char* profile, const char* image, const char* symbol,
-                                  const char* converter, bool reject_invalid = false)
+void check_gfx1250_row246_converter(const char* profile, const char* image, const char* symbol,
+                                   bool reject_invalid)
 {
-    constexpr unsigned m = 32, n = 32, k = 4096, parts = 8, threads = 128;
-    constexpr unsigned plane = m * n, part_k = k / parts;
-    constexpr unsigned guards = 8;
+    constexpr unsigned m = 32, n = 32, plane = m * n, splits = 8, guards = 8;
+    constexpr unsigned stride_c = 36, stride_d = 40;
     constexpr auto format = matrix_storage::f16;
     constexpr float poison = -321.0f;
     constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
-
-    k0_bench::launch_args packet{};
-    packet.m = m;
-    packet.n = n;
-    packet.k = k;
-    packet.batches = 1;
-    packet.a = a_base;
-    packet.b = b_base;
-    packet.stride_a = packet.stride_b = k;
-    packet.batch_a = m * k;
-    packet.batch_b = n * k;
-    packet.c = packet.d = workspace;
-    packet.stride_c = packet.stride_d = m;
-    packet.batch_c = packet.batch_d = plane;
-    packet.alpha = 0.5f;
-    packet.beta = 0.25f;
-    const tensilelite::stream_k::words schedule{64, 0x04000000u, 0, 8, parts, parts};
-    constexpr std::uint32_t identity_mapping = (1u << 10) | 1u;
-
-    const auto left = [](unsigned part, unsigned row, unsigned endpoint) {
-        return float((part + 1) * (endpoint + 1) + row % 4);
-    };
-    const auto right = [](unsigned part, unsigned row, unsigned col, unsigned endpoint) {
-        return float(1 + part + row + 2 * col + 3 * endpoint) / 32;
-    };
-    const auto contribution = [&](unsigned part, unsigned row, unsigned col) {
-        return left(part, row, 0) * right(part, row, col, 0)
-               + left(part, row, 1) * right(part, row, col, 1);
-    };
-    const auto c_value = [](unsigned row, unsigned col) { return float((row ^ col) % 4); };
-
-    std::vector<std::uint16_t> a(m * k), b(n * k), c(plane);
-    std::vector<std::uint16_t> d(plane + guards, encode_narrow(poison, format));
-    const std::vector<float> initial_workspace(parts * plane + 2 * guards, poison);
-    for (unsigned part = 0; part < parts; ++part)
-        for (unsigned endpoint = 0; endpoint < 2; ++endpoint)
-            for (unsigned row = 0; row < m; ++row) {
-                const unsigned block = part * part_k + (endpoint ? part_k - m : 0);
-                a[k * row + block + row] = encode_narrow(left(part, row, endpoint), format);
-                for (unsigned col = 0; col < n; ++col)
-                    b[k * col + block + row] = encode_narrow(right(part, row, col, endpoint), format);
-            }
+    // The second addition loses one at 2^24. A reordered fold changes the output.
+    constexpr std::array<float, splits> ordered_terms{16777216.0f, 1.0f, -16777216.0f, 1.0f,
+                                                        3.0f, -3.0f, 4.0f, -2.0f};
+    const auto variation = [](unsigned slot) { return float(static_cast<int>(slot % 31) - 15) / 16; };
+    const auto c_value = [](unsigned row, unsigned col) { return float((row ^ col) % 7) / 2; };
+    std::vector<float> initial_workspace(splits * plane + 2 * guards, poison);
+    for (unsigned part = 0; part < splits; ++part)
+        for (unsigned slot = 0; slot < plane; ++slot)
+            initial_workspace[guards + part * plane + slot] = ordered_terms[part] +
+                (part + 1 == splits ? variation(slot) : 0);
+    std::vector<std::uint16_t> c(n * stride_c, encode_narrow(poison, format));
+    const std::vector<std::uint16_t> d(n * stride_d + guards, encode_narrow(poison, format));
     for (unsigned col = 0; col < n; ++col)
         for (unsigned row = 0; row < m; ++row)
-            c[m * col + row] = encode_narrow(c_value(row, col), format);
+            c[col * stride_c + row] = encode_narrow(c_value(row, col), format);
+
+    for (const auto beta : {0.25f, -0.0f}) {
+        const auto dispatch_plan = tensilelite::codegen::describe_k0_output_dispatch({
+            .m = m, .n = n, .batches = 1, .split_count = splits,
+            .d = {d_base, stride_d, stride_d * n},
+            .c = beta == 0 ? tensilelite::codegen::K0MatrixOutput{}
+                           : tensilelite::codegen::K0MatrixOutput{c_base, stride_c, stride_c * n},
+            .workspace = workspace, .bias = 0, .scale_alpha_vector = 0, .bias_batch_stride = 0,
+            .alpha = 0.5f, .beta = beta, .activation_alpha = 0, .activation_beta = 0,
+            .activation_type = 0, .batch_offset_d = 0, .batch_offset_c = 0,
+            .output_format = tensilelite::codegen::k0_output_format::f16});
+        const auto& conversion = dispatch_plan.after_gemm.value();
+        constexpr auto threads = tensilelite::codegen::K0OutputConversion::work_group_size;
+        const auto groups = conversion.work_groups;
+        simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+            upload(std::as_bytes(std::span(initial_workspace)), allocation);
+            upload(std::as_bytes(std::span(d)), d_base);
+            if (beta != 0)
+                upload(std::as_bytes(std::span(c)), c_base);
+            const auto run = [&](const auto& args) {
+                const conversion_packet packet{args, {groups, 1, 1}, {threads, 1, 1}};
+                dispatch({image, symbol, groups, threads, std::as_bytes(std::span(&packet, 1)),
+                          0x2000000, packet_base + 0x1000});
+            };
+            if (reject_invalid) {
+                const auto reject = [&](auto mutate) {
+                    auto input = conversion.arguments;
+                    mutate(input);
+                    run(input);
+                };
+                reject([](auto& input) { input.split_count = 7; });
+                reject([](auto& input) { input.stride_w1 = 33; });
+                reject([](auto& input) { input.batch_mode = 1; });
+                reject([](auto& input) { input.activation_type = 1; });
+            } else {
+                run(conversion.arguments);
+            }
+            for (unsigned i = 0; i < d.size(); ++i) {
+                const unsigned row = i % stride_d, col = i / stride_d;
+                float expected = poison;
+                if (!reject_invalid && row < m && col < n) {
+                    const auto scaled = 0.5f * (3.0f + variation(col * m + row));
+                    expected = rounded_output(scaled + beta * c_value(row, col), format);
+                }
+                if (read_output(read, d_base + sizeof(std::uint16_t) * i, format) != expected)
+                    throw std::runtime_error("gfx1250 converter output or padded guard mismatch at " + std::to_string(i));
+            }
+            for (unsigned i = 0; i < initial_workspace.size(); ++i)
+                if (read(allocation + sizeof(float) * i) != initial_workspace[i])
+                    throw std::runtime_error("gfx1250 converter changed an input workspace element");
+        });
+    }
+    if (reject_invalid)
+        std::cout << "gfx1250 converter rejected split count, workspace stride, pointer-array and activation without writes\n";
+    else
+        std::cout << "gfx1250 converter matched 2048 FP16 values with ordered cancellation, padded C/D, active beta and negative-zero beta with null C\n";
+}
+
+void check_gfx1250_row246_zero_alpha(const char* profile, const char* image, const char* symbol,
+                                    const char* converter)
+{
+    namespace row246 = k0_bench::gfx1250_row246;
+    constexpr auto plane = row246::plane;
+    constexpr unsigned guards = 8;
+    constexpr auto format = matrix_storage::f16;
+    constexpr float poison = -321.0f;
+    constexpr float beta = 0.25f;
+    constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
+    constexpr std::uint64_t destination = d_base + guards * sizeof(std::uint16_t);
+    const auto c_value = [](unsigned slot) { return float(1 + slot % 7); };
+    const std::vector<float> pristine_workspace(row246::parts * plane + 2 * guards, poison);
+    const std::vector<std::uint16_t> pristine_d(plane + 2 * guards, encode_narrow(poison, format));
+    std::vector<std::uint16_t> c(plane);
+    for (unsigned slot = 0; slot < plane; ++slot)
+        c[slot] = encode_narrow(c_value(slot), format);
+    for (const float alpha : {0.0f, -0.0f}) {
+        // Both operand pointers are null and no A/B ranges are mapped.
+        auto args = row246::arguments(0, 0, c_base, destination);
+        args.alpha = alpha;
+        args.beta = beta;
+        const auto output = row246::output_dispatch(args, workspace);
+        const auto& convert = output.after_gemm.value();
+        const auto bytes = row246::pack_gemm(row246::bind_workspace(args, output), workspace);
+        simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+            upload(std::as_bytes(std::span(pristine_workspace)), allocation);
+            upload(std::as_bytes(std::span(pristine_d)), d_base);
+            upload(std::as_bytes(std::span(c)), c_base);
+            dispatch({image, symbol, row246::parts, row246::threads, bytes});
+            const auto verify_workspace = [&] {
+                for (unsigned slot = 0; slot < pristine_workspace.size(); ++slot) {
+                    const float expected = slot >= guards && slot < guards + plane ? 0.0f : poison;
+                    const auto actual = read(allocation + sizeof(float) * slot);
+                    if (std::bit_cast<std::uint32_t>(actual) != std::bit_cast<std::uint32_t>(expected))
+                        throw std::runtime_error("row246 zero-alpha workspace differs at slot " + std::to_string(slot));
+                }
+            };
+            const auto verify_d = [&](bool converted) {
+                for (unsigned slot = 0; slot < pristine_d.size(); ++slot) {
+                    const float expected = converted && slot >= guards && slot < guards + plane
+                        ? beta * c_value(slot - guards) : poison;
+                    if (read_output(read, d_base + sizeof(std::uint16_t) * slot, format) != expected)
+                        throw std::runtime_error("row246 zero-alpha final D differs at slot " + std::to_string(slot));
+                }
+            };
+            verify_workspace();
+            verify_d(false);
+            constexpr unsigned converter_threads = tensilelite::codegen::K0OutputConversion::work_group_size;
+            const conversion_packet launch{convert.arguments, {convert.work_groups, 1, 1}, {converter_threads, 1, 1}};
+            dispatch({converter, convert.symbol.data(), convert.work_groups, converter_threads,
+                      std::as_bytes(std::span(&launch, 1)), 0x2000000, packet_base + 0x1000});
+            verify_workspace();
+            verify_d(true);
+        });
+        std::cout << "row246 " << (std::signbit(alpha) ? "negative" : "positive")
+                  << " zero alpha with null A/B: 1024 positive zeros in plane 0, 7168 unchanged slots, "
+                     "1024 exact beta-only FP16 outputs, guards intact\n";
+    }
+}
+
+void check_gfx1250_row246_parallel(const char* profile, const char* image, const char* symbol,
+                                  const char* converter, bool reject_invalid = false)
+{
+    namespace row246 = k0_bench::gfx1250_row246;
+    constexpr unsigned guards = 8;
+    constexpr auto format = matrix_storage::f16;
+    constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
+    const row246::fixture fixture;
+    const auto output_args = row246::arguments(a_base, b_base, c_base, d_base);
+    const auto output = row246::output_dispatch(output_args, workspace);
+    const auto packet = row246::bind_workspace(output_args, output);
+    const std::vector<std::uint16_t> d(row246::plane + guards, encode_narrow(row246::poison, format));
+    const std::vector<float> initial_workspace(row246::parts * row246::plane + 2 * guards, row246::poison);
 
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
-        upload(std::as_bytes(std::span(a)), a_base);
-        upload(std::as_bytes(std::span(b)), b_base);
-        upload(std::as_bytes(std::span(c)), c_base);
+        upload(std::as_bytes(std::span(fixture.a)), a_base);
+        upload(std::as_bytes(std::span(fixture.b)), b_base);
+        upload(std::as_bytes(std::span(fixture.c)), c_base);
         upload(std::as_bytes(std::span(d)), d_base);
         upload(std::as_bytes(std::span(initial_workspace)), allocation);
         const auto run_gemm = [&](const auto& input, const auto& words, std::uint64_t flags) {
-            const auto bytes = k0_bench::stream_k::pack_launch(input, std::as_bytes(std::span(&words, 1)),
-                                                              parts, identity_mapping, flags, workspace);
-            dispatch({image, symbol, parts, threads, bytes});
+            const auto bytes = row246::pack_gemm(input, workspace, words, flags);
+            dispatch({image, symbol, row246::parts, row246::threads, bytes});
         };
         if (reject_invalid) {
-            auto wrong_schedule = schedule;
+            auto wrong_schedule = row246::schedule;
             wrong_schedule.stream_tiles = 1;
             auto wrong_buffer = packet;
             wrong_buffer.c = c_base;
-            run_gemm(packet, schedule, 1);
+            run_gemm(packet, row246::schedule, 1);
             run_gemm(packet, wrong_schedule, 0);
-            run_gemm(wrong_buffer, schedule, 0);
+            run_gemm(wrong_buffer, row246::schedule, 0);
             for (unsigned i = 0; i < initial_workspace.size(); ++i)
-                if (read(allocation + sizeof(float) * i) != poison)
+                if (read(allocation + sizeof(float) * i) != row246::poison)
                     throw std::runtime_error("row246 parallel rejection changed the workspace");
         } else {
-            run_gemm(packet, schedule, 0);
+            run_gemm(packet, row246::schedule, 0);
         }
         const auto check_workspace = [&] {
             for (unsigned i = 0; i < initial_workspace.size(); ++i) {
-                float expected = poison;
-                if (i >= guards && i < guards + parts * plane) {
-                    const unsigned slot = i - guards;
-                    expected = contribution(slot / plane, slot % m, (slot % plane) / m);
-                }
+                const float expected = i >= guards && i < guards + fixture.workspace.size()
+                    ? fixture.workspace[i - guards] : row246::poison;
                 const float actual = read(allocation + sizeof(float) * i);
                 if (actual != expected)
                     throw std::runtime_error("row246 parallel workspace slot " + std::to_string(i)
@@ -3688,18 +3786,11 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
         if (!reject_invalid)
             check_workspace();
         for (unsigned i = 0; i < d.size(); ++i)
-            if (read_output(read, d_base + sizeof(std::uint16_t) * i, format) != poison)
+            if (read_output(read, d_base + sizeof(std::uint16_t) * i, format) != row246::poison)
                 throw std::runtime_error("row246 parallel GEMM changed the final D buffer");
         if (!converter || reject_invalid)
             return;
 
-        const auto output = tensilelite::codegen::describe_k0_output_dispatch({
-            .m = m, .n = n, .batches = 1, .split_count = parts,
-            .d = {d_base, m, plane}, .c = {c_base, m, plane},
-            .workspace = workspace, .bias = 0, .scale_alpha_vector = 0, .bias_batch_stride = 0,
-            .alpha = packet.alpha, .beta = packet.beta, .activation_alpha = 0, .activation_beta = 0,
-            .activation_type = 0, .batch_offset_d = 0, .batch_offset_c = 0,
-            .output_format = tensilelite::codegen::k0_output_format::f16});
         if (!output.after_gemm || output.gemm_c.address != workspace || output.gemm_d.address != workspace)
             throw std::runtime_error("row246 parallel output dispatch must target dense FP32 workspace");
         const auto& conversion = *output.after_gemm;
@@ -3707,21 +3798,15 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
         constexpr auto converter_threads = tensilelite::codegen::K0OutputConversion::work_group_size;
         const auto converter_groups = conversion.work_groups;
         if (conversion.symbol != "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1" ||
-            converter_groups != 4 || conversion.bytes_per_split != plane * sizeof(float))
+            converter_groups != 4 || conversion.bytes_per_split != row246::plane * sizeof(float))
             throw std::runtime_error("row246 parallel output selected the wrong converter contract");
         const conversion_packet launch{convert, {converter_groups, 1, 1}, {converter_threads, 1, 1}};
         dispatch({converter, conversion.symbol.data(), converter_groups, converter_threads,
                   std::as_bytes(std::span(&launch, 1)), 0x2000000, packet_base + 0x1000});
         check_workspace();
         for (unsigned i = 0; i < d.size(); ++i) {
-            float expected = poison;
-            if (i < plane) {
-                const unsigned row = i % m, col = i / m;
-                float sum = 0;
-                for (unsigned part = 0; part < parts; ++part)
-                    sum += contribution(part, row, col);
-                expected = rounded_output(convert.alpha * sum + convert.beta * c_value(row, col), format);
-            }
+            const auto expected = i < fixture.d.size()
+                ? k0_bench::decode_narrow(fixture.d[i], row246::format) : row246::poison;
             const auto actual = read_output(read, d_base + sizeof(std::uint16_t) * i, format);
             if (actual != expected)
                 throw std::runtime_error("row246 parallel converted D slot " + std::to_string(i)
@@ -3732,7 +3817,7 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
         std::cout << "row246 parallel rejected nonnull flags, wrong split count and mismatched workspace aliases without writes\n";
         return;
     }
-    std::cout << "row246 parallel M32 N32 K4096: " << parts * plane
+    std::cout << "row246 parallel M32 N32 K4096: " << fixture.workspace.size()
               << " exact unscaled FP32 workspace elements, D untouched by GEMM, workspace and D guards intact\n";
     if (converter)
         std::cout << "Pinned PostGSU8 VW1 converter: 1024 exact FP16 D cells with active alpha and beta, unchanged workspace\n";
@@ -3744,6 +3829,15 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (argc == 5 && (command == "--gfx1250-row246-parallel-converter" ||
+                          command == "--gfx1250-row246-parallel-converter-reject")) {
+            check_gfx1250_row246_converter(argv[1], argv[2], argv[3], command.ends_with("-reject"));
+            return 0;
+        }
+        if (argc == 6 && command == "--gfx1250-row246-parallel-zero-alpha") {
+            check_gfx1250_row246_zero_alpha(argv[1], argv[2], argv[3], argv[5]);
+            return 0;
+        }
         if (argc == 5 && command == "--gfx1250-row246-parallel-reject") {
             check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], nullptr, true);
             return 0;
@@ -3942,10 +4036,12 @@ int main(int argc, char** argv)
         const bool bf16_workspace_markers = mode == "--gfx950-stream-k-split4-depth128-bf16-workspace-markers";
         const bool workspace_markers = mode == "--gfx950-stream-k-split4-depth128-workspace-markers" ||
             hhs_workspace_markers || bf16_workspace_markers;
-        const bool bf16 = bf16_workspace_markers || mode == "--gfx950-stream-k-split4-depth128-bf16" ||
-            mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
-        const bool misaligned_workspace = mode == "--gfx950-stream-k-split4-depth128-hhs-misaligned-workspace";
-        const bool hhs = misaligned_workspace || hhs_workspace_markers ||
+        const bool bf16_misaligned = mode == "--gfx950-stream-k-split4-depth128-bf16-misaligned-workspace";
+        const bool bf16 = bf16_misaligned || bf16_workspace_markers ||
+            mode == "--gfx950-stream-k-split4-depth128-bf16" || mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
+        const bool hhs_misaligned = mode == "--gfx950-stream-k-split4-depth128-hhs-misaligned-workspace";
+        const bool misaligned_workspace = hhs_misaligned || bf16_misaligned;
+        const bool hhs = hhs_misaligned || hhs_workspace_markers ||
             mode == "--gfx950-stream-k-split4-depth128-hhs" ||
             mode == "--gfx950-stream-k-split4-depth128-hhs-rejections";
         const bool a_free = mode == "--gfx950-stream-k-split4-depth128-a-free-b-k" ||
@@ -4194,7 +4290,7 @@ int main(int argc, char** argv)
         }
         if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases" ||
                           mode == "--gfx90a-k1-register128-five-cases" || mode == "--gfx942-k1-register128-four-cases")) {
-            const auto& experiment = mode == "--gfx942-k1-register128-four-cases" ? k1_bench::gfx942_register128_four
+            const auto& experiment = mode == "--gfx942-k1-register128-four-cases" ? k1_bench::gfx942_register128_staging
                 : mode == "--gfx90a-k1-register128-five-cases" ? k1_bench::gfx90a_register128_five
                 : mode == "--gfx942-k1-register128-cases" ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
             const auto& profile = experiment.kernel;

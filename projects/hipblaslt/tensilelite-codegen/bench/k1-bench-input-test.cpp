@@ -127,7 +127,7 @@ void check_operand_workloads() {
                 check_operand_workload(workload, extent, expected_k, alignment[cohort], kernel);
         }
     };
-    check_cohorts(k1_bench::gfx942_register128_four_timing, k1_bench::gfx942_register128.kernel, 32);
+    check_cohorts(k1_bench::gfx942_register128_staging_timing, k1_bench::gfx942_register128.kernel, 32);
     check_cohorts(k1_bench::gfx90a_register128_five_timing, k1_bench::gfx90a_register128.kernel, 64);
     const auto& long_checks = k1_bench::gfx90a_register128_long_checks;
     check_operand_workload(long_checks[0], 32, 224, {true, true}, k1_bench::gfx90a_register128.kernel);

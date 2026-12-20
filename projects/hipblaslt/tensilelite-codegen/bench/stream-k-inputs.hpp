@@ -238,6 +238,14 @@ inline constexpr catalog_profile row165{
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp16_bias,
                           workspace_alignment::offset4},
     }, packed_128x32, hhs_formats};
+inline constexpr catalog_profile row166_bss{
+    4, std::array{
+        verification_case{{"row166-bss-aligned-markers", 256, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row166-bss-offset4-batched-edge", 257, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias,
+                          workspace_alignment::offset4},
+    }, packed_128x32, bss_formats};
 inline constexpr catalog_profile row174{
     4, std::array{
         verification_case{{"row174-aligned-markers", 128, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
@@ -274,6 +282,8 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row162_bss;
     if (row == "165")
         return &row165;
+    if (row == "166-bss")
+        return &row166_bss;
     if (row == "166")
         return &row166;
     if (row == "169")

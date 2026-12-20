@@ -188,20 +188,20 @@ constexpr auto make_register128_operand_timing_cases(unsigned tile, tensilelite:
 inline constexpr std::array register128_operand_case_names{
     "aligned-80-records", "unaligned-a-80-records", "unaligned-b-80-records", "k-tail-80-records",
 };
-inline constexpr auto gfx942_register128_four_timing =
+inline constexpr auto gfx942_register128_staging_timing =
     make_register128_operand_timing_cases(16, gfx942_register128.kernel.operands.b);
-inline constexpr auto gfx942_register128_four_cases = [] {
+inline constexpr auto gfx942_register128_staging_cases = [] {
     constexpr auto singles = gfx942_register128_singles.size();
     std::array<register128_case, singles + register128_operand_case_names.size()> cases{};
     for (std::size_t i = 0; i < singles; ++i)
         cases[i] = gfx942_register128_cases[i];
     for (std::size_t i = 0; i < register128_operand_case_names.size(); ++i)
-        cases[singles + i] = {register128_operand_case_names[i], gfx942_register128_four_timing[i], true};
+        cases[singles + i] = {register128_operand_case_names[i], gfx942_register128_staging_timing[i], true};
     return cases;
 }();
-inline constexpr register128_experiment gfx942_register128_four{
+inline constexpr register128_experiment gfx942_register128_staging{
     gfx942_register128.target, gfx942_register128.source_row, gfx942_register128.kernel,
-    gfx942_register128_four_cases, gfx942_register128.replay_compute_units,
+    gfx942_register128_staging_cases, gfx942_register128.replay_compute_units,
 };
 inline constexpr auto gfx90a_register128_five_timing =
     make_register128_operand_timing_cases(32, gfx90a_register128.kernel.operands.b);

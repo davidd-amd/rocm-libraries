@@ -4,6 +4,9 @@
 #ifndef TL_ENABLE_LLVM_ORDINARY
 #include "app/k0-compute-probe-bindings.hpp"
 #include "probe.hpp"
+#else
+#include "llvm-output-conversion.hpp"
+#include <llvm/Config/llvm-config.h>
 #endif
 #include "app/control-configuration.hpp"
 #include "app/k0-configuration.hpp"
@@ -103,6 +106,23 @@ int emit_kernel(const tensilelite::kernel::request& request,const std::filesyste
 
 int main(int argc,char** argv) {
     namespace app=tensilelite::app;
+#if defined(TL_ENABLE_LLVM_ORDINARY) && LLVM_VERSION_MAJOR >= 22
+    if (argc > 1 && std::string_view(argv[1]) == "--emit-converter") {
+        const auto output = parse_output_arguments(argc, argv);
+        if (!output || output->processor != tensilelite::kernel::target::gfx1250 ||
+            std::string_view(argv[2]) != "k0-32x32-wmma32-static-parallel-kk") {
+            std::cerr << "Usage: generator --emit-converter k0-32x32-wmma32-static-parallel-kk --target gfx1250 --output PATH\n";
+            return 2;
+        }
+        try {
+            return write_new_kernel(output->path,
+                tensilelite::codegen::llvm_ordinary::generate_static_parallel_converter());
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
+#endif
     if(argc==2 && std::string_view(argv[1])=="--emit-k0-stdout")
         return emit_kernel(app::k0_request,{});
     if(argc==2 && std::string_view(argv[1])=="--emit-k1-stdout")
@@ -138,7 +158,7 @@ int main(int argc,char** argv) {
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n"
-                     <<"       gfx942 K1 16x16 HSS: [--prefetch 0|1|2] [--lds-copy register128|register128-b]\n"
+                     <<"       gfx942 K1 16x16 HSS: [--prefetch 0|1|2] [--lds-copy register128|register128-a|register128-b]\n"
                      <<"       gfx90a K1 32x32 HSS: --operand-layout b-k --lds-copy register128|register128-b|register128-ab\n";
             for (const auto& profile : app::k0_gfx1250_static_requests)
                 std::cerr << "       generator --emit-config " << profile.name << " --target gfx1250 --output PATH\n";
@@ -151,8 +171,9 @@ int main(int argc,char** argv) {
         const auto processor = output->processor;
         const bool gfx90a_register128_profile =
             config == "k1-32x32-mfma16" && processor == tensilelite::kernel::target::gfx90a;
-        const bool k1_register128_profile = gfx90a_register128_profile ||
-            (config == "k1" && processor == tensilelite::kernel::target::gfx942);
+        const bool gfx942_register128_profile =
+            config == "k1" && processor == tensilelite::kernel::target::gfx942;
+        const bool k1_register128_profile = gfx90a_register128_profile || gfx942_register128_profile;
         std::optional<tensilelite::kernel::lds_operand_copy> k1_register128;
         bool bf16_bias = false;
         std::optional<tensilelite::kernel::cd_format> cd;
@@ -174,10 +195,17 @@ int main(int argc,char** argv) {
                 }
             } else if (option == "--lds-copy" && !k1_register128 && k1_register128_profile &&
                        (value == "register128" || value == "register128-b" ||
+                        (gfx942_register128_profile && value == "register128-a") ||
                         (gfx90a_register128_profile && value == "register128-ab"))) {
                 using tensilelite::kernel::lds_operand_copy;
-                k1_register128 = value == "register128" ? lds_operand_copy::register_128
-                    : value == "register128-b" ? lds_operand_copy::register_128_b : lds_operand_copy::register_128_ab;
+                if (value == "register128")
+                    k1_register128 = lds_operand_copy::register_128;
+                else if (value == "register128-a")
+                    k1_register128 = lds_operand_copy::register_128_a;
+                else if (value == "register128-b")
+                    k1_register128 = lds_operand_copy::register_128_b;
+                else
+                    k1_register128 = lds_operand_copy::register_128_ab;
             } else if (option == "--bias-format" && value == "bf16" && !bf16_bias) {
                 bf16_bias = true;
             } else if (option == "--cd-format" && !cd && (value == "f16" || value == "bf16")) {
@@ -386,6 +414,9 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_a_free_b_k_request);
         if(config=="k0-160x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_bf16_request);
         if(config=="k0-64x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_64x32_bf16_request);
+        if(config=="k0-128x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_128x32_bf16_request);
+        if(config=="k0-128x32-sk5-split4-depth128-bf16-workspace-quad")
+            return emit(app::k0_stream_k_split4_128x32_bf16_quad_workspace_request);
         if(config=="k0-160x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_hhs_request);
         if(config=="k0-64x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_64x32_hhs_request);
         if(config=="k0-128x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_128x32_hhs_request);

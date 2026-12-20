@@ -1,0 +1,15 @@
+catalog	candidate_row	uid	accepted_row	tile	depth_u	A_width	prior_B_width	candidate_B_width	before_rejection
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	5	0uR2vqcGDdIC	4	64x16	32	4	2	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	28	0uR2vqcDSl9w	27	16x16	64	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	30	0uR2vqcEGQ8U	29	32x16	64	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	32	0uR2vqcE07pg	31	64x16	64	8	4	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	52	0uR2vqcD5aiu	51	16x16	128	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	54	0uR2vqcD6PQd	53	32x16	128	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	56	0uR2vqcCjHLr	55	64x16	128	8	8	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	5	0uR2vqd9DFnX	4	64x16	32	4	2	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	28	0uR2vqd7Tlis	27	16x16	64	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	30	0uR2vqd6yPoz	29	32x16	64	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	32	0uR2vqd7RIXh	31	64x16	64	8	4	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	52	0uR2vqd82dUy	51	16x16	128	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	54	0uR2vqd7Wua9	53	32x16	128	8	8	1	gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	56	0uR2vqd7subN	55	64x16	128	8	8	1	gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output

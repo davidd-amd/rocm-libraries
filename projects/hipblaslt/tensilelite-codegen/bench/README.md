@@ -2834,6 +2834,74 @@ A at M and K edges. The [masked load report](results/gfx1250-masked-operands-202
 shows where instruction counts improved and where the original version
 remains the better control.
 
+### Verify and time the gfx1250 row 246 parallel pair
+
+This mode compares the original row 246 main and converter against the LLVM
+main and converter. It explicitly selects the recorded `M32 N32 batch1 K4096`
+parallel launch with 32 KiB of workspace and eight partials. The original
+catalog's Equality case is `M32 N32 batch4096 K192` and uses tree reduction.
+Use a HIP runtime and driver that enumerate a gfx1250 device. The runner
+checks the architecture of visible device 0 and prints HIP driver and runtime
+versions before loading any image.
+
+Start in the codegen directory with the pinned original-reference archive
+and a generator built with the gfx1250 CMake recipe above. Pick the generator
+for the device LTO mode you want to compare. The original pair comes from
+TensileLite writer revision `e5f73a02845b4d3458fb4cf7c590de2e0357948c`,
+Equality row 246 (`0uZr0wPdj0Ok`), and its PostGSU8 VW1 converter. The main image
+uses the LLVM 22 low-half operand spelling adjustments used in the CPU replay.
+
+```bash
+# Set these to the selected ROCm installation and matching LLVM tools.
+rocm=/opt/rocm
+llvm_bin="$rocm/lib/llvm/bin"
+gen=build-gfx1250/generator-llvm-ordinary
+export LD_LIBRARY_PATH="$rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+# The reference archive contains the two original images and their symbol/hash records.
+tar -xzf gfx1250-row246-native-reference.tar.gz
+(cd native-reference && sha256sum -c SHA256SUMS)
+original_symbol=$(cat native-reference/row246-main.symbol)
+
+out=$(mktemp -d)
+profile=k0-32x32-wmma32-static-parallel-kk
+"$gen" --emit-config "$profile" --target gfx1250 --output "$out/main.s"
+"$gen" --emit-converter "$profile" --target gfx1250 --output "$out/converter.s"
+for stage in main converter; do
+  "$llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj \
+    "$out/$stage.s" -o "$out/$stage.o"
+  "$llvm_bin/ld.lld" -shared --no-undefined "$out/$stage.o" -o "$out/$stage.hsaco"
+done
+
+c++ -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+  -isystem "$rocm/include" bench/k0-bench.cpp -L"$rocm/lib" \
+  -Wl,-rpath,"$rocm/lib" -lhipblaslt -lamdhip64 -o "$out/k0-bench"
+
+pair=(native-reference/row246-main.hsaco "$original_symbol"
+      native-reference/row246-converter.hsaco "$out/main.hsaco" "$out/converter.hsaco")
+"$out/k0-bench" --gfx1250-row246-parallel verify "${pair[@]}" &&
+  "$out/k0-bench" --gfx1250-row246-parallel time "${pair[@]}" 10 30 > "$out/row246-pairs.tsv"
+```
+
+The two expected original SHA-256 values are
+`870e6eccab357e1f05d99f5c2a8b75c19d8176565c755951962a60af77e50812`
+for the main and
+`07661366263396fc9c688df4d4e9d14d447ad0098b41809eceedae9ea65e5b77`
+for the converter.
+
+Both arms reuse the same A, B and C addresses, 216-byte GEMM packet and
+128-byte explicit converter packet. The verification compares all 8,192 FP32
+workspace values, requires D to retain its canary after GEMM, then compares all
+1,024 FP16 D values and checks the workspace again after conversion. Every
+comparison checks the leading and trailing guards. Timed rounds alternate
+which arm goes first. Each `row246_sample` records the round, position, arm,
+and microseconds for GEMM plus conversion on the same stream. Transfers and
+initialization precede the timing events. Samples are printed after both arms
+pass the post-timing correctness checks. Compare times within the same round.
+
+The strict HIP build and both device LTO code objects passed CPU checks. Device
+execution and timing await a gfx1250 GPU.
+
 ### Prepare gfx1250 images for a hardware comparison
 
 From the standalone generator directory, build up to 48 K0 profiles

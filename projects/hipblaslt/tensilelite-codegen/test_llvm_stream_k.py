@@ -199,13 +199,67 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
                            check=True, env=env)
         device_row = {(160, "f16"): "161", (128, "f16"): "165", (64, "f16"): "174"}.get(
             (tile_rows, output_encoding))
-        if input_encoding == "bf16" and tile_rows == 160:
-            device_row = "162-bss"
+        if input_encoding == "bf16":
+            device_row = {160: "162-bss", 128: "166-bss"}.get(tile_rows)
         if operand_layout:
             device_row = {"b-k": "169", "a-free-b-k": "158"}[operand_layout]
         if device_row:
             subprocess.run([*runner, "--gfx950-stream-k-device-catalog", device_row], check=True, env=env)
     return assembly
+
+
+def verify_gfx1250_static_parallel_converter(args, work):
+    target = "gfx1250"
+    symbol = "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1"
+    command = [args.program, "--emit-converter", "k0-32x32-wmma32-static-parallel-kk"]
+    first, second = (work / f"converter-{i}.s" for i in range(2))
+    for source in (first, second):
+        subprocess.run([*command, "--target", target, "--output", source], check=True)
+        assemble(args, source, source.with_suffix(".o"), target=target)
+    require_equal_bytes(first.read_bytes(), second.read_bytes(), "converter repeat assembly")
+    obj = first.with_suffix(".o")
+    require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), "converter repeat ELF")
+    metadata = subprocess.check_output([args.llvm_readobj, "--notes", obj], text=True)
+    actual_arguments = tuple((int(offset), int(size), kind) for offset, size, kind in re.findall(
+        r"- \.offset: +([0-9]+)\n +\.size: +([0-9]+)\n +\.value_kind: +(\w+)", metadata))
+    # Pinned writer gfx1250 row 246 PostGSU8, with the 128-byte explicit packet and its hidden fields.
+    expected_arguments = tuple((offset, size, "by_value") for offset, size in (
+        (0, 104), (104, 4), (108, 4), (112, 8), (120, 8))) + (
+        (128, 4, "hidden_block_count_x"), (132, 4, "hidden_block_count_y"), (136, 4, "hidden_block_count_z"),
+        (140, 2, "hidden_group_size_x"), (142, 2, "hidden_group_size_y"), (144, 2, "hidden_group_size_z"),
+        (146, 2, "hidden_remainder_x"), (148, 2, "hidden_remainder_y"), (150, 2, "hidden_remainder_z"),
+        (168, 8, "hidden_global_offset_x"), (176, 8, "hidden_global_offset_y"), (184, 8, "hidden_global_offset_z"),
+        (192, 2, "hidden_grid_dims"))
+    if actual_arguments != expected_arguments:
+        raise ValueError(f"PostGSU8 argument metadata changed: {actual_arguments}")
+    for field, value in (("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "384"),
+                         ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "1024"),
+                         ("wavefront_size", "32"), ("uniform_work_group_size", "1")):
+        if not re.search(rf"^ +\.{field}: +{re.escape(value)}$", metadata, re.M):
+            raise ValueError(f"PostGSU8 changed {field}")
+    rejected = work / "converter-rejected.s"
+    for mode, processor in (("k0", target), (command[2], "gfx950")):
+        result = subprocess.run([*command[:2], mode, "--target", processor, "--output", rejected],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"PostGSU8 admitted {mode} on {processor}")
+    if args.rocjitsu_runner:
+        image = first.with_suffix(".hsaco")
+        subprocess.run([args.ld_lld, "-shared", "--no-undefined", obj, "-o", image], check=True)
+        launch = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
+        env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+        for mode in ("--gfx1250-row246-parallel-converter", "--gfx1250-row246-parallel-converter-reject"):
+            subprocess.run([*launch, mode], check=True, env=env)
+        main = work / "parallel-main.s"
+        subprocess.run([args.program, "--emit-config", command[2], "--target", target, "--output", main], check=True)
+        main_object = main.with_suffix(".o")
+        assemble(args, main, main_object, target=target)
+        main_image = main.with_suffix(".hsaco")
+        subprocess.run([args.ld_lld, "-shared", "--no-undefined", main_object, "-o", main_image], check=True)
+        for mode in ("--gfx1250-row246-parallel", "--gfx1250-row246-parallel-zero-alpha"):
+            subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, main_image,
+                            "tensilelite_stream_k_static_wmma_parallel_kk", mode, image],
+                           check=True, env=env)
 
 
 def verify_gfx1250_static_partials(args, work, profile):
@@ -520,7 +574,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -535,7 +589,10 @@ def main():
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
         if args.gfx1250_static_profile:
-            verify_gfx1250_static_partials(args, work, args.gfx1250_static_profile)
+            if args.gfx1250_static_profile == "parallel-converter":
+                verify_gfx1250_static_parallel_converter(args, work)
+            else:
+                verify_gfx1250_static_partials(args, work, args.gfx1250_static_profile)
             return
         for profile in ("static", "persistent", "tree-pair", "dynamic", "dynamic-pair", "split2",
                         "mixed-split2", "split3", "split3-depth64", "split2-depth128",
@@ -560,6 +617,8 @@ def main():
             raise ValueError("Wide operand staging did not add 128-bit operand loads alongside quad workspace reads")
         verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
+        verify_named_profile(args, work, "split4-depth128", tile_rows=128, input_encoding="bf16")
+        verify_named_profile(args, work, "split4-depth128", "workspace-quad", tile_rows=128, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", operand_layout="b-k")

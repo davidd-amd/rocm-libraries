@@ -622,7 +622,9 @@ int run(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-four")
-        return run_register128(argc, argv, k1_bench::gfx942_register128_four, register128_four);
+        return run_register128(argc, argv, k1_bench::gfx942_register128_staging, register128_four);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-five")
+        return run_register128(argc, argv, k1_bench::gfx942_register128_staging, register128_five);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-register128")
         return run_register128(argc, argv, k1_bench::gfx90a_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-register128-five")

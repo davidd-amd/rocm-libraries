@@ -697,6 +697,22 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
         throw std::runtime_error(std::string(name) + (gfx942 ? " catalog requires a verified MFMA16 macro tile"
                                                             : " catalog requires the 32x32 MFMA16 macro tile"));
     const auto depth = gfx942 ? required_geometry(selected.depth_u, defaults.depth_u, "DepthU", name) : 32;
+    const auto matches_catalog_read_widths = [&](int read_a, int read_b) {
+        return required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
+                                 "GlobalReadVectorWidthA", name) == read_a &&
+            required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
+                              "GlobalReadVectorWidthB", name) == read_b &&
+            required_geometry(selected.global_write_width, defaults.global_write_width,
+                              "GlobalWriteVectorWidth", name) == 1;
+    };
+    const auto alternate_compact_width = [&](int wide_a) {
+        return gfx942_compact && m == 16 && (n == 16 || n == 64) &&
+            matches_catalog_read_widths(wide_a, depth == 32 ? 4 : 8);
+    };
+    const auto alternate_full_width = [&] {
+        return profile == grouped_catalog_profile::gfx942_full_typed && n == 16 &&
+            matches_catalog_read_widths(depth == 32 ? 4 : 8, 1);
+    };
     if (rectangular) {
         if (depth != 32 && depth != 64 && depth != 128)
             throw std::runtime_error("gfx942 K1 64x16 and 16x64 source rows require DepthU 32, 64, or 128");
@@ -708,25 +724,18 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
             const auto b = m == 64 ? (depth == 32 ? 2 : 4) : (gfx942_compact && depth == 32 ? 4 : 8);
             return std::array{a, b};
         }();
-        if (required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
-                              "GlobalReadVectorWidthA", name) != width_a ||
-            required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
-                              "GlobalReadVectorWidthB", name) != width_b ||
-            required_geometry(selected.global_write_width, defaults.global_write_width,
-                              "GlobalWriteVectorWidth", name) != 1)
+        if (!matches_catalog_read_widths(width_a, width_b) && !alternate_compact_width(depth / 16) &&
+            !alternate_full_width())
             throw std::runtime_error("gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output");
     }
     if (!rectangular && profile == grouped_catalog_profile::gfx942_full_typed &&
-        (required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
-                           "GlobalReadVectorWidthA", name) != 8 ||
-         required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
-                           "GlobalReadVectorWidthB", name) != 8 ||
-         required_geometry(selected.global_write_width, defaults.global_write_width,
-                           "GlobalWriteVectorWidth", name) != 1))
-        throw std::runtime_error("gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1");
+        !matches_catalog_read_widths(8, 8) && !alternate_full_width())
+        throw std::runtime_error("gfx942 full K1 deep prefetch requires verified source A/B read widths and output width 1");
     const bool deep = gfx942_compact && !rectangular && (depth == 64 || depth == 128);
-    if (gfx942_compact && (small || deep) && required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
-                                             "GlobalReadVectorWidthA", name) != (m == 16 ? 1 : 8))
+    if (gfx942_compact && (small || deep) &&
+        required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
+                          "GlobalReadVectorWidthA", name) != (m == 16 ? 1 : 8) &&
+        !alternate_compact_width(8))
         throw std::runtime_error("gfx942 compact K1 requires the verified A read width for this tile and depth");
     if (deep && required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
                                   "GlobalReadVectorWidthB", name) != 8)

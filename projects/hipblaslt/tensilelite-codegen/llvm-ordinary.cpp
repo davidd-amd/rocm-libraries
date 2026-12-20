@@ -458,9 +458,15 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     }
     const auto lane = emit_traversal(ir, config, tile, workitem,
         args.size.m, args.size.n, traversal_gsu, zero, tile_count, instruction);
-    // The separate converter applies alpha and beta to the dense FP32 planes.
-    if (!parallel)
-        args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
+    if (parallel) {
+        // The original clears only the first workspace plane when alpha is zero.
+        auto* has_reduction = ir.CreateICmpNE(args.size.k, zero);
+        auto* first_plane = ir.CreateICmpEQ(lane.split_index, zero);
+        auto* active = region(ir, "stream.k.static.parallel.active");
+        ir.CreateCondBr(ir.CreateOr(has_reduction, first_plane), active, done);
+        ir.SetInsertPoint(active);
+    }
     return {{args, tile, {}, nullptr}, lane};
 }
 
@@ -1021,7 +1027,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool stream_k_wide128 = stream_k_split4 && config.operand_copy == kernel::lds_operand_copy::register_128;
     const bool stream_k_prefetch2 = stream_k_split4 && config.lds_staging && config.lds_staging->banks == 2;
     const bool k1_register128 = is_k1 && kernel::register_128_copy(config.operand_copy);
-    const bool gfx90a_k1_register128 = k1_register128 && processor == kernel::target::gfx90a;
+    const bool k1_register128_a_only = k1_register128 &&
+        (config.operand_copy == kernel::lds_operand_copy::register_128_a ||
+         (processor == kernel::target::gfx90a && config.operand_copy == kernel::lds_operand_copy::register_128));
     if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128 && !k1_register128)
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
@@ -1036,7 +1044,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
-    const auto staging = gfx90a_k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128
+    const auto staging = k1_register128_a_only
         ? staging_mode::wide_a
         : k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128_b
         ? staging_mode::wide_b
