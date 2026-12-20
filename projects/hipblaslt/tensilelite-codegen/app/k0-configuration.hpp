@@ -402,14 +402,32 @@ inline constexpr kernel::request k0_stream_k_split4_128x32_request{
     kernel::target::gfx950,97,k0_stream_k_split4_128x32_configuration};
 inline constexpr kernel::request k0_stream_k_split4_64x32_request{
     kernel::target::gfx950,98,k0_stream_k_split4_64x32_configuration};
-inline constexpr auto k0_stream_k_split4_bf16_configuration = [] {
-    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+constexpr auto stream_k_bf16_inputs(kernel::configuration config) {
     config.ab = kernel::ab_format::bf16;
     config.launch_layout = stream_k_bf16_launch_argument_layout;
     return config;
-}();
+}
+inline constexpr auto k0_stream_k_split4_bf16_configuration =
+    stream_k_bf16_inputs(k0_stream_k_dynamic_split4_depth128_configuration);
+inline constexpr auto k0_stream_k_split4_64x32_bf16_configuration =
+    stream_k_bf16_inputs(k0_stream_k_split4_64x32_configuration);
 inline constexpr kernel::request k0_stream_k_split4_bf16_request{
     kernel::target::gfx950,99,k0_stream_k_split4_bf16_configuration};
+inline constexpr kernel::request k0_stream_k_split4_64x32_bf16_request{
+    kernel::target::gfx950,102,k0_stream_k_split4_64x32_bf16_configuration};
+constexpr auto stream_k_hhs_output(kernel::configuration config) {
+    config.cd = kernel::cd_format::f16;
+    config.launch_layout = stream_k_hhs_launch_argument_layout;
+    return config;
+}
+inline constexpr auto k0_stream_k_split4_hhs_configuration =
+    stream_k_hhs_output(k0_stream_k_dynamic_split4_depth128_configuration);
+inline constexpr auto k0_stream_k_split4_64x32_hhs_configuration =
+    stream_k_hhs_output(k0_stream_k_split4_64x32_configuration);
+inline constexpr kernel::request k0_stream_k_split4_hhs_request{
+    kernel::target::gfx950,100,k0_stream_k_split4_hhs_configuration};
+inline constexpr kernel::request k0_stream_k_split4_64x32_hhs_request{
+    kernel::target::gfx950,101,k0_stream_k_split4_64x32_hhs_configuration};
 
 inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
@@ -455,6 +473,18 @@ inline constexpr auto k0_256x256_1024_mfma32_configuration = mfma32_configuratio
 inline constexpr kernel::request k0_256x256_1024_mfma32_request{
     kernel::target::gfx950,10,k0_256x256_1024_mfma32_configuration};
 
+inline constexpr auto k0_16x16_depth64_wmma32_configuration = [] {
+    auto config = k0_configuration;
+    config.macro_tile = {16, 16};
+    config.depth_u = 64;
+    config.workgroup = {16, 4, 1};
+    config.max_workgroup_size = 64;
+    config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+    return config;
+}();
+inline constexpr kernel::request k0_16x16_depth64_wmma32_request{
+    kernel::target::gfx1250, 17, k0_16x16_depth64_wmma32_configuration};
+
 inline constexpr auto k0_64x32_wmma32_configuration = [] {
     auto config = k0_configuration;
     config.macro_tile = {64, 32};
@@ -482,6 +512,44 @@ inline constexpr auto k0_64x64_wmma32_configuration = [] {
 }();
 inline constexpr kernel::request k0_64x64_wmma32_request{
     kernel::target::gfx1250, 13, k0_64x64_wmma32_configuration};
+
+inline constexpr auto k0_64x32_wmma32_static_pair_configuration = [] {
+    auto config = k0_64x32_wmma32_configuration;
+    config.depth_u = 64;
+    config.launch_layout = stream_k_hhs_launch_argument_layout;
+    config.prefetch_global_read = kernel::global_read_prefetch::two_blocks_ahead;
+    config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    config.cd = kernel::cd_format::f16;
+    config.schedule = kernel::tile_schedule::stream_k_tree_pair;
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_wmma32_static_pair_request{
+    kernel::target::gfx1250, 18, k0_64x32_wmma32_static_pair_configuration};
+
+inline constexpr auto k0_64x32_wmma32_static_three_configuration = [] {
+    auto config = k0_64x32_wmma32_static_pair_configuration;
+    config.schedule = kernel::tile_schedule::stream_k_static_partials;
+    config.stream_k_parts = kernel::stream_k_part_count::three;
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_wmma32_static_three_request{
+    kernel::target::gfx1250, 19, k0_64x32_wmma32_static_three_configuration};
+
+inline constexpr auto k0_64x32_wmma32_static_cross_tile_configuration = [] {
+    auto config = k0_64x32_wmma32_static_three_configuration;
+    config.static_stream_k = {2, 97};
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_wmma32_static_cross_tile_request{
+    kernel::target::gfx1250, 20, k0_64x32_wmma32_static_cross_tile_configuration};
+
+inline constexpr auto k0_64x32_wmma32_static_cross_tile_tails_configuration = [] {
+    auto config = k0_64x32_wmma32_static_cross_tile_configuration;
+    config.static_stream_k = {.tiles = 2, .tail_columns = 29, .tail_k = 209};
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_wmma32_static_cross_tile_tails_request{
+    kernel::target::gfx1250, 21, k0_64x32_wmma32_static_cross_tile_tails_configuration};
 
 constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
     return bytes <= 96 && bytes % 8 == 0;

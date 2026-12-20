@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "k0-inputs.hpp"
+#include "epilogue-inputs.hpp"
 #include "../stream-k-launch.hpp"
 
 #include <algorithm>
@@ -20,6 +20,7 @@
 namespace k0_bench::stream_k {
 
 inline constexpr launch_geometry geometry{160, 32, 256};
+inline constexpr unsigned device_guard_words = 32;
 inline constexpr std::uint64_t flag_address = 0x800000;
 inline constexpr std::size_t segment_bytes = 216;
 
@@ -95,12 +96,19 @@ inline auto pack(const launch_args& ordinary, replay_mode mode)
 enum class block_depth : unsigned { k32 = 32, k64 = 64, k128 = 128 };
 
 enum class fixture_data { periodic, cancellation, workspace_markers };
+enum class fixture_epilogue { alpha_beta, relu_fp32_bias, relu_fp16_bias };
+
+struct matrix_formats {
+    tensilelite::codegen::k0_output_format inputs = tensilelite::codegen::k0_output_format::f16;
+    tensilelite::kernel::cd_format output = tensilelite::kernel::cd_format::f32;
+};
 
 struct verification_case {
     workload dimensions;
     unsigned grid;
     fixture_data inputs;
     block_depth depth = block_depth::k128;
+    fixture_epilogue epilogue = fixture_epilogue::alpha_beta;
 };
 
 inline constexpr verification_case row162_edge{
@@ -151,6 +159,7 @@ struct catalog_profile {
     unsigned parts;
     std::array<verification_case, 2> cases;
     workspace_layout workspace = scalar_160x32;
+    matrix_formats formats{};
 };
 
 inline constexpr catalog_profile row31{
@@ -192,16 +201,48 @@ inline constexpr catalog_profile row175{
                           11, fixture_data::cancellation},
     }, packed_64x32};
 
+inline constexpr matrix_formats hhs_formats{tensilelite::codegen::k0_output_format::f16,
+                                            tensilelite::kernel::cd_format::f16};
+inline constexpr matrix_formats bss_formats{tensilelite::codegen::k0_output_format::bf16,
+                                            tensilelite::kernel::cd_format::f32};
+inline constexpr catalog_profile row161{
+    4, std::array{
+        verification_case{{"row161-aligned", 320, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::periodic, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row161-batched-edge-k-tail", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp16_bias},
+    }, scalar_160x32, hhs_formats};
+inline constexpr catalog_profile row162_bss{
+    4, std::array{
+        verification_case{{"row162-bss-aligned", 320, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::periodic, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row162-bss-batched-edge-k-tail", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+    }, scalar_160x32, bss_formats};
+inline constexpr catalog_profile row174{
+    4, std::array{
+        verification_case{{"row174-aligned-markers", 128, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row174-batched-edge-k-tail", 129, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp16_bias},
+    }, packed_64x32, hhs_formats};
+
 constexpr const catalog_profile* find_catalog_profile(std::string_view row)
 {
     if (row == "31")
         return &row31;
     if (row == "111")
         return &row111;
+    if (row == "161")
+        return &row161;
+    if (row == "162-bss")
+        return &row162_bss;
     if (row == "166")
         return &row166;
     if (row == "170")
         return &row170;
+    if (row == "174")
+        return &row174;
     if (row == "175")
         return &row175;
     if (row == "181")
@@ -269,7 +310,7 @@ inline void set_depth128_order_witness(problem& input)
     }
 }
 
-inline void set_workspace_markers(problem& input, block_depth depth)
+inline void set_workspace_markers(problem& input, block_depth depth, float scale)
 {
     const auto& args = input.args;
     constexpr unsigned parts = 4;
@@ -277,7 +318,7 @@ inline void set_workspace_markers(problem& input, block_depth depth)
     constexpr unsigned column_limit = 64;
     if (args.m > row_limit || args.n > column_limit || args.batches > 4)
         throw std::invalid_argument("workspace marker coordinates exceed their exact FP16 encoding");
-    const auto fp16 = [](unsigned value) {
+    const auto fp16 = [](float value) {
         return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value));
     };
 
@@ -297,15 +338,17 @@ inline void set_workspace_markers(problem& input, block_depth depth)
             for (unsigned col = 0; col < args.n; ++col) {
                 const auto start = batch * args.batch_b + begin * args.stride_b + col;
                 const auto marker = 1 + col + column_limit * (batch + args.batches * part);
-                input.b[start] = fp16(1);
-                input.b[start + args.stride_b] = fp16(marker);
+                input.b[start] = fp16(scale);
+                input.b[start + args.stride_b] = fp16(scale * marker);
             }
         }
     }
 }
 
-inline problem make_problem(const verification_case& test)
+inline problem make_problem(const verification_case& test, matrix_formats formats = {})
 {
+    using tensilelite::codegen::k0_output_format;
+    using tensilelite::kernel::cd_format;
     problem input(test.dimensions);
     auto& args = input.args;
 
@@ -322,14 +365,25 @@ inline problem make_problem(const verification_case& test)
     if (test.inputs == fixture_data::cancellation)
         set_depth128_order_witness(input);
     if (test.inputs == fixture_data::workspace_markers)
-        set_workspace_markers(input, test.depth);
+        set_workspace_markers(input, test.depth, formats.output == cd_format::f16 ? 0x1p-4f : 1.0f);
+    if (formats.inputs == k0_output_format::bf16)
+        encode_bf16_inputs(input);
+    if (formats.output == cd_format::f16) {
+        args.beta = 0.5f;
+        for (unsigned batch = 0; batch < args.batches; ++batch)
+            for (unsigned col = 0; col < args.n; ++col)
+                for (unsigned row = 0; row < args.m; ++row)
+                    input.c[batch * args.batch_c + col * args.stride_c + row] =
+                        row % 2 == 0 ? 0x1.004p0f : -0x1.004p0f;
+    }
     return input;
 }
 
 // Periodic fixtures reuse dot products. Layout markers have distinct values for every cell.
 class split_reference {
 public:
-    split_reference(const problem& input, unsigned parts, const verification_case& test)
+    split_reference(const problem& input, unsigned parts, const verification_case& test,
+                    tensilelite::codegen::k0_output_format format = tensilelite::codegen::k0_output_format::f16)
         : parts_(parts),
           rows_(test.inputs == fixture_data::workspace_markers ? input.args.m
                 : test.inputs == fixture_data::cancellation ? 2 : 9),
@@ -346,8 +400,7 @@ public:
                         for (unsigned k = begin; k < end; ++k) {
                             const auto a = input.a[batch * args.batch_a + row * args.stride_a + k];
                             const auto b = input.b[batch * args.batch_b + k * args.stride_b + col];
-                            sum = std::fma(static_cast<float>(std::bit_cast<_Float16>(a)),
-                                           static_cast<float>(std::bit_cast<_Float16>(b)), sum);
+                            sum = std::fma(decode_narrow(a, format), decode_narrow(b, format), sum);
                         }
                         partials_[index(batch, part, row, col)] = sum;
                     }
@@ -375,5 +428,39 @@ private:
     unsigned parts_, rows_, cols_;
     std::vector<float> partials_;
 };
+
+inline epilogue_fixture make_epilogue(problem& input, const split_reference& split,
+                                     const verification_case& test, std::uint64_t scale, std::uint64_t bias)
+{
+    const auto& args = input.args;
+    for (unsigned batch = 0; batch < args.batches; ++batch)
+        for (unsigned col = 0; col < args.n; ++col)
+            for (unsigned row = 0; row < args.m; ++row)
+                input.expected[batch * args.batch_d + col * args.stride_d + row] =
+                    split.output(input, batch, row, col);
+    return epilogue_fixture(input, Activation::Relu, test.epilogue == fixture_epilogue::relu_fp16_bias,
+                            scale, bias);
+}
+
+inline float expected_output(const problem& input, const split_reference& split,
+                             const epilogue_fixture* epilogue, std::size_t slot)
+{
+    const auto& args = input.args;
+    const auto batch = static_cast<unsigned>(slot / args.batch_d);
+    const auto in_batch = slot % args.batch_d;
+    const auto col = static_cast<unsigned>(in_batch / args.stride_d);
+    const auto row = static_cast<unsigned>(in_batch % args.stride_d);
+    if (row >= args.m || col >= args.n)
+        return unwritten;
+    return epilogue ? epilogue->expected[slot] : split.output(input, batch, row, col);
+}
+
+inline auto pack_case(const launch_args& args, const verification_case& test, unsigned parts,
+                      unsigned tile_count, std::uint64_t flags, std::uint64_t workspace)
+{
+    const auto schedule = split_schedule(args.k, test.depth, tile_count, parts, test.grid);
+    return pack_launch(args, std::as_bytes(std::span(&schedule, 1)), test.grid,
+                       tensilelite::stream_k::gfx950_xcc_mapping, flags, workspace);
+}
 
 }

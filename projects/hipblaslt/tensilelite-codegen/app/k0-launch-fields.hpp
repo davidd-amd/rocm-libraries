@@ -109,25 +109,37 @@ inline constexpr std::array<codegen::Argument,6> stream_k_words{{
 }};
 inline constexpr std::size_t stream_k_word_index = 15;
 inline constexpr std::size_t stream_k_flags_index = stream_k_word_index - 1;
-constexpr auto stream_k_argument_layout(codegen::Value ab) {
+constexpr auto stream_k_argument_layout(codegen::Value ab, codegen::Value cd) {
     std::array<codegen::Argument,k0_launch_fields.size()+8> fields{};
-    auto next = std::copy_n(k0_launch_fields.begin(), 14, fields.begin());
-    fields[static_cast<std::size_t>(matrix_launch_field::a)].type = ab;
-    fields[static_cast<std::size_t>(matrix_launch_field::b)].type = ab;
-    *next++ = {"AddressFlags", codegen::Value::F32Pointer};
+    auto matrix_fields = k0_launch_fields;
+    matrix_fields[static_cast<std::size_t>(matrix_launch_field::a)].type = ab;
+    matrix_fields[static_cast<std::size_t>(matrix_launch_field::b)].type = ab;
+    matrix_fields[static_cast<std::size_t>(matrix_launch_field::d)].type = cd;
+    matrix_fields[static_cast<std::size_t>(matrix_launch_field::c)].type = cd;
+    auto next = std::copy_n(matrix_fields.begin(), 14, fields.begin());
+    // The writer uses the D encoding in the flag pointer metadata. Queue entries are still u32.
+    *next++ = {"AddressFlags", cd};
     next = std::copy(stream_k_words.begin(), stream_k_words.end(), next);
-    next = std::copy_n(k0_launch_fields.begin() + 14, 2, next);
+    next = std::copy_n(matrix_fields.begin() + 14, 2, next);
     *next++ = {"AddressWS", codegen::Value::F32Pointer};
-    std::copy(k0_launch_fields.begin() + 16, k0_launch_fields.end(), next);
+    std::copy(matrix_fields.begin() + 16, matrix_fields.end(), next);
     return codegen::make_packed_launch_argument_layout(fields);
 }
-inline constexpr auto stream_k_launch_argument_layout = stream_k_argument_layout(codegen::Value::F16Pointer);
-inline constexpr auto stream_k_bf16_launch_argument_layout = stream_k_argument_layout(codegen::Value::BF16Pointer);
+inline constexpr auto stream_k_launch_argument_layout =
+    stream_k_argument_layout(codegen::Value::F16Pointer, codegen::Value::F32Pointer);
+inline constexpr auto stream_k_bf16_launch_argument_layout =
+    stream_k_argument_layout(codegen::Value::BF16Pointer, codegen::Value::F32Pointer);
+inline constexpr auto stream_k_hhs_launch_argument_layout =
+    stream_k_argument_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer);
 inline constexpr std::size_t stream_k_workspace_index = stream_k_word_index + stream_k_words.size() + 2;
 static_assert(stream_k_launch_argument_layout.slots[stream_k_word_index].offset == 72);
 static_assert(stream_k_launch_argument_layout.slots[stream_k_workspace_index].offset == 104);
 static_assert(stream_k_launch_argument_layout.segment_bytes == 216);
 static_assert(stream_k_bf16_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
+static_assert(stream_k_hhs_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
+static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_flags_index].offset == 64);
+static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_workspace_index + 1].offset == 112);
+static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_workspace_index + 2].offset == 120);
 
 constexpr codegen::Slot stream_k_slot(stream_k_word word) {
     return stream_k_launch_argument_layout.slots[stream_k_word_index + static_cast<std::size_t>(word)];

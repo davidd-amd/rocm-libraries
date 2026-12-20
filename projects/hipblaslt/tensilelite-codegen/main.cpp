@@ -131,17 +131,23 @@ int main(int argc,char** argv) {
                      <<"       generator --emit-config k1-TILE-mfma16-compact|k1-TILE-mfma16-hhs-compact --target gfx90a|gfx942 --output PATH\n"
                      <<"       Compact tiles use 32x32, with additional 16x16 and 32x16 tiles for gfx942.\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
+                     <<"       generator --emit-config k0-16x16-depth64-wmma32 --target gfx1250 --output PATH\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
+                     <<"       generator --emit-config k0-64x32-wmma32-static-pair|k0-64x32-wmma32-static-three|k0-64x32-wmma32-static-cross-tile --target gfx1250 --output PATH\n"
+                     <<"       generator --emit-config k0-64x32-wmma32-static-cross-tile-tails --target gfx1250 --output PATH\n"
                      <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64|128]\n"
                      <<"       gfx90a K0 narrow split: --prefetch 2 --operand-layout b-k --cd-format f16|bf16 --depth-u 64 --narrow-split-workspace 2 (add --ab-format bf16 for BF16 C/D)\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
-                     <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n";
+                     <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n"
+                     <<"       gfx942 K1 16x16 HSS: --lds-copy register128\n";
             return 2;
         }
         using tensilelite::kernel::contiguous_axis;
         using tensilelite::kernel::operand_layout;
+        const std::string_view config=argv[2];
         std::optional<operand_layout> layout;
+        bool k1_register128 = false;
         bool bf16_bias = false;
         std::optional<tensilelite::kernel::cd_format> cd;
         bool bf16_ab = false;
@@ -160,6 +166,9 @@ int main(int argc,char** argv) {
                     std::cerr << "--operand-layout requires a-free, b-k, or a-free-b-k\n";
                     return 2;
                 }
+            } else if (option == "--lds-copy" && value == "register128" && !k1_register128 &&
+                       config == "k1" && output->processor == tensilelite::kernel::target::gfx942) {
+                k1_register128 = true;
             } else if (option == "--bias-format" && value == "bf16" && !bf16_bias) {
                 bf16_bias = true;
             } else if (option == "--cd-format" && !cd && (value == "f16" || value == "bf16")) {
@@ -180,6 +189,8 @@ int main(int argc,char** argv) {
             if (narrow_split_workspace)
                 request.options->narrow_split_workspace = tensilelite::kernel::split_workspace_layout{
                     tensilelite::kernel::split_workspace_planes::two, tensilelite::kernel::split_workgroup_order::interleaved};
+            if (k1_register128)
+                request.options->operand_copy = tensilelite::kernel::lds_operand_copy::register_128;
             if (layout)
                 request.options->operands = *layout;
             if (bf16_bias)
@@ -202,7 +213,6 @@ int main(int argc,char** argv) {
                 request.options->launch_layout = app::k0_narrow_split_layout(request.options->ab);
             return emit_kernel(request, output->path);
         };
-        const std::string_view config=argv[2];
         const auto tile_shape = [config](std::string_view suffix) -> std::optional<std::array<unsigned, 2>> {
             constexpr std::string_view prefix = "k0-";
             if (!config.starts_with(prefix) || !config.ends_with(suffix))
@@ -306,6 +316,7 @@ int main(int argc,char** argv) {
             return std::nullopt;
         }();
         const auto wmma_request = [&]() -> std::optional<tensilelite::kernel::request> {
+            if (config == "k0-16x16-depth64-wmma32") return app::k0_16x16_depth64_wmma32_request;
             if (config == "k0-64x32-wmma32") return app::k0_64x32_wmma32_request;
             if (config == "k0-32x64-wmma32") return app::k0_32x64_wmma32_request;
             if (config == "k0-64x64-wmma32") return app::k0_64x64_wmma32_request;
@@ -348,6 +359,11 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-static") return emit(app::k0_stream_k_whole_tiles_request);
         if(config=="k0-160x32-sk5-persistent") return emit(app::k0_stream_k_persistent_request);
         if(config=="k0-160x32-sk5-tree-pair") return emit(app::k0_stream_k_tree_pair_request);
+        if(config=="k0-64x32-wmma32-static-pair") return emit(app::k0_64x32_wmma32_static_pair_request);
+        if(config=="k0-64x32-wmma32-static-three") return emit(app::k0_64x32_wmma32_static_three_request);
+        if(config=="k0-64x32-wmma32-static-cross-tile") return emit(app::k0_64x32_wmma32_static_cross_tile_request);
+        if(config=="k0-64x32-wmma32-static-cross-tile-tails")
+            return emit(app::k0_64x32_wmma32_static_cross_tile_tails_request);
         if(config=="k0-160x32-sk5-dynamic") return emit(app::k0_stream_k_dynamic_request);
         if(config=="k0-160x32-sk5-dynamic-pair") return emit(app::k0_stream_k_dynamic_pair_request);
         if(config=="k0-160x32-sk5-split2") return emit(app::k0_stream_k_dynamic_split2_request);
@@ -358,6 +374,9 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split3-depth128") return emit(app::k0_stream_k_dynamic_split3_depth128_request);
         if(config=="k0-160x32-sk5-split4-depth128") return emit(app::k0_stream_k_dynamic_split4_depth128_request);
         if(config=="k0-160x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_bf16_request);
+        if(config=="k0-64x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_64x32_bf16_request);
+        if(config=="k0-160x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_hhs_request);
+        if(config=="k0-64x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_64x32_hhs_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);

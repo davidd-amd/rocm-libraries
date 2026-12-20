@@ -66,12 +66,24 @@ struct stream_k_loop {
 };
 
 constexpr unsigned stream_k_pair_splits = static_cast<unsigned>(kernel::stream_k_part_count::two);
-constexpr unsigned stream_k_pair_blocks = 4;
+constexpr unsigned stream_k_static_blocks = 4;
+
+constexpr unsigned stream_k_static_parts(const kernel::configuration& config) {
+    return static_cast<unsigned>(config.stream_k_parts.value_or(kernel::stream_k_part_count::two));
+}
 constexpr unsigned stream_k_pair_gsu = stream_k_pair_splits | k0_gsu_encoding.coalesced_k;
 
 struct stream_k_peer {
     llvm::Value* workspace;
     llvm::Value* ready;
+    unsigned parts = stream_k_pair_splits;
+};
+
+struct static_stream_k_loop {
+    llvm::BasicBlock* header = nullptr;
+    llvm::PHINode* cursor = nullptr;
+    llvm::Value *assigned_end = nullptr, *next_cursor = nullptr;
+    llvm::Value *begin_block = nullptr, *end_block = nullptr;
 };
 
 struct stream_k_queue {
@@ -201,7 +213,7 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
                      match(items, ir.getInt32(stream_k_pair_splits)),
                      match(args.size.m, ir.getInt32(config.macro_tile[0])),
                      match(args.size.n, ir.getInt32(config.macro_tile[1])),
-                     match(args.size.k, ir.getInt32(config.depth_u * stream_k_pair_blocks)),
+                     match(args.size.k, ir.getInt32(config.depth_u * stream_k_static_blocks)),
                      match(args.size.batches, one), ir.CreateIsNotNull(workspace),
                      match(ir.CreateAnd(ir.CreatePtrToInt(workspace, i64), ir.getInt64(3)), ir.getInt64(0)),
                  })
@@ -301,14 +313,20 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
     return {{args, tile, {}, nullptr}, lane};
 }
 
-gemm_launch emit_stream_k_tree_pair(ir_builder& ir, const kernel::configuration& config,
+gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configuration& config,
                                    llvm::Value* kernarg, llvm::Function* entry, llvm::Value* workgroup,
                                    llvm::Value* workitem, llvm::BasicBlock* done,
                                    llvm::Function* tile_count, matrix_instruction instruction,
-                                   stream_k_peer& peer) {
+                                   stream_k_peer& peer, static_stream_k_loop& loop) {
     auto* zero = ir.getInt32(0);
     auto* one = ir.getInt32(1);
-    auto* two = ir.getInt32(stream_k_pair_splits);
+    const auto parts = stream_k_static_parts(config);
+    auto* workers = ir.getInt32(parts);
+    const auto tiles = config.static_stream_k.tiles;
+    const auto steps = tiles * stream_k_static_blocks;
+    const auto base_chunk = steps / parts;
+    const auto total_rows = tiles * config.macro_tile[0];
+    const auto full_k = config.depth_u * stream_k_static_blocks;
     const auto load_slot = [&](const codegen::Slot& slot, llvm::Type* type) {
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot.offset));
         return ir.CreateAlignedLoad(type, address, llvm::Align(type->isPointerTy() ? 8 : 4), slot.argument.name);
@@ -326,40 +344,126 @@ gemm_launch emit_stream_k_tree_pair(ir_builder& ir, const kernel::configuration&
     auto* ready = pointer(app::stream_k_flags_index);
     auto* workspace = pointer(app::stream_k_workspace_index);
     auto* valid = launch_valid(ir, args);
+    const bool wave32 = instruction == matrix_instruction::wmma_32;
+    // gfx1250's static identity mapping packs WGM=1 and XCC=1 in the v3 header.
+    auto* mapping = ir.getInt32(wave32 ? (1u << 10) | 1u : 0u);
+    const auto matches_extent = [&](llvm::Value* extent, unsigned aligned, std::optional<unsigned> tail) -> llvm::Value* {
+        auto* full = match(extent, ir.getInt32(aligned));
+        if (tail)
+            return ir.CreateOr(full, match(extent, ir.getInt32(*tail)));
+        return full;
+    };
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
-             match(entry->getArg(2), zero), match(entry->getArg(3), two),
-             match(args.size.m, ir.getInt32(config.macro_tile[0])),
-             match(args.size.n, ir.getInt32(config.macro_tile[1])),
-             match(args.size.k, ir.getInt32(config.depth_u * stream_k_pair_blocks)),
+             match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
+             matches_extent(args.size.m, total_rows, config.static_stream_k.edge_rows),
+             matches_extent(args.size.n, config.macro_tile[1], config.static_stream_k.tail_columns),
+             matches_extent(args.size.k, full_k, config.static_stream_k.tail_k),
              match(args.size.batches, one),
-             match(word(app::stream_k_word::iterations), ir.getInt32(stream_k_pair_blocks)),
+             match(word(app::stream_k_word::iterations), ir.getInt32(stream_k_static_blocks)),
              match(word(app::stream_k_word::multiplier), ir.getInt32(0x40000000u)),
              match(word(app::stream_k_word::shift), zero),
-             match(word(app::stream_k_word::iterations_per_wg), two),
-             match(word(app::stream_k_word::grid), two), match(word(app::stream_k_word::tiles), one),
+             match(word(app::stream_k_word::iterations_per_wg), ir.getInt32(base_chunk)),
+             match(word(app::stream_k_word::grid), workers),
+             match(word(app::stream_k_word::tiles), ir.getInt32(tiles)),
              ir.CreateIsNotNull(ready), ir.CreateIsNotNull(workspace),
-             ir.CreateICmpULT(workgroup, two),
+             ir.CreateICmpULT(workgroup, workers),
          })
         valid = ir.CreateAnd(valid, condition);
+    if (wave32) {
+        for (auto* condition : {
+                 match(args.a.stride, tiles == 1 ? args.size.m : ir.getInt32(total_rows)),
+                 match(args.b.stride, config.static_stream_k.tail_k ? ir.getInt32(full_k) : args.size.k),
+                 match(args.c.stride, args.size.m), match(args.d.stride, args.size.m),
+                 ir.CreateIsNull(args.output.scale), ir.CreateIsNull(args.output.bias),
+                 match(args.output.activation, zero),
+             })
+            valid = ir.CreateAnd(valid, condition);
+    }
     auto* checked = region(ir, "stream.k.tree.pair");
     ir.CreateCondBr(valid, checked, done);
     ir.SetInsertPoint(checked);
     peer = {
         ir.CreateGEP(ir.getFloatTy(), workspace, ir.getInt32(config.macro_tile[0] * config.macro_tile[1])),
         ir.CreateGEP(ir.getInt32Ty(), ready, one),
+        parts,
     };
-    const auto lane = emit_traversal(ir, config, workgroup, workitem,
-        args.size.m, args.size.n, ir.getInt32(stream_k_pair_gsu), zero, tile_count, instruction);
+    llvm::Value* tile = workgroup;
+    llvm::Value* traversal_gsu = ir.getInt32(parts | k0_gsu_encoding.coalesced_k);
+    if (tiles > 1) {
+        // Award each leftover K step to one of the earliest ranks, then cut the
+        // resulting flat interval at each tile boundary before calling WMMA.
+        auto* extra = ir.getInt32(steps % parts);
+        const auto min = [&](llvm::Value* a, llvm::Value* b) {
+            return ir.CreateIntrinsic(llvm::Intrinsic::umin, {ir.getInt32Ty()}, {a, b});
+        };
+        auto* base = ir.getInt32(base_chunk);
+        auto* first = ir.CreateAdd(ir.CreateMul(workgroup, base), min(workgroup, extra));
+        auto* assigned = ir.CreateAdd(base, ir.CreateZExt(ir.CreateICmpULT(workgroup, extra), ir.getInt32Ty()));
+        loop.assigned_end = ir.CreateAdd(first, assigned);
+        loop.header = region(ir, "stream.k.static.tile");
+        ir.CreateBr(loop.header);
+        ir.SetInsertPoint(loop.header);
+        loop.cursor = ir.CreatePHI(ir.getInt32Ty(), 2, "stream.k.static.cursor");
+        loop.cursor->addIncoming(first, checked);
+        auto* per_tile = ir.getInt32(stream_k_static_blocks);
+        tile = ir.CreateUDiv(loop.cursor, per_tile);
+        auto* tile_start = ir.CreateMul(tile, per_tile);
+        loop.next_cursor = min(ir.CreateAdd(tile_start, per_tile), loop.assigned_end);
+        loop.begin_block = ir.CreateSub(loop.cursor, tile_start);
+        loop.end_block = ir.CreateSub(loop.next_cursor, tile_start);
+        traversal_gsu = one;
+    }
+    const auto lane = emit_traversal(ir, config, tile, workitem,
+        args.size.m, args.size.n, traversal_gsu, zero, tile_count, instruction);
     args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
-    return {{args, workgroup, {}, nullptr}, lane};
+    return {{args, tile, {}, nullptr}, lane};
 }
 
 enum class peer_workspace_operation { publish, read, add };
 
 llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace, llvm::Value* workitem,
                                           llvm::Value* accumulator, const kernel::configuration& config,
-                                          peer_workspace_operation operation) {
+                                          peer_workspace_operation operation,
+                                          const traversal* wmma_output = nullptr) {
+    const auto access_slot = [&](unsigned component, llvm::Value* offset) {
+        auto* address = ir.CreateGEP(ir.getFloatTy(), workspace, offset);
+        auto* index = ir.getInt32(component);
+        auto* value = operation == peer_workspace_operation::read
+            ? nullptr : ir.CreateExtractElement(accumulator, index);
+        if (operation == peer_workspace_operation::publish) {
+            ir.CreateAlignedStore(value, address, llvm::Align(4));
+        } else {
+            llvm::Value* partial = ir.CreateAlignedLoad(ir.getFloatTy(), address, llvm::Align(4));
+            if (operation == peer_workspace_operation::add)
+                partial = ir.CreateFAdd(value, partial);
+            accumulator = ir.CreateInsertElement(accumulator, partial, index);
+        }
+    };
+    if (wmma_output) {
+        constexpr unsigned width = accumulator_width(matrix_instruction::wmma_32);
+        static_assert(width == 8);
+        for (unsigned fragment = 0; fragment < config.wave_fragments.size(); ++fragment) {
+            const auto output = output_fragment(ir, *wmma_output, fragment);
+            // The native 2x2-wave, 2x1-fragment plane stores two blocks of
+            // eight scalars per native thread. Translate from (M,N) coordinates.
+            auto* row = config.static_stream_k.tiles == 1 ? output.row
+                : ir.CreateURem(output.row, ir.getInt32(config.macro_tile[0]));
+            auto* row_half = ir.CreateAnd(ir.CreateLShr(row, ir.getInt32(3)), ir.getInt32(1));
+            auto* component = ir.CreateAnd(row, ir.getInt32(7));
+            auto* plane_block = ir.CreateShl(ir.CreateLShr(row, ir.getInt32(5)), ir.getInt32(10));
+            auto* wave_m = ir.CreateAnd(ir.CreateLShr(row, ir.getInt32(4)), ir.getInt32(1));
+            for (unsigned i = 0; i < width; ++i) {
+                auto* column = ir.CreateAdd(output.output_column, ir.getInt32(i));
+                auto* wave = ir.CreateAdd(wave_m, ir.CreateShl(ir.CreateLShr(column, ir.getInt32(4)), ir.getInt32(1)));
+                auto* lane = ir.CreateAdd(ir.CreateShl(row_half, ir.getInt32(4)), ir.CreateAnd(column, ir.getInt32(15)));
+                auto* serial = ir.CreateAdd(ir.CreateShl(wave, ir.getInt32(5)), lane);
+                auto* slot = ir.CreateAdd(plane_block, ir.CreateAdd(ir.CreateShl(serial, ir.getInt32(3)), component));
+                access_slot(fragment * width + i, slot);
+            }
+        }
+        return accumulator;
+    }
     constexpr unsigned wave_size = 64;
     constexpr unsigned waves_per_axis = 2;
     constexpr unsigned fragment_elements = mfma_accumulator_elements;
@@ -401,18 +505,7 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
             auto* offset = ir.CreateAdd(native_serial, ir.CreateMul(ordinal, ir.getInt32(config.max_workgroup_size)));
             if (packed_component)
                 offset = ir.CreateAdd(ir.CreateMul(offset, ir.getInt32(packing)), packed_component);
-            auto* address = ir.CreateGEP(ir.getFloatTy(), workspace, offset);
-            auto* index = ir.getInt32(fragment * fragment_elements + element);
-            auto* value = operation == peer_workspace_operation::read
-                ? nullptr : ir.CreateExtractElement(accumulator, index);
-            if (operation == peer_workspace_operation::publish) {
-                ir.CreateAlignedStore(value, address, llvm::Align(4));
-            } else {
-                llvm::Value* partial = ir.CreateAlignedLoad(ir.getFloatTy(), address, llvm::Align(4));
-                if (operation == peer_workspace_operation::add)
-                    partial = ir.CreateFAdd(value, partial);
-                accumulator = ir.CreateInsertElement(accumulator, partial, index);
-            }
+            access_slot(fragment * fragment_elements + element, offset);
         }
     }
     return accumulator;
@@ -468,43 +561,82 @@ llvm::Value* emit_stream_k_dynamic_fold(ir_builder& ir, const stream_k_queue& qu
 
 llvm::Value* emit_stream_k_peer_fold(ir_builder& ir, const stream_k_peer& peer,
                                      const kernel::configuration& config, llvm::Value* workitem,
-                                     llvm::Value* split_index, llvm::Value* accumulator, llvm::BasicBlock* done) {
+                                     const traversal& lane, llvm::Value* accumulator, llvm::BasicBlock* done,
+                                     const static_stream_k_loop& loop, llvm::Value* workgroup) {
+    const bool cross_tile = loop.cursor != nullptr;
+    const bool wave32 = lane.instruction == matrix_instruction::wmma_32;
+    const auto* wmma_output = wave32 ? &lane : nullptr;
     auto* producer = region(ir, "stream.k.publish.partial");
     auto* wait = region(ir, "stream.k.wait.ready");
     auto* reduce = region(ir, "stream.k.reduce.partial");
     const auto agent = ir.getContext().getOrInsertSyncScopeID("agent");
     auto* leader = ir.CreateICmpEQ(workitem, ir.getInt32(0));
-    ir.CreateCondBr(ir.CreateICmpEQ(split_index, ir.getInt32(1)), producer, wait);
-
-    const auto update_ready = [&](std::uint32_t value, llvm::BasicBlock* next) {
+    auto* one = ir.getInt32(1);
+    // With two tiles in this fixed partition the middle rank changes roles at the boundary.
+    auto* is_producer = cross_tile ? ir.CreateICmpNE(loop.begin_block, ir.getInt32(0))
+        : peer.parts == 2 ? ir.CreateICmpEQ(lane.split_index, one)
+                          : ir.CreateICmpNE(lane.split_index, ir.getInt32(0));
+    ir.CreateCondBr(is_producer, producer, wait);
+    const auto plane_values = config.macro_tile[0] * config.macro_tile[1];
+    // The first two protocol pointers already identify producer rank one.
+    const auto workspace_slot = [&](llvm::Value* index) {
+        auto* offset = ir.CreateMul(index, ir.getInt32(plane_values));
+        return ir.CreateGEP(ir.getFloatTy(), peer.workspace, offset);
+    };
+    const auto flag_slot = [&](llvm::Value* index) {
+        return ir.CreateGEP(ir.getInt32Ty(), peer.ready, index);
+    };
+    const auto update_ready = [&](llvm::Value* flag, std::uint32_t value, llvm::BasicBlock* next) {
         auto* update = region(ir, value ? "stream.k.publish.ready" : "stream.k.clear.ready");
         ir.CreateCondBr(leader, update, next);
         ir.SetInsertPoint(update);
-        auto* store = ir.CreateAlignedStore(ir.getInt32(value), peer.ready, llvm::Align(4));
+        auto* store = ir.CreateAlignedStore(ir.getInt32(value), flag, llvm::Align(4));
         store->setAtomic(llvm::AtomicOrdering::Release, agent);
         ir.CreateBr(next);
         ir.SetInsertPoint(next);
     };
     ir.SetInsertPoint(producer);
-    emit_stream_k_peer_workspace(ir, peer.workspace, workitem, accumulator, config,
-                                  peer_workspace_operation::publish);
+    auto* destination = peer.workspace;
+    auto* flag = peer.ready;
+    if (peer.parts > 2) {
+        auto* index = ir.CreateSub(cross_tile ? workgroup : lane.split_index, one);
+        destination = workspace_slot(index);
+        flag = flag_slot(index);
+    }
+    emit_stream_k_peer_workspace(ir, destination, workitem, accumulator, config,
+                                  peer_workspace_operation::publish, wmma_output);
     ir.CreateFence(llvm::AtomicOrdering::Release, agent);
     emit_workgroup_barrier(ir);
-    update_ready(1, done);
+    update_ready(flag, 1, done);
 
-    ir.SetInsertPoint(wait);
-    auto* ready = ir.CreateAlignedLoad(ir.getInt32Ty(), peer.ready, llvm::Align(4));
-    ready->setAtomic(llvm::AtomicOrdering::Acquire, agent);
-    auto* seen = ir.CreateICmpEQ(ready, ir.getInt32(1));
-    auto* wave_ready = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_ballot, {ir.getInt64Ty()}, {seen});
-    ir.CreateCondBr(ir.CreateICmpEQ(wave_ready, ir.getInt64(~std::uint64_t{0})), reduce, wait);
+    // The owner consumes producer ranks in schedule order, regardless of arrival order.
+    const auto peers = cross_tile ? 1u : peer.parts - 1;
+    for (unsigned index = 0; index < peers; ++index) {
+        ir.SetInsertPoint(wait);
+        // In the two-tile case each owner consumes the immediately following rank.
+        auto* offset = cross_tile ? workgroup : ir.getInt32(index);
+        flag = index == 0 && !cross_tile ? peer.ready : flag_slot(offset);
+        auto* ready = ir.CreateAlignedLoad(ir.getInt32Ty(), flag, llvm::Align(4));
+        ready->setAtomic(llvm::AtomicOrdering::Acquire, agent);
+        auto* seen = ir.CreateICmpEQ(ready, one);
+        auto* mask = wave32 ? ir.getInt32Ty() : ir.getInt64Ty();
+        auto* wave_ready = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_ballot, {mask}, {seen});
+        ir.CreateCondBr(ir.CreateICmpEQ(wave_ready, llvm::ConstantInt::getAllOnesValue(mask)), reduce, wait);
 
-    ir.SetInsertPoint(reduce);
-    auto* folded = emit_stream_k_peer_workspace(ir, peer.workspace, workitem, accumulator, config,
-                                                 peer_workspace_operation::add);
-    emit_workgroup_barrier(ir);
-    update_ready(0, region(ir, "stream.k.final.output"));
-    return folded;
+        ir.SetInsertPoint(reduce);
+        auto* source = index == 0 && !cross_tile ? peer.workspace : workspace_slot(offset);
+        accumulator = emit_stream_k_peer_workspace(ir, source, workitem, accumulator, config,
+                                                     peer_workspace_operation::add, wmma_output);
+        emit_workgroup_barrier(ir);
+        if (index + 1 == peers) {
+            update_ready(flag, 0, region(ir, "stream.k.final.output"));
+        } else {
+            wait = region(ir, "stream.k.wait.ready");
+            reduce = region(ir, "stream.k.reduce.partial");
+            update_ready(flag, 0, wait);
+        }
+    }
+    return accumulator;
 }
 
 gemm_launch emit_stream_k_whole_tile(ir_builder& ir, const kernel::configuration& config,
@@ -701,13 +833,16 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.SetInsertPoint(flattened);
     llvm::Value* packed_gsu = entry->getArg(1);
     const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
-    const bool tree_pair = config.schedule == kernel::tile_schedule::stream_k_tree_pair;
+    const bool static_partials = config.schedule == kernel::tile_schedule::stream_k_tree_pair ||
+                                 config.schedule == kernel::tile_schedule::stream_k_static_partials;
     const bool dynamic_pair = config.schedule == kernel::tile_schedule::stream_k_dynamic_pair
         || config.schedule == kernel::tile_schedule::stream_k_dynamic_split;
     const bool dynamic_mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool dynamic_queue = dynamic_pair || dynamic_mixed || config.schedule == kernel::tile_schedule::stream_k_dynamic;
-    if (stream_k_launch)
-        packed_gsu = ir.getInt32(tree_pair || dynamic_pair ? stream_k_pair_gsu : 1);
+    if (static_partials)
+        packed_gsu = ir.getInt32(stream_k_static_parts(config) | k0_gsu_encoding.coalesced_k);
+    else if (stream_k_launch)
+        packed_gsu = ir.getInt32(dynamic_pair ? stream_k_pair_gsu : 1);
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
@@ -718,11 +853,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
     stream_k_loop persistent_tiles;
     stream_k_peer peer{};
+    static_stream_k_loop static_tiles;
     stream_k_queue queue;
     auto launch = dynamic_queue
         ? emit_stream_k_dynamic(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, queue)
-        : tree_pair
-        ? emit_stream_k_tree_pair(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, peer)
+        : static_partials
+        ? emit_stream_k_static_partials(ir, config, kernarg, entry, workgroup, workitem, done,
+                                        tile_count, instruction, peer, static_tiles)
         : stream_k_launch
         ? emit_stream_k_whole_tile(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, persistent_tiles)
         : emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
@@ -740,9 +877,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
             return block;
         return ir.CreateMul(block, ir.getInt32(config.depth_u / staging_config.depth_u));
     };
-    const auto split = queue.begin_block
-        ? emit_contiguous_k_range(ir, staging_config, size.k,
-                                  staging_block(queue.begin_block), staging_block(queue.end_block))
+    auto* begin_block = queue.begin_block ? queue.begin_block : static_tiles.begin_block;
+    auto* end_block = queue.begin_block ? queue.end_block : static_tiles.end_block;
+    const auto split = begin_block
+        ? emit_contiguous_k_range(ir, staging_config, size.k, staging_block(begin_block), staging_block(end_block))
         : emit_split_plan(ir, config, launch.lane, size.k, packed_gsu, stagger);
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     const auto intervals = is_k1 ? app::k1_lds_padding_intervals : ordinary_lds_padding_intervals;
@@ -757,7 +895,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         && config.stream_k_parts == kernel::stream_k_part_count::four;
     const bool stream_k_wide128 = stream_k_split4 && config.operand_copy == kernel::lds_operand_copy::register_128;
     const bool stream_k_prefetch2 = stream_k_split4 && config.lds_staging && config.lds_staging->banks == 2;
-    if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128)
+    const bool gfx942_k1_register128 = processor == kernel::target::gfx942 && is_k1 &&
+        config.operand_copy == kernel::lds_operand_copy::register_128;
+    if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128 && !gfx942_k1_register128)
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
@@ -771,7 +911,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
-    const auto staging = stream_k_wide128 ? staging_mode::wide
+    const auto staging = stream_k_wide128 || gfx942_k1_register128 ? staging_mode::wide
         : id == kernel::configuration_id::k0 && config.depth_u == 32
         && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
@@ -807,12 +947,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (instruction == matrix_instruction::wmma_32 && config.operands == kernel::operand_layout{}) {
         const auto operands = is_k1 && wave32_prefetch ? staging_mode::TL_LLVM_GFX1250_K1_STAGING_MODE : staging;
 #ifdef TL_LLVM_GFX1250_K0_TRANSPOSE_B
-        const bool direct_k0_b = id == kernel::configuration_id::k0;
+        const bool direct_k0_b = id == kernel::configuration_id::k0 && config.depth_u == 32;
 #else
         constexpr bool direct_k0_b = false;
 #endif
 #ifdef TL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B
-        const bool lds_k0_b = id == kernel::configuration_id::k0;
+        const bool lds_k0_b = id == kernel::configuration_id::k0 && config.depth_u == 32;
 #else
         constexpr bool lds_k0_b = false;
 #endif
@@ -839,8 +979,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split, {}, config.ab);
 #endif
-    if (tree_pair) {
-        acc = emit_stream_k_peer_fold(ir, peer, config, workitem, launch.lane.split_index, acc, done);
+    auto* advance = static_tiles.cursor ? region(ir, "stream.k.static.advance") : done;
+    if (static_partials) {
+        acc = emit_stream_k_peer_fold(ir, peer, config, workitem, launch.lane, acc, advance, static_tiles, workgroup);
         launch.lane.split_count = ir.getInt32(1);
     } else if (dynamic_pair) {
         acc = emit_stream_k_dynamic_fold(ir, queue, config, workitem, launch.lane.split_index, acc);
@@ -862,7 +1003,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         launch.lane.split_count = ir.getInt32(1);
     }
     emit_launch_output(ir, launch, acc, config);
-    if (queue.next) {
+    if (static_tiles.cursor) {
+        ir.CreateBr(advance);
+        ir.SetInsertPoint(advance);
+        emit_workgroup_barrier(ir, workgroup_memory::lds);
+        ir.CreateCondBr(ir.CreateICmpULT(static_tiles.next_cursor, static_tiles.assigned_end), static_tiles.header, done);
+        static_tiles.cursor->addIncoming(static_tiles.next_cursor, advance);
+    } else if (queue.next) {
         emit_workgroup_barrier(ir, workgroup_memory::lds);
         ir.CreateBr(queue.next);
     } else if (persistent_tiles.tile) {
@@ -965,7 +1112,17 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::ordinary: symbol = k0::kernel_symbol; break;
         case kernel::tile_schedule::stream_k_static: symbol = "tensilelite_stream_k5_static"; break;
         case kernel::tile_schedule::stream_k_persistent: symbol = "tensilelite_stream_k5_persistent"; break;
-        case kernel::tile_schedule::stream_k_tree_pair: symbol = "tensilelite_stream_k5_tree_pair"; break;
+        case kernel::tile_schedule::stream_k_tree_pair:
+            symbol = processor == kernel::target::gfx1250 ? "tensilelite_stream_k_static_wmma_pair"
+                : "tensilelite_stream_k5_tree_pair";
+            break;
+        case kernel::tile_schedule::stream_k_static_partials:
+            if (config.static_stream_k.tail_columns || config.static_stream_k.tail_k)
+                symbol = "tensilelite_stream_k_static_wmma_cross_tile_tails";
+            else
+                symbol = config.static_stream_k.tiles == 1 ? "tensilelite_stream_k_static_wmma_three"
+                    : "tensilelite_stream_k_static_wmma_cross_tile";
+            break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
         case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;
@@ -984,6 +1141,8 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                     symbol += "_" + std::to_string(config.macro_tile[0]) + "x" + std::to_string(config.macro_tile[1]);
                 if (config.ab == kernel::ab_format::bf16)
                     symbol += "_bf16";
+                if (config.cd == kernel::cd_format::f16)
+                    symbol += "_hhs";
                 break;
             }
             break;

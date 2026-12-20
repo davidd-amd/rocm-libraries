@@ -732,6 +732,21 @@ if(BUILD_TESTING)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                             NO_DEFAULT_PATH REQUIRED)
                     endif()
+                    foreach(static_profile pair three cross-tile cross-tile-tails)
+                        set(gfx1250_static_test "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-${static_profile}
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        add_test(NAME llvm-k0-gfx1250-static-${static_profile} COMMAND ${gfx1250_static_test})
+                        set_tests_properties(llvm-k0-gfx1250-static-${static_profile} PROPERTIES LABELS "integration;cpu-assembly")
+                        if(TL_ROCJITSU_GFX1250_RUNNER)
+                            add_test(NAME llvm-k0-gfx1250-static-${static_profile}-rocjitsu COMMAND ${gfx1250_static_test}
+                                --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" --ld-lld "${TL_LLVM_GFX1250_LLD}")
+                            set_tests_properties(llvm-k0-gfx1250-static-${static_profile}-rocjitsu
+                                PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        endif()
+                    endforeach()
                     foreach(kernel k0 k1)
                         set(gfx1250_reference "${fixture_dir}/k0.s")
                         if(kernel STREQUAL "k1")

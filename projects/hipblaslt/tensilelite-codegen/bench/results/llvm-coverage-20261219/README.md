@@ -8,16 +8,16 @@ targets. The results measure functional correctness in CPU replay.
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
-| gfx942 compact grouped rows accepted in the pinned sample | 26 of 920 |
-| gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 26 |
-| Explicit gfx950 Stream-K launch profiles | 20 |
+| gfx942 compact grouped rows accepted in the pinned sample | 30 of 920 |
+| gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 30 |
+| Explicit gfx950 Stream-K launch profiles | 23 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
 catalog solution.
 
-The integrated generator passed all 165 CTests with device LTO off
-and 163 with it on, plus all 16 benchmark Python unit tests. The two
+The integrated generator passed all 173 CTests with device LTO off
+and 171 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
 legacy build with LLVM code generation disabled passed all 82 CTests.
 
@@ -64,6 +64,14 @@ device LTO modes, the sweep covered 108 configurations and produced
 controls passed. The larger tiles use prefetch 1 or 2. The base tiles
 also cover prefetch 0.
 [gfx1250 results](gfx1250-operand-layouts.tsv)
+
+One 16×16 one-wave request uses three pinned GridBased operand layouts.
+The 64×32 StaticGrid request reuses the WMMA staging and the same
+publish and fold as gfx950 Stream-K, with a wave32 workspace layout.
+Two- and three-workgroup launches match the pinned native writer's D
+and FP32 workspace. The two-tile case also verifies a workgroup that
+publishes a partial for its first tile and owns its next tile.
+[One-wave layouts](gfx1250-one-wave.md) · [Two workgroups](gfx1250-static-row26.md) · [Three workgroups](gfx1250-static-row26-three.md) · [Two output tiles](gfx1250-static-row26-cross-tile.md) · [K and N tails](gfx1250-static-row26-tails.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -170,7 +178,13 @@ arrival counters. Device timing for rows 31 and 111 is pending.
 
 The BSS catalog's row 162 reuses the four-part profile with BF16 inputs
 and FP32 output. Both device LTO builds match the original writer's
-workspace and D results in CPU replay. [BSS row 162](gfx950-stream-k-bss-row162.md)
+workspace and D results in CPU replay. [BSS row 162](gfx950-stream-k-bss-row162.md) · [Packed BSS row 175](gfx950-stream-k-bss-row175.md)
+
+HHS rows 161 and 174 reuse the FP32 partial workspace and ordered
+four-part fold. Both read FP16 C and write FP16 D. Row 161 stores one
+value per workspace group and row 174 stores two. Both device LTO
+builds reproduce the native FP16 output.
+[HHS row 161](gfx950-stream-k-hhs-row161.md) · [HHS row 174](gfx950-stream-k-hhs-row174.md) · [Typed device check](gfx950-stream-k-typed-device.md)
 
 ```sh
 "$build/generator-llvm-ordinary" --inspect-k0-yaml "$catalog" --stream-k-parts 3
@@ -281,10 +295,17 @@ DepthU64 and full and compact DepthU128, each with FP16 and FP32 C/D.
 Both LTO modes match the original writer on packed and external launches.
 [Full DepthU64](gfx942-k1-full-depth64.md) · [Full and compact DepthU128](gfx942-k1-depth128.md)
 
-The same grouped builders generate 64×16 and 16×64 tiles for 16 pinned
-DepthU32 and DepthU64 rows. The originals and both device LTO builds
-match the CPU reference through the packed and external routes.
-[Rectangular tiles](gfx942-k1-wide.md)
+The 64×16 and 16×64 configurations add 24 grouped rows at DepthU32,
+DepthU64 and DepthU128, with six rows per C/D type in each packet format.
+Both launch routes match the original writer in CPU replay. LLVM uses
+more vector registers in this sample and emits scalar operand loads.
+The hardware runtime comparison is still open.
+[DepthU32 and DepthU64](gfx942-k1-wide.md) · [DepthU128](gfx942-k1-wide-depth128.md)
+
+The 16×16 gfx942 K1 HSS request has an explicit 128-bit operand staging
+setting. CPU traces checked when the wide path runs and when base alignment,
+stride or tails select scalar loads. The default assembly is byte-identical.
+[128-bit staging experiment](gfx942-k1-register128.md)
 
 The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
 selects the 32×32 K/K operand configuration with the original 144-byte

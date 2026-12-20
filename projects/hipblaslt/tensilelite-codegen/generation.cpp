@@ -138,18 +138,34 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_64x32_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_bf16_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_64x32_bf16_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_64x32_bf16_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_hhs_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_hhs_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_64x32_hhs_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_64x32_hhs_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
                 selection.solution_index - app::k0_origami_solution_base];
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx1250) {
-        if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
+        if (selection.solution_index == app::k0_16x16_depth64_wmma32_request.solution_index)
+            wide_tile = &app::k0_16x16_depth64_wmma32_configuration;
+        else if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
             wide_tile = &app::k0_64x32_wmma32_configuration;
         else if (selection.solution_index == app::k0_32x64_wmma32_request.solution_index)
             wide_tile = &app::k0_32x64_wmma32_configuration;
         else if (selection.solution_index == app::k0_64x64_wmma32_request.solution_index)
             wide_tile = &app::k0_64x64_wmma32_configuration;
+        else if (selection.solution_index == app::k0_64x32_wmma32_static_pair_request.solution_index)
+            wide_tile = &app::k0_64x32_wmma32_static_pair_configuration;
+        else if (selection.solution_index == app::k0_64x32_wmma32_static_three_request.solution_index)
+            wide_tile = &app::k0_64x32_wmma32_static_three_configuration;
+        else if (selection.solution_index == app::k0_64x32_wmma32_static_cross_tile_request.solution_index)
+            wide_tile = &app::k0_64x32_wmma32_static_cross_tile_configuration;
+        else if (selection.solution_index == app::k0_64x32_wmma32_static_cross_tile_tails_request.solution_index)
+            wide_tile = &app::k0_64x32_wmma32_static_cross_tile_tails_configuration;
         wmma_variant = wide_tile != nullptr;
     }
     if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250) {
@@ -221,11 +237,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const bool gfx90a_depth64 = selection.processor == target::gfx90a && app::supports_k1_gfx90a_depth64(selection.solution_index);
     const bool gfx942_rectangular = selection.processor == target::gfx942 && selection.id == configuration_id::k1 &&
         app::is_k1_gfx942_rectangular_tile(expected->macro_tile);
-    if (gfx942_rectangular && ((config.depth_u != 32 && config.depth_u != 64) ||
+    if (gfx942_rectangular && ((config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128) ||
         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
         config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-            "gfx942 K1 64x16 and 16x64 require DepthU 32 or 64 and scalar LDS staging"};
+            "gfx942 K1 64x16 and 16x64 require DepthU 32, 64, or 128 and scalar LDS staging"};
     const bool compact_deep = gfx942_compact && (config.depth_u == 64 || config.depth_u == 128);
     if (selection.id == configuration_id::k1 && ((gfx90a_depth64 && config.depth_u == 64) || compact_deep)) {
         const bool supported_layout = config.operands.a == contiguous_axis::free ||
@@ -307,9 +323,19 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, std::string(processor) + " requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
-    if (config.schedule != tile_schedule::ordinary &&
+    const bool wmma_static = expected == &app::k0_64x32_wmma32_static_pair_configuration ||
+        expected == &app::k0_64x32_wmma32_static_three_configuration ||
+        expected == &app::k0_64x32_wmma32_static_cross_tile_configuration ||
+        expected == &app::k0_64x32_wmma32_static_cross_tile_tails_configuration;
+    if (wmma_static &&
+        (config.prefetch_global_read != expected->prefetch_global_read || config.enable_bf16_bias ||
+         config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
+         config.narrow_split_workspace || config.epilogue != expected->epilogue))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx1250 StaticGrid requires HHS, A-free/B-K operands, and prefetch 2"};
+    if (!wmma_static && config.schedule != tile_schedule::ordinary &&
         (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
-         config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != expected->ab ||
+         config.enable_bf16_bias || config.cd != expected->cd || config.ab != expected->ab ||
          config.operands != operand_layout{} || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
@@ -324,6 +350,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
             || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
             "Origami tiles with more than four fragments on one axis require ordinary scalar LDS staging"};
+    if (expected == &app::k0_16x16_depth64_wmma32_configuration &&
+        (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
+         config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.enable_bf16_bias))
+        return diagnostic{error_code::invalid_configuration,
+            "gfx1250 16x16 DepthU64 requires prefetch 2, FP16 A/B, FP32 C/D and FP16 or FP32 bias"};
     if (wmma_variant && config.prefetch_global_read == global_read_prefetch::none)
         return diagnostic{error_code::invalid_configuration, "gfx1250 wave fragments require prefetch 1 or 2"};
     if (selection.id == configuration_id::k0 && wide_tile && !wmma_variant && !wide_mfma &&
@@ -403,8 +434,19 @@ result<const configuration*> resolve_configuration(const request& selection) {
         const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
         const bool complete_vectors = width != 0 &&
             (config.depth_u * std::min(tile_m, tile_n)) % (config.max_workgroup_size * (width / 2)) == 0;
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+        const bool gfx942_k1_register128 = selection.processor == target::gfx942 &&
+            selection.id == configuration_id::k1 && selection.solution_index == app::k1_request.solution_index &&
+            config.depth_u == 32 && config.ab == ab_format::f16 && config.cd == cd_format::f32 &&
+            config.epilogue == epilogue_fields::scale_bias_activation && config.operands == operand_layout{} &&
+            config.operand_copy == lds_operand_copy::register_128 &&
+            config.prefetch_global_read.value_or(app::k1_prefetch) == app::k1_prefetch &&
+            config.tail_staging == lds_tail_staging::scalar && !config.enable_bf16_bias;
+#else
+        const bool gfx942_k1_register128 = false;
+#endif
         const bool supported = width == 4 ? older_cdna && selection.id == configuration_id::k0
-            : width == 16 && wide_mfma;
+            : width == 16 && (wide_mfma || gfx942_k1_register128);
         if (!supported || !complete_vectors || config.lds_b_padding_bytes ||
             config.tail_staging == lds_tail_staging::guarded)
             return diagnostic{error_code::invalid_configuration,
@@ -456,7 +498,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         const bool mfma32 = config.mfma[2] == 32 && selection.processor == target::gfx950
             && selection.id == configuration_id::k0
             && (selection.solution_index == app::k0_32x64_256_mfma32_request.solution_index
-                || selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index)
+                || selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index
+                || selection.solution_index == app::k0_stream_k_split4_64x32_bf16_request.solution_index)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
         const bool supported = mfma16 || mfma32;

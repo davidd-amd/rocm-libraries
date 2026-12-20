@@ -698,11 +698,16 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
                                                             : " catalog requires the 32x32 MFMA16 macro tile"));
     const auto depth = gfx942 ? required_geometry(selected.depth_u, defaults.depth_u, "DepthU", name) : 32;
     if (rectangular) {
-        if (depth != 32 && depth != 64)
-            throw std::runtime_error("gfx942 K1 64x16 and 16x64 source rows require DepthU 32 or 64");
-        const int width_a = gfx942_compact ? (m == 64 ? 8 : 1)
-            : m == 64 ? (depth == 32 ? 4 : 8) : (depth == 32 ? 2 : 4);
-        const int width_b = m == 64 ? (depth == 32 ? 2 : 4) : (gfx942_compact && depth == 32 ? 4 : 8);
+        if (depth != 32 && depth != 64 && depth != 128)
+            throw std::runtime_error("gfx942 K1 64x16 and 16x64 source rows require DepthU 32, 64, or 128");
+        const auto [width_a, width_b] = [&] {
+            if (depth == 128)
+                return std::array{gfx942_compact && m == 16 ? 1 : 8, 8};
+            const auto a = gfx942_compact ? (m == 64 ? 8 : 1)
+                : m == 64 ? (depth == 32 ? 4 : 8) : (depth == 32 ? 2 : 4);
+            const auto b = m == 64 ? (depth == 32 ? 2 : 4) : (gfx942_compact && depth == 32 ? 4 : 8);
+            return std::array{a, b};
+        }();
         if (required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
                               "GlobalReadVectorWidthA", name) != width_a ||
             required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
@@ -1015,6 +1020,12 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_64x32_request},
         profile{162, "0uR2gHotteih", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-bf16",
                 &k0_stream_k_split4_bf16_request},
+        profile{175, "0uR2gHovgmg0", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128-bf16",
+                &k0_stream_k_split4_64x32_bf16_request},
+        profile{161, "0uR2gHqZED0p", catalog_mode::stream_k_four, "k0-160x32-sk5-split4-depth128-hhs",
+                &k0_stream_k_split4_hhs_request},
+        profile{174, "0uR2gHqai5wH", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128-hhs",
+                &k0_stream_k_split4_64x32_hhs_request},
     };
     const auto match = std::ranges::find_if(profiles, [&](const auto& candidate) {
         return selected.index == candidate.index && selected.uid == candidate.uid &&
@@ -1030,11 +1041,14 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         if (!*declaration) continue;
         const auto& problem = **declaration;
         const auto contract = verify_problem(problem, false, library.target->processor);
+        const bool bias_types_match = config.cd == kernel::cd_format::f16
+            ? std::ranges::equal(problem.bias_types, std::array{0u, 4u})
+            : std::ranges::equal(problem.bias_types, std::array{0u});
         if (contract.ab != config.ab || contract.cd != config.cd ||
             contract.operands != config.operands || !problem.user_args ||
             !problem.universal_args.value_or(true) || !problem.use_beta || problem.bias_mode != 1 ||
             problem.beta_only_bias || problem.bias_source != "D" || problem.scale_alpha_vector != 1 ||
-            !std::ranges::equal(problem.bias_types, std::array{0u}) || !problem.activation ||
+            !bias_types_match || !problem.activation ||
             problem.activation_type != "hipblaslt_all" || problem.activation_compute_type != 0 ||
             problem.activation_no_guard || problem.activation_func_call ||
             !problem.high_precision_accumulation || problem.stochastic_rounding)

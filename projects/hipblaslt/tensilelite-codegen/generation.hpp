@@ -16,7 +16,7 @@ namespace tensilelite::kernel {
 enum class target { gfx950, gfx90a, gfx942, gfx1100, gfx1250, gfx1200, gfx1201 };
 enum class configuration_id { k0, k1, k0_16x16 };
 enum class tile_schedule {
-    ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair,
+    ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair, stream_k_static_partials,
     stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed
 };
 enum class split_workspace_planes : unsigned { two = 2, four = 4 };
@@ -96,6 +96,15 @@ struct lds_staging_geometry {
     constexpr bool operator==(const lds_staging_geometry&) const = default;
 };
 
+struct static_stream_k_extent {
+    unsigned tiles = 1;
+    std::optional<unsigned> edge_rows{};
+    std::optional<unsigned> tail_columns{};
+    std::optional<unsigned> tail_k{};
+
+    constexpr bool operator==(const static_stream_k_extent&) const = default;
+};
+
 struct configuration {
     std::array<unsigned,2> macro_tile;
     unsigned depth_u;
@@ -119,6 +128,7 @@ struct configuration {
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
+    static_stream_k_extent static_stream_k{};
 };
 
 struct request {
@@ -145,6 +155,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.stream_k_parts!=expected.stream_k_parts) return "stream_k_parts";
     if(actual.workspace_packing!=expected.workspace_packing) return "workspace_packing";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
+    if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

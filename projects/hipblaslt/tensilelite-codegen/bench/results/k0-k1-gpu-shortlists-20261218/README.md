@@ -26,6 +26,11 @@ and [BBS check](../llvm-coverage-20261219/gfx942-bbs-row32.md#verify-on-a-gfx942
 compare split-K workspace and final D with the original writer and converter.
 Both LTO builds passed CPU replay. Device results are pending.
 
+The [typed gfx950 Stream-K check](../llvm-coverage-20261219/gfx950-stream-k-typed-device.md)
+covers FP16-output HHS rows 161 and 174 and BF16-input BSS row 162.
+The pinned originals and both LTO builds match CPU replay. GPU results
+are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

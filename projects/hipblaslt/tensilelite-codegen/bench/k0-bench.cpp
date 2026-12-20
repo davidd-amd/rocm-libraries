@@ -21,6 +21,7 @@
 #include <iostream>
 #include <numeric>
 #include <optional>
+#include <variant>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -299,17 +300,18 @@ void hipblaslt_operation::launch(const k0_bench::launch_args& args, hipStream_t 
                           &choice.algo, workspace->address, choice.workspaceSize, stream), "launch installed hipBLASLt");
 }
 
+template<class Word>
 struct stream_k_guarded_words {
-    static constexpr std::size_t guard = 32;
+    static constexpr std::size_t guard = k0_bench::stream_k::device_guard_words;
     buffer device;
-    std::vector<std::uint32_t> pristine, observed;
+    std::vector<Word> pristine, observed;
 
-    explicit stream_k_guarded_words(std::size_t values, std::uint32_t fill)
-        : device((values + 2 * guard) * sizeof(std::uint32_t)),
+    explicit stream_k_guarded_words(std::size_t values, Word fill)
+        : device((values + 2 * guard) * sizeof(Word)),
           pristine(values + 2 * guard, fill), observed(pristine.size()) {}
 
     std::uint64_t address() const {
-        return reinterpret_cast<std::uint64_t>(static_cast<std::uint32_t*>(device.address) + guard);
+        return reinterpret_cast<std::uint64_t>(static_cast<Word*>(device.address) + guard);
     }
 
     void reset() const {
@@ -317,7 +319,7 @@ struct stream_k_guarded_words {
                         hipMemcpyHostToDevice), "reset Stream-K buffer");
     }
 
-    std::span<const std::uint32_t> read(std::string_view name) {
+    std::span<const Word> read(std::string_view name) {
         check(hipMemcpy(observed.data(), device.address, observed.size() * sizeof(observed[0]),
                         hipMemcpyDeviceToHost), "read Stream-K buffer");
         if (!std::equal(pristine.begin(), pristine.begin() + guard, observed.begin()) ||
@@ -326,21 +328,21 @@ struct stream_k_guarded_words {
         return std::span(observed).subspan(guard, observed.size() - 2 * guard);
     }
 };
+using stream_k_guarded_u32 = stream_k_guarded_words<std::uint32_t>;
+using stream_k_guarded_u16 = stream_k_guarded_words<std::uint16_t>;
 
 struct stream_k_pair {
     unsigned parts;
     k0_bench::stream_k::split_reference reference;
-    stream_k_guarded_words workspace;
+    stream_k_guarded_u32 workspace;
     std::array<std::byte, k0_bench::stream_k::segment_bytes> packet;
 
     stream_k_pair(const k0_bench::problem& data, const k0_bench::stream_k::verification_case& test,
-                  unsigned count, unsigned tiles, unsigned tile_values, std::uint64_t flags)
-        : parts(count), reference(data, count, test),
+                  unsigned count, unsigned tiles, unsigned tile_values, std::uint64_t flags,
+                  k0_bench::stream_k::matrix_formats formats)
+        : parts(count), reference(data, count, test, formats.inputs),
           workspace(std::size_t{tiles} * count * tile_values, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
-        namespace stream_k = tensilelite::stream_k;
-        const auto schedule = k0_bench::stream_k::split_schedule(data.args.k, test.depth, tiles, parts, test.grid);
-        packet = k0_bench::stream_k::pack_launch(data.args, std::as_bytes(std::span(&schedule, 1)), test.grid,
-            stream_k::gfx950_xcc_mapping, flags, workspace.address());
+        packet = k0_bench::stream_k::pack_case(data.args, test, parts, tiles, flags, workspace.address());
     }
 };
 
@@ -354,30 +356,44 @@ struct stream_k_arm {
 void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
                        const k0_bench::stream_k::verification_case& test, int warmups, int rounds,
                        row162_comparison comparison, std::optional<unsigned> catalog_parts = std::nullopt,
-                       k0_bench::stream_k::workspace_layout layout = k0_bench::stream_k::scalar_160x32) {
+                       k0_bench::stream_k::workspace_layout layout = k0_bench::stream_k::scalar_160x32,
+                       k0_bench::stream_k::matrix_formats formats = {}) {
     namespace stream_k = tensilelite::stream_k;
+    using tensilelite::codegen::k0_output_format;
+    using tensilelite::kernel::cd_format;
     const auto tile = layout.tile;
     const auto tile_values = layout.tile_values();
     constexpr std::uint32_t unwritten = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
     constexpr unsigned queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
     constexpr unsigned arrivals = stream_k::gfx950_queue_count * queue_words;
-    auto data = k0_bench::stream_k::make_problem(test);
+    auto data = k0_bench::stream_k::make_problem(test, formats);
     auto& args = data.args;
     const auto rows = (args.m + tile.rows - 1) / tile.rows;
     const auto columns = (args.n + tile.columns - 1) / tile.columns;
     const auto tiles = rows * columns * args.batches;
     const auto bytes_a = data.a.size() * sizeof(data.a[0]);
     const auto bytes_b = data.b.size() * sizeof(data.b[0]);
-    const auto bytes_c = data.c.size() * sizeof(data.c[0]);
-    buffer a(bytes_a), b(bytes_b), c(bytes_c);
-    stream_k_guarded_words d(data.expected.size(), unwritten);
+    const bool narrow_output = formats.output == cd_format::f16;
+    const auto half_sentinel = k0_bench::encode_narrow(k0_bench::unwritten, k0_output_format::f16);
+    std::vector<std::uint16_t> half_c;
+    if (narrow_output) {
+        half_c.reserve(data.c.size());
+        for (float value : data.c)
+            half_c.push_back(k0_bench::encode_narrow(value, k0_output_format::f16));
+    }
+    const auto c_bytes = narrow_output ? std::as_bytes(std::span(half_c)) : std::as_bytes(std::span(data.c));
+    buffer a(bytes_a), b(bytes_b), c(c_bytes.size());
+    using output_buffer = std::variant<stream_k_guarded_u32, stream_k_guarded_u16>;
+    auto d = narrow_output
+        ? output_buffer(std::in_place_type<stream_k_guarded_u16>, data.expected.size(), half_sentinel)
+        : output_buffer(std::in_place_type<stream_k_guarded_u32>, data.expected.size(), unwritten);
     constexpr std::array part_counts{2u, 3u, 4u};
     // Match the host's capacity bound of one flag word per potential partial.
-    stream_k_guarded_words flags(arrivals + tiles * part_counts.back(), 0x40400000u);
+    stream_k_guarded_u32 flags(arrivals + tiles * part_counts.back(), 0x40400000u);
     args.a = reinterpret_cast<std::uint64_t>(a.address);
     args.b = reinterpret_cast<std::uint64_t>(b.address);
     args.c = reinterpret_cast<std::uint64_t>(c.address);
-    args.d = d.address();
+    args.d = std::visit([](const auto& output) { return output.address(); }, d);
     constexpr auto vector_width = k0_bench::stream_k::aligned_operand_elements;
     if ((args.a | args.b) % (vector_width * sizeof(data.a[0]))
         || args.stride_a % vector_width || args.stride_b % vector_width
@@ -391,7 +407,25 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     std::fill_n(flags.pristine.begin() + flags.guard + arrivals, tiles, 0u);
     check(hipMemcpy(a.address, data.a.data(), bytes_a, hipMemcpyHostToDevice), "upload Stream-K A");
     check(hipMemcpy(b.address, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload Stream-K B");
-    check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload Stream-K C");
+    check(hipMemcpy(c.address, c_bytes.data(), c_bytes.size(), hipMemcpyHostToDevice), "upload Stream-K C");
+
+    std::optional<buffer> scale, bias;
+    std::optional<k0_bench::epilogue_fixture> epilogue;
+    if (test.epilogue != k0_bench::stream_k::fixture_epilogue::alpha_beta) {
+        if (!catalog_parts)
+            throw std::invalid_argument("Stream-K epilogue fixtures require a fixed catalog part count");
+        const bool half_bias = test.epilogue == k0_bench::stream_k::fixture_epilogue::relu_fp16_bias;
+        scale.emplace(args.m * sizeof(float));
+        bias.emplace((args.m + 5) * args.batches * (half_bias ? sizeof(std::uint16_t) : sizeof(float)));
+        const k0_bench::stream_k::split_reference split(data, *catalog_parts, test, formats.inputs);
+        epilogue.emplace(k0_bench::stream_k::make_epilogue(data, split, test,
+            reinterpret_cast<std::uint64_t>(scale->address), reinterpret_cast<std::uint64_t>(bias->address)));
+        k0_bench::store_epilogue(args, epilogue->args);
+        epilogue->upload_to([](std::span<const std::byte> bytes, std::uint64_t address) {
+            check(hipMemcpy(reinterpret_cast<void*>(address), bytes.data(), bytes.size(),
+                            hipMemcpyHostToDevice), "upload Stream-K epilogue data");
+        });
+    }
 
     const bool fixed_parts = comparison != row162_comparison::part_counts;
     const bool combined = comparison == row162_comparison::combined_variants;
@@ -399,7 +433,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     const std::span<const unsigned> selected_counts = catalog_parts
         ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
-        pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address());
+        pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address(), formats);
     const std::array<stream_k_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
         {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
@@ -413,7 +447,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
         return std::array{stream_k_arm{"original", kernels[0]}, stream_k_arm{"llvm", kernels[pair.parts - 1]}};
     };
     const auto launch = [&](stream_k_pair& pair, const stream_k_arm& arm, bool timed) {
-        d.reset();
+        std::visit([](const auto& output) { output.reset(); }, d);
         flags.reset();
         pair.workspace.reset();
         std::size_t bytes = pair.packet.size();
@@ -432,24 +466,24 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
 
     const auto verify = [&](stream_k_pair& pair, const stream_k_arm& arm) {
         launch(pair, arm, false);
-        const auto output = d.read("D");
         const auto workspace = pair.workspace.read("workspace");
         const auto counters = flags.read("flags");
         if (!std::equal(counters.begin(), counters.end(), flags.pristine.begin() + flags.guard))
             throw std::runtime_error("Stream-K failed to restore a queue or arrival counter");
 
         const auto label = arm.label;
-        for (std::size_t slot = 0; slot < output.size(); ++slot) {
-            const auto batch = static_cast<unsigned>(slot / args.batch_d);
-            const auto in_batch = slot % args.batch_d;
-            const auto col = static_cast<unsigned>(in_batch / args.stride_d);
-            const auto row = static_cast<unsigned>(in_batch % args.stride_d);
-            const auto expected = row < args.m && col < args.n
-                ? std::bit_cast<std::uint32_t>(pair.reference.output(data, batch, row, col)) : unwritten;
-            if (output[slot] != expected)
-                throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
-                    + " " + std::to_string(pair.parts) + " parts differ at D slot " + std::to_string(slot));
-        }
+        std::visit([&](auto& allocation) {
+            const auto output = allocation.read("D");
+            for (std::size_t slot = 0; slot < output.size(); ++slot) {
+                const float value = k0_bench::stream_k::expected_output(data, pair.reference,
+                    epilogue ? &*epilogue : nullptr, slot);
+                const auto expected = narrow_output ? k0_bench::encode_narrow(value, k0_output_format::f16)
+                                                    : std::bit_cast<std::uint32_t>(value);
+                if (output[slot] != expected)
+                    throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
+                        + " " + std::to_string(pair.parts) + " parts differ at D slot " + std::to_string(slot));
+            }
+        }, d);
         for (unsigned output_tile = 0; output_tile < tiles; ++output_tile) {
             const auto batch = output_tile / (rows * columns);
             const auto first_row = output_tile % rows * tile.rows;
@@ -612,10 +646,11 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
 int run_stream_k_catalog(int argc, char** argv) {
     if (argc != 8 || std::string_view(argv[2]) != "verify")
         throw std::invalid_argument(
-            "expected --stream-k-catalog verify 31|111|166|170|175|181 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+            "expected --stream-k-catalog verify 31|111|161|162-bss|166|170|174|175|181 "
+            "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
-        throw std::invalid_argument("Stream-K catalog verification supports rows 31, 111, 166, 170, 175 and 181");
+        throw std::invalid_argument("unsupported Stream-K catalog row; use 31, 111, 161, 162-bss, 166, 170, 174, 175 or 181");
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
         throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
 
@@ -629,7 +664,7 @@ int run_stream_k_catalog(int argc, char** argv) {
               << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
     for (const auto& test : profile->cases)
         run_stream_k_case(hip, kernels, test, 0, 0, row162_comparison::part_counts,
-                          profile->parts, profile->workspace);
+                          profile->parts, profile->workspace, profile->formats);
     return 0;
 }
 

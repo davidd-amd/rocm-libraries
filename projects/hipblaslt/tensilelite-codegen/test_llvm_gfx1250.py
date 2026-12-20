@@ -291,19 +291,25 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragment
 
 
 def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1, b_fragments=1,
-                extra_options=()):
+                extra_options=(), one_wave=False, operand_layout='default'):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
+    if one_wave:
+        workgroup_size = 32
     label = f'{args.target} {kernel.upper()}'
     output = work / f'{kernel}.s'
     repeated = work / 'repeated.s'
     config = kernel
-    if a_fragments * b_fragments > 1:
+    if one_wave:
+        config = 'k0-16x16-depth64-wmma32'
+    elif a_fragments * b_fragments > 1:
         tile = 16 if kernel == 'k1' else 32
         config = f'{kernel}-{tile * a_fragments}x{tile * b_fragments}-wmma32'
     request = ['--emit-k0-yaml', yaml] if yaml else ['--emit-config', config]
     command = [args.program, *request, '--target', args.target, '--output']
     options = ['--prefetch', str(prefetch)] if explicit else []
+    if one_wave and operand_layout != 'default':
+        options.extend(['--operand-layout', operand_layout])
     for path in (output, repeated):
         subprocess.run([*command, path, *options, *extra_options], check=True)
     require_equal_bytes(output.read_bytes(), repeated.read_bytes(), f'{label} repeatability')
@@ -311,7 +317,7 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     width = 16 if args.target == 'gfx1100' else 32
     if not re.search(rf'^\s*v_wmma_f32_16x16x{width}_f16\s', instructions, re.M):
         raise ValueError(f'{label} assembly is missing the FP16 wave32 WMMA instruction')
-    staging = 'scalar' if kernel == 'k1' and prefetch == 0 else args.staging
+    staging = 'scalar' if one_wave or (kernel == 'k1' and prefetch == 0) else args.staging
     if args.target == 'gfx1250':
         verify_staging(instructions, staging, prefetch, kernel, a_fragments=a_fragments, b_fragments=b_fragments)
 
@@ -341,7 +347,9 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         image = work / f'{kernel}.hsaco'
         subprocess.run([args.ld_lld, '-shared', '--no-undefined', compiled, '-o', image], check=True)
         command = [args.rocjitsu_runner, args.rocjitsu_config, image, actual['kernel']['name']]
-        if kernel == 'k1':
+        if one_wave:
+            command.extend(['--gfx1250-catalog-row1', operand_layout])
+        elif kernel == 'k1':
             command.append('--k1')
         elif args.conversion_image:
             command.extend(['--conversion-image', args.conversion_image])
@@ -405,6 +413,17 @@ def check(args, work):
         else:
             outputs.add(assembly)
     if args.kernel == 'k0':
+        for layout in ('default', 'a-free', 'a-free-b-k'):
+            case = work / f'16x16-depth64-{layout}'
+            case.mkdir()
+            check_image(args, case, expected, 2, explicit=True, one_wave=True, operand_layout=layout)
+        invalid_one_wave = work / '16x16-depth64-rejected.s'
+        for flags in (('--prefetch', '1'), ('--cd-format', 'f16'), ('--cd-format', 'bf16')):
+            result = subprocess.run([args.program, '--emit-config', 'k0-16x16-depth64-wmma32', '--target', 'gfx1250',
+                                     '--output', invalid_one_wave, *flags], capture_output=True)
+            if (result.returncode == 0 or invalid_one_wave.exists() or
+                    b'DepthU64 requires prefetch 2' not in result.stderr):
+                raise ValueError(f'gfx1250 16x16 DepthU64 accepted {flags}')
         for a, b in ((2, 1), (1, 2), (2, 2)):
             for mode in (1, 2):
                 case = work / f'{32 * a}x{32 * b}-prefetch-{mode}'

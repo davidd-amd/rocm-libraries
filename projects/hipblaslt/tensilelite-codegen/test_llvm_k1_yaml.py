@@ -473,7 +473,8 @@ def verify_gfx942_compact_catalog(args, work):
                 (66, 16, 16, 64, 128, 25856, 1, 8), (68, 32, 16, 128, 128, 30208, 8, 8),
                 (70, 32, 32, 256, 128, 51712, 8, 8), (3, 64, 16, 256, 32, 13824, 8, 2),
                 (7, 16, 64, 256, 32, 14464, 1, 4), (36, 64, 16, 256, 64, 27648, 8, 4),
-                (40, 16, 64, 256, 64, 28800, 1, 8)):
+                (40, 16, 64, 256, 64, 28800, 1, 8), (69, 64, 16, 256, 128, 55296, 8, 8),
+                (72, 16, 64, 256, 128, 57600, 1, 8)):
             shape = f"{m}x{n}"
             selection = (typed.replace("SolutionIndex: 4", f"SolutionIndex: {index}")
                          .replace("MacroTile0: 32", f"MacroTile0: {m}")
@@ -590,6 +591,7 @@ def verify_gfx942_full_deep_catalog(args, work):
     rectangular_cases = (
         (4, 64, 16, 32, 4, 2, 13824), (10, 16, 64, 32, 2, 8, 14464),
         (31, 64, 16, 64, 8, 4, 27648), (37, 16, 64, 64, 4, 8, 28800),
+        (55, 64, 16, 128, 8, 8, 55296), (59, 16, 64, 128, 8, 8, 57600),
     )
     for index, m, n, depth, width_a, width_b, lds in rectangular_cases:
         fixture = (common.split("Solutions:", 1)[0].replace("DepthU: 64", f"DepthU: {depth}")
@@ -626,7 +628,7 @@ def verify_gfx942_full_deep_catalog(args, work):
         for wrong, reason in (
                 (fixture.replace(f"GlobalReadVectorWidthA: {width_a}", "GlobalReadVectorWidthA: 16"),
                  b"requires the catalog read widths"),
-                (fixture.replace(f"DepthU: {depth}", "DepthU: 128"), b"require DepthU 32 or 64")):
+                (fixture.replace(f"DepthU: {depth}", "DepthU: 256"), b"require DepthU 32, 64, or 128")):
             path.write_text(wrong)
             rejected_rectangular = work / "gfx942-full-rectangular-rejected.s"
             run = subprocess.run([*emit, rejected_rectangular, *abi, "--solution-index", str(index)],
@@ -653,6 +655,32 @@ def verify_gfx942_full_deep_catalog(args, work):
         raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
 
+def verify_gfx942_register128(args, work):
+    target = ["--target", "gfx942"]
+    emit = [args.program, "--emit-config", "k1", *target, "--output"]
+    baseline, first, second = (work / f"gfx942-k1-{name}.s" for name in ("scalar", "wide", "wide-repeated"))
+    subprocess.run([*emit, baseline], check=True)
+    for path in (first, second):
+        subprocess.run([*emit, path, "--lds-copy", "register128"], check=True)
+    reference = metadata_contract(assemble(args, baseline, work / "gfx942-k1-scalar.o", target="gfx942"))
+    wide = verify_cdna_pair(args, first, second, reference, 144, 6528, target="gfx942")
+    if b"global_load_dwordx4" not in wide or b"global_load_ushort" not in wide:
+        raise ValueError("gfx942 grouped register128 requires wide loads and a scalar fallback")
+    if b"global_load_dwordx4" in baseline.read_bytes():
+        raise ValueError("the gfx942 grouped default changed its scalar staging")
+
+    rejected = work / "gfx942-k1-register128-rejected.s"
+    for name, processor, qualifiers in (
+        ("k1", "gfx90a", ()), ("k1", "gfx950", ()), ("k1-32x16-mfma16", "gfx942", ()),
+        ("k1-16x16-mfma16-compact", "gfx942", ()), ("k1", "gfx942", ("--operand-layout", "b-k")),
+        ("k1", "gfx942", ("--cd-format", "f16")), ("k1", "gfx942", ("--depth-u", "64")),
+    ):
+        trial = subprocess.run([args.program, "--emit-config", name, "--target", processor, "--output", rejected,
+                                "--lds-copy", "register128", *qualifiers], capture_output=True)
+        if trial.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 grouped register128 unexpectedly accepted {name}, {processor}, {qualifiers}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
@@ -669,6 +697,7 @@ def main():
             verify_catalog(args, Path(work))
             verify_gfx942_full_deep_catalog(args, Path(work))
             verify_gfx942_compact_catalog(args, Path(work))
+            verify_gfx942_register128(args, Path(work))
 
 
 if __name__ == "__main__":
