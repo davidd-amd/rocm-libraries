@@ -215,17 +215,31 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const bool gfx942_compact = selection.processor == target::gfx942 && expected->epilogue == epilogue_fields::alpha_beta;
     const bool gfx90a_depth64 = selection.processor == target::gfx90a && app::supports_k1_gfx90a_depth64(selection.solution_index);
-    if (selection.id == configuration_id::k1 && config.depth_u == 64 && (gfx90a_depth64 || gfx942_compact)) {
+    const bool compact_deep = gfx942_compact && (config.depth_u == 64 || config.depth_u == 128);
+    if (selection.id == configuration_id::k1 && ((gfx90a_depth64 && config.depth_u == 64) || compact_deep)) {
         const bool supported_layout = config.operands.a == contiguous_axis::free ||
             (config.operands.a == contiguous_axis::reduction && config.operands.b == contiguous_axis::reduction);
         if (config.ab != ab_format::f16 || config.cd != expected->cd || config.enable_bf16_bias ||
             !supported_layout || config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
             config.operand_copy != lds_operand_copy::ordinary ||
-            config.tail_staging != lds_tail_staging::scalar)
+            config.tail_staging != lds_tail_staging::scalar ||
+            (config.depth_u == 128 && (config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes)))
             return diagnostic{error_code::invalid_configuration,
-                gfx942_compact ? "gfx942 compact K1 DepthU64 requires A-free/B-K operands and scalar staging"
+                gfx942_compact ? "gfx942 compact K1 deep prefetch requires A-free/B-K operands and scalar staging"
                                : "gfx90a K1 DepthU64 requires K/K or A-free HSS or HHS operands and prefetch 2"};
-        supported_geometry.depth_u = 64;
+        supported_geometry.depth_u = config.depth_u;
+    }
+    if (app::is_k1_gfx942_full_deep(selection)) {
+        if (config.ab != ab_format::f16 || (config.cd != cd_format::f32 && config.cd != cd_format::f16) ||
+            config.operands != expected->operands || config.enable_bf16_bias ||
+            config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
+            config.operand_copy != lds_operand_copy::ordinary ||
+            config.tail_staging != lds_tail_staging::scalar || config.transpose_lds_b ||
+            config.lds_b_xor_shift || config.lds_b_padding_bytes)
+            return diagnostic{error_code::invalid_configuration,
+                "gfx942 full K1 deep prefetch requires FP16 A/B, FP32 or FP16 C/D, K/N operands, prefetch 2 and scalar staging"};
+        supported_geometry.depth_u = config.depth_u;
+        supported_geometry.launch_layout = app::k1_full_launch_layout(config.cd);
     }
     if ((selection.processor == target::gfx950 ||
          (selection.processor == target::gfx90a && selection.solution_index == 0

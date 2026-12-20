@@ -8,7 +8,8 @@ targets. The results measure functional correctness in CPU replay.
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
-| gfx942 compact grouped rows accepted in the pinned sample | 12 of 920 |
+| gfx942 compact grouped rows accepted in the pinned sample | 18 of 920 |
+| gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 18 |
 | Explicit gfx950 Stream-K launch profiles | 20 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
@@ -272,6 +273,13 @@ records. The original writer ABI and packed and external launch
 comparisons cover HSS index 6.
 [Exact K1 catalogs and CPU replay results](k1-gfx942-catalog-native-results.tsv) ·
 [Original writer comparison](gfx942-k1-writer-v3.tsv)
+
+The deeper grouped configurations reuse the 16×16, 32×16 and 32×32
+MFMA16 geometry. A-K/B-N operand routing and both launch record formats
+continue to use the same builders. The added 18 rows include full
+DepthU64 and full and compact DepthU128, each with FP16 and FP32 C/D.
+Both LTO modes match the original writer on packed and external launches.
+[Full DepthU64](gfx942-k1-full-depth64.md) · [Full and compact DepthU128](gfx942-k1-depth128.md)
 
 The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
 selects the 32×32 K/K operand configuration with the original 144-byte

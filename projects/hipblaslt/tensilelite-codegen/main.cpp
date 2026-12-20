@@ -132,7 +132,7 @@ int main(int argc,char** argv) {
                      <<"       Compact tiles use 32x32, with additional 16x16 and 32x16 tiles for gfx942.\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
-                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64]\n"
+                     <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64|128]\n"
                      <<"       gfx90a K0 narrow split: --prefetch 2 --operand-layout b-k --cd-format f16|bf16 --depth-u 64 --narrow-split-workspace 2 (add --ab-format bf16 for BF16 C/D)\n"
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
@@ -145,7 +145,7 @@ int main(int argc,char** argv) {
         bool bf16_bias = false;
         std::optional<tensilelite::kernel::cd_format> cd;
         bool bf16_ab = false;
-        bool depth64 = false;
+        std::optional<unsigned> depth;
         bool narrow_split_workspace = false;
         while (argc >= output_args + 2) {
             const std::string_view option = argv[argc - 2], value = argv[argc - 1];
@@ -168,8 +168,8 @@ int main(int argc,char** argv) {
                 bf16_ab = true;
             } else if (option == "--narrow-split-workspace" && value == "2" && !narrow_split_workspace) {
                 narrow_split_workspace = true;
-            } else if (option == "--depth-u" && value == "64" && !depth64) {
-                depth64 = true;
+            } else if (option == "--depth-u" && (value == "64" || value == "128") && !depth) {
+                depth = value == "64" ? 64 : 128;
             } else {
                 break;
             }
@@ -188,8 +188,16 @@ int main(int argc,char** argv) {
                 request.options->cd = *cd;
             if (bf16_ab)
                 request.options->ab = tensilelite::kernel::ab_format::bf16;
-            if (depth64)
-                request.options->depth_u = 64;
+            if (depth) {
+                if (*depth == 128 && (request.processor != tensilelite::kernel::target::gfx942 ||
+                                      request.id != tensilelite::kernel::configuration_id::k1)) {
+                    std::cerr << "--depth-u 128 requires a supported gfx942 K1 configuration\n";
+                    return 2;
+                }
+                request.options->depth_u = *depth;
+            }
+            if (app::is_k1_gfx942_full_deep(request))
+                request.options->launch_layout = app::k1_full_launch_layout(request.options->cd);
             if (narrow_split_workspace)
                 request.options->launch_layout = app::k0_narrow_split_layout(request.options->ab);
             return emit_kernel(request, output->path);

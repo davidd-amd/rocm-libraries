@@ -469,7 +469,9 @@ def verify_gfx942_compact_catalog(args, work):
         for index, m, n, threads, depth, lds, read_a, read_b in (
                 (0, 16, 16, 64, 32, 6528, 1, 4), (2, 32, 16, 128, 32, 7552, 8, 4),
                 (4, 32, 32, 256, 32, 12928, 4, 4), (33, 16, 16, 64, 64, 12928, 1, 8),
-                (35, 32, 16, 128, 64, 15104, 8, 8), (37, 32, 32, 256, 64, 25856, 8, 8)):
+                (35, 32, 16, 128, 64, 15104, 8, 8), (37, 32, 32, 256, 64, 25856, 8, 8),
+                (66, 16, 16, 64, 128, 25856, 1, 8), (68, 32, 16, 128, 128, 30208, 8, 8),
+                (70, 32, 32, 256, 128, 51712, 8, 8)):
             shape = f"{m}x{n}"
             selection = (typed.replace("SolutionIndex: 4", f"SolutionIndex: {index}")
                          .replace("MacroTile0: 32", f"MacroTile0: {m}")
@@ -484,7 +486,7 @@ def verify_gfx942_compact_catalog(args, work):
             config = f"k1-{shape}-mfma16" + ("-hhs" if cd == "f16" else "") + "-compact"
             source, named = (work / f"gfx942-compact-{shape}-{depth}-{cd}-{suffix}.s" for suffix in ("catalog", "named"))
             subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
-            depth_option = ["--depth-u", "64"] if depth == 64 else []
+            depth_option = ["--depth-u", str(depth)] if depth > 32 else []
             subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
                             *depth_option], check=True)
             metadata = {**expected, "kernel": {**expected["kernel"], "kernarg_segment_size": "104",
@@ -497,8 +499,8 @@ def verify_gfx942_compact_catalog(args, work):
                 row["a_contiguous_axis"], row["b_contiguous_axis"], row["depth_u"], row["workgroup_size"]) != (
                     "accepted", config, "standalone-v3-104", 104, 22, "M", "K", depth, threads):
                 raise ValueError("gfx942 compact selector returned an unexpected launch contract")
-            if index in (0, 33, 37):
-                if index == 37:
+            if index in (0, 33, 66, 37, 70):
+                if index in (37, 70):
                     variant = selection.replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4")
                     reason = b"requires B read width 8"
                 else:
@@ -514,13 +516,92 @@ def verify_gfx942_compact_catalog(args, work):
         ("WorkGroupMapping: 1", "WorkGroupMapping: 8", b"FreeSize schedule"),
         ("SourceSwap: false", "SourceSwap: true", b"non-coalesced single-split"),
         ("IndexAssignmentsA: [0, 3, 2]", "IndexAssignmentsA: [3, 0, 2]", b"A contiguous along M"),
-        ("DepthU: 32", "DepthU: 128", b"Unsupported K1 depth_u"),
+        ("DepthU: 32", "DepthU: 256", b"Unsupported K1 depth_u"),
         ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 2", b"scalar output stores"),
     ):
         catalog.write_text(common.replace(old, new))
         run = subprocess.run([*emit, rejected, *abi, *idx], capture_output=True)
         if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
             raise ValueError(f"gfx942 compact selector admitted {new!r}: {run.stderr!r}")
+
+
+def verify_gfx942_full_deep_catalog(args, work):
+    common = (CATALOG.replace("ArchitectureName: gfx942", "ArchitectureName: gfx942\nLibraryType: FreeSize")
+              .replace("DepthU: 32", "DepthU: 64")
+              .replace("  SupportUserArgs: true", """  SupportUserArgs: true
+  HighPrecisionAccumulate: true
+  UseBeta: true
+  UseBias: 1
+  BetaOnlyUseBias: true
+  BiasDataTypeList: [0, 4]
+  BiasSrc: D
+  UseScaleAlphaVec: 1
+  Activation: true
+  ActivationType: hipblaslt_all""")
+              .replace("  GlobalSplitU: 1", """  GlobalSplitU: 1
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  StaggerU: 0
+  StaggerUStride: 0
+  StaggerUMapping: 1
+  SourceSwap: false
+  ActivationFused: true
+  WorkGroupMapping: 1
+  WorkGroupMappingXCC: 1
+  WorkGroupMappingXCCGroup: -1
+  AssertFree0ElementMultiple: 1
+  AssertFree1ElementMultiple: 1
+  AssertSummationElementMultiple: 1
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  GlobalReadVectorWidthA: 8
+  GlobalReadVectorWidthB: 8
+  GlobalWriteVectorWidth: 1"""))
+    path = work / "gfx942-full-depth64.yaml"
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    abi = ["--launch-abi", "standalone-v3"]
+    reference = metadata_contract(assemble(args, args.reference, work / "gfx942-full-depth64-reference.o"))
+    for deep in (64, 128):
+        depth_fixture = common.replace("DepthU: 64", f"DepthU: {deep}")
+        for cd in ("f32", "f16"):
+            path.write_text(depth_fixture if cd == "f32" else depth_fixture.replace("DestDataType: 0", "DestDataType: 4")
+                            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
+            info = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))
+            for row, (index, name, threads, lds) in zip(info["solutions"], CASES, strict=True):
+                if (row["status"], row["solution_index"], row["configuration"], row["workgroup_size"],
+                        row["depth_u"], row["cd_format"], row["a_contiguous_axis"], row["b_contiguous_axis"]) != (
+                        "accepted", index, name, threads, deep, cd, "K", "N"):
+                    raise ValueError(f"gfx942 full DepthU{deep} selected the wrong contract for row {index}")
+                source, named = (work / f"gfx942-full-depth{deep}-{index}-{cd}-{suffix}.s"
+                                 for suffix in ("catalog", "named"))
+                subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
+                cd_option = ["--cd-format", "f16"] if cd == "f16" else []
+                subprocess.run([args.program, "--emit-config", name, "--target", "gfx942", "--output", named,
+                                "--depth-u", str(deep), *cd_option], check=True)
+                metadata = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+                            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                                     for field in reference["args"]]}
+                depth64_lds = 12928 if threads == 64 else 2 * lds
+                verify_cdna_pair(args, source, named, metadata, 144, depth64_lds * (deep // 64), target="gfx942")
+
+    rejected = work / "gfx942-full-depth64-rejected.s"
+    for old, new, reason in (
+        ("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 4", b"source A/B read widths 8/8"),
+        ("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 1", b"source A/B read widths 8/8"),
+        ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 2", b"output width 1"),
+        ("WorkGroupMapping: 1", "WorkGroupMapping: 2", b"FreeSize schedule"),
+        ("SourceSwap: false", "SourceSwap: true", b"non-coalesced single-split"),
+        ("BiasSrc: D", "BiasSrc: A", b"bias, scale and activation epilogue"),
+    ):
+        path.write_text(common.replace(old, new))
+        run = subprocess.run([*emit, rejected, *abi], capture_output=True)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 full DepthU64 admitted {new!r}: {run.stderr!r}")
+    path.write_text(common)
+    run = subprocess.run([*emit, rejected, "--launch-abi", "standalone-v3-104"], capture_output=True)
+    if run.returncode == 0 or rejected.exists() or b"requires --launch-abi standalone-v3" not in run.stderr:
+        raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
 
 def main():
@@ -537,6 +618,7 @@ def main():
             verify_gfx90a_hhs_catalog(args, Path(work))
         else:
             verify_catalog(args, Path(work))
+            verify_gfx942_full_deep_catalog(args, Path(work))
             verify_gfx942_compact_catalog(args, Path(work))
 
 

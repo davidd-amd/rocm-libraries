@@ -45,6 +45,18 @@ inline constexpr auto k1_hhs_launch_argument_layout = [] {
 }();
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_hhs_launch_argument_layout));
 
+constexpr bool is_k1_gfx942_full_deep(const kernel::request& request) {
+    return request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k1 &&
+        request.options && (request.options->depth_u == 64 || request.options->depth_u == 128) &&
+        (request.solution_index == k1_request.solution_index ||
+         request.solution_index == k1_32x16_mfma16_request.solution_index ||
+         request.solution_index == k1_32x32_mfma16_request.solution_index);
+}
+
+constexpr codegen::layout_view k1_full_launch_layout(kernel::cd_format cd) {
+    return cd == kernel::cd_format::f16 ? k1_hhs_launch_argument_layout : k1_launch_argument_layout;
+}
+
 inline constexpr auto k1_gfx90a_hhs_configuration = [] {
     auto config = k1_mfma16_configuration({32, 32});
     config.operands.b = kernel::contiguous_axis::reduction;
