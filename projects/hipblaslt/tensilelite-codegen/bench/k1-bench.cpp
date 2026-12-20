@@ -467,18 +467,42 @@ struct register128_trial {
     }
 };
 
+struct register128_comparison {
+    std::span<const char* const> arms;
+    std::string_view arguments;
+    std::string_view image_count;
+    std::string_view round_multiple;
+    std::string_view sample_order;
+    std::size_t order_cycle;
+    std::size_t default_rounds;
+    std::size_t (*arm_at)(std::size_t round, std::size_t position);
+};
+
+constexpr std::array register128_three_names{"original", "scalar", "wide"};
+constexpr std::array register128_four_names{"original", "scalar", "b-only", "a+b"};
+constexpr std::array register128_five_names{"original", "scalar", "a-only", "b-only", "a+b"};
+static_assert(register128_four_names.size() == k1_bench::register128_four_arm_count);
+static_assert(register128_five_names.size() == k1_bench::register128_five_arm_count);
+constexpr register128_comparison register128_three{
+    register128_three_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL WIDE WIDE_SYMBOL",
+    "three", "six", "all-six-permutations", 6, 18, nullptr,
+};
+constexpr register128_comparison register128_four{
+    register128_four_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
+    "four", "twelve", "four-arm-12-round-cycle", k1_bench::register128_four_round_cycle,
+    k1_bench::register128_four_round_cycle, k1_bench::register128_four_arm_at,
+};
+constexpr register128_comparison register128_five{
+    register128_five_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL A_ONLY A_ONLY_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
+    "five", "twenty", "five-arm-20-round-cycle", k1_bench::register128_five_round_cycle,
+    k1_bench::register128_five_round_cycle, k1_bench::register128_five_arm_at,
+};
+
 int run_register128(int argc, char** argv, const k1_bench::register128_experiment& experiment,
-                    bool five_arms = false) {
-    const std::string images = five_arms
-        ? " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL A_ONLY A_ONLY_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL"
-        : " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL WIDE WIDE_SYMBOL";
-    const std::string usage = "expected " + std::string(argv[1]) + " verify|time" + images +
-        " [WARMUPS ROUNDS LAUNCHES]";
-    constexpr std::array three_names{"original", "scalar", "wide"};
-    constexpr std::array five_names{"original", "scalar", "a-only", "b-only", "a+b"};
-    static_assert(five_names.size() == k1_bench::register128_five_arm_count);
-    const std::span<const char* const> arms = five_arms ? std::span<const char* const>(five_names)
-                                                       : std::span<const char* const>(three_names);
+                    const register128_comparison& comparison = register128_three) {
+    const std::string usage = "expected " + std::string(argv[1]) + " verify|time" +
+        std::string(comparison.arguments) + " [WARMUPS ROUNDS LAUNCHES]";
+    const auto arms = comparison.arms;
     const auto parameter_end = 3 + 2 * static_cast<int>(arms.size());
     const bool custom_timing = argc == parameter_end + 3;
     if (argc != parameter_end && !custom_timing)
@@ -489,8 +513,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
         throw std::invalid_argument(usage);
     for (int i = 3; i < parameter_end; ++i)
         if (std::string_view(argv[i]).empty())
-            throw std::invalid_argument(five_arms ? "register128 requires five images and all kernel symbols"
-                                                  : "register128 requires three images and all kernel symbols");
+            throw std::invalid_argument("register128 requires " + std::string(comparison.image_count) +
+                                        " images and all kernel symbols");
 
     const auto number = [](std::string_view value) {
         unsigned result{};
@@ -501,14 +525,12 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
         return result;
     };
     const auto warmups = custom_timing ? number(argv[parameter_end]) : 6u;
-    const auto rounds = custom_timing ? number(argv[parameter_end + 1])
-                                      : five_arms ? k1_bench::register128_five_round_cycle : 18u;
+    const auto rounds = custom_timing ? number(argv[parameter_end + 1]) : comparison.default_rounds;
     const auto launches_per_sample = custom_timing ? number(argv[parameter_end + 2]) : 20u;
-    const auto order_cycle = five_arms ? k1_bench::register128_five_round_cycle : 6u;
+    const auto order_cycle = comparison.order_cycle;
     if (timed && (rounds < order_cycle || rounds % order_cycle || !launches_per_sample))
-        throw std::invalid_argument(five_arms
-            ? "use a positive multiple of twenty rounds and at least one launch per sample"
-            : "use a positive multiple of six rounds and at least one launch per sample");
+        throw std::invalid_argument("use a positive multiple of " + std::string(comparison.round_multiple) +
+                                    " rounds and at least one launch per sample");
 
     check(hipSetDevice(0), "select register128 device");
     hipDeviceProp_t props{};
@@ -527,7 +549,7 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped experiment stream");
-    std::array<hipFunction_t, five_names.size()> functions{};
+    std::array<hipFunction_t, register128_five_names.size()> functions{};
     for (std::size_t arm = 0; arm < arms.size(); ++arm) {
         auto& module = hip.modules.emplace_back();
         check(hipModuleLoad(&module, argv[3 + 2 * arm]), "load grouped experiment image");
@@ -552,12 +574,12 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
     if (!timed)
         return 0;
 
-    const auto warmup_start = five_arms ? (order_cycle - warmups % order_cycle) % order_cycle : 0;
+    const auto warmup_start = comparison.arm_at ? (order_cycle - warmups % order_cycle) % order_cycle : 0;
     const auto sample_arm = [&](std::size_t round, std::size_t position) {
-        return five_arms ? k1_bench::register128_five_arm_at(round, position)
-                         : sample_index(round, position, arms.size(), true);
+        return comparison.arm_at ? comparison.arm_at(round, position)
+                                 : sample_index(round, position, arms.size(), true);
     };
-    std::cout << "sample-order\t" << (five_arms ? "five-arm-20-round-cycle" : "all-six-permutations")
+    std::cout << "sample-order\t" << comparison.sample_order
               << "\nlaunches-per-sample\t" << launches_per_sample << '\n';
     timing_events events;
     check(hipEventCreate(&events.start), "create grouped start event");
@@ -599,10 +621,12 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 int run(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-four")
+        return run_register128(argc, argv, k1_bench::gfx942_register128_four, register128_four);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-register128")
         return run_register128(argc, argv, k1_bench::gfx90a_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-register128-five")
-        return run_register128(argc, argv, k1_bench::gfx90a_register128_five, true);
+        return run_register128(argc, argv, k1_bench::gfx90a_register128_five, register128_five);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-free64")
         return run_catalog(argc, argv, catalog_mode::gfx90a_full);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-compact")

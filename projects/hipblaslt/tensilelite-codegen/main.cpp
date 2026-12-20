@@ -138,7 +138,7 @@ int main(int argc,char** argv) {
                      <<"       gfx950 MFMA32 options: [--lds-b-padding BYTES] [--lds-tail guarded|separate]"
                        " [--lds-b-read transpose] [--lds-b-xor-shift 0|1|2|3|4] [--prefetch 0|1|2]\n"
                      <<"       gfx950 MFMA32 compact LDS: --lds-copy register128|direct128|interleaved128\n"
-                     <<"       gfx942 K1 16x16 HSS: --lds-copy register128\n"
+                     <<"       gfx942 K1 16x16 HSS: --lds-copy register128|register128-b\n"
                      <<"       gfx90a K1 32x32 HSS: --operand-layout b-k --lds-copy register128|register128-b|register128-ab\n";
             for (const auto& profile : app::k0_gfx1250_static_requests)
                 std::cerr << "       generator --emit-config " << profile.name << " --target gfx1250 --output PATH\n";
@@ -173,8 +173,8 @@ int main(int argc,char** argv) {
                     return 2;
                 }
             } else if (option == "--lds-copy" && !k1_register128 && k1_register128_profile &&
-                       (value == "register128" || (gfx90a_register128_profile &&
-                        (value == "register128-b" || value == "register128-ab")))) {
+                       (value == "register128" || value == "register128-b" ||
+                        (gfx90a_register128_profile && value == "register128-ab"))) {
                 using tensilelite::kernel::lds_operand_copy;
                 k1_register128 = value == "register128" ? lds_operand_copy::register_128
                     : value == "register128-b" ? lds_operand_copy::register_128_b : lds_operand_copy::register_128_ab;
@@ -391,6 +391,8 @@ int main(int argc,char** argv) {
         if(config=="k0-128x32-sk5-split4-depth128-hhs") return emit(app::k0_stream_k_split4_128x32_hhs_request);
         if(config=="k0-128x32-sk5-split4-depth128-hhs-workspace-vector")
             return emit(app::k0_stream_k_split4_128x32_hhs_vector_workspace_request);
+        if(config=="k0-128x32-sk5-split4-depth128-hhs-workspace-quad")
+            return emit(app::k0_stream_k_split4_128x32_hhs_quad_workspace_request);
         if(config=="k0-96x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_96x32_request);
         if(config=="k0-32x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_32x32_request);
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);

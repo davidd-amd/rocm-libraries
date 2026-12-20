@@ -153,6 +153,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_128x32_hhs_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_128x32_hhs_vector_workspace_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_128x32_hhs_vector_workspace_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_128x32_hhs_quad_workspace_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_128x32_hhs_quad_workspace_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -393,7 +395,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         config.tail_staging == lds_tail_staging::scalar && !config.enable_bf16_bias;
     const bool gfx942_k1_register128 = k1_register128 && selection.processor == target::gfx942 &&
         selection.solution_index == app::k1_request.solution_index && config.operands == operand_layout{} &&
-        config.operand_copy == lds_operand_copy::register_128 && k1_prefetch == app::k1_prefetch;
+        (config.operand_copy == lds_operand_copy::register_128 ||
+         config.operand_copy == lds_operand_copy::register_128_b) && k1_prefetch == app::k1_prefetch;
     const bool gfx90a_k1_register128 = k1_register128 && selection.processor == target::gfx90a &&
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
@@ -402,9 +405,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
 #endif
-    if (register_128_b_k_copy(config.operand_copy) && !gfx90a_k1_register128)
+    if (explicit_register_128_b_copy(config.operand_copy) && !gfx90a_k1_register128 && !gfx942_k1_register128)
         return diagnostic{error_code::invalid_configuration,
-            "register128-b and register128-ab require gfx90a K1 32x32 HSS with K/K operands and DepthU32"};
+            "Explicit wide B requires the gfx90a 32x32 K/K profile or the gfx942 16x16 K/N B-only profile"};
     if (config.operands != operand_layout{} && !gfx90a_k1_register128) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||

@@ -68,8 +68,9 @@ struct stream_k_loop {
 constexpr unsigned stream_k_pair_splits = static_cast<unsigned>(kernel::stream_k_part_count::two);
 constexpr unsigned stream_k_static_blocks = 4;
 
-constexpr unsigned stream_k_static_parts(const kernel::configuration& config) {
-    return static_cast<unsigned>(config.stream_k_parts.value_or(kernel::stream_k_part_count::two));
+constexpr bool static_stream_k_needs_peers(const kernel::configuration& config) {
+    const auto& extent = config.static_stream_k;
+    return extent.strided_batches <= 1 || extent.tiles % extent.workgroups != 0;
 }
 constexpr unsigned stream_k_pair_gsu = stream_k_pair_splits | k0_gsu_encoding.coalesced_k;
 
@@ -320,13 +321,14 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
                                    stream_k_peer& peer, static_stream_k_loop& loop) {
     auto* zero = ir.getInt32(0);
     auto* one = ir.getInt32(1);
-    const auto parts = stream_k_static_parts(config);
+    const auto parts = config.static_stream_k.workgroups;
     auto* workers = ir.getInt32(parts);
     const auto& extent = config.static_stream_k;
     const auto tiles = extent.tiles;
     const auto blocks = extent.blocks_per_tile;
     const bool batched = extent.strided_batches > 1;
-    if (batched && (tiles >= extent.strided_batches || (extent.strided_batches - tiles) % parts))
+    const bool needs_peers = static_stream_k_needs_peers(config);
+    if (batched && (tiles > extent.strided_batches || (extent.strided_batches - tiles) % parts))
         throw std::invalid_argument("StaticGrid requires a whole number of data-parallel batches per workgroup");
     const auto dp_tiles = batched ? extent.strided_batches - tiles : 0;
     const auto steps = tiles * blocks;
@@ -348,7 +350,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     };
     auto args = load_arguments(ir, config.launch_layout, kernarg, entry->getArg(0), one);
     auto* ready = pointer(app::stream_k_flags_index);
-    auto* workspace = pointer(app::stream_k_workspace_index);
+    auto* workspace = needs_peers ? pointer(app::stream_k_workspace_index) : nullptr;
     auto* valid = launch_valid(ir, args);
     const bool wave32 = instruction == matrix_instruction::wmma_32;
     // gfx1250's static identity mapping packs WGM=1 and XCC=1 in the v3 header.
@@ -372,7 +374,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              match(word(app::stream_k_word::iterations_per_wg), ir.getInt32(base_chunk)),
              match(word(app::stream_k_word::grid), workers),
              match(word(app::stream_k_word::tiles), ir.getInt32(tiles)),
-             ir.CreateIsNotNull(ready), ir.CreateIsNotNull(workspace),
+             // A null synchronizer identifies parallel reduction for the native ABI.
+             ir.CreateIsNotNull(ready), needs_peers ? ir.CreateIsNotNull(workspace) : ir.getTrue(),
              ir.CreateICmpULT(workgroup, workers),
          })
         valid = ir.CreateAnd(valid, condition);
@@ -401,11 +404,13 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     auto* checked = region(ir, "stream.k.tree.pair");
     ir.CreateCondBr(valid, checked, done);
     ir.SetInsertPoint(checked);
-    peer = {
-        ir.CreateGEP(ir.getFloatTy(), workspace, ir.getInt32(config.macro_tile[0] * config.macro_tile[1])),
-        ir.CreateGEP(ir.getInt32Ty(), ready, one),
-        parts,
-    };
+    if (needs_peers) {
+        peer = {
+            ir.CreateGEP(ir.getFloatTy(), workspace, ir.getInt32(config.macro_tile[0] * config.macro_tile[1])),
+            ir.CreateGEP(ir.getInt32Ty(), ready, one),
+            parts,
+        };
+    }
     llvm::Value* tile = workgroup;
     llvm::Value* traversal_gsu = ir.getInt32(parts | k0_gsu_encoding.coalesced_k);
     if (tiles > 1) {
@@ -508,7 +513,8 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     constexpr unsigned fragment_elements = mfma_accumulator_elements;
     const auto fragments = config.wave_fragments.size();
     const auto packing = static_cast<unsigned>(config.workspace_packing);
-    const bool vector_access = config.workspace_memory == kernel::stream_k_workspace_memory::packed_vector;
+    const bool vector_access = config.workspace_memory != kernel::stream_k_workspace_memory::scalar;
+    const bool quad_exchange = config.workspace_memory == kernel::stream_k_workspace_memory::packed_quad;
     if (vector_access && packing != 4)
         throw std::invalid_argument("Vector Stream-K memory requires four packed workspace components");
     if (packing != 1 && (config.wave_fragments.columns != 1 || config.wave_fragments.rows != packing ||
@@ -526,10 +532,21 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
         auto* index = ir.getInt32(component);
         auto* first_lane = ir.CreateAnd(lane, ir.getInt32(~(packing - 1)));
         auto* leader = ir.CreateICmpEQ(packed_component, ir.getInt32(0));
-        const auto read_lane = [&](llvm::Value* src, llvm::Value* value) {
-            auto* byte = ir.CreateMul(src, ir.getInt32(sizeof(float)));
-            auto* bits = ir.CreateBitCast(value, ir.getInt32Ty());
-            auto* shuffled = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_ds_bpermute, {}, {byte, bits});
+        const auto read_lane = [&](unsigned quad_lane, llvm::Value* value) {
+            llvm::Value* shuffled;
+            if (quad_exchange) {
+                // Quad-permute packs one two-bit source selector for each destination lane.
+                const auto broadcast = quad_lane * 0x55;
+                auto* bits = ir.CreateBitCast(value, ir.getInt32Ty());
+                shuffled = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_update_dpp, {ir.getInt32Ty()},
+                    {llvm::UndefValue::get(ir.getInt32Ty()), bits, ir.getInt32(broadcast),
+                     ir.getInt32(0xf), ir.getInt32(0xf), ir.getTrue()});
+            } else {
+                auto* src = quad_lane == 0 ? first_lane : ir.CreateAdd(first_lane, ir.getInt32(quad_lane));
+                auto* byte = ir.CreateMul(src, ir.getInt32(sizeof(float)));
+                auto* bits = ir.CreateBitCast(value, ir.getInt32Ty());
+                shuffled = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_ds_bpermute, {}, {byte, bits});
+            }
             return ir.CreateBitCast(shuffled, ir.getFloatTy());
         };
         if (operation != peer_workspace_operation::publish) {
@@ -547,7 +564,7 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
             llvm::Value* shared = llvm::PoisonValue::get(type);
             for (unsigned i = 0; i < packing; ++i) {
                 auto* word = ir.CreateExtractElement(values, ir.getInt32(i));
-                shared = ir.CreateInsertElement(shared, read_lane(first_lane, word), ir.getInt32(i));
+                shared = ir.CreateInsertElement(shared, read_lane(0, word), ir.getInt32(i));
             }
             llvm::Value* partial = ir.CreateExtractElement(shared, packed_component);
             if (operation == peer_workspace_operation::add)
@@ -558,10 +575,8 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
         auto* value = ir.CreateExtractElement(accumulator, index);
         llvm::Value* values = ir.CreateInsertElement(llvm::PoisonValue::get(type), value, ir.getInt32(0));
         // Each group of four neighboring lanes holds one packed workspace slot.
-        for (unsigned i = 1; i < packing; ++i) {
-            auto* src = ir.CreateAdd(first_lane, ir.getInt32(i));
-            values = ir.CreateInsertElement(values, read_lane(src, value), ir.getInt32(i));
-        }
+        for (unsigned i = 1; i < packing; ++i)
+            values = ir.CreateInsertElement(values, read_lane(i, value), ir.getInt32(i));
         auto* publish = region(ir, "stream.k.workspace.vector.publish");
         auto* next = region(ir, "stream.k.workspace.vector.next");
         ir.CreateCondBr(leader, publish, next);
@@ -938,7 +953,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool dynamic_mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool dynamic_queue = dynamic_pair || dynamic_mixed || config.schedule == kernel::tile_schedule::stream_k_dynamic;
     if (static_partials)
-        packed_gsu = ir.getInt32(stream_k_static_parts(config) | k0_gsu_encoding.coalesced_k);
+        packed_gsu = ir.getInt32(config.static_stream_k.workgroups | k0_gsu_encoding.coalesced_k);
     else if (stream_k_launch)
         packed_gsu = ir.getInt32(dynamic_pair ? stream_k_pair_gsu : 1);
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
@@ -1011,7 +1026,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
     const auto staging = gfx90a_k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128
         ? staging_mode::wide_a
-        : gfx90a_k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128_b
+        : k1_register128 && config.operand_copy == kernel::lds_operand_copy::register_128_b
         ? staging_mode::wide_b
         : stream_k_wide128 || k1_register128 ? staging_mode::wide
         : id == kernel::configuration_id::k0 && config.depth_u == 32
@@ -1082,9 +1097,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     auto* acc = emit_reduction(ir, size, launch.lane, a, b, &split, {}, config.ab);
 #endif
     auto* advance = static_tiles.cursor ? region(ir, "stream.k.static.advance") : done;
-    if (static_partials) {
+    if (static_partials && static_stream_k_needs_peers(config)) {
         llvm::BasicBlock *before = nullptr, *output = nullptr;
-        const auto workers = stream_k_static_parts(config);
+        const auto workers = config.static_stream_k.workgroups;
         const auto blocks = config.static_stream_k.blocks_per_tile;
         const auto steps = config.static_stream_k.tiles * blocks;
         const auto max_chunk = (steps + workers - 1) / workers;
@@ -1253,8 +1268,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_static_partials: {
             const bool has_tail = config.static_stream_k.tail_columns || config.static_stream_k.tail_k;
             const bool component_planes = config.static_stream_k.workspace == kernel::wmma_workspace_layout::component_planes;
-            if (config.static_stream_k.strided_batches > 1)
-                symbol = "tensilelite_stream_k_static_wmma_mixed_batched_kk";
+            if (config.static_stream_k.workgroups == 96)
+                symbol = "tensilelite_stream_k_static_wmma_grid96_batched_kk";
+            else if (config.static_stream_k.workgroups == 4096)
+                symbol = "tensilelite_stream_k_static_wmma_grid4096_batched_kk";
+            else if (config.static_stream_k.strided_batches > 1)
+                symbol = static_stream_k_needs_peers(config) ? "tensilelite_stream_k_static_wmma_mixed_batched_kk"
+                                                            : "tensilelite_stream_k_static_wmma_whole_batched_kk";
             else if (config.static_stream_k.tiles == 3)
                 symbol = component_planes ? "tensilelite_stream_k_static_wmma_mixed_whole_kk"
                                           : "tensilelite_stream_k_static_wmma_mixed_whole";

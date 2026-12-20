@@ -97,10 +97,14 @@ constexpr auto make_register128_single_cases(unsigned tile, std::string_view two
     };
 }
 
+constexpr k0_bench::workload aligned_register128_workload(unsigned extent) {
+    return {"aligned-record", extent, extent, 64, 1, 0, 0, 0, 0, -0.5f};
+}
+
 constexpr auto make_register128_timing_cases(unsigned tile, bool a_only) {
     const auto extent = 2 * tile;
     std::array<std::array<k0_bench::workload, 80>, 2> batches{};
-    batches[0].fill({"aligned-record", extent, extent, 64, 1, 0, 0, 0, 0, -0.5f});
+    batches[0].fill(aligned_register128_workload(extent));
     const k0_bench::workload odd_stride = a_only
         ? k0_bench::workload{"odd-a-stride", extent, extent, 64, 1, 1, 0, 0, 0, -0.5f}
         : k0_bench::workload{"odd-b-stride", extent, extent, 64, 1, 0, 1, 0, 0, -0.5f};
@@ -164,20 +168,43 @@ inline constexpr register128_experiment gfx90a_register128{
     gfx90a_register128_cases, gfx90a_mi210_compute_units,
 };
 
-inline constexpr auto gfx90a_register128_five_timing = [] {
+constexpr auto make_register128_operand_timing_cases(unsigned tile, tensilelite::kernel::contiguous_axis b_axis) {
+    const auto extent = 2 * tile;
     std::array<std::array<k0_bench::workload, 80>, 4> cohorts{};
-    cohorts[0] = gfx90a_register128_timing[0];
-    const k0_bench::workload odd_a{"odd-a-stride", 64, 64, 64, 1, 1, 0, 0, 0, -0.5f};
-    const k0_bench::workload odd_b{"odd-b-stride", 64, 64, 64, 1, 0, 1, 0, 0, -0.5f};
-    const k0_bench::workload shifted_a{"shifted-a", 64, 64, 64, 1, 0, 0, 1, 0, -0.5f};
-    const k0_bench::workload shifted_b{"shifted-b", 64, 64, 64, 1, 0, 0, 0, 1, -0.5f};
+    cohorts[0].fill(aligned_register128_workload(extent));
+    const k0_bench::workload odd_a{"odd-a-stride", extent, extent, 64, 1, 1, 0, 0, 0, -0.5f};
+    const k0_bench::workload odd_b{"odd-b-stride", extent, extent, 64, 1, 0, 1, 0, 0, -0.5f};
+    const k0_bench::workload shifted_a{"shifted-a", extent, extent, 64, 1, 0, 0, 1, 0, -0.5f};
+    const k0_bench::workload shifted_b{"shifted-b", extent, extent, 64, 1, 0, 0, 0, 1, -0.5f};
     for (std::size_t i = 0; i < cohorts[1].size(); ++i) {
         cohorts[1][i] = i % 2 ? odd_a : shifted_a;
         cohorts[2][i] = i % 2 ? odd_b : shifted_b;
     }
-    cohorts[3].fill({"k-tail", 64, 64, 65, 1, 4, 4, 0, 0, -0.5f});
+    const auto b_padding = b_axis == tensilelite::kernel::contiguous_axis::reduction ? 4u : 0u;
+    cohorts[3].fill({"k-tail", extent, extent, 65, 1, 4, b_padding, 0, 0, -0.5f});
     return cohorts;
+}
+
+inline constexpr std::array register128_operand_case_names{
+    "aligned-80-records", "unaligned-a-80-records", "unaligned-b-80-records", "k-tail-80-records",
+};
+inline constexpr auto gfx942_register128_four_timing =
+    make_register128_operand_timing_cases(16, gfx942_register128.kernel.operands.b);
+inline constexpr auto gfx942_register128_four_cases = [] {
+    constexpr auto singles = gfx942_register128_singles.size();
+    std::array<register128_case, singles + register128_operand_case_names.size()> cases{};
+    for (std::size_t i = 0; i < singles; ++i)
+        cases[i] = gfx942_register128_cases[i];
+    for (std::size_t i = 0; i < register128_operand_case_names.size(); ++i)
+        cases[singles + i] = {register128_operand_case_names[i], gfx942_register128_four_timing[i], true};
+    return cases;
 }();
+inline constexpr register128_experiment gfx942_register128_four{
+    gfx942_register128.target, gfx942_register128.source_row, gfx942_register128.kernel,
+    gfx942_register128_four_cases, gfx942_register128.replay_compute_units,
+};
+inline constexpr auto gfx90a_register128_five_timing =
+    make_register128_operand_timing_cases(32, gfx90a_register128.kernel.operands.b);
 
 inline constexpr std::array gfx90a_register128_long_checks{
     k0_bench::workload{"aligned-k224", 32, 32, 224, 1, 0, 0, 0, 0, -0.5f},
@@ -185,8 +212,7 @@ inline constexpr std::array gfx90a_register128_long_checks{
 };
 
 inline constexpr auto gfx90a_register128_five_cases = [] {
-    constexpr std::array names{"aligned-80-records", "unaligned-a-80-records",
-                              "unaligned-b-80-records", "k-tail-80-records"};
+    constexpr auto& names = register128_operand_case_names;
     constexpr auto singles = gfx90a_register128_singles.size();
     constexpr auto long_checks = gfx90a_register128_long_checks.size();
     std::array<register128_case, singles + long_checks + names.size()> cases{};
@@ -205,6 +231,16 @@ inline constexpr register128_experiment gfx90a_register128_five{
     gfx90a_register128.target, gfx90a_register128.source_row, gfx90a_register128.kernel,
     gfx90a_register128_five_cases, gfx90a_register128.replay_compute_units,
 };
+
+inline constexpr std::size_t register128_four_arm_count = 4;
+inline constexpr std::size_t register128_four_round_cycle = 12;
+
+constexpr std::size_t register128_four_arm_at(std::size_t round, std::size_t position) {
+    constexpr std::array<std::size_t, register128_four_arm_count> order{0, 1, 3, 2};
+    // Repeat, advance or retreat once from each start to balance adjacent rounds.
+    constexpr std::array<std::size_t, register128_four_round_cycle> starts{0, 0, 1, 1, 2, 2, 3, 3, 0, 3, 2, 1};
+    return (starts[round % starts.size()] + order[position]) % order.size();
+}
 
 inline constexpr std::size_t register128_five_arm_count = 5;
 inline constexpr std::size_t register128_five_round_cycle = 20;

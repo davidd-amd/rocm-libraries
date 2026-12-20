@@ -658,28 +658,30 @@ def verify_gfx942_full_deep_catalog(args, work):
 def verify_gfx942_register128(args, work):
     target = ["--target", "gfx942"]
     emit = [args.program, "--emit-config", "k1", *target, "--output"]
-    baseline, first, second = (work / f"gfx942-k1-{name}.s" for name in ("scalar", "wide", "wide-repeated"))
+    baseline = work / "gfx942-k1-scalar.s"
     subprocess.run([*emit, baseline], check=True)
-    for path in (first, second):
-        subprocess.run([*emit, path, "--lds-copy", "register128"], check=True)
     reference = metadata_contract(assemble(args, baseline, work / "gfx942-k1-scalar.o", target="gfx942"))
-    wide = verify_cdna_pair(args, first, second, reference, 144, 6528, target="gfx942")
-    if b"global_load_dwordx4" not in wide or b"global_load_ushort" not in wide:
-        raise ValueError("gfx942 grouped register128 requires wide loads and a scalar fallback")
     if b"global_load_dwordx4" in baseline.read_bytes():
         raise ValueError("the gfx942 grouped default changed its scalar staging")
 
-    rejected = work / "gfx942-k1-register128-rejected.s"
-    for name, processor, qualifiers in (
-        ("k1", "gfx90a", ()), ("k1", "gfx950", ()), ("k1-32x16-mfma16", "gfx942", ()),
-        ("k1-16x16-mfma16-compact", "gfx942", ()), ("k1", "gfx942", ("--operand-layout", "b-k")),
-        ("k1", "gfx942", ("--cd-format", "f16")), ("k1", "gfx942", ("--depth-u", "64")),
-    ):
-        trial = subprocess.run([args.program, "--emit-config", name, "--target", processor, "--output", rejected,
-                                "--lds-copy", "register128", *qualifiers], capture_output=True)
-        if trial.returncode == 0 or rejected.exists():
-            raise ValueError(f"gfx942 grouped register128 unexpectedly accepted {name}, {processor}, {qualifiers}")
+    for profile, load_sites in (("register128", 6), ("register128-b", 3)):
+        first, second = (work / f"gfx942-k1-{profile}-{kind}.s" for kind in ("first", "repeat"))
+        for path in (first, second):
+            subprocess.run([*emit, path, "--lds-copy", profile], check=True)
+        wide = verify_cdna_pair(args, first, second, reference, 144, 6528, target="gfx942")
+        if wide.count(b"global_load_dwordx4 ") != load_sites or b"global_load_ushort" not in wide:
+            raise ValueError(f"gfx942 grouped {profile} requires the selected wide loads and a scalar fallback")
 
+        rejected = work / "gfx942-k1-register128-rejected.s"
+        for name, processor, qualifiers in (
+            ("k1", "gfx90a", ()), ("k1", "gfx950", ()), ("k1-32x16-mfma16", "gfx942", ()),
+            ("k1-16x16-mfma16-compact", "gfx942", ()), ("k1", "gfx942", ("--operand-layout", "b-k")),
+            ("k1", "gfx942", ("--cd-format", "f16")), ("k1", "gfx942", ("--depth-u", "64")),
+        ):
+            trial = subprocess.run([args.program, "--emit-config", name, "--target", processor, "--output", rejected,
+                                    "--lds-copy", profile, *qualifiers], capture_output=True)
+            if trial.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 grouped {profile} unexpectedly accepted {name}, {processor}, {qualifiers}")
 
 def verify_gfx90a_k1_register128(args, work):
     selector = [args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a", "--output"]

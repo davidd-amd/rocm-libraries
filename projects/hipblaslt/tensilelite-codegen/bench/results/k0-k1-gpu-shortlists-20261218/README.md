@@ -50,6 +50,12 @@ Both alignment cases must pass before any aligned timing samples. The MI210
 five-arm recipe also accepts prefetch 1 and records each prefetch depth
 in its own cohort.
 
+The [gfx942 four-arm staging recipe](../llvm-coverage-20261219/gfx942-k1-four-device.md)
+adds a B-only comparison to the same grouped test. The
+[gfx950 row 165 quad-permute recipe](../llvm-coverage-20261219/gfx950-stream-k-hhs-workspace-quad.md)
+compares both vector workspace implementations with the scalar and
+native controls. Both recipes verify correctness before timing.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

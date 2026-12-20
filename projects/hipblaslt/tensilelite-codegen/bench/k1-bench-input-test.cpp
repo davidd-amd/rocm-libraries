@@ -69,20 +69,22 @@ void check_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route
         check_record(records + prefix + i * stride, inputs[i], packed);
 }
 
-constexpr bool check_five_arm_order() {
-    constexpr auto size = k1_bench::register128_five_arm_count;
-    constexpr auto rounds = k1_bench::register128_five_round_cycle;
-    std::array<std::array<unsigned, size>, size> positions{}, pairs{}, inside_round{};
+constexpr bool check_arm_order(std::size_t size, std::size_t rounds,
+                               std::size_t (*arm_at)(std::size_t, std::size_t)) {
+    constexpr auto max_arms = k1_bench::register128_five_arm_count;
+    std::array<std::array<unsigned, max_arms>, max_arms> positions{}, pairs{}, inside_round{};
     for (std::size_t round = 0; round < rounds; ++round) {
-        std::array<bool, size> seen{};
+        std::array<bool, max_arms> seen{};
         for (std::size_t position = 0; position < size; ++position) {
-            const auto arm = k1_bench::register128_five_arm_at(round, position);
-            if (seen[arm] || arm != k1_bench::register128_five_arm_at(round + rounds, position))
+            const auto arm = arm_at(round, position);
+            if (arm >= size || seen[arm] || arm != arm_at(round + rounds, position))
                 return false;
             seen[arm] = true;
             ++positions[position][arm];
             const auto next = position + 1;
-            const auto successor = k1_bench::register128_five_arm_at(round + next / size, next % size);
+            const auto successor = arm_at(round + next / size, next % size);
+            if (successor >= size)
+                return false;
             ++pairs[arm][successor];
             if (next < size)
                 ++inside_round[arm][successor];
@@ -90,43 +92,51 @@ constexpr bool check_five_arm_order() {
     }
     for (std::size_t i = 0; i < size; ++i)
         for (std::size_t j = 0; j < size; ++j)
-            if (positions[i][j] != 4 || pairs[i][j] != (i == j ? 0u : 5u) ||
-                inside_round[i][j] != (i == j ? 0u : 4u))
+            if (positions[i][j] != rounds / size || pairs[i][j] != (i == j ? 0 : rounds / (size - 1)) ||
+                inside_round[i][j] != (i == j ? 0 : rounds / size))
                 return false;
     return true;
 }
 
-static_assert(check_five_arm_order());
+static_assert(check_arm_order(k1_bench::register128_four_arm_count, k1_bench::register128_four_round_cycle,
+                             k1_bench::register128_four_arm_at));
+static_assert(check_arm_order(k1_bench::register128_five_arm_count, k1_bench::register128_five_round_cycle,
+                             k1_bench::register128_five_arm_at));
 
-void check_five_arm_workloads() {
+void check_operand_workload(const k0_bench::workload& workload, unsigned extent, unsigned expected_k,
+                            std::array<bool, 2> expected_alignment, const k1_bench::catalog_profile& kernel) {
+    k0_bench::problem problem(workload);
+    k0_bench::pack_operands(problem, workload, kernel.operands);
+    const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
+    const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
+                            aligned(problem.args.stride_b, workload.shift_b)};
+    if (actual != expected_alignment || problem.args.m != extent || problem.args.n != extent ||
+        problem.args.k != expected_k)
+        throw std::runtime_error("incorrect dimensions or alignment for grouped staging fixture");
+}
+
+void check_operand_workloads() {
     constexpr std::array alignment{
         std::array{true, true}, std::array{false, true}, std::array{true, false}, std::array{true, true},
     };
-    const auto check = [](const k0_bench::workload& workload, unsigned extent, unsigned expected_k,
-                          std::array<bool, 2> expected_alignment) {
-        k0_bench::problem problem(workload);
-        k0_bench::pack_operands(problem, workload, k1_bench::gfx90a_register128.kernel.operands);
-        const auto aligned = [](unsigned stride, unsigned shift) { return stride % 8 == 0 && shift % 8 == 0; };
-        const std::array actual{aligned(problem.args.stride_a, workload.shift_a),
-                                aligned(problem.args.stride_b, workload.shift_b)};
-        if (actual != expected_alignment || problem.args.m != extent || problem.args.n != extent ||
-            problem.args.k != expected_k)
-            throw std::runtime_error("incorrect dimensions or alignment for gfx90a staging fixture");
+    const auto check_cohorts = [&](std::span<const std::array<k0_bench::workload, 80>> cohorts,
+                                   const k1_bench::catalog_profile& kernel, unsigned extent) {
+        for (std::size_t cohort = 0; cohort < alignment.size(); ++cohort) {
+            const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
+            for (const auto& workload : cohorts[cohort])
+                check_operand_workload(workload, extent, expected_k, alignment[cohort], kernel);
+        }
     };
-    for (std::size_t cohort = 0; cohort < alignment.size(); ++cohort) {
-        const auto expected_k = cohort == alignment.size() - 1 ? 65u : 64u;
-        for (const auto& workload : k1_bench::gfx90a_register128_five_timing[cohort])
-            check(workload, 64, expected_k, alignment[cohort]);
-    }
+    check_cohorts(k1_bench::gfx942_register128_four_timing, k1_bench::gfx942_register128.kernel, 32);
+    check_cohorts(k1_bench::gfx90a_register128_five_timing, k1_bench::gfx90a_register128.kernel, 64);
     const auto& long_checks = k1_bench::gfx90a_register128_long_checks;
-    check(long_checks[0], 32, 224, {true, true});
-    check(long_checks[1], 32, 225, {true, true});
+    check_operand_workload(long_checks[0], 32, 224, {true, true}, k1_bench::gfx90a_register128.kernel);
+    check_operand_workload(long_checks[1], 32, 225, {true, true}, k1_bench::gfx90a_register128.kernel);
 }
-
 }
 
 int main() {
-    check_five_arm_workloads();
+    check_operand_workloads();
     auto check = [](std::span<const k0_bench::workload> workloads, std::span<const unsigned> starts, unsigned total,
                     std::array<unsigned, 2> tile = k1_bench::config.macro_tile) {
         std::vector<k0_bench::launch_args> inputs;

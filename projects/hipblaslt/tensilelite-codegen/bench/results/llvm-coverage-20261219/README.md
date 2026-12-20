@@ -16,12 +16,12 @@ Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
 catalog solution.
 
-The previous full campaign passed 177 CTests with device LTO off
-and 175 with it on, plus all 16 benchmark Python unit tests. The two
+The previous full campaign passed 181 CTests with device LTO off
+and 179 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
 legacy build with LLVM code generation disabled passed all 82 CTests. The
 gfx1250 StaticGrid, gfx950 Stream-K and gfx90a/gfx942 grouped additions
-passed 29 focused CTests in each LTO build.
+passed 35 focused CTests in each LTO build.
 
 ## Shared builders
 
@@ -88,6 +88,12 @@ With 4,096 strided batches, it visits 4,092 whole batches and then
 performs the four Stream-K batches. Each LTO build matches 4,194,304
 native FP16 outputs and both peer workspace planes.
 [Exact Equality launch](gfx1250-static-row246-equality.md)
+
+The same typed scheduler generates the pinned host's workspace-dependent
+grids. Grid 96 uses 393,216 bytes of workspace and writes 64 peer planes.
+The grid-4,096 fallback writes each batch directly to D and leaves the
+peer addresses untouched. Both grids match all native output values.
+[Grid 96](gfx1250-static-row246-grid96.md) · [Grid 4,096](gfx1250-static-row246-grid4096.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -212,6 +218,12 @@ The emitted shuffle and wait counts also rise, so the recipe compares
 both generated kernels with the pinned writer on hardware.
 [Vector workspace evidence](gfx950-stream-k-hhs-workspace-vector.md) · [Device check](gfx950-stream-k-hhs-workspace-device.md)
 
+The quad-permute option keeps the same 128-bit loads and stores and
+reduces static wait sites by 121 in each LTO build. All previous assembly snapshots stay exact,
+and the new arm matches native D and workspace. The four-arm recipe measures this
+option and the DS-permute version on the same inputs.
+[Quad-permute evidence and commands](gfx950-stream-k-hhs-workspace-quad.md)
+
 [HHS row 161](gfx950-stream-k-hhs-row161.md) · [HHS row 174](gfx950-stream-k-hhs-row174.md) · [Typed device check](gfx950-stream-k-typed-device.md)
 
 ```sh
@@ -334,6 +346,12 @@ The 16×16 gfx942 K1 HSS request has an explicit 128-bit operand staging
 setting. CPU traces checked when the wide path runs and when base alignment,
 stride or tails select scalar loads. The default assembly is byte-identical.
 [128-bit staging experiment](gfx942-k1-register128.md) · [Hardware correctness and timing commands](gfx942-k1-register128-device.md)
+
+The B-only option also uses 128-bit loads on the gfx942 16×16 HSS
+geometry. Its B axis is contiguous in N, so it reuses the existing LDS
+write layout. The matched hardware comparison includes native, scalar,
+B-only and the existing A+B option.
+[Correctness evidence](gfx942-k1-b-only.md) · [Four-arm commands](gfx942-k1-four-device.md)
 
 The 32×32 gfx90a K1 HSS K/K request uses the same 128-bit staging
 guard for A. Consecutive B slots in LDS have strided global addresses

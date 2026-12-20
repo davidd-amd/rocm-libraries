@@ -3435,18 +3435,28 @@ void check_gfx1250_static_cross_tile(const char* profile, const char* image, con
               << " exact FP32 workspace slots, untouched owner plane, reset flags and guards\n";
 }
 
+enum class equality_peer_buffers { mapped, unmapped, null_synchronizer, reject_null_synchronizer };
+
 void check_gfx1250_static_row246_equality(const char* profile, const char* image, const char* symbol,
-                                          unsigned grid, bool bad_batch_stride)
+                                          unsigned grid, bool bad_batch_stride,
+                                          equality_peer_buffers peers)
 {
+    const bool omit_peer_buffers = peers != equality_peer_buffers::mapped;
+    const bool reject_null_synchronizer = peers == equality_peer_buffers::reject_null_synchronizer;
+    const bool null_synchronizer = reject_null_synchronizer || peers == equality_peer_buffers::null_synchronizer;
     constexpr unsigned m = 32, n = 32, k = 192, batches = 4096, threads = 128, k_step = 64;
     constexpr unsigned tile_values = m * n, batch_a = m * k, batch_b = n * k;
     constexpr std::uint64_t flags_address = 0x800000, workspace_address = 0x900000;
     constexpr std::uint32_t guard = 0x5a5aa5a5;
     constexpr float poison = -321.0f;
     constexpr auto format = matrix_storage::f16;
-    const bool mixed_split = grid == 3;
-    const unsigned sk_tiles = mixed_split ? 4 : 2;
+    const unsigned sk_tiles = std::min(grid + batches % grid, batches);
+    if ((3 * sk_tiles) % grid)
+        throw std::invalid_argument("The Equality fixture needs an evenly divided Stream-K interval");
     const unsigned iterations = 3 * sk_tiles / grid;
+    const unsigned dp_tiles = batches - sk_tiles;
+    const auto producer_start = [&](unsigned rank) { return rank * iterations; };
+    const auto publishes = [&](unsigned rank) { return producer_start(rank) % 3 != 0; };
     k0_bench::launch_args packet{};
     packet.m = m;
     packet.n = n;
@@ -3470,12 +3480,15 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
     const tensilelite::stream_k::words schedule{3, 0xaaaaaaabu, 1, iterations, grid, sk_tiles};
     constexpr std::uint32_t identity_mapping = (1u << 10) | 1u;
     const auto bytes = k0_bench::stream_k::pack_launch(packet, std::as_bytes(std::span(&schedule, 1)),
-                                                      grid, identity_mapping, flags_address, workspace_address);
-    if (bad_batch_stride) {
+                                                      grid, identity_mapping, null_synchronizer ? 0 : flags_address,
+                                                      omit_peer_buffers ? 0 : workspace_address);
+    if (bad_batch_stride || reject_null_synchronizer) {
         simulate(profile, [&](const auto&, const auto&, const auto& dispatch) {
             dispatch({image, symbol, grid, threads, bytes});
         });
-        std::cout << "row246 Equality rejected the noncompact A batch stride without data access\n";
+        std::cout << "row246 Equality rejected "
+                  << (bad_batch_stride ? "the noncompact A batch stride" : "the null synchronizer")
+                  << " without data access\n";
         return;
     }
 
@@ -3513,15 +3526,22 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
     }
     std::vector<float> workspace(grid * tile_values + 4, poison);
     std::vector<std::uint32_t> flags(grid + 2, guard);
-    if (mixed_split)
-        std::fill(flags.begin() + 1, flags.begin() + grid, 0u);
+    unsigned producers = 0;
+    for (unsigned rank = 0; rank < grid; ++rank) {
+        if (publishes(rank)) {
+            flags[rank] = 0;
+            ++producers;
+        }
+    }
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
         upload(std::as_bytes(std::span(a)), packet.a);
         upload(std::as_bytes(std::span(b)), packet.b);
         upload(std::as_bytes(std::span(c)), packet.c);
         upload(std::as_bytes(std::span(d)), packet.d);
-        upload(std::as_bytes(std::span(workspace)), workspace_address);
-        upload(std::as_bytes(std::span(flags)), flags_address);
+        if (!omit_peer_buffers) {
+            upload(std::as_bytes(std::span(workspace)), workspace_address);
+            upload(std::as_bytes(std::span(flags)), flags_address);
+        }
         dispatch({image, symbol, grid, threads, bytes});
         std::size_t mismatches = 0;
         for (unsigned batch = 0; batch < batches; ++batch) {
@@ -3544,20 +3564,23 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
         for (unsigned i = batches * tile_values; i < d.size(); ++i)
             if (read_output(read, packet.d + 2 * i, format) != poison)
                 throw std::runtime_error("row246 output guard changed");
-        for (unsigned slot = 0; slot < workspace.size(); ++slot) {
+        for (unsigned slot = 0; !omit_peer_buffers && slot < workspace.size(); ++slot) {
             const unsigned rank = slot / tile_values;
             float expected = poison;
-            if (mixed_split && rank != 0 && rank < grid) {
+            if (rank < grid && publishes(rank)) {
+                const unsigned flat_start = producer_start(rank);
+                const unsigned batch = dp_tiles + flat_start / 3;
                 const auto [row, col] = row246_workspace_coordinates(slot % tile_values);
-                expected = rank == 1 ? contribution(batches - 3, 1, row, col) + contribution(batches - 3, 2, row, col)
-                                     : contribution(batches - 2, 2, row, col);
+                expected = 0;
+                for (unsigned block = flat_start % 3; block < 3; ++block)
+                    expected += contribution(batch, block, row, col);
             }
             const auto actual = read(workspace_address + 4 * slot);
             if (actual != expected)
                 throw std::runtime_error("row246 Equality workspace slot " + std::to_string(slot) +
                                          " expected " + std::to_string(expected) + " got " + std::to_string(actual));
         }
-        for (unsigned i = 0; i < flags.size(); ++i)
+        for (unsigned i = 0; !omit_peer_buffers && i < flags.size(); ++i)
             if (std::bit_cast<std::uint32_t>(read(flags_address + 4 * i)) != flags[i])
                 throw std::runtime_error("row246 Equality flag " + std::to_string(i) + " failed its reset or guard check");
         if (mismatches)
@@ -3565,7 +3588,8 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
     }, ROCJITSU_CODE_TARGET_GFX1250, false, 60000000);
     std::cout << "row246 Equality fixed grid " << grid << " matched " << batches * tile_values
               << " exact FP16 cells across " << batches - sk_tiles << " DP and " << sk_tiles
-              << " Stream-K batches, " << (mixed_split ? 2 * tile_values : 0) << " exact written workspace slots, flags and guards\n";
+              << " Stream-K batches, " << producers * tile_values << " exact written workspace slots"
+              << (omit_peer_buffers ? ", workspace and flags unmapped, D guards intact\n" : ", flags and guards\n");
 }
 
 }
@@ -3574,12 +3598,35 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if (argc == 5 && (command == "--gfx1250-row246-equality-grid3" ||
-                         command == "--gfx1250-row246-equality-grid2" ||
-                         command == "--gfx1250-row246-equality-reject")) {
-            check_gfx1250_static_row246_equality(argv[1], argv[2], argv[3], command.ends_with("grid2") ? 2 : 3,
-                                                  command.ends_with("-reject"));
-            return 0;
+        struct row246_equality_replay {
+            std::string_view mode;
+            unsigned grid;
+            equality_peer_buffers buffers = equality_peer_buffers::mapped;
+            bool invalid_a_stride = false;
+        };
+        constexpr std::array equality_profiles{
+            row246_equality_replay{"--gfx1250-row246-equality-grid3", 3},
+            row246_equality_replay{"--gfx1250-row246-equality-default-96", 96},
+            row246_equality_replay{"--gfx1250-row246-equality-default-96-reject", 96, equality_peer_buffers::mapped, true},
+            row246_equality_replay{"--gfx1250-row246-equality-no-workspace", 4096, equality_peer_buffers::unmapped},
+            row246_equality_replay{"--gfx1250-row246-equality-no-workspace-null-synchronizer", 4096,
+                                   equality_peer_buffers::null_synchronizer},
+            row246_equality_replay{"--gfx1250-row246-equality-no-workspace-reject-null-synchronizer", 4096,
+                                   equality_peer_buffers::reject_null_synchronizer},
+            row246_equality_replay{"--gfx1250-row246-equality-grid2", 2},
+            row246_equality_replay{"--gfx1250-row246-equality-grid2-unmapped", 2, equality_peer_buffers::unmapped},
+            row246_equality_replay{"--gfx1250-row246-equality-grid2-null-synchronizer", 2, equality_peer_buffers::null_synchronizer},
+            row246_equality_replay{"--gfx1250-row246-equality-grid2-reject-null-synchronizer", 2,
+                                   equality_peer_buffers::reject_null_synchronizer},
+            row246_equality_replay{"--gfx1250-row246-equality-reject", 3, equality_peer_buffers::mapped, true},
+        };
+        if (argc == 5) {
+            const auto fixture = std::ranges::find(equality_profiles, command, &row246_equality_replay::mode);
+            if (fixture != equality_profiles.end()) {
+                check_gfx1250_static_row246_equality(argv[1], argv[2], argv[3], fixture->grid,
+                                                     fixture->invalid_a_stride, fixture->buffers);
+                return 0;
+            }
         }
         struct static_cross_tile_replay {
             std::string_view mode;
@@ -3992,8 +4039,9 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases" ||
-                          mode == "--gfx90a-k1-register128-five-cases")) {
-            const auto& experiment = mode == "--gfx90a-k1-register128-five-cases" ? k1_bench::gfx90a_register128_five
+                          mode == "--gfx90a-k1-register128-five-cases" || mode == "--gfx942-k1-register128-four-cases")) {
+            const auto& experiment = mode == "--gfx942-k1-register128-four-cases" ? k1_bench::gfx942_register128_four
+                : mode == "--gfx90a-k1-register128-five-cases" ? k1_bench::gfx90a_register128_five
                 : mode == "--gfx942-k1-register128-cases" ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
             const auto& profile = experiment.kernel;
             for (const auto& fixture : experiment.cases)

@@ -348,7 +348,38 @@ struct stream_k_pair {
     }
 };
 
-enum class stream_k_comparison { part_counts, four_part_variants, combined_variants, workspace_vectors };
+enum class stream_k_comparison {
+    part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad,
+};
+
+constexpr auto row165_workspace_order = [] {
+    constexpr std::array starts{0u, 0u, 1u, 1u, 2u, 2u, 3u, 3u, 0u, 3u, 2u, 1u};
+    constexpr std::array offsets{0u, 1u, 3u, 2u};
+    std::array<std::array<unsigned, offsets.size()>, starts.size()> order{};
+    for (std::size_t round = 0; round < starts.size(); ++round)
+        for (std::size_t position = 0; position < offsets.size(); ++position)
+            order[round][position] = (starts[round] + offsets[position]) % offsets.size();
+    return order;
+}();
+
+static_assert([] {
+    // Include the boundary from the previous cycle when counting predecessors.
+    std::array<std::array<unsigned, 4>, 4> positions{}, predecessors{};
+    auto previous = row165_workspace_order.back().back();
+    for (const auto& order : row165_workspace_order) {
+        for (std::size_t position = 0; position < order.size(); ++position) {
+            const auto arm = order[position];
+            ++positions[arm][position];
+            ++predecessors[previous][arm];
+            previous = arm;
+        }
+    }
+    for (std::size_t from = 0; from < predecessors.size(); ++from)
+        for (std::size_t to = 0; to < predecessors[from].size(); ++to)
+            if (positions[from][to] != 3 || predecessors[from][to] != (from == to ? 0u : 4u))
+                return false;
+    return true;
+}());
 
 struct stream_k_arm {
     std::string_view label;
@@ -432,13 +463,14 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
 
     const bool fixed_parts = comparison != stream_k_comparison::part_counts;
     const bool combined = comparison == stream_k_comparison::combined_variants;
-    const bool workspace_vectors = comparison == stream_k_comparison::workspace_vectors;
+    const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
+    const bool row165 = workspace_quad || comparison == stream_k_comparison::workspace_vectors;
     std::deque<stream_k_pair> pairs;
     const std::span<const unsigned> selected_counts = catalog_parts
         ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
         pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address(), formats, operands);
-    if (workspace_vectors) {
+    if (row165) {
         const auto residue = pairs.front().workspace.address() % 16;
         const auto expected = test.workspace == k0_bench::stream_k::workspace_alignment::offset4
             ? sizeof(float) : 0;
@@ -456,10 +488,16 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     const std::array<stream_k_arm, 3> workspace_arms{{
         {"original", kernels[0]}, {"scalar-workspace", kernels[1]}, {"vector-workspace", kernels[2]},
     }};
+    const std::array<stream_k_arm, 4> workspace_quad_arms{{
+        {"original", kernels[0]}, {"scalar-workspace", kernels[1]},
+        {"ds-vector-workspace", kernels[2]}, {"dpp-vector-workspace", kernels[3]},
+    }};
     std::span<const stream_k_arm> variant_arms(four_part_arms);
     if (combined)
         variant_arms = combined_arms;
-    else if (workspace_vectors)
+    else if (workspace_quad)
+        variant_arms = workspace_quad_arms;
+    else if (row165)
         variant_arms = workspace_arms;
     const auto part_count_arms = [&](const stream_k_pair& pair) {
         return std::array{stream_k_arm{"original", kernels[0]}, stream_k_arm{"llvm", kernels[pair.parts - 1]}};
@@ -551,17 +589,21 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
             return;
         float milliseconds{};
         check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop),
-              workspace_vectors ? "measure row 165 Stream-K" : "measure row 162 Stream-K");
+              row165 ? "measure row 165 Stream-K" : "measure row 162 Stream-K");
         if (!std::isfinite(milliseconds) || milliseconds <= 0)
-            throw std::runtime_error(workspace_vectors ? "invalid row 165 timing" : "invalid row 162 timing");
-        const auto record = workspace_vectors ? "row165_workspace_sample"
+            throw std::runtime_error(row165 ? "invalid row 165 timing" : "invalid row 162 timing");
+        const auto record = row165 ? "row165_workspace_sample"
             : combined ? "row162_combined_sample" : fixed_parts ? "row162_four_sample" : "row162_sample";
         std::cout << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
     };
     for (int round = -warmups; round < rounds; ++round) {
         const auto index = static_cast<std::size_t>(static_cast<std::int64_t>(round) + warmups);
-        if (combined || workspace_vectors) {
+        if (workspace_quad) {
+            const auto& order = row165_workspace_order[index % row165_workspace_order.size()];
+            for (std::size_t position = 0; position < order.size(); ++position)
+                sample(pairs.front(), variant_arms[order[position]], round, position);
+        } else if (combined || row165) {
             // The full cycle balances both positions and predecessors, including between rounds.
             constexpr std::array combined_order{
                 std::array{0u, 1u, 2u}, std::array{0u, 2u, 1u}, std::array{2u, 1u, 0u},
@@ -618,11 +660,16 @@ hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const 
 int run_stream_k_comparison(int argc, char** argv, stream_k_comparison comparison) {
     const bool fixed_parts = comparison != stream_k_comparison::part_counts;
     const bool combined = comparison == stream_k_comparison::combined_variants;
+    const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_vectors = comparison == stream_k_comparison::workspace_vectors;
+    const bool row165 = workspace_quad || workspace_vectors;
     const bool three_arms = combined || workspace_vectors;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
     const int verify_argc = three_arms ? 7 : 8;
     if ((action != "verify" || argc != verify_argc) && (action != "time" || argc != verify_argc + 2)) {
+        if (workspace_quad)
+            throw std::invalid_argument(
+                "expected --stream-k-row165-workspace-quad verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR DS_VECTOR DPP_VECTOR [WARMUPS ROUNDS]");
         if (workspace_vectors)
             throw std::invalid_argument(
                 "expected --stream-k-row165-workspace verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR VECTOR [WARMUPS ROUNDS]");
@@ -645,15 +692,18 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     const int rounds = action == "time" ? read_count(argv[verify_argc + 1]) : 0;
     if (action == "time" && rounds == 0)
         throw std::invalid_argument("Stream-K timing requires at least one round");
-    if (workspace_vectors && std::string_view(argv[4]).empty())
+    if (workspace_quad && action == "time"
+        && (!warmups || warmups % row165_workspace_order.size() || rounds % row165_workspace_order.size()))
+        throw std::invalid_argument("row 165 four-arm timing requires positive multiples of 12 for warmups and rounds");
+    if (row165 && std::string_view(argv[4]).empty())
         throw std::invalid_argument("row 165 verification requires the original kernel symbol");
 
-    select_stream_k_device(workspace_vectors);
+    select_stream_k_device(row165);
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
-    const auto* split4_symbol = workspace_vectors ? "tensilelite_stream_k5_split4_depth128_128x32_hhs"
-                                                  : "tensilelite_stream_k5_split4_depth128";
+    const auto* split4_symbol = row165 ? "tensilelite_stream_k5_split4_depth128_128x32_hhs"
+                                      : "tensilelite_stream_k5_split4_depth128";
     const std::array<const char*, 4> symbols{
         argv[4],
         fixed_parts ? split4_symbol : "tensilelite_stream_k5_split2_depth128",
@@ -664,8 +714,8 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     std::array<hipFunction_t, 4> kernels{};
     const auto image_count = three_arms ? 3u : 4u;
     for (std::size_t i = 0; i < image_count; ++i)
-        kernels[i] = load_stream_k_image(hip, images[i], symbols[i], workspace_vectors);
-    if (workspace_vectors) {
+        kernels[i] = load_stream_k_image(hip, images[i], symbols[i], row165);
+    if (row165) {
         constexpr auto& profile = k0_bench::stream_k::row165;
         const auto run = [&](const k0_bench::stream_k::verification_case& test, int repetitions, int samples) {
             run_stream_k_case(hip, kernels, test, repetitions, samples, comparison, profile.parts,
@@ -904,6 +954,8 @@ int run(int argc, char** argv) {
         return run_stream_k_catalog(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row165-workspace")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::workspace_vectors);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row165-workspace-quad")
+        return run_stream_k_comparison(argc, argv, stream_k_comparison::workspace_quad);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::part_counts);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")

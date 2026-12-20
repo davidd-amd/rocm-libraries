@@ -56,6 +56,11 @@ llvm::Value* lds_bank(ir_builder& ir, const OrdinaryLdsLayout& layout,
 namespace {
 
 using prefetched_tile = std::array<std::vector<llvm::Value*>, 2>;
+
+bool groups_b_by_k(const kernel::configuration& config) {
+    return config.operands.b == kernel::contiguous_axis::reduction &&
+        kernel::explicit_register_128_b_copy(config.operand_copy);
+}
 using staging_widths = std::array<unsigned, 2>;
 constexpr staging_widths scalar_widths{1, 1};
 struct lds_copy_destination {
@@ -134,7 +139,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
         const auto elements_per_load = widths[side];
         const auto elements_per_step = config.max_workgroup_size * elements_per_load;
         const bool scalar = elements_per_load == 1;
-        const bool b_k_group = side == 1 && !scalar && kernel::register_128_b_k_copy(config.operand_copy);
+        const bool b_k_group = side == 1 && !scalar && groups_b_by_k(config);
         const bool k_in_minor = side == 0 || b_k_group;
         const auto group_width = b_k_group ? depth : width;
         if (group_width % elements_per_load || elements % elements_per_load
@@ -250,7 +255,7 @@ void publish_lds(ir_builder& ir, const kernel::configuration& config,
             const auto group = begin_staged_group(ir, workitem, (elements - first) / widths[side],
                                                   config.max_workgroup_size);
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
-            if (side == 1 && widths[side] > 1 && kernel::register_128_b_k_copy(config.operand_copy)) {
+            if (side == 1 && widths[side] > 1 && groups_b_by_k(config)) {
                 // B is grouped by K in registers and stored by column in LDS.
                 auto* depth = ir.getInt32(config.depth_u);
                 const auto columns = config.macro_tile[1];

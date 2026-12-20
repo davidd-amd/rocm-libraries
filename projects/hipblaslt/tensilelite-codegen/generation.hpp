@@ -28,7 +28,7 @@ struct split_workspace_layout {
 };
 enum class stream_k_part_count : unsigned { two = 2, three = 3, four = 4 };
 enum class stream_k_workspace_packing : unsigned { scalar = 1, vector2 = 2, vector4 = 4 };
-enum class stream_k_workspace_memory { scalar, packed_vector };
+enum class stream_k_workspace_memory { scalar, packed_vector, packed_quad };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
@@ -36,12 +36,12 @@ enum class lds_operand_copy {
     ordinary, register_32, direct_32, register_128, direct_128, interleaved_128, register_128_b, register_128_ab
 };
 
-constexpr bool register_128_b_k_copy(lds_operand_copy copy) {
+constexpr bool explicit_register_128_b_copy(lds_operand_copy copy) {
     return copy == lds_operand_copy::register_128_b || copy == lds_operand_copy::register_128_ab;
 }
 
 constexpr bool register_128_copy(lds_operand_copy copy) {
-    return copy == lds_operand_copy::register_128 || register_128_b_k_copy(copy);
+    return copy == lds_operand_copy::register_128 || explicit_register_128_b_copy(copy);
 }
 
 constexpr bool direct_lds_copy(lds_operand_copy copy) {
@@ -119,6 +119,7 @@ struct static_stream_k_extent {
     wmma_workspace_layout workspace = wmma_workspace_layout::row_vectors;
     unsigned strided_batches = 1;
     unsigned blocks_per_tile = 4;
+    unsigned workgroups = 2;
 
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };
