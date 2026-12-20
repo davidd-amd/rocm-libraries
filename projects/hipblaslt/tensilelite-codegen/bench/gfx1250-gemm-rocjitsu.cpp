@@ -2949,6 +2949,27 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     return {cells, padding};
 }
 
+void check_gfx90a_grouped_launches(const char* profile, const char* image, const char* symbol,
+                                   std::span<const k0_bench::workload> workloads,
+                                   grouped_replay_options options, bool m_multiple_of_eight) {
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        check_grouped(profile, image, symbol, workloads, route, options);
+        auto prefix = options;
+        prefix.mapping = grouped_mapping{7, 8, {1, 0}};
+        check_grouped(profile, image, symbol, workloads, route, prefix);
+        auto fault = options;
+        fault.mode = grouped_case::wrong_second_a;
+        auto shifted_a_controls = std::array{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
+        if (m_multiple_of_eight)
+            shifted_a_controls[1].m = 24;
+        check_grouped(profile, image, symbol, shifted_a_controls, route, fault);
+        if (options.packet == k1_bench::argument_packet::full) {
+            fault.mode = grouped_case::wrong_second_bias;
+            check_grouped(profile, image, symbol, workloads.first(2), route, fault);
+        }
+    }
+}
+
 void check_grouped_bundle_fixtures(const char* profile, const char* image, const char* symbol,
                                    std::array<unsigned, 2> tile, rj_code_target_id_t target,
                                    operand_layout layout = {}, replay_precision precision = {})
@@ -4819,6 +4840,38 @@ int main(int argc, char** argv)
             }
             return 0;
         }
+        if (mode == "--gfx90a-k1-128x32" && argc == 8) {
+            const std::string_view cd = argv[5];
+            const std::string_view packet = argv[6];
+            const std::string_view source = argv[7];
+            const bool compact = packet == "compact";
+            const bool aligned_m = source == "176";
+            if ((cd != "f16" && cd != "f32") || (packet != "full" && !compact) ||
+                (source != "88" && !aligned_m))
+                throw std::invalid_argument("expected --gfx90a-k1-128x32 f16|f32 full|compact 88|176");
+            constexpr std::array tile{128u, 32u};
+            constexpr auto workgroup_word = 8u | (1u << 16) | (110u << 22);
+            static_assert(workgroup_word == 0x1b810008);
+            const std::array workloads{
+                k0_bench::workload{"128x32 WGM8 stripe and remainder", aligned_m ? 136u : 129u, 293, 65,
+                    1, 1, 3, 0, 0, -0.5f, 0.5f},
+                k0_bench::workload{"128x32 long reduction and tail", aligned_m ? 136u : 129u, 29, 195,
+                    1, 5, 2, 0, 0, 0.25f, -0.5f},
+                k0_bench::workload{"128x32 batched edges", aligned_m ? 120u : 127u, 39, 63,
+                    2, 2, 5, 0, 0, 0.5f, 0.25f},
+            };
+            const grouped_replay_options options{
+                .mode = compact ? grouped_case::gemm : grouped_case::mixed_epilogues,
+                .high_addresses = true, .tile = tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
+                .operands = parse_operand_layout("a-free-b-k"), .output = parse_precision("f16", cd).output,
+                .workgroup_word = workgroup_word, .verify_record_workspace = true,
+                .verify_output_bytes = true,
+                .packet = compact ? k1_bench::argument_packet::compact : k1_bench::argument_packet::full,
+                .matrix_extent = 32,
+            };
+            check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, aligned_m);
+            return 0;
+        }
         if (mode == "--gfx90a-k1-next" && argc == 9) {
             const std::string_view cd = argv[5];
             const std::string_view depth_option = argv[6];
@@ -4858,22 +4911,7 @@ int main(int argc, char** argv)
                 .matrix_extent = wide ? 32u : 16u,
                 .wave_fragments = {tall ? 2u : 1u, long_n ? 2u : 1u},
             };
-            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
-                check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
-                auto prefix = options;
-                prefix.mapping = grouped_mapping{7, 8, {1, 0}};
-                check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
-                auto fault = options;
-                fault.mode = grouped_case::wrong_second_a;
-                auto shifted_a_controls = std::array{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
-                if (!wide && !paired)
-                    shifted_a_controls[1].m = 24;
-                check_grouped(argv[1], argv[2], argv[3], shifted_a_controls, route, fault);
-                if (!compact) {
-                    fault.mode = grouped_case::wrong_second_bias;
-                    check_grouped(argv[1], argv[2], argv[3], std::span{workloads}.first(2), route, fault);
-                }
-            }
+            check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, !wide && !paired);
             return 0;
         }
         if (mode == "--gfx942-k1-k-k-wgm8" && argc == 6) {
@@ -4923,9 +4961,12 @@ int main(int argc, char** argv)
             const std::string_view depth_option = argv[6];
             const auto tile = k1_replay_tile(argv[7], true);
             const bool padded = argc == 9 && std::string_view(argv[8]) == "writer-slack";
-            if ((cd != "f16" && cd != "f32") || (argc == 9 && !padded) ||
+            const bool pinned_grid = argc == 9 && std::string_view(argv[8]) == "grid-based" &&
+                both_reduction && tile == std::array{16u, 16u} && depth_option == "32";
+            if ((cd != "f16" && cd != "f32") || (argc == 9 && !padded && !pinned_grid) ||
                 (depth_option != "32" && depth_option != "64" && depth_option != "128"))
-                throw std::invalid_argument("expected --gfx942-k1-source-swap f16|f32 32|64|128 TILE [writer-slack]");
+                throw std::invalid_argument("expected --gfx942-k1-source-swap f16|f32 32|64|128 TILE [writer-slack], "
+                    "or --gfx942-k1-k-k f16|f32 32 16x16 grid-based");
             const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
             const auto [m, n] = tile;
             std::array workloads{
@@ -4940,22 +4981,32 @@ int main(int argc, char** argv)
                 workloads[1].k = 12 * depth + 3;
                 workloads[2].batches = 2;
             }
+            if (pinned_grid) {
+                // Cover one full 304-group chunk and one partial chunk.
+                workloads[0].m = m + 1;
+                workloads[0].n = 1;
+                workloads[0].batches = 180;
+                workloads[0].k = 7;
+            }
             const auto padding = padded ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
             const grouped_replay_options options{
                 .mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
                 .target = ROCJITSU_CODE_TARGET_GFX942,
                 .operands = parse_operand_layout(both_reduction ? "b-k" : "a-free-b-k"),
-                .output = parse_precision("f16", cd).output, .workgroup_word = (wgm8 ? 8u | (k1_bench::gfx942_mi300x_compute_units << 22) : 1u)
-                    | (1u << 16),
+                .output = parse_precision("f16", cd).output,
+                .workgroup_word = (wgm8 ? 8u : 1u) | ((pinned_grid ? 8u : 1u) << 16) |
+                    ((wgm8 || pinned_grid ? k1_bench::gfx942_mi300x_compute_units : 0u) << 22),
                 .verify_record_workspace = true, .operand_padding = padding, .verify_output_bytes = true,
                 .stagger_word = mode == "--gfx942-k1-source-swap-stagger8" ? (8u | (1u << 13)) : 0u,
-                .preserve_workgroup_word = wgm8
+                .preserve_workgroup_word = wgm8 || pinned_grid
             };
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
-                if (wgm8) {
+                if (wgm8 || pinned_grid) {
                     auto prefix = options;
-                    prefix.mapping = grouped_mapping{7, 8, {1, 0}};
+                    prefix.mapping = pinned_grid
+                        ? grouped_mapping{311, 1, {8, k1_bench::gfx942_mi300x_compute_units}}
+                        : grouped_mapping{7, 8, {1, 0}};
                     check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
                 }
                 auto fault = options;
@@ -5418,7 +5469,7 @@ int main(int argc, char** argv)
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
-                "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | "
+                "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | --gfx942-k1-k-k CD 32 16x16 grid-based | "
                 "--gfx942-k1-k-k-wgm8 TILE | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "

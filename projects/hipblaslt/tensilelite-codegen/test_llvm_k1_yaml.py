@@ -668,6 +668,7 @@ def verify_gfx942_full_deep_catalog(args, work):
                                  scheduled_swap=True)
     verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, a_free=False)
     verify_gfx942_kk_native_aliases(args, work, common, reference)
+    verify_gfx942_kk_gridbased_aliases(args, work, common, reference)
     verify_gfx942_kn_source_swap(args, work, common, reference)
 
 
@@ -1104,6 +1105,62 @@ def verify_gfx942_kk_native_aliases(args, work, full, reference):
                 raise ValueError(f"gfx942 K/K alias {index} admitted {after.strip()}")
 
 
+def verify_gfx942_kk_gridbased_aliases(args, work, full, reference):
+    defaults = (full.split("Solutions:", 1)[0].replace("LibraryType: FreeSize", "LibraryType: GridBased")
+                .replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+                .replace("DepthU: 64", "DepthU: 32").replace("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8")
+                .replace("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 4")
+                .replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4"))
+    path = work / "gfx942-k1-kk-gridbased.yaml"
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    abi = ["--launch-abi", "standalone-v3", "--solution-index", "0"]
+    for cd, uid, suffix in (("f32", "0uR2wA8ZhsB9", ""), ("f16", "0uR2w9zQbxV3", "-hhs")):
+        header = defaults if cd == "f32" else defaults.replace("DestDataType: 0", "DestDataType: 4").replace(
+            "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+        fixture = header + f"""Solutions:
+- SolutionIndex: 0
+  SolutionUID: {uid}
+  MacroTile0: 16
+  MacroTile1: 16
+  WorkGroup: [16, 4, 1]
+  NumThreads: 64
+  MIWaveGroup: [1, 1]
+  StoreVectorWidth: 4
+  ActivationFuncCall: true
+"""
+        configuration = f"k1-16x16-mfma16{suffix}-k-k"
+        path.write_text(fixture)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        if (row.get("status"), row.get("configuration"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis")) != (
+                "accepted", configuration, "K", "K"):
+            raise ValueError(f"gfx942 GridBased {cd} row 0 selected the wrong contract: {row!r}")
+        selected, named, refused = (work / f"gfx942-kk-gridbased-{cd}-{kind}.s"
+                                    for kind in ("catalog", "named", "refused"))
+        subprocess.run([*emit, selected, *abi], check=True)
+        subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx942", "--output", named],
+                       check=True)
+        metadata = {
+            **reference,
+            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                     for field in reference["args"]],
+        }
+        verify_cdna_pair(args, selected, named, metadata, 144, 6528, target="gfx942")
+        bad_abi = subprocess.run([*emit, refused, "--launch-abi", "standalone-v3-104"], capture_output=True)
+        if bad_abi.returncode == 0 or refused.exists():
+            raise ValueError("gfx942 GridBased K/K alias admitted the compact ABI")
+        for before, after in ((uid, "unsupported"), ("LibraryType: GridBased", "LibraryType: FreeSize"),
+                              ("WorkGroupMappingXCC: 8", "WorkGroupMappingXCC: 1"),
+                              ("WorkGroupMappingXCCGroup: -1", "WorkGroupMappingXCCGroup: 304"),
+                              ("StoreVectorWidth: 4", "StoreVectorWidth: 1"),
+                              ("GlobalReadVectorWidthB: 4", "GlobalReadVectorWidthB: 8"),
+                              ("GlobalSplitU: 1", "GlobalSplitU: 2"),
+                              ("ActivationFuncCall: true", "ActivationFuncCall: false")):
+            path.write_text(fixture.replace(before, after))
+            failure = subprocess.run([*emit, refused, *abi], capture_output=True)
+            if failure.returncode == 0 or refused.exists():
+                raise ValueError(f"gfx942 GridBased K/K alias admitted {after!r}")
+
+
 def verify_gfx942_kn_source_swap(args, work, full, reference):
     base = full.split("Solutions:", 1)[0]
     path = work / "gfx942-k1-kn-source-swap.yaml"
@@ -1503,6 +1560,22 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
          "K", "K", (16, 128, 16, 16, 1, 2)),
         (170, "0uTnqGnTEW98", 64, "f32", False, "k1-16x128-mfma16-k-k-depth64",
          "K", "K", (16, 128, 16, 16, 1, 2)),
+        (88, "0uTnqGhUWjC9", 64, "f16", True, "k1-128x32-mfma-32x32x8-a-m-b-k-hhs-compact",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (176, "0uTnqGhX6Ifi", 64, "f16", True, "k1-128x32-mfma-32x32x8-a-m-b-k-hhs-compact",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (88, "0uTnqGg9SNAg", 64, "f16", False, "k1-128x32-mfma-32x32x8-a-m-b-k-hhs",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (176, "0uTnqGgAd5DT", 64, "f16", False, "k1-128x32-mfma-32x32x8-a-m-b-k-hhs",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (88, "0uTnqGiumASw", 64, "f32", True, "k1-128x32-mfma-32x32x8-a-m-b-k-compact",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (176, "0uTnqGixPoPk", 64, "f32", True, "k1-128x32-mfma-32x32x8-a-m-b-k-compact",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (88, "0uTnqGhaa2V4", 64, "f32", False, "k1-128x32-mfma-32x32x8-a-m-b-k",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
+        (176, "0uTnqGhcySUF", 64, "f32", False, "k1-128x32-mfma-32x32x8-a-m-b-k",
+         "M", "K", (128, 32, 32, 8, 1, 1)),
     )
     for index, uid, depth, cd, compact, name, a_axis, b_axis, geometry in cases:
         m, n, matrix_extent, matrix_k, fragments_m, fragments_n = geometry
@@ -1511,10 +1584,12 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
         threads = waves_m * waves_n * 64
         workgroup_x = m // fragments_m
         workgroup = f"[{workgroup_x}, {threads // workgroup_x}, 1]"
-        m_multiple = 8 if depth == 128 else 1
-        cache = 3 if depth == 128 else 0
-        store_width = 4 if depth == 128 and compact else 1
-        source_swap = str(not (depth == 128 and compact)).lower()
+        aliases = (m, n, matrix_extent) == (128, 32, 32)
+        aligned_m = aliases and index == 176
+        m_multiple = 8 if depth == 128 or aligned_m else 1
+        cache = 3 if depth == 128 or aligned_m else 0
+        store_width = 4 if (depth == 128 and compact) or aligned_m else 1
+        source_swap = str(not ((depth == 128 and compact) or aligned_m)).lower()
         typed = (base.replace("DepthU: 32", f"DepthU: {depth}")
                  .replace("MatrixInstruction: [16, 16, 16, 1]",
                           f"MatrixInstruction: [{matrix_extent}, {matrix_extent}, {matrix_k}, 1]")
@@ -1533,9 +1608,9 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
                      .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0")
                      .replace("Activation: true", "Activation: false")
                      .replace("ActivationType: hipblaslt_all", "ActivationType: none"))
-            if not wide:
+            if not wide or aliases:
                 typed = typed.replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
-        width = 1 if wide else depth // 16
+        width = 8 if aliases else 1 if wide else depth // 16
         fixture = typed + f"""Solutions:
 - SolutionIndex: {index}
   SolutionUID: {uid}
@@ -1563,7 +1638,7 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
                 row.get("cd_format"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis")) != (
                 "accepted", name, abi, depth, cd, a_axis, b_axis):
             raise ValueError(f"gfx90a fixed grouped selected the wrong request or ABI: {row!r}")
-        source, named, rejected = (work / f"{name}-{kind}.s" for kind in ("source", "named", "rejected"))
+        source, named, rejected = (work / f"{name}-{uid}-{kind}.s" for kind in ("source", "named", "rejected"))
         emit = [args.program, "--emit-k1-yaml", path, "--output"]
         index_arg = ["--solution-index", str(index)]
         subprocess.run([*emit, source, "--launch-abi", abi, *index_arg], check=True)
@@ -1574,7 +1649,9 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
                                          "kernarg_segment_size": str(size)}, "args": [
             {**field, "value_type": cd} if field["name"] in ("C", "D") else field
             for field in reference["args"] if int(field["offset"]) < size]}
-        if m == 128:
+        if aliases:
+            lds = 55296
+        elif m == 128:
             lds = 26368 if depth == 32 else 52736
         elif n == 128:
             lds = 27776 if depth == 32 else 55424
@@ -1587,7 +1664,9 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
         if args.rocjitsu_runner:
             packet_mode = "compact" if compact else "full"
             replay = ("--gfx90a-k1-16x64", cd, str(depth), packet_mode, a_axis + b_axis)
-            if fragments_m * fragments_n > 1 or wide or depth == 128:
+            if aliases:
+                replay = ("--gfx90a-k1-128x32", cd, packet_mode, str(index))
+            elif fragments_m * fragments_n > 1 or wide or depth == 128:
                 replay = ("--gfx90a-k1-next", cd, str(depth), packet_mode, f"{m}x{n}")
             replay_gfx90a(args, source.with_suffix(".o"), packet, *replay)
         for command in ([*emit, rejected, "--launch-abi", other, *index_arg],
@@ -1614,10 +1693,10 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
             (f"NonTemporalB: {cache}", "NonTemporalB: 4"),
             (f"ActivationFuncCall: {str(not compact).lower()}", f"ActivationFuncCall: {str(compact).lower()}"),
         )
-        if depth == 128 or fragments_m * fragments_n > 1:
+        if aliases or depth == 128 or fragments_m * fragments_n > 1:
             mutations += ((f"StoreVectorWidth: {store_width}",
                            f"StoreVectorWidth: {1 if store_width == 4 else 4}"),)
-        if wide and compact:
+        if wide and compact and not aliases:
             mutations += (("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]"),)
         for old, change in mutations:
             path.write_text(fixture.replace(old, change))

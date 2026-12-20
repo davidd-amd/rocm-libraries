@@ -153,6 +153,13 @@ constexpr kernel::configuration k1_gfx90a_fragmented_configuration(std::array<un
     return config;
 }
 
+inline constexpr auto k1_gfx90a_128x32_configuration = [] {
+    auto config = k1_matrix_configuration({128, 32}, {32, 32, 8});
+    config.depth_u = 64;
+    config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    return config;
+}();
+
 inline constexpr std::array k1_gfx90a_grouped_requests{
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k", 76, 32, kernel::cd_format::f16, true),
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k-depth64", 77, 64, kernel::cd_format::f16, true),
@@ -242,6 +249,14 @@ inline constexpr std::array k1_gfx90a_grouped_requests{
         k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f16, false),
     make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-depth64", 123,
         k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-128x32-mfma-32x32x8-a-m-b-k-hhs-compact", 124, k1_gfx90a_128x32_configuration,
+        kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-128x32-mfma-32x32x8-a-m-b-k-hhs", 125, k1_gfx90a_128x32_configuration,
+        kernel::cd_format::f16, false),
+    make_k1_gfx90a_grouped_request("k1-128x32-mfma-32x32x8-a-m-b-k-compact", 126, k1_gfx90a_128x32_configuration,
+        kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-128x32-mfma-32x32x8-a-m-b-k", 127, k1_gfx90a_128x32_configuration,
+        kernel::cd_format::f32, false),
 };
 
 constexpr const named_k1_request* k1_gfx90a_grouped_request(unsigned index) {

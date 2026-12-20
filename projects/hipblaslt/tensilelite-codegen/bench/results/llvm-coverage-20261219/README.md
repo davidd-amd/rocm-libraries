@@ -206,9 +206,12 @@ K/N SourceSwap aliases reuse 24 existing programs. The pinned
 catalog reaches 402 rows at that stage. Thirteen more FP16 K/N
 MultipleBuffer rows reuse four existing kernels. Thirteen BF16 K/N
 rows use four new typed configurations of the same grouped builder.
-The pinned gfx942 grouped catalog now admits 428 rows. Both additions
+Those additions bring the pinned gfx942 census to 428 rows. Both
 preserve the full grouped ABI and match the original in both launch routes
-with LTO on and off.
+with LTO on and off. Two further HSS and HHS GridBased rows reuse the
+existing 16×16 K/K programs with XCC8 workgroup mapping. Both pass full-grid
+and prefix replay, taking the sampled census to 430.
+[GridBased K/K aliases](gfx942-k1-kk-gridbased.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
@@ -226,12 +229,12 @@ fewer instructions with LTO off and on, respectively. Device timing is pending.
 
 ## gfx90a grouped 16×64
 
-The pinned MI210 grouped catalog now admits 72 rows. Twenty-four 16×64
+The pinned MI210 grouped catalog now admits 80 rows. Twenty-four 16×64
 rows reuse the MFMA16, staging and grouped output builders for K/K,
 M/K and M/N layouts, two reduction depths and both launch packets.
 CPU replay matches the native launch metadata and outputs on packed
 and external routes for both LTO settings.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
 
 ## gfx1250 grouped GridBased
 
