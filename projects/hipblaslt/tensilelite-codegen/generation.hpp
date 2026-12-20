@@ -151,6 +151,7 @@ struct static_stream_k_extent {
 };
 
 enum class launch_restriction : unsigned char { unrestricted, grouped_single_split };
+enum class output_element_loop : unsigned char { counted, full_unroll };
 
 struct configuration {
     std::array<unsigned,2> macro_tile;
@@ -184,6 +185,7 @@ struct configuration {
     stream_k_workspace_memory workspace_memory = stream_k_workspace_memory::scalar;
     bool alternate_operand_registers = false;
     launch_restriction launch = launch_restriction::unrestricted;
+    output_element_loop output_loop = output_element_loop::counted;
 };
 
 struct request {
@@ -219,6 +221,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.alternate_operand_registers!=expected.alternate_operand_registers) return "alternate_operand_registers";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     if(actual.launch!=expected.launch) return "launch_restriction";
+    if(actual.output_loop!=expected.output_loop) return "output_element_loop";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

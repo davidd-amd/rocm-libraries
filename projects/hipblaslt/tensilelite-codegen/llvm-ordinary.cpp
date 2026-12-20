@@ -1034,7 +1034,7 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     for (unsigned i = 0; i < lane.wave_fragments.size(); ++i) {
         const auto output_lane = output_fragment(ir, lane, i);
         emit_output(ir, args.size, output_lane, c, d, args.output, fragment_value(i),
-                    cd_type, config.enable_bf16_bias);
+                    cd_type, config.enable_bf16_bias, config.output_loop);
     }
     ir.CreateBr(done);
     ir.SetInsertPoint(done);
@@ -1224,11 +1224,13 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && config.epilogue == kernel::epilogue_fields::device_alpha;
         const bool hhs = config.cd == kernel::cd_format::f16 && tensor_dma == grouped_tensor_dma::ab_depth_loop
             && host_alpha && (config.operands == kernel::operand_layout{} || b_contiguous_k);
+        const bool m_contiguous_hss = fp32_output && tensor_dma == grouped_tensor_dma::ab_depth_loop && host_alpha
+            && config.operands.a == kernel::contiguous_axis::free;
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split
             || config.depth_u != 256 || config.macro_tile != std::array{32u, 32u}
-            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss && !hhs)
+            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss && !hhs && !m_contiguous_hss)
             || config.ab != kernel::ab_format::f16
             || wave32_staging.wide_a || wave32_staging.b.active())
             throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped request");

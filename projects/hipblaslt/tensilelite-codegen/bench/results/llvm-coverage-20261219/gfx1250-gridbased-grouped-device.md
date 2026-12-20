@@ -163,9 +163,49 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${flags[@
 
 The launcher requires the pinned HHS writer and the exact generated image for the chosen layout, option and LTO mode. The throughput run checks the mixed epilogue alongside the 192-workgroup fixture before and after alternating timing samples. On the matched CPU replay the HHS loop uses 32 KiB of LDS and issues 1.05–1.06 million wave instructions for either layout. The scalar LLVM arms issue 9.17–10.29 million, and the pinned writers issue 0.83–0.95 million. The loop reserves 109–110 VGPRs for K/N and 90 for K/K, with 106–107 SGPRs and no private scratch. Physical device correctness and timing are pending.
 
+## Compare the M/K and M/N HSS rows
+
+`TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=ON` selects the shared single-bank A+B loop for M/K UID `0uU7R8YxvjlF` and M/N UID `0uU7R8HRxB9P`. Both rows use host alpha, optional vector scaling and FP32 C/D. M/K uses a transposing LDS read for A and a direct K-contiguous read for B. M/N uses the transposing LDS reader for both operands. The option defaults to off and the tested rows still use scalar reads when the tile, depth, pitch or addresses make Tensor DMA ineligible.
+
+Build the scalar and Tensor DMA versions with device LTO off and on under the same ROCm 7.2.4 LLVM 22 settings and scalar software staging. Capture the matching HSS writer image below using `WRITER_LAYOUT=mk` or `WRITER_LAYOUT=mn`. The launcher checks the exact writer and each generated image for the selected layout and LTO, before it runs the packed and external routes.
+
+```bash
+component=projects/hipblaslt/tensilelite-codegen
+layout=mk
+export ORIGINAL_HSACO=/absolute/reference/mk-hss/original.hsaco
+printf '%s\t%s\t%s\n' \
+  "$layout-scalar" off /absolute/build/m-a-scalar-off \
+  "$layout-scalar" on /absolute/build/m-a-scalar-on \
+  "$layout-tensor-ab-depth-loop" off /absolute/build/m-a-loop-off \
+  "$layout-tensor-ab-depth-loop" on /absolute/build/m-a-loop-on > m-a-builds.tsv
+
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "--$layout" --staging-matrix m-a-builds.tsv
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "--$layout" --throughput --staging-matrix m-a-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "--$layout" --throughput --staging-matrix m-a-builds.tsv
+```
+
+Use `layout=mn` and the pinned M/N HSS writer image to compare that row. The same runner checks host alpha, scaling, FP16 and FP32 bias, activation and a record with null A/B/C alongside the 192-workgroup fixture. It checks exact output bytes, unchanged packed or external records, D padding and allocation guards before and after timing. Physical device correctness and timing remain pending.
+
+On the 192-workgroup K1024 CPU replay, both layouts produced 196,608
+exact D values and preserved 4,528 padding slots. The single-bank
+loop uses 32 KiB of LDS in place of the writer's 64 KiB. The M/K row
+uses 91–92 VGPRs and the M/N row uses 110–111 VGPRs. The native rows
+use 141. LLVM reports some SGPR spills in both variants. No lane-spill
+instructions executed on this aligned fixture.
+
+| Layout | Scalar LLVM wave issues | Tensor DMA wave issues | Pinned writer wave issues |
+| --- | ---: | ---: | ---: |
+| M/K | 10.23–10.27 million | 1.03–1.04 million | 0.95 million |
+| M/N | 11.39–11.42 million | 1.02–1.04 million | 0.91 million |
+
+The separate guarded replay also checks both tensor-copy footprints
+and both halves of each LDS operand read. Deleting a wait or
+publication barrier produces a race. Changing an operand address
+produces a D mismatch.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk` for the other operand layout and `WRITER_PRECISION=hhs` for FP16 C/D.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout or `WRITER_PRECISION=hhs` for the K/N and K/K FP16 C/D comparisons.
 
 ```sh
 set -euo pipefail
@@ -178,6 +218,7 @@ mkdir -p "$work"
 test "$(git -C "$WRITER_TREE" rev-parse HEAD)" = e5f73a02845b4d3458fb4cf7c590de2e0357948c
 writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
 precision=${WRITER_PRECISION:-hss}
+operand_a=Alik
 case ${WRITER_LAYOUT:-kn}/$precision in
     kn/hss) operand_b=Bjlk
         uid=0uU7R8r7V1mE
@@ -199,9 +240,19 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=f6835e36cede82bd1fea58215455d2854c340716dd82837e09d15df625c5a5d3
         assembly_hash=4095f6ee229022c616ed2ed37948defcef06c7e899f5e1d51c50e5e54ff3eb37
         image_hash=6a2dee3c7263f8f139caf7c5fe85c4f16e9437a98b598b4c1ce4ca587c0702d1 ;;
-    *) printf 'WRITER_LAYOUT must be kn or kk and WRITER_PRECISION must be hss or hhs\n' >&2; exit 1 ;;
+    mk/hss) operand_a=Ailk; operand_b=Bljk
+        uid=0uU7R8YxvjlF
+        catalog_hash=2a03785edf090dc8abe85e36f9f64095700d019ed274c9293b71b694a938d17e
+        assembly_hash=e07c93318ea6b29eca4c4d4e8966d8d013487a516a24a637aebb9e780aa32a5c
+        image_hash=6a48c00079e3b4dd798bc4e4f04f4c3d87b04d5dbc7ffaae27a521899cc544c9 ;;
+    mn/hss) operand_a=Ailk; operand_b=Bjlk
+        uid=0uU7R8HRxB9P
+        catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
+        assembly_hash=38cbda45308a8a1fcab66bfa5dd4a2fe6870fb50fe80952447bc92ceaf57e6a3
+        image_hash=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn and WRITER_PRECISION=hss, or hhs for kn/kk\n' >&2; exit 1 ;;
 esac
-catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
+catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
 printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
 export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"

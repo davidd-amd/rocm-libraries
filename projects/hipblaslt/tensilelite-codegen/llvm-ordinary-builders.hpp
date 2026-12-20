@@ -191,7 +191,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
                  const output_parameters& options, llvm::Value* accumulator,
-                 llvm::Type* cd_type, bool enable_bf16_bias);
+                 llvm::Type* cd_type, bool enable_bf16_bias, kernel::output_element_loop loop_policy);
 llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta);
 void emit_workspace_output(ir_builder& ir, const extents& size, const traversal& lane,
                            const matrix& c, const matrix_view& batch_d,

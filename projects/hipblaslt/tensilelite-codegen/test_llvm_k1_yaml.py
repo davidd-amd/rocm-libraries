@@ -1267,6 +1267,14 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         (72, "0uR2vqVXSMMr", "bf16", 96, 32, 64, 4, 0, 50944, 2, 1, "kn", 8, True, 1),
         (251, "0uR2vqc0gesP", "f16", 96, 32, 64, 0, 0, 50944, 8, 1, "kn", 8, False, 1),
         (516, "0uR2vqbl4mgU", "f16", 96, 32, 64, 4, 0, 50944, 2, 1, "kn", 8, True, 1),
+        (107, "0uR2vqwVnEld", "f16", 32, 96, 32, 0, 0, 26240, 4, 0, "kk", 4, False, 3),
+        (77, "0uR2vqwYv6Sp", "f16", 96, 32, 32, 0, 0, 25472, 4, 0, "kk", 4, False, 1),
+        (113, "0uR2vqc8OrGu", "f16", 32, 96, 32, 0, 0, 26240, 4, 0, "kn", 4, False, 3),
+        (81, "0uR2vqcAygi7", "f16", 96, 32, 32, 0, 0, 25472, 4, 0, "kn", 4, False, 1),
+        (107, "0uR2vqy9nQom", "f32", 32, 96, 32, 0, 0, 26240, 4, 0, "kk", 4, False, 3),
+        (77, "0uR2vqyBXXJP", "f32", 96, 32, 32, 0, 0, 25472, 4, 0, "kk", 4, False, 1),
+        (113, "0uR2vqd5Sn6g", "f32", 32, 96, 32, 0, 0, 26240, 4, 0, "kn", 4, False, 3),
+        (81, "0uR2vqd6lZ2k", "f32", 96, 32, 32, 0, 0, 25472, 4, 0, "kn", 4, False, 1),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
          lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:

@@ -119,6 +119,18 @@ PAIRED_OFFSET32=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
 
 Keep the shape, LTO mode, K size and packet route in each comparison. The [panel offset report](gfx90a-k1-paired-offset32.md) gives the eligibility rules, instruction counts and code size trade-off. It includes CPU replay of the full-address fallback.
 
+## Compare a four-element output loop
+
+Use `UNROLL_OFFSET32=1` for native, default two-bank LLVM, counted offset32 and unrolled offset32. Both offset32 arms use the same panel queue, reduction, and addresses. The unrolled arm gives LLVM four compile-time output slots per fragment and separately guards each column.
+
+```bash
+UNROLL_OFFSET32=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+UNROLL_OFFSET32=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+Both LTO modes and packet routes run the asymmetric, no-write prefix, K128 and K256 checks before timing. The matched K128 and K256 timings use the same balanced four-arm schedule. See the [output loop report](gfx90a-k1-output-unroll.md) for the IR, instruction counts and code resources.
+
 ## Local evidence
 
 The strict HIP host build used real ROCm headers and libraries. Freshly rebuilt native code objects matched the pinned hashes. Both LLVM arms repeated exactly through assembly and link for each shape and LTO mode. Bounds-checked rocJitsu replay ran both freshly rebuilt native images and all eight LLVM images with the same logical fixtures, 104-CU workgroup word and both launch routes. It checked 26,740 and 25,844 asymmetric outputs for the two shapes, plus 524,288 aligned outputs per image and route. All results and padding matched the independent CPU GEMM. The HIP mock asserted launch packet bytes, record sizes, workgroup indices and FP16 output bytes. In six-round mock runs all arms appeared twice in each position and all six directed inside-round predecessor pairs appeared twice. Injecting a wrong output in preflight, during a sample or during postflight prevented any samples from being published. Mock event times only exercise the host control flow.

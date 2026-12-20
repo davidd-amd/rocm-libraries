@@ -599,6 +599,15 @@ constexpr auto mi210_lds_paired_offset32_comparison = [] {
     return comparison;
 }();
 
+constexpr std::array mi210_lds_unrolled_offset32_names{"native", "default", "paired-offset32", "unrolled-offset32"};
+constexpr auto mi210_lds_unrolled_offset32_comparison = [] {
+    auto comparison = mi210_lds_paired_offset32_comparison;
+    comparison.arms = mi210_lds_unrolled_offset32_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL PAIRED_OFFSET32 PAIRED_OFFSET32_SYMBOL"
+                           " UNROLLED_OFFSET32 UNROLLED_OFFSET32_SYMBOL";
+    return comparison;
+}();
+
 constexpr register128_comparison register128_five{
     register128_five_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL A_ONLY A_ONLY_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
     "five", "twenty", "five-arm-20-round-cycle", k1_bench::register128_five_round_cycle,
@@ -738,6 +747,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-unrolled-offset32-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_unrolled_offset32_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-unrolled-offset32-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_unrolled_offset32_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-offset32-128x16")
         return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_paired_offset32_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-offset32-16x128")
@@ -776,9 +789,17 @@ int run(int argc, char** argv) {
             || command == "--gfx1250-gridbased-hhs-throughput";
         const bool kk_hhs = command == "--gfx1250-gridbased-kk-hhs-grouped"
             || command == "--gfx1250-gridbased-kk-hhs-throughput";
-        if (kn_hhs || kk_hhs)
-            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_hhs(kk_hhs, command.ends_with("-throughput")),
-                                   gridbased_comparison);
+        const bool mk_hss = command == "--gfx1250-gridbased-mk-grouped" || command == "--gfx1250-gridbased-mk-throughput";
+        const bool mn_hss = command == "--gfx1250-gridbased-mn-grouped" || command == "--gfx1250-gridbased-mn-throughput";
+        if (kn_hhs || kk_hhs || mk_hss || mn_hss) {
+            using tensilelite::kernel::contiguous_axis;
+            const tensilelite::kernel::operand_layout operands{
+                mk_hss || mn_hss ? contiguous_axis::free : contiguous_axis::reduction,
+                kk_hhs || mk_hss ? contiguous_axis::reduction : contiguous_axis::free,
+            };
+            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_host_alpha(
+                operands, kn_hhs || kk_hhs, command.ends_with("-throughput")), gridbased_comparison);
+        }
     }
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);

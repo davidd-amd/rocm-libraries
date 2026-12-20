@@ -5,9 +5,12 @@
 
 #include "activation-kind.hpp"
 
+#include <llvm/IR/Metadata.h>
+
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <stdexcept>
 
 namespace tensilelite::codegen::llvm_ordinary {
 namespace {
@@ -168,13 +171,18 @@ llvm::Value* output_reads_c(ir_builder& ir, llvm::Value* beta) {
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,
                  const output_parameters& options, llvm::Value* accumulator,
-                 llvm::Type* cd_type, bool enable_bf16_bias) {
+                 llvm::Type* cd_type, bool enable_bf16_bias, kernel::output_element_loop loop_policy) {
     auto* prepare = block(ir, "output.prepare");
     auto* loop = block(ir, "output.loop");
     auto* value = block(ir, "output.value");
     auto* load_c = block(ir, "output.load.c");
     auto* store = block(ir, "output.store");
     auto* done = block(ir, "output.done");
+    const unsigned count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
+    const bool unroll = loop_policy == kernel::output_element_loop::full_unroll;
+    if (unroll && count != 4)
+        throw std::invalid_argument("Full output unrolling requires four accumulator elements per fragment");
+    auto* advance = unroll ? block(ir, "output.advance") : nullptr;
 
     auto* row_valid = ir.CreateICmpULT(lane.row, size.m);
     auto* column_valid = ir.CreateICmpULT(lane.output_column, size.n);
@@ -200,10 +208,14 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     element->addIncoming(ir.getInt32(0), begin_loop);
     auto* offset = output_element_offset(ir, lane, ir.CreateZExt(element, ir.getInt64Ty()));
     auto* column = ir.CreateAdd(first_column, offset);
-    unsigned count = llvm::cast<llvm::FixedVectorType>(accumulator->getType())->getNumElements();
-    auto* in_bounds = ir.CreateAnd(ir.CreateICmpULT(element, ir.getInt32(count)),
-                                    ir.CreateICmpULT(column, columns));
-    ir.CreateCondBr(in_bounds, value, done);
+    if (advance) {
+        // Predicate memory accesses while keeping the loop trip count constant.
+        ir.CreateCondBr(ir.CreateICmpULT(column, columns), value, advance);
+    } else {
+        auto* in_bounds = ir.CreateAnd(ir.CreateICmpULT(element, ir.getInt32(count)),
+                                        ir.CreateICmpULT(column, columns));
+        ir.CreateCondBr(in_bounds, value, done);
+    }
 
     ir.SetInsertPoint(value);
     auto* product = ir.CreateFMul(ir.CreateExtractElement(accumulator, element), alpha);
@@ -225,8 +237,21 @@ void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
     if (!cd_type->isFloatTy())
         result = ir.CreateFPTrunc(result, cd_type);
     ir.CreateStore(result, output_slot(ir, cd_type, d, row, column));
-    element->addIncoming(ir.CreateAdd(element, ir.getInt32(1)), ir.GetInsertBlock());
-    ir.CreateBr(loop);
+    if (advance) {
+        ir.CreateBr(advance);
+        ir.SetInsertPoint(advance);
+        auto* next = ir.CreateAdd(element, ir.getInt32(1));
+        element->addIncoming(next, advance);
+        auto* backedge = ir.CreateCondBr(ir.CreateICmpULT(next, ir.getInt32(count)), loop, done);
+        auto& context = ir.getContext();
+        auto* full = llvm::MDNode::get(context, llvm::MDString::get(context, "llvm.loop.unroll.full"));
+        auto* loop_id = llvm::MDNode::getDistinct(context, {nullptr, full});
+        loop_id->replaceOperandWith(0, loop_id);
+        backedge->setMetadata(llvm::LLVMContext::MD_loop, loop_id);
+    } else {
+        element->addIncoming(ir.CreateAdd(element, ir.getInt32(1)), ir.GetInsertBlock());
+        ir.CreateBr(loop);
+    }
 
     ir.SetInsertPoint(done);
 }

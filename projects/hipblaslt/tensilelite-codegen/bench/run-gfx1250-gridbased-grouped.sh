@@ -10,17 +10,23 @@ fail() {
 
 layout=kn
 precision=hss
+m_contiguous_a=0
 benchmark=--gfx1250-gridbased
-if [[ ${1-} == --kk ]]; then
-    layout=kk
-    benchmark+=-kk
-    shift
-fi
+case ${1-} in
+    --kk|--mk|--mn)
+        layout=${1#--}
+        benchmark+=-$layout
+        if [[ $layout != kk ]]; then m_contiguous_a=1; fi
+        shift ;;
+esac
 if [[ ${1-} == --hhs ]]; then
+    (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires the pinned HSS row"
     precision=hhs
     benchmark+=-hhs
     shift
 fi
+check_mixed_epilogue=$m_contiguous_a
+if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
     benchmark+=-throughput
@@ -46,6 +52,16 @@ declare -Ar hhs_images=(
     [kk-hhs-scalar/on]=491efd45d46a1cfe472c2446f110acb21fd609b9e2119a922aeda6032c1e8d07
     [kk-hhs-tensor-ab-depth-loop/off]=99c56f64eeab5d2e69b1034c0976c28cb7204e7ef55ee3fca383de87eb86fdb7
     [kk-hhs-tensor-ab-depth-loop/on]=dcd1430d59878b2ee19d9c250248aa98c145168d8713fd23776bac3e84e56e5e
+)
+declare -Ar m_contiguous_images=(
+    [mk-scalar/off]=2d888ff894dd2fffd76a8f958f3997e12ebb79dc398ad4e1dc7267bb126941e1
+    [mk-scalar/on]=b28decfd767a067b70d77c6c71008742b4ff3983299ef0d522307c5b6302e104
+    [mk-tensor-ab-depth-loop/off]=75919e56aed9e237bf4918c5016d865699ed06cec2a040ec3a127e07bf103bd8
+    [mk-tensor-ab-depth-loop/on]=c5dd31ff66a05d22c02325bf0ceb9528d147a483910f9e6dd0371e1b3d46afc2
+    [mn-scalar/off]=977f5d5a1c6190ce3ff89b309593c73f06124e72954fcb4d6f1d79a556c04ca9
+    [mn-scalar/on]=cec3a0419a388c6bf77953d5d3224f3c9af0c0ee2de078b9e100df0527f82f2b
+    [mn-tensor-ab-depth-loop/off]=90d0fd52cf3013c4a9794f6fb987470d086c18cf2ec2b6b72e78cdb804f8d1b5
+    [mn-tensor-ab-depth-loop/on]=9c0bf5953db16e63d96f07efd27043df87b593c3cadaca1643372fd2409a401b
 )
 
 cache_value() {
@@ -77,7 +93,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             kn/hss/tensor-ab-depth|kn/hss/tensor-ab-depth-loop|kn/hss/tensor-ab-depth-overlap|\
             kk/hss/kk-scalar|kk/hss/kk-tensor-ab-depth-loop|kk/hss/kk-tensor-ab-depth-overlap|\
             kn/hhs/kn-hhs-scalar|kn/hhs/kn-hhs-tensor-ab-depth-loop|\
-            kk/hhs/kk-hhs-scalar|kk/hhs/kk-hhs-tensor-ab-depth-loop) ;;
+            kk/hhs/kk-hhs-scalar|kk/hhs/kk-hhs-tensor-ab-depth-loop|\
+            mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop) ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
         esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
@@ -85,7 +102,13 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         [[ -n $build && -z ${builds[$key]-} ]] || fail "Missing or duplicate build for $key"
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
-    if [[ $precision == hhs ]]; then
+    if (( m_contiguous_a )); then
+        arms=("$layout-scalar" "$layout-tensor-ab-depth-loop")
+        optional_arms=()
+        tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
+        tensor_prefix=$layout-tensor-
+        for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
+    elif [[ $precision == hhs ]]; then
         arms=("$layout-hhs-scalar" "$layout-hhs-tensor-ab-depth-loop")
         optional_arms=()
         tensor_option=TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA
@@ -123,7 +146,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 fail "$key has the wrong TL_LLVM_GFX1250_K1_COOPERATIVE_A"
             tensor=off
             default_tensor=off
-            if [[ $precision == hhs ]]; then
+            if [[ $precision == hhs ]] || (( m_contiguous_a )); then
                 tensor=OFF
                 default_tensor=OFF
                 if [[ $arm == "$tensor_prefix"* ]]; then tensor=ON; fi
@@ -141,6 +164,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         done
     done
 elif [[ $# == 0 ]]; then
+    (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires --staging-matrix with labeled LTO builds"
     [[ $precision == hss ]] || fail "The HHS comparison requires --staging-matrix with labeled LTO builds"
     [[ $layout == kn ]] || fail "The K/K comparison requires --staging-matrix with labeled LTO builds"
     : "${GENERATOR_LTO_OFF:?Set GENERATOR_LTO_OFF to the LTO-off generator-llvm-ordinary}"
@@ -148,7 +172,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -176,6 +200,8 @@ case $layout/$precision in
     kk/hss) native_digest=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf ;;
     kn/hhs) native_digest=ec803130260771aca13e6465b8b1dd4f8774e7165b6e4c0b38b606ce9f1ce926 ;;
     kk/hhs) native_digest=6a2dee3c7263f8f139caf7c5fe85c4f16e9437a98b598b4c1ce4ca587c0702d1 ;;
+    mk/hss) native_digest=6a48c00079e3b4dd798bc4e4f04f4c3d87b04d5dbc7ffaae27a521899cc544c9 ;;
+    mn/hss) native_digest=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
 esac
 printf '%s  %s\n' "$native_digest" "$original" > "$out/expected-native.sha256"
 sha256sum --check "$out/expected-native.sha256" || fail "Original image is not the pinned $layout ${precision^^} row 1"
@@ -219,7 +245,10 @@ for key in "${runs[@]}"; do
     "$llvm/llvm-readobj" --notes "$directory/llvm.hsaco" > "$directory/llvm.notes"
     sha256sum "$generator" "$directory/llvm.hsaco" > "$directory/images.sha256"
     read -r image_digest _ < <(sha256sum "$directory/llvm.hsaco")
-    if [[ $precision == hhs ]]; then
+    if (( m_contiguous_a )); then
+        [[ $image_digest == "${m_contiguous_images[$key]}" ]] ||
+            fail "$key does not match the verified $layout HSS image"
+    elif [[ $precision == hhs ]]; then
         [[ $image_digest == "${hhs_images[$key]}" ]] ||
             fail "$key does not match the verified $layout HHS image"
     elif [[ $layout == kk ]]; then
@@ -231,6 +260,9 @@ for key in "${runs[@]}"; do
         for digest in "${hhs_images[@]}"; do
             [[ $image_digest != "$digest" ]] || fail "$key generated an HHS image for the HSS campaign"
         done
+        for digest in "${m_contiguous_images[@]}"; do
+            [[ $image_digest != "$digest" ]] || fail "$key generated an M-contiguous A image for the K/N campaign"
+        done
     fi
     if [[ -n $matrix ]]; then
         fixed_lds=0
@@ -239,7 +271,7 @@ for key in "${runs[@]}"; do
             a-plus-b) fixed_lds=4096 ;;
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
-            tensor-ab-depth|tensor-ab-depth-loop|kk-tensor-ab-depth-loop|*-hhs-tensor-ab-depth-loop) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
@@ -248,11 +280,11 @@ for key in "${runs[@]}"; do
             grep -Eq '^[[:space:]]*global_load_tr16_b128[[:space:]]' "$directory/first.s" ||
                 fail "$key generated without the direct B transposing load"
         fi
-        if [[ $key == tensor-*/* || $key == kk-tensor-*/* || $key == *-hhs-tensor-*/* ]]; then
+        if [[ $key == tensor-*/* || $key == *-tensor-*/* ]]; then
             copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
             waits=$(grep -Ec '^[[:space:]]*s_wait_tensorcnt[[:space:]]' "$directory/first.s" || true)
             expected_copies=1
-            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-overlap/*|kk-tensor-*/*|*-hhs-tensor-*/*) expected_copies=2 ;; esac
+            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-overlap/*|*-tensor-*/*) expected_copies=2 ;; esac
             (( waits > 0 && copies == waits * expected_copies )) ||
                 fail "$key generated without the expected Tensor DMA copies and waits"
         fi
@@ -260,13 +292,14 @@ for key in "${runs[@]}"; do
 done
 
 verify_rows() {
-    awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" -v precision="$precision" '
+    awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" -v precision="$precision" \
+        -v mixed_epilogue="$check_mixed_epilogue" '
         $1 == phase {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
                 bad=1
             if ($2 == "mixed-epilogue") {
-                if (precision != "hhs" || $5 != 3 || $6 != 4 || $7 != 3846)
+                if (!mixed_epilogue || $5 != 3 || $6 != 4 || $7 != 3846)
                     bad=1
             } else if (throughput) {
                 if ($2 != "throughput-k1024-192-wg" || $5 != 2 || $6 != 192 || $7 != 196608)
@@ -279,7 +312,7 @@ verify_rows() {
             ++n
         }
         END {
-            expected = throughput ? (precision == "hhs" ? 8 : 4) : (precision == "hhs" || layout == "kk" ? 16 : 12)
+            expected = throughput ? (mixed_epilogue ? 8 : 4) : (mixed_epilogue || layout == "kk" ? 16 : 12)
             if (bad || n != expected) exit 1
         }
     ' "$1"

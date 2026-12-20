@@ -236,18 +236,18 @@ llvm::Value* load_gfx1250_a(ir_builder& ir, llvm::Value* base, llvm::Value* firs
     return values;
 }
 
-llvm::Value* load_transposed_b([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm::Value* base,
+llvm::Value* load_transposed_fragment([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm::Value* base,
                                [[maybe_unused]] const traversal& lane, [[maybe_unused]] llvm::Value* k_tile,
-                               [[maybe_unused]] llvm::Value* lane_column, [[maybe_unused]] llvm::Value* stride,
+                               [[maybe_unused]] llvm::Value* lane_free, [[maybe_unused]] llvm::Value* stride,
                                [[maybe_unused]] b_tile_read source)
 {
 #if LLVM_VERSION_MAJOR >= 22
-    // Each wave uses its own contiguous column groups. Lanes in a group
-    // read eight successive K rows and return eight values per column.
+    // An eight-lane group reads eight successive K rows and transposes
+    // them into the eight free-axis positions used by its WMMA lanes.
     auto* word = ir.getInt64Ty();
-    constexpr auto column_mask = std::uint64_t{wmma_fragment_width} - 1;
-    auto* column_group = ir.CreateAnd(lane_column, ir.getInt64(~column_mask));
-    auto* row_in_group = ir.CreateAnd(lane_column, ir.getInt64(column_mask));
+    constexpr auto free_mask = std::uint64_t{wmma_fragment_width} - 1;
+    auto* column_group = ir.CreateAnd(lane_free, ir.getInt64(~free_mask));
+    auto* row_in_group = ir.CreateAnd(lane_free, ir.getInt64(free_mask));
     auto* row = ir.CreateAdd(k_tile, ir.CreateAdd(ir.CreateZExt(lane.k_lane, word), row_in_group));
     auto* type = llvm::FixedVectorType::get(ir.getHalfTy(), wmma_fragment_width);
     const auto read = [&](llvm::Value* k) {
@@ -286,7 +286,7 @@ llvm::Value* load_aligned_b(ir_builder& ir, const matrix_view& b, const traversa
                             llvm::Value* thread, wmma_b_tile tile)
 {
     if (tile.read == b_tile_read::global_transpose)
-        return load_transposed_b(ir, b.base, lane, k_tile, ir.CreateZExt(lane.operand_column, ir.getInt64Ty()),
+        return load_transposed_fragment(ir, b.base, lane, k_tile, ir.CreateZExt(lane.operand_column, ir.getInt64Ty()),
                                  stride, tile.read);
     return load_wmma_tile_slice(ir, b, stride, k_tile, tile_column, thread, tile.panel);
 }
@@ -304,7 +304,7 @@ llvm::Value* read_wmma_b(ir_builder& ir, const traversal& lane, llvm::Value* til
     auto* output_column = ir.CreateSub(wave_column, tile_column);
     llvm::Value* values;
     if (staging.b.read == b_tile_read::lds_transpose) {
-        values = load_transposed_b(ir, staging.b.panel.storage, lane, local_k ? local_k : ir.getInt64(0), output_column,
+        values = load_transposed_fragment(ir, staging.b.panel.storage, lane, local_k ? local_k : ir.getInt64(0), output_column,
                                    ir.getInt64(staging.b.panel.columns), staging.b.read);
     } else {
         values = llvm::PoisonValue::get(type);
@@ -347,7 +347,8 @@ llvm::Value* read_published_k_fragment(ir_builder& ir, wmma_tile panel, llvm::Va
 }
 
 wmma_fragments read_published_wmma_a(ir_builder& ir, const traversal& lane, wmma_tile panel,
-                                     llvm::Value* tile_row, llvm::Value* local_k = nullptr) {
+                                     llvm::Value* tile_row, llvm::Value* local_k = nullptr,
+                                     kernel::contiguous_axis contiguous = kernel::contiguous_axis::reduction) {
     wmma_fragments values{};
     auto* word = ir.getInt64Ty();
     llvm::Value* k_lane = ir.CreateZExt(lane.k_lane, word);
@@ -356,9 +357,19 @@ wmma_fragments read_published_wmma_a(ir_builder& ir, const traversal& lane, wmma
     for (unsigned i = 0; i < lane.wave_fragments.rows; ++i) {
         const auto fragment = output_fragment(ir, lane, i * lane.wave_fragments.columns);
         auto* row = ir.CreateSub(ir.CreateZExt(fragment.row, word), tile_row);
-        values[i] = read_published_k_fragment(ir, panel, row, k_lane);
+        values[i] = contiguous == kernel::contiguous_axis::reduction
+            ? read_published_k_fragment(ir, panel, row, k_lane)
+            : load_transposed_fragment(ir, panel.storage, lane, local_k, row, ir.getInt64(panel.columns),
+                                       b_tile_read::lds_transpose);
     }
     return values;
+}
+
+wmma_fragments read_tensor_wmma_a(ir_builder& ir, const traversal& lane, wmma_staging staging,
+                                  llvm::Value* tile_row, llvm::Value* local_k) {
+    const auto contiguous = staging.operands.a;
+    const auto width = contiguous == kernel::contiguous_axis::reduction ? staging.tensor_b_panel_k : staging.a_rows;
+    return read_published_wmma_a(ir, lane, {staging.tensor_a_storage, width, 0}, tile_row, local_k, contiguous);
 }
 
 wmma_fragments read_published_wmma_b(ir_builder& ir, const traversal& lane,
@@ -422,7 +433,7 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
                          [[maybe_unused]] tensor_publication action = tensor_publication::synchronous)
 {
 #if (defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \
-     || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA)) && LLVM_VERSION_MAJOR >= 22
+     || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA)) && LLVM_VERSION_MAJOR >= 22
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();
     auto* producer = llvm::BasicBlock::Create(context, "operand.b.tensor.producer", function);
@@ -829,6 +840,7 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     const auto a_panel = describe_tensor_panel(ir, a, tile_row, panel_k, staging.a_rows, depth, staging.operands.a);
     const auto b_panel = describe_tensor_panel(ir, b, tile_column, panel_k, staging.b.panel.columns, depth,
                                                staging.operands.b);
+    auto* a_min_stride = staging.operands.a == kernel::contiguous_axis::reduction ? size.k : size.m;
     auto* b_min_stride = staging.operands.b == kernel::contiguous_axis::reduction ? size.k : size.n;
 
     const auto full = [&](llvm::Value* start, unsigned count, llvm::Value* limit) {
@@ -845,7 +857,7 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
     auto* full_tile = ir.CreateAnd(full(tile_row, staging.a_rows, size.m),
                                    full(tile_column, staging.b.panel.columns, size.n));
     auto* complete = ir.CreateAnd(full_tile, ir.CreateAnd(full_depth, full(panel_k, depth, size.k)));
-    ir.CreateCondBr(ir.CreateAnd(complete, ir.CreateAnd(eligible(a_panel, size.k), eligible(b_panel, b_min_stride))),
+    ir.CreateCondBr(ir.CreateAnd(complete, ir.CreateAnd(eligible(a_panel, a_min_stride), eligible(b_panel, b_min_stride))),
                     dma, scalar);
 
     ir.SetInsertPoint(dma);
@@ -859,7 +871,7 @@ wmma_operand_fragments fetch_wmma_tensor_pair(ir_builder& ir, const extents& siz
 
     ir.SetInsertPoint(consume);
     wmma_operand_fragments fragments{};
-    fragments.a = read_published_wmma_a(ir, lane, {staging.tensor_a_storage, depth, 0}, tile_row, local_k);
+    fragments.a = read_tensor_wmma_a(ir, lane, staging, tile_row, local_k);
     fragments.b = read_published_wmma_b(ir, lane, tile_column, ir.CreateZExt(lane.operand_column, word), staging,
                                         local_k);
     ir.CreateBr(join);
@@ -1174,6 +1186,7 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     const auto last_a = describe_tensor_panel(ir, a, tile_row, last_k, staging.a_rows, 1, staging.operands.a);
     const auto last_b = describe_tensor_panel(ir, b, tile_column, last_k, staging.b.panel.columns, 1,
                                               staging.operands.b);
+    auto* a_min_stride = staging.operands.a == kernel::contiguous_axis::reduction ? k_limit : ir.CreateZExt(size.m, word);
     auto* b_min_stride = staging.operands.b == kernel::contiguous_axis::reduction ? size.k : size.n;
     const auto fits = [&](const tensor_panel_source& panel, llvm::Value* stride_limit) {
         auto* unaligned = ir.CreateOr(ir.CreateAnd(panel.base, 15), ir.CreateAnd(panel.stride, 7));
@@ -1187,7 +1200,7 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     auto* full_depth = ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(depth)), ir.getInt32(0));
     auto* nonempty = ir.CreateICmpNE(full_blocks, ir.getInt64(0));
     auto* full = ir.CreateAnd(ir.CreateAnd(full_m, full_n), ir.CreateAnd(full_depth, nonempty));
-    auto* representable = ir.CreateAnd(fits(last_a, k_limit), fits(last_b, ir.CreateZExt(b_min_stride, word)));
+    auto* representable = ir.CreateAnd(fits(last_a, a_min_stride), fits(last_b, ir.CreateZExt(b_min_stride, word)));
 
     const auto slots = [&](llvm::Value* index) {
         auto bank = staging;
@@ -1204,7 +1217,9 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     const auto start_panel = [&](llvm::Value* index, tensor_publication action) {
         auto* panel_k = emit_full_reduction_k_tile(ir, split, ir.CreateMul(index, ir.getInt64(steps)),
                                                    ir.getInt64(steps), full_blocks);
-        const tensor_panel_source panel_a{last_a.base, last_a.stride, tile_row, panel_k, depth, staging.a_rows};
+        const auto panel_a = staging.operands.a == kernel::contiguous_axis::reduction
+            ? tensor_panel_source{last_a.base, last_a.stride, tile_row, panel_k, depth, staging.a_rows}
+            : tensor_panel_source{last_a.base, last_a.stride, panel_k, tile_row, staging.a_rows, depth};
         const auto panel_b = staging.operands.b == kernel::contiguous_axis::reduction
             ? tensor_panel_source{last_b.base, last_b.stride, tile_column, panel_k, depth, staging.b.panel.columns}
             : tensor_panel_source{last_b.base, last_b.stride, panel_k, tile_column, staging.b.panel.columns, depth};
@@ -1254,7 +1269,7 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     for (unsigned step = 0; step < steps; ++step) {
         auto* local_k = ir.getInt64(step * split.matrix_k);
         wmma_operand_fragments fragments{
-            read_published_wmma_a(ir, lane, {bank.tensor_a_storage, depth, 0}, tile_row, local_k),
+            read_tensor_wmma_a(ir, lane, bank, tile_row, local_k),
             read_published_wmma_b(ir, lane, tile_column, wave_column, bank, local_k),
         };
         updated = update_wmma_fragments(ir, lane, fragments, updated);

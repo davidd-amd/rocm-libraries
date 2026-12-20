@@ -584,6 +584,8 @@ def check_gridbased_grouped(args, work):
             tensor_mode = 'off'
             if precision == 'hss':
                 tensor_mode = {'kn': args.tensor_dma, 'kk': args.kk_tensor_dma}.get(axes, 'off')
+                if args.m_contiguous_a_tensor_dma and axes in ('mk', 'mn'):
+                    tensor_mode = 'ab-depth-loop'
             elif args.hhs_tensor_dma and axes in ('kn', 'kk'):
                 tensor_mode = 'ab-depth-loop'
             tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', first.read_text(), re.M)
@@ -645,6 +647,9 @@ def check_gridbased_grouped(args, work):
                     if precision == 'hhs' and tensor_mode == 'ab-depth-loop':
                         for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'hhs-device-mixed'):
                             subprocess.run([*command, route, fixture], check=True)
+                    if precision == 'hss' and axes in ('mk', 'mn') and tensor_mode == 'ab-depth-loop':
+                        for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'm-contiguous-device-mixed'):
+                            subprocess.run([*command, route, fixture], check=True)
 
 
 def main():
@@ -656,6 +661,7 @@ def main():
                         default='off')
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
     parser.add_argument('--hhs-tensor-dma', action='store_true')
+    parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
