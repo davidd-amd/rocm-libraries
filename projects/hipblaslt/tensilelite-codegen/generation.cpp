@@ -50,6 +50,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k1_gfx90a_hss_compact_configuration;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_compact_request.solution_index)
             wide_tile = &app::k1_gfx90a_hhs_compact_configuration;
+        else if (selection.processor == target::gfx942 &&
+                 selection.solution_index == app::k1_gfx942_bbs_request.request.solution_index)
+            wide_tile = &app::k1_gfx942_bbs_configuration;
         else if (selection.processor == target::gfx942) {
             const auto profile = std::ranges::find_if(app::k1_gfx942_compact_requests, [&](const auto& entry) {
                 return entry.request.solution_index == selection.solution_index;
@@ -129,6 +132,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_a_free_b_k_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_wide128_panel64_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_wide128_panel64_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_wide128_panel64_fragment_phi_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_wide128_panel64_fragment_phi_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
@@ -235,6 +242,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
+    if (expected == &app::k1_gfx942_bbs_configuration &&
+        (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
+         !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
+         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx942 K1 BBS requires BF16 A/B/C/D, K/K operands, prefetch 2 and scalar staging"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
         app::is_gfx942_hhs_depth128_solution(selection.solution_index) &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||

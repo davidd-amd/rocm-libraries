@@ -2834,24 +2834,39 @@ A at M and K edges. The [masked load report](results/gfx1250-masked-operands-202
 shows where instruction counts improved and where the original version
 remains the better control.
 
-### Verify and time the gfx1250 row 246 parallel pair
+### Verify and time the gfx1250 row 246 parallel pairs
 
-This mode compares the original row 246 main and converter against the LLVM
-main and converter. It explicitly selects the recorded `M32 N32 batch1 K4096`
-parallel launch with 32 KiB of workspace and eight partials. The original
-catalog's Equality case is `M32 N32 batch4096 K192` and uses tree reduction.
+Each command compares the pinned row 246 main and converter with the LLVM
+main and converter on the same inputs. The forced parallel launches below
+have one batch. The catalog's Equality case `M32 N32 batch4096 K192` uses
+tree reduction.
+
+| Problem | Bench option | Splits per tile | GEMM groups | FP32 workspace | FP16 output | Converter suffix |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| M32 N32 K4096 | `--gfx1250-row246-parallel` | 8 | 8 | 32 KiB | 1,024 values | `PostGSU8_VW1` |
+| M32 N32 K6144 | `--gfx1250-row246-parallel12` | 12 | 12 | 48 KiB | 1,024 values | `PostGSU16_VW1` |
+| M32 N32 K8192 | `--gfx1250-row246-parallel16` | 16 | 16 | 64 KiB | 1,024 values | `PostGSU16_VW1` |
+| M64 N64 K4096 | `--gfx1250-row246-parallel64` | 8 | 32 | 128 KiB | 4,096 values | `PostGSU8_VW4` |
+
 Use a HIP runtime and driver that enumerate a gfx1250 device. The runner
 checks the architecture of visible device 0 and prints HIP driver and runtime
-versions before loading any image.
+versions before loading any image. The 12-split launch passes 12 as the
+actual split count to the PostGSU16 converter.
 
 Start in the codegen directory with the pinned original-reference archive
 and a generator built with the gfx1250 CMake recipe above. Pick the generator
 for the device LTO mode you want to compare. The original pair comes from
-TensileLite writer revision `e5f73a02845b4d3458fb4cf7c590de2e0357948c`,
-Equality row 246 (`0uZr0wPdj0Ok`), and its PostGSU8 VW1 converter. The main image
-uses the LLVM 22 low-half operand spelling adjustments used in the CPU replay.
+TensileLite writer revision `e5f73a02845b4d3458fb4cf7c590de2e0357948c`
+and Equality row 246 (`0uZr0wPdj0Ok`). The main image uses the LLVM 22
+low-half operand spelling adjustments used in the CPU replay. The same pinned
+converter image exports `Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1`,
+`Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1`, and
+`Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4`.
+Save this script as `compare-row246.sh` and run `bash compare-row246.sh`.
 
 ```bash
+set -euo pipefail
+
 # Set these to the selected ROCm installation and matching LLVM tools.
 rocm=/opt/rocm
 llvm_bin="$rocm/lib/llvm/bin"
@@ -2864,23 +2879,30 @@ tar -xzf gfx1250-row246-native-reference.tar.gz
 original_symbol=$(cat native-reference/row246-main.symbol)
 
 out=$(mktemp -d)
-profile=k0-32x32-wmma32-static-parallel-kk
-"$gen" --emit-config "$profile" --target gfx1250 --output "$out/main.s"
-"$gen" --emit-converter "$profile" --target gfx1250 --output "$out/converter.s"
-for stage in main converter; do
-  "$llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj \
-    "$out/$stage.s" -o "$out/$stage.o"
-  "$llvm_bin/ld.lld" -shared --no-undefined "$out/$stage.o" -o "$out/$stage.hsaco"
-done
-
 c++ -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
   -isystem "$rocm/include" bench/k0-bench.cpp -L"$rocm/lib" \
   -Wl,-rpath,"$rocm/lib" -lhipblaslt -lamdhip64 -o "$out/k0-bench"
 
-pair=(native-reference/row246-main.hsaco "$original_symbol"
-      native-reference/row246-converter.hsaco "$out/main.hsaco" "$out/converter.hsaco")
-"$out/k0-bench" --gfx1250-row246-parallel verify "${pair[@]}" &&
-  "$out/k0-bench" --gfx1250-row246-parallel time "${pair[@]}" 10 30 > "$out/row246-pairs.tsv"
+compare_row246() {
+  local profile=$1 bench_mode=$2 run_dir="$out/$1" stage
+  mkdir -p "$run_dir"
+  "$gen" --emit-config "$profile" --target gfx1250 --output "$run_dir/main.s" || return
+  "$gen" --emit-converter "$profile" --target gfx1250 --output "$run_dir/converter.s" || return
+  for stage in main converter; do
+    "$llvm_bin/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj \
+      "$run_dir/$stage.s" -o "$run_dir/$stage.o" || return
+    "$llvm_bin/ld.lld" -shared --no-undefined "$run_dir/$stage.o" -o "$run_dir/$stage.hsaco" || return
+  done
+  local pair=(native-reference/row246-main.hsaco "$original_symbol"
+              native-reference/row246-converter.hsaco "$run_dir/main.hsaco" "$run_dir/converter.hsaco")
+  "$out/k0-bench" "$bench_mode" verify "${pair[@]}" &&
+    "$out/k0-bench" "$bench_mode" time "${pair[@]}" 10 30 > "$run_dir/pairs.tsv"
+}
+
+compare_row246 k0-32x32-wmma32-static-parallel-kk --gfx1250-row246-parallel
+compare_row246 k0-32x32-wmma32-static-parallel12-kk --gfx1250-row246-parallel12
+compare_row246 k0-32x32-wmma32-static-parallel16-kk --gfx1250-row246-parallel16
+compare_row246 k0-64x64-wmma32-static-parallel-kk --gfx1250-row246-parallel64
 ```
 
 The two expected original SHA-256 values are
@@ -2890,17 +2912,17 @@ for the main and
 for the converter.
 
 Both arms reuse the same A, B and C addresses, 216-byte GEMM packet and
-128-byte explicit converter packet. The verification compares all 8,192 FP32
-workspace values, requires D to retain its canary after GEMM, then compares all
-1,024 FP16 D values and checks the workspace again after conversion. Every
+128-byte explicit converter packet for each problem. The verification compares
+all FP32 workspace values, requires D to retain its canary after GEMM, then
+compares every FP16 D value and checks the workspace again after conversion. Every
 comparison checks the leading and trailing guards. Timed rounds alternate
 which arm goes first. Each `row246_sample` records the round, position, arm,
 and microseconds for GEMM plus conversion on the same stream. Transfers and
 initialization precede the timing events. Samples are printed after both arms
 pass the post-timing correctness checks. Compare times within the same round.
 
-The strict HIP build and both device LTO code objects passed CPU checks. Device
-execution and timing await a gfx1250 GPU.
+The strict HIP build and CPU replay passed for all four profiles with device LTO
+on and off. Device execution and timing await a gfx1250 GPU.
 
 ### Prepare gfx1250 images for a hardware comparison
 

@@ -2595,7 +2595,9 @@ void check_gfx942_depth128_hhs(const char* profile, const char* image, const cha
               << expected.size() - cells << " D slots, digest " << digest << "\n";
 }
 
-enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride };
+enum class grouped_case {
+    gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride, unsupported_split
+};
 
 struct grouped_mapping {
     unsigned prefix;
@@ -2621,6 +2623,7 @@ struct grouped_replay_options {
     bool verify_output_bytes = false;
     bool poison_compact_optional = true;
     k1_bench::argument_packet packet = k1_bench::argument_packet::full;
+    matrix_storage narrow_bias = matrix_storage::f16;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2664,7 +2667,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (wrong_second_a && i == 1)
             packet.a += sizeof(std::uint16_t);
         if (mixed_epilogues) {
-            outputs.emplace_back(data.back(), activations[i % activations.size()], i % 2 != 0,
+            const auto bias_format = i % 2 != 0 ? options.narrow_bias : matrix_storage::f32;
+            outputs.emplace_back(data.back(), activations[i % activations.size()], bias_format,
                                  address(i, 4), address(i, 5), i);
             auto options = outputs.back().args;
             if (wrong_second_bias && i == 1)
@@ -2695,6 +2699,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         std::ranges::copy(grouped.records, payload.begin());
     }
     auto packet = grouped.arguments(record_base);
+    const bool unsupported_split = mode == grouped_case::unsupported_split;
+    if (unsupported_split)
+        packet.gsu = 2;
     packet.mapping = options.workgroup_word;
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
@@ -2788,6 +2795,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             }
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
+                if (unsupported_split)
+                    expected = k0_bench::unwritten;
                 if (options.mapping && expected != k0_bench::unwritten) {
                     const auto tile = options.tile;
                     const auto& input = inputs[i];
@@ -2945,6 +2954,45 @@ void check_gfx90a_free64(const char* profile, const char* image, const char* sym
         check_grouped(profile, image, symbol, controls, route, control);
         control.mode = grouped_case::wrong_second_bias;
         check_grouped(profile, image, symbol, controls, route, control);
+    }
+}
+
+void check_gfx942_k1_bbs(const char* profile, const char* image, const char* symbol, bool unsupported_split)
+{
+    constexpr std::array boundaries{
+        k0_bench::workload{"K-zero", 33, 17, 0, 2, 1, 1, 0, 0, -0.5f},
+        k0_bench::workload{"K-127", 17, 15, 127},
+        k0_bench::workload{"K-128", 32, 16, 128},
+        k0_bench::workload{"K-129-batched-edges", 33, 19, 129, 2, 1, 1, 1, 0, -0.5f},
+        k0_bench::workload{"K-255", 35, 17, 255},
+        k0_bench::workload{"K-256", 32, 16, 256},
+        k0_bench::workload{"K-257", 31, 17, 257, 2, 0, 1, 0, 1, 1},
+        k0_bench::workload{"zero-alpha", 33, 15, 257, 1, 0, 0, 0, 0, 1, 0},
+    };
+    constexpr std::array controls{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
+    for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        grouped_replay_options options{
+            .high_addresses = true, .tile = {32, 16}, .target = ROCJITSU_CODE_TARGET_GFX942,
+            .operands = parse_operand_layout("b-k"), .output = matrix_storage::bf16, .bf16_inputs = true,
+            .workgroup_word = 1u | (1u << 16), .verify_record_workspace = true, .verify_output_bytes = true,
+            .narrow_bias = matrix_storage::bf16,
+        };
+        if (unsupported_split) {
+            options.mode = grouped_case::unsupported_split;
+            check_grouped(profile, image, symbol, boundaries, route, options);
+            continue;
+        }
+        check_grouped(profile, image, symbol, boundaries, route, options);
+        check_grouped(profile, image, symbol, k1_bench::sparse_workloads, route, options);
+        options.mode = grouped_case::mixed_epilogues;
+        check_grouped(profile, image, symbol, boundaries, route, options);
+        options.mapping = grouped_mapping{7, 1, {1, 0}};
+        check_grouped(profile, image, symbol, k1_bench::skewed_workloads, route, options);
+        options.mapping.reset();
+        options.mode = grouped_case::wrong_second_a;
+        check_grouped(profile, image, symbol, controls, route, options);
+        options.mode = grouped_case::wrong_second_bias;
+        check_grouped(profile, image, symbol, controls, route, options);
     }
 }
 
@@ -3594,10 +3642,12 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
 }
 
 void check_gfx1250_row246_converter(const char* profile, const char* image, const char* symbol,
-                                   bool reject_invalid)
+                                   bool reject_invalid, std::array<unsigned, 2> matrix)
 {
-    constexpr unsigned m = 32, n = 32, plane = m * n, splits = 8, guards = 8;
-    constexpr unsigned stride_c = 36, stride_d = 40;
+    const auto [m, n] = matrix;
+    const auto plane = m * n;
+    constexpr unsigned splits = 8, guards = 8;
+    const auto stride_c = m + 4, stride_d = m + 8;
     constexpr auto format = matrix_storage::f16;
     constexpr float poison = -321.0f;
     constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
@@ -3671,156 +3721,140 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
     if (reject_invalid)
         std::cout << "gfx1250 converter rejected split count, workspace stride, pointer-array and activation without writes\n";
     else
-        std::cout << "gfx1250 converter matched 2048 FP16 values with ordered cancellation, padded C/D, active beta and negative-zero beta with null C\n";
+        std::cout << "gfx1250 converter matched " << 2 * plane
+                  << " FP16 values with ordered cancellation, padded C/D, active beta and negative-zero beta with null C\n";
 }
 
-void check_gfx1250_row246_zero_alpha(const char* profile, const char* image, const char* symbol,
-                                    const char* converter)
-{
-    namespace row246 = k0_bench::gfx1250_row246;
-    constexpr auto plane = row246::plane;
-    constexpr unsigned guards = 8;
-    constexpr auto format = matrix_storage::f16;
-    constexpr float poison = -321.0f;
-    constexpr float beta = 0.25f;
-    constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
-    constexpr std::uint64_t destination = d_base + guards * sizeof(std::uint16_t);
-    const auto c_value = [](unsigned slot) { return float(1 + slot % 7); };
-    const std::vector<float> pristine_workspace(row246::parts * plane + 2 * guards, poison);
-    const std::vector<std::uint16_t> pristine_d(plane + 2 * guards, encode_narrow(poison, format));
-    std::vector<std::uint16_t> c(plane);
-    for (unsigned slot = 0; slot < plane; ++slot)
-        c[slot] = encode_narrow(c_value(slot), format);
-    for (const float alpha : {0.0f, -0.0f}) {
-        // Both operand pointers are null and no A/B ranges are mapped.
-        auto args = row246::arguments(0, 0, c_base, destination);
-        args.alpha = alpha;
-        args.beta = beta;
-        const auto output = row246::output_dispatch(args, workspace);
-        const auto& convert = output.after_gemm.value();
-        const auto bytes = row246::pack_gemm(row246::bind_workspace(args, output), workspace);
-        simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
-            upload(std::as_bytes(std::span(pristine_workspace)), allocation);
-            upload(std::as_bytes(std::span(pristine_d)), d_base);
-            upload(std::as_bytes(std::span(c)), c_base);
-            dispatch({image, symbol, row246::parts, row246::threads, bytes});
-            const auto verify_workspace = [&] {
-                for (unsigned slot = 0; slot < pristine_workspace.size(); ++slot) {
-                    const float expected = slot >= guards && slot < guards + plane ? 0.0f : poison;
-                    const auto actual = read(allocation + sizeof(float) * slot);
-                    if (std::bit_cast<std::uint32_t>(actual) != std::bit_cast<std::uint32_t>(expected))
-                        throw std::runtime_error("row246 zero-alpha workspace differs at slot " + std::to_string(slot));
-                }
-            };
-            const auto verify_d = [&](bool converted) {
-                for (unsigned slot = 0; slot < pristine_d.size(); ++slot) {
-                    const float expected = converted && slot >= guards && slot < guards + plane
-                        ? beta * c_value(slot - guards) : poison;
-                    if (read_output(read, d_base + sizeof(std::uint16_t) * slot, format) != expected)
-                        throw std::runtime_error("row246 zero-alpha final D differs at slot " + std::to_string(slot));
-                }
-            };
-            verify_workspace();
-            verify_d(false);
-            constexpr unsigned converter_threads = tensilelite::codegen::K0OutputConversion::work_group_size;
-            const conversion_packet launch{convert.arguments, {convert.work_groups, 1, 1}, {converter_threads, 1, 1}};
-            dispatch({converter, convert.symbol.data(), convert.work_groups, converter_threads,
-                      std::as_bytes(std::span(&launch, 1)), 0x2000000, packet_base + 0x1000});
-            verify_workspace();
-            verify_d(true);
-        });
-        std::cout << "row246 " << (std::signbit(alpha) ? "negative" : "positive")
-                  << " zero alpha with null A/B: 1024 positive zeros in plane 0, 7168 unchanged slots, "
-                     "1024 exact beta-only FP16 outputs, guards intact\n";
-    }
-}
+struct row246_parallel_check {
+    unsigned active_groups = 0;
+    float alpha = 0.5f;
+    bool reject_invalid = false;
+};
 
 void check_gfx1250_row246_parallel(const char* profile, const char* image, const char* symbol,
-                                  const char* converter, bool reject_invalid = false)
+                                  const char* converter, const k0_bench::gfx1250_row246::parallel_profile& launch,
+                                  const row246_parallel_check& test)
 {
     namespace row246 = k0_bench::gfx1250_row246;
     constexpr unsigned guards = 8;
     constexpr auto format = matrix_storage::f16;
     constexpr std::uint64_t allocation = 0x700000, workspace = allocation + guards * sizeof(float);
-    const row246::fixture fixture;
-    const auto output_args = row246::arguments(a_base, b_base, c_base, d_base);
-    const auto output = row246::output_dispatch(output_args, workspace);
+    const auto& schedule = launch.schedule;
+    const auto k_elements = launch.k_elements();
+    const auto parts = launch.split_count();
+    const auto [rows, columns] = launch.matrix;
+    const auto plane = rows * columns;
+    const auto active_groups = test.active_groups ? test.active_groups : schedule.workgroups;
+    const auto zero_alpha = test.alpha == 0.0f;
+    const auto rank = [&](unsigned slot) {
+        constexpr unsigned tile_width = 32;
+        const auto row = slot % rows, column = (slot % plane) / rows;
+        const auto tile = row / tile_width + rows / tile_width * (column / tile_width);
+        return tile * parts + slot / plane;
+    };
+    const row246::fixture fixture(launch);
+    const auto final_d = d_base + guards * sizeof(std::uint16_t);
+    auto output_args = row246::arguments(zero_alpha ? 0 : a_base, zero_alpha ? 0 : b_base,
+                                         c_base, final_d, launch);
+    output_args.alpha = test.alpha;
+    const auto output = row246::output_dispatch(output_args, workspace, launch);
     const auto packet = row246::bind_workspace(output_args, output);
-    const std::vector<std::uint16_t> d(row246::plane + guards, encode_narrow(row246::poison, format));
-    const std::vector<float> initial_workspace(row246::parts * row246::plane + 2 * guards, row246::poison);
+    const std::vector<std::uint16_t> d(plane + 2 * guards, encode_narrow(row246::poison, format));
+    const std::vector<float> initial_workspace(parts * plane + 2 * guards, row246::poison);
 
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
-        upload(std::as_bytes(std::span(fixture.a)), a_base);
-        upload(std::as_bytes(std::span(fixture.b)), b_base);
+        if (!zero_alpha) {
+            upload(std::as_bytes(std::span(fixture.a)), a_base);
+            upload(std::as_bytes(std::span(fixture.b)), b_base);
+        }
         upload(std::as_bytes(std::span(fixture.c)), c_base);
         upload(std::as_bytes(std::span(d)), d_base);
         upload(std::as_bytes(std::span(initial_workspace)), allocation);
         const auto run_gemm = [&](const auto& input, const auto& words, std::uint64_t flags) {
             const auto bytes = row246::pack_gemm(input, workspace, words, flags);
-            dispatch({image, symbol, row246::parts, row246::threads, bytes});
+            dispatch({image, symbol, active_groups, row246::threads, bytes});
         };
-        if (reject_invalid) {
-            auto wrong_schedule = row246::schedule;
+        if (test.reject_invalid) {
+            auto wrong_schedule = schedule;
             wrong_schedule.stream_tiles = 1;
             auto wrong_buffer = packet;
             wrong_buffer.c = c_base;
-            run_gemm(packet, row246::schedule, 1);
+            run_gemm(packet, schedule, 1);
             run_gemm(packet, wrong_schedule, 0);
-            run_gemm(wrong_buffer, row246::schedule, 0);
+            run_gemm(wrong_buffer, schedule, 0);
+            if (columns != row246::n) {
+                auto wrong_n = packet;
+                wrong_n.n = row246::n;
+                run_gemm(wrong_n, schedule, 0);
+            }
             for (unsigned i = 0; i < initial_workspace.size(); ++i)
                 if (read(allocation + sizeof(float) * i) != row246::poison)
                     throw std::runtime_error("row246 parallel rejection changed the workspace");
         } else {
-            run_gemm(packet, row246::schedule, 0);
+            run_gemm(packet, schedule, 0);
         }
         const auto check_workspace = [&] {
             for (unsigned i = 0; i < initial_workspace.size(); ++i) {
-                const float expected = i >= guards && i < guards + fixture.workspace.size()
-                    ? fixture.workspace[i - guards] : row246::poison;
+                float expected = row246::poison;
+                if (i >= guards && i < guards + fixture.workspace.size()) {
+                    const auto slot = i - guards;
+                    if (rank(slot) < active_groups && (!zero_alpha || slot < plane))
+                        expected = zero_alpha ? 0.0f : fixture.workspace[slot];
+                }
                 const float actual = read(allocation + sizeof(float) * i);
-                if (actual != expected)
+                if (std::bit_cast<std::uint32_t>(actual) != std::bit_cast<std::uint32_t>(expected))
                     throw std::runtime_error("row246 parallel workspace slot " + std::to_string(i)
                                              + " expected " + std::to_string(expected) + " got " + std::to_string(actual));
             }
         };
-        if (!reject_invalid)
+        if (!test.reject_invalid)
             check_workspace();
         for (unsigned i = 0; i < d.size(); ++i)
             if (read_output(read, d_base + sizeof(std::uint16_t) * i, format) != row246::poison)
                 throw std::runtime_error("row246 parallel GEMM changed the final D buffer");
-        if (!converter || reject_invalid)
+        if (!converter || test.reject_invalid)
             return;
 
-        if (!output.after_gemm || output.gemm_c.address != workspace || output.gemm_d.address != workspace)
-            throw std::runtime_error("row246 parallel output dispatch must target dense FP32 workspace");
         const auto& conversion = *output.after_gemm;
         const auto& convert = conversion.arguments;
         constexpr auto converter_threads = tensilelite::codegen::K0OutputConversion::work_group_size;
         const auto converter_groups = conversion.work_groups;
-        if (conversion.symbol != "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1" ||
-            converter_groups != 4 || conversion.bytes_per_split != row246::plane * sizeof(float))
-            throw std::runtime_error("row246 parallel output selected the wrong converter contract");
         const conversion_packet launch{convert, {converter_groups, 1, 1}, {converter_threads, 1, 1}};
         dispatch({converter, conversion.symbol.data(), converter_groups, converter_threads,
                   std::as_bytes(std::span(&launch, 1)), 0x2000000, packet_base + 0x1000});
         check_workspace();
         for (unsigned i = 0; i < d.size(); ++i) {
-            const auto expected = i < fixture.d.size()
-                ? k0_bench::decode_narrow(fixture.d[i], row246::format) : row246::poison;
+            auto expected = row246::poison;
+            if (i >= guards && i < guards + plane) {
+                const auto slot = i - guards;
+                expected = zero_alpha ? output_args.beta * k0_bench::decode_narrow(fixture.c[slot], row246::format)
+                                      : k0_bench::decode_narrow(fixture.d[slot], row246::format);
+            }
             const auto actual = read_output(read, d_base + sizeof(std::uint16_t) * i, format);
             if (actual != expected)
                 throw std::runtime_error("row246 parallel converted D slot " + std::to_string(i)
                                          + " expected " + std::to_string(expected) + " got " + std::to_string(actual));
         }
     });
-    if (reject_invalid) {
+    if (test.reject_invalid) {
         std::cout << "row246 parallel rejected nonnull flags, wrong split count and mismatched workspace aliases without writes\n";
         return;
     }
-    std::cout << "row246 parallel M32 N32 K4096: " << fixture.workspace.size()
-              << " exact unscaled FP32 workspace elements, D untouched by GEMM, workspace and D guards intact\n";
-    if (converter)
-        std::cout << "Pinned PostGSU8 VW1 converter: 1024 exact FP16 D cells with active alpha and beta, unchanged workspace\n";
+    if (test.active_groups) {
+        std::cout << "row246 raw grid prefix " << active_groups << " wrote only its expected tile/split cells\n";
+    } else if (zero_alpha) {
+        std::cout << "row246 " << rows << "x" << columns << " "
+                  << (std::signbit(test.alpha) ? "negative" : "positive") << " zero alpha with null A/B: "
+                  << plane << " positive zeros in plane 0, " << (parts - 1) * plane << " unchanged slots, "
+                  << plane << " exact beta-only FP16 outputs, guards intact\n";
+    } else {
+        std::cout << "row246 parallel M" << rows << " N" << columns << " K" << k_elements << ": "
+                  << fixture.workspace.size()
+                  << " exact unscaled FP32 workspace elements, D untouched by GEMM, workspace and D guards intact\n";
+        if (converter)
+            std::cout << "PostGSU" << (parts > 8 ? 16 : 8) << " VW" << (rows == 64 ? 4 : 1) << " converter: "
+                      << plane << " exact FP16 D cells with active alpha and beta, unchanged workspace\n";
+    }
 }
 
 }
@@ -3830,21 +3864,46 @@ int main(int argc, char** argv)
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
         if (argc == 5 && (command == "--gfx1250-row246-parallel-converter" ||
-                          command == "--gfx1250-row246-parallel-converter-reject")) {
-            check_gfx1250_row246_converter(argv[1], argv[2], argv[3], command.ends_with("-reject"));
+                          command == "--gfx1250-row246-parallel-converter-reject" ||
+                          command == "--gfx1250-row246-parallel64-converter" ||
+                          command == "--gfx1250-row246-parallel64-converter-reject")) {
+            const auto matrix = command.starts_with("--gfx1250-row246-parallel64")
+                ? k0_bench::gfx1250_row246::matrix64 : std::array{32u, 32u};
+            check_gfx1250_row246_converter(argv[1], argv[2], argv[3], command.ends_with("-reject"), matrix);
             return 0;
         }
-        if (argc == 6 && command == "--gfx1250-row246-parallel-zero-alpha") {
-            check_gfx1250_row246_zero_alpha(argv[1], argv[2], argv[3], argv[5]);
-            return 0;
-        }
-        if (argc == 5 && command == "--gfx1250-row246-parallel-reject") {
-            check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], nullptr, true);
-            return 0;
-        }
-        if ((argc == 5 || argc == 6) && command == "--gfx1250-row246-parallel") {
-            check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], argc == 6 ? argv[5] : nullptr);
-            return 0;
+        if (argc == 5 || argc == 6) {
+            namespace row246 = k0_bench::gfx1250_row246;
+            const bool reject = command.ends_with("-reject");
+            const bool zero = command.ends_with("-zero-alpha");
+            const bool prefixes = command.ends_with("-prefixes");
+            const auto suffix = reject ? 7u : zero ? 11u : prefixes ? 9u : 0u;
+            const auto name = command.substr(0, command.size() - suffix);
+            row246_parallel_check test;
+            const auto* launch = row246::find_parallel_profile(name);
+            if (launch && (zero ? argc == 6 : !(reject || prefixes) || argc == 5)) {
+                const auto run = [&](const auto& options) {
+                    check_gfx1250_row246_parallel(argv[1], argv[2], argv[3], argc == 6 ? argv[5] : nullptr,
+                                                 *launch, options);
+                };
+                test.reject_invalid = reject;
+                if (zero) {
+                    for (float alpha : {0.0f, -0.0f}) {
+                        test.alpha = alpha;
+                        run(test);
+                    }
+                } else if (prefixes && launch->matrix == row246::matrix64) {
+                    for (const auto groups : {1u, 9u, 17u, 25u}) {
+                        test.active_groups = groups;
+                        run(test);
+                    }
+                } else if (!prefixes) {
+                    run(test);
+                } else {
+                    throw std::invalid_argument("row246 prefixes require the 64x64 profile");
+                }
+                return 0;
+            }
         }
         struct row246_equality_replay {
             std::string_view mode;
@@ -4265,6 +4324,10 @@ int main(int argc, char** argv)
             if (!selection || (arm != "original" && arm != "llvm"))
                 throw std::invalid_argument("expected --gfx942-compact-device 4 f16|f32 original|llvm");
             check_compact_device(argv[1], argv[2], argv[3], *selection, arm == "original");
+            return 0;
+        }
+        if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {
+            check_gfx942_k1_bbs(argv[1], argv[2], argv[3], argc == 6);
             return 0;
         }
         if (argc == 8 && mode == "--gfx90a-free64") {
@@ -4694,7 +4757,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

@@ -125,6 +125,29 @@ inline constexpr std::array k1_gfx942_full_rectangular_requests{
         k1_mfma16_configuration({16, 64}), kernel::configuration_id::k1}},
 };
 
+inline constexpr auto k1_bbs_launch_argument_layout = [] {
+    auto fields = gemm_launch_fields;
+    for (const auto field : {matrix_launch_field::a, matrix_launch_field::b,
+                             matrix_launch_field::c, matrix_launch_field::d})
+        fields[static_cast<std::size_t>(field)].type = codegen::Value::BF16Pointer;
+    return codegen::make_packed_launch_argument_layout(fields);
+}();
+static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_bbs_launch_argument_layout));
+
+inline constexpr auto k1_gfx942_bbs_configuration = [] {
+    auto config = k1_mfma16_configuration({32, 16});
+    config.depth_u = 128;
+    config.operands.b = kernel::contiguous_axis::reduction;
+    config.ab = kernel::ab_format::bf16;
+    config.cd = kernel::cd_format::bf16;
+    config.enable_bf16_bias = true;
+    config.prefetch_global_read = k1_prefetch;
+    config.launch_layout = k1_bbs_launch_argument_layout;
+    return config;
+}();
+inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
+    {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
+
 constexpr bool is_k1_gfx942_full_typed(const kernel::request& request) {
     if (request.processor != kernel::target::gfx942 || request.id != kernel::configuration_id::k1 ||
         !request.options)

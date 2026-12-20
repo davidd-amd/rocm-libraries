@@ -115,6 +115,13 @@ struct lds_staging_geometry {
 
 enum class wmma_workspace_layout { row_vectors, component_planes };
 
+struct static_stream_k_divider {
+    unsigned multiplier;
+    unsigned shift;
+
+    constexpr bool operator==(const static_stream_k_divider&) const = default;
+};
+
 struct static_stream_k_extent {
     unsigned tiles = 1;
     std::optional<unsigned> edge_rows{};
@@ -124,7 +131,11 @@ struct static_stream_k_extent {
     unsigned strided_batches = 1;
     unsigned blocks_per_tile = 4;
     unsigned workgroups = 2;
+    std::optional<static_stream_k_divider> packet_divider{};
+    unsigned tile_columns = 1;
 
+    constexpr unsigned tile_rows() const { return tiles / tile_columns; }
+    constexpr unsigned splits_per_tile() const { return workgroups / tiles; }
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };
 
@@ -149,6 +160,7 @@ struct configuration {
     epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
     tile_schedule schedule = tile_schedule::ordinary;
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
+    bool fragment_accumulator_phis = false;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
@@ -180,6 +192,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.workspace_packing!=expected.workspace_packing) return "workspace_packing";
     if(actual.workspace_memory!=expected.workspace_memory) return "workspace_memory";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
+    if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {

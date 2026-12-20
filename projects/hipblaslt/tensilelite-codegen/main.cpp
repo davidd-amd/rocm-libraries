@@ -109,14 +109,19 @@ int main(int argc,char** argv) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && LLVM_VERSION_MAJOR >= 22
     if (argc > 1 && std::string_view(argv[1]) == "--emit-converter") {
         const auto output = parse_output_arguments(argc, argv);
+        const auto name = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
+        const auto selected = std::ranges::find(app::k0_gfx1250_static_requests, name,
+                                                &app::named_static_grid_request::name);
         if (!output || output->processor != tensilelite::kernel::target::gfx1250 ||
-            std::string_view(argv[2]) != "k0-32x32-wmma32-static-parallel-kk") {
-            std::cerr << "Usage: generator --emit-converter k0-32x32-wmma32-static-parallel-kk --target gfx1250 --output PATH\n";
+            selected == app::k0_gfx1250_static_requests.end() ||
+            selected->request.options->schedule != tensilelite::kernel::tile_schedule::stream_k_static_parallel) {
+            std::cerr << "Usage: generator --emit-converter STATIC_PARALLEL_PROFILE --target gfx1250 --output PATH\n";
             return 2;
         }
         try {
             return write_new_kernel(output->path,
-                tensilelite::codegen::llvm_ordinary::generate_static_parallel_converter());
+                tensilelite::codegen::llvm_ordinary::generate_static_parallel_converter(
+                    *selected->request.options));
         } catch (const std::exception& error) {
             std::cerr << error.what() << '\n';
             return 1;
@@ -341,6 +346,7 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
+                if (config == app::k1_gfx942_bbs_request.name) return app::k1_gfx942_bbs_request.request;
                 for (const auto& profile : app::k1_gfx942_full_rectangular_requests)
                     if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_compact_requests)
@@ -431,6 +437,10 @@ int main(int argc,char** argv) {
         if(config=="k0-128x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_128x32_request);
         if(config=="k0-64x32-sk5-split4-depth128") return emit(app::k0_stream_k_split4_64x32_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128") return emit(app::k0_stream_k_split4_wide128_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64")
+            return emit(app::k0_stream_k_split4_wide128_panel64_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi")
+            return emit(app::k0_stream_k_split4_wide128_panel64_fragment_phi_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {

@@ -98,7 +98,7 @@ peer addresses untouched. Both grids match all native output values.
 The same WMMA and StaticGrid builders also generate an explicit long-K
 row 246 launch with eight independent FP32 planes. The host-selected
 native converter produces the final FP16 values in CPU replay.
-[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md)
+[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md) · [Longer reductions and four tiles](gfx1250-static-row246-more-splits.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -163,7 +163,7 @@ width and fourteen full-epilogue rows change B width. Each row keeps
 the accepted LLVM implementation and matches its own native ABI and
 both CPU launch routes. The pinned 16,659-row census increases from
 76 eligible rows to 102.
-[Compact cases](gfx942-k1-compact-read-widths.md) · [Full cases](gfx942-k1-full-read-widths.md) · [Census](gfx942-grouped-coverage.md)
+[Compact cases](gfx942-k1-compact-read-widths.md) · [Full cases](gfx942-k1-full-read-widths.md) · [Census](gfx942-grouped-coverage.md) · [First BBS row](gfx942-k1-bbs-row1958.md)
 
 ## Grouped operand staging on gfx942
 
@@ -183,6 +183,12 @@ all 33 argument records and the complete numerical replay logs.
 [Deep gfx942 report](gfx942-deep-mfma16.md)
 
 ## gfx950 Stream-K launch profiles
+
+The optional row 162 wide-load panel of 64 K elements uses the same
+workspace and output protocol. On the dense CPU trace it issues fewer
+instructions and uses more registers than the 32-element control.
+[Instruction counts and four-arm timing commands](gfx950-stream-k-row162-panel64.md) · [Fragment accumulators and five-arm timing commands](gfx950-stream-k-row162-fragment-phi.md)
+
 
 The first three explicit 160×32 profiles share the traversal, staging, reduction
 and output builders. They cover one tile per workgroup, persistent

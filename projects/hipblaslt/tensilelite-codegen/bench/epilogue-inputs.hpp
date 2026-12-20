@@ -34,12 +34,20 @@ struct epilogue_fixture
     std::vector<float> scale, bias, expected;
     std::vector<std::uint16_t> half_bias;
 
+    using bias_storage = tensilelite::codegen::k0_output_format;
+
     epilogue_fixture(const problem& data, Activation activation, bool use_half,
                      std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
-        : args{scale_address, bias_address, use_half ? 4u : 0u, data.args.m + 5,
-               -1.0f, 2.0f, static_cast<unsigned>(activation)},
+        : epilogue_fixture(data, activation, use_half ? bias_storage::f16 : bias_storage::f32,
+                           scale_address, bias_address, seed)
+    {}
+
+    epilogue_fixture(const problem& data, Activation activation, bias_storage format,
+                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
+        : args{scale_address, bias_address, format == bias_storage::bf16 ? 7u : format == bias_storage::f16 ? 4u : 0u,
+               data.args.m + 5, -1.0f, 2.0f, static_cast<unsigned>(activation)},
           scale(data.args.m), bias(args.bias_stride * data.args.batches, 5),
-          expected(data.expected), half_bias(bias.size(), half_bits(5))
+          expected(data.expected), half_bias(bias.size(), bias_bits(5, format))
     {
         const auto& packet = data.args;
         for (unsigned row = 0; row < packet.m; ++row) {
@@ -48,7 +56,7 @@ struct epilogue_fixture
                 const int value = static_cast<int>((row + 2 * batch + seed) % 5) - 2;
                 const auto slot = batch * args.bias_stride + row;
                 bias[slot] = static_cast<float>(value);
-                half_bias[slot] = half_bits(value);
+                half_bias[slot] = bias_bits(value, format);
             }
         }
         for (unsigned batch = 0; batch < packet.batches; ++batch)
@@ -64,10 +72,15 @@ struct epilogue_fixture
                 }
     }
 
+    static std::uint16_t bias_bits(float value, bias_storage format)
+    {
+        return encode_narrow(value, format == bias_storage::bf16 ? format : bias_storage::f16);
+    }
+
     void upload_to(const auto& upload) const
     {
         upload(std::as_bytes(std::span(scale)), args.scale);
-        upload(args.bias_type == 4 ? std::as_bytes(std::span(half_bias))
+        upload(args.bias_type != 0 ? std::as_bytes(std::span(half_bias))
                                    : std::as_bytes(std::span(bias)), args.bias);
     }
 };

@@ -505,8 +505,17 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     auto* second = steps_per_block > 1 ? block("lds.second.mfma") : nullptr;
     auto* release = block("lds.release");
     auto* done = block("lds.done");
-    auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(),
-                                                        accumulator_width(lane.instruction) * lane.wave_fragments.size());
+    const auto fragment_values = accumulator_width(lane.instruction);
+    const auto fragment_count = lane.wave_fragments.size();
+    auto* accumulator_type = llvm::FixedVectorType::get(ir.getFloatTy(), fragment_values * fragment_count);
+    auto* fragment_type = llvm::FixedVectorType::get(ir.getFloatTy(), fragment_values);
+    const auto pack_accumulators = [&](llvm::ArrayRef<llvm::PHINode*> parts) {
+        llvm::Value* value = llvm::PoisonValue::get(accumulator_type);
+        for (unsigned i = 0; i < parts.size(); ++i)
+            value = ir.CreateIntrinsic(llvm::Intrinsic::vector_insert, {accumulator_type, fragment_type},
+                {value, parts[i], ir.getInt64(i * fragment_values)});
+        return value;
+    };
     const auto join_prefetch = [&](prefetched_tile tile, llvm::BasicBlock* skipped,
                                    llvm::BasicBlock* ready) {
         auto* fetched = ir.GetInsertBlock();
@@ -587,8 +596,18 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
 
     ir.SetInsertPoint(loop);
     auto* index = ir.CreatePHI(ir.getInt64Ty(), 2, "lds.block.index");
-    auto* accumulator = ir.CreatePHI(accumulator_type, 2, "lds.accumulator");
-    accumulator->addIncoming(llvm::Constant::getNullValue(accumulator_type), staged);
+    llvm::PHINode* packed_accumulator = nullptr;
+    llvm::SmallVector<llvm::PHINode*, 8> accumulator_fragments;
+    if (config.fragment_accumulator_phis) {
+        for (unsigned i = 0; i < fragment_count; ++i) {
+            auto* phi = ir.CreatePHI(fragment_type, 2, "lds.accumulator.fragment");
+            phi->addIncoming(llvm::Constant::getNullValue(fragment_type), staged);
+            accumulator_fragments.push_back(phi);
+        }
+    } else {
+        packed_accumulator = ir.CreatePHI(accumulator_type, 2, "lds.accumulator");
+        packed_accumulator->addIncoming(llvm::Constant::getNullValue(accumulator_type), staged);
+    }
     index->addIncoming(ir.getInt64(0), staged);
     for (auto& tensor : carried) {
         for (auto*& value : tensor) {
@@ -597,6 +616,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             value = operand;
         }
     }
+    auto* accumulator = config.fragment_accumulator_phis
+        ? pack_accumulators(accumulator_fragments) : packed_accumulator;
     if (!prefetch_to_lds)
         emit_workgroup_barrier(ir, double_buffer ? workgroup_memory::lds : workgroup_memory::all);
     auto* bank = lds_bank(ir, layout, storage, index);
@@ -666,10 +687,24 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(release);
 
         ir.SetInsertPoint(release);
-        auto* accumulated = ir.CreatePHI(accumulator_type, completed.size());
-        for (const auto& [value, predecessor] : completed)
-            accumulated->addIncoming(value, predecessor);
-        result = accumulated;
+        if (config.fragment_accumulator_phis) {
+            llvm::SmallVector<llvm::PHINode*, 8> parts;
+            for (unsigned i = 0; i < fragment_count; ++i) {
+                auto* phi = ir.CreatePHI(fragment_type, completed.size(), "lds.completed.fragment");
+                for (const auto& [value, predecessor] : completed) {
+                    llvm::IRBuilderBase::InsertPointGuard incoming(ir);
+                    ir.SetInsertPoint(predecessor->getTerminator());
+                    phi->addIncoming(accumulator_fragment(ir, value, i, fragment_values), predecessor);
+                }
+                parts.push_back(phi);
+            }
+            result = pack_accumulators(parts);
+        } else {
+            auto* accumulated = ir.CreatePHI(accumulator_type, completed.size());
+            for (const auto& [value, predecessor] : completed)
+                accumulated->addIncoming(value, predecessor);
+            result = accumulated;
+        }
     } else {
         ir.CreateBr(release);
         ir.SetInsertPoint(release);
@@ -696,9 +731,14 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                        next_bank, widths);
     }
     auto* published = ir.GetInsertBlock();
+    if (config.fragment_accumulator_phis) {
+        for (unsigned i = 0; i < fragment_count; ++i)
+            accumulator_fragments[i]->addIncoming(accumulator_fragment(ir, result, i, fragment_values), published);
+    } else {
+        packed_accumulator->addIncoming(result, published);
+    }
     ir.CreateBr(loop);
     index->addIncoming(next_index, published);
-    accumulator->addIncoming(result, published);
     // The carried operands belong to the next block. Both paths use the same
     // publish guard, so inactive queue entries cannot reach an LDS store.
     for (unsigned side = 0; side < carried.size(); ++side) {
@@ -785,7 +825,14 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
         split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128))
         throw std::invalid_argument("LDS reduction requires DepthU 32, 64 or 128 and a matching MFMA instruction");
-    if (config.depth_u > 32 && (staging != staging_mode::scalar || copy_elements || guarded_tail || separate_tail))
+    const bool wide_stream_k_panel = config.depth_u == 64 && split.matrix_k == 32
+        && config.schedule == kernel::tile_schedule::stream_k_dynamic_split
+        && config.stream_k_parts == kernel::stream_k_part_count::four
+        && config.operand_copy == kernel::lds_operand_copy::register_128
+        && staging == staging_mode::wide && layout.banks == 1 && publication == lds_publication::normal
+        && tail_staging == kernel::lds_tail_staging::scalar;
+    if (config.depth_u > 32 && !wide_stream_k_panel
+        && (staging != staging_mode::scalar || copy_elements || guarded_tail || separate_tail))
         throw std::invalid_argument("DepthU above 32 requires ordinary scalar LDS staging");
 
     auto* function = ir.GetInsertBlock()->getParent();

@@ -23,6 +23,12 @@ enum class k0_output_format { f32, f16, bf16 };
 
 inline constexpr std::string_view fp16_static_parallel_converter =
     "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW1";
+inline constexpr std::string_view fp16_static_parallel_converter16 =
+    "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1";
+
+constexpr bool k0_static_parallel_split_count(unsigned count) {
+    return count == 8 || count == 12 || count == 16;
+}
 
 constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format,
                                                                 std::uint32_t split_count = 2) {
@@ -34,6 +40,10 @@ constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format
         return {fp16_static_parallel_converter,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"};
+    if (format == k0_output_format::f16 && (split_count == 12 || split_count == 16))
+        return {fp16_static_parallel_converter16,
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW2",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW4"};
     if (split_count != 2)
         throw std::invalid_argument("unsupported K0 converter split count");
     switch (format) {
@@ -126,11 +136,16 @@ struct K0WorkspaceDispatch {
     std::uint32_t work_groups;
 };
 
+constexpr bool k0_static_parallel_output(unsigned m, unsigned n, unsigned splits) {
+    return (m == 32 && n == 32 && k0_static_parallel_split_count(splits))
+        || (m == 64 && n == 64 && splits == 8);
+}
+
 inline K0WorkspaceDispatch describe_k0_workspace(const K0OutputRequest& request) {
     if (request.m == 0 || request.n == 0 || request.batches == 0)
         throw std::invalid_argument("K0 output dimensions must be nonzero");
-    const bool static_parallel = request.split_count == 8 && request.output_format == k0_output_format::f16
-        && request.m == 32 && request.n == 32 && request.batches == 1
+    const bool static_parallel = k0_static_parallel_output(request.m, request.n, request.split_count)
+        && request.output_format == k0_output_format::f16 && request.batches == 1
         && !request.bias && !request.scale_alpha_vector && !request.activation_type;
     if ((request.split_count != 2 && request.split_count != 4 && !static_parallel) || request.workspace == 0)
         throw std::invalid_argument("K0 conversion requires a supported split count and workspace");

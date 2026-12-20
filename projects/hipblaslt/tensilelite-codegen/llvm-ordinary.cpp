@@ -116,6 +116,15 @@ llvm::Value* emit_stream_k_ticket(ir_builder& ir, llvm::Value* counter, llvm::Va
     return index;
 }
 
+llvm::Value* split_tile_index(ir_builder& ir, llvm::Value* tile, llvm::Value* tile_rows,
+                              llvm::Value* splits, llvm::Value* part) {
+    auto* tile_x = ir.CreateURem(tile, tile_rows);
+    auto* tile_y = ir.CreateUDiv(tile, tile_rows);
+    // Ordinary traversal places the K splits inside each tile column.
+    auto* split_y = ir.CreateAdd(ir.CreateMul(tile_y, splits), part);
+    return ir.CreateAdd(ir.CreateMul(split_y, tile_rows), tile_x);
+}
+
 gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& config,
                                  llvm::Value* kernarg, llvm::Function* entry, llvm::Value* workgroup,
                                  llvm::Value* workitem, llvm::BasicBlock* done,
@@ -291,11 +300,7 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
         if (mixed)
             loop.end_block = ir.CreateSelect(loop.split_tile, loop.end_block, iterations);
         auto* rows = ir.CreateTrunc(tile_rows, i32);
-        auto* tile_x = ir.CreateURem(output_tile, rows);
-        auto* plane_row = ir.CreateUDiv(output_tile, rows);
-        // Arrange the K parts within each Y stripe for the shared traversal.
-        auto* split_y = ir.CreateAdd(ir.CreateMul(plane_row, split_count), part);
-        tile = ir.CreateAdd(ir.CreateMul(split_y, rows), tile_x);
+        tile = split_tile_index(ir, output_tile, rows, split_count, part);
         auto* workspace_size = ir.getInt64(loop.parts * config.macro_tile[0] * config.macro_tile[1]);
         auto* workspace_index = ir.CreateMul(ir.CreateZExt(partial_tile, i64), workspace_size);
         loop.peer.workspace = ir.CreateGEP(ir.getFloatTy(), loop.peer.workspace, workspace_index);
@@ -334,7 +339,10 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     const auto dp_tiles = batched ? extent.strided_batches - tiles : 0;
     const auto steps = tiles * blocks;
     const auto base_chunk = steps / parts;
-    const auto total_rows = (batched ? 1 : tiles) * config.macro_tile[0];
+    const auto splits = parallel ? extent.splits_per_tile() : parts;
+    const auto rows = parallel ? extent.tile_rows() : batched ? 1u : tiles;
+    const auto total_rows = rows * config.macro_tile[0];
+    const auto total_columns = (parallel ? extent.tile_columns : 1) * config.macro_tile[1];
     const auto full_k = config.depth_u * blocks;
     const auto load_slot = [&](const codegen::Slot& slot, llvm::Type* type) {
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot.offset));
@@ -362,21 +370,23 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
             return ir.CreateOr(full, match(extent, ir.getInt32(*tail)));
         return full;
     };
-    const unsigned multiplier = parallel ? 0x04000000u : blocks == 3 ? 0xaaaaaaabu : 0x40000000u;
+    const auto divider = extent.packet_divider.value_or(blocks == 3
+        ? kernel::static_stream_k_divider{0xaaaaaaabu, 1}
+        : kernel::static_stream_k_divider{0x40000000u, 0});
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
              match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
              matches_extent(args.size.m, total_rows, config.static_stream_k.edge_rows),
-             matches_extent(args.size.n, config.macro_tile[1], config.static_stream_k.tail_columns),
+             matches_extent(args.size.n, total_columns, config.static_stream_k.tail_columns),
              matches_extent(args.size.k, full_k, config.static_stream_k.tail_k),
              match(args.size.batches, ir.getInt32(extent.strided_batches)),
              match(word(app::stream_k_word::iterations), ir.getInt32(blocks)),
-             match(word(app::stream_k_word::multiplier), ir.getInt32(multiplier)),
-             match(word(app::stream_k_word::shift), ir.getInt32(blocks == 3 ? 1 : 0)),
+             match(word(app::stream_k_word::multiplier), ir.getInt32(divider.multiplier)),
+             match(word(app::stream_k_word::shift), ir.getInt32(divider.shift)),
              match(word(app::stream_k_word::iterations_per_wg), ir.getInt32(base_chunk)),
              match(word(app::stream_k_word::grid), workers),
              // The parallel packet carries splits per output tile in the final schedule word.
-             match(word(app::stream_k_word::tiles), ir.getInt32(parallel ? parts / tiles : tiles)),
+             match(word(app::stream_k_word::tiles), ir.getInt32(parallel ? splits : tiles)),
              // A null synchronizer identifies parallel reduction for the native ABI.
              parallel ? ir.CreateIsNull(ready) : ir.CreateIsNotNull(ready),
              needs_peers || parallel ? ir.CreateIsNotNull(workspace) : ir.getTrue(),
@@ -395,7 +405,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              })
             valid = ir.CreateAnd(valid, condition);
         if (batched || parallel) {
-            const auto [m, n] = config.macro_tile;
+            const auto m = parallel ? total_rows : config.macro_tile[0];
+            const auto n = parallel ? total_columns : config.macro_tile[1];
             for (auto* condition : {
                      match(args.a.batch_stride, ir.getInt32(m * full_k)),
                      match(args.b.batch_stride, ir.getInt32(n * full_k)),
@@ -420,8 +431,13 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
         };
     }
     llvm::Value* tile = workgroup;
-    llvm::Value* traversal_gsu = ir.getInt32(parts | k0_gsu_encoding.coalesced_k);
-    if (tiles > 1) {
+    llvm::Value* traversal_gsu = ir.getInt32(splits | k0_gsu_encoding.coalesced_k);
+    if (parallel && tiles > 1) {
+        auto* per_tile = ir.getInt32(splits);
+        auto* output_tile = ir.CreateUDiv(workgroup, per_tile);
+        auto* part = ir.CreateURem(workgroup, per_tile);
+        tile = split_tile_index(ir, output_tile, ir.getInt32(rows), per_tile, part);
+    } else if (tiles > 1) {
         // Award each leftover K step to one of the earliest ranks, then cut the
         // resulting flat interval at each tile boundary before calling WMMA.
         auto* extra = ir.getInt32(steps % parts);
@@ -970,8 +986,11 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         || config.schedule == kernel::tile_schedule::stream_k_dynamic_split;
     const bool dynamic_mixed = config.schedule == kernel::tile_schedule::stream_k_dynamic_mixed;
     const bool dynamic_queue = dynamic_pair || dynamic_mixed || config.schedule == kernel::tile_schedule::stream_k_dynamic;
-    if (static_partials || static_parallel)
-        packed_gsu = ir.getInt32(config.static_stream_k.workgroups | k0_gsu_encoding.coalesced_k);
+    if (static_partials || static_parallel) {
+        const auto splits = static_parallel ? config.static_stream_k.splits_per_tile()
+                                            : config.static_stream_k.workgroups;
+        packed_gsu = ir.getInt32(splits | k0_gsu_encoding.coalesced_k);
+    }
     else if (stream_k_launch)
         packed_gsu = ir.getInt32(dynamic_pair ? stream_k_pair_gsu : 1);
     const auto instruction = matrix_instruction_for(processor, config.mfma[2]);
@@ -1309,7 +1328,13 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
             break;
         }
         case kernel::tile_schedule::stream_k_static_parallel:
-            symbol = "tensilelite_stream_k_static_wmma_parallel_kk";
+            symbol = "tensilelite_stream_k_static_wmma_parallel";
+            if (config.static_stream_k.tiles > 1)
+                symbol += "_" + std::to_string(config.macro_tile[0] * config.static_stream_k.tile_rows())
+                    + "x" + std::to_string(config.macro_tile[1] * config.static_stream_k.tile_columns);
+            else if (config.static_stream_k.splits_per_tile() != 8)
+                symbol += std::to_string(config.static_stream_k.splits_per_tile());
+            symbol += "_kk";
             break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;

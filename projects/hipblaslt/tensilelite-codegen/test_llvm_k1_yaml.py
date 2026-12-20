@@ -660,6 +660,67 @@ def verify_gfx942_full_deep_catalog(args, work):
     if run.returncode == 0 or rejected.exists() or b"requires --launch-abi standalone-v3" not in run.stderr:
         raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
+    verify_gfx942_bbs_catalog(args, work, common, reference)
+
+
+def verify_gfx942_bbs_catalog(args, work, full, reference):
+    fixture = (full.split("Solutions:", 1)[0].replace("DataType: 4", "DataType: 7")
+               .replace("DestDataType: 0", "DestDataType: 7")
+               .replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+               .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]")
+               .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+               .replace("DepthU: 64", "DepthU: 128")
+               .replace("GlobalSplitUAlgorithm: MultipleBuffer",
+                        "GlobalSplitUAlgorithm: MultipleBuffer\n  _GlobalAccumulation: MultipleBuffer"))
+    fixture += """Solutions:
+- SolutionIndex: 1958
+  SolutionUID: 0uR2vqgsDkaF
+  MacroTile0: 32
+  MacroTile1: 16
+  WorkGroup: [32, 4, 1]
+  NumThreads: 128
+  MIWaveGroup: [2, 1]
+"""
+    path = work / "gfx942-k1-bbs.yaml"
+    path.write_text(fixture)
+    configuration = "k1-32x16-mfma16-bbs"
+    row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+    if (row["status"], row["configuration"], row["solution_index"], row["cd_format"], row["depth_u"],
+            row["a_contiguous_axis"], row["b_contiguous_axis"], row["workgroup_size"], row["prefetch_global_read"]) != (
+            "accepted", configuration, 1958, "bf16", 128, "K", "K", 128, 2):
+        raise ValueError(f"gfx942 BBS K1 selected the wrong packet or configuration: {row!r}")
+    source, named = (work / f"gfx942-k1-bbs-{output}.s" for output in ("catalog", "named"))
+    emission = [args.program, "--emit-k1-yaml", path, "--output"]
+    abi = ["--launch-abi", "standalone-v3", "--solution-index", "1958"]
+    subprocess.run([*emission, source, *abi], check=True)
+    request = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
+    subprocess.run([*request, named], check=True)
+    expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "128"},
+                "args": [{**field, "value_type": "bf16"} if field["name"] in ("A", "B", "C", "D") else field
+                         for field in reference["args"]]}
+    verify_cdna_pair(args, source, named, expected, 144, 30208, target="gfx942", ab_type="bf16",
+                     matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 ")
+
+    rejected = work / "gfx942-k1-bbs-rejected.s"
+    for before, after in (
+        ("SolutionUID: 0uR2vqgsDkaF", "SolutionUID: wrong"),
+        ("_GlobalAccumulation: MultipleBuffer", "_GlobalAccumulation: SingleBuffer"),
+        ("GlobalSplitU: 1", "GlobalSplitU: 2"),
+        ("DepthU: 128", "DepthU: 64"),
+        ("BiasDataTypeList: [0, 7]", "BiasDataTypeList: [0, 4]"),
+        ("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 1"),
+        ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]"),
+        ("SourceSwap: false", "SourceSwap: true"),
+    ):
+        path.write_text(fixture.replace(before, after))
+        run = subprocess.run([*emission, rejected, *abi], capture_output=True)
+        if run.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 BBS K1 catalog accepted {after}")
+    for options in (("--cd-format", "f16"), ("--depth-u", "64"), ("--operand-layout", "a-free")):
+        run = subprocess.run([*request, rejected, *options], capture_output=True)
+        if run.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx942 BBS K1 request accepted {options!r}")
+
 
 def verify_gfx942_register128(args, work):
     target = ["--target", "gfx942"]

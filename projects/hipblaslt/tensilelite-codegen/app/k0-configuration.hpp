@@ -485,6 +485,22 @@ inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
 inline constexpr kernel::request k0_stream_k_split4_wide128_request{
     kernel::target::gfx950,92,k0_stream_k_split4_wide128_configuration};
 
+inline constexpr auto k0_stream_k_split4_wide128_panel64_configuration = [] {
+    auto config = k0_stream_k_split4_wide128_configuration;
+    config.lds_staging->block_depth = 64;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_wide128_panel64_request{
+    kernel::target::gfx950,111,k0_stream_k_split4_wide128_panel64_configuration};
+
+inline constexpr auto k0_stream_k_split4_wide128_panel64_fragment_phi_configuration = [] {
+    auto config = k0_stream_k_split4_wide128_panel64_configuration;
+    config.fragment_accumulator_phis = true;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_wide128_panel64_fragment_phi_request{
+    kernel::target::gfx950,112,k0_stream_k_split4_wide128_panel64_fragment_phi_configuration};
+
 inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.lds_staging->banks = 2;
@@ -685,15 +701,36 @@ inline constexpr auto k0_32x32_wmma32_static_grid4096_batched_kk_configuration =
 inline constexpr kernel::request k0_32x32_wmma32_static_grid4096_batched_kk_request{
     kernel::target::gfx1250, 30, k0_32x32_wmma32_static_grid4096_batched_kk_configuration};
 
-inline constexpr auto k0_32x32_wmma32_static_parallel_kk_configuration = [] {
+constexpr auto k0_static_parallel_configuration(unsigned blocks, unsigned splits,
+                                                 kernel::static_stream_k_divider divider,
+                                                 std::array<unsigned, 2> tile_grid = {1, 1}) {
     auto config = k0_32x32_wmma32_static_pair_kk_configuration;
     config.schedule = kernel::tile_schedule::stream_k_static_parallel;
-    config.static_stream_k.blocks_per_tile = 64;
-    config.static_stream_k.workgroups = 8;
+    config.static_stream_k.blocks_per_tile = blocks;
+    config.static_stream_k.tiles = tile_grid[0] * tile_grid[1];
+    config.static_stream_k.tile_columns = tile_grid[1];
+    config.static_stream_k.workgroups = config.static_stream_k.tiles * splits;
+    config.static_stream_k.packet_divider = divider;
     return config;
-}();
+}
+
+inline constexpr auto k0_32x32_wmma32_static_parallel_kk_configuration =
+    k0_static_parallel_configuration(64, 8, {0x04000000u, 0});
 inline constexpr kernel::request k0_32x32_wmma32_static_parallel_kk_request{
     kernel::target::gfx1250, 31, k0_32x32_wmma32_static_parallel_kk_configuration};
+inline constexpr auto k0_32x32_wmma32_static_parallel12_kk_configuration =
+    k0_static_parallel_configuration(96, 12, {0xaaaaaaabu, 6});
+inline constexpr kernel::request k0_32x32_wmma32_static_parallel12_kk_request{
+    kernel::target::gfx1250, 32, k0_32x32_wmma32_static_parallel12_kk_configuration};
+inline constexpr auto k0_32x32_wmma32_static_parallel16_kk_configuration =
+    k0_static_parallel_configuration(128, 16, {0x02000000u, 0});
+inline constexpr kernel::request k0_32x32_wmma32_static_parallel16_kk_request{
+    kernel::target::gfx1250, 33, k0_32x32_wmma32_static_parallel16_kk_configuration};
+
+inline constexpr auto k0_64x64_wmma32_static_parallel_kk_configuration =
+    k0_static_parallel_configuration(64, 8, {0x04000000u, 0}, {2, 2});
+inline constexpr kernel::request k0_64x64_wmma32_static_parallel_kk_request{
+    kernel::target::gfx1250, 34, k0_64x64_wmma32_static_parallel_kk_configuration};
 
 struct named_static_grid_request {
     std::string_view name;
@@ -721,6 +758,12 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_32x32_wmma32_static_grid4096_batched_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-parallel-kk",
         k0_32x32_wmma32_static_parallel_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-parallel12-kk",
+        k0_32x32_wmma32_static_parallel12_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-parallel16-kk",
+        k0_32x32_wmma32_static_parallel16_kk_request},
+    named_static_grid_request{"k0-64x64-wmma32-static-parallel-kk",
+        k0_64x64_wmma32_static_parallel_kk_request},
     named_static_grid_request{"k0-64x32-wmma32-static-three",
         k0_64x32_wmma32_static_three_request},
     named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",

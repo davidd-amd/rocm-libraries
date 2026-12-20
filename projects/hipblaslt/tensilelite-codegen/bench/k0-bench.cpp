@@ -26,6 +26,7 @@
 #include <variant>
 #include <random>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 
@@ -352,7 +353,7 @@ struct stream_k_pair {
 
 enum class stream_k_comparison {
     part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad, workspace_compound,
-    workspace_bss,
+    workspace_bss, panel_variants, panel_fragment_variants,
 };
 
 using stream_k_kernels = std::array<hipFunction_t, 5>;
@@ -498,6 +499,8 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
 
     const bool fixed_parts = comparison != stream_k_comparison::part_counts;
     const bool combined = comparison == stream_k_comparison::combined_variants;
+    const bool panel_fragment = comparison == stream_k_comparison::panel_fragment_variants;
+    const bool panel_comparison = panel_fragment || comparison == stream_k_comparison::panel_variants;
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_bss = comparison == stream_k_comparison::workspace_bss;
@@ -519,8 +522,9 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         std::cout << record << '\t' << test.dimensions.name << '\t' << residue << '\n';
     }
     const std::array<stream_k_arm, 4> four_part_arms{{
-        {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
-        {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
+        {"original", kernels[0]}, {panel_comparison ? "load128" : "scalar-baseline", kernels[1]},
+        {panel_comparison ? "combined" : "load128", kernels[2]},
+        {panel_comparison ? "panel64" : "scalar-prefetch", kernels[3]},
     }};
     const std::array<stream_k_arm, 3> combined_arms{{
         {"original", kernels[0]}, {"load128", kernels[1]}, {"combined", kernels[2]},
@@ -534,8 +538,14 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         {"ds-vector-workspace", kernels[2]}, {"dpp-vector-workspace", kernels[3]},
         {"wide128-quad-workspace", kernels[4]},
     }};
+    const std::array<stream_k_arm, 5> panel_arms{{
+        four_part_arms[0], four_part_arms[1], four_part_arms[2], four_part_arms[3],
+        {"fragment-phi", kernels[4]},
+    }};
     std::span<const stream_k_arm> variant_arms(four_part_arms);
-    if (combined)
+    if (panel_fragment)
+        variant_arms = panel_arms;
+    else if (combined)
         variant_arms = combined_arms;
     else if (workspace_compound || workspace_quad)
         variant_arms = std::span(workspace_campaign_arms).first(workspace_compound ? 5 : 4);
@@ -625,6 +635,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
 
     check(hipEventCreate(&hip.start), "create Stream-K start event");
     check(hipEventCreate(&hip.stop), "create Stream-K stop event");
+    std::ostringstream panel_samples;
     const auto sample = [&](stream_k_pair& pair, const stream_k_arm& arm, int round, std::size_t position) {
         launch(pair, arm, round >= 0);
         if (round < 0)
@@ -638,14 +649,16 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
                 : workspace_comparison ? "invalid row 165 timing" : "invalid row 162 timing");
         const auto record = workspace_bss ? "row166_workspace_sample"
             : workspace_comparison ? "row165_workspace_sample"
-            : combined ? "row162_combined_sample" : fixed_parts ? "row162_four_sample" : "row162_sample";
-        std::cout << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
+            : panel_comparison ? "row162_panel_sample" : combined ? "row162_combined_sample"
+            : fixed_parts ? "row162_four_sample" : "row162_sample";
+        std::ostream& output = panel_comparison ? panel_samples : std::cout;
+        output << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
     };
     for (int round = -warmups; round < rounds; ++round) {
         const auto index = static_cast<std::size_t>(static_cast<std::int64_t>(round) + warmups);
-        if (workspace_compound || workspace_quad) {
-            const std::span<const workspace_round> schedule = workspace_compound
+        if (workspace_compound || workspace_quad || panel_comparison) {
+            const std::span<const workspace_round> schedule = workspace_compound || panel_fragment
                 ? std::span<const workspace_round>(row165_compound_order) : row165_workspace_order;
             const auto& order = schedule[index % schedule.size()];
             for (std::size_t position = 0; position < variant_arms.size(); ++position)
@@ -672,6 +685,8 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         }
     }
     verify_all();
+    if (panel_comparison)
+        std::cout << panel_samples.str();
 }
 
 void select_stream_k_device(bool catalog = false) {
@@ -709,6 +724,8 @@ hipFunction_t load_stream_k_image(launch_context& hip, const char* image, const 
 int run_stream_k_comparison(int argc, char** argv, stream_k_comparison comparison) {
     const bool fixed_parts = comparison != stream_k_comparison::part_counts;
     const bool combined = comparison == stream_k_comparison::combined_variants;
+    const bool panel_fragment = comparison == stream_k_comparison::panel_fragment_variants;
+    const bool panel_comparison = panel_fragment || comparison == stream_k_comparison::panel_variants;
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_vectors = comparison == stream_k_comparison::workspace_vectors;
@@ -716,8 +733,15 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     const bool workspace_comparison = workspace_compound || workspace_quad || workspace_vectors || workspace_bss;
     const bool three_arms = combined || workspace_vectors || workspace_bss;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
-    const int verify_argc = three_arms ? 7 : workspace_compound ? 9 : 8;
+    const bool five_arms = workspace_compound || panel_fragment;
+    const int verify_argc = three_arms ? 7 : five_arms ? 9 : 8;
     if ((action != "verify" || argc != verify_argc) && (action != "time" || argc != verify_argc + 2)) {
+        if (panel_fragment)
+            throw std::invalid_argument(
+                "expected --stream-k-row162-fragment-phi verify|time ORIGINAL ORIGINAL_SYMBOL WIDE128 COMBINED PANEL64 FRAGMENT_PHI [WARMUPS ROUNDS]");
+        if (panel_comparison)
+            throw std::invalid_argument(
+                "expected --stream-k-row162-panel64 verify|time ORIGINAL ORIGINAL_SYMBOL WIDE128 COMBINED PANEL64 [WARMUPS ROUNDS]");
         if (workspace_bss)
             throw std::invalid_argument(
                 "expected --stream-k-row166-workspace verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR QUAD [WARMUPS ROUNDS]");
@@ -752,6 +776,13 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     if (workspace_compound && action == "time"
         && (!warmups || warmups % row165_compound_order.size() || rounds % row165_compound_order.size()))
         throw std::invalid_argument("row 165 five-arm timing requires positive multiples of 20 for warmups and rounds");
+    if (panel_comparison && action == "time") {
+        const auto cycle = panel_fragment ? row165_compound_order.size() : row165_workspace_order.size();
+        if (!warmups || warmups % cycle || rounds % cycle)
+            throw std::invalid_argument(panel_fragment
+                ? "row 162 fragment timing requires positive multiples of 20 for warmups and rounds"
+                : "row 162 panel timing requires positive multiples of 12 for warmups and rounds");
+    }
     if (workspace_quad && action == "time"
         && (!warmups || warmups % row165_workspace_order.size() || rounds % row165_workspace_order.size()))
         throw std::invalid_argument("row 165 four-arm timing requires positive multiples of 12 for warmups and rounds");
@@ -777,10 +808,10 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
         split4_symbol,
     };
     const std::array<const char*, 5> images{
-        argv[3], argv[5], argv[6], three_arms ? nullptr : argv[7], workspace_compound ? argv[8] : nullptr,
+        argv[3], argv[5], argv[6], three_arms ? nullptr : argv[7], five_arms ? argv[8] : nullptr,
     };
     stream_k_kernels kernels{};
-    const auto image_count = three_arms ? 3u : workspace_compound ? 5u : 4u;
+    const auto image_count = three_arms ? 3u : five_arms ? 5u : 4u;
     for (std::size_t i = 0; i < image_count; ++i)
         kernels[i] = load_stream_k_image(hip, images[i], symbols[i], workspace_comparison);
     if (workspace_comparison) {
@@ -1016,12 +1047,13 @@ int run_gfx942_split(int argc, char** argv, bool four_planes) {
     return 0;
 }
 
-int run_gfx1250_row246_parallel(int argc, char** argv) {
+int run_gfx1250_row246_parallel(int argc, char** argv, const k0_bench::gfx1250_row246::parallel_profile& profile) {
     namespace row246 = k0_bench::gfx1250_row246;
     const auto action = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
     if (!((action == "verify" && argc == 8) || (action == "time" && argc == 10)))
-        throw std::invalid_argument("expected --gfx1250-row246-parallel verify|time ORIGINAL_MAIN ORIGINAL_SYMBOL "
-                                    "ORIGINAL_CONVERTER LLVM_MAIN LLVM_CONVERTER [WARMUPS ROUNDS]");
+        throw std::invalid_argument("expected " + std::string(profile.option) +
+                                    " verify|time ORIGINAL_MAIN ORIGINAL_SYMBOL ORIGINAL_CONVERTER "
+                                    "LLVM_MAIN LLVM_CONVERTER [WARMUPS ROUNDS]");
     const auto count = [](std::string_view text, int minimum) {
         int number{};
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
@@ -1048,17 +1080,18 @@ int run_gfx1250_row246_parallel(int argc, char** argv) {
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row 246 stream");
-    const row246::fixture data;
+    const row246::fixture data(profile);
     buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
     buffer c(data.c.size() * sizeof(data.c[0]));
     stream_k_guarded_u32 workspace(data.workspace.size(), std::bit_cast<std::uint32_t>(row246::poison));
     const auto d_canary = k0_bench::encode_narrow(row246::poison, row246::format);
     stream_k_guarded_u16 d(data.d.size(), d_canary);
     const auto addresses = row246::arguments(reinterpret_cast<std::uint64_t>(a.address),
-        reinterpret_cast<std::uint64_t>(b.address), reinterpret_cast<std::uint64_t>(c.address), d.address());
-    const auto output = row246::output_dispatch(addresses, workspace.address());
+        reinterpret_cast<std::uint64_t>(b.address), reinterpret_cast<std::uint64_t>(c.address),
+        d.address(), profile);
+    const auto output = row246::output_dispatch(addresses, workspace.address(), profile);
     auto conversion = output.after_gemm.value();
-    auto packet = row246::pack_gemm(row246::bind_workspace(addresses, output), workspace.address());
+    auto packet = row246::pack_gemm(row246::bind_workspace(addresses, output), workspace.address(), profile.schedule);
     const auto upload = [](const buffer& target, const auto& input, const char* operation) {
         check(hipMemcpy(target.address, input.data(), input.size() * sizeof(input[0]), hipMemcpyHostToDevice), operation);
     };
@@ -1076,10 +1109,10 @@ int run_gfx1250_row246_parallel(int argc, char** argv) {
     };
     const std::array arms{
         arm{"native", load(argv[3], argv[4]), load(argv[5], conversion.symbol.data())},
-        arm{"llvm", load(argv[6], row246::llvm_main_symbol), load(argv[7], conversion.symbol.data())},
+        arm{"llvm", load(argv[6], profile.llvm_main), load(argv[7], conversion.symbol.data())},
     };
     const auto main = [&](const arm& variant) {
-        submit_raw_kernel(hip, variant.main, packet.data(), packet.size(), row246::parts, row246::threads,
+        submit_raw_kernel(hip, variant.main, packet.data(), packet.size(), profile.schedule.workgroups, row246::threads,
                           "launch row 246 main kernel");
     };
     const auto convert = [&](const arm& variant) {
@@ -1116,8 +1149,8 @@ int run_gfx1250_row246_parallel(int argc, char** argv) {
                       << '\t' << data.d.size() << '\t' << conversion.symbol << '\n';
         }
     };
-    std::cout << "row246_problem\t" << row246::m << '\t' << row246::n << '\t' << row246::k
-              << "\t1\t" << row246::parts << '\n';
+    std::cout << "row246_problem\t" << profile.matrix[0] << '\t' << profile.matrix[1] << '\t' << profile.k_elements()
+              << "\t1\t" << profile.split_count() << '\n';
     verify_all();
     if (!rounds)
         return 0;
@@ -1155,8 +1188,10 @@ int run_gfx1250_row246_parallel(int argc, char** argv) {
 
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
-    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row246-parallel")
-        return run_gfx1250_row246_parallel(argc, argv);
+    if (argc > 1) {
+        if (const auto* profile = k0_bench::gfx1250_row246::find_parallel_profile(argv[1]))
+            return run_gfx1250_row246_parallel(argc, argv, *profile);
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row119")
         return run_gfx942_split(argc, argv, false);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-four-split")
@@ -1175,6 +1210,10 @@ int run(int argc, char** argv) {
         return run_stream_k_comparison(argc, argv, stream_k_comparison::part_counts);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::four_part_variants);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-fragment-phi")
+        return run_stream_k_comparison(argc, argv, stream_k_comparison::panel_fragment_variants);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-panel64")
+        return run_stream_k_comparison(argc, argv, stream_k_comparison::panel_variants);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-combined")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::combined_variants);
     if (argc == 2 && std::string_view(argv[1]) == "--list") {

@@ -45,4 +45,4 @@ negative zero alpha with A and B unmapped. Both write positive zero
 to plane zero and preserve the other seven planes. The converter
 produces 1,024 beta-only D values. The shared packet fixture checks
 the entire workspace and every guard.
-[Device verification and paired timing commands](../../README.md#verify-and-time-the-gfx1250-row-246-parallel-pair)
+[Device verification and paired timing commands](../../README.md#verify-and-time-the-gfx1250-row-246-parallel-pairs)
