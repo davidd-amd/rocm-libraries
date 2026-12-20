@@ -94,37 +94,103 @@ inline auto pack(const launch_args& ordinary, replay_mode mode)
 
 enum class block_depth : unsigned { k32 = 32, k64 = 64, k128 = 128 };
 
+enum class fixture_data { periodic, cancellation, workspace_markers };
+
 struct verification_case {
     workload dimensions;
     unsigned grid;
-    bool cancellation;
+    fixture_data inputs;
     block_depth depth = block_depth::k128;
 };
 
 inline constexpr verification_case row162_edge{
-    {"row162-cancellation-edge", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, true};
+    {"row162-cancellation-edge", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, fixture_data::cancellation};
 inline constexpr verification_case row162_dense{
-    {"row162-dense", 2560, 1024, 4096, 1, 0, 0, 0, 0, 2, 0.5f}, 256, false};
+    {"row162-dense", 2560, 1024, 4096, 1, 0, 0, 0, 0, 2, 0.5f}, 256, fixture_data::periodic};
 inline constexpr unsigned row162_depth = static_cast<unsigned>(block_depth::k128);
 inline constexpr unsigned aligned_operand_elements = 8;
+
+struct workspace_layout {
+    launch_geometry tile;
+    unsigned vector_width = 1;
+
+    constexpr unsigned tile_values() const { return tile.rows * tile.columns; }
+
+    constexpr std::array<unsigned, 2> cell(unsigned slot) const
+    {
+        constexpr unsigned wave_size = 64;
+        constexpr unsigned fragment = 16;
+        constexpr unsigned waves_m = 2;
+        const auto m_groups = tile.rows / (fragment * waves_m * vector_width);
+        const auto serial = slot / vector_width % tile.threads;
+        const auto ordinal = slot / (tile.threads * vector_width);
+        const auto wave = serial / wave_size;
+        const auto lane = serial % wave_size;
+        const auto row = ((wave % waves_m + waves_m * (ordinal % m_groups)) * fragment
+                          + lane % fragment) * vector_width + slot % vector_width;
+        const auto col = wave / waves_m * fragment + lane / fragment * 4 + ordinal / m_groups;
+        return {row, col};
+    }
+};
+
+inline constexpr workspace_layout scalar_160x32{geometry};
+inline constexpr workspace_layout scalar_96x32{{96, 32, 256}};
+inline constexpr workspace_layout scalar_32x32{{32, 32, 256}};
+inline constexpr workspace_layout packed_128x32{{128, 32, 256}, 4};
+inline constexpr workspace_layout packed_64x32{{64, 32, 256}, 2};
+
+static_assert(scalar_160x32.cell(256) == std::array{32u, 0u});
+static_assert(scalar_96x32.cell(768) == std::array{0u, 1u});
+static_assert(scalar_32x32.cell(256) == std::array{0u, 1u});
+static_assert(packed_128x32.cell(16) == std::array{16u, 0u});
+static_assert(packed_64x32.cell(16) == std::array{16u, 0u});
+static_assert(packed_128x32.cell(1024) == std::array{0u, 1u});
+static_assert(packed_64x32.cell(512) == std::array{0u, 1u});
 
 struct catalog_profile {
     unsigned parts;
     std::array<verification_case, 2> cases;
+    workspace_layout workspace = scalar_160x32;
 };
 
 inline constexpr catalog_profile row31{
     2, std::array{
-        verification_case{{"row31-aligned", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 4, false, block_depth::k32},
+        verification_case{{"row31-aligned", 320, 32, 128, 1, 0, 0, 0, 0, 2, 0.5f}, 4, fixture_data::periodic, block_depth::k32},
         verification_case{{"row31-batched-edge-k-tail", 321, 35, 65, 2, 4, 4, 0, 0, 2, 0.5f},
-                          9, false, block_depth::k32},
+                          9, fixture_data::periodic, block_depth::k32},
     }};
 inline constexpr catalog_profile row111{
     3, std::array{
-        verification_case{{"row111-aligned", 320, 32, 448, 1, 0, 0, 0, 0, 2, 0.5f}, 6, false, block_depth::k64},
+        verification_case{{"row111-aligned", 320, 32, 448, 1, 0, 0, 0, 0, 2, 0.5f}, 6, fixture_data::periodic, block_depth::k64},
         verification_case{{"row111-batched-edge-k-tail", 321, 35, 257, 2, 4, 4, 0, 0, 2, 0.5f},
-                          9, false, block_depth::k64},
+                          9, fixture_data::periodic, block_depth::k64},
     }};
+
+inline constexpr catalog_profile row170{
+    4, std::array{
+        verification_case{{"row170-aligned", 192, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
+        verification_case{{"row170-batched-edge-k-tail", 193, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, fixture_data::cancellation},
+    }, scalar_96x32};
+inline constexpr catalog_profile row181{
+    4, std::array{
+        verification_case{{"row181-aligned", 64, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
+        verification_case{{"row181-batched-edge-k-tail", 65, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f}, 11, fixture_data::cancellation},
+    }, scalar_32x32};
+
+inline constexpr catalog_profile row166{
+    4, std::array{
+        verification_case{{"row166-aligned-markers", 256, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers},
+        verification_case{{"row166-batched-edge-k-tail", 257, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation},
+    }, packed_128x32};
+inline constexpr catalog_profile row175{
+    4, std::array{
+        verification_case{{"row175-aligned-markers", 128, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::workspace_markers},
+        verification_case{{"row175-batched-edge-k-tail", 129, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation},
+    }, packed_64x32};
 
 constexpr const catalog_profile* find_catalog_profile(std::string_view row)
 {
@@ -132,6 +198,14 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row31;
     if (row == "111")
         return &row111;
+    if (row == "166")
+        return &row166;
+    if (row == "170")
+        return &row170;
+    if (row == "175")
+        return &row175;
+    if (row == "181")
+        return &row181;
     return nullptr;
 }
 
@@ -169,7 +243,7 @@ static_assert(part_range(513, 3, 1, block_depth::k128) == std::array{256u, 512u}
 static_assert(part_range(513, 4, 3, block_depth::k128) == std::array{512u, 513u});
 
 // The same input distinguishes split association for all three part counts.
-inline void set_row162_order_witness(problem& input)
+inline void set_depth128_order_witness(problem& input)
 {
     const auto& args = input.args;
     constexpr auto high = std::bit_cast<std::uint16_t>(_Float16{16384});
@@ -195,6 +269,41 @@ inline void set_row162_order_witness(problem& input)
     }
 }
 
+inline void set_workspace_markers(problem& input, block_depth depth)
+{
+    const auto& args = input.args;
+    constexpr unsigned parts = 4;
+    constexpr unsigned row_limit = 512;
+    constexpr unsigned column_limit = 64;
+    if (args.m > row_limit || args.n > column_limit || args.batches > 4)
+        throw std::invalid_argument("workspace marker coordinates exceed their exact FP16 encoding");
+    const auto fp16 = [](unsigned value) {
+        return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value));
+    };
+
+    // Two nonzero products give each row, column, batch and part a distinct FP32 sum.
+    std::ranges::fill(input.a, 0);
+    std::ranges::fill(input.b, 0);
+    for (unsigned part = 0; part < parts; ++part) {
+        const auto [begin, end] = part_range(args.k, parts, part, depth);
+        if (end < begin + 2)
+            throw std::invalid_argument("workspace markers require two K elements per part");
+        for (unsigned batch = 0; batch < args.batches; ++batch) {
+            for (unsigned row = 0; row < args.m; ++row) {
+                const auto start = batch * args.batch_a + row * args.stride_a + begin;
+                input.a[start] = fp16(row + 1);
+                input.a[start + 1] = fp16(row_limit);
+            }
+            for (unsigned col = 0; col < args.n; ++col) {
+                const auto start = batch * args.batch_b + begin * args.stride_b + col;
+                const auto marker = 1 + col + column_limit * (batch + args.batches * part);
+                input.b[start] = fp16(1);
+                input.b[start + args.stride_b] = fp16(marker);
+            }
+        }
+    }
+}
+
 inline problem make_problem(const verification_case& test)
 {
     problem input(test.dimensions);
@@ -210,16 +319,22 @@ inline problem make_problem(const verification_case& test)
         const auto new_end = input.b.begin() + batch * args.batch_b + old_batch_b;
         std::copy_backward(old_begin, old_begin + old_batch_b, new_end);
     }
-    if (test.cancellation)
-        set_row162_order_witness(input);
+    if (test.inputs == fixture_data::cancellation)
+        set_depth128_order_witness(input);
+    if (test.inputs == fixture_data::workspace_markers)
+        set_workspace_markers(input, test.depth);
     return input;
 }
 
-// The input repeats along rows and columns, so the dense reference needs only 9×11 dot products per part.
+// Periodic fixtures reuse dot products. Layout markers have distinct values for every cell.
 class split_reference {
 public:
     split_reference(const problem& input, unsigned parts, const verification_case& test)
-        : parts_(parts), rows_(test.cancellation ? 2 : 9), cols_(test.cancellation ? 1 : 11),
+        : parts_(parts),
+          rows_(test.inputs == fixture_data::workspace_markers ? input.args.m
+                : test.inputs == fixture_data::cancellation ? 2 : 9),
+          cols_(test.inputs == fixture_data::workspace_markers ? input.args.n
+                : test.inputs == fixture_data::cancellation ? 1 : 11),
           partials_(input.args.batches * parts_ * rows_ * cols_) {
         const auto& args = input.args;
         for (unsigned batch = 0; batch < args.batches; ++batch)

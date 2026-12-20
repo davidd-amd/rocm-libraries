@@ -332,10 +332,9 @@ struct stream_k_pair {
     std::array<std::byte, k0_bench::stream_k::segment_bytes> packet;
 
     stream_k_pair(const k0_bench::problem& data, const k0_bench::stream_k::verification_case& test,
-                  unsigned count, unsigned tiles, std::uint64_t flags)
+                  unsigned count, unsigned tiles, unsigned tile_values, std::uint64_t flags)
         : parts(count), reference(data, count, test),
-          workspace(std::size_t{tiles} * count * k0_bench::stream_k::geometry.rows
-                    * k0_bench::stream_k::geometry.columns, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
+          workspace(std::size_t{tiles} * count * tile_values, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
         namespace stream_k = tensilelite::stream_k;
         const auto schedule = k0_bench::stream_k::split_schedule(data.args.k, test.depth, tiles, parts, test.grid);
         packet = k0_bench::stream_k::pack_launch(data.args, std::as_bytes(std::span(&schedule, 1)), test.grid,
@@ -352,10 +351,11 @@ struct stream_k_arm {
 
 void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
                        const k0_bench::stream_k::verification_case& test, int warmups, int rounds,
-                       row162_comparison comparison, std::optional<unsigned> catalog_parts = std::nullopt) {
+                       row162_comparison comparison, std::optional<unsigned> catalog_parts = std::nullopt,
+                       k0_bench::stream_k::workspace_layout layout = k0_bench::stream_k::scalar_160x32) {
     namespace stream_k = tensilelite::stream_k;
-    constexpr auto tile = k0_bench::stream_k::geometry;
-    constexpr unsigned tile_values = tile.rows * tile.columns;
+    const auto tile = layout.tile;
+    const auto tile_values = layout.tile_values();
     constexpr std::uint32_t unwritten = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
     constexpr unsigned queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
     constexpr unsigned arrivals = stream_k::gfx950_queue_count * queue_words;
@@ -397,7 +397,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     const std::span<const unsigned> selected_counts = catalog_parts
         ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
-        pairs.emplace_back(data, test, parts, tiles, flags.address());
+        pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address());
     const std::array<stream_k_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
         {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
@@ -453,11 +453,9 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
             const auto first_row = output_tile % rows * tile.rows;
             const auto first_col = output_tile / rows % columns * tile.columns;
             for (unsigned lane_slot = 0; lane_slot < tile_values; ++lane_slot) {
-                const auto ordinal = lane_slot / tile.threads;
-                const auto wave = lane_slot % tile.threads / 64;
-                const auto lane = lane_slot % 64;
-                const auto row = first_row + (wave % 2 + 2 * (ordinal % 5)) * 16 + lane % 16;
-                const auto col = first_col + wave / 2 * 16 + lane / 16 * 4 + ordinal / 5;
+                const auto [tile_row, tile_col] = layout.cell(lane_slot);
+                const auto row = first_row + tile_row;
+                const auto col = first_col + tile_col;
                 if (row >= args.m || col >= args.n)
                     continue;
                 for (unsigned part = 0; part < pair.parts; ++part) {
@@ -612,10 +610,10 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
 int run_stream_k_catalog(int argc, char** argv) {
     if (argc != 8 || std::string_view(argv[2]) != "verify")
         throw std::invalid_argument(
-            "expected --stream-k-catalog verify 31|111 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+            "expected --stream-k-catalog verify 31|111|166|170|175|181 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
-        throw std::invalid_argument("Stream-K catalog verification supports row 31 or 111");
+        throw std::invalid_argument("Stream-K catalog verification supports rows 31, 111, 166, 170, 175 and 181");
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
         throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
 
@@ -628,7 +626,8 @@ int run_stream_k_catalog(int argc, char** argv) {
     std::cout << "stream_k_catalog_profile\t" << argv[3] << '\t'
               << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
     for (const auto& test : profile->cases)
-        run_stream_k_case(hip, kernels, test, 0, 0, row162_comparison::part_counts, profile->parts);
+        run_stream_k_case(hip, kernels, test, 0, 0, row162_comparison::part_counts,
+                          profile->parts, profile->workspace);
     return 0;
 }
 

@@ -5,9 +5,9 @@ Use this README to track the device runs and link completed results. The
 commands, image checksums, correctness steps and timing commands.
 
 The [gfx950 Stream-K catalog correctness run](../llvm-coverage-20261219/gfx950-stream-k-device.md)
-compares rows 31 and 111 with their pinned original hipBLASLt writer
-images on a gfx950 device. The same fixtures passed CPU replay for the
-writer and both LLVM LTO builds. The device results are pending.
+compares rows 31, 111, 166, 170, 175, and 181 with their pinned original
+hipBLASLt writer images on a gfx950 device. The same fixtures passed CPU
+replay for the writer and both LLVM LTO builds. The device results are pending.
 
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
