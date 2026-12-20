@@ -10,6 +10,8 @@ k_major_b=${K_MAJOR_B:-0}
 paired_read128=${PAIRED_READ128:-0}
 paired_offset32=${PAIRED_OFFSET32:-0}
 unrolled_offset32=${UNROLL_OFFSET32:-0}
+fragment_phi=${FRAGMENT_PHI:-0}
+rotate_queue=${ROTATE_QUEUE:-0}
 if [[ $write64 != 0 && $write64 != 1 ]]; then
   printf 'WRITE64 must be 0 or 1\n' >&2
   exit 2
@@ -34,7 +36,15 @@ if [[ $unrolled_offset32 != 0 && $unrolled_offset32 != 1 ]]; then
   printf 'UNROLL_OFFSET32 must be 0 or 1\n' >&2
   exit 2
 fi
-if (( write64 + wide_a + k_major_b + paired_read128 + paired_offset32 + unrolled_offset32 > 1 )); then
+if [[ $fragment_phi != 0 && $fragment_phi != 1 ]]; then
+  printf 'FRAGMENT_PHI must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ $rotate_queue != 0 && $rotate_queue != 1 ]]; then
+  printf 'ROTATE_QUEUE must be 0 or 1\n' >&2
+  exit 2
+fi
+if (( write64 + wide_a + k_major_b + paired_read128 + paired_offset32 + unrolled_offset32 + fragment_phi + rotate_queue > 1 )); then
   printf 'Select one comparison option at a time.\n' >&2
   exit 2
 fi
@@ -64,6 +74,14 @@ elif [[ $paired_offset32 == 1 ]]; then
 elif [[ $unrolled_offset32 == 1 ]]; then
   arms=(default paired-offset32 unrolled-offset32)
   benchmark_variant=single-bank-lds-unrolled-offset32
+  rounds=12
+elif [[ $fragment_phi == 1 ]]; then
+  arms=(default unrolled-offset32 fragment-phi)
+  benchmark_variant=single-bank-lds-fragment-phi
+  rounds=12
+elif [[ $rotate_queue == 1 ]]; then
+  arms=(default fragment-phi rotate-queue)
+  benchmark_variant=single-bank-lds-rotate-queue
   rounds=12
 fi
 if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
@@ -104,6 +122,10 @@ elif [[ $paired_offset32 == 1 ]]; then
   printf 'comparison_variant\tpaired-offset32\n'
 elif [[ $unrolled_offset32 == 1 ]]; then
   printf 'comparison_variant\tunrolled-offset32\n'
+elif [[ $fragment_phi == 1 ]]; then
+  printf 'comparison_variant\tfragment-phi\n'
+elif [[ $rotate_queue == 1 ]]; then
+  printf 'comparison_variant\trotate-queue\n'
 fi
 printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
   "$pin" "$source_path" >"$out/source.tsv"
@@ -167,6 +189,8 @@ for lto in OFF ON; do
         paired-read128) suffix=lds1-paired-read128 ;;
         paired-offset32) suffix=lds1-paired-read128-offset32 ;;
         unrolled-offset32) suffix=lds1-paired-read128-offset32-unroll ;;
+        fragment-phi) suffix=lds1-paired-read128-offset32-unroll-phi ;;
+        rotate-queue) suffix=lds1-paired-read128-offset32-unroll-phi-rotate ;;
       esac
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm.s"
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm-repeat.s"
@@ -220,7 +244,7 @@ with Path(manifest).open() as records:
         candidate = metadata_contract((folder / f"{arm}.notes").read_text())
         assert layout(native) == layout(candidate), (tile, lto, arm, candidate)
         assert candidate["kernel"]["group_segment_fixed_size"] == artifact["lds_bytes"]
-        if arm in ("k-major-b", "paired-read128", "paired-offset32", "unrolled-offset32"):
+        if arm in ("k-major-b", "paired-read128", "paired-offset32", "unrolled-offset32", "fragment-phi", "rotate-queue"):
             asm = (folder / f"{arm}.s").read_text()
             read_width = 64 if arm == "k-major-b" else 128
             assert re.search(rf"^\s*ds_read_b{read_width}\b", asm, re.M)
@@ -233,12 +257,17 @@ with Path(manifest).open() as records:
                 k_major_lds = metadata_contract((folder / "k-major-b.notes").read_text())["kernel"]["group_segment_fixed_size"]
                 added_lds = 1024 if tile == "128x16" else 128
                 assert int(artifact["lds_bytes"]) == int(k_major_lds) + added_lds
-            if arm in ("paired-offset32", "unrolled-offset32"):
-                control = {"paired-offset32": "paired-read128", "unrolled-offset32": "paired-offset32"}[arm]
+            if arm in ("paired-offset32", "unrolled-offset32", "fragment-phi", "rotate-queue"):
+                control = {"paired-offset32": "paired-read128", "unrolled-offset32": "paired-offset32",
+                           "fragment-phi": "unrolled-offset32", "rotate-queue": "fragment-phi"}[arm]
                 if control in expected_arms:
                     control_note = metadata_contract((folder / f"{control}.notes").read_text())
                     assert artifact["lds_bytes"] == control_note["kernel"]["group_segment_fixed_size"]
-                expected_stores = 8 if arm == "unrolled-offset32" else 2
+                    if arm == "fragment-phi":
+                        assert int(candidate["kernel"]["vgpr_count"]) == int(control_note["kernel"]["vgpr_count"]) - 8
+                if arm == "rotate-queue":
+                    assert len(re.findall(r"^\s*s_barrier\b", asm, re.M)) == 8
+                expected_stores = 2 if arm == "paired-offset32" else 8
                 assert len(re.findall(r"^\s*global_store_short\b", asm, re.M)) == expected_stores
                 assert re.search(r"^\s*global_load_dwordx2\s+v\[\d+:\d+\],\s*v\d+,\s*s\[", asm, re.M)
                 assert re.search(r"^\s*global_load_dwordx2\s+v\[\d+:\d+\],\s*v\[\d+:\d+\],\s*off", asm, re.M)

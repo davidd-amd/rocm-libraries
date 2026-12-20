@@ -131,6 +131,30 @@ UNROLL_OFFSET32=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
 
 Both LTO modes and packet routes run the asymmetric, no-write prefix, K128 and K256 checks before timing. The matched K128 and K256 timings use the same balanced four-arm schedule. See the [output loop report](gfx90a-k1-output-unroll.md) for the IR, instruction counts and code resources.
 
+## Compare fragment accumulator PHIs
+
+Use `FRAGMENT_PHI=1` for native, default two-bank LLVM, unrolled offset32 and unrolled offset32 with separate accumulator PHIs per MFMA fragment. Both new arms use the existing LDS layout and output loop.
+
+```bash
+FRAGMENT_PHI=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+FRAGMENT_PHI=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+The [fragment PHI report](gfx90a-k1-fragment-phi.md) gives the loop representation, register metadata and replay counts. Timing uses the four-arm matched schedule and publishes only after the final correctness check.
+
+## Compare prefetch register rotation
+
+Use `ROTATE_QUEUE=1` to compare native, default two-bank LLVM, fragment PHI and fragment PHI with alternating prefetch registers. Both generated alternatives use the same legal staging inputs, launch records and epilogue.
+
+```bash
+ROTATE_QUEUE=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+ROTATE_QUEUE=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+The [queue rotation report](gfx90a-k1-rotate-queue.md) gives the copy sites, issued instructions and register and code-size cost. The timing mode verifies every arm and packet route before the first timing sample. It checks each sample and the final output before publication.
+
 ## Local evidence
 
 The strict HIP host build used real ROCm headers and libraries. Freshly rebuilt native code objects matched the pinned hashes. Both LLVM arms repeated exactly through assembly and link for each shape and LTO mode. Bounds-checked rocJitsu replay ran both freshly rebuilt native images and all eight LLVM images with the same logical fixtures, 104-CU workgroup word and both launch routes. It checked 26,740 and 25,844 asymmetric outputs for the two shapes, plus 524,288 aligned outputs per image and route. All results and padding matched the independent CPU GEMM. The HIP mock asserted launch packet bytes, record sizes, workgroup indices and FP16 output bytes. In six-round mock runs all arms appeared twice in each position and all six directed inside-round predecessor pairs appeared twice. Injecting a wrong output in preflight, during a sample or during postflight prevented any samples from being published. Mock event times only exercise the host control flow.

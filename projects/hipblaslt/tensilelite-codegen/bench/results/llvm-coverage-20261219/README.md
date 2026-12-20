@@ -238,11 +238,13 @@ routes without spills, taking the verified catalog to 503. Two HSS
 profiles use explicit grouped single-split requests. The 96×32 and 32×96
 DepthU32 variants add eight spill-free HHS and HSS rows, taking the
 verified catalog to 511. The rotated geometry reuses the same fragment
-allocator and both launch routes.
+allocator and both launch routes. Twelve 48×64 and 64×48 rows use
+a single row or column of waves and take the catalog to 523. Their
+K/N and K/K variants keep the same MFMA16 builders.
 The DepthU128 layouts fit within
 64 KiB of LDS, and both LTO modes match the original packet and
 exact CPU results on both launch routes.
-[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md) · [Four column fragments](gfx942-k1-four-column-fragments.md) · [Remaining four-fragment rows](gfx942-k1-residual-four-fragments.md) · [Three column fragments](gfx942-k1-three-column-fragments.md) · [Named HSS single-split](gfx942-k1-hss-single-split.md) · [Three row fragments](gfx942-k1-three-row-fragments.md) · [Three by two fragments](gfx942-k1-three-by-two-fragments.md) · [Three by three fragments](gfx942-k1-three-by-three-fragments.md) · [96×32 DepthU64](gfx942-k1-96x32-depth64-fragments.md) · [96×32 and 32×96 DepthU32](gfx942-k1-rotated-three-fragments.md)
+[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md) · [Four column fragments](gfx942-k1-four-column-fragments.md) · [Remaining four-fragment rows](gfx942-k1-residual-four-fragments.md) · [Three column fragments](gfx942-k1-three-column-fragments.md) · [Named HSS single-split](gfx942-k1-hss-single-split.md) · [Three row fragments](gfx942-k1-three-row-fragments.md) · [Three by two fragments](gfx942-k1-three-by-two-fragments.md) · [Three by three fragments](gfx942-k1-three-by-three-fragments.md) · [96×32 DepthU64](gfx942-k1-96x32-depth64-fragments.md) · [96×32 and 32×96 DepthU32](gfx942-k1-rotated-three-fragments.md) · [48×64 and 64×48 linear waves](gfx942-k1-linear-three-fragments.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
@@ -267,7 +269,7 @@ CPU replay matches the native launch metadata and outputs on packed
 and external routes for both LTO settings. One-bank LDS is also available
 as a named option for the two DepthU64 128×16 and 16×128 orientations.
 It removes 32 KiB of fixed LDS per workgroup and retains prefetch 2.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md) · [One-bank LDS](gfx90a-k1-single-lds.md) · [MI210 one-bank GPU comparison](gfx90a-k1-single-bank-lds-device.md) · [64-bit LDS publication](gfx90a-k1-lds-write64.md) · [Guarded wide A](gfx90a-k1-wide-a-write64.md) · [K-contiguous LDS B](gfx90a-k1-k-major-b.md) · [Paired 128-bit LDS reads](gfx90a-k1-paired-read128.md) · [Bounded panel offsets](gfx90a-k1-paired-offset32.md) · [Fixed output loop](gfx90a-k1-output-unroll.md)
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md) · [One-bank LDS](gfx90a-k1-single-lds.md) · [MI210 one-bank GPU comparison](gfx90a-k1-single-bank-lds-device.md) · [64-bit LDS publication](gfx90a-k1-lds-write64.md) · [Guarded wide A](gfx90a-k1-wide-a-write64.md) · [K-contiguous LDS B](gfx90a-k1-k-major-b.md) · [Paired 128-bit LDS reads](gfx90a-k1-paired-read128.md) · [Bounded panel offsets](gfx90a-k1-paired-offset32.md) · [Fixed output loop](gfx90a-k1-output-unroll.md) · [Per-fragment accumulators](gfx90a-k1-fragment-phi.md) · [Rotating operand registers](gfx90a-k1-rotate-queue.md)
 
 ## gfx1250 grouped GridBased
 

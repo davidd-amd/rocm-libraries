@@ -198,11 +198,14 @@ constexpr kernel::configuration k1_gfx90a_paired_lds_configuration(std::array<un
 }
 
 constexpr kernel::configuration k1_gfx90a_paired_bounded_lds_configuration(std::array<unsigned, 2> tile,
-    kernel::fragment_grid fragments, kernel::output_element_loop output_loop = kernel::output_element_loop::counted) {
+    kernel::fragment_grid fragments, kernel::output_element_loop output_loop = kernel::output_element_loop::counted,
+    bool fragment_phis = false, bool alternate_queue_registers = false) {
     auto config = k1_gfx90a_paired_lds_configuration(tile, fragments);
     config.bounded_global_a = true;
     config.bounded_global_b = true;
     config.output_loop = output_loop;
+    config.fragment_accumulator_phis = fragment_phis;
+    config.alternate_operand_registers = alternate_queue_registers;
     return config;
 }
 
@@ -350,6 +353,18 @@ inline constexpr std::array k1_gfx90a_grouped_requests{
         kernel::cd_format::f16, true),
     make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32-unroll", 201,
         k1_gfx90a_paired_bounded_lds_configuration({16, 128}, {1, 2}, kernel::output_element_loop::full_unroll),
+        kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32-unroll-phi", 202,
+        k1_gfx90a_paired_bounded_lds_configuration({128, 16}, {2, 1}, kernel::output_element_loop::full_unroll, true),
+        kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32-unroll-phi", 203,
+        k1_gfx90a_paired_bounded_lds_configuration({16, 128}, {1, 2}, kernel::output_element_loop::full_unroll, true),
+        kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32-unroll-phi-rotate", 204,
+        k1_gfx90a_paired_bounded_lds_configuration({128, 16}, {2, 1}, kernel::output_element_loop::full_unroll, true, true),
+        kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32-unroll-phi-rotate", 205,
+        k1_gfx90a_paired_bounded_lds_configuration({16, 128}, {1, 2}, kernel::output_element_loop::full_unroll, true, true),
         kernel::cd_format::f16, true),
 };
 
@@ -717,7 +732,67 @@ inline constexpr auto k1_gfx942_96x32_hss_kn_depth32_request =
     k1_gfx942_typed_request("k1-96x32-mfma16-hss-k-n-depth32", 184, {96, 32},
         kernel::cd_format::f32, {}, 32, {3, 1});
 
+inline constexpr auto k1_gfx942_48x64_hhs_kk_depth64_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hhs-k-k-depth64", 185, {48, 64},
+        kernel::cd_format::f16, k1_k_k_operands, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_64x48_hhs_kk_depth32_request =
+    k1_gfx942_typed_request("k1-64x48-mfma16-hhs-k-k-depth32", 186, {64, 48},
+        kernel::cd_format::f16, k1_k_k_operands, 32, {1, 3});
+
+inline constexpr auto k1_gfx942_48x64_hhs_kk_depth32_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hhs-k-k-depth32", 187, {48, 64},
+        kernel::cd_format::f16, k1_k_k_operands, 32, {3, 1});
+
+inline constexpr auto k1_gfx942_48x64_hhs_kn_depth64_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hhs-k-n-depth64", 188, {48, 64},
+        kernel::cd_format::f16, {}, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_64x48_hhs_kn_depth32_request =
+    k1_gfx942_typed_request("k1-64x48-mfma16-hhs-k-n-depth32", 189, {64, 48},
+        kernel::cd_format::f16, {}, 32, {1, 3});
+
+inline constexpr auto k1_gfx942_48x64_hhs_kn_depth32_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hhs-k-n-depth32", 190, {48, 64},
+        kernel::cd_format::f16, {}, 32, {3, 1});
+
+inline constexpr auto k1_gfx942_48x64_hss_kk_depth64_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hss-k-k-depth64", 191, {48, 64},
+        kernel::cd_format::f32, k1_k_k_operands, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_64x48_hss_kk_depth32_request =
+    k1_gfx942_typed_request("k1-64x48-mfma16-hss-k-k-depth32", 192, {64, 48},
+        kernel::cd_format::f32, k1_k_k_operands, 32, {1, 3});
+
+inline constexpr auto k1_gfx942_48x64_hss_kk_depth32_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hss-k-k-depth32", 193, {48, 64},
+        kernel::cd_format::f32, k1_k_k_operands, 32, {3, 1});
+
+inline constexpr auto k1_gfx942_48x64_hss_kn_depth64_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hss-k-n-depth64", 194, {48, 64},
+        kernel::cd_format::f32, {}, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_64x48_hss_kn_depth32_request =
+    k1_gfx942_typed_request("k1-64x48-mfma16-hss-k-n-depth32", 195, {64, 48},
+        kernel::cd_format::f32, {}, 32, {1, 3});
+
+inline constexpr auto k1_gfx942_48x64_hss_kn_depth32_request =
+    k1_gfx942_typed_request("k1-48x64-mfma16-hss-k-n-depth32", 196, {48, 64},
+        kernel::cd_format::f32, {}, 32, {3, 1});
+
 inline constexpr std::array k1_gfx942_typed_requests{
+    k1_gfx942_48x64_hhs_kk_depth64_request,
+    k1_gfx942_64x48_hhs_kk_depth32_request,
+    k1_gfx942_48x64_hhs_kk_depth32_request,
+    k1_gfx942_48x64_hhs_kn_depth64_request,
+    k1_gfx942_64x48_hhs_kn_depth32_request,
+    k1_gfx942_48x64_hhs_kn_depth32_request,
+    k1_gfx942_48x64_hss_kk_depth64_request,
+    k1_gfx942_64x48_hss_kk_depth32_request,
+    k1_gfx942_48x64_hss_kk_depth32_request,
+    k1_gfx942_48x64_hss_kn_depth64_request,
+    k1_gfx942_64x48_hss_kn_depth32_request,
+    k1_gfx942_48x64_hss_kn_depth32_request,
     k1_gfx942_32x96_hhs_kk_depth32_request,
     k1_gfx942_96x32_hhs_kk_depth32_request,
     k1_gfx942_32x96_hhs_kn_depth32_request,

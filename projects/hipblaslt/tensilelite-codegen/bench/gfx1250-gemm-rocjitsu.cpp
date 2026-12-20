@@ -5260,18 +5260,23 @@ int main(int argc, char** argv)
             const bool rectangular_three_fragments = rectangular_depth &&
                 (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
                  (shape == "96x32" && depth == "64" && format == "bbs" && axes == "kn"));
+            const bool linear_three_fragments = (shape == "48x64" || shape == "64x48") &&
+                (format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk") &&
+                (depth == "32" || depth == "64");
             if (!narrow && !wide && !four_fragments && !three_fragments && !three_row_fragments &&
-                !three_by_two && !three_by_three && !rectangular_three_fragments)
+                !three_by_two && !three_by_three && !rectangular_three_fragments && !linear_three_fragments)
                 throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64, "
                     "64x32 hhs|bbs kk 128, 16x256|48x256 hhs|hss|bbs kn|kk 32, "
                     "16x192 hhs|hss|bbs kn|kk 32, 192x16 hhs|hss kn|kk 32, 48x128 hhs|hss|bbs kn|kk 32, "
-                    "96x96|96x32 hhs|hss|bbs kn|kk 32|64, or 32x96 hhs|hss kn|kk 32");
+                    "96x96|96x32 hhs|hss|bbs kn|kk 32|64, 32x96 hhs|hss kn|kk 32, "
+                    "or 48x64|64x48 hhs|hss kn|kk 32|64");
             const auto tile = narrow ? std::array{16u, 128u}
                 : three_fragments ? std::array{16u, 192u}
                 : three_row_fragments ? std::array{192u, 16u}
                 : three_by_two ? std::array{48u, 128u}
                 : three_by_three ? std::array{96u, 96u}
                 : rectangular_three_fragments ? (shape == "96x32" ? std::array{96u, 32u} : std::array{32u, 96u})
+                : linear_three_fragments ? (shape == "48x64" ? std::array{48u, 64u} : std::array{64u, 48u})
                 : four_fragments ? std::array{shape == "16x256" ? 16u : 48u, 256u}
                                  : std::array{64u, 32u};
             const auto storage = format == "hhs" ? matrix_storage::f16

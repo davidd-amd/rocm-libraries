@@ -608,6 +608,24 @@ constexpr auto mi210_lds_unrolled_offset32_comparison = [] {
     return comparison;
 }();
 
+constexpr std::array mi210_lds_fragment_phi_names{"native", "default", "unrolled-offset32", "fragment-phi"};
+constexpr auto mi210_lds_fragment_phi_comparison = [] {
+    auto comparison = mi210_lds_unrolled_offset32_comparison;
+    comparison.arms = mi210_lds_fragment_phi_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL UNROLLED_OFFSET32 UNROLLED_OFFSET32_SYMBOL"
+                           " FRAGMENT_PHI FRAGMENT_PHI_SYMBOL";
+    return comparison;
+}();
+
+constexpr std::array mi210_lds_rotate_queue_names{"native", "default", "fragment-phi", "rotate-queue"};
+constexpr auto mi210_lds_rotate_queue_comparison = [] {
+    auto comparison = mi210_lds_fragment_phi_comparison;
+    comparison.arms = mi210_lds_rotate_queue_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL FRAGMENT_PHI FRAGMENT_PHI_SYMBOL"
+                           " ROTATE_QUEUE ROTATE_QUEUE_SYMBOL";
+    return comparison;
+}();
+
 constexpr register128_comparison register128_five{
     register128_five_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL A_ONLY A_ONLY_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
     "five", "twenty", "five-arm-20-round-cycle", k1_bench::register128_five_round_cycle,
@@ -747,6 +765,14 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-rotate-queue-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_rotate_queue_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-rotate-queue-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_rotate_queue_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-fragment-phi-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_fragment_phi_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-fragment-phi-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_fragment_phi_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-unrolled-offset32-128x16")
         return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_unrolled_offset32_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-unrolled-offset32-16x128")

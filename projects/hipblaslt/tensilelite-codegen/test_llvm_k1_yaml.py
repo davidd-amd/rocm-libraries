@@ -1275,6 +1275,18 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         (77, "0uR2vqyBXXJP", "f32", 96, 32, 32, 0, 0, 25472, 4, 0, "kk", 4, False, 1),
         (113, "0uR2vqd5Sn6g", "f32", 32, 96, 32, 0, 0, 26240, 4, 0, "kn", 4, False, 3),
         (81, "0uR2vqd6lZ2k", "f32", 96, 32, 32, 0, 0, 25472, 4, 0, "kn", 4, False, 1),
+        (251, "0uR2vqwKaAY1", "f16", 48, 64, 64, 0, 0, 49536, 4, 1, "kk", 8, False, 1),
+        (83, "0uR2vqwXsVjw", "f16", 64, 48, 32, 0, 0, 16384, 4, 0, "kk", 2, False, 3),
+        (89, "0uR2vqwXzt2V", "f16", 48, 64, 32, 0, 0, 24832, 2, 0, "kk", 4, False, 1),
+        (265, "0uR2vqbzNU5e", "f16", 48, 64, 64, 0, 0, 49536, 4, 0, "kn", 8, False, 1),
+        (89, "0uR2vqcAmw0p", "f16", 64, 48, 32, 0, 0, 16384, 4, 0, "kn", 2, False, 3),
+        (95, "0uR2vqc9SzE9", "f16", 48, 64, 32, 0, 0, 24832, 2, 0, "kn", 8, False, 1),
+        (251, "0uR2vqy5gxIf", "f32", 48, 64, 64, 0, 0, 49536, 4, 1, "kk", 8, False, 1),
+        (83, "0uR2vqyBMg3V", "f32", 64, 48, 32, 0, 0, 16384, 4, 0, "kk", 2, False, 3),
+        (89, "0uR2vqyA3Qp9", "f32", 48, 64, 32, 0, 0, 24832, 2, 0, "kk", 4, False, 1),
+        (265, "0uR2vqd0Azeb", "f32", 48, 64, 64, 0, 0, 49536, 4, 0, "kn", 8, False, 1),
+        (89, "0uR2vqd6rKo0", "f32", 64, 48, 32, 0, 0, 16384, 4, 0, "kn", 2, False, 3),
+        (95, "0uR2vqd51u5Y", "f32", 48, 64, 32, 0, 0, 24832, 2, 0, "kn", 8, False, 1),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
          lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:
@@ -1284,7 +1296,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         if precision == "f32":
             header = header.replace("DestDataType: 4", "DestDataType: 0").replace(
                 "BetaOnlyUseBias: false", "BetaOnlyUseBias: true")
-        row_fragments = 3 if (rows, columns) in ((48, 128), (48, 256), (96, 32), (96, 96), (192, 16)) else 1
+        row_fragments = 3 if (rows, columns) in ((48, 64), (48, 128), (48, 256), (96, 32), (96, 96), (192, 16)) else 1
         wave_tile = f"[{row_fragments}, {column_fragments}]"
         b_axis = "K" if axes == "kk" else "N"
         b_indices = "[3, 1, 2]" if b_axis == "K" else "[1, 3, 2]"
