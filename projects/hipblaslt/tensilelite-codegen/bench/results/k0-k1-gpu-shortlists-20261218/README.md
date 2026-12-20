@@ -779,7 +779,7 @@ Both experiments passed CPU replay with LTO off and on. In an aligned
 replay, 128-bit loads reduced VMEM reads from 8,320 to 1,600. Earlier
 publication into a second LDS bank reduced barriers from 872 to 584
 with scalar loads. The instruction counts describe each change.
-GPU timing for these images is pending. [Correctness and CPU trace evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md)
+[Correctness and CPU trace evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md)
 
 Run the six-image build and original preparation above. Continue in the
 same shell with the current HIP runner and `$out/$lto/split4.hsaco` for
@@ -815,6 +815,35 @@ last sample. Compare each variant to the scalar LLVM baseline and pinned
 original in the same LTO run. The `row162_four_sample` records give the
 round, launch position, part count, arm, and GPU microseconds.
 
+### Four-part results on MI350X
+
+Alola job `68927103` used generator and runner sources at `e6c4f072eb6`.
+The Alola container built both with GCC 13.3.1 and built the LLVM images
+with its AMD LLVM 23 SDK at `52226beb248f` plus patch `440716f8b87b`.
+The build used the container's exact versioned zlib and zstd libraries
+to resolve the SDK's linker flags. Both focused Stream-K CTests passed.
+The original image matched the pinned hash, and the six LLVM image
+hashes differ from the LLVM 22 CPU replay images.
+
+Both LTO runs passed the batched edge and dense workspace, output,
+guard, and counter checks for all four arms. The dense checks passed
+again after timing. The table pairs GPU times within each of 104
+measured rounds after 12 warmup rounds.
+
+| Device LTO | LLVM arm | Median vs. scalar LLVM (middle half) | Median vs. pinned original |
+| --- | --- | ---: | ---: |
+| Off | Scalar baseline | — | +463.03% |
+| Off | 128-bit staging | −21.85% (−23.01% to −20.45%) | +341.25% |
+| Off | Scalar two-bank prefetch | +1.70% (+0.12% to +3.85%) | +472.31% |
+| On | Scalar baseline | — | +461.60% |
+| On | 128-bit staging | −21.63% (−23.09% to −20.92%) | +338.28% |
+| On | Scalar two-bank prefetch | −2.02% (−2.96% to −0.35%) | +450.04% |
+
+The 128-bit staging arm took about 22% less GPU time than scalar LLVM
+in both builds, and about 4.4× the pinned original's GPU time. The
+scalar two-bank result changed direction with LTO. The private receipt
+contains the linked images, assemblies, build logs, and timing samples.
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,
@@ -828,6 +857,7 @@ hipBLASLt.
 | --- | --- | --- | --- | --- |
 | MI210 original shortlist | `19bb571c39f` | 10.2 | 24 images passed against CPU GEMM and hipBLASLt | [Paired timings](gfx90a-comparison.tsv) · [K1 position-matched timings](k1-position-matched.tsv) |
 | MI350X Stream-K row 162 | `5f32b9f2c6e` | 7.2.4 LLVM SDK | Original and six LLVM images passed against CPU GEMM | [Paired relative timings](#mi350x-results) |
+| MI350X Stream-K row 162 four-part staging | `e6c4f072eb6` | AMD LLVM 23 SDK | Original and six LLVM images passed workspace and output checks | [Paired relative timings](#four-part-results-on-mi350x) |
 
 Save one receipt per board and comparison. When a run fails or the
 installed library catalog has no solution for a fixture, record the

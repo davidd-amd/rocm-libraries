@@ -1,6 +1,6 @@
 # gfx950 Stream-K row 162 staging experiments
 
-The four-part scalar LLVM baseline took about 5.6× the pinned writer's GPU time in the previous MI350X run. Both single-change experiments pass CPU correctness. The 128-bit staging path reduced issued VMEM reads by 81% on the aligned CPU replay. The scalar two-bank path reduced workgroup barriers by 33% while issuing slightly more instructions overall. Physical GPU timings for both experiments are pending. [MI350X baseline and GPU comparison commands](../k0-k1-gpu-shortlists-20261218/README.md#compare-four-part-128-bit-loads-and-two-bank-prefetch)
+The 128-bit staging path reduced issued VMEM reads by 81% on the aligned LLVM 22 CPU replay. The scalar two-bank path reduced workgroup barriers by 33% while issuing slightly more instructions overall. On MI350X with LLVM 23, both variants passed the device checks. The 128-bit staging variant reduced paired median GPU time by about 22% in both LTO builds and used about 4.4× the pinned writer's GPU time. The scalar two-bank result changed direction with LTO. [MI350X results](../k0-k1-gpu-shortlists-20261218/README.md#four-part-results-on-mi350x)
 
 | Profile suffix | What changes | LDS bytes |
 | --- | --- | ---: |
@@ -21,7 +21,7 @@ An aligned 320×32×1280 workload launched eight 256-workitem groups. Each linke
 | 128-bit staging | 84,928 / 86,456 | 1,600 | 5,240 | 872 |
 | Scalar two-bank prefetch | 157,168 / 158,608 | 8,320 | 11,960 | 584 |
 
-The 128-bit variant increases VGPR metadata from 256 to 276 with LTO off and 272 with LTO on. The SGPR spill counts rise from 37 to 57 and from 38 to 55, respectively, with spills to VGPR lanes and zero scratch bytes. The scalar prefetch variant trades LDS capacity for fewer barriers. Measure both on hardware to quantify the effect of those resource changes.
+The LLVM 22 128-bit variant increases VGPR metadata from 256 to 276 with LTO off and 272 with LTO on. The SGPR spill counts rise from 37 to 57 and from 38 to 55, respectively, with spills to VGPR lanes and zero scratch bytes. The scalar prefetch variant trades LDS capacity for fewer barriers.
 
 ## Correctness before timing
 
