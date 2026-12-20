@@ -668,6 +668,7 @@ def verify_gfx942_full_deep_catalog(args, work):
                                  scheduled_swap=True)
     verify_gfx942_typed_catalog(args, work, common, reference, b_reduction=True, a_free=False)
     verify_gfx942_kk_native_aliases(args, work, common, reference)
+    verify_gfx942_kn_source_swap(args, work, common, reference)
 
 
 def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=False,
@@ -1103,6 +1104,83 @@ def verify_gfx942_kk_native_aliases(args, work, full, reference):
                 raise ValueError(f"gfx942 K/K alias {index} admitted {after.strip()}")
 
 
+def verify_gfx942_kn_source_swap(args, work, full, reference):
+    base = full.split("Solutions:", 1)[0]
+    path = work / "gfx942-k1-kn-source-swap.yaml"
+    cases = (
+        (72, "0uR2vqcBI0aD", 64, 16, 32, "f16", 4, 1, 13824),
+        (93, "0uR2vqcADY7D", 16, 64, 32, "f16", 2, 8, 14464),
+        (238, "0uR2vqc1D3d8", 16, 16, 64, "f16", 8, 1, 12928),
+        (240, "0uR2vqc1RlzA", 32, 16, 64, "f16", 8, 1, 15104),
+        (249, "0uR2vqc0R5qz", 32, 32, 64, "f16", 8, 8, 25856),
+        (391, "0uR2vqbsgTLC", 16, 16, 128, "f16", 8, 8, 25856),
+        (72, "0uR2vqd6Libg", 64, 16, 32, "f32", 4, 1, 13824),
+        (93, "0uR2vqd6HhA1", 16, 64, 32, "f32", 2, 8, 14464),
+        (238, "0uR2vqd19eN4", 16, 16, 64, "f32", 8, 1, 12928),
+        (240, "0uR2vqd0wlQO", 32, 16, 64, "f32", 8, 1, 15104),
+        (249, "0uR2vqd0Rtwx", 32, 32, 64, "f32", 8, 8, 25856),
+        (391, "0uR2vqcxqHGZ", 16, 16, 128, "f32", 8, 8, 25856),
+    )
+    for index, uid, m, n, depth, cd, read_a, read_b, lds in cases:
+        threads = m * n // 4
+        configuration = "k1" if (m, n) == (16, 16) else f"k1-{m}x{n}-mfma16"
+        header = base.replace("DepthU: 64", f"DepthU: {depth}")
+        if cd == "f16":
+            header = header.replace("DestDataType: 0", "DestDataType: 4").replace(
+                "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+        fields = f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: {m}
+  MacroTile1: {n}
+  WorkGroup: [{m}, {threads // m}, 1]
+  NumThreads: {threads}
+  MIWaveGroup: [{m // 16}, {n // 16}]
+  GlobalReadVectorWidthA: {read_a}
+  GlobalReadVectorWidthB: {read_b}
+  SourceSwap: true
+  MIArchVgpr: false
+  NonTemporalA: 0
+  NonTemporalB: 0
+  ActivationFused: true
+  ActivationFuncCall: true
+"""
+        path.write_text(header + fields)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
+                row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
+                "accepted", configuration, cd, "K", "N", depth, threads):
+            raise ValueError(f"gfx942 K/N source row {index} selected the wrong packet: {row!r}")
+        selected, named, rejected = (work / f"gfx942-kn-swap-{cd}-{index}-{tag}.s"
+                                     for tag in ("catalog", "named", "rejected"))
+        emit = [args.program, "--emit-k1-yaml", path, "--output"]
+        abi = ["--launch-abi", "standalone-v3", "--solution-index", str(index)]
+        subprocess.run([*emit, selected, *abi], check=True)
+        options = ["--depth-u", str(depth)] if depth != 32 else []
+        if cd == "f16":
+            options += ["--cd-format", cd]
+        subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx942", "--output", named,
+                        *options], check=True)
+        expected = {
+            **reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+            "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                     for field in reference["args"]],
+        }
+        verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
+        for before, after in (
+            (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
+            ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
+            (f"  GlobalReadVectorWidthB: {read_b}", "  GlobalReadVectorWidthB: 16"),
+            ("  SourceSwap: true", "  SourceSwap: true\n  _GlobalAccumulation: MultipleBuffer"),
+            ("  MIArchVgpr: false", "  MIArchVgpr: true"),
+            ("  NonTemporalB: 0", "  NonTemporalB: 4"),
+        ):
+            path.write_text((header + fields).replace(before, after))
+            failure = subprocess.run([*emit, rejected, *abi], capture_output=True)
+            if failure.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 K/N row {index} admitted {after.strip()}")
+
+
 def verify_gfx942_bbs_catalog(args, work, full, reference):
     fixture = (full.split("Solutions:", 1)[0].replace("DataType: 4", "DataType: 7")
                .replace("DestDataType: 0", "DestDataType: 7")
@@ -1112,6 +1190,7 @@ def verify_gfx942_bbs_catalog(args, work, full, reference):
                .replace("DepthU: 64", "DepthU: 128")
                .replace("GlobalSplitUAlgorithm: MultipleBuffer",
                         "GlobalSplitUAlgorithm: MultipleBuffer\n  _GlobalAccumulation: MultipleBuffer"))
+    base = fixture
     fixture += """Solutions:
 - SolutionIndex: 1958
   SolutionUID: 0uR2vqgsDkaF
@@ -1160,6 +1239,98 @@ def verify_gfx942_bbs_catalog(args, work, full, reference):
         run = subprocess.run([*request, rejected, *options], capture_output=True)
         if run.returncode == 0 or rejected.exists():
             raise ValueError(f"gfx942 BBS K1 request accepted {options!r}")
+
+    verify_gfx942_bbs_native_aliases(args, work, base, reference)
+
+def verify_gfx942_bbs_native_aliases(args, work, base, reference):
+    path = work / "gfx942-k1-bbs-alias.yaml"
+    cases = (
+        (9, "0uR2vqiccVku", 64, 16, 128, 8, 8, 4, 0, 55296, 1),
+        (21, "0uR2vqibBIRT", 64, 16, 64, 2, 2, 4, 0, 27648, 1),
+        (1182, "0uR2vqhP7XOK", 16, 64, 128, 8, 2, 0, 4, 57600, 1),
+        (1242, "0uR2vqhMOWG8", 16, 64, 64, 2, 8, 0, 0, 28800, 1),
+        (1954, "0uR2vqgskxuK", 16, 16, 64, 8, 8, 0, 0, 12928, 1),
+        (1955, "0uR2vqgsJz3J", 32, 16, 128, 8, 8, 0, 0, 30208, 1),
+        (1957, "0uR2vqgsF7Ps", 32, 16, 64, 8, 4, 0, 0, 15104, 1),
+        (1640, "0uR2vqh4IGXE", 16, 64, 128, 8, 8, 0, 0, 57600, 8),
+        (1738, "0uR2vqh0ai96", 32, 32, 128, 8, 8, 0, 0, 51712, 8),
+        (1822, "0uR2vqgwtPZl", 32, 16, 128, 8, 8, 0, 0, 30208, 8),
+    )
+    for index, uid, m, n, depth, read_a, read_b, nt_a, nt_b, lds, mapping in cases:
+        threads = m * n // 4
+        configuration = f"k1-{m}x{n}-mfma16-bbs" + ("-depth64" if depth == 64 else "")
+        header = base.replace("DepthU: 128", f"DepthU: {depth}")
+        arch_vgpr = mapping == 1
+        fields = f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: {m}
+  MacroTile1: {n}
+  WorkGroup: [{m}, {threads // m}, 1]
+  NumThreads: {threads}
+  MIWaveGroup: [{m // 16}, {n // 16}]
+  GlobalReadVectorWidthA: {read_a}
+  GlobalReadVectorWidthB: {read_b}
+  SourceSwap: true
+  MIArchVgpr: {str(arch_vgpr).lower()}
+  WorkGroupMapping: {mapping}
+  NonTemporalA: {nt_a}
+  NonTemporalB: {nt_b}
+  ActivationFused: true
+  ActivationFuncCall: true
+"""
+        if mapping == 8:
+            fields += """  InternalSupportParams:
+    SupportCustomStaggerU: true
+    SupportCustomWGM: true
+    SupportUserGSU: true
+    UseUniversalArgs: true
+"""
+        path.write_text(header + fields)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
+                row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
+                "accepted", configuration, "bf16", "K", "K", depth, threads):
+            raise ValueError(f"gfx942 BBS source row {index} selected the wrong packet: {row!r}")
+        source, named, rejected = (work / f"gfx942-bbs-alias-{index}-{tag}.s"
+                                   for tag in ("catalog", "named", "rejected"))
+        emit = [args.program, "--emit-k1-yaml", path, "--output"]
+        abi = ["--launch-abi", "standalone-v3", "--solution-index", str(index)]
+        subprocess.run([*emit, source, *abi], check=True)
+        subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx942", "--output", named],
+                       check=True)
+        expected = {
+            **reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": str(threads)},
+            "args": [{**field, "value_type": "bf16"} if field["name"] in ("A", "B", "C", "D") else field
+                     for field in reference["args"]],
+        }
+        verify_cdna_pair(args, source, named, expected, 144, lds, target="gfx942", ab_type="bf16",
+                         matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 ")
+        mutations = (
+            (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
+            ("DestDataType: 7", "DestDataType: 4"),
+            ("BiasDataTypeList: [0, 7]", "BiasDataTypeList: [0, 4]"),
+            ("GlobalSplitU: 1", "GlobalSplitU: 2"),
+            ("_GlobalAccumulation: MultipleBuffer", "_GlobalAccumulation: null"),
+            ("  SourceSwap: true", "  SourceSwap: false"),
+            (f"  MIArchVgpr: {str(arch_vgpr).lower()}", f"  MIArchVgpr: {str(not arch_vgpr).lower()}"),
+            (f"  NonTemporalB: {nt_b}", f"  NonTemporalB: {4 - nt_b}"),
+        )
+        if mapping == 8:
+            mutations += (
+                ("  WorkGroupMapping: 8", "  WorkGroupMapping: 1"),
+                ("  SourceSwap: true", "  SourceSwap: true\n  StaggerU: 8"),
+                ("  SourceSwap: true", "  SourceSwap: true\n  WorkGroupMappingXCC: 2"),
+                ("    SupportCustomWGM: true", "    SupportCustomWGM: false"),
+                ("    SupportCustomStaggerU: true", "    SupportCustomStaggerU: false"),
+                ("    SupportUserGSU: true", "    SupportUserGSU: false"),
+                ("    UseUniversalArgs: true", "    UseUniversalArgs: true\n    KernArgsVersion: 2"),
+            )
+        for before, after in mutations:
+            path.write_text((header + fields).replace(before, after))
+            failure = subprocess.run([*emit, rejected, *abi], capture_output=True)
+            if failure.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 BBS row {index} admitted {after.strip()}")
 
 
 def verify_gfx942_register128(args, work):

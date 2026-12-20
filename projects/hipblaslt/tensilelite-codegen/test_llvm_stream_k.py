@@ -245,6 +245,26 @@ GFX1250_STATIC_PARALLEL_TAILS = {
 }
 
 
+def verify_gfx1250_converter_metadata(metadata, symbol):
+    actual_arguments = tuple((int(offset), int(size), kind) for offset, size, kind in re.findall(
+        r"- \.offset: +([0-9]+)\n +\.size: +([0-9]+)\n +\.value_kind: +(\w+)", metadata))
+    # Pinned gfx1250 row 246 converters share the explicit packet and hidden fields.
+    expected_arguments = tuple((offset, size, "by_value") for offset, size in (
+        (0, 104), (104, 4), (108, 4), (112, 8), (120, 8))) + (
+        (128, 4, "hidden_block_count_x"), (132, 4, "hidden_block_count_y"), (136, 4, "hidden_block_count_z"),
+        (140, 2, "hidden_group_size_x"), (142, 2, "hidden_group_size_y"), (144, 2, "hidden_group_size_z"),
+        (146, 2, "hidden_remainder_x"), (148, 2, "hidden_remainder_y"), (150, 2, "hidden_remainder_z"),
+        (168, 8, "hidden_global_offset_x"), (176, 8, "hidden_global_offset_y"), (184, 8, "hidden_global_offset_z"),
+        (192, 2, "hidden_grid_dims"))
+    if actual_arguments != expected_arguments:
+        raise ValueError(f"{symbol} argument metadata changed: {actual_arguments}")
+    for field, value in (("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "384"),
+                         ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "1024"),
+                         ("wavefront_size", "32"), ("uniform_work_group_size", "1")):
+        if not re.search(rf"^ +\.{field}: +{re.escape(value)}$", metadata, re.M):
+            raise ValueError(f"{symbol} changed {field}")
+
+
 def verify_gfx1250_static_parallel_converter(args, work, profile):
     target = "gfx1250"
     case = profile.removesuffix("-converter")
@@ -268,23 +288,7 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
     obj = first.with_suffix(".o")
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), "converter repeat ELF")
     metadata = subprocess.check_output([args.llvm_readobj, "--notes", obj], text=True)
-    actual_arguments = tuple((int(offset), int(size), kind) for offset, size, kind in re.findall(
-        r"- \.offset: +([0-9]+)\n +\.size: +([0-9]+)\n +\.value_kind: +(\w+)", metadata))
-    # Pinned gfx1250 row 246 converters share the explicit packet and hidden fields.
-    expected_arguments = tuple((offset, size, "by_value") for offset, size in (
-        (0, 104), (104, 4), (108, 4), (112, 8), (120, 8))) + (
-        (128, 4, "hidden_block_count_x"), (132, 4, "hidden_block_count_y"), (136, 4, "hidden_block_count_z"),
-        (140, 2, "hidden_group_size_x"), (142, 2, "hidden_group_size_y"), (144, 2, "hidden_group_size_z"),
-        (146, 2, "hidden_remainder_x"), (148, 2, "hidden_remainder_y"), (150, 2, "hidden_remainder_z"),
-        (168, 8, "hidden_global_offset_x"), (176, 8, "hidden_global_offset_y"), (184, 8, "hidden_global_offset_z"),
-        (192, 2, "hidden_grid_dims"))
-    if actual_arguments != expected_arguments:
-        raise ValueError(f"{symbol} argument metadata changed: {actual_arguments}")
-    for field, value in (("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "384"),
-                         ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "1024"),
-                         ("wavefront_size", "32"), ("uniform_work_group_size", "1")):
-        if not re.search(rf"^ +\.{field}: +{re.escape(value)}$", metadata, re.M):
-            raise ValueError(f"{symbol} changed {field}")
+    verify_gfx1250_converter_metadata(metadata, symbol)
     rejected = work / "converter-rejected.s"
     for mode, processor in (("k0", target), (configuration.format(suffixes[0]), "gfx950")):
         result = subprocess.run([*command[:2], mode, "--target", processor, "--output", rejected],
@@ -342,6 +346,24 @@ def verify_gfx1250_row39_native(args, metadata, launch, fixture, env):
     print(llvm_report, end="")
 
 
+def verify_gfx1250_static_metadata(dump, symbol):
+    verify_object(dump, symbol, target="gfx1250")
+    native_fp16_pointers = {"AddressFlags", "D", "C"}
+    expected = [expected_argument(name, offset, "f16*" if name in native_fp16_pointers else kind)
+                for name, offset, kind in EXPECTED_ARGUMENTS]
+    metadata = metadata_contract(dump)
+    if metadata["version"] != 3 or metadata["args"] != expected:
+        raise ValueError(f"{symbol} changed the 41-field native v3 argument layout")
+    kernel = metadata["kernel"]
+    descriptor = kernel_descriptor(dump)
+    if any(kernel.get(field) != value for field, value in (
+        ("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "216"),
+        ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "128"), ("wavefront_size", "32"),
+    )) or descriptor["wave32"] != 1 or descriptor["scratch"] != 0:
+        raise ValueError(f"{symbol} changed the wave32 launch or descriptor")
+    return metadata
+
+
 def verify_gfx1250_static_partials(args, work, profile):
     target = "gfx1250"
     multi = GFX1250_STATIC_PARALLEL_TILES.get(profile.removesuffix("-kk"))
@@ -362,20 +384,7 @@ def verify_gfx1250_static_partials(args, work, profile):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", object_file], text=True)
-    verify_object(dump, symbol, target=target)
-    native_fp16_pointers = {"AddressFlags", "D", "C"}
-    expected = [expected_argument(name, offset, "f16*" if name in native_fp16_pointers else kind)
-                for name, offset, kind in EXPECTED_ARGUMENTS]
-    metadata = metadata_contract(dump)
-    if metadata["version"] != 3 or metadata["args"] != expected:
-        raise ValueError(f"{configuration} changed the 41-field native v3 argument layout")
-    kernel = metadata["kernel"]
-    descriptor = kernel_descriptor(dump)
-    if any(kernel.get(field) != value for field, value in (
-        ("name", symbol), ("symbol", symbol + ".kd"), ("kernarg_segment_size", "216"),
-        ("kernarg_segment_align", "8"), ("max_flat_workgroup_size", "128"), ("wavefront_size", "32"),
-    )) or descriptor["wave32"] != 1 or descriptor["scratch"] != 0:
-        raise ValueError(f"{configuration} changed the wave32 launch or descriptor")
+    metadata = verify_gfx1250_static_metadata(dump, symbol)
     assembly = first.read_text()
     parallel = profile.startswith("parallel")
     needs_peer_sync = not parallel and profile not in (
@@ -442,6 +451,108 @@ def verify_gfx1250_static_partials(args, work, profile):
             if parallel and mode == modes[0] and args.rocjitsu_converter:
                 command.append(args.rocjitsu_converter)
             subprocess.run(command, check=True, env=env)
+
+
+def verify_gfx1250_row641(args, work):
+    target = "gfx1250"
+    tree = "k0-32x146-wmma32-static-row641-grid5-kk"
+    parallel = "k0-32x146-wmma32-static-row641-grid95-kk"
+    main_prefix = "tensilelite_stream_k_static_wmma_"
+    tree_symbol = main_prefix + "tree_32x146_k10243_kk"
+    parallel_symbol = main_prefix + "parallel_32x146_k10243_kk"
+    converter_symbol = "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW4"
+    abi_fields = ("kernarg_segment_size", "kernarg_segment_align", "max_flat_workgroup_size", "wavefront_size")
+
+    def main_abi(metadata):
+        return metadata["version"], metadata["args"], tuple(metadata["kernel"][field] for field in abi_fields)
+
+    def build(configuration, command, symbol, stem):
+        first, second = (work / f"{stem}-{index}.s" for index in (0, 1))
+        for source in (first, second):
+            subprocess.run([args.program, command, configuration, "--target", target, "--output", source], check=True)
+            obj = source.with_suffix(".o")
+            dump = assemble(args, source, obj, target=target)
+            image = source.with_suffix(".hsaco")
+            subprocess.run([args.ld_lld, "-shared", "--no-undefined", obj, "-o", image], check=True)
+            notes = subprocess.check_output([args.llvm_readobj, "--notes", image], text=True)
+            if command == "--emit-converter":
+                verify_gfx1250_converter_metadata(dump, symbol)
+                verify_gfx1250_converter_metadata(notes, symbol)
+            else:
+                object_abi = verify_gfx1250_static_metadata(dump, symbol)
+                linked_abi = metadata_contract(notes)
+                if object_abi != linked_abi:
+                    raise ValueError(f"{configuration} changed its argument metadata during linking")
+        for suffix in (".s", ".o", ".hsaco"):
+            require_equal_bytes(first.with_suffix(suffix).read_bytes(), second.with_suffix(suffix).read_bytes(),
+                                f"{configuration} {command} repeat {suffix}")
+        return first.with_suffix(".hsaco"), notes
+
+    tree_image, tree_notes = build(tree, "--emit-config", tree_symbol, "tree")
+    parallel_image, parallel_notes = build(parallel, "--emit-config", parallel_symbol, "parallel")
+    converter_image, _ = build(parallel, "--emit-converter", converter_symbol, "converter")
+    expected_main = main_abi(metadata_contract(parallel_notes))
+    if main_abi(metadata_contract(tree_notes)) != expected_main:
+        raise ValueError("row641 changed the common v3 launch ABI between grid 5 and grid 95")
+    rejected = work / "rejected.s"
+    for command, profile, processor in (("--emit-config", parallel, "gfx942"),
+                                       ("--emit-config", tree, "gfx950"),
+                                       ("--emit-converter", tree, target)):
+        result = subprocess.run([args.program, command, profile, "--target", processor, "--output", rejected],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or rejected.exists():
+            raise ValueError(f"row641 unexpectedly admitted {command} {profile} on {processor}")
+    if not args.rocjitsu_runner:
+        return
+
+    env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
+    runner = [args.rocjitsu_runner, args.rocjitsu_config]
+
+    def replay(image, symbol, mode, *fields):
+        return subprocess.check_output([*runner, image, symbol, mode, *fields], text=True, env=env)
+
+    native = args.rocjitsu_native_main
+    native_conversion = args.rocjitsu_converter
+    if native:
+        for image, expected_hash in (
+            (native, "b8ed35d7636c63dfd1edbf7c4ca310d42266b218d437f1c7d13e18e8f96ad5b8"),
+            (native_conversion, "07661366263396fc9c688df4d4e9d14d447ad0098b41809eceedae9ea65e5b77"),
+        ):
+            if sha256(image.read_bytes()).hexdigest() != expected_hash:
+                raise ValueError(f"{image} is not the pinned row641 code object")
+        native_main = metadata_contract(subprocess.check_output([args.llvm_readobj, "--notes", native], text=True))
+        native_symbol = native_main["kernel"]["name"]
+        if main_abi(native_main) != expected_main:
+            raise ValueError("row641 linked main argument metadata differs from the pinned original")
+        all_notes = subprocess.check_output([args.llvm_readobj, "--notes", native_conversion], text=True)
+        blocks = re.findall(r"^  - \..*?(?=^  - \.|^\.\.\.$)", all_notes, flags=re.M | re.S)
+        selected = [block for block in blocks if re.search(
+            rf"^    \.name: +{re.escape(converter_symbol)}$", block, flags=re.M)]
+        if len(selected) != 1:
+            raise ValueError("the pinned archive lacks the PostGSU16 VW4 converter")
+        verify_gfx1250_converter_metadata(selected[0], converter_symbol)
+
+    for a in ("dense", "padded"):
+        for b in ("dense", "padded"):
+            tree_report = replay(tree_image, tree_symbol, "--row641", "tree", a, b)
+            parallel_report = replay(parallel_image, parallel_symbol, "--row641", "95", a, b, converter_image)
+            if native:
+                if tree_report != replay(native, native_symbol, "--row641", "tree", a, b):
+                    raise ValueError(f"grid 5 native and LLVM replay differ for {a}/{b} pitches")
+                if parallel_report != replay(native, native_symbol, "--row641", "95", a, b, native_conversion):
+                    raise ValueError(f"grid 95 native and LLVM replay differ for {a}/{b} pitches")
+            print(tree_report + parallel_report, end="")
+    for prefix in ("1", "19", "20", "76", "77", "94"):
+        report = replay(parallel_image, parallel_symbol, "--row641", prefix, "dense", "dense")
+        if native and report != replay(native, native_symbol, "--row641", prefix, "dense", "dense"):
+            raise ValueError(f"row641 native and LLVM grid 95 prefixes differ at {prefix}")
+        print(report, end="")
+    print(replay(tree_image, tree_symbol, "--row641-reject", "tree", "dense", "dense"), end="")
+    print(replay(parallel_image, parallel_symbol, "--row641-reject", "95", "dense", "dense"), end="")
+    ordered = replay(converter_image, converter_symbol, "--row641-converter")
+    if native and ordered != replay(native_conversion, converter_symbol, "--row641-converter"):
+        raise ValueError("row641 native and LLVM ordered 19-plane conversion differ")
+    print(ordered + replay(converter_image, converter_symbol, "--row641-converter-reject"), end="")
 
 
 def verify_catalog_guard(args, work):
@@ -668,7 +779,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-k4097-kk", "parallel12-k6145-kk", "parallel16-k8193-kk", "parallel17-k8641-kk", *GFX1250_STATIC_ROW39, "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter", "parallel-k4097-converter", "parallel12-k6145-converter", "parallel16-k8193-converter", "parallel17-k8641-converter"):
+    for profile in ("row641", "pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-k4097-kk", "parallel12-k6145-kk", "parallel16-k8193-kk", "parallel17-k8641-kk", *GFX1250_STATIC_ROW39, "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter", "parallel-k4097-converter", "parallel12-k6145-converter", "parallel16-k8193-converter", "parallel17-k8641-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -678,13 +789,20 @@ def main():
     parser.add_argument("--rocjitsu-converter", type=Path)
     parser.add_argument("--rocjitsu-native-main", type=Path)
     args = parser.parse_args()
+    row641 = args.gfx1250_static_profile == "row641"
     replay = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
-    if any(replay) and not all(replay):
+    if (any(replay[:2]) or (args.ld_lld and not row641)) and not all(replay):
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
-    if args.rocjitsu_native_main and (not all(replay) or args.gfx1250_static_profile not in GFX1250_STATIC_ROW39):
-        parser.error("the pinned gfx1250 main requires a row39 replay profile")
-    with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
+    if row641 and (not args.ld_lld or bool(args.rocjitsu_native_main) != bool(args.rocjitsu_converter)):
+        parser.error("row641 requires LLD and accepts the pinned native main and converter together")
+    if args.rocjitsu_native_main and (not all(replay) or
+            not (row641 or args.gfx1250_static_profile in GFX1250_STATIC_ROW39)):
+        parser.error("the pinned gfx1250 main requires a row39 or row641 replay profile")
+    with TemporaryDirectory(prefix="tl-stream-k-") as directory:
         work = Path(directory)
+        if row641:
+            verify_gfx1250_row641(args, work)
+            return
         if args.gfx1250_static_profile:
             if args.gfx1250_static_profile.endswith("-converter"):
                 verify_gfx1250_static_parallel_converter(args, work, args.gfx1250_static_profile)

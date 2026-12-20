@@ -104,11 +104,44 @@ struct k0_yaml_library {
 
 enum class catalog_mode {
     ordinary, narrow_split_workspace, narrow_split_workspace_four, grouped, stream_k_two, stream_k_three, stream_k_four,
-    gfx1250_static_grid85, gfx1250_static_grid128
+    gfx1250_static_grid85, gfx1250_static_grid128, gfx1250_static_grid256
 };
 
-constexpr bool row39_catalog(catalog_mode mode) {
-    return mode == catalog_mode::gfx1250_static_grid85 || mode == catalog_mode::gfx1250_static_grid128;
+struct gfx1250_equality_solution {
+    unsigned index;
+    std::string_view uid;
+    std::array<unsigned, 4> exact_problem;
+};
+
+struct gfx1250_equality_route {
+    catalog_mode mode;
+    const gfx1250_equality_solution& solution;
+    const named_static_grid_request& profile;
+    unsigned workspace_bytes;
+};
+
+constexpr const named_static_grid_request& named_static_grid_profile(const kernel::request& request) {
+    const auto profile = std::ranges::find_if(k0_gfx1250_static_requests,
+        [&](const auto& entry) { return &entry.request == &request; });
+    if (profile == k0_gfx1250_static_requests.end())
+        throw std::invalid_argument("Pinned Equality routes require a named StaticGrid request");
+    return *profile;
+}
+
+constexpr gfx1250_equality_solution gfx1250_equality_row30{30, "0uZr0wJElzbp", {128, 24, 128, 64}};
+constexpr gfx1250_equality_solution gfx1250_equality_row39{39, "0uZr0wJGaNrA", {64, 24, 128, 192}};
+constexpr std::array gfx1250_equality_routes{
+    gfx1250_equality_route{catalog_mode::gfx1250_static_grid85, gfx1250_equality_row39,
+        named_static_grid_profile(k0_64x32_wmma32_static_row39_grid85_compact_request), 696320},
+    gfx1250_equality_route{catalog_mode::gfx1250_static_grid128, gfx1250_equality_row39,
+        named_static_grid_profile(k0_64x32_wmma32_static_row39_grid128_compact_request), 0},
+    gfx1250_equality_route{catalog_mode::gfx1250_static_grid256, gfx1250_equality_row30,
+        named_static_grid_profile(k0_128x24_wmma32_static_row30_grid256_compact_request), 0},
+};
+
+constexpr const gfx1250_equality_route* gfx1250_equality_route_for(catalog_mode mode) {
+    const auto route = std::ranges::find(gfx1250_equality_routes, mode, &gfx1250_equality_route::mode);
+    return route == gfx1250_equality_routes.end() ? nullptr : &*route;
 }
 
 constexpr bool split_workspace_catalog(catalog_mode mode) {
@@ -295,7 +328,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_fields> {
         io.mapRequired("SolutionIndex", fields.index);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
         if (context && (tensilelite::app::stream_k_catalog(context->mode) ||
-                        tensilelite::app::row39_catalog(context->mode) ||
+                        tensilelite::app::gfx1250_equality_route_for(context->mode) ||
                         context->mode == tensilelite::app::catalog_mode::narrow_split_workspace_four ||
                         (context->read_gfx942_source && context->mode == tensilelite::app::catalog_mode::grouped)))
             io.mapOptional("SolutionUID", fields.uid);
@@ -309,7 +342,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_library> {
         auto* context = static_cast<tensilelite::app::catalog_read_context*>(io.getContext());
         if (context && tensilelite::app::stream_k_catalog(context->mode))
             io.mapOptional("LibraryType", library.library_type);
-        if (context && tensilelite::app::row39_catalog(context->mode)) {
+        if (context && tensilelite::app::gfx1250_equality_route_for(context->mode)) {
             io.mapRequired("CUCount", library.cu_count);
             io.mapRequired("LibraryType", library.library_type);
             io.mapRequired("IndexOrder", library.index_order);
@@ -417,11 +450,12 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped, ke
         (input_type != bf16 || destination_type != bf16 || a_free || !b_reduction))
         throw std::runtime_error("gfx942 BBS K1 requires BF16 A/B/C/D and K/K operands");
     const bool expected_a_free = expected_axes.a == kernel::contiguous_axis::free;
-    if (gfx942_grouped_typed &&
-        (a_free != expected_a_free || b_reduction != (expected_axes.b == kernel::contiguous_axis::reduction)))
+    const bool expected_b_reduction = expected_axes.b == kernel::contiguous_axis::reduction;
+    if (gfx942_grouped_typed && (a_free != expected_a_free || b_reduction != expected_b_reduction))
         throw std::runtime_error(expected_a_free
             ? "gfx942 K1 requires A contiguous along M and the source row's B layout"
-            : "gfx942 K1 requires A and B contiguous along K");
+            : expected_b_reduction ? "gfx942 K1 requires A and B contiguous along K"
+                                   : "gfx942 K1 requires A contiguous along K and B contiguous along N");
     if (grouped && !gfx90a_grouped && !gfx942_compact && variant == grouped_catalog_variant::existing &&
         (a_free || b_reduction))
         throw std::runtime_error("K1 catalog requires A contiguous along K and B contiguous along N");
@@ -630,12 +664,12 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings, catalog_mode 
     if (!file)
         throw std::runtime_error("Cannot read solution YAML");
     const auto bytes = (*file)->getBuffer();
-    if (row39_catalog(mode)) {
+    if (gfx1250_equality_route_for(mode)) {
         constexpr std::string_view pinned = "f89e07dd4778c2b8ae534165def6e39af8ff47ec0491ebe6859844b7a049b567";
         llvm::SHA256 sha;
         sha.update(bytes);
         if (llvm::toHex(sha.final(), true) != pinned)
-            throw std::runtime_error("gfx1250 row 39 requires the pinned 96-CU HHS Equality catalog");
+            throw std::runtime_error("gfx1250 StaticGrid YAML requires the pinned 96-CU HHS Equality catalog");
     }
     catalog_read_context context{mode, warnings};
     llvm::yaml::Input input(bytes, &context,
@@ -651,10 +685,10 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings, catalog_mode 
     input >> library;
     if (input.error())
         throw std::runtime_error("Invalid solution YAML");
-    if (row39_catalog(mode)) {
+    if (gfx1250_equality_route_for(mode)) {
         static constexpr catalog_target target{"gfx1250", kernel::target::gfx1250, {12, 5, 0}};
         if (library.architecture != target.name || library.cu_count != 96 || library.library_type != "Equality")
-            throw std::runtime_error("gfx1250 row 39 requires the 96-CU Equality catalog");
+            throw std::runtime_error("gfx1250 StaticGrid YAML requires the 96-CU Equality catalog");
         library.target = &target;
         return library;
     }
@@ -1234,7 +1268,7 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         return nullptr;
     using kernel::cd_format;
     using gfx942_a_free_source_row = gfx942_typed_source_row;
-    static constexpr std::array rows{
+    static constexpr gfx942_typed_source_row rows[]{
         gfx942_a_free_source_row{0, "0uR2vq702kOO", cd_format::f32, 32, 8, 8},
         gfx942_a_free_source_row{1, "0uR2vq70CZS3", cd_format::f32, 32, 1, 8},
         gfx942_a_free_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 32, 8, 1},
@@ -1740,33 +1774,288 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
             .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
             .schedule = grouped_catalog_schedule::wgm8, .a = kernel::contiguous_axis::reduction,
             .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 9, .uid = "0uR2vqiccVku", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 10, .uid = "0uR2vqicJIJ4", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 13, .uid = "0uR2vqiagTyT", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 14, .uid = "0uR2vqiaYvue", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 2, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 16, .uid = "0uR2vqibXKSt", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 2, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 17, .uid = "0uR2vqiaWjIN", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 2, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 19, .uid = "0uR2vqib96zM", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 2, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 21, .uid = "0uR2vqibBIRT", .cd = cd_format::bf16,
+            .depth = 64, .read_a = 2, .read_b = 2, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 4, 0}},
+        gfx942_typed_source_row{.index = 1176, .uid = "0uR2vqhQZrxt", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 0}},
+        gfx942_typed_source_row{.index = 1182, .uid = "0uR2vqhP7XOK", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 2, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 4}},
+        gfx942_typed_source_row{.index = 1238, .uid = "0uR2vqhMQ8lF", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 2, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 4}},
+        gfx942_typed_source_row{.index = 1242, .uid = "0uR2vqhMOWG8", .cd = cd_format::bf16,
+            .depth = 64, .read_a = 2, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 0}},
+        gfx942_typed_source_row{.index = 1243, .uid = "0uR2vqhMqZO3", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 2, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 4}},
+        gfx942_typed_source_row{.index = 1954, .uid = "0uR2vqgskxuK", .cd = cd_format::bf16,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 0}},
+        gfx942_typed_source_row{.index = 1955, .uid = "0uR2vqgsJz3J", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 0}},
+        gfx942_typed_source_row{.index = 1957, .uid = "0uR2vqgsF7Ps", .cd = cd_format::bf16,
+            .depth = 64, .read_a = 8, .read_b = 4, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{true, 0, 0}},
+        gfx942_typed_source_row{.index = 1640, .uid = "0uR2vqh4IGXE", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .schedule = grouped_catalog_schedule::wgm8, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 1738, .uid = "0uR2vqh0ai96", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 32},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .schedule = grouped_catalog_schedule::wgm8, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 1822, .uid = "0uR2vqgwtPZl", .cd = cd_format::bf16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
+            .schedule = grouped_catalog_schedule::wgm8, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 71, .uid = "0uR2vqcByGDB", .cd = cd_format::f16,
+            .depth = 32, .read_a = 4, .read_b = 2, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 72, .uid = "0uR2vqcBI0aD", .cd = cd_format::f16,
+            .depth = 32, .read_a = 4, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 93, .uid = "0uR2vqcADY7D", .cd = cd_format::f16,
+            .depth = 32, .read_a = 2, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 237, .uid = "0uR2vqc19y7q", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 238, .uid = "0uR2vqc1D3d8", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 239, .uid = "0uR2vqc1Sk1p", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 240, .uid = "0uR2vqc1RlzA", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 241, .uid = "0uR2vqc03ehY", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 4, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 242, .uid = "0uR2vqc00RC2", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 249, .uid = "0uR2vqc0R5qz", .cd = cd_format::f16,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {32, 32},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 263, .uid = "0uR2vqbzJvPv", .cd = cd_format::f16,
+            .depth = 64, .read_a = 4, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 391, .uid = "0uR2vqbsgTLC", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 392, .uid = "0uR2vqbsdtM5", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 393, .uid = "0uR2vqbrsIu9", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 394, .uid = "0uR2vqbsDOGv", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 395, .uid = "0uR2vqbsOt50", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 396, .uid = "0uR2vqbskhfk", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 401, .uid = "0uR2vqbrIjX2", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 32},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 409, .uid = "0uR2vqbrTf8H", .cd = cd_format::f16,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 71, .uid = "0uR2vqd6rQ47", .cd = cd_format::f32,
+            .depth = 32, .read_a = 4, .read_b = 2, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 72, .uid = "0uR2vqd6Libg", .cd = cd_format::f32,
+            .depth = 32, .read_a = 4, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 93, .uid = "0uR2vqd6HhA1", .cd = cd_format::f32,
+            .depth = 32, .read_a = 2, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 237, .uid = "0uR2vqd0jOFb", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 238, .uid = "0uR2vqd19eN4", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 239, .uid = "0uR2vqd0trm2", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 240, .uid = "0uR2vqd0wlQO", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 241, .uid = "0uR2vqd0NaoH", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 4, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 242, .uid = "0uR2vqd0GVRo", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 249, .uid = "0uR2vqd0Rtwx", .cd = cd_format::f32,
+            .depth = 64, .read_a = 8, .read_b = 8, .macro_tile = {32, 32},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 263, .uid = "0uR2vqd0vzmd", .cd = cd_format::f32,
+            .depth = 64, .read_a = 4, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 391, .uid = "0uR2vqcxqHGZ", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 392, .uid = "0uR2vqcxdDdR", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {16, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 393, .uid = "0uR2vqcx5OR1", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 394, .uid = "0uR2vqcwx5fh", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {32, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 395, .uid = "0uR2vqcwGrbK", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 396, .uid = "0uR2vqcwdzOM", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 1, .macro_tile = {64, 16},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 401, .uid = "0uR2vqcw0ZHD", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {32, 32},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
+        gfx942_typed_source_row{.index = 409, .uid = "0uR2vqcwWplj", .cd = cd_format::f32,
+            .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 64},
+            .b = kernel::contiguous_axis::free, .source_swap = true, .a = kernel::contiguous_axis::reduction,
+            .native_alias = gfx942_k1_native_alias{false, 0, 0}},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
         return candidate.index == selected.index && candidate.uid == selected.uid;
     });
-    return row == rows.end() ? nullptr : &*row;
+    return row == std::ranges::end(rows) ? nullptr : row;
 }
 
-catalog_request map_row39(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
-    constexpr std::array exact_shape{"64", "24", "128", "192"};
-    if (selected.index != 39 || selected.uid != "0uZr0wJGaNrA" ||
-        !std::ranges::equal(library.index_order, std::array{2, 3, 0, 1}))
-        throw std::runtime_error("gfx1250 StaticGrid YAML requires Equality solution 39 and UID 0uZr0wJGaNrA");
+catalog_request map_gfx1250_equality_solution(const k0_yaml_library& library, const k0_yaml_fields& selected,
+                                                const gfx1250_equality_route& route) {
+    const auto& source = route.solution;
+    const auto expected_index = std::to_string(source.index);
+    if (!std::ranges::equal(library.index_order, std::array{2, 3, 0, 1}))
+        throw std::runtime_error("gfx1250 StaticGrid YAML requires Equality IndexOrder [2, 3, 0, 1]");
+    if (selected.index != source.index || selected.uid != source.uid)
+        throw std::runtime_error("gfx1250 StaticGrid Grid" +
+            std::to_string(route.profile.request.options->static_stream_k.workgroups) +
+            " requires Equality solution " + expected_index + " and UID " + std::string(source.uid));
+
+    std::array<std::string, 4> exact_fields;
+    std::ranges::transform(source.exact_problem, exact_fields.begin(), [](unsigned value) {
+        return std::to_string(value);
+    });
     const auto matches = [&](const equality_record& record) {
-        return record.size() == 2 && std::ranges::equal(record[0], exact_shape);
+        return record.size() == 2 && std::ranges::equal(record[0], exact_fields);
     };
     const auto row = std::ranges::find_if(library.exact_logic, matches);
     if (row == library.exact_logic.end() || std::ranges::count_if(library.exact_logic, matches) != 1 ||
-        (*row)[1].size() != 2 || (*row)[1][0] != "39")
-        throw std::runtime_error("gfx1250 Equality must map M64 N24 batch128 K192 uniquely to row 39");
-    if (mode == catalog_mode::gfx1250_static_grid85)
-        return {"k0-64x32-wmma32-static-row39-grid85-compact", k0_64x32_wmma32_static_row39_grid85_compact_request};
-    return {"k0-64x32-wmma32-static-row39-grid128-compact", k0_64x32_wmma32_static_row39_grid128_compact_request};
+        (*row)[1].size() != 2 || (*row)[1][0] != expected_index)
+        throw std::runtime_error("gfx1250 Equality must map the exact problem uniquely to row " + expected_index);
+    return {std::string(route.profile.name), route.profile.request};
 }
 
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
-    if (row39_catalog(mode))
-        return map_row39(library, selected, mode);
+    if (const auto* route = gfx1250_equality_route_for(mode))
+        return map_gfx1250_equality_solution(library, selected, *route);
     if (stream_k_catalog(mode))
         return map_stream_k_solution(library, selected, mode);
     const bool grouped = mode == catalog_mode::grouped;
@@ -1775,11 +2064,15 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const auto required_splits = four_planes ? 4 : narrow_split ? 2 : 1;
     const std::string name = grouped ? "K1" : "K0";
     const bool gfx90a_grouped = grouped && library.target->processor == kernel::target::gfx90a;
-    const bool gfx942_grouped_bbs = grouped && library.target->processor == kernel::target::gfx942 &&
+    const bool gfx942_bbs_anchor = grouped && library.target->processor == kernel::target::gfx942 &&
         library.library_type == "FreeSize" && selected.index == 1958 && selected.uid == "0uR2vqgsDkaF";
     const auto* gfx942_typed = grouped ? find_gfx942_typed_row(library, selected) : nullptr;
-    const auto typed_name = gfx942_typed && gfx942_typed->a == kernel::contiguous_axis::reduction
-        ? "gfx942 K/K" : "gfx942 K1 with A contiguous along M";
+    const bool gfx942_grouped_bbs = gfx942_bbs_anchor || (gfx942_typed && gfx942_typed->cd == kernel::cd_format::bf16);
+    const bool gfx942_kn_alias = gfx942_typed && gfx942_typed->a == kernel::contiguous_axis::reduction &&
+        gfx942_typed->b == kernel::contiguous_axis::free;
+    const auto typed_name = gfx942_kn_alias ? "gfx942 K/N" :
+        gfx942_typed && gfx942_typed->a == kernel::contiguous_axis::reduction
+            ? "gfx942 K/K" : "gfx942 K1 with A contiguous along M";
     const auto variant = gfx942_grouped_bbs ? grouped_catalog_variant::gfx942_bbs :
         gfx942_typed ? grouped_catalog_variant::gfx942_typed : grouped_catalog_variant::existing;
     if (grouped && !gfx90a_grouped && library.target->processor != kernel::target::gfx942)
@@ -1841,9 +2134,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const auto tile_n = selected.tile_n.value_or(library.defaults.tile_n.value_or(0));
     const bool rectangular = is_k1_gfx942_rectangular_tile(
         {static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n)});
-    if (gfx942_grouped_bbs && (tile_m != 32 || tile_n != 16 || depth != 128 || compact_grouped))
+    if (gfx942_bbs_anchor && (tile_m != 32 || tile_n != 16 || depth != 128 || compact_grouped))
         throw std::runtime_error("gfx942 BBS K1 source row requires 32x16 DepthU128 and the full v3 packet");
-    if (gfx942_grouped_bbs &&
+    if (gfx942_bbs_anchor &&
         (required_geometry(selected.global_read_width_a, library.defaults.global_read_width_a,
                            "GlobalReadVectorWidthA", name) != 8 ||
          required_geometry(selected.global_read_width_b, library.defaults.global_read_width_b,
@@ -1868,7 +2161,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
             selected.non_temporal_b.value_or(defaults.non_temporal_b.value_or(0)) != expected.non_temporal_b ||
             !selected.activation_fused.value_or(defaults.activation_fused.value_or(false)) ||
             !selected.activation_func_call.value_or(defaults.activation_func_call.value_or(false)))
-            throw std::runtime_error("gfx942 K/K alias requires the native register, non-temporal and activation settings");
+            throw std::runtime_error(gfx942_kn_alias
+                ? "gfx942 K/N alias requires the native register, non-temporal and activation settings"
+                : "gfx942 K/K alias requires the native register, non-temporal and activation settings");
     }
     const bool gfx942_full_typed = grouped && library.target->processor == kernel::target::gfx942 &&
         !gfx942_compact && (gfx942_typed || depth == 64 || depth == 128 || rectangular);
@@ -1961,8 +2256,15 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request, gfx942_compact || gfx942_full_typed);
     if (gfx942_grouped_bbs) {
-        mapped = {std::string(k1_gfx942_bbs_request.name), k1_gfx942_bbs_request.request};
-    } else if (gfx942_typed) {
+        const auto tile = mapped.request.options->macro_tile;
+        const auto profile = std::ranges::find_if(k1_gfx942_bbs_requests, [&](const auto& entry) {
+            return entry.request.options->macro_tile == tile &&
+                entry.request.options->depth_u == static_cast<unsigned>(depth);
+        });
+        if (profile == k1_gfx942_bbs_requests.end())
+            throw std::runtime_error("No typed gfx942 BBS configuration matches the selected tile and DepthU");
+        mapped = {std::string(profile->name), profile->request};
+    } else if (gfx942_typed && !gfx942_kn_alias) {
         const auto tile = mapped.request.options->macro_tile;
         const auto profile = std::ranges::find_if(k1_gfx942_typed_requests, [&](const auto& entry) {
             return entry.request.options->macro_tile == tile && entry.request.options->cd == contract->cd &&
@@ -2121,12 +2423,13 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
                 if (config.workspace_packing != kernel::stream_k_workspace_packing::scalar)
                     row["workspace_vector_width"] = static_cast<unsigned>(config.workspace_packing);
             }
-            if (row39_catalog(mode)) {
+            if (const auto* route = gfx1250_equality_route_for(mode)) {
+                const auto [m, n, batches, k] = route->solution.exact_problem;
                 row["static_grid"] = config.static_stream_k.workgroups;
-                row["exact_problem"] = llvm::json::Array{64, 24, 128, 192};
+                row["exact_problem"] = llvm::json::Array{m, n, batches, k};
                 row["workgroup_size"] = 128;
                 row["matrix_instruction"] = llvm::json::Array{16, 16, 32};
-                row["workspace_bytes"] = mode == catalog_mode::gfx1250_static_grid85 ? 696320 : 0;
+                row["workspace_bytes"] = route->workspace_bytes;
             }
             row["cd_format"] = cd;
             if (config.operands.preshuffled()) {
@@ -2197,6 +2500,7 @@ catalog_mode k0_catalog_mode(k0_yaml_output output) {
     case k0_yaml_output::stream_k_four: return catalog_mode::stream_k_four;
     case k0_yaml_output::gfx1250_static_grid85: return catalog_mode::gfx1250_static_grid85;
     case k0_yaml_output::gfx1250_static_grid128: return catalog_mode::gfx1250_static_grid128;
+    case k0_yaml_output::gfx1250_static_grid256: return catalog_mode::gfx1250_static_grid256;
     case k0_yaml_output::ordinary: return catalog_mode::ordinary;
     }
     throw std::invalid_argument("Unknown K0 catalog output");

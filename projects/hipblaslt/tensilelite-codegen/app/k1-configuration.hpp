@@ -144,9 +144,9 @@ inline constexpr auto k1_bbs_launch_argument_layout = [] {
 }();
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_bbs_launch_argument_layout));
 
-inline constexpr auto k1_gfx942_bbs_configuration = [] {
-    auto config = k1_mfma16_configuration({32, 16});
-    config.depth_u = 128;
+constexpr kernel::configuration make_k1_gfx942_bbs_configuration(std::array<unsigned, 2> tile, unsigned depth) {
+    auto config = k1_mfma16_configuration(tile);
+    config.depth_u = depth;
     config.operands.b = kernel::contiguous_axis::reduction;
     config.ab = kernel::ab_format::bf16;
     config.cd = kernel::cd_format::bf16;
@@ -154,9 +154,34 @@ inline constexpr auto k1_gfx942_bbs_configuration = [] {
     config.prefetch_global_read = k1_prefetch;
     config.launch_layout = k1_bbs_launch_argument_layout;
     return config;
-}();
+}
+inline constexpr auto k1_gfx942_bbs_configuration = make_k1_gfx942_bbs_configuration({32, 16}, 128);
 inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
+
+constexpr named_k1_request k1_gfx942_bbs_profile(std::string_view name, unsigned index,
+    std::array<unsigned, 2> tile, unsigned depth) {
+    return {name, {kernel::target::gfx942, index, make_k1_gfx942_bbs_configuration(tile, depth),
+                  kernel::configuration_id::k1}};
+}
+
+inline constexpr std::array k1_gfx942_bbs_requests{
+    k1_gfx942_bbs_request,
+    k1_gfx942_bbs_profile("k1-16x16-mfma16-bbs-depth64", 65, {16, 16}, 64),
+    k1_gfx942_bbs_profile("k1-32x16-mfma16-bbs-depth64", 66, {32, 16}, 64),
+    k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs-depth64", 67, {64, 16}, 64),
+    k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs", 68, {64, 16}, 128),
+    k1_gfx942_bbs_profile("k1-16x64-mfma16-bbs-depth64", 69, {16, 64}, 64),
+    k1_gfx942_bbs_profile("k1-16x64-mfma16-bbs", 70, {16, 64}, 128),
+    k1_gfx942_bbs_profile("k1-32x32-mfma16-bbs", 71, {32, 32}, 128),
+};
+
+constexpr const kernel::configuration* k1_gfx942_bbs_config(unsigned index) {
+    for (const auto& profile : k1_gfx942_bbs_requests)
+        if (profile.request.solution_index == index)
+            return &*profile.request.options;
+    return nullptr;
+}
 
 constexpr named_k1_request k1_gfx942_typed_request(std::string_view name, unsigned index,
     std::array<unsigned, 2> tile, kernel::cd_format cd, kernel::operand_layout operands) {

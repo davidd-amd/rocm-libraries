@@ -70,7 +70,8 @@ constexpr unsigned stream_k_static_blocks = 4;
 
 constexpr bool static_stream_k_needs_peers(const kernel::configuration& config) {
     const auto& extent = config.static_stream_k;
-    return extent.strided_batches <= 1 || extent.tiles % extent.workgroups != 0;
+    const bool whole_tile_route = extent.strided_batches > 1 || extent.tile_columns > 1;
+    return !whole_tile_route || extent.tiles % extent.workgroups != 0;
 }
 constexpr unsigned stream_k_pair_gsu = stream_k_pair_splits | k0_gsu_encoding.coalesced_k;
 
@@ -333,17 +334,26 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     const auto blocks = extent.blocks_per_tile;
     const bool batched = extent.strided_batches > 1;
     const bool parallel = config.schedule == kernel::tile_schedule::stream_k_static_parallel;
+    const bool fixed_matrix = parallel || (!batched && extent.tile_columns > 1);
     const bool needs_peers = !parallel && static_stream_k_needs_peers(config);
-    if (batched && (tiles > extent.strided_batches || (extent.strided_batches - tiles) % parts))
-        throw std::invalid_argument("StaticGrid requires a whole number of data-parallel batches per workgroup");
-    const auto dp_tiles = batched ? extent.strided_batches - tiles : 0;
+    const auto logical_tiles = std::uint64_t{extent.strided_batches} * extent.tile_rows_per_batch;
+    if (extent.tile_rows_per_batch != 1
+        && (!batched || extent.tile_rows_per_batch == 0 || extent.tile_columns != 1 || parallel
+            || extent.edge_rows || !extent.compact_batch_strides || !extent.tail_columns
+            || blocks != 1 || logical_tiles != tiles || tiles != parts
+            || instruction != matrix_instruction::wmma_32))
+        throw std::invalid_argument("StaticGrid multiple M tiles per batch require compact whole tiles with one K block");
+    if (batched && (tiles > logical_tiles || (logical_tiles - tiles) % parts))
+        throw std::invalid_argument("StaticGrid requires a whole number of data-parallel tiles per workgroup");
+    const auto dp_tiles = batched ? logical_tiles - tiles : 0;
     const auto steps = tiles * blocks;
     const auto base_chunk = steps / parts;
     const auto splits = parallel ? extent.splits_per_tile() : parts;
-    const auto rows = parallel ? extent.tile_rows() : batched ? 1u : tiles;
+    const auto rows = fixed_matrix ? extent.tile_rows() : batched ? extent.tile_rows_per_batch : tiles;
     const auto total_rows = rows * config.macro_tile[0];
     const auto total_columns = (parallel ? extent.tile_columns : 1) * config.macro_tile[1];
-    const auto parallel_matrix = parallel ? extent.parallel_matrix(config.macro_tile) : config.macro_tile;
+    const auto matrix = fixed_matrix ? extent.parallel_matrix(config.macro_tile)
+        : batched ? std::array{total_rows, config.macro_tile[1]} : config.macro_tile;
     const auto compact_batch_columns = extent.compact_batch_strides ? extent.tail_columns : std::nullopt;
     const auto full_k = config.depth_u * blocks;
     const auto load_slot = [&](const codegen::Slot& slot, llvm::Type* type) {
@@ -378,12 +388,12 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
              match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
-             parallel ? match(args.size.m, ir.getInt32(parallel_matrix[0]))
+             fixed_matrix ? match(args.size.m, ir.getInt32(matrix[0]))
                  : matches_extent(args.size.m, total_rows, extent.edge_rows),
-             parallel || compact_batch_columns
-                 ? match(args.size.n, ir.getInt32(compact_batch_columns.value_or(parallel_matrix[1])))
+             fixed_matrix || compact_batch_columns
+                 ? match(args.size.n, ir.getInt32(compact_batch_columns.value_or(matrix[1])))
                  : matches_extent(args.size.n, total_columns, extent.tail_columns),
-             parallel ? match(args.size.k, ir.getInt32(extent.tail_k.value_or(full_k)))
+             fixed_matrix ? match(args.size.k, ir.getInt32(extent.tail_k.value_or(full_k)))
                  : matches_extent(args.size.k, full_k, extent.tail_k),
              match(args.size.batches, ir.getInt32(extent.strided_batches)),
              match(word(app::stream_k_word::iterations), ir.getInt32(blocks)),
@@ -400,7 +410,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
          })
         valid = ir.CreateAnd(valid, condition);
     if (wave32) {
-        const bool allow_dense_tail_strides = parallel && extent.tail_k
+        const bool allow_dense_tail_strides = fixed_matrix && extent.tail_k
             && config.operands.a == kernel::contiguous_axis::reduction
             && config.operands.b == kernel::contiguous_axis::reduction;
         auto* k_stride = config.static_stream_k.tail_k ? ir.getInt32(full_k) : args.size.k;
@@ -417,8 +427,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
                  match(args.output.activation, zero),
              })
             valid = ir.CreateAnd(valid, condition);
-        if (batched || parallel) {
-            const auto [m, tile_n] = parallel_matrix;
+        if (batched || fixed_matrix) {
+            const auto [m, tile_n] = matrix;
             const auto n = compact_batch_columns.value_or(tile_n);
             for (auto* condition : {
                      match(args.a.batch_stride, allow_dense_tail_strides
@@ -1334,7 +1344,20 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_static_partials: {
             const bool has_tail = config.static_stream_k.tail_columns || config.static_stream_k.tail_k;
             const bool component_planes = config.static_stream_k.workspace == kernel::wmma_workspace_layout::component_planes;
-            if (config.static_stream_k.workgroups == 96)
+            if (config.static_stream_k.tile_columns > 1) {
+                const auto [m, n] = config.static_stream_k.parallel_matrix(config.macro_tile);
+                symbol = "tensilelite_stream_k_static_wmma_tree_" + std::to_string(m) + "x" + std::to_string(n);
+                if (config.static_stream_k.tail_k)
+                    symbol += "_k" + std::to_string(*config.static_stream_k.tail_k);
+                symbol += "_kk";
+            } else if (config.static_stream_k.tile_rows_per_batch > 1) {
+                const auto& extent = config.static_stream_k;
+                const auto m = extent.tile_rows_per_batch * config.macro_tile[0];
+                const auto n = extent.tail_columns.value_or(config.macro_tile[1]);
+                const auto k = config.depth_u * extent.blocks_per_tile;
+                symbol = "tensilelite_stream_k_static_wmma_whole_batched_" + std::to_string(m)
+                    + "x" + std::to_string(n) + "_k" + std::to_string(k);
+            } else if (config.static_stream_k.workgroups == 96)
                 symbol = "tensilelite_stream_k_static_wmma_grid96_batched_kk";
             else if (config.static_stream_k.workgroups == 4096)
                 symbol = "tensilelite_stream_k_static_wmma_grid4096_batched_kk";

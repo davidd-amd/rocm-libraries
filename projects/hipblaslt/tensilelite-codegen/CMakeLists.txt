@@ -32,13 +32,22 @@ if(TL_ROCJITSU_GFX950_RUNNER OR TL_ROCJITSU_GFX950_CONFIG)
         message(FATAL_ERROR "gfx950 rocJitsu tests require assembly checks, the LLVM SDK and LDS pilot, a runner, and a simulator configuration")
     endif()
 endif()
+set(TL_GFX1250_EQUALITY_CATALOG "" CACHE FILEPATH "Optional pinned gfx1250 96-CU HHS Equality YAML for StaticGrid tests")
+if(TL_GFX1250_EQUALITY_CATALOG AND NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS
+        AND TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
+        AND EXISTS "${TL_GFX1250_EQUALITY_CATALOG}"))
+    message(FATAL_ERROR "The gfx1250 Equality test requires the catalog, LLVM SDK and LDS pilot")
+endif()
 set(TL_ROCJITSU_GFX1250_RUNNER "" CACHE FILEPATH "Optional gfx1250_gemm_replay executable")
 set(TL_ROCJITSU_GFX1250_CONFIG "" CACHE FILEPATH "Functional rocJitsu configuration for gfx1250")
 set(TL_ROCJITSU_GFX1250_CONVERTER "" CACHE FILEPATH "Optional original gfx1250 split-K converter")
 set(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER "" CACHE FILEPATH "Optional pinned gfx1250 row 246 converter")
+set(TL_ROCJITSU_GFX1250_ROW30_MAIN "" CACHE FILEPATH "Optional pinned gfx1250 row 30 main code object")
 set(TL_ROCJITSU_GFX1250_ROW39_MAIN "" CACHE FILEPATH "Optional pinned gfx1250 row 39 main code object")
+set(TL_ROCJITSU_GFX1250_ROW641_MAIN "" CACHE FILEPATH "Optional pinned gfx1250 row 641 main code object")
 if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX1250_CONVERTER
-        OR TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER OR TL_ROCJITSU_GFX1250_ROW39_MAIN)
+        OR TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER OR TL_ROCJITSU_GFX1250_ROW39_MAIN
+        OR TL_ROCJITSU_GFX1250_ROW641_MAIN OR TL_ROCJITSU_GFX1250_ROW30_MAIN)
     if(NOT (BUILD_TESTING AND TL_ENABLE_ASSEMBLY_CHECKS AND TL_ENABLE_LLVM_ORDINARY
             AND TL_ENABLE_LLVM_LDS_PILOT AND TL_LLVM_CONFIG
             AND EXISTS "${TL_ROCJITSU_GFX1250_RUNNER}" AND EXISTS "${TL_ROCJITSU_GFX1250_CONFIG}"))
@@ -50,8 +59,15 @@ if(TL_ROCJITSU_GFX1250_RUNNER OR TL_ROCJITSU_GFX1250_CONFIG OR TL_ROCJITSU_GFX12
     if(TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER AND NOT EXISTS "${TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER}")
         message(FATAL_ERROR "The gfx1250 row 246 conversion code object does not exist")
     endif()
+    if(TL_ROCJITSU_GFX1250_ROW30_MAIN AND NOT EXISTS "${TL_ROCJITSU_GFX1250_ROW30_MAIN}")
+        message(FATAL_ERROR "The gfx1250 row 30 main code object does not exist")
+    endif()
     if(TL_ROCJITSU_GFX1250_ROW39_MAIN AND NOT EXISTS "${TL_ROCJITSU_GFX1250_ROW39_MAIN}")
         message(FATAL_ERROR "The gfx1250 row 39 main code object does not exist")
+    endif()
+    if(TL_ROCJITSU_GFX1250_ROW641_MAIN AND
+            (NOT EXISTS "${TL_ROCJITSU_GFX1250_ROW641_MAIN}" OR NOT TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER))
+        message(FATAL_ERROR "The pinned gfx1250 row 641 main requires its code object and TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER")
     endif()
 endif()
 option(TL_VERIFY_LLVM_WAIT_PASS_ADAPTER "Verify wait pass substitution with the pinned static ROCm SDK" OFF)
@@ -195,6 +211,9 @@ if(TL_ENABLE_LLVM_CODEGEN OR TL_ENABLE_LLVM_ORDINARY)
         endif()
         if(TL_ROCJITSU_GFX1250_RUNNER AND tl_llvm_version VERSION_LESS 22)
             message(FATAL_ERROR "gfx1250 rocJitsu tests require the ROCm LLVM 22 SDK")
+        endif()
+        if(TL_GFX1250_EQUALITY_CATALOG AND tl_llvm_version VERSION_LESS 22)
+            message(FATAL_ERROR "The gfx1250 Equality test requires the ROCm LLVM 22 SDK")
         endif()
         tl_llvm_config(TL_LLVM_INCLUDE_DIR --includedir)
         tl_llvm_config(tl_llvm_library_dir --libdir)
@@ -743,9 +762,60 @@ if(BUILD_TESTING)
                     endforeach()
                 endif()
                 if(tl_llvm_version VERSION_GREATER_EQUAL 22)
-                    if(TL_ROCJITSU_GFX1250_RUNNER)
-                        find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
-                            NO_DEFAULT_PATH REQUIRED)
+                    find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}" NO_DEFAULT_PATH)
+                    if(TL_ROCJITSU_GFX1250_RUNNER AND NOT TL_LLVM_GFX1250_LLD)
+                        message(FATAL_ERROR "gfx1250 rocJitsu tests require ld.lld from the selected AMD LLVM SDK")
+                    endif()
+                    if(TL_LLVM_GFX1250_LLD)
+                        set(gfx1250_row641 "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-row641
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>" --ld-lld "${TL_LLVM_GFX1250_LLD}"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        add_test(NAME llvm-k0-gfx1250-static-row641 COMMAND ${gfx1250_row641})
+                        set_tests_properties(llvm-k0-gfx1250-static-row641 PROPERTIES LABELS "integration;cpu-assembly")
+                        if(TL_ROCJITSU_GFX1250_RUNNER)
+                            set(row641_native)
+                            if(TL_ROCJITSU_GFX1250_ROW641_MAIN)
+                                list(APPEND row641_native
+                                    --rocjitsu-native-main "${TL_ROCJITSU_GFX1250_ROW641_MAIN}"
+                                    --rocjitsu-converter "${TL_ROCJITSU_GFX1250_PARALLEL_CONVERTER}")
+                            endif()
+                            add_test(NAME llvm-k0-gfx1250-static-row641-rocjitsu COMMAND ${gfx1250_row641}
+                                --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" ${row641_native})
+                            set_tests_properties(llvm-k0-gfx1250-static-row641-rocjitsu
+                                PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        endif()
+                    endif()
+                    if(TL_LLVM_GFX1250_LLD)
+                        set(gfx1250_row30 "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250_row30.py"
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>" --ld-lld "${TL_LLVM_GFX1250_LLD}"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        add_test(NAME llvm-k0-gfx1250-static-row30 COMMAND ${gfx1250_row30})
+                        set_tests_properties(llvm-k0-gfx1250-static-row30 PROPERTIES LABELS "integration;cpu-assembly")
+                        if(TL_ROCJITSU_GFX1250_RUNNER)
+                            set(row30_native)
+                            if(TL_ROCJITSU_GFX1250_ROW30_MAIN)
+                                list(APPEND row30_native --native "${TL_ROCJITSU_GFX1250_ROW30_MAIN}")
+                            endif()
+                            add_test(NAME llvm-k0-gfx1250-static-row30-rocjitsu COMMAND ${gfx1250_row30}
+                                --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" ${row30_native})
+                            set_tests_properties(llvm-k0-gfx1250-static-row30-rocjitsu
+                                PROPERTIES LABELS "integration;cpu;rocjitsu")
+                        endif()
+                    endif()
+                    if(TL_GFX1250_EQUALITY_CATALOG)
+                        if(NOT TL_LLVM_GFX1250_LLD)
+                            message(FATAL_ERROR "The gfx1250 Equality test requires ld.lld from the selected AMD LLVM SDK")
+                        endif()
+                        add_test(NAME llvm-k0-gfx1250-static-equality-yaml COMMAND "${Python3_EXECUTABLE}" -B
+                            "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_gfx1250_equality_yaml.py"
+                            --catalog "${TL_GFX1250_EQUALITY_CATALOG}"
+                            --program "$<TARGET_FILE:generator-llvm-ordinary>" --ld-lld "${TL_LLVM_GFX1250_LLD}"
+                            --llvm-mc "${TL_LLVM_ORDINARY_MC}" --llvm-readobj "${TL_LLVM_ORDINARY_READOBJ}")
+                        set_tests_properties(llvm-k0-gfx1250-static-equality-yaml PROPERTIES LABELS "integration;cpu-assembly")
                     endif()
                     foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel12-kk parallel16-kk parallel64-kk parallel96-kk parallel63-kk parallel63x33-kk parallel-k4097-kk parallel12-k6145-kk parallel16-k8193-kk parallel17-k8641-kk row39-grid85-compact row39-grid128-compact parallel-converter parallel16-converter parallel64-converter parallel96-converter parallel63-converter parallel63x33-converter parallel-k4097-converter parallel12-k6145-converter parallel16-k8193-converter parallel17-k8641-converter)
                         set(gfx1250_static_test "${Python3_EXECUTABLE}" -B

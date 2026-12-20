@@ -24,6 +24,7 @@ struct parallel_profile {
     unsigned converter_groups = 4;
     unsigned tail_k = 0;
     std::array<bool, 2> dense_operands{};
+    std::string_view report_prefix = "row246";
 
     constexpr unsigned padded_operand_stride() const { return schedule.iterations_per_tile * block_depth; }
     constexpr unsigned k_elements() const { return tail_k ? tail_k : padded_operand_stride(); }
@@ -67,7 +68,20 @@ inline constexpr std::array parallel_profiles{
         "tensilelite_stream_k_static_wmma_parallel17_k8641_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1", 4, 8641},
 };
 
+inline constexpr parallel_profile row641_parallel{
+    .option = "--gfx1250-row641-parallel19",
+    .matrix = {32, 146},
+    .schedule = {161, 0xcb8727c1u, 7, 8, 95, 19},
+    .llvm_main = "tensilelite_stream_k_static_wmma_parallel_32x146_k10243_kk",
+    .converter = "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW4",
+    .converter_groups = 5,
+    .tail_k = 10243,
+    .report_prefix = "row641",
+};
+
 constexpr const parallel_profile* find_parallel_profile(std::string_view option) {
+    if (option == row641_parallel.option)
+        return &row641_parallel;
     for (const auto& profile : parallel_profiles)
         if (profile.option == option)
             return &profile;
@@ -111,14 +125,15 @@ struct fixture {
                         workspace[part * plane + col * m + row] += left(part, row, endpoint) * value;
                     }
                 }
-            // A separate marker proves that the owner processes the partial final block.
-            if (full_k < k_elements && end > full_k)
+            // Distinct markers cover every live element in the final partial K block.
+            for (unsigned at = full_k; end > full_k && at < k_elements; ++at)
                 for (unsigned row = 0; row < m; ++row) {
-                    const auto value_a = left(part, row, 2);
-                    a[stride_a * row + full_k] = encode_narrow(value_a, format);
+                    const auto tail = at - full_k;
+                    const auto value_a = left(part, row, 2 + tail);
+                    a[stride_a * row + at] = encode_narrow(value_a, format);
                     for (unsigned col = 0; col < n; ++col) {
-                        const auto value_b = float(1 + col) / 16;
-                        b[stride_b * col + full_k] = encode_narrow(value_b, format);
+                        const auto value_b = float(1 + col + 2 * tail) / 16;
+                        b[stride_b * col + at] = encode_narrow(value_b, format);
                         workspace[part * plane + col * m + row] += value_a * value_b;
                     }
                 }

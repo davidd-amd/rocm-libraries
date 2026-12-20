@@ -23,9 +23,13 @@ struct launch {
         return rank * base_blocks + std::min(rank, extra_blocks);
     }
 
+    constexpr tensilelite::stream_k::words schedule() const {
+        return {3, 0xaaaaaaabu, 1, base_blocks, grid, batches};
+    }
+
     auto packet(const launch_args& args, std::uint64_t flags, std::uint64_t workspace) const {
-        const tensilelite::stream_k::words schedule{3, 0xaaaaaaabu, 1, base_blocks, grid, batches};
-        return stream_k::pack_launch(args, std::as_bytes(std::span(&schedule, 1)), grid, 0x401,
+        const auto words = schedule();
+        return stream_k::pack_launch(args, std::as_bytes(std::span(&words, 1)), grid, 0x401,
                                      flags, reads_peers ? workspace : 0);
     }
 };

@@ -47,7 +47,7 @@ llvm::Function* static_parallel_entry(llvm::Module& module, std::string_view sym
 void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsigned cols,
                                       unsigned width, unsigned split_count) {
     const bool post_gsu16 = split_count > 8;
-    const bool exact_seventeen = split_count == 17;
+    const bool exact_split_count = split_count > 16;
     auto& context = entry.getContext();
     auto* valid = llvm::BasicBlock::Create(context, "convert", &entry);
     auto* read_c = llvm::BasicBlock::Create(context, "load.c", &entry);
@@ -99,7 +99,7 @@ void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsi
     };
     llvm::Value* sixteen_splits = nullptr;
     const auto valid_splits = [&] {
-        if (exact_seventeen)
+        if (exact_split_count)
             return matches(offsetof(packet, split_count), split_count);
         if (!post_gsu16)
             return matches(offsetof(packet, split_count), 8);
@@ -140,8 +140,8 @@ void build_static_parallel_conversion(llvm::Function& entry, unsigned rows, unsi
         }
         return sum;
     };
-    auto* sum = add_planes(zero, 0, exact_seventeen ? split_count : post_gsu16 ? 12 : 8);
-    if (post_gsu16 && !exact_seventeen) {
+    auto* sum = add_planes(zero, 0, exact_split_count ? split_count : post_gsu16 ? 12 : 8);
+    if (post_gsu16 && !exact_split_count) {
         auto* extra = llvm::BasicBlock::Create(context, "convert.last.four", &entry, read_c);
         auto* join = llvm::BasicBlock::Create(context, "convert.sum", &entry, read_c);
         ir.CreateCondBr(sixteen_splits, extra, join);

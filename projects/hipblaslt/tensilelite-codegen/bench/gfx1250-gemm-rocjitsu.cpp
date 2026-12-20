@@ -4,6 +4,7 @@
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 #include "gfx1250-row246-inputs.hpp"
+#include "gfx1250-row30-inputs.hpp"
 #include "gfx1250-row39-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "k1-catalog-inputs.hpp"
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -3933,6 +3935,82 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
     }
 }
 
+void check_gfx1250_row30(const char* profile, const char* image, const char* symbol,
+                         unsigned prefix, bool mapped_marker, bool reject) {
+    namespace row = k0_bench::gfx1250_row30;
+    constexpr auto grid = row::grid, threads = row::threads, guards = row::guards;
+    constexpr std::uint64_t a_base = 0x10000000, b_base = 0x18000000;
+    constexpr std::uint64_t c_base = 0x20000000, d_base = 0x28000000, flag = 0x800000;
+    const auto fp16 = [](float x) { return k0_bench::encode_narrow(x, row::format); };
+    if (prefix == 0 || prefix > grid)
+        throw std::invalid_argument("row30 prefix must be between 1 and 256");
+    constexpr std::array<std::uint32_t, 9> marker{row::flag_canary, 1, 2, 3, 4, 5, 6, 7, 8};
+    const auto args = row::arguments(a_base, b_base, c_base, d_base + guards * sizeof(std::uint16_t));
+    const auto packet = k0_bench::stream_k::pack_launch(args, std::as_bytes(std::span(&row::schedule, 1)),
+                                                       grid, 0x401, flag, 0);
+    const auto read_half = [](const auto& read, std::uint64_t address) {
+        const auto word = std::bit_cast<std::uint32_t>(read(address & ~std::uint64_t{3}));
+        return static_cast<std::uint16_t>(word >> (8 * (address & 3)));
+    };
+    if (reject) {
+        constexpr std::array<std::pair<unsigned, std::uint32_t>, 23> bad_words{{
+            {0, 0}, {4, 1}, {8, 1}, {12, 128},
+            {16, 64}, {20, 32}, {24, 256}, {28, 63},
+            {48, 64}, {52, 4096}, {56, 65}, {60, 2048}, {64, 0},
+            {72, 2}, {76, 1}, {80, 0}, {84, 2}, {88, 128}, {92, 128},
+            {128, 64}, {132, 1536}, {136, 64}, {140, 1536},
+        }};
+        const std::vector<std::uint16_t> d(2 * guards + 4, fp16(row::poison));
+        simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+            upload(std::as_bytes(std::span(d)), d_base);
+            for (const auto& [offset, value] : bad_words) {
+                auto malformed = packet;
+                std::memcpy(malformed.data() + offset, &value, sizeof(value));
+                dispatch({image, symbol, 1, threads, malformed});
+                for (std::size_t slot = 0; slot < d.size(); ++slot)
+                    if (read_half(read, d_base + sizeof(std::uint16_t) * slot) != fp16(row::poison))
+                        throw std::runtime_error("row30 malformed packet wrote D after changing byte offset " +
+                                                 std::to_string(offset));
+            }
+        });
+        std::cout << "row30 rejected " << bad_words.size()
+                  << " malformed packets with inputs unmapped and D untouched\n";
+        return;
+    }
+
+    const row::fixture data;
+    const std::vector<std::uint16_t> d(row::matrix * row::batches + 2 * guards, fp16(row::poison));
+    unsigned checked = 0;
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+        upload(std::as_bytes(std::span(data.a)), a_base);
+        upload(std::as_bytes(std::span(data.b)), b_base);
+        upload(std::as_bytes(std::span(data.c)), c_base);
+        upload(std::as_bytes(std::span(d)), d_base);
+        if (mapped_marker)
+            upload(std::as_bytes(std::span(marker)), flag);
+        dispatch({image, symbol, prefix, threads, packet});
+        for (unsigned slot = 0; slot < d.size(); ++slot) {
+            auto expected = fp16(row::poison);
+            if (slot >= guards && slot < d.size() - guards) {
+                const auto output = slot - guards;
+                if (row::workgroup_for(output) < prefix) {
+                    expected = row::expected_d(output);
+                    ++checked;
+                }
+            }
+            if (read_half(read, d_base + sizeof(std::uint16_t) * slot) != expected)
+                throw std::runtime_error("row30 FP16 D or guard mismatch at slot " + std::to_string(slot));
+        }
+        if (mapped_marker)
+            for (std::size_t index = 0; index < marker.size(); ++index)
+                if (std::bit_cast<std::uint32_t>(read(flag + sizeof(std::uint32_t) * index)) != marker[index])
+                    throw std::runtime_error("row30 touched a flags or guard word");
+    }, ROCJITSU_CODE_TARGET_GFX1250, false, 60000000);
+    std::cout << "row30 prefix " << prefix << " matched " << checked << " exact FP16 D, preserved "
+              << d.size() - checked << " untouched D/guard slots, workspace absent, flags "
+              << (mapped_marker ? "unchanged" : "unmapped") << '\n';
+}
+
 void check_gfx1250_row39(const char* profile, const char* image, const char* symbol,
                          k0_bench::gfx1250_row39::launch route, bool reject) {
     namespace row = k0_bench::gfx1250_row39;
@@ -4006,12 +4084,39 @@ void check_gfx1250_row39(const char* profile, const char* image, const char* sym
                   << (route.reads_peers ? "116736 written FP32 peer slots and reset flags" : "unmapped peer buffers") << '\n';
 }
 
+#include "gfx1250-row641-scout.inc"
+
 }
 
 int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if ((command == "--row641" || command == "--row641-reject") && argc >= 8) {
+            const std::string_view pitch_a(argv[6]), pitch_b(argv[7]);
+            const auto tree = std::string_view(argv[5]) == "tree";
+            scout_row641(argv[1], argv[2], argv[3], argc == 9 ? argv[8] : nullptr, tree ? 5u : std::stoul(argv[5]),
+                         tree, pitch_a == "padded", pitch_b == "padded", command == "--row641-reject");
+            return 0;
+        }
+        if ((command == "--row641-converter" || command == "--row641-converter-reject") && argc == 5) {
+            scout_row641_converter(argv[1], argv[2], argv[3], command == "--row641-converter-reject");
+            return 0;
+        }
+        if (command == "--gfx1250-row30-grid256-compact" && (argc == 6 || argc == 7)) {
+            const auto prefix = std::string_view(argv[5]);
+            unsigned groups = 0;
+            const auto [end, error] = std::from_chars(prefix.data(), prefix.data() + prefix.size(), groups);
+            const bool map_flags = argc == 7 && std::string_view(argv[6]) == "--map-flags";
+            if (error != std::errc{} || end != prefix.data() + prefix.size() || (argc == 7 && !map_flags))
+                throw std::invalid_argument("row30 replay expects a numeric prefix and optional --map-flags");
+            check_gfx1250_row30(argv[1], argv[2], argv[3], groups, map_flags, false);
+            return 0;
+        }
+        if (command == "--gfx1250-row30-grid256-compact-reject" && argc == 5) {
+            check_gfx1250_row30(argv[1], argv[2], argv[3], 1, false, true);
+            return 0;
+        }
         if (argc == 5) {
             namespace row = k0_bench::gfx1250_row39;
             const bool reject = command.ends_with("-reject");

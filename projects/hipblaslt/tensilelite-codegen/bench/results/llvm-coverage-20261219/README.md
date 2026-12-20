@@ -81,6 +81,13 @@ both the grid85 peer-workspace route and the grid128 whole-tile
 route. Native and LLVM match all 196,608 FP16 outputs on each
 route. [Compact row 39 and launch packets](gfx1250-static-row39-compact.md) · [Pinned YAML selection](gfx1250-static-row39-yaml.md) · [GPU correctness and timing](gfx1250-static-row39-device.md)
 
+The same StaticGrid traversal maps row 30's two M tiles per
+batch at Grid256 and row 641's five N tiles. Row 30 has no peer
+workspace. Row 641 either writes D directly at Grid5 or folds
+nineteen partials at Grid95 and uses the existing paired converter
+benchmark.
+[Row 30 CPU proof](gfx1250-static-row30.md) · [Row 641 CPU proof](gfx1250-static-row641.md)
+
 The 32×32 K/K row 246 reuses the same StaticGrid scheduler, WMMA
 reduction and peer fold. Its native workspace is stored by component
 across all 128 threads. The same table defines CLI help, dispatch and
@@ -192,7 +199,12 @@ The full-epilogue K/K path uses both operands contiguous in K
 and the existing group launcher. Thirty typed configurations
 cover five tile shapes and three depths per LTO build. Forty-seven
 source aliases and three WGM8 choices reuse those programs. The
-pinned grouped census now admits 345 rows.
+pinned grouped census reaches 345 rows at that stage. The next
+19 native BF16 rows use the same MFMA16 generator through seven
+new typed configurations or an existing program. Thirty-eight
+K/N SourceSwap aliases reuse 24 existing programs. The pinned
+catalog now admits 402 rows.
+[BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 

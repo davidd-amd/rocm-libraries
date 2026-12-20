@@ -40,7 +40,7 @@ constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format
         return {fp16_static_parallel_converter,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"};
-    if (format == k0_output_format::f16 && (split_count == 12 || split_count == 16 || split_count == 17))
+    if (format == k0_output_format::f16 && (split_count == 12 || split_count == 16 || split_count == 17 || split_count == 19))
         return {fp16_static_parallel_converter16,
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW2",
                 "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW4"};
@@ -138,6 +138,7 @@ struct K0WorkspaceDispatch {
 
 constexpr bool k0_static_parallel_output(unsigned m, unsigned n, unsigned splits) {
     return (m == 32 && n == 32 && k0_static_parallel_split_count(splits))
+        || (m == 32 && n == 146 && splits == 19)
         || (splits == 8 && ((m == 64 && n == 64) || (m == 96 && n == 32)
                           || (m == 32 && n == 63) || (m == 63 && n == 33)));
 }

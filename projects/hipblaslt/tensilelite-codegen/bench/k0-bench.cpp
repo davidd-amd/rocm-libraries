@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "epilogue-inputs.hpp"
+#include "gfx1250-row30-inputs.hpp"
 #include "gfx1250-row39-inputs.hpp"
 #include "gfx1250-row246-inputs.hpp"
 #include "split-k-inputs.hpp"
@@ -1145,13 +1146,13 @@ void run_gfx1250_row246_pair(launch_context& hip, const std::array<row246_arm, 2
             const auto mismatch = std::ranges::mismatch(values, data.d);
             if (mismatch.in1 != values.end())
                 throw std::runtime_error(label + " D mismatch at slot " + std::to_string(mismatch.in1 - values.begin()));
-            out << "row246_verified\t" << variant.label << '\t' << data.workspace.size()
+            out << profile.report_prefix << "_verified\t" << variant.label << '\t' << data.workspace.size()
                       << '\t' << data.d.size() << '\t' << conversion.symbol << '\n';
         }
     };
     if (profile.tail_k)
-        out << "row246_strides\t" << addresses.stride_a << '\t' << addresses.stride_b << '\n';
-    out << "row246_problem\t" << profile.matrix[0] << '\t' << profile.matrix[1] << '\t' << profile.k_elements()
+        out << profile.report_prefix << "_strides\t" << addresses.stride_a << '\t' << addresses.stride_b << '\n';
+    out << profile.report_prefix << "_problem\t" << profile.matrix[0] << '\t' << profile.matrix[1] << '\t' << profile.k_elements()
               << "\t1\t" << profile.split_count() << '\n';
     verify_all();
     if (!rounds)
@@ -1181,7 +1182,7 @@ void run_gfx1250_row246_pair(launch_context& hip, const std::array<row246_arm, 2
         }
     verify_all();
     for (const auto& result : results)
-        out << "row246_sample\t" << result.round << '\t' << result.position << '\t'
+        out << profile.report_prefix << "_sample\t" << result.round << '\t' << result.position << '\t'
                   << result.label << '\t' << result.microseconds << '\n';
 }
 
@@ -1242,17 +1243,56 @@ int run_gfx1250_row246_parallel(int argc, char** argv, const k0_bench::gfx1250_r
     return 0;
 }
 
-int run_gfx1250_row39(int argc, char** argv) {
+struct gfx1250_static_pair_inputs {
+    k0_bench::launch_args args;
+    tensilelite::stream_k::words schedule;
+    unsigned threads;
+    float poison;
+    std::uint32_t flag_canary;
+    std::vector<std::uint16_t> a, b, c, expected_d;
+    std::vector<std::uint32_t> expected_workspace;
+};
+
+gfx1250_static_pair_inputs row30_pair_inputs() {
+    namespace row = k0_bench::gfx1250_row30;
+    row::fixture data;
+    std::vector<std::uint16_t> expected_d(row::batches * row::matrix);
+    for (unsigned slot = 0; slot < expected_d.size(); ++slot)
+        expected_d[slot] = row::expected_d(slot);
+    return {row::arguments(0, 0, 0, 0), row::schedule, row::threads, row::poison, row::flag_canary,
+            std::move(data.a), std::move(data.b), std::move(data.c), std::move(expected_d), {}};
+}
+
+gfx1250_static_pair_inputs row39_pair_inputs(k0_bench::gfx1250_row39::launch route) {
+    namespace row = k0_bench::gfx1250_row39;
+    row::fixture data;
+    std::vector<std::uint16_t> expected_d(row::batches * row::matrix);
+    for (unsigned slot = 0; slot < expected_d.size(); ++slot)
+        expected_d[slot] = k0_bench::encode_narrow(row::expected_d(slot + row::guards), row::format);
+    std::vector<std::uint32_t> expected_workspace(route.reads_peers ? route.grid * row::tile : 0);
+    for (unsigned slot = 0; slot < expected_workspace.size(); ++slot)
+        expected_workspace[slot] = std::bit_cast<std::uint32_t>(row::expected_workspace(route, slot));
+    return {row::arguments(0, 0, 0, 0), route.schedule(), row::threads, row::poison, row::flag_canary,
+            std::move(data.a), std::move(data.b), std::move(data.c), std::move(expected_d),
+            std::move(expected_workspace)};
+}
+
+int run_gfx1250_static_pair(int argc, char** argv, unsigned row) {
+    namespace row30 = k0_bench::gfx1250_row30;
     namespace row39 = k0_bench::gfx1250_row39;
+    const auto is_row30 = row == 30;
+    const auto label = "row " + std::to_string(row);
+    const auto receipt = "row" + std::to_string(row);
     const auto action = argc > 2 ? std::string_view(argv[2]) : std::string_view{};
     if (!((action == "verify" && argc == 8) || (action == "time" && argc == 10)))
-        throw std::invalid_argument("expected --gfx1250-row39 verify|time 85|128 "
-                                    "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL [WARMUPS ROUNDS]");
-    const auto grid = std::string_view(argv[3]);
-    if (grid != "85" && grid != "128")
-        throw std::invalid_argument("row 39 supports grid 85 and 128");
+        throw std::invalid_argument("expected --gfx1250-" + receipt + " verify|time "
+                                    + (is_row30 ? "256" : "85|128")
+                                    + " ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL [WARMUPS ROUNDS]");
+    const auto grid_arg = std::string_view(argv[3]);
+    if (is_row30 ? grid_arg != "256" : grid_arg != "85" && grid_arg != "128")
+        throw std::invalid_argument(label + (is_row30 ? " supports grid 256" : " supports grid 85 and 128"));
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
-        throw std::invalid_argument("row 39 requires both kernel symbols");
+        throw std::invalid_argument(label + " requires both kernel symbols");
     const auto count = [](std::string_view text, int minimum) {
         int number{};
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
@@ -1262,14 +1302,23 @@ int run_gfx1250_row39(int argc, char** argv) {
     };
     const auto warmups = action == "time" ? count(argv[8], 0) : 0;
     const auto rounds = action == "time" ? count(argv[9], 1) : 0;
-    const auto route = grid == "85" ? row39::tree : row39::whole;
+    const auto reads_peers = !is_row30 && grid_arg == "85";
+    const auto row39_route = reads_peers ? row39::tree : row39::whole;
+    const auto grid = is_row30 ? row30::grid : row39_route.grid;
+    const auto operation = [&](const char* action, const char* object) {
+        return std::string(action) + " " + label + " " + object;
+    };
+    const auto checked = [&](hipError_t status, const char* action, const char* object) {
+        if (status != hipSuccess)
+            check(status, operation(action, object).c_str());
+    };
     check(hipSetDevice(0), "select gfx1250 device");
     hipDeviceProp_t properties{};
     check(hipGetDeviceProperties(&properties, 0), "read gfx1250 device properties");
     const std::string_view arch(properties.gcnArchName);
     if (arch.substr(0, arch.find(':')) != "gfx1250")
-        throw std::runtime_error("row 39 requires gfx1250");
-    if (route.reads_peers && properties.multiProcessorCount < static_cast<int>(route.grid))
+        throw std::runtime_error(label + " requires gfx1250");
+    if (reads_peers && properties.multiProcessorCount < static_cast<int>(grid))
         throw std::runtime_error("row 39 grid 85 needs at least 85 active CUs for the peer schedule");
     int driver{}, runtime{};
     check(hipDriverGetVersion(&driver), "read HIP driver version");
@@ -1278,26 +1327,22 @@ int run_gfx1250_row39(int argc, char** argv) {
               << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
 
     launch_context hip;
-    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row 39 stream");
+    checked(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create", "stream");
     const auto load = [&](const char* image, const char* symbol) {
-        return load_kernel(hip, image, symbol, "load row 39 code object", "look up row 39 symbol");
+        return load_kernel(hip, image, symbol, operation("load", "code object").c_str(),
+                           operation("look up", "symbol").c_str());
     };
     const std::array arms{kernel{"native", load(argv[4], argv[5])}, kernel{"llvm", load(argv[6], argv[7])}};
 
-    const row39::fixture data;
-    const auto narrow = [](float value) { return k0_bench::encode_narrow(value, row39::format); };
-    const auto canary = narrow(row39::poison);
+    const auto data = is_row30 ? row30_pair_inputs() : row39_pair_inputs(row39_route);
+    const auto canary = k0_bench::encode_narrow(data.poison, tensilelite::codegen::k0_output_format::f16);
     stream_k_guarded_u16 a(data.a.size(), canary), b(data.b.size(), canary), c(data.c.size(), canary);
-    stream_k_guarded_u16 d(row39::batches * row39::matrix, canary);
-    stream_k_guarded_u32 flags(route.reads_peers ? route.grid : 1, row39::flag_canary);
+    stream_k_guarded_u16 d(data.expected_d.size(), canary);
+    stream_k_guarded_u32 flags(reads_peers ? grid : 1, data.flag_canary);
     std::optional<stream_k_guarded_u32> workspace;
-    std::vector<std::uint32_t> expected_workspace;
-    if (route.reads_peers) {
-        std::fill_n(flags.pristine.begin() + flags.front_guard, route.grid, 0);
-        expected_workspace.resize(route.grid * row39::tile);
-        for (unsigned slot = 0; slot < expected_workspace.size(); ++slot)
-            expected_workspace[slot] = std::bit_cast<std::uint32_t>(row39::expected_workspace(route, slot));
-        workspace.emplace(expected_workspace.size(), std::bit_cast<std::uint32_t>(row39::poison));
+    if (reads_peers) {
+        std::fill_n(flags.pristine.begin() + flags.front_guard, grid, 0);
+        workspace.emplace(data.expected_workspace.size(), std::bit_cast<std::uint32_t>(data.poison));
     }
     const auto upload = [](auto& allocation, const auto& values) {
         std::ranges::copy(values, allocation.pristine.begin() + allocation.front_guard);
@@ -1306,12 +1351,15 @@ int run_gfx1250_row39(int argc, char** argv) {
     upload(a, data.a);
     upload(b, data.b);
     upload(c, data.c);
-    std::vector<std::uint16_t> expected_d(row39::batches * row39::matrix);
-    for (unsigned slot = 0; slot < expected_d.size(); ++slot)
-        expected_d[slot] = narrow(row39::expected_d(slot + row39::guards));
-    const auto expected_flags = std::span(flags.pristine).subspan(flags.front_guard, route.reads_peers ? route.grid : 1);
-    auto packet = route.packet(row39::arguments(a.address(), b.address(), c.address(), d.address()),
-                               flags.address(), workspace ? workspace->address() : 0);
+    const auto expected_flags = std::span(flags.pristine).subspan(flags.front_guard, reads_peers ? grid : 1);
+    auto args = data.args;
+    args.a = a.address();
+    args.b = b.address();
+    args.c = c.address();
+    args.d = d.address();
+    auto packet = k0_bench::stream_k::pack_launch(args, std::as_bytes(std::span(&data.schedule, 1)), grid, 0x401,
+                                                 flags.address(), workspace ? workspace->address() : 0);
+    const auto launch_operation = operation("launch", "GEMM");
 
     const auto run_trial = [&](const kernel& arm, bool timed) {
         d.reset();
@@ -1319,45 +1367,45 @@ int run_gfx1250_row39(int argc, char** argv) {
         if (workspace)
             workspace->reset();
         if (timed)
-            check(hipEventRecord(hip.start, hip.stream), "start row 39 timing");
-        submit_raw_kernel(hip, arm.function, packet.data(), packet.size(), route.grid, row39::threads,
-                          "launch row 39 GEMM");
+            checked(hipEventRecord(hip.start, hip.stream), "start", "timing");
+        submit_raw_kernel(hip, arm.function, packet.data(), packet.size(), grid, data.threads,
+                          launch_operation.c_str());
         if (timed)
-            check(hipEventRecord(hip.stop, hip.stream), "stop row 39 timing");
-        check(hipStreamSynchronize(hip.stream), "synchronize row 39 stream");
+            checked(hipEventRecord(hip.stop, hip.stream), "stop", "timing");
+        checked(hipStreamSynchronize(hip.stream), "synchronize", "stream");
         float milliseconds{};
         if (timed) {
-            check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 39 kernel");
+            checked(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure", "kernel");
             if (!std::isfinite(milliseconds) || milliseconds <= 0)
-                throw std::runtime_error("invalid row 39 timing");
+                throw std::runtime_error("invalid " + label + " timing");
         }
         const auto verify = [&](auto& allocation, const auto& expected, const char* name) {
-            const auto label = "row 39 " + std::string(arm.label) + " " + name;
-            const auto values = allocation.read(label);
+            const auto field = label + " " + std::string(arm.label) + " " + name;
+            const auto values = allocation.read(field);
             const auto diff = std::ranges::mismatch(values, expected);
             if (diff.in1 != values.end())
-                throw std::runtime_error(label + " mismatch at slot " + std::to_string(diff.in1 - values.begin()));
+                throw std::runtime_error(field + " mismatch at slot " + std::to_string(diff.in1 - values.begin()));
         };
         verify(a, data.a, "A");
         verify(b, data.b, "B");
         verify(c, data.c, "C");
-        verify(d, expected_d, "D");
+        verify(d, data.expected_d, "D");
         verify(flags, expected_flags, "flags");
         if (workspace)
-            verify(*workspace, expected_workspace, "FP32 workspace");
+            verify(*workspace, data.expected_workspace, "FP32 workspace");
         return milliseconds * 1000;
     };
 
-    std::cout << "row39_problem\t" << route.grid << '\t' << row39::m << '\t' << row39::n
-              << '\t' << row39::k << '\t' << row39::batches << '\t' << expected_workspace.size() << '\n';
+    std::cout << receipt << "_problem\t" << grid << '\t' << args.m << '\t' << args.n
+              << '\t' << args.k << '\t' << args.batches << '\t' << data.expected_workspace.size() << '\n';
     for (const auto& arm : arms) {
         run_trial(arm, false);
-        std::cout << "row39_verified\t" << route.grid << '\t' << arm.label << '\t' << expected_d.size() << '\n';
+        std::cout << receipt << "_verified\t" << grid << '\t' << arm.label << '\t' << data.expected_d.size() << '\n';
     }
     if (!rounds)
         return 0;
-    check(hipEventCreate(&hip.start), "create row 39 start event");
-    check(hipEventCreate(&hip.stop), "create row 39 stop event");
+    checked(hipEventCreate(&hip.start), "create", "start event");
+    checked(hipEventCreate(&hip.stop), "create", "stop event");
     std::ostringstream samples;
     for (int round = -warmups; round < rounds; ++round)
         for (unsigned position = 0; position < arms.size(); ++position) {
@@ -1365,7 +1413,7 @@ int run_gfx1250_row39(int argc, char** argv) {
             const auto& arm = arms[order];
             const auto microseconds = run_trial(arm, round >= 0);
             if (round >= 0)
-                samples << "row39_sample\t" << route.grid << '\t' << round << '\t' << position << '\t'
+                samples << receipt << "_sample\t" << grid << '\t' << round << '\t' << position << '\t'
                         << arm.label << '\t' << microseconds << '\n';
         }
     std::cout << samples.str();
@@ -1374,8 +1422,10 @@ int run_gfx1250_row39(int argc, char** argv) {
 
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row30")
+        return run_gfx1250_static_pair(argc, argv, 30);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-row39")
-        return run_gfx1250_row39(argc, argv);
+        return run_gfx1250_static_pair(argc, argv, 39);
     if (argc > 1) {
         if (const auto* profile = k0_bench::gfx1250_row246::find_parallel_profile(argv[1]))
             return run_gfx1250_row246_parallel(argc, argv, *profile);

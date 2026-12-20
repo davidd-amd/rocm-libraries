@@ -346,7 +346,8 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
-                if (config == app::k1_gfx942_bbs_request.name) return app::k1_gfx942_bbs_request.request;
+                for (const auto& profile : app::k1_gfx942_bbs_requests)
+                    if (config == profile.name) return profile.request;
                 if (config == app::k1_gfx942_register128_rotate_request.name)
                     return app::k1_gfx942_register128_rotate_request.request;
                 for (const auto& profile : app::k1_gfx942_typed_requests)
@@ -506,6 +507,7 @@ int main(int argc,char** argv) {
     const auto static_grid_output = [](std::string_view value) -> std::optional<k0_yaml_output> {
         if (value == "85") return k0_yaml_output::gfx1250_static_grid85;
         if (value == "128") return k0_yaml_output::gfx1250_static_grid128;
+        if (value == "256") return k0_yaml_output::gfx1250_static_grid256;
         return std::nullopt;
     };
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
@@ -518,7 +520,7 @@ int main(int argc,char** argv) {
             ? static_grid_output(argv[4]) : std::nullopt;
         if (argc != 3 && !narrow_split && !stream_k && !static_grid) {
             std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
-                      << (grouped ? "" : " [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4 | --static-grid 85|128]") << '\n';
+                      << (grouped ? "" : " [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4 | --static-grid 85|128|256]") << '\n';
             return 2;
         }
         try {
@@ -567,7 +569,7 @@ int main(int argc,char** argv) {
             } else if (!grouped && option == "--static-grid" && !static_grid) {
                 static_grid = static_grid_output(value);
                 if (!static_grid) {
-                    std::cerr << "gfx1250 --static-grid must be 85 or 128.\n";
+                    std::cerr << "gfx1250 --static-grid must be 85, 128 or 256.\n";
                     return 2;
                 }
             } else if (!grouped && tuning_option.empty() &&
@@ -589,7 +591,8 @@ int main(int argc,char** argv) {
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
                          " | --lds-tail separate] [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4]\n"
                          "       gfx950 Stream-K requires an explicit solution index and part count.\n"
-                         "       gfx1250 row 39 requires --static-grid 85|128 --solution-index 39 --launch-abi standalone-v3-216.\n"
+                         "       gfx1250 StaticGrid requires --launch-abi standalone-v3-216. Use --solution-index 30 for\n"
+                         "       --static-grid 256 or --solution-index 39 for --static-grid 85|128.\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
                          "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
@@ -707,7 +710,7 @@ int main(int argc,char** argv) {
     std::cerr<<"Usage: generator-llvm-ordinary --emit-config k0|k1|k0-16x16 --output PATH\n";
 #ifdef TL_ENABLE_LLVM_LDS_PILOT
     std::cerr<<"       generator-llvm-ordinary --emit-k0-yaml INPUT --output PATH [--solution-index INDEX]\n";
-    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3|4 | --static-grid 85|128]\n";
+    std::cerr<<"       generator-llvm-ordinary --inspect-k0-yaml INPUT [--stream-k-parts 2|3|4 | --static-grid 85|128|256]\n";
     std::cerr<<"       gfx942 FP8 K0 YAML requires --launch-abi standalone-v3-136 or standalone-v3-192\n";
     std::cerr<<"       generator-llvm-ordinary --emit-k1-yaml INPUT --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
     std::cerr<<"       generator-llvm-ordinary --inspect-k1-yaml INPUT\n";

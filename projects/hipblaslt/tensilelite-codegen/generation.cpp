@@ -39,6 +39,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.processor == target::gfx950;
     const auto* gfx942_typed = selection.processor == target::gfx942 && selection.id == configuration_id::k1
         ? app::k1_gfx942_typed_config(selection.solution_index) : nullptr;
+    const auto* gfx942_bbs = selection.processor == target::gfx942 && selection.id == configuration_id::k1
+        ? app::k1_gfx942_bbs_config(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k1 && cdna) {
         if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x32_mfma16_request.options;
@@ -52,9 +54,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k1_gfx90a_hss_compact_configuration;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_compact_request.solution_index)
             wide_tile = &app::k1_gfx90a_hhs_compact_configuration;
-        else if (selection.processor == target::gfx942 &&
-                 selection.solution_index == app::k1_gfx942_bbs_request.request.solution_index)
-            wide_tile = &app::k1_gfx942_bbs_configuration;
+        else if (gfx942_bbs)
+            wide_tile = gfx942_bbs;
         else if (selection.processor == target::gfx942 &&
                  selection.solution_index == app::k1_gfx942_register128_rotate_request.request.solution_index)
             wide_tile = &app::k1_gfx942_register128_rotate_configuration;
@@ -270,7 +271,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
                           expected->operands.a == contiguous_axis::free
                               ? "gfx942 K1 with A contiguous along M requires the selected B layout, C/D type and a verified reduction depth, with FP16 A/B, prefetch 2 and scalar staging"
                               : "gfx942 K/K requires the selected C/D type, DepthU 32, 64 or 128, FP16 A/B, prefetch 2 and scalar staging"};
-    if (expected == &app::k1_gfx942_bbs_configuration &&
+    if (gfx942_bbs &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
          config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
