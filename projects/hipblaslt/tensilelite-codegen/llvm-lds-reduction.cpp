@@ -74,6 +74,38 @@ std::array<llvm::Value*, 2> staging_first_elements(ir_builder& ir, llvm::Value* 
     return {a, b};
 }
 
+struct staged_group {
+    llvm::BasicBlock* skipped = nullptr;
+    llvm::BasicBlock* ready = nullptr;
+};
+
+staged_group begin_staged_group(ir_builder& ir, llvm::Value* workitem,
+                                unsigned available_groups, unsigned threads) {
+    if (available_groups >= threads)
+        return {};
+    auto* skipped = ir.GetInsertBlock();
+    auto* function = skipped->getParent();
+    auto* active = llvm::BasicBlock::Create(ir.getContext(), "lds.copy.active", function);
+    auto* ready = llvm::BasicBlock::Create(ir.getContext(), "lds.copy.ready", function);
+    ir.CreateCondBr(ir.CreateICmpULT(workitem, ir.getInt32(available_groups)), active, ready);
+    ir.SetInsertPoint(active);
+    return {skipped, ready};
+}
+
+llvm::Value* end_staged_group(ir_builder& ir, const staged_group& group, llvm::Value* value = nullptr) {
+    if (!group.ready)
+        return value;
+    auto* active = ir.GetInsertBlock();
+    ir.CreateBr(group.ready);
+    ir.SetInsertPoint(group.ready);
+    if (!value)
+        return nullptr;
+    auto* selected = ir.CreatePHI(value->getType(), 2);
+    selected->addIncoming(value, active);
+    selected->addIncoming(llvm::PoisonValue::get(value->getType()), group.skipped);
+    return selected;
+}
+
 llvm::Value* preshuffled_offset(ir_builder& ir, llvm::Value* free, llvm::Value* k,
                                    llvm::Value* logical_k) {
     auto* padded_k = ir.CreateAnd(ir.CreateAdd(logical_k, ir.getInt64(31)), ir.getInt64(~31ull));
@@ -102,9 +134,12 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
         const auto elements_per_load = widths[side];
         const auto elements_per_step = config.max_workgroup_size * elements_per_load;
         const bool scalar = elements_per_load == 1;
-        if (elements % elements_per_step || width % elements_per_load)
+        if (width % elements_per_load || elements % elements_per_load
+            || (elements % elements_per_step && config.operand_copy != kernel::lds_operand_copy::register_128))
             throw std::invalid_argument("LDS staging groups must fit evenly within each tile");
         for (unsigned first = 0; first < elements; first += elements_per_step) {
+            const auto group = begin_staged_group(ir, workitem, (elements - first) / elements_per_load,
+                                                  config.max_workgroup_size);
             auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
             // Direct copies write to fixed contiguous lane offsets, so permute the source B groups.
             auto* logical = direct && side == 1 ? exchange_b_groups(ir, direct->layout, index) : index;
@@ -123,6 +158,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                 : ir.CreateAdd(ir.CreateMul(free_contiguous ? k : free64,
                                             ir.CreateZExt(matrix.stride, wide)),
                                free_contiguous ? free64 : k);
+            llvm::Value* fragment = nullptr;
             if (direct) {
                 // The instruction's LDS address is the base of a wave's contiguous range.
                 auto* wave_base = ir.CreateAnd(index, ir.getInt32(~(mfma_wave_size * elements_per_load - 1)));
@@ -132,11 +168,11 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                     {source, lds, ir.getInt32(elements_per_load * ordinary_element_bytes),
                      ir.getInt32(0), ir.getInt32(0)});
             } else if (scalar) {
-                tile[side].push_back(load_operand(ir, matrix.base, address, valid, config.operands.encodings[side]));
+                fragment = load_operand(ir, matrix.base, address, valid, config.operands.encodings[side]);
             } else if (partial_k) {
                 // The wide-path guard already proves a complete M/N tile.
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
-                llvm::Value* fragment = llvm::PoisonValue::get(group);
+                fragment = llvm::PoisonValue::get(group);
                 for (unsigned element = 0; element < elements_per_load; ++element) {
                     auto* offset = ir.getInt64(element);
                     auto* element_k = side == 0 ? ir.CreateAdd(k, offset) : k;
@@ -144,13 +180,14 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                     auto* value = load_operand(ir, matrix.base, ir.CreateAdd(address, offset), in_bounds);
                     fragment = ir.CreateInsertElement(fragment, value, ir.getInt32(element));
                 }
-                tile[side].push_back(fragment);
             } else {
                 auto* address_ptr = ir.CreateGEP(ir.getHalfTy(), matrix.base, address);
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
                 const auto alignment = llvm::Align(elements_per_load * ordinary_element_bytes);
-                tile[side].push_back(ir.CreateAlignedLoad(group, address_ptr, alignment, "staging.fragment"));
+                fragment = ir.CreateAlignedLoad(group, address_ptr, alignment, "staging.fragment");
             }
+            if (auto* loaded = end_staged_group(ir, group, fragment))
+                tile[side].push_back(loaded);
         }
     };
     fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
@@ -173,6 +210,7 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
     ir.CreateCondBr(ir.CreateICmpULE(end_k, ir.CreateZExt(size.k, ir.getInt64Ty())), full, tail);
     ir.SetInsertPoint(full);
     auto complete = load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths);
+    auto* full_end = ir.GetInsertBlock();
     ir.CreateBr(ready);
     ir.SetInsertPoint(tail);
     auto partial = load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths, true);
@@ -183,7 +221,7 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
         for (unsigned part = 0; part < complete[side].size(); ++part) {
             auto*& value = complete[side][part];
             auto* selected = ir.CreatePHI(value->getType(), 2);
-            selected->addIncoming(value, full);
+            selected->addIncoming(value, full_end);
             selected->addIncoming(partial[side][part], tail_end);
             value = selected;
         }
@@ -196,11 +234,21 @@ void publish_lds(ir_builder& ir, const kernel::configuration& config,
                  llvm::Value* workitem, llvm::Value* bank, const staging_widths& widths) {
     const auto first_element = staging_first_elements(ir, workitem, widths);
     for (unsigned side = 0; side < tile.size(); ++side) {
-        const auto alignment = llvm::Align(widths[side] * ordinary_element_bytes);
+        const auto elements = config.depth_u * config.macro_tile[side];
         const auto step = config.max_workgroup_size * widths[side];
+        auto alignment = llvm::commonAlignment(llvm::Align(widths[side] * ordinary_element_bytes),
+                                               layout.padding_bytes[side]);
+        if (side)
+            alignment = llvm::commonAlignment(alignment, layout.tensor_stride_bytes);
+        alignment = llvm::commonAlignment(alignment, layout.bank_bytes);
         for (unsigned i = 0; i < tile[side].size(); ++i) {
-            auto* index = ir.CreateAdd(first_element[side], ir.getInt32(i * step));
+            const auto first = i * step;
+            // The last A group in a 160×32 tile has 128 active workitems.
+            const auto group = begin_staged_group(ir, workitem, (elements - first) / widths[side],
+                                                  config.max_workgroup_size);
+            auto* index = ir.CreateAdd(first_element[side], ir.getInt32(first));
             ir.CreateAlignedStore(tile[side][i], lds_element(ir, layout, bank, side, index), alignment);
+            end_staged_group(ir, group);
         }
     }
 }
@@ -411,6 +459,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  bool wide_k_tail = false) {
     const auto steps_per_block = split.depth_u / split.matrix_k;
     const bool early_publish = publication != lds_publication::normal;
+    const bool scalar_double_buffer = early_publish && widths == scalar_widths;
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     const bool prefetch_to_lds = kernel::direct_lds_copy(config.operand_copy)
@@ -492,6 +541,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             ir.CreateCondBr(next.active, issue, single);
             ir.SetInsertPoint(single);
             stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths);
+            auto* single_staged = ir.GetInsertBlock();
             ir.CreateBr(ready);
 
             ir.SetInsertPoint(issue);
@@ -504,7 +554,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
             publish_lds(ir, config, layout, first_tile, workitem, storage, widths);
             ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
-            carried = join_prefetch(std::move(next_tile), single, ready);
+            carried = join_prefetch(std::move(next_tile), single_staged, ready);
         } else {
             carried = fetch_if_active(next, issue, ready);
         }
@@ -525,7 +575,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         }
     }
     if (!prefetch_to_lds)
-        emit_workgroup_barrier(ir);
+        emit_workgroup_barrier(ir, scalar_double_buffer ? workgroup_memory::lds : workgroup_memory::all);
     auto* bank = lds_bank(ir, layout, storage, index);
     auto* first_step = ir.CreateMul(index, ir.getInt64(steps_per_block));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
@@ -601,9 +651,16 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(release);
         ir.SetInsertPoint(release);
     }
-    // All LDS readers leave the current bank before the pipeline advances.
-    emit_workgroup_barrier(ir);
-    ir.CreateCondBr(upcoming.active, publish, done);
+    // The next turn's barrier covers both reads from this bank and writes to the other bank.
+    auto* drained = scalar_double_buffer ? block("lds.drained") : release;
+    if (!scalar_double_buffer)
+        emit_workgroup_barrier(ir);
+    ir.CreateCondBr(upcoming.active, publish, scalar_double_buffer ? drained : done);
+    if (scalar_double_buffer) {
+        ir.SetInsertPoint(drained);
+        emit_workgroup_barrier(ir, workgroup_memory::lds);
+        ir.CreateBr(done);
+    }
 
     ir.SetInsertPoint(publish);
     if (!early_publish && !prefetch_to_lds) {
@@ -629,7 +686,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
     ir.SetInsertPoint(done);
     auto* final = ir.CreatePHI(accumulator_type, 2);
     final->addIncoming(llvm::Constant::getNullValue(accumulator_type), entry);
-    final->addIncoming(result, release);
+    final->addIncoming(result, drained);
 #ifdef TL_LLVM_K0_ALTERNATE_LOAD_REGISTERS
     if (publication == lds_publication::alternating)
         alternate_reduction_phases({loop, prefetch, check_drain, drain, compute, second, release, publish},
@@ -689,8 +746,14 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (config.transpose_lds_b && split.matrix_k != 32)
         throw std::invalid_argument("Transposing LDS B reads require MFMA32");
-    if ((split.matrix_k != 16 || config.depth_u != 32) && publication != lds_publication::normal)
+    const bool scalar_early = publication == lds_publication::early && staging == staging_mode::scalar;
+    if (scalar_early) {
+        if (split.matrix_k != 32 || config.depth_u != 32 || layout.banks != 2 || copy_elements ||
+            mode != kernel::global_read_prefetch::two_blocks_ahead)
+            throw std::invalid_argument("Early scalar publication requires MFMA32, two LDS banks and prefetch 2");
+    } else if ((split.matrix_k != 16 || config.depth_u != 32) && publication != lds_publication::normal) {
         throw std::invalid_argument("Alternate publication requires the two-step MFMA16 loop");
+    }
     if (split.matrix_k != reduction_width(lane.instruction) || split.matrix_k != config.mfma[2] ||
         split.depth_u != config.depth_u || (config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128))
         throw std::invalid_argument("LDS reduction requires DepthU 32, 64 or 128 and a matching MFMA instruction");
@@ -707,20 +770,22 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     if (staging == staging_mode::scalar)
         return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
-                                   storage, mode, scalar_widths);
+                                   storage, mode, scalar_widths, publication);
 
     const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
     const staging_widths wide_widths = copy_elements ? staging_widths{copy_elements, copy_elements} :
         staging_widths{staging == staging_mode::wide_b ? 1 : width_a,
                        staging == staging_mode::wide_a ? 1 : wide_staging_elements};
     static_assert(ordinary_lds_alignment % 16 == 0);
-    if ((wide_widths[0] > 1 && (layout.padding_intervals[0] % wide_staging_bytes ||
-                                layout.padding_bytes[0] % wide_staging_bytes)) ||
-        (wide_widths[1] > 1 && (layout.padding_intervals[1] % wide_staging_bytes ||
-                                layout.padding_bytes[1] % wide_staging_bytes ||
-                                layout.tensor_stride_bytes % wide_staging_bytes)) ||
-        layout.bank_bytes % wide_staging_bytes)
-        throw std::invalid_argument("LDS padding or bank boundaries split an operand staging group");
+    for (unsigned side = 0; side < wide_widths.size(); ++side) {
+        const auto bytes = wide_widths[side] * ordinary_element_bytes;
+        const auto alignment = copy_elements ? bytes : wide_staging_bytes;
+        const bool register_128 = config.operand_copy == kernel::lds_operand_copy::register_128;
+        if (wide_widths[side] > 1 && (layout.padding_intervals[side] % alignment ||
+            (!register_128 && (layout.padding_bytes[side] % alignment
+                || (side && layout.tensor_stride_bytes % alignment) || layout.bank_bytes % alignment))))
+            throw std::invalid_argument("LDS padding or bank boundaries split an operand staging group");
+    }
 
     // Dispatch before issuing any loads so the two paths have separate prefetch queues.
     auto* wide = llvm::BasicBlock::Create(context, "staging.wide", function);

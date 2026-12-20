@@ -372,6 +372,22 @@ inline constexpr auto k0_stream_k_dynamic_split4_depth128_configuration =
 inline constexpr kernel::request k0_stream_k_dynamic_split4_depth128_request{
     kernel::target::gfx950,91,k0_stream_k_dynamic_split4_depth128_configuration};
 
+inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
+    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+    config.operand_copy = kernel::lds_operand_copy::register_128;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_wide128_request{
+    kernel::target::gfx950,92,k0_stream_k_split4_wide128_configuration};
+
+inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
+    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+    config.lds_staging->banks = 2;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_prefetch2_request{
+    kernel::target::gfx950,93,k0_stream_k_split4_prefetch2_configuration};
+
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});
 inline constexpr kernel::request k0_64x128_512_mfma32_request{

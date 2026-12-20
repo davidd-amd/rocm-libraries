@@ -346,8 +346,16 @@ struct row162_pair {
     }
 };
 
+enum class row162_comparison { part_counts, four_part_variants };
+
+struct row162_arm {
+    std::string_view label;
+    hipFunction_t function;
+};
+
 void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& kernels,
-                    const k0_bench::stream_k::row162_case& test, int warmups, int rounds) {
+                    const k0_bench::stream_k::row162_case& test, int warmups, int rounds,
+                    row162_comparison comparison) {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto tile = k0_bench::stream_k::geometry;
     constexpr unsigned tile_values = tile.rows * tile.columns;
@@ -385,10 +393,19 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     check(hipMemcpy(b.address, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload Stream-K B");
     check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload Stream-K C");
 
+    const bool four_part = comparison == row162_comparison::four_part_variants;
     std::deque<row162_pair> pairs;
-    for (unsigned parts : part_counts)
+    const auto selected_counts = std::span(part_counts).subspan(four_part ? 2 : 0);
+    for (unsigned parts : selected_counts)
         pairs.emplace_back(data, test, parts, tiles, flags.address());
-    const auto launch = [&](row162_pair& pair, bool llvm, bool timed) {
+    const std::array<row162_arm, 4> four_part_arms{{
+        {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
+        {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
+    }};
+    const auto part_count_arms = [&](const row162_pair& pair) {
+        return std::array{row162_arm{"original", kernels[0]}, row162_arm{"llvm", kernels[pair.parts - 1]}};
+    };
+    const auto launch = [&](row162_pair& pair, const row162_arm& arm, bool timed) {
         d.reset();
         flags.reset();
         pair.workspace.reset();
@@ -397,7 +414,7 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
         if (timed)
             check(hipEventRecord(hip.start, hip.stream), "start Stream-K timing");
-        check(hipExtModuleLaunchKernel(kernels[llvm ? pair.parts - 1 : 0], test.grid * tile.threads, 1, 1,
+        check(hipExtModuleLaunchKernel(arm.function, test.grid * tile.threads, 1, 1,
                                        tile.threads, 1, 1, 0, hip.stream, nullptr, extra,
                                        nullptr, nullptr, 0), "launch row 162 Stream-K");
         if (timed)
@@ -405,15 +422,15 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
         check(hipStreamSynchronize(hip.stream), "synchronize row 162 Stream-K");
     };
 
-    const auto verify = [&](row162_pair& pair, bool llvm) {
-        launch(pair, llvm, false);
+    const auto verify = [&](row162_pair& pair, const row162_arm& arm) {
+        launch(pair, arm, false);
         const auto output = d.read("D");
         const auto workspace = pair.workspace.read("workspace");
         const auto counters = flags.read("flags");
         if (!std::equal(counters.begin(), counters.end(), flags.pristine.begin() + flags.guard))
             throw std::runtime_error("Stream-K failed to restore a queue or arrival counter");
 
-        const auto label = llvm ? "llvm" : "original";
+        const auto label = arm.label;
         for (std::size_t slot = 0; slot < output.size(); ++slot) {
             const auto batch = static_cast<unsigned>(slot / args.batch_d);
             const auto in_batch = slot % args.batch_d;
@@ -452,42 +469,63 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     };
     std::cout << "row162_problem\t" << test.dimensions.name << '\t' << args.m << '\t'
               << args.n << '\t' << args.k << '\t' << args.batches << '\t' << test.grid << '\n';
-    for (auto& pair : pairs)
-        for (bool llvm : {false, true})
-            verify(pair, llvm);
+    const auto verify_all = [&] {
+        if (four_part) {
+            for (const auto& arm : four_part_arms)
+                verify(pairs.front(), arm);
+        } else {
+            for (auto& pair : pairs)
+                for (const auto& arm : part_count_arms(pair))
+                    verify(pair, arm);
+        }
+    };
+    verify_all();
     if (!rounds)
         return;
 
     check(hipEventCreate(&hip.start), "create Stream-K start event");
     check(hipEventCreate(&hip.stop), "create Stream-K stop event");
+    const auto sample = [&](row162_pair& pair, const row162_arm& arm, int round, std::size_t position) {
+        launch(pair, arm, round >= 0);
+        if (round < 0)
+            return;
+        float milliseconds{};
+        check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 162 Stream-K");
+        if (!std::isfinite(milliseconds) || milliseconds <= 0)
+            throw std::runtime_error("invalid row 162 timing");
+        const auto record = four_part ? "row162_four_sample" : "row162_sample";
+        std::cout << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
+                  << arm.label << '\t' << 1000 * milliseconds << '\n';
+    };
     for (int round = -warmups; round < rounds; ++round) {
         const auto index = static_cast<std::size_t>(static_cast<std::int64_t>(round) + warmups);
-        for (std::size_t position = 0; position < pairs.size(); ++position) {
-            auto& pair = pairs[(index + position) % pairs.size()];
-            const bool llvm_first = (index + pair.parts) % 2 != 0;
-            for (bool llvm : {llvm_first, !llvm_first}) {
-                launch(pair, llvm, round >= 0);
-                if (round < 0)
-                    continue;
-                float milliseconds{};
-                check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 162 Stream-K");
-                if (!std::isfinite(milliseconds) || milliseconds <= 0)
-                    throw std::runtime_error("invalid row 162 timing");
-                std::cout << "row162_sample\t" << round << '\t' << position << '\t' << pair.parts << '\t'
-                          << (llvm ? "llvm" : "original") << '\t' << 1000 * milliseconds << '\n';
+        if (four_part) {
+            // Over four rounds, each arm visits every position and follows each other arm once.
+            constexpr std::array order{0u, 1u, 3u, 2u};
+            for (std::size_t position = 0; position < order.size(); ++position) {
+                const auto& arm = four_part_arms[(index + order[position]) % order.size()];
+                sample(pairs.front(), arm, round, position);
+            }
+        } else {
+            for (std::size_t position = 0; position < pairs.size(); ++position) {
+                auto& pair = pairs[(index + position) % pairs.size()];
+                const auto arms = part_count_arms(pair);
+                const auto first = (index + pair.parts) % 2;
+                sample(pair, arms[first], round, position);
+                sample(pair, arms[1 - first], round, position);
             }
         }
     }
-    for (auto& pair : pairs)
-        for (bool llvm : {false, true})
-            verify(pair, llvm);
+    verify_all();
 }
 
-int run_stream_k_row162(int argc, char** argv) {
+int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
+    const bool four_part = comparison == row162_comparison::four_part_variants;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
     if ((action != "verify" || argc != 8) && (action != "time" || argc != 10))
-        throw std::invalid_argument(
-            "expected --stream-k-row162 verify|time ORIGINAL ORIGINAL_SYMBOL SPLIT2 SPLIT3 SPLIT4 [WARMUPS ROUNDS]");
+        throw std::invalid_argument(four_part
+            ? "expected --stream-k-row162-four verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR_BASELINE LOAD128 SCALAR_PREFETCH [WARMUPS ROUNDS]"
+            : "expected --stream-k-row162 verify|time ORIGINAL ORIGINAL_SYMBOL SPLIT2 SPLIT3 SPLIT4 [WARMUPS ROUNDS]");
     const auto read_count = [](std::string_view text) {
         int count{};
         const auto* end = text.data() + text.size();
@@ -515,11 +553,12 @@ int run_stream_k_row162(int argc, char** argv) {
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create Stream-K stream");
+    constexpr auto split4_symbol = "tensilelite_stream_k5_split4_depth128";
     const std::array<const char*, 4> symbols{
         argv[4],
-        "tensilelite_stream_k5_split2_depth128",
-        "tensilelite_stream_k5_split3_depth128",
-        "tensilelite_stream_k5_split4_depth128",
+        four_part ? split4_symbol : "tensilelite_stream_k5_split2_depth128",
+        four_part ? split4_symbol : "tensilelite_stream_k5_split3_depth128",
+        split4_symbol,
     };
     const std::array<const char*, 4> images{argv[3], argv[5], argv[6], argv[7]};
     std::array<hipFunction_t, 4> kernels{};
@@ -529,15 +568,17 @@ int run_stream_k_row162(int argc, char** argv) {
         hip.modules.push_back(module);
         check(hipModuleGetFunction(&kernels[i], module, symbols[i]), "look up row 162 symbol");
     }
-    run_row162_case(hip, kernels, k0_bench::stream_k::row162_edge, 0, 0);
-    run_row162_case(hip, kernels, k0_bench::stream_k::row162_dense, warmups, rounds);
+    run_row162_case(hip, kernels, k0_bench::stream_k::row162_edge, 0, 0, comparison);
+    run_row162_case(hip, kernels, k0_bench::stream_k::row162_dense, warmups, rounds, comparison);
     return 0;
 }
 
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")
-        return run_stream_k_row162(argc, argv);
+        return run_stream_k_row162(argc, argv, row162_comparison::part_counts);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")
+        return run_stream_k_row162(argc, argv, row162_comparison::four_part_variants);
     if (argc == 2 && std::string_view(argv[1]) == "--list") {
         for (const auto& item : k0_bench::workloads)
             std::cout << item.name << '\n';

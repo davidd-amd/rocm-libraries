@@ -107,6 +107,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_dynamic_split3_depth128_configuration;
         else if (selection.solution_index == app::k0_stream_k_dynamic_split4_depth128_request.solution_index)
             wide_tile = &app::k0_stream_k_dynamic_split4_depth128_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_wide128_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_wide128_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -232,8 +236,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.operands != operand_layout{} || config.enable_narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
+    const bool stream_k_wide128 = expected == &app::k0_stream_k_split4_wide128_configuration;
+    if (stream_k_wide128 && config.operand_copy != lds_operand_copy::register_128)
+        return diagnostic{error_code::invalid_configuration,
+            "The Stream-K wide128 profile requires 128-bit register loads"};
     if (!config.wave_fragments.fits(4)
-        && (config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar
+        && ((!stream_k_wide128 && config.operand_copy != lds_operand_copy::ordinary)
+            || config.tail_staging != lds_tail_staging::scalar
             || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
             "Origami tiles with more than four fragments on one axis require ordinary scalar LDS staging"};

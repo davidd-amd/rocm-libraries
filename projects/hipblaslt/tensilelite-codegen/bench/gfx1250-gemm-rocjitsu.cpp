@@ -933,7 +933,8 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
 }
 
 void check_gfx950_stream_k_parts(const char* profile, const char* image, const char* symbol,
-                                bool rejected, bool mixed, unsigned partials, unsigned depth_u)
+                                bool rejected, bool mixed, unsigned partials, unsigned depth_u,
+                                bool profile_aligned = false)
 {
     namespace stream_k = tensilelite::stream_k;
     constexpr auto geometry = k0_bench::stream_k::geometry;
@@ -1039,7 +1040,11 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     auto depth128_faults = std::span<const fixture>(depth128_rejections);
     if (partials != 4)
         depth128_faults = depth128_faults.first(depth128_faults.size() - 1);
-    const auto cases = mixed
+    constexpr fixture aligned_profile[]{
+        {{"row162-aligned-profile", 320, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8},
+    };
+    const auto cases = profile_aligned ? std::span<const fixture>(aligned_profile)
+        : mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
         : depth_u == 64
         ? (rejected ? std::span<const fixture>(depth64_rejections) : std::span<const fixture>(depth64_cases))
@@ -1235,7 +1240,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             for (std::size_t i = 0; i < flags.size(); ++i)
                 if (std::bit_cast<std::uint32_t>(read(flags_address + i * sizeof(std::uint32_t))) != flags[i])
                     throw std::runtime_error("unexpected queue or arrival flag at word " + std::to_string(i));
-        }, ROCJITSU_CODE_TARGET_GFX950);
+        }, ROCJITSU_CODE_TARGET_GFX950, profile_aligned);
         std::cout << workload.name << ": " << tiles << " tiles, " << grid << " workgroups, "
                   << args.m * args.n * args.batches << " output cells and partial slots checked\n";
     }
@@ -2835,13 +2840,14 @@ int main(int argc, char** argv)
                          mode == "--gfx950-stream-k-split3-depth128" ||
                          mode == "--gfx950-stream-k-split3-depth128-rejections" ||
                          mode == "--gfx950-stream-k-split4-depth128" ||
+                         mode == "--gfx950-stream-k-split4-depth128-profile" ||
                          mode == "--gfx950-stream-k-split4-depth128-rejections")) {
             const unsigned parts = mode.starts_with("--gfx950-stream-k-split4") ? 4
                 : mode.starts_with("--gfx950-stream-k-split3") ? 3 : 2;
             const unsigned depth = mode.find("-depth128") != mode.npos ? 128
                 : mode.find("-depth64") != mode.npos ? 64 : 32;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
-                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth);
+                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"));
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

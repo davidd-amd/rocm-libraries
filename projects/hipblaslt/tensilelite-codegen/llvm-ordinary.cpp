@@ -718,7 +718,11 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
     if (config.lds_b_padding_bytes)
         padding[1] = *config.lds_b_padding_bytes;
-    if (config.operand_copy != kernel::lds_operand_copy::ordinary)
+    const bool stream_k_split4 = config.schedule == kernel::tile_schedule::stream_k_dynamic_split
+        && config.stream_k_parts == kernel::stream_k_part_count::four;
+    const bool stream_k_wide128 = stream_k_split4 && config.operand_copy == kernel::lds_operand_copy::register_128;
+    const bool stream_k_prefetch2 = stream_k_split4 && config.lds_staging && config.lds_staging->banks == 2;
+    if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128)
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
@@ -732,7 +736,8 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
-    const auto staging = id == kernel::configuration_id::k0 && config.depth_u == 32
+    const auto staging = stream_k_wide128 ? staging_mode::wide
+        : id == kernel::configuration_id::k0 && config.depth_u == 32
         && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
 #ifdef TL_LLVM_K0_EARLY_LDS_PUBLISH
@@ -744,9 +749,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
     constexpr auto experimental_publication = lds_publication::early;
 #endif
-    const auto publication = early_publish ? experimental_publication : lds_publication::normal;
+    const auto publication = stream_k_prefetch2 ? lds_publication::early
+        : early_publish ? experimental_publication : lds_publication::normal;
 #else
-    constexpr auto publication = lds_publication::normal;
+    const auto publication = stream_k_prefetch2 ? lds_publication::early : lds_publication::normal;
 #endif
     auto tail_staging = config.tail_staging;
     if (processor == kernel::target::gfx90a && id == kernel::configuration_id::k0

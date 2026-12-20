@@ -773,6 +773,48 @@ The archived assemblies support a controlled follow-up on the staging
 and prefetch schedule. The timing comparison holds the launch packet
 and part count fixed and measures the complete kernel.
 
+### Compare four-part 128-bit loads and two-bank prefetch
+
+Both experiments passed CPU replay with LTO off and on. In an aligned
+replay, 128-bit loads reduced VMEM reads from 8,320 to 1,600. Earlier
+publication into a second LDS bank reduced barriers from 872 to 584
+with scalar loads. The instruction counts describe each change.
+GPU timing for these images is pending. [Correctness and CPU trace evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md)
+
+Run the six-image build and original preparation above. Continue in the
+same shell with the current HIP runner and `$out/$lto/split4.hsaco` for
+each LTO mode. The same four-part packet goes to the pinned original,
+scalar LLVM baseline, 128-bit load variant, and scalar prefetch variant.
+
+```bash
+for lto in OFF ON; do
+  for variant in wide128 prefetch2; do
+    base="$out/$lto/split4-$variant"
+    "$out/build-$lto/generator-llvm-ordinary" --emit-config \
+      "k0-160x32-sk5-split4-depth128-$variant" --target gfx950 --output "$base.s"
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx950 -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+  done
+  "$out/k0-bench" --stream-k-row162-four verify "$original" "$original_symbol" \
+    "$out/$lto/split4.hsaco" "$out/$lto/split4-wide128.hsaco" "$out/$lto/split4-prefetch2.hsaco" \
+    | tee "$out/verify-four-$lto.tsv"
+done
+
+for lto in OFF ON; do
+  "$out/k0-bench" --stream-k-row162-four time "$original" "$original_symbol" \
+    "$out/$lto/split4.hsaco" "$out/$lto/split4-wide128.hsaco" "$out/$lto/split4-prefetch2.hsaco" 12 104 \
+    | tee "$out/timing-four-$lto.partial.tsv"
+  mv "$out/timing-four-$lto.partial.tsv" "$out/timing-four-$lto.tsv"
+done
+sha256sum "$original" "$out"/{OFF,ON}/split4{,-wide128,-prefetch2}.hsaco > "$out/images-four.sha256"
+```
+
+Timing repeats the batched edge and dense correctness checks for every arm
+before the first sample. The runner checks the dense case again after the
+last sample. Compare each variant to the scalar LLVM baseline and pinned
+original in the same LTO run. The `row162_four_sample` records give the
+round, launch position, part count, arm, and GPU microseconds.
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,

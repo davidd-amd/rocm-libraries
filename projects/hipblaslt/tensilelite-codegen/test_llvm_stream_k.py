@@ -57,7 +57,7 @@ def expected_argument(name, offset, encoding):
     return record
 
 
-def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128):
+def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -79,6 +79,8 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128):
     descriptor = kernel_descriptor(dump)
     if depth128:
         expected_lds = 12292 if args.compact_lds else 13188
+        if double_bank:
+            expected_lds += 16384
         if (descriptor["lds"], descriptor["scratch"]) != (expected_lds, 0):
             raise ValueError(f"{symbol} expected {expected_lds} LDS bytes and zero scratch, "
                              f"got {descriptor['lds']} LDS bytes and {descriptor['scratch']} scratch bytes")
@@ -91,8 +93,10 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128):
             raise ValueError(f"{symbol} descriptor {field} expected {value}, got {descriptor[field]}")
 
 
-def verify_named_profile(args, work, profile):
+def verify_named_profile(args, work, profile, experiment=None):
     configuration = f"k0-160x32-sk5-{profile}"
+    if experiment:
+        configuration += f"-{experiment}"
     symbol = f"tensilelite_stream_k5_{profile.replace('-', '_')}"
     first, second = (work / f"{configuration}-{i}.s" for i in (0, 1))
     command = [args.program, "--emit-config", configuration, "--target", "gfx950", "--output"]
@@ -103,12 +107,15 @@ def verify_named_profile(args, work, profile):
     obj = first.with_suffix(".o")
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
-    verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128)
+    double_bank = experiment == "prefetch2"
+    verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128, double_bank=double_bank)
     assembly = first.read_text()
     mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
-    if profile == "split3-depth64":
+    if profile == "split3-depth64" or experiment == "wide128":
         expected_counts = (10,)
+    if experiment == "wide128" and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
+        raise ValueError(f"{configuration} omitted the 128-bit operand loads")
     if mfma_count not in expected_counts:
         raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
     if depth128 or profile in ("tree-pair", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
@@ -128,7 +135,7 @@ def verify_named_profile(args, work, profile):
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
-        verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128)
+        verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128, double_bank=double_bank)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         subprocess.run([*runner, f"--gfx950-stream-k-{profile}"], check=True, env=env)
@@ -165,6 +172,8 @@ def main():
                         "mixed-split2", "split3", "split3-depth64", "split2-depth128",
                         "split3-depth128", "split4-depth128"):
             verify_named_profile(args, work, profile)
+        for experiment in ("wide128", "prefetch2"):
+            verify_named_profile(args, work, "split4-depth128", experiment)
         verify_catalog_guard(args, work)
 
 
