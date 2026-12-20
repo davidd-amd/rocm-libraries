@@ -12,7 +12,6 @@ namespace k0_bench::gfx1250_row246 {
 inline constexpr unsigned m = 32, n = 32, parts = 8, threads = 128;
 inline constexpr float poison = -321.0f;
 inline constexpr auto format = tensilelite::codegen::k0_output_format::f16;
-inline constexpr std::array<unsigned, 2> matrix64{64, 64};
 inline constexpr unsigned block_depth = 64;
 inline constexpr std::uint32_t identity_mapping = (1u << 10) | 1u;
 
@@ -22,6 +21,7 @@ struct parallel_profile {
     tensilelite::stream_k::words schedule;
     const char* llvm_main;
     std::string_view converter;
+    unsigned converter_groups = 4;
 
     constexpr unsigned k_elements() const { return schedule.iterations_per_tile * block_depth; }
     constexpr unsigned split_count() const { return schedule.stream_tiles; }
@@ -34,8 +34,10 @@ inline constexpr std::array parallel_profiles{
         "tensilelite_stream_k_static_wmma_parallel12_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1"},
     parallel_profile{"--gfx1250-row246-parallel16", {m, n}, {128, 0x02000000u, 0, 8, 16, 16},
         "tensilelite_stream_k_static_wmma_parallel16_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU16_VW1"},
-    parallel_profile{"--gfx1250-row246-parallel64", matrix64, {64, 0x04000000u, 0, 8, 32, 8},
+    parallel_profile{"--gfx1250-row246-parallel64", {64, 64}, {64, 0x04000000u, 0, 8, 32, 8},
         "tensilelite_stream_k_static_wmma_parallel_64x64_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4"},
+    parallel_profile{"--gfx1250-row246-parallel96", {96, 32}, {64, 0x04000000u, 0, 8, 24, 8},
+        "tensilelite_stream_k_static_wmma_parallel_96x32_kk", "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU8_VW4", 3},
 };
 
 constexpr const parallel_profile* find_parallel_profile(std::string_view option) {
@@ -117,7 +119,7 @@ inline auto output_dispatch(const launch_args& args, std::uint64_t workspace, co
         split_workspace_output_request(args, workspace, format, profile.split_count()));
     const auto bytes_per_split = sizeof(float) * profile.matrix[0] * profile.matrix[1];
     if (!output.after_gemm || output.gemm_c.address != workspace || output.gemm_d.address != workspace
-        || output.after_gemm->symbol != profile.converter || output.after_gemm->work_groups != 4
+        || output.after_gemm->symbol != profile.converter || output.after_gemm->work_groups != profile.converter_groups
         || output.after_gemm->bytes_per_split != bytes_per_split)
         throw std::runtime_error("row246 parallel output does not match the pinned workspace and converter");
     return output;

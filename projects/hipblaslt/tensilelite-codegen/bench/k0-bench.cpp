@@ -353,7 +353,7 @@ struct stream_k_pair {
 
 enum class stream_k_comparison {
     part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad, workspace_compound,
-    workspace_bss, panel_variants, panel_fragment_variants,
+    workspace_bss, panel_variants, panel_fragment_variants, transpose_variants,
 };
 
 using stream_k_kernels = std::array<hipFunction_t, 5>;
@@ -501,6 +501,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
     const bool combined = comparison == stream_k_comparison::combined_variants;
     const bool panel_fragment = comparison == stream_k_comparison::panel_fragment_variants;
     const bool panel_comparison = panel_fragment || comparison == stream_k_comparison::panel_variants;
+    const bool transpose_comparison = comparison == stream_k_comparison::transpose_variants;
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_bss = comparison == stream_k_comparison::workspace_bss;
@@ -529,6 +530,9 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
     const std::array<stream_k_arm, 3> combined_arms{{
         {"original", kernels[0]}, {"load128", kernels[1]}, {"combined", kernels[2]},
     }};
+    const std::array<stream_k_arm, 3> transpose_arms{{
+        {"original", kernels[0]}, {"fragment-phi", kernels[1]}, {"transpose-b", kernels[2]},
+    }};
     const std::array<stream_k_arm, 3> workspace_arms{{
         {"original", kernels[0]}, {"scalar-workspace", kernels[1]},
         {workspace_bss ? "quad-workspace" : "vector-workspace", kernels[2]},
@@ -543,7 +547,9 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         {"fragment-phi", kernels[4]},
     }};
     std::span<const stream_k_arm> variant_arms(four_part_arms);
-    if (panel_fragment)
+    if (transpose_comparison)
+        variant_arms = transpose_arms;
+    else if (panel_fragment)
         variant_arms = panel_arms;
     else if (combined)
         variant_arms = combined_arms;
@@ -649,9 +655,10 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
                 : workspace_comparison ? "invalid row 165 timing" : "invalid row 162 timing");
         const auto record = workspace_bss ? "row166_workspace_sample"
             : workspace_comparison ? "row165_workspace_sample"
-            : panel_comparison ? "row162_panel_sample" : combined ? "row162_combined_sample"
+            : transpose_comparison ? "row162_transpose_sample" : panel_comparison ? "row162_panel_sample"
+            : combined ? "row162_combined_sample"
             : fixed_parts ? "row162_four_sample" : "row162_sample";
-        std::ostream& output = panel_comparison ? panel_samples : std::cout;
+        std::ostream& output = panel_comparison || transpose_comparison ? panel_samples : std::cout;
         output << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
     };
@@ -663,7 +670,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
             const auto& order = schedule[index % schedule.size()];
             for (std::size_t position = 0; position < variant_arms.size(); ++position)
                 sample(pairs.front(), variant_arms[order[position]], round, position);
-        } else if (combined || workspace_comparison) {
+        } else if (combined || transpose_comparison || workspace_comparison) {
             const auto& order = three_arm_order[index % three_arm_order.size()];
             for (std::size_t position = 0; position < variant_arms.size(); ++position)
                 sample(pairs.front(), variant_arms[order[position]], round, position);
@@ -685,7 +692,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         }
     }
     verify_all();
-    if (panel_comparison)
+    if (panel_comparison || transpose_comparison)
         std::cout << panel_samples.str();
 }
 
@@ -726,16 +733,20 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
     const bool combined = comparison == stream_k_comparison::combined_variants;
     const bool panel_fragment = comparison == stream_k_comparison::panel_fragment_variants;
     const bool panel_comparison = panel_fragment || comparison == stream_k_comparison::panel_variants;
+    const bool transpose_comparison = comparison == stream_k_comparison::transpose_variants;
     const bool workspace_compound = comparison == stream_k_comparison::workspace_compound;
     const bool workspace_quad = comparison == stream_k_comparison::workspace_quad;
     const bool workspace_vectors = comparison == stream_k_comparison::workspace_vectors;
     const bool workspace_bss = comparison == stream_k_comparison::workspace_bss;
     const bool workspace_comparison = workspace_compound || workspace_quad || workspace_vectors || workspace_bss;
-    const bool three_arms = combined || workspace_vectors || workspace_bss;
+    const bool three_arms = combined || transpose_comparison || workspace_vectors || workspace_bss;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
     const bool five_arms = workspace_compound || panel_fragment;
     const int verify_argc = three_arms ? 7 : five_arms ? 9 : 8;
     if ((action != "verify" || argc != verify_argc) && (action != "time" || argc != verify_argc + 2)) {
+        if (transpose_comparison)
+            throw std::invalid_argument(
+                "expected --stream-k-row162-transpose-b verify|time ORIGINAL ORIGINAL_SYMBOL FRAGMENT_PHI TRANSPOSE_B [WARMUPS ROUNDS]");
         if (panel_fragment)
             throw std::invalid_argument(
                 "expected --stream-k-row162-fragment-phi verify|time ORIGINAL ORIGINAL_SYMBOL WIDE128 COMBINED PANEL64 FRAGMENT_PHI [WARMUPS ROUNDS]");
@@ -783,6 +794,9 @@ int run_stream_k_comparison(int argc, char** argv, stream_k_comparison compariso
                 ? "row 162 fragment timing requires positive multiples of 20 for warmups and rounds"
                 : "row 162 panel timing requires positive multiples of 12 for warmups and rounds");
     }
+    if (transpose_comparison && action == "time"
+        && (!warmups || warmups % three_arm_order.size() || rounds % three_arm_order.size()))
+        throw std::invalid_argument("row 162 transpose timing requires positive multiples of 6 for warmups and rounds");
     if (workspace_quad && action == "time"
         && (!warmups || warmups % row165_workspace_order.size() || rounds % row165_workspace_order.size()))
         throw std::invalid_argument("row 165 four-arm timing requires positive multiples of 12 for warmups and rounds");
@@ -1210,6 +1224,8 @@ int run(int argc, char** argv) {
         return run_stream_k_comparison(argc, argv, stream_k_comparison::part_counts);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::four_part_variants);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-transpose-b")
+        return run_stream_k_comparison(argc, argv, stream_k_comparison::transpose_variants);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-fragment-phi")
         return run_stream_k_comparison(argc, argv, stream_k_comparison::panel_fragment_variants);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-panel64")

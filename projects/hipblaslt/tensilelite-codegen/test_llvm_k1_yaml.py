@@ -661,6 +661,64 @@ def verify_gfx942_full_deep_catalog(args, work):
         raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
     verify_gfx942_bbs_catalog(args, work, common, reference)
+    verify_gfx942_am_bn_catalog(args, work, common, reference)
+
+
+def verify_gfx942_am_bn_catalog(args, work, full, reference):
+    common = (full.split("Solutions:", 1)[0]
+              .replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+              .replace("DepthU: 64", "DepthU: 32"))
+    rows = (
+        ("f32", "k1-16x16-mfma16-a-m-b-n", ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
+        ("f16", "k1-16x16-mfma16-hhs-a-m-b-n", ("0uR2vq5tGqLF", "0uR2vq5tFwgP", "0uR2vq5swAbP", "0uR2vq5sw7of")),
+    )
+    widths = ((8, 8), (1, 8), (8, 1), (1, 1))
+    path = work / "gfx942-k1-am-bn.yaml"
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    abi = ["--launch-abi", "standalone-v3"]
+    reject = work / "gfx942-k1-am-bn-rejected.s"
+    for cd, config, uids in rows:
+        typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4").replace(
+            "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+        expected = {**reference, "args": [
+            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+            for field in reference["args"]]}
+        for index, (uid, (read_a, read_b)) in enumerate(zip(uids, widths, strict=True)):
+            fixture = typed + f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: 16
+  MacroTile1: 16
+  WorkGroup: [16, 4, 1]
+  NumThreads: 64
+  MIWaveGroup: [1, 1]
+  GlobalReadVectorWidthA: {read_a}
+  GlobalReadVectorWidthB: {read_b}
+"""
+            path.write_text(fixture)
+            row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+            if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
+                    row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
+                    "accepted", config, cd, "M", "N", 32, 64):
+                raise ValueError(f"gfx942 A-M/B-N row {index} selected the wrong contract: {row!r}")
+            selected, named = (work / f"gfx942-k1-am-bn-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
+            index_option = ["--solution-index", str(index)]
+            subprocess.run([*emit, selected, *abi, *index_option], check=True)
+            subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named],
+                           check=True)
+            verify_cdna_pair(args, selected, named, expected, 144, 6528, target="gfx942")
+        for before, after in (
+            (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
+            ("DepthU: 32", "DepthU: 64"),
+            ("GlobalSplitU: 1", "GlobalSplitU: 2"),
+            ("GlobalReadVectorWidthB: 1", "GlobalReadVectorWidthB: 2"),
+            ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
+            ("SourceSwap: false", "SourceSwap: true"),
+        ):
+            path.write_text(fixture.replace(before, after))
+            failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError(f"gfx942 A-M/B-N catalog admitted {after}")
 
 
 def verify_gfx942_bbs_catalog(args, work, full, reference):

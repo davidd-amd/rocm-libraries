@@ -345,8 +345,12 @@ kernel::epilogue_fields fp8_epilogue(const k0_yaml_problem& problem) {
     throw std::runtime_error("Mixed FP8 requires an alpha/beta packet or Scalar A/B scales with scale vector, bias and activation");
 }
 
+enum class grouped_catalog_variant { existing, gfx942_bbs, gfx942_am_bn };
+
 problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped, kernel::target target,
-                                bool gfx942_grouped_bbs = false) {
+                                grouped_catalog_variant variant = grouped_catalog_variant::existing) {
+    const bool gfx942_grouped_bbs = variant == grouped_catalog_variant::gfx942_bbs;
+    const bool gfx942_grouped_am_bn = variant == grouped_catalog_variant::gfx942_am_bn;
     const bool gfx90a_grouped = grouped && target == kernel::target::gfx90a;
     const std::string name = grouped ? "K1" : "K0";
     if (problem.operation != "GEMM")
@@ -384,7 +388,10 @@ problem_contract verify_problem(const k0_yaml_problem& problem, bool grouped, ke
     if (gfx942_grouped_bbs &&
         (input_type != bf16 || destination_type != bf16 || a_free || !b_reduction))
         throw std::runtime_error("gfx942 BBS K1 requires BF16 A/B/C/D and K/K operands");
-    if (grouped && !gfx90a_grouped && !gfx942_compact && !gfx942_grouped_bbs && (a_free || b_reduction))
+    if (gfx942_grouped_am_bn && (!a_free || b_reduction))
+        throw std::runtime_error("gfx942 K1 A-M/B-N requires A contiguous along M and B contiguous along N");
+    if (grouped && !gfx90a_grouped && !gfx942_compact && variant == grouped_catalog_variant::existing &&
+        (a_free || b_reduction))
         throw std::runtime_error("K1 catalog requires A contiguous along K and B contiguous along N");
     if (gfx90a_grouped && !a_free && !b_reduction)
         throw std::runtime_error("gfx90a K1 requires K-contiguous A and B, or A contiguous along M");
@@ -686,7 +693,7 @@ void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& se
         throw std::runtime_error("Mixed FP8 requires the scalar non-coalesced MultipleBuffer source schedule with ActivationFused");
 }
 
-enum class grouped_catalog_profile { gfx90a, gfx942_compact, gfx942_full_typed };
+enum class grouped_catalog_profile { gfx90a, gfx942_compact, gfx942_full_typed, gfx942_am_bn };
 
 void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
                                       grouped_catalog_profile profile) {
@@ -1147,6 +1154,36 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
     return {match->name, *match->request};
 }
 
+struct gfx942_am_bn_source_row {
+    unsigned index;
+    std::string_view uid;
+    kernel::cd_format cd;
+    int read_a;
+    int read_b;
+};
+
+const gfx942_am_bn_source_row* find_gfx942_am_bn_row(const k0_yaml_library& library,
+                                                    const k0_yaml_fields& selected) {
+    if (library.target->processor != kernel::target::gfx942 ||
+        library.library_type != "FreeSize" || selected.uid.empty())
+        return nullptr;
+    using kernel::cd_format;
+    static constexpr std::array rows{
+        gfx942_am_bn_source_row{0, "0uR2vq702kOO", cd_format::f32, 8, 8},
+        gfx942_am_bn_source_row{1, "0uR2vq70CZS3", cd_format::f32, 1, 8},
+        gfx942_am_bn_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 8, 1},
+        gfx942_am_bn_source_row{3, "0uR2vq6zrri3", cd_format::f32, 1, 1},
+        gfx942_am_bn_source_row{0, "0uR2vq5tGqLF", cd_format::f16, 8, 8},
+        gfx942_am_bn_source_row{1, "0uR2vq5tFwgP", cd_format::f16, 1, 8},
+        gfx942_am_bn_source_row{2, "0uR2vq5swAbP", cd_format::f16, 8, 1},
+        gfx942_am_bn_source_row{3, "0uR2vq5sw7of", cd_format::f16, 1, 1},
+    };
+    const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
+        return candidate.index == selected.index && candidate.uid == selected.uid;
+    });
+    return row == rows.end() ? nullptr : &*row;
+}
+
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
     if (stream_k_catalog(mode))
         return map_stream_k_solution(library, selected, mode);
@@ -1158,6 +1195,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const bool gfx90a_grouped = grouped && library.target->processor == kernel::target::gfx90a;
     const bool gfx942_grouped_bbs = grouped && library.target->processor == kernel::target::gfx942 &&
         library.library_type == "FreeSize" && selected.index == 1958 && selected.uid == "0uR2vqgsDkaF";
+    const auto* gfx942_am_bn = grouped ? find_gfx942_am_bn_row(library, selected) : nullptr;
+    const auto variant = gfx942_grouped_bbs ? grouped_catalog_variant::gfx942_bbs :
+        gfx942_am_bn ? grouped_catalog_variant::gfx942_am_bn : grouped_catalog_variant::existing;
     if (grouped && !gfx90a_grouped && library.target->processor != kernel::target::gfx942)
         throw std::runtime_error("K1 catalog ArchitectureName must be gfx90a or gfx942");
     const auto& isa = selected.isa ? selected.isa : library.defaults.isa;
@@ -1182,7 +1222,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     };
     for (const auto* problem : declarations) {
         if (!*problem) continue;
-        auto checked = verify_problem(**problem, grouped, library.target->processor, gfx942_grouped_bbs);
+        auto checked = verify_problem(**problem, grouped, library.target->processor, variant);
         if (gfx90a_mfma32)
             require_gfx90a_mfma32_problem(**problem, checked);
         if (four_planes && gfx942_narrow_split && checked.ab == kernel::ab_format::bf16)
@@ -1223,8 +1263,19 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
          required_geometry(selected.global_read_width_b, library.defaults.global_read_width_b,
                            "GlobalReadVectorWidthB", name) != 8))
         throw std::runtime_error("gfx942 BBS K1 source row requires A/B read widths 8/8");
+    if (gfx942_am_bn && (tile_m != 16 || tile_n != 16 || depth != 32 || compact_grouped ||
+        contract->cd != gfx942_am_bn->cd))
+        throw std::runtime_error("gfx942 K1 A-M/B-N source requires 16x16 DepthU32 and its full typed packet");
+    if (gfx942_am_bn &&
+        (required_geometry(selected.global_read_width_a, library.defaults.global_read_width_a,
+                           "GlobalReadVectorWidthA", name) != gfx942_am_bn->read_a ||
+         required_geometry(selected.global_read_width_b, library.defaults.global_read_width_b,
+                           "GlobalReadVectorWidthB", name) != gfx942_am_bn->read_b ||
+         required_geometry(selected.global_write_width, library.defaults.global_write_width,
+                           "GlobalWriteVectorWidth", name) != 1))
+        throw std::runtime_error("gfx942 K1 A-M/B-N requires the source row's A/B read widths and scalar output");
     const bool gfx942_full_typed = grouped && library.target->processor == kernel::target::gfx942 &&
-        !gfx942_compact && (depth == 64 || depth == 128 || rectangular);
+        !gfx942_compact && (gfx942_am_bn || depth == 64 || depth == 128 || rectangular);
     if (gfx942_full_typed) {
         for (const auto* declaration : declarations) {
             if (!*declaration) continue;
@@ -1239,7 +1290,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
                 throw std::runtime_error("gfx942 full K1 deep prefetch requires the verified v3 bias, scale and activation epilogue");
         }
     }
-    const auto grouped_profile = gfx942_full_typed ? grouped_catalog_profile::gfx942_full_typed :
+    const auto grouped_profile = gfx942_am_bn ? grouped_catalog_profile::gfx942_am_bn :
+        gfx942_full_typed ? grouped_catalog_profile::gfx942_full_typed :
         gfx942_compact ? grouped_catalog_profile::gfx942_compact : grouped_catalog_profile::gfx90a;
     if (gfx90a_grouped || gfx942_compact || gfx942_full_typed)
         require_grouped_catalog_geometry(selected, library.defaults, grouped_profile);
@@ -1311,6 +1363,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
                                   library.target->processor, gfx90a_request, gfx942_compact || gfx942_full_typed);
     if (gfx942_grouped_bbs) {
         mapped = {std::string(k1_gfx942_bbs_request.name), k1_gfx942_bbs_request.request};
+    } else if (gfx942_am_bn) {
+        const auto& profile = k1_gfx942_am_bn_requests[gfx942_am_bn->cd == kernel::cd_format::f32 ? 0 : 1];
+        mapped = {std::string(profile.name), profile.request};
     } else if (gfx942_compact) {
         const auto tile = mapped.request.options->macro_tile;
         const auto depth = mapped.request.options->depth_u;

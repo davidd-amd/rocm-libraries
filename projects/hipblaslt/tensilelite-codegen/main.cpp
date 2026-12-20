@@ -347,6 +347,8 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
                 if (config == app::k1_gfx942_bbs_request.name) return app::k1_gfx942_bbs_request.request;
+                for (const auto& profile : app::k1_gfx942_am_bn_requests)
+                    if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_full_rectangular_requests)
                     if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_compact_requests)
@@ -441,6 +443,8 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_wide128_panel64_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi")
             return emit(app::k0_stream_k_split4_wide128_panel64_fragment_phi_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi-transpose")
+            return emit(app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {

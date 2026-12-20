@@ -138,7 +138,7 @@ struct K0WorkspaceDispatch {
 
 constexpr bool k0_static_parallel_output(unsigned m, unsigned n, unsigned splits) {
     return (m == 32 && n == 32 && k0_static_parallel_split_count(splits))
-        || (m == 64 && n == 64 && splits == 8);
+        || (splits == 8 && ((m == 64 && n == 64) || (m == 96 && n == 32)));
 }
 
 inline K0WorkspaceDispatch describe_k0_workspace(const K0OutputRequest& request) {

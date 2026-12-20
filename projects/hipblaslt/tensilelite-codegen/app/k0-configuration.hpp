@@ -501,6 +501,14 @@ inline constexpr auto k0_stream_k_split4_wide128_panel64_fragment_phi_configurat
 inline constexpr kernel::request k0_stream_k_split4_wide128_panel64_fragment_phi_request{
     kernel::target::gfx950,112,k0_stream_k_split4_wide128_panel64_fragment_phi_configuration};
 
+inline constexpr auto k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_configuration = [] {
+    auto config = k0_stream_k_split4_wide128_panel64_fragment_phi_configuration;
+    config.transpose_lds_b = true;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_request{
+    kernel::target::gfx950,113,k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_configuration};
+
 inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.lds_staging->banks = 2;
@@ -732,6 +740,11 @@ inline constexpr auto k0_64x64_wmma32_static_parallel_kk_configuration =
 inline constexpr kernel::request k0_64x64_wmma32_static_parallel_kk_request{
     kernel::target::gfx1250, 34, k0_64x64_wmma32_static_parallel_kk_configuration};
 
+inline constexpr auto k0_96x32_wmma32_static_parallel_kk_configuration =
+    k0_static_parallel_configuration(64, 8, {0x04000000u, 0}, {3, 1});
+inline constexpr kernel::request k0_96x32_wmma32_static_parallel_kk_request{
+    kernel::target::gfx1250, 35, k0_96x32_wmma32_static_parallel_kk_configuration};
+
 struct named_static_grid_request {
     std::string_view name;
     const kernel::request& request;
@@ -764,6 +777,8 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_32x32_wmma32_static_parallel16_kk_request},
     named_static_grid_request{"k0-64x64-wmma32-static-parallel-kk",
         k0_64x64_wmma32_static_parallel_kk_request},
+    named_static_grid_request{"k0-96x32-wmma32-static-parallel-kk",
+        k0_96x32_wmma32_static_parallel_kk_request},
     named_static_grid_request{"k0-64x32-wmma32-static-three",
         k0_64x32_wmma32_static_three_request},
     named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",

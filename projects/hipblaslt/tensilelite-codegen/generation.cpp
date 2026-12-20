@@ -37,6 +37,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const bool cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
         selection.processor == target::gfx950;
+    const auto* gfx942_am_bn = selection.processor == target::gfx942 && selection.id == configuration_id::k1
+        ? app::k1_gfx942_am_bn_config(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k1 && cdna) {
         if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x32_mfma16_request.options;
@@ -53,6 +55,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         else if (selection.processor == target::gfx942 &&
                  selection.solution_index == app::k1_gfx942_bbs_request.request.solution_index)
             wide_tile = &app::k1_gfx942_bbs_configuration;
+        else if (gfx942_am_bn)
+            wide_tile = gfx942_am_bn;
         else if (selection.processor == target::gfx942) {
             const auto profile = std::ranges::find_if(app::k1_gfx942_compact_requests, [&](const auto& entry) {
                 return entry.request.solution_index == selection.solution_index;
@@ -136,6 +140,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_wide128_panel64_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_panel64_fragment_phi_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_panel64_fragment_phi_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_wide128_panel64_fragment_phi_transpose_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
@@ -242,6 +248,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
+    if (gfx942_am_bn &&
+        (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
+         config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
+         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx942 K1 A-M/B-N requires FP16 A/B, the named C/D format, prefetch 2 and scalar staging"};
     if (expected == &app::k1_gfx942_bbs_configuration &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
@@ -377,7 +390,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (!config.wave_fragments.fits(4)
         && ((!stream_k_wide128 && config.operand_copy != lds_operand_copy::ordinary)
             || config.tail_staging != lds_tail_staging::scalar
-            || config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
+            || config.transpose_lds_b != expected->transpose_lds_b
+            || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
             "Origami tiles with more than four fragments on one axis require ordinary scalar LDS staging"};
     if (expected == &app::k0_16x16_depth64_wmma32_configuration &&

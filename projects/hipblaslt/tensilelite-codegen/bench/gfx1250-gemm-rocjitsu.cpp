@@ -2957,26 +2957,29 @@ void check_gfx90a_free64(const char* profile, const char* image, const char* sym
     }
 }
 
-void check_gfx942_k1_bbs(const char* profile, const char* image, const char* symbol, bool unsupported_split)
+void check_gfx942_k1_catalog(const char* profile, const char* image, const char* symbol,
+                            unsigned depth, grouped_replay_options configuration, bool unsupported_split = false)
 {
-    constexpr std::array boundaries{
-        k0_bench::workload{"K-zero", 33, 17, 0, 2, 1, 1, 0, 0, -0.5f},
-        k0_bench::workload{"K-127", 17, 15, 127},
-        k0_bench::workload{"K-128", 32, 16, 128},
-        k0_bench::workload{"K-129-batched-edges", 33, 19, 129, 2, 1, 1, 1, 0, -0.5f},
-        k0_bench::workload{"K-255", 35, 17, 255},
-        k0_bench::workload{"K-256", 32, 16, 256},
-        k0_bench::workload{"K-257", 31, 17, 257, 2, 0, 1, 0, 1, 1},
-        k0_bench::workload{"zero-alpha", 33, 15, 257, 1, 0, 0, 0, 0, 1, 0},
+    const auto [tile_m, tile_n] = configuration.tile;
+    const std::array boundaries{
+        k0_bench::workload{"K-zero", tile_m + 1, tile_n + 1, 0, 2, 1, 1, 0, 0, -0.5f},
+        k0_bench::workload{"K-before-block", 17, 15, depth - 1},
+        k0_bench::workload{"K-one-block", tile_m, tile_n, depth},
+        k0_bench::workload{"K-after-block-batched-edges", tile_m + 1, tile_n + 3, depth + 1, 2, 1, 1, 1, 0, -0.5f},
+        k0_bench::workload{"K-before-two-blocks", tile_m + 3, tile_n + 1, 2 * depth - 1},
+        k0_bench::workload{"K-two-blocks", tile_m, tile_n, 2 * depth},
+        k0_bench::workload{"K-after-two-blocks", tile_m - 1, tile_n + 1, 2 * depth + 1, 2, 0, 1, 0, 1, 1},
+        k0_bench::workload{"zero-alpha", tile_m + 1, tile_n - 1, 2 * depth + 1, 1, 0, 0, 0, 0, 1, 0},
     };
+    configuration.high_addresses = true;
+    configuration.target = ROCJITSU_CODE_TARGET_GFX942;
+    configuration.workgroup_word = 1u | (1u << 16);
+    configuration.verify_record_workspace = true;
+    configuration.verify_output_bytes = true;
+
     constexpr std::array controls{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
     for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
-        grouped_replay_options options{
-            .high_addresses = true, .tile = {32, 16}, .target = ROCJITSU_CODE_TARGET_GFX942,
-            .operands = parse_operand_layout("b-k"), .output = matrix_storage::bf16, .bf16_inputs = true,
-            .workgroup_word = 1u | (1u << 16), .verify_record_workspace = true, .verify_output_bytes = true,
-            .narrow_bias = matrix_storage::bf16,
-        };
+        auto options = configuration;
         if (unsupported_split) {
             options.mode = grouped_case::unsupported_split;
             check_grouped(profile, image, symbol, boundaries, route, options);
@@ -3642,9 +3645,9 @@ void check_gfx1250_static_row246_equality(const char* profile, const char* image
 }
 
 void check_gfx1250_row246_converter(const char* profile, const char* image, const char* symbol,
-                                   bool reject_invalid, std::array<unsigned, 2> matrix)
+                                   bool reject_invalid, const k0_bench::gfx1250_row246::parallel_profile& fixture)
 {
-    const auto [m, n] = matrix;
+    const auto [m, n] = fixture.matrix;
     const auto plane = m * n;
     constexpr unsigned splits = 8, guards = 8;
     const auto stride_c = m + 4, stride_d = m + 8;
@@ -3680,6 +3683,8 @@ void check_gfx1250_row246_converter(const char* profile, const char* image, cons
         const auto& conversion = dispatch_plan.after_gemm.value();
         constexpr auto threads = tensilelite::codegen::K0OutputConversion::work_group_size;
         const auto groups = conversion.work_groups;
+        if (conversion.symbol != fixture.converter || groups != fixture.converter_groups)
+            throw std::runtime_error("row246 converter dispatch changed its pinned symbol or grid");
         simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
             upload(std::as_bytes(std::span(initial_workspace)), allocation);
             upload(std::as_bytes(std::span(d)), d_base);
@@ -3782,11 +3787,12 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
             run_gemm(packet, schedule, 1);
             run_gemm(packet, wrong_schedule, 0);
             run_gemm(wrong_buffer, schedule, 0);
-            if (columns != row246::n) {
-                auto wrong_n = packet;
-                wrong_n.n = row246::n;
-                run_gemm(wrong_n, schedule, 0);
-            }
+            auto wrong_m = packet;
+            wrong_m.m = rows - 1;
+            run_gemm(wrong_m, schedule, 0);
+            auto wrong_n = packet;
+            wrong_n.n = columns - 1;
+            run_gemm(wrong_n, schedule, 0);
             for (unsigned i = 0; i < initial_workspace.size(); ++i)
                 if (read(allocation + sizeof(float) * i) != row246::poison)
                     throw std::runtime_error("row246 parallel rejection changed the workspace");
@@ -3837,7 +3843,8 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
         }
     });
     if (test.reject_invalid) {
-        std::cout << "row246 parallel rejected nonnull flags, wrong split count and mismatched workspace aliases without writes\n";
+        std::cout << "row246 parallel rejected nonnull flags, wrong split count, invalid dimensions"
+                     " and mismatched workspace aliases without writes\n";
         return;
     }
     if (test.active_groups) {
@@ -3852,7 +3859,7 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
                   << fixture.workspace.size()
                   << " exact unscaled FP32 workspace elements, D untouched by GEMM, workspace and D guards intact\n";
         if (converter)
-            std::cout << "PostGSU" << (parts > 8 ? 16 : 8) << " VW" << (rows == 64 ? 4 : 1) << " converter: "
+            std::cout << output.after_gemm->symbol << " converter: "
                       << plane << " exact FP16 D cells with active alpha and beta, unchanged workspace\n";
     }
 }
@@ -3863,14 +3870,16 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if (argc == 5 && (command == "--gfx1250-row246-parallel-converter" ||
-                          command == "--gfx1250-row246-parallel-converter-reject" ||
-                          command == "--gfx1250-row246-parallel64-converter" ||
-                          command == "--gfx1250-row246-parallel64-converter-reject")) {
-            const auto matrix = command.starts_with("--gfx1250-row246-parallel64")
-                ? k0_bench::gfx1250_row246::matrix64 : std::array{32u, 32u};
-            check_gfx1250_row246_converter(argv[1], argv[2], argv[3], command.ends_with("-reject"), matrix);
-            return 0;
+        if (argc == 5) {
+            const bool reject = command.ends_with("-reject");
+            const auto mode = reject ? command.substr(0, command.size() - 7) : command;
+            if (mode.ends_with("-converter")) {
+                const auto* launch = k0_bench::gfx1250_row246::find_parallel_profile(mode.substr(0, mode.size() - 10));
+                if (launch && launch->split_count() == 8) {
+                    check_gfx1250_row246_converter(argv[1], argv[2], argv[3], reject, *launch);
+                    return 0;
+                }
+            }
         }
         if (argc == 5 || argc == 6) {
             namespace row246 = k0_bench::gfx1250_row246;
@@ -3892,15 +3901,15 @@ int main(int argc, char** argv)
                         test.alpha = alpha;
                         run(test);
                     }
-                } else if (prefixes && launch->matrix == row246::matrix64) {
-                    for (const auto groups : {1u, 9u, 17u, 25u}) {
+                } else if (prefixes && launch->schedule.workgroups > launch->split_count()) {
+                    for (unsigned groups = 1; groups <= launch->schedule.workgroups; groups += launch->split_count()) {
                         test.active_groups = groups;
                         run(test);
                     }
                 } else if (!prefixes) {
                     run(test);
                 } else {
-                    throw std::invalid_argument("row246 prefixes require the 64x64 profile");
+                    throw std::invalid_argument("row246 prefixes require multiple output tiles");
                 }
                 return 0;
             }
@@ -4327,7 +4336,19 @@ int main(int argc, char** argv)
             return 0;
         }
         if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {
-            check_gfx942_k1_bbs(argv[1], argv[2], argv[3], argc == 6);
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 128,
+                {.tile = {32, 16}, .operands = parse_operand_layout("b-k"), .output = matrix_storage::bf16,
+                 .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
+            return 0;
+        }
+        if (mode == "--gfx942-k1-am-bn" && (argc == 6 || (argc == 7 && std::string_view(argv[6]) == "writer-slack"))) {
+            const std::string_view output = argv[5];
+            if (output != "f16" && output != "f32")
+                throw std::invalid_argument("A-M/B-N grouped replay requires f16 or f32 C/D");
+            const auto slack = argc == 7 ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 32,
+                {.tile = {16, 16}, .operands = parse_operand_layout("a-free"),
+                 .output = parse_precision("f16", output).output, .operand_padding = slack});
             return 0;
         }
         if (argc == 8 && mode == "--gfx90a-free64") {
@@ -4757,7 +4778,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

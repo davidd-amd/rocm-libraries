@@ -2903,6 +2903,7 @@ compare_row246 k0-32x32-wmma32-static-parallel-kk --gfx1250-row246-parallel
 compare_row246 k0-32x32-wmma32-static-parallel12-kk --gfx1250-row246-parallel12
 compare_row246 k0-32x32-wmma32-static-parallel16-kk --gfx1250-row246-parallel16
 compare_row246 k0-64x64-wmma32-static-parallel-kk --gfx1250-row246-parallel64
+compare_row246 k0-96x32-wmma32-static-parallel-kk --gfx1250-row246-parallel96
 ```
 
 The two expected original SHA-256 values are

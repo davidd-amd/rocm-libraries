@@ -130,7 +130,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
-    large_panel = experiment in ("wide128-panel64", "wide128-panel64-fragment-phi")
+    transposed = experiment == "wide128-panel64-fragment-phi-transpose"
+    large_panel = experiment in ("wide128-panel64", "wide128-panel64-fragment-phi") or transposed
     panel_depth = 64 if large_panel else 32
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
                            double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding,
@@ -145,6 +146,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         expected_counts = (tile_rows // 32 * (2 if wide else 1),)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
+    if transposed and not re.search(r"^\s*ds_read_b64_tr_b16 ", assembly, re.M):
+        raise ValueError(f"{configuration} omitted transposing LDS reads")
     quad_workspace = experiment in ("workspace-quad", "wide128-workspace-quad")
     if experiment == "workspace-vector" or quad_workspace:
         for operation in ("load", "store"):
@@ -212,14 +215,18 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     return assembly
 
 
+GFX1250_STATIC_PARALLEL_TILES = {"parallel64": "64x64", "parallel96": "96x32"}
+
+
 def verify_gfx1250_static_parallel_converter(args, work, profile):
     target = "gfx1250"
     large = profile == "parallel16-converter"
-    multi = profile == "parallel64-converter"
-    symbol = f"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU{16 if large else 8}_VW{4 if multi else 1}"
+    case = profile.removesuffix("-converter")
+    tile = GFX1250_STATIC_PARALLEL_TILES.get(case)
+    symbol = f"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU{16 if large else 8}_VW{4 if tile else 1}"
     suffixes = ("12", "16") if large else ("", "")
     command = [args.program, "--emit-converter"]
-    configuration = "k0-64x64-wmma32-static-parallel{}-kk" if multi else "k0-32x32-wmma32-static-parallel{}-kk"
+    configuration = f"k0-{tile or '32x32'}-wmma32-static-parallel{{}}-kk"
     first, second = (work / f"converter-{i}.s" for i in range(2))
     for source, suffix in zip((first, second), suffixes):
         subprocess.run([*command, configuration.format(suffix), "--target", target, "--output", source], check=True)
@@ -257,7 +264,7 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
         launch = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         if not large:
-            fixture = "--gfx1250-row246-parallel64-converter" if multi else "--gfx1250-row246-parallel-converter"
+            fixture = f"--gfx1250-row246-{profile}"
             for mode in (fixture, fixture + "-reject"):
                 subprocess.run([*launch, mode], check=True, env=env)
         for suffix in dict.fromkeys(suffixes):
@@ -268,21 +275,21 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
             assemble(args, main, main_object, target=target)
             main_image = main.with_suffix(".hsaco")
             subprocess.run([args.ld_lld, "-shared", "--no-undefined", main_object, "-o", main_image], check=True)
-            symbol_suffix = "_64x64" if multi else suffix
-            fixture_suffix = "64" if multi else suffix
+            symbol_suffix = f"_{tile}" if tile else suffix
+            fixture_name = case if tile else f"parallel{suffix}"
             main_launch = [args.rocjitsu_runner, args.rocjitsu_config, main_image,
                            f"tensilelite_stream_k_static_wmma_parallel{symbol_suffix}_kk"]
-            fixture = f"--gfx1250-row246-parallel{fixture_suffix}"
+            fixture = f"--gfx1250-row246-{fixture_name}"
             for mode in (fixture, fixture + "-zero-alpha"):
                 subprocess.run([*main_launch, mode, image], check=True, env=env)
 
 
 def verify_gfx1250_static_partials(args, work, profile):
     target = "gfx1250"
-    multi = profile == "parallel64-kk"
-    tile = "64x64" if multi else "32x32" if profile.endswith("-kk") else "64x32"
+    multi = GFX1250_STATIC_PARALLEL_TILES.get(profile.removesuffix("-kk"))
+    tile = multi or ("32x32" if profile.endswith("-kk") else "64x32")
     configuration = f"k0-{tile}-wmma32-static-{'parallel-kk' if multi else profile}"
-    symbol_suffix = "parallel_64x64_kk" if multi else profile.replace("-", "_")
+    symbol_suffix = f"parallel_{tile}_kk" if multi else profile.replace("-", "_")
     symbol = "tensilelite_stream_k_static_wmma_" + symbol_suffix
     command = [args.program, "--emit-config", configuration, "--target", target, "--output"]
     first, second = (work / f"{i}.s" for i in range(2))
@@ -595,7 +602,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel-converter", "parallel16-converter", "parallel64-converter"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -620,7 +627,7 @@ def main():
                         "split3-depth128", "split4-depth128"):
             verify_named_profile(args, work, profile)
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2", "wide128-panel64",
-                           "wide128-panel64-fragment-phi"):
+                           "wide128-panel64-fragment-phi", "wide128-panel64-fragment-phi-transpose"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
