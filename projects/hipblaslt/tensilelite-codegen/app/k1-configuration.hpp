@@ -148,31 +148,36 @@ inline constexpr auto k1_gfx942_bbs_configuration = [] {
 inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
 
-constexpr named_k1_request k1_gfx942_am_bn_request(std::string_view name, unsigned index,
-                                                  std::array<unsigned, 2> tile, kernel::cd_format cd) {
+constexpr named_k1_request k1_gfx942_a_free_request(std::string_view name, unsigned index,
+    std::array<unsigned, 2> tile, kernel::cd_format cd,
+    kernel::contiguous_axis b = kernel::contiguous_axis::free) {
     auto config = k1_mfma16_configuration(tile);
-    config.operands.a = kernel::contiguous_axis::free;
+    config.operands = {kernel::contiguous_axis::free, b};
     config.cd = cd;
     config.launch_layout = k1_full_launch_layout(cd);
     config.prefetch_global_read = k1_prefetch;
     return {name, {kernel::target::gfx942, index, config, kernel::configuration_id::k1}};
 }
 
-inline constexpr std::array k1_gfx942_am_bn_requests{
-    k1_gfx942_am_bn_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
-    k1_gfx942_am_bn_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-16x64-mfma16-hhs-a-m-b-n", 41, {16, 64}, kernel::cd_format::f16),
-    k1_gfx942_am_bn_request("k1-32x16-mfma16-a-m-b-n", 36, {32, 16}, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-32x16-mfma16-hhs-a-m-b-n", 37, {32, 16}, kernel::cd_format::f16),
-    k1_gfx942_am_bn_request("k1-64x16-mfma16-a-m-b-n", 38, {64, 16}, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-64x16-mfma16-hhs-a-m-b-n", 39, {64, 16}, kernel::cd_format::f16),
-    k1_gfx942_am_bn_request("k1-32x32-mfma16-a-m-b-n", 42, {32, 32}, kernel::cd_format::f32),
-    k1_gfx942_am_bn_request("k1-32x32-mfma16-hhs-a-m-b-n", 43, {32, 32}, kernel::cd_format::f16),
+inline constexpr std::array k1_gfx942_a_free_requests{
+    k1_gfx942_a_free_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
+    k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
+    k1_gfx942_a_free_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),
+    k1_gfx942_a_free_request("k1-16x64-mfma16-hhs-a-m-b-n", 41, {16, 64}, kernel::cd_format::f16),
+    k1_gfx942_a_free_request("k1-32x16-mfma16-a-m-b-n", 36, {32, 16}, kernel::cd_format::f32),
+    k1_gfx942_a_free_request("k1-32x16-mfma16-hhs-a-m-b-n", 37, {32, 16}, kernel::cd_format::f16),
+    k1_gfx942_a_free_request("k1-64x16-mfma16-a-m-b-n", 38, {64, 16}, kernel::cd_format::f32),
+    k1_gfx942_a_free_request("k1-64x16-mfma16-hhs-a-m-b-n", 39, {64, 16}, kernel::cd_format::f16),
+    k1_gfx942_a_free_request("k1-32x32-mfma16-a-m-b-n", 42, {32, 32}, kernel::cd_format::f32),
+    k1_gfx942_a_free_request("k1-32x32-mfma16-hhs-a-m-b-n", 43, {32, 32}, kernel::cd_format::f16),
+    k1_gfx942_a_free_request("k1-16x16-mfma16-a-m-b-k", 44, {16, 16}, kernel::cd_format::f32,
+                            kernel::contiguous_axis::reduction),
+    k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-k", 45, {16, 16}, kernel::cd_format::f16,
+                            kernel::contiguous_axis::reduction),
 };
 
-constexpr const kernel::configuration* k1_gfx942_am_bn_config(unsigned index) {
-    for (const auto& profile : k1_gfx942_am_bn_requests)
+constexpr const kernel::configuration* k1_gfx942_a_free_config(unsigned index) {
+    for (const auto& profile : k1_gfx942_a_free_requests)
         if (profile.request.solution_index == index) return &*profile.request.options;
     return nullptr;
 }

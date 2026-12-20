@@ -98,7 +98,7 @@ peer addresses untouched. Both grids match all native output values.
 The same WMMA and StaticGrid builders also generate an explicit long-K
 row 246 launch with eight independent FP32 planes. The host-selected
 native converter produces the final FP16 values in CPU replay.
-[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md) · [Longer reductions and multiple tiles](gfx1250-static-row246-more-splits.md) · [Odd-N edge tile](gfx1250-static-row246-odd-n.md) · [Partial K block](gfx1250-static-row246-k-tail.md)
+[Eight-plane launch and checks](gfx1250-static-row246-parallel.md) · [Generated LLVM converter](gfx1250-static-row246-llvm-converter.md) · [Longer reductions and multiple tiles](gfx1250-static-row246-more-splits.md) · [Odd-N edge tile](gfx1250-static-row246-odd-n.md) · [Partial K block](gfx1250-static-row246-k-tail.md) · [K6145 and twelve split planes](gfx1250-static-row246-k6145.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -166,9 +166,15 @@ both CPU launch routes. The pinned 16,659-row census increases from
 [Compact cases](gfx942-k1-compact-read-widths.md) · [Full cases](gfx942-k1-full-read-widths.md) · [Census](gfx942-grouped-coverage.md) · [First BBS row](gfx942-k1-bbs-row1958.md) · [Full A-M/B-N rows](gfx942-k1-am-bn-depth32.md) · [A-M/B-N DepthU64 and DepthU128](gfx942-k1-am-bn-depth64-128.md) · [A-M/B-N 32×16 rows](gfx942-k1-am-bn-32x16.md) · [A-M/B-N 64×16 rows](gfx942-k1-am-bn-64x16.md) · [Remaining A-M/B-N 16×64 and 32×32 rows](gfx942-k1-am-bn-final.md)
 
 All 66 screened full-epilogue A-M/B-N rows now map to 30 LLVM
-configurations per LTO build. The pinned census admits 169 rows. The
+configurations per LTO build. The pinned census then reaches 169 rows. The
 CPU comparisons cover both grouped launch routes and pinned native ABI.
 Timing for these rows remains open.
+
+Four full-epilogue A-M/B-K rows use the same grouped launch and
+reduction, with B contiguous in K and an explicit C/D type.
+They increase the pinned census to 173. Both native CPU routes
+and the launch metadata match in each LTO build.
+[First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md)
 
 ## Grouped operand staging on gfx942
 

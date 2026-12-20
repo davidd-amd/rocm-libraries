@@ -786,6 +786,14 @@ inline constexpr auto k0_32x32_wmma32_static_parallel_k4097_kk_configuration = [
 inline constexpr kernel::request k0_32x32_wmma32_static_parallel_k4097_kk_request{
     kernel::target::gfx1250, 38, k0_32x32_wmma32_static_parallel_k4097_kk_configuration};
 
+inline constexpr auto k0_32x32_wmma32_static_parallel12_k6145_kk_configuration = [] {
+    auto config = k0_static_parallel_configuration(97, 12, {0x51d07eafu, 0x80000007u});
+    config.static_stream_k.tail_k = 6145;
+    return config;
+}();
+inline constexpr kernel::request k0_32x32_wmma32_static_parallel12_k6145_kk_request{
+    kernel::target::gfx1250, 39, k0_32x32_wmma32_static_parallel12_k6145_kk_configuration};
+
 struct named_static_grid_request {
     std::string_view name;
     const kernel::request& request;
@@ -826,6 +834,8 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_63x33_wmma32_static_parallel_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-parallel-k4097-kk",
         k0_32x32_wmma32_static_parallel_k4097_kk_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-parallel12-k6145-kk",
+        k0_32x32_wmma32_static_parallel12_k6145_kk_request},
     named_static_grid_request{"k0-64x32-wmma32-static-three",
         k0_64x32_wmma32_static_three_request},
     named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",

@@ -661,10 +661,11 @@ def verify_gfx942_full_deep_catalog(args, work):
         raise ValueError("gfx942 full DepthU64 accepted a compact launch packet")
 
     verify_gfx942_bbs_catalog(args, work, common, reference)
-    verify_gfx942_am_bn_catalog(args, work, common, reference)
+    verify_gfx942_a_free_catalog(args, work, common, reference)
+    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True)
 
 
-def verify_gfx942_am_bn_catalog(args, work, full, reference):
+def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=False):
     common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
         ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-n", (
@@ -718,10 +719,21 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
             (128, 69, 51712, ("0uR2vq5p9Hh6",)),
         )),
     )
-    path = work / "gfx942-k1-am-bn.yaml"
+    suffix = "am-bk" if b_reduction else "am-bn"
+    if b_reduction:
+        common = common.replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+        rows = (
+            ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-k", (
+                (32, 0, 6528, ("0uR2vqRWi7hX", "0uR2vqRWttMn")),
+            )),
+            ((16, 16), "f16", "k1-16x16-mfma16-hhs-a-m-b-k", (
+                (32, 0, 6528, ("0uR2vqP4iTIY", "0uR2vqP4QXlz")),
+            )),
+        )
+    path = work / f"gfx942-k1-{suffix}.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
-    reject = work / "gfx942-k1-am-bn-rejected.s"
+    reject = work / f"gfx942-k1-{suffix}-rejected.s"
     for (m, n), cd, config, cohorts in rows:
         threads = m * n // 4
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4").replace(
@@ -732,7 +744,9 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
                      for field in reference["args"]],
         }
         for depth, first_index, lds, uids in cohorts:
-            if n == 64:
+            if b_reduction:
+                widths = ((8, 4), (1, 4))
+            elif n == 64:
                 widths = ((depth // 16, 8), (1, 8))
             elif n == 32:
                 width = 4 if depth == 32 else 8
@@ -758,30 +772,37 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
                 row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
                 if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
                         row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
-                        "accepted", config, cd, "M", "N", depth, threads):
-                    raise ValueError(f"gfx942 A-M/B-N row {index} selected the wrong contract: {row!r}")
-                selected, named = (work / f"gfx942-k1-am-bn-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
+                        "accepted", config, cd, "M", "K" if b_reduction else "N", depth, threads):
+                    raise ValueError(f"gfx942 {suffix} row {index} selected the wrong contract: {row!r}")
+                selected, named = (work / f"gfx942-k1-{suffix}-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
                 index_option = ["--solution-index", str(index)]
                 subprocess.run([*emit, selected, *abi, *index_option], check=True)
                 depth_option = ["--depth-u", str(depth)] if depth != 32 else []
                 subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
                                 *depth_option], check=True)
                 verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
+        if b_reduction:
+            for deeper in (64, 128):
+                failure = subprocess.run([args.program, "--emit-config", config, "--target", "gfx942",
+                                          "--output", reject, "--depth-u", str(deeper)], capture_output=True)
+                if failure.returncode == 0 or reject.exists():
+                    raise ValueError(f"gfx942 {suffix} admitted unverified DepthU{deeper}")
         for before, after in (
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
-            ("DepthU: 128", "DepthU: 64"),
-            ("DepthU: 128", "DepthU: 256"),
+            (f"DepthU: {depth}", f"DepthU: {64 if depth == 128 else 128}"),
+            (f"DepthU: {depth}", "DepthU: 256"),
             (f"MacroTile0: {m}", "MacroTile0: 128"),
             ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
             (f"GlobalReadVectorWidthB: {read_b}", "GlobalReadVectorWidthB: 16"),
-            ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
+            ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]") if b_reduction
+                else ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
             ("SourceSwap: false", "SourceSwap: true"),
         ):
             path.write_text(fixture.replace(before, after))
             failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
             if failure.returncode == 0 or reject.exists():
-                raise ValueError(f"gfx942 A-M/B-N catalog admitted {after}")
+                raise ValueError(f"gfx942 {suffix} catalog admitted {after}")
 
 
 def verify_gfx942_bbs_catalog(args, work, full, reference):
