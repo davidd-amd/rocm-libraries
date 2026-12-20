@@ -146,6 +146,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_bounded_global_b_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_pad_lds_a32_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_pad_lds_a32_pgr1_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr1_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
@@ -386,7 +388,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
                               ? "gfx1250 StaticGrid requires HHS, K-contiguous A/B operands, and prefetch 2"
                               : "gfx1250 StaticGrid requires HHS, A-free/B-K operands, and prefetch 2"};
     if (!wmma_static && config.schedule != tile_schedule::ordinary &&
-        (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
+        (config.prefetch_global_read != expected->prefetch_global_read ||
          config.enable_bf16_bias || config.cd != expected->cd || config.ab != expected->ab ||
          config.operands != expected->operands || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
