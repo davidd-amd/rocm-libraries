@@ -203,7 +203,13 @@ pinned grouped census reaches 345 rows at that stage. The next
 19 native BF16 rows use the same MFMA16 generator through seven
 new typed configurations or an existing program. Thirty-eight
 K/N SourceSwap aliases reuse 24 existing programs. The pinned
-catalog now admits 402 rows.
+catalog reaches 402 rows at that stage. Thirteen more FP16 K/N
+MultipleBuffer rows reuse four existing kernels. Thirteen BF16 K/N
+rows use four new typed configurations of the same grouped builder.
+The pinned gfx942 grouped catalog now admits 428 rows. Both additions
+preserve the full grouped ABI and match the original in both launch routes
+with LTO on and off.
+[FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)

@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-"""Rebuild and verify pinned native gfx1250 Equality solutions 30 and 39."""
+"""Rebuild and verify pinned native gfx1250 Equality solutions 30, 39 and 641."""
 
 import argparse
 from hashlib import sha256
@@ -15,16 +15,24 @@ from typing import NamedTuple
 
 
 PIN = "e5f73a02845b4d3458fb4cf7c590de2e0357948c"
-CATALOG = Path(
+CATALOG_DIR = Path(
     "projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/"
-    "gfx1250/gfx1250_96cu/Equality/gfx1250_Cijk_Ailk_Bljk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml"
+    "gfx1250/gfx1250_96cu/Equality"
 )
 WRITER = Path("projects/hipblaslt/tensilelite")
-CATALOG_SHA256 = "f89e07dd4778c2b8ae534165def6e39af8ff47ec0491ebe6859844b7a049b567"
+A_M_CATALOG = (
+    "gfx1250_Cijk_Ailk_Bljk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml",
+    "f89e07dd4778c2b8ae534165def6e39af8ff47ec0491ebe6859844b7a049b567",
+)
+A_K_CATALOG = (
+    "gfx1250_Cijk_Alik_Bljk_HHS_BH_BiasSH_HAS_SAV_UserArgs.yaml",
+    "fa2b49a14d4dd8e91f674eb8d21e01c92ddaad7d5c48784891b98b39bfcc86c9",
+)
 WRITER_SHA256 = "692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c"
 
 
 class Reference(NamedTuple):
+    catalog: tuple[str, str]
     key: tuple[int, int, int, int]
     uid: str
     source: str
@@ -34,16 +42,25 @@ class Reference(NamedTuple):
 
 REFERENCES = {
     30: Reference(
+        A_M_CATALOG,
         (128, 24, 128, 64), "0uZr0wJElzbp",
         "a129e4dc206927ffb44b1a1ee05b50442cb80028ee59d892807f02441e324fec",
         "4b7611f60000df0532ab4f2cb1065d1bcc2a8d56bf50be650c7bc0cb72643c19",
         "11e99188345565f12dffd1f85515485e9981fe8693f4fd1867da80c50889c1cc",
     ),
     39: Reference(
+        A_M_CATALOG,
         (64, 24, 128, 192), "0uZr0wJGaNrA",
         "59127a51ae1a042db9e1941709ab6e37fa797c3f079751c251a38ed17f16fa75",
         "57f240ecaecb1196edd3ea31c97e7d7e44018059f87b2fd370d441ce413ccb91",
         "d7c25db074169aabc4b4ed34d4c0bd7ccf162c3fa5a240b766b0d215a0e275e0",
+    ),
+    641: Reference(
+        A_K_CATALOG,
+        (32, 146, 1, 10243), "0uZr0wRJzBU6",
+        "773eb1a804aaf8142060a75eb6df82a142be93beb14db96609dc4e9fd1728f30",
+        "900c49f3d06512690c651510e9171f127a0c1888c079463861dff2342c5527cf",
+        "b8ed35d7636c63dfd1edbf7c4ca310d42266b218d437f1c7d13e18e8f96ad5b8",
     ),
 }
 
@@ -116,16 +133,17 @@ def prepare(args):
     output = args.output.resolve()
     reference = REFERENCES[args.row]
     if not output.exists():
-        catalog = (args.catalog or args.writer_root / CATALOG).resolve()
-        require_hash(catalog, CATALOG_SHA256)
+        catalog_name, catalog_hash = reference.catalog
+        catalog = (args.catalog or args.writer_root / CATALOG_DIR / catalog_name).resolve()
+        require_hash(catalog, catalog_hash)
         require_hash(writer / "tensilelite/KernelWriterAssembly.py", WRITER_SHA256)
         output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(prefix=f".row{args.row}-", dir=output.parent) as directory:
             work = Path(directory)
             raw = work / "original.s"
             normalized = work / "normalized.s"
-            obj = work / "row39.o"
-            image = work / "row39.hsaco"
+            obj = work / "reference.o"
+            image = work / "reference.hsaco"
             subprocess.run([args.writer_python, "-B", "-c", EMIT, catalog, work / "excerpt.yaml", raw,
                             str(args.row), reference.uid, *map(str, reference.key)],
                            env=env, check=True, stdout=sys.stderr)

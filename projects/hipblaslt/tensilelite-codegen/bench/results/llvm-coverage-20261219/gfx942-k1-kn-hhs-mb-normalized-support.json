@@ -1,0 +1,327 @@
+{
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-451": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-452": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-455": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-456": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-459": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-464": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-473": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-474": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-477": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-478": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-482": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-749": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  },
+  "aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs-750": {
+    "SourceSwap": true,
+    "GlobalSplitU": 1,
+    "_GlobalAccumulation": "MultipleBuffer",
+    "StaggerU": 0,
+    "_staggerStrideShift": 0,
+    "StaggerUMapping": 0,
+    "WorkGroupMapping": 1,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1,
+    "AdaptiveGemmNTAB": 0,
+    "InternalSupportParams": {
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "host_words": [
+      "0x1",
+      "0x4c010001"
+    ]
+  }
+}

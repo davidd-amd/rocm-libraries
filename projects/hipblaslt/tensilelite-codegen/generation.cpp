@@ -277,7 +277,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx942 K1 BBS requires BF16 A/B/C/D, K/K operands, prefetch 2 and scalar staging"};
+                          expected->operands.b == contiguous_axis::reduction
+                              ? "gfx942 K1 BBS requires BF16 A/B/C/D, K/K operands, prefetch 2 and scalar staging"
+                              : "gfx942 K1 BBS requires BF16 A/B/C/D, K/N operands, prefetch 2 and scalar staging"};
     if (selection.processor == target::gfx942 && selection.id == configuration_id::k0 &&
         app::is_gfx942_hhs_depth128_solution(selection.solution_index) &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||

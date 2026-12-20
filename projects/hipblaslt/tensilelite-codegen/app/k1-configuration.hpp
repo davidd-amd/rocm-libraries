@@ -144,10 +144,11 @@ inline constexpr auto k1_bbs_launch_argument_layout = [] {
 }();
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_bbs_launch_argument_layout));
 
-constexpr kernel::configuration make_k1_gfx942_bbs_configuration(std::array<unsigned, 2> tile, unsigned depth) {
+constexpr kernel::configuration make_k1_gfx942_bbs_configuration(std::array<unsigned, 2> tile, unsigned depth,
+    kernel::contiguous_axis b = kernel::contiguous_axis::reduction) {
     auto config = k1_mfma16_configuration(tile);
     config.depth_u = depth;
-    config.operands.b = kernel::contiguous_axis::reduction;
+    config.operands.b = b;
     config.ab = kernel::ab_format::bf16;
     config.cd = kernel::cd_format::bf16;
     config.enable_bf16_bias = true;
@@ -160,8 +161,8 @@ inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
 
 constexpr named_k1_request k1_gfx942_bbs_profile(std::string_view name, unsigned index,
-    std::array<unsigned, 2> tile, unsigned depth) {
-    return {name, {kernel::target::gfx942, index, make_k1_gfx942_bbs_configuration(tile, depth),
+    std::array<unsigned, 2> tile, unsigned depth, kernel::contiguous_axis b = kernel::contiguous_axis::reduction) {
+    return {name, {kernel::target::gfx942, index, make_k1_gfx942_bbs_configuration(tile, depth, b),
                   kernel::configuration_id::k1}};
 }
 
@@ -174,6 +175,10 @@ inline constexpr std::array k1_gfx942_bbs_requests{
     k1_gfx942_bbs_profile("k1-16x64-mfma16-bbs-depth64", 69, {16, 64}, 64),
     k1_gfx942_bbs_profile("k1-16x64-mfma16-bbs", 70, {16, 64}, 128),
     k1_gfx942_bbs_profile("k1-32x32-mfma16-bbs", 71, {32, 32}, 128),
+    k1_gfx942_bbs_profile("k1-32x16-mfma16-bbs-k-n", 72, {32, 16}, 128, kernel::contiguous_axis::free),
+    k1_gfx942_bbs_profile("k1-32x32-mfma16-bbs-k-n", 73, {32, 32}, 128, kernel::contiguous_axis::free),
+    k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs-k-n-depth64", 74, {64, 16}, 64, kernel::contiguous_axis::free),
+    k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs-k-n", 75, {64, 16}, 128, kernel::contiguous_axis::free),
 };
 
 constexpr const kernel::configuration* k1_gfx942_bbs_config(unsigned index) {

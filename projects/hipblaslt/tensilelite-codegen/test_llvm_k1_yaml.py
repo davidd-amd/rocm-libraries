@@ -1108,20 +1108,25 @@ def verify_gfx942_kn_source_swap(args, work, full, reference):
     base = full.split("Solutions:", 1)[0]
     path = work / "gfx942-k1-kn-source-swap.yaml"
     cases = (
-        (72, "0uR2vqcBI0aD", 64, 16, 32, "f16", 4, 1, 13824),
-        (93, "0uR2vqcADY7D", 16, 64, 32, "f16", 2, 8, 14464),
-        (238, "0uR2vqc1D3d8", 16, 16, 64, "f16", 8, 1, 12928),
-        (240, "0uR2vqc1RlzA", 32, 16, 64, "f16", 8, 1, 15104),
-        (249, "0uR2vqc0R5qz", 32, 32, 64, "f16", 8, 8, 25856),
-        (391, "0uR2vqbsgTLC", 16, 16, 128, "f16", 8, 8, 25856),
-        (72, "0uR2vqd6Libg", 64, 16, 32, "f32", 4, 1, 13824),
-        (93, "0uR2vqd6HhA1", 16, 64, 32, "f32", 2, 8, 14464),
-        (238, "0uR2vqd19eN4", 16, 16, 64, "f32", 8, 1, 12928),
-        (240, "0uR2vqd0wlQO", 32, 16, 64, "f32", 8, 1, 15104),
-        (249, "0uR2vqd0Rtwx", 32, 32, 64, "f32", 8, 8, 25856),
-        (391, "0uR2vqcxqHGZ", 16, 16, 128, "f32", 8, 8, 25856),
+        (72, "0uR2vqcBI0aD", 64, 16, 32, "f16", 4, 1, 13824, False, 0),
+        (93, "0uR2vqcADY7D", 16, 64, 32, "f16", 2, 8, 14464, False, 0),
+        (238, "0uR2vqc1D3d8", 16, 16, 64, "f16", 8, 1, 12928, False, 0),
+        (240, "0uR2vqc1RlzA", 32, 16, 64, "f16", 8, 1, 15104, False, 0),
+        (249, "0uR2vqc0R5qz", 32, 32, 64, "f16", 8, 8, 25856, False, 0),
+        (391, "0uR2vqbsgTLC", 16, 16, 128, "f16", 8, 8, 25856, False, 0),
+        (72, "0uR2vqd6Libg", 64, 16, 32, "f32", 4, 1, 13824, False, 0),
+        (93, "0uR2vqd6HhA1", 16, 64, 32, "f32", 2, 8, 14464, False, 0),
+        (238, "0uR2vqd19eN4", 16, 16, 64, "f32", 8, 1, 12928, False, 0),
+        (240, "0uR2vqd0wlQO", 32, 16, 64, "f32", 8, 1, 15104, False, 0),
+        (249, "0uR2vqd0Rtwx", 32, 32, 64, "f32", 8, 8, 25856, False, 0),
+        (391, "0uR2vqcxqHGZ", 16, 16, 128, "f32", 8, 8, 25856, False, 0),
+        (451, "0uR2vqbp6lvj", 32, 16, 128, "f16", 8, 1, 30208, True, 4),
+        (452, "0uR2vqbpDuEQ", 32, 16, 128, "f16", 8, 1, 30208, True, 0),
+        (455, "0uR2vqboUsOv", 64, 16, 128, "f16", 8, 1, 55296, True, 4),
+        (464, "0uR2vqbntnsQ", 64, 16, 64, "f16", 2, 1, 27648, True, 4),
+        (750, "0uR2vqbYVDeR", 32, 32, 128, "f16", 2, 8, 51712, True, 0),
     )
-    for index, uid, m, n, depth, cd, read_a, read_b, lds in cases:
+    for index, uid, m, n, depth, cd, read_a, read_b, lds, multiple_buffer, nt_a in cases:
         threads = m * n // 4
         configuration = "k1" if (m, n) == (16, 16) else f"k1-{m}x{n}-mfma16"
         header = base.replace("DepthU: 64", f"DepthU: {depth}")
@@ -1139,12 +1144,14 @@ def verify_gfx942_kn_source_swap(args, work, full, reference):
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
   SourceSwap: true
-  MIArchVgpr: false
-  NonTemporalA: 0
+  MIArchVgpr: {str(multiple_buffer).lower()}
+  NonTemporalA: {nt_a}
   NonTemporalB: 0
   ActivationFused: true
   ActivationFuncCall: true
 """
+        if multiple_buffer:
+            fields += "  _GlobalAccumulation: MultipleBuffer\n"
         path.write_text(header + fields)
         row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
         if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
@@ -1167,14 +1174,25 @@ def verify_gfx942_kn_source_swap(args, work, full, reference):
                      for field in reference["args"]],
         }
         verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
-        for before, after in (
+        mutations = (
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
             ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
             (f"  GlobalReadVectorWidthB: {read_b}", "  GlobalReadVectorWidthB: 16"),
-            ("  SourceSwap: true", "  SourceSwap: true\n  _GlobalAccumulation: MultipleBuffer"),
-            ("  MIArchVgpr: false", "  MIArchVgpr: true"),
+            ("  SourceSwap: true", "  SourceSwap: false"),
+            ("GlobalSplitU: 1", "GlobalSplitU: 2"),
+            (f"  GlobalReadVectorWidthA: {read_a}", "  GlobalReadVectorWidthA: 16"),
+            (f"  NonTemporalA: {nt_a}", f"  NonTemporalA: {4 - nt_a}"),
+            (f"  MIArchVgpr: {str(multiple_buffer).lower()}", f"  MIArchVgpr: {str(not multiple_buffer).lower()}"),
             ("  NonTemporalB: 0", "  NonTemporalB: 4"),
-        ):
+        )
+        if multiple_buffer:
+            mutations += (
+                ("  _GlobalAccumulation: MultipleBuffer\n", ""),
+                ("  _GlobalAccumulation: MultipleBuffer", "  _GlobalAccumulation: MultipleBufferSingleKernel"),
+            )
+        else:
+            mutations += (("  SourceSwap: true", "  SourceSwap: true\n  _GlobalAccumulation: MultipleBuffer"),)
+        for before, after in mutations:
             path.write_text((header + fields).replace(before, after))
             failure = subprocess.run([*emit, rejected, *abi], capture_output=True)
             if failure.returncode == 0 or rejected.exists():
@@ -1245,21 +1263,29 @@ def verify_gfx942_bbs_catalog(args, work, full, reference):
 def verify_gfx942_bbs_native_aliases(args, work, base, reference):
     path = work / "gfx942-k1-bbs-alias.yaml"
     cases = (
-        (9, "0uR2vqiccVku", 64, 16, 128, 8, 8, 4, 0, 55296, 1),
-        (21, "0uR2vqibBIRT", 64, 16, 64, 2, 2, 4, 0, 27648, 1),
-        (1182, "0uR2vqhP7XOK", 16, 64, 128, 8, 2, 0, 4, 57600, 1),
-        (1242, "0uR2vqhMOWG8", 16, 64, 64, 2, 8, 0, 0, 28800, 1),
-        (1954, "0uR2vqgskxuK", 16, 16, 64, 8, 8, 0, 0, 12928, 1),
-        (1955, "0uR2vqgsJz3J", 32, 16, 128, 8, 8, 0, 0, 30208, 1),
-        (1957, "0uR2vqgsF7Ps", 32, 16, 64, 8, 4, 0, 0, 15104, 1),
-        (1640, "0uR2vqh4IGXE", 16, 64, 128, 8, 8, 0, 0, 57600, 8),
-        (1738, "0uR2vqh0ai96", 32, 32, 128, 8, 8, 0, 0, 51712, 8),
-        (1822, "0uR2vqgwtPZl", 32, 16, 128, 8, 8, 0, 0, 30208, 8),
+        (9, "0uR2vqiccVku", 64, 16, 128, 8, 8, 4, 0, 55296, 1, True),
+        (21, "0uR2vqibBIRT", 64, 16, 64, 2, 2, 4, 0, 27648, 1, True),
+        (1182, "0uR2vqhP7XOK", 16, 64, 128, 8, 2, 0, 4, 57600, 1, True),
+        (1242, "0uR2vqhMOWG8", 16, 64, 64, 2, 8, 0, 0, 28800, 1, True),
+        (1954, "0uR2vqgskxuK", 16, 16, 64, 8, 8, 0, 0, 12928, 1, True),
+        (1955, "0uR2vqgsJz3J", 32, 16, 128, 8, 8, 0, 0, 30208, 1, True),
+        (1957, "0uR2vqgsF7Ps", 32, 16, 64, 8, 4, 0, 0, 15104, 1, True),
+        (1640, "0uR2vqh4IGXE", 16, 64, 128, 8, 8, 0, 0, 57600, 8, True),
+        (1738, "0uR2vqh0ai96", 32, 32, 128, 8, 8, 0, 0, 51712, 8, True),
+        (1822, "0uR2vqgwtPZl", 32, 16, 128, 8, 8, 0, 0, 30208, 8, True),
+        (7, "0uR2vqVaSzjU", 32, 16, 128, 8, 1, 4, 0, 30208, 1, False),
+        (8, "0uR2vqVbL8nW", 32, 16, 128, 8, 1, 0, 0, 30208, 1, False),
+        (11, "0uR2vqVbOoJN", 64, 16, 128, 8, 1, 4, 0, 55296, 1, False),
+        (20, "0uR2vqVaNzbJ", 64, 16, 64, 2, 1, 4, 0, 27648, 1, False),
+        (306, "0uR2vqVKUMJP", 32, 32, 128, 2, 8, 0, 0, 51712, 1, False),
     )
-    for index, uid, m, n, depth, read_a, read_b, nt_a, nt_b, lds, mapping in cases:
+    for index, uid, m, n, depth, read_a, read_b, nt_a, nt_b, lds, mapping, b_reduction in cases:
         threads = m * n // 4
-        configuration = f"k1-{m}x{n}-mfma16-bbs" + ("-depth64" if depth == 64 else "")
+        configuration = f"k1-{m}x{n}-mfma16-bbs" + ("" if b_reduction else "-k-n")
+        configuration += "-depth64" if depth == 64 else ""
         header = base.replace("DepthU: 128", f"DepthU: {depth}")
+        if not b_reduction:
+            header = header.replace("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]")
         arch_vgpr = mapping == 1
         fields = f"""Solutions:
 - SolutionIndex: {index}
@@ -1290,7 +1316,7 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
         row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
         if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
                 row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
-                "accepted", configuration, "bf16", "K", "K", depth, threads):
+                "accepted", configuration, "bf16", "K", "K" if b_reduction else "N", depth, threads):
             raise ValueError(f"gfx942 BBS source row {index} selected the wrong packet: {row!r}")
         source, named, rejected = (work / f"gfx942-bbs-alias-{index}-{tag}.s"
                                    for tag in ("catalog", "named", "rejected"))
@@ -1312,6 +1338,11 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
             ("BiasDataTypeList: [0, 7]", "BiasDataTypeList: [0, 4]"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
             ("_GlobalAccumulation: MultipleBuffer", "_GlobalAccumulation: null"),
+            (("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]") if b_reduction
+             else ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")),
+            (f"  NonTemporalA: {nt_a}", f"  NonTemporalA: {4 - nt_a}"),
+            (f"  GlobalReadVectorWidthA: {read_a}", "  GlobalReadVectorWidthA: 16"),
+            (f"  GlobalReadVectorWidthB: {read_b}", "  GlobalReadVectorWidthB: 16"),
             ("  SourceSwap: true", "  SourceSwap: false"),
             (f"  MIArchVgpr: {str(arch_vgpr).lower()}", f"  MIArchVgpr: {str(not arch_vgpr).lower()}"),
             (f"  NonTemporalB: {nt_b}", f"  NonTemporalB: {4 - nt_b}"),
@@ -1331,6 +1362,12 @@ def verify_gfx942_bbs_native_aliases(args, work, base, reference):
             failure = subprocess.run([*emit, rejected, *abi], capture_output=True)
             if failure.returncode == 0 or rejected.exists():
                 raise ValueError(f"gfx942 BBS row {index} admitted {after.strip()}")
+        if not b_reduction:
+            request = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output", rejected]
+            for options in (("--operand-layout", "b-k"), ("--cd-format", "f16"), ("--prefetch", "1")):
+                failure = subprocess.run([*request, *options], capture_output=True)
+                if failure.returncode == 0 or rejected.exists():
+                    raise ValueError(f"gfx942 BBS K/N request accepted {options!r}")
 
 
 def verify_gfx942_register128(args, work):

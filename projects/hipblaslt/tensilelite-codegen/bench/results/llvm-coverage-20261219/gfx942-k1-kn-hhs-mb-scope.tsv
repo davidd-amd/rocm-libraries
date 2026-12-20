@@ -1,0 +1,14 @@
+catalog	precision	row	uid	tile	depth_u	read_a	read_b	source_swap	raw_accumulation	arch_vgpr	non_temporal_b	wgm	stagger	scope	non_temporal_a
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	451	0uR2vqbp6lvj	32x16	128	8	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	452	0uR2vqbpDuEQ	32x16	128	8	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	0
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	455	0uR2vqboUsOv	64x16	128	8	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	456	0uR2vqbof2av	64x16	128	8	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	459	0uR2vqbnJpoF	64x16	128	8	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	464	0uR2vqbntnsQ	64x16	64	2	1	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	473	0uR2vqbnTEG1	32x16	128	8	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	474	0uR2vqbo44co	64x16	128	8	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	477	0uR2vqbmkdqu	64x16	128	8	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	478	0uR2vqbm6mRw	64x16	128	2	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	482	0uR2vqbmWUBN	64x16	128	8	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	4
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	749	0uR2vqbZRe9r	32x32	128	8	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	0
+aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml	HHS	750	0uR2vqbYVDeR	32x32	128	2	8	True	MultipleBuffer	True	0	1	0	HHS raw MultipleBuffer	0
