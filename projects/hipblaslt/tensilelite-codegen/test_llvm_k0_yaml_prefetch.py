@@ -812,13 +812,16 @@ def verify_gfx942_narrow_split(args, work, expected, env):
             raise ValueError(f"gfx942 row 327 accepted {new!r} with {run.stderr!r}")
 
 
+def compact_hhs_fixture(fixture):
+    return (fixture.replace("UseBias: 1", "UseBias: 0")
+            .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
+            .replace("Activation: true", "Activation: false")
+            .replace("ActivationType: hipblaslt_all", "ActivationType: none")
+            .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0"))
+
+
 def verify_gfx942_compact_narrow_split(args, work, expected, env):
-    fixture = (GFX942_HHS_NARROW_SPLIT.replace("SolutionIndex: 327", "SolutionIndex: 119")
-               .replace("UseBias: 1", "UseBias: 0")
-               .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
-               .replace("Activation: true", "Activation: false")
-               .replace("ActivationType: hipblaslt_all", "ActivationType: none")
-               .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0"))
+    fixture = compact_hhs_fixture(GFX942_HHS_NARROW_SPLIT.replace("SolutionIndex: 327", "SolutionIndex: 119"))
     path = work / "gfx942-hhs-compact-split.yaml"
     path.write_text(fixture)
     split = ["--narrow-split-workspace", "2"]
@@ -856,6 +859,86 @@ def verify_gfx942_compact_narrow_split(args, work, expected, env):
         run = subprocess.run([*command, rejected, *options, *abi], capture_output=True, env=env)
         if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
             raise ValueError(f"gfx942 row 119 accepted an unverified source field {new}: {run.stderr!r}")
+
+
+def verify_gfx942_four_workspace_planes(args, work, expected, env):
+    fixture = (GFX942_HHS_NARROW_SPLIT.replace("GlobalSplitU: 2", "GlobalSplitU: 4")
+               .replace("GlobalSplitUWorkGroupMappingRoundRobin: false",
+                        "GlobalSplitUWorkGroupMappingRoundRobin: true")
+               .replace("WorkGroupMapping: 1", "WorkGroupMapping: 8")
+               .replace("WorkGroupMappingXCC: 32", "WorkGroupMappingXCC: 1")
+               .replace("WorkGroupMappingXCCGroup: 0", "WorkGroupMappingXCCGroup: -1")
+               .replace("StaggerU: 4", "StaggerU: 64")
+               .replace("MacroTile0: 96", "MacroTile0: 128")
+               .replace("MIWaveTile: [3, 4]", "MIWaveTile: [4, 4]")
+               .replace("  GlobalWriteVectorWidth: 1",
+                        "  GlobalWriteVectorWidth: 4\n  StoreVectorWidth: 4\n  VectorWidthA: 4\n  VectorWidthB: 4"))
+    path = work / "gfx942-four-workspace-planes.yaml"
+    split = ["--narrow-split-workspace", "4"]
+    for row, uid, size in ((303, "0uR2vpka1qgE", 176), (95, "0uR2vpl0tAqV", 136), (32, "0uR2vpfNfhVx", 136)):
+        bbs = row == 32
+        source = fixture if row == 303 else compact_hhs_fixture(fixture)
+        if bbs:
+            source = (source.replace("DataType: 4", "DataType: 7")
+                      .replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+                      .replace("TransposeA: true", "TransposeA: false")
+                      .replace("GlobalSplitUWorkGroupMappingRoundRobin: true",
+                               "GlobalSplitUWorkGroupMappingRoundRobin: false")
+                      .replace("WorkGroupMapping: 8", "WorkGroupMapping: 6")
+                      .replace("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8")
+                      .replace("WorkGroupMappingXCCGroup: -1", "WorkGroupMappingXCCGroup: 304")
+                      .replace("StaggerU: 64", "StaggerU: 16")
+                      .replace("StaggerUStride: 512", "StaggerUStride: 128")
+                      .replace("StaggerUMapping: 1", "StaggerUMapping: 0")
+                      .replace("_staggerStrideShift: 2", "_staggerStrideShift: 0"))
+        source = source.replace("SolutionIndex: 327", f"SolutionIndex: {row}\n  SolutionUID: {uid}")
+        path.write_text(source)
+        abi = f"standalone-v3-{size}"
+        index = ["--solution-index", str(row)]
+        first, repeat = (work / f"gfx942-four-{row}-{stage}.s" for stage in ("first", "repeat"))
+        command = [args.program, "--emit-k0-yaml", path, "--output"]
+        for output in (first, repeat):
+            subprocess.run([*command, output, *index, *split, "--launch-abi", abi], check=True, env=env)
+        metadata = dict(alpha_beta_metadata(expected, hhs=True) if size == 136 else expected)
+        dtype = "bf16" if bbs else "f16"
+        metadata["args"] = [
+            {**arg, "value_type": dtype} if arg["name"] in {"A", "B", "C", "D"} else arg
+            for arg in metadata["args"]
+        ]
+        opcode = rb"v_mfma_f32_16x16x16_bf16 " if bbs else None
+        verify_cdna_pair(args, first, repeat, metadata, size, 65536, target="gfx942",
+                         ab_type=dtype, matrix_opcode=opcode)
+        report = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", path, *split], env=env))
+        selected, = report["solutions"]
+        order = "interleaved" if bbs else "round-robin"
+        if (selected["launch_abi"], selected["status"], selected["workspace_planes"],
+            selected["workspace_element_type"], selected["requires_conversion"], selected["workspace_workgroups"]) != (
+                abi, "accepted", 4, "f32", True, order):
+            raise ValueError(f"gfx942 row {row} lost the four-plane FP32 workspace contract")
+
+        rejected = work / f"gfx942-four-{row}-rejected.s"
+        wrong_abi = "standalone-v3-136" if row == 303 else "standalone-v3-176"
+        for flags in ([*index, *split], [*split, "--launch-abi", abi],
+                      [*index, *split, "--launch-abi", wrong_abi],
+                      [*index, "--narrow-split-workspace", "2", "--launch-abi", abi]):
+            result = subprocess.run([*command, rejected, *flags], capture_output=True, env=env)
+            if result.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 row {row} accepted unverified selection {flags}")
+        rr_key = "GlobalSplitUWorkGroupMappingRoundRobin"
+        for old, new in (
+            (uid, "unverified"),
+            ("GlobalSplitU: 4", "GlobalSplitU: 2"),
+            (f"{rr_key}: {'false' if bbs else 'true'}", f"{rr_key}: {'true' if bbs else 'false'}"),
+            ("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true"),
+            (f"WorkGroupMapping: {6 if bbs else 8}", "WorkGroupMapping: 1"),
+            ("VectorWidthA: 4", "VectorWidthA: 2"),
+            ("StoreVectorWidth: 4", "StoreVectorWidth: 1"),
+        ):
+            path.write_text(source.replace(old, new, 1))
+            result = subprocess.run([*command, rejected, *index, *split, "--launch-abi", abi],
+                                    capture_output=True, env=env)
+            if result.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx942 row {row} accepted unverified source field {new}")
 
 
 def verify_gfx90a_narrow_split(args, work, expected, env):
@@ -1451,6 +1534,7 @@ def run_cdna_checks(args, work):
     verify_gfx942_hhs_depth128(args, work, expected, env)
     verify_gfx942_narrow_split(args, work, expected, env)
     verify_gfx942_compact_narrow_split(args, work, expected, env)
+    verify_gfx942_four_workspace_planes(args, work, expected, env)
 
     for target in ("gfx90a", "gfx942"):
         for mode in range(3):

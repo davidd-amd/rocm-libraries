@@ -132,6 +132,60 @@ void check_compact_conversion()
     rejects(invalid);
 }
 
+void check_four_plane_conversion()
+{
+    auto split = request;
+    split.split_count = 4;
+    split.output_format = codegen::k0_output_format::f16;
+    const auto convert = codegen::describe_k0_output_dispatch(split).after_gemm.value();
+    assert(convert.symbol == "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW1");
+    assert(convert.arguments.split_count == 4 && convert.bytes_per_split == 1320);
+    assert(convert.arguments.stride_w1 == 33 && convert.arguments.stride_w2 == 165);
+
+    split.bias = split.scale_alpha_vector = split.bias_batch_stride = 0;
+    split.activation_alpha = split.activation_beta = 0;
+    split.activation_type = 0;
+    const auto compact = codegen::describe_k0_compact_output_conversion(split);
+    assert(compact.symbol == "Cijk_SH_PostGSU4_VW1");
+    assert(compact.arguments.split_count == 4 && compact.arguments.stride_w2 == 165);
+
+    split.workspace = std::numeric_limits<std::uint64_t>::max() -
+        3u * convert.bytes_per_split;
+    try {
+        (void)codegen::describe_k0_output_dispatch(split);
+        assert(false && "four workspace planes exceed the address range");
+    } catch (const std::overflow_error&) {
+    }
+    split.output_format = codegen::k0_output_format::bf16;
+    try {
+        (void)codegen::describe_k0_output_dispatch(split);
+        assert(false && "four-plane BF16 converter is unsupported");
+    } catch (const std::invalid_argument&) {
+    }
+}
+
+void check_four_plane_bf16_conversion()
+{
+    auto split = request;
+    split.split_count = 4;
+    split.output_format = codegen::k0_output_format::bf16;
+    split.bias = split.scale_alpha_vector = split.bias_batch_stride = 0;
+    split.activation_alpha = split.activation_beta = 0;
+    split.activation_type = 0;
+
+    const auto workspace = codegen::describe_k0_workspace(split);
+    assert(workspace.matrix.address == split.workspace && workspace.matrix.column_stride == split.m);
+    assert(workspace.matrix.batch_stride == split.m * split.n && workspace.bytes_per_split == 1320);
+    const auto compact = codegen::describe_k0_compact_output_conversion(split);
+    assert(compact.symbol == "Cijk_SB_PostGSU4_VW1");
+    assert(compact.arguments.split_count == 4 && compact.arguments.stride_w2 == split.m * split.n);
+    split.m = 32;
+    split.n = 33;
+    assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SB_PostGSU4_VW4");
+    split.m = 34;
+    assert(codegen::describe_k0_compact_output_conversion(split).symbol == "Cijk_SB_PostGSU4_VW2");
+}
+
 void reject_missing_workspace()
 {
     auto split = request;
@@ -182,6 +236,8 @@ int main()
     check_vector_width();
     check_narrow_conversion_symbols();
     check_compact_conversion();
+    check_four_plane_conversion();
+    check_four_plane_bf16_conversion();
     reject_missing_workspace();
     reject_workspace_overflow();
 }

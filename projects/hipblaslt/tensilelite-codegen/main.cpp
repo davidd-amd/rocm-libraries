@@ -175,7 +175,9 @@ int main(int argc,char** argv) {
         }
         const auto emit = [&](tensilelite::kernel::request request) {
             request.processor = output->processor;
-            request.options->enable_narrow_split_workspace = narrow_split_workspace;
+            if (narrow_split_workspace)
+                request.options->narrow_split_workspace = tensilelite::kernel::split_workspace_layout{
+                    tensilelite::kernel::split_workspace_planes::two, tensilelite::kernel::split_workgroup_order::interleaved};
             if (layout)
                 request.options->operands = *layout;
             if (bf16_bias)
@@ -385,20 +387,24 @@ int main(int argc,char** argv) {
         if (value == "4") return k0_yaml_output::stream_k_four;
         return std::nullopt;
     };
+    const auto split_workspace_output = [](std::string_view value) -> std::optional<k0_yaml_output> {
+        if (value == "2") return k0_yaml_output::narrow_split_workspace;
+        if (value == "4") return k0_yaml_output::narrow_split_workspace_four;
+        return std::nullopt;
+    };
     if (yaml_mode == "--inspect-k0-yaml" || yaml_mode == "--inspect-k1-yaml") {
         const bool grouped = yaml_mode == "--inspect-k1-yaml";
-        const bool narrow_split = !grouped && argc == 5 &&
-            std::string_view(argv[3]) == "--narrow-split-workspace" && std::string_view(argv[4]) == "2";
+        const auto narrow_split = !grouped && argc == 5 && std::string_view(argv[3]) == "--narrow-split-workspace"
+            ? split_workspace_output(argv[4]) : std::nullopt;
         const auto stream_k = !grouped && argc == 5 && std::string_view(argv[3]) == "--stream-k-parts"
             ? stream_k_output(argv[4]) : std::nullopt;
         if (argc != 3 && !narrow_split && !stream_k) {
             std::cerr << "Usage: generator-llvm-ordinary " << yaml_mode << " INPUT"
-                      << (grouped ? "" : " [--narrow-split-workspace 2 | --stream-k-parts 2|3|4]") << '\n';
+                      << (grouped ? "" : " [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4]") << '\n';
             return 2;
         }
         try {
-            const auto output = stream_k.value_or(
-                narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary);
+            const auto output = stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary));
             std::cout << (grouped ? app::inspect_k1_yaml(argv[2]) : app::inspect_k0_yaml(argv[2], output));
             return std::cout ? 0 : 1;
         } catch (const std::exception& error) {
@@ -411,7 +417,7 @@ int main(int argc,char** argv) {
         std::optional<unsigned> solution_index;
         std::optional<std::string_view> launch_abi;
         std::optional<k0_yaml_output> stream_k;
-        bool narrow_split = false;
+        std::optional<k0_yaml_output> narrow_split;
         std::string_view tuning_option, tuning_value;
         int output_argc = argc;
         while (output_argc >= 7) {
@@ -427,8 +433,12 @@ int main(int argc,char** argv) {
                 solution_index = index;
             } else if (option == "--launch-abi" && !launch_abi) {
                 launch_abi = value;
-            } else if (!grouped && option == "--narrow-split-workspace" && value == "2" && !narrow_split) {
-                narrow_split = true;
+            } else if (!grouped && option == "--narrow-split-workspace" && !narrow_split) {
+                narrow_split = split_workspace_output(value);
+                if (!narrow_split) {
+                    std::cerr << "K0 YAML --narrow-split-workspace must be 2 or 4.\n";
+                    return 2;
+                }
             } else if (!grouped && option == "--stream-k-parts" && !stream_k) {
                 stream_k = stream_k_output(value);
                 if (!stream_k) {
@@ -452,13 +462,13 @@ int main(int argc,char** argv) {
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
-                         " | --lds-tail separate] [--narrow-split-workspace 2 | --stream-k-parts 2|3|4]\n"
+                         " | --lds-tail separate] [--narrow-split-workspace 2|4 | --stream-k-parts 2|3|4]\n"
                          "       gfx950 Stream-K requires an explicit solution index and part count.\n"
                          "       gfx942 FP8 requires --launch-abi standalone-v3-136 (unscaled)"
                          " or standalone-v3-192 (scalar A/B scales).\n"
                          "       gfx90a MFMA 32x32x8 requires --launch-abi standalone-v3-136.\n"
-                         "       Compact gfx942 split workspace requires --narrow-split-workspace 2"
-                         " and --launch-abi standalone-v3-136.\n"
+                         "       Compact gfx942 split workspace requires --launch-abi standalone-v3-136.\n"
+                         "       Four-plane gfx942 split workspace requires an explicit solution index and launch ABI.\n"
                          "       gfx942 64x32 DepthU128 requires --launch-abi standalone-v3-176.\n";
             return 2;
         }
@@ -484,6 +494,12 @@ int main(int argc,char** argv) {
             std::cerr << "Stream-K YAML requires an explicit solution index, target gfx950 and no other overrides.\n";
             return 2;
         }
+        const bool four_planes = narrow_split == k0_yaml_output::narrow_split_workspace_four;
+        if (four_planes && (!solution_index || !launch_abi ||
+            (override_target && output->processor != tensilelite::kernel::target::gfx942))) {
+            std::cerr << "Four-plane split workspace requires a gfx942 source, explicit solution index and launch ABI.\n";
+            return 2;
+        }
         using app::k0_yaml_launch_abi;
         auto catalog_abi = k0_yaml_launch_abi::ordinary;
         if (!grouped && launch_abi) {
@@ -497,17 +513,21 @@ int main(int argc,char** argv) {
                 std::cerr << "K0 launch ABI must be standalone-v3-136, standalone-v3-176 or standalone-v3-192.\n";
                 return 2;
             }
-            if ((narrow_split && catalog_abi != k0_yaml_launch_abi::v3_136) || !tuning_option.empty()) {
-                std::cerr << "K0 explicit launch ABI excludes tuning overrides and requires "
-                             "standalone-v3-136 with split-workspace.\n";
+            const bool split_abi = catalog_abi == k0_yaml_launch_abi::v3_136 ||
+                (four_planes && catalog_abi == k0_yaml_launch_abi::v3_176);
+            if ((narrow_split && !split_abi) || !tuning_option.empty()) {
+                if (four_planes)
+                    std::cerr << "Four-plane split workspace requires standalone-v3-136 or standalone-v3-176.\n";
+                else
+                    std::cerr << "K0 explicit launch ABI excludes tuning overrides and requires "
+                                 "standalone-v3-136 with split-workspace.\n";
                 return 2;
             }
         }
         try {
             using tensilelite::kernel::llvm_scheduler;
             const auto index = solution_index.value_or(0);
-            const auto mode = stream_k.value_or(
-                narrow_split ? k0_yaml_output::narrow_split_workspace : k0_yaml_output::ordinary);
+            const auto mode = stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary));
             auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");

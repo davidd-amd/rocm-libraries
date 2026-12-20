@@ -590,11 +590,22 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
         auto* single_split = region(ir, "launch.cd.direct");
         auto* split_count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
         auto* supported_split = ir.CreateICmpEQ(split_count, ir.getInt32(1));
-        if (config.enable_narrow_split_workspace) {
+        if (config.narrow_split_workspace) {
             auto* ordinary_route = ir.CreateICmpEQ(ir.CreateLShr(header, ir.getInt32(launch_route_shift)),
                 ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
-            auto* split_two = ir.CreateICmpEQ(split_count, ir.getInt32(2));
-            supported_split = ir.CreateOr(supported_split, ir.CreateAnd(ordinary_route, split_two));
+            auto* workspace_split = ir.CreateICmpEQ(split_count,
+                ir.getInt32(static_cast<unsigned>(config.narrow_split_workspace->planes)));
+            auto* workspace_route = ir.CreateAnd(ordinary_route, workspace_split);
+            if (config.narrow_split_workspace->planes == kernel::split_workspace_planes::four) {
+                const auto round_robin = k0_gsu_encoding.round_robin_workgroups;
+                const auto schedule_bits = round_robin | k0_gsu_encoding.coalesced_k;
+                const auto expected_order = config.narrow_split_workspace->order == kernel::split_workgroup_order::round_robin
+                    ? round_robin : 0u;
+                auto* schedule = ir.CreateAnd(packed_gsu, ir.getInt32(schedule_bits));
+                supported_split = ir.CreateAnd(workspace_route, ir.CreateICmpEQ(schedule, ir.getInt32(expected_order)));
+            } else {
+                supported_split = ir.CreateOr(supported_split, workspace_route);
+            }
         }
         ir.CreateCondBr(supported_split, single_split, done);
         ir.SetInsertPoint(single_split);
@@ -636,7 +647,7 @@ void emit_launch_output(ir_builder& ir, const gemm_launch& launch, llvm::Value* 
     case kernel::cd_format::f16: cd_type = ir.getHalfTy(); break;
     case kernel::cd_format::bf16: cd_type = ir.getBFloatTy(); break;
     }
-    auto* workspace = config.cd == kernel::cd_format::f32 || config.enable_narrow_split_workspace
+    auto* workspace = config.cd == kernel::cd_format::f32 || config.narrow_split_workspace
         ? region(ir, "output.workspace") : nullptr;
     auto* direct = region(ir, "output.direct");
     auto* done = region(ir, "output.finish");

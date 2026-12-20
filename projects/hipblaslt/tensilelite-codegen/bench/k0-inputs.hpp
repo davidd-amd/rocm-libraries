@@ -270,41 +270,50 @@ inline void pack_operands(problem& data, const workload& workload, tensilelite::
 }
 
 inline auto split_workspace_output_request(const launch_args& packet, std::uint64_t workspace,
-                                           tensilelite::codegen::k0_output_format output) {
+                                           tensilelite::codegen::k0_output_format output,
+                                           unsigned split_count = 2) {
     return tensilelite::codegen::K0OutputRequest{
-        packet.m, packet.n, packet.batches, 2,
+        packet.m, packet.n, packet.batches, split_count,
         {packet.d, packet.stride_d, packet.batch_d}, {packet.c, packet.stride_c, packet.batch_c},
         workspace, 0, 0, 0, packet.alpha, packet.beta, 0, 0, 0, 0, 0, output};
 }
 
 inline auto split_workspace_dispatch(const launch_args& packet, std::uint64_t workspace,
                                      tensilelite::codegen::k0_output_format output =
-                                         tensilelite::codegen::k0_output_format::f32) {
-    return tensilelite::codegen::describe_k0_output_dispatch(split_workspace_output_request(packet, workspace, output));
+                                         tensilelite::codegen::k0_output_format::f32,
+                                     unsigned split_count = 2) {
+    return tensilelite::codegen::describe_k0_output_dispatch(
+        split_workspace_output_request(packet, workspace, output, split_count));
 }
 
-inline launch_args split_workspace_packet(launch_args packet, std::uint64_t workspace, bool coalesced) {
-    const auto dispatch = split_workspace_dispatch(packet, workspace);
-    packet.gsu = coalesced ? 0x8002u : 2u;
-    packet.groups *= 2;
-    packet.d = dispatch.gemm_d.address;
-    packet.c = dispatch.gemm_c.address;
-    packet.stride_d = dispatch.gemm_d.column_stride;
-    packet.stride_c = dispatch.gemm_c.column_stride;
-    packet.batch_d = dispatch.gemm_d.batch_stride;
-    packet.batch_c = dispatch.gemm_c.batch_stride;
+inline launch_args split_workspace_packet(
+    launch_args packet, std::uint64_t workspace, bool coalesced, unsigned split_count = 2,
+    bool round_robin = false,
+    tensilelite::codegen::k0_output_format output = tensilelite::codegen::k0_output_format::f32) {
+    const auto request = split_workspace_output_request(packet, workspace, output, split_count);
+    const auto matrix = tensilelite::codegen::describe_k0_workspace(request).matrix;
+    packet.gsu = split_count | (coalesced ? 0x8000u : 0u) | (round_robin ? 0x4000u : 0u);
+    packet.groups *= split_count;
+    packet.d = packet.c = matrix.address;
+    packet.stride_d = packet.stride_c = matrix.column_stride;
+    packet.batch_d = packet.batch_c = matrix.batch_stride;
     return packet;
 }
 
 struct split_workspace_reference {
     const std::size_t plane;
+    const unsigned split_count;
     std::vector<float> values;
 
-    split_workspace_reference(const launch_args& args, bool coalesced, unsigned depth = 32)
-        : plane(std::size_t(args.m) * args.n * args.batches), values(2 * plane) {
+    split_workspace_reference(const launch_args& args, bool coalesced, unsigned depth = 32,
+                              unsigned splits = 2)
+        : plane(std::size_t(args.m) * args.n * args.batches), split_count(splits),
+          values(split_count * plane) {
+        if (coalesced && split_count != 2)
+            throw std::invalid_argument("The coalesced fixture checks two splits");
         const unsigned blocks = args.k / depth;
         const unsigned midpoint = (blocks + 1) / 2;
-        const unsigned tail_owner = coalesced ? (blocks != 0) : blocks % 2;
+        const unsigned tail_owner = coalesced ? (blocks != 0) : blocks % split_count;
         for (unsigned batch = 0; batch < args.batches; ++batch)
             for (unsigned col = 0; col < args.n; ++col)
                 for (unsigned row = 0; row < args.m; ++row) {
@@ -312,7 +321,7 @@ struct split_workspace_reference {
                     for (unsigned k = 0; k < args.k; ++k) {
                         const unsigned block = k / depth;
                         const unsigned split = block == blocks ? tail_owner
-                            : coalesced ? (block >= midpoint) : block % 2;
+                            : coalesced ? (block >= midpoint) : block % split_count;
                         values[split * plane + slot] += a_value(batch, row, k) * b_value(batch, k, col);
                     }
                 }
@@ -326,7 +335,10 @@ struct split_workspace_reference {
                     const auto slot = (std::size_t(batch) * args.n + col) * args.m + row;
                     const auto d = std::size_t(batch) * args.batch_d + col * args.stride_d + row;
                     const auto c = std::size_t(batch) * args.batch_c + col * args.stride_c + row;
-                    output[d] = args.alpha * (workspace[slot] + workspace[plane + slot]) + args.beta * data.c[c];
+                    auto sum = workspace[slot];
+                    for (unsigned split = 1; split < split_count; ++split)
+                        sum += workspace[split * plane + slot];
+                    output[d] = args.alpha * sum + args.beta * data.c[c];
                 }
     }
 };

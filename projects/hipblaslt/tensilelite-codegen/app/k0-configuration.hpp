@@ -15,6 +15,13 @@ inline constexpr auto k0_hss_alpha_beta_layout =
     alpha_beta_launch_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer, codegen::Value::F32Pointer);
 inline constexpr auto k0_hhs_alpha_beta_layout =
     alpha_beta_launch_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer, codegen::Value::F16Pointer);
+inline constexpr auto k0_bbs_alpha_beta_layout =
+    alpha_beta_launch_layout(codegen::Value::BF16Pointer, codegen::Value::BF16Pointer, codegen::Value::BF16Pointer);
+
+constexpr codegen::layout_view k0_compact_split_layout(kernel::ab_format ab) {
+    return ab == kernel::ab_format::f16 ? k0_hhs_alpha_beta_layout : k0_bbs_alpha_beta_layout;
+}
+
 inline constexpr unsigned gfx90a_mfma_32x32x8_solution_base = 1101;
 inline constexpr std::array gfx90a_mfma_32x32x8_shapes{
     std::array{64u, 128u, 64u},
@@ -63,6 +70,7 @@ constexpr std::optional<kernel::request> gfx90a_mfma_32x32x8_request(unsigned m,
 }
 static_assert(k0_hss_alpha_beta_layout.segment_bytes == 136 && k0_hhs_alpha_beta_layout.segment_bytes == 136);
 static_assert(k0_hss_alpha_beta_layout.slots.size() == 26);
+static_assert(k0_bbs_alpha_beta_layout.segment_bytes == 136 && k0_bbs_alpha_beta_layout.slots.size() == 26);
 
 inline constexpr auto k0_preshuffled_configuration = [] {
     auto config = k0_configuration;

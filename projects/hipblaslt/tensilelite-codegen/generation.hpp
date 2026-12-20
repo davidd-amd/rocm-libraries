@@ -19,6 +19,13 @@ enum class tile_schedule {
     ordinary, stream_k_static, stream_k_persistent, stream_k_tree_pair,
     stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed
 };
+enum class split_workspace_planes : unsigned { two = 2, four = 4 };
+enum class split_workgroup_order { interleaved, round_robin };
+
+struct split_workspace_layout {
+    split_workspace_planes planes;
+    split_workgroup_order order;
+};
 enum class stream_k_part_count : unsigned { two = 2, three = 3, four = 4 };
 enum class stream_k_workspace_packing : unsigned { scalar = 1, vector2 = 2, vector4 = 4 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
@@ -106,7 +113,7 @@ struct configuration {
     bool enable_bf16_bias = false;
     cd_format cd = cd_format::f32;
     ab_format ab = ab_format::f16;
-    bool enable_narrow_split_workspace = false;
+    std::optional<split_workspace_layout> narrow_split_workspace{};
     epilogue_fields epilogue = epilogue_fields::scale_bias_activation;
     tile_schedule schedule = tile_schedule::ordinary;
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;

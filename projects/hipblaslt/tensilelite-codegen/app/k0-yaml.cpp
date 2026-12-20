@@ -92,7 +92,13 @@ struct k0_yaml_library {
     const catalog_target* target{};
 };
 
-enum class catalog_mode { ordinary, narrow_split_workspace, grouped, stream_k_two, stream_k_three, stream_k_four };
+enum class catalog_mode {
+    ordinary, narrow_split_workspace, narrow_split_workspace_four, grouped, stream_k_two, stream_k_three, stream_k_four
+};
+
+constexpr bool split_workspace_catalog(catalog_mode mode) {
+    return mode == catalog_mode::narrow_split_workspace || mode == catalog_mode::narrow_split_workspace_four;
+}
 
 constexpr bool stream_k_catalog(catalog_mode mode) {
     return mode == catalog_mode::stream_k_two || mode == catalog_mode::stream_k_three ||
@@ -200,7 +206,7 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
         const bool gfx942 = context && context->read_gfx942_source;
         const bool gfx90a_grouped = context && context->read_gfx90a_grouped;
         const bool stream_k = context && tensilelite::app::stream_k_catalog(context->mode);
-        if (context && (context->mode == tensilelite::app::catalog_mode::narrow_split_workspace ||
+        if (context && (tensilelite::app::split_workspace_catalog(context->mode) ||
                         context->read_fp8_geometry || context->read_gfx90a_geometry || gfx942 || gfx90a_grouped || stream_k)) {
             io.mapOptional("GlobalSplitUAlgorithm", fields.split_algorithm);
             io.mapOptional("_GlobalAccumulation", fields.split_accumulation);
@@ -247,12 +253,14 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("StreamKReduction", fields.stream_k_reduction);
             io.mapOptional("TileProcessingStrategy", fields.tile_processing);
             io.mapOptional("WorkAssignment", fields.work_assignment);
+            io.mapOptional("ActivationFuncCall", fields.activation_func_call);
+        }
+        if (stream_k || (context && context->mode == tensilelite::app::catalog_mode::narrow_split_workspace_four)) {
             io.mapOptional("StoreVectorWidth", fields.store_width);
             io.mapOptional("VectorWidthA", fields.vector_width_a);
             io.mapOptional("VectorWidthB", fields.vector_width_b);
             io.mapOptional("NonTemporalA", fields.non_temporal_a);
             io.mapOptional("NonTemporalB", fields.non_temporal_b);
-            io.mapOptional("ActivationFuncCall", fields.activation_func_call);
         }
     }
 };
@@ -261,7 +269,8 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_fields> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_fields& fields) {
         io.mapRequired("SolutionIndex", fields.index);
         const auto* context = static_cast<const tensilelite::app::catalog_read_context*>(io.getContext());
-        if (context && tensilelite::app::stream_k_catalog(context->mode))
+        if (context && (tensilelite::app::stream_k_catalog(context->mode) ||
+                        context->mode == tensilelite::app::catalog_mode::narrow_split_workspace_four))
             io.mapOptional("SolutionUID", fields.uid);
         MappingTraits<tensilelite::app::k0_yaml_geometry>::mapping(io, fields);
     }
@@ -579,7 +588,8 @@ k0_yaml_library read_catalog(const char* path, unsigned& warnings, catalog_mode 
     return library;
 }
 
-void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults) {
+void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
+                                   bool four_planes, bool round_robin) {
     if (required_geometry(selected.stream_k, defaults.stream_k, "StreamK", "K0") != 0 ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", "K0") != 1 ||
         !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
@@ -592,9 +602,10 @@ void require_narrow_split_schedule(const k0_yaml_geometry& selected, const k0_ya
         throw std::runtime_error("K0 narrow split workspace requires MultipleBuffer accumulation");
     if (required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", "K0") ||
         required_geometry(selected.split_round_robin, defaults.split_round_robin,
-                          "GlobalSplitUWorkGroupMappingRoundRobin", "K0") ||
-        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", "K0") != 1)
-        throw std::runtime_error("K0 narrow split workspace requires the scalar non-coalesced MultipleBuffer schedule");
+                          "GlobalSplitUWorkGroupMappingRoundRobin", "K0") != round_robin ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", "K0")
+            != (four_planes ? 4 : 1))
+        throw std::runtime_error("K0 narrow split workspace requires the verified non-coalesced MultipleBuffer schedule");
 }
 
 void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& selected, int global_split,
@@ -803,12 +814,26 @@ kernel::epilogue_fields gfx942_hhs_epilogue(const k0_yaml_problem& problem, cons
     throw std::runtime_error(epilogue_error);
 }
 
-void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
-                               bool narrow_split) {
+kernel::epilogue_fields gfx942_bbs_epilogue(const k0_yaml_problem& problem, const problem_contract& contract) {
+    constexpr kernel::operand_layout layout{kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    if (contract.operands != layout || contract.ab != kernel::ab_format::bf16 || contract.cd != kernel::cd_format::bf16 ||
+        !problem.user_args || !problem.use_beta || problem.bias_mode || problem.beta_only_bias ||
+        problem.bias_source != "D" || !problem.bias_types.empty() || problem.scale_alpha_vector ||
+        problem.activation || problem.activation_type != "none" || problem.activation_compute_type ||
+        problem.activation_no_guard || !problem.high_precision_accumulation || problem.stochastic_rounding ||
+        !problem.universal_args.value_or(true))
+        throw std::runtime_error("gfx942 BBS four-plane workspace requires the verified compact BF16 A-M/B-K packet");
+    return kernel::epilogue_fields::alpha_beta;
+}
+
+void require_gfx942_narrow_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
+                                  unsigned split_count, bool bbs) {
     const auto& defaults = library.defaults;
-    const std::string name = narrow_split ? "gfx942 HHS split workspace" : "gfx942 HHS DepthU128";
+    const bool narrow_split = split_count > 1;
+    const std::string name = bbs ? "gfx942 BBS split workspace"
+        : narrow_split ? "gfx942 HHS split workspace" : "gfx942 HHS DepthU128";
     if (library.library_type != "Equality" || !(selected.isa || defaults.isa) ||
-        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != (narrow_split ? 2 : 1) ||
+        required_geometry(selected.global_split, defaults.global_split, "GlobalSplitU", name) != static_cast<int>(split_count) ||
         required_geometry(selected.local_split, defaults.local_split, "LocalSplitU", name) != 1 ||
         required_geometry(selected.stream_k, defaults.stream_k, "StreamK", name) != 0 ||
         !(selected.threads || defaults.threads) || !(selected.wave_tile || defaults.wave_tile) ||
@@ -837,11 +862,13 @@ void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geo
         required_geometry(selected.split_accumulation, defaults.split_accumulation, "_GlobalAccumulation", name) != "MultipleBuffer" ||
         !required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) ||
         !required_geometry(selected.activation_fused, defaults.activation_fused, "ActivationFused", name) ||
-        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name) != (narrow_split ? 1 : 2) ||
+        required_geometry(selected.global_write_width, defaults.global_write_width, "GlobalWriteVectorWidth", name)
+            != (split_count == 4 ? 4 : narrow_split ? 1 : 2) ||
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error(name + " requires the verified ordinary HHS source schedule");
+        throw std::runtime_error(name + (bbs ? " requires the verified ordinary BBS source schedule"
+                                             : " requires the verified ordinary HHS source schedule"));
 
     struct schedule {
         int mapping, stagger, stride, stagger_mapping;
@@ -862,9 +889,11 @@ void require_gfx942_hhs_source(const k0_yaml_library& library, const k0_yaml_geo
         required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name)
     };
     if (narrow_split) {
-        if (requested != schedule{1, 4, 512, 1, false, 32, 0} ||
-            required_geometry(selected.stagger_shift, defaults.stagger_shift, "_staggerStrideShift", name) != 2)
-            throw std::runtime_error("gfx942 HHS split workspace mapping and stagger profile is unverified");
+        const auto expected = bbs ? schedule{6, 16, 128, 0, false, 8, 304}
+            : split_count == 4 ? schedule{8, 64, 512, 1, true} : schedule{1, 4, 512, 1, false, 32, 0};
+        if (requested != expected ||
+            required_geometry(selected.stagger_shift, defaults.stagger_shift, "_staggerStrideShift", name) != (bbs ? 0 : 2))
+            throw std::runtime_error(name + " mapping and stagger profile is unverified");
         return;
     }
     constexpr std::array profiles_64x32{
@@ -1011,7 +1040,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (stream_k_catalog(mode))
         return map_stream_k_solution(library, selected, mode);
     const bool grouped = mode == catalog_mode::grouped;
-    const bool narrow_split = mode == catalog_mode::narrow_split_workspace;
+    const bool narrow_split = split_workspace_catalog(mode);
+    const bool four_planes = mode == catalog_mode::narrow_split_workspace_four;
+    const auto required_splits = four_planes ? 4 : narrow_split ? 2 : 1;
     const std::string name = grouped ? "K1" : "K0";
     const bool gfx90a_grouped = grouped && library.target->processor == kernel::target::gfx90a;
     if (grouped && !gfx90a_grouped && library.target->processor != kernel::target::gfx942)
@@ -1020,7 +1051,8 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (grouped && !isa)
         throw std::runtime_error("K1 catalog requires ISA");
     const bool gfx942_narrow_split = narrow_split && library.target->processor == kernel::target::gfx942;
-    if (narrow_split && ((!gfx942_narrow_split && library.target->processor != kernel::target::gfx90a) || !isa))
+    if (narrow_split &&
+        ((!gfx942_narrow_split && (four_planes || library.target->processor != kernel::target::gfx90a)) || !isa))
         throw std::runtime_error("K0 narrow split workspace requires a native gfx90a or gfx942 catalog with ISA");
     if (isa && !std::ranges::equal(*isa, library.target->isa))
         throw std::runtime_error(name + " Solution ISA does not match ArchitectureName " + library.architecture);
@@ -1040,7 +1072,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         auto checked = verify_problem(**problem, grouped, gfx90a_grouped);
         if (gfx90a_mfma32)
             require_gfx90a_mfma32_problem(**problem, checked);
-        if (gfx942_hhs_depth128 || gfx942_narrow_split)
+        if (four_planes && gfx942_narrow_split && checked.ab == kernel::ab_format::bf16)
+            checked.epilogue = gfx942_bbs_epilogue(**problem, checked);
+        else if (gfx942_hhs_depth128 || gfx942_narrow_split)
             checked.epilogue = gfx942_hhs_epilogue(**problem, checked, gfx942_narrow_split);
         if (contract && *contract != checked)
             throw std::runtime_error("Conflicting " + name + " ProblemType operand layout or numeric formats");
@@ -1051,10 +1085,13 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         throw std::runtime_error("K1 catalog requires ProblemType");
     if (grouped && global_split != 1)
         throw std::runtime_error("K1 catalog entries require GlobalSplitU: 1");
+    const bool bbs_four = four_planes && contract && contract->ab == kernel::ab_format::bf16;
+    const bool round_robin = four_planes && !bbs_four;
     if (narrow_split) {
-        if (!contract || global_split != 2)
-            throw std::runtime_error("K0 narrow split workspace requires ProblemType and GlobalSplitU: 2");
-        require_narrow_split_schedule(selected, library.defaults);
+        if (!contract || global_split != required_splits)
+            throw std::runtime_error("K0 narrow split workspace requires ProblemType and GlobalSplitU: " +
+                                     std::to_string(required_splits));
+        require_narrow_split_schedule(selected, library.defaults, four_planes, round_robin);
     } else if (!grouped && contract && contract->cd != kernel::cd_format::f32 && global_split != 1) {
         throw std::runtime_error("K0 FP16 or BF16 C/D catalog entries require GlobalSplitU: 1");
     }
@@ -1107,7 +1144,21 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_hhs_depth128 || gfx942_narrow_split) {
         if (!contract)
             throw std::runtime_error("gfx942 HHS requires ProblemType");
-        require_gfx942_hhs_source(library, selected, gfx942_narrow_split);
+        require_gfx942_narrow_source(library, selected, required_splits, bbs_four);
+        if (four_planes) {
+            const bool compact = contract->epilogue == kernel::epilogue_fields::alpha_beta;
+            const auto [index, uid] = bbs_four ? std::pair{32u, "0uR2vpfNfhVx"}
+                : compact ? std::pair{95u, "0uR2vpl0tAqV"} : std::pair{303u, "0uR2vpka1qgE"};
+            if (selected.index != index || selected.uid != uid)
+                throw std::runtime_error("gfx942 four-plane workspace requires the verified source row and UID");
+            const auto& defaults = library.defaults;
+            if (required_geometry(selected.store_width, defaults.store_width, "StoreVectorWidth", name) != 4 ||
+                required_geometry(selected.vector_width_a, defaults.vector_width_a, "VectorWidthA", name) != 4 ||
+                required_geometry(selected.vector_width_b, defaults.vector_width_b, "VectorWidthB", name) != 4 ||
+                selected.non_temporal_a.value_or(defaults.non_temporal_a.value_or(0)) != 0 ||
+                selected.non_temporal_b.value_or(defaults.non_temporal_b.value_or(0)) != 0)
+                throw std::runtime_error("gfx942 four-plane workspace requires the verified source vector widths");
+        }
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
                                   library.target->processor, gfx90a_request);
@@ -1124,10 +1175,12 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     }
     if (narrow_split) {
         auto& config = *mapped.request.options;
-        config.enable_narrow_split_workspace = true;
+        config.narrow_split_workspace = kernel::split_workspace_layout{
+            four_planes ? kernel::split_workspace_planes::four : kernel::split_workspace_planes::two,
+            round_robin ? kernel::split_workgroup_order::round_robin : kernel::split_workgroup_order::interleaved};
         config.epilogue = contract->epilogue;
         config.launch_layout = config.epilogue == kernel::epilogue_fields::alpha_beta
-            ? codegen::layout_view(k0_hhs_alpha_beta_layout) : k0_narrow_split_layout(config.ab);
+            ? k0_compact_split_layout(config.ab) : k0_narrow_split_layout(config.ab);
     }
     return mapped;
 }
@@ -1142,8 +1195,10 @@ k0_yaml_launch_abi required_catalog_abi(const kernel::request& request) {
     if (request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k0 &&
         is_gfx942_hhs_depth128_solution(request.solution_index))
         return k0_yaml_launch_abi::v3_176;
-    if (config.enable_narrow_split_workspace && config.epilogue == kernel::epilogue_fields::alpha_beta)
+    if (config.narrow_split_workspace && config.epilogue == kernel::epilogue_fields::alpha_beta)
         return k0_yaml_launch_abi::v3_136;
+    if (config.narrow_split_workspace && config.narrow_split_workspace->planes == kernel::split_workspace_planes::four)
+        return k0_yaml_launch_abi::v3_176;
     if (config.operands.mixed_fp8())
         return config.epilogue == kernel::epilogue_fields::scalar_ab
             ? k0_yaml_launch_abi::v3_192 : k0_yaml_launch_abi::v3_136;
@@ -1237,8 +1292,12 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
                 row["a_storage"] = "COL16_4R8";
                 row["b_storage"] = "strided";
             }
-            if (config.enable_narrow_split_workspace) {
-                row["workspace_planes"] = 2;
+            if (config.narrow_split_workspace) {
+                const auto split = *config.narrow_split_workspace;
+                row["workspace_planes"] = static_cast<unsigned>(split.planes);
+                if (split.planes == kernel::split_workspace_planes::four)
+                    row["workspace_workgroups"] = split.order == kernel::split_workgroup_order::round_robin
+                        ? "round-robin" : "interleaved";
                 row["workspace_element_type"] = "f32";
                 row["requires_conversion"] = true;
             }
@@ -1291,6 +1350,7 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
 catalog_mode k0_catalog_mode(k0_yaml_output output) {
     switch (output) {
     case k0_yaml_output::narrow_split_workspace: return catalog_mode::narrow_split_workspace;
+    case k0_yaml_output::narrow_split_workspace_four: return catalog_mode::narrow_split_workspace_four;
     case k0_yaml_output::stream_k_two: return catalog_mode::stream_k_two;
     case k0_yaml_output::stream_k_three: return catalog_mode::stream_k_three;
     case k0_yaml_output::stream_k_four: return catalog_mode::stream_k_four;

@@ -64,6 +64,7 @@ struct dispatch_request
     std::span<const std::byte> packet;
     std::uint64_t executable_address = image_base;
     std::uint64_t argument_address = packet_base;
+    bool expect_no_memory = false;
 };
 
 struct buffer_bounds : rocjitsu::ExecutionPlugin
@@ -237,7 +238,9 @@ void simulate(const char* profile, const auto& run,
             throw std::runtime_error(std::string(op) + " requested " + std::to_string(bytes) +
                                      " bytes outside uploaded buffers at " + std::to_string(address));
         }
-        if (bounds && bounds->requests == 0)
+        if (bounds && request.expect_no_memory && bounds->requests != 0)
+            throw std::runtime_error("rejected GEMM accessed memory");
+        if (bounds && !request.expect_no_memory && bounds->requests == 0)
             throw std::runtime_error("GEMM buffer bounds check saw no issued memory accesses");
     };
     run(upload, read, dispatch);
@@ -1902,12 +1905,17 @@ struct split_input_format {
     std::uint32_t workgroup_word = 0;
     std::uint32_t stagger_word = 0;
     bool compact = false;
+    unsigned split_count = 2;
+    bool round_robin = false;
 };
+
+enum class split_replay { complete, first_plane, xcc_prefix, wrong_count, wrong_workgroup_order, coalesced };
 
 struct split_conversion_check {
     unsigned width = 0;
     std::optional<bool> half_bias;
     bool shifted_workspace = false;
+    split_replay launch = split_replay::complete;
 };
 
 bool check_split_workspace(const char* profile, const char* image, const char* symbol,
@@ -1925,7 +1933,10 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     pack_operands(data, workload, input.operands);
     if (input.bf16)
         encode_bf16_inputs(data);
-    const k0_bench::split_workspace_reference reference(data.args, coalesced, input.depth);
+    const k0_bench::split_workspace_reference reference(data.args, coalesced, input.depth, input.split_count);
+    using tensilelite::codegen::k0_output_format;
+    const auto format = input.cd == matrix_storage::f16 ? k0_output_format::f16
+        : input.cd == matrix_storage::bf16 ? k0_output_format::bf16 : k0_output_format::f32;
 
     auto args = data.args;
     args.a = a_base;
@@ -1939,15 +1950,39 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     const auto threads = geometry ? geometry->threads
         : target == ROCJITSU_CODE_TARGET_GFX1250 ? k0_bench::threads / 2 : k0_bench::threads;
     auto packet = k0_bench::split_workspace_packet(
-        args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced);
+        args, workspace + (wrong_offset ? sizeof(float) : 0), coalesced,
+        input.split_count, input.round_robin, format);
     packet.gsu |= input.stagger_word << 16;
+    const bool xcc_prefix = conversion.launch == split_replay::xcc_prefix;
+    const auto dispatch_groups = xcc_prefix ? 2u : conversion.launch == split_replay::first_plane
+        ? packet.groups / input.split_count : packet.groups;
+    if (conversion.launch == split_replay::wrong_count)
+        packet.gsu = (packet.gsu & ~0xfffu) | 2;
+    if (conversion.launch == split_replay::wrong_workgroup_order)
+        packet.gsu ^= 0x4000u;
+    if (conversion.launch == split_replay::coalesced)
+        packet.gsu |= 0x8000u;
     const std::vector<float> pristine(reference.values.size() + 2 * guard_slots, k0_bench::unwritten);
     auto observed = pristine;
     const auto final_cd_bytes = storage_bytes(input.cd);
     const auto padding = rounded_output(k0_bench::unwritten, input.cd);
     const std::vector<float> untouched(data.expected.size(), padding);
     auto expected = pristine;
-    std::ranges::copy(reference.values, expected.begin() + guard_slots);
+    if (conversion.launch == split_replay::complete)
+        std::ranges::copy(reference.values, expected.begin() + guard_slots);
+    else if (conversion.launch == split_replay::first_plane)
+        std::ranges::copy(std::span(reference.values).first(reference.plane), expected.begin() + guard_slots);
+    else if (xcc_prefix) {
+        if (!geometry || packet.groups != 16 || input.round_robin || input.split_count != 4 ||
+            args.batches != 1 || args.m > geometry->rows || args.n <= 3 * geometry->columns)
+            throw std::invalid_argument("The XCC prefix expects one M tile and four N tiles");
+        // With sixteen groups and XCC8, physical groups 0 and 1 select splits 0 and 2 of N tile zero.
+        for (const unsigned part : {0u, 2u}) {
+            const auto offset = part * reference.plane;
+            const auto first_tile = std::span(reference.values).subspan(offset, args.m * geometry->columns);
+            std::ranges::copy(first_tile, expected.begin() + guard_slots + offset);
+        }
+    }
     auto converted = untouched;
     std::optional<epilogue_fixture> epilogue;
     if (input.compact && conversion.half_bias)
@@ -1964,7 +1999,9 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
         upload_output(upload, data.c, c_base, input.cd);
         upload_output(upload, untouched, d_base, input.cd);
         upload(std::as_bytes(std::span(pristine)), allocation);
-        dispatch({image, symbol, packet.groups, threads, gemm_packet});
+        dispatch({.image = image, .symbol = symbol, .groups = dispatch_groups, .threads = threads,
+                  .packet = gemm_packet, .expect_no_memory = conversion.launch != split_replay::complete &&
+                      conversion.launch != split_replay::first_plane && !xcc_prefix});
         for (std::size_t i = 0; i < observed.size(); ++i)
             observed[i] = read(allocation + i * sizeof(float));
         for (std::size_t i = 0; i < untouched.size(); ++i)
@@ -1974,11 +2011,9 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
         if (!conversion_image || observed != expected)
             return;
 
-        using tensilelite::codegen::k0_output_format;
-        const auto format = input.cd == matrix_storage::f16 ? k0_output_format::f16
-            : input.cd == matrix_storage::bf16 ? k0_output_format::bf16 : k0_output_format::f32;
         namespace codegen = tensilelite::codegen;
-        const auto output_request = k0_bench::split_workspace_output_request(args, workspace, format);
+        const auto output_request = k0_bench::split_workspace_output_request(args, workspace, format,
+                                                                           input.split_count);
         const auto verify_converter_launch = [&](const auto& output) {
             if (conversion.width) {
                 const auto elements = std::uint64_t{args.m} * args.n * args.batches;
@@ -2015,13 +2050,18 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
                 output.arguments.activation_beta = options.activation_beta;
                 output.arguments.activation_type = options.activation_type;
                 if (*conversion.half_bias) {
-                    constexpr std::array half_bias_symbols{
+                    constexpr std::array split2{
                         "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW1",
                         "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW2",
                         "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU2_VW4",
                     };
+                    constexpr std::array split4{
+                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW1",
+                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW2",
+                        "Cijk_SH_BiasH_HAS_ScaleAlphaVec_PostGSU4_VW4",
+                    };
                     const auto index = conversion.width == 4 ? 2 : conversion.width == 2 ? 1 : 0;
-                    output.symbol = half_bias_symbols[index];
+                    output.symbol = (input.split_count == 2 ? split2 : split4)[index];
                 }
             }
             launch_conversion(output, conversion_packet{
@@ -2042,6 +2082,10 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     if (mismatch.in1 != observed.end())
         throw std::runtime_error(std::string(workload.name) + " split plane or guard mismatch at slot "
                                  + std::to_string(mismatch.in1 - observed.begin()));
+    if (conversion.launch != split_replay::complete) {
+        std::cout << workload.name << " preserved every unselected workspace slot and all D guards\n";
+        return true;
+    }
     auto final_d = untouched;
     reference.finish(data, planes, final_d);
     const auto round_cd = [&](float value) { return rounded_output(value, input.cd); };
@@ -2155,6 +2199,72 @@ void check_gfx942_row119_split(const char* profile, const char* image, const cha
                                input, {.width = 1, .shifted_workspace = true}))
         throw std::runtime_error("gfx942 row 119 shifted converter workspace escaped the final D oracle");
     std::cout << "gfx942 row 119 shifted converter workspace detected\n";
+}
+
+enum class gfx942_four_split { hhs_full, hhs_compact, bbs_compact };
+
+void check_gfx942_four_split(const char* profile, const char* image, const char* symbol,
+                             const char* converter, gfx942_four_split selected, bool rejections = false)
+{
+    constexpr k0_bench::launch_geometry geometry{128, 128, 256};
+    constexpr auto target = ROCJITSU_CODE_TARGET_GFX942;
+    constexpr auto k = tensilelite::kernel::contiguous_axis::reduction;
+    // Catalog WGM 8, one XCC, all 304 MI300X CUs, Y stagger 64 with shift 2.
+    constexpr std::uint32_t workgroup_word = 8 | (1u << 16) | (304u << 22);
+    constexpr std::uint32_t stagger_word = 64 | (2u << 8) | (1u << 13);
+    const bool compact = selected != gfx942_four_split::hhs_full;
+    const bool bbs = selected == gfx942_four_split::bbs_compact;
+    constexpr auto m = tensilelite::kernel::contiguous_axis::free;
+    constexpr std::uint32_t bbs_workgroup_word = 6 | (8u << 16) | (304u << 22);
+    const split_input_format input = bbs
+        ? split_input_format{{m, k}, true, 64, matrix_storage::bf16, bbs_workgroup_word, 16, true, 4, false}
+        : split_input_format{{k, k}, false, 64, matrix_storage::f16, workgroup_word, stagger_word, compact, 4, true};
+    if (rejections) {
+        constexpr std::array invalid{
+            std::pair{split_replay::wrong_count, "gfx942-four-wrong-count"},
+            std::pair{split_replay::wrong_workgroup_order, "gfx942-four-wrong-workgroup-order"},
+            std::pair{split_replay::coalesced, "gfx942-four-unverified-coalescing"},
+        };
+        for (const auto& [launch, name] : invalid)
+            check_split_workspace(profile, image, symbol, {name, 126, 129, 289, 1}, false, nullptr,
+                                  geometry, target, input, {.launch = launch});
+        return;
+    }
+    constexpr k0_bench::workload workloads[]{
+        {"gfx942-four-vw1-batched-edge-tail", 129, 129, 289, 2, 4, 4, 0, 0, -0.5f, 0.25f},
+        {"gfx942-four-vw2-even-not-multiple-of-four", 130, 129, 225, 2, 4, 4, 0, 0, -0.5f, 0.25f},
+        {"gfx942-four-vw4-aligned-beta-zero", 128, 128, 256, 1, 0, 0, 0, 0, 0, 0.25f},
+        {"gfx942-four-empty-splits", 127, 129, 17, 2, 4, 4, 0, 0, 2, 0.5f},
+        {"gfx942-four-multiblock-stagger", 128, 256, 1089, 1, 4, 4, 0, 0, 2, 0.5f},
+        {"gfx942-four-wgm8-remainder", 129, 1025, 65, 1, 4, 4, 0, 0, 2, 0.5f},
+    };
+    constexpr std::array widths{1u, 2u, 4u, 1u, 4u, 1u};
+    for (unsigned i = 0; i < std::size(workloads); ++i) {
+        auto workload = workloads[i];
+        if (bbs && i == std::size(workloads) - 1)
+            workload.name = "gfx942-four-wgm6-remainder";
+        check_split_workspace(profile, image, symbol, workload, false, converter, geometry, target,
+                              input, {.width = widths[i]});
+        if (!compact && i < 3)
+            for (bool half_bias : {false, true})
+                check_split_workspace(profile, image, symbol, workloads[i], false, converter, geometry,
+                                      target, input, {.width = widths[i], .half_bias = half_bias});
+    }
+    if (!check_split_workspace(profile, image, symbol, workloads[0], true, nullptr, geometry, target, input) ||
+        !check_split_workspace(profile, image, symbol, workloads[0], false, converter, geometry, target,
+                               input, {.width = 1, .shifted_workspace = true}))
+        throw std::runtime_error("gfx942 four-plane workspace shift escaped the oracle");
+    std::cout << "gfx942 four-plane shifted GEMM and converter workspace detected\n";
+
+    if (bbs) {
+        constexpr k0_bench::workload xcc_prefix{"gfx942-four-xcc8-prefix", 126, 385, 289, 1};
+        check_split_workspace(profile, image, symbol, xcc_prefix, false, nullptr, geometry,
+                              target, input, {.launch = split_replay::xcc_prefix});
+    } else {
+        constexpr k0_bench::workload first_plane{"gfx942-four-first-plane", 126, 129, 289, 1};
+        check_split_workspace(profile, image, symbol, first_plane, false, nullptr, geometry,
+                              target, input, {.launch = split_replay::first_plane});
+    }
 }
 
 void check_epilogue(const char* profile, const char* image, const char* symbol,
@@ -3171,6 +3281,22 @@ int main(int argc, char** argv)
             check_gfx942_row119_split(argv[1], argv[2], argv[3], argv[5]);
             return 0;
         }
+        if (argc == 5 && (mode == "--gfx942-narrow-split-row303-rejections" ||
+                          mode == "--gfx942-narrow-split-row95-rejections" ||
+                          mode == "--gfx942-narrow-split-row32-rejections")) {
+            const auto selected = mode == "--gfx942-narrow-split-row32-rejections" ? gfx942_four_split::bbs_compact
+                : mode == "--gfx942-narrow-split-row95-rejections" ? gfx942_four_split::hhs_compact
+                : gfx942_four_split::hhs_full;
+            check_gfx942_four_split(argv[1], argv[2], argv[3], nullptr, selected, true);
+            return 0;
+        }
+        if (argc == 6 && (mode == "--gfx942-narrow-split-row303" || mode == "--gfx942-narrow-split-row95" ||
+                          mode == "--gfx942-narrow-split-row32")) {
+            const auto selected = mode == "--gfx942-narrow-split-row32" ? gfx942_four_split::bbs_compact
+                : mode == "--gfx942-narrow-split-row95" ? gfx942_four_split::hhs_compact : gfx942_four_split::hhs_full;
+            check_gfx942_four_split(argv[1], argv[2], argv[3], argv[5], selected);
+            return 0;
+        }
         if (argc == 6 && mode == "--gfx942-narrow-split-row327") {
             check_gfx942_row327_split(argv[1], argv[2], argv[3], argv[5]);
             return 0;
@@ -3467,7 +3593,9 @@ int main(int argc, char** argv)
                 "--k1-mapping-grid | --k1-late-mapping-grid | "
                 "--mapping-grid [SHAPE] | --gfx90a-mapping-grid | --gfx950-mapping-grid THREADS TILE_ROWS TILE_COLUMNS | "
                 "--gfx90a-narrow-split AB CD CONVERTER_IMAGE | "
-                "--gfx942-narrow-split-row119 CONVERTER_IMAGE | --gfx942-narrow-split-row327 CONVERTER_IMAGE | "
+                "--gfx942-narrow-split-row95 CONVERTER_IMAGE | --gfx942-narrow-split-row119 CONVERTER_IMAGE | "
+                "--gfx942-narrow-split-row303 CONVERTER_IMAGE | --gfx942-narrow-split-row327 CONVERTER_IMAGE | "
+                "--gfx942-narrow-split-row32 CONVERTER_IMAGE | --gfx942-narrow-split-row{32,95,303}-rejections | "
                 "--conversion-image IMAGE | --gfx950-32x64 256|512 | --gfx950-tile THREADS TILE_ROWS TILE_COLUMNS | "
                  "--gfx950-instruction-profile THREADS TILE_COLUMNS [WORKLOAD] | --gfx950-tail-grid [THREADS TILE_ROWS TILE_COLUMNS] | "
                 "--fractional-grid [32x32|32x64|64x32|64x64] | "

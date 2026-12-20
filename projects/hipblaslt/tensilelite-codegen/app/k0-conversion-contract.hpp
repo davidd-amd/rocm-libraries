@@ -21,7 +21,14 @@ struct K0MatrixOutput
 
 enum class k0_output_format { f32, f16, bf16 };
 
-constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format) {
+constexpr std::array<std::string_view, 3> k0_conversion_symbols(k0_output_format format,
+                                                                std::uint32_t split_count = 2) {
+    if (format == k0_output_format::f16 && split_count == 4)
+        return {"Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW1",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW2",
+                "Cijk_SH_BiasS_HAS_ScaleAlphaVec_PostGSU4_VW4"};
+    if (split_count != 2)
+        throw std::invalid_argument("unsupported K0 converter split count");
     switch (format) {
     case k0_output_format::f32:
         return {"Cijk_SS_BiasS_HAS_ScaleAlphaVec_PostGSU2_VW1",
@@ -105,6 +112,37 @@ constexpr unsigned k0_conversion_width_index(std::uint64_t elements, std::uint32
     return 0;
 }
 
+struct K0WorkspaceDispatch {
+    K0MatrixOutput matrix;
+    std::uint64_t bytes_per_split;
+    unsigned width_index;
+    std::uint32_t work_groups;
+};
+
+inline K0WorkspaceDispatch describe_k0_workspace(const K0OutputRequest& request) {
+    if (request.m == 0 || request.n == 0 || request.batches == 0)
+        throw std::invalid_argument("K0 output dimensions must be nonzero");
+    if ((request.split_count != 2 && request.split_count != 4) || request.workspace == 0)
+        throw std::invalid_argument("K0 conversion requires a supported split count and workspace");
+
+    const std::uint64_t batch_stride = std::uint64_t{request.m} * request.n;
+    if (batch_stride > std::numeric_limits<std::uint32_t>::max())
+        throw std::overflow_error("K0 workspace batch stride does not fit the argument slot");
+    const std::uint64_t elements = batch_stride * request.batches;
+    if (elements > (std::numeric_limits<std::uint64_t>::max() - request.workspace) /
+                       (sizeof(float) * request.split_count))
+        throw std::overflow_error("K0 workspace range overflows");
+
+    const auto width_index = k0_conversion_width_index(elements, request.m);
+    const auto width = 1u << width_index;
+    const std::uint32_t elements_per_group = K0OutputConversion::work_group_size * width;
+    const std::uint64_t groups = (elements + elements_per_group - 1) / elements_per_group;
+    if (groups > std::numeric_limits<std::uint32_t>::max() / K0OutputConversion::work_group_size)
+        throw std::overflow_error("K0 conversion work item count overflows");
+    return {{request.workspace, request.m, static_cast<std::uint32_t>(batch_stride)},
+            elements * sizeof(float), width_index, static_cast<std::uint32_t>(groups)};
+}
+
 // The pinned generated K0 solution resolves MultipleBuffer without StreamK.
 // This is a CPU contract for its non-grouped strided F32-bias split fixtures.
 inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& request)
@@ -115,26 +153,10 @@ inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& reque
         throw std::invalid_argument("K0 output dimensions must be nonzero");
     if (request.split_count == 1)
         return {Accumulation::multiple_buffer, request.d, request.c, Epilogue::gemm, {}};
-    if (request.split_count != 2 || request.workspace == 0)
-        throw std::invalid_argument("K0 split-two conversion needs workspace");
-
-    const std::uint64_t batch_stride = std::uint64_t{request.m} * request.n;
-    if (batch_stride > std::numeric_limits<std::uint32_t>::max())
-        throw std::overflow_error("K0 workspace batch stride does not fit the argument slot");
-    const std::uint64_t elements = batch_stride * request.batches;
-    if (elements > (std::numeric_limits<std::uint64_t>::max() - request.workspace) / 8)
-        throw std::overflow_error("K0 workspace range overflows");
-
-    const auto width_index = k0_conversion_width_index(elements, request.m);
-    const auto width = 1u << width_index;
-    const auto symbol = k0_conversion_symbols(request.output_format)[width_index];
-    const std::uint32_t elements_per_group = K0OutputConversion::work_group_size * width;
-    const std::uint64_t groups = (elements + elements_per_group - 1) / elements_per_group;
-    if (groups > std::numeric_limits<std::uint32_t>::max() / K0OutputConversion::work_group_size)
-        throw std::overflow_error("K0 conversion work item count overflows");
-
-    const K0MatrixOutput workspace
-        {request.workspace, request.m, static_cast<std::uint32_t>(batch_stride)};
+    const auto symbols = k0_conversion_symbols(request.output_format, request.split_count);
+    const auto plan = describe_k0_workspace(request);
+    const auto symbol = symbols[plan.width_index];
+    const auto workspace = plan.matrix;
     return {
         Accumulation::multiple_buffer, workspace, workspace, Epilogue::conversion,
         K0OutputConversion{
@@ -148,8 +170,8 @@ inline K0OutputDispatch describe_k0_output_dispatch(const K0OutputRequest& reque
                 request.bias_batch_stride, request.m, request.n, request.batches,
                 request.split_count, 0, 0, request.batch_offset_d, request.batch_offset_c,
             },
-            elements * sizeof(float),
-            static_cast<std::uint32_t>(groups),
+            plan.bytes_per_split,
+            plan.work_groups,
         },
     };
 }
@@ -181,21 +203,25 @@ struct K0CompactOutputConversion {
 };
 
 inline K0CompactOutputConversion describe_k0_compact_output_conversion(const K0OutputRequest& request) {
-    if (request.output_format != k0_output_format::f16 || request.split_count != 2)
-        throw std::invalid_argument("Compact K0 conversion requires FP16 output and two splits");
+    const bool f16 = request.output_format == k0_output_format::f16;
+    const bool bf16 = request.output_format == k0_output_format::bf16;
+    if ((!f16 || (request.split_count != 2 && request.split_count != 4)) &&
+        (!bf16 || request.split_count != 4))
+        throw std::invalid_argument("Compact K0 conversion requires FP16 for two or four splits or BF16 for four");
     if (request.bias || request.scale_alpha_vector || request.bias_batch_stride ||
         request.activation_type || request.activation_alpha != 0 || request.activation_beta != 0)
         throw std::invalid_argument("Compact K0 conversion requires an alpha/beta epilogue");
 
-    const auto full = describe_k0_output_dispatch(request).after_gemm.value();
-    const auto index = k0_conversion_width_index(full.bytes_per_split / sizeof(float), request.m);
-    constexpr std::array symbols{"Cijk_SH_PostGSU2_VW1", "Cijk_SH_PostGSU2_VW2", "Cijk_SH_PostGSU2_VW4"};
-    const auto& args = full.arguments;
-    return {symbols[index],
-            {args.d, args.workspace, args.c, args.alpha, args.beta,
-             args.stride_d1, args.stride_d2, args.stride_w1, args.stride_w2, args.stride_c1, args.stride_c2,
-             args.size_m, args.size_n, args.size_batch, args.split_count,
-             args.batch_mode, args.padding_per_batch, args.batch_offset_d, args.batch_offset_c},
-            full.work_groups};
+    const auto plan = describe_k0_workspace(request);
+    constexpr std::array two_f16{"Cijk_SH_PostGSU2_VW1", "Cijk_SH_PostGSU2_VW2", "Cijk_SH_PostGSU2_VW4"};
+    constexpr std::array four_f16{"Cijk_SH_PostGSU4_VW1", "Cijk_SH_PostGSU4_VW2", "Cijk_SH_PostGSU4_VW4"};
+    constexpr std::array four_bf16{"Cijk_SB_PostGSU4_VW1", "Cijk_SB_PostGSU4_VW2", "Cijk_SB_PostGSU4_VW4"};
+    const auto& symbols = bf16 ? four_bf16 : request.split_count == 2 ? two_f16 : four_f16;
+    return {symbols[plan.width_index],
+            {request.d.address, request.workspace, request.c.address, request.alpha, request.beta,
+             request.d.column_stride, request.d.batch_stride, plan.matrix.column_stride, plan.matrix.batch_stride,
+             request.c.column_stride, request.c.batch_stride, request.m, request.n, request.batches,
+             request.split_count, 0, 0, request.batch_offset_d, request.batch_offset_c},
+            plan.work_groups};
 }
 } // namespace tensilelite::codegen

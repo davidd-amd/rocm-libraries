@@ -205,21 +205,31 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     if ((selection.processor == target::gfx950 ||
          (selection.processor == target::gfx90a && selection.solution_index == 0
-          && config.enable_narrow_split_workspace)) && selection.id == configuration_id::k0
+          && config.narrow_split_workspace)) && selection.id == configuration_id::k0
         && app::supports_k0_depth64(selection.solution_index) && config.depth_u == 64
         && config.operand_copy == lds_operand_copy::ordinary
         && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b)
         supported_geometry.depth_u = 64;
 #endif
-    const bool gfx942_narrow_split = selection.processor == target::gfx942 &&
+    const auto split = config.narrow_split_workspace;
+    const bool two_workspace_planes = split && split->planes == split_workspace_planes::two &&
+        split->order == split_workgroup_order::interleaved;
+    const bool four_workspace_planes = split && split->planes == split_workspace_planes::four;
+    const auto split_tile_rows = four_workspace_planes ? 128u : 96u;
+    const bool gfx942_split_geometry = selection.processor == target::gfx942 &&
         app::is_k0_gfx942_mfma16_solution(selection.solution_index) &&
-        config.macro_tile == std::array{96u, 128u} && config.ab == ab_format::f16;
-    if (config.enable_narrow_split_workspace) {
-        const bool compact = gfx942_narrow_split && config.epilogue == epilogue_fields::alpha_beta;
+        config.macro_tile == std::array{split_tile_rows, 128u};
+    const bool gfx942_hhs_split = gfx942_split_geometry && config.ab == ab_format::f16 &&
+        (two_workspace_planes || (four_workspace_planes && split->order == split_workgroup_order::round_robin));
+    const bool gfx942_bbs_split = gfx942_split_geometry && config.ab == ab_format::bf16 &&
+        config.epilogue == epilogue_fields::alpha_beta && four_workspace_planes &&
+        split->order == split_workgroup_order::interleaved;
+    if (split) {
+        const bool compact = (gfx942_hhs_split || gfx942_bbs_split) && config.epilogue == epilogue_fields::alpha_beta;
         if (compact)
             supported_geometry.epilogue = epilogue_fields::alpha_beta;
         supported_geometry.launch_layout = compact
-            ? codegen::layout_view(app::k0_hhs_alpha_beta_layout) : app::k0_narrow_split_layout(config.ab);
+            ? app::k0_compact_split_layout(config.ab) : app::k0_narrow_split_layout(config.ab);
     }
     if (gfx90a_mfma_32x32x8 &&
         (config.cd != expected->cd || config.operands != expected->operands ||
@@ -251,7 +261,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (config.schedule != tile_schedule::ordinary &&
         (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
          config.enable_bf16_bias || config.cd != cd_format::f32 || config.ab != ab_format::f16 ||
-         config.operands != operand_layout{} || config.enable_narrow_split_workspace ||
+         config.operands != operand_layout{} || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
     const bool stream_k_wide128 = expected->stream_k_parts == stream_k_part_count::four
@@ -376,15 +386,19 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, "Experimental LLVM schedulers require gfx90a K0"};
     }
 
-    const bool gfx90a_narrow_split = selection.processor == target::gfx90a && selection.solution_index == 0;
-    if (config.enable_narrow_split_workspace &&
-        ((!gfx90a_narrow_split && !gfx942_narrow_split) || selection.id != configuration_id::k0
+    const bool gfx90a_split = selection.processor == target::gfx90a && selection.solution_index == 0 &&
+        two_workspace_planes;
+    const operand_layout split_operands{
+        gfx942_bbs_split ? contiguous_axis::free : contiguous_axis::reduction, contiguous_axis::reduction};
+    if (split &&
+        ((!gfx90a_split && !gfx942_hhs_split && !gfx942_bbs_split) || selection.id != configuration_id::k0
          || (config.ab == ab_format::f16 ? config.cd != cd_format::f16 : config.cd != cd_format::bf16)
-         || config.depth_u != 64 || config.operands.b != contiguous_axis::reduction
-         || config.operands.a != contiguous_axis::reduction
+         || config.depth_u != 64 || config.operands != split_operands
          || config.prefetch_global_read != global_read_prefetch::two_blocks_ahead))
         return diagnostic{error_code::invalid_configuration,
-            "Narrow split workspace requires gfx90a base K0 or gfx942 96x128 HHS, narrow C/D, A-K/B-K, DepthU64 and prefetch 2"};
+            "Narrow split workspace requires gfx90a base K0 (two planes), gfx942 HHS "
+            "(96x128 two planes or 128x128 four planes), or gfx942 compact BBS "
+            "(128x128 four planes), with DepthU64 and prefetch 2"};
     if (config.ab == ab_format::bf16) {
 #ifdef TL_ENABLE_LLVM_ORDINARY
         const bool mfma16 = config.mfma[2] == 16
