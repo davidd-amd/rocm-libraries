@@ -264,10 +264,10 @@ constexpr auto make_gfx90a_paired_workloads(std::array<unsigned, 2> tile, unsign
     };
 }
 
-constexpr auto make_gfx90a_lds_timing(std::array<unsigned, 2> tile) {
+constexpr auto make_gfx90a_lds_timing(std::array<unsigned, 2> tile, unsigned k = 128) {
     const auto [m, n] = tile;
     std::array<k0_bench::workload, 8> workloads{};
-    workloads.fill({"aligned-k128", 4 * m, 8 * n, 128, 1, 0, 0, 0, 0, 0.5f, 0.25f});
+    workloads.fill({k == 128 ? "aligned-k128" : "aligned-k256", 4 * m, 8 * n, k, 1, 0, 0, 0, 0, 0.5f, 0.25f});
     return workloads;
 }
 
@@ -295,6 +295,17 @@ constexpr register128_experiment make_mi210_lds_experiment(unsigned row, std::ar
 inline constexpr auto mi210_lds_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_lds_128x16_cases);
 inline constexpr auto mi210_lds_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_lds_16x128_cases);
 static_assert(mi210_lds_128x16.kernel.workgroup_word(gfx90a_mi210_compute_units) == 0x1a010008);
+
+constexpr auto make_mi210_wide_a_cases(const std::array<register128_case, 2>& base,
+                                     std::span<const k0_bench::workload> long_k) {
+    return std::array{base[0], base[1], register128_case{"aligned-k256-256-workgroups", long_k, true}};
+}
+inline constexpr auto mi210_lds_128x16_long_k = make_gfx90a_lds_timing({128, 16}, 256);
+inline constexpr auto mi210_lds_16x128_long_k = make_gfx90a_lds_timing({16, 128}, 256);
+inline constexpr auto mi210_wide_a_128x16_cases = make_mi210_wide_a_cases(mi210_lds_128x16_cases, mi210_lds_128x16_long_k);
+inline constexpr auto mi210_wide_a_16x128_cases = make_mi210_wide_a_cases(mi210_lds_16x128_cases, mi210_lds_16x128_long_k);
+inline constexpr auto mi210_wide_a_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_wide_a_128x16_cases);
+inline constexpr auto mi210_wide_a_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_wide_a_16x128_cases);
 
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);

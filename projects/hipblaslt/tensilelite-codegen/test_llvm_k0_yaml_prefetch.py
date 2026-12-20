@@ -434,7 +434,7 @@ def run_checks(args, work):
 
 
 def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes, *, target="gfx90a",
-                     ab_type="f16", matrix_opcode=None):
+                     ab_type="f16", matrix_opcode=None, require_spill_free=False):
     symbol = expected["kernel"]["name"]
     fields = ("name", "symbol", "kernarg_segment_size", "kernarg_segment_align",
               "max_flat_workgroup_size", "wavefront_size")
@@ -452,6 +452,9 @@ def verify_cdna_pair(args, source, repeated, expected, argument_bytes, lds_bytes
     if (observed["args"] != expected["args"] or observed["version"] != expected["version"]
             or any(observed["kernel"][name] != expected["kernel"][name] for name in fields)):
         raise ValueError(f"{target} changed the host argument layout or dispatch dimensions")
+    if require_spill_free and any(int(observed["kernel"][name]) for name in
+                                  ("vgpr_spill_count", "sgpr_spill_count", "private_segment_fixed_size")):
+        raise ValueError(f"{target} allocated spills or private scratch for {symbol}")
     verify_object(inspection, symbol, target=target)
     descriptor = kernel_descriptor(inspection)
     for name, value in descriptor_fields.items():

@@ -5,8 +5,13 @@ set -euo pipefail
 
 mode=${1:-verify}
 write64=${WRITE64:-0}
+wide_a=${WIDE_A:-0}
 if [[ $write64 != 0 && $write64 != 1 ]]; then
   printf 'WRITE64 must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ ($wide_a != 0 && $wide_a != 1) || ($write64 == 1 && $wide_a == 1) ]]; then
+  printf 'WIDE_A must be 0 or 1. Select one comparison option at a time.\n' >&2
   exit 2
 fi
 arms=(default single-bank)
@@ -15,6 +20,10 @@ rounds=18
 if [[ $write64 == 1 ]]; then
   arms+=(write64)
   benchmark_variant=single-bank-lds-write64
+  rounds=12
+elif [[ $wide_a == 1 ]]; then
+  arms=(default write64 wide-a)
+  benchmark_variant=single-bank-lds-wide-a
   rounds=12
 fi
 if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
@@ -45,6 +54,8 @@ fi
 printf 'output\t%s\n' "$out"
 if [[ $write64 == 1 ]]; then
   printf 'comparison_variant\twrite64\n'
+elif [[ $wide_a == 1 ]]; then
+  printf 'comparison_variant\twide-a\n'
 fi
 printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
   "$pin" "$source_path" >"$out/source.tsv"
@@ -98,12 +109,15 @@ for lto in OFF ON; do
     configuration="k1-$tile-mfma16-k-k-hhs-compact-depth64"
     "$generator" --emit-k1-yaml "$catalog" --output "$folder/default.s" --launch-abi standalone-v3-104 --solution-index "$row"
     "$generator" --emit-config "$configuration" --target gfx90a --output "$folder/default-repeat.s"
-    "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank.s"
-    "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank-repeat.s"
-    if [[ $write64 == 1 ]]; then
-      "$generator" --emit-config "$configuration-lds1-write64" --target gfx90a --output "$folder/write64.s"
-      "$generator" --emit-config "$configuration-lds1-write64" --target gfx90a --output "$folder/write64-repeat.s"
-    fi
+    for arm in "${arms[@]:1}"; do
+      case "$arm" in
+        single-bank) suffix=lds1 ;;
+        write64) suffix=lds1-write64 ;;
+        wide-a) suffix=lds1-write64-wide-a ;;
+      esac
+      "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm.s"
+      "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm-repeat.s"
+    done
     for arm in "${arms[@]}"; do
       assemble "$folder/$arm"
       assemble "$folder/$arm-repeat"
@@ -182,22 +196,18 @@ sha256sum "$bench" >"$out/bench.sha256"
 export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
 
 compare() {
-  local action=$1 tile=$2 lto=$3 native_symbol default_symbol one_symbol folder
+  local action=$1 tile=$2 lto=$3 native_symbol arm symbol folder
   shift 3
   folder="$out/$tile-$lto"
   native_symbol=$(kernel_symbol "$out/$tile-native.notes")
-  default_symbol=$(kernel_symbol "$folder/default.notes")
-  one_symbol=$(kernel_symbol "$folder/single-bank.notes")
-  test -n "$native_symbol" && test -n "$default_symbol" && test -n "$one_symbol"
+  test -n "$native_symbol"
   printf 'cohort\t%s\t%s\t%s\n' "$tile" "$lto" "$action"
-  local images=("${native[$tile]}" "$native_symbol"
-      "$folder/default.hsaco" "$default_symbol" "$folder/single-bank.hsaco" "$one_symbol")
-  if [[ $write64 == 1 ]]; then
-    local write64_symbol
-    write64_symbol=$(kernel_symbol "$folder/write64.notes")
-    test -n "$write64_symbol"
-    images+=("$folder/write64.hsaco" "$write64_symbol")
-  fi
+  local images=("${native[$tile]}" "$native_symbol")
+  for arm in "${arms[@]}"; do
+    symbol=$(kernel_symbol "$folder/$arm.notes")
+    test -n "$symbol"
+    images+=("$folder/$arm.hsaco" "$symbol")
+  done
   "$bench" "--gfx90a-$benchmark_variant-$tile" "$action" "${images[@]}" "$@" \
     | tee "$folder/$action.tsv"
   grep -Fx verification_complete "$folder/$action.tsv" >/dev/null

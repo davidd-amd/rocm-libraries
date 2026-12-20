@@ -15,7 +15,7 @@ struct compilation_pipeline {
 };
 
 const compilation_pipeline& default_pipeline();
-enum class grouped_tensor_dma { off, b_step, b_depth, ab_depth, ab_depth_loop };
+enum class grouped_tensor_dma { off, b_step, b_depth, ab_depth, ab_depth_loop, ab_depth_overlap };
 
 kernel::generated generate(kernel::target processor, kernel::configuration_id id,
                            const kernel::configuration& config,

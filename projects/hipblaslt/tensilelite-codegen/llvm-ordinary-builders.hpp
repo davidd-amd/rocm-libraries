@@ -154,6 +154,8 @@ struct wmma_b_tile {
     bool active() const { return panel.storage || read == b_tile_read::global_transpose; }
 };
 
+enum class tensor_depth_schedule { guarded_steps, one_bank, two_banks };
+
 struct wmma_staging {
     bool wide_a = false;
     wmma_b_tile b;
@@ -163,7 +165,7 @@ struct wmma_staging {
     unsigned tensor_b_depth = 0;
     unsigned tensor_b_panel_k = 0;
     llvm::Value* tensor_a_storage = nullptr;
-    bool tensor_depth_loop = false;
+    tensor_depth_schedule tensor_schedule = tensor_depth_schedule::guarded_steps;
 };
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads,

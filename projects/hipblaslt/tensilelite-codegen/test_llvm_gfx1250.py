@@ -4,6 +4,8 @@
 """Assemble full wave32 kernels and check their launch ABI against the original captures."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -468,6 +470,84 @@ def check(args, work):
         raise ValueError(f'gfx1250 {args.kernel.upper()} must reject prefetch 3 without publishing assembly')
 
 
+def tensor_overlap_faults(assembly):
+    # Scope faults to the trailing wait and the two copies that precede the eight WMMA instructions.
+    wmma = list(re.finditer(r'^\tv_wmma_f32[^\n]*\n', assembly, re.M))[-8:]
+    if len(wmma) != 8:
+        raise ValueError('The Tensor DMA loop does not consume eight WMMA slices')
+    pending = assembly[wmma[-1].end():]
+    wait = re.search(r'^\ts_wait_tensorcnt 0x0[^\n]*\n', pending, re.M)
+    issued = list(re.finditer(r'^\ttensor_load_to_lds s\[(\d+):\d+\][^\n]*\n', assembly[:wmma[0].start()], re.M))[-2:]
+    if not wait or len(issued) != 2:
+        raise ValueError('The Tensor DMA loop has no deferred wait or upcoming pair')
+    begin, end = wmma[-1].end() + wait.start(), wmma[-1].end() + wait.end()
+    if 's_wait_tensorcnt' in assembly[issued[0].start():begin] or 'v_readfirstlane_b32' not in pending[:wait.start()]:
+        raise ValueError('Tensor DMA must wait for the next pair after WMMA using a wave-uniform decision')
+    yield 'missing-wait', assembly[:begin] + assembly[end:], 'lds-race'
+
+    branch = re.match(r'\ts_branch (\.LBB[0-9_]+)', assembly[end:])
+    start = re.search('^' + re.escape(branch[1]) + ':', assembly, re.M).start() if branch else end
+    barrier = re.search(r'^\ts_barrier_signal -1[^\n]*\n\ts_barrier_wait -1[^\n]*\n', assembly[start:start+500], re.M)
+    if not barrier:
+        raise ValueError('The Tensor DMA loop has no workgroup publication following its wait')
+    yield 'missing-publication', assembly[:start+barrier.start()] + assembly[start+barrier.end():], 'lds-race'
+
+    first = issued[0]
+    source = int(first[1]) + 2
+    wrong_source = assembly[:first.start()] + f'\ts_xor_b32 s{source}, s{source}, 2\n' + assembly[first.start():]
+    yield 'wrong-address', wrong_source, 'invalid-address'
+    changed = assembly
+    for issue in reversed(issued):
+        lds = int(issue[1]) + 1
+        changed = changed[:issue.start()] + f'\ts_xor_b32 s{lds}, s{lds}, 0x8000\n' + changed[issue.start():]
+    yield 'overwrite-consumer-bank', changed, 'lds-race'
+
+
+def check_tensor_overlap(args, work, asm, image, symbol):
+    profile = json.loads(args.rocjitsu_config.read_text())
+    profile.update(wait_checking='on', require_all_plugins=True, plugins={'race': {}})
+    env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS='1')
+
+    def replay(path, route, name, arguments, failure=None):
+        case = work / f'overlap-{route}-{name}'
+        case.mkdir()
+        config = case / 'profile.json'
+        config.write_text(json.dumps(dict(profile, sinks={'types': ['file'], 'dir': str(case)})))
+        result = subprocess.run([args.rocjitsu_runner, config, path, symbol, *arguments],
+                                capture_output=True, text=True, check=False, env=env)
+        race_log = case / 'race.log'
+        report = race_log.read_text() if race_log.exists() else ''
+        if failure == 'lds-race':
+            passed = result.returncode != 0 and 'Race on LDS byte' in report
+        elif failure == 'invalid-address':
+            diagnostic = any(message in result.stderr for message in (
+                'grouped GEMM or padding mismatch', 'tensor panel footprint', 'outside uploaded buffers'))
+            passed = result.returncode != 0 and diagnostic and 'No races detected.' in report
+        else:
+            passed = result.returncode == 0 and 'No races detected.' in report
+        if not passed:
+            raise ValueError(f'{case.name} replay did not meet its expected result\n{result.stdout}{result.stderr}')
+        print(f'{case.name} {result.stdout.strip()}')
+
+    faults = []
+    for name, mutation, failure in tensor_overlap_faults(asm.read_text()):
+        source = work / f'overlap-{name}.s'
+        source.write_text(mutation)
+        obj = source.with_suffix('.o')
+        replay_image = source.with_suffix('.hsaco')
+        assemble(args, source, obj, target='gfx1250')
+        subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', replay_image], check=True)
+        faults.append((name, replay_image, failure))
+    for route in ('packed', 'external'):
+        throughput = ['--gfx1250-gridbased-throughput', route, 'tensor-pair-double']
+        replay(image, route, 'throughput', throughput)
+        for fixture in ('tensor-pair-double', 'tensor-pair-double-high'):
+            replay(image, route, fixture, ['--gfx1250-gridbased-grouped', 'default', 'f32', route, fixture])
+        replay(image, route, 'k-tail', ['--gfx1250-gridbased-depth-holdouts', route, 'k-tail'])
+        for name, replay_image, failure in faults:
+            replay(replay_image, route, name, throughput, failure=failure)
+
+
 def check_gridbased_grouped(args, work):
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     layouts = {'kn': 'default', 'kk': 'b-k', 'mk': 'a-free-b-k', 'mn': 'a-free'}
@@ -501,8 +581,9 @@ def check_gridbased_grouped(args, work):
                 if tensor:
                     raise ValueError(f'{name} unexpectedly emitted Tensor DMA')
             else:
-                paired = tensor_mode in ('ab-depth', 'ab-depth-loop')
-                lds = '32768' if paired else {'b-step': '2048', 'b-depth': '16384'}[tensor_mode]
+                paired = tensor_mode.startswith('ab-depth')
+                lds = {'b-step': '2048', 'b-depth': '16384', 'ab-depth': '32768',
+                       'ab-depth-loop': '32768', 'ab-depth-overlap': '65536'}[tensor_mode]
                 if abi['kernel']['group_segment_fixed_size'] != lds:
                     raise ValueError(f'{name} {tensor_mode} has the wrong LDS panel size')
                 group = ['tensor_load_to_lds'] * (2 if paired else 1) + ['s_wait_tensorcnt']
@@ -515,6 +596,11 @@ def check_gridbased_grouped(args, work):
             if args.rocjitsu_runner:
                 img = first.with_suffix('.hsaco')
                 subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', img], check=True)
+                if tensor_mode == 'ab-depth-overlap':
+                    repeat_image = repeat_obj.with_suffix('.hsaco')
+                    subprocess.run([args.ld_lld, '-shared', '--no-undefined', repeat_obj, '-o', repeat_image], check=True)
+                    require_equal_bytes(img.read_bytes(), repeat_image.read_bytes(), f'{name} linked repeatability')
+                    check_tensor_overlap(args, work, first, img, abi['kernel']['name'])
                 command = [args.rocjitsu_runner, args.rocjitsu_config, img, abi['kernel']['name'],
                            '--gfx1250-gridbased-grouped', operand_layout, output_type]
                 fixtures = ['extended', 'mixed', 'reject']
@@ -525,8 +611,10 @@ def check_gridbased_grouped(args, work):
                         subprocess.run([*command, route, fixture], check=True)
                     if axes == 'kn' and precision == 'hss':
                         for holdout in ('k-tail', 'unaligned-a', 'unaligned-b', 'far-tiles'):
+                            if tensor_mode == 'ab-depth-overlap' and holdout == 'k-tail':
+                                continue
                             subprocess.run([*command[:4], '--gfx1250-gridbased-depth-holdouts', route, holdout], check=True)
-                        if tensor_mode != 'off':
+                        if tensor_mode not in ('off', 'ab-depth-overlap'):
                             for fixture in {
                                 'b-step': ('tensor-b', 'tensor-high-b'),
                                 'b-depth': ('tensor-depth', 'tensor-high-depth'),
@@ -544,7 +632,7 @@ def main():
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
-    parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop'),
+    parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop', 'ab-depth-overlap'),
                         default='off')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):

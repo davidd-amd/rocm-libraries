@@ -1137,7 +1137,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         (config.operand_copy == kernel::lds_operand_copy::register_128_a ||
          (processor == kernel::target::gfx90a && config.operand_copy == kernel::lds_operand_copy::register_128));
     if (config.operand_copy != kernel::lds_operand_copy::ordinary
-        && config.operand_copy != kernel::lds_operand_copy::scalar_store_64
+        && !kernel::lds_store_64(config.operand_copy)
         && !stream_k_wide128 && !k1_register128)
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
@@ -1224,14 +1224,18 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             throw std::invalid_argument("Tensor DMA requires the scalar-staging gfx1250 K/N HSS grouped request");
 
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
-        const bool pair = tensor_dma == grouped_tensor_dma::ab_depth || tensor_dma == grouped_tensor_dma::ab_depth_loop;
-        const auto panel_count = pair ? 2u : 1u;
+        const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
+        const bool depth_loop = overlap || tensor_dma == grouped_tensor_dma::ab_depth_loop;
+        const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;
+        const unsigned bank_count = overlap ? 2 : 1;
+        const unsigned panel_count = bank_count * (pair ? 2 : 1);
         wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size,
                                              b_tile_read::lds_transpose, panel_k, panel_count);
         wave32_staging.workitem = workitem;
         wave32_staging.tensor_b_depth = config.depth_u;
         wave32_staging.tensor_b_panel_k = panel_k;
-        wave32_staging.tensor_depth_loop = tensor_dma == grouped_tensor_dma::ab_depth_loop;
+        if (depth_loop)
+            wave32_staging.tensor_schedule = overlap ? tensor_depth_schedule::two_banks : tensor_depth_schedule::one_bank;
         if (pair)
             wave32_staging.tensor_a_storage = ir.CreateGEP(ir.getHalfTy(), wave32_staging.b.panel.storage,
                 ir.getInt64(std::uint64_t{config.macro_tile[1]} * panel_k));

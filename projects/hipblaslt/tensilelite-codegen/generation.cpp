@@ -503,8 +503,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
-    const bool gfx90a_k1_store64 = gfx90a_fixed_grouped &&
-        expected->operand_copy == lds_operand_copy::scalar_store_64;
+    const bool gfx90a_k1_store64 = gfx90a_fixed_grouped && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
@@ -525,10 +524,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
         const auto known = [](contiguous_axis axis) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
-        const bool scalar_global_reads = config.operand_copy == lds_operand_copy::ordinary
+        const bool supported_copy = config.operand_copy == lds_operand_copy::ordinary
             || (gfx90a_k1_store64 && config.operand_copy == expected->operand_copy);
         const bool supported = supported_target && known(config.operands.a) && known(config.operands.b) &&
-            scalar_global_reads && config.tail_staging == lds_tail_staging::scalar;
+            supported_copy && config.tail_staging == lds_tail_staging::scalar;
 #else
         const bool supported = false;
 #endif
@@ -566,14 +565,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
             "Interleaved LDS transfers require prefetch 1 or 2"};
 
     const auto [tile_m, tile_n] = config.macro_tile;
-    if (!gfx90a_mfma_32x32x8 && (tile_m == 256 || tile_n == 256) && config.wave_fragments.fits(4)
-        && config.operand_copy != lds_operand_copy::direct_128)
+    const bool gfx942_k1_four_columns = selection.processor == target::gfx942 &&
+        selection.id == configuration_id::k1 && (tile_m == 16 || tile_m == 48) && tile_n == 256 &&
+        config.depth_u == 32 && config.wave_fragments == fragment_grid{tile_m / 16, 4};
+    if (!gfx90a_mfma_32x32x8 && !gfx942_k1_four_columns &&
+        (tile_m == 256 || tile_n == 256) && config.wave_fragments.fits(4) &&
+        config.operand_copy != lds_operand_copy::direct_128)
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 
-    if (config.operand_copy == lds_operand_copy::scalar_store_64 && !gfx90a_k1_store64)
+    if (lds_store_64(config.operand_copy) && (!gfx90a_k1_store64 || config.operand_copy != expected->operand_copy))
         return diagnostic{error_code::invalid_configuration, "64-bit LDS stores require a named gfx90a grouped kernel"};
-    if (config.operand_copy != lds_operand_copy::ordinary && config.operand_copy != lds_operand_copy::scalar_store_64) {
+    if (config.operand_copy != lds_operand_copy::ordinary && !lds_store_64(config.operand_copy)) {
         const auto width = lds_copy_bytes(config.operand_copy);
         const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
         const bool complete_vectors = width != 0 &&

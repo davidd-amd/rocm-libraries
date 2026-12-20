@@ -122,6 +122,34 @@ llvm::Value* preshuffled_offset(ir_builder& ir, llvm::Value* free, llvm::Value* 
                         ir.CreateAdd(free_lane_offset, k_lane_offset));
 }
 
+llvm::Value* aligned_operand(ir_builder& ir, const matrix_view& matrix, unsigned elements) {
+    auto* address = ir.CreatePtrToInt(matrix.base, ir.getInt64Ty());
+    auto* base_aligned = ir.CreateICmpEQ(ir.CreateAnd(address, elements * ordinary_element_bytes - 1), ir.getInt64(0));
+    auto* stride_aligned = ir.CreateICmpEQ(ir.CreateAnd(matrix.stride, elements - 1), ir.getInt32(0));
+    return ir.CreateAnd(base_aligned, stride_aligned);
+}
+
+llvm::Value* whole_tile_axis(ir_builder& ir, llvm::Value* tile, unsigned width, llvm::Value* extent) {
+    return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
+}
+
+llvm::Value* complete_k_panel(ir_builder& ir, llvm::Value* start, unsigned depth, llvm::Value* size) {
+    auto* end = ir.CreateAdd(start, ir.getInt64(depth));
+    return ir.CreateICmpULE(end, ir.CreateZExt(size, ir.getInt64Ty()));
+}
+
+void join_operand_fragments(ir_builder& ir, std::vector<llvm::Value*>& selected,
+                            const std::vector<llvm::Value*>& fallback,
+                            llvm::BasicBlock* selected_end, llvm::BasicBlock* fallback_end) {
+    for (unsigned part = 0; part < selected.size(); ++part) {
+        auto*& value = selected[part];
+        auto* phi = ir.CreatePHI(value->getType(), 2);
+        phi->addIncoming(value, selected_end);
+        phi->addIncoming(fallback[part], fallback_end);
+        value = phi;
+    }
+}
+
 prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& config, const extents& size,
                              const traversal& lane, const matrix_view& a, const matrix_view& b,
                              llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
@@ -133,11 +161,12 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
     auto* column_base = ir.CreateMul(lane.tile_y, ir.getInt32(columns));
     auto* wide = ir.getInt64Ty();
     const auto first_element = staging_first_elements(ir, workitem, widths);
-    const bool scalar_store_64 = config.operand_copy == kernel::lds_operand_copy::scalar_store_64;
+    const bool store_64 = kernel::lds_store_64(config.operand_copy);
 
     prefetched_tile tile;
     const auto fetch_matrix = [&](unsigned side, unsigned width, unsigned elements,
-                                  const matrix_view& matrix, llvm::Value* base, llvm::Value* extent) {
+                                  const matrix_view& matrix, llvm::Value* base, llvm::Value* extent,
+                                  bool vector_read = false) {
         const auto elements_per_load = widths[side];
         const auto elements_per_step = config.max_workgroup_size * elements_per_load;
         const bool scalar = elements_per_load == 1;
@@ -197,14 +226,14 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                      ir.getInt32(0), ir.getInt32(0)});
             } else if (scalar) {
                 fragment = load_operand(ir, matrix.base, address, valid, config.operands.encodings[side]);
-            } else if (partial_k || scalar_store_64) {
+            } else if (partial_k || (store_64 && !vector_read)) {
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
                 fragment = llvm::PoisonValue::get(group);
                 for (unsigned element = 0; element < elements_per_load; ++element) {
                     llvm::Value* offset = ir.getInt64(element);
                     auto* element_k = k_in_minor ? ir.CreateAdd(k, offset) : k;
                     auto* in_bounds = ir.CreateICmpULT(element_k, ir.CreateZExt(size.k, wide));
-                    if (scalar_store_64) {
+                    if (store_64) {
                         // A groups four K values in LDS. B groups four columns but reads K-contiguous global rows.
                         auto* element_free = k_in_minor ? free : ir.CreateAdd(free, ir.getInt32(element));
                         in_bounds = ir.CreateAnd(in_bounds, ir.CreateICmpULT(element_free, extent));
@@ -224,7 +253,36 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                 tile[side].push_back(loaded);
         }
     };
-    fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
+    if (config.operand_copy == kernel::lds_operand_copy::wide_a_store_64) {
+        auto* function = ir.GetInsertBlock()->getParent();
+        auto* vector = llvm::BasicBlock::Create(ir.getContext(), "lds.a.vector", function);
+        auto* scalar = llvm::BasicBlock::Create(ir.getContext(), "lds.a.scalar", function);
+        auto* ready = llvm::BasicBlock::Create(ir.getContext(), "lds.a.ready", function);
+        // The effective batch view and K origin must align every four-half read.
+        auto* a_aligned = aligned_operand(ir, a, widths[0]);
+        auto* k_aligned = ir.CreateICmpEQ(ir.CreateAnd(start_k, ir.getInt64(widths[0] - 1)), ir.getInt64(0));
+        auto* full_k = complete_k_panel(ir, start_k, depth, size.k);
+        auto* full_m = whole_tile_axis(ir, lane.tile_x, rows, size.m);
+        ir.CreateCondBr(ir.CreateAnd(ir.CreateAnd(a_aligned, k_aligned), ir.CreateAnd(full_k, full_m)), vector, scalar);
+
+        ir.SetInsertPoint(vector);
+        fetch_matrix(0, depth, rows * depth, a, row_base, size.m, true);
+        auto vector_values = std::move(tile[0]);
+        tile[0].clear();
+        auto* vector_end = ir.GetInsertBlock();
+        ir.CreateBr(ready);
+
+        ir.SetInsertPoint(scalar);
+        fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
+        auto* scalar_end = ir.GetInsertBlock();
+        ir.CreateBr(ready);
+
+        ir.SetInsertPoint(ready);
+        join_operand_fragments(ir, vector_values, tile[0], vector_end, scalar_end);
+        tile[0] = std::move(vector_values);
+    } else {
+        fetch_matrix(0, depth, rows * depth, a, row_base, size.m);
+    }
     fetch_matrix(1, columns, depth * columns, b, column_base, size.n);
     return tile;
 }
@@ -241,8 +299,7 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
     auto* full = llvm::BasicBlock::Create(ir.getContext(), "lds.full.k", function);
     auto* tail = llvm::BasicBlock::Create(ir.getContext(), "lds.partial.k", function);
     auto* ready = llvm::BasicBlock::Create(ir.getContext(), "lds.k.ready", function);
-    auto* end_k = ir.CreateAdd(start_k, ir.getInt64(config.depth_u));
-    ir.CreateCondBr(ir.CreateICmpULE(end_k, ir.CreateZExt(size.k, ir.getInt64Ty())), full, tail);
+    ir.CreateCondBr(complete_k_panel(ir, start_k, config.depth_u, size.k), full, tail);
     ir.SetInsertPoint(full);
     auto complete = load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths);
     auto* full_end = ir.GetInsertBlock();
@@ -252,15 +309,8 @@ prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config
     auto* tail_end = ir.GetInsertBlock();
     ir.CreateBr(ready);
     ir.SetInsertPoint(ready);
-    for (unsigned side = 0; side < complete.size(); ++side) {
-        for (unsigned part = 0; part < complete[side].size(); ++part) {
-            auto*& value = complete[side][part];
-            auto* selected = ir.CreatePHI(value->getType(), 2);
-            selected->addIncoming(value, full_end);
-            selected->addIncoming(partial[side][part], tail_end);
-            value = selected;
-        }
-    }
+    for (unsigned side = 0; side < complete.size(); ++side)
+        join_operand_fragments(ir, complete[side], partial[side], full_end, tail_end);
     return complete;
 }
 
@@ -851,27 +901,16 @@ llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& 
                                    const extents& size, const traversal& lane,
                                    const matrix_view& a, const matrix_view& b,
                                    const staging_widths& widths, bool wide_k_tail) {
-    const auto whole_tile = [&](llvm::Value* tile, unsigned width, llvm::Value* extent) {
-        return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
-    };
-    const auto aligned = [&](const matrix_view& matrix) {
-        const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
-        const auto aligned_elements = copy_elements ? copy_elements : wide_staging_elements;
-        auto* address = ir.CreatePtrToInt(matrix.base, ir.getInt64Ty());
-        auto* base_aligned = ir.CreateICmpEQ(
-            ir.CreateAnd(address, aligned_elements * ordinary_element_bytes - 1), ir.getInt64(0));
-        auto* stride_aligned = ir.CreateICmpEQ(
-            ir.CreateAnd(matrix.stride, aligned_elements - 1), ir.getInt32(0));
-        return ir.CreateAnd(base_aligned, stride_aligned);
-    };
+    const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
+    const auto aligned_elements = copy_elements ? copy_elements : wide_staging_elements;
     // Each active staging step starts at a DepthU boundary, including split-K and stagger.
     auto* whole_k = wide_k_tail ? ir.getTrue()
         : ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(config.depth_u)), ir.getInt32(0));
-    auto* whole_m = whole_tile(lane.tile_x, config.macro_tile[0], size.m);
-    auto* whole_n = whole_tile(lane.tile_y, config.macro_tile[1], size.n);
+    auto* whole_m = whole_tile_axis(ir, lane.tile_x, config.macro_tile[0], size.m);
+    auto* whole_n = whole_tile_axis(ir, lane.tile_y, config.macro_tile[1], size.n);
     // Only the widened operands require an aligned base and stride.
-    auto* aligned_a = widths[0] == 1 ? nullptr : aligned(a);
-    auto* aligned_b = widths[1] == 1 ? nullptr : aligned(b);
+    auto* aligned_a = widths[0] == 1 ? nullptr : aligned_operand(ir, a, aligned_elements);
+    auto* aligned_b = widths[1] == 1 ? nullptr : aligned_operand(ir, b, aligned_elements);
     const auto eligible_operands = [&]() {
         if (aligned_a && aligned_b)
             return ir.CreateAnd(aligned_a, aligned_b);
@@ -934,7 +973,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     if (staging == staging_mode::scalar) {
         auto widths = scalar_widths;
-        if (config.operand_copy == kernel::lds_operand_copy::scalar_store_64) {
+        if (kernel::lds_store_64(config.operand_copy)) {
             constexpr auto k = kernel::contiguous_axis::reduction;
             const auto aligned = [](unsigned bytes) { return bytes % wide_staging_bytes == 0; };
             if (config.operands != kernel::operand_layout{k, k} || config.ab != kernel::ab_format::f16

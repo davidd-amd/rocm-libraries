@@ -73,14 +73,22 @@ struct dispatch_request
 };
 
 struct tensor_panels {
+    static constexpr unsigned panel_bytes = 2 * 32 * 256;
+    static constexpr unsigned bank_bytes = 2 * panel_bytes;
     struct panel { unsigned stride; unsigned remaining; unsigned width; unsigned height; };
+    struct bank_schedule {
+        unsigned issued = 0, waited = 0, wmma = 0;
+        std::array<unsigned, 4> wave_publications{};
+    };
     std::map<std::uint64_t, panel> expected;
+    std::map<std::uint32_t, bank_schedule> schedule;
     std::size_t issues = 0, reads = 0;
     std::array<std::size_t, 8> slice_reads{};
     std::array<std::array<std::size_t, 2>, 8> a_slice_reads{};
     std::size_t a_issues = 0, b_issues = 0;
     unsigned rows = 32;
     bool pair = false;
+    bool double_bank = false;
     bool valid = true;
 };
 
@@ -90,7 +98,7 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
     bool observes_tensor_dma_issue() const override { return true; }
     bool observes_tensor_dma_memory_access() const override { return true; }
     bool observes_memory_routing() const override { return true; }
-    bool observes_before_execute_instruction() const override { return false; }
+    bool observes_before_execute_instruction() const override { return capture.double_bank; }
     bool observes_after_execute_instruction() const override { return false; }
     bool requires_serial_hot_hooks() const override { return true; }
 
@@ -102,13 +110,43 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             capture.valid = false;
             return;
         }
-        const auto offset = issue.lds_ranges.front().address - wf.lds_base();
+        auto offset = issue.lds_ranges.front().address - wf.lds_base();
+        if (capture.double_bank) {
+            auto& schedule = capture.schedule[wf.wg_id()];
+            capture.valid &= offset / tensor_panels::bank_bytes == (schedule.issued / 2) % 2 && wf.wave_in_group() == 0;
+            capture.valid &= schedule.issued < schedule.waited * 2 + 2;
+            ++schedule.issued;
+            offset %= tensor_panels::bank_bytes;
+        }
         if (offset == 0)
             ++capture.b_issues;
-        else if (capture.pair && offset == 16384)
+        else if (capture.pair && offset == tensor_panels::panel_bytes)
             ++capture.a_issues;
         else
             capture.valid = false;
+    }
+
+    void onAmdgpuBeforeExecuteInstruction(std::uint64_t, const rocjitsu::Instruction& inst,
+                                         rocjitsu::amdgpu::Wavefront& wave) override {
+        const std::string_view mnemonic = inst.mnemonic();
+        if (mnemonic == "s_barrier_wait") {
+            ++capture.schedule[wave.wg_id()].wave_publications.at(wave.wave_in_group());
+        }
+        if (wave.wave_in_group() != 0) {
+            capture.valid &= mnemonic != "s_wait_tensorcnt";
+            return;
+        }
+        if (mnemonic.starts_with("v_wmma_f32") || mnemonic == "s_wait_tensorcnt") {
+            auto& schedule = capture.schedule[wave.wg_id()];
+            if (mnemonic == "s_wait_tensorcnt") {
+                capture.valid &= schedule.issued == (schedule.waited + 1) * 2;
+                capture.valid &= schedule.wmma == (schedule.waited == 0 ? 0 : 8);
+                ++schedule.waited;
+                schedule.wmma = 0;
+            } else if (schedule.issued > schedule.waited * 2) {
+                ++schedule.wmma;
+            }
+        }
     }
 
     void onAmdgpuTensorDmaMemoryAccess(const rocjitsu::amdgpu::TensorDmaMemoryAccessObservation& access) override {
@@ -146,9 +184,22 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             return;
         }
         const auto base = wave.lds_base();
+        const auto relative_address = [&](std::uint64_t address) {
+            const auto relative = address - base;
+            if (capture.double_bank) {
+                const auto found = capture.schedule.find(wave.wg_id());
+                if (found != capture.schedule.end()) {
+                    const auto publications = found->second.wave_publications.at(wave.wave_in_group());
+                    capture.valid &= publications != 0 && relative < 2 * tensor_panels::bank_bytes
+                        && relative / tensor_panels::bank_bytes == (publications - 1) % 2;
+                }
+                return relative % tensor_panels::bank_bytes;
+            }
+            return relative;
+        };
         if (a_read) {
-            constexpr unsigned row_bytes = 512, panel_bytes = 16384;
-            const auto first = access.addresses.front() - base - panel_bytes;
+            constexpr unsigned row_bytes = 512, panel_bytes = tensor_panels::panel_bytes;
+            const auto first = relative_address(access.addresses.front()) - panel_bytes;
             if (first >= panel_bytes || (first % 32) != 0) {
                 capture.valid = false;
                 return;
@@ -157,7 +208,7 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             const auto second = (first % 64) / 32;
             ++capture.a_slice_reads[slice][second];
             for (unsigned lane = 0; lane < 32; ++lane) {
-                const auto relative = access.addresses[lane] - base - panel_bytes;
+                const auto relative = relative_address(access.addresses[lane]) - panel_bytes;
                 if (relative >= panel_bytes) {
                     capture.valid = false;
                     continue;
@@ -168,14 +219,14 @@ struct tensor_bounds : rocjitsu::ExecutionPlugin {
             }
             return;
         }
-        const auto slice = (access.addresses.front() - base) / 2048;
+        const auto slice = relative_address(access.addresses.front()) / 2048;
         if (slice >= capture.slice_reads.size()) {
             capture.valid = false;
             return;
         }
         ++capture.slice_reads[slice];
         for (auto address : access.addresses) {
-            const auto offset = address - base;
+            const auto offset = relative_address(address);
             capture.valid &= offset / 2048 == slice && offset % 2048 + 16 <= 2048;
         }
     }
@@ -2834,6 +2885,7 @@ struct grouped_replay_options {
     std::optional<bool> expect_tensor_b = std::nullopt;
     unsigned tensor_panel_rows = 32;
     bool tensor_pair = false;
+    bool tensor_double_bank = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
     std::size_t matrix_allocation_bytes = 0;
 };
@@ -2967,7 +3019,9 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     tensor_panels tensor;
     tensor.rows = options.tensor_panel_rows;
     tensor.pair = options.tensor_pair;
+    tensor.double_bank = options.tensor_double_bank;
     std::size_t expected_panels = 0;
+    std::size_t expected_overlap = 0;
     if (options.expect_tensor_b.value_or(false)) {
         const auto add_panel = [&](std::uint64_t address, unsigned stride, unsigned width, unsigned height) {
             auto [entry, created] = tensor.expected.try_emplace(address, tensor_panels::panel{stride, 0, width, height});
@@ -2994,6 +3048,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                                 add_panel(origin_a, input.stride_a, tensor.rows, 32);
                             }
                             ++expected_panels;
+                            if (options.tensor_double_bank && k != 0)
+                                ++expected_overlap;
                         }
             }
         }
@@ -3113,6 +3169,21 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         if (tensor.pair)
             std::cout << " and " << expected_a_panels << " exact A footprints";
         std::cout << " and compact LDS publications\n";
+        if (tensor.double_bank) {
+            std::size_t overlapping = 0;
+            for (const auto& [_, schedule] : tensor.schedule) {
+                if (schedule.issued != schedule.waited * 2)
+                    throw std::runtime_error("a tensor bank was still in flight at retirement");
+                if (schedule.waited != 0) {
+                    if (!std::ranges::all_of(schedule.wave_publications, [&](auto n) { return n == schedule.waited; }))
+                        throw std::runtime_error("a wave missed a tensor bank publication");
+                    overlapping += schedule.waited - 1;
+                }
+            }
+            if (overlapping != expected_overlap)
+                throw std::runtime_error("wrong number of overlapped tensor bank publications");
+            std::cout << overlapping << " ahead A+B pairs span eight producer WMMA instructions each\n";
+        }
     }
     if (wrong_second_a || wrong_second_bias) {
         const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
@@ -4406,7 +4477,9 @@ int main(int argc, char** argv)
         const std::string_view command(argc >= 5 ? argv[4] : "");
         if (command == "--gfx1250-gridbased-throughput" && (argc == 6 || argc == 7)) {
             const std::string_view route_name(argv[5]);
-            const bool panels = argc == 7 && std::string_view(argv[6]) == "tensor-pair";
+            const std::string_view variant(argc == 7 ? argv[6] : "");
+            const bool double_bank = variant == "tensor-pair-double";
+            const bool panels = variant == "tensor-pair" || double_bank;
             if ((route_name != "packed" && route_name != "external") || (argc == 7 && !panels))
                 throw std::invalid_argument("expected packed or external grouped arguments");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
@@ -4417,7 +4490,7 @@ int main(int argc, char** argv)
                 .verify_record_workspace = true, .operand_padding = profile.writer_slack,
                 .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
                 .expect_tensor_b = panels ? std::optional<bool>{true} : std::nullopt,
-                .tensor_panel_rows = panels ? 256u : 32u, .tensor_pair = panels,
+                .tensor_panel_rows = panels ? 256u : 32u, .tensor_pair = panels, .tensor_double_bank = double_bank,
                 .matrix_allocation_bytes = 0x100000,
             });
             return 0;
@@ -4466,12 +4539,13 @@ int main(int argc, char** argv)
                 k1_bench::gfx1250_gridbased_edge[0],
             };
             const std::string_view variant(argc == 9 ? argv[8] : "exact");
-            const bool tensor_pair = variant == "tensor-pair" || variant == "tensor-pair-high";
+            const bool double_bank = variant == "tensor-pair-double" || variant == "tensor-pair-double-high";
+            const bool tensor_pair = variant == "tensor-pair" || variant == "tensor-pair-high" || double_bank;
             const bool tensor_pair_fixture = variant.starts_with("tensor-pair");
             const bool tensor_depth = variant == "tensor-depth" || variant == "tensor-high-depth" ||
                 variant == "tensor-pair-b" || tensor_pair;
             const bool tensor_high = variant == "tensor-high-b" || variant == "tensor-high-depth" ||
-                variant == "tensor-pair-high";
+                variant == "tensor-pair-high" || variant == "tensor-pair-double-high";
             const bool tensor_exact = variant == "tensor-b" || tensor_depth || tensor_high;
             const bool tensor_native = variant == "tensor-native" || variant == "tensor-pair-native";
             const bool tensor = tensor_exact || tensor_native || variant == "tensor-control" || variant == "tensor-pair-control";
@@ -4520,6 +4594,7 @@ int main(int argc, char** argv)
                     ? std::optional<bool>{tensor_exact} : std::nullopt,
                 .tensor_panel_rows = tensor_depth ? 256u : 32u,
                 .tensor_pair = tensor_pair,
+                .tensor_double_bank = double_bank,
             });
             return 0;
         }
@@ -5053,10 +5128,15 @@ int main(int argc, char** argv)
                 (axes == "kn" || axes == "kk") && (depth == "32" || depth == "64");
             const bool wide = shape == "64x32" && (format == "hhs" || format == "bbs") &&
                 axes == "kk" && depth == "128";
-            if (!narrow && !wide)
-                throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64 "
-                    "or --gfx942-k1-fragmented 64x32 hhs|bbs kk 128");
-            const auto tile = narrow ? std::array{16u, 128u} : std::array{64u, 32u};
+            const bool four_fragments = (shape == "16x256" || shape == "48x256") &&
+                (format == "hhs" || format == "hss" || (format == "bbs" && axes == "kn")) &&
+                (axes == "kn" || axes == "kk") && depth == "32";
+            if (!narrow && !wide && !four_fragments)
+                throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64, "
+                    "64x32 hhs|bbs kk 128, or 16x256|48x256 hhs|hss|bbs kn|kk 32");
+            const auto tile = narrow ? std::array{16u, 128u}
+                : four_fragments ? std::array{shape == "16x256" ? 16u : 48u, 256u}
+                                 : std::array{64u, 32u};
             const auto storage = format == "hhs" ? matrix_storage::f16
                 : format == "hss" ? matrix_storage::f32 : matrix_storage::bf16;
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, std::stoul(argv[8]), storage,
@@ -5147,11 +5227,14 @@ int main(int argc, char** argv)
             check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, aligned_m);
             return 0;
         }
-        if (mode == "--gfx90a-k1-single-bank-lds" && argc == 6) {
+        if ((mode == "--gfx90a-k1-single-bank-lds" || mode == "--gfx90a-k1-single-bank-lds-wide-a") && argc == 6) {
             const std::string_view shape = argv[5];
             if (shape != "128x16" && shape != "16x128")
-                throw std::invalid_argument("expected --gfx90a-k1-single-bank-lds 128x16|16x128");
-            const auto& experiment = shape == "128x16" ? k1_bench::mi210_lds_128x16 : k1_bench::mi210_lds_16x128;
+                throw std::invalid_argument(std::string(mode) + " requires 128x16 or 16x128");
+            const bool wide_a = mode == "--gfx90a-k1-single-bank-lds-wide-a";
+            const auto& experiment = shape == "128x16"
+                ? (wide_a ? k1_bench::mi210_wide_a_128x16 : k1_bench::mi210_lds_128x16)
+                : (wide_a ? k1_bench::mi210_wide_a_16x128 : k1_bench::mi210_lds_16x128);
             const auto& kernel = experiment.kernel;
             const grouped_replay_options options{
                 .mode = grouped_case::gemm, .high_addresses = true, .tile = kernel.tile,
@@ -5161,7 +5244,7 @@ int main(int argc, char** argv)
                 .verify_record_workspace = true, .verify_output_bytes = true,
                 .packet = kernel.packet, .matrix_extent = 16,
                 .wave_fragments = shape == "128x16" ? tensilelite::kernel::fragment_grid{2, 1} : tensilelite::kernel::fragment_grid{1, 2},
-                .matrix_allocation_bytes = 0x80000,
+                .matrix_allocation_bytes = wide_a ? 0x100000u : 0x80000u,
             };
             for (const auto& fixture : experiment.cases) {
                 std::cout << "single-bank-fixture\t" << fixture.name << '\n';

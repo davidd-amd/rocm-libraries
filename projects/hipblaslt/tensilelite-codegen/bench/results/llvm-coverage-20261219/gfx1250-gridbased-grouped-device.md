@@ -101,6 +101,22 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --throughp
 
 Omit `--staging-matrix builds.tsv` to use the two existing `GENERATOR_LTO_OFF` and `GENERATOR_LTO_ON` binaries. Omit `--throughput` to run the original two-workgroup cases. The throughput receipt requires the CPU expected values, output guards and packed or external argument records to match for both the pinned writer and every compiled arm before any timing starts. It verifies both arms again during sampling and after the timed run. For each profile, LTO setting and argument route, `throughput.tsv` reports the median launch time and effective TFLOP/s. All results appear under `timing/` only after the entire selected cohort passes.
 
+## Compare one and two Tensor DMA banks
+
+Configure an additional LTO-off and LTO-on pair with `TL_LLVM_GFX1250_K1_TENSOR_DMA=ab-depth-overlap`. Use the same LLVM SDK and scalar staging configuration as `ab-depth-loop`. Include both options in `builds.tsv` and time the same workloads on the same device.
+
+```sh
+printf '%s\t%s\t%s\n' \
+  tensor-ab-depth-overlap off /absolute/build/ab-depth-overlap-off \
+  tensor-ab-depth-overlap on /absolute/build/ab-depth-overlap-on >> builds.tsv
+
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --throughput --staging-matrix builds.tsv
+```
+
+The second bank allows wave 0 to issue the next A+B transfers before the current bank's eight WMMA steps. The producer waits afterward, then all waves publish the new bank and release the old one. Both modes preserve the same launch packet and arithmetic. The two-bank model run doubles the allocation from 32 to 64 KiB, halves barrier signals from 6,144 to 3,072 and uses the same 1,536 tensor transfers and 768 waits. The packed CPU trace adds 5.0% wave instructions with LTO off and 6.2% with LTO on. The external trace adds 5.0% and 6.2%. Both profiles use 110/109 VGPRs with LTO off/on and execute no lane spills on this fixture. Hardware timing and occupancy remain open.
+
+The optional rocJitsu CTest uses the race plugin and buffer bounds on both argument routes. It checks exact panel addresses, per-wave publication, producer-only waits, mixed and high-address cases, and K tails. Mutations for missing waits, missing publication and early bank reuse must report LDS races. An independently shifted tensor source must fail the numerical or address check.
+
 ## Prepare the pinned writer image
 
 Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The source solution UID is `0uU7R8r7V1mE`.

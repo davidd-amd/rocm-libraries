@@ -399,8 +399,11 @@ struct tensor_panel_copy {
     unsigned height;
 };
 
+enum class tensor_publication { synchronous, begin, finish };
+
 void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm::ArrayRef<tensor_panel_copy> panels,
-                         [[maybe_unused]] wmma_staging staging)
+                         [[maybe_unused]] wmma_staging staging,
+                         [[maybe_unused]] tensor_publication action = tensor_publication::synchronous)
 {
 #if defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) && LLVM_VERSION_MAJOR >= 22
     auto* function = ir.GetInsertBlock()->getParent();
@@ -408,7 +411,13 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
     auto* producer = llvm::BasicBlock::Create(context, "operand.b.tensor.producer", function);
     auto* published = llvm::BasicBlock::Create(context, "operand.b.tensor.published", function);
     // A whole wave issues the asynchronous copy. Other waves bypass the instruction.
-    ir.CreateCondBr(ir.CreateICmpULT(staging.workitem, ir.getInt32(32)), producer, published);
+    auto* workitem = staging.workitem;
+    if (action == tensor_publication::finish) {
+        // The deferred wait has no vector writes to anchor its EXEC mask.
+        // Make the producer decision wave-uniform at this use only.
+        workitem = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_readfirstlane, {ir.getInt32Ty()}, {workitem});
+    }
+    ir.CreateCondBr(ir.CreateICmpULT(workitem, ir.getInt32(32)), producer, published);
     ir.SetInsertPoint(producer);
 
     // Dimension zero is contiguous in both the source and compact LDS panel.
@@ -429,11 +438,13 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
         ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_tensor_load_to_lds_d2, {}, {control, geometry, ir.getInt32(0)});
     }
     // LLVM does not infer the async copy dependency from the integer descriptor.
-    ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_s_wait_tensorcnt, {}, {ir.getInt16(0)});
+    if (action != tensor_publication::begin)
+        ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_s_wait_tensorcnt, {}, {ir.getInt16(0)});
     ir.CreateBr(published);
 
     ir.SetInsertPoint(published);
-    emit_workgroup_barrier(ir, workgroup_memory::lds);
+    if (action != tensor_publication::begin)
+        emit_workgroup_barrier(ir, workgroup_memory::lds);
 #else
     throw std::invalid_argument("gfx1250 Tensor DMA requires the ROCm LLVM 22 SDK");
 #endif
@@ -1125,6 +1136,7 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     auto* word = ir.getInt64Ty();
     const auto depth = staging.tensor_b_panel_k;
     const auto steps = depth / split.matrix_k;
+    const bool overlap = staging.tensor_schedule == tensor_depth_schedule::two_banks;
     auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
     auto* k_limit = ir.CreateZExt(size.k, word);
     auto* last_k = ir.CreateSub(k_limit, ir.getInt64(1));
@@ -1148,39 +1160,92 @@ llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const t
     auto* nonempty = ir.CreateICmpNE(full_blocks, ir.getInt64(0));
     auto* full = ir.CreateAnd(ir.CreateAnd(full_m, full_n), ir.CreateAnd(full_depth, nonempty));
     auto* representable = ir.CreateAnd(fits(last_a, k_limit), fits(last_b, ir.CreateZExt(size.n, word)));
-    ir.CreateCondBr(ir.CreateAnd(full, representable), loop, fallback);
+
+    const auto slots = [&](llvm::Value* index) {
+        auto bank = staging;
+        if (overlap) {
+            auto* number = ir.CreateAnd(index, ir.getInt64(1));
+            auto* offset = ir.CreateMul(number, ir.getInt64(std::uint64_t{depth} *
+                (staging.a_rows + staging.b.panel.columns)));
+            auto* half = ir.getHalfTy();
+            bank.tensor_a_storage = ir.CreateGEP(half, staging.tensor_a_storage, offset);
+            bank.b.panel.storage = ir.CreateGEP(half, staging.b.panel.storage, offset);
+        }
+        return bank;
+    };
+    const auto start_panel = [&](llvm::Value* index, tensor_publication action) {
+        auto* panel_k = emit_full_reduction_k_tile(ir, split, ir.CreateMul(index, ir.getInt64(steps)),
+                                                   ir.getInt64(steps), full_blocks);
+        const tensor_panel_source panel_a{last_a.base, last_a.stride, tile_row, panel_k, depth, staging.a_rows};
+        const tensor_panel_source panel_b{last_b.base, last_b.stride, panel_k, tile_column, staging.b.panel.columns, depth};
+        const auto bank = slots(index);
+        if (!overlap)
+            emit_workgroup_barrier(ir, workgroup_memory::lds);
+        const std::array panels{tensor_copy_to(ir, panel_a, bank.tensor_a_storage),
+                                tensor_copy_to(ir, panel_b, bank.b.panel.storage)};
+        publish_tensor_wmma(ir, panels, bank, action);
+    };
+
+    auto* first = overlap ? block("wmma.depth.first") : loop;
+    ir.CreateCondBr(ir.CreateAnd(full, representable), first, fallback);
+    auto* predecessor = entry;
+    if (overlap) {
+        ir.SetInsertPoint(first);
+        start_panel(ir.getInt64(0), tensor_publication::synchronous);
+        predecessor = ir.GetInsertBlock();
+        ir.CreateBr(loop);
+    }
 
     ir.SetInsertPoint(loop);
     auto* index = ir.CreatePHI(word, 2, "wmma.depth.index");
-    index->addIncoming(ir.getInt64(0), entry);
+    index->addIncoming(ir.getInt64(0), predecessor);
     auto* acc_type = llvm::FixedVectorType::get(ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.size());
     auto* accumulator = ir.CreatePHI(acc_type, 2, "wmma.depth.accumulator");
-    accumulator->addIncoming(llvm::Constant::getNullValue(acc_type), entry);
-    auto* panel_k = emit_full_reduction_k_tile(ir, split, ir.CreateMul(index, ir.getInt64(steps)),
-                                               ir.getInt64(steps), full_blocks);
-    const tensor_panel_source panel_a{last_a.base, last_a.stride, tile_row, panel_k, depth, staging.a_rows};
-    const tensor_panel_source panel_b{last_b.base, last_b.stride, panel_k, tile_column, staging.b.panel.columns, depth};
-    emit_workgroup_barrier(ir, workgroup_memory::lds);
-    const std::array panels{tensor_copy_to(ir, panel_a, staging.tensor_a_storage),
-                            tensor_copy_to(ir, panel_b, staging.b.panel.storage)};
-    publish_tensor_wmma(ir, panels, staging);
+    accumulator->addIncoming(llvm::Constant::getNullValue(acc_type), predecessor);
+    llvm::Value* next = nullptr;
+    llvm::Value* more = nullptr;
+    if (overlap) {
+        next = ir.CreateAdd(index, ir.getInt64(1));
+        more = ir.CreateICmpULT(next, full_blocks);
+        auto* prefetch_next = block("wmma.depth.prefetch");
+        auto* consume = block("wmma.depth.consume");
+        ir.CreateCondBr(more, prefetch_next, consume);
+        ir.SetInsertPoint(prefetch_next);
+        start_panel(next, tensor_publication::begin);
+        ir.CreateBr(consume);
+        ir.SetInsertPoint(consume);
+    } else {
+        start_panel(index, tensor_publication::synchronous);
+    }
 
-    // The slot stays readable throughout the block, so only the accumulator
-    // crosses the loop backedge. LLVM schedules the eight independent LDS pairs.
+    // A prefetched pair writes the other bank while the waves read this bank.
+    const auto bank = slots(index);
     llvm::Value* updated = accumulator;
     for (unsigned step = 0; step < steps; ++step) {
         auto* local_k = ir.getInt64(step * split.matrix_k);
         wmma_operand_fragments fragments{
-            read_published_wmma_a(ir, lane, {staging.tensor_a_storage, depth, 0}, tile_row, local_k),
-            read_published_wmma_b(ir, lane, tile_column, wave_column, staging, local_k),
+            read_published_wmma_a(ir, lane, {bank.tensor_a_storage, depth, 0}, tile_row, local_k),
+            read_published_wmma_b(ir, lane, tile_column, wave_column, bank, local_k),
         };
         updated = update_wmma_fragments(ir, lane, fragments, updated);
     }
-    auto* next = ir.CreateAdd(index, ir.getInt64(1));
     auto* loop_end = ir.GetInsertBlock();
-    index->addIncoming(next, loop_end);
-    accumulator->addIncoming(updated, loop_end);
-    ir.CreateCondBr(ir.CreateICmpULT(next, full_blocks), loop, done);
+    if (overlap) {
+        auto* complete = block("wmma.depth.complete");
+        ir.CreateCondBr(more, complete, done);
+        ir.SetInsertPoint(complete);
+        // This publishes the new bank and proves the old bank is free to reuse.
+        publish_tensor_wmma(ir, {}, staging, tensor_publication::finish);
+        auto* published = ir.GetInsertBlock();
+        index->addIncoming(next, published);
+        accumulator->addIncoming(updated, published);
+        ir.CreateBr(loop);
+    } else {
+        next = ir.CreateAdd(index, ir.getInt64(1));
+        index->addIncoming(next, loop_end);
+        accumulator->addIncoming(updated, loop_end);
+        ir.CreateCondBr(ir.CreateICmpULT(next, full_blocks), loop, done);
+    }
 
     ir.SetInsertPoint(fallback);
     // Preserve the former per-step eligibility for edges, tails and addresses
@@ -1204,7 +1269,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch,
                                            bool full_block_addressing, bool full_depth_only, wmma_tile a_panel)
 {
-    if (staging.tensor_depth_loop)
+    if (staging.tensor_schedule != tensor_depth_schedule::guarded_steps)
         return emit_wmma_depth_panels(ir, size, lane, a, b, split, staging, prefetch);
     if (!staging.wide_a || !staging.b.active() || (split.depth_u != split.matrix_k && !full_depth_only))
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);

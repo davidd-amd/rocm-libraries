@@ -1191,68 +1191,91 @@ def verify_gfx942_kk_gridbased_aliases(args, work, full, reference):
 
 def verify_gfx942_fragmented_catalog(args, work, full, reference):
     base = (full.split("Solutions:", 1)[0].replace("DestDataType: 0", "DestDataType: 4")
-            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
-            .replace("MIWaveTile: [1, 1]", "MIWaveTile: [1, 2]"))
+            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
     path = work / "gfx942-k1-fragmented-kn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     cases = (
-        (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True),
-        (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True),
-        (71, "0uR2vqVXSXUQ", "bf16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True),
-        (73, "0uR2vqVXOtLP", "bf16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True),
-        (1444, "0uR2vqb4ziYS", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
-        (1450, "0uR2vqb5jFvf", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
-        (1561, "0uR2vqb0Pi7P", "f16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True),
-        (1658, "0uR2vqaz7zpm", "f16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True),
-        (1000, "0uR2vqUrdPWg", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
-        (1006, "0uR2vqUruoSX", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
-        (1117, "0uR2vqUoA0Vy", "bf16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True),
-        (1214, "0uR2vqUkQPhD", "bf16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True),
-        (497, "0uR2vqbnAPfh", "f16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True),
-        (814, "0uR2vqbVO9nO", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True),
-        (896, "0uR2vqbRafIY", "f16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True),
-        (751, "0uR2vqbYbv91", "f16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True),
-        (813, "0uR2vqbV9CjI", "f16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True),
-        (53, "0uR2vqVZBLQO", "bf16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True),
-        (370, "0uR2vqVI5UMb", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True),
-        (452, "0uR2vqVDwUcy", "bf16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True),
-        (307, "0uR2vqVL86uZ", "bf16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True),
-        (369, "0uR2vqVI6Fi6", "bf16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True),
-        (125, "0uR2vqc8bWmB", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False),
-        (295, "0uR2vqby2OuY", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False),
-        (125, "0uR2vqd55edw", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False),
-        (295, "0uR2vqczaf7l", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False),
-        (119, "0uR2vqwW1tzq", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False),
-        (281, "0uR2vqwI49FG", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False),
-        (119, "0uR2vqy8cxev", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False),
-        (281, "0uR2vqy4UQhf", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False),
-        (803, "0uR2vqvfaYm9", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True),
-        (359, "0uR2vqiBcpXf", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True),
+        (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True, 2),
+        (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True, 2),
+        (71, "0uR2vqVXSXUQ", "bf16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True, 2),
+        (73, "0uR2vqVXOtLP", "bf16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True, 2),
+        (1444, "0uR2vqb4ziYS", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True, 2),
+        (1450, "0uR2vqb5jFvf", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True, 2),
+        (1561, "0uR2vqb0Pi7P", "f16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True, 2),
+        (1658, "0uR2vqaz7zpm", "f16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True, 2),
+        (1000, "0uR2vqUrdPWg", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True, 2),
+        (1006, "0uR2vqUruoSX", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True, 2),
+        (1117, "0uR2vqUoA0Vy", "bf16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True, 2),
+        (1214, "0uR2vqUkQPhD", "bf16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True, 2),
+        (497, "0uR2vqbnAPfh", "f16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True, 2),
+        (814, "0uR2vqbVO9nO", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True, 2),
+        (896, "0uR2vqbRafIY", "f16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True, 2),
+        (751, "0uR2vqbYbv91", "f16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True, 2),
+        (813, "0uR2vqbV9CjI", "f16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True, 2),
+        (53, "0uR2vqVZBLQO", "bf16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True, 2),
+        (370, "0uR2vqVI5UMb", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True, 2),
+        (452, "0uR2vqVDwUcy", "bf16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True, 2),
+        (307, "0uR2vqVL86uZ", "bf16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True, 2),
+        (369, "0uR2vqVI6Fi6", "bf16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True, 2),
+        (125, "0uR2vqc8bWmB", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False, 2),
+        (295, "0uR2vqby2OuY", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False, 2),
+        (125, "0uR2vqd55edw", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False, 2),
+        (295, "0uR2vqczaf7l", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False, 2),
+        (119, "0uR2vqwW1tzq", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False, 2),
+        (281, "0uR2vqwI49FG", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False, 2),
+        (119, "0uR2vqy8cxev", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False, 2),
+        (281, "0uR2vqy4UQhf", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False, 2),
+        (803, "0uR2vqvfaYm9", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True, 2),
+        (359, "0uR2vqiBcpXf", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True, 2),
+        (1548, "0uR2vqb2447H", "f16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1562, "0uR2vqb1MSFN", "f16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1665, "0uR2vqayY3Pu", "f16", 16, 256, 32, 0, 0, 54400, 2, 1, "kn", 8, True, 4),
+        (1666, "0uR2vqayXjbj", "f16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1673, "0uR2vqaxnsTR", "f16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1104, "0uR2vqUngkDU", "bf16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1118, "0uR2vqUnbXoI", "bf16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1221, "0uR2vqUkjAoc", "bf16", 16, 256, 32, 0, 0, 54400, 2, 1, "kn", 8, True, 4),
+        (1222, "0uR2vqUkLWB1", "bf16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (1229, "0uR2vqUkopBi", "bf16", 16, 256, 32, 0, 4, 54400, 2, 1, "kn", 8, True, 4),
+        (190, "0uR2vqc3YQxI", "f16", 16, 256, 32, 0, 0, 54400, 2, 1, "kn", 8, False, 4),
+        (190, "0uR2vqd2aOOJ", "f32", 16, 256, 32, 0, 0, 54400, 2, 1, "kn", 8, False, 4),
+        (184, "0uR2vqwQDvl6", "f16", 16, 256, 32, 0, 0, 54400, 2, 1, "kk", 4, False, 4),
+        (184, "0uR2vqy7XTav", "f32", 16, 256, 32, 0, 0, 54400, 2, 1, "kk", 4, False, 4),
+        (186, "0uR2vqwQ3PNw", "f16", 48, 256, 32, 0, 0, 56576, 2, 1, "kk", 4, False, 4),
+        (186, "0uR2vqy83a63", "f32", 48, 256, 32, 0, 0, 56576, 2, 1, "kk", 4, False, 4),
+        (1226, "0uR2vqUkk9tx", "bf16", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, True, 4),
+        (192, "0uR2vqc382Ld", "f16", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, False, 4),
+        (1670, "0uR2vqax5xKx", "f16", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, True, 4),
+        (192, "0uR2vqd3EgpU", "f32", 48, 256, 32, 0, 0, 56576, 2, 1, "kn", 8, False, 4),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
-         lds, read_a, single_lds, axes, read_b, multiple_buffer) in cases:
+         lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:
         bf16 = precision == "bf16"
         header = (base.replace("DataType: 4", "DataType: 7").replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]")
                   if bf16 else base)
         if precision == "f32":
             header = header.replace("DestDataType: 4", "DestDataType: 0").replace(
                 "BetaOnlyUseBias: false", "BetaOnlyUseBias: true")
+        row_fragments = 3 if (rows, columns) == (48, 256) else 1
+        wave_tile = f"[{row_fragments}, {column_fragments}]"
         b_axis = "K" if axes == "kk" else "N"
         b_indices = "[3, 1, 2]" if b_axis == "K" else "[1, 3, 2]"
         header = (header.replace("DepthU: 64", f"DepthU: {depth}")
                   .replace("GlobalReadVectorWidthA: 8", f"GlobalReadVectorWidthA: {read_a}")
                   .replace("GlobalReadVectorWidthB: 8", f"GlobalReadVectorWidthB: {read_b}")
-                  .replace("IndexAssignmentsB: [1, 3, 2]", f"IndexAssignmentsB: {b_indices}"))
+                  .replace("IndexAssignmentsB: [1, 3, 2]", f"IndexAssignmentsB: {b_indices}")
+                  .replace("MIWaveTile: [1, 1]", f"MIWaveTile: {wave_tile}"))
         accumulation = "MultipleBuffer" if multiple_buffer else "null"
         arch_vgpr = str(multiple_buffer).lower()
-        workgroup_y = 256 // rows
-        wave_group = f"[{rows // 16}, {columns // 32}]"
+        workgroup_x = rows // row_fragments
+        workgroup_y = 256 // workgroup_x
+        wave_group = f"[{workgroup_x // 16}, {columns // (16 * column_fragments)}]"
         fixture = header + f"""Solutions:
 - SolutionIndex: {index}
   SolutionUID: {uid}
   MacroTile0: {rows}
   MacroTile1: {columns}
-  WorkGroup: [{rows}, {workgroup_y}, 1]
+  WorkGroup: [{workgroup_x}, {workgroup_y}, 1]
   NumThreads: 256
   MIWaveGroup: {wave_group}
   SourceSwap: true
@@ -1288,15 +1311,16 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
                     "args": [{**field, "value_type": precision} if field["name"] in fields else field
                              for field in reference["args"]]}
         verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942", ab_type="bf16" if bf16 else "f16",
-                         matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None)
+                         matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None,
+                         require_spill_free=column_fragments == 4)
         for bad_abi in ("standalone-v3-104", "universal-v2"):
             failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
             if failed.returncode == 0 or refused.exists():
                 raise ValueError(f"gfx942 fragmented row {index} admitted {bad_abi}")
         different_depth = 32 if depth == 64 else 64
         mutations = ((uid, "unsupported"),
-                              (f"WorkGroup: [{rows}, {workgroup_y}, 1]", f"WorkGroup: [{rows}, {2 * workgroup_y}, 1]"),
-                              ("MIWaveTile: [1, 2]", "MIWaveTile: [1, 1]"),
+                              (f"WorkGroup: [{workgroup_x}, {workgroup_y}, 1]", f"WorkGroup: [{workgroup_x}, {2 * workgroup_y}, 1]"),
+                              (f"MIWaveTile: {wave_tile}", "MIWaveTile: [1, 1]"),
                               (f"MIWaveGroup: {wave_group}", "MIWaveGroup: [1, 1]"), ("NumThreads: 256", "NumThreads: 512"),
                               ("WorkGroupMapping: 1", "WorkGroupMapping: 8"), ("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8"),
                               (f"DepthU: {depth}", f"DepthU: {different_depth}"),

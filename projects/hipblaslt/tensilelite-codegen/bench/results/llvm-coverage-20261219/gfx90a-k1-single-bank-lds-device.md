@@ -71,6 +71,18 @@ WRITE64=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
 
 The new configuration regenerates and checks its pinned image for each shape and LTO mode. The four-arm comparison uses a 12-round cycle with balanced arm positions and predecessors. Every image must pass both routes before timing, and results publish after the per-sample checks and postcheck. Omitting `WRITE64` selects the original three-arm recipe.
 
+## Compare guarded 64-bit A loads
+
+Set `WIDE_A=1` to compare native, default two-bank LLVM, scalar-global single-bank `write64`, and guarded wide-A `write64`. The shared benchmark verifies both routes for each arm and both LTO builds. This mode times K128 and K256 separately. Each aligned launch contains eight records and 256 workgroups.
+
+```bash
+WIDE_A=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+WIDE_A=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+Use one comparison option at a time. Omitting both options selects the three-arm LDS comparison. Use `WRITE64=1` for the original four-arm comparison that includes scalar single-bank LDS. See the [wide-A CPU evidence](gfx90a-k1-wide-a-write64.md) for eligibility, wave counts and resource metadata.
+
 ## Local evidence
 
 The strict HIP host build used real ROCm headers and libraries. Freshly rebuilt native code objects matched the pinned hashes. Both LLVM arms repeated exactly through assembly and link for each shape and LTO mode. Bounds-checked rocJitsu replay ran both freshly rebuilt native images and all eight LLVM images with the same logical fixtures, 104-CU workgroup word and both launch routes. It checked 26,740 and 25,844 asymmetric outputs for the two shapes, plus 524,288 aligned outputs per image and route. All results and padding matched the independent CPU GEMM. The HIP mock asserted launch packet bytes, record sizes, workgroup indices and FP16 output bytes. In six-round mock runs all arms appeared twice in each position and all six directed inside-round predecessor pairs appeared twice. Injecting a wrong output in preflight, during a sample or during postflight prevented any samples from being published. Mock event times only exercise the host control flow.
