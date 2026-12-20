@@ -436,6 +436,10 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split4-depth128-a-free-b-k")
             return emit(app::k0_stream_k_split4_a_free_b_k_request);
         if(config=="k0-160x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_bf16_request);
+        const auto stream_k_bbs = std::ranges::find(app::k0_stream_k_bbs_requests, config,
+                                                   &app::named_stream_k_bbs_request::name);
+        if (stream_k_bbs != app::k0_stream_k_bbs_requests.end())
+            return emit(stream_k_bbs->request);
         if(config=="k0-64x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_64x32_bf16_request);
         if(config=="k0-128x32-sk5-split4-depth128-bf16") return emit(app::k0_stream_k_split4_128x32_bf16_request);
         if(config=="k0-128x32-sk5-split4-depth128-bf16-workspace-quad")

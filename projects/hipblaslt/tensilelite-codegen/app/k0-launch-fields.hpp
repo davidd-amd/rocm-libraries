@@ -131,12 +131,15 @@ inline constexpr auto stream_k_bf16_launch_argument_layout =
     stream_k_argument_layout(codegen::Value::BF16Pointer, codegen::Value::F32Pointer);
 inline constexpr auto stream_k_hhs_launch_argument_layout =
     stream_k_argument_layout(codegen::Value::F16Pointer, codegen::Value::F16Pointer);
+inline constexpr auto stream_k_bbs_launch_argument_layout =
+    stream_k_argument_layout(codegen::Value::BF16Pointer, codegen::Value::BF16Pointer);
 inline constexpr std::size_t stream_k_workspace_index = stream_k_word_index + stream_k_words.size() + 2;
 static_assert(stream_k_launch_argument_layout.slots[stream_k_word_index].offset == 72);
 static_assert(stream_k_launch_argument_layout.slots[stream_k_workspace_index].offset == 104);
 static_assert(stream_k_launch_argument_layout.segment_bytes == 216);
 static_assert(stream_k_bf16_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
 static_assert(stream_k_hhs_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
+static_assert(stream_k_bbs_launch_argument_layout.segment_bytes == stream_k_launch_argument_layout.segment_bytes);
 static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_flags_index].offset == 64);
 static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_workspace_index + 1].offset == 112);
 static_assert(stream_k_hhs_launch_argument_layout.slots[stream_k_workspace_index + 2].offset == 120);

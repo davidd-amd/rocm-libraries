@@ -1009,7 +1009,7 @@ llvm::Value* wide_staging_eligible(ir_builder& ir, const kernel::configuration& 
 }
 
 llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& config,
-                               const OrdinaryLdsLayout& layout, const extents& size,
+                               kernel::target processor, const OrdinaryLdsLayout& layout, const extents& size,
                                const traversal& lane, const matrix_view& a, const matrix_view& b,
                                const split_plan& split, llvm::Value* workitem,
                                kernel::global_read_prefetch mode, staging_mode staging,
@@ -1062,8 +1062,11 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         if (kernel::lds_store_64(config.operand_copy)) {
             constexpr auto k = kernel::contiguous_axis::reduction;
             const auto aligned = [](unsigned bytes) { return bytes % wide_staging_bytes == 0; };
+            const bool gfx942_paired_depth128 = processor == kernel::target::gfx942 && paired_lds_reads(config)
+                && config.depth_u == 128 && config.macro_tile == std::array{64u, 48u}
+                && config.wave_fragments == kernel::fragment_grid{1, 3};
             if (config.operands != kernel::operand_layout{k, k} || config.ab != kernel::ab_format::f16
-                || split.matrix_k != 16 || config.depth_u != 64 || layout.banks != 1
+                || split.matrix_k != 16 || (config.depth_u != 64 && !gfx942_paired_depth128) || layout.banks != 1
                 || mode != kernel::global_read_prefetch::two_blocks_ahead || publication != lds_publication::normal
                 || layout.b_xor_shift || !aligned(layout.tensor_stride_bytes)
                 || !std::ranges::all_of(layout.padding_intervals, aligned)

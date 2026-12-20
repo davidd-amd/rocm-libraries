@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -114,6 +115,7 @@ struct verification_case {
     block_depth depth = block_depth::k128;
     fixture_epilogue epilogue = fixture_epilogue::alpha_beta;
     workspace_alignment workspace = workspace_alignment::align16;
+    std::optional<unsigned> split_tail_tiles = std::nullopt;
 };
 
 constexpr unsigned workspace_front_guard(const verification_case& test)
@@ -208,6 +210,15 @@ inline constexpr catalog_profile row180_32x64_hss_kn{
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
     }, scalar_32x64};
 
+inline constexpr catalog_profile row181_mixed_bbs_kn{
+    4, std::array{
+        verification_case{{"mixed-four-part-batched-edges", 65, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          9, fixture_data::cancellation, block_depth::k128, fixture_epilogue::alpha_beta,
+                          workspace_alignment::align16, 5},
+        verification_case{{"mixed-four-part-workspace-markers", 193, 35, 512, 1, 0, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::workspace_markers, block_depth::k128, fixture_epilogue::alpha_beta,
+                          workspace_alignment::align16, 5},
+    }, scalar_32x32, {tensilelite::codegen::k0_output_format::bf16, tensilelite::kernel::cd_format::bf16}};
 inline constexpr catalog_profile row181{
     4, std::array{
         verification_case{{"row181-aligned", 64, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
@@ -315,6 +326,8 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row180_32x64_hss_kn;
     if (row == "181")
         return &row181;
+    if (row == "181-mixed-bbs-kn")
+        return &row181_mixed_bbs_kn;
     return nullptr;
 }
 
@@ -324,14 +337,18 @@ constexpr unsigned block_count(unsigned k, block_depth depth)
     return k / block + (k % block != 0);
 }
 
-constexpr auto split_schedule(unsigned k, block_depth depth, unsigned tiles, unsigned parts, unsigned workgroups)
+constexpr auto split_schedule(unsigned k, block_depth depth, unsigned tiles, unsigned parts, unsigned workgroups,
+                              std::optional<unsigned> split_tail_tiles = std::nullopt)
 {
     const auto iterations = block_count(k, depth);
+    const auto split_tiles = split_tail_tiles.value_or(tiles);
     return tensilelite::stream_k::dynamic_words{
-        iterations, tiles * parts, tensilelite::stream_k::hybrid_dynamic | tiles,
+        iterations, (tiles - split_tiles) + split_tiles * parts, tensilelite::stream_k::hybrid_dynamic | split_tiles,
         parts, iterations / parts, workgroups,
     };
 }
+static_assert(split_schedule(513, block_depth::k128, 12, 4, 9, 5).total_items == 27);
+static_assert(split_schedule(512, block_depth::k128, 14, 4, 11, 5).total_items == 29);
 
 constexpr std::array<unsigned, 2> part_range(unsigned k, unsigned parts, unsigned part, block_depth depth)
 {
@@ -476,13 +493,14 @@ inline problem make_problem(const verification_case& test, matrix_formats format
         set_workspace_markers(input, test.depth, formats.output == cd_format::f16 ? 0x1p-4f : 1.0f, operands);
     if (formats.inputs == k0_output_format::bf16)
         encode_bf16_inputs(input);
-    if (formats.output == cd_format::f16) {
+    if (formats.output != cd_format::f32) {
         args.beta = 0.5f;
+        const auto unit = formats.output == cd_format::bf16 ? 0x1.02p0f : 0x1.004p0f;
         for (unsigned batch = 0; batch < args.batches; ++batch)
             for (unsigned col = 0; col < args.n; ++col)
                 for (unsigned row = 0; row < args.m; ++row)
                     input.c[batch * args.batch_c + col * args.stride_c + row] =
-                        row % 2 == 0 ? 0x1.004p0f : -0x1.004p0f;
+                        row % 2 == 0 ? unit : -unit;
     }
     return input;
 }
@@ -493,16 +511,17 @@ public:
     split_reference(const problem& input, unsigned parts, const verification_case& test,
                     tensilelite::codegen::k0_output_format format = tensilelite::codegen::k0_output_format::f16,
                     operand_layout operands = {})
-        : parts_(parts),
+        : parts_(parts), ranges_(parts + test.split_tail_tiles.has_value()),
           rows_(test.inputs == fixture_data::workspace_markers ? input.args.m
                 : test.inputs == fixture_data::cancellation ? 2 : 9),
           cols_(test.inputs == fixture_data::workspace_markers ? input.args.n
                 : test.inputs == fixture_data::cancellation ? 1 : 11),
-          partials_(input.args.batches * parts_ * rows_ * cols_) {
+          partials_(input.args.batches * ranges_ * rows_ * cols_) {
         const auto& args = input.args;
         for (unsigned batch = 0; batch < args.batches; ++batch)
-            for (unsigned part = 0; part < parts_; ++part) {
-                const auto [begin, end] = part_range(args.k, parts_, part, test.depth);
+            for (unsigned part = 0; part < ranges_; ++part) {
+                const auto [begin, end] = part == parts_ ? std::array{0u, args.k}
+                                                         : part_range(args.k, parts_, part, test.depth);
                 for (unsigned row = 0; row < rows_; ++row)
                     for (unsigned col = 0; col < cols_; ++col) {
                         float sum = 0;
@@ -520,10 +539,11 @@ public:
         return partials_[index(batch, part, row, col)];
     }
 
-    float output(const problem& input, unsigned batch, unsigned row, unsigned col) const {
-        float sum = partial(batch, 0, row, col);
-        for (unsigned part = 1; part < parts_; ++part)
-            sum += partial(batch, part, row, col);
+    float output(const problem& input, unsigned batch, unsigned row, unsigned col, bool whole = false) const {
+        float sum = partial(batch, whole ? parts_ : 0, row, col);
+        if (!whole)
+            for (unsigned part = 1; part < parts_; ++part)
+                sum += partial(batch, part, row, col);
         const auto& args = input.args;
         const auto c = input.c[batch * args.batch_c + col * args.stride_c + row];
         return args.alpha * sum + args.beta * c;
@@ -531,10 +551,10 @@ public:
 
 private:
     unsigned index(unsigned batch, unsigned part, unsigned row, unsigned col) const {
-        return ((batch * parts_ + part) * rows_ + row % rows_) * cols_ + col % cols_;
+        return ((batch * ranges_ + part) * rows_ + row % rows_) * cols_ + col % cols_;
     }
 
-    unsigned parts_, rows_, cols_;
+    unsigned parts_, ranges_, rows_, cols_;
     std::vector<float> partials_;
 };
 
@@ -552,7 +572,8 @@ inline epilogue_fixture make_epilogue(problem& input, const split_reference& spl
 }
 
 inline float expected_output(const problem& input, const split_reference& split,
-                             const epilogue_fixture* epilogue, std::size_t slot)
+                             const epilogue_fixture* epilogue, std::size_t slot,
+                             launch_geometry tile = geometry, unsigned whole_tiles = 0)
 {
     const auto& args = input.args;
     const auto batch = static_cast<unsigned>(slot / args.batch_d);
@@ -561,13 +582,16 @@ inline float expected_output(const problem& input, const split_reference& split,
     const auto row = static_cast<unsigned>(in_batch % args.stride_d);
     if (row >= args.m || col >= args.n)
         return unwritten;
-    return epilogue ? epilogue->expected[slot] : split.output(input, batch, row, col);
+    const auto tiles_m = (args.m + tile.rows - 1) / tile.rows;
+    const auto tiles_n = (args.n + tile.columns - 1) / tile.columns;
+    const auto tile_id = (batch * tiles_n + col / tile.columns) * tiles_m + row / tile.rows;
+    return epilogue ? epilogue->expected[slot] : split.output(input, batch, row, col, tile_id < whole_tiles);
 }
 
 inline auto pack_case(const launch_args& args, const verification_case& test, unsigned parts,
                       unsigned tile_count, std::uint64_t flags, std::uint64_t workspace)
 {
-    const auto schedule = split_schedule(args.k, test.depth, tile_count, parts, test.grid);
+    const auto schedule = split_schedule(args.k, test.depth, tile_count, parts, test.grid, test.split_tail_tiles);
     return pack_launch(args, std::as_bytes(std::span(&schedule, 1)), test.grid,
                        tensilelite::stream_k::gfx950_xcc_mapping, flags, workspace);
 }

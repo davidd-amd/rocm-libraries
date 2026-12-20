@@ -281,7 +281,7 @@ struct buffer_bounds : rocjitsu::ExecutionPlugin
     struct bad_access {
         std::uint64_t address;
         std::uint64_t bytes;
-        std::string_view operation;
+        std::string operation;
     };
 
     buffer_bounds() : ExecutionPlugin("gemm-buffer-bounds") {}
@@ -314,7 +314,7 @@ struct buffer_bounds : rocjitsu::ExecutionPlugin
                         && address - span.address <= span.size - bytes;
                 };
                 if (std::ranges::none_of(buffers, fits))
-                    violation = bad_access{address, bytes, access.mnemonic};
+                    violation = bad_access{address, bytes, std::string(access.mnemonic)};
             }
         }
     }
@@ -448,8 +448,8 @@ void simulate(const char* profile, const auto& run,
                 ", compute packets=" + std::to_string(processor->dispatched_count() - previous_dispatches) +
                 ", simulator exit=" + engine.last_exit().message + ", symbol=" + std::string(request.symbol));
         if (bounds && bounds->violation) {
-            const auto [address, bytes, op] = *bounds->violation;
-            throw std::runtime_error(std::string(op) + " requested " + std::to_string(bytes) +
+            const auto& [address, bytes, op] = *bounds->violation;
+            throw std::runtime_error(op + " requested " + std::to_string(bytes) +
                                      " bytes outside uploaded buffers at " + std::to_string(address));
         }
         if (bounds && request.expect_no_memory && bounds->requests != 0)
@@ -1148,7 +1148,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                                 matrix_storage input = matrix_storage::f16,
                                 matrix_storage output = matrix_storage::f32,
                                 operand_layout operands = {},
-                                bool misaligned_workspace = false)
+                                bool misaligned_workspace = false, bool null_c = false,
+                                float null_beta = 0.0f, bool mixed_contract_rejections = false)
 {
     namespace stream_k = tensilelite::stream_k;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
@@ -1162,7 +1163,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     const unsigned front_guard = partials == 4 ? 32 + misaligned_workspace : 0;
     const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
     constexpr auto flags_address = k0_bench::stream_k::flag_address;
-    enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace, three_parts };
+    enum class change { none, mixed_tiles, wrong_items, k_blocks, grid, workspace, three_parts, missing_mode };
     struct fixture {
         k0_bench::workload problem;
         unsigned grid;
@@ -1271,7 +1272,30 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     };
     const auto marker_cases = input == matrix_storage::bf16 ? std::span<const fixture>(bf16_marker_profile)
                                                            : std::span<const fixture>(marker_profile);
-    const auto cases = workspace_markers ? marker_cases
+    constexpr fixture four_part_mixed_cases[]{
+        {{"mixed-four-part-batched-edges", 65, 35, 513, 2, 0, 0, 0, 0, 2, 0.5f}, 9, true,
+         change::none, 5, stream_k::dynamic_words{5, 27, 0x40000005, 4, 1, 9}},
+    };
+    constexpr fixture four_part_mixed_markers[]{
+        {{"mixed-four-part-workspace-markers", 193, 35, 512, 1, 0, 4, 0, 0, 2, 0.5f}, 11, false,
+         change::none, 5, stream_k::dynamic_words{4, 29, 0x40000005, 4, 1, 11}},
+    };
+    constexpr fixture four_part_mixed_rejections[]{
+        {{"mixed-four-part-wrong-item-count", 65, 35, 513, 2}, 9, false, change::wrong_items, 5},
+        {{"mixed-four-part-wrong-block-count", 65, 35, 513, 2}, 9, false, change::k_blocks, 5},
+        {{"mixed-four-part-missing-workspace", 65, 35, 513, 2}, 9, false, change::workspace, 5},
+        {{"mixed-four-part-wrong-part-count", 65, 35, 513, 2}, 9, false, change::three_parts, 5},
+        {{"mixed-four-part-missing-mode", 65, 35, 513, 2}, 9, false, change::missing_mode, 5},
+        {{"mixed-four-part-all-whole", 65, 35, 513, 2}, 9, false, change::none, 0},
+        {{"mixed-four-part-all-split", 65, 35, 513, 2}, 9, false, change::none, 12},
+    };
+    auto mixed_four_cases = std::span<const fixture>(four_part_mixed_cases);
+    if (workspace_markers)
+        mixed_four_cases = four_part_mixed_markers;
+    else if (mixed_contract_rejections)
+        mixed_four_cases = four_part_mixed_rejections;
+    const auto cases = mixed && partials == 4 ? mixed_four_cases
+        : workspace_markers ? marker_cases
         : profile_aligned ? std::span<const fixture>(aligned_profile)
         : mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
@@ -1291,7 +1315,9 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles, host_schedule] : cases) {
         auto data = k0_bench::stream_k::make_operand_problem(workload, operands);
         auto& args = data.args;
-        if (output == matrix_storage::f16)
+        if (null_c)
+            args.beta = null_beta;
+        else if (output != matrix_storage::f32)
             args.beta = 0.5f;
         const auto iterations = (args.k + depth_u - 1) / depth_u;
         const auto block_range = [&](unsigned part) {
@@ -1312,7 +1338,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         args.groups = tiles;
         args.a = a_base;
         args.b = b_base;
-        args.c = c_base;
+        args.c = null_c ? 0 : c_base;
         args.d = d_base + guard_bytes;
         const auto a_index = [&](unsigned batch, unsigned row, unsigned k) {
             return k0_bench::stream_k::a_index(args, operands, batch, row, k);
@@ -1389,6 +1415,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                     auto& c = data.c[batch * args.batch_c + col * args.stride_c + row];
                     if (output == matrix_storage::f16)
                         c = row % 2 == 0 ? 0x1.004p0f : -0x1.004p0f;
+                    else if (output == matrix_storage::bf16)
+                        c = row % 2 == 0 ? 0x1.02p0f : -0x1.02p0f;
                     const auto tile = batch * rows * columns + col / geometry.columns * rows + row / geometry.rows;
                     const auto complete = dot(batch, row, col, 0, args.k);
                     auto sum = complete;
@@ -1420,8 +1448,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                 }
         if (cancellation && (!sensitive || (partials == 4 && !sensitive_to_balanced)))
             throw std::runtime_error("the multi-tile fixture failed to distinguish the expected FP32 accumulation order");
-        if (!rejected && output == matrix_storage::f16 && !output_rounded)
-            throw std::runtime_error("the multi-tile fixture did not exercise FP16 D rounding");
+        if (!rejected && !null_c && output != matrix_storage::f32 && !output_rounded)
+            throw std::runtime_error("the multi-tile fixture did not exercise narrow D rounding");
         stream_k::dynamic_words schedule{iterations, whole_tiles + split_tiles * partials,
             stream_k::hybrid_dynamic | split_tiles,
             partials, iterations / partials, grid};
@@ -1436,12 +1464,14 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
             schedule.iterations_per_tile = depth_u == 128 ? (args.k + 31) / 32 : iterations + 1;
         if (mutation == change::three_parts) {
             schedule.splits = 3;
-            schedule.total_items = 3 * tiles;
+            schedule.total_items = whole_tiles + 3 * split_tiles;
             schedule.iterations_per_item = iterations / 3;
         }
+        if (mutation == change::missing_mode)
+            schedule.stream_tiles_and_mode &= ~stream_k::hybrid_dynamic;
         const auto ws = mutation == change::workspace ? std::uint64_t{0} : workspace_address;
         using schedule_bits = std::array<std::uint32_t, 6>;
-        if (host_schedule && geometry == k0_bench::stream_k::geometry &&
+        if (host_schedule && (geometry == k0_bench::stream_k::geometry || (mixed && partials == 4)) &&
             std::bit_cast<schedule_bits>(schedule) != std::bit_cast<schedule_bits>(*host_schedule))
             throw std::runtime_error("four-part packet differs from the pinned host solver");
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, ws);
@@ -1460,7 +1490,8 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         replay(profile, image, symbol, packet, grid, geometry.threads, [&](const auto& upload) {
             upload(std::as_bytes(std::span(data.a)), args.a);
             upload(std::as_bytes(std::span(data.b)), args.b);
-            upload_output(upload, data.c, args.c, output);
+            if (!null_c)
+                upload_output(upload, data.c, args.c, output);
             upload_output(upload, pristine, args.d, output);
             if (guard_bytes) {
                 upload_output(upload, d_guard, d_base, output);
@@ -1530,14 +1561,14 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     const auto* catalog = fixtures::find_catalog_profile(row);
     if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
                      row != "166-bss" && row != "169" && row != "174" &&
-                     row != "180-32x64-hss-kn"))
+                     row != "180-32x64-hss-kn" && row != "181-mixed-bbs-kn"))
         throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, "
-                                    "166-bss, 169, 174 or 180-32x64-hss-kn");
+                                    "166-bss, 169, 174, 180-32x64-hss-kn or 181-mixed-bbs-kn");
 
     const auto tile = catalog->workspace.tile;
-    const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16
-        ? matrix_storage::f16 : matrix_storage::f32;
-    const auto output_bytes = output == matrix_storage::f16 ? sizeof(std::uint16_t) : sizeof(float);
+    const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16 ? matrix_storage::f16
+        : catalog->formats.output == tensilelite::kernel::cd_format::bf16 ? matrix_storage::bf16 : matrix_storage::f32;
+    const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
     constexpr auto guard = fixtures::device_guard_words;
     constexpr std::uint64_t workspace_base = 0x900000;
     constexpr auto flags_address = fixtures::flag_address;
@@ -1561,18 +1592,24 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         const auto rows = (args.m + tile.rows - 1) / tile.rows;
         const auto columns = (args.n + tile.columns - 1) / tile.columns;
         const auto tiles = rows * columns * args.batches;
+        const auto split_tiles = test.split_tail_tiles.value_or(tiles);
+        const auto whole_tiles = tiles - split_tiles;
         const auto values = catalog->workspace.tile_values();
         const fixtures::split_reference split(data, catalog->parts, test, catalog->formats.inputs, catalog->operands);
-        const auto epilogue = fixtures::make_epilogue(data, split, test, scale_address, bias_address);
-        k0_bench::store_epilogue(args, epilogue.args);
+        std::optional<k0_bench::epilogue_fixture> epilogue;
+        if (test.epilogue != fixtures::fixture_epilogue::alpha_beta) {
+            epilogue.emplace(fixtures::make_epilogue(data, split, test, scale_address, bias_address));
+            k0_bench::store_epilogue(args, epilogue->args);
+        }
         const auto packet = fixtures::pack_case(args, test, catalog->parts, tiles, flags_address, workspace_address);
         const std::vector<float> d(data.expected.size() + 2 * guard, k0_bench::unwritten);
-        const std::vector<float> workspace(tiles * catalog->parts * values + workspace_front + guard,
+        const std::vector<float> workspace(split_tiles * catalog->parts * values + workspace_front + guard,
                                            k0_bench::unwritten);
-        std::vector<std::uint32_t> flags(arrival_word + tiles * 4 + 2 * guard, 0x40400000);
+        std::vector<std::uint32_t> flags(arrival_word + split_tiles * 4 + 2 * guard, 0x40400000);
         for (unsigned queue = 0; queue < stream_k::gfx950_queue_count; ++queue)
             flags[guard + queue * queue_words] = 0;
-        std::fill_n(flags.begin() + guard + arrival_word, tiles, 0u);
+        std::fill_n(flags.begin() + guard + arrival_word, split_tiles, 0u);
+        unsigned checked_partials = 0;
         replay(profile, image, symbol, packet, test.grid, tile.threads, [&](const auto& upload) {
             upload(std::as_bytes(std::span(data.a)), args.a);
             upload(std::as_bytes(std::span(data.b)), args.b);
@@ -1580,11 +1617,13 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             upload_output(upload, d, d_base, output);
             upload(std::as_bytes(std::span(workspace)), workspace_base);
             upload(std::as_bytes(std::span(flags)), flags_base);
-            epilogue.upload_to(upload);
+            if (epilogue)
+                epilogue->upload_to(upload);
         }, [&](const auto& read) {
             for (std::size_t i = 0; i < d.size(); ++i) {
                 const auto expected = i < guard || i >= d.size() - guard ? k0_bench::unwritten
-                    : fixtures::expected_output(data, split, &epilogue, i - guard);
+                    : fixtures::expected_output(data, split, epilogue ? &*epilogue : nullptr,
+                                                i - guard, tile, whole_tiles);
                 if (!equal(read_output(read, d_base + i * output_bytes, output), rounded_output(expected, output)))
                     throw std::runtime_error(std::string(test.dimensions.name) + " D mismatch at slot " + std::to_string(i));
             }
@@ -1597,7 +1636,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             for (std::size_t i = 0; i < flags.size(); ++i)
                 if (std::bit_cast<std::uint32_t>(read(flags_base + i * sizeof(std::uint32_t))) != flags[i])
                     throw std::runtime_error("Stream-K changed a queue or arrival flag");
-            for (unsigned group = 0; group < tiles; ++group) {
+            for (unsigned group = whole_tiles; group < tiles; ++group) {
                 const auto batch = group / (rows * columns);
                 const auto first_row = group % rows * tile.rows;
                 const auto first_col = group / rows % columns * tile.columns;
@@ -1607,7 +1646,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
                     const auto col_index = first_col + tile_col;
                     if (row_index >= args.m || col_index >= args.n) continue;
                     for (unsigned part = 0; part < catalog->parts; ++part) {
-                        const auto slot = (group * catalog->parts + part) * values + lane_slot;
+                        const auto slot = ((group - whole_tiles) * catalog->parts + part) * values + lane_slot;
+                        ++checked_partials;
                         if (!equal(read(workspace_address + slot * sizeof(float)),
                                    split.partial(batch, part, row_index, col_index)))
                             throw std::runtime_error(std::string(test.dimensions.name)
@@ -1617,7 +1657,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
             }
         }, ROCJITSU_CODE_TARGET_GFX950);
         const auto cells = args.m * args.n * args.batches;
-        std::cout << test.dimensions.name << ": " << cells << " D elements, " << cells * catalog->parts
+        std::cout << test.dimensions.name << ": " << cells << " D elements, " << checked_partials
                   << " FP32 partials and guards matched the HIP runner fixture\n";
     }
 }
@@ -2746,8 +2786,13 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
         flags[queue * queue_words] = 0;
     std::fill_n(flags.begin() + arrival_word, split_tiles, 0u);
 
-    enum class test_case { all_active, null_operands, disabled_relu };
-    for (auto test : {test_case::all_active, test_case::null_operands, test_case::disabled_relu}) {
+    enum class test_case { all_active, null_operands, disabled_relu, f32_bias };
+    const std::array normal_cases{test_case::all_active, test_case::null_operands, test_case::disabled_relu};
+    const std::array bf16_cases{test_case::all_active, test_case::null_operands, test_case::disabled_relu,
+                               test_case::f32_bias};
+    const auto tests = output == matrix_storage::bf16 ? std::span<const test_case>(bf16_cases)
+                                                      : std::span<const test_case>(normal_cases);
+    for (auto test : tests) {
         auto workload = problem;
         if (test == test_case::null_operands)
             workload.alpha = 0;
@@ -2762,7 +2807,9 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
         args.c = c_base;
         args.d = d_base;
         const auto activation = test == test_case::disabled_relu ? Activation::None : Activation::Relu;
-        const epilogue_fixture epilogue(data, activation, half_bias, scale_address, bias_address);
+        const auto bias = output == matrix_storage::bf16 && test != test_case::f32_bias
+            ? matrix_storage::bf16 : half_bias ? matrix_storage::f16 : matrix_storage::f32;
+        const epilogue_fixture epilogue(data, activation, bias, scale_address, bias_address);
         k0_bench::store_epilogue(args, epilogue.args);
         const auto packet = k0_bench::stream_k::pack_dynamic(args, schedule, workspace_address);
         const std::vector<float> pristine(data.expected.size(), sentinel);
@@ -4989,13 +5036,40 @@ int main(int argc, char** argv)
             else throw std::invalid_argument("expected Stream-K tile rows 32, 64, 96 or 128");
             return geometry;
         };
+        if ((argc == 6 && mode == "--gfx950-stream-k-bbs-row181") ||
+            (argc == 7 && mode == "--gfx950-stream-k-bbs-layout")) {
+            const std::string_view axes = argc == 6 ? "kn" : argv[5];
+            const std::string_view check = argv[argc - 1];
+            if (axes != "kn" && axes != "kk" && axes != "mk" && axes != "mn")
+                throw std::invalid_argument("expected BBS operand layout kn, kk, mk or mn");
+            const operand_layout operands{axes[0] == 'm' ? contiguous_axis::free : contiguous_axis::reduction,
+                                          axes[1] == 'k' ? contiguous_axis::reduction : contiguous_axis::free};
+            const auto geometry = stream_k_geometry("32");
+            constexpr auto storage = matrix_storage::bf16;
+            if (check == "epilogue")
+                check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], "split4-depth128",
+                    geometry, storage, storage, false, operands);
+            else if (check == "parts" || check == "markers" || check == "mixed" || check == "mixed-reject" ||
+                     check == "mixed-markers" || check == "mixed-null-c" || check == "mixed-malformed" ||
+                     check == "null-c" || check == "negative-zero-null-c" || check == "negative")
+                check_gfx950_stream_k_parts(argv[1], argv[2], argv[3],
+                    check == "negative" || check == "mixed-reject" || check == "mixed-malformed",
+                    check.starts_with("mixed"), 4, 128, false, geometry, check.ends_with("markers"), storage, storage,
+                    operands, false, check.ends_with("null-c"), check == "negative-zero-null-c" ? -0.0f : 0.0f,
+                    check == "mixed-malformed");
+            else
+                throw std::invalid_argument("expected parts, markers, mixed, mixed-markers, mixed-null-c, "
+                                            "mixed-reject, mixed-malformed, null-c, negative-zero-null-c, negative or epilogue");
+            return 0;
+        }
         if (argc == 9 && mode == "--gfx950-stream-k-n32-layout") {
             const std::string_view rows = argv[5], precision = argv[6], axes = argv[7], check = argv[8];
             if ((rows != "32" && rows != "96") || (precision != "hss" && precision != "bss") ||
                 (axes != "kn" && axes != "kk" && axes != "mn" && axes != "mk") ||
-                (check != "parts" && check != "markers" && check != "epilogue" && check != "rejections"))
+                (check != "parts" && check != "markers" && check != "epilogue" && check != "rejections" &&
+                 check != "mixed" && check != "mixed-markers"))
                 throw std::invalid_argument("expected --gfx950-stream-k-n32-layout 32|96 hss|bss kn|kk|mn|mk "
-                                            "parts|markers|epilogue|rejections");
+                                            "parts|markers|epilogue|rejections|mixed|mixed-markers");
             const auto geometry = stream_k_geometry(rows);
             const auto storage = precision == "bss" ? matrix_storage::bf16 : matrix_storage::f16;
             const operand_layout operands{axes[0] == 'm' ? contiguous_axis::free : contiguous_axis::reduction,
@@ -5004,8 +5078,8 @@ int main(int argc, char** argv)
                 check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], "split4-depth128", geometry,
                                                storage, matrix_storage::f32, false, operands);
             } else {
-                check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], check == "rejections", false,
-                                            4, 128, false, geometry, check == "markers",
+                check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], check == "rejections", check.starts_with("mixed"),
+                                            4, 128, false, geometry, check.ends_with("markers"),
                                             storage, matrix_storage::f32, operands, false);
             }
             return 0;
@@ -5290,20 +5364,23 @@ int main(int argc, char** argv)
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, depth_u, storage);
             return 0;
         }
-        if ((mode == "--gfx942-row281-paired-read128" || mode == "--gfx942-row281-paired-offsets") && argc == 5) {
-            const auto& experiment = mode == "--gfx942-row281-paired-offsets"
-                ? k1_bench::gfx942_row281_offsets : k1_bench::gfx942_row281_paired;
+        if ((mode == "--gfx942-row399-paired-read128" || mode == "--gfx942-row245-paired-read128" ||
+             mode == "--gfx942-row281-paired-read128" || mode == "--gfx942-row281-paired-offsets") && argc == 5) {
+            const auto& experiment = mode == "--gfx942-row399-paired-read128" ? k1_bench::gfx942_row399_paired
+                : mode == "--gfx942-row245-paired-read128" ? k1_bench::gfx942_row245_paired
+                : mode == "--gfx942-row281-paired-offsets" ? k1_bench::gfx942_row281_offsets : k1_bench::gfx942_row281_paired;
             const auto& kernel = experiment.kernel;
+            const bool three_fragments = kernel.tile == k1_bench::gfx942_row245_tile;
             const grouped_replay_options options{
                 .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
                 .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
                 .output = matrix_storage::f16, .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
                 .verify_record_workspace = true, .verify_output_bytes = true, .packet = kernel.packet,
-                .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, 2},
-                .matrix_allocation_bytes = 0x100000,
+                .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, three_fragments ? 3u : 2u},
+                .matrix_allocation_bytes = three_fragments ? 0x200000u : 0x100000u,
             };
             for (const auto& fixture : experiment.cases) {
-                std::cout << "row281-fixture\t" << fixture.name << '\n';
+                std::cout << "row" << experiment.source_row << "-fixture\t" << fixture.name << '\n';
                 auto selected = options;
                 if (fixture.mixed_epilogue)
                     selected.mode = grouped_case::mixed_epilogues;

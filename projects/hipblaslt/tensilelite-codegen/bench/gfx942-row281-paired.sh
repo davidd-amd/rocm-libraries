@@ -5,21 +5,48 @@ set -euo pipefail
 
 mode=${1:-verify}
 cohort=${2:-paired}
-if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets) ]]; then
-  printf 'Usage: %s [verify|time] [paired|offsets]\n' "$0" >&2
+if [[ $# -gt 2 || ($mode != verify && $mode != time) || ($cohort != paired && $cohort != offsets && $cohort != row245 && $cohort != row399) ]]; then
+  printf 'Usage: %s [verify|time] [paired|offsets|row245|row399]\n' "$0" >&2
   exit 2
 fi
 arms=(default paired-read128)
 verify_mode=--gfx942-row281-paired-read128
 timed_arms=(default paired-read128)
 rounds=18
+row=281
+uid=0uR2vqwI49FG
+tile=16x128
+depth=64
+native_sha=72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861
 if [[ $cohort == offsets ]]; then
   arms+=(offset32 offset32-unroll)
   verify_mode=--gfx942-row281-paired-offsets
   timed_arms=(paired-read128 offset32 offset32-unroll)
   rounds=24
 fi
-: "${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}"
+if [[ $cohort == row245 ]]; then
+  row=245
+  uid=0uR2vqwLf9dZ
+  tile=64x48
+  native_sha=b2cf727d4e718122f31e4aaeae8ff912a36d3eec399ff94c84dd4b775c24e5c0
+  verify_mode=--gfx942-row245-paired-read128
+  arms=(paired-read128 offset32)
+  timed_arms=("${arms[@]}")
+  native_request=${ORIGINAL_ROW245:?Set ORIGINAL_ROW245 to the pinned native gfx942 HHS row-245 code object}
+elif [[ $cohort == row399 ]]; then
+  row=399
+  uid=0uR2vqw9Ts68
+  tile=64x48
+  depth=128
+  native_sha=536e139237e813e74295148a26807c99cfbe87bcd2d1de47b81842c198b3f91e
+  verify_mode=--gfx942-row399-paired-read128
+  arms=(paired-read128)
+  timed_arms=("${arms[@]}")
+  rounds=20
+  native_request=${ORIGINAL_ROW399:?Set ORIGINAL_ROW399 to the pinned native gfx942 HHS row-399 code object}
+else
+  native_request=${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}
+fi
 component=$(realpath "${COMPONENT:-$(dirname "$0")/..}")
 sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
 runtime=${ROCM_PATH:-/opt/rocm}
@@ -27,9 +54,10 @@ hipblaslt=${HIPBLASLT_ROOT:-"$runtime"}
 llvm=${LLVM_BIN:-"$sdk/lib/llvm/bin"}
 llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
 cxx=${CXX:-/usr/bin/clang++-20}
-stage=$(mktemp -d "${RUN_ROOT:-${TMPDIR:-/tmp}}/gfx942-row281-paired.XXXXXX")
+stage=$(mktemp -d "${RUN_ROOT:-${TMPDIR:-/tmp}}/gfx942-row${row}-paired.XXXXXX")
 trap 'rm -f -- "$stage/OFF/pending-time.tsv" "$stage/ON/pending-time.tsv"' EXIT
-native=$(realpath "$ORIGINAL_ROW281")
+native=$(realpath "$native_request")
+manifest="$component/bench/gfx942-row${row}-paired.tsv"
 pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
 catalog_path=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml
 catalog="$stage/catalog.yaml"
@@ -40,9 +68,9 @@ else
 fi
 printf 'output\t%s\n' "$stage"
 printf '%s  %s\n' d9a3406a6d48b7424b5cb53d5ee8ef75e9e9d613a48b743651720acd3e1a086c "$catalog" \
-  72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861 "$native" >"$stage/inputs.sha256"
+  "$native_sha" "$native" >"$stage/inputs.sha256"
 sha256sum --check "$stage/inputs.sha256"
-printf '%s\t%s\t281\t0uR2vqwI49FG\n' "$pin" "$catalog_path" >"$stage/source.tsv"
+printf '%s\t%s\t%s\t%s\n' "$pin" "$catalog_path" "$row" "$uid" >"$stage/source.tsv"
 export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64:$hipblaslt/lib:$hipblaslt/lib64:$sdk/lib:$sdk/lib/llvm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 "$cxx" --version >"$stage/host-clang.txt"
 "$llvm/clang++" --version >"$stage/device-clang.txt"
@@ -50,7 +78,7 @@ export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64:$hipblaslt/lib:$hipblaslt/li
 grep -q 'clang version 20\.1\.2' "$stage/host-clang.txt"
 grep -q 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$stage/device-clang.txt"
 sha256sum "$component"/{main.cpp,generation.cpp,app/k1-configuration.hpp,llvm-lds-reduction.cpp} \
-    "$component"/bench/{k1-bench.cpp,k1-catalog-inputs.hpp,gfx942-row281-paired.sh,gfx942-row281-paired.tsv} \
+    "$component"/bench/{k1-bench.cpp,k1-catalog-inputs.hpp,gfx942-row281-paired.sh} "$manifest" \
     >"$stage/component-files.sha256"
 
 assemble() {
@@ -80,10 +108,21 @@ for lto in OFF ON; do
     generator="$folder/build/generator-llvm-ordinary"
   fi
   sha256sum "$generator" >"$folder/generator.sha256"
-  "$generator" --emit-k1-yaml "$catalog" --target gfx942 --output "$folder/default.s" --launch-abi standalone-v3 --solution-index 281
-  "$generator" --emit-config k1-16x128-mfma16-hhs-k-k-depth64 --target gfx942 --output "$folder/default-repeat.s"
-  for arm in "${arms[@]:1}"; do
-    config=k1-16x128-mfma16-hhs-k-k-depth64-paired-read128
+  config_base="k1-$tile-mfma16-hhs-k-k-depth$depth"
+  yaml_command=("$generator" --emit-k1-yaml "$catalog" --target gfx942 --output "$folder/default.s"
+                --launch-abi standalone-v3 --solution-index "$row")
+  if [[ $row == 281 ]]; then
+    "${yaml_command[@]}"
+    "$generator" --emit-config "$config_base" --target gfx942 --output "$folder/default-repeat.s"
+  else
+    if "${yaml_command[@]}" >"$folder/catalog-rejection.log" 2>&1 || [[ -e $folder/default.s ]]; then
+      printf 'Held catalog row %s unexpectedly emitted assembly\n' "$row" >&2
+      exit 1
+    fi
+  fi
+  for arm in "${arms[@]}"; do
+    [[ $arm != default ]] || continue
+    config="$config_base-paired-read128"
     [[ $arm == paired-read128 ]] || config+="-$arm"
     for suffix in '' '-repeat'; do
       "$generator" --emit-config "$config" --target gfx942 --output "$folder/$arm$suffix.s"
@@ -97,7 +136,7 @@ for lto in OFF ON; do
     done
   done
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$component${PYTHONPATH:+:$PYTHONPATH}" \
-    python3 - "$component/bench/gfx942-row281-paired.tsv" "$stage/native.notes" "$folder" "$lto" "${arms[@]}" <<'PY'
+    python3 - "$manifest" "$stage/native.notes" "$folder" "$lto" "${arms[@]}" <<'PY'
 import csv
 from hashlib import sha256
 from pathlib import Path

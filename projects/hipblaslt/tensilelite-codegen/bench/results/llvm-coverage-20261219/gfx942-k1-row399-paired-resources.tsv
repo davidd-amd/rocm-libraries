@@ -1,0 +1,3 @@
+lto	lds	sgpr	vgpr	sgpr_spill	vgpr_spill	private_bytes	text_bytes	lds_read128	lds_write64	writelane	readlane	barrier	hsaco_sha
+OFF	33792	88	200	0	0	0	19264	16	28	0	0	2	0d92ad88af37c8beec9b305fde2910479b87c303abef630061e27eeadff2a67e
+ON	33792	88	208	0	0	0	18944	16	28	0	0	2	d0fde9e1e46e1650dee5e2e32d13ed4fccef3b5135ff94c168f47c1a6e9c7e7f

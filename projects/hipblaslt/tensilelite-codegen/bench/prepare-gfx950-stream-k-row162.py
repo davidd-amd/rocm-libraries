@@ -29,6 +29,8 @@ class ArtifactPins(NamedTuple):
     hsaco: str
     symbol: str
     writer_name: str | None = None
+    catalog: Path = CATALOG
+    catalog_sha256: str = CATALOG_SHA256
 
 
 ROWS = {
@@ -45,6 +47,16 @@ ROWS = {
         object="26ef95cb71dad67d1716c7ecde053bc6f2d88edf3c9c447574f5e48ffa1095a3",
         hsaco="9727b9ba73c119e87da7ac6c59af2926e407827230c4d25579564c96d5f1268b",
         symbol="cf13b14588901cba4e8b693250abe43cd13d9338f97fcb855c221be93e398635",
+    ),
+    181: ArtifactPins(
+        assembly="b7b76b47c91a381a6f6df7d2894137eedee5cbe0d5aacd20a80d0e08e2689a09",
+        object="7e92a5f539a93eaedc342049de4e08a990dbc0a02e1dcb6e7c592e41a2d65a80",
+        hsaco="bdf06f968b96c22d2b8982b9c9522e611a2518323031beaf12094ed05609033d",
+        symbol="8248a310bb81ea1bd42ca0fc137ab92b3c764ccbc3b4a541b7d7a98803bc78ed",
+        writer_name=("Cijk_Alik_Bjlk_BBS_BH_Bias_HA_S_SAV_UserArgs_"
+                     "MT3glffQ6_ggHyVl4DbEOa4G8yx_DX6rcmQ74G2txFcRFw="),
+        catalog=CATALOG.with_name("gfx950_Cijk_Alik_Bjlk_BBS_BH_BiasSB_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="8dfb2f839ca35762e7a26c0df4827dbcdcc42959050288c5525df3137e2c783e",
     ),
 }
 
@@ -109,7 +121,7 @@ def prepare(args):
     row = args.row
     pins = ROWS[row]
     writer = args.writer_root / WRITER
-    catalog = args.catalog or args.writer_root / CATALOG
+    catalog = args.catalog or args.writer_root / pins.catalog
     llvm = args.rocm_root / "lib/llvm/bin"
     tests = writer / "tensilelite/Tests"
     env = dict(os.environ, ROCM_PATH=str(args.rocm_root), HIP_PATH=str(args.rocm_root),
@@ -127,7 +139,7 @@ def prepare(args):
     if output.exists():
         require_hash(output, pins.hsaco)
         return linked_symbol(output, llvm, env, row, pins.symbol)
-    require_hash(catalog, CATALOG_SHA256)
+    require_hash(catalog, pins.catalog_sha256)
     require_hash(writer / "tensilelite/KernelWriterAssembly.py", WRITER_SHA256)
 
     output.parent.mkdir(parents=True, exist_ok=True)

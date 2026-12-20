@@ -178,6 +178,12 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
         mixed_splits = ir.CreateAnd(word_value, ir.getInt32(max_tiles));
         mixed_mode = ir.CreateAnd(word_value, ir.getInt32(~max_tiles));
     }
+    const auto mixed_items = [&] {
+        llvm::Value* extra_items = ir.CreateZExt(mixed_splits, i64);
+        if (loop.parts != stream_k_pair_splits)
+            extra_items = ir.CreateMul(extra_items, ir.getInt64(loop.parts - 1));
+        return ir.CreateAdd(tiles, extra_items);
+    };
     auto* valid = launch_valid(ir, args);
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
@@ -194,7 +200,7 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
              ir.CreateICmpULE(ir.CreateAdd(ir.CreateZExt(grid, i64), ir.CreateZExt(items, i64)),
                               ir.getInt64(0xffffffffu)),
              split_tiles ? match(ir.CreateMul(tiles, ir.getInt64(loop.parts)), ir.CreateZExt(items, i64))
-                 : mixed ? match(ir.CreateAdd(tiles, ir.CreateZExt(mixed_splits, i64)), ir.CreateZExt(items, i64))
+                 : mixed ? match(mixed_items(), ir.CreateZExt(items, i64))
                  : match(tiles, partial ? ir.getInt64(1) : ir.CreateZExt(items, i64)),
              ir.CreateIsNotNull(flags),
              match(ir.CreateAnd(ir.CreatePtrToInt(flags, i64), ir.getInt64(queue_stride - 1)), ir.getInt64(0)),
@@ -277,7 +283,8 @@ gemm_launch emit_stream_k_dynamic(ir_builder& ir, const kernel::configuration& c
             loop.split_tile = ir.CreateICmpUGE(item, full_tiles);
             partial_item = ir.CreateSub(item, full_tiles);
             split_count = ir.CreateSelect(loop.split_tile, parts, one);
-            traversal_gsu = ir.CreateSelect(loop.split_tile, ir.getInt32(stream_k_pair_gsu), one);
+            traversal_gsu = ir.CreateSelect(loop.split_tile,
+                ir.getInt32(loop.parts | k0_gsu_encoding.coalesced_k), one);
         }
         auto* partial_tile = ir.CreateUDiv(partial_item, parts);
         auto* output_tile = mixed ? ir.CreateSelect(loop.split_tile, ir.CreateAdd(full_tiles, partial_tile), item)
@@ -1320,7 +1327,7 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {
-        acc = emit_lds_reduction(ir, staging_config, layout, size, launch.lane, a, b, split, workitem,
+        acc = emit_lds_reduction(ir, staging_config, processor, layout, size, launch.lane, a, b, split, workitem,
                                  prefetch, staging, publication, tail_staging);
     }
 #else
@@ -1485,6 +1492,21 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
     llvm::Module module("tensilelite.ordinary", context);
     module.setDataLayout(machine->createDataLayout());
     set_module_target(module, amdgpu_triple);
+    const auto split_four_symbol = [&config](std::string name) {
+        if (config.macro_tile != std::array{160u, 32u})
+            name += "_" + std::to_string(config.macro_tile[0]) + "x" + std::to_string(config.macro_tile[1]);
+        if (config.cd == kernel::cd_format::bf16)
+            name += "_bbs";
+        else if (config.ab == kernel::ab_format::bf16)
+            name += "_bf16";
+        if (config.cd == kernel::cd_format::f16)
+            name += "_hhs";
+        if (config.operands.a == kernel::contiguous_axis::free)
+            name += "_a_free";
+        if (config.operands.b == kernel::contiguous_axis::reduction)
+            name += "_b_k";
+        return name;
+    };
     std::string symbol;
     switch (id) {
     case kernel::configuration_id::k0:
@@ -1549,7 +1571,12 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
             break;
         case kernel::tile_schedule::stream_k_dynamic: symbol = "tensilelite_stream_k5_dynamic"; break;
         case kernel::tile_schedule::stream_k_dynamic_pair: symbol = "tensilelite_stream_k5_dynamic_pair"; break;
-        case kernel::tile_schedule::stream_k_dynamic_mixed: symbol = "tensilelite_stream_k5_mixed_split2"; break;
+        case kernel::tile_schedule::stream_k_dynamic_mixed:
+            if (config.stream_k_parts == kernel::stream_k_part_count::four)
+                symbol = split_four_symbol("tensilelite_stream_k5_mixed_split4_depth128");
+            else
+                symbol = "tensilelite_stream_k5_mixed_split2";
+            break;
         case kernel::tile_schedule::stream_k_dynamic_split:
             switch (config.stream_k_parts.value()) {
             case kernel::stream_k_part_count::two:
@@ -1560,17 +1587,7 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                     config.depth_u == 64 ? "tensilelite_stream_k5_split3_depth64" : "tensilelite_stream_k5_split3";
                 break;
             case kernel::stream_k_part_count::four:
-                symbol = "tensilelite_stream_k5_split4_depth128";
-                if (config.macro_tile != std::array{160u, 32u})
-                    symbol += "_" + std::to_string(config.macro_tile[0]) + "x" + std::to_string(config.macro_tile[1]);
-                if (config.ab == kernel::ab_format::bf16)
-                    symbol += "_bf16";
-                if (config.cd == kernel::cd_format::f16)
-                    symbol += "_hhs";
-                if (config.operands.a == kernel::contiguous_axis::free)
-                    symbol += "_a_free";
-                if (config.operands.b == kernel::contiguous_axis::reduction)
-                    symbol += "_b_k";
+                symbol = split_four_symbol("tensilelite_stream_k5_split4_depth128");
                 break;
             }
             break;

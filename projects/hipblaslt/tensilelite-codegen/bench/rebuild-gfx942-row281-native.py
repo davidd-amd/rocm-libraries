@@ -12,7 +12,13 @@ from Tensile.Common import Architectures
 Architectures.SUPPORTED_ISA = [(9, 4, 2)]
 import codegen_harness
 
-parser = argparse.ArgumentParser(description="Rebuild the pinned gfx942 grouped HHS row 281 code object")
+pins = {
+    281: ("0uR2vqwI49FG", "72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861"),
+    245: ("0uR2vqwLf9dZ", "b2cf727d4e718122f31e4aaeae8ff912a36d3eec399ff94c84dd4b775c24e5c0"),
+    399: ("0uR2vqw9Ts68", "536e139237e813e74295148a26807c99cfbe87bcd2d1de47b81842c198b3f91e"),
+}
+parser = argparse.ArgumentParser(description="Rebuild a pinned gfx942 grouped HHS code object")
+parser.add_argument("--row", type=int, choices=pins, default=281)
 parser.add_argument("catalog", type=Path)
 parser.add_argument("llvm", type=Path)
 parser.add_argument("output", type=Path)
@@ -22,8 +28,8 @@ raw = args.catalog.read_bytes()
 if sha256(raw).hexdigest() != "d9a3406a6d48b7424b5cb53d5ee8ef75e9e9d613a48b743651720acd3e1a086c":
     raise SystemExit("Unexpected source catalog revision")
 document = yaml.load(raw, Loader=yaml.CSafeLoader)
-row, = [r for r in document["Solutions"]
-        if r["SolutionIndex"] == 281 and r["SolutionUID"] == "0uR2vqwI49FG"]
+uid, expected_digest = pins[args.row]
+row, = [r for r in document["Solutions"] if r["SolutionIndex"] == args.row and r["SolutionUID"] == uid]
 document["Solutions"] = [row]
 document["ExactLogic"], document["RangeLogic"] = [], []
 args.output.mkdir()
@@ -40,6 +46,6 @@ subprocess.run([llvm / "ld.lld", "-shared", "--no-undefined", "original.o", "-o"
                cwd=args.output, check=True)
 image = args.output / "original.hsaco"
 digest = sha256(image.read_bytes()).hexdigest()
-if digest != "72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861":
+if digest != expected_digest:
     raise SystemExit(f"Unexpected native image hash {digest}")
 print(f"{digest}  {image}")

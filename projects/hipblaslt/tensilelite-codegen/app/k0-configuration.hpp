@@ -339,11 +339,12 @@ inline constexpr auto k0_stream_k_dynamic_split2_configuration =
     stream_k_split_configuration(kernel::stream_k_part_count::two);
 inline constexpr kernel::request k0_stream_k_dynamic_split2_request{
     kernel::target::gfx950,85,k0_stream_k_dynamic_split2_configuration};
-inline constexpr auto k0_stream_k_dynamic_mixed_configuration = [] {
-    auto config = k0_stream_k_whole_tiles_configuration;
+constexpr kernel::configuration stream_k_mixed_tail(kernel::configuration config) {
     config.schedule = kernel::tile_schedule::stream_k_dynamic_mixed;
     return config;
-}();
+}
+inline constexpr auto k0_stream_k_dynamic_mixed_configuration =
+    stream_k_mixed_tail(k0_stream_k_whole_tiles_configuration);
 inline constexpr kernel::request k0_stream_k_dynamic_mixed_request{
     kernel::target::gfx950,86,k0_stream_k_dynamic_mixed_configuration};
 inline constexpr auto k0_stream_k_dynamic_split3_configuration =
@@ -428,6 +429,44 @@ constexpr auto stream_k_bf16_inputs(kernel::configuration config) {
     config.ab = kernel::ab_format::bf16;
     config.launch_layout = stream_k_bf16_launch_argument_layout;
     return config;
+}
+struct named_stream_k_bbs_request {
+    std::string_view name;
+    kernel::request request;
+};
+
+constexpr named_stream_k_bbs_request stream_k_bbs_32x32(std::string_view name, unsigned id,
+                                                        kernel::operand_layout operands, bool mixed) {
+    auto config = stream_k_bf16_inputs(k0_stream_k_split4_32x32_configuration);
+    config.cd = kernel::cd_format::bf16;
+    config.enable_bf16_bias = true;
+    config.launch_layout = stream_k_bbs_launch_argument_layout;
+    config.operands = operands;
+    return {name, {kernel::target::gfx950, id, mixed ? stream_k_mixed_tail(config) : config}};
+}
+
+inline constexpr std::array k0_stream_k_bbs_requests{
+    stream_k_bbs_32x32("k0-32x32-sk5-split4-depth128-bbs-kn", 130, {}, false),
+    stream_k_bbs_32x32("k0-32x32-sk5-mixed-split4-depth128-bbs-kn", 131, {}, true),
+    stream_k_bbs_32x32("k0-32x32-sk5-split4-depth128-bbs-kk", 132,
+        {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, false),
+    stream_k_bbs_32x32("k0-32x32-sk5-mixed-split4-depth128-bbs-kk", 133,
+        {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, true),
+    stream_k_bbs_32x32("k0-32x32-sk5-split4-depth128-bbs-mk", 134,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, false),
+    stream_k_bbs_32x32("k0-32x32-sk5-mixed-split4-depth128-bbs-mk", 135,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, true),
+    stream_k_bbs_32x32("k0-32x32-sk5-split4-depth128-bbs-mn", 136,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, false),
+    stream_k_bbs_32x32("k0-32x32-sk5-mixed-split4-depth128-bbs-mn", 137,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, true),
+};
+
+constexpr const named_stream_k_bbs_request* find_stream_k_bbs_request(unsigned solution_index) {
+    for (const auto& profile : k0_stream_k_bbs_requests)
+        if (profile.request.solution_index == solution_index)
+            return &profile;
+    return nullptr;
 }
 inline constexpr auto k0_stream_k_split4_bf16_configuration =
     stream_k_bf16_inputs(k0_stream_k_dynamic_split4_depth128_configuration);

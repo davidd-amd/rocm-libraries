@@ -347,7 +347,8 @@ struct stream_k_pair {
                   unsigned count, unsigned tiles, unsigned tile_values, std::uint64_t flags,
                   k0_bench::stream_k::matrix_formats formats, tensilelite::kernel::operand_layout operands)
         : parts(count), reference(data, count, test, formats.inputs, operands),
-          workspace(std::size_t{tiles} * count * tile_values, std::bit_cast<std::uint32_t>(k0_bench::unwritten),
+          workspace(std::size_t{test.split_tail_tiles.value_or(tiles)} * count * tile_values,
+                    std::bit_cast<std::uint32_t>(k0_bench::unwritten),
                     k0_bench::stream_k::workspace_front_guard(test)) {
         packet = k0_bench::stream_k::pack_case(data.args, test, parts, tiles, flags, workspace.address());
     }
@@ -488,15 +489,18 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
     const auto rows = (args.m + tile.rows - 1) / tile.rows;
     const auto columns = (args.n + tile.columns - 1) / tile.columns;
     const auto tiles = rows * columns * args.batches;
+    const auto split_tiles = test.split_tail_tiles.value_or(tiles);
+    const auto whole_tiles = tiles - split_tiles;
     const auto bytes_a = data.a.size() * sizeof(data.a[0]);
     const auto bytes_b = data.b.size() * sizeof(data.b[0]);
-    const bool narrow_output = formats.output == cd_format::f16;
-    const auto half_sentinel = k0_bench::encode_narrow(k0_bench::unwritten, k0_output_format::f16);
+    const bool narrow_output = formats.output != cd_format::f32;
+    const auto output_format = formats.output == cd_format::bf16 ? k0_output_format::bf16 : k0_output_format::f16;
+    const auto half_sentinel = k0_bench::encode_narrow(k0_bench::unwritten, output_format);
     std::vector<std::uint16_t> half_c;
     if (narrow_output) {
         half_c.reserve(data.c.size());
         for (float value : data.c)
-            half_c.push_back(k0_bench::encode_narrow(value, k0_output_format::f16));
+            half_c.push_back(k0_bench::encode_narrow(value, output_format));
     }
     const auto c_bytes = narrow_output ? std::as_bytes(std::span(half_c)) : std::as_bytes(std::span(data.c));
     buffer a(bytes_a), b(bytes_b), c(c_bytes.size());
@@ -506,7 +510,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         : output_buffer(std::in_place_type<stream_k_guarded_u32>, data.expected.size(), unwritten);
     constexpr std::array part_counts{2u, 3u, 4u};
     // Match the host's capacity bound of one flag word per potential partial.
-    stream_k_guarded_u32 flags(arrivals + tiles * part_counts.back(), 0x40400000u);
+    stream_k_guarded_u32 flags(arrivals + split_tiles * part_counts.back(), 0x40400000u);
     args.a = reinterpret_cast<std::uint64_t>(a.address);
     args.b = reinterpret_cast<std::uint64_t>(b.address);
     args.c = reinterpret_cast<std::uint64_t>(c.address);
@@ -521,7 +525,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         throw std::runtime_error("HIP allocated an unaligned Stream-K flag array");
     for (unsigned q = 0; q < stream_k::gfx950_queue_count; ++q)
         flags.pristine[flags.guard + q * queue_words] = 0;
-    std::fill_n(flags.pristine.begin() + flags.guard + arrivals, tiles, 0u);
+    std::fill_n(flags.pristine.begin() + flags.guard + arrivals, split_tiles, 0u);
     check(hipMemcpy(a.address, data.a.data(), bytes_a, hipMemcpyHostToDevice), "upload Stream-K A");
     check(hipMemcpy(b.address, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload Stream-K B");
     check(hipMemcpy(c.address, c_bytes.data(), c_bytes.size(), hipMemcpyHostToDevice), "upload Stream-K C");
@@ -628,15 +632,16 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
             const auto output = allocation.read("D");
             for (std::size_t slot = 0; slot < output.size(); ++slot) {
                 const float value = k0_bench::stream_k::expected_output(data, pair.reference,
-                    epilogue ? &*epilogue : nullptr, slot);
-                const auto expected = narrow_output ? k0_bench::encode_narrow(value, k0_output_format::f16)
+                    epilogue ? &*epilogue : nullptr, slot, tile, whole_tiles);
+                const auto expected = narrow_output ? k0_bench::encode_narrow(value, output_format)
                                                     : std::bit_cast<std::uint32_t>(value);
                 if (output[slot] != expected)
                     throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
                         + " " + std::to_string(pair.parts) + " parts differ at D slot " + std::to_string(slot));
             }
         }, d);
-        for (unsigned output_tile = 0; output_tile < tiles; ++output_tile) {
+        unsigned checked_partials = 0;
+        for (unsigned output_tile = whole_tiles; output_tile < tiles; ++output_tile) {
             const auto batch = output_tile / (rows * columns);
             const auto first_row = output_tile % rows * tile.rows;
             const auto first_col = output_tile / rows % columns * tile.columns;
@@ -647,7 +652,9 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
                 if (row >= args.m || col >= args.n)
                     continue;
                 for (unsigned part = 0; part < pair.parts; ++part) {
-                    const auto slot = (std::size_t{output_tile} * pair.parts + part) * tile_values + lane_slot;
+                    const auto slot = (std::size_t{output_tile - whole_tiles} * pair.parts + part)
+                        * tile_values + lane_slot;
+                    ++checked_partials;
                     const auto expected = std::bit_cast<std::uint32_t>(pair.reference.partial(batch, part, row, col));
                     if (workspace[slot] != expected)
                         throw std::runtime_error(std::string(label) + " " + std::string(test.dimensions.name)
@@ -658,7 +665,7 @@ void run_stream_k_case(launch_context& hip, const stream_k_kernels& kernels,
         }
         const auto record = catalog_parts ? "stream_k_catalog_verified" : "row162_verified";
         std::cout << record << '\t' << test.dimensions.name << '\t' << pair.parts << '\t' << label << '\t'
-                  << args.m * args.n * args.batches << '\t' << args.m * args.n * args.batches * pair.parts << '\n';
+                  << args.m * args.n * args.batches << '\t' << checked_partials << '\n';
     };
     const auto record = catalog_parts ? "stream_k_catalog_problem" : "row162_problem";
     std::cout << record << '\t' << test.dimensions.name << '\t' << args.m << '\t'
@@ -881,14 +888,16 @@ int run_stream_k_catalog(int argc, char** argv) {
     if ((!timing && (argc != 8 || action != "verify")) || (timing && argc != 10))
         throw std::invalid_argument(
             "expected --stream-k-catalog verify ROW ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL, or "
-            "--stream-k-catalog time 180-32x64-hss-kn ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL WARMUPS ROUNDS");
+            "--stream-k-catalog time 180-32x64-hss-kn|181-mixed-bbs-kn "
+            "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL WARMUPS ROUNDS");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
         throw std::invalid_argument(
             "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, "
-            "170, 174, 175, 180-32x64-hss-kn or 181");
-    if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn)
-        throw std::invalid_argument("Stream-K catalog timing requires the named 180-32x64-hss-kn candidate");
+            "170, 174, 175, 180-32x64-hss-kn, 181 or 181-mixed-bbs-kn");
+    if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn
+               && profile != &k0_bench::stream_k::row181_mixed_bbs_kn)
+        throw std::invalid_argument("Stream-K catalog timing requires a named row180 or row181 candidate");
     const int warmups = timing ? read_stream_k_count(argv[8]) : 0;
     const int rounds = timing ? read_stream_k_count(argv[9]) : 0;
     if (timing && (!rounds || rounds % 2 || warmups % 2))

@@ -552,6 +552,22 @@ constexpr auto gfx942_row281_paired_comparison = [] {
     return comparison;
 }();
 
+constexpr std::array gfx942_row245_paired_names{"native", "paired-read128", "offset32"};
+constexpr auto gfx942_row245_paired_comparison = [] {
+    auto comparison = gfx942_row281_paired_comparison;
+    comparison.arms = gfx942_row245_paired_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL PAIRED PAIRED_SYMBOL OFFSET32 OFFSET32_SYMBOL";
+    return comparison;
+}();
+
+constexpr std::array gfx942_row399_paired_names{"native", "paired-read128"};
+constexpr auto gfx942_row399_paired_comparison = [] {
+    auto comparison = gridbased_comparison;
+    comparison.arms = gfx942_row399_paired_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL PAIRED PAIRED_SYMBOL";
+    return comparison;
+}();
+
 constexpr std::array register128_rotation_names{"native", "pgr2-ab", "pgr2-ab-rotate"};
 constexpr auto register128_rotation = [] {
     auto comparison = register128_three;
@@ -781,6 +797,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row399-paired-read128")
+        return run_register128(argc, argv, k1_bench::gfx942_row399_paired, gfx942_row399_paired_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row245-paired-read128")
+        return run_register128(argc, argv, k1_bench::gfx942_row245_paired, gfx942_row245_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-offsets")
         return run_register128(argc, argv, k1_bench::gfx942_row281_offsets, gfx942_row281_offset_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-read128")

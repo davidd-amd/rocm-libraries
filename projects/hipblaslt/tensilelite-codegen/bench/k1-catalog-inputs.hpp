@@ -474,6 +474,34 @@ inline constexpr auto gfx942_row281_offsets = [] {
     return experiment;
 }();
 
+inline constexpr auto gfx942_row245_tile = std::array{64u, 48u};
+inline constexpr auto gfx942_row245_asymmetric = make_gfx90a_paired_workloads(gfx942_row245_tile, 64);
+inline constexpr auto gfx942_row245_k128 = make_gfx90a_lds_timing(gfx942_row245_tile, 128);
+inline constexpr auto gfx942_row245_k256 = make_gfx90a_lds_timing(gfx942_row245_tile, 256);
+inline constexpr auto gfx942_row245_null_c = std::array{
+    k0_bench::workload{"zero-beta-null-c", 63, 47, 129, 1, 3, 5, 0, 0, 0.0f, 0.5f},
+};
+inline constexpr auto gfx942_row245_cases = std::array{
+    register128_case{"asymmetric-active-beta", gfx942_row245_asymmetric, false, 0, true},
+    register128_case{"aligned-k128", gfx942_row245_k128, true},
+    register128_case{"aligned-k256", gfx942_row245_k256, true},
+    register128_case{"zero-beta-null-c", gfx942_row245_null_c},
+};
+inline constexpr auto gfx942_row245_paired = [] {
+    auto experiment = gfx942_row281_paired;
+    experiment.source_row = 245;
+    experiment.kernel.tile = gfx942_row245_tile;
+    experiment.cases = gfx942_row245_cases;
+    experiment.profile_label = "row245-paired-profile";
+    return experiment;
+}();
+inline constexpr auto gfx942_row399_paired = [] {
+    auto experiment = gfx942_row245_paired;
+    experiment.source_row = 399;
+    experiment.profile_label = "row399-paired-profile";
+    return experiment;
+}();
+
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);
 inline constexpr auto gfx90a_register128_cases =

@@ -319,7 +319,10 @@ The DepthU128 split-4 profile uses the same builders with four 20,480-byte
 FP32 workspace slots and one arrival counter per tile. It implements the
 four-part launch for gfx950 HSS Origami row 162 and requires at least
 four logical K blocks. [Row 162 verification and commands](bench/results/llvm-coverage-20261219/gfx950-stream-k-four-parts.md)
-The catalog reader continues to reject Stream-K entries.
+YAML selection accepts explicit part counts for the verified source rows.
+The 32×32 BBS K/N experiment also has separate all-split and mixed four-part
+named profiles. Use the named profiles for this BBS source row.
+[Mixed row181 verification and timing commands](bench/results/llvm-coverage-20261219/gfx950-stream-k-bbs-mixed-benchmark.md)
 
 ```sh
 generator-llvm-ordinary --emit-config k0-160x32-sk5-static --target gfx950 --output static.s

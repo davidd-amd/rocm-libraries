@@ -95,9 +95,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const auto* stream_k_n32 = selection.id == configuration_id::k0 && selection.processor == target::gfx950
         ? app::find_stream_k_n32_request(selection.solution_index) : nullptr;
+    const auto* stream_k_bbs = selection.id == configuration_id::k0 && selection.processor == target::gfx950
+        ? app::find_stream_k_bbs_request(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
         if (stream_k_n32)
             wide_tile = &*stream_k_n32->request.options;
+        else if (stream_k_bbs)
+            wide_tile = &*stream_k_bbs->request.options;
         else if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
         else if (selection.solution_index == app::k0_32x64_256_request.solution_index)
@@ -440,7 +444,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
                               : "gfx1250 StaticGrid requires HHS, A-free/B-K operands, and prefetch 2"};
     if (!wmma_static && config.schedule != tile_schedule::ordinary &&
         (config.prefetch_global_read != expected->prefetch_global_read ||
-         config.enable_bf16_bias || config.cd != expected->cd || config.ab != expected->ab ||
+         config.enable_bf16_bias != expected->enable_bf16_bias ||
+         config.cd != expected->cd || config.ab != expected->ab ||
          config.operands != expected->operands || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
@@ -509,11 +514,14 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
-    const bool gfx942_row281_paired = gfx942_typed &&
+    const bool gfx942_paired = gfx942_typed &&
         (selection.solution_index == app::k1_gfx942_row281_paired_request.request.solution_index ||
          selection.solution_index == app::k1_gfx942_row281_bounded_request.request.solution_index ||
-         selection.solution_index == app::k1_gfx942_row281_unroll_request.request.solution_index);
-    const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_row281_paired) && lds_store_64(expected->operand_copy);
+         selection.solution_index == app::k1_gfx942_row281_unroll_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row245_paired_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row245_bounded_request.request.solution_index ||
+         selection.solution_index == app::k1_gfx942_row399_paired_request.request.solution_index);
+    const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_paired) && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
@@ -650,7 +658,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 || selection.solution_index == app::k0_stream_k_split4_64x32_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_quad_workspace_request.solution_index
-                || stream_k_n32)
+                || stream_k_bbs || stream_k_n32)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
         const bool supported = mfma16 || mfma32;

@@ -113,13 +113,18 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     suffix = ""
     if output_encoding == "f16":
         suffix = "-hhs"
+    elif output_encoding == "bf16":
+        suffix = "-bbs"
     elif input_encoding == "bf16":
         suffix = "-bf16"
     if operand_layout:
         suffix += f"-{operand_layout}"
     profile_name = profile + suffix
     configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile_name}"
-    if tile_columns == 64:
+    if output_encoding == "bf16":
+        bbs_axes = {"": "kn", "b-k": "kk", "a-free-b-k": "mk", "a-free": "mn"}[operand_layout]
+        configuration = f"k0-{tile_rows}x{tile_columns}-sk5-{profile}-bbs-{bbs_axes}"
+    elif tile_columns == 64:
         configuration += "-hss-kn"
     if experiment:
         configuration += f"-{experiment}"
@@ -204,7 +209,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         if "s_barrier" not in assembly:
             raise ValueError(f"{configuration} omitted the mailbox workgroup barrier")
     bad = work / f"{configuration}-incorrect-output.s"
-    incompatible = ["--ab-format", "bf16"] if input_encoding == "f16" else ["--operand-layout", "b-k"]
+    incompatible = (["--ab-format", "bf16"] if input_encoding == "f16"
+                    else ["--operand-layout", "a-free" if operand_layout == "b-k" else "b-k"])
     result = subprocess.run([*command, bad, *incompatible], capture_output=True, text=True)
     if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
         raise ValueError(f"{configuration} accepted an incompatible input option: {result.stderr}")
@@ -225,6 +231,24 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         if tile_columns == 64:
             subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "180-32x64-hss-kn"], check=True, env=env)
+            return assembly
+        if output_encoding == "bf16":
+            replay = [*runner, "--gfx950-stream-k-bbs-layout", bbs_axes]
+            if profile == "mixed-split4-depth128":
+                checks = ("mixed", "mixed-markers", "mixed-null-c", "mixed-malformed")
+            else:
+                checks = ("parts", "markers", "epilogue", "null-c", "mixed-reject", "negative")
+            for check in checks:
+                subprocess.run([*replay, check], check=True, env=env)
+            if profile == "mixed-split4-depth128":
+                if bbs_axes == "kn":
+                    subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "181-mixed-bbs-kn"],
+                                   check=True, env=env)
+            else:
+                negative_zero = subprocess.run([*replay, "negative-zero-null-c"], capture_output=True,
+                                               text=True, env=env)
+                if negative_zero.returncode == 0 or "outside uploaded buffers at 0" not in negative_zero.stderr:
+                    raise ValueError("BBS raw negative-zero beta must attempt the C read")
             return assembly
         geometry = [] if tile_rows == 160 else [str(tile_rows)]
         subprocess.run([*runner, f"--gfx950-stream-k-{profile_name}", *geometry], check=True, env=env)
@@ -923,6 +947,10 @@ def main():
         vector_load = r"^\s*(?:global|flat|buffer)_load_(?:dwordx4|b128) "
         if len(re.findall(vector_load, wide_quad_workspace, re.M)) <= len(re.findall(vector_load, quad_workspace, re.M)):
             raise ValueError("Wide operand staging did not add 128-bit operand loads alongside quad workspace reads")
+        for profile in ("split4-depth128", "mixed-split4-depth128"):
+            for operands in ("", "b-k", "a-free-b-k", "a-free"):
+                verify_named_profile(args, work, profile, tile_rows=32, input_encoding="bf16",
+                                     output_encoding="bf16", operand_layout=operands)
         verify_named_profile(args, work, "split4-depth128", input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=128, input_encoding="bf16")
