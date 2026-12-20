@@ -544,6 +544,14 @@ constexpr auto mi210_lds_comparison = [] {
     comparison.verify_timed_samples = true;
     return comparison;
 }();
+constexpr std::array gfx942_row281_paired_names{"native", "default", "paired-read128"};
+constexpr auto gfx942_row281_paired_comparison = [] {
+    auto comparison = mi210_lds_comparison;
+    comparison.arms = gfx942_row281_paired_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL PAIRED_READ128 PAIRED_READ128_SYMBOL";
+    return comparison;
+}();
+
 constexpr std::array register128_rotation_names{"native", "pgr2-ab", "pgr2-ab-rotate"};
 constexpr auto register128_rotation = [] {
     auto comparison = register128_three;
@@ -765,6 +773,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row281-paired-read128")
+        return run_register128(argc, argv, k1_bench::gfx942_row281_paired, gfx942_row281_paired_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-rotate-queue-128x16")
         return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_rotate_queue_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-rotate-queue-16x128")

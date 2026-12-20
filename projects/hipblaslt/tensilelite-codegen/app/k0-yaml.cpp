@@ -1218,12 +1218,23 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         return selected.index == candidate.index && selected.uid == candidate.uid &&
                mode == candidate.mode;
     });
-    if (match == profiles.end())
+    const kernel::request* request = match != profiles.end() ? match->request : nullptr;
+    std::string_view profile_name = match != profiles.end() ? match->name : "";
+    if (!request && mode == catalog_mode::stream_k_four) {
+        const auto n32 = std::ranges::find_if(k0_stream_k_n32_requests, [&](const auto& profile) {
+            return selected.index == profile.source_index && selected.uid == profile.source_uid;
+        });
+        if (n32 != k0_stream_k_n32_requests.end()) {
+            request = &n32->request;
+            profile_name = n32->name;
+        }
+    }
+    if (!request)
         throw std::runtime_error("Stream-K catalog row, SolutionUID or requested part count is unverified");
 
     if (!library.problem)
         throw std::runtime_error("Stream-K catalog requires a top-level ProblemType");
-    const auto& config = *match->request->options;
+    const auto& config = *request->options;
     for (const auto* declaration : {&library.problem, &library.defaults.problem, &selected.problem}) {
         if (!*declaration) continue;
         const auto& problem = **declaration;
@@ -1308,7 +1319,7 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         supplied(&geometry::non_temporal_a).value_or(0) != 0 ||
         supplied(&geometry::non_temporal_b).value_or(0) != 0)
         throw std::runtime_error("Stream-K row requires the verified workspace packing and prefetch-2 profile");
-    return {match->name, *match->request};
+    return {std::string(profile_name), *request};
 }
 
 struct gfx942_k1_native_alias {

@@ -415,6 +415,19 @@ inline constexpr auto mi210_k_major_b_16x128_cases =
 inline constexpr auto mi210_k_major_b_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_k_major_b_128x16_cases);
 inline constexpr auto mi210_k_major_b_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_k_major_b_16x128_cases);
 
+inline constexpr auto gfx942_row281_cases = [] {
+    auto cases = mi210_k_major_b_16x128_cases;
+    cases[0].mixed_epilogue = true;
+    return cases;
+}();
+
+inline constexpr register128_experiment gfx942_row281_paired{
+    "gfx942", 281,
+    {{tensilelite::kernel::contiguous_axis::reduction, tensilelite::kernel::contiguous_axis::reduction},
+     true, argument_packet::full, {}, {}, tensilelite::kernel::target::gfx942, {16, 128}, 256, 1, 1, false},
+    gfx942_row281_cases, gfx942_mi300x_compute_units, "row281-paired-profile",
+};
+
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);
 inline constexpr auto gfx90a_register128_cases =

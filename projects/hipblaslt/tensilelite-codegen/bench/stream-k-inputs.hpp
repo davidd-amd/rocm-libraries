@@ -346,6 +346,20 @@ constexpr unsigned b_index(const launch_args& args, operand_layout operands,
         ? col * args.stride_b + k : k * args.stride_b + col);
 }
 
+inline void align_b_batch_stride(problem& input)
+{
+    auto& args = input.args;
+    const auto old_batch_b = args.batch_b;
+    args.batch_b = (old_batch_b + aligned_operand_elements - 1) / aligned_operand_elements
+        * aligned_operand_elements;
+    input.b.resize(args.batch_b * args.batches, half_bits(-5));
+    for (unsigned batch = args.batches - 1; batch > 0; --batch) {
+        const auto old_begin = input.b.begin() + batch * old_batch_b;
+        const auto new_end = input.b.begin() + batch * args.batch_b + old_batch_b;
+        std::copy_backward(old_begin, old_begin + old_batch_b, new_end);
+    }
+}
+
 inline problem make_operand_problem(workload sizes, operand_layout operands)
 {
     if (operands == operand_layout{})
@@ -359,6 +373,8 @@ inline problem make_operand_problem(workload sizes, operand_layout operands)
     sizes.extra_stride_b = padding(operands.b == contiguous_axis::reduction ? sizes.k : sizes.n);
     problem input(sizes);
     pack_operands(input, sizes, operands);
+    if (operands.b == contiguous_axis::free)
+        align_b_batch_stride(input);
     const auto& args = input.args;
     if ((args.stride_a | args.stride_b | args.batch_a | args.batch_b) % aligned_operand_elements != 0)
         throw std::runtime_error("Stream-K alternate operands require eight-element pitches");
@@ -433,17 +449,8 @@ inline problem make_problem(const verification_case& test, matrix_formats format
 
     // Use the stricter eight-element alignment for both original vector widths.
     // The base fixture may add batch padding to B that needs rounding.
-    if (operands == operand_layout{}) {
-        const auto old_batch_b = args.batch_b;
-        args.batch_b = (old_batch_b + aligned_operand_elements - 1) / aligned_operand_elements
-            * aligned_operand_elements;
-        input.b.resize(args.batch_b * args.batches, half_bits(-5));
-        for (unsigned batch = args.batches - 1; batch > 0; --batch) {
-            const auto old_begin = input.b.begin() + batch * old_batch_b;
-            const auto new_end = input.b.begin() + batch * args.batch_b + old_batch_b;
-            std::copy_backward(old_begin, old_begin + old_batch_b, new_end);
-        }
-    }
+    if (operands == operand_layout{})
+        align_b_batch_stride(input);
     if (test.inputs == fixture_data::cancellation)
         set_depth128_order_witness(input, operands);
     if (test.inputs == fixture_data::workspace_markers)

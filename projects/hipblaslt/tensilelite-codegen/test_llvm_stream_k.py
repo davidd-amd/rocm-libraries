@@ -789,6 +789,69 @@ Solutions:
             raise ValueError(f"Stream-K HSS {layout} row {index} accepted {new}")
 
 
+def verify_stream_k_n32_catalog(args, work):
+    fixture = Path(__file__).parent / "tests" / "fixtures" / "gfx950-stream-k-origami.yaml"
+    defaults = fixture.read_text().split("Solutions:\n", 1)[0]
+    profiles = (
+        (32, "bss", "kk", 195, "0uR2gHsICB8R"),
+        (32, "bss", "kn", 181, "0uR2gHouoP0m"),
+        (32, "bss", "mk", 181, "0uR2gHlgpu48"),
+        (32, "bss", "mn", 164, "0uR2gHiw64Dy"),
+        (32, "hss", "kk", 195, "0uR2gHvB1VIV"),
+        (32, "hss", "mk", 181, "0uR2gHnfKeL5"),
+        (32, "hss", "mn", 164, "0uR2gHkR1xdE"),
+    )
+    for tile, precision, axes, index, uid in profiles:
+        source = defaults.replace("  DataType: 4\n", "  DataType: 7\n") if precision == "bss" else defaults
+        if axes[0] == "m":
+            source = (source.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+                      .replace("TransposeA: true", "TransposeA: false"))
+        if axes[1] == "k":
+            source = (source.replace("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]")
+                      .replace("TransposeB: true", "TransposeB: false"))
+        source += f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: {tile}
+  MIWaveTile: [{tile // 32}, 1]
+  DepthU: 128
+  StaggerUStride: 256
+"""
+        configuration = f"k0-{tile}x32-sk5-split4-depth128-{precision}-{axes}"
+        catalog = work / f"{configuration}.yaml"
+        catalog.write_text(source)
+        schedule = ["--stream-k-parts", "4"]
+        inspected = json.loads(subprocess.check_output([args.program, "--inspect-k0-yaml", catalog, *schedule]))
+        row, = inspected["solutions"]
+        expected = ("accepted", configuration, 216, 41, axes[0].upper(), axes[1].upper())
+        if tuple(row[key] for key in ("status", "configuration", "kernarg_bytes", "argument_fields",
+                                     "a_contiguous_axis", "b_contiguous_axis")) != expected:
+            raise ValueError(f"Profile {configuration} selected the wrong contract: {row}")
+        output, named = (work / f"{configuration}-{arm}.s" for arm in ("yaml", "named"))
+        emit = [args.program, "--emit-k0-yaml", catalog, "--output", output, "--solution-index", str(index)]
+        subprocess.run([*emit, *schedule], check=True)
+        subprocess.run([args.program, "--emit-config", configuration, "--target", "gfx950", "--output", named],
+                       check=True)
+        require_equal_bytes(output.read_bytes(), named.read_bytes(), configuration)
+        output.unlink()
+        mutations = ((uid, "unverified"),
+                     (f"MIWaveTile: [{tile // 32}, 1]", "MIWaveTile: [5, 1]"),
+                     ("StoreVectorWidth: 1", "StoreVectorWidth: 2"),
+                     ("IndexAssignmentsA: [0, 3, 2]" if axes[0] == "m" else "IndexAssignmentsA: [3, 0, 2]",
+                      "IndexAssignmentsA: [3, 0, 2]" if axes[0] == "m" else "IndexAssignmentsA: [0, 3, 2]"),
+                     ("IndexAssignmentsB: [3, 1, 2]" if axes[1] == "k" else "IndexAssignmentsB: [1, 3, 2]",
+                      "IndexAssignmentsB: [1, 3, 2]" if axes[1] == "k" else "IndexAssignmentsB: [3, 1, 2]"))
+        for old, new in mutations:
+            catalog.write_text(source.replace(old, new))
+            failed = subprocess.run([*emit, *schedule], capture_output=True)
+            if failed.returncode == 0 or output.exists():
+                raise ValueError(f"Profile {configuration} accepted {new!r}")
+        catalog.write_text(source)
+        failed = subprocess.run([*emit, "--stream-k-parts", "3"], capture_output=True)
+        if failed.returncode == 0 or output.exists():
+            raise ValueError(f"Profile {configuration} accepted three partials")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
@@ -865,6 +928,7 @@ def main():
         verify_hhs_catalog(args, work)
         verify_stream_k_operand_catalog(args, work)
         verify_stream_k_operand_catalog(args, work, a_free=True)
+        verify_stream_k_n32_catalog(args, work)
 
 
 if __name__ == "__main__":

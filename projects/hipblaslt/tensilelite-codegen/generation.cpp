@@ -93,8 +93,12 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_gfx942_mfma16_configurations[
                 selection.solution_index - app::k0_gfx942_mfma16_solution_base];
     }
+    const auto* stream_k_n32 = selection.id == configuration_id::k0 && selection.processor == target::gfx950
+        ? app::find_stream_k_n32_request(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx950) {
-        if (selection.solution_index == app::k0_32x64_request.solution_index)
+        if (stream_k_n32)
+            wide_tile = &*stream_k_n32->request.options;
+        else if (selection.solution_index == app::k0_32x64_request.solution_index)
             wide_tile = &app::k0_32x64_configuration;
         else if (selection.solution_index == app::k0_32x64_256_request.solution_index)
             wide_tile = &app::k0_32x64_256_configuration;
@@ -301,7 +305,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
         (!typed_depth ||
          config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
-         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.operand_copy != expected->operand_copy || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
                           expected->operands.a == contiguous_axis::free
@@ -503,11 +507,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
         selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
         config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction} &&
         k1_prefetch <= global_read_prefetch::two_blocks_ahead;
-    const bool gfx90a_k1_store64 = gfx90a_fixed_grouped && lds_store_64(expected->operand_copy);
+    const bool gfx942_row281_paired = gfx942_typed &&
+        selection.solution_index == app::k1_gfx942_row281_paired_request.request.solution_index;
+    const bool k1_store64 = (gfx90a_fixed_grouped || gfx942_row281_paired) && lds_store_64(expected->operand_copy);
 #else
     const bool gfx942_k1_register128 = false;
     const bool gfx90a_k1_register128 = false;
-    const bool gfx90a_k1_store64 = false;
+    const bool k1_store64 = false;
 #endif
     if (config.operand_copy == lds_operand_copy::register_128_a && !gfx942_k1_register128)
         return diagnostic{error_code::invalid_configuration,
@@ -525,7 +531,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
         const bool supported_copy = config.operand_copy == lds_operand_copy::ordinary
-            || (gfx90a_k1_store64 && config.operand_copy == expected->operand_copy);
+            || (k1_store64 && config.operand_copy == expected->operand_copy);
         const bool supported = supported_target && known(config.operands.a) && known(config.operands.b) &&
             supported_copy && config.tail_staging == lds_tail_staging::scalar;
 #else
@@ -574,8 +580,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 
-    if (lds_store_64(config.operand_copy) && (!gfx90a_k1_store64 || config.operand_copy != expected->operand_copy))
-        return diagnostic{error_code::invalid_configuration, "64-bit LDS stores require a named gfx90a grouped kernel"};
+    if (lds_store_64(config.operand_copy) && (!k1_store64 || config.operand_copy != expected->operand_copy))
+        return diagnostic{error_code::invalid_configuration, "64-bit LDS stores require a verified named grouped kernel"};
     if (config.operand_copy != lds_operand_copy::ordinary && !lds_store_64(config.operand_copy)) {
         const auto width = lds_copy_bytes(config.operand_copy);
         const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
@@ -639,7 +645,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
                 || selection.solution_index == app::k0_stream_k_split4_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_64x32_bf16_request.solution_index
                 || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_request.solution_index
-                || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_quad_workspace_request.solution_index)
+                || selection.solution_index == app::k0_stream_k_split4_128x32_bf16_quad_workspace_request.solution_index
+                || stream_k_n32)
             && config.operand_copy == lds_operand_copy::ordinary
             && config.tail_staging == lds_tail_staging::scalar && !config.transpose_lds_b;
         const bool supported = mfma16 || mfma32;

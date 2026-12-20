@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+mode=${1:-verify}
+if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
+  printf 'Usage: %s [verify|time]\n' "$0" >&2
+  exit 2
+fi
+: "${ORIGINAL_ROW281:?Set ORIGINAL_ROW281 to the pinned native gfx942 HHS row-281 code object}"
+component=$(realpath "${COMPONENT:-$(dirname "$0")/..}")
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+hipblaslt=${HIPBLASLT_ROOT:-"$runtime"}
+llvm=${LLVM_BIN:-"$sdk/lib/llvm/bin"}
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
+cxx=${CXX:-/usr/bin/clang++-20}
+stage=$(mktemp -d "${RUN_ROOT:-${TMPDIR:-/tmp}}/gfx942-row281-paired.XXXXXX")
+trap 'rm -f -- "$stage/OFF/pending-time.tsv" "$stage/ON/pending-time.tsv"' EXIT
+native=$(realpath "$ORIGINAL_ROW281")
+pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
+catalog_path=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aquavanjaram/gfx942/FreeSize/aquavanjaram_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAS_SAV_UserArgs.yaml
+catalog="$stage/catalog.yaml"
+if [[ -n ${PINNED_CATALOG:-} ]]; then
+  cp "$PINNED_CATALOG" "$catalog"
+else
+  git -C "$component" show "$pin:$catalog_path" >"$catalog"
+fi
+printf 'output\t%s\n' "$stage"
+printf '%s  %s\n' d9a3406a6d48b7424b5cb53d5ee8ef75e9e9d613a48b743651720acd3e1a086c "$catalog" \
+  72a9408836a930b20194bd94e4a68cb3ae75a0e9c4ec9a2a0ba5da2fe8019861 "$native" >"$stage/inputs.sha256"
+sha256sum --check "$stage/inputs.sha256"
+printf '%s\t%s\t281\t0uR2vqwI49FG\n' "$pin" "$catalog_path" >"$stage/source.tsv"
+export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64:$hipblaslt/lib:$hipblaslt/lib64:$sdk/lib:$sdk/lib/llvm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+"$cxx" --version >"$stage/host-clang.txt"
+"$llvm/clang++" --version >"$stage/device-clang.txt"
+"$llvm_config" --version >"$stage/llvm-config.txt"
+grep -q 'clang version 20\.1\.2' "$stage/host-clang.txt"
+grep -q 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$stage/device-clang.txt"
+sha256sum "$component"/{main.cpp,generation.cpp,app/k1-configuration.hpp,llvm-lds-reduction.cpp} \
+    "$component"/bench/{k1-bench.cpp,k1-catalog-inputs.hpp,gfx942-row281-paired.sh,gfx942-row281-paired.tsv} \
+    >"$stage/component-files.sha256"
+
+assemble() {
+  local stem=$1
+  "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx942 -filetype=obj "$stem.s" -o "$stem.o"
+  "$llvm/ld.lld" -shared --no-undefined "$stem.o" -o "$stem.hsaco"
+  "$llvm/llvm-readobj" --notes "$stem.hsaco" >"$stem.notes"
+}
+symbol() {
+  awk '/^    \.name:/ && !seen++ {print $2}' "$1"
+}
+"$llvm/llvm-readobj" --notes "$native" >"$stage/native.notes"
+native_symbol=$(symbol "$stage/native.notes")
+
+for lto in OFF ON; do
+  folder="$stage/$lto"
+  mkdir "$folder"
+  variable="GENERATOR_$lto"
+  generator=${!variable:-}
+  if [[ -z $generator ]]; then
+    cmake -S "$component" -B "$folder/build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_COMPILER="$cxx" -DTL_LLVM_CONFIG="$llvm_config" \
+      -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
+      -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
+      -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_LLVM_K1_64BIT_TILE_ROUNDING=OFF -DTL_ENABLE_LLVM_LTO="$lto"
+    cmake --build "$folder/build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
+    generator="$folder/build/generator-llvm-ordinary"
+  fi
+  sha256sum "$generator" >"$folder/generator.sha256"
+  "$generator" --emit-k1-yaml "$catalog" --target gfx942 --output "$folder/default.s" --launch-abi standalone-v3 --solution-index 281
+  "$generator" --emit-config k1-16x128-mfma16-hhs-k-k-depth64 --target gfx942 --output "$folder/default-repeat.s"
+  for suffix in '' '-repeat'; do
+    "$generator" --emit-config k1-16x128-mfma16-hhs-k-k-depth64-paired-read128 \
+      --target gfx942 --output "$folder/paired-read128$suffix.s"
+  done
+  for arm in default paired-read128; do
+    assemble "$folder/$arm"
+    assemble "$folder/$arm-repeat"
+    for suffix in s o hsaco; do
+      cmp "$folder/$arm.$suffix" "$folder/$arm-repeat.$suffix"
+    done
+  done
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$component${PYTHONPATH:+:$PYTHONPATH}" \
+    python3 - "$component/bench/gfx942-row281-paired.tsv" "$stage/native.notes" "$folder" "$lto" <<'PY'
+import csv
+from hashlib import sha256
+from pathlib import Path
+import re
+import sys
+
+from test_k0_composition import metadata_contract
+
+manifest, native_path, base, lto = sys.argv[1:]
+folder = Path(base)
+native = metadata_contract(Path(native_path).read_text())
+keys = ("kernarg_segment_size", "kernarg_segment_align", "max_flat_workgroup_size", "wavefront_size")
+def signature(note):
+    return note["version"], note["args"], tuple(note["kernel"][key] for key in keys)
+assert signature(native)[2] == ("144", "8", "256", "64")
+assert native["version"] == 3 and len(native["args"]) == 29
+with Path(manifest).open() as file:
+    rows = [r for r in csv.DictReader(file, delimiter="\t") if r["lto"] == lto]
+assert {r["arm"] for r in rows} == {"default", "paired-read128"}
+for r in rows:
+    arm = r["arm"]
+    for suffix, field in (("s", "assembly_sha256"), ("o", "object_sha256"), ("hsaco", "hsaco_sha256")):
+        assert sha256((folder / f"{arm}.{suffix}").read_bytes()).hexdigest() == r[field]
+    note = metadata_contract((folder / f"{arm}.notes").read_text())
+    assert signature(note) == signature(native)
+    assert note["kernel"]["group_segment_fixed_size"] == r["lds_bytes"]
+    assert note["kernel"]["private_segment_fixed_size"] == "0"
+    if arm == "paired-read128":
+        body = (folder / f"{arm}.s").read_text()
+        for opcode in ("ds_read_b128", "ds_write_b64", "s_waitcnt", "s_barrier"):
+            assert re.search(rf"^\s*{opcode}\b", body, re.M), opcode
+        assert re.search(r"^\s*\.amdhsa_user_sgpr_kernarg_preload_length 11\b", body, re.M)
+print(f"artifact_verified\t{lto}")
+PY
+done
+
+if [[ ${PREPARE_ONLY:-0} == 1 ]]; then
+  printf 'preparation_complete\t%s\n' "$stage"
+  exit 0
+fi
+
+if [[ -n ${K1_BENCH:-} ]]; then
+  bench=$(realpath "$K1_BENCH")
+else
+  libs=()
+  for library in amdhip64 hipblaslt; do
+    prefix="$runtime"
+    [[ $library != hipblaslt ]] || prefix="$hipblaslt"
+    libdir="$prefix/lib"
+    [[ -f "$libdir/lib$library.so" ]] || libdir="$prefix/lib64"
+    test -f "$libdir/lib$library.so"
+    libs+=("-L$libdir" "-Wl,-rpath,$libdir")
+  done
+  bench="$stage/k1-bench"
+  "$cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+      -isystem "$runtime/include" -isystem "$hipblaslt/include" "$component/bench/k1-bench.cpp" \
+      "${libs[@]}" -lhipblaslt -lamdhip64 -o "$bench"
+fi
+sha256sum "$bench" >"$stage/bench.sha256"
+export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
+
+compare() {
+  local action=$1 folder="$stage/$2"
+  shift 2
+  "$bench" --gfx942-row281-paired-read128 "$action" "$native" "$native_symbol" \
+    "$folder/default.hsaco" "$(symbol "$folder/default.notes")" \
+    "$folder/paired-read128.hsaco" "$(symbol "$folder/paired-read128.notes")" "$@"
+}
+
+for lto in OFF ON; do
+  printf 'cohort\t%s\tverify\n' "$lto"
+  compare verify "$lto" | tee "$stage/$lto/verify.tsv"
+  grep -Fxq verification_complete "$stage/$lto/verify.tsv"
+done
+if [[ $mode == time ]]; then
+  for lto in OFF ON; do
+    compare time "$lto" "${WARMUPS:-6}" "${ROUNDS:-18}" "${LAUNCHES:-20}" >"$stage/$lto/pending-time.tsv"
+    grep -Fxq postverification_complete "$stage/$lto/pending-time.tsv"
+  done
+  for lto in OFF ON; do
+    mv "$stage/$lto/pending-time.tsv" "$stage/$lto/time.tsv"
+    printf 'cohort\t%s\ttime\n' "$lto"
+    cat "$stage/$lto/time.tsv"
+  done
+fi
+printf 'comparison_complete\t%s\n' "$stage"

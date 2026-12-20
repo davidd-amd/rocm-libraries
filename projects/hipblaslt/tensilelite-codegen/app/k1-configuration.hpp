@@ -189,12 +189,16 @@ constexpr kernel::configuration k1_gfx90a_wide_ab_configuration(std::array<unsig
     return config;
 }
 
-constexpr kernel::configuration k1_gfx90a_paired_lds_configuration(std::array<unsigned, 2> tile,
-    kernel::fragment_grid fragments) {
-    auto config = k1_gfx90a_wide_ab_configuration(tile, fragments);
+constexpr kernel::configuration k1_paired_lds_configuration(kernel::configuration config) {
+    config.lds_staging = kernel::lds_staging_geometry{config.depth_u, 1};
     config.operand_copy = kernel::lds_operand_copy::wide_ab_paired_lds;
     config.lds_a_padding_bytes = 16;
     return config;
+}
+
+constexpr kernel::configuration k1_gfx90a_paired_lds_configuration(std::array<unsigned, 2> tile,
+    kernel::fragment_grid fragments) {
+    return k1_paired_lds_configuration(k1_gfx90a_fragmented_configuration(tile, fragments, 64));
 }
 
 constexpr kernel::configuration k1_gfx90a_paired_bounded_lds_configuration(std::array<unsigned, 2> tile,
@@ -576,6 +580,13 @@ inline constexpr auto k1_gfx942_16x128_hhs_kk_depth64_request =
     k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-k-depth64", 139, {16, 128},
                             kernel::cd_format::f16, k1_k_k_operands, 64, {1, 2});
 
+inline constexpr named_k1_request k1_gfx942_row281_paired_request{
+    "k1-16x128-mfma16-hhs-k-k-depth64-paired-read128",
+    {kernel::target::gfx942, 206,
+     k1_paired_lds_configuration(*k1_gfx942_16x128_hhs_kk_depth64_request.request.options),
+     kernel::configuration_id::k1}};
+
+
 inline constexpr auto k1_gfx942_16x128_hss_kk_depth32_request =
     k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-k-depth32", 140, {16, 128},
                             kernel::cd_format::f32, k1_k_k_operands, 32, {1, 2});
@@ -833,6 +844,7 @@ inline constexpr std::array k1_gfx942_typed_requests{
     k1_gfx942_16x128_hss_kn_depth64_request,
     k1_gfx942_16x128_hhs_kk_depth32_request,
     k1_gfx942_16x128_hhs_kk_depth64_request,
+    k1_gfx942_row281_paired_request,
     k1_gfx942_16x128_hss_kk_depth32_request,
     k1_gfx942_16x128_hss_kk_depth64_request,
     k1_gfx942_64x32_hhs_kk_depth128_request,

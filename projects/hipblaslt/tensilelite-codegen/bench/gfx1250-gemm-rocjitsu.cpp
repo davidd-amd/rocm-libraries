@@ -4975,6 +4975,27 @@ int main(int argc, char** argv)
             else throw std::invalid_argument("expected Stream-K tile rows 32, 64, 96 or 128");
             return geometry;
         };
+        if (argc == 9 && mode == "--gfx950-stream-k-n32-layout") {
+            const std::string_view rows = argv[5], precision = argv[6], axes = argv[7], check = argv[8];
+            if ((rows != "32" && rows != "96") || (precision != "hss" && precision != "bss") ||
+                (axes != "kn" && axes != "kk" && axes != "mn" && axes != "mk") ||
+                (check != "parts" && check != "markers" && check != "epilogue" && check != "rejections"))
+                throw std::invalid_argument("expected --gfx950-stream-k-n32-layout 32|96 hss|bss kn|kk|mn|mk "
+                                            "parts|markers|epilogue|rejections");
+            const auto geometry = stream_k_geometry(rows);
+            const auto storage = precision == "bss" ? matrix_storage::bf16 : matrix_storage::f16;
+            const operand_layout operands{axes[0] == 'm' ? contiguous_axis::free : contiguous_axis::reduction,
+                                          axes[1] == 'k' ? contiguous_axis::reduction : contiguous_axis::free};
+            if (check == "epilogue") {
+                check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], "split4-depth128", geometry,
+                                               storage, matrix_storage::f32, false, operands);
+            } else {
+                check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], check == "rejections", false,
+                                            4, 128, false, geometry, check == "markers",
+                                            storage, matrix_storage::f32, operands, false);
+            }
+            return 0;
+        }
         if ((argc == 6 || argc == 7) && mode == "--gfx950-stream-k-epilogue") {
             std::string_view schedule = argv[5];
             const bool a_free = schedule == "split4-depth128-a-free-b-k";
@@ -5253,6 +5274,34 @@ int main(int argc, char** argv)
                 : transpose_tile ? std::array{32u, 64u} : std::array{64u, 32u};
             const auto depth_u = depth == "128" ? 128u : depth == "64" ? 64u : 32u;
             check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, depth_u, storage);
+            return 0;
+        }
+        if (mode == "--gfx942-row281-paired-read128" && argc == 5) {
+            constexpr auto& experiment = k1_bench::gfx942_row281_paired;
+            const auto& kernel = experiment.kernel;
+            const grouped_replay_options options{
+                .high_addresses = true, .collect_metrics = true, .tile = kernel.tile,
+                .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("b-k"),
+                .output = matrix_storage::f16, .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
+                .verify_record_workspace = true, .verify_output_bytes = true, .packet = kernel.packet,
+                .preserve_workgroup_word = true, .threads = 256, .wave_fragments = {1, 2},
+                .matrix_allocation_bytes = 0x100000,
+            };
+            for (const auto& fixture : experiment.cases) {
+                std::cout << "row281-fixture\t" << fixture.name << '\n';
+                auto selected = options;
+                if (fixture.mixed_epilogue)
+                    selected.mode = grouped_case::mixed_epilogues;
+                if (fixture.launched_prefix_records) {
+                    std::vector<k0_bench::launch_args> inputs;
+                    for (const auto& workload : fixture.workloads)
+                        inputs.push_back(k0_bench::problem(workload).args);
+                    const auto groups = k1_bench::register128_prefix_groups(fixture, inputs, kernel);
+                    selected.mapping = grouped_mapping{groups, 1, {1, 0}};
+                }
+                for (auto route : {k1_bench::route::packed, k1_bench::route::external})
+                    check_grouped(argv[1], argv[2], argv[3], fixture.workloads, route, selected);
+            }
             return 0;
         }
         if (mode == "--gfx942-k1-fragmented" && argc == 9) {

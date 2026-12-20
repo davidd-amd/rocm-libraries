@@ -419,6 +419,10 @@ int main(int argc,char** argv) {
                                                       &app::named_static_grid_request::name);
         if (static_profile != app::k0_gfx1250_static_requests.end())
             return emit(static_profile->request);
+        const auto stream_k_n32 = std::ranges::find(app::k0_stream_k_n32_requests, config,
+                                                   &app::stream_k_n32_request::name);
+        if (stream_k_n32 != app::k0_stream_k_n32_requests.end())
+            return emit(stream_k_n32->request);
         if(config=="k0-160x32-sk5-dynamic") return emit(app::k0_stream_k_dynamic_request);
         if(config=="k0-160x32-sk5-dynamic-pair") return emit(app::k0_stream_k_dynamic_pair_request);
         if(config=="k0-160x32-sk5-split2") return emit(app::k0_stream_k_dynamic_split2_request);
