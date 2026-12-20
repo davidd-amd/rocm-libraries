@@ -455,13 +455,37 @@ wave_fragments read_all_fragments(ir_builder& ir, const kernel::configuration& c
     return values;
 }
 
+struct lds_a_immediates {
+    llvm::Value* base = nullptr;
+    unsigned fragment_stride_bytes = 0;
+};
+
+llvm::Value* read_lds_a_immediate(ir_builder& ir, const lds_a_immediates& addresses,
+                                  llvm::FixedVectorType* vector, unsigned inner, unsigned fragment) {
+    const unsigned offset = inner * ordinary_element_bytes + fragment * addresses.fragment_stride_bytes;
+    auto* address = ir.CreateConstGEP1_32(ir.getInt8Ty(), addresses.base, offset);
+    return ir.CreateAlignedLoad(vector, address, llvm::Align(16), "lds.a.fragment");
+}
+
 llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& config,
                                   const OrdinaryLdsLayout& layout, const traversal& lane,
                                   llvm::Value* bank, unsigned inner, llvm::Value* acc,
-                                  const wave_fragments* ready = nullptr) {
+                                  const wave_fragments* ready = nullptr, lds_a_immediates addresses = {}) {
     auto* accumulator_type = llvm::cast<llvm::FixedVectorType>(acc->getType());
-    const auto fragment = ready ? operands{ready->a[0], ready->b[0]}
-        : read_lds(ir, config, layout, lane, ir.getInt32(inner), bank, llvm::Align(ordinary_lds_alignment));
+    const auto fragment = [&] {
+        if (ready)
+            return operands{ready->a[0], ready->b[0]};
+        if (!addresses.base)
+            return read_lds(ir, config, layout, lane, ir.getInt32(inner), bank, llvm::Align(ordinary_lds_alignment));
+
+        const auto columns = config.macro_tile[1];
+        auto* column = ir.CreateURem(lane.operand_column, ir.getInt32(columns));
+        auto* k_base = ir.CreateAdd(ir.getInt32(inner), lane.k_lane);
+        const unsigned fragment_width = config.mfma[2] * matrix_extent(lane.instruction) / mfma_wave_size;
+        auto* vector = llvm::FixedVectorType::get(ir.getHalfTy(), fragment_width);
+        return operands{read_lds_a_immediate(ir, addresses, vector, inner, 0),
+                        read_lds_b(ir, config, layout, column, k_base, bank, vector)};
+    }();
     const auto update = [&](llvm::Value* a, llvm::Value* b, llvm::Value* c) {
         return emit_mfma(ir, lane.instruction, config.ab, {a, b}, c);
     };
@@ -477,8 +501,14 @@ llvm::Value* compute_lds_fragment(ir_builder& ir, const kernel::configuration& c
     // Each A row fragment is shared across N and each B column fragment across M.
     for (unsigned m = 0; m < fragment_rows; ++m) {
         auto* a = fragment.a;
-        if (m)
-            a = ready ? ready->a[m] : next_lds_a(ir, config, layout, lane, bank, k_base, vector, m);
+        if (m) {
+            if (ready)
+                a = ready->a[m];
+            else if (addresses.base)
+                a = read_lds_a_immediate(ir, addresses, vector, inner, m);
+            else
+                a = next_lds_a(ir, config, layout, lane, bank, k_base, vector, m);
+        }
         for (unsigned n = 0; n < fragment_columns; ++n) {
             if (!m && n)
                 b_fragments[n] = ready ? ready->b[n] : next_lds_b(ir, config, layout, lane, bank, k_base, vector, n);
@@ -562,6 +592,28 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             publish_lds(ir, config, layout, *older, workitem, destination, widths);
         return join_prefetch(std::move(tile), skipped, ready);
     };
+    lds_a_immediates a_addresses;
+    if (config.tile_local_lds_a_offsets && widths != scalar_widths) {
+        const auto rows = config.macro_tile[0];
+        const auto fragment_rows = matrix_extent(lane.instruction);
+        const auto row_bytes = config.depth_u * ordinary_element_bytes;
+        const auto row_pitch = row_bytes + layout.padding_bytes[0];
+        constexpr unsigned ds_offset_range_bytes = 1u << 16;
+        if (widths != staging_widths{8, 8} || layout.banks != 1
+            || lane.instruction != matrix_instruction::mfma_32 || row_pitch % 16 != 0
+            || layout.padding_intervals[0] != row_bytes
+            || rows % (fragment_rows * lane.wave_fragments.rows) != 0
+            || rows * row_pitch > ds_offset_range_bytes)
+            throw std::invalid_argument("Tile-local LDS A offsets require aligned, row-padded FP16 MFMA32 staging");
+        // The global tile origin and local wave row are added by emit_traversal.
+        // Removing the origin leaves the first row per lane without a per-fragment remainder.
+        auto* tile_origin = ir.CreateMul(lane.tile_x, ir.getInt32(rows));
+        auto* local_row = ir.CreateSub(lane.row, tile_origin);
+        auto* row_offset = ir.CreateMul(local_row, ir.getInt32(row_pitch));
+        auto* lane_offset = ir.CreateMul(lane.k_lane, ir.getInt32(ordinary_element_bytes));
+        a_addresses = {ir.CreateGEP(ir.getInt8Ty(), storage, ir.CreateAdd(row_offset, lane_offset)),
+                       fragment_rows * row_pitch};
+    }
     const auto first = emit_reduction_step(ir, split, ir.getInt64(0));
     ir.CreateCondBr(first.active, initial, done);
 
@@ -688,7 +740,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.SetInsertPoint(compute);
     }
     auto* after_first = compute_lds_fragment(ir, config, layout, lane, bank, 0, accumulator,
-                                             operands ? &*operands : nullptr);
+                                             operands ? &*operands : nullptr, a_addresses);
     llvm::Value* result = after_first;
     if (second) {
         llvm::SmallVector<std::pair<llvm::Value*, llvm::BasicBlock*>, 4> completed;
@@ -698,7 +750,8 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             auto* next_step = ir.CreateAdd(first_step, ir.getInt64(step));
             ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, step_block, release);
             ir.SetInsertPoint(step_block);
-            result = compute_lds_fragment(ir, config, layout, lane, bank, step * split.matrix_k, result);
+            result = compute_lds_fragment(ir, config, layout, lane, bank, step * split.matrix_k, result,
+                                          nullptr, a_addresses);
             if (step + 1 < steps_per_block)
                 step_block = block("lds.next.mfma");
         }

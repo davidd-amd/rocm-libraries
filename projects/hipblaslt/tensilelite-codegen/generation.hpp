@@ -171,6 +171,7 @@ struct configuration {
     bool fragment_accumulator_phis = false;
     bool bounded_global_b = false;
     bool bounded_global_a = false;
+    bool tile_local_lds_a_offsets = false;
     std::optional<unsigned> lds_a_padding_bytes = std::nullopt;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
@@ -208,6 +209,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
     if(actual.bounded_global_b!=expected.bounded_global_b) return "bounded_global_b";
     if(actual.bounded_global_a!=expected.bounded_global_a) return "bounded_global_a";
+    if(actual.tile_local_lds_a_offsets!=expected.tile_local_lds_a_offsets) return "tile_local_lds_a_offsets";
     if(actual.lds_a_padding_bytes!=expected.lds_a_padding_bytes) return "lds_a_padding_bytes";
     if(actual.alternate_operand_registers!=expected.alternate_operand_registers) return "alternate_operand_registers";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";

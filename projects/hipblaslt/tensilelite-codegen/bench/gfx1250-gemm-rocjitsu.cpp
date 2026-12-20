@@ -4188,6 +4188,34 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (command == "--gfx1250-gridbased-depth-holdouts" && argc == 7) {
+            const std::string_view route_name(argv[5]), fixture(argv[6]);
+            if ((route_name != "packed" && route_name != "external") ||
+                (fixture != "k-tail" && fixture != "unaligned-a" && fixture != "unaligned-b"))
+                throw std::invalid_argument("expected a grouped route and a depth-block holdout");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            constexpr std::array tail{
+                k0_bench::workload{"complete-matrix-steps-in-depth-tail", 32, 32, 352, 1, 0, 0, 0, 0, 0.5f, 0.25f},
+                k0_bench::workload{"partial-matrix-step-in-depth-tail", 32, 32, 353, 1, 7, 0, 0, 0, 0.25f, 0.5f},
+            };
+            constexpr std::array odd_a{
+                k0_bench::workload{"odd-A-stride-full-depth", 32, 32, 1024, 1, 1, 0, 0, 0, 0.5f, 0.25f},
+            };
+            constexpr std::array odd_b{
+                k0_bench::workload{"odd-B-stride-full-depth", 32, 32, 1024, 1, 0, 1, 0, 0, 0.5f, 0.25f},
+            };
+            const auto workloads = fixture == "k-tail" ? std::span<const k0_bench::workload>(tail) :
+                fixture == "unaligned-a" ? std::span<const k0_bench::workload>(odd_a) :
+                                           std::span<const k0_bench::workload>(odd_b);
+            constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
+            check_grouped(argv[1], argv[2], argv[3], workloads, route, {
+                .collect_metrics = true, .tile = profile.tile,
+                .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
+                .verify_record_workspace = true, .operand_padding = profile.writer_slack,
+                .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+            });
+            return 0;
+        }
         if (command == "--gfx1250-gridbased-grouped" && (argc == 8 || argc == 9)) {
             const std::string_view format(argv[6]), route_name(argv[7]);
             if ((format != "f16" && format != "f32") || (route_name != "external" && route_name != "packed"))

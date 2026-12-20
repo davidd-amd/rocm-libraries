@@ -549,6 +549,14 @@ inline constexpr auto k0_stream_k_split4_bounded_global_a_configuration = [] {
 inline constexpr kernel::request k0_stream_k_split4_bounded_global_a_request{
     kernel::target::gfx950,120,k0_stream_k_split4_bounded_global_a_configuration};
 
+inline constexpr auto k0_stream_k_split4_lds_a_offsets_configuration = [] {
+    auto config = k0_stream_k_split4_bounded_global_a_configuration;
+    config.tile_local_lds_a_offsets = true;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_lds_a_offsets_request{
+    kernel::target::gfx950,121,k0_stream_k_split4_lds_a_offsets_configuration};
+
 inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.lds_staging->banks = 2;

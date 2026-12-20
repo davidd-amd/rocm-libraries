@@ -743,7 +743,7 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     auto* drain = block("wmma.aligned.drain");
     auto* remaining = block("wmma.aligned.remaining");
     auto* tail = block("wmma.aligned.tail");
-    auto* masked = block("wmma.aligned.masked");
+    auto* masked = split.depth_u == split.matrix_k ? block("wmma.aligned.masked") : nullptr;
     auto* done = block("wmma.aligned.done");
     auto* word = ir.getInt64Ty();
     auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
@@ -827,8 +827,13 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     tail_index->addIncoming(tail_next, remaining);
     tail_acc->addIncoming(full_result, remaining);
 
-    // One WMMA per reduction block means at most one partial block remains.
     ir.SetInsertPoint(tail);
+    // Multi-step blocks enter the aligned path only if DepthU divides K.
+    if (!masked) {
+        ir.CreateBr(done);
+        ir.SetInsertPoint(done);
+        return tail_acc;
+    }
     const auto tail_step = emit_reduction_step(ir, split, steps);
     ir.CreateCondBr(tail_step.active, masked, done);
     ir.SetInsertPoint(masked);
@@ -850,9 +855,9 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const traversal& lane, const matrix_view& a,
                                            const matrix_view& b, const split_plan& split,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch,
-                                           bool full_block_addressing)
+                                           bool full_block_addressing, bool full_depth_only)
 {
-    if (!staging.wide_a || !staging.b.active() || split.depth_u != split.matrix_k)
+    if (!staging.wide_a || !staging.b.active() || (split.depth_u != split.matrix_k && !full_depth_only))
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
 
     auto* function = ir.GetInsertBlock()->getParent();
@@ -872,6 +877,10 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                                         wmma_fragment_width - 1), ir.getInt32(0));
     // Branch on whole-workgroup facts so every wave takes the same LDS path.
     auto* full_tile = ir.CreateAnd(full_m, full_n);
+    if (full_depth_only) {
+        auto* remaining_k = ir.CreateURem(size.k, ir.getInt32(split.depth_u));
+        full_tile = ir.CreateAnd(full_tile, ir.CreateICmpEQ(remaining_k, ir.getInt32(0)));
+    }
     ir.CreateCondBr(ir.CreateAnd(full_tile, ir.CreateAnd(aligned_bases, aligned_strides)), wide, guarded);
 
     ir.SetInsertPoint(wide);
@@ -883,12 +892,15 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
         ir.CreateZExt(staging.workitem, word),
     };
     auto* wide_result = emit_aligned_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch, aligned,
-                                                   full_block_addressing);
+                                                   full_block_addressing || full_depth_only);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(done);
 
     ir.SetInsertPoint(guarded);
-    auto* guarded_result = emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
+    wmma_staging scalar;
+    scalar.operands = staging.operands;
+    auto* guarded_result = emit_wmma_pipeline(ir, size, lane, a, b, split,
+                                              full_depth_only ? scalar : staging, prefetch);
     auto* guarded_end = ir.GetInsertBlock();
     ir.CreateBr(done);
 

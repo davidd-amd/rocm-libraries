@@ -160,6 +160,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_bounded_global_a_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_bounded_global_a_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_lds_a_offsets_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_lds_a_offsets_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)

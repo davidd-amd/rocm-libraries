@@ -1220,8 +1220,10 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #else
         constexpr bool full_block_addressing = false;
 #endif
+        const bool full_depth_only = config.launch == kernel::launch_restriction::grouped_single_split
+            && config.depth_u > split.matrix_k;
         acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging,
-                                             prefetch, full_block_addressing);
+                                             prefetch, full_block_addressing, full_depth_only);
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {

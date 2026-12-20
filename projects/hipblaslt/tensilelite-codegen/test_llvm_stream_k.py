@@ -135,7 +135,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
     rotation_prefix = "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate"
-    bounded_a_address = experiment == rotation_prefix + "-bounded-a"
+    tile_local_lds_a_offsets = experiment == rotation_prefix + "-bounded-a-lds-a-offsets"
+    bounded_a_address = experiment == rotation_prefix + "-bounded-a" or tile_local_lds_a_offsets
     rotate_operand_registers = experiment == rotation_prefix or bounded_a_address
     pad_a32 = rotate_operand_registers or experiment in ("wide128-panel64-fragment-phi-transpose-global-b-pad-a32",
                                                         "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr1")
@@ -167,6 +168,13 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         raise ValueError(f"{configuration} emitted a full-width vector address for A or B")
     if pad_a32 and not re.search(r"^\s*ds_read_b128 ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the aligned 128-bit A LDS reads")
+    if tile_local_lds_a_offsets:
+        a_reads = re.findall(r"^\s*ds_read_b128 v\[\d+:\d+\], (v\d+)(?: offset:(\d+))?\s*$",
+                             assembly, re.M)
+        expected_offsets = (0, 64, 2560, 2624, 5120, 5184, 7680, 7744, 10240, 10304)
+        if not any(all(a_reads.count((base, str(offset) if offset else "")) == 2 for offset in expected_offsets)
+                   for base in {base for base, _ in a_reads}):
+            raise ValueError(f"{configuration} omitted the shared A LDS base and its fragment offsets")
     if transposed and not re.search(r"^\s*ds_read_b64_tr_b16 ", assembly, re.M):
         raise ValueError(f"{configuration} omitted transposing LDS reads")
     quad_workspace = experiment in ("workspace-quad", "wide128-workspace-quad")
@@ -825,7 +833,8 @@ def main():
                            "wide128-panel64-fragment-phi-transpose-global-b-pad-a32",
                            "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr1",
                            "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate",
-                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate-bounded-a"):
+                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate-bounded-a",
+                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate-bounded-a-lds-a-offsets"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
