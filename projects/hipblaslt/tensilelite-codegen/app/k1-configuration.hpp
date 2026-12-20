@@ -45,12 +45,8 @@ inline constexpr auto k1_hhs_launch_argument_layout = [] {
 }();
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_hhs_launch_argument_layout));
 
-constexpr bool is_k1_gfx942_full_deep(const kernel::request& request) {
-    return request.processor == kernel::target::gfx942 && request.id == kernel::configuration_id::k1 &&
-        request.options && (request.options->depth_u == 64 || request.options->depth_u == 128) &&
-        (request.solution_index == k1_request.solution_index ||
-         request.solution_index == k1_32x16_mfma16_request.solution_index ||
-         request.solution_index == k1_32x32_mfma16_request.solution_index);
+constexpr bool is_k1_gfx942_rectangular_tile(std::array<unsigned, 2> tile) {
+    return tile == std::array{64u, 16u} || tile == std::array{16u, 64u};
 }
 
 constexpr codegen::layout_view k1_full_launch_layout(kernel::cd_format cd) {
@@ -95,12 +91,12 @@ inline constexpr kernel::request k1_gfx90a_hss_compact_request{
 inline constexpr kernel::request k1_gfx90a_hhs_compact_request{
     kernel::target::gfx90a, 22, k1_gfx90a_hhs_compact_configuration, kernel::configuration_id::k1};
 
-struct compact_k1_request {
+struct named_k1_request {
     std::string_view name;
     kernel::request request;
 };
 
-constexpr compact_k1_request k1_gfx942_compact_request(std::string_view name, unsigned index,
+constexpr named_k1_request k1_gfx942_compact_request(std::string_view name, unsigned index,
                                                        std::array<unsigned, 2> tile, kernel::cd_format cd) {
     auto config = k1_mfma16_configuration(tile);
     config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
@@ -116,7 +112,31 @@ inline constexpr std::array k1_gfx942_compact_requests{
     k1_gfx942_compact_request("k1-16x16-mfma16-hhs-compact", 24, {16, 16}, kernel::cd_format::f16),
     k1_gfx942_compact_request("k1-32x16-mfma16-compact", 25, {32, 16}, kernel::cd_format::f32),
     k1_gfx942_compact_request("k1-32x16-mfma16-hhs-compact", 26, {32, 16}, kernel::cd_format::f16),
+    k1_gfx942_compact_request("k1-64x16-mfma16-compact", 29, {64, 16}, kernel::cd_format::f32),
+    k1_gfx942_compact_request("k1-64x16-mfma16-hhs-compact", 30, {64, 16}, kernel::cd_format::f16),
+    k1_gfx942_compact_request("k1-16x64-mfma16-compact", 31, {16, 64}, kernel::cd_format::f32),
+    k1_gfx942_compact_request("k1-16x64-mfma16-hhs-compact", 32, {16, 64}, kernel::cd_format::f16),
 };
+
+inline constexpr std::array k1_gfx942_full_rectangular_requests{
+    named_k1_request{"k1-64x16-mfma16", {kernel::target::gfx942, 27,
+        k1_mfma16_configuration({64, 16}), kernel::configuration_id::k1}},
+    named_k1_request{"k1-16x64-mfma16", {kernel::target::gfx942, 28,
+        k1_mfma16_configuration({16, 64}), kernel::configuration_id::k1}},
+};
+
+constexpr bool is_k1_gfx942_full_typed(const kernel::request& request) {
+    if (request.processor != kernel::target::gfx942 || request.id != kernel::configuration_id::k1 ||
+        !request.options)
+        return false;
+    const auto index = request.solution_index;
+    if (index == k1_gfx942_full_rectangular_requests[0].request.solution_index ||
+        index == k1_gfx942_full_rectangular_requests[1].request.solution_index)
+        return true;
+    return (request.options->depth_u == 64 || request.options->depth_u == 128) &&
+        (index == k1_request.solution_index || index == k1_32x16_mfma16_request.solution_index ||
+         index == k1_32x32_mfma16_request.solution_index);
+}
 
 constexpr bool supports_k1_gfx90a_depth64(unsigned solution_index) {
     return solution_index == k1_32x32_mfma16_request.solution_index ||

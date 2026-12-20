@@ -1369,6 +1369,13 @@ operand_layout parse_operand_layout(std::string_view name)
     throw std::invalid_argument("expected a-free, b-k or a-free-b-k");
 }
 
+std::array<unsigned, 2> k1_replay_tile(std::string_view shape, bool gfx942)
+{
+    if (gfx942 && shape == "64x16") return {64, 16};
+    if (gfx942 && shape == "16x64") return {16, 64};
+    return k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
+}
+
 rj_code_target_id_t operand_replay_target(std::string_view name)
 {
     if (name == "gfx90a") return ROCJITSU_CODE_TARGET_GFX90A;
@@ -2980,9 +2987,11 @@ int main(int argc, char** argv)
                 throw std::invalid_argument("Compact K1 expects f16 or f32 C/D");
             const std::string_view layout = argc >= 7 ? argv[6] : gfx942 ? "a-free-b-k" : "b-k";
             const std::string_view shape = argc == 8 ? argv[7] : "32x32";
-            if ((shape != "32x32" && shape != "32x16" && shape != "16x16") || (!gfx942 && shape != "32x32"))
+            const bool supported = shape == "32x32" ||
+                (gfx942 && (shape == "32x16" || shape == "16x16" || shape == "64x16" || shape == "16x64"));
+            if (!supported)
                 throw std::invalid_argument("Unsupported compact K1 macro tile for target");
-            const auto tile = k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
+            const auto tile = k1_replay_tile(shape, gfx942);
             if ((gfx942 && layout != "a-free-b-k") ||
                 (layout != "b-k" && layout != "a-free" && layout != "a-free-b-k"))
                 throw std::invalid_argument("Unsupported compact K1 operand layout for target");
@@ -3295,7 +3304,8 @@ int main(int argc, char** argv)
         }
         if ((argc == 7 || argc == 8 || argc == 10) && mode == "--k1-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
-            const auto tile = argc >= 8 ? k1_tile(argv[7]) : k1_bench::config.macro_tile;
+            const auto tile = argc >= 8 ? k1_replay_tile(argv[7], target == ROCJITSU_CODE_TARGET_GFX942)
+                                        : k1_bench::config.macro_tile;
             if (tile != k1_bench::config.macro_tile &&
                 (target == ROCJITSU_CODE_TARGET_GFX1100 || target == ROCJITSU_CODE_TARGET_GFX1200 ||
                  target == ROCJITSU_CODE_TARGET_GFX1201))

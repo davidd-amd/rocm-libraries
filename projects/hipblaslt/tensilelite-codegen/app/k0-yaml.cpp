@@ -520,6 +520,11 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     const auto geometry = std::ranges::find_if(candidates, [&](const auto& candidate) {
         return matches(*candidate.second->options);
     });
+    const named_k1_request* rectangular = nullptr;
+    if (grouped && target == kernel::target::gfx942)
+        for (const auto& entry : k1_gfx942_full_rectangular_requests)
+            if (matches(*entry.request.options))
+                rectangular = &entry;
     const auto gfx942_mfma16 = !grouped && !preshuffled_a && !fp8 && target == kernel::target::gfx942 && depth > 32
         ? k0_gfx942_mfma16_request(static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n),
                                   static_cast<unsigned>(depth))
@@ -532,11 +537,11 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
         : std::nullopt;
     if (gfx90a_mfma32 && !matches(*gfx90a_mfma32->options))
         throw std::runtime_error("Unsupported gfx90a MFMA 32x32x8 workgroup");
-    if (!gfx90a_mfma32 && !use_gfx942_geometry && geometry == candidates.end() &&
+    if (!gfx90a_mfma32 && !use_gfx942_geometry && !rectangular && geometry == candidates.end() &&
         (!origami || !matches(*origami->options)))
         throw std::runtime_error("Unsupported " + name + " YAML macro tile, workgroup, or matrix instruction");
     auto request = gfx90a_mfma32 ? *gfx90a_mfma32 : use_gfx942_geometry ? *gfx942_mfma16 :
-        geometry == candidates.end() ? *origami : *geometry->second;
+        rectangular ? rectangular->request : geometry == candidates.end() ? *origami : *geometry->second;
     auto& config = *request.options;
     const bool extended_gfx942_depth = grouped && gfx942_grouped_deep && (depth == 64 || depth == 128);
     const bool extended_depth64 = depth == 64 && (grouped
@@ -567,6 +572,8 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
     if (use_gfx942_geometry)
         return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) +
                     "-256-mfma16-depth" + std::to_string(depth), request};
+    if (rectangular)
+        return {std::string(rectangular->name), request};
     if (geometry != candidates.end())
         return {geometry->first, request};
     return {"k0-" + std::to_string(tile_m) + "x" + std::to_string(tile_n) + "-256-mfma32", request};
@@ -673,7 +680,7 @@ void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& se
         throw std::runtime_error("Mixed FP8 requires the scalar non-coalesced MultipleBuffer source schedule with ActivationFused");
 }
 
-enum class grouped_catalog_profile { gfx90a, gfx942_compact, gfx942_full_deep };
+enum class grouped_catalog_profile { gfx90a, gfx942_compact, gfx942_full_typed };
 
 void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
                                       grouped_catalog_profile profile) {
@@ -684,10 +691,27 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
     const auto m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
     const bool small = gfx942 && n == 16 && (m == 16 || m == 32);
-    if (!small && (m != 32 || n != 32))
+    const bool rectangular = gfx942 && is_k1_gfx942_rectangular_tile(
+        {static_cast<unsigned>(m), static_cast<unsigned>(n)});
+    if (!small && !rectangular && (m != 32 || n != 32))
         throw std::runtime_error(std::string(name) + (gfx942 ? " catalog requires a verified MFMA16 macro tile"
                                                             : " catalog requires the 32x32 MFMA16 macro tile"));
-    if (profile == grouped_catalog_profile::gfx942_full_deep &&
+    const auto depth = gfx942 ? required_geometry(selected.depth_u, defaults.depth_u, "DepthU", name) : 32;
+    if (rectangular) {
+        if (depth != 32 && depth != 64)
+            throw std::runtime_error("gfx942 K1 64x16 and 16x64 source rows require DepthU 32 or 64");
+        const int width_a = gfx942_compact ? (m == 64 ? 8 : 1)
+            : m == 64 ? (depth == 32 ? 4 : 8) : (depth == 32 ? 2 : 4);
+        const int width_b = m == 64 ? (depth == 32 ? 2 : 4) : (gfx942_compact && depth == 32 ? 4 : 8);
+        if (required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
+                              "GlobalReadVectorWidthA", name) != width_a ||
+            required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
+                              "GlobalReadVectorWidthB", name) != width_b ||
+            required_geometry(selected.global_write_width, defaults.global_write_width,
+                              "GlobalWriteVectorWidth", name) != 1)
+            throw std::runtime_error("gfx942 K1 64x16 or 16x64 requires the catalog read widths and scalar output");
+    }
+    if (!rectangular && profile == grouped_catalog_profile::gfx942_full_typed &&
         (required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
                            "GlobalReadVectorWidthA", name) != 8 ||
          required_geometry(selected.global_read_width_b, defaults.global_read_width_b,
@@ -695,8 +719,7 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
          required_geometry(selected.global_write_width, defaults.global_write_width,
                            "GlobalWriteVectorWidth", name) != 1))
         throw std::runtime_error("gfx942 full K1 deep prefetch requires source A/B read widths 8/8 and output width 1");
-    const auto depth = gfx942_compact ? required_geometry(selected.depth_u, defaults.depth_u, "DepthU", name) : 32;
-    const bool deep = depth == 64 || depth == 128;
+    const bool deep = gfx942_compact && !rectangular && (depth == 64 || depth == 128);
     if (gfx942_compact && (small || deep) && required_geometry(selected.global_read_width_a, defaults.global_read_width_a,
                                              "GlobalReadVectorWidthA", name) != (m == 16 ? 1 : 8))
         throw std::runtime_error("gfx942 compact K1 requires the verified A read width for this tile and depth");
@@ -1149,9 +1172,13 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const bool compact_grouped = grouped && contract->epilogue == kernel::epilogue_fields::alpha_beta;
     const bool gfx942_compact = compact_grouped && library.target->processor == kernel::target::gfx942;
     const auto depth = selected.depth_u.value_or(library.defaults.depth_u.value_or(0));
-    const bool gfx942_full_deep = grouped && library.target->processor == kernel::target::gfx942 &&
-        !gfx942_compact && (depth == 64 || depth == 128);
-    if (gfx942_full_deep) {
+    const auto tile_m = selected.tile_m.value_or(library.defaults.tile_m.value_or(0));
+    const auto tile_n = selected.tile_n.value_or(library.defaults.tile_n.value_or(0));
+    const bool rectangular = is_k1_gfx942_rectangular_tile(
+        {static_cast<unsigned>(tile_m), static_cast<unsigned>(tile_n)});
+    const bool gfx942_full_typed = grouped && library.target->processor == kernel::target::gfx942 &&
+        !gfx942_compact && (depth == 64 || depth == 128 || rectangular);
+    if (gfx942_full_typed) {
         for (const auto* declaration : declarations) {
             if (!*declaration) continue;
             const auto& problem = **declaration;
@@ -1164,9 +1191,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
                 throw std::runtime_error("gfx942 full K1 deep prefetch requires the verified v3 bias, scale and activation epilogue");
         }
     }
-    const auto grouped_profile = gfx942_full_deep ? grouped_catalog_profile::gfx942_full_deep :
+    const auto grouped_profile = gfx942_full_typed ? grouped_catalog_profile::gfx942_full_typed :
         gfx942_compact ? grouped_catalog_profile::gfx942_compact : grouped_catalog_profile::gfx90a;
-    if (gfx90a_grouped || gfx942_compact || gfx942_full_deep)
+    if (gfx90a_grouped || gfx942_compact || gfx942_full_typed)
         require_grouped_catalog_geometry(selected, library.defaults, grouped_profile);
     const bool gfx90a_grouped_hhs = gfx90a_grouped && contract->cd == kernel::cd_format::f16;
     const bool gfx90a_grouped_a_free = gfx90a_grouped &&
@@ -1175,7 +1202,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         required_geometry(selected.global_write_width, library.defaults.global_write_width,
                           "GlobalWriteVectorWidth", "K1") != 1)
         throw std::runtime_error("Compact K1 or A contiguous along M requires scalar output stores");
-    if (gfx942_compact || gfx942_full_deep || (gfx90a_grouped &&
+    if (gfx942_compact || gfx942_full_typed || (gfx90a_grouped &&
         (gfx90a_grouped_hhs || gfx90a_grouped_a_free || compact_grouped ||
          selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64)))
         require_grouped_catalog_source(library, selected, grouped_profile);
@@ -1233,7 +1260,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         }
     }
     auto mapped = select_geometry(selected, library.defaults, grouped, preshuffled_a, fp8,
-                                  library.target->processor, gfx90a_request, gfx942_compact || gfx942_full_deep);
+                                  library.target->processor, gfx90a_request, gfx942_compact || gfx942_full_typed);
     if (gfx942_compact) {
         const auto tile = mapped.request.options->macro_tile;
         const auto depth = mapped.request.options->depth_u;
@@ -1261,7 +1288,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
         mapped.request.options->ab = contract->ab;
         mapped.request.options->cd = contract->cd;
     }
-    if (gfx942_full_deep)
+    if (gfx942_full_typed)
         mapped.request.options->launch_layout = k1_full_launch_layout(contract->cd);
     if (narrow_split) {
         auto& config = *mapped.request.options;

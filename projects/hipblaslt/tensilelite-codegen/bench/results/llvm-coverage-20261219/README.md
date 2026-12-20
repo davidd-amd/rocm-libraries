@@ -8,8 +8,8 @@ targets. The results measure functional correctness in CPU replay.
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
-| gfx942 compact grouped rows accepted in the pinned sample | 18 of 920 |
-| gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 18 |
+| gfx942 compact grouped rows accepted in the pinned sample | 26 of 920 |
+| gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 26 |
 | Explicit gfx950 Stream-K launch profiles | 20 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
@@ -280,6 +280,11 @@ continue to use the same builders. The added 18 rows include full
 DepthU64 and full and compact DepthU128, each with FP16 and FP32 C/D.
 Both LTO modes match the original writer on packed and external launches.
 [Full DepthU64](gfx942-k1-full-depth64.md) · [Full and compact DepthU128](gfx942-k1-depth128.md)
+
+The same grouped builders generate 64×16 and 16×64 tiles for 16 pinned
+DepthU32 and DepthU64 rows. The originals and both device LTO builds
+match the CPU reference through the packed and external routes.
+[Rectangular tiles](gfx942-k1-wide.md)
 
 The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
 selects the 32×32 K/K operand configuration with the original 144-byte

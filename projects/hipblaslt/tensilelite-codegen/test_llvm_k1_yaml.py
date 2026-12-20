@@ -125,7 +125,7 @@ def verify_catalog(args, work):
         ("LocalSplitU: 1", "LocalSplitU: 2", b"Unsupported K1 LocalSplitU"),
         ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1", b"requires PrefetchGlobalRead: 2"),
         ("MIWaveGroup: [1, 1]", "MIWaveGroup: [2, 1]", b"Unsupported K1 MIWaveGroup"),
-        ("MacroTile0: 16", "MacroTile0: 64", b"Unsupported K1 YAML macro tile"),
+        ("MacroTile0: 16", "MacroTile0: 48", b"Unsupported K1 YAML macro tile"),
         ("DataType: 4", "DataType: 7", b"requires FP16 A/B"),
         ("DestDataType: 0", "DestDataType: 7", b"matching FP32 or FP16 C/D"),
     ):
@@ -471,7 +471,9 @@ def verify_gfx942_compact_catalog(args, work):
                 (4, 32, 32, 256, 32, 12928, 4, 4), (33, 16, 16, 64, 64, 12928, 1, 8),
                 (35, 32, 16, 128, 64, 15104, 8, 8), (37, 32, 32, 256, 64, 25856, 8, 8),
                 (66, 16, 16, 64, 128, 25856, 1, 8), (68, 32, 16, 128, 128, 30208, 8, 8),
-                (70, 32, 32, 256, 128, 51712, 8, 8)):
+                (70, 32, 32, 256, 128, 51712, 8, 8), (3, 64, 16, 256, 32, 13824, 8, 2),
+                (7, 16, 64, 256, 32, 14464, 1, 4), (36, 64, 16, 256, 64, 27648, 8, 4),
+                (40, 16, 64, 256, 64, 28800, 1, 8)):
             shape = f"{m}x{n}"
             selection = (typed.replace("SolutionIndex: 4", f"SolutionIndex: {index}")
                          .replace("MacroTile0: 32", f"MacroTile0: {m}")
@@ -584,6 +586,53 @@ def verify_gfx942_full_deep_catalog(args, work):
                                      for field in reference["args"]]}
                 depth64_lds = 12928 if threads == 64 else 2 * lds
                 verify_cdna_pair(args, source, named, metadata, 144, depth64_lds * (deep // 64), target="gfx942")
+
+    rectangular_cases = (
+        (4, 64, 16, 32, 4, 2, 13824), (10, 16, 64, 32, 2, 8, 14464),
+        (31, 64, 16, 64, 8, 4, 27648), (37, 16, 64, 64, 4, 8, 28800),
+    )
+    for index, m, n, depth, width_a, width_b, lds in rectangular_cases:
+        fixture = (common.split("Solutions:", 1)[0].replace("DepthU: 64", f"DepthU: {depth}")
+                   .replace("GlobalReadVectorWidthA: 8", f"GlobalReadVectorWidthA: {width_a}")
+                   .replace("GlobalReadVectorWidthB: 8", f"GlobalReadVectorWidthB: {width_b}"))
+        fixture += f"""Solutions:
+- SolutionIndex: {index}
+  MacroTile0: {m}
+  MacroTile1: {n}
+  WorkGroup: [{m}, {256 // m}, 1]
+  NumThreads: 256
+  MIWaveGroup: [{m // 16}, {n // 16}]
+"""
+        name = f"k1-{m}x{n}-mfma16"
+        for cd in ("f32", "f16"):
+            path.write_text(fixture if cd == "f32" else fixture.replace("DestDataType: 0", "DestDataType: 4")
+                            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false"))
+            row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+            if (row["status"], row["configuration"], row["workgroup_size"], row["depth_u"], row["cd_format"]) != (
+                    "accepted", name, 256, depth, cd):
+                raise ValueError(f"gfx942 grouped rectangular row {index} selected the wrong contract")
+            source, named = (work / f"gfx942-full-rectangular-{index}-{cd}-{suffix}.s"
+                             for suffix in ("catalog", "named"))
+            subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
+            depth_option = ["--depth-u", str(depth)] if depth != 32 else []
+            cd_option = ["--cd-format", "f16"] if cd == "f16" else []
+            subprocess.run([args.program, "--emit-config", name, "--target", "gfx942", "--output", named,
+                            *depth_option, *cd_option], check=True)
+            metadata = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"},
+                        "args": [{**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                                 for field in reference["args"]]}
+            verify_cdna_pair(args, source, named, metadata, 144, lds, target="gfx942")
+        # Same shape and packet with unverified source widths or depth must fail before emission.
+        for wrong, reason in (
+                (fixture.replace(f"GlobalReadVectorWidthA: {width_a}", "GlobalReadVectorWidthA: 16"),
+                 b"requires the catalog read widths"),
+                (fixture.replace(f"DepthU: {depth}", "DepthU: 128"), b"require DepthU 32 or 64")):
+            path.write_text(wrong)
+            rejected_rectangular = work / "gfx942-full-rectangular-rejected.s"
+            run = subprocess.run([*emit, rejected_rectangular, *abi, "--solution-index", str(index)],
+                                 capture_output=True)
+            if run.returncode == 0 or rejected_rectangular.exists() or reason not in run.stderr:
+                raise ValueError(f"gfx942 grouped rectangular row {index} returned {run.stderr!r} for {reason!r}")
 
     rejected = work / "gfx942-full-depth64-rejected.s"
     for old, new, reason in (

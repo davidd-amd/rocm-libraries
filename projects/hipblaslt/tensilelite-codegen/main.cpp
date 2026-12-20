@@ -196,7 +196,7 @@ int main(int argc,char** argv) {
                 }
                 request.options->depth_u = *depth;
             }
-            if (app::is_k1_gfx942_full_deep(request))
+            if (app::is_k1_gfx942_full_typed(request))
                 request.options->launch_layout = app::k1_full_launch_layout(request.options->cd);
             if (narrow_split_workspace)
                 request.options->launch_layout = app::k0_narrow_split_layout(request.options->ab);
@@ -294,6 +294,8 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
+                for (const auto& profile : app::k1_gfx942_full_rectangular_requests)
+                    if (config == profile.name) return profile.request;
                 for (const auto& profile : app::k1_gfx942_compact_requests)
                     if (config == profile.name) return profile.request;
             }
