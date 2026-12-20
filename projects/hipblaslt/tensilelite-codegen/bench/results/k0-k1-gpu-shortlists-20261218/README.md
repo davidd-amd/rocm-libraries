@@ -31,6 +31,17 @@ covers FP16-output HHS rows 161 and 174 and BF16-input BSS row 162.
 The pinned originals and both LTO builds match CPU replay. GPU results
 are pending.
 
+The [gfx942 K1 staging check](../llvm-coverage-20261219/gfx942-k1-register128-device.md)
+compares the original writer, the scalar LLVM kernel and the guarded
+128-bit LLVM variant. Each arm must pass both launch routes before timing.
+Hardware results are pending.
+
+The [MI210 grouped staging check](../llvm-coverage-20261219/gfx90a-k1-register128-device.md)
+compares the pinned writer, LLVM scalar and LLVM A-wide on the same
+allocations and both grouped routes before collecting timings. The
+[gfx950 K-contiguous B checks](../llvm-coverage-20261219/gfx950-stream-k-layout-device.md)
+cover rows 158 and 169. GPU results are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

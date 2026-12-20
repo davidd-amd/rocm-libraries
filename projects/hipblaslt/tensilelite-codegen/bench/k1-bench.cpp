@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cstring>
 #include <cmath>
 #include <deque>
@@ -254,7 +255,7 @@ struct catalog_record {
             k0_bench::pack_operands(data, workload, selection.operands);
             return data;
           }()),
-          output(selection.packet == k1_bench::argument_packet::full
+          output(selection.packet == k1_bench::argument_packet::full && selection.use_epilogue
               ? std::optional<k0_bench::epilogue_fixture>(
                     std::in_place, problem,
                     k1_bench::grouped_activations[index % k1_bench::grouped_activations.size()],
@@ -313,6 +314,33 @@ struct catalog_record {
     }
 };
 
+std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, unsigned threads,
+                                  std::string_view arm, std::string_view route_name,
+                                  std::deque<catalog_record>& records,
+                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
+    for (auto& record : records)
+        record.d.upload(record.pristine.data());
+    dispatch.launch(stream, function, threads, "launch catalog GEMM");
+    check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
+    std::vector<std::byte> records_after(layout.records.size());
+    dispatch.records.download(records_after.data());
+    if (records_after != layout.records)
+        throw std::runtime_error("catalog GEMM modified its argument records");
+    std::size_t cells = 0;
+    for (std::size_t index = 0; index < records.size(); ++index) {
+        auto& record = records[index];
+        record.d.download(record.observed.data());
+        const auto diff = std::ranges::mismatch(record.observed, record.expected);
+        if (diff.in1 != record.observed.end())
+            throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
+                " D or allocation guard mismatch at record " +
+                std::to_string(index) + ", byte " +
+                std::to_string(diff.in1 - record.observed.begin()));
+        cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
+    }
+    return cells;
+}
+
 void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_bench::catalog_profile& selection,
                           std::uint32_t workgroup_word, bool writer) {
     const std::string_view arm = writer ? "original" : "llvm";
@@ -331,26 +359,8 @@ void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_b
             const k1_bench::grouped_launch layout(inputs, route, selection.tile, selection.packet);
             grouped_kernel dispatch(layout);
             dispatch.args.mapping = workgroup_word;
-            for (const auto& record : records)
-                record.d.upload(record.pristine.data());
-            dispatch.launch(stream, function, selection.threads, "launch catalog GEMM");
-            check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
-            std::vector<std::byte> records_after(layout.records.size());
-            dispatch.records.download(records_after.data());
-            if (records_after != layout.records)
-                throw std::runtime_error("catalog GEMM modified its argument records");
-            std::size_t cells = 0;
-            for (std::size_t index = 0; index < records.size(); ++index) {
-                auto& record = records[index];
-                record.d.download(record.observed.data());
-                const auto diff = std::ranges::mismatch(record.observed, record.expected);
-                if (diff.in1 != record.observed.end())
-                    throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
-                        " D or allocation guard mismatch at record " +
-                        std::to_string(index) + ", byte " +
-                        std::to_string(diff.in1 - record.observed.begin()));
-                cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
-            }
+            const auto cells = verify_catalog_launch(stream, function, selection.threads, arm, route_name,
+                                                      records, layout, dispatch);
             std::cout << verified << '\t' << arm << '\t' << route_name << '\t'
                       << records.size() << '\t' << dispatch.args.workgroups << '\t' << cells << '\n';
         }
@@ -424,7 +434,152 @@ int run_catalog(int argc, char** argv, catalog_mode mode) {
     return 0;
 }
 
+struct register128_launch {
+    k1_bench::grouped_launch layout;
+    grouped_kernel dispatch;
+
+    register128_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
+                       const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word)
+        : layout(inputs, route, profile.tile, profile.packet),
+          dispatch(layout) {
+        dispatch.args.mapping = workgroup_word;
+    }
+
+    std::string_view route() const {
+        return layout.argument_route == k1_bench::route::packed ? "packed" : "external";
+    }
+};
+
+struct register128_trial {
+    const k1_bench::register128_case& fixture;
+    std::deque<catalog_record> records;
+    std::deque<register128_launch> launches;
+
+    register128_trial(const k1_bench::register128_case& fixture,
+                      const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word)
+        : fixture(fixture) {
+        std::vector<k0_bench::launch_args> inputs;
+        for (const auto& workload : fixture.workloads)
+            inputs.push_back(records.emplace_back(workload, profile, true,
+                                                  static_cast<unsigned>(records.size())).args);
+        for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
+            launches.emplace_back(inputs, route, profile, workgroup_word);
+    }
+};
+
+int run_register128(int argc, char** argv, const k1_bench::register128_experiment& experiment) {
+    const std::string usage = "expected " + std::string(argv[1]) +
+        " verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL WIDE WIDE_SYMBOL [WARMUPS ROUNDS LAUNCHES]";
+    if (argc != 9 && argc != 12)
+        throw std::invalid_argument(std::string(usage));
+    const std::string_view mode = argv[2];
+    const bool timed = mode == "time";
+    if ((!timed && mode != "verify") || (!timed && argc == 12))
+        throw std::invalid_argument(std::string(usage));
+    for (int i = 3; i < 9; ++i)
+        if (std::string_view(argv[i]).empty())
+            throw std::invalid_argument("register128 requires three images and all kernel symbols");
+
+    const auto number = [](std::string_view value) {
+        unsigned result{};
+        const auto end = value.data() + value.size();
+        const auto [last, error] = std::from_chars(value.data(), end, result);
+        if (error != std::errc{} || last != end)
+            throw std::invalid_argument("warmups, rounds and launches require unsigned integers");
+        return result;
+    };
+    const auto warmups = argc == 12 ? number(argv[9]) : 6u;
+    const auto rounds = argc == 12 ? number(argv[10]) : 18u;
+    const auto launches_per_sample = argc == 12 ? number(argv[11]) : 20u;
+    if (timed && (rounds < 6 || rounds % 6 || !launches_per_sample))
+        throw std::invalid_argument("use a positive multiple of six rounds and at least one launch per sample");
+
+    check(hipSetDevice(0), "select register128 device");
+    hipDeviceProp_t props{};
+    check(hipGetDeviceProperties(&props, 0), "read register128 device");
+    const std::string_view arch = props.gcnArchName;
+    if (arch.substr(0, arch.find(':')) != experiment.target)
+        throw std::runtime_error("register128 comparison requires " + std::string(experiment.target));
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << props.name << '\t' << arch << '\t'
+              << props.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+    const auto& profile = experiment.kernel;
+    const auto mapping = profile.workgroup_word(static_cast<unsigned>(props.multiProcessorCount));
+    std::cout << "register128-profile\t" << experiment.source_row << '\t' << mapping << "\t144\t124\t196\n";
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped experiment stream");
+    constexpr std::array arms{"original", "scalar", "wide"};
+    std::array<hipFunction_t, arms.size()> functions{};
+    for (std::size_t arm = 0; arm < arms.size(); ++arm) {
+        auto& module = hip.modules.emplace_back();
+        check(hipModuleLoad(&module, argv[3 + 2 * arm]), "load grouped experiment image");
+        check(hipModuleGetFunction(&functions[arm], module, argv[4 + 2 * arm]), "look up grouped experiment symbol");
+    }
+
+    std::deque<register128_trial> trials;
+    for (const auto& fixture : experiment.cases)
+        trials.emplace_back(fixture, profile, mapping);
+    const auto verify = [&](std::string_view phase) {
+        for (auto& trial : trials)
+            for (auto& launch : trial.launches)
+                for (std::size_t arm = 0; arm < arms.size(); ++arm) {
+                    const auto cells = verify_catalog_launch(hip.stream, functions[arm], profile.threads, arms[arm],
+                        launch.route(), trial.records, launch.layout, launch.dispatch);
+                    std::cout << phase << '\t' << trial.fixture.name << '\t' << launch.route() << '\t' << arms[arm]
+                              << '\t' << trial.records.size() << '\t' << launch.layout.groups << '\t' << cells << '\n';
+                }
+    };
+    verify("verified");
+    std::cout << "verification_complete\n";
+    if (!timed)
+        return 0;
+
+    std::cout << "sample-order\tall-six-permutations\nlaunches-per-sample\t" << launches_per_sample << '\n';
+    timing_events events;
+    check(hipEventCreate(&events.start), "create grouped start event");
+    check(hipEventCreate(&events.stop), "create grouped stop event");
+    for (auto& trial : trials) {
+        if (!trial.fixture.time)
+            continue;
+        for (auto& launch : trial.launches) {
+            const auto dispatch = [&](std::size_t arm) {
+                launch.dispatch.launch(hip.stream, functions[arm], profile.threads, "launch timed grouped GEMM");
+            };
+            for (unsigned lap = 0; lap < warmups; ++lap)
+                for (std::size_t position = 0; position < arms.size(); ++position)
+                    dispatch(sample_index(lap, position, arms.size(), true));
+            check(hipStreamSynchronize(hip.stream), "finish grouped warmups");
+            for (unsigned round = 0; round < rounds; ++round)
+                for (std::size_t position = 0; position < arms.size(); ++position) {
+                    const auto arm = sample_index(round, position, arms.size(), true);
+                    check(hipEventRecord(events.start, hip.stream), "record grouped start event");
+                    for (unsigned replay = 0; replay < launches_per_sample; ++replay)
+                        dispatch(arm);
+                    check(hipEventRecord(events.stop, hip.stream), "record grouped stop event");
+                    check(hipEventSynchronize(events.stop), "finish grouped sample");
+                    float ms{};
+                    check(hipEventElapsedTime(&ms, events.start, events.stop), "read grouped elapsed time");
+                    if (!std::isfinite(ms) || ms <= 0)
+                        throw std::runtime_error("invalid grouped GEMM wall time");
+                    std::cout << "sample\t" << trial.fixture.name << '\t' << launch.route() << '\t' << round
+                              << '\t' << position << '\t' << arms[arm] << '\t'
+                              << std::setprecision(9) << 1000.0 * ms / launches_per_sample << '\n';
+                }
+        }
+    }
+    verify("postverified");
+    std::cout << "postverification_complete\n";
+    return 0;
+}
+
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
+        return run_register128(argc, argv, k1_bench::gfx942_register128);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-register128")
+        return run_register128(argc, argv, k1_bench::gfx90a_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-free64")
         return run_catalog(argc, argv, catalog_mode::gfx90a_full);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-compact")

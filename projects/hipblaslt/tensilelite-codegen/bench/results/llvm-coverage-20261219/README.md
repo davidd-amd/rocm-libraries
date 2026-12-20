@@ -10,16 +10,18 @@ targets. The results measure functional correctness in CPU replay.
 | gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
 | gfx942 compact grouped rows accepted in the pinned sample | 30 of 920 |
 | gfx942 full grouped v3 rows accepted in the pinned FreeSize sample | 30 |
-| Explicit gfx950 Stream-K launch profiles | 23 |
+| Explicit gfx950 Stream-K launch profiles | 25 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
 catalog solution.
 
-The integrated generator passed all 173 CTests with device LTO off
+The previous full campaign passed 173 CTests with device LTO off
 and 171 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
-legacy build with LLVM code generation disabled passed all 82 CTests.
+legacy build with LLVM code generation disabled passed all 82 CTests. The
+gfx1250 StaticGrid, gfx950 Stream-K and gfx90a/gfx942 grouped additions
+passed 20 focused CTests in each LTO build.
 
 ## Shared builders
 
@@ -71,7 +73,12 @@ publish and fold as gfx950 Stream-K, with a wave32 workspace layout.
 Two- and three-workgroup launches match the pinned native writer's D
 and FP32 workspace. The two-tile case also verifies a workgroup that
 publishes a partial for its first tile and owns its next tile.
-[One-wave layouts](gfx1250-one-wave.md) · [Two workgroups](gfx1250-static-row26.md) · [Three workgroups](gfx1250-static-row26-three.md) · [Two output tiles](gfx1250-static-row26-cross-tile.md) · [K and N tails](gfx1250-static-row26-tails.md)
+[One-wave layouts](gfx1250-one-wave.md) · [Two workgroups](gfx1250-static-row26.md) · [Three workgroups](gfx1250-static-row26-three.md) · [Two output tiles](gfx1250-static-row26-cross-tile.md) · [K and N tails](gfx1250-static-row26-tails.md) · [Whole and split tiles](gfx1250-static-row26-mixed-whole.md)
+
+The 32×32 K/K row 246 reuses the same StaticGrid scheduler, WMMA
+reduction and peer fold. Its native workspace is stored by component
+across all 128 threads. The same table defines CLI help, dispatch and
+validation for the named requests. [Component-major workspace proof](gfx1250-static-row246.md)
 
 BF16 A/B uses the CDNA MFMA16 instruction and the same 16-bit staging
 as FP16. FP16 and BF16 C/D widen C for the FP32 epilogue and round once
@@ -184,6 +191,10 @@ HHS rows 161 and 174 reuse the FP32 partial workspace and ordered
 four-part fold. Both read FP16 C and write FP16 D. Row 161 stores one
 value per workspace group and row 174 stores two. Both device LTO
 builds reproduce the native FP16 output.
+HSS rows 169 and 158 reuse the scalar LDS loader for K-contiguous B.
+Row 158 makes M contiguous for A. Both LTO modes match native D and
+FP32 partials. [HSS row 169](gfx950-stream-k-hss-row169.md) · [HSS row 158](gfx950-stream-k-hss-row158.md) · [Device correctness](gfx950-stream-k-layout-device.md)
+
 [HHS row 161](gfx950-stream-k-hhs-row161.md) · [HHS row 174](gfx950-stream-k-hhs-row174.md) · [Typed device check](gfx950-stream-k-typed-device.md)
 
 ```sh
@@ -305,7 +316,13 @@ The hardware runtime comparison is still open.
 The 16×16 gfx942 K1 HSS request has an explicit 128-bit operand staging
 setting. CPU traces checked when the wide path runs and when base alignment,
 stride or tails select scalar loads. The default assembly is byte-identical.
-[128-bit staging experiment](gfx942-k1-register128.md)
+[128-bit staging experiment](gfx942-k1-register128.md) · [Hardware correctness and timing commands](gfx942-k1-register128-device.md)
+
+The 32×32 gfx90a K1 HSS K/K request uses the same 128-bit staging
+guard for A. Consecutive B slots in LDS have strided global addresses
+in this layout, so B uses scalar loads. Both LTO builds match the
+pinned original with the same inputs and grouped launch routes.
+[gfx90a staging evidence](gfx90a-k1-register128.md) · [MI210 commands](gfx90a-k1-register128-device.md)
 
 The gfx90a grouped audit covers 16 files and 2,200 rows. One HSS row
 selects the 32×32 K/K operand configuration with the original 144-byte

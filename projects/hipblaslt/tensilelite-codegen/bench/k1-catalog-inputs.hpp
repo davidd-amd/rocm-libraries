@@ -44,6 +44,7 @@ struct catalog_profile {
     std::array<unsigned, 2> tile = catalog_tile;
     unsigned threads = catalog_threads;
     unsigned wgm = 0, xcc = 0;
+    bool use_epilogue = true;
 
     constexpr std::uint32_t workgroup_word(unsigned compute_units) const {
         return wgm | (xcc << 16) | ((xcc ? compute_units : 0) << 22);
@@ -82,7 +83,88 @@ constexpr std::optional<catalog_profile> find_gfx942_compact_profile(
     };
 }
 
+constexpr auto make_register128_single_cases(unsigned tile, std::string_view two_batches) {
+    return std::array{
+        k0_bench::workload{"aligned-k32", tile, tile, 32},
+        k0_bench::workload{two_batches, tile, tile, 64, 2, 0, 0, 0, 0, -0.5f},
+        k0_bench::workload{"odd-a-stride", tile, tile, 64, 1, 1, 0},
+        k0_bench::workload{"odd-b-stride", tile, tile, 64, 1, 0, 1},
+        k0_bench::workload{"shifted-a", tile, tile, 64, 1, 0, 0, 1, 0},
+        k0_bench::workload{"shifted-b", tile, tile, 64, 1, 0, 0, 0, 1},
+        k0_bench::workload{"k-tail", tile, tile, 33, 1, 4, 0},
+        k0_bench::workload{"m-edge", tile - 1, tile, 64},
+        k0_bench::workload{"n-edge", tile, tile - 1, 64},
+    };
+}
+
+constexpr auto make_register128_timing_cases(unsigned tile, bool a_only) {
+    const auto extent = 2 * tile;
+    std::array<std::array<k0_bench::workload, 80>, 2> batches{};
+    batches[0].fill({"aligned-record", extent, extent, 64, 1, 0, 0, 0, 0, -0.5f});
+    const k0_bench::workload odd_stride = a_only
+        ? k0_bench::workload{"odd-a-stride", extent, extent, 64, 1, 1, 0, 0, 0, -0.5f}
+        : k0_bench::workload{"odd-b-stride", extent, extent, 64, 1, 0, 1, 0, 0, -0.5f};
+    const std::array fallback{
+        odd_stride,
+        k0_bench::workload{"shifted-a", extent, extent, 64, 1, 0, 0, 1, 0, -0.5f},
+        k0_bench::workload{"k-tail", extent, extent, 65, 1, 4, 0, 0, 0, -0.5f},
+    };
+    for (std::size_t i = 0; i < batches[1].size(); ++i)
+        batches[1][i] = fallback[i % fallback.size()];
+    return batches;
+}
+
+struct register128_case {
+    std::string_view name;
+    std::span<const k0_bench::workload> workloads;
+    bool time = false;
+};
+
+constexpr auto make_register128_cases(
+    const std::array<k0_bench::workload, 9>& singles,
+    const std::array<std::array<k0_bench::workload, 80>, 2>& timing) {
+    std::array<register128_case, 11> cases{};
+    for (std::size_t i = 0; i < singles.size(); ++i)
+        cases[i] = {singles[i].name, {&singles[i], 1}};
+    cases[cases.size() - 2] = {"aligned-80-records", timing[0], true};
+    cases[cases.size() - 1] = {"fallback-80-records", timing[1], true};
+    return cases;
+}
+
+struct register128_experiment {
+    std::string_view target;
+    unsigned source_row;
+    catalog_profile kernel;
+    std::span<const register128_case> cases;
+    unsigned replay_compute_units;
+};
+
 inline constexpr unsigned gfx942_mi300x_compute_units = 304;
+inline constexpr auto gfx942_register128_singles = make_register128_single_cases(16, "mixed-batch-alignment-k64");
+inline constexpr auto gfx942_register128_timing = make_register128_timing_cases(16, false);
+inline constexpr auto gfx942_register128_cases =
+    make_register128_cases(gfx942_register128_singles, gfx942_register128_timing);
+inline constexpr register128_experiment gfx942_register128{
+    "gfx942", 0, {{}, false, argument_packet::full,
+        {writer_operand_boundary_bytes, writer_operand_boundary_bytes}, {},
+        tensilelite::kernel::target::gfx942, {16, 16}, 64, 1, 1, false},
+    gfx942_register128_cases, gfx942_mi300x_compute_units,
+};
+
+inline constexpr unsigned gfx90a_mi210_compute_units = 104;
+inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
+inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);
+inline constexpr auto gfx90a_register128_cases =
+    make_register128_cases(gfx90a_register128_singles, gfx90a_register128_timing);
+inline constexpr auto reduction_axis = tensilelite::kernel::contiguous_axis::reduction;
+inline constexpr register128_experiment gfx90a_register128{
+    "gfx90a", 2, {{reduction_axis, reduction_axis}, false, argument_packet::full,
+        {writer_operand_boundary_bytes, writer_operand_boundary_bytes}, {},
+        tensilelite::kernel::target::gfx90a, {32, 32}, 256, 8, 1, false},
+    gfx90a_register128_cases, gfx90a_mi210_compute_units,
+};
+
+static_assert(gfx90a_register128.kernel.workgroup_word(gfx90a_mi210_compute_units) == 0x1a010008);
 static_assert(find_gfx942_compact_profile("4", "f16")->workgroup_word(gfx942_mi300x_compute_units)
               == 0x4c010001);
 

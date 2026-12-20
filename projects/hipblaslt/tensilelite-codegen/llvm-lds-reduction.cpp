@@ -740,8 +740,10 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     const bool guarded_tail = tail_staging == kernel::lds_tail_staging::guarded;
     const bool separate_tail = tail_staging == kernel::lds_tail_staging::separate;
     const auto copy_elements = kernel::lds_copy_bytes(config.operand_copy) / ordinary_element_bytes;
-    if (copy_elements && staging != staging_mode::wide)
-        throw std::invalid_argument("LDS copies require both-wide staging");
+    const bool register_a_only = config.operand_copy == kernel::lds_operand_copy::register_128 &&
+        staging == staging_mode::wide_a;
+    if (copy_elements && staging != staging_mode::wide && !register_a_only)
+        throw std::invalid_argument("LDS copies require both-wide staging or register128 A-only");
     if ((guarded_tail || separate_tail) && staging == staging_mode::scalar)
         throw std::invalid_argument("Experimental LDS K tails require wide staging");
     if (config.transpose_lds_b && split.matrix_k != 32)
@@ -776,9 +778,10 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                    storage, mode, scalar_widths, publication);
 
     const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
-    const staging_widths wide_widths = copy_elements ? staging_widths{copy_elements, copy_elements} :
-        staging_widths{staging == staging_mode::wide_b ? 1 : width_a,
-                       staging == staging_mode::wide_a ? 1 : wide_staging_elements};
+    const staging_widths wide_widths{
+        staging == staging_mode::wide_b ? 1 : copy_elements ? copy_elements : width_a,
+        staging == staging_mode::wide_a ? 1 : copy_elements ? copy_elements : wide_staging_elements,
+    };
     static_assert(ordinary_lds_alignment % 16 == 0);
     for (unsigned side = 0; side < wide_widths.size(); ++side) {
         const auto bytes = wide_widths[side] * ordinary_element_bytes;

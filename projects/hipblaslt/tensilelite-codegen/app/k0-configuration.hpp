@@ -379,6 +379,20 @@ inline constexpr auto k0_stream_k_dynamic_split4_depth128_configuration =
     stream_k_depth128(stream_k_split_configuration(kernel::stream_k_part_count::four));
 inline constexpr kernel::request k0_stream_k_dynamic_split4_depth128_request{
     kernel::target::gfx950,91,k0_stream_k_dynamic_split4_depth128_configuration};
+inline constexpr auto k0_stream_k_split4_b_k_configuration = [] {
+    auto config = k0_stream_k_dynamic_split4_depth128_configuration;
+    config.operands.b = kernel::contiguous_axis::reduction;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_b_k_request{
+    kernel::target::gfx950,103,k0_stream_k_split4_b_k_configuration};
+inline constexpr auto k0_stream_k_split4_a_free_b_k_configuration = [] {
+    auto config = k0_stream_k_split4_b_k_configuration;
+    config.operands.a = kernel::contiguous_axis::free;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_a_free_b_k_request{
+    kernel::target::gfx950,104,k0_stream_k_split4_a_free_b_k_configuration};
 
 constexpr kernel::configuration stream_k_split4_shape(
     unsigned rows, kernel::stream_k_workspace_packing packing = kernel::stream_k_workspace_packing::scalar) {
@@ -550,6 +564,46 @@ inline constexpr auto k0_64x32_wmma32_static_cross_tile_tails_configuration = []
 }();
 inline constexpr kernel::request k0_64x32_wmma32_static_cross_tile_tails_request{
     kernel::target::gfx1250, 21, k0_64x32_wmma32_static_cross_tile_tails_configuration};
+
+inline constexpr auto k0_64x32_wmma32_static_mixed_whole_configuration = [] {
+    auto config = k0_64x32_wmma32_static_cross_tile_configuration;
+    config.stream_k_parts = kernel::stream_k_part_count::two;
+    config.static_stream_k = {.tiles = 3};
+    return config;
+}();
+inline constexpr kernel::request k0_64x32_wmma32_static_mixed_whole_request{
+    kernel::target::gfx1250, 22, k0_64x32_wmma32_static_mixed_whole_configuration};
+
+inline constexpr auto k0_32x32_wmma32_static_pair_kk_configuration = [] {
+    auto config = k0_64x32_wmma32_static_pair_configuration;
+    config.macro_tile = {32, 32};
+    config.wave_fragments = {1, 1};
+    config.operands.a = kernel::contiguous_axis::reduction;
+    config.static_stream_k.workspace = kernel::wmma_workspace_layout::component_planes;
+    return config;
+}();
+inline constexpr kernel::request k0_32x32_wmma32_static_pair_kk_request{
+    kernel::target::gfx1250, 23, k0_32x32_wmma32_static_pair_kk_configuration};
+
+struct named_static_grid_request {
+    std::string_view name;
+    const kernel::request& request;
+};
+
+inline constexpr std::array k0_gfx1250_static_requests{
+    named_static_grid_request{"k0-64x32-wmma32-static-pair",
+        k0_64x32_wmma32_static_pair_request},
+    named_static_grid_request{"k0-32x32-wmma32-static-pair-kk",
+        k0_32x32_wmma32_static_pair_kk_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-three",
+        k0_64x32_wmma32_static_three_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-cross-tile",
+        k0_64x32_wmma32_static_cross_tile_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-cross-tile-tails",
+        k0_64x32_wmma32_static_cross_tile_tails_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-mixed-whole",
+        k0_64x32_wmma32_static_mixed_whole_request},
+};
 
 constexpr bool valid_k0_wide_mfma_lds_b_padding(unsigned bytes) {
     return bytes <= 96 && bytes % 8 == 0;

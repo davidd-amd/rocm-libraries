@@ -339,8 +339,8 @@ struct stream_k_pair {
 
     stream_k_pair(const k0_bench::problem& data, const k0_bench::stream_k::verification_case& test,
                   unsigned count, unsigned tiles, unsigned tile_values, std::uint64_t flags,
-                  k0_bench::stream_k::matrix_formats formats)
-        : parts(count), reference(data, count, test, formats.inputs),
+                  k0_bench::stream_k::matrix_formats formats, tensilelite::kernel::operand_layout operands)
+        : parts(count), reference(data, count, test, formats.inputs, operands),
           workspace(std::size_t{tiles} * count * tile_values, std::bit_cast<std::uint32_t>(k0_bench::unwritten)) {
         packet = k0_bench::stream_k::pack_case(data.args, test, parts, tiles, flags, workspace.address());
     }
@@ -357,7 +357,8 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
                        const k0_bench::stream_k::verification_case& test, int warmups, int rounds,
                        row162_comparison comparison, std::optional<unsigned> catalog_parts = std::nullopt,
                        k0_bench::stream_k::workspace_layout layout = k0_bench::stream_k::scalar_160x32,
-                       k0_bench::stream_k::matrix_formats formats = {}) {
+                       k0_bench::stream_k::matrix_formats formats = {},
+                       tensilelite::kernel::operand_layout operands = {}) {
     namespace stream_k = tensilelite::stream_k;
     using tensilelite::codegen::k0_output_format;
     using tensilelite::kernel::cd_format;
@@ -366,7 +367,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     constexpr std::uint32_t unwritten = std::bit_cast<std::uint32_t>(k0_bench::unwritten);
     constexpr unsigned queue_words = stream_k::gfx950_queue_stride / sizeof(std::uint32_t);
     constexpr unsigned arrivals = stream_k::gfx950_queue_count * queue_words;
-    auto data = k0_bench::stream_k::make_problem(test, formats);
+    auto data = k0_bench::stream_k::make_problem(test, formats, operands);
     auto& args = data.args;
     const auto rows = (args.m + tile.rows - 1) / tile.rows;
     const auto columns = (args.n + tile.columns - 1) / tile.columns;
@@ -417,7 +418,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
         const bool half_bias = test.epilogue == k0_bench::stream_k::fixture_epilogue::relu_fp16_bias;
         scale.emplace(args.m * sizeof(float));
         bias.emplace((args.m + 5) * args.batches * (half_bias ? sizeof(std::uint16_t) : sizeof(float)));
-        const k0_bench::stream_k::split_reference split(data, *catalog_parts, test, formats.inputs);
+        const k0_bench::stream_k::split_reference split(data, *catalog_parts, test, formats.inputs, operands);
         epilogue.emplace(k0_bench::stream_k::make_epilogue(data, split, test,
             reinterpret_cast<std::uint64_t>(scale->address), reinterpret_cast<std::uint64_t>(bias->address)));
         k0_bench::store_epilogue(args, epilogue->args);
@@ -433,7 +434,7 @@ void run_stream_k_case(launch_context& hip, const std::array<hipFunction_t, 4>& 
     const std::span<const unsigned> selected_counts = catalog_parts
         ? std::span<const unsigned>(&*catalog_parts, 1) : std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
-        pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address(), formats);
+        pairs.emplace_back(data, test, parts, tiles, tile_values, flags.address(), formats, operands);
     const std::array<stream_k_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
         {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
@@ -646,11 +647,12 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
 int run_stream_k_catalog(int argc, char** argv) {
     if (argc != 8 || std::string_view(argv[2]) != "verify")
         throw std::invalid_argument(
-            "expected --stream-k-catalog verify 31|111|161|162-bss|166|170|174|175|181 "
+            "expected --stream-k-catalog verify 31|111|158|161|162-bss|166|169|170|174|175|181 "
             "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
-        throw std::invalid_argument("unsupported Stream-K catalog row; use 31, 111, 161, 162-bss, 166, 170, 174, 175 or 181");
+        throw std::invalid_argument(
+            "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 166, 169, 170, 174, 175 or 181");
     if (std::string_view(argv[5]).empty() || std::string_view(argv[7]).empty())
         throw std::invalid_argument("Stream-K catalog verification requires both kernel symbols");
 
@@ -664,7 +666,7 @@ int run_stream_k_catalog(int argc, char** argv) {
               << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
     for (const auto& test : profile->cases)
         run_stream_k_case(hip, kernels, test, 0, 0, row162_comparison::part_counts,
-                          profile->parts, profile->workspace, profile->formats);
+                          profile->parts, profile->workspace, profile->formats, profile->operands);
     return 0;
 }
 

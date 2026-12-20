@@ -681,6 +681,27 @@ def verify_gfx942_register128(args, work):
             raise ValueError(f"gfx942 grouped register128 unexpectedly accepted {name}, {processor}, {qualifiers}")
 
 
+def verify_gfx90a_k1_register128(args, work):
+    selector = [args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a", "--output"]
+    scalar, wide, repeated = (work / f"gfx90a-k1-{kind}.s" for kind in ("scalar", "wide", "wide-repeat"))
+    layout = ["--operand-layout", "b-k"]
+    subprocess.run([*selector, scalar, *layout], check=True)
+    for path in (wide, repeated):
+        subprocess.run([*selector, path, *layout, "--lds-copy", "register128"], check=True)
+    reference = metadata_contract(assemble(args, scalar, scalar.with_suffix(".o"), target="gfx90a"))
+    assembly = verify_cdna_pair(args, wide, repeated, reference, 144, 12928)
+    if (b"global_load_dwordx4" not in assembly or b"global_load_ushort" not in assembly or
+            b"global_load_dwordx4" in scalar.read_bytes()):
+        raise ValueError("gfx90a grouped register128 requires an A-wide path and scalar fallback")
+
+    for qualifiers in ((), ("--operand-layout", "a-free-b-k"),
+                       (*layout, "--depth-u", "64"), (*layout, "--cd-format", "f16")):
+        rejected = work / "gfx90a-k1-register128-rejected.s"
+        run = subprocess.run([*selector, rejected, *qualifiers, "--lds-copy", "register128"], capture_output=True)
+        if run.returncode == 0 or rejected.exists():
+            raise ValueError(f"gfx90a grouped register128 admitted {qualifiers}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("program", "reference", "llvm-mc", "llvm-readobj"):
@@ -693,6 +714,7 @@ def main():
         if args.target == "gfx90a":
             verify_gfx90a_catalog(args, Path(work))
             verify_gfx90a_hhs_catalog(args, Path(work))
+            verify_gfx90a_k1_register128(args, Path(work))
         else:
             verify_catalog(args, Path(work))
             verify_gfx942_full_deep_catalog(args, Path(work))

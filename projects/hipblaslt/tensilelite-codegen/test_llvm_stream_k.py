@@ -102,12 +102,14 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
 
 
 def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
-                         input_encoding="f16", output_encoding="f32"):
+                         input_encoding="f16", output_encoding="f32", operand_layout=""):
     suffix = ""
     if output_encoding == "f16":
         suffix = "-hhs"
     elif input_encoding == "bf16":
         suffix = "-bf16"
+    if operand_layout:
+        suffix += f"-{operand_layout}"
     profile_name = profile + suffix
     configuration = f"k0-{tile_rows}x32-sk5-{profile_name}"
     if experiment:
@@ -156,6 +158,12 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     result = subprocess.run([*command, bad, *incompatible], capture_output=True, text=True)
     if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
         raise ValueError(f"{configuration} accepted an incompatible input option: {result.stderr}")
+    if operand_layout:
+        wrong_layout = "b-k" if operand_layout == "a-free-b-k" else "a-free-b-k"
+        result = subprocess.run([*command, bad, "--operand-layout", wrong_layout],
+                                capture_output=True, text=True)
+        if result.returncode == 0 or bad.exists() or "Unsupported gfx950 Stream-K configuration" not in result.stderr:
+            raise ValueError(f"{configuration} accepted an incompatible operand layout: {result.stderr}")
     if args.rocjitsu_runner:
         image = work / f"{configuration}.hsaco"
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
@@ -179,13 +187,16 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         device_row = {(160, "f16"): "161", (64, "f16"): "174"}.get((tile_rows, output_encoding))
         if input_encoding == "bf16" and tile_rows == 160:
             device_row = "162-bss"
+        if operand_layout:
+            device_row = {"b-k": "169", "a-free-b-k": "158"}[operand_layout]
         if device_row:
             subprocess.run([*runner, "--gfx950-stream-k-device-catalog", device_row], check=True, env=env)
 
 
 def verify_gfx1250_static_partials(args, work, profile):
     target = "gfx1250"
-    configuration = f"k0-64x32-wmma32-static-{profile}"
+    tile = "32x32" if profile == "pair-kk" else "64x32"
+    configuration = f"k0-{tile}-wmma32-static-{profile}"
     symbol = "tensilelite_stream_k_static_wmma_" + profile.replace("-", "_")
     command = [args.program, "--emit-config", configuration, "--target", target, "--output"]
     first, second = (work / f"{i}.s" for i in range(2))
@@ -217,7 +228,8 @@ def verify_gfx1250_static_partials(args, work, profile):
     for instruction in ("v_wmma_f32_16x16x32_f16", "s_barrier_signal", "s_barrier_wait", "scope:SCOPE_DEV"):
         if instruction not in assembly:
             raise ValueError(f"{configuration} omitted {instruction}")
-    for flags in (["--prefetch", "0"], ["--operand-layout", "b-k"],
+    other_layout = "a-free-b-k" if profile == "pair-kk" else "b-k"
+    for flags in (["--prefetch", "0"], ["--operand-layout", other_layout],
                   ["--ab-format", "bf16"], ["--cd-format", "bf16"]):
         rejected = work / "rejected.s"
         result = subprocess.run([*command, rejected, *flags], capture_output=True, text=True)
@@ -230,7 +242,9 @@ def verify_gfx1250_static_partials(args, work, profile):
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         fixture = "--gfx1250-static-row26" + ("-" + profile if profile != "pair" else "")
         modes = (fixture, fixture + "-reject")
-        if profile == "cross-tile":
+        if profile == "pair-kk":
+            modes = ("--gfx1250-static-row246", "--gfx1250-static-row246-reject")
+        elif profile == "cross-tile":
             modes += (fixture + "-edge",)
         elif profile == "cross-tile-tails":
             base = "--gfx1250-static-row26-cross-tile"
@@ -404,11 +418,56 @@ Solutions:
         catalog.write_text(source)
 
 
+def verify_stream_k_operand_catalog(args, work, *, a_free=False):
+    fixture = Path(__file__).parent / "tests" / "fixtures" / "gfx950-stream-k-origami.yaml"
+    defaults = fixture.read_text().split("Solutions:\n", 1)[0]
+    source = defaults.replace("  IndexAssignmentsB: [1, 3, 2]\n", "  IndexAssignmentsB: [3, 1, 2]\n")
+    source = source.replace("  TransposeB: true\n", "  TransposeB: false\n")
+    index, uid, layout, a_axis = 169, "0uR2gHv9yHsG", "b-k", "K"
+    if a_free:
+        source = source.replace("  IndexAssignmentsA: [3, 0, 2]\n", "  IndexAssignmentsA: [0, 3, 2]\n")
+        source = source.replace("  TransposeA: true\n", "  TransposeA: false\n")
+        index, uid, layout, a_axis = 158, "0uR2gHnfFCIg", "a-free-b-k", "M"
+    source += f"""\
+Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  DepthU: 128
+  StaggerUStride: 256
+"""
+    catalog = work / f"origami-hss-{layout}.yaml"
+    catalog.write_text(source)
+    schedule = ["--stream-k-parts", "4"]
+    inspected = json.loads(subprocess.check_output(
+        [args.program, "--inspect-k0-yaml", catalog, *schedule], text=True))
+    row, = inspected["solutions"]
+    if (row["status"], row["solution_index"], row["a_contiguous_axis"], row["b_contiguous_axis"],
+        row["argument_fields"], row["kernarg_bytes"]) != ("accepted", index, a_axis, "K", 41, 216):
+        raise ValueError(f"Stream-K HSS {layout} row {index} reported {row}")
+    output = work / f"catalog-hss-{layout}-{index}.s"
+    emit = [args.program, "--emit-k0-yaml", catalog, "--output", output, "--solution-index", str(index), *schedule]
+    subprocess.run(emit, check=True)
+    named = work / f"k0-160x32-sk5-split4-depth128-{layout}-0.s"
+    require_equal_bytes(named.read_bytes(), output.read_bytes(), f"Stream-K HSS {layout} catalog row {index}")
+    output.unlink()
+    mutations = (("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]"),
+                 ("TransposeB: false", "TransposeB: true"),
+                 (f"SolutionUID: {uid}", "SolutionUID: 0uR2gHqkyVkt"))
+    if a_free:
+        mutations += (("IndexAssignmentsA: [0, 3, 2]", "IndexAssignmentsA: [3, 0, 2]"),
+                      ("TransposeA: false", "TransposeA: true"))
+    for old, new in mutations:
+        catalog.write_text(source.replace(old, new))
+        result = subprocess.run(emit, capture_output=True, text=True)
+        if result.returncode == 0 or output.exists():
+            raise ValueError(f"Stream-K HSS {layout} row {index} accepted {new}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -436,10 +495,14 @@ def main():
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, input_encoding="bf16")
         verify_named_profile(args, work, "split4-depth128", output_encoding="f16")
         verify_named_profile(args, work, "split4-depth128", tile_rows=64, output_encoding="f16")
+        verify_named_profile(args, work, "split4-depth128", operand_layout="b-k")
+        verify_named_profile(args, work, "split4-depth128", operand_layout="a-free-b-k")
         verify_catalog_guard(args, work)
         verify_stream_k_catalog(args, work)
         verify_bf16_catalog(args, work)
         verify_hhs_catalog(args, work)
+        verify_stream_k_operand_catalog(args, work)
+        verify_stream_k_operand_catalog(args, work, a_free=True)
 
 
 if __name__ == "__main__":

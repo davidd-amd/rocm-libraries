@@ -371,9 +371,11 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
          })
         valid = ir.CreateAnd(valid, condition);
     if (wave32) {
+        auto* k_stride = config.static_stream_k.tail_k ? ir.getInt32(full_k) : args.size.k;
+        auto* a_stride = config.operands.a == kernel::contiguous_axis::reduction ? k_stride
+            : tiles == 1 ? args.size.m : ir.getInt32(total_rows);
         for (auto* condition : {
-                 match(args.a.stride, tiles == 1 ? args.size.m : ir.getInt32(total_rows)),
-                 match(args.b.stride, config.static_stream_k.tail_k ? ir.getInt32(full_k) : args.size.k),
+                 match(args.a.stride, a_stride), match(args.b.stride, k_stride),
                  match(args.c.stride, args.size.m), match(args.d.stride, args.size.m),
                  ir.CreateIsNull(args.output.scale), ir.CreateIsNull(args.output.bias),
                  match(args.output.activation, zero),
@@ -443,6 +445,16 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     if (wmma_output) {
         constexpr unsigned width = accumulator_width(matrix_instruction::wmma_32);
         static_assert(width == 8);
+        if (config.static_stream_k.workspace == kernel::wmma_workspace_layout::component_planes) {
+            if (config.wave_fragments.size() != 1)
+                throw std::invalid_argument("Wave32 component planes require one fragment per wave");
+            // Native scalar stores place all work-items for one register together.
+            for (unsigned component = 0; component < width; ++component) {
+                auto* base = ir.getInt32(component * config.max_workgroup_size);
+                access_slot(component, ir.CreateAdd(base, workitem));
+            }
+            return accumulator;
+        }
         for (unsigned fragment = 0; fragment < config.wave_fragments.size(); ++fragment) {
             const auto output = output_fragment(ir, *wmma_output, fragment);
             // The native 2x2-wave, 2x1-fragment plane stores two blocks of
@@ -895,9 +907,9 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         && config.stream_k_parts == kernel::stream_k_part_count::four;
     const bool stream_k_wide128 = stream_k_split4 && config.operand_copy == kernel::lds_operand_copy::register_128;
     const bool stream_k_prefetch2 = stream_k_split4 && config.lds_staging && config.lds_staging->banks == 2;
-    const bool gfx942_k1_register128 = processor == kernel::target::gfx942 && is_k1 &&
-        config.operand_copy == kernel::lds_operand_copy::register_128;
-    if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128 && !gfx942_k1_register128)
+    const bool k1_register128 = is_k1 && config.operand_copy == kernel::lds_operand_copy::register_128;
+    const bool gfx90a_k1_register128 = k1_register128 && processor == kernel::target::gfx90a;
+    if (config.operand_copy != kernel::lds_operand_copy::ordinary && !stream_k_wide128 && !k1_register128)
         padding = {0, 0};
     const auto prefetch = config.prefetch_global_read.value_or(
         is_k1 ? app::k1_prefetch : kernel::global_read_prefetch::next_block);
@@ -911,7 +923,8 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (processor == kernel::target::gfx942 && layout.allocated_bytes > gfx942_lds_capacity)
         throw std::invalid_argument("gfx942 LDS staging exceeds 64 KiB");
     const bool bf16_mfma32 = config.mfma[2] == 32 && config.ab == kernel::ab_format::bf16;
-    const auto staging = stream_k_wide128 || gfx942_k1_register128 ? staging_mode::wide
+    const auto staging = gfx90a_k1_register128 ? staging_mode::wide_a
+        : stream_k_wide128 || k1_register128 ? staging_mode::wide
         : id == kernel::configuration_id::k0 && config.depth_u == 32
         && !bf16_mfma32 && config.wave_fragments.fits(4) && config.operands == kernel::operand_layout{}
         ? staging_mode::TL_LLVM_K0_STAGING_MODE : staging_mode::scalar;
@@ -981,7 +994,34 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
     auto* advance = static_tiles.cursor ? region(ir, "stream.k.static.advance") : done;
     if (static_partials) {
-        acc = emit_stream_k_peer_fold(ir, peer, config, workitem, launch.lane, acc, advance, static_tiles, workgroup);
+        llvm::BasicBlock *before = nullptr, *output = nullptr;
+        const auto workers = stream_k_static_parts(config);
+        const auto steps = config.static_stream_k.tiles * stream_k_static_blocks;
+        const auto max_chunk = (steps + workers - 1) / workers;
+        if (static_tiles.cursor && max_chunk >= stream_k_static_blocks) {
+            // An interval can include an entire tile. That tile's owner already
+            // has the result and can reach the regular epilogue directly.
+            before = ir.GetInsertBlock();
+            auto* partial = region(ir, "stream.k.static.partial.tile");
+            output = region(ir, "stream.k.static.output");
+            auto* whole = ir.CreateAnd(ir.CreateICmpEQ(static_tiles.begin_block, ir.getInt32(0)),
+                ir.CreateICmpEQ(static_tiles.end_block, ir.getInt32(stream_k_static_blocks)));
+            ir.CreateCondBr(whole, output, partial);
+            ir.SetInsertPoint(partial);
+        }
+        auto* folded = emit_stream_k_peer_fold(ir, peer, config, workitem, launch.lane, acc, advance,
+                                               static_tiles, workgroup);
+        if (output) {
+            auto* owner = ir.GetInsertBlock();
+            ir.CreateBr(output);
+            ir.SetInsertPoint(output);
+            auto* completed = ir.CreatePHI(acc->getType(), 2, "stream.k.static.completed.tile");
+            completed->addIncoming(acc, before);
+            completed->addIncoming(folded, owner);
+            acc = completed;
+        } else {
+            acc = folded;
+        }
         launch.lane.split_count = ir.getInt32(1);
     } else if (dynamic_pair) {
         acc = emit_stream_k_dynamic_fold(ir, queue, config, workitem, launch.lane.split_index, acc);
@@ -1113,11 +1153,17 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         case kernel::tile_schedule::stream_k_static: symbol = "tensilelite_stream_k5_static"; break;
         case kernel::tile_schedule::stream_k_persistent: symbol = "tensilelite_stream_k5_persistent"; break;
         case kernel::tile_schedule::stream_k_tree_pair:
-            symbol = processor == kernel::target::gfx1250 ? "tensilelite_stream_k_static_wmma_pair"
-                : "tensilelite_stream_k5_tree_pair";
+            if (processor != kernel::target::gfx1250)
+                symbol = "tensilelite_stream_k5_tree_pair";
+            else if (config.static_stream_k.workspace == kernel::wmma_workspace_layout::component_planes)
+                symbol = "tensilelite_stream_k_static_wmma_pair_kk";
+            else
+                symbol = "tensilelite_stream_k_static_wmma_pair";
             break;
         case kernel::tile_schedule::stream_k_static_partials:
-            if (config.static_stream_k.tail_columns || config.static_stream_k.tail_k)
+            if (config.static_stream_k.tiles == 3)
+                symbol = "tensilelite_stream_k_static_wmma_mixed_whole";
+            else if (config.static_stream_k.tail_columns || config.static_stream_k.tail_k)
                 symbol = "tensilelite_stream_k_static_wmma_cross_tile_tails";
             else
                 symbol = config.static_stream_k.tiles == 1 ? "tensilelite_stream_k_static_wmma_three"
@@ -1143,6 +1189,10 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
                     symbol += "_bf16";
                 if (config.cd == kernel::cd_format::f16)
                     symbol += "_hhs";
+                if (config.operands.a == kernel::contiguous_axis::free)
+                    symbol += "_a_free";
+                if (config.operands.b == kernel::contiguous_axis::reduction)
+                    symbol += "_b_k";
                 break;
             }
             break;

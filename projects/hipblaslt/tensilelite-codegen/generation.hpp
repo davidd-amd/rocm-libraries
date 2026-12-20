@@ -96,11 +96,14 @@ struct lds_staging_geometry {
     constexpr bool operator==(const lds_staging_geometry&) const = default;
 };
 
+enum class wmma_workspace_layout { row_vectors, component_planes };
+
 struct static_stream_k_extent {
     unsigned tiles = 1;
     std::optional<unsigned> edge_rows{};
     std::optional<unsigned> tail_columns{};
     std::optional<unsigned> tail_k{};
+    wmma_workspace_layout workspace = wmma_workspace_layout::row_vectors;
 
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };

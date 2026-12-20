@@ -32,6 +32,7 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const configuration* wide_tile = nullptr;
     bool wmma_variant = false;
+    bool wmma_static = false;
     bool gfx90a_mfma_32x32x8 = false;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
     const bool cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
@@ -122,6 +123,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_dynamic_split3_depth128_configuration;
         else if (selection.solution_index == app::k0_stream_k_dynamic_split4_depth128_request.solution_index)
             wide_tile = &app::k0_stream_k_dynamic_split4_depth128_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_b_k_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_b_k_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_a_free_b_k_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_a_free_b_k_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_wide128_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
@@ -158,14 +163,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_32x64_wmma32_configuration;
         else if (selection.solution_index == app::k0_64x64_wmma32_request.solution_index)
             wide_tile = &app::k0_64x64_wmma32_configuration;
-        else if (selection.solution_index == app::k0_64x32_wmma32_static_pair_request.solution_index)
-            wide_tile = &app::k0_64x32_wmma32_static_pair_configuration;
-        else if (selection.solution_index == app::k0_64x32_wmma32_static_three_request.solution_index)
-            wide_tile = &app::k0_64x32_wmma32_static_three_configuration;
-        else if (selection.solution_index == app::k0_64x32_wmma32_static_cross_tile_request.solution_index)
-            wide_tile = &app::k0_64x32_wmma32_static_cross_tile_configuration;
-        else if (selection.solution_index == app::k0_64x32_wmma32_static_cross_tile_tails_request.solution_index)
-            wide_tile = &app::k0_64x32_wmma32_static_cross_tile_tails_configuration;
+        else {
+            const auto profile = std::ranges::find_if(app::k0_gfx1250_static_requests, [&](const auto& entry) {
+                return entry.request.solution_index == selection.solution_index;
+            });
+            if (profile != app::k0_gfx1250_static_requests.end()) {
+                wide_tile = &*profile->request.options;
+                wmma_static = true;
+            }
+        }
         wmma_variant = wide_tile != nullptr;
     }
     if (selection.id == configuration_id::k1 && selection.processor == target::gfx1250) {
@@ -323,20 +329,18 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration, std::string(processor) + " requires PrefetchGlobalRead 0"};
     }
     const bool wide_mfma = wide_tile && config.mfma[2] == 32;
-    const bool wmma_static = expected == &app::k0_64x32_wmma32_static_pair_configuration ||
-        expected == &app::k0_64x32_wmma32_static_three_configuration ||
-        expected == &app::k0_64x32_wmma32_static_cross_tile_configuration ||
-        expected == &app::k0_64x32_wmma32_static_cross_tile_tails_configuration;
     if (wmma_static &&
         (config.prefetch_global_read != expected->prefetch_global_read || config.enable_bf16_bias ||
          config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.narrow_split_workspace || config.epilogue != expected->epilogue))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx1250 StaticGrid requires HHS, A-free/B-K operands, and prefetch 2"};
+                          expected->operands.a == contiguous_axis::reduction
+                              ? "gfx1250 StaticGrid requires HHS, K-contiguous A/B operands, and prefetch 2"
+                              : "gfx1250 StaticGrid requires HHS, A-free/B-K operands, and prefetch 2"};
     if (!wmma_static && config.schedule != tile_schedule::ordinary &&
         (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
          config.enable_bf16_bias || config.cd != expected->cd || config.ab != expected->ab ||
-         config.operands != operand_layout{} || config.narrow_split_workspace ||
+         config.operands != expected->operands || config.narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
     const bool stream_k_wide128 = expected->stream_k_parts == stream_k_part_count::four
@@ -376,7 +380,23 @@ result<const configuration*> resolve_configuration(const request& selection) {
                           config.ab != ab_format::f16 || config.enable_bf16_bias)))
         return diagnostic{error_code::invalid_configuration,
             "Mixed FP8 requires a named gfx942 FP16/FNUZ configuration and its launch schema"};
-    if (config.operands != operand_layout{}) {
+#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    const bool k1_register128 = selection.id == configuration_id::k1 &&
+        config.depth_u == 32 && config.ab == ab_format::f16 && config.cd == cd_format::f32 &&
+        config.epilogue == epilogue_fields::scale_bias_activation &&
+        config.operand_copy == lds_operand_copy::register_128 &&
+        config.prefetch_global_read.value_or(app::k1_prefetch) == app::k1_prefetch &&
+        config.tail_staging == lds_tail_staging::scalar && !config.enable_bf16_bias;
+    const bool gfx942_k1_register128 = k1_register128 && selection.processor == target::gfx942 &&
+        selection.solution_index == app::k1_request.solution_index && config.operands == operand_layout{};
+    const bool gfx90a_k1_register128 = k1_register128 && selection.processor == target::gfx90a &&
+        selection.solution_index == app::k1_32x32_mfma16_request.solution_index &&
+        config.operands == operand_layout{contiguous_axis::reduction, contiguous_axis::reduction};
+#else
+    const bool gfx942_k1_register128 = false;
+    const bool gfx90a_k1_register128 = false;
+#endif
+    if (config.operands != operand_layout{} && !gfx90a_k1_register128) {
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
         const bool supported_target = selection.processor == target::gfx90a || selection.processor == target::gfx942 ||
             selection.processor == target::gfx950 || selection.processor == target::gfx1100 ||
@@ -434,20 +454,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
         const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
         const bool complete_vectors = width != 0 &&
             (config.depth_u * std::min(tile_m, tile_n)) % (config.max_workgroup_size * (width / 2)) == 0;
-#if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-        const bool gfx942_k1_register128 = selection.processor == target::gfx942 &&
-            selection.id == configuration_id::k1 && selection.solution_index == app::k1_request.solution_index &&
-            config.depth_u == 32 && config.ab == ab_format::f16 && config.cd == cd_format::f32 &&
-            config.epilogue == epilogue_fields::scale_bias_activation && config.operands == operand_layout{} &&
-            config.operand_copy == lds_operand_copy::register_128 &&
-            config.prefetch_global_read.value_or(app::k1_prefetch) == app::k1_prefetch &&
-            config.tail_staging == lds_tail_staging::scalar && !config.enable_bf16_bias;
-#else
-        const bool gfx942_k1_register128 = false;
-#endif
         const bool supported = width == 4 ? older_cdna && selection.id == configuration_id::k0
-            : width == 16 && (wide_mfma || gfx942_k1_register128);
-        if (!supported || !complete_vectors || config.lds_b_padding_bytes ||
+            : width == 16 && (wide_mfma || gfx942_k1_register128 || gfx90a_k1_register128);
+        // The guarded gfx90a K1 A path assigns the 128 complete A groups to part of the workgroup.
+        if (!supported || (!complete_vectors && !gfx90a_k1_register128) || config.lds_b_padding_bytes ||
             config.tail_staging == lds_tail_staging::guarded)
             return diagnostic{error_code::invalid_configuration,
                 "LDS transfer width requires a supported K0 target, complete vectors and compact LDS"};

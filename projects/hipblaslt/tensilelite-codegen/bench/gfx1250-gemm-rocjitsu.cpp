@@ -916,13 +916,17 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
         std::cout << "All four unsupported Stream-K pair packets preserved D, counters and workspace\n";
 }
 
+using tensilelite::kernel::contiguous_axis;
+using tensilelite::kernel::operand_layout;
+
 void check_gfx950_stream_k_parts(const char* profile, const char* image, const char* symbol,
                                 bool rejected, bool mixed, unsigned partials, unsigned depth_u,
                                 bool profile_aligned = false,
                                 k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry,
                                 bool workspace_markers = false,
                                 matrix_storage input = matrix_storage::f16,
-                                matrix_storage output = matrix_storage::f32)
+                                matrix_storage output = matrix_storage::f32,
+                                operand_layout operands = {})
 {
     namespace stream_k = tensilelite::stream_k;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
@@ -1063,7 +1067,7 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                              : actual == expected;
     };
     for (const auto& [workload, grid, cancellation, mutation, requested_split_tiles, host_schedule] : cases) {
-        auto data = k0_bench::problem(workload);
+        auto data = k0_bench::stream_k::make_operand_problem(workload, operands);
         auto& args = data.args;
         if (output == matrix_storage::f16)
             args.beta = 0.5f;
@@ -1089,10 +1093,10 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         args.c = c_base;
         args.d = d_base + guard_bytes;
         const auto a_index = [&](unsigned batch, unsigned row, unsigned k) {
-            return batch * args.batch_a + row * args.stride_a + k;
+            return k0_bench::stream_k::a_index(args, operands, batch, row, k);
         };
         const auto b_index = [&](unsigned batch, unsigned col, unsigned k) {
-            return batch * args.batch_b + k * args.stride_b + col;
+            return k0_bench::stream_k::b_index(args, operands, batch, col, k);
         };
         const auto half = [](float x) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(x)); };
         if (workspace_markers) {
@@ -1302,8 +1306,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     namespace fixtures = k0_bench::stream_k;
     namespace stream_k = tensilelite::stream_k;
     const auto* catalog = fixtures::find_catalog_profile(row);
-    if (!catalog || (row != "161" && row != "174" && row != "162-bss"))
-        throw std::invalid_argument("expected typed Stream-K catalog row 161, 162-bss or 174");
+    if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "169" && row != "174"))
+        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 169 or 174");
 
     const auto tile = catalog->workspace.tile;
     const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16
@@ -1322,7 +1326,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     };
 
     for (const auto& test : catalog->cases) {
-        auto data = fixtures::make_problem(test, catalog->formats);
+        auto data = fixtures::make_problem(test, catalog->formats, catalog->operands);
         auto& args = data.args;
         args.a = a_base;
         args.b = b_base;
@@ -1332,7 +1336,7 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
         const auto columns = (args.n + tile.columns - 1) / tile.columns;
         const auto tiles = rows * columns * args.batches;
         const auto values = catalog->workspace.tile_values();
-        const fixtures::split_reference split(data, catalog->parts, test, catalog->formats.inputs);
+        const fixtures::split_reference split(data, catalog->parts, test, catalog->formats.inputs, catalog->operands);
         const auto epilogue = fixtures::make_epilogue(data, split, test, scale_address, bias_address);
         k0_bench::store_epilogue(args, epilogue.args);
         const auto packet = fixtures::pack_case(args, test, catalog->parts, tiles, flags_address, workspace_address);
@@ -1478,9 +1482,6 @@ k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt
     }
     return data;
 }
-
-using tensilelite::kernel::contiguous_axis;
-using tensilelite::kernel::operand_layout;
 
 using k0_bench::pack_operands;
 
@@ -2404,7 +2405,8 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
                                    std::string_view schedule_name,
                                    k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry,
                                    matrix_storage input = matrix_storage::f16,
-                                   matrix_storage output = matrix_storage::f32, bool half_bias = false)
+                                   matrix_storage output = matrix_storage::f32, bool half_bias = false,
+                                   operand_layout operands = {})
 {
     namespace stream_k = tensilelite::stream_k;
     const auto output_bytes = output == matrix_storage::f32 ? sizeof(float) : sizeof(std::uint16_t);
@@ -2440,7 +2442,7 @@ void check_gfx950_stream_k_epilogue(const char* profile, const char* image, cons
         auto workload = problem;
         if (test == test_case::null_operands)
             workload.alpha = 0;
-        auto data = k0_bench::problem(workload);
+        auto data = k0_bench::stream_k::make_operand_problem(workload, operands);
         if (input == matrix_storage::bf16)
             encode_bf16_inputs(data);
         auto& args = data.args;
@@ -3146,10 +3148,19 @@ constexpr std::array<unsigned, 2> row26_workspace_coordinates(unsigned slot)
             16 * (wave / 2) + lane % 16};
 }
 
-void check_gfx1250_static_row26(const char* profile, const char* image, const char* symbol, unsigned grid, bool reject_schedule)
+constexpr std::array<unsigned, 2> row246_workspace_coordinates(unsigned slot)
 {
-    constexpr unsigned m = 64, n = 32, k = 256;
-    constexpr unsigned threads = 128, values = m * n;
+    // The writer stores one accumulator component for all 128 threads at a time.
+    const auto serial = slot % 128, component = slot / 128;
+    const auto wave = serial / 32, lane = serial % 32;
+    return {16 * (wave % 2) + lane % 16, 16 * (wave / 2) + 8 * (lane / 16) + component};
+}
+
+void check_gfx1250_static_row26(const char* profile, const char* image, const char* symbol, unsigned grid, bool reject_schedule, bool row246 = false)
+{
+    const unsigned m = row246 ? 32 : 64;
+    constexpr unsigned n = 32, k = 256, threads = 128;
+    const unsigned values = m * n;
     constexpr std::uint64_t ws = 0x900000, flags = 0x800000;
     constexpr std::uint32_t guard = 0x5a5aa5a5;
     constexpr float poison = -321.0f;
@@ -3163,7 +3174,7 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
     packet.b = b_base;
     packet.c = c_base;
     packet.d = d_base;
-    packet.stride_a = m;
+    packet.stride_a = row246 ? k : m;
     packet.stride_b = k;
     packet.stride_c = packet.stride_d = m;
     packet.batch_a = m * k;
@@ -3195,7 +3206,7 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
     for (unsigned part = 0; part < grid; ++part) {
         for (unsigned row = 0; row < m; ++row) {
             const auto element = first_k[part] + row;
-            a[m * element + row] = encode_narrow(left(part, row), format);
+            a[row246 ? k * row + element : m * element + row] = encode_narrow(left(part, row), format);
             for (unsigned col = 0; col < n; ++col)
                 b[k * col + element] = encode_narrow(right(part, row, col), format);
         }
@@ -3212,6 +3223,8 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
                                                  grid, identity_mapping, flags, ws);
     std::vector<std::uint32_t> flag_state(grid + 2, guard);
     std::fill_n(flag_state.begin(), grid, 0u);
+    if (row246)
+        flag_state[0] = guard;
     if (reject_schedule && std::getenv("TL_ROCJITSU_CHECK_BUFFERS") == nullptr)
         throw std::invalid_argument("The StaticGrid rejection fixture requires buffer bounds checking");
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
@@ -3247,7 +3260,8 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
         for (unsigned i = 0; i < workspace.size(); ++i) {
             float want = poison;
             if (values <= i && i < grid * values) {
-                const auto [row, col] = row26_workspace_coordinates(i % values);
+                const auto [row, col] = row246 ? row246_workspace_coordinates(i % values)
+                                               : row26_workspace_coordinates(i % values);
                 want = marker(i / values, row, col);
             }
             const auto seen = read(ws + 4 * i);
@@ -3263,7 +3277,7 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
         std::cout << "gfx1250 rejected the inconsistent StaticGrid word without matrix or flag access\n";
         return;
     }
-    std::cout << "gfx1250 row26 fixed-grid" << grid << " matched " << values
+    std::cout << (row246 ? "gfx1250 row246 fixed-grid" : "gfx1250 row26 fixed-grid") << grid << " matched " << values
               << " FP16 D cells with active beta and " << (grid - 1) * values
               << " exact FP32 workspace markers, untouched owner plane, reset flags and guards\n";
     if (grid == 3)
@@ -3271,9 +3285,10 @@ void check_gfx1250_static_row26(const char* profile, const char* image, const ch
 }
 
 void check_gfx1250_static_row26_cross_tile(const char* profile, const char* image, const char* symbol,
-                                         unsigned m, unsigned n, unsigned k, bool reject_schedule)
+                                         unsigned m, unsigned n, unsigned k, unsigned grid,
+                                         bool reject_schedule)
 {
-    constexpr unsigned grid = 3, tile_columns = 32, padded_k = 256;
+    constexpr unsigned tile_columns = 32, padded_k = 256;
     constexpr unsigned threads = 128, tile_rows = 64;
     constexpr unsigned tile_values = tile_rows * tile_columns;
     constexpr std::uint64_t workspace_address = 0x900000, flag_address = 0x800000;
@@ -3289,7 +3304,8 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
     packet.b = b_base;
     packet.c = c_base;
     packet.d = d_base;
-    constexpr unsigned lda = 128;
+    const auto tiles = (m + tile_rows - 1) / tile_rows;
+    const auto lda = tiles * tile_rows;
     packet.stride_a = lda;
     packet.stride_c = packet.stride_d = m;
     packet.stride_b = padded_k;
@@ -3299,7 +3315,10 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
     packet.alpha = 0.5f;
     packet.beta = 0.25f;
     constexpr std::array block_weights{0.25f, 0.5f, 1.0f, 0.75f};
-    const auto tile_weight = [](unsigned tile) { return tile == 0 ? 1.0f : -2.0f; };
+    const auto tile_weight = [](unsigned tile) {
+        constexpr std::array weights{1.0f, -2.0f, 3.0f};
+        return weights[tile];
+    };
     const auto marker = [](unsigned row, unsigned col) { return float(row + tile_rows * col + 1) / 256; };
     std::vector<std::uint16_t> a(packet.batch_a), b(packet.batch_b);
     std::vector<float> cin(m * n), dout(m * n + 2, poison), workspace(grid * tile_values + 2, poison);
@@ -3308,7 +3327,7 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
             const auto element = tile_rows * block + row;
             if (element >= k)
                 continue;
-            for (unsigned tile = 0; tile < 2; ++tile) {
+            for (unsigned tile = 0; tile < tiles; ++tile) {
                 const auto output_row = tile_rows * tile + row;
                 if (output_row < m)
                     a[lda * element + output_row] = encode_narrow(block_weights[block] * tile_weight(tile), format);
@@ -3329,13 +3348,18 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
         for (unsigned row = 0; row < m; ++row)
             cin[m * col + row] = float((row + col) % 9) / 2;
 
-    // Eight flat steps over three workgroups. Ranks 0 and 1 each receive one extra:
-    // [0,3), [3,6), [6,8). Rank 1 publishes tile 0 and then finishes tile 1.
-    const tensilelite::stream_k::words schedule{4, 0x40000000u, 0, reject_schedule ? 1u : 2u, grid, 2};
+    // The two-tile fixture cuts [0,3), [3,6), [6,8). The three-tile
+    // fixture cuts [0,6), [6,12): rank zero owns tiles 0 and 1, and rank one
+    // publishes tile 1's second half before owning tile 2 in full.
+    const auto steps = reject_schedule ? 1u : 4 * tiles / grid;
+    const tensilelite::stream_k::words schedule{4, 0x40000000u, 0, steps, grid, tiles};
     constexpr std::uint32_t identity_mapping = (1u << 10) | 1u;
     const auto bytes = k0_bench::stream_k::pack_launch(packet, std::as_bytes(std::span(&schedule, 1)),
                                                      grid, identity_mapping, flag_address, workspace_address);
-    const std::array<std::uint32_t, grid + 2> flags{0, 0, 0, guard, guard};
+    std::vector<std::uint32_t> flags(grid + 2, guard);
+    std::fill_n(flags.begin(), grid, 0u);
+    if (tiles == 3)
+        flags[0] = guard;
     if (reject_schedule && std::getenv("TL_ROCJITSU_CHECK_BUFFERS") == nullptr)
         throw std::invalid_argument("The StaticGrid rejection fixture requires buffer bounds checking");
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
@@ -3368,7 +3392,8 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
                 const auto rank = slot / tile_values;
                 const auto [row, col] = row26_workspace_coordinates(slot % tile_values);
                 const auto final_block = row + 3 * tile_rows < k ? block_weights[3] : 0.0f;
-                const auto contribution = rank == 1 ? final_block : tile_weight(1) * (block_weights[2] + final_block);
+                const auto contribution = rank == 1 && tiles == 2
+                    ? final_block : tile_weight(1) * (block_weights[2] + final_block);
                 want = col >= n || (rank == 2 && row + tile_rows >= m) ? 0.0f : contribution * marker(row, col);
             }
             const auto seen = read(workspace_address + 4 * slot);
@@ -3381,12 +3406,13 @@ void check_gfx1250_static_row26_cross_tile(const char* profile, const char* imag
                 throw std::runtime_error("row26 cross-tile flag reset or guard mismatch at " + std::to_string(index));
     });
     if (reject_schedule) {
-        std::cout << "gfx1250 rejected the inconsistent two-tile StaticGrid schedule without data access\n";
+        std::cout << "gfx1250 rejected the inconsistent StaticGrid schedule without data access\n";
         return;
     }
     std::cout << "gfx1250 row26 cross-tile " << m << 'x' << n << 'x' << k
-              << " rank1 published tile0 and owned tile1: " << m * n
-              << " exact FP16 D cells, " << 2 * tile_values
+              << (tiles == 2 ? " rank1 published tile0 and owned tile1: "
+                             : " ranks 0 and 1 completed whole tiles and rank1 published tile1: ") << m * n
+              << " exact FP16 D cells, " << (grid - 1) * tile_values
               << " exact FP32 workspace slots, untouched owner plane, reset flags and guards\n";
 }
 
@@ -3400,6 +3426,7 @@ int main(int argc, char** argv)
             std::string_view mode;
             unsigned m, n, k;
             bool rejects = false;
+            unsigned grid = 3;
         };
         constexpr std::array cross_tile_profiles{
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile", 128, 32, 256},
@@ -3409,14 +3436,20 @@ int main(int argc, char** argv)
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile-n-tail", 128, 29, 256},
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile-kn-tail", 128, 29, 209},
             static_cross_tile_replay{"--gfx1250-static-row26-cross-tile-kn-tail-reject", 128, 29, 209, true},
+            static_cross_tile_replay{"--gfx1250-static-row26-mixed-whole", 192, 32, 256, false, 2},
+            static_cross_tile_replay{"--gfx1250-static-row26-mixed-whole-reject", 192, 32, 256, true, 2},
         };
         if (argc == 5) {
             const auto fixture = std::ranges::find(cross_tile_profiles, command, &static_cross_tile_replay::mode);
             if (fixture != cross_tile_profiles.end()) {
                 check_gfx1250_static_row26_cross_tile(argv[1], argv[2], argv[3], fixture->m, fixture->n, fixture->k,
-                                                     fixture->rejects);
+                                                     fixture->grid, fixture->rejects);
                 return 0;
             }
+        }
+        if (argc == 5 && (command == "--gfx1250-static-row246" || command == "--gfx1250-static-row246-reject")) {
+            check_gfx1250_static_row26(argv[1], argv[2], argv[3], 2, command.ends_with("-reject"), true);
+            return 0;
         }
         if (argc == 5 && (command == "--gfx1250-static-row26" || command == "--gfx1250-static-row26-reject" ||
                           command == "--gfx1250-static-row26-three" || command == "--gfx1250-static-row26-three-reject")) {
@@ -3510,6 +3543,12 @@ int main(int argc, char** argv)
         };
         if ((argc == 6 || argc == 7) && mode == "--gfx950-stream-k-epilogue") {
             std::string_view schedule = argv[5];
+            const bool a_free = schedule == "split4-depth128-a-free-b-k";
+            const bool b_k = a_free || schedule == "split4-depth128-b-k";
+            const operand_layout operands{a_free ? contiguous_axis::free : contiguous_axis::reduction,
+                                          b_k ? contiguous_axis::reduction : contiguous_axis::free};
+            if (b_k)
+                schedule = "split4-depth128";
             const bool hhs = schedule == "split4-depth128-hhs" || schedule == "split4-depth128-hhs-fp16-bias";
             const bool half_bias = schedule == "split4-depth128-hhs-fp16-bias";
             if (hhs)
@@ -3526,7 +3565,7 @@ int main(int argc, char** argv)
             const auto geometry = argc == 7 ? stream_k_geometry(argv[6]) : k0_bench::stream_k::geometry;
             check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule, geometry,
                 bf16 ? matrix_storage::bf16 : matrix_storage::f16,
-                hhs ? matrix_storage::f16 : matrix_storage::f32, half_bias);
+                hhs ? matrix_storage::f16 : matrix_storage::f32, half_bias, operands);
             return 0;
         }
         const bool hhs_workspace_markers = mode == "--gfx950-stream-k-split4-depth128-hhs-workspace-markers";
@@ -3537,7 +3576,13 @@ int main(int argc, char** argv)
             mode == "--gfx950-stream-k-split4-depth128-bf16-rejections";
         const bool hhs = hhs_workspace_markers || mode == "--gfx950-stream-k-split4-depth128-hhs" ||
             mode == "--gfx950-stream-k-split4-depth128-hhs-rejections";
-        const bool four_part_shape = hhs || bf16 || workspace_markers || mode == "--gfx950-stream-k-split4-depth128" ||
+        const bool a_free = mode == "--gfx950-stream-k-split4-depth128-a-free-b-k" ||
+            mode == "--gfx950-stream-k-split4-depth128-a-free-b-k-rejections";
+        const bool b_k = a_free || mode == "--gfx950-stream-k-split4-depth128-b-k" ||
+            mode == "--gfx950-stream-k-split4-depth128-b-k-rejections";
+        const operand_layout operands{a_free ? contiguous_axis::free : contiguous_axis::reduction,
+                                      b_k ? contiguous_axis::reduction : contiguous_axis::free};
+        const bool four_part_shape = hhs || bf16 || b_k || workspace_markers || mode == "--gfx950-stream-k-split4-depth128" ||
             mode == "--gfx950-stream-k-split4-depth128-rejections";
         if ((argc == 5 || (argc == 6 && four_part_shape)) &&
                         (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
@@ -3558,7 +3603,7 @@ int main(int argc, char** argv)
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
                 mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"),
                 geometry, workspace_markers, bf16 ? matrix_storage::bf16 : matrix_storage::f16,
-                hhs ? matrix_storage::f16 : matrix_storage::f32);
+                hhs ? matrix_storage::f16 : matrix_storage::f32, operands);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||
@@ -3773,6 +3818,22 @@ int main(int argc, char** argv)
             const auto precision = argc == 10 ? parse_precision(argv[8], argv[9]) : replay_precision{};
             check_grouped_bundle_fixtures(argv[1], argv[2], argv[3], tile, target,
                                           parse_operand_layout(argv[6]), precision);
+            return 0;
+        }
+        if (argc == 5 && (mode == "--gfx942-k1-register128-cases" || mode == "--gfx90a-k1-register128-cases")) {
+            const auto& experiment = mode == "--gfx942-k1-register128-cases"
+                ? k1_bench::gfx942_register128 : k1_bench::gfx90a_register128;
+            const auto& profile = experiment.kernel;
+            for (const auto& fixture : experiment.cases)
+                for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                    std::cout << "register128-fixture\t" << fixture.name << '\n';
+                    check_grouped(argv[1], argv[2], argv[3], fixture.workloads, route,
+                        {.high_addresses = true, .tile = profile.tile, .target = operand_replay_target(experiment.target),
+                         .operands = profile.operands,
+                         .workgroup_word = profile.workgroup_word(experiment.replay_compute_units),
+                         .verify_record_workspace = true, .operand_padding = profile.writer_slack,
+                         .verify_output_bytes = true});
+                }
             return 0;
         }
         if (argc == 5 && mode == "--gfx942-k1-bundle-fixtures") {

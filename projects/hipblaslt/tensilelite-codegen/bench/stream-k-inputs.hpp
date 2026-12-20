@@ -19,6 +19,9 @@
 
 namespace k0_bench::stream_k {
 
+using tensilelite::kernel::contiguous_axis;
+using tensilelite::kernel::operand_layout;
+
 inline constexpr launch_geometry geometry{160, 32, 256};
 inline constexpr unsigned device_guard_words = 32;
 inline constexpr std::uint64_t flag_address = 0x800000;
@@ -160,6 +163,7 @@ struct catalog_profile {
     std::array<verification_case, 2> cases;
     workspace_layout workspace = scalar_160x32;
     matrix_formats formats{};
+    operand_layout operands{};
 };
 
 inline constexpr catalog_profile row31{
@@ -226,6 +230,20 @@ inline constexpr catalog_profile row174{
         verification_case{{"row174-batched-edge-k-tail", 129, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp16_bias},
     }, packed_64x32, hhs_formats};
+inline constexpr catalog_profile row158{
+    4, std::array{
+        verification_case{{"row158-aligned", 320, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::periodic, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row158-batched-edge-k-tail", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+    }, scalar_160x32, {}, {contiguous_axis::free, contiguous_axis::reduction}};
+inline constexpr catalog_profile row169{
+    4, std::array{
+        verification_case{{"row169-aligned", 320, 32, 512, 1, 0, 0, 0, 0, 2, 0.5f},
+                          8, fixture_data::periodic, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+        verification_case{{"row169-batched-edge-k-tail", 321, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
+                          11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
+    }, scalar_160x32, {}, {contiguous_axis::reduction, contiguous_axis::reduction}};
 
 constexpr const catalog_profile* find_catalog_profile(std::string_view row)
 {
@@ -233,12 +251,16 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row31;
     if (row == "111")
         return &row111;
+    if (row == "158")
+        return &row158;
     if (row == "161")
         return &row161;
     if (row == "162-bss")
         return &row162_bss;
     if (row == "166")
         return &row166;
+    if (row == "169")
+        return &row169;
     if (row == "170")
         return &row170;
     if (row == "174")
@@ -283,8 +305,41 @@ static_assert(part_range(513, 2, 1, block_depth::k128) == std::array{384u, 513u}
 static_assert(part_range(513, 3, 1, block_depth::k128) == std::array{256u, 512u});
 static_assert(part_range(513, 4, 3, block_depth::k128) == std::array{512u, 513u});
 
+constexpr unsigned a_index(const launch_args& args, operand_layout operands,
+                          unsigned batch, unsigned row, unsigned k)
+{
+    return batch * args.batch_a + (operands.a == contiguous_axis::free
+        ? k * args.stride_a + row : row * args.stride_a + k);
+}
+
+constexpr unsigned b_index(const launch_args& args, operand_layout operands,
+                          unsigned batch, unsigned col, unsigned k)
+{
+    return batch * args.batch_b + (operands.b == contiguous_axis::reduction
+        ? col * args.stride_b + k : k * args.stride_b + col);
+}
+
+inline problem make_operand_problem(workload sizes, operand_layout operands)
+{
+    if (operands == operand_layout{})
+        return problem(sizes);
+    const auto padding = [](unsigned extent) {
+        const auto aligned = ((extent + aligned_operand_elements - 1) / aligned_operand_elements)
+            * aligned_operand_elements;
+        return aligned - ((extent + 3) / 4) * 4;
+    };
+    sizes.extra_stride_a = padding(operands.a == contiguous_axis::free ? sizes.m : sizes.k);
+    sizes.extra_stride_b = padding(operands.b == contiguous_axis::reduction ? sizes.k : sizes.n);
+    problem input(sizes);
+    pack_operands(input, sizes, operands);
+    const auto& args = input.args;
+    if ((args.stride_a | args.stride_b | args.batch_a | args.batch_b) % aligned_operand_elements != 0)
+        throw std::runtime_error("Stream-K alternate operands require eight-element pitches");
+    return input;
+}
+
 // The same input distinguishes split association for all three part counts.
-inline void set_depth128_order_witness(problem& input)
+inline void set_depth128_order_witness(problem& input, operand_layout operands)
 {
     const auto& args = input.args;
     constexpr auto high = std::bit_cast<std::uint16_t>(_Float16{16384});
@@ -298,19 +353,18 @@ inline void set_depth128_order_witness(problem& input)
     std::ranges::fill(input.b, 0);
     for (unsigned batch = 0; batch < args.batches; ++batch) {
         for (unsigned row = 0; row < args.m; ++row) {
-            const auto start = batch * args.batch_a + row * args.stride_a;
-            input.a[start] = high;
-            input.a[start + second] = row % 2 ? unit : low;
-            input.a[start + third] = row % 2 ? low : unit;
-            input.a[start + tail] = triple;
+            input.a[a_index(args, operands, batch, row, 0)] = high;
+            input.a[a_index(args, operands, batch, row, second)] = row % 2 ? unit : low;
+            input.a[a_index(args, operands, batch, row, third)] = row % 2 ? low : unit;
+            input.a[a_index(args, operands, batch, row, tail)] = triple;
         }
         for (unsigned k : {0u, second, third, tail})
             for (unsigned col = 0; col < args.n; ++col)
-                input.b[batch * args.batch_b + k * args.stride_b + col] = high;
+                input.b[b_index(args, operands, batch, col, k)] = high;
     }
 }
 
-inline void set_workspace_markers(problem& input, block_depth depth, float scale)
+inline void set_workspace_markers(problem& input, block_depth depth, float scale, operand_layout operands)
 {
     const auto& args = input.args;
     constexpr unsigned parts = 4;
@@ -331,41 +385,42 @@ inline void set_workspace_markers(problem& input, block_depth depth, float scale
             throw std::invalid_argument("workspace markers require two K elements per part");
         for (unsigned batch = 0; batch < args.batches; ++batch) {
             for (unsigned row = 0; row < args.m; ++row) {
-                const auto start = batch * args.batch_a + row * args.stride_a + begin;
-                input.a[start] = fp16(row + 1);
-                input.a[start + 1] = fp16(row_limit);
+                input.a[a_index(args, operands, batch, row, begin)] = fp16(row + 1);
+                input.a[a_index(args, operands, batch, row, begin + 1)] = fp16(row_limit);
             }
             for (unsigned col = 0; col < args.n; ++col) {
-                const auto start = batch * args.batch_b + begin * args.stride_b + col;
                 const auto marker = 1 + col + column_limit * (batch + args.batches * part);
-                input.b[start] = fp16(scale);
-                input.b[start + args.stride_b] = fp16(scale * marker);
+                input.b[b_index(args, operands, batch, col, begin)] = fp16(scale);
+                input.b[b_index(args, operands, batch, col, begin + 1)] = fp16(scale * marker);
             }
         }
     }
 }
 
-inline problem make_problem(const verification_case& test, matrix_formats formats = {})
+inline problem make_problem(const verification_case& test, matrix_formats formats = {}, operand_layout operands = {})
 {
     using tensilelite::codegen::k0_output_format;
     using tensilelite::kernel::cd_format;
-    problem input(test.dimensions);
+    auto input = make_operand_problem(test.dimensions, operands);
     auto& args = input.args;
 
     // Use the stricter eight-element alignment for both original vector widths.
     // The base fixture may add batch padding to B that needs rounding.
-    const auto old_batch_b = args.batch_b;
-    args.batch_b = (old_batch_b + aligned_operand_elements - 1) / aligned_operand_elements * aligned_operand_elements;
-    input.b.resize(args.batch_b * args.batches, half_bits(-5));
-    for (unsigned batch = args.batches - 1; batch > 0; --batch) {
-        const auto old_begin = input.b.begin() + batch * old_batch_b;
-        const auto new_end = input.b.begin() + batch * args.batch_b + old_batch_b;
-        std::copy_backward(old_begin, old_begin + old_batch_b, new_end);
+    if (operands == operand_layout{}) {
+        const auto old_batch_b = args.batch_b;
+        args.batch_b = (old_batch_b + aligned_operand_elements - 1) / aligned_operand_elements
+            * aligned_operand_elements;
+        input.b.resize(args.batch_b * args.batches, half_bits(-5));
+        for (unsigned batch = args.batches - 1; batch > 0; --batch) {
+            const auto old_begin = input.b.begin() + batch * old_batch_b;
+            const auto new_end = input.b.begin() + batch * args.batch_b + old_batch_b;
+            std::copy_backward(old_begin, old_begin + old_batch_b, new_end);
+        }
     }
     if (test.inputs == fixture_data::cancellation)
-        set_depth128_order_witness(input);
+        set_depth128_order_witness(input, operands);
     if (test.inputs == fixture_data::workspace_markers)
-        set_workspace_markers(input, test.depth, formats.output == cd_format::f16 ? 0x1p-4f : 1.0f);
+        set_workspace_markers(input, test.depth, formats.output == cd_format::f16 ? 0x1p-4f : 1.0f, operands);
     if (formats.inputs == k0_output_format::bf16)
         encode_bf16_inputs(input);
     if (formats.output == cd_format::f16) {
@@ -383,7 +438,8 @@ inline problem make_problem(const verification_case& test, matrix_formats format
 class split_reference {
 public:
     split_reference(const problem& input, unsigned parts, const verification_case& test,
-                    tensilelite::codegen::k0_output_format format = tensilelite::codegen::k0_output_format::f16)
+                    tensilelite::codegen::k0_output_format format = tensilelite::codegen::k0_output_format::f16,
+                    operand_layout operands = {})
         : parts_(parts),
           rows_(test.inputs == fixture_data::workspace_markers ? input.args.m
                 : test.inputs == fixture_data::cancellation ? 2 : 9),
@@ -398,8 +454,8 @@ public:
                     for (unsigned col = 0; col < cols_; ++col) {
                         float sum = 0;
                         for (unsigned k = begin; k < end; ++k) {
-                            const auto a = input.a[batch * args.batch_a + row * args.stride_a + k];
-                            const auto b = input.b[batch * args.batch_b + k * args.stride_b + col];
+                            const auto a = input.a[a_index(args, operands, batch, row, k)];
+                            const auto b = input.b[b_index(args, operands, batch, col, k)];
                             sum = std::fma(decode_narrow(a, format), decode_narrow(b, format), sum);
                         }
                         partials_[index(batch, part, row, col)] = sum;
