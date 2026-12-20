@@ -29,7 +29,6 @@ case ${1-} in
 esac
 if [[ ${1-} == --hhs ]]; then
     (( ! row0 )) || fail "The 256x128 comparison requires the pinned HSS row"
-    (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires the pinned HSS row"
     precision=hhs
     benchmark+=-hhs
     shift
@@ -64,6 +63,14 @@ declare -Ar hhs_images=(
     [kk-hhs-scalar/on]=491efd45d46a1cfe472c2446f110acb21fd609b9e2119a922aeda6032c1e8d07
     [kk-hhs-tensor-ab-depth-loop/off]=99c56f64eeab5d2e69b1034c0976c28cb7204e7ef55ee3fca383de87eb86fdb7
     [kk-hhs-tensor-ab-depth-loop/on]=dcd1430d59878b2ee19d9c250248aa98c145168d8713fd23776bac3e84e56e5e
+    [mk-hhs-scalar/off]=63bd6f7c733cd61dbb630a026f73e5ee9f6fdaf50805035564a70e1cbd2bb172
+    [mk-hhs-scalar/on]=6d30275470aa334b99dbdab67a52ce93854c63234706f8ea964ec8ef43df59a3
+    [mk-hhs-tensor-ab-depth-loop/off]=22277283008e39309fdddeeb6d3434ce2c311c0243440c7ba10a4dcb30087d01
+    [mk-hhs-tensor-ab-depth-loop/on]=fa4a888f4339f1ca5259bf2ab6ccffc2f2f0a64ede6c575f0b2a139aba06a989
+    [mn-hhs-scalar/off]=c91c933bd62dac1e1ad88ca4729fd86f8740f94c3012d1c1d76b93c4aba9751b
+    [mn-hhs-scalar/on]=19c697062b672317e625b2c4a97bbadcde0dab732004b0a01784aa350e791158
+    [mn-hhs-tensor-ab-depth-loop/off]=c010a9fa99e495eb5dd2c08a54a33680bc2790057a39776a356551f957bf9744
+    [mn-hhs-tensor-ab-depth-loop/on]=15ba3038c75080fb2984bbf28f1d86368cca4f96d57596adf7b4ff4e0d55f45c
 )
 declare -Ar m_contiguous_images=(
     [mk-scalar/off]=2d888ff894dd2fffd76a8f958f3997e12ebb79dc398ad4e1dc7267bb126941e1
@@ -114,6 +121,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             kk/hss/kk-scalar|kk/hss/kk-tensor-ab-depth-loop|kk/hss/kk-tensor-ab-depth-overlap|\
             kn/hhs/kn-hhs-scalar|kn/hhs/kn-hhs-tensor-ab-depth-loop|\
             kk/hhs/kk-hhs-scalar|kk/hhs/kk-hhs-tensor-ab-depth-loop|\
+            mk/hhs/mk-hhs-scalar|mk/hhs/mk-hhs-tensor-ab-depth-loop|\
+            mn/hhs/mn-hhs-scalar|mn/hhs/mn-hhs-tensor-ab-depth-loop|\
             mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
             kn-row0/hss/kn-row0-tensor-vector-output)
                 (( row0_vector_output )) || fail "Select --kn-row0-vector-output for the vector output profile" ;;
@@ -131,17 +140,17 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         tensor_option=TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
         tensor_prefix=kn-row0-tensor-
         for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
-    elif (( m_contiguous_a )); then
-        arms=("$layout-scalar" "$layout-tensor-ab-depth-loop")
+    elif [[ $precision == hhs ]] || (( m_contiguous_a )); then
+        profile_prefix=$layout
+        if [[ $precision == hhs ]]; then profile_prefix+=-hhs; fi
+        arms=("$profile_prefix-scalar" "$profile_prefix-tensor-ab-depth-loop")
         optional_arms=()
-        tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
-        tensor_prefix=$layout-tensor-
-        for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
-    elif [[ $precision == hhs ]]; then
-        arms=("$layout-hhs-scalar" "$layout-hhs-tensor-ab-depth-loop")
-        optional_arms=()
-        tensor_option=TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA
-        tensor_prefix=$layout-hhs-tensor-
+        if (( m_contiguous_a )); then
+            tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
+        else
+            tensor_option=TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA
+        fi
+        tensor_prefix=$profile_prefix-tensor-
         for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
     elif [[ $layout == kk ]]; then
         arms=(kk-scalar)
@@ -240,6 +249,8 @@ case $layout/$precision in
     kk/hhs) native_digest=6a2dee3c7263f8f139caf7c5fe85c4f16e9437a98b598b4c1ce4ca587c0702d1 ;;
     mk/hss) native_digest=6a48c00079e3b4dd798bc4e4f04f4c3d87b04d5dbc7ffaae27a521899cc544c9 ;;
     mn/hss) native_digest=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
+    mk/hhs) native_digest=888493566454f19831bf79a8220ecec0d7fb46e744eb840f03af4b474f9c6343 ;;
+    mn/hhs) native_digest=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
     kn-row0/hss)
         native_digest=96786ff11f8e53ffa62d3a9c2e0240836aa16c20c5214ad2a611c883b4e8d5dc
         source_row=0
@@ -289,12 +300,12 @@ for key in "${runs[@]}"; do
     read -r image_digest _ < <(sha256sum "$directory/llvm.hsaco")
     if (( row0 )); then
         [[ $image_digest == "${row0_images[$key]}" ]] || fail "$key does not match the verified 256x128 HSS image"
-    elif (( m_contiguous_a )); then
-        [[ $image_digest == "${m_contiguous_images[$key]}" ]] ||
-            fail "$key does not match the verified $layout HSS image"
     elif [[ $precision == hhs ]]; then
         [[ $image_digest == "${hhs_images[$key]}" ]] ||
             fail "$key does not match the verified $layout HHS image"
+    elif (( m_contiguous_a )); then
+        [[ $image_digest == "${m_contiguous_images[$key]}" ]] ||
+            fail "$key does not match the verified $layout HSS image"
     elif [[ $layout == kk ]]; then
         [[ $image_digest == "${kk_images[$key]}" ]] || fail "$key does not match the verified K/K image"
     else

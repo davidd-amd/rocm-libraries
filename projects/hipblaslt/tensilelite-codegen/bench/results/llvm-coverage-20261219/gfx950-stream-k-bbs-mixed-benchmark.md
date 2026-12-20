@@ -118,3 +118,59 @@ replay exercised the same inputs. The strict HIP build and a host mock
 checked timing order and sample suppression on pre- and post-timing
 failures. The pinned reference image SHA-256 is
 `bdf06f968b96c22d2b8982b9c9522e611a2518323031beaf12094ed05609033d`.
+
+## Compare K/K, M/K and M/N
+
+The other three operand layouts use the same mixed packets, workspace
+mapping and correctness gates. The runner checks the declared static LDS
+on both loaded functions before any kernel launch. Both LTO candidates
+use 4,484 bytes.
+
+| Layout | Benchmark key | Pinned original LDS |
+|---|---|---:|
+| K/K | `193-mixed-bbs-kk` | 84,480 B |
+| M/K | `181-mixed-bbs-mk` | 84,480 B |
+| M/N | `162-mixed-bbs-mn` | 67,584 B |
+
+The pinned writer uses its original PGR3 or PGR4 schedule. The named
+LLVM candidates use PGR2. The ELF metadata and descriptors agree on the
+LDS numbers above. The two shared fixtures checked 11,305 D values and
+6,552 valid FP32 workspace values per image across both LTO builds,
+including the padding, queue state and guards. Device timing is pending.
+[Source rows and CPU results](gfx950-stream-k-bbs-operand-layouts.md)
+
+After building the runner and both generators and preparing the pinned
+writer checkout above, run this block in the same shell. The layout
+option selects the exact catalog file and row, including where two source
+files share a solution index.
+
+```bash
+for selection in 'kk 193' 'mk 181' 'mn 162'; do
+  read -r layout row <<< "$selection"
+  original="$out/original-bbs-$layout.hsaco"
+  python3 -B "$component/bench/prepare-gfx950-stream-k-row162.py" --bbs-layout "$layout" \
+    --writer-root "$writer" --writer-python "$package/.venv/bin/python" \
+    --rocm-root "$sdk" --output "$original" | tee "$out/writer-bbs-$layout.txt"
+  writer_symbol=$(tail -n 1 "$out/writer-bbs-$layout.txt")
+  for lto in OFF ON; do
+    generator="$out/build-$lto/generator-llvm-ordinary"
+    configuration="k0-32x32-sk5-mixed-split4-depth128-bbs-$layout"
+    base="$out/row$row-mixed-bbs-$layout-$lto"
+    "$generator" --emit-config "$configuration" --target gfx950 --output "$base.s"
+    "$generator" --emit-config "$configuration" --target gfx950 --output "$base-repeat.s"
+    cmp "$base.s" "$base-repeat.s"
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx950 -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+    symbol=$("$llvm/llvm-readobj" --notes "$base.hsaco" |
+      awk '/^    \.name:/ && !n++ {print $2}')
+    pair=("$row-mixed-bbs-$layout" "$original" "$writer_symbol" "$base.hsaco" "$symbol")
+    "$out/k0-bench" --stream-k-catalog verify "${pair[@]}"
+    "$out/k0-bench" --stream-k-catalog time "${pair[@]}" 8 40 | tee "$base-timings.tsv"
+  done
+done
+```
+
+The strict HIP build and mock exercised the same runner for all four
+layouts. An LDS mismatch on either arm stopped the run before launch.
+A failed correctness check before or after timing suppressed every
+sample.

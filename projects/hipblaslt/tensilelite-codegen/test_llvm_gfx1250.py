@@ -632,9 +632,9 @@ def check_gridbased_grouped(args, work):
             tensor_mode = 'off'
             if precision == 'hss':
                 tensor_mode = {'kn': args.tensor_dma, 'kk': args.kk_tensor_dma}.get(axes, 'off')
-                if args.m_contiguous_a_tensor_dma and axes in ('mk', 'mn'):
-                    tensor_mode = 'ab-depth-loop'
             elif args.hhs_tensor_dma and axes in ('kn', 'kk'):
+                tensor_mode = 'ab-depth-loop'
+            if args.m_contiguous_a_tensor_dma and axes in ('mk', 'mn'):
                 tensor_mode = 'ab-depth-loop'
             tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', first.read_text(), re.M)
             if tensor_mode == 'off':

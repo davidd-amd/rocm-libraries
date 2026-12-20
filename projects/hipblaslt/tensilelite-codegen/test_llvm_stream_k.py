@@ -241,9 +241,9 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
             for check in checks:
                 subprocess.run([*replay, check], check=True, env=env)
             if profile == "mixed-split4-depth128":
-                if bbs_axes == "kn":
-                    subprocess.run([*runner, "--gfx950-stream-k-device-catalog", "181-mixed-bbs-kn"],
-                                   check=True, env=env)
+                source_row = {"kn": 181, "kk": 193, "mk": 181, "mn": 162}[bbs_axes]
+                subprocess.run([*runner, "--gfx950-stream-k-device-catalog",
+                                f"{source_row}-mixed-bbs-{bbs_axes}"], check=True, env=env)
             else:
                 negative_zero = subprocess.run([*replay, "negative-zero-null-c"], capture_output=True,
                                                text=True, env=env)

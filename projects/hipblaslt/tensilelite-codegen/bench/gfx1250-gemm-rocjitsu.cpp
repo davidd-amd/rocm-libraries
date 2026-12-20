@@ -1561,9 +1561,8 @@ void check_gfx950_stream_k_device_catalog(const char* profile, const char* image
     const auto* catalog = fixtures::find_catalog_profile(row);
     if (!catalog || (row != "158" && row != "161" && row != "162-bss" && row != "165" &&
                      row != "166-bss" && row != "169" && row != "174" &&
-                     row != "180-32x64-hss-kn" && row != "181-mixed-bbs-kn"))
-        throw std::invalid_argument("expected typed Stream-K catalog row 158, 161, 162-bss, 165, "
-                                    "166-bss, 169, 174, 180-32x64-hss-kn or 181-mixed-bbs-kn");
+                     row != "180-32x64-hss-kn" && !fixtures::find_bbs_mixed_comparison(row)))
+        throw std::invalid_argument("expected a supported Stream-K device comparison profile");
 
     const auto tile = catalog->workspace.tile;
     const auto output = catalog->formats.output == tensilelite::kernel::cd_format::f16 ? matrix_storage::f16
@@ -4654,7 +4653,7 @@ int main(int argc, char** argv)
             const bool alternate = operands == "b-k" || a_contiguous_m;
             if ((route_name != "packed" && route_name != "external") ||
                 (argc == 7 && !panels && !alternate) || (argc == 8 && (!panels || !alternate)) ||
-                (half_throughput && (double_bank || a_contiguous_m)) || (double_bank && a_contiguous_m))
+                (double_bank && (half_throughput || a_contiguous_m)))
                 throw std::invalid_argument("expected packed or external grouped arguments");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             constexpr auto profile = k1_bench::gfx1250_gridbased_throughput.kernel;
@@ -4754,7 +4753,7 @@ int main(int argc, char** argv)
                 || variant == "tensor-pair-high" || variant == "tensor-pair-mixed"
                 || variant == "tensor-pair-native" || variant == "tensor-pair-native-mixed");
             if (tensor && ((output != matrix_storage::f32 && !hhs_pair) ||
-                (a_contiguous_m && (output != matrix_storage::f32 || double_bank || variant.ends_with("-device"))) ||
+                (a_contiguous_m && (double_bank || variant.ends_with("-device"))) ||
                 (layout != "default" && !((layout == "b-k" || a_contiguous_m) && (tensor_pair || tensor_native)))))
                 throw std::invalid_argument("Tensor DMA fixture requires a supported grouped layout and stage");
             std::span<const k0_bench::workload> fixture;

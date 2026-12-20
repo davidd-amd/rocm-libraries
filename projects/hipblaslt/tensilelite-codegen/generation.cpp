@@ -747,7 +747,9 @@ result<generated> generate(const request& selection) {
 #endif
 #ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_mk_hss_solution
-                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hss_solution)
+                || selection.solution_index == app::k1_gfx1250_gridbased_mk_hhs_solution
+                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hss_solution
+                || selection.solution_index == app::k1_gfx1250_gridbased_mn_hhs_solution)
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
 #endif
 #ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA

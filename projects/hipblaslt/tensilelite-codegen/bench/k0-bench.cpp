@@ -888,16 +888,16 @@ int run_stream_k_catalog(int argc, char** argv) {
     if ((!timing && (argc != 8 || action != "verify")) || (timing && argc != 10))
         throw std::invalid_argument(
             "expected --stream-k-catalog verify ROW ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL, or "
-            "--stream-k-catalog time 180-32x64-hss-kn|181-mixed-bbs-kn "
-            "ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL WARMUPS ROUNDS");
+            "--stream-k-catalog time PROFILE ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL WARMUPS ROUNDS");
     const auto* profile = k0_bench::stream_k::find_catalog_profile(argv[3]);
     if (!profile)
         throw std::invalid_argument(
             "unsupported Stream-K catalog row; use 31, 111, 158, 161, 162-bss, 165, 166, 166-bss, 169, "
-            "170, 174, 175, 180-32x64-hss-kn, 181 or 181-mixed-bbs-kn");
-    if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn
-               && profile != &k0_bench::stream_k::row181_mixed_bbs_kn)
-        throw std::invalid_argument("Stream-K catalog timing requires a named row180 or row181 candidate");
+            "170, 174, 175, 180-32x64-hss-kn, 181, 181-mixed-bbs-kn, 193-mixed-bbs-kk, "
+            "181-mixed-bbs-mk or 162-mixed-bbs-mn");
+    const auto* bbs = k0_bench::stream_k::find_bbs_mixed_comparison(argv[3]);
+    if (timing && profile != &k0_bench::stream_k::row180_32x64_hss_kn && !bbs)
+        throw std::invalid_argument("Stream-K catalog timing requires a named row180 or mixed BBS candidate");
     const int warmups = timing ? read_stream_k_count(argv[8]) : 0;
     const int rounds = timing ? read_stream_k_count(argv[9]) : 0;
     if (timing && (!rounds || rounds % 2 || warmups % 2))
@@ -911,6 +911,21 @@ int run_stream_k_catalog(int argc, char** argv) {
     stream_k_kernels kernels{};
     kernels[0] = load_stream_k_image(hip, argv[4], argv[5], true);
     kernels[profile->parts - 1] = load_stream_k_image(hip, argv[6], argv[7], true);
+    if (bbs) {
+        const auto check_lds = [](hipFunction_t function, unsigned expected, std::string_view arm) {
+            int bytes{};
+            check(hipFuncGetAttribute(&bytes, HIP_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES, function),
+                  "read Stream-K static LDS");
+            if (bytes < 0 || static_cast<unsigned>(bytes) != expected)
+                throw std::runtime_error(std::string(arm) + " static LDS has " + std::to_string(bytes)
+                    + " bytes, expected " + std::to_string(expected));
+            return bytes;
+        };
+        const auto original_lds = check_lds(kernels[0], bbs->original_lds_bytes, "original");
+        const auto llvm_lds = check_lds(kernels[profile->parts - 1],
+            k0_bench::stream_k::bbs_mixed_llvm_lds_bytes, "LLVM");
+        std::cout << "stream_k_catalog_lds\t" << argv[3] << '\t' << original_lds << '\t' << llvm_lds << '\n';
+    }
     std::cout << "stream_k_catalog_profile\t" << argv[3] << '\t'
               << static_cast<unsigned>(profile->cases.front().depth) << '\t' << profile->parts << '\n';
     const auto run = [&](const auto& test, int repetitions, int samples) {

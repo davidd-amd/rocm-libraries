@@ -210,15 +210,42 @@ inline constexpr catalog_profile row180_32x64_hss_kn{
                           11, fixture_data::cancellation, block_depth::k128, fixture_epilogue::relu_fp32_bias},
     }, scalar_32x64};
 
-inline constexpr catalog_profile row181_mixed_bbs_kn{
-    4, std::array{
+constexpr catalog_profile bbs_mixed_profile(operand_layout operands) {
+    return {4, std::array{
         verification_case{{"mixed-four-part-batched-edges", 65, 35, 513, 2, 4, 4, 0, 0, 2, 0.5f},
                           9, fixture_data::cancellation, block_depth::k128, fixture_epilogue::alpha_beta,
                           workspace_alignment::align16, 5},
         verification_case{{"mixed-four-part-workspace-markers", 193, 35, 512, 1, 0, 4, 0, 0, 2, 0.5f},
                           11, fixture_data::workspace_markers, block_depth::k128, fixture_epilogue::alpha_beta,
                           workspace_alignment::align16, 5},
-    }, scalar_32x32, {tensilelite::codegen::k0_output_format::bf16, tensilelite::kernel::cd_format::bf16}};
+    }, scalar_32x32, {tensilelite::codegen::k0_output_format::bf16, tensilelite::kernel::cd_format::bf16},
+       operands};
+}
+
+struct bbs_mixed_comparison {
+    std::string_view name;
+    catalog_profile profile;
+    unsigned original_lds_bytes;
+};
+
+inline constexpr unsigned bbs_mixed_llvm_lds_bytes = 4484;
+inline constexpr std::array bbs_mixed_comparisons{
+    bbs_mixed_comparison{"181-mixed-bbs-kn", bbs_mixed_profile({}), 17920},
+    bbs_mixed_comparison{"193-mixed-bbs-kk",
+        bbs_mixed_profile({contiguous_axis::reduction, contiguous_axis::reduction}), 84480},
+    bbs_mixed_comparison{"181-mixed-bbs-mk",
+        bbs_mixed_profile({contiguous_axis::free, contiguous_axis::reduction}), 84480},
+    bbs_mixed_comparison{"162-mixed-bbs-mn",
+        bbs_mixed_profile({contiguous_axis::free, contiguous_axis::free}), 67584},
+};
+
+constexpr const bbs_mixed_comparison* find_bbs_mixed_comparison(std::string_view name) {
+    for (const auto& comparison : bbs_mixed_comparisons)
+        if (comparison.name == name)
+            return &comparison;
+    return nullptr;
+}
+
 inline constexpr catalog_profile row181{
     4, std::array{
         verification_case{{"row181-aligned", 64, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8, fixture_data::periodic},
@@ -326,8 +353,8 @@ constexpr const catalog_profile* find_catalog_profile(std::string_view row)
         return &row180_32x64_hss_kn;
     if (row == "181")
         return &row181;
-    if (row == "181-mixed-bbs-kn")
-        return &row181_mixed_bbs_kn;
+    if (const auto* comparison = find_bbs_mixed_comparison(row))
+        return &comparison->profile;
     return nullptr;
 }
 

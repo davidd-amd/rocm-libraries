@@ -174,7 +174,7 @@ if(NOT TL_LLVM_GFX1250_K1_KK_TENSOR_DMA MATCHES "^(off|ab-depth-loop|ab-depth-ov
 endif()
 option(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA "Use a single-bank A+B Tensor DMA loop for the pinned gfx1250 K/N and K/K HHS requests" OFF)
 option(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
-    "Use a single-bank A+B Tensor DMA loop for the pinned gfx1250 M/K and M/N HSS requests" OFF)
+    "Use a single-bank A+B Tensor DMA loop for the pinned gfx1250 M/K and M/N HSS and HHS requests" OFF)
 option(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
     "Use a single-bank A+B Tensor DMA loop for the pinned gfx1250 K/N HSS 256x128 request" OFF)
 option(TL_LLVM_GFX1250_K1_256X128_VECTOR_OUTPUT

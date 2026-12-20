@@ -257,9 +257,36 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0-
 
 All six builds must pass before any timing. The same paired runner verifies exact FP32 D, grouped records, D guards and padding on packed and external arguments. It verifies full aligned C/D with active beta, full odd C/D pitches, edges, mixed FP16/FP32 bias and activation, and beta zero with null C. It times the full aligned, odd-pitch and edge cases, then verifies every case again before publishing the group's samples.
 
+## Compare the M/K and M/N HHS rows
+
+Use the same four builds for both layouts. Set `TL_LLVM_GFX1250_K1_STAGING=scalar`, `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_BACKEND_OPT_LEVEL=2` in each build. Set `TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA=OFF` for the scalar pair and `ON` for the Tensor DMA pair. Build each pair with `TL_ENABLE_LLVM_LTO=OFF` and `ON`.
+
+Set `layout=mk` for A contiguous in M and B in K, or `layout=mn` for A contiguous in M and B in N. Capture the corresponding writer image using `WRITER_LAYOUT=$layout` and `WRITER_PRECISION=hhs` in the recipe below. The wrapper checks the exact writer and generated image hashes for the selected layout and precision.
+
+```bash
+component=/absolute/path/to/rocm-libraries/projects/hipblaslt/tensilelite-codegen
+layout=mk
+export ORIGINAL_HSACO=/absolute/path/to/mk-hhs/original.hsaco
+comparison="$component/bench/run-gfx1250-gridbased-grouped.sh"
+matrix="$layout-hhs-builds.tsv"
+{
+    printf 'profile\tlto\tbuild\n'
+    printf '%s\t%s\t%s\n' \
+      "$layout-hhs-scalar" off /absolute/build/scalar-off \
+      "$layout-hhs-scalar" on /absolute/build/scalar-on \
+      "$layout-hhs-tensor-ab-depth-loop" off /absolute/build/dma-off \
+      "$layout-hhs-tensor-ab-depth-loop" on /absolute/build/dma-on
+} > "$matrix"
+RUN_TIMING=0 bash "$comparison" "--$layout" --hhs --staging-matrix "$matrix"
+RUN_TIMING=1 bash "$comparison" "--$layout" --hhs --staging-matrix "$matrix"
+RUN_TIMING=1 bash "$comparison" "--$layout" --hhs --throughput --staging-matrix "$matrix"
+```
+
+Repeat with `layout=mn` and its pinned `ORIGINAL_HSACO`. Verification checks exact FP16 D bytes, padding and allocation guards, and the packed and external argument records. Both the ordinary and 192-workgroup K1024 campaigns verify the mixed scale, bias and activation fixture and its null-C record. Timing starts after all four builds pass verification. Every timed pair rechecks correctness after sampling, and the wrapper publishes the complete cohort only after the last pair passes.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N and K/K FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` with HSS for the 256×128 source.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N, K/K, M/K and M/N FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` with HSS for the 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -311,14 +338,24 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
         assembly_hash=38cbda45308a8a1fcab66bfa5dd4a2fe6870fb50fe80952447bc92ceaf57e6a3
         image_hash=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn|kn-row0 and WRITER_PRECISION=hss, or hhs for kn/kk\n' >&2; exit 1 ;;
+    mk/hhs) operand_a=Ailk; operand_b=Bljk
+        uid=0uU7R8YCvQG3
+        catalog_hash=8fba42b755e6ca3fc2c26fe23cbf85b6b911ac6af19656c9583ee1267415a00c
+        assembly_hash=38d8cfc42878fee9d73294d72dd3c13a149d5d1163ab124a88e96ba7466af4ee
+        image_hash=888493566454f19831bf79a8220ecec0d7fb46e744eb840f03af4b474f9c6343 ;;
+    mn/hhs) operand_a=Ailk; operand_b=Bjlk
+        uid=0uU7R8GcewIA
+        catalog_hash=0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0
+        assembly_hash=31660862916f21e885883502dca2fe800dff510ff410442e9349bc20d5ec4dfb
+        image_hash=d2c41242f6ab5b7cfd08c529bcb879d6c4fe9314254b5c57fe9e5e8caab50aa3 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn with WRITER_PRECISION=hss|hhs, or kn-row0 with hss\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
 printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
 export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"
 export PATH="$rocm/bin:$llvm:$PATH" ROCM_PATH="$rocm" PYTHONHASHSEED=0
-"$python" -B - "$catalog" "$work" "$uid" "$source_index" <<'PY'
+"$python" -B - "$catalog" "$work" "$uid" "$source_index" "$precision" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -350,9 +387,15 @@ else:
     expected = 2
 normalized, count = re.subn(pattern, r'\1', assembly, flags=re.M)
 assert count == expected
+normalized, count = re.subn(r'^(v_cvt_f16_f32 +v\d+)\.l(?=,\s)', r'\1', normalized, flags=re.M)
+assert count == (16 if sys.argv[5] == 'hhs' else 0)
 (work / 'normalized.s').write_text(normalized)
 PY
-printf '%s  %s\n' "$assembly_hash" "$work/original.s" | sha256sum --check
+assembly_file=original.s
+case ${WRITER_LAYOUT:-kn}/$precision in
+    mk/*|mn/*|*/hhs) assembly_file=normalized.s ;;
+esac
+printf '%s  %s\n' "$assembly_hash" "$work/$assembly_file" | sha256sum --check
 "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$work/normalized.s" -o "$work/original.o"
 "$llvm/ld.lld" -shared --no-undefined "$work/original.o" -o "$work/original.hsaco"
 printf '%s  %s\n' "$image_hash" "$work/original.hsaco" | sha256sum --check

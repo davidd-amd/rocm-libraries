@@ -861,14 +861,21 @@ int run(int argc, char** argv) {
             || command == "--gfx1250-gridbased-kk-hhs-throughput";
         const bool mk_hss = command == "--gfx1250-gridbased-mk-grouped" || command == "--gfx1250-gridbased-mk-throughput";
         const bool mn_hss = command == "--gfx1250-gridbased-mn-grouped" || command == "--gfx1250-gridbased-mn-throughput";
-        if (kn_hhs || kk_hhs || mk_hss || mn_hss) {
+        const bool mk_hhs = command == "--gfx1250-gridbased-mk-hhs-grouped"
+            || command == "--gfx1250-gridbased-mk-hhs-throughput";
+        const bool mn_hhs = command == "--gfx1250-gridbased-mn-hhs-grouped"
+            || command == "--gfx1250-gridbased-mn-hhs-throughput";
+        const bool half_cd = kn_hhs || kk_hhs || mk_hhs || mn_hhs;
+        const bool mk = mk_hss || mk_hhs;
+        const bool mn = mn_hss || mn_hhs;
+        if (half_cd || mk || mn) {
             using tensilelite::kernel::contiguous_axis;
             const tensilelite::kernel::operand_layout operands{
-                mk_hss || mn_hss ? contiguous_axis::free : contiguous_axis::reduction,
-                kk_hhs || mk_hss ? contiguous_axis::reduction : contiguous_axis::free,
+                mk || mn ? contiguous_axis::free : contiguous_axis::reduction,
+                kk_hhs || mk ? contiguous_axis::reduction : contiguous_axis::free,
             };
             return run_register128(argc, argv, k1_bench::gfx1250_gridbased_host_alpha(
-                operands, kn_hhs || kk_hhs, command.ends_with("-throughput")), gridbased_comparison);
+                operands, half_cd, command.ends_with("-throughput")), gridbased_comparison);
         }
     }
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")

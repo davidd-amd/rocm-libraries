@@ -1273,14 +1273,16 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const bool kn_hss = fp32_output && config.operands == kernel::operand_layout{} && host_alpha;
         const bool kk_hss = fp32_output && depth_loop && b_contiguous_k
             && config.epilogue == kernel::epilogue_fields::device_alpha;
-        const bool hhs = config.cd == kernel::cd_format::f16 && tensor_dma == grouped_tensor_dma::ab_depth_loop
-            && host_alpha && (config.operands == kernel::operand_layout{} || b_contiguous_k);
-        const bool m_contiguous_hss = fp32_output && tensor_dma == grouped_tensor_dma::ab_depth_loop && host_alpha
+        const bool fp16_output = config.cd == kernel::cd_format::f16;
+        const bool host_alpha_depth_loop = tensor_dma == grouped_tensor_dma::ab_depth_loop && host_alpha;
+        const bool k_contiguous_hhs = fp16_output && host_alpha_depth_loop
+            && (config.operands == kernel::operand_layout{} || b_contiguous_k);
+        const bool m_contiguous_a = (fp32_output || fp16_output) && host_alpha_depth_loop
             && config.operands.a == kernel::contiguous_axis::free;
         const bool full_depth_row0 = kn_hss && tensor_dma == grouped_tensor_dma::ab_depth_loop
             && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
         const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
-            && (kn_hss || kk_hss || hhs || m_contiguous_hss);
+            && (kn_hss || kk_hss || k_contiguous_hhs || m_contiguous_a);
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split

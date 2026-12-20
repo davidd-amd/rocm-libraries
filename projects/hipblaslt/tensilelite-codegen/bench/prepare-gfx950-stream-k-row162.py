@@ -61,6 +61,41 @@ ROWS = {
 }
 
 
+BBS_LAYOUTS = {
+    "kn": (181, ROWS[181]),
+    "kk": (193, ArtifactPins(
+        assembly="255a41df985e7573fca3418a7d444ed43be43ce767f1bb158f7de4fc68119e33",
+        object="6735762ba0bbdf7e776fcb8f8e7982567a2f72ca7dbe43308d420476f32da41c",
+        hsaco="ced265e5aef651aed23390ac688c3cf31731abb464807220628ff80136fabd34",
+        symbol="6353b7f358fbdab82a97b34073261c139f0ae1d8bd7ec8785deec13634d5cf52",
+        writer_name=("Cijk_Alik_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs_"
+                      "MT3iadv1dJjQzS_dRzgswHuY3Z46a7gHaUqTSe1OayqVH0="),
+        catalog=CATALOG.with_name("gfx950_Cijk_Alik_Bljk_BBS_BH_BiasSB_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="84487d48e4e95f90f2b064431311639a33ada8da8b3a9d8b4c05fb6832d519f7",
+    )),
+    "mk": (181, ArtifactPins(
+        assembly="39e5a9b10fdf04d237b7a79a723d696785e134a2421b810836a04b559149e01d",
+        object="307b6ed6102079928f73aa5f2a2ce517db5a8f508b8eca43cde8c218efc0c8ae",
+        hsaco="90ac5605b7e114f2820908d74730245ecf6514f15cb10328533a01afdf80b9db",
+        symbol="c174811a709d8c4d173ebc1b1e48970988a5703ad857176dc120ece5c6db713b",
+        writer_name=("Cijk_Ailk_Bljk_BBS_BH_Bias_HA_S_SAV_UserArgs_"
+                      "MT37s69Nzo8auCYrPbSZtt3UcGGRBCFcs4s4111pwRxSYE="),
+        catalog=CATALOG.with_name("gfx950_Cijk_Ailk_Bljk_BBS_BH_BiasSB_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="73a109bdf088e01feffffabf8eed18e6361e79254f3a7d0322de0daa536994b6",
+    )),
+    "mn": (162, ArtifactPins(
+        assembly="ed6419dc31e55cb989fd8f36096e7621006fe6e19288bc4929d2f9053b018ee9",
+        object="2df4f5cee2831dfdeebec845c63a98ab0cb5042d8e6cc68ec749db3b05ecce62",
+        hsaco="6dfac836e1bee69d4bd4084247e62118311db95ba0358b0ba0efc719bbee01a0",
+        symbol="75d44acf10efab960c506f34870c5c2fd5ac8f1f411f2dddc6f31e9181fab108",
+        writer_name=("Cijk_Ailk_Bjlk_BBS_BH_Bias_HA_S_SAV_UserArgs_"
+                      "MT3LU5CY5y3jED4GPqydg-gWfg0vc98IWyq0pzitkLAZTM="),
+        catalog=CATALOG.with_name("gfx950_Cijk_Ailk_Bjlk_BBS_BH_BiasSB_HAS_SAV_UserArgs.yaml"),
+        catalog_sha256="8eb4030f78b6ceaf0542e95a5fdfcc51482a75921188594c9e353c27854e006c",
+    )),
+}
+
+
 def emit_row_source(row, check_writer_name):
     name_guard = " or name != sys.argv[3]" if check_writer_name else ""
     return f"""\
@@ -116,10 +151,8 @@ def linked_symbol(image, llvm, env, row, expected):
     return symbols[0]
 
 
-def prepare(args):
+def prepare(args, row, pins):
     output = args.output
-    row = args.row
-    pins = ROWS[row]
     writer = args.writer_root / WRITER
     catalog = args.catalog or args.writer_root / pins.catalog
     llvm = args.rocm_root / "lib/llvm/bin"
@@ -166,8 +199,11 @@ def prepare(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--row", type=int, choices=ROWS, default=DEFAULT_ROW,
-                        help=f"pinned solution index (default {DEFAULT_ROW})")
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument("--row", type=int, choices=ROWS, default=DEFAULT_ROW,
+                           help=f"pinned solution index (default {DEFAULT_ROW})")
+    reference.add_argument("--bbs-layout", choices=BBS_LAYOUTS,
+                           help="pinned BBS original selected by operand layout")
     parser.add_argument("--writer-root", type=Path, default=Path("."),
                         help="ROCm Libraries checkout at 507324fffa540b53e9e2d4da45ddce57742c5417 (build only)")
     parser.add_argument("--writer-python", default=sys.executable,
@@ -177,11 +213,12 @@ def main():
     parser.add_argument("--catalog", type=Path, help="optional copy of the original, complete catalog")
     parser.add_argument("--output", type=Path, required=True, help="destination for the checked HSACO")
     args = parser.parse_args()
+    row, pins = BBS_LAYOUTS[args.bbs_layout] if args.bbs_layout else (args.row, ROWS[args.row])
     try:
-        symbol = prepare(args)
+        symbol = prepare(args, row, pins)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
-    print(f"{ROWS[args.row].hsaco}  {args.output}")
+    print(f"{pins.hsaco}  {args.output}")
     print(symbol)
 
 

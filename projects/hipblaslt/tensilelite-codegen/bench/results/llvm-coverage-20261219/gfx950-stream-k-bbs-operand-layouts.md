@@ -38,6 +38,6 @@ All 98 earlier named assembly outputs stayed byte-identical.
 | Scalar spills, LTO off / on | 0 / 0 | 10 / 10 |
 | Vector spills and private bytes | 0 | 0 |
 
-The physical benchmark recipe covers K/N. These three additional
-layouts have CPU correctness and compiler resource results.
-[Mixed K/N GPU benchmark](gfx950-stream-k-bbs-mixed-benchmark.md)
+All four mixed layouts use the same paired runner and correctness
+checks. Physical timings are pending.
+[Mixed BBS GPU benchmark](gfx950-stream-k-bbs-mixed-benchmark.md)
