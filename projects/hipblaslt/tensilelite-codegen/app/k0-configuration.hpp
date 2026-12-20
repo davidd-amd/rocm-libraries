@@ -388,6 +388,14 @@ inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
 inline constexpr kernel::request k0_stream_k_split4_prefetch2_request{
     kernel::target::gfx950,93,k0_stream_k_split4_prefetch2_configuration};
 
+inline constexpr auto k0_stream_k_split4_wide128_prefetch2_configuration = [] {
+    auto config = k0_stream_k_split4_wide128_configuration;
+    config.lds_staging = k0_stream_k_split4_prefetch2_configuration.lds_staging;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_wide128_prefetch2_request{
+    kernel::target::gfx950,94,k0_stream_k_split4_wide128_prefetch2_configuration};
+
 inline constexpr auto k0_64x128_512_mfma32_configuration = mfma32_configuration(
     {64, 128}, 512, {2, 2});
 inline constexpr kernel::request k0_64x128_512_mfma32_request{

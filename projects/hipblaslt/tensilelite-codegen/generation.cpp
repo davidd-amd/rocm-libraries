@@ -111,6 +111,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_wide128_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_wide128_prefetch2_configuration;
         else if (selection.solution_index >= app::k0_origami_solution_base &&
                  selection.solution_index - app::k0_origami_solution_base < app::k0_origami_mfma32_configurations.size())
             wide_tile = &app::k0_origami_mfma32_configurations[
@@ -236,7 +238,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.operands != operand_layout{} || config.enable_narrow_split_workspace ||
          config.epilogue != epilogue_fields::scale_bias_activation))
         return diagnostic{error_code::invalid_configuration, "Unsupported gfx950 Stream-K configuration"};
-    const bool stream_k_wide128 = expected == &app::k0_stream_k_split4_wide128_configuration;
+    const bool stream_k_wide128 = expected->stream_k_parts == stream_k_part_count::four
+        && expected->operand_copy == lds_operand_copy::register_128;
     if (stream_k_wide128 && config.operand_copy != lds_operand_copy::register_128)
         return diagnostic{error_code::invalid_configuration,
             "The Stream-K wide128 profile requires 128-bit register loads"};

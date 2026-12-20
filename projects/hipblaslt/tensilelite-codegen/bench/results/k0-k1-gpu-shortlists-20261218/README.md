@@ -844,6 +844,48 @@ in both builds, and about 4.4× the pinned original's GPU time. The
 scalar two-bank result changed direction with LTO. The private receipt
 contains the linked images, assemblies, build logs, and timing samples.
 
+### Compare combined 128-bit loads and two-bank prefetch
+
+The combined four-part profile passed workspace and D checks against
+the pinned original in both device LTO builds on the CPU. On the aligned
+replay, it kept the 128-bit variant's memory read count and reduced
+barriers from 872 to 584. GPU timing is pending. [Combined profile evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md#combine-128-bit-loads-with-two-bank-prefetch)
+
+Use the same Bash session after building the images and preparing the
+pinned original above. Build the wide-only and combined arms with the
+same SDK and LTO settings. The runner launches all three arms with
+the same four-part packet and checks the batched edge and dense cases
+before timing. It checks dense output and workspace again after timing.
+
+```bash
+for lto in OFF ON; do
+  for variant in wide128 wide128-prefetch2; do
+    base="$out/$lto/split4-$variant"
+    "$out/build-$lto/generator-llvm-ordinary" --emit-config \
+      "k0-160x32-sk5-split4-depth128-$variant" --target gfx950 --output "$base.s"
+    "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx950 -filetype=obj "$base.s" -o "$base.o"
+    "$llvm/ld.lld" -shared --no-undefined "$base.o" -o "$base.hsaco"
+  done
+  "$out/k0-bench" --stream-k-row162-combined verify "$original" "$original_symbol" \
+    "$out/$lto/split4-wide128.hsaco" "$out/$lto/split4-wide128-prefetch2.hsaco" \
+    | tee "$out/verify-combined-$lto.tsv"
+done
+
+for lto in OFF ON; do
+  "$out/k0-bench" --stream-k-row162-combined time "$original" "$original_symbol" \
+    "$out/$lto/split4-wide128.hsaco" "$out/$lto/split4-wide128-prefetch2.hsaco" 12 102 \
+    | tee "$out/timing-combined-$lto.partial.tsv"
+  mv "$out/timing-combined-$lto.partial.tsv" "$out/timing-combined-$lto.tsv"
+done
+sha256sum "$original" "$out"/{OFF,ON}/split4-{wide128,wide128-prefetch2}.hsaco \
+  > "$out/images-combined.sha256"
+```
+
+Each complete six-round cycle balances launch positions and predecessors.
+The `row162_combined_sample` records give the round, launch position, part
+count, arm, and GPU microseconds. Compare `combined` with `load128` and
+`original` within each round and LTO build.
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,

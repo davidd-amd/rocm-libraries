@@ -339,6 +339,7 @@ int main(int argc,char** argv) {
         if(config=="k0-160x32-sk5-split4-depth128") return emit(app::k0_stream_k_dynamic_split4_depth128_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128") return emit(app::k0_stream_k_split4_wide128_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {
             const auto suffix = cd_format == tensilelite::kernel::cd_format::f32
                 ? "-mfma-32x32x8" : "-mfma-32x32x8-hhs";

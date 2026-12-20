@@ -459,7 +459,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  bool wide_k_tail = false) {
     const auto steps_per_block = split.depth_u / split.matrix_k;
     const bool early_publish = publication != lds_publication::normal;
-    const bool scalar_double_buffer = early_publish && widths == scalar_widths;
+    const bool double_buffer = early_publish && (widths == scalar_widths || split.matrix_k == 32);
     const bool queued_block = mode == kernel::global_read_prefetch::two_blocks_ahead;
     const bool prefetch_next = mode != kernel::global_read_prefetch::none;
     const bool prefetch_to_lds = kernel::direct_lds_copy(config.operand_copy)
@@ -575,7 +575,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         }
     }
     if (!prefetch_to_lds)
-        emit_workgroup_barrier(ir, scalar_double_buffer ? workgroup_memory::lds : workgroup_memory::all);
+        emit_workgroup_barrier(ir, double_buffer ? workgroup_memory::lds : workgroup_memory::all);
     auto* bank = lds_bank(ir, layout, storage, index);
     auto* first_step = ir.CreateMul(index, ir.getInt64(steps_per_block));
     auto* next_index = ir.CreateAdd(index, ir.getInt64(1));
@@ -652,11 +652,11 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.SetInsertPoint(release);
     }
     // The next turn's barrier covers both reads from this bank and writes to the other bank.
-    auto* drained = scalar_double_buffer ? block("lds.drained") : release;
-    if (!scalar_double_buffer)
+    auto* drained = double_buffer ? block("lds.drained") : release;
+    if (!double_buffer)
         emit_workgroup_barrier(ir);
-    ir.CreateCondBr(upcoming.active, publish, scalar_double_buffer ? drained : done);
-    if (scalar_double_buffer) {
+    ir.CreateCondBr(upcoming.active, publish, double_buffer ? drained : done);
+    if (double_buffer) {
         ir.SetInsertPoint(drained);
         emit_workgroup_barrier(ir, workgroup_memory::lds);
         ir.CreateBr(done);
@@ -747,10 +747,13 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     if (config.transpose_lds_b && split.matrix_k != 32)
         throw std::invalid_argument("Transposing LDS B reads require MFMA32");
     const bool scalar_early = publication == lds_publication::early && staging == staging_mode::scalar;
-    if (scalar_early) {
-        if (split.matrix_k != 32 || config.depth_u != 32 || layout.banks != 2 || copy_elements ||
+    const bool wide_early = publication == lds_publication::early && split.matrix_k == 32
+        && config.operand_copy == kernel::lds_operand_copy::register_128;
+    if (scalar_early || wide_early) {
+        if (split.matrix_k != 32 || config.depth_u != 32 || layout.banks != 2 ||
+            (scalar_early && copy_elements) || (wide_early && tail_staging != kernel::lds_tail_staging::scalar) ||
             mode != kernel::global_read_prefetch::two_blocks_ahead)
-            throw std::invalid_argument("Early scalar publication requires MFMA32, two LDS banks and prefetch 2");
+            throw std::invalid_argument("Early MFMA32 publication requires two LDS banks, prefetch 2 and scalar tails");
     } else if ((split.matrix_k != 16 || config.depth_u != 32) && publication != lds_publication::normal) {
         throw std::invalid_argument("Alternate publication requires the two-step MFMA16 loop");
     }
@@ -839,7 +842,8 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
 
     ir.SetInsertPoint(scalar);
     auto* scalar_accumulator = emit_reduction_loop(
-        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, scalar_widths);
+        ir, config, layout, size, lane, a, b, split, workitem, storage, mode, scalar_widths,
+        wide_early ? publication : lds_publication::normal);
     auto* scalar_end = ir.GetInsertBlock();
     ir.CreateBr(join);
 

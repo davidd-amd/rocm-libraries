@@ -346,7 +346,7 @@ struct row162_pair {
     }
 };
 
-enum class row162_comparison { part_counts, four_part_variants };
+enum class row162_comparison { part_counts, four_part_variants, combined_variants };
 
 struct row162_arm {
     std::string_view label;
@@ -393,15 +393,21 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     check(hipMemcpy(b.address, data.b.data(), bytes_b, hipMemcpyHostToDevice), "upload Stream-K B");
     check(hipMemcpy(c.address, data.c.data(), bytes_c, hipMemcpyHostToDevice), "upload Stream-K C");
 
-    const bool four_part = comparison == row162_comparison::four_part_variants;
+    const bool fixed_parts = comparison != row162_comparison::part_counts;
+    const bool combined = comparison == row162_comparison::combined_variants;
     std::deque<row162_pair> pairs;
-    const auto selected_counts = std::span(part_counts).subspan(four_part ? 2 : 0);
+    const auto selected_counts = std::span(part_counts).subspan(fixed_parts ? 2 : 0);
     for (unsigned parts : selected_counts)
         pairs.emplace_back(data, test, parts, tiles, flags.address());
     const std::array<row162_arm, 4> four_part_arms{{
         {"original", kernels[0]}, {"scalar-baseline", kernels[1]},
         {"load128", kernels[2]}, {"scalar-prefetch", kernels[3]},
     }};
+    const std::array<row162_arm, 3> combined_arms{{
+        {"original", kernels[0]}, {"load128", kernels[1]}, {"combined", kernels[2]},
+    }};
+    const auto variant_arms = combined ? std::span<const row162_arm>(combined_arms)
+                                       : std::span<const row162_arm>(four_part_arms);
     const auto part_count_arms = [&](const row162_pair& pair) {
         return std::array{row162_arm{"original", kernels[0]}, row162_arm{"llvm", kernels[pair.parts - 1]}};
     };
@@ -470,8 +476,8 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
     std::cout << "row162_problem\t" << test.dimensions.name << '\t' << args.m << '\t'
               << args.n << '\t' << args.k << '\t' << args.batches << '\t' << test.grid << '\n';
     const auto verify_all = [&] {
-        if (four_part) {
-            for (const auto& arm : four_part_arms)
+        if (fixed_parts) {
+            for (const auto& arm : variant_arms)
                 verify(pairs.front(), arm);
         } else {
             for (auto& pair : pairs)
@@ -493,13 +499,23 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
         check(hipEventElapsedTime(&milliseconds, hip.start, hip.stop), "measure row 162 Stream-K");
         if (!std::isfinite(milliseconds) || milliseconds <= 0)
             throw std::runtime_error("invalid row 162 timing");
-        const auto record = four_part ? "row162_four_sample" : "row162_sample";
+        const auto record = combined ? "row162_combined_sample"
+            : fixed_parts ? "row162_four_sample" : "row162_sample";
         std::cout << record << '\t' << round << '\t' << position << '\t' << pair.parts << '\t'
                   << arm.label << '\t' << 1000 * milliseconds << '\n';
     };
     for (int round = -warmups; round < rounds; ++round) {
         const auto index = static_cast<std::size_t>(static_cast<std::int64_t>(round) + warmups);
-        if (four_part) {
+        if (combined) {
+            // The full cycle balances both positions and predecessors, including between rounds.
+            constexpr std::array combined_order{
+                std::array{0u, 1u, 2u}, std::array{0u, 2u, 1u}, std::array{2u, 1u, 0u},
+                std::array{1u, 0u, 2u}, std::array{1u, 2u, 0u}, std::array{2u, 0u, 1u},
+            };
+            const auto& order = combined_order[index % combined_order.size()];
+            for (std::size_t position = 0; position < order.size(); ++position)
+                sample(pairs.front(), variant_arms[order[position]], round, position);
+        } else if (fixed_parts) {
             // Over four rounds, each arm visits every position and follows each other arm once.
             constexpr std::array order{0u, 1u, 3u, 2u};
             for (std::size_t position = 0; position < order.size(); ++position) {
@@ -520,12 +536,18 @@ void run_row162_case(launch_context& hip, const std::array<hipFunction_t, 4>& ke
 }
 
 int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
-    const bool four_part = comparison == row162_comparison::four_part_variants;
+    const bool fixed_parts = comparison != row162_comparison::part_counts;
+    const bool combined = comparison == row162_comparison::combined_variants;
     const auto action = argc >= 3 ? std::string_view(argv[2]) : std::string_view{};
-    if ((action != "verify" || argc != 8) && (action != "time" || argc != 10))
-        throw std::invalid_argument(four_part
+    const int verify_argc = combined ? 7 : 8;
+    if ((action != "verify" || argc != verify_argc) && (action != "time" || argc != verify_argc + 2)) {
+        if (combined)
+            throw std::invalid_argument(
+                "expected --stream-k-row162-combined verify|time ORIGINAL ORIGINAL_SYMBOL WIDE128 COMBINED [WARMUPS ROUNDS]");
+        throw std::invalid_argument(fixed_parts
             ? "expected --stream-k-row162-four verify|time ORIGINAL ORIGINAL_SYMBOL SCALAR_BASELINE LOAD128 SCALAR_PREFETCH [WARMUPS ROUNDS]"
             : "expected --stream-k-row162 verify|time ORIGINAL ORIGINAL_SYMBOL SPLIT2 SPLIT3 SPLIT4 [WARMUPS ROUNDS]");
+    }
     const auto read_count = [](std::string_view text) {
         int count{};
         const auto* end = text.data() + text.size();
@@ -534,8 +556,8 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
             throw std::invalid_argument("expected a nonnegative Stream-K repetition count");
         return count;
     };
-    const int warmups = action == "time" ? read_count(argv[8]) : 0;
-    const int rounds = action == "time" ? read_count(argv[9]) : 0;
+    const int warmups = action == "time" ? read_count(argv[verify_argc]) : 0;
+    const int rounds = action == "time" ? read_count(argv[verify_argc + 1]) : 0;
     if (action == "time" && rounds == 0)
         throw std::invalid_argument("Stream-K timing requires at least one round");
 
@@ -556,13 +578,14 @@ int run_stream_k_row162(int argc, char** argv, row162_comparison comparison) {
     constexpr auto split4_symbol = "tensilelite_stream_k5_split4_depth128";
     const std::array<const char*, 4> symbols{
         argv[4],
-        four_part ? split4_symbol : "tensilelite_stream_k5_split2_depth128",
-        four_part ? split4_symbol : "tensilelite_stream_k5_split3_depth128",
+        fixed_parts ? split4_symbol : "tensilelite_stream_k5_split2_depth128",
+        fixed_parts ? split4_symbol : "tensilelite_stream_k5_split3_depth128",
         split4_symbol,
     };
-    const std::array<const char*, 4> images{argv[3], argv[5], argv[6], argv[7]};
+    const std::array<const char*, 4> images{argv[3], argv[5], argv[6], combined ? nullptr : argv[7]};
     std::array<hipFunction_t, 4> kernels{};
-    for (std::size_t i = 0; i < symbols.size(); ++i) {
+    const auto image_count = combined ? 3u : 4u;
+    for (std::size_t i = 0; i < image_count; ++i) {
         hipModule_t module{};
         check(hipModuleLoad(&module, images[i]), "load row 162 code object");
         hip.modules.push_back(module);
@@ -579,6 +602,8 @@ int run(int argc, char** argv) {
         return run_stream_k_row162(argc, argv, row162_comparison::part_counts);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-four")
         return run_stream_k_row162(argc, argv, row162_comparison::four_part_variants);
+    if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162-combined")
+        return run_stream_k_row162(argc, argv, row162_comparison::combined_variants);
     if (argc == 2 && std::string_view(argv[1]) == "--list") {
         for (const auto& item : k0_bench::workloads)
             std::cout << item.name << '\n';

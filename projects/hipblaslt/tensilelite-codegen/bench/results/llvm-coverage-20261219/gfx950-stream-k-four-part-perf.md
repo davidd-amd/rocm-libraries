@@ -31,3 +31,18 @@ The LLVM 22 128-bit variant increases VGPR metadata from 256 to 276 with LTO off
 - The four-arm HIP runner verifies edge and dense fixtures for all four images before timing. It rotates order with a four-round balance and checks the dense fixture again after timing.
 
 Use `--gfx950-stream-k-split4-depth128-profile` with the CPU runner and the `instruction-mix` and `lds-banks` rocJitsu plugins to repeat the single aligned trace. Use `--gfx950-stream-k-split4-depth128` for the complete four-case workspace and final D replay. [Original writer and CPU replay setup](gfx950-stream-k-four-parts.md)
+
+## Combine 128-bit loads with two-bank prefetch
+
+The `-wide128-prefetch2` profile publishes the carried 32-element panel into the other LDS bank while consuming the current panel. Aligned interior tiles use the same 128-bit loads as the wide-only profile. Edge, tail, and misaligned tiles use scalar loads through the same two-bank schedule. The original 216-byte ABI and four-part reduction are preserved.
+
+Both LTO modes matched the pinned writer on 300,708 valid FP32 workspace values and 75,177 final D values across the four captured packets. Additional cases checked aligned short final panels, K tails, edge tiles, and independent A/B base and stride misalignment. The active epilogue, null A/B, buffer guards, and rejection checks passed. Removing the recurring wide-loop barrier in a scratch image produced an incorrect D value and three race reports. The unmodified images passed the corresponding wait and race checks. All 28 existing assembly comparisons remained byte-identical.
+
+| LLVM 22 image | Wave instructions | VMEM reads | Barriers | LDS bytes | VGPR metadata count |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 128-bit loads, LTO off | 84,928 | 1,600 | 872 | 13,188 | 276 |
+| Combined, LTO off | 84,152 | 1,600 | 584 | 29,572 | 307 |
+| 128-bit loads, LTO on | 86,456 | 1,600 | 872 | 13,188 | 272 |
+| Combined, LTO on | 84,360 | 1,600 | 584 | 29,572 | 260 |
+
+The combined profile retained 960 wide VMEM reads and used zero scratch in both builds. The counts are from the aligned CPU replay. The three-arm GPU benchmark compares the combined and wide-only profiles with the same pinned original. Device timing remains pending. [GPU runbook](../k0-k1-gpu-shortlists-20261218/README.md#compare-combined-128-bit-loads-and-two-bank-prefetch) · [Code object hashes and traced instructions](stream-k-four-part-perf.tsv)

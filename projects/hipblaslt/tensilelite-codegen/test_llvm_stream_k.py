@@ -107,14 +107,15 @@ def verify_named_profile(args, work, profile, experiment=None):
     obj = first.with_suffix(".o")
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
-    double_bank = experiment == "prefetch2"
+    double_bank = experiment in ("prefetch2", "wide128-prefetch2")
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128, double_bank=double_bank)
     assembly = first.read_text()
     mfma_count = len(re.findall(r"^\s*v_mfma_f32_16x16x32_f16 ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
-    if profile == "split3-depth64" or experiment == "wide128":
+    wide = experiment in ("wide128", "wide128-prefetch2")
+    if profile == "split3-depth64" or wide:
         expected_counts = (10,)
-    if experiment == "wide128" and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
+    if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
     if mfma_count not in expected_counts:
         raise ValueError(f"{configuration} emitted {mfma_count} MFMA32 operations, expected {expected_counts}")
@@ -172,7 +173,7 @@ def main():
                         "mixed-split2", "split3", "split3-depth64", "split2-depth128",
                         "split3-depth128", "split4-depth128"):
             verify_named_profile(args, work, profile)
-        for experiment in ("wide128", "prefetch2"):
+        for experiment in ("wide128", "prefetch2", "wide128-prefetch2"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         verify_catalog_guard(args, work)
 
