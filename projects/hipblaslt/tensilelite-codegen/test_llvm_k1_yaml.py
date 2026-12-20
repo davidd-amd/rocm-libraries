@@ -287,7 +287,8 @@ def verify_gfx90a_hhs_catalog(args, work):
 
     rejected = work / "hhs-rejected.s"
     mismatch = [args.program, "--emit-config", config, "--target", "gfx942", "--output", rejected]
-    for options in (mismatch, [*named_cli, rejected, "--operand-layout", "a-free", "--depth-u", "64"],
+    for options in (mismatch,
+                    [*named_cli, rejected, "--operand-layout", "a-free", "--depth-u", "64", "--prefetch", "1"],
                     [*named_cli, rejected, "--prefetch", "1"],
                     [*named_cli, rejected, "--ab-format", "bf16"]):
         run = subprocess.run(options, capture_output=True, env=env)
@@ -345,29 +346,34 @@ def verify_gfx90a_hhs_catalog(args, work):
         "NumThreads: 256", "NumThreads: 256\n  GlobalWriteVectorWidth: 1")
     for cd, chosen in (("f16", config), ("f32", "k1-32x32-mfma16")):
         catalog = a_free if cd == "f16" else a_free.replace("DestDataType: 4", "DestDataType: 0")
-        for layout, b_axis in (("a-free-b-k", "K"), ("a-free", "N")):
-            path.write_text(catalog if b_axis == "K" else catalog.replace(
+        packet = {**expected, "args": [
+            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+            for field in expected["args"]]}
+        for layout, b_axis, deep_index in (("a-free-b-k", "K", 86), ("a-free", "N", 90)):
+            source_catalog = catalog if b_axis == "K" else catalog.replace(
                 "IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]").replace(
-                "TransposeB: false", "TransposeB: true"))
-            source, named = (work / f"{layout}-{cd}-{kind}.s" for kind in ("catalog", "named"))
-            subprocess.run([*emit, source, *abi, *index], check=True, env=env)
-            subprocess.run([args.program, "--emit-config", chosen, "--target", "gfx90a",
-                            "--output", named, "--operand-layout", layout], check=True, env=env)
-            if cd == "f16":
-                verify_cdna_pair(args, source, named, expected, 144, 12928, target="gfx90a")
+                "TransposeB: false", "TransposeB: true")
+            for depth, lds in ((32, 12928), (64, 25856)):
+                index_value = 2 if depth == 32 else deep_index
+                path.write_text(source_catalog.replace("SolutionIndex: 2", f"SolutionIndex: {index_value}")
+                                .replace("DepthU: 32", f"DepthU: {depth}"))
+                source, named = (work / f"{layout}-{cd}-{depth}-{kind}.s" for kind in ("catalog", "named"))
+                subprocess.run([*emit, source, *abi, "--solution-index", str(index_value)], check=True, env=env)
+                depth_option = ["--depth-u", "64"] if depth == 64 else []
+                subprocess.run([args.program, "--emit-config", chosen, "--target", "gfx90a",
+                                "--output", named, "--operand-layout", layout, *depth_option], check=True, env=env)
+                verify_cdna_pair(args, source, named, packet, 144, lds, target="gfx90a")
                 row, = json.loads(subprocess.check_output(
                     [args.program, "--inspect-k1-yaml", path], env=env))["solutions"]
                 if (row["status"], row["configuration"], row["depth_u"], row["cd_format"],
                     row["a_contiguous_axis"], row["b_contiguous_axis"]) != (
-                        "accepted", config, 32, "f16", "M", b_axis):
-                    raise ValueError(f"gfx90a grouped {layout} HHS selected the wrong launch contract")
+                        "accepted", chosen, depth, cd, "M", b_axis):
+                    raise ValueError(f"gfx90a grouped {layout} {cd} DepthU{depth} selected the wrong launch contract")
                 if args.rocjitsu_runner:
-                    replay_gfx90a(args, source.with_suffix(".o"), expected,
-                                  "--k1-operand-layout", "gfx90a", layout, "32x32", "f16", "f16")
-            else:
-                require_equal_bytes(source.read_bytes(), named.read_bytes(), f"gfx90a grouped {layout} HSS")
+                    replay_gfx90a(args, source.with_suffix(".o"), packet,
+                                  "--k1-operand-layout", "gfx90a", layout, "32x32", "f16", cd)
         for old, new, reason in (
-            ("DepthU: 32", "DepthU: 64", b"DepthU32"),
+            ("DepthU: 32", "DepthU: 128", b"Unsupported K1 depth_u"),
             ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 4", b"scalar output stores"),
         ):
             path.write_text(catalog.replace(old, new))

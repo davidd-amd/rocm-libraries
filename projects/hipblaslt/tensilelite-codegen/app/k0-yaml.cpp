@@ -1039,10 +1039,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const bool gfx90a_grouped_a_free = gfx90a_grouped &&
         contract->operands.a == kernel::contiguous_axis::free;
     if (gfx90a_grouped_a_free &&
-        (required_geometry(selected.depth_u, library.defaults.depth_u, "DepthU", "gfx90a K1") != 32 ||
-         required_geometry(selected.global_write_width, library.defaults.global_write_width,
-                           "GlobalWriteVectorWidth", "gfx90a K1") != 1))
-        throw std::runtime_error("gfx90a K1 with A contiguous along M requires DepthU32 and scalar output stores");
+        required_geometry(selected.global_write_width, library.defaults.global_write_width,
+                          "GlobalWriteVectorWidth", "gfx90a K1") != 1)
+        throw std::runtime_error("gfx90a K1 with A contiguous along M requires scalar output stores");
     if (gfx90a_grouped && (gfx90a_grouped_hhs || gfx90a_grouped_a_free ||
         selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64))
         require_gfx90a_grouped_source(library, selected);
