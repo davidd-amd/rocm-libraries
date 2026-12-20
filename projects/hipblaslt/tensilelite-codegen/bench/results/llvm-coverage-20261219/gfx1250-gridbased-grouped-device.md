@@ -203,9 +203,38 @@ and both halves of each LDS operand read. Deleting a wait or
 publication barrier produces a race. Changing an operand address
 produces a D mismatch.
 
+## Compare the 256×128 K/N HSS row
+
+The pinned row 0 uses four waves, 128 threads, DepthU128 and 8×4 WMMA fragments per wave. It retains the 29-field, 144-byte version 3 launch segment and supports the same packed and external records. The named scalar build uses zero fixed LDS. The opt-in A+B Tensor DMA build reuses the single-bank whole-DepthU staging loop with a 64 KiB A panel and a 32 KiB B panel. A tile with an incomplete panel or ineligible address uses the scalar path.
+
+| CPU replay case | Pinned writer | LLVM scalar | LLVM A+B Tensor DMA |
+|---|---:|---:|---:|
+| Aligned, three workgroups | 33,976–34,036 | 318,420–346,648 | 172,912–196,376 |
+| Edge and K tail, four workgroups | 113,320–113,400 | 240,522–250,209 | 239,237–249,995 |
+| Mixed epilogue, six workgroups | 148,160–148,280 | 445,041–473,784 | 369,305–395,875 |
+
+The table reports issued wave instructions across packed/external and LTO off/on where applicable. The aligned DMA variant still issues about **5.1–5.8×** the native instructions in the CPU model. The native image reserves 224 KiB of LDS and 894 VGPRs. The DMA images reserve 96 KiB and 712/711 VGPRs with LTO off/on, respectively, with no private scratch or VGPR spill. Physical correctness and timing remain to be measured on gfx1250.
+
+Build the named request with ROCm 7.2.4 LLVM 22, backend optimization level 2, and scalar software staging. Make four builds. Keep `TL_LLVM_GFX1250_K1_COOPERATIVE_A=OFF` and `TL_LLVM_GFX1250_K1_TENSOR_DMA=off`. Use `TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA=OFF` for the scalar pair and `ON` for the A+B DMA pair. Capture the row-0 reference below with `WRITER_LAYOUT=kn-row0 WRITER_PRECISION=hss`.
+
+```sh
+component=projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/row0/original.hsaco
+printf '%s\t%s\t%s\n' \
+  profile lto build \
+  kn-row0-scalar off /absolute/build/row0-scalar-off \
+  kn-row0-scalar on /absolute/build/row0-scalar-on \
+  kn-row0-tensor-ab-depth-loop off /absolute/build/row0-dma-off \
+  kn-row0-tensor-ab-depth-loop on /absolute/build/row0-dma-on > row0-builds.tsv
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0 --staging-matrix row0-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kn-row0 --staging-matrix row0-builds.tsv
+```
+
+The command checks the native and four LLVM image hashes, repeats assembly and linking, then compares exact FP32 D, padding, guards and grouped records for both routes. The mixed check covers bias in FP32 and FP16, vector scaling, ReLU/Clamp/None and an alpha-zero record with null A/B/C. A timing run alternates native/LLVM order for the aligned and edge fixtures, repeats correctness after timing, and publishes all samples only after the four pairs pass.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout or `WRITER_PRECISION=hhs` for the K/N and K/K FP16 C/D comparisons.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk`, `mk` or `mn` for the other operand layout, `WRITER_PRECISION=hhs` for the K/N and K/K FP16 C/D comparisons, or `WRITER_LAYOUT=kn-row0` with HSS for the 256×128 source.
 
 ```sh
 set -euo pipefail
@@ -219,12 +248,19 @@ test "$(git -C "$WRITER_TREE" rev-parse HEAD)" = e5f73a02845b4d3458fb4cf7c590de2
 writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
 precision=${WRITER_PRECISION:-hss}
 operand_a=Alik
+source_index=1
 case ${WRITER_LAYOUT:-kn}/$precision in
     kn/hss) operand_b=Bjlk
         uid=0uU7R8r7V1mE
         catalog_hash=1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6
         assembly_hash=a0c130e85d524564463ad448bfcfea8cdd68aca34eb5225ad258ba27ec4a2b71
         image_hash=eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc ;;
+    kn-row0/hss) operand_b=Bjlk
+        source_index=0
+        uid=0uU7R8r7B0ii
+        catalog_hash=1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6
+        assembly_hash=e51f23a25b540a2d88ceca8a9968734a231be24243449e508183ed68baddc373
+        image_hash=96786ff11f8e53ffa62d3a9c2e0240836aa16c20c5214ad2a611c883b4e8d5dc ;;
     kk/hss) operand_b=Bljk
         uid=0uU7R9DgDFAo
         catalog_hash=b3f5b97c254791545178540b5870465a592f7fbdd5541fb1dc84b1209853c24a
@@ -250,14 +286,14 @@ case ${WRITER_LAYOUT:-kn}/$precision in
         catalog_hash=1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e
         assembly_hash=38cbda45308a8a1fcab66bfa5dd4a2fe6870fb50fe80952447bc92ceaf57e6a3
         image_hash=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
-    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn and WRITER_PRECISION=hss, or hhs for kn/kk\n' >&2; exit 1 ;;
+    *) printf 'Use WRITER_LAYOUT=kn|kk|mk|mn|kn-row0 and WRITER_PRECISION=hss, or hhs for kn/kk\n' >&2; exit 1 ;;
 esac
 catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_${operand_a}_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
 printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
 export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"
 export PATH="$rocm/bin:$llvm:$PATH" ROCM_PATH="$rocm" PYTHONHASHSEED=0
-"$python" -B - "$catalog" "$work" "$uid" <<'PY'
+"$python" -B - "$catalog" "$work" "$uid" "$source_index" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -270,17 +306,25 @@ from tensilelite.create_library.run import generateKernelObjectsFromSolutions
 from tensilelite.KernelWriterAssembly import KernelWriterAssembly
 
 catalog, work = map(Path, sys.argv[1:3])
+source_index = int(sys.argv[4])
 with harness._isolated_globals():
     solution, = (item for item in harness._solutions_from_logic_unguarded(catalog)
-                 if item['SolutionIndex'] == 1)
+                 if item['SolutionIndex'] == source_index)
     kernel, = generateKernelObjectsFromSolutions([solution])
     assert kernel['SolutionUID'] == sys.argv[3]
     printer = KernelWriterAssembly(harness.get_assembler(), DebugConfig())
     _, assembly, error = harness.emit_one_kernel(printer, kernel, canonical=False)
     assert assembly and not error
 (work / 'original.s').write_text(assembly)
-normalized, count = re.subn(r'^(v_cvt_f32_f16 +v\d+, +v\d+)\.l(?=\s)', r'\1', assembly, flags=re.M)
-assert count == 2
+if source_index == 0:
+    window = r'v\[(?:260|261)-256\]'
+    pattern = rf'^(v_cvt_f32_f16 +{window}, +{window})\.l(?=\s)'
+    expected = 4
+else:
+    pattern = r'^(v_cvt_f32_f16 +v\d+, +v\d+)\.l(?=\s)'
+    expected = 2
+normalized, count = re.subn(pattern, r'\1', assembly, flags=re.M)
+assert count == expected
 (work / 'normalized.s').write_text(normalized)
 PY
 printf '%s  %s\n' "$assembly_hash" "$work/original.s" | sha256sum --check

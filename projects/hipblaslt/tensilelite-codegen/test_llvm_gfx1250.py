@@ -554,6 +554,47 @@ def check_tensor_overlap(args, work, asm, image, symbol, operand_layout):
             replay(replay_image, route, name, throughput, failure=failure)
 
 
+def check_gridbased_row0(args, work, expected, *, tensor_dma=False):
+    name = 'k1-gfx1250-gridbased-kn-256x128-hss'
+    products = [work / f'{name}{suffix}.s' for suffix in ('', '-repeat')]
+    for product in products:
+        subprocess.run([args.program, '--emit-config', name, '--target', 'gfx1250', '--output', product],
+                       check=True)
+    first, second = products
+    require_equal_bytes(first.read_bytes(), second.read_bytes(), f'{name} assembly repeatability')
+
+    asm = first.read_text()
+    if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', asm, re.M):
+        raise ValueError(f'{name} did not emit FP16 WMMA')
+    tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', asm, re.M)
+    publication = ['tensor_load_to_lds', 'tensor_load_to_lds', 's_wait_tensorcnt']
+    if tensor_dma and (not tensor or tensor != publication * (len(tensor) // len(publication))):
+        raise ValueError(f'{name} did not publish both operand panels before consuming them')
+    if not tensor_dma and tensor:
+        raise ValueError(f'{name} emitted Tensor DMA without selecting it')
+
+    first_obj, second_obj = (product.with_suffix('.o') for product in products)
+    abi = metadata_contract(assemble(args, first, first_obj, target='gfx1250'))
+    assemble(args, second, second_obj, target='gfx1250')
+    require_equal_bytes(first_obj.read_bytes(), second_obj.read_bytes(), f'{name} object repeatability')
+    if abi['args'] != expected['args'] or abi['version'] != expected['version']:
+        raise ValueError(f'{name} did not preserve the 29-field grouped v3 packet')
+    for field, value in (('kernarg_segment_size', '144'), ('kernarg_segment_align', '8'),
+                         ('max_flat_workgroup_size', '128'), ('wavefront_size', '32'),
+                         ('group_segment_fixed_size', '98304' if tensor_dma else '0')):
+        if abi['kernel'][field] != value:
+            raise ValueError(f'{name} has unexpected {field}')
+    if args.rocjitsu_runner:
+        first_img, second_img = (product.with_suffix('.hsaco') for product in products)
+        for obj, image in ((first_obj, first_img), (second_obj, second_img)):
+            subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', image], check=True)
+        require_equal_bytes(first_img.read_bytes(), second_img.read_bytes(), f'{name} linked repeatability')
+        for route in ('packed', 'external'):
+            for fixture in ('aligned', 'edge', 'mixed'):
+                subprocess.run([args.rocjitsu_runner, args.rocjitsu_config, first_img, abi['kernel']['name'],
+                                '--gfx1250-gridbased-row0', route, fixture], check=True)
+
+
 def check_gridbased_grouped(args, work):
     expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
     layouts = {'kn': 'default', 'kk': 'b-k', 'mk': 'a-free-b-k', 'mn': 'a-free'}
@@ -652,6 +693,9 @@ def check_gridbased_grouped(args, work):
                             subprocess.run([*command, route, fixture], check=True)
 
 
+    check_gridbased_row0(args, work, expected, tensor_dma=args.row0_tensor_dma)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
@@ -662,6 +706,7 @@ def main():
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
     parser.add_argument('--hhs-tensor-dma', action='store_true')
     parser.add_argument('--m-contiguous-a-tensor-dma', action='store_true')
+    parser.add_argument('--row0-tensor-dma', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)

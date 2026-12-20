@@ -100,7 +100,7 @@ struct k0_yaml_library {
     k0_yaml_geometry defaults;
     std::vector<k0_yaml_fields> solutions;
     const catalog_target* target{};
-    const named_k1_request* pinned_gridbased_grouped{};
+    std::optional<std::array<const named_k1_request*, 3>> pinned_gridbased_grouped;
 };
 
 enum class catalog_mode {
@@ -678,7 +678,7 @@ catalog_request select_geometry(const k0_yaml_geometry& selected, const k0_yaml_
 }
 
 k0_yaml_library pinned_gridbased_grouped_catalog(llvm::StringRef bytes) {
-    struct pin { std::string_view digest, uid; unsigned request_index; };
+    struct pin { std::string_view digest, uid; unsigned request_index, source_index = 1; };
     static constexpr std::array verified{
         pin{"1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6", "0uU7R8r7V1mE", 65},
         pin{"f611f8e04c9b688afecdd6bb8334b65ad660cebfc1e8674338f417a199bbba29", "0uU7R8qEiOva", 66},
@@ -688,30 +688,36 @@ k0_yaml_library pinned_gridbased_grouped_catalog(llvm::StringRef bytes) {
         pin{"8fba42b755e6ca3fc2c26fe23cbf85b6b911ac6af19656c9583ee1267415a00c", "0uU7R8YCvQG3", 70},
         pin{"1b25165b26479a376cd2414f6d0b7b6c5b79211d7253e7d0cb2fd5b5bdeaad0e", "0uU7R8HRxB9P", 71},
         pin{"0b724eb30774d6eb14f629bff1f30e9aee17c5ff84745e15c6fb786523955fe0", "0uU7R8GcewIA", 72},
+        pin{"1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6", "0uU7R8r7B0ii",
+            k1_gfx1250_gridbased_kn_row0_hss.request.solution_index, 0},
     };
     llvm::SHA256 sha;
     sha.update(bytes);
     const auto digest = llvm::toHex(sha.final(), true);
-    const auto source = std::ranges::find(verified, digest, &pin::digest);
-    if (source == verified.end())
+    if (std::ranges::none_of(verified, [&](const auto& row) { return row.digest == digest; }))
         throw std::runtime_error("gfx1250 grouped GridBased requires an exact verified source catalog");
-    const auto profile = std::ranges::find_if(k1_gfx1250_grid_requests, [&](const auto& candidate) {
-        return candidate.request.solution_index == source->request_index;
-    });
-    if (profile == k1_gfx1250_grid_requests.end())
-        throw std::logic_error("Verified grouped GridBased catalog has no named configuration");
     static constexpr catalog_target target{"gfx1250", kernel::target::gfx1250, {12, 5, 0}};
     k0_yaml_library library;
     library.architecture = target.name;
     library.library_type = "GridBased";
     library.target = &target;
-    library.pinned_gridbased_grouped = &*profile;
+    auto& requests = library.pinned_gridbased_grouped.emplace();
     // Every verified positional catalog has exactly these three source indices.
     // Its digest binds the original option fields and ExactLogic to the receipt.
     library.solutions.resize(3);
     for (unsigned index = 0; index < library.solutions.size(); ++index)
         library.solutions[index].index = index;
-    library.solutions[1].uid = source->uid;
+    for (const auto& row : verified) {
+        if (row.digest != digest)
+            continue;
+        const auto profile = std::ranges::find_if(k1_gfx1250_grid_requests, [&](const auto& candidate) {
+            return candidate.request.solution_index == row.request_index;
+        });
+        if (profile == k1_gfx1250_grid_requests.end())
+            throw std::logic_error("Verified grouped GridBased catalog has no named configuration");
+        requests.at(row.source_index) = &*profile;
+        library.solutions.at(row.source_index).uid = row.uid;
+    }
     return library;
 }
 
@@ -2558,9 +2564,10 @@ const gfx90a_grouped_source_row* find_gfx90a_fixed_grouped_row(const k0_yaml_lib
 }
 
 catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_fields& selected, catalog_mode mode) {
-    if (const auto* profile = library.pinned_gridbased_grouped) {
-        if (selected.index != 1)
-            throw std::runtime_error("gfx1250 grouped GridBased verifies only solution index 1");
+    if (const auto& requests = library.pinned_gridbased_grouped) {
+        const auto* profile = requests->at(selected.index);
+        if (!profile)
+            throw std::runtime_error("gfx1250 grouped GridBased source row is outside the verified set");
         return {std::string(profile->name), profile->request};
     }
     if (const auto* route = gfx1250_equality_route_for(mode))
@@ -3072,8 +3079,11 @@ kernel::request load_k0_yaml(const char* path, unsigned solution_index, k0_yaml_
     return load_catalog_request(path, solution_index, k0_catalog_mode(output), abi);
 }
 
-kernel::request load_k1_yaml(const char* path, unsigned solution_index, std::string_view launch_abi) {
-    const auto request = load_catalog_request(path, solution_index, catalog_mode::grouped);
+kernel::request load_k1_yaml(const char* path, std::optional<unsigned> solution_index, std::string_view launch_abi) {
+    const auto request = load_catalog_request(path, solution_index.value_or(0), catalog_mode::grouped);
+    if (!solution_index && request.processor == kernel::target::gfx1250 &&
+        request.solution_index == k1_gfx1250_gridbased_kn_row0_hss.request.solution_index)
+        throw std::runtime_error("The gfx1250 256x128 grouped catalog requires --solution-index 0");
     const auto expected = request.options->epilogue == kernel::epilogue_fields::alpha_beta
         ? k1_compact_yaml_launch_abi : k1_yaml_launch_abi;
     if (launch_abi != expected)

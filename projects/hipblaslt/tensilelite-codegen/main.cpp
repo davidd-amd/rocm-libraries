@@ -678,7 +678,7 @@ int main(int argc,char** argv) {
             using tensilelite::kernel::llvm_scheduler;
             const auto index = solution_index.value_or(0);
             const auto mode = static_grid.value_or(stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary)));
-            auto request = grouped ? app::load_k1_yaml(argv[2], index, *launch_abi) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
+            auto request = grouped ? app::load_k1_yaml(argv[2], solution_index, *launch_abi) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
             if (!grouped && (launch_abi || narrow_split) && override_target && request.processor != output->processor)

@@ -710,7 +710,8 @@ result<generated> generate(const request& selection) {
         using codegen::llvm_ordinary::grouped_tensor_dma;
         auto tensor_dma = grouped_tensor_dma::off;
 #if defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \
-    || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA)
+    || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA) \
+    || defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA)
         if (selection.processor == target::gfx1250 && selection.id == configuration_id::k1) {
 #ifdef TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE
             if (selection.solution_index == app::k1_gfx1250_gridbased_kn_hss_solution)
@@ -728,6 +729,10 @@ result<generated> generate(const request& selection) {
 #ifdef TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
             if (selection.solution_index == app::k1_gfx1250_gridbased_mk_hss_solution
                 || selection.solution_index == app::k1_gfx1250_gridbased_mn_hss_solution)
+                tensor_dma = grouped_tensor_dma::ab_depth_loop;
+#endif
+#ifdef TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
+            if (selection.solution_index == app::k1_gfx1250_gridbased_kn_row0_hss.request.solution_index)
                 tensor_dma = grouped_tensor_dma::ab_depth_loop;
 #endif
         }

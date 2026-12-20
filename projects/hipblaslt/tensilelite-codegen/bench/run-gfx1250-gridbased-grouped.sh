@@ -11,6 +11,7 @@ fail() {
 layout=kn
 precision=hss
 m_contiguous_a=0
+row0=0
 benchmark=--gfx1250-gridbased
 case ${1-} in
     --kk|--mk|--mn)
@@ -18,8 +19,14 @@ case ${1-} in
         benchmark+=-$layout
         if [[ $layout != kk ]]; then m_contiguous_a=1; fi
         shift ;;
+    --kn-row0)
+        layout=kn-row0
+        benchmark+=-kn-row0
+        row0=1
+        shift ;;
 esac
 if [[ ${1-} == --hhs ]]; then
+    (( ! row0 )) || fail "The 256x128 comparison requires the pinned HSS row"
     (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires the pinned HSS row"
     precision=hhs
     benchmark+=-hhs
@@ -29,6 +36,7 @@ check_mixed_epilogue=$m_contiguous_a
 if [[ $precision == hhs ]]; then check_mixed_epilogue=1; fi
 throughput=0
 if [[ ${1-} == --throughput ]]; then
+    (( ! row0 )) || fail "The 256x128 comparison uses the row-0 grouped fixtures"
     benchmark+=-throughput
     throughput=1
     shift
@@ -63,6 +71,12 @@ declare -Ar m_contiguous_images=(
     [mn-tensor-ab-depth-loop/off]=90d0fd52cf3013c4a9794f6fb987470d086c18cf2ec2b6b72e78cdb804f8d1b5
     [mn-tensor-ab-depth-loop/on]=9c0bf5953db16e63d96f07efd27043df87b593c3cadaca1643372fd2409a401b
 )
+declare -Ar row0_images=(
+    [kn-row0-scalar/off]=ff5d34ab179391b0439eed44ff03c8543410436590f644092bc2e61cf49b470a
+    [kn-row0-scalar/on]=f0a0091b4f984c6184c7d8e60c3b59769a601a055c6e9897e96979c6d8ea0495
+    [kn-row0-tensor-ab-depth-loop/off]=471ff32dfdc6e4f44fc0bf4a07589101de478553d9eb9037eca606cace07c699
+    [kn-row0-tensor-ab-depth-loop/on]=d1fd9552b2f1325b8215765e2c925f5489af13e3f25d79c1780f03019c4e0f82
+)
 
 cache_value() {
     awk -v key="$2" -v fallback="${3-}" '
@@ -94,7 +108,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             kk/hss/kk-scalar|kk/hss/kk-tensor-ab-depth-loop|kk/hss/kk-tensor-ab-depth-overlap|\
             kn/hhs/kn-hhs-scalar|kn/hhs/kn-hhs-tensor-ab-depth-loop|\
             kk/hhs/kk-hhs-scalar|kk/hhs/kk-hhs-tensor-ab-depth-loop|\
-            mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop) ;;
+            mk/hss/mk-scalar|mk/hss/mk-tensor-ab-depth-loop|mn/hss/mn-scalar|mn/hss/mn-tensor-ab-depth-loop|kn-row0/hss/kn-row0-scalar|kn-row0/hss/kn-row0-tensor-ab-depth-loop) ;;
             *) fail "Unknown staging profile: $arm for $layout" ;;
         esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
@@ -102,7 +116,13 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         [[ -n $build && -z ${builds[$key]-} ]] || fail "Missing or duplicate build for $key"
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
-    if (( m_contiguous_a )); then
+    if (( row0 )); then
+        arms=(kn-row0-scalar kn-row0-tensor-ab-depth-loop)
+        optional_arms=()
+        tensor_option=TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA
+        tensor_prefix=kn-row0-tensor-
+        for arm in "${arms[@]}"; do expected_staging[$arm]=scalar; done
+    elif (( m_contiguous_a )); then
         arms=("$layout-scalar" "$layout-tensor-ab-depth-loop")
         optional_arms=()
         tensor_option=TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA
@@ -146,7 +166,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
                 fail "$key has the wrong TL_LLVM_GFX1250_K1_COOPERATIVE_A"
             tensor=off
             default_tensor=off
-            if [[ $precision == hhs ]] || (( m_contiguous_a )); then
+            if [[ $precision == hhs ]] || (( m_contiguous_a || row0 )); then
                 tensor=OFF
                 default_tensor=OFF
                 if [[ $arm == "$tensor_prefix"* ]]; then tensor=ON; fi
@@ -164,6 +184,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         done
     done
 elif [[ $# == 0 ]]; then
+    (( ! row0 )) || fail "The 256x128 comparison requires --staging-matrix with labeled LTO builds"
     (( ! m_contiguous_a )) || fail "The M-contiguous A comparison requires --staging-matrix with labeled LTO builds"
     [[ $precision == hss ]] || fail "The HHS comparison requires --staging-matrix with labeled LTO builds"
     [[ $layout == kn ]] || fail "The K/K comparison requires --staging-matrix with labeled LTO builds"
@@ -172,13 +193,13 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--kk|--mk|--mn] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk|--mk|--mn|--kn-row0] [--hhs] [--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
 done
 
-: "${ORIGINAL_HSACO:?Set ORIGINAL_HSACO to the pinned gfx1250 row 1 image for the selected layout and precision}"
+: "${ORIGINAL_HSACO:?Set ORIGINAL_HSACO to the pinned gfx1250 writer image for the selected row, layout and precision}"
 bench_dir=$(cd "$(dirname "$0")" && pwd)
 rocm=${ROCM_PATH:-/opt/rocm-7.2.4}
 llvm=${LLVM_BIN:-$rocm/lib/llvm/bin}
@@ -195,6 +216,8 @@ if [[ -n $matrix ]]; then
     "$llvm/llvm-mc" --version > "$out/assembler.txt"
     "$llvm/ld.lld" --version > "$out/linker.txt"
 fi
+source_row=1
+named_request=k1-gfx1250-gridbased-$layout-$precision
 case $layout/$precision in
     kn/hss) native_digest=eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc ;;
     kk/hss) native_digest=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf ;;
@@ -202,9 +225,13 @@ case $layout/$precision in
     kk/hhs) native_digest=6a2dee3c7263f8f139caf7c5fe85c4f16e9437a98b598b4c1ce4ca587c0702d1 ;;
     mk/hss) native_digest=6a48c00079e3b4dd798bc4e4f04f4c3d87b04d5dbc7ffaae27a521899cc544c9 ;;
     mn/hss) native_digest=c9204d65b190e0b0e419fc3e6bfcec47d4a132020f3d28ad030490c609fe6e41 ;;
+    kn-row0/hss)
+        native_digest=96786ff11f8e53ffa62d3a9c2e0240836aa16c20c5214ad2a611c883b4e8d5dc
+        source_row=0
+        named_request=k1-gfx1250-gridbased-kn-256x128-hss ;;
 esac
 printf '%s  %s\n' "$native_digest" "$original" > "$out/expected-native.sha256"
-sha256sum --check "$out/expected-native.sha256" || fail "Original image is not the pinned $layout ${precision^^} row 1"
+sha256sum --check "$out/expected-native.sha256" || fail "Original image is not the pinned $layout ${precision^^} row $source_row"
 "$host" --version > "$out/host-compiler.txt"
 "$llvm/clang++" --version > "$out/device-compiler.txt"
 git -C "$bench_dir" rev-parse HEAD > "$out/component-commit.txt"
@@ -236,7 +263,7 @@ for key in "${runs[@]}"; do
     fi
     for name in first repeat; do
         product="$directory/$name"
-        "$generator" --emit-config "k1-gfx1250-gridbased-$layout-$precision" --target gfx1250 --output "$product.s"
+        "$generator" --emit-config "$named_request" --target gfx1250 --output "$product.s"
         "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$product.s" -o "$product.o"
         "$llvm/ld.lld" -shared --no-undefined "$product.o" -o "$product.hsaco"
     done
@@ -245,7 +272,9 @@ for key in "${runs[@]}"; do
     "$llvm/llvm-readobj" --notes "$directory/llvm.hsaco" > "$directory/llvm.notes"
     sha256sum "$generator" "$directory/llvm.hsaco" > "$directory/images.sha256"
     read -r image_digest _ < <(sha256sum "$directory/llvm.hsaco")
-    if (( m_contiguous_a )); then
+    if (( row0 )); then
+        [[ $image_digest == "${row0_images[$key]}" ]] || fail "$key does not match the verified 256x128 HSS image"
+    elif (( m_contiguous_a )); then
         [[ $image_digest == "${m_contiguous_images[$key]}" ]] ||
             fail "$key does not match the verified $layout HSS image"
     elif [[ $precision == hhs ]]; then
@@ -263,6 +292,9 @@ for key in "${runs[@]}"; do
         for digest in "${m_contiguous_images[@]}"; do
             [[ $image_digest != "$digest" ]] || fail "$key generated an M-contiguous A image for the K/N campaign"
         done
+        for digest in "${row0_images[@]}"; do
+            [[ $image_digest != "$digest" ]] || fail "$key generated a row-0 image for the K/N row-1 campaign"
+        done
     fi
     if [[ -n $matrix ]]; then
         fixed_lds=0
@@ -271,6 +303,7 @@ for key in "${runs[@]}"; do
             a-plus-b) fixed_lds=4096 ;;
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
+            kn-row0-tensor-ab-depth-loop) fixed_lds=98304 ;;
             tensor-ab-depth|tensor-ab-depth-loop|*-tensor-ab-depth-loop) fixed_lds=32768 ;;
             tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
@@ -298,7 +331,12 @@ verify_rows() {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
                 bad=1
-            if ($2 == "mixed-epilogue") {
+            if (layout == "kn-row0") {
+                if ($2 == "row0-aligned") { if ($5 != 2 || $6 != 3 || $7 != 98304) bad=1 }
+                else if ($2 == "row0-edge") { if ($5 != 1 || $6 != 4 || $7 != 33153) bad=1 }
+                else if ($2 == "row0-mixed") { if ($5 != 3 || $6 != 6 || $7 != 98689) bad=1 }
+                else bad=1
+            } else if ($2 == "mixed-epilogue") {
                 if (!mixed_epilogue || $5 != 3 || $6 != 4 || $7 != 3846)
                     bad=1
             } else if (throughput) {
@@ -319,16 +357,17 @@ verify_rows() {
 }
 
 verify_throughput_samples() {
-    LC_ALL=C awk -F '\t' -v rounds="$2" '
+    LC_ALL=C awk -F '\t' -v rounds="$2" -v row0="$row0" '
         $1 == "sample" {
-            if (NF != 7 || $2 != "throughput-k1024-192-wg" ||
+            valid_fixture = row0 ? $2 ~ /^(row0-aligned|row0-edge)$/ : $2 == "throughput-k1024-192-wg"
+            if (NF != 7 || !valid_fixture ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(0|[1-9][0-9]*)$/ || $4 >= rounds ||
-                $5 !~ /^[01]$/ || $6 != (($4+$5)%2 ? "llvm" : "native") || seen[$3,$4,$5]++ ||
+                $5 !~ /^[01]$/ || $6 != (($4+$5)%2 ? "llvm" : "native") || seen[$2,$3,$4,$5]++ ||
                 $7 !~ /^([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$/ || $7 <= 0)
                 bad=1
             ++n
         }
-        END { if (bad || rounds < 2 || rounds % 2 || n != 4 * rounds) exit 1 }
+        END { if (bad || rounds < 2 || rounds % 2 || n != (row0 ? 8 : 4) * rounds) exit 1 }
     ' "$1"
 }
 
@@ -360,7 +399,7 @@ compare() {
     if [[ $phase == time ]]; then
         grep -Fqx postverification_complete "$summary.partial" && verify_rows "$summary.partial" postverified ||
             fail "$key has an incomplete postverification receipt"
-        if (( throughput )); then
+        if (( throughput || row0 )); then
             verify_throughput_samples "$summary.partial" "$((10#$2))" ||
                 fail "$key has an incomplete or unbalanced throughput timing receipt"
         else

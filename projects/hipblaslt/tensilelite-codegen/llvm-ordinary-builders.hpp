@@ -155,6 +155,7 @@ struct wmma_b_tile {
 };
 
 enum class tensor_depth_schedule { guarded_steps, one_bank, two_banks };
+inline constexpr unsigned wmma32_grouped_fragment_axis_limit = 8;
 
 struct wmma_staging {
     bool wide_a = false;
@@ -170,7 +171,7 @@ struct wmma_staging {
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads,
                                b_tile_read read = b_tile_read::scalar, unsigned buffered_k = 0,
-                               unsigned panel_count = 1);
+                               unsigned bank_count = 1, unsigned paired_a_rows = 0);
 wmma_tile create_wmma_a_tile(ir_builder& ir, unsigned rows, unsigned threads);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);

@@ -173,10 +173,14 @@ traversal emit_traversal(ir_builder& ir, const kernel::configuration& config,
     const bool wave32 = uses_wave32(instruction);
     const unsigned wave_size = wave32 ? 32 : 64;
     const auto [fragment_rows, fragment_columns] = config.wave_fragments;
+    const bool grouped_256x128 = instruction == matrix_instruction::wmma_32
+        && config.launch == kernel::launch_restriction::grouped_single_split && tile_m == 256 && tile_n == 128;
     const unsigned axis_limit = instruction == matrix_instruction::mfma_32
         ? kernel::fragment_grid::mfma32_axis_limit : 4;
+    const bool fragments_fit = grouped_256x128 ? config.wave_fragments == kernel::fragment_grid{8, 4}
+                                             : config.wave_fragments.fits(axis_limit);
     if (config.mfma != std::array{matrix_extent(instruction), matrix_extent(instruction), reduction_width(instruction)} ||
-        !config.wave_fragments.fits(axis_limit) ||
+        !fragments_fit ||
         (wave32 && instruction != matrix_instruction::wmma_32 && config.wave_fragments.size() != 1) ||
         tile_m == 0 || tile_n == 0 || tile_m % (matrix_m * fragment_rows) ||
         tile_n % (matrix_n * fragment_columns) || config.max_workgroup_size % wave_size ||

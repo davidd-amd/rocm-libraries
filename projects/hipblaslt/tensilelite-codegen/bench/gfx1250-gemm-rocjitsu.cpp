@@ -4561,6 +4561,27 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (command == "--gfx1250-gridbased-row0" && (argc == 6 || argc == 7)) {
+            const std::string_view route_name(argv[5]);
+            const std::string_view shape(argc == 7 ? argv[6] : "aligned");
+            const bool mixed = shape == "mixed";
+            if ((route_name != "packed" && route_name != "external")
+                || (shape != "aligned" && shape != "edge" && !mixed))
+                throw std::invalid_argument("expected a grouped route and aligned, edge or mixed fixture");
+            const auto& experiment = k1_bench::gfx1250_gridbased_row0;
+            const auto workloads = experiment.cases[mixed ? 2 : shape == "aligned" ? 0 : 1].workloads;
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            const auto& kernel = experiment.kernel;
+            check_grouped(argv[1], argv[2], argv[3], workloads, route, {
+                .mode = mixed ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .collect_metrics = true, .tile = kernel.tile,
+                .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
+                .verify_record_workspace = true, .operand_padding = kernel.writer_slack, .verify_output_bytes = true,
+                .stagger_word = kernel.stagger_word, .threads = kernel.threads,
+                .wave_fragments = {8, 4}, .matrix_allocation_bytes = 0x80000,
+            });
+            return 0;
+        }
         const bool half_throughput = command == "--gfx1250-gridbased-hhs-throughput";
         if ((command == "--gfx1250-gridbased-throughput" || half_throughput) && (argc == 6 || argc == 7 || argc == 8)) {
             const std::string_view route_name(argv[5]);

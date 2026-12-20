@@ -971,6 +971,14 @@ inline constexpr unsigned k1_gfx1250_gridbased_kk_hss_solution = 67;
 inline constexpr unsigned k1_gfx1250_gridbased_kk_hhs_solution = 68;
 inline constexpr unsigned k1_gfx1250_gridbased_mk_hss_solution = 69;
 inline constexpr unsigned k1_gfx1250_gridbased_mn_hss_solution = 71;
+inline constexpr auto k1_gfx1250_gridbased_kn_row0_hss = [] {
+    auto result = k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-256x128-hss", 73, {}, kernel::cd_format::f32);
+    auto& config = *result.request.options;
+    config.macro_tile = {256, 128};
+    config.depth_u = 128;
+    config.wave_fragments = {8, 4};
+    return result;
+}();
 inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hss", k1_gfx1250_gridbased_kn_hss_solution, {}, kernel::cd_format::f32),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hhs", k1_gfx1250_gridbased_kn_hhs_solution, {}, kernel::cd_format::f16),
@@ -986,6 +994,7 @@ inline constexpr std::array k1_gfx1250_grid_requests{
         {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, kernel::cd_format::f32),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-mn-hhs", 72,
         {kernel::contiguous_axis::free, kernel::contiguous_axis::free}, kernel::cd_format::f16),
+    k1_gfx1250_gridbased_kn_row0_hss,
 };
 
 static_assert(k1_launch_argument_layout.slots.size()==29);

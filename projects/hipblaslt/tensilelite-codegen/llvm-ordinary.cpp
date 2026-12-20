@@ -1226,11 +1226,14 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
             && host_alpha && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         const bool m_contiguous_hss = fp32_output && tensor_dma == grouped_tensor_dma::ab_depth_loop && host_alpha
             && config.operands.a == kernel::contiguous_axis::free;
+        const bool full_depth_row0 = kn_hss && tensor_dma == grouped_tensor_dma::ab_depth_loop
+            && config.depth_u == 128 && config.macro_tile == std::array{256u, 128u};
+        const bool gridbased_row1 = config.depth_u == 256 && config.macro_tile == std::array{32u, 32u}
+            && (kn_hss || kk_hss || hhs || m_contiguous_hss);
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split
-            || config.depth_u != 256 || config.macro_tile != std::array{32u, 32u}
-            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss && !hhs && !m_contiguous_hss)
+            || config.max_workgroup_size != 128 || (!gridbased_row1 && !full_depth_row0)
             || config.ab != kernel::ab_format::f16
             || wave32_staging.wide_a || wave32_staging.b.active())
             throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped request");
@@ -1238,10 +1241,9 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
         const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;
         const unsigned bank_count = overlap ? 2 : 1;
-        const unsigned panel_count = bank_count * (pair ? 2 : 1);
         const auto b_read = b_contiguous_k ? b_tile_read::scalar : b_tile_read::lds_transpose;
         wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size,
-                                             b_read, panel_k, panel_count);
+                                             b_read, panel_k, bank_count, pair ? config.macro_tile[0] : 0);
         wave32_staging.workitem = workitem;
         wave32_staging.a_rows = config.macro_tile[0];
         wave32_staging.tensor_b_depth = config.depth_u;

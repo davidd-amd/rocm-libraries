@@ -263,6 +263,31 @@ constexpr auto gfx1250_gridbased_host_alpha(
     experiment.profile_label = half_cd ? "gfx1250-hhs-profile" : "gfx1250-m-contiguous-a-hss-profile";
     return experiment;
 }
+inline constexpr std::array gfx1250_gridbased_row0_aligned{
+    k0_bench::workload{"row0-aligned-depth", 256, 128, 256, 1, 0, 0, 0, 0, 0.5f, 0.25f},
+    k0_bench::workload{"row0-two-tiles", 512, 128, 128, 1, 8, 8, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_row0_edge{
+    k0_bench::workload{"row0-edges-tail", 257, 129, 129, 1, 3, 5, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_row0_mixed{
+    gfx1250_gridbased_row0_aligned[0], gfx1250_gridbased_row0_edge[0],
+    k0_bench::workload{"row0-null-operands-and-c", 256, 128, 128, 1, 0, 0, 0, 0, 0.0f, 0.0f},
+};
+inline constexpr std::array gfx1250_gridbased_row0_cases{
+    register128_case{"row0-aligned", gfx1250_gridbased_row0_aligned, true},
+    register128_case{"row0-edge", gfx1250_gridbased_row0_edge, true},
+    register128_case{.name = "row0-mixed", .workloads = gfx1250_gridbased_row0_mixed, .mixed_epilogue = true},
+};
+inline constexpr auto gfx1250_gridbased_row0 = [] {
+    auto experiment = gfx1250_gridbased_grouped;
+    experiment.source_row = 0;
+    experiment.kernel.tile = {256, 128};
+    experiment.kernel.xcc = 1;
+    experiment.cases = gfx1250_gridbased_row0_cases;
+    experiment.profile_label = "gfx1250-kn-row0-profile";
+    return experiment;
+}();
 static_assert([] {
     const auto [m, n] = gfx1250_gridbased_throughput.kernel.tile;
     unsigned workgroups = 0;

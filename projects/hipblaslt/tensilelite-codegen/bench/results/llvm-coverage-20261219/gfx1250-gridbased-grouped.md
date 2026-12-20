@@ -1,4 +1,4 @@
-# gfx1250 grouped GridBased row 1
+# gfx1250 grouped GridBased rows 0 and 1
 
 Eight pinned GridBased catalogs share one four-wave WMMA launch. Their variants cover FP16 inputs and either FP32 or FP16 C/D, across A contiguous along M or K and B contiguous along K or N. All eight LLVM variants call the existing grouped argument router, tile mapping, WMMA reduction and output epilogue. The generator uses a typed configuration and a launch guard that accepts packed or external grouped records with GSU1. A packet with GSU2 previously wrote outside the direct-output allocation in HSS and now returns before loading records.
 
@@ -26,13 +26,13 @@ ctest --test-dir "$build" -R '^llvm-k1-gfx1250-gridbased(-rocjitsu)?$' --output-
 
 ## Neighbors
 
-The 256×128 K/N HSS source row reserves 229,376 LDS bytes and 894 VGPRs with 8×4 fragments per wave. Its 256×256 counterpart reserves 65,536 LDS bytes and 1,020 VGPRs with 8×8 fragments per wave. Both keep the 144-byte packet, so a future extension can reuse launch decoding and tile traversal. They exceed the existing WMMA fragment-array dimensions and need a resource-aware reduction layout. The initial giant writer captures hit a low-half conversion syntax error for register-window expressions. Removing the explicit low-half source modifier from the four affected `v_cvt_f32_f16` instructions preserves the low-half default and allows both references to assemble and link. The linked giant images have no numerical replay proof. The separate 16 gradient rows need bias reduction or an auxiliary-output activation path.
+The 256×128 K/N HSS source row reserves 229,376 LDS bytes and 894 VGPRs with 8×4 fragments per wave. Its 256×256 counterpart reserves 65,536 LDS bytes and 1,020 VGPRs with 8×8 fragments per wave. The 256×128 LLVM profile extends the typed WMMA bounds to 8×4 only for this launch shape and reuses the 144-byte packet, routing, tile traversal and output epilogue. Packed and external replay match the normalized original and both LTO builds for aligned, edge/K-tail and mixed epilogue fixtures. The 256×256 profile remains outside the verified set. The original 256×128 source required removing four redundant low-half source modifiers from register-window operands for the pinned assembler. The linked input and the exact normalization are recorded in the [device comparison](gfx1250-gridbased-grouped-device.md). The separate 16 gradient rows need bias reduction or an auxiliary-output activation path.
 
 ## Device alpha and catalog ingestion
 
 The K/K HSS configuration enables the K/K HSS writer's per-record device scalar. The native and generated kernels read three different device scalars from their packed or external records with internalArg0 `0x00200801`. The fixture supplies a deliberately incorrect host alpha to detect a mistaken fallback. Both LTO builds match the native results. The same checks cover host alpha, active scale vectors, bias and activation, and the seven remaining grouped outputs stay byte-identical from the first patch.
 
-The catalog reader uses the already-verified named request for each of the eight pinned positional GridBased files. It binds each existing exact source fingerprint and only solution index 1 to a 144-byte standalone-v3 request. Its acceptance scope is the recorded files and fixed single-split route. Run the existing CLI with the inspected source path.
+The catalog reader uses the already-verified named request for each of the eight pinned positional GridBased files. It binds each exact source fingerprint and solution index 1 to a 144-byte standalone-v3 request. The pinned K/N HSS catalog also accepts explicit solution index 0 with the same launch ABI. Its acceptance scope is the recorded files and fixed single-split route. Run the existing CLI with the inspected source path.
 
 ```sh
 "$build/generator-llvm-ordinary" --inspect-k1-yaml "$catalog"
@@ -40,4 +40,4 @@ The catalog reader uses the already-verified named request for each of the eight
   --output "$new_assembly" --solution-index 1 --launch-abi standalone-v3
 ```
 
-Each accepted YAML case exactly matches its named assembly in both LTO modes. Indices 0 and 2, changed source bytes, and standalone-v3-104 fail before an output file appears.
+Each accepted YAML case exactly matches its named assembly in both LTO modes. A row-0 request without an explicit index, row 0 in the other seven catalogs, row 2, changed source bytes, and standalone-v3-104 fail before an output file appears.

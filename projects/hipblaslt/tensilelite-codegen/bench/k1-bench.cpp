@@ -809,6 +809,8 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_grouped, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kk-throughput")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_throughput, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kn-row0-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_row0, gridbased_comparison);
     if (argc > 1) {
         const std::string_view command = argv[1];
         const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"

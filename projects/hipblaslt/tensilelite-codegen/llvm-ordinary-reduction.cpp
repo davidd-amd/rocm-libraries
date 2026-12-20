@@ -59,12 +59,12 @@ wmma_tile create_wmma_tile(ir_builder& ir, unsigned rows, unsigned columns, unsi
 }
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read,
-                               unsigned buffered_k, unsigned panel_count)
+                               unsigned buffered_k, unsigned bank_count, unsigned paired_a_rows)
 {
     const bool in_lds = read != b_tile_read::global_transpose;
     if (!in_lds && (columns % 16 || threads % 32))
         throw std::invalid_argument("Direct transposing B loads require complete wave32 column tiles");
-    const auto reserved = std::uint64_t{columns} * (buffered_k ? buffered_k : wmma_k) * panel_count;
+    const auto reserved = (std::uint64_t{columns} + paired_a_rows) * (buffered_k ? buffered_k : wmma_k) * bank_count;
     return {create_wmma_tile(ir, wmma_k, columns, threads, in_lds, ".b.tile", reserved), read};
 }
 
@@ -320,7 +320,7 @@ llvm::Value* read_wmma_b(ir_builder& ir, const traversal& lane, llvm::Value* til
     return values;
 }
 
-using wmma_fragments = std::array<llvm::Value*, 4>;
+using wmma_fragments = std::array<llvm::Value*, wmma32_grouped_fragment_axis_limit>;
 
 struct wmma_operand_fragments {
     wmma_fragments a{}, b{};
@@ -433,7 +433,8 @@ void publish_tensor_wmma([[maybe_unused]] ir_builder& ir, [[maybe_unused]] llvm:
                          [[maybe_unused]] tensor_publication action = tensor_publication::synchronous)
 {
 #if (defined(TL_LLVM_GFX1250_K1_TENSOR_DMA_MODE) || defined(TL_LLVM_GFX1250_K1_KK_TENSOR_DMA_MODE) \
-     || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA)) && LLVM_VERSION_MAJOR >= 22
+     || defined(TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA) || defined(TL_LLVM_GFX1250_K1_M_CONTIGUOUS_A_TENSOR_DMA) \
+     || defined(TL_LLVM_GFX1250_K1_256X128_TENSOR_DMA)) && LLVM_VERSION_MAJOR >= 22
     auto* function = ir.GetInsertBlock()->getParent();
     auto& context = ir.getContext();
     auto* producer = llvm::BasicBlock::Create(context, "operand.b.tensor.producer", function);
