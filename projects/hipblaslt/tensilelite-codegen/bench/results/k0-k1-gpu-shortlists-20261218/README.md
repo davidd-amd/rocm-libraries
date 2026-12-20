@@ -849,7 +849,7 @@ contains the linked images, assemblies, build logs, and timing samples.
 The combined four-part profile passed workspace and D checks against
 the pinned original in both device LTO builds on the CPU. On the aligned
 replay, it kept the 128-bit variant's memory read count and reduced
-barriers from 872 to 584. GPU timing is pending. [Combined profile evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md#combine-128-bit-loads-with-two-bank-prefetch)
+barriers from 872 to 584. [Combined profile CPU evidence](../llvm-coverage-20261219/gfx950-stream-k-four-part-perf.md#combine-128-bit-loads-with-two-bank-prefetch)
 
 Use the same Bash session after building the images and preparing the
 pinned original above. Build the wide-only and combined arms with the
@@ -886,6 +886,36 @@ The `row162_combined_sample` records give the round, launch position, part
 count, arm, and GPU microseconds. Compare `combined` with `load128` and
 `original` within each round and LTO build.
 
+#### Combined profile results on MI350X
+
+Alola job `68927434` built the generator and HIP runner at
+`46e44dccf07` in the same GCC 13.3.1 and AMD LLVM 23 container used for
+job `68927103`. The wide-only images were byte-identical to the previous
+run, and the original matched the pinned hash. Both focused Stream-K
+CTests passed.
+
+All three arms passed the batched edge and dense checks for workspace,
+D, guards, padding, and restored counters in both LTO builds. The dense
+case passed again after timing. Each comparison uses 102 matched rounds
+after 12 warmup rounds with the six-round launch order above.
+
+| Device LTO | Comparison | Paired median GPU time change | Middle half of paired changes |
+| --- | --- | ---: | ---: |
+| Off | Wide only vs. pinned original | +333.73% | +327.70% to +345.92% |
+| Off | Combined vs. wide only | −1.25% | −2.68% to −0.13% |
+| Off | Combined vs. pinned original | +328.47% | +322.17% to +337.35% |
+| On | Wide only vs. pinned original | +336.50% | +330.92% to +344.69% |
+| On | Combined vs. wide only | −0.44% | −2.31% to +0.98% |
+| On | Combined vs. pinned original | +332.73% | +325.43% to +340.14% |
+
+The combined profile reserves 29,572 bytes of LDS per workgroup,
+up from 13,188 for wide only. With LTO off, the descriptor's
+`.amdhsa_next_free_vgpr` rose from 253 to 318. With LTO on, it went
+from 249 to 247. The paired changes show a small gain with LTO off
+and a middle half spanning zero with LTO on. Keep the combined
+profile experimental. Assemblies and raw receipts are in the private
+run archive.
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,
@@ -900,6 +930,7 @@ hipBLASLt.
 | MI210 original shortlist | `19bb571c39f` | 10.2 | 24 images passed against CPU GEMM and hipBLASLt | [Paired timings](gfx90a-comparison.tsv) · [K1 position-matched timings](k1-position-matched.tsv) |
 | MI350X Stream-K row 162 | `5f32b9f2c6e` | 7.2.4 LLVM SDK | Original and six LLVM images passed against CPU GEMM | [Paired relative timings](#mi350x-results) |
 | MI350X Stream-K row 162 four-part staging | `e6c4f072eb6` | AMD LLVM 23 SDK | Original and six LLVM images passed workspace and output checks | [Paired relative timings](#four-part-results-on-mi350x) |
+| MI350X Stream-K row 162 combined staging | `46e44dccf07` | AMD LLVM 23 SDK | Original and four LLVM images passed workspace and output checks | [Paired relative timings](#combined-profile-results-on-mi350x) |
 
 Save one receipt per board and comparison. When a run fails or the
 installed library catalog has no solution for a fixture, record the

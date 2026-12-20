@@ -45,4 +45,4 @@ Both LTO modes matched the pinned writer on 300,708 valid FP32 workspace values 
 | 128-bit loads, LTO on | 86,456 | 1,600 | 872 | 13,188 | 272 |
 | Combined, LTO on | 84,360 | 1,600 | 584 | 29,572 | 260 |
 
-The combined profile retained 960 wide VMEM reads and used zero scratch in both builds. The counts are from the aligned CPU replay. The three-arm GPU benchmark compares the combined and wide-only profiles with the same pinned original. Device timing remains pending. [GPU runbook](../k0-k1-gpu-shortlists-20261218/README.md#compare-combined-128-bit-loads-and-two-bank-prefetch) · [Code object hashes and traced instructions](stream-k-four-part-perf.tsv)
+The combined profile retained 960 wide VMEM reads and used zero scratch in both CPU replay builds. On MI350X with LLVM 23, both LTO builds passed device correctness. The combined profile used 1.25% less paired median GPU time than wide only with LTO off and 0.44% less with LTO on. The middle half of changes spanned zero with LTO on. [MI350X results](../k0-k1-gpu-shortlists-20261218/README.md#combined-profile-results-on-mi350x) · [LLVM 22 code object hashes and traced instructions](stream-k-four-part-perf.tsv)
