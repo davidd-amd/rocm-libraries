@@ -345,6 +345,9 @@ int main(int argc,char** argv) {
             }
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
+            if (output->processor == tensilelite::kernel::target::gfx90a)
+                for (const auto& profile : app::k1_gfx90a_16x64_requests)
+                    if (config == profile.name) return profile.request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
                 for (const auto& profile : app::k1_gfx942_bbs_requests)
                     if (config == profile.name) return profile.request;

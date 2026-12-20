@@ -41,6 +41,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         ? app::k1_gfx942_typed_config(selection.solution_index) : nullptr;
     const auto* gfx942_bbs = selection.processor == target::gfx942 && selection.id == configuration_id::k1
         ? app::k1_gfx942_bbs_config(selection.solution_index) : nullptr;
+    const auto* gfx90a_16x64 = selection.processor == target::gfx90a && selection.id == configuration_id::k1
+        ? app::k1_gfx90a_16x64_request(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k1 && cdna) {
         if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x32_mfma16_request.options;
@@ -48,6 +50,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k1_16x32_mfma16_request.options;
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
+        else if (gfx90a_16x64)
+            wide_tile = &*gfx90a_16x64->request.options;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_request.solution_index)
             wide_tile = &app::k1_gfx90a_hhs_configuration;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hss_compact_request.solution_index)
@@ -253,6 +257,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration,
                               "Compact K1 requires FP16 A/B, the named C/D format, supported operands and prefetch 2"};
     }
+    if (gfx90a_16x64 &&
+        (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
+         config.enable_bf16_bias || config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
+         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
+        return diagnostic{error_code::invalid_configuration,
+                          "gfx90a K1 16x64 requires the selected C/D type, operand layout, prefetch 2 and scalar staging"};
     if (expected == &app::k1_gfx90a_hhs_configuration &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
          (config.operands.a != contiguous_axis::free && config.operands != expected->operands) ||

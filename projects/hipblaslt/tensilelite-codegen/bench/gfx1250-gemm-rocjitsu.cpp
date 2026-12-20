@@ -4604,6 +4604,52 @@ int main(int argc, char** argv)
                  .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
             return 0;
         }
+        if (mode == "--gfx90a-k1-16x64" && argc == 9) {
+            const std::string_view cd = argv[5];
+            const std::string_view depth_option = argv[6];
+            const std::string_view packet_option = argv[7];
+            const bool compact = packet_option == "compact";
+            const std::string_view axes = argv[8];
+            if ((cd != "f16" && cd != "f32") || (depth_option != "32" && depth_option != "64") ||
+                (packet_option != "full" && !compact) || (axes != "KK" && axes != "MK" && axes != "MN"))
+                throw std::invalid_argument("expected --gfx90a-k1-16x64 f16|f32 32|64 full|compact KK|MK|MN");
+            const unsigned depth = depth_option == "64" ? 64u : 32u;
+            constexpr std::array tile{16u, 64u};
+            constexpr auto workgroup_word = 8u | (1u << 16) | (110u << 22);
+            static_assert(workgroup_word == 0x1b810008);
+            const std::array workloads{
+                k0_bench::workload{"16x64 asymmetric WGM8 full and remainder stripe", 35, 581, depth + 1,
+                    1, 1, 3, 0, 0, -0.5f, 0.5f},
+                k0_bench::workload{"16x64 longer reduction and tail", 17, 61, 3 * depth + 3,
+                    1, 5, 2, 0, 0, 0.25f, -0.5f},
+                k0_bench::workload{"16x64 asymmetric batch stride", 15, 71, depth - 1,
+                    2, 2, 5, 0, 0, 0.5f, 0.25f},
+            };
+            const auto operands = parse_operand_layout(axes == "KK" ? "b-k" : axes == "MK" ? "a-free-b-k" : "a-free");
+            const grouped_replay_options options{
+                .mode = compact ? grouped_case::gemm : grouped_case::mixed_epilogues,
+                .high_addresses = true, .tile = tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
+                .operands = operands, .output = parse_precision("f16", cd).output,
+                .workgroup_word = workgroup_word, .verify_record_workspace = true,
+                .verify_output_bytes = true,
+                .packet = compact ? k1_bench::argument_packet::compact : k1_bench::argument_packet::full,
+            };
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
+                auto prefix = options;
+                prefix.mapping = grouped_mapping{7, 8, {1, 0}};
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
+                auto fault = options;
+                fault.mode = grouped_case::wrong_second_a;
+                constexpr std::array shifted_a_controls{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
+                check_grouped(argv[1], argv[2], argv[3], shifted_a_controls, route, fault);
+                if (!compact) {
+                    fault.mode = grouped_case::wrong_second_bias;
+                    check_grouped(argv[1], argv[2], argv[3], std::span{workloads}.first(2), route, fault);
+                }
+            }
+            return 0;
+        }
         if (mode == "--gfx942-k1-k-k-wgm8" && argc == 6) {
             const auto tile = k1_replay_tile(argv[5], true);
             const auto [m, n] = tile;

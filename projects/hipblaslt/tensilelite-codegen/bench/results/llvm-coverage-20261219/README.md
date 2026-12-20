@@ -214,6 +214,15 @@ with LTO on and off.
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 
+## gfx90a grouped 16×64
+
+The pinned MI210 grouped catalog now admits 48 rows. Twenty-four 16×64
+rows reuse the MFMA16, staging and grouped output builders for K/K,
+M/K and M/N layouts, two reduction depths and both launch packets.
+CPU replay matches the native launch metadata and outputs on packed
+and external routes for both LTO settings.
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md)
+
 ## Grouped operand staging on gfx942
 
 One 16×16 HSS row can compare scalar, wide A, wide B and wide A+B at

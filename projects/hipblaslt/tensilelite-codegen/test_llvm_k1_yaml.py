@@ -302,7 +302,7 @@ def verify_gfx90a_hhs_catalog(args, work):
         ("LibraryType: GridBased", "LibraryType: Equality", b"GridBased v3 launch packet"),
         ("GlobalSplitUCoalesced: false", "GlobalSplitUCoalesced: true", b"non-coalesced single-split"),
         ("SourceSwap: true", "SourceSwap: false", b"non-coalesced single-split"),
-        ("StaggerU: 0", "StaggerU: 32", b"stagger disabled"),
+        ("StaggerU: 0", "StaggerU: 32", b"single-split schedule and stagger settings"),
         ("WorkGroupMapping: 8", "WorkGroupMapping: 1", b"GridBased schedule"),
         ("UseBias: 1", "UseBias: 0", b"standalone v3 beta"),
         ("StaggerUMapping: 1", "StaggerUMapping: 1\n  InternalSupportParams: {KernArgsVersion: 2}",
@@ -1424,6 +1424,126 @@ def verify_gfx942_register128(args, work):
                 raise ValueError(f"gfx942 grouped prefetch {depth} unexpectedly accepted {qualifiers}")
 
 
+def verify_gfx90a_16x64_catalog(args, work):
+    base = GFX90A_CATALOG.split("Solutions:", 1)[0].replace(
+        "ArchitectureName: gfx90a", "ArchitectureName: gfx90a\nLibraryType: GridBased").replace(
+        "GlobalSplitU: 1", """GlobalSplitU: 1
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  StaggerU: 0
+  StaggerUStride: 0
+  StaggerUMapping: 1""")
+    reference = metadata_contract(assemble(args, args.reference, work / "gfx90a-16x64-reference.o"))
+    path = work / "gfx90a-16x64.yaml"
+    cases = (
+        (13, "0uTnqGonbbFG", 32, "f32", True, "k1-16x64-mfma16-compact-k-k", "K", "K"),
+        (138, "0uTnqGoqUaoC", 64, "f32", True, "k1-16x64-mfma16-compact-k-k-depth64", "K", "K"),
+        (13, "0uTnqGnIVAy8", 32, "f16", True, "k1-16x64-mfma16-hhs-compact-k-k", "K", "K"),
+        (138, "0uTnqGnKS5H3", 64, "f16", True, "k1-16x64-mfma16-hhs-compact-k-k-depth64", "K", "K"),
+        (13, "0uTnqGlsyiwe", 32, "f16", False, "k1-16x64-mfma16-hhs-k-k", "K", "K"),
+        (138, "0uTnqGlvdeKF", 64, "f16", False, "k1-16x64-mfma16-hhs-k-k-depth64", "K", "K"),
+        (13, "0uTnqGnPWMkH", 32, "f32", False, "k1-16x64-mfma16-k-k", "K", "K"),
+        (138, "0uTnqGnSJUGX", 64, "f32", False, "k1-16x64-mfma16-k-k-depth64", "K", "K"),
+        (11, "0uTnqGhTXUXI", 32, "f16", True, "k1-16x64-mfma16-hhs-compact-a-m-b-k", "M", "K"),
+        (93, "0uTnqGhVI0tb", 64, "f16", True, "k1-16x64-mfma16-hhs-compact-a-m-b-k-depth64", "M", "K"),
+        (11, "0uTnqGitlXGM", 32, "f32", True, "k1-16x64-mfma16-compact-a-m-b-k", "M", "K"),
+        (93, "0uTnqGiw3Pgh", 64, "f32", True, "k1-16x64-mfma16-compact-a-m-b-k-depth64", "M", "K"),
+        (11, "0uTnqGg7Sz7E", 32, "f16", False, "k1-16x64-mfma16-hhs-a-m-b-k", "M", "K"),
+        (93, "0uTnqGg9isuN", 64, "f16", False, "k1-16x64-mfma16-hhs-a-m-b-k-depth64", "M", "K"),
+        (11, "0uTnqGhYuax3", 32, "f32", False, "k1-16x64-mfma16-a-m-b-k", "M", "K"),
+        (93, "0uTnqGhawaYh", 64, "f32", False, "k1-16x64-mfma16-a-m-b-k-depth64", "M", "K"),
+        (12, "0uTnqGbpRTtT", 32, "f16", True, "k1-16x64-mfma16-hhs-compact-a-m-b-n", "M", "N"),
+        (95, "0uTnqGbsSyIr", 64, "f16", True, "k1-16x64-mfma16-hhs-compact-a-m-b-n-depth64", "M", "N"),
+        (12, "0uTnqGdGwr6U", 32, "f32", True, "k1-16x64-mfma16-compact-a-m-b-n", "M", "N"),
+        (95, "0uTnqGdH3XAx", 64, "f32", True, "k1-16x64-mfma16-compact-a-m-b-n-depth64", "M", "N"),
+        (12, "0uTnqGaUp2AP", 32, "f16", False, "k1-16x64-mfma16-hhs-a-m-b-n", "M", "N"),
+        (95, "0uTnqGaWBBXf", 64, "f16", False, "k1-16x64-mfma16-hhs-a-m-b-n-depth64", "M", "N"),
+        (12, "0uTnqGbuu3Bl", 32, "f32", False, "k1-16x64-mfma16-a-m-b-n", "M", "N"),
+        (95, "0uTnqGbxFc3y", 64, "f32", False, "k1-16x64-mfma16-a-m-b-n-depth64", "M", "N"),
+    )
+    for index, uid, depth, cd, compact, name, a_axis, b_axis in cases:
+        typed = base.replace("DepthU: 32", f"DepthU: {depth}")
+        if a_axis == "M":
+            typed = (typed.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+                     .replace("TransposeA: true", "TransposeA: false"))
+        if b_axis == "N":
+            typed = (typed.replace("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]")
+                     .replace("TransposeB: false", "TransposeB: true"))
+        if cd == "f16":
+            typed = typed.replace("DestDataType: 0", "DestDataType: 4")
+        if compact:
+            typed = (typed.replace("UseBias: 1", "UseBias: 0")
+                     .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
+                     .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0")
+                     .replace("Activation: true", "Activation: false")
+                     .replace("ActivationType: hipblaslt_all", "ActivationType: none"))
+        width = depth // 16
+        fixture = typed + f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: 16
+  MacroTile1: 64
+  WorkGroup: [16, 16, 1]
+  NumThreads: 256
+  MIWaveGroup: [1, 4]
+  PackedC0IndicesX: [0]
+  PackedC1IndicesX: [1]
+  SourceSwap: true
+  MIArchVgpr: false
+  NonTemporalA: 0
+  NonTemporalB: 0
+  ActivationFuncCall: {str(not compact).lower()}
+  GlobalReadVectorWidthA: {width}
+  GlobalReadVectorWidthB: {width}
+  GlobalWriteVectorWidth: 1
+"""
+        path.write_text(fixture)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        abi, other = ("standalone-v3-104", "standalone-v3") if compact else ("standalone-v3", "standalone-v3-104")
+        if (row.get("status"), row.get("configuration"), row.get("launch_abi", "standalone-v3"), row.get("depth_u"),
+                row.get("cd_format"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis")) != (
+                "accepted", name, abi, depth, cd, a_axis, b_axis):
+            raise ValueError(f"gfx90a 16x64 selected the wrong request or ABI: {row!r}")
+        source, named, rejected = (work / f"{name}-{kind}.s" for kind in ("source", "named", "rejected"))
+        emit = [args.program, "--emit-k1-yaml", path, "--output"]
+        index_arg = ["--solution-index", str(index)]
+        subprocess.run([*emit, source, "--launch-abi", abi, *index_arg], check=True)
+        request = [args.program, "--emit-config", name, "--target", "gfx90a", "--output"]
+        subprocess.run([*request, named], check=True)
+        size = 104 if compact else 144
+        packet = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256",
+                                         "kernarg_segment_size": str(size)}, "args": [
+            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+            for field in reference["args"] if int(field["offset"]) < size]}
+        verify_cdna_pair(args, source, named, packet, size, 14464 if depth == 32 else 28800, target="gfx90a")
+        if args.rocjitsu_runner:
+            replay_gfx90a(args, source.with_suffix(".o"), packet, "--gfx90a-k1-16x64",
+                          cd, str(depth), "compact" if compact else "full", a_axis + b_axis)
+        for command in ([*emit, rejected, "--launch-abi", other, *index_arg],
+                        [*request, rejected, "--operand-layout", "a-free-b-k" if a_axis == "K" else "b-k"],
+                        [*request, rejected, "--prefetch", "1"]):
+            fail = subprocess.run(command, capture_output=True)
+            if fail.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx90a 16x64 accepted a changed ABI, named operand layout or prefetch: {command!r}")
+        for old, change in (
+            (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
+            ("TransposeA: true", "TransposeA: false") if a_axis == "K" else ("TransposeA: false", "TransposeA: true"),
+            ("TransposeB: true", "TransposeB: false") if b_axis == "N" else ("TransposeB: false", "TransposeB: true"),
+            ("WorkGroup: [16, 16, 1]", "WorkGroup: [32, 8, 1]"),
+            ("WorkGroupMapping: 8", "WorkGroupMapping: 1"),
+            (f"GlobalReadVectorWidthA: {width}", "GlobalReadVectorWidthA: 8"),
+            ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 4"),
+            ("MIArchVgpr: false", "MIArchVgpr: true"),
+            ("NonTemporalB: 0", "NonTemporalB: 4"),
+            (f"ActivationFuncCall: {str(not compact).lower()}", f"ActivationFuncCall: {str(compact).lower()}"),
+        ):
+            path.write_text(fixture.replace(old, change))
+            fail = subprocess.run([*emit, rejected, "--launch-abi", abi, *index_arg], capture_output=True)
+            if fail.returncode == 0 or rejected.exists():
+                raise ValueError(f"gfx90a 16x64 catalog accepted {change!r}")
+
+
 def verify_gfx90a_k1_register128(args, work):
     selector = [args.program, "--emit-config", "k1-32x32-mfma16", "--target", "gfx90a", "--output"]
     scalar = work / "gfx90a-k1-scalar.s"
@@ -1503,6 +1623,7 @@ def main():
         if args.target == "gfx90a":
             verify_gfx90a_catalog(args, Path(work))
             verify_gfx90a_hhs_catalog(args, Path(work))
+            verify_gfx90a_16x64_catalog(args, Path(work))
             verify_gfx90a_k1_register128(args, Path(work))
         else:
             verify_catalog(args, Path(work))

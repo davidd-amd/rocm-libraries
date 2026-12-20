@@ -1,0 +1,17 @@
+catalog	row	uid	tile	depth	cd	axes	packet	read_a	read_b	wgm	xcc	stagger	source_swap	accumulation	arch_vgpr	nt_a	nt_b	precision	depth_u	raw_accumulation	non_temporal_a	non_temporal_b	scope
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HHS_BH_Bias_GG_HAH_SAV.yaml	12	0uTnqGaUp2AP	16x64	32	HHS	MN	full	2	2	8	1	0	True		False	0	0	HHS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HHS_BH_Bias_GG_HAH_SAV.yaml	95	0uTnqGaWBBXf	16x64	64	HHS	MN	full	4	4	8	1	0	True		False	0	0	HHS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HHS_BH_GG.yaml	12	0uTnqGbpRTtT	16x64	32	HHS	MN	compact	2	2	8	1	0	True		False	0	0	HHS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HHS_BH_GG.yaml	95	0uTnqGbsSyIr	16x64	64	HHS	MN	compact	4	4	8	1	0	True		False	0	0	HHS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HSS_BH_Bias_GG_HAH_SAV.yaml	12	0uTnqGbuu3Bl	16x64	32	HSS	MN	full	2	2	8	1	0	True		False	0	0	HSS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HSS_BH_Bias_GG_HAH_SAV.yaml	95	0uTnqGbxFc3y	16x64	64	HSS	MN	full	4	4	8	1	0	True		False	0	0	HSS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HSS_BH_GG.yaml	12	0uTnqGdGwr6U	16x64	32	HSS	MN	compact	2	2	8	1	0	True		False	0	0	HSS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bjlk_HSS_BH_GG.yaml	95	0uTnqGdH3XAx	16x64	64	HSS	MN	compact	4	4	8	1	0	True		False	0	0	HSS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HHS_BH_Bias_GG_HAH_SAV.yaml	11	0uTnqGg7Sz7E	16x64	32	HHS	MK	full	2	2	8	1	0	True		False	0	0	HHS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HHS_BH_Bias_GG_HAH_SAV.yaml	93	0uTnqGg9isuN	16x64	64	HHS	MK	full	4	4	8	1	0	True		False	0	0	HHS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HHS_BH_GG.yaml	11	0uTnqGhTXUXI	16x64	32	HHS	MK	compact	2	2	8	1	0	True		False	0	0	HHS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HHS_BH_GG.yaml	93	0uTnqGhVI0tb	16x64	64	HHS	MK	compact	4	4	8	1	0	True		False	0	0	HHS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml	11	0uTnqGhYuax3	16x64	32	HSS	MK	full	2	2	8	1	0	True		False	0	0	HSS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml	93	0uTnqGhawaYh	16x64	64	HSS	MK	full	4	4	8	1	0	True		False	0	0	HSS	64	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HSS_BH_GG.yaml	11	0uTnqGitlXGM	16x64	32	HSS	MK	compact	2	2	8	1	0	True		False	0	0	HSS	32	null	0	0	MI210 16x64 A-free
+aldebaran/110CU/GridBased/aldebaran_Cijk_Ailk_Bljk_HSS_BH_GG.yaml	93	0uTnqGiw3Pgh	16x64	64	HSS	MK	compact	4	4	8	1	0	True		False	0	0	HSS	64	null	0	0	MI210 16x64 A-free

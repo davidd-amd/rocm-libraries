@@ -1,0 +1,9 @@
+catalog	precision	row	uid	tile	depth_u	read_a	read_b	source_swap	raw_accumulation	arch_vgpr	non_temporal_b	wgm	stagger	scope	non_temporal_a	packet
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAH_SAV.yaml	HHS	13	0uTnqGlsyiwe	16x64	32	2	2	True	null	False	0	8	0	MI210 16x64 K/K	0	full
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAH_SAV.yaml	HHS	138	0uTnqGlvdeKF	16x64	64	4	4	True	null	False	0	8	0	MI210 16x64 K/K	0	full
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_GG.yaml	HHS	13	0uTnqGnIVAy8	16x64	32	2	2	True	null	False	0	8	0	MI210 16x64 K/K	0	compact
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_GG.yaml	HHS	138	0uTnqGnKS5H3	16x64	64	4	4	True	null	False	0	8	0	MI210 16x64 K/K	0	compact
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml	HSS	13	0uTnqGnPWMkH	16x64	32	2	2	True	null	False	0	8	0	MI210 16x64 K/K	0	full
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml	HSS	138	0uTnqGnSJUGX	16x64	64	4	4	True	null	False	0	8	0	MI210 16x64 K/K	0	full
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_GG.yaml	HSS	13	0uTnqGonbbFG	16x64	32	2	2	True	null	False	0	8	0	MI210 16x64 K/K	0	compact
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_GG.yaml	HSS	138	0uTnqGoqUaoC	16x64	64	4	4	True	null	False	0	8	0	MI210 16x64 K/K	0	compact

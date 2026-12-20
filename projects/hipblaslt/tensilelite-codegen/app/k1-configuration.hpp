@@ -106,6 +106,72 @@ inline constexpr auto k1_gfx942_register128_rotate_configuration = [] {
 inline constexpr named_k1_request k1_gfx942_register128_rotate_request{"k1-register128-pgr2-rotate",
     {kernel::target::gfx942, 64, k1_gfx942_register128_rotate_configuration, kernel::configuration_id::k1}};
 
+constexpr named_k1_request k1_gfx90a_16x64_profile(std::string_view name, unsigned index,
+    unsigned depth, kernel::cd_format cd, bool compact,
+    kernel::operand_layout operands = {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}) {
+    auto config = k1_mfma16_configuration({16, 64});
+    config.depth_u = depth;
+    config.operands = operands;
+    config.cd = cd;
+    if (compact) {
+        config.epilogue = kernel::epilogue_fields::alpha_beta;
+        config.launch_layout = cd == kernel::cd_format::f16 ? k1_hhs_compact_layout : k1_hss_compact_layout;
+    } else {
+        config.launch_layout = k1_full_launch_layout(cd);
+    }
+    return {name, {kernel::target::gfx90a, index, config, kernel::configuration_id::k1}};
+}
+
+inline constexpr std::array k1_gfx90a_16x64_requests{
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k", 76, 32, kernel::cd_format::f16, true),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k-depth64", 77, 64, kernel::cd_format::f16, true),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-k-k", 78, 32, kernel::cd_format::f32, true),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-k-k-depth64", 79, 64, kernel::cd_format::f32, true),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-k-k", 80, 32, kernel::cd_format::f16, false),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-k-k-depth64", 81, 64, kernel::cd_format::f16, false),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-k-k", 82, 32, kernel::cd_format::f32, false),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-k-k-depth64", 83, 64, kernel::cd_format::f32, false),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-a-m-b-k", 84, 32, kernel::cd_format::f16, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-a-m-b-k-depth64", 85, 64, kernel::cd_format::f16, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-a-m-b-k", 86, 32, kernel::cd_format::f32, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-a-m-b-k-depth64", 87, 64, kernel::cd_format::f32, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-a-m-b-k", 88, 32, kernel::cd_format::f16, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-a-m-b-k-depth64", 89, 64, kernel::cd_format::f16, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-a-m-b-k", 90, 32, kernel::cd_format::f32, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-a-m-b-k-depth64", 91, 64, kernel::cd_format::f32, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-a-m-b-n", 92, 32, kernel::cd_format::f16, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-a-m-b-n-depth64", 93, 64, kernel::cd_format::f16, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-a-m-b-n", 94, 32, kernel::cd_format::f32, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-compact-a-m-b-n-depth64", 95, 64, kernel::cd_format::f32, true,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-a-m-b-n", 96, 32, kernel::cd_format::f16, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-a-m-b-n-depth64", 97, 64, kernel::cd_format::f16, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-a-m-b-n", 98, 32, kernel::cd_format::f32, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+    k1_gfx90a_16x64_profile("k1-16x64-mfma16-a-m-b-n-depth64", 99, 64, kernel::cd_format::f32, false,
+        {kernel::contiguous_axis::free, kernel::contiguous_axis::free}),
+};
+
+constexpr const named_k1_request* k1_gfx90a_16x64_request(unsigned index) {
+    for (const auto& profile : k1_gfx90a_16x64_requests)
+        if (profile.request.solution_index == index)
+            return &profile;
+    return nullptr;
+}
+
 constexpr named_k1_request k1_gfx942_compact_request(std::string_view name, unsigned index,
                                                        std::array<unsigned, 2> tile, kernel::cd_format cd) {
     auto config = k1_mfma16_configuration(tile);

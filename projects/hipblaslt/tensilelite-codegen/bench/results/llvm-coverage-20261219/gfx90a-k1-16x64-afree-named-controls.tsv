@@ -1,0 +1,37 @@
+device_lto	target	config	options	assembly_sha256
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k	a5ec14972270d242f507da3c369232e21f94295ebba17298a9d9fe6266a7b945
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128	9a02d8ca01a2a50f4ed16992fc2129fafb1014f1565c59d795e795654c847c43
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128-b	f5d9819e90951012fd9ccf2de75eb00fa9533b12013a304aef20d82e3b185de2
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128-ab	9d76bd781be279ed3cb783511918e81b1db6f393f5ab79ab71f9d6247948925f
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k	9ac83a19216065df0131dc8c742c84a43474713a934ea77e59b190eeaa0b6c77
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128	90f9d71903e0fb147abf5715e8d2a8ab75849bb7f1483b83451a49cf7a8e0ae2
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128-b	a52ca08f5aa53780d7f6b8fc046a344e61ccb0d8eb2ee9e1a0a7c8c12533fcac
+OFF	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128-ab	7dac456170e46448197e40d6d66ff0d6cbf960d35d29954e843e07eac44c77b7
+OFF	gfx90a	k1-32x32-mfma16	--operand-layout b-k	ed9daa72191372029b7d5e57283b16bbbcb0cc67a803a9f87477e3b9bef1b479
+OFF	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128	77393a06091a2f9ca73cbff17723bbc3dea35e574656a801c284f2cfe15860dd
+OFF	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128-b	bb08c874444c7e59cd5bca6eb210466d3672c685f1314a0774cbf8ab805fa578
+OFF	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128-ab	82c158e0b13be6bfa494c7638cbc45846318a2d53de151e5c66edb16f7ffb018
+OFF	gfx90a	k0		7e89bb3bfc7f6bd328fb2a18ab91a0afae2cd2dbecb0faa508eb18b4c57dc330
+OFF	gfx90a	k1		e19be9ea2543441f44c3906d1caaca440af6cbf2598d382a897be76ee42b372e
+OFF	gfx942	k0		618822b0ea2028533fae493ce0d337248aac7b3c6be1a5b837235ffe90b5dc1d
+OFF	gfx942	k1		116a6e4657f82208b44333c4ca084df08f53fb1ef87bc99423fb82d2462393dc
+OFF	gfx950	k0		3e7635a392491aa66e79a1f5558ce5dc13d8b25757bbd182e663e313759f5f41
+OFF	gfx950	k1		5eb6bfd9cb96e69b02a38afbbc7f290680a8d2f92276c51b26cf8b5393a67cca
+ON	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k	94c682b64f432fc7d9b7ac65316884f1dace34dd715c09122286953ca8f67f43
+ON	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128	f82876da1e878f8d18aec31ba0d3d867595da6a072df1abfcb67400088fd0662
+ON	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128-b	6b2dbc8eb3eb1a4b3d24a10c87319e0d413c15549ddec72710273fdeb6e16621
+ON	gfx90a	k1-32x32-mfma16	--prefetch 0 --operand-layout b-k --lds-copy register128-ab	44d41999e43288d700f9c9a3024ecf77e2b9bff4156a490b396d6a83d0952038
+ON	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k	b903e1c7346abd605f167c49bb4e52ac6bcd64720326cf9aa60079862d120ea2
+ON	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128	6a351729d4dfe63ae5229014e0bca532a14a02affdccf229c82c308b497f44fe
+ON	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128-b	520b6066fd4e473a44a197d026972f78e47d0307a3a95114902d719a80a83d52
+ON	gfx90a	k1-32x32-mfma16	--prefetch 1 --operand-layout b-k --lds-copy register128-ab	be0bbfaf9440426d41389f6d1b24f7ff9d26c24a4a16901564c722bdcb841635
+ON	gfx90a	k1-32x32-mfma16	--operand-layout b-k	e2e8af36625149c23b5c20a9fc8c905501f3b7197bd700c75fe8c899c745525b
+ON	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128	f8adad5533c22410bdfe3961a8f88e384758dc97874614ea5d3046e5c34d81cb
+ON	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128-b	9fc107c6e5e5566549ad00d4205ba3825a5c4d1ec0a311865a82786f05c579cb
+ON	gfx90a	k1-32x32-mfma16	--operand-layout b-k --lds-copy register128-ab	551d5314229f2982e046f1446a880d8b914bbc8304ae37e59c8f68146e89b057
+ON	gfx90a	k0		ab03d6288bdb0ef6f02f57ef6bbd17e61d586289048685fb70d79ba14ab30ea8
+ON	gfx90a	k1		2fd88c349b1b66e43d8065e85aa4ed37bc203c8e18a8f215ca99ca1640cd8bfe
+ON	gfx942	k0		0e2480048a2e2566870bbb7c84925517591f29b33cca468d12bdc579a22530dc
+ON	gfx942	k1		80e0f7003e94d453264dce3fad3a9c4709ffea13604b68651d22c77cda1378e3
+ON	gfx950	k0		d2977aa7c95984eaacd339f49c14379dad2e4c95d61bbda7ae9abedcda3254e0
+ON	gfx950	k1		26ab2367912daa33299af4660a312c707979809201753c121f54ebeeb4b9b69e
