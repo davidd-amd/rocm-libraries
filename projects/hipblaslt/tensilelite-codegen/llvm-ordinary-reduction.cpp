@@ -1111,6 +1111,91 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     return result;
 }
 
+llvm::Value* emit_wmma_depth_panels(ir_builder& ir, const extents& size, const traversal& lane,
+                                   const matrix_view& a, const matrix_view& b, const split_plan& split,
+                                   wmma_staging staging, kernel::global_read_prefetch prefetch) {
+    auto* entry = ir.GetInsertBlock();
+    auto* function = entry->getParent();
+    const auto block = [&](llvm::StringRef name) {
+        return llvm::BasicBlock::Create(ir.getContext(), name, function);
+    };
+    auto* loop = block("wmma.depth.block");
+    auto* fallback = block("wmma.depth.guarded");
+    auto* done = block("wmma.depth.done");
+    auto* word = ir.getInt64Ty();
+    const auto depth = staging.tensor_b_panel_k;
+    const auto steps = depth / split.matrix_k;
+    auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
+    auto* k_limit = ir.CreateZExt(size.k, word);
+    auto* last_k = ir.CreateSub(k_limit, ir.getInt64(1));
+    auto* tile_row = ir.CreateMul(ir.CreateZExt(lane.tile_x, word), ir.getInt64(staging.a_rows));
+    auto* tile_column = ir.CreateMul(ir.CreateZExt(lane.tile_y, word), ir.getInt64(staging.b.panel.columns));
+    auto* wave_column = ir.CreateZExt(lane.operand_column, word);
+    const tensor_panel_source last_a{ir.CreatePtrToInt(a.base, word), ir.CreateZExt(a.stride, word),
+                                    tile_row, last_k, 1, staging.a_rows};
+    const tensor_panel_source last_b{ir.CreatePtrToInt(b.base, word), ir.CreateZExt(b.stride, word),
+                                    last_k, tile_column, staging.b.panel.columns, 1};
+    const auto fits = [&](const tensor_panel_source& panel, llvm::Value* stride_limit) {
+        auto* unaligned = ir.CreateOr(ir.CreateAnd(panel.base, 15), ir.CreateAnd(panel.stride, 7));
+        auto* aligned = ir.CreateICmpEQ(unaligned, ir.getInt64(0));
+        auto* enough_stride = ir.CreateICmpUGE(panel.stride, stride_limit);
+        return ir.CreateAnd(aligned, ir.CreateAnd(enough_stride, tensor_panel_last_byte_fits(ir, panel)));
+    };
+    auto* full_m = ir.CreateICmpULE(ir.CreateAdd(tile_row, ir.getInt64(staging.a_rows)), ir.CreateZExt(size.m, word));
+    auto* full_n = ir.CreateICmpULE(ir.CreateAdd(tile_column, ir.getInt64(staging.b.panel.columns)),
+                                   ir.CreateZExt(size.n, word));
+    auto* full_depth = ir.CreateICmpEQ(ir.CreateURem(size.k, ir.getInt32(depth)), ir.getInt32(0));
+    auto* nonempty = ir.CreateICmpNE(full_blocks, ir.getInt64(0));
+    auto* full = ir.CreateAnd(ir.CreateAnd(full_m, full_n), ir.CreateAnd(full_depth, nonempty));
+    auto* representable = ir.CreateAnd(fits(last_a, k_limit), fits(last_b, ir.CreateZExt(size.n, word)));
+    ir.CreateCondBr(ir.CreateAnd(full, representable), loop, fallback);
+
+    ir.SetInsertPoint(loop);
+    auto* index = ir.CreatePHI(word, 2, "wmma.depth.index");
+    index->addIncoming(ir.getInt64(0), entry);
+    auto* acc_type = llvm::FixedVectorType::get(ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.size());
+    auto* accumulator = ir.CreatePHI(acc_type, 2, "wmma.depth.accumulator");
+    accumulator->addIncoming(llvm::Constant::getNullValue(acc_type), entry);
+    auto* panel_k = emit_full_reduction_k_tile(ir, split, ir.CreateMul(index, ir.getInt64(steps)),
+                                               ir.getInt64(steps), full_blocks);
+    const tensor_panel_source panel_a{last_a.base, last_a.stride, tile_row, panel_k, depth, staging.a_rows};
+    const tensor_panel_source panel_b{last_b.base, last_b.stride, panel_k, tile_column, staging.b.panel.columns, depth};
+    emit_workgroup_barrier(ir, workgroup_memory::lds);
+    const std::array panels{tensor_copy_to(ir, panel_a, staging.tensor_a_storage),
+                            tensor_copy_to(ir, panel_b, staging.b.panel.storage)};
+    publish_tensor_wmma(ir, panels, staging);
+
+    // The slot stays readable throughout the block, so only the accumulator
+    // crosses the loop backedge. LLVM schedules the eight independent LDS pairs.
+    llvm::Value* updated = accumulator;
+    for (unsigned step = 0; step < steps; ++step) {
+        auto* local_k = ir.getInt64(step * split.matrix_k);
+        wmma_operand_fragments fragments{
+            read_published_wmma_a(ir, lane, {staging.tensor_a_storage, depth, 0}, tile_row, local_k),
+            read_published_wmma_b(ir, lane, tile_column, wave_column, staging, local_k),
+        };
+        updated = update_wmma_fragments(ir, lane, fragments, updated);
+    }
+    auto* next = ir.CreateAdd(index, ir.getInt64(1));
+    auto* loop_end = ir.GetInsertBlock();
+    index->addIncoming(next, loop_end);
+    accumulator->addIncoming(updated, loop_end);
+    ir.CreateCondBr(ir.CreateICmpULT(next, full_blocks), loop, done);
+
+    ir.SetInsertPoint(fallback);
+    // Preserve the former per-step eligibility for edges, tails and addresses
+    // for which only a prefix of panels fits in the descriptor.
+    auto* guarded = emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
+    auto* fallback_end = ir.GetInsertBlock();
+    ir.CreateBr(done);
+
+    ir.SetInsertPoint(done);
+    auto* result = ir.CreatePHI(acc_type, 2);
+    result->addIncoming(updated, loop_end);
+    result->addIncoming(guarded, fallback_end);
+    return result;
+}
+
 }
 
 llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
@@ -1119,6 +1204,8 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch,
                                            bool full_block_addressing, bool full_depth_only, wmma_tile a_panel)
 {
+    if (staging.tensor_depth_loop)
+        return emit_wmma_depth_panels(ir, size, lane, a, b, split, staging, prefetch);
     if (!staging.wide_a || !staging.b.active() || (split.depth_u != split.matrix_k && !full_depth_only))
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
 

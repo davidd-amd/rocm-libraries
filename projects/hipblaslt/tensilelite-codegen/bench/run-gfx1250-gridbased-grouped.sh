@@ -34,12 +34,12 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
     matrix=$(realpath -e "$2")
     declare -A expected_staging=(
         [scalar]=scalar [direct]=wide-transpose [b-only]=wide-lds-transpose [a-plus-b]=wide-lds-transpose
-        [tensor-b-step]=scalar [tensor-b-depth]=scalar [tensor-ab-depth]=scalar
+        [tensor-b-step]=scalar [tensor-b-depth]=scalar [tensor-ab-depth]=scalar [tensor-ab-depth-loop]=scalar
     )
     while IFS=$'\t' read -r arm mode build || [[ -n "$arm$mode$build" ]]; do
         [[ $arm == profile && $mode == lto && $build == build ]] && continue
         case $arm in
-            scalar|direct|b-only|a-plus-b|tensor-b-step|tensor-b-depth|tensor-ab-depth) ;;
+            scalar|direct|b-only|a-plus-b|tensor-b-step|tensor-b-depth|tensor-ab-depth|tensor-ab-depth-loop) ;;
             *) fail "Unknown staging profile: $arm" ;;
         esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
@@ -48,7 +48,7 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
     arms=(scalar direct b-only a-plus-b)
-    for arm in tensor-b-step tensor-b-depth tensor-ab-depth; do
+    for arm in tensor-b-step tensor-b-depth tensor-ab-depth tensor-ab-depth-loop; do
         if [[ -n ${builds[$arm/off]-} || -n ${builds[$arm/on]-} ]]; then arms+=("$arm"); fi
     done
     backend_opt=
@@ -156,7 +156,7 @@ for key in "${runs[@]}"; do
             a-plus-b) fixed_lds=4096 ;;
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
-            tensor-ab-depth) fixed_lds=32768 ;;
+            tensor-ab-depth|tensor-ab-depth-loop) fixed_lds=32768 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
             fail "$key generated an unexpected fixed LDS size"
@@ -168,7 +168,7 @@ for key in "${runs[@]}"; do
             copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
             waits=$(grep -Ec '^[[:space:]]*s_wait_tensorcnt[[:space:]]' "$directory/first.s" || true)
             expected_copies=1
-            if [[ $key == tensor-ab-depth/* ]]; then expected_copies=2; fi
+            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*) expected_copies=2 ;; esac
             (( waits > 0 && copies == waits * expected_copies )) ||
                 fail "$key generated without the expected Tensor DMA copies and waits"
         fi

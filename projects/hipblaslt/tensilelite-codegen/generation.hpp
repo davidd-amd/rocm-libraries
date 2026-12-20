@@ -35,7 +35,7 @@ enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
 enum class lds_operand_copy {
     ordinary, register_32, direct_32, register_128, direct_128, interleaved_128, register_128_b, register_128_ab,
-    register_128_a
+    register_128_a, scalar_store_64
 };
 
 constexpr bool explicit_register_128_b_copy(lds_operand_copy copy) {

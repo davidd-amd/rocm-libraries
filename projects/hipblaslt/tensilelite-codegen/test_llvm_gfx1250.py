@@ -501,10 +501,11 @@ def check_gridbased_grouped(args, work):
                 if tensor:
                     raise ValueError(f'{name} unexpectedly emitted Tensor DMA')
             else:
-                lds = {'b-step': '2048', 'b-depth': '16384', 'ab-depth': '32768'}[tensor_mode]
+                paired = tensor_mode in ('ab-depth', 'ab-depth-loop')
+                lds = '32768' if paired else {'b-step': '2048', 'b-depth': '16384'}[tensor_mode]
                 if abi['kernel']['group_segment_fixed_size'] != lds:
                     raise ValueError(f'{name} {tensor_mode} has the wrong LDS panel size')
-                group = ['tensor_load_to_lds'] * (2 if tensor_mode == 'ab-depth' else 1) + ['s_wait_tensorcnt']
+                group = ['tensor_load_to_lds'] * (2 if paired else 1) + ['s_wait_tensorcnt']
                 if not tensor or tensor != group * (len(tensor) // len(group)):
                     raise ValueError(f'{name} {tensor_mode} did not wait for the complete panel publication')
             rejected = work / f'{name}-invalid.s'
@@ -530,8 +531,12 @@ def check_gridbased_grouped(args, work):
                                 'b-step': ('tensor-b', 'tensor-high-b'),
                                 'b-depth': ('tensor-depth', 'tensor-high-depth'),
                                 'ab-depth': ('tensor-pair', 'tensor-pair-high'),
+                                'ab-depth-loop': ('tensor-pair', 'tensor-pair-high'),
                             }[tensor_mode]:
                                 subprocess.run([*command, route, fixture], check=True)
+                        if tensor_mode == 'ab-depth-loop':
+                            subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair'],
+                                           check=True)
 
 
 def main():
@@ -539,7 +544,8 @@ def main():
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
     parser.add_argument('--gridbased-grouped', action='store_true')
-    parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth'), default='off')
+    parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop'),
+                        default='off')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)

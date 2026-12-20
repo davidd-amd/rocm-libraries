@@ -59,6 +59,18 @@ WARMUPS=6 ROUNDS=18 LAUNCHES=20 \
 
 The timing recipe verifies all four shape/LTO cohorts before it creates any timing samples. Each cohort independently repeats verification, rotates through all six arm orders, verifies each timed sample and runs a final postcheck before it publishes samples. Only the aligned case is timed. The output directory contains input, executable and code-object identities, the actual device and driver, and per-arm GPU event durations in microseconds per launch for each route. Keep each tile shape, LTO setting and argument route separate when comparing paired samples. This direct module comparison uses the specified native image. Installed hipBLASLt heuristic selection is a separate comparison.
 
+## Compare 64-bit LDS publication
+
+The four-arm option keeps the pinned native, default LLVM and scalar single-bank LLVM arms and adds `write64`. The new arm keeps the existing LDS bank and global-load semantics. It groups four predicated FP16 values into an 8-byte LDS write. CPU replay of the aligned fixture counted 18,432 LDS writes, down from 73,728 in the scalar single-bank arm and equal to the native count.
+
+```bash
+WRITE64=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+WRITE64=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+The new configuration regenerates and checks its pinned image for each shape and LTO mode. The four-arm comparison uses a 12-round cycle with balanced arm positions and predecessors. Every image must pass both routes before timing, and results publish after the per-sample checks and postcheck. Omitting `WRITE64` selects the original three-arm recipe.
+
 ## Local evidence
 
 The strict HIP host build used real ROCm headers and libraries. Freshly rebuilt native code objects matched the pinned hashes. Both LLVM arms repeated exactly through assembly and link for each shape and LTO mode. Bounds-checked rocJitsu replay ran both freshly rebuilt native images and all eight LLVM images with the same logical fixtures, 104-CU workgroup word and both launch routes. It checked 26,740 and 25,844 asymmetric outputs for the two shapes, plus 524,288 aligned outputs per image and route. All results and padding matched the independent CPU GEMM. The HIP mock asserted launch packet bytes, record sizes, workgroup indices and FP16 output bytes. In six-round mock runs all arms appeared twice in each position and all six directed inside-round predecessor pairs appeared twice. Injecting a wrong output in preflight, during a sample or during postflight prevented any samples from being published. Mock event times only exercise the host control flow.

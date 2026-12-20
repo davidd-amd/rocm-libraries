@@ -163,8 +163,8 @@ if(TL_LLVM_GFX1250_K1_COOPERATIVE_A AND NOT TL_LLVM_GFX1250_K1_STAGING STREQUAL 
     message(FATAL_ERROR "Cooperative gfx1250 K1 A requires wide-lds-transpose to share B publication")
 endif()
 set(TL_LLVM_GFX1250_K1_TENSOR_DMA off CACHE STRING "Tensor DMA for the gfx1250 grouped K/N HSS request")
-set_property(CACHE TL_LLVM_GFX1250_K1_TENSOR_DMA PROPERTY STRINGS off b-step b-depth ab-depth)
-if(NOT TL_LLVM_GFX1250_K1_TENSOR_DMA MATCHES "^(off|b-step|b-depth|ab-depth)$")
+set_property(CACHE TL_LLVM_GFX1250_K1_TENSOR_DMA PROPERTY STRINGS off b-step b-depth ab-depth ab-depth-loop)
+if(NOT TL_LLVM_GFX1250_K1_TENSOR_DMA MATCHES "^(off|b-step|b-depth|ab-depth|ab-depth-loop)$")
     message(FATAL_ERROR "Unsupported TL_LLVM_GFX1250_K1_TENSOR_DMA mode")
 endif()
 if(NOT TL_LLVM_GFX1250_K1_TENSOR_DMA STREQUAL "off" AND

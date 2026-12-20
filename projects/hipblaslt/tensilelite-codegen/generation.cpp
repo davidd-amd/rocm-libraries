@@ -280,10 +280,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (gfx90a_fixed_grouped &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.enable_bf16_bias || config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
-         config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
+         config.operand_copy != expected->operand_copy || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx90a K1 requires the selected C/D type, operand layout, prefetch 2 and scalar staging"};
+                          "gfx90a K1 requires the selected C/D type, operand layout, prefetch 2 and LDS staging"};
     if (expected == &app::k1_gfx90a_hhs_configuration &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
          (config.operands.a != contiguous_axis::free && config.operands != expected->operands) ||
@@ -522,8 +522,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
         const auto known = [](contiguous_axis axis) {
             return axis == contiguous_axis::reduction || axis == contiguous_axis::free;
         };
+        const bool scalar_global_reads = config.operand_copy == lds_operand_copy::ordinary
+            || (gfx90a_fixed_grouped && config.operand_copy == lds_operand_copy::scalar_store_64
+                && config.operand_copy == expected->operand_copy);
         const bool supported = supported_target && known(config.operands.a) && known(config.operands.b) &&
-            config.operand_copy == lds_operand_copy::ordinary && config.tail_staging == lds_tail_staging::scalar;
+            scalar_global_reads && config.tail_staging == lds_tail_staging::scalar;
 #else
         const bool supported = false;
 #endif
@@ -566,7 +569,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
             "gfx950 256-wide tiles require direct128 compact LDS staging"};
 
-    if (config.operand_copy != lds_operand_copy::ordinary) {
+    if (config.operand_copy == lds_operand_copy::scalar_store_64 &&
+        (!gfx90a_fixed_grouped || expected->operand_copy != lds_operand_copy::scalar_store_64))
+        return diagnostic{error_code::invalid_configuration, "64-bit LDS stores require a named gfx90a grouped kernel"};
+    if (config.operand_copy != lds_operand_copy::ordinary && config.operand_copy != lds_operand_copy::scalar_store_64) {
         const auto width = lds_copy_bytes(config.operand_copy);
         const bool older_cdna = selection.processor == target::gfx90a || selection.processor == target::gfx942;
         const bool complete_vectors = width != 0 &&

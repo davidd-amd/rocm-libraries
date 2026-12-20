@@ -3306,6 +3306,18 @@ void check_gfx942_k1_catalog(const char* profile, const char* image, const char*
     }
 }
 
+void check_gfx942_k1_fragments(const char* profile, const char* image, const char* symbol,
+                               std::array<unsigned, 2> tile, unsigned depth, matrix_storage storage,
+                               operand_layout operands = {}) {
+    constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+    static_assert(mapping == 0x4c010001u);
+    const bool bf16 = storage == matrix_storage::bf16;
+    check_gfx942_k1_catalog(profile, image, symbol, depth,
+        {.tile = tile, .operands = operands, .output = storage, .bf16_inputs = bf16,
+         .workgroup_word = mapping, .narrow_bias = bf16 ? matrix_storage::bf16 : matrix_storage::f16,
+         .preserve_workgroup_word = true, .threads = 256});
+}
+
 void check_gfx90a_k1_hhs_workspace(const char* profile, const char* image, const char* symbol)
 {
     for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
@@ -4392,9 +4404,10 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if (command == "--gfx1250-gridbased-throughput" && argc == 6) {
+        if (command == "--gfx1250-gridbased-throughput" && (argc == 6 || argc == 7)) {
             const std::string_view route_name(argv[5]);
-            if (route_name != "packed" && route_name != "external")
+            const bool panels = argc == 7 && std::string_view(argv[6]) == "tensor-pair";
+            if ((route_name != "packed" && route_name != "external") || (argc == 7 && !panels))
                 throw std::invalid_argument("expected packed or external grouped arguments");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             constexpr auto profile = k1_bench::gfx1250_gridbased_throughput.kernel;
@@ -4403,6 +4416,8 @@ int main(int argc, char** argv)
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true, .operand_padding = profile.writer_slack,
                 .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+                .expect_tensor_b = panels ? std::optional<bool>{true} : std::nullopt,
+                .tensor_panel_rows = panels ? 256u : 32u, .tensor_pair = panels,
                 .matrix_allocation_bytes = 0x100000,
             });
             return 0;
@@ -5014,20 +5029,38 @@ int main(int argc, char** argv)
             check_compact_device(argv[1], argv[2], argv[3], *selection, arm == "original");
             return 0;
         }
-        if ((mode == "--gfx942-k1-k-n-64x32" && argc == 6) || (mode == "--gfx942-k1-k-n-16x128" && argc == 7)) {
+        if ((mode == "--gfx942-k1-k-n-64x32" && (argc == 6 || argc == 7)) ||
+            (mode == "--gfx942-k1-k-n-16x128" && argc == 7) ||
+            (mode == "--gfx942-k1-k-n-32x64" && argc == 6)) {
             const std::string_view format = argv[5];
             const bool narrow_tile = mode == "--gfx942-k1-k-n-16x128";
-            const std::string_view depth = narrow_tile ? argv[6] : "64";
-            if ((format != "hhs" && format != "bbs") || (depth != "32" && depth != "64"))
-                throw std::invalid_argument("expected --gfx942-k1-k-n-64x32 hhs|bbs or --gfx942-k1-k-n-16x128 hhs|bbs 32|64");
-            const bool bf16 = format == "bbs";
-            constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
-            static_assert(mapping == 0x4c010001u);
-            const auto storage = bf16 ? matrix_storage::bf16 : matrix_storage::f16;
-            const auto tile = narrow_tile ? std::array{16u, 128u} : std::array{64u, 32u};
-            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], depth == "32" ? 32u : 64u,
-                {.tile = tile, .output = storage, .bf16_inputs = bf16, .workgroup_word = mapping,
-                 .narrow_bias = storage, .preserve_workgroup_word = true, .threads = 256});
+            const bool transpose_tile = mode == "--gfx942-k1-k-n-32x64";
+            const std::string_view depth = argc == 7 ? argv[6] : transpose_tile ? "128" : "64";
+            const bool valid_depth = narrow_tile ? depth == "32" || depth == "64" : depth == "64" || depth == "128";
+            if ((format != "hhs" && format != "bbs") || !valid_depth)
+                throw std::invalid_argument("expected --gfx942-k1-k-n-64x32 hhs|bbs [64|128], "
+                    "--gfx942-k1-k-n-16x128 hhs|bbs 32|64, or --gfx942-k1-k-n-32x64 hhs|bbs");
+            const auto storage = format == "bbs" ? matrix_storage::bf16 : matrix_storage::f16;
+            const auto tile = narrow_tile ? std::array{16u, 128u}
+                : transpose_tile ? std::array{32u, 64u} : std::array{64u, 32u};
+            const auto depth_u = depth == "128" ? 128u : depth == "64" ? 64u : 32u;
+            check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, depth_u, storage);
+            return 0;
+        }
+        if (mode == "--gfx942-k1-fragmented" && argc == 9) {
+            const std::string_view shape = argv[5], format = argv[6], axes = argv[7], depth = argv[8];
+            const bool narrow = shape == "16x128" && (format == "hhs" || format == "hss") &&
+                (axes == "kn" || axes == "kk") && (depth == "32" || depth == "64");
+            const bool wide = shape == "64x32" && (format == "hhs" || format == "bbs") &&
+                axes == "kk" && depth == "128";
+            if (!narrow && !wide)
+                throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64 "
+                    "or --gfx942-k1-fragmented 64x32 hhs|bbs kk 128");
+            const auto tile = narrow ? std::array{16u, 128u} : std::array{64u, 32u};
+            const auto storage = format == "hhs" ? matrix_storage::f16
+                : format == "hss" ? matrix_storage::f32 : matrix_storage::bf16;
+            check_gfx942_k1_fragments(argv[1], argv[2], argv[3], tile, std::stoul(argv[8]), storage,
+                                      parse_operand_layout(axes == "kk" ? "b-k" : "default"));
             return 0;
         }
         if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {
@@ -5738,7 +5771,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-k-n-64x32 hhs|bbs | --gfx942-k1-k-n-16x128 hhs|bbs 32|64 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-k-n-64x32 hhs|bbs [64|128] | --gfx942-k1-k-n-16x128 hhs|bbs 32|64 | --gfx942-k1-k-n-32x64 hhs|bbs | --gfx942-k1-fragmented TILE FORMAT kn|kk DEPTH | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
                 "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | --gfx942-k1-k-k CD 32 16x16 grid-based | "
                 "--gfx942-k1-k-k-wgm8 TILE [bf16] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "

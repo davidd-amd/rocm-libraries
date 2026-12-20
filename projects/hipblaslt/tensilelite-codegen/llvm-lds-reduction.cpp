@@ -133,6 +133,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
     auto* column_base = ir.CreateMul(lane.tile_y, ir.getInt32(columns));
     auto* wide = ir.getInt64Ty();
     const auto first_element = staging_first_elements(ir, workitem, widths);
+    const bool scalar_store_64 = config.operand_copy == kernel::lds_operand_copy::scalar_store_64;
 
     prefetched_tile tile;
     const auto fetch_matrix = [&](unsigned side, unsigned width, unsigned elements,
@@ -196,14 +197,20 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                      ir.getInt32(0), ir.getInt32(0)});
             } else if (scalar) {
                 fragment = load_operand(ir, matrix.base, address, valid, config.operands.encodings[side]);
-            } else if (partial_k) {
-                // The wide-path guard already proves a complete M/N tile.
+            } else if (partial_k || scalar_store_64) {
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
                 fragment = llvm::PoisonValue::get(group);
                 for (unsigned element = 0; element < elements_per_load; ++element) {
-                    auto* offset = ir.getInt64(element);
+                    llvm::Value* offset = ir.getInt64(element);
                     auto* element_k = k_in_minor ? ir.CreateAdd(k, offset) : k;
                     auto* in_bounds = ir.CreateICmpULT(element_k, ir.CreateZExt(size.k, wide));
+                    if (scalar_store_64) {
+                        // A groups four K values in LDS. B groups four columns but reads K-contiguous global rows.
+                        auto* element_free = k_in_minor ? free : ir.CreateAdd(free, ir.getInt32(element));
+                        in_bounds = ir.CreateAnd(in_bounds, ir.CreateICmpULT(element_free, extent));
+                        if (!k_in_minor)
+                            offset = ir.CreateMul(offset, ir.CreateZExt(matrix.stride, wide));
+                    }
                     auto* value = load_operand(ir, matrix.base, ir.CreateAdd(address, offset), in_bounds);
                     fragment = ir.CreateInsertElement(fragment, value, ir.getInt32(element));
                 }
@@ -925,9 +932,23 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
         nullptr, llvm::GlobalVariable::NotThreadLocal, lds_address_space);
     storage->setAlignment(llvm::Align(ordinary_lds_alignment));
 
-    if (staging == staging_mode::scalar)
+    if (staging == staging_mode::scalar) {
+        auto widths = scalar_widths;
+        if (config.operand_copy == kernel::lds_operand_copy::scalar_store_64) {
+            constexpr auto k = kernel::contiguous_axis::reduction;
+            const auto aligned = [](unsigned bytes) { return bytes % wide_staging_bytes == 0; };
+            if (config.operands != kernel::operand_layout{k, k} || config.ab != kernel::ab_format::f16
+                || split.matrix_k != 16 || config.depth_u != 64 || layout.banks != 1
+                || mode != kernel::global_read_prefetch::two_blocks_ahead || publication != lds_publication::normal
+                || layout.b_xor_shift || !aligned(layout.tensor_stride_bytes)
+                || !std::ranges::all_of(layout.padding_intervals, aligned)
+                || !std::ranges::all_of(layout.padding_bytes, aligned))
+                throw std::invalid_argument("64-bit LDS stores require aligned FP16 K/K single-bank DepthU64 staging");
+            widths = {wide_staging_elements, wide_staging_elements};
+        }
         return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
-                                   storage, mode, scalar_widths, publication);
+                                   storage, mode, widths, publication);
+    }
 
     const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
     const staging_widths wide_widths{

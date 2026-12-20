@@ -168,6 +168,13 @@ constexpr kernel::configuration k1_gfx90a_single_bank_configuration(std::array<u
     return config;
 }
 
+constexpr kernel::configuration k1_gfx90a_single_bank_write64_configuration(std::array<unsigned, 2> tile,
+    kernel::fragment_grid fragments) {
+    auto config = k1_gfx90a_single_bank_configuration(tile, fragments);
+    config.operand_copy = kernel::lds_operand_copy::scalar_store_64;
+    return config;
+}
+
 inline constexpr std::array k1_gfx90a_grouped_requests{
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k", 76, 32, kernel::cd_format::f16, true),
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k-depth64", 77, 64, kernel::cd_format::f16, true),
@@ -281,6 +288,10 @@ inline constexpr std::array k1_gfx90a_grouped_requests{
         k1_gfx90a_single_bank_configuration({16, 128}, {1, 2}), kernel::cd_format::f16, false),
     make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-depth64-lds1", 135,
         k1_gfx90a_single_bank_configuration({16, 128}, {1, 2}), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact-depth64-lds1-write64", 136,
+        k1_gfx90a_single_bank_write64_configuration({128, 16}, {2, 1}), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64-lds1-write64", 137,
+        k1_gfx90a_single_bank_write64_configuration({16, 128}, {1, 2}), kernel::cd_format::f16, true),
 };
 
 constexpr const named_k1_request* k1_gfx90a_grouped_request(unsigned index) {
@@ -365,12 +376,26 @@ inline constexpr auto k1_gfx942_16x128_bbs_depth64_request =
     k1_gfx942_bbs_profile("k1-16x128-mfma16-bbs-k-n-depth64", 131, {16, 128}, 64,
                            kernel::contiguous_axis::free, {1, 2});
 
+inline constexpr auto k1_gfx942_64x32_bbs_depth128_request =
+    k1_gfx942_bbs_profile("k1-64x32-mfma16-bbs-k-n-depth128", 134, {64, 32}, 128,
+                           kernel::contiguous_axis::free, {1, 2});
+inline constexpr auto k1_gfx942_32x64_bbs_depth128_request =
+    k1_gfx942_bbs_profile("k1-32x64-mfma16-bbs-k-n-depth128", 135, {32, 64}, 128,
+                           kernel::contiguous_axis::free, {1, 2});
+
+inline constexpr auto k1_gfx942_64x32_bbs_kk_depth128_request =
+    k1_gfx942_bbs_profile("k1-64x32-mfma16-bbs-k-k-depth128", 143, {64, 32}, 128,
+                           kernel::contiguous_axis::reduction, {1, 2});
+
 inline constexpr std::array k1_gfx942_bbs_requests{
+    k1_gfx942_64x32_bbs_kk_depth128_request,
     k1_gfx942_bbs_request,
     k1_gfx942_16x32_bbs_request,
     k1_gfx942_64x32_bbs_request,
     k1_gfx942_16x128_bbs_depth32_request,
     k1_gfx942_16x128_bbs_depth64_request,
+    k1_gfx942_64x32_bbs_depth128_request,
+    k1_gfx942_32x64_bbs_depth128_request,
     k1_gfx942_bbs_profile("k1-16x16-mfma16-bbs-depth64", 65, {16, 16}, 64),
     k1_gfx942_bbs_profile("k1-32x16-mfma16-bbs-depth64", 66, {32, 16}, 64),
     k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs-depth64", 67, {64, 16}, 64),
@@ -427,11 +452,55 @@ inline constexpr auto k1_gfx942_16x128_hhs_depth64_request =
     k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-n-depth64", 129, {16, 128},
                             kernel::cd_format::f16, {}, 64, {1, 2});
 
+inline constexpr auto k1_gfx942_64x32_hhs_depth128_request =
+    k1_gfx942_typed_request("k1-64x32-mfma16-hhs-k-n-depth128", 132, {64, 32},
+                            kernel::cd_format::f16, {}, 128, {1, 2});
+inline constexpr auto k1_gfx942_32x64_hhs_depth128_request =
+    k1_gfx942_typed_request("k1-32x64-mfma16-hhs-k-n-depth128", 133, {32, 64},
+                            kernel::cd_format::f16, {}, 128, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hss_kn_depth32_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-n-depth32", 136, {16, 128},
+                            kernel::cd_format::f32, {}, 32, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hss_kn_depth64_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-n-depth64", 137, {16, 128},
+                            kernel::cd_format::f32, {}, 64, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hhs_kk_depth32_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-k-depth32", 138, {16, 128},
+                            kernel::cd_format::f16, k1_k_k_operands, 32, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hhs_kk_depth64_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-k-depth64", 139, {16, 128},
+                            kernel::cd_format::f16, k1_k_k_operands, 64, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hss_kk_depth32_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-k-depth32", 140, {16, 128},
+                            kernel::cd_format::f32, k1_k_k_operands, 32, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hss_kk_depth64_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hss-k-k-depth64", 141, {16, 128},
+                            kernel::cd_format::f32, k1_k_k_operands, 64, {1, 2});
+
+inline constexpr auto k1_gfx942_64x32_hhs_kk_depth128_request =
+    k1_gfx942_typed_request("k1-64x32-mfma16-hhs-k-k-depth128", 142, {64, 32},
+                            kernel::cd_format::f16, k1_k_k_operands, 128, {1, 2});
+
 inline constexpr std::array k1_gfx942_typed_requests{
+    k1_gfx942_16x128_hss_kn_depth32_request,
+    k1_gfx942_16x128_hss_kn_depth64_request,
+    k1_gfx942_16x128_hhs_kk_depth32_request,
+    k1_gfx942_16x128_hhs_kk_depth64_request,
+    k1_gfx942_16x128_hss_kk_depth32_request,
+    k1_gfx942_16x128_hss_kk_depth64_request,
+    k1_gfx942_64x32_hhs_kk_depth128_request,
     k1_gfx942_16x32_hhs_request,
     k1_gfx942_64x32_hhs_request,
     k1_gfx942_16x128_hhs_depth32_request,
     k1_gfx942_16x128_hhs_depth64_request,
+    k1_gfx942_64x32_hhs_depth128_request,
+    k1_gfx942_32x64_hhs_depth128_request,
     k1_gfx942_a_free_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
     k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
     k1_gfx942_a_free_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),

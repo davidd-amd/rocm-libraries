@@ -4,6 +4,19 @@
 set -euo pipefail
 
 mode=${1:-verify}
+write64=${WRITE64:-0}
+if [[ $write64 != 0 && $write64 != 1 ]]; then
+  printf 'WRITE64 must be 0 or 1\n' >&2
+  exit 2
+fi
+arms=(default single-bank)
+benchmark_variant=single-bank-lds
+rounds=18
+if [[ $write64 == 1 ]]; then
+  arms+=(write64)
+  benchmark_variant=single-bank-lds-write64
+  rounds=12
+fi
 if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
   printf 'Usage: %s [verify|time]\n' "$0" >&2
   exit 2
@@ -30,6 +43,9 @@ else
   git -C "$component" show "$pin:$source_path" >"$catalog"
 fi
 printf 'output\t%s\n' "$out"
+if [[ $write64 == 1 ]]; then
+  printf 'comparison_variant\twrite64\n'
+fi
 printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
   "$pin" "$source_path" >"$out/source.tsv"
 printf '%s  %s\n' \
@@ -84,7 +100,11 @@ for lto in OFF ON; do
     "$generator" --emit-config "$configuration" --target gfx90a --output "$folder/default-repeat.s"
     "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank.s"
     "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank-repeat.s"
-    for arm in default single-bank; do
+    if [[ $write64 == 1 ]]; then
+      "$generator" --emit-config "$configuration-lds1-write64" --target gfx90a --output "$folder/write64.s"
+      "$generator" --emit-config "$configuration-lds1-write64" --target gfx90a --output "$folder/write64-repeat.s"
+    fi
+    for arm in "${arms[@]}"; do
       assemble "$folder/$arm"
       assemble "$folder/$arm-repeat"
       for suffix in s o hsaco; do
@@ -94,7 +114,7 @@ for lto in OFF ON; do
     done
     PYTHONPATH="$component${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 \
     python3 - "$component/bench/mi210-k1-single-bank-lds.tsv" "$folder" "$out/$tile-native.notes" \
-      "$out/inspection-$lto.json" "$row" "$configuration" "$tile" "$lto" <<'PY'
+      "$out/inspection-$lto.json" "$row" "$configuration" "$tile" "$lto" "${arms[@]}" <<'PY'
 import csv
 from hashlib import sha256
 import json
@@ -103,7 +123,7 @@ import sys
 
 from test_k0_composition import metadata_contract
 
-manifest, folder, native, inspection, row, config, tile, lto = sys.argv[1:]
+manifest, folder, native, inspection, row, config, tile, lto, *expected_arms = sys.argv[1:]
 folder = Path(folder)
 selected, = [s for s in json.loads(Path(inspection).read_text())["solutions"] if s["solution_index"] == int(row)]
 assert (selected["status"], selected["configuration"], selected["launch_abi"]) == (
@@ -122,6 +142,8 @@ with Path(manifest).open() as records:
         if (artifact["tile"], artifact["lto"]) != (tile, lto):
             continue
         arm = artifact["arm"]
+        if arm not in expected_arms:
+            continue
         arms.add(arm)
         for suffix, column in (("s", "assembly"), ("o", "object"), ("hsaco", "hsaco")):
             path = folder / f"{arm}.{suffix}"
@@ -129,7 +151,7 @@ with Path(manifest).open() as records:
         candidate = metadata_contract((folder / f"{arm}.notes").read_text())
         assert layout(native) == layout(candidate), (tile, lto, arm, candidate)
         assert candidate["kernel"]["group_segment_fixed_size"] == artifact["lds_bytes"]
-assert arms == {"default", "single-bank"}
+assert arms == set(expected_arms)
 print(f"artifact_verified\t{tile}\t{lto}")
 PY
   done
@@ -168,8 +190,15 @@ compare() {
   one_symbol=$(kernel_symbol "$folder/single-bank.notes")
   test -n "$native_symbol" && test -n "$default_symbol" && test -n "$one_symbol"
   printf 'cohort\t%s\t%s\t%s\n' "$tile" "$lto" "$action"
-  "$bench" "--gfx90a-single-bank-lds-$tile" "$action" "${native[$tile]}" "$native_symbol" \
-    "$folder/default.hsaco" "$default_symbol" "$folder/single-bank.hsaco" "$one_symbol" "$@" \
+  local images=("${native[$tile]}" "$native_symbol"
+      "$folder/default.hsaco" "$default_symbol" "$folder/single-bank.hsaco" "$one_symbol")
+  if [[ $write64 == 1 ]]; then
+    local write64_symbol
+    write64_symbol=$(kernel_symbol "$folder/write64.notes")
+    test -n "$write64_symbol"
+    images+=("$folder/write64.hsaco" "$write64_symbol")
+  fi
+  "$bench" "--gfx90a-$benchmark_variant-$tile" "$action" "${images[@]}" "$@" \
     | tee "$folder/$action.tsv"
   grep -Fx verification_complete "$folder/$action.tsv" >/dev/null
   if [[ $action == time ]]; then
@@ -184,7 +213,7 @@ done
 if [[ $mode == time ]]; then
   for tile in 128x16 16x128; do
     for lto in OFF ON; do
-      compare time "$tile" "$lto" "${WARMUPS:-6}" "${ROUNDS:-18}" "${LAUNCHES:-20}"
+      compare time "$tile" "$lto" "${WARMUPS:-6}" "${ROUNDS:-$rounds}" "${LAUNCHES:-20}"
     done
   done
 fi

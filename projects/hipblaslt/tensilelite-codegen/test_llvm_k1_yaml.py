@@ -670,7 +670,7 @@ def verify_gfx942_full_deep_catalog(args, work):
     verify_gfx942_kk_native_aliases(args, work, common, reference)
     verify_gfx942_kk_gridbased_aliases(args, work, common, reference)
     verify_gfx942_kn_source_swap(args, work, common, reference)
-    verify_gfx942_fragmented_kn(args, work, common, reference)
+    verify_gfx942_fragmented_catalog(args, work, common, reference)
 
 
 def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=False,
@@ -1189,32 +1189,62 @@ def verify_gfx942_kk_gridbased_aliases(args, work, full, reference):
                 raise ValueError(f"gfx942 GridBased K/K alias admitted {after!r}")
 
 
-def verify_gfx942_fragmented_kn(args, work, full, reference):
+def verify_gfx942_fragmented_catalog(args, work, full, reference):
     base = (full.split("Solutions:", 1)[0].replace("DestDataType: 0", "DestDataType: 4")
             .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
-            .replace("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 2")
             .replace("MIWaveTile: [1, 1]", "MIWaveTile: [1, 2]"))
     path = work / "gfx942-k1-fragmented-kn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     cases = (
-        (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208),
-        (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208),
-        (71, "0uR2vqVXSXUQ", "bf16", 64, 32, 64, 0, 0, 30208),
-        (73, "0uR2vqVXOtLP", "bf16", 64, 32, 64, 4, 0, 30208),
-        (1444, "0uR2vqb4ziYS", "f16", 16, 128, 64, 0, 0, 55424),
-        (1450, "0uR2vqb5jFvf", "f16", 16, 128, 64, 0, 0, 55424),
-        (1561, "0uR2vqb0Pi7P", "f16", 16, 128, 64, 0, 4, 55424),
-        (1658, "0uR2vqaz7zpm", "f16", 16, 128, 32, 0, 0, 27776),
-        (1000, "0uR2vqUrdPWg", "bf16", 16, 128, 64, 0, 0, 55424),
-        (1006, "0uR2vqUruoSX", "bf16", 16, 128, 64, 0, 0, 55424),
-        (1117, "0uR2vqUoA0Vy", "bf16", 16, 128, 64, 0, 4, 55424),
-        (1214, "0uR2vqUkQPhD", "bf16", 16, 128, 32, 0, 0, 27776),
+        (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True),
+        (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True),
+        (71, "0uR2vqVXSXUQ", "bf16", 64, 32, 64, 0, 0, 30208, 2, None, "kn", 8, True),
+        (73, "0uR2vqVXOtLP", "bf16", 64, 32, 64, 4, 0, 30208, 2, None, "kn", 8, True),
+        (1444, "0uR2vqb4ziYS", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
+        (1450, "0uR2vqb5jFvf", "f16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
+        (1561, "0uR2vqb0Pi7P", "f16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True),
+        (1658, "0uR2vqaz7zpm", "f16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True),
+        (1000, "0uR2vqUrdPWg", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
+        (1006, "0uR2vqUruoSX", "bf16", 16, 128, 64, 0, 0, 55424, 2, None, "kn", 8, True),
+        (1117, "0uR2vqUoA0Vy", "bf16", 16, 128, 64, 0, 4, 55424, 2, None, "kn", 8, True),
+        (1214, "0uR2vqUkQPhD", "bf16", 16, 128, 32, 0, 0, 27776, 2, None, "kn", 8, True),
+        (497, "0uR2vqbnAPfh", "f16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True),
+        (814, "0uR2vqbVO9nO", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True),
+        (896, "0uR2vqbRafIY", "f16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True),
+        (751, "0uR2vqbYbv91", "f16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True),
+        (813, "0uR2vqbV9CjI", "f16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True),
+        (53, "0uR2vqVZBLQO", "bf16", 64, 32, 128, 4, 0, 60416, 8, 1, "kn", 8, True),
+        (370, "0uR2vqVI5UMb", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kn", 8, True),
+        (452, "0uR2vqVDwUcy", "bf16", 64, 32, 128, 0, 0, 60416, 8, 1, "kn", 8, True),
+        (307, "0uR2vqVL86uZ", "bf16", 32, 64, 128, 0, 0, 61952, 8, 1, "kn", 8, True),
+        (369, "0uR2vqVI6Fi6", "bf16", 32, 64, 128, 0, 0, 61952, 8, 0, "kn", 8, True),
+        (125, "0uR2vqc8bWmB", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False),
+        (295, "0uR2vqby2OuY", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False),
+        (125, "0uR2vqd55edw", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kn", 8, False),
+        (295, "0uR2vqczaf7l", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kn", 8, False),
+        (119, "0uR2vqwW1tzq", "f16", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False),
+        (281, "0uR2vqwI49FG", "f16", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False),
+        (119, "0uR2vqy8cxev", "f32", 16, 128, 32, 0, 0, 27776, 2, 0, "kk", 4, False),
+        (281, "0uR2vqy4UQhf", "f32", 16, 128, 64, 0, 0, 55424, 4, 1, "kk", 8, False),
+        (803, "0uR2vqvfaYm9", "f16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True),
+        (359, "0uR2vqiBcpXf", "bf16", 64, 32, 128, 0, 0, 60416, 8, 0, "kk", 8, True),
     )
-    for index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b, lds in cases:
+    for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
+         lds, read_a, single_lds, axes, read_b, multiple_buffer) in cases:
         bf16 = precision == "bf16"
         header = (base.replace("DataType: 4", "DataType: 7").replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]")
                   if bf16 else base)
-        header = header.replace("DepthU: 64", f"DepthU: {depth}")
+        if precision == "f32":
+            header = header.replace("DestDataType: 4", "DestDataType: 0").replace(
+                "BetaOnlyUseBias: false", "BetaOnlyUseBias: true")
+        b_axis = "K" if axes == "kk" else "N"
+        b_indices = "[3, 1, 2]" if b_axis == "K" else "[1, 3, 2]"
+        header = (header.replace("DepthU: 64", f"DepthU: {depth}")
+                  .replace("GlobalReadVectorWidthA: 8", f"GlobalReadVectorWidthA: {read_a}")
+                  .replace("GlobalReadVectorWidthB: 8", f"GlobalReadVectorWidthB: {read_b}")
+                  .replace("IndexAssignmentsB: [1, 3, 2]", f"IndexAssignmentsB: {b_indices}"))
+        accumulation = "MultipleBuffer" if multiple_buffer else "null"
+        arch_vgpr = str(multiple_buffer).lower()
         workgroup_y = 256 // rows
         wave_group = f"[{rows // 16}, {columns // 32}]"
         fixture = header + f"""Solutions:
@@ -1226,26 +1256,28 @@ def verify_gfx942_fragmented_kn(args, work, full, reference):
   NumThreads: 256
   MIWaveGroup: {wave_group}
   SourceSwap: true
-  MIArchVgpr: true
+  MIArchVgpr: {arch_vgpr}
   NonTemporalA: {non_temporal_a}
   NonTemporalB: {non_temporal_b}
   StoreVectorWidth: 1
   ActivationFuncCall: true
-  _GlobalAccumulation: MultipleBuffer
+  _GlobalAccumulation: {accumulation}
   InternalSupportParams:
     SupportCustomStaggerU: true
     SupportCustomWGM: true
     SupportUserGSU: true
     UseUniversalArgs: true
 """
-        kind = "bbs" if bf16 else "hhs"
-        configuration = f"k1-{rows}x{columns}-mfma16-{kind}-k-n-depth{depth}"
+        if single_lds is not None:
+            fixture += f"  1LDSBuffer: {single_lds}\n"
+        kind = "bbs" if bf16 else "hhs" if precision == "f16" else "hss"
+        configuration = f"k1-{rows}x{columns}-mfma16-{kind}-k-{b_axis.lower()}-depth{depth}"
         path.write_text(fixture)
         row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
         if (row.get("status"), row.get("configuration"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis"),
-                row.get("workgroup_size"), row.get("depth_u")) != ("accepted", configuration, "K", "N", 256, depth):
-            raise ValueError(f"gfx942 fragmented K/N row {index} selected the wrong contract: {row!r}")
-        selected, named, refused = (work / f"gfx942-kn-fragmented-{index}-{arm}.s"
+                row.get("workgroup_size"), row.get("depth_u")) != ("accepted", configuration, "K", b_axis, 256, depth):
+            raise ValueError(f"gfx942 fragmented row {index} selected the wrong contract: {row!r}")
+        selected, named, refused = (work / f"gfx942-fragmented-{kind}-{axes}-{index}-{arm}.s"
                                     for arm in ("catalog", "named", "refused"))
         abi = ["--launch-abi", "standalone-v3", "--solution-index", str(index)]
         subprocess.run([*emit, selected, *abi], check=True)
@@ -1260,24 +1292,31 @@ def verify_gfx942_fragmented_kn(args, work, full, reference):
         for bad_abi in ("standalone-v3-104", "universal-v2"):
             failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
             if failed.returncode == 0 or refused.exists():
-                raise ValueError(f"gfx942 fragmented K/N row {index} admitted {bad_abi}")
+                raise ValueError(f"gfx942 fragmented row {index} admitted {bad_abi}")
         different_depth = 32 if depth == 64 else 64
-        for before, after in ((uid, "unsupported"),
+        mutations = ((uid, "unsupported"),
                               (f"WorkGroup: [{rows}, {workgroup_y}, 1]", f"WorkGroup: [{rows}, {2 * workgroup_y}, 1]"),
                               ("MIWaveTile: [1, 2]", "MIWaveTile: [1, 1]"),
-                              (f"MIWaveGroup: {wave_group}", "MIWaveGroup: [2, 2]"), ("NumThreads: 256", "NumThreads: 512"),
+                              (f"MIWaveGroup: {wave_group}", "MIWaveGroup: [1, 1]"), ("NumThreads: 256", "NumThreads: 512"),
                               ("WorkGroupMapping: 1", "WorkGroupMapping: 8"), ("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8"),
                               (f"DepthU: {depth}", f"DepthU: {different_depth}"),
                               ("StoreVectorWidth: 1", "StoreVectorWidth: 4"),
                               (f"NonTemporalA: {non_temporal_a}", "NonTemporalA: 2"),
-                              (f"NonTemporalB: {non_temporal_b}", "NonTemporalB: 2")):
+                              (f"NonTemporalB: {non_temporal_b}", "NonTemporalB: 2"),
+                              (f"GlobalReadVectorWidthA: {read_a}", "GlobalReadVectorWidthA: 1"),
+                              (f"GlobalReadVectorWidthB: {read_b}", "GlobalReadVectorWidthB: 1"),
+                              (f"MIArchVgpr: {arch_vgpr}", f"MIArchVgpr: {str(not multiple_buffer).lower()}"),
+                              (f"_GlobalAccumulation: {accumulation}", "_GlobalAccumulation: SingleBuffer"))
+        if single_lds is not None:
+            mutations += ((f"1LDSBuffer: {single_lds}", f"1LDSBuffer: {1 - single_lds}"),)
+        for before, after in mutations:
             path.write_text(fixture.replace(before, after))
             failed = subprocess.run([*emit, refused, *abi], capture_output=True)
             if failed.returncode == 0 or refused.exists():
-                raise ValueError(f"gfx942 fragmented K/N row {index} admitted {after!r}")
+                raise ValueError(f"gfx942 fragmented row {index} admitted {after!r}")
         denied = subprocess.run([*request, refused, "--depth-u", str(different_depth)], capture_output=True)
         if denied.returncode == 0 or refused.exists():
-            raise ValueError(f"gfx942 fragmented K/N name {configuration} admitted DepthU {different_depth}")
+            raise ValueError(f"gfx942 fragmented name {configuration} admitted DepthU {different_depth}")
 
 
 def verify_gfx942_kn_source_swap(args, work, full, reference):

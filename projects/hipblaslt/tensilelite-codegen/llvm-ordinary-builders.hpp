@@ -163,6 +163,7 @@ struct wmma_staging {
     unsigned tensor_b_depth = 0;
     unsigned tensor_b_panel_k = 0;
     llvm::Value* tensor_a_storage = nullptr;
+    bool tensor_depth_loop = false;
 };
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads,

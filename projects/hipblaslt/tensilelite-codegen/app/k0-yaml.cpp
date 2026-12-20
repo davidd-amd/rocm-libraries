@@ -72,7 +72,7 @@ struct k0_yaml_geometry {
     std::optional<std::vector<int>> space_filling;
     std::optional<int> stagger_shift;
     std::optional<int> stream_k_atomic, stream_k_xcc_mapping, store_width, non_temporal_a, non_temporal_b;
-    std::optional<int> vector_width_a, vector_width_b;
+    std::optional<int> vector_width_a, vector_width_b, single_lds_buffer;
     std::optional<bool> activation_func_call;
     std::optional<std::string> stream_k_reduction, tile_processing, work_assignment;
 };
@@ -315,9 +315,11 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("ActivationFuncCall", fields.activation_func_call);
         }
         const bool split_workspace_four = context && context->mode == tensilelite::app::catalog_mode::narrow_split_workspace_four;
-        if (gfx90a_grouped || stream_k || split_workspace_four ||
-            (gfx942 && context->mode == tensilelite::app::catalog_mode::grouped))
+        const bool gfx942_grouped = gfx942 && context->mode == tensilelite::app::catalog_mode::grouped;
+        if (gfx90a_grouped || stream_k || split_workspace_four || gfx942_grouped)
             io.mapOptional("StoreVectorWidth", fields.store_width);
+        if (gfx942_grouped)
+            io.mapOptional("1LDSBuffer", fields.single_lds_buffer);
         if (stream_k || split_workspace_four) {
             io.mapOptional("VectorWidthA", fields.vector_width_a);
             io.mapOptional("VectorWidthB", fields.vector_width_b);
@@ -1323,16 +1325,20 @@ struct gfx942_typed_source_row {
     kernel::contiguous_axis a = kernel::contiguous_axis::free;
     std::optional<gfx942_k1_native_alias> native_alias = std::nullopt;
     const named_k1_request* fixed_request = nullptr;
+    std::optional<int> source_single_lds_buffer = std::nullopt;
 };
 
-constexpr gfx942_typed_source_row gfx942_fragmented_kn_source(unsigned index, std::string_view uid,
-    const named_k1_request& request, gfx942_k1_native_alias native_alias) {
+constexpr gfx942_typed_source_row gfx942_fragmented_source(unsigned index, std::string_view uid,
+    const named_k1_request& request, gfx942_k1_native_alias native_alias,
+    std::array<int, 2> read_widths = {2, 8}, std::optional<int> source_single_lds_buffer = std::nullopt,
+    bool source_multiple_buffer = true) {
     const auto& config = *request.request.options;
     return {.index = index, .uid = uid, .cd = config.cd, .depth = static_cast<int>(config.depth_u),
-            .read_a = 2, .read_b = 8,
+            .read_a = read_widths[0], .read_b = read_widths[1],
             .macro_tile = {static_cast<int>(config.macro_tile[0]), static_cast<int>(config.macro_tile[1])},
-            .b = config.operands.b, .source_swap = true, .multiple_buffer_accumulation = true,
-            .a = config.operands.a, .native_alias = native_alias, .fixed_request = &request};
+            .b = config.operands.b, .source_swap = true, .multiple_buffer_accumulation = source_multiple_buffer,
+            .a = config.operands.a, .native_alias = native_alias, .fixed_request = &request,
+            .source_single_lds_buffer = source_single_lds_buffer};
 }
 
 const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& library,
@@ -1362,18 +1368,58 @@ const gfx942_typed_source_row* find_gfx942_typed_row(const k0_yaml_library& libr
         return nullptr;
     using gfx942_a_free_source_row = gfx942_typed_source_row;
     static constexpr gfx942_typed_source_row rows[]{
-        gfx942_fragmented_kn_source(515, "0uR2vqblQmDX", k1_gfx942_64x32_hhs_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(517, "0uR2vqblQ7jT", k1_gfx942_64x32_hhs_request, {true, 4, 0}),
-        gfx942_fragmented_kn_source(71, "0uR2vqVXSXUQ", k1_gfx942_64x32_bbs_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(73, "0uR2vqVXOtLP", k1_gfx942_64x32_bbs_request, {true, 4, 0}),
-        gfx942_fragmented_kn_source(1444, "0uR2vqb4ziYS", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(1450, "0uR2vqb5jFvf", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(1561, "0uR2vqb0Pi7P", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 4}),
-        gfx942_fragmented_kn_source(1658, "0uR2vqaz7zpm", k1_gfx942_16x128_hhs_depth32_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(1000, "0uR2vqUrdPWg", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(1006, "0uR2vqUruoSX", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 0}),
-        gfx942_fragmented_kn_source(1117, "0uR2vqUoA0Vy", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 4}),
-        gfx942_fragmented_kn_source(1214, "0uR2vqUkQPhD", k1_gfx942_16x128_bbs_depth32_request, {true, 0, 0}),
+        gfx942_fragmented_source(515, "0uR2vqblQmDX", k1_gfx942_64x32_hhs_request, {true, 0, 0}),
+        gfx942_fragmented_source(517, "0uR2vqblQ7jT", k1_gfx942_64x32_hhs_request, {true, 4, 0}),
+        gfx942_fragmented_source(71, "0uR2vqVXSXUQ", k1_gfx942_64x32_bbs_request, {true, 0, 0}),
+        gfx942_fragmented_source(73, "0uR2vqVXOtLP", k1_gfx942_64x32_bbs_request, {true, 4, 0}),
+        gfx942_fragmented_source(1444, "0uR2vqb4ziYS", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 0}),
+        gfx942_fragmented_source(1450, "0uR2vqb5jFvf", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 0}),
+        gfx942_fragmented_source(1561, "0uR2vqb0Pi7P", k1_gfx942_16x128_hhs_depth64_request, {true, 0, 4}),
+        gfx942_fragmented_source(1658, "0uR2vqaz7zpm", k1_gfx942_16x128_hhs_depth32_request, {true, 0, 0}),
+        gfx942_fragmented_source(1000, "0uR2vqUrdPWg", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 0}),
+        gfx942_fragmented_source(1006, "0uR2vqUruoSX", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 0}),
+        gfx942_fragmented_source(1117, "0uR2vqUoA0Vy", k1_gfx942_16x128_bbs_depth64_request, {true, 0, 4}),
+        gfx942_fragmented_source(1214, "0uR2vqUkQPhD", k1_gfx942_16x128_bbs_depth32_request, {true, 0, 0}),
+        gfx942_fragmented_source(497, "0uR2vqbnAPfh", k1_gfx942_64x32_hhs_depth128_request,
+                                    {true, 4, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(814, "0uR2vqbVO9nO", k1_gfx942_64x32_hhs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 0),
+        gfx942_fragmented_source(896, "0uR2vqbRafIY", k1_gfx942_64x32_hhs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(751, "0uR2vqbYbv91", k1_gfx942_32x64_hhs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(813, "0uR2vqbV9CjI", k1_gfx942_32x64_hhs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 0),
+        gfx942_fragmented_source(53, "0uR2vqVZBLQO", k1_gfx942_64x32_bbs_depth128_request,
+                                    {true, 4, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(370, "0uR2vqVI5UMb", k1_gfx942_64x32_bbs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 0),
+        gfx942_fragmented_source(452, "0uR2vqVDwUcy", k1_gfx942_64x32_bbs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(307, "0uR2vqVL86uZ", k1_gfx942_32x64_bbs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 1),
+        gfx942_fragmented_source(369, "0uR2vqVI6Fi6", k1_gfx942_32x64_bbs_depth128_request,
+                                    {true, 0, 0}, {8, 8}, 0),
+        gfx942_fragmented_source(125, "0uR2vqc8bWmB", k1_gfx942_16x128_hhs_depth32_request,
+                                 {false, 0, 0}, {2, 8}, 0, false),
+        gfx942_fragmented_source(295, "0uR2vqby2OuY", k1_gfx942_16x128_hhs_depth64_request,
+                                 {false, 0, 0}, {4, 8}, 1, false),
+        gfx942_fragmented_source(125, "0uR2vqd55edw", k1_gfx942_16x128_hss_kn_depth32_request,
+                                 {false, 0, 0}, {2, 8}, 0, false),
+        gfx942_fragmented_source(295, "0uR2vqczaf7l", k1_gfx942_16x128_hss_kn_depth64_request,
+                                 {false, 0, 0}, {4, 8}, 1, false),
+        gfx942_fragmented_source(119, "0uR2vqwW1tzq", k1_gfx942_16x128_hhs_kk_depth32_request,
+                                 {false, 0, 0}, {2, 4}, 0, false),
+        gfx942_fragmented_source(281, "0uR2vqwI49FG", k1_gfx942_16x128_hhs_kk_depth64_request,
+                                 {false, 0, 0}, {4, 8}, 1, false),
+        gfx942_fragmented_source(119, "0uR2vqy8cxev", k1_gfx942_16x128_hss_kk_depth32_request,
+                                 {false, 0, 0}, {2, 4}, 0, false),
+        gfx942_fragmented_source(281, "0uR2vqy4UQhf", k1_gfx942_16x128_hss_kk_depth64_request,
+                                 {false, 0, 0}, {4, 8}, 1, false),
+        gfx942_fragmented_source(803, "0uR2vqvfaYm9", k1_gfx942_64x32_hhs_kk_depth128_request,
+                                 {true, 0, 0}, {8, 8}, 0),
+        gfx942_fragmented_source(359, "0uR2vqiBcpXf", k1_gfx942_64x32_bbs_kk_depth128_request,
+                                 {true, 0, 0}, {8, 8}, 0),
         gfx942_typed_source_row{.index = 2083, .uid = "0uR2vquY0TjY", .cd = cd_format::f16,
             .depth = 128, .read_a = 8, .read_b = 8, .macro_tile = {16, 32},
             .b = kernel::contiguous_axis::reduction, .source_swap = true, .multiple_buffer_accumulation = true,
@@ -2538,6 +2584,10 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (fixed_gfx942_request &&
         required_geometry(selected.store_width, library.defaults.store_width, "StoreVectorWidth", name) != 1)
         throw std::runtime_error("Fixed gfx942 K1 profiles require source StoreVectorWidth: 1");
+    if (gfx942_typed && gfx942_typed->source_single_lds_buffer &&
+        required_geometry(selected.single_lds_buffer, library.defaults.single_lds_buffer, "1LDSBuffer", name) !=
+            *gfx942_typed->source_single_lds_buffer)
+        throw std::runtime_error("gfx942 K1 requires the verified source 1LDSBuffer setting");
     if (gfx942_typed && gfx942_typed->native_alias) {
         const auto& expected = *gfx942_typed->native_alias;
         const auto& defaults = library.defaults;

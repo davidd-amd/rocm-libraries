@@ -215,9 +215,15 @@ rows at DepthU128 reuse the K/K path for HHS and BBS. Both preserve
 the 144-byte launch contract and match the writer in packed and external
 replay. Four K/N 64×32 and eight K/N 16×128 rows reuse the shared
 fragment builder, including both FP16 and BF16. They bring the
-sampled census to 444 rows. Both LTO modes match the original
-packet and exact CPU results on both launch routes.
-[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md)
+sampled census to 444 rows. Ten more K/N DepthU128 rows reuse
+the same fragment builder in 64×32 and 32×64 orientations. The
+sampled census reaches 454 verified rows there. Ten further HHS,
+HSS and BBS rows use the same fragment geometry with source-specific
+accumulation and bank fields, taking the verified census to 464.
+The DepthU128 layouts fit within
+64 KiB of LDS, and both LTO modes match the original packet and
+exact CPU results on both launch routes.
+[GridBased K/K aliases](gfx942-k1-kk-gridbased.md) · [16×32 K/K](gfx942-k1-kk-16x32.md) · [64×32 K/N](gfx942-k1-kn-64x32.md) · [16×128 K/N](gfx942-k1-kn-16x128.md) · [DepthU128 64×32 and 32×64](gfx942-k1-kn-depth128-fragments.md) · [Bounded fragment cohort](gfx942-k1-bounded-fragments.md)
 [FP16 MultipleBuffer aliases](gfx942-k1-kn-hhs-mb.md) · [BF16 K/N](gfx942-k1-kn-bbs.md)
 [BF16 K/K WGM1](gfx942-k1-kk-bbs.md) · [BF16 K/K WGM8](gfx942-k1-bbs-wgm8.md) · [K/N aliases](gfx942-k1-kn-source-swap.md)
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
@@ -242,7 +248,7 @@ CPU replay matches the native launch metadata and outputs on packed
 and external routes for both LTO settings. One-bank LDS is also available
 as a named option for the two DepthU64 128×16 and 16×128 orientations.
 It removes 32 KiB of fixed LDS per workgroup and retains prefetch 2.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md) · [One-bank LDS](gfx90a-k1-single-lds.md) · [MI210 one-bank GPU comparison](gfx90a-k1-single-bank-lds-device.md)
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [Eight 128×32 aliases using four requests](gfx90a-k1-128x32-aliases.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md) · [One-bank LDS](gfx90a-k1-single-lds.md) · [MI210 one-bank GPU comparison](gfx90a-k1-single-bank-lds-device.md) · [64-bit LDS publication](gfx90a-k1-lds-write64.md)
 
 ## gfx1250 grouped GridBased
 
@@ -255,7 +261,7 @@ loads as the main cost in the current LLVM code. Three opt-in Tensor DMA
 settings progressively reuse B and then A and B across WMMA operations.
 The separate 192-workgroup K1024 fixture measures larger dispatches
 using the same writer image and launch routes.
-[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md) · [Tensor DMA CPU proof](gfx1250-gridbased-grouped-tensor-dma.md) · [192-workgroup CPU matrix](gfx1250-gridbased-grouped-throughput.md)
+[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md) · [Tensor DMA CPU proof](gfx1250-gridbased-grouped-tensor-dma.md) · [192-workgroup CPU matrix](gfx1250-gridbased-grouped-throughput.md) · [DepthU loop](gfx1250-gridbased-grouped-depth-loop.md)
 
 ## Grouped operand staging on gfx942
 

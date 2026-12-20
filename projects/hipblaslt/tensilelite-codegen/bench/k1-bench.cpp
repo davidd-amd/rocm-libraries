@@ -535,6 +535,15 @@ constexpr register128_comparison register128_four{
     "four", "twelve", "four-arm-12-round-cycle", k1_bench::register128_four_round_cycle,
     k1_bench::register128_four_round_cycle, k1_bench::register128_four_arm_at,
 };
+constexpr std::array mi210_lds_write64_names{"native", "default", "single-bank", "write64"};
+constexpr auto mi210_lds_write64_comparison = [] {
+    auto comparison = register128_four;
+    comparison.arms = mi210_lds_write64_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL SINGLE_BANK SINGLE_BANK_SYMBOL WRITE64 WRITE64_SYMBOL";
+    comparison.verify_timed_samples = true;
+    return comparison;
+}();
+
 constexpr register128_comparison register128_five{
     register128_five_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL A_ONLY A_ONLY_SYMBOL B_ONLY B_ONLY_SYMBOL AB AB_SYMBOL",
     "five", "twenty", "five-arm-20-round-cycle", k1_bench::register128_five_round_cycle,
@@ -674,6 +683,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-write64-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_lds_128x16, mi210_lds_write64_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-write64-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_lds_16x128, mi210_lds_write64_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-128x16")
         return run_register128(argc, argv, k1_bench::mi210_lds_128x16, mi210_lds_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-16x128")
