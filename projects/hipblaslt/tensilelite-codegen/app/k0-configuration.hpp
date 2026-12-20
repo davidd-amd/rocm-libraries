@@ -372,18 +372,28 @@ inline constexpr auto k0_stream_k_dynamic_split4_depth128_configuration =
 inline constexpr kernel::request k0_stream_k_dynamic_split4_depth128_request{
     kernel::target::gfx950,91,k0_stream_k_dynamic_split4_depth128_configuration};
 
-constexpr kernel::configuration stream_k_scalar_shape(unsigned rows) {
+constexpr kernel::configuration stream_k_split4_shape(
+    unsigned rows, kernel::stream_k_workspace_packing packing = kernel::stream_k_workspace_packing::scalar) {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.macro_tile[0] = rows;
     config.wave_fragments.rows = rows / 32;
+    config.workspace_packing = packing;
     return config;
 }
-inline constexpr auto k0_stream_k_split4_96x32_configuration = stream_k_scalar_shape(96);
-inline constexpr auto k0_stream_k_split4_32x32_configuration = stream_k_scalar_shape(32);
+inline constexpr auto k0_stream_k_split4_96x32_configuration = stream_k_split4_shape(96);
+inline constexpr auto k0_stream_k_split4_32x32_configuration = stream_k_split4_shape(32);
+inline constexpr auto k0_stream_k_split4_128x32_configuration =
+    stream_k_split4_shape(128, kernel::stream_k_workspace_packing::vector4);
+inline constexpr auto k0_stream_k_split4_64x32_configuration =
+    stream_k_split4_shape(64, kernel::stream_k_workspace_packing::vector2);
 inline constexpr kernel::request k0_stream_k_split4_96x32_request{
     kernel::target::gfx950,95,k0_stream_k_split4_96x32_configuration};
 inline constexpr kernel::request k0_stream_k_split4_32x32_request{
     kernel::target::gfx950,96,k0_stream_k_split4_32x32_configuration};
+inline constexpr kernel::request k0_stream_k_split4_128x32_request{
+    kernel::target::gfx950,97,k0_stream_k_split4_128x32_configuration};
+inline constexpr kernel::request k0_stream_k_split4_64x32_request{
+    kernel::target::gfx950,98,k0_stream_k_split4_64x32_configuration};
 
 inline constexpr auto k0_stream_k_split4_wide128_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;

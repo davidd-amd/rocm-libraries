@@ -935,11 +935,14 @@ void check_gfx950_stream_k_pair(const char* profile, const char* image, const ch
 void check_gfx950_stream_k_parts(const char* profile, const char* image, const char* symbol,
                                 bool rejected, bool mixed, unsigned partials, unsigned depth_u,
                                 bool profile_aligned = false,
-                                k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry)
+                                k0_bench::launch_geometry geometry = k0_bench::stream_k::geometry,
+                                bool workspace_markers = false)
 {
     namespace stream_k = tensilelite::stream_k;
     const unsigned elements = geometry.rows * geometry.columns;
     const unsigned m_fragments = geometry.rows / 32;
+    const unsigned workspace_width = geometry.rows == 128 ? 4 : geometry.rows == 64 ? 2 : 1;
+    const unsigned m_groups = m_fragments / workspace_width;
     constexpr std::uint64_t workspace_allocation = 0x900000;
     const unsigned front_guard = partials == 4 ? 32 : 0;
     const auto workspace_address = workspace_allocation + front_guard * sizeof(float);
@@ -1044,7 +1047,11 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
     constexpr fixture aligned_profile[]{
         {{"row162-aligned-profile", 320, 32, 1280, 1, 0, 0, 0, 0, 2, 0.5f}, 8},
     };
-    const auto cases = profile_aligned ? std::span<const fixture>(aligned_profile)
+    constexpr fixture marker_profile[]{
+        {{"vector-workspace-markers", 193, 35, 512, 2, 0, 4, 0, 0, 2, 0.5f}, 11},
+    };
+    const auto cases = workspace_markers ? std::span<const fixture>(marker_profile)
+        : profile_aligned ? std::span<const fixture>(aligned_profile)
         : mixed
         ? (rejected ? std::span<const fixture>(mixed_rejections) : std::span<const fixture>(mixed_cases))
         : depth_u == 64
@@ -1092,6 +1099,27 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
         };
         const auto half = [](float x) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(x)); };
         const auto fp32 = [](std::uint16_t x) { return static_cast<float>(std::bit_cast<_Float16>(x)); };
+        if (workspace_markers) {
+            // Two nonzero products encode row, column, batch and part in each exact FP32 sum.
+            std::ranges::fill(data.a, 0);
+            std::ranges::fill(data.b, 0);
+            for (unsigned part = 0; part < partials; ++part) {
+                const auto [begin, end] = block_range(part);
+                if (end - begin < 2)
+                    throw std::runtime_error("workspace markers require two K elements per part");
+                for (unsigned batch = 0; batch < args.batches; ++batch) {
+                    for (unsigned row = 0; row < args.m; ++row) {
+                        data.a[a_index(batch, row, begin)] = half(static_cast<float>(row + 1));
+                        data.a[a_index(batch, row, begin + 1)] = half(512);
+                    }
+                    for (unsigned col = 0; col < args.n; ++col) {
+                        data.b[b_index(batch, col, begin)] = half(1);
+                        data.b[b_index(batch, col, begin + 1)] =
+                            half(static_cast<float>(1 + col + 64 * (batch + args.batches * part)));
+                    }
+                }
+            }
+        }
         if (cancellation) {
             std::fill(data.a.begin(), data.a.end(), 0);
             std::fill(data.b.begin(), data.b.end(), 0);
@@ -1213,12 +1241,14 @@ void check_gfx950_stream_k_parts(const char* profile, const char* image, const c
                 const auto tile_row = tile % rows * geometry.rows;
                 const auto tile_col = tile / rows % columns * geometry.columns;
                 for (unsigned index = 0; index < elements; ++index) {
-                    const auto serial = index % geometry.threads;
-                    const auto ordinal = index / geometry.threads;
+                    const auto serial = index / workspace_width % geometry.threads;
+                    const auto ordinal = index / (geometry.threads * workspace_width);
                     const auto wave = serial / 64;
                     const auto lane = serial % 64;
-                    const auto row = tile_row + (wave % 2 + 2 * (ordinal % m_fragments)) * 16 + lane % 16;
-                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / m_fragments;
+                    const auto row = tile_row +
+                        ((wave % 2 + 2 * (ordinal % m_groups)) * 16 + lane % 16) * workspace_width +
+                        index % workspace_width;
+                    const auto col = tile_col + (wave / 2) * 16 + (lane / 16) * 4 + ordinal / m_groups;
                     if (!rejected && (row >= args.m || col >= args.n))
                         continue;
                     for (unsigned part = 0; part < partials; ++part) {
@@ -2891,8 +2921,10 @@ int main(int argc, char** argv)
         const auto stream_k_geometry = [](std::string_view rows) {
             auto geometry = k0_bench::stream_k::geometry;
             if (rows == "32") geometry.rows = 32;
+            else if (rows == "64") geometry.rows = 64;
             else if (rows == "96") geometry.rows = 96;
-            else throw std::invalid_argument("expected Stream-K tile rows 32 or 96");
+            else if (rows == "128") geometry.rows = 128;
+            else throw std::invalid_argument("expected Stream-K tile rows 32, 64, 96 or 128");
             return geometry;
         };
         if ((argc == 6 || argc == 7) && mode == "--gfx950-stream-k-epilogue") {
@@ -2907,7 +2939,8 @@ int main(int argc, char** argv)
             check_gfx950_stream_k_epilogue(argv[1], argv[2], argv[3], schedule, geometry);
             return 0;
         }
-        const bool four_part_shape = mode == "--gfx950-stream-k-split4-depth128" ||
+        const bool workspace_markers = mode == "--gfx950-stream-k-split4-depth128-workspace-markers";
+        const bool four_part_shape = workspace_markers || mode == "--gfx950-stream-k-split4-depth128" ||
             mode == "--gfx950-stream-k-split4-depth128-rejections";
         if ((argc == 5 || (argc == 6 && four_part_shape)) &&
                         (mode == "--gfx950-stream-k-split2" || mode == "--gfx950-stream-k-split2-rejections" ||
@@ -2926,7 +2959,8 @@ int main(int argc, char** argv)
                 : mode.find("-depth64") != mode.npos ? 64 : 32;
             const auto geometry = argc == 6 ? stream_k_geometry(argv[5]) : k0_bench::stream_k::geometry;
             check_gfx950_stream_k_parts(argv[1], argv[2], argv[3], mode.ends_with("-rejections"),
-                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"), geometry);
+                mode.starts_with("--gfx950-stream-k-mixed"), parts, depth, mode.ends_with("-profile"),
+                geometry, workspace_markers);
             return 0;
         }
         if (argc == 5 && (mode == "--gfx950-stream-k-dynamic" ||

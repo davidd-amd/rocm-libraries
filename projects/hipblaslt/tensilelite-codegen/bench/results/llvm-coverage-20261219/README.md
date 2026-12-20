@@ -8,7 +8,7 @@ targets. The results measure functional correctness in CPU replay.
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
 | gfx90a grouped source rows accepted in the pinned sample | 12 of 2,200 |
-| Explicit gfx950 Stream-K launch profiles | 17 |
+| Explicit gfx950 Stream-K launch profiles | 19 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
 storage layouts and schedules can generate separate binaries for one
@@ -22,7 +22,7 @@ legacy build with LLVM code generation disabled passed all 82 CTests.
 ## Coverage queue
 
 Start each cycle with the [shared branch workflow](../../../AGENTS.md).
-The last reviewed fork revision is `79809d93a08`. The latest MI350X
+The last reviewed fork revision is `2c248edc855`. The latest MI350X
 receipt measured only a small change from adding two-bank prefetch to
 128-bit staging on row 162. Keep that combination experimental while
 the next catalog batches add independently verified cases.
@@ -34,7 +34,8 @@ the next catalog batches add independently verified cases.
 | Done | gfx90a grouped HSS and HHS rows 86 and 90 | Four new selections reuse the K1 reduction and A-contiguous-along-M loaders at DepthU64. [Packed and external replay](gfx90a-k1-a-free-depth64.md) |
 | Done | gfx942 split-K HHS row 119 | Row 119 reuses two workspace planes with the compact 136-byte launch layout. [Workspace and converter replay](gfx942-k0-split-row119.md) |
 | Done | gfx950 Origami HSS T/T rows 170 and 181 | The two shapes share the scalar four-part builder and replay fixtures. [Smaller Stream-K tile results](gfx950-stream-k-rows170-181.md) |
-| Next local batch | gfx950 Origami HSS T/T rows 166 and 175 | Original writer replay confirms different workspace packing for these two vector widths. Extend the shared workspace addressing and verify the generated kernels on both widths, including identifiable M-edge coordinates. |
+| Done | gfx950 Origami HSS T/T rows 166 and 175 | The four-part builder shares workspace addressing for both packed layouts. [Original writer and LLVM marker replay](gfx950-stream-k-rows166-175.md) |
+| Next local batch | gfx950 HIP correctness for rows 31 and 111 | Reuse the row 162 device runner with the original and generated image symbols, DepthU32 or 64, and the verified all-split schedule. Compare workspace, output and guards before timing. |
 | Waiting on device | New catalog batches | Record correctness against the original library and CPU GEMM before timing the new rows. Pair candidate and original results on the same board and workload. |
 
 Track catalog selection, CPU replay, and hardware correctness with timing

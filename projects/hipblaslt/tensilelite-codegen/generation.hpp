@@ -20,6 +20,7 @@ enum class tile_schedule {
     stream_k_dynamic, stream_k_dynamic_pair, stream_k_dynamic_split, stream_k_dynamic_mixed
 };
 enum class stream_k_part_count : unsigned { two = 2, three = 3, four = 4 };
+enum class stream_k_workspace_packing : unsigned { scalar = 1, vector2 = 2, vector4 = 4 };
 enum class global_read_prefetch : unsigned { none = 0, next_block = 1, two_blocks_ahead = 2 };
 enum class llvm_scheduler { default_strategy, max_ilp, iterative_minreg };
 enum class lds_tail_staging { scalar, guarded, separate };
@@ -110,6 +111,7 @@ struct configuration {
     tile_schedule schedule = tile_schedule::ordinary;
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
+    stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
 };
 
 struct request {
@@ -134,6 +136,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.wave_fragments!=expected.wave_fragments) return "wave_fragments";
     if(actual.schedule!=expected.schedule) return "tile_schedule";
     if(actual.stream_k_parts!=expected.stream_k_parts) return "stream_k_parts";
+    if(actual.workspace_packing!=expected.workspace_packing) return "workspace_packing";
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {

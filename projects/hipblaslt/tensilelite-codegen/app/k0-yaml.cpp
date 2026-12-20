@@ -68,6 +68,7 @@ struct k0_yaml_geometry {
     std::optional<std::vector<int>> space_filling;
     std::optional<int> stagger_shift;
     std::optional<int> stream_k_atomic, stream_k_xcc_mapping, store_width, non_temporal_a, non_temporal_b;
+    std::optional<int> vector_width_a, vector_width_b;
     std::optional<bool> activation_func_call;
     std::optional<std::string> stream_k_reduction, tile_processing, work_assignment;
 };
@@ -247,6 +248,8 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_geometry> {
             io.mapOptional("TileProcessingStrategy", fields.tile_processing);
             io.mapOptional("WorkAssignment", fields.work_assignment);
             io.mapOptional("StoreVectorWidth", fields.store_width);
+            io.mapOptional("VectorWidthA", fields.vector_width_a);
+            io.mapOptional("VectorWidthB", fields.vector_width_b);
             io.mapOptional("NonTemporalA", fields.non_temporal_a);
             io.mapOptional("NonTemporalB", fields.non_temporal_b);
             io.mapOptional("ActivationFuncCall", fields.activation_func_call);
@@ -905,6 +908,10 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
                 &k0_stream_k_split4_96x32_request},
         profile{181, "0uR2gHqlkEgj", catalog_mode::stream_k_four, "k0-32x32-sk5-split4-depth128",
                 &k0_stream_k_split4_32x32_request},
+        profile{166, "0uR2gHqlOZJ0", catalog_mode::stream_k_four, "k0-128x32-sk5-split4-depth128",
+                &k0_stream_k_split4_128x32_request},
+        profile{175, "0uR2gHqmFjLY", catalog_mode::stream_k_four, "k0-64x32-sk5-split4-depth128",
+                &k0_stream_k_split4_64x32_request},
     };
     const auto match = std::ranges::find_if(profiles, [&](const auto& candidate) {
         return selected.index == candidate.index && selected.uid == candidate.uid &&
@@ -980,11 +987,14 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         !supplied(&geometry::custom_kernel).value_or("").empty())
         throw std::runtime_error("Stream-K row has an unverified v3 queue, workspace, or traversal contract");
 
+    const auto packing = static_cast<int>(config.workspace_packing);
     if (!field(&geometry::source_swap, "SourceSwap") ||
         !field(&geometry::activation_fused, "ActivationFused") ||
         supplied(&geometry::activation_func_call).value_or(false) ||
-        field(&geometry::global_write_width, "GlobalWriteVectorWidth") != 1 ||
-        field(&geometry::store_width, "StoreVectorWidth") != 1 ||
+        field(&geometry::global_write_width, "GlobalWriteVectorWidth") != packing ||
+        field(&geometry::store_width, "StoreVectorWidth") != packing ||
+        supplied(&geometry::vector_width_a).value_or(1) != packing ||
+        supplied(&geometry::vector_width_b).value_or(1) != 1 ||
         field(&geometry::m_multiple, "AssertFree0ElementMultiple") != 1 ||
         field(&geometry::n_multiple, "AssertFree1ElementMultiple") != 1 ||
         field(&geometry::k_multiple, "AssertSummationElementMultiple") != 1 ||
@@ -993,7 +1003,7 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
         field(&geometry::prefetch, "PrefetchGlobalRead") != 2 ||
         supplied(&geometry::non_temporal_a).value_or(0) != 0 ||
         supplied(&geometry::non_temporal_b).value_or(0) != 0)
-        throw std::runtime_error("Stream-K row requires the verified scalar workspace and prefetch-2 profile");
+        throw std::runtime_error("Stream-K row requires the verified workspace packing and prefetch-2 profile");
     return {match->name, *match->request};
 }
 
@@ -1219,6 +1229,8 @@ std::string inspect_catalog(const char* path, catalog_mode mode) {
             if (stream_k) {
                 row["stream_k_parts"] = static_cast<unsigned>(*config.stream_k_parts);
                 row["stream_k_schedule"] = "all-split";
+                if (config.workspace_packing != kernel::stream_k_workspace_packing::scalar)
+                    row["workspace_vector_width"] = static_cast<unsigned>(config.workspace_packing);
             }
             row["cd_format"] = cd;
             if (config.operands.preshuffled()) {

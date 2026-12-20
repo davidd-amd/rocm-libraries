@@ -364,6 +364,10 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     constexpr unsigned waves_per_axis = 2;
     constexpr unsigned fragment_elements = mfma_accumulator_elements;
     const auto fragments = config.wave_fragments.size();
+    const auto packing = static_cast<unsigned>(config.workspace_packing);
+    if (packing != 1 && (config.wave_fragments.columns != 1 || config.wave_fragments.rows != packing ||
+                         config.max_workgroup_size != wave_size * waves_per_axis * waves_per_axis))
+        throw std::invalid_argument("Packed Stream-K workspace requires one vector across the M fragments");
     // The writer interleaves row fragments across M waves. The shared traversal assigns each wave a contiguous strip.
     auto* lane = ir.CreateURem(workitem, ir.getInt32(wave_size));
     auto* wave = ir.CreateUDiv(workitem, ir.getInt32(wave_size));
@@ -372,12 +376,31 @@ llvm::Value* emit_stream_k_peer_workspace(ir_builder& ir, llvm::Value* workspace
     auto* wave_row = ir.CreateMul(wave_m, ir.getInt32(fragments));
     for (unsigned fragment = 0; fragment < fragments; ++fragment) {
         auto* row = ir.CreateAdd(wave_row, ir.getInt32(fragment));
-        auto* native_fragment = ir.CreateUDiv(row, ir.getInt32(waves_per_axis));
-        auto* native_wave = ir.CreateAdd(wave_n_base, ir.CreateURem(row, ir.getInt32(waves_per_axis)));
-        auto* native_serial = ir.CreateAdd(lane, ir.CreateMul(native_wave, ir.getInt32(wave_size)));
+        llvm::Value* native_fragment = nullptr;
+        llvm::Value* native_wave;
+        auto* native_lane = lane;
+        llvm::Value* packed_component = nullptr;
+        if (packing == 1) {
+            native_fragment = ir.CreateUDiv(row, ir.getInt32(waves_per_axis));
+            native_wave = ir.CreateAdd(wave_n_base, ir.CreateURem(row, ir.getInt32(waves_per_axis)));
+        } else {
+            constexpr unsigned matrix_rows = 16;
+            auto* lane_m = ir.CreateURem(lane, ir.getInt32(matrix_rows));
+            auto* logical_row = ir.CreateAdd(ir.CreateMul(row, ir.getInt32(matrix_rows)), lane_m);
+            auto* vector_row = ir.CreateUDiv(logical_row, ir.getInt32(packing));
+            native_wave = ir.CreateAdd(wave_n_base, ir.CreateUDiv(vector_row, ir.getInt32(matrix_rows)));
+            auto* lane_n_base = ir.CreateSub(lane, lane_m);
+            native_lane = ir.CreateAdd(lane_n_base, ir.CreateURem(vector_row, ir.getInt32(matrix_rows)));
+            packed_component = ir.CreateURem(logical_row, ir.getInt32(packing));
+        }
+        auto* native_serial = ir.CreateAdd(native_lane, ir.CreateMul(native_wave, ir.getInt32(wave_size)));
         for (unsigned element = 0; element < fragment_elements; ++element) {
-            auto* ordinal = ir.CreateAdd(native_fragment, ir.getInt32(element * fragments));
+            auto* ordinal = native_fragment
+                ? ir.CreateAdd(native_fragment, ir.getInt32(element * fragments))
+                : ir.getInt32(element);
             auto* offset = ir.CreateAdd(native_serial, ir.CreateMul(ordinal, ir.getInt32(config.max_workgroup_size)));
+            if (packed_component)
+                offset = ir.CreateAdd(ir.CreateMul(offset, ir.getInt32(packing)), packed_component);
             auto* address = ir.CreateGEP(ir.getFloatTy(), workspace, offset);
             auto* index = ir.getInt32(fragment * fragment_elements + element);
             auto* value = operation == peer_workspace_operation::read

@@ -1,7 +1,7 @@
 # Copyright Advanced Micro Devices, Inc., or its affiliates.
 # SPDX-License-Identifier: MIT
 
-# Fields from the pinned gfx950 HSS T/T Origami solutions 31, 111, 170 and 181 at 507324fffa5.
+# Fields from pinned gfx950 HSS T/T Origami solutions at 507324fffa5.
 ArchitectureName: gfx950
 LibraryType: Prediction
 ProblemType:
@@ -86,3 +86,21 @@ Solutions:
   MIWaveTile: [1, 1]
   DepthU: 128
   StaggerUStride: 256
+- SolutionIndex: 166
+  SolutionUID: 0uR2gHqlOZJ0
+  MacroTile0: 128
+  MIWaveTile: [4, 1]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthA: 4
+  GlobalWriteVectorWidth: 4
+  StoreVectorWidth: 4
+- SolutionIndex: 175
+  SolutionUID: 0uR2gHqmFjLY
+  MacroTile0: 64
+  MIWaveTile: [2, 1]
+  DepthU: 128
+  StaggerUStride: 256
+  VectorWidthA: 2
+  GlobalWriteVectorWidth: 2
+  StoreVectorWidth: 2

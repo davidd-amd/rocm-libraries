@@ -78,7 +78,10 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
         raise ValueError(f"{symbol} expected {len(expected)} argument records, got {len(metadata['args'])}")
     descriptor = kernel_descriptor(dump)
     if depth128:
-        compact_lds, padded_lds = {32: (4100, 4484), 96: (8196, 8836), 160: (12292, 13188)}[tile_rows]
+        compact_lds, padded_lds = {
+            32: (4100, 4484), 64: (6148, 6660), 96: (8196, 8836),
+            128: (10244, 11012), 160: (12292, 13188),
+        }[tile_rows]
         expected_lds = compact_lds if args.compact_lds else padded_lds
         if double_bank:
             expected_lds += 16384
@@ -152,6 +155,9 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160)
             subprocess.run([*runner, "--gfx950-stream-k-epilogue", profile, *geometry], check=True, env=env)
         if depth128 or profile in ("persistent", "tree-pair", "dynamic", "dynamic-pair", "split2", "mixed-split2", "split3", "split3-depth64"):
             subprocess.run([*runner, f"--gfx950-stream-k-{profile}-rejections", *geometry], check=True, env=env)
+        if tile_rows in (64, 128):
+            subprocess.run([*runner, "--gfx950-stream-k-split4-depth128-workspace-markers", *geometry],
+                           check=True, env=env)
 
 
 def verify_catalog_guard(args, work):
@@ -169,7 +175,8 @@ def verify_stream_k_catalog(args, work):
     profiles = {
         2: {31: "k0-160x32-sk5-split2"},
         3: {31: "k0-160x32-sk5-split3", 111: "k0-160x32-sk5-split3-depth64"},
-        4: {170: "k0-96x32-sk5-split4-depth128", 181: "k0-32x32-sk5-split4-depth128"},
+        4: {166: "k0-128x32-sk5-split4-depth128", 170: "k0-96x32-sk5-split4-depth128",
+            175: "k0-64x32-sk5-split4-depth128", 181: "k0-32x32-sk5-split4-depth128"},
     }
     for parts, expected in profiles.items():
         schedule = ["--stream-k-parts", str(parts)]
@@ -186,6 +193,9 @@ def verify_stream_k_catalog(args, work):
             }.items():
                 if accepted[index][name] != value:
                     raise ValueError(f"Stream-K row {index} reported {name}={accepted[index][name]}, expected {value}")
+            workspace_width = {166: 4, 175: 2}.get(index, 1)
+            if accepted[index].get("workspace_vector_width", 1) != workspace_width:
+                raise ValueError(f"Stream-K row {index} did not preserve workspace packing {workspace_width}")
             output = work / f"catalog-{index}-{parts}.s"
             subprocess.run([args.program, "--emit-k0-yaml", catalog, "--output", output,
                             "--solution-index", str(index), *schedule], check=True)
@@ -194,6 +204,9 @@ def verify_stream_k_catalog(args, work):
 
     altered = work / "origami-vector-store.yaml"
     altered.write_text(catalog.read_text().replace("StoreVectorWidth: 1", "StoreVectorWidth: 2"))
+    wrong_vector = work / "origami-wrong-vector-layout.yaml"
+    wrong_vector.write_text(catalog.read_text().replace("VectorWidthA: 4", "VectorWidthA: 1")
+                            .replace("VectorWidthA: 2", "VectorWidthA: 1"))
     rejected = work / "rejected.s"
     for fixture, options in (
         (catalog, ["--solution-index", "31"]),
@@ -204,6 +217,8 @@ def verify_stream_k_catalog(args, work):
         (altered, ["--solution-index", "31", "--stream-k-parts", "2"]),
         (altered, ["--solution-index", "170", "--stream-k-parts", "4"]),
         (altered, ["--solution-index", "181", "--stream-k-parts", "4"]),
+        (wrong_vector, ["--solution-index", "166", "--stream-k-parts", "4"]),
+        (wrong_vector, ["--solution-index", "175", "--stream-k-parts", "4"]),
     ):
         result = subprocess.run([args.program, "--emit-k0-yaml", fixture, "--output", rejected, *options],
                                 capture_output=True, text=True)
@@ -230,7 +245,7 @@ def main():
             verify_named_profile(args, work, profile)
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2"):
             verify_named_profile(args, work, "split4-depth128", experiment)
-        for tile_rows in (96, 32):
+        for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)
         verify_catalog_guard(args, work)
         verify_stream_k_catalog(args, work)
