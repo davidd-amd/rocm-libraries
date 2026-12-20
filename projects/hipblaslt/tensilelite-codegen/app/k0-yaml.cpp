@@ -48,7 +48,8 @@ struct k0_yaml_problem {
 
 struct k0_yaml_internal_support {
     std::optional<unsigned> version;
-    bool custom_stagger{}, custom_mapping{}, user_gsu{}, universal{}, use_sfc{};
+    std::optional<bool> custom_stagger, universal;
+    bool custom_mapping{}, user_gsu{}, use_sfc{};
 };
 
 struct k0_yaml_geometry {
@@ -181,10 +182,10 @@ template<> struct MappingTraits<tensilelite::app::k0_yaml_problem> {
 template<> struct MappingTraits<tensilelite::app::k0_yaml_internal_support> {
     static void mapping(IO& io, tensilelite::app::k0_yaml_internal_support& support) {
         io.mapOptional("KernArgsVersion", support.version);
-        io.mapOptional("SupportCustomStaggerU", support.custom_stagger, false);
+        io.mapOptional("SupportCustomStaggerU", support.custom_stagger);
         io.mapOptional("SupportCustomWGM", support.custom_mapping, false);
         io.mapOptional("SupportUserGSU", support.user_gsu, false);
-        io.mapOptional("UseUniversalArgs", support.universal, false);
+        io.mapOptional("UseUniversalArgs", support.universal);
         io.mapOptional("UseSFC", support.use_sfc, false);
     }
 };
@@ -695,13 +696,14 @@ void require_fp8_source(const k0_yaml_library& library, const k0_yaml_fields& se
 }
 
 enum class grouped_catalog_profile { gfx90a, gfx942_compact, gfx942_full_typed, gfx942_a_free };
+enum class grouped_catalog_schedule { ordinary, wgm8_stagger8 };
 
 void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0_yaml_geometry& defaults,
-                                      grouped_catalog_profile profile) {
+                                      grouped_catalog_profile profile, grouped_catalog_schedule schedule) {
     const bool gfx942 = profile != grouped_catalog_profile::gfx90a;
     const bool gfx942_compact = profile == grouped_catalog_profile::gfx942_compact;
     const auto name = gfx942_compact ? "gfx942 compact K1" : gfx942 ? "gfx942 full K1" : "gfx90a K1";
-    const auto mapping = gfx942 ? 1 : 8;
+    const auto mapping = gfx942 && schedule == grouped_catalog_schedule::ordinary ? 1 : 8;
     const auto m = required_geometry(selected.tile_m, defaults.tile_m, "MacroTile0", name);
     const auto n = required_geometry(selected.tile_n, defaults.tile_n, "MacroTile1", name);
     const bool small = gfx942 && n == 16 && (m == 16 || m == 32);
@@ -777,36 +779,39 @@ void require_grouped_catalog_geometry(const k0_yaml_geometry& selected, const k0
 }
 
 void require_grouped_catalog_source(const k0_yaml_library& library, const k0_yaml_geometry& selected,
-                                    grouped_catalog_profile profile, bool gfx942_grouped_bbs) {
+                                    grouped_catalog_profile profile, bool multiple_buffer_accumulation,
+                                    bool verified_a_free_source_swap, grouped_catalog_schedule schedule) {
     const auto& defaults = library.defaults;
     const bool gfx942 = profile != grouped_catalog_profile::gfx90a;
     const auto name = profile == grouped_catalog_profile::gfx942_compact ? "gfx942 compact K1" :
         gfx942 ? "gfx942 full K1" : "gfx90a K1";
     const auto type = gfx942 ? "FreeSize" : "GridBased";
-    const bool source_swap = !gfx942;
+    const bool source_swap = !gfx942 || verified_a_free_source_swap;
     const auto& support = selected.internal_support ? selected.internal_support : defaults.internal_support;
     const auto& curve = selected.space_filling ? selected.space_filling : defaults.space_filling;
-    if (library.library_type != type || (curve && !curve->empty()) ||
-        (support && (support->version.value_or(3) != 3 || !support->universal || !support->custom_mapping ||
-                     !support->user_gsu || support->use_sfc)))
+    const bool staggered = schedule == grouped_catalog_schedule::wgm8_stagger8;
+    if (library.library_type != type || (curve && !curve->empty()) || (staggered && !support) ||
+        (support && (support->version.value_or(3) != 3 || !support->universal.value_or(staggered) ||
+                     !support->custom_mapping || !support->user_gsu || support->use_sfc ||
+                     (staggered && !support->custom_stagger.value_or(true)))))
         throw std::runtime_error(std::string(name) + " requires the " + type + " v3 launch packet");
     const auto accumulation = selected.split_accumulation.value_or(defaults.split_accumulation.value_or(""));
-    const bool valid_accumulation = gfx942_grouped_bbs
+    const bool valid_accumulation = multiple_buffer_accumulation
         ? accumulation == "MultipleBuffer" : accumulation.empty() || accumulation == "null";
     if (required_geometry(selected.split_algorithm, defaults.split_algorithm, "GlobalSplitUAlgorithm", name) != "MultipleBuffer" ||
         !valid_accumulation ||
         required_geometry(selected.split_coalesced, defaults.split_coalesced, "GlobalSplitUCoalesced", name) ||
         required_geometry(selected.split_round_robin, defaults.split_round_robin,
                           "GlobalSplitUWorkGroupMappingRoundRobin", name) ||
-        required_geometry(selected.stagger, defaults.stagger, "StaggerU", name) != 0 ||
-        required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name) != 0 ||
+        required_geometry(selected.stagger, defaults.stagger, "StaggerU", name) != (staggered ? 8 : 0) ||
+        required_geometry(selected.stagger_stride, defaults.stagger_stride, "StaggerUStride", name) != (staggered ? 256 : 0) ||
         required_geometry(selected.stagger_mapping, defaults.stagger_mapping, "StaggerUMapping", name) != 1 ||
         selected.stagger_shift.value_or(defaults.stagger_shift.value_or(0)) != 0 ||
         required_geometry(selected.source_swap, defaults.source_swap, "SourceSwap", name) != source_swap ||
         !selected.custom_kernel.value_or(defaults.custom_kernel.value_or("")).empty() ||
         selected.adaptive_gsu.value_or(defaults.adaptive_gsu.value_or(0)) ||
         selected.adaptive_ntab.value_or(defaults.adaptive_ntab.value_or(0)))
-        throw std::runtime_error(std::string(name) + " requires the verified non-coalesced single-split schedule with stagger disabled");
+        throw std::runtime_error(std::string(name) + " requires the verified non-coalesced single-split schedule and stagger settings");
 }
 
 void require_gfx90a_mfma32_problem(const k0_yaml_problem& problem, const problem_contract& contract) {
@@ -945,8 +950,8 @@ void require_gfx942_narrow_source(const k0_yaml_library& library, const k0_yaml_
     const auto& support = required_geometry(selected.internal_support, defaults.internal_support,
                                             "InternalSupportParams", name);
     const auto& curve = selected.space_filling ? selected.space_filling : defaults.space_filling;
-    if (support.version.value_or(3) != 3 || !support.universal ||
-        !support.custom_stagger || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
+    if (support.version.value_or(3) != 3 || !support.universal.value_or(false) ||
+        !support.custom_stagger.value_or(false) || !support.custom_mapping || !support.user_gsu || support.use_sfc ||
         (curve && !curve->empty()) || !selected.universal_args.value_or(defaults.universal_args.value_or(true)))
         throw std::runtime_error(name + " requires the v3 mapping and stagger launch words");
 
@@ -1109,7 +1114,7 @@ catalog_request map_stream_k_solution(const k0_yaml_library& library, const k0_y
 
     const auto& support = field(&geometry::internal_support, "InternalSupportParams");
     const auto& curve = supplied(&geometry::space_filling);
-    if (support.version.value_or(3) != 3 || !support.universal || !support.custom_stagger ||
+    if (support.version.value_or(3) != 3 || !support.universal.value_or(false) || !support.custom_stagger.value_or(false) ||
         !support.custom_mapping || support.user_gsu || support.use_sfc || (curve && !curve->empty()) ||
         !supplied(&geometry::universal_args).value_or(true) ||
         field(&geometry::stream_k, "StreamK") != 5 ||
@@ -1164,6 +1169,9 @@ struct gfx942_a_free_source_row {
     int read_b;
     std::array<int, 2> macro_tile{16, 16};
     kernel::contiguous_axis b = kernel::contiguous_axis::free;
+    bool source_swap = false;
+    bool multiple_buffer_accumulation = false;
+    grouped_catalog_schedule schedule = grouped_catalog_schedule::ordinary;
 };
 
 const gfx942_a_free_source_row* find_gfx942_a_free_row(const k0_yaml_library& library,
@@ -1281,6 +1289,110 @@ const gfx942_a_free_source_row* find_gfx942_a_free_row(const k0_yaml_library& li
         gfx942_a_free_source_row{70, "0uR2vqRUAgob", cd_format::f32, 128, 8, 8, {32, 32}, kernel::contiguous_axis::reduction},
         gfx942_a_free_source_row{72, "0uR2vqRUUe8r", cd_format::f32, 128, 8, 8, {16, 64}, kernel::contiguous_axis::reduction},
         gfx942_a_free_source_row{73, "0uR2vqRUQr2U", cd_format::f32, 128, 1, 8, {16, 64}, kernel::contiguous_axis::reduction},
+        gfx942_a_free_source_row{88, "0uR2vqRSxy3E", cd_format::f32, 32, 1, 4, {16, 16}, kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{414, "0uR2vqOdaJb8", cd_format::f16, 128, 8, 8, {32, 32}, kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{586, "0uR2vqOUsIOo", cd_format::f16, 128, 8, 8, {32, 32}, kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1806, "0uR2vqNcainu", cd_format::f16, 128, 1, 8, {16, 64}, kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{87, "0uR2vqRTmYLw", cd_format::f32, 32, 8, 4, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{89, "0uR2vqRTbzvo", cd_format::f32, 32, 8, 4, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{90, "0uR2vqRTs33K", cd_format::f32, 32, 8, 2, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{94, "0uR2vqRSykYR", cd_format::f32, 32, 4, 4, {32, 32},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{106, "0uR2vqRTAXXD", cd_format::f32, 32, 2, 4, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{107, "0uR2vqRSrIBc", cd_format::f32, 32, 1, 4, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{256, "0uR2vqROyk2q", cd_format::f32, 64, 8, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{257, "0uR2vqROPaOj", cd_format::f32, 64, 1, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{258, "0uR2vqROoJOu", cd_format::f32, 64, 8, 8, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{259, "0uR2vqRNp6tR", cd_format::f32, 64, 8, 4, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{263, "0uR2vqRNEAN9", cd_format::f32, 64, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{275, "0uR2vqRNNSYu", cd_format::f32, 64, 4, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{276, "0uR2vqRNJsri", cd_format::f32, 64, 1, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{408, "0uR2vqRKp1qd", cd_format::f32, 128, 8, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{409, "0uR2vqRJqqDq", cd_format::f32, 128, 1, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{410, "0uR2vqRK7Zl6", cd_format::f32, 128, 8, 8, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{411, "0uR2vqRKXpgf", cd_format::f32, 128, 8, 8, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{414, "0uR2vqRKCjWV", cd_format::f32, 128, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{422, "0uR2vqRIj3XV", cd_format::f32, 128, 8, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{423, "0uR2vqRJI2u5", cd_format::f32, 128, 1, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{87, "0uR2vqOzBEev", cd_format::f16, 32, 8, 4, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{88, "0uR2vqOyUuAA", cd_format::f16, 32, 1, 4, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{89, "0uR2vqOyZyQx", cd_format::f16, 32, 8, 4, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{90, "0uR2vqOyYVZT", cd_format::f16, 32, 8, 2, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{94, "0uR2vqOxh7V6", cd_format::f16, 32, 4, 4, {32, 32},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{106, "0uR2vqOyMXeA", cd_format::f16, 32, 2, 4, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{107, "0uR2vqOyJsxr", cd_format::f16, 32, 1, 4, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{256, "0uR2vqOnOWwm", cd_format::f16, 64, 8, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{257, "0uR2vqOnaItY", cd_format::f16, 64, 1, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{258, "0uR2vqOo5BTC", cd_format::f16, 64, 8, 8, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{259, "0uR2vqOnTgf6", cd_format::f16, 64, 8, 4, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{263, "0uR2vqOntlBU", cd_format::f16, 64, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{275, "0uR2vqOmjSLa", cd_format::f16, 64, 4, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{276, "0uR2vqOmtYS3", cd_format::f16, 64, 1, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{408, "0uR2vqOe2DLO", cd_format::f16, 128, 8, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{409, "0uR2vqOeH5R8", cd_format::f16, 128, 1, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{410, "0uR2vqOebNDj", cd_format::f16, 128, 8, 8, {32, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{411, "0uR2vqOeIBmg", cd_format::f16, 128, 8, 8, {64, 16},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{422, "0uR2vqOdyB5p", cd_format::f16, 128, 8, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{423, "0uR2vqOdYGW8", cd_format::f16, 128, 1, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true},
+        gfx942_a_free_source_row{674, "0uR2vqOOvtl3", cd_format::f16, 128, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{676, "0uR2vqOOUc14", cd_format::f16, 128, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1740, "0uR2vqNdcgOx", cd_format::f16, 128, 8, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1809, "0uR2vqNcxXCK", cd_format::f16, 64, 1, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1810, "0uR2vqNdY57M", cd_format::f16, 64, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1811, "0uR2vqNdDxJ9", cd_format::f16, 128, 8, 8, {16, 64},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1817, "0uR2vqNbQ4Fv", cd_format::f16, 64, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true, true},
+        gfx942_a_free_source_row{1866, "0uR2vqNbCWOQ", cd_format::f16, 128, 8, 8, {32, 16},
+                                 kernel::contiguous_axis::reduction, true, true, grouped_catalog_schedule::wgm8_stagger8},
+        gfx942_a_free_source_row{1873, "0uR2vqNaxMcN", cd_format::f16, 128, 8, 8, {16, 16},
+                                 kernel::contiguous_axis::reduction, true, true, grouped_catalog_schedule::wgm8_stagger8},
+        gfx942_a_free_source_row{1879, "0uR2vqNaC1EC", cd_format::f16, 128, 8, 8, {32, 32},
+                                 kernel::contiguous_axis::reduction, true, true, grouped_catalog_schedule::wgm8_stagger8},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
         return candidate.index == selected.index && candidate.uid == selected.uid;
@@ -1398,8 +1510,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     const auto grouped_profile = gfx942_a_free ? grouped_catalog_profile::gfx942_a_free :
         gfx942_full_typed ? grouped_catalog_profile::gfx942_full_typed :
         gfx942_compact ? grouped_catalog_profile::gfx942_compact : grouped_catalog_profile::gfx90a;
+    const auto grouped_schedule = gfx942_a_free ? gfx942_a_free->schedule : grouped_catalog_schedule::ordinary;
     if (gfx90a_grouped || gfx942_compact || gfx942_full_typed)
-        require_grouped_catalog_geometry(selected, library.defaults, grouped_profile);
+        require_grouped_catalog_geometry(selected, library.defaults, grouped_profile, grouped_schedule);
     const bool gfx90a_grouped_hhs = gfx90a_grouped && contract->cd == kernel::cd_format::f16;
     const bool gfx90a_grouped_a_free = gfx90a_grouped &&
         contract->operands.a == kernel::contiguous_axis::free;
@@ -1410,7 +1523,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     if (gfx942_compact || gfx942_full_typed || (gfx90a_grouped &&
         (gfx90a_grouped_hhs || gfx90a_grouped_a_free || compact_grouped ||
          selected.depth_u.value_or(library.defaults.depth_u.value_or(0)) == 64)))
-        require_grouped_catalog_source(library, selected, grouped_profile, gfx942_grouped_bbs);
+        require_grouped_catalog_source(library, selected, grouped_profile,
+            gfx942_grouped_bbs || (gfx942_a_free && gfx942_a_free->multiple_buffer_accumulation),
+            gfx942_a_free && gfx942_a_free->source_swap, grouped_schedule);
     const bool preshuffled_a = contract && contract->operands.preshuffled();
     if (preshuffled_a &&
         (library.target->processor != kernel::target::gfx942 || !isa || global_split != 1 ||

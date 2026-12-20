@@ -663,9 +663,13 @@ def verify_gfx942_full_deep_catalog(args, work):
     verify_gfx942_bbs_catalog(args, work, common, reference)
     verify_gfx942_a_free_catalog(args, work, common, reference)
     verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True)
+    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True, source_swapped=True)
+    verify_gfx942_a_free_catalog(args, work, common, reference, b_reduction=True, source_swapped=True,
+                                 scheduled_swap=True)
 
 
-def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=False):
+def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=False,
+                                 source_swapped=False, scheduled_swap=False):
     common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
         ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-n", (
@@ -791,6 +795,32 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
             (16, 64, 64): ((4, 8), (1, 8)),
             (16, 64, 128): ((8, 8), (1, 8)),
         }
+    if source_swapped:
+        suffix = "am-bk-source-swap"
+        common = common.replace("SourceSwap: false", "SourceSwap: true")
+        rows = (
+            ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-k", ((32, 88, 6528, ("0uR2vqRSxy3E",)),)),
+            ((32, 32), "f16", "k1-32x32-mfma16-hhs-a-m-b-k", (
+                (128, 414, 51712, ("0uR2vqOdaJb8",)),
+                (128, 586, 51712, ("0uR2vqOUsIOo",)),
+            )),
+            ((16, 64), "f16", "k1-16x64-mfma16-hhs-a-m-b-k", ((128, 1806, 57600, ("0uR2vqNcainu",)),)),
+        )
+        b_k_widths = {
+            (16, 16, 32): ((1, 4),),
+            (32, 32, 128): ((8, 8),),
+            (16, 64, 128): ((1, 8),),
+        }
+    if scheduled_swap:
+        suffix = "am-bk-source-swap-wgm8"
+        common = common.replace("WorkGroupMapping: 1", "WorkGroupMapping: 8").replace(
+            "StaggerU: 0", "StaggerU: 8").replace("StaggerUStride: 0", "StaggerUStride: 256")
+        rows = (
+            ((32, 16), "f16", "k1-32x16-mfma16-hhs-a-m-b-k", ((128, 1866, 30208, ("0uR2vqNbCWOQ",)),)),
+            ((16, 16), "f16", "k1-16x16-mfma16-hhs-a-m-b-k", ((128, 1873, 25856, ("0uR2vqNaxMcN",)),)),
+            ((32, 32), "f16", "k1-32x32-mfma16-hhs-a-m-b-k", ((128, 1879, 51712, ("0uR2vqNaC1EC",)),)),
+        )
+        b_k_widths = {(32, 16, 128): ((8, 8),), (16, 16, 128): ((8, 8),), (32, 32, 128): ((8, 8),)}
     path = work / f"gfx942-k1-{suffix}.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
@@ -829,6 +859,13 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
 """
+                if scheduled_swap or (source_swapped and index in (586, 1806)):
+                    fixture += "  _GlobalAccumulation: MultipleBuffer\n"
+                if scheduled_swap:
+                    fixture += """  InternalSupportParams:
+    SupportCustomWGM: true
+    SupportUserGSU: true
+"""
                 path.write_text(fixture)
                 row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
                 if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
@@ -847,6 +884,24 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
                                       "--output", reject, "--depth-u", "256"], capture_output=True)
             if failure.returncode == 0 or reject.exists():
                 raise ValueError(f"gfx942 {suffix} admitted unverified DepthU256")
+        if scheduled_swap:
+            for changed in (
+                fixture.replace("WorkGroupMapping: 8", "WorkGroupMapping: 1"),
+                fixture.replace("StaggerU: 8", "StaggerU: 0"),
+                fixture.replace("StaggerUStride: 256", "StaggerUStride: 512"),
+                fixture + "    UseUniversalArgs: false\n",
+                fixture + "    SupportCustomStaggerU: false\n",
+                fixture + "    KernArgsVersion: 2\n",
+            ):
+                path.write_text(changed)
+                failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
+                if failure.returncode == 0 or reject.exists():
+                    raise ValueError(f"gfx942 {suffix} admitted changed schedule or host support")
+        if scheduled_swap or (source_swapped and index in (586, 1806)):
+            path.write_text(fixture.replace("_GlobalAccumulation: MultipleBuffer", "_GlobalAccumulation: null"))
+            failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)
+            if failure.returncode == 0 or reject.exists():
+                raise ValueError(f"gfx942 {suffix} admitted a different accumulation contract")
         for before, after in (
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
             (f"DepthU: {depth}", f"DepthU: {64 if depth == 128 else 128}"),
@@ -857,7 +912,8 @@ def verify_gfx942_a_free_catalog(args, work, full, reference, *, b_reduction=Fal
             (f"GlobalReadVectorWidthB: {read_b}", "GlobalReadVectorWidthB: 16"),
             ("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]") if b_reduction
                 else ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
-            ("SourceSwap: false", "SourceSwap: true"),
+            ("SourceSwap: true", "SourceSwap: false") if source_swapped
+                else ("SourceSwap: false", "SourceSwap: true"),
         ):
             path.write_text(fixture.replace(before, after))
             failure = subprocess.run([*emit, reject, *abi, *index_option], capture_output=True)

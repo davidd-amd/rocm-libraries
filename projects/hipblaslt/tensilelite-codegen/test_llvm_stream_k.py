@@ -4,6 +4,7 @@
 """Check the explicit gfx950 and gfx1250 Stream-K launch profiles."""
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -316,13 +317,39 @@ def verify_gfx1250_static_parallel_converter(args, work, profile):
                 subprocess.run([*main_launch, mode, image], check=True, env=env)
 
 
+GFX1250_STATIC_ROW39 = {
+    "row39-grid85-compact": "mixed_batched_kk",
+    "row39-grid128-compact": "whole_batched_kk",
+}
+
+
+def verify_gfx1250_row39_native(args, metadata, launch, fixture, env):
+    native = args.rocjitsu_native_main
+    pinned_hash = "d7c25db074169aabc4b4ed34d4c0bd7ccf162c3fa5a240b766b0d215a0e275e0"
+    if sha256(native.read_bytes()).hexdigest() != pinned_hash:
+        raise ValueError("row39 native main must be the pinned normalized gfx1250 code object")
+    notes = subprocess.check_output([args.llvm_readobj, "--notes", native], text=True)
+    pinned = metadata_contract(notes)
+    fields = ("kernarg_segment_size", "kernarg_segment_align", "wavefront_size", "max_flat_workgroup_size")
+    if (pinned["version"] != metadata["version"] or pinned["args"] != metadata["args"] or
+            any(pinned["kernel"][k] != metadata["kernel"][k] for k in fields)):
+        raise ValueError("row39 argument metadata differs from the pinned native main")
+    original = [*launch[:2], native, pinned["kernel"]["name"], fixture]
+    native_report = subprocess.check_output(original, text=True, env=env)
+    llvm_report = subprocess.check_output([*launch, fixture], text=True, env=env)
+    if llvm_report != native_report:
+        raise ValueError("row39 native main and LLVM replay receipts differ")
+    print(llvm_report, end="")
+
+
 def verify_gfx1250_static_partials(args, work, profile):
     target = "gfx1250"
     multi = GFX1250_STATIC_PARALLEL_TILES.get(profile.removesuffix("-kk"))
     tile = multi[0] if multi else ("32x32" if profile.endswith("-kk") else "64x32")
     configuration = f"k0-{tile}-wmma32-static-{'parallel-kk' if multi else profile}"
     symbol_suffix = f"parallel_{tile}_kk" if multi else profile.replace("-", "_")
-    symbol = "tensilelite_stream_k_static_wmma_" + symbol_suffix
+    row39 = profile in GFX1250_STATIC_ROW39
+    symbol = "tensilelite_stream_k_static_wmma_" + GFX1250_STATIC_ROW39.get(profile, symbol_suffix)
     command = [args.program, "--emit-config", configuration, "--target", target, "--output"]
     first, second = (work / f"{i}.s" for i in range(2))
     for source in (first, second):
@@ -351,7 +378,8 @@ def verify_gfx1250_static_partials(args, work, profile):
         raise ValueError(f"{configuration} changed the wave32 launch or descriptor")
     assembly = first.read_text()
     parallel = profile.startswith("parallel")
-    needs_peer_sync = not parallel and profile not in ("whole-batched-kk", "grid4096-batched-kk")
+    needs_peer_sync = not parallel and profile not in (
+        "whole-batched-kk", "grid4096-batched-kk", "row39-grid128-compact")
     instructions = ("v_wmma_f32_16x16x32_f16",)
     if not parallel:
         instructions += ("s_barrier_signal", "s_barrier_wait")
@@ -374,7 +402,13 @@ def verify_gfx1250_static_partials(args, work, profile):
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         fixture = "--gfx1250-static-row26" + ("-" + profile if profile != "pair" else "")
         modes = (fixture, fixture + "-reject")
-        if profile == "pair-kk":
+        if row39:
+            fixture = "--gfx1250-" + profile
+            modes = (fixture, fixture + "-reject")
+            if args.rocjitsu_native_main:
+                verify_gfx1250_row39_native(args, metadata, launch, fixture, env)
+                modes = (fixture + "-reject",)
+        elif profile == "pair-kk":
             modes = ("--gfx1250-static-row246", "--gfx1250-static-row246-reject")
         elif profile == "cross-tile-kk":
             base = "--gfx1250-static-row246-cross-tile"
@@ -634,7 +668,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compact-lds", action="store_true", help="Expect unpadded K0 LDS staging.")
     static_profile = parser.add_mutually_exclusive_group()
-    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-k4097-kk", "parallel12-k6145-kk", "parallel16-k8193-kk", "parallel17-k8641-kk", "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter", "parallel-k4097-converter", "parallel12-k6145-converter", "parallel16-k8193-converter", "parallel17-k8641-converter"):
+    for profile in ("pair", "three", "cross-tile", "cross-tile-tails", "mixed-whole", "pair-kk", "cross-tile-kk", "cross-tile-tails-kk", "mixed-whole-kk", "mixed-batched-kk", "whole-batched-kk", "grid96-batched-kk", "grid4096-batched-kk", "parallel-kk", "parallel12-kk", "parallel16-kk", "parallel64-kk", "parallel96-kk", "parallel63-kk", "parallel63x33-kk", "parallel-k4097-kk", "parallel12-k6145-kk", "parallel16-k8193-kk", "parallel17-k8641-kk", *GFX1250_STATIC_ROW39, "parallel-converter", "parallel16-converter", "parallel64-converter", "parallel96-converter", "parallel63-converter", "parallel63x33-converter", "parallel-k4097-converter", "parallel12-k6145-converter", "parallel16-k8193-converter", "parallel17-k8641-converter"):
         static_profile.add_argument("--gfx1250-static-" + profile, action="store_const",
                                     const=profile, dest="gfx1250_static_profile")
     for name in ("program", "llvm-mc", "llvm-readobj"):
@@ -642,10 +676,13 @@ def main():
     for name in ("rocjitsu-runner", "rocjitsu-config", "ld-lld"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--rocjitsu-converter", type=Path)
+    parser.add_argument("--rocjitsu-native-main", type=Path)
     args = parser.parse_args()
     replay = (args.rocjitsu_runner, args.rocjitsu_config, args.ld_lld)
     if any(replay) and not all(replay):
         parser.error("rocJitsu replay requires a runner, a simulator configuration and LLD")
+    if args.rocjitsu_native_main and (not all(replay) or args.gfx1250_static_profile not in GFX1250_STATIC_ROW39):
+        parser.error("the pinned gfx1250 main requires a row39 replay profile")
     with TemporaryDirectory(prefix="tl-gfx950-stream-k-") as directory:
         work = Path(directory)
         if args.gfx1250_static_profile:

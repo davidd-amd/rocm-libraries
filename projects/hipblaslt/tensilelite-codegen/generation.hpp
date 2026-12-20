@@ -133,6 +133,7 @@ struct static_stream_k_extent {
     unsigned workgroups = 2;
     std::optional<static_stream_k_divider> packet_divider{};
     unsigned tile_columns = 1;
+    bool compact_batch_strides = false;
 
     constexpr unsigned tile_rows() const { return tiles / tile_columns; }
     constexpr unsigned splits_per_tile() const { return workgroups / tiles; }

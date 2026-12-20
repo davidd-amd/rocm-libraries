@@ -4,6 +4,7 @@
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 #include "gfx1250-row246-inputs.hpp"
+#include "gfx1250-row39-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "k1-catalog-inputs.hpp"
 
@@ -2624,6 +2625,7 @@ struct grouped_replay_options {
     bool poison_compact_optional = true;
     k1_bench::argument_packet packet = k1_bench::argument_packet::full;
     matrix_storage narrow_bias = matrix_storage::f16;
+    std::uint32_t stagger_word = 0;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2703,6 +2705,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     if (unsupported_split)
         packet.gsu = 2;
     packet.mapping = options.workgroup_word;
+    packet.gsu |= options.stagger_word << 16;
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
     if (options.mapping) {
@@ -3928,12 +3931,96 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
     }
 }
 
+void check_gfx1250_row39(const char* profile, const char* image, const char* symbol,
+                         k0_bench::gfx1250_row39::launch route, bool reject) {
+    namespace row = k0_bench::gfx1250_row39;
+    constexpr std::uint64_t workspace_base = 0x900000, flags_base = 0x800000;
+    constexpr std::uint64_t input_a = 0x10000000, input_b = 0x18000000;
+    constexpr std::uint64_t input_c = 0x20000000, output_d = 0x24000000;
+    constexpr auto d_start = output_d + row::guards * sizeof(std::uint16_t);
+    const auto args = row::arguments(input_a, input_b, input_c, d_start);
+    const std::vector<std::uint16_t> d(row::batches * row::matrix + 2 * row::guards,
+                                      k0_bench::encode_narrow(row::poison, row::format));
+    simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+        upload(std::as_bytes(std::span(d)), output_d);
+        const auto run = [&](const auto& packet_args) {
+            const auto packet = route.packet(packet_args, flags_base, workspace_base);
+            dispatch({image, symbol, route.grid, row::threads, packet});
+        };
+        const auto check_d = [&](bool expect_output) {
+            for (unsigned slot = 0; slot < d.size(); ++slot) {
+                const auto expected = expect_output ? row::expected_d(slot) : row::poison;
+                if (read_output(read, output_d + sizeof(std::uint16_t) * slot, row::format) != expected)
+                    throw std::runtime_error("row39 D cell " + std::to_string(slot) + " did not match the oracle");
+            }
+        };
+        if (reject) {
+            for (const auto field : {&k0_bench::launch_args::batch_a, &k0_bench::launch_args::batch_b,
+                                     &k0_bench::launch_args::batch_c, &k0_bench::launch_args::batch_d}) {
+                auto invalid = args;
+                ++(invalid.*field);
+                run(invalid);
+            }
+            auto invalid = args;
+            invalid.batch_b = 32 * row::k;
+            invalid.batch_c = invalid.batch_d = row::tile;
+            run(invalid);
+            invalid = args;
+            invalid.n = 32;
+            run(invalid);
+            invalid = args;
+            --invalid.batches;
+            run(invalid);
+            check_d(false);
+            return;
+        }
+        const row::fixture data;
+        upload(std::as_bytes(std::span(data.a)), input_a);
+        upload(std::as_bytes(std::span(data.b)), input_b);
+        upload(std::as_bytes(std::span(data.c)), input_c);
+        const std::vector<float> workspace(route.grid * row::tile + row::guards, row::poison);
+        std::vector<std::uint32_t> flags(route.grid + row::guards, row::flag_canary);
+        std::fill_n(flags.begin(), route.grid, 0);
+        if (route.reads_peers) {
+            upload(std::as_bytes(std::span(workspace)), workspace_base);
+            upload(std::as_bytes(std::span(flags)), flags_base);
+        }
+        run(args);
+        check_d(true);
+        if (route.reads_peers) {
+            for (unsigned slot = 0; slot < workspace.size(); ++slot)
+                if (read(workspace_base + sizeof(float) * slot) != row::expected_workspace(route, slot))
+                    throw std::runtime_error("row39 FP32 workspace slot " + std::to_string(slot) + " did not match the oracle");
+            for (unsigned slot = 0; slot < flags.size(); ++slot)
+                if (std::bit_cast<std::uint32_t>(read(flags_base + sizeof(std::uint32_t) * slot)) != flags[slot])
+                    throw std::runtime_error("row39 flag " + std::to_string(slot) + " was not reset or touched a guard");
+        }
+    }, ROCJITSU_CODE_TARGET_GFX1250, false, 60000000);
+    std::cout << "row39 compact grid " << route.grid;
+    if (reject)
+        std::cout << " rejected invalid pitches, N and batch count with inputs unmapped and D untouched\n";
+    else
+        std::cout << " matched 196608 D cells and guards, "
+                  << (route.reads_peers ? "116736 written FP32 peer slots and reset flags" : "unmapped peer buffers") << '\n';
+}
+
 }
 
 int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (argc == 5) {
+            namespace row = k0_bench::gfx1250_row39;
+            const bool reject = command.ends_with("-reject");
+            const auto mode = reject ? command.substr(0, command.size() - 7) : command;
+            if (mode == "--gfx1250-row39-grid85-compact" || mode == "--gfx1250-row39-grid128-compact") {
+                const auto route = mode == "--gfx1250-row39-grid85-compact" ? row::tree : row::whole;
+                check_gfx1250_row39(argv[1], argv[2], argv[3], route, reject);
+                return 0;
+            }
+        }
+
         if (argc == 5) {
             const bool reject = command.ends_with("-reject");
             const auto mode = reject ? command.substr(0, command.size() - 7) : command;
@@ -4410,6 +4497,53 @@ int main(int argc, char** argv)
                  .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
             return 0;
         }
+        if ((mode == "--gfx942-k1-source-swap" || mode == "--gfx942-k1-source-swap-wgm8" ||
+             mode == "--gfx942-k1-source-swap-stagger8") &&
+            (argc == 8 || argc == 9)) {
+            const bool wgm8 = mode != "--gfx942-k1-source-swap";
+            const std::string_view cd = argv[5];
+            const std::string_view depth_option = argv[6];
+            const auto tile = k1_replay_tile(argv[7], true);
+            const bool padded = argc == 9 && std::string_view(argv[8]) == "writer-slack";
+            if ((cd != "f16" && cd != "f32") || (argc == 9 && !padded) ||
+                (depth_option != "32" && depth_option != "64" && depth_option != "128"))
+                throw std::invalid_argument("expected --gfx942-k1-source-swap f16|f32 32|64|128 TILE [writer-slack]");
+            const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
+            const auto [m, n] = tile;
+            std::array workloads{
+                k0_bench::workload{"A-M/B-K asymmetric edge", m + 3, n + 5, depth + 1, 2, 1, 3, 0, 0, -0.5f, 0.5f},
+                k0_bench::workload{"A-M/B-K asymmetric tail", m + 1, n - 3, 2 * depth + 3, 1, 5, 2, 0, 0, 0.25f, -0.5f},
+                k0_bench::workload{"A-M/B-K asymmetric strides", m - 1, n + 7, depth - 1, 1, 2, 5, 0, 0, 0.5f, 0.25f},
+            };
+            if (wgm8) {
+                workloads[0].m = 2 * m + 3;
+                workloads[0].n = 9 * n + 5;
+                workloads[0].batches = 1;
+                workloads[1].k = 12 * depth + 3;
+                workloads[2].batches = 2;
+            }
+            const auto padding = padded ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
+            const grouped_replay_options options{
+                .mode = grouped_case::mixed_epilogues, .high_addresses = true, .tile = tile,
+                .target = ROCJITSU_CODE_TARGET_GFX942, .operands = parse_operand_layout("a-free-b-k"),
+                .output = parse_precision("f16", cd).output, .workgroup_word = (wgm8 ? 8u | (k1_bench::gfx942_mi300x_compute_units << 22) : 1u)
+                    | (1u << 16),
+                .verify_record_workspace = true, .operand_padding = padding, .verify_output_bytes = true,
+                .stagger_word = mode == "--gfx942-k1-source-swap-stagger8" ? (8u | (1u << 13)) : 0u
+            };
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
+                if (wgm8) {
+                    auto prefix = options;
+                    prefix.mapping = grouped_mapping{7, 8, {1, 0}};
+                    check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
+                }
+                auto fault = options;
+                fault.mode = grouped_case::wrong_second_a;
+                check_grouped(argv[1], argv[2], argv[3], std::span{workloads}.first(2), route, fault);
+            }
+            return 0;
+        }
         if ((mode == "--gfx942-k1-am-bn" || mode == "--gfx942-k1-am-bk") && argc >= 6 && argc <= 9) {
             const std::string_view output = argv[5];
             const bool writer_slack = std::string_view(argv[argc - 1]) == "writer-slack";
@@ -4856,7 +4990,8 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
+                "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8 CD DEPTH TILE [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

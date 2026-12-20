@@ -344,6 +344,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     const auto total_rows = rows * config.macro_tile[0];
     const auto total_columns = (parallel ? extent.tile_columns : 1) * config.macro_tile[1];
     const auto parallel_matrix = parallel ? extent.parallel_matrix(config.macro_tile) : config.macro_tile;
+    const auto compact_batch_columns = extent.compact_batch_strides ? extent.tail_columns : std::nullopt;
     const auto full_k = config.depth_u * blocks;
     const auto load_slot = [&](const codegen::Slot& slot, llvm::Type* type) {
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot.offset));
@@ -379,7 +380,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
              parallel ? match(args.size.m, ir.getInt32(parallel_matrix[0]))
                  : matches_extent(args.size.m, total_rows, extent.edge_rows),
-             parallel ? match(args.size.n, ir.getInt32(parallel_matrix[1]))
+             parallel || compact_batch_columns
+                 ? match(args.size.n, ir.getInt32(compact_batch_columns.value_or(parallel_matrix[1])))
                  : matches_extent(args.size.n, total_columns, extent.tail_columns),
              parallel ? match(args.size.k, ir.getInt32(extent.tail_k.value_or(full_k)))
                  : matches_extent(args.size.k, full_k, extent.tail_k),
@@ -416,7 +418,8 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              })
             valid = ir.CreateAnd(valid, condition);
         if (batched || parallel) {
-            const auto [m, n] = parallel_matrix;
+            const auto [m, tile_n] = parallel_matrix;
+            const auto n = compact_batch_columns.value_or(tile_n);
             for (auto* condition : {
                      match(args.a.batch_stride, allow_dense_tail_strides
                          ? ir.CreateMul(args.a.stride, ir.getInt32(m)) : ir.getInt32(m * full_k)),

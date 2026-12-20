@@ -75,6 +75,12 @@ and FP32 workspace. The two-tile case also verifies a workgroup that
 publishes a partial for its first tile and owns its next tile.
 [One-wave layouts](gfx1250-one-wave.md) · [Two workgroups](gfx1250-static-row26.md) · [Three workgroups](gfx1250-static-row26-three.md) · [Two output tiles](gfx1250-static-row26-cross-tile.md) · [K and N tails](gfx1250-static-row26-tails.md) · [Whole and split tiles](gfx1250-static-row26-mixed-whole.md)
 
+The exact gfx1250 Equality row 39 uses M64 N24, 128 batches
+and K192. The named compact profiles reuse the same mapper for
+both the grid85 peer-workspace route and the grid128 whole-tile
+route. Native and LLVM match all 196,608 FP16 outputs on each
+route. [Compact row 39 and launch packets](gfx1250-static-row39-compact.md)
+
 The 32×32 K/K row 246 reuses the same StaticGrid scheduler, WMMA
 reduction and peer fold. Its native workspace is stored by component
 across all 128 threads. The same table defines CLI help, dispatch and
@@ -175,7 +181,12 @@ reduction, with B contiguous in K and an explicit C/D type.
 They increase the pinned census to 173. Both native CPU routes
 and the launch metadata match in each LTO build. The next 38 use
 the same builders at five tile geometries and three depths. The
-census now admits 211 rows.
+census reaches 211 rows at that stage. Fifty-four more native
+rows differ in SourceSwap or workgroup scheduling and emit
+existing LLVM programs byte for byte. They raise the census
+to 265, covering 96 A-M/B-K rows with 30 configurations per
+LTO build.
+[First SourceSwap aliases](gfx942-k1-source-swap.md) · [WGM8 aliases](gfx942-k1-source-swap-wgm8.md) · [Remaining WGM1 aliases](gfx942-k1-source-swap-rest.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 
 ## Grouped operand staging on gfx942

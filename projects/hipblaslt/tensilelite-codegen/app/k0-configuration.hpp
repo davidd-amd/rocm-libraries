@@ -741,6 +741,22 @@ inline constexpr auto k0_32x32_wmma32_static_grid4096_batched_kk_configuration =
 inline constexpr kernel::request k0_32x32_wmma32_static_grid4096_batched_kk_request{
     kernel::target::gfx1250, 30, k0_32x32_wmma32_static_grid4096_batched_kk_configuration};
 
+constexpr auto k0_64x32_wmma32_static_row39_configuration(unsigned workgroups, bool compact_batch_strides = false) {
+    auto config = k0_64x32_wmma32_static_cross_tile_configuration;
+    config.static_stream_k = {.tiles = 128, .tail_columns = 24, .strided_batches = 128,
+                              .blocks_per_tile = 3, .workgroups = workgroups,
+                              .compact_batch_strides = compact_batch_strides};
+    return config;
+}
+inline constexpr kernel::request k0_64x32_wmma32_static_row39_grid85_padded_request{
+    kernel::target::gfx1250, 42, k0_64x32_wmma32_static_row39_configuration(85)};
+inline constexpr kernel::request k0_64x32_wmma32_static_row39_grid128_padded_request{
+    kernel::target::gfx1250, 43, k0_64x32_wmma32_static_row39_configuration(128)};
+inline constexpr kernel::request k0_64x32_wmma32_static_row39_grid85_compact_request{
+    kernel::target::gfx1250, 44, k0_64x32_wmma32_static_row39_configuration(85, true)};
+inline constexpr kernel::request k0_64x32_wmma32_static_row39_grid128_compact_request{
+    kernel::target::gfx1250, 45, k0_64x32_wmma32_static_row39_configuration(128, true)};
+
 constexpr auto k0_static_parallel_configuration(unsigned blocks, unsigned splits,
                                                  kernel::static_stream_k_divider divider,
                                                  std::array<unsigned, 2> tile_grid = {1, 1}) {
@@ -849,6 +865,14 @@ inline constexpr std::array k0_gfx1250_static_requests{
         k0_32x32_wmma32_static_grid96_batched_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-grid4096-batched-kk",
         k0_32x32_wmma32_static_grid4096_batched_kk_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-row39-grid85-padded",
+        k0_64x32_wmma32_static_row39_grid85_padded_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-row39-grid128-padded",
+        k0_64x32_wmma32_static_row39_grid128_padded_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-row39-grid85-compact",
+        k0_64x32_wmma32_static_row39_grid85_compact_request},
+    named_static_grid_request{"k0-64x32-wmma32-static-row39-grid128-compact",
+        k0_64x32_wmma32_static_row39_grid128_compact_request},
     named_static_grid_request{"k0-32x32-wmma32-static-parallel-kk",
         k0_32x32_wmma32_static_parallel_kk_request},
     named_static_grid_request{"k0-32x32-wmma32-static-parallel12-kk",
