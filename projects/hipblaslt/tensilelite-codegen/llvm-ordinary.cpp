@@ -1217,17 +1217,21 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         const bool b_contiguous_k = config.operands == kernel::operand_layout{reduction, reduction};
         const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
         const bool depth_loop = overlap || tensor_dma == grouped_tensor_dma::ab_depth_loop;
-        const bool kn_hss = config.operands == kernel::operand_layout{}
-            && config.epilogue == kernel::epilogue_fields::scale_bias_activation;
-        const bool kk_hss = depth_loop && b_contiguous_k && config.epilogue == kernel::epilogue_fields::device_alpha;
+        const bool host_alpha = config.epilogue == kernel::epilogue_fields::scale_bias_activation;
+        const bool fp32_output = config.cd == kernel::cd_format::f32;
+        const bool kn_hss = fp32_output && config.operands == kernel::operand_layout{} && host_alpha;
+        const bool kk_hss = fp32_output && depth_loop && b_contiguous_k
+            && config.epilogue == kernel::epilogue_fields::device_alpha;
+        const bool hhs = config.cd == kernel::cd_format::f16 && tensor_dma == grouped_tensor_dma::ab_depth_loop
+            && host_alpha && (config.operands == kernel::operand_layout{} || b_contiguous_k);
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split
             || config.depth_u != 256 || config.macro_tile != std::array{32u, 32u}
-            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss)
-            || config.ab != kernel::ab_format::f16 || config.cd != kernel::cd_format::f32
+            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss && !hhs)
+            || config.ab != kernel::ab_format::f16
             || wave32_staging.wide_a || wave32_staging.b.active())
-            throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped HSS request");
+            throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped request");
 
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
         const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;

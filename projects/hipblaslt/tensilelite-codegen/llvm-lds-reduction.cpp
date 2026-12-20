@@ -145,6 +145,25 @@ llvm::Value* aligned_operand(ir_builder& ir, const matrix_view& matrix, unsigned
     return ir.CreateAnd(base_aligned, stride_aligned);
 }
 
+llvm::Value* bounded_operand_offset(ir_builder& ir, llvm::Value* major_extent, llvm::Value* minor_extent,
+                                    llvm::Value* stride, llvm::StringRef name) {
+    auto* i64 = ir.getInt64Ty();
+    auto* last_major = ir.CreateZExt(ir.CreateSub(major_extent, ir.getInt32(1)), i64);
+    auto* last_row = ir.CreateMul(last_major, ir.CreateZExt(stride, i64));
+    auto* extent_elements = ir.CreateAdd(last_row, ir.CreateZExt(minor_extent, i64));
+    // The last complete vector and its entire byte range must fit the narrow offset.
+    auto* fits = ir.CreateICmpULE(extent_elements, ir.getInt64(UINT32_MAX / ordinary_element_bytes));
+    return ir.CreateAnd(ir.CreateICmpNE(major_extent, ir.getInt32(0)), fits, name);
+}
+
+llvm::Value* uniform_operand_base(ir_builder& ir, const matrix_view& matrix) {
+    // The workgroup ticket broadcast gives every lane the same effective batch base.
+    auto* i64 = ir.getInt64Ty();
+    auto* address = ir.CreatePtrToInt(matrix.base, i64);
+    auto* base = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_readfirstlane, {i64}, {address});
+    return ir.CreateIntToPtr(base, matrix.base->getType());
+}
+
 llvm::Value* whole_tile_axis(ir_builder& ir, llvm::Value* tile, unsigned width, llvm::Value* extent) {
     return ir.CreateICmpULT(tile, ir.CreateUDiv(extent, ir.getInt32(width)));
 }
@@ -272,7 +291,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
     const auto fetch_operand = [&](unsigned side, unsigned packed_extent, unsigned free_extent,
                                    const matrix_view& matrix, llvm::Value* base, llvm::Value* extent,
                                    llvm::Value* tile_index, bool vectorize) {
-        if (!vectorize) {
+        if (!vectorize || global_bases[side]) {
             fetch_matrix(side, packed_extent, free_extent * depth, matrix, base, extent);
             return;
         }
@@ -1059,8 +1078,37 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
             }
             widths = {wide_staging_elements, wide_staging_elements};
         }
-        return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
-                                   storage, mode, widths, publication);
+        if (!paired_lds_reads(config) || !config.bounded_global_a || !config.bounded_global_b)
+            return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
+                                       storage, mode, widths, publication);
+
+        // Check both complete matrix views before selecting the prefetch queue.
+        auto* narrow = llvm::BasicBlock::Create(context, "staging.offset32", function);
+        auto* regular = llvm::BasicBlock::Create(context, "staging.address64", function);
+        auto* joined = llvm::BasicBlock::Create(context, "staging.join", function);
+        auto* fits_a = bounded_operand_offset(ir, size.m, size.k, a.stride, "staging.a.fits.offset32");
+        auto* fits_b = bounded_operand_offset(ir, size.n, size.k, b.stride, "staging.b.fits.offset32");
+        auto* complete = wide_staging_eligible(ir, config, size, lane, a, b, widths, false);
+        ir.CreateCondBr(ir.CreateAnd(complete, ir.CreateAnd(fits_a, fits_b)), narrow, regular);
+
+        ir.SetInsertPoint(narrow);
+        const staging_global_bases bases{uniform_operand_base(ir, a), uniform_operand_base(ir, b)};
+        auto* bounded = emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
+                                            storage, mode, widths, publication, false, bases);
+        auto* narrow_end = ir.GetInsertBlock();
+        ir.CreateBr(joined);
+
+        ir.SetInsertPoint(regular);
+        auto* unbounded = emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,
+                                              storage, mode, widths, publication);
+        auto* regular_end = ir.GetInsertBlock();
+        ir.CreateBr(joined);
+
+        ir.SetInsertPoint(joined);
+        auto* result = ir.CreatePHI(bounded->getType(), 2, "staging.paired.accumulator");
+        result->addIncoming(bounded, narrow_end);
+        result->addIncoming(unbounded, regular_end);
+        return result;
     }
 
     const auto width_a = config.macro_tile[1] == 64 ? 2 : wide_staging_elements;
@@ -1087,14 +1135,7 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                                          guarded_tail || separate_tail);
     const auto bound_wide_offsets = [&](llvm::Value* major_extent, llvm::Value* minor_extent,
                                         llvm::Value* stride, llvm::StringRef name) {
-        auto* i64 = ir.getInt64Ty();
-        auto* last_major = ir.CreateZExt(ir.CreateSub(major_extent, ir.getInt32(1)), i64);
-        auto* last_row = ir.CreateMul(last_major, ir.CreateZExt(stride, i64));
-        auto* extent_elements = ir.CreateAdd(last_row, ir.CreateZExt(minor_extent, i64));
-        // Bound all 16 bytes of each load before forming the 32-bit byte offset.
-        auto* fits_offset = ir.CreateICmpULE(extent_elements, ir.getInt64(UINT32_MAX / ordinary_element_bytes));
-        auto* nonempty = ir.CreateICmpNE(major_extent, ir.getInt32(0));
-        use_wide = ir.CreateAnd(use_wide, ir.CreateAnd(nonempty, fits_offset), name);
+        use_wide = ir.CreateAnd(use_wide, bounded_operand_offset(ir, major_extent, minor_extent, stride, ""), name);
     };
     if (config.bounded_global_b) {
         if (!wide_stream_k_panel || config.operands.b != kernel::contiguous_axis::free ||
@@ -1112,17 +1153,9 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     ir.CreateCondBr(use_wide, wide, scalar);
 
     ir.SetInsertPoint(wide);
-    const auto uniform_base = [&](const matrix_view& matrix, bool bounded) -> llvm::Value* {
-        if (!bounded)
-            return nullptr;
-        // The existing workgroup ticket broadcast makes the batch address uniform.
-        auto* i64 = ir.getInt64Ty();
-        auto* address = ir.CreatePtrToInt(matrix.base, i64);
-        auto* base = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_readfirstlane, {i64}, {address});
-        return ir.CreateIntToPtr(base, matrix.base->getType());
-    };
     const staging_global_bases global_bases{
-        uniform_base(a, config.bounded_global_a), uniform_base(b, config.bounded_global_b),
+        config.bounded_global_a ? uniform_operand_base(ir, a) : nullptr,
+        config.bounded_global_b ? uniform_operand_base(ir, b) : nullptr,
     };
     auto full = split;
     // The main queue carries only full K blocks. The owner of the tail stages it after the queue drains.

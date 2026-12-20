@@ -498,8 +498,10 @@ struct register128_trial {
                       const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word)
         : fixture(fixture) {
         std::vector<k0_bench::launch_args> inputs;
+        auto records_profile = profile;
+        records_profile.use_epilogue |= fixture.mixed_epilogue;
         for (const auto& workload : fixture.workloads)
-            inputs.push_back(records.emplace_back(workload, profile, true,
+            inputs.push_back(records.emplace_back(workload, records_profile, true,
                                                   static_cast<unsigned>(records.size()), fixture.device_alpha).args);
         const auto prefix_groups = k1_bench::register128_prefix_groups(fixture, inputs, profile);
         for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
@@ -585,6 +587,15 @@ constexpr auto mi210_lds_paired_read128_comparison = [] {
     comparison.arms = mi210_lds_paired_read128_names;
     comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL K_MAJOR_B K_MAJOR_B_SYMBOL"
                            " PAIRED_READ128 PAIRED_READ128_SYMBOL";
+    return comparison;
+}();
+
+constexpr std::array mi210_lds_paired_offset32_names{"native", "default", "paired-read128", "paired-offset32"};
+constexpr auto mi210_lds_paired_offset32_comparison = [] {
+    auto comparison = mi210_lds_paired_read128_comparison;
+    comparison.arms = mi210_lds_paired_offset32_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL PAIRED_READ128 PAIRED_READ128_SYMBOL"
+                           " PAIRED_OFFSET32 PAIRED_OFFSET32_SYMBOL";
     return comparison;
 }();
 
@@ -727,6 +738,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-offset32-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_paired_offset32_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-offset32-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_paired_offset32_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-read128-128x16")
         return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_paired_read128_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-read128-16x128")
@@ -755,6 +770,16 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_grouped, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kk-throughput")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_throughput, gridbased_comparison);
+    if (argc > 1) {
+        const std::string_view command = argv[1];
+        const bool kn_hhs = command == "--gfx1250-gridbased-hhs-grouped"
+            || command == "--gfx1250-gridbased-hhs-throughput";
+        const bool kk_hhs = command == "--gfx1250-gridbased-kk-hhs-grouped"
+            || command == "--gfx1250-gridbased-kk-hhs-throughput";
+        if (kn_hhs || kk_hhs)
+            return run_register128(argc, argv, k1_bench::gfx1250_gridbased_hhs(kk_hhs, command.ends_with("-throughput")),
+                                   gridbased_comparison);
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-rotation")

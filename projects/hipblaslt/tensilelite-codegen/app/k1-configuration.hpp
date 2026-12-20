@@ -197,6 +197,14 @@ constexpr kernel::configuration k1_gfx90a_paired_lds_configuration(std::array<un
     return config;
 }
 
+constexpr kernel::configuration k1_gfx90a_paired_bounded_lds_configuration(std::array<unsigned, 2> tile,
+    kernel::fragment_grid fragments) {
+    auto config = k1_gfx90a_paired_lds_configuration(tile, fragments);
+    config.bounded_global_a = true;
+    config.bounded_global_b = true;
+    return config;
+}
+
 inline constexpr std::array k1_gfx90a_grouped_requests{
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k", 76, 32, kernel::cd_format::f16, true),
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k-depth64", 77, 64, kernel::cd_format::f16, true),
@@ -332,6 +340,10 @@ inline constexpr std::array k1_gfx90a_grouped_requests{
         k1_gfx90a_paired_lds_configuration({128, 16}, {2, 1}), kernel::cd_format::f32, false),
     make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-depth64-lds1-paired-read128", 197,
         k1_gfx90a_paired_lds_configuration({16, 128}, {1, 2}), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32", 198,
+        k1_gfx90a_paired_bounded_lds_configuration({128, 16}, {2, 1}), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64-lds1-paired-read128-offset32", 199,
+        k1_gfx90a_paired_bounded_lds_configuration({16, 128}, {1, 2}), kernel::cd_format::f16, true),
 };
 
 constexpr const named_k1_request* k1_gfx90a_grouped_request(unsigned index) {
@@ -443,7 +455,12 @@ inline constexpr auto k1_gfx942_48x128_bbs_kn_request =
     k1_gfx942_bbs_profile("k1-48x128-mfma16-bbs-k-n-depth32", 167, {48, 128}, 32,
         kernel::contiguous_axis::free, {3, 2});
 
+inline constexpr auto k1_gfx942_96x32_bbs_kn_request =
+    k1_gfx942_bbs_profile("k1-96x32-mfma16-bbs-k-n-depth64", 176, {96, 32}, 64,
+        kernel::contiguous_axis::free, {3, 1});
+
 inline constexpr std::array k1_gfx942_bbs_requests{
+    k1_gfx942_96x32_bbs_kn_request,
     k1_gfx942_48x128_bbs_kn_request,
     k1_gfx942_16x192_bbs_kn_request,
     k1_gfx942_48x256_bbs_kn_request,
@@ -629,7 +646,47 @@ inline constexpr auto k1_gfx942_48x128_hss_kk_request =
     k1_gfx942_typed_request("k1-48x128-mfma16-hss-k-k-depth32", 166, {48, 128},
         kernel::cd_format::f32, k1_k_k_operands, 32, {3, 2});
 
+inline constexpr auto k1_gfx942_96x96_hhs_kn_request =
+    k1_gfx942_typed_request("k1-96x96-mfma16-hhs-k-n-depth32", 168, {96, 96},
+        kernel::cd_format::f16, {}, 32, {3, 3});
+
+inline constexpr auto k1_gfx942_96x96_hhs_kk_request =
+    k1_gfx942_typed_request("k1-96x96-mfma16-hhs-k-k-depth32", 169, {96, 96},
+        kernel::cd_format::f16, k1_k_k_operands, 32, {3, 3});
+
+inline constexpr auto k1_gfx942_96x96_hss_kn_grouped_single_split_request =
+    k1_gfx942_typed_request("k1-96x96-mfma16-hss-k-n-depth32-grouped-single-split", 170, {96, 96},
+        kernel::cd_format::f32, {}, 32, {3, 3}, kernel::launch_restriction::grouped_single_split);
+
+inline constexpr auto k1_gfx942_96x96_hss_kk_grouped_single_split_request =
+    k1_gfx942_typed_request("k1-96x96-mfma16-hss-k-k-depth32-grouped-single-split", 171, {96, 96},
+        kernel::cd_format::f32, k1_k_k_operands, 32, {3, 3}, kernel::launch_restriction::grouped_single_split);
+
+inline constexpr auto k1_gfx942_96x32_hhs_kn_request =
+    k1_gfx942_typed_request("k1-96x32-mfma16-hhs-k-n-depth64", 172, {96, 32},
+        kernel::cd_format::f16, {}, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_96x32_hhs_kk_request =
+    k1_gfx942_typed_request("k1-96x32-mfma16-hhs-k-k-depth64", 173, {96, 32},
+        kernel::cd_format::f16, k1_k_k_operands, 64, {3, 1});
+
+inline constexpr auto k1_gfx942_96x32_hss_kn_grouped_single_split_request =
+    k1_gfx942_typed_request("k1-96x32-mfma16-hss-k-n-depth64-grouped-single-split", 174, {96, 32},
+        kernel::cd_format::f32, {}, 64, {3, 1}, kernel::launch_restriction::grouped_single_split);
+
+inline constexpr auto k1_gfx942_96x32_hss_kk_grouped_single_split_request =
+    k1_gfx942_typed_request("k1-96x32-mfma16-hss-k-k-depth64-grouped-single-split", 175, {96, 32},
+        kernel::cd_format::f32, k1_k_k_operands, 64, {3, 1}, kernel::launch_restriction::grouped_single_split);
+
 inline constexpr std::array k1_gfx942_typed_requests{
+    k1_gfx942_96x32_hhs_kn_request,
+    k1_gfx942_96x32_hhs_kk_request,
+    k1_gfx942_96x32_hss_kn_grouped_single_split_request,
+    k1_gfx942_96x32_hss_kk_grouped_single_split_request,
+    k1_gfx942_96x96_hhs_kn_request,
+    k1_gfx942_96x96_hhs_kk_request,
+    k1_gfx942_96x96_hss_kn_grouped_single_split_request,
+    k1_gfx942_96x96_hss_kk_grouped_single_split_request,
     k1_gfx942_48x128_hhs_kn_request,
     k1_gfx942_48x128_hhs_kk_request,
     k1_gfx942_48x128_hss_kn_request,
@@ -787,13 +844,15 @@ constexpr named_k1_request k1_gfx1250_grid_request(std::string_view name, unsign
 }
 
 inline constexpr unsigned k1_gfx1250_gridbased_kn_hss_solution = 65;
+inline constexpr unsigned k1_gfx1250_gridbased_kn_hhs_solution = 66;
 inline constexpr unsigned k1_gfx1250_gridbased_kk_hss_solution = 67;
+inline constexpr unsigned k1_gfx1250_gridbased_kk_hhs_solution = 68;
 inline constexpr std::array k1_gfx1250_grid_requests{
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hss", k1_gfx1250_gridbased_kn_hss_solution, {}, kernel::cd_format::f32),
-    k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hhs", 66, {}, kernel::cd_format::f16),
+    k1_gfx1250_grid_request("k1-gfx1250-gridbased-kn-hhs", k1_gfx1250_gridbased_kn_hhs_solution, {}, kernel::cd_format::f16),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-kk-hss", k1_gfx1250_gridbased_kk_hss_solution,
         {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, kernel::cd_format::f32, true),
-    k1_gfx1250_grid_request("k1-gfx1250-gridbased-kk-hhs", 68,
+    k1_gfx1250_grid_request("k1-gfx1250-gridbased-kk-hhs", k1_gfx1250_gridbased_kk_hhs_solution,
         {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction}, kernel::cd_format::f16),
     k1_gfx1250_grid_request("k1-gfx1250-gridbased-mk-hss", 69,
         {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction}, kernel::cd_format::f32),

@@ -8,6 +8,7 @@ write64=${WRITE64:-0}
 wide_a=${WIDE_A:-0}
 k_major_b=${K_MAJOR_B:-0}
 paired_read128=${PAIRED_READ128:-0}
+paired_offset32=${PAIRED_OFFSET32:-0}
 if [[ $write64 != 0 && $write64 != 1 ]]; then
   printf 'WRITE64 must be 0 or 1\n' >&2
   exit 2
@@ -24,7 +25,11 @@ if [[ $paired_read128 != 0 && $paired_read128 != 1 ]]; then
   printf 'PAIRED_READ128 must be 0 or 1\n' >&2
   exit 2
 fi
-if (( write64 + wide_a + k_major_b + paired_read128 > 1 )); then
+if [[ $paired_offset32 != 0 && $paired_offset32 != 1 ]]; then
+  printf 'PAIRED_OFFSET32 must be 0 or 1\n' >&2
+  exit 2
+fi
+if (( write64 + wide_a + k_major_b + paired_read128 + paired_offset32 > 1 )); then
   printf 'Select one comparison option at a time.\n' >&2
   exit 2
 fi
@@ -46,6 +51,10 @@ elif [[ $k_major_b == 1 ]]; then
 elif [[ $paired_read128 == 1 ]]; then
   arms=(default k-major-b paired-read128)
   benchmark_variant=single-bank-lds-paired-read128
+  rounds=12
+elif [[ $paired_offset32 == 1 ]]; then
+  arms=(default paired-read128 paired-offset32)
+  benchmark_variant=single-bank-lds-paired-offset32
   rounds=12
 fi
 if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
@@ -82,6 +91,8 @@ elif [[ $k_major_b == 1 ]]; then
   printf 'comparison_variant\tk-major-b\n'
 elif [[ $paired_read128 == 1 ]]; then
   printf 'comparison_variant\tpaired-read128\n'
+elif [[ $paired_offset32 == 1 ]]; then
+  printf 'comparison_variant\tpaired-offset32\n'
 fi
 printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
   "$pin" "$source_path" >"$out/source.tsv"
@@ -143,6 +154,7 @@ for lto in OFF ON; do
         wide-a) suffix=lds1-write64-wide-a ;;
         k-major-b) suffix=lds1-wide-ab-k-major-b ;;
         paired-read128) suffix=lds1-paired-read128 ;;
+        paired-offset32) suffix=lds1-paired-read128-offset32 ;;
       esac
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm.s"
       "$generator" --emit-config "$configuration-$suffix" --target gfx90a --output "$folder/$arm-repeat.s"
@@ -196,18 +208,24 @@ with Path(manifest).open() as records:
         candidate = metadata_contract((folder / f"{arm}.notes").read_text())
         assert layout(native) == layout(candidate), (tile, lto, arm, candidate)
         assert candidate["kernel"]["group_segment_fixed_size"] == artifact["lds_bytes"]
-        if arm in ("k-major-b", "paired-read128"):
+        if arm in ("k-major-b", "paired-read128", "paired-offset32"):
             asm = (folder / f"{arm}.s").read_text()
-            read_width = 128 if arm == "paired-read128" else 64
+            read_width = 64 if arm == "k-major-b" else 128
             assert re.search(rf"^\s*ds_read_b{read_width}\b", asm, re.M)
             assert re.search(r"^\s*ds_write_b64\b", asm, re.M)
             assert not re.search(r"^\s*ds_(?:read_u16|write_b16)", asm, re.M)
             assert candidate["kernel"]["private_segment_fixed_size"] == "0"
-            if arm == "paired-read128":
+            if read_width == 128:
                 assert not re.search(r"^\s*ds_read_b64\b", asm, re.M)
+            if arm == "paired-read128" and "k-major-b" in expected_arms:
                 k_major_lds = metadata_contract((folder / "k-major-b.notes").read_text())["kernel"]["group_segment_fixed_size"]
                 added_lds = 1024 if tile == "128x16" else 128
                 assert int(artifact["lds_bytes"]) == int(k_major_lds) + added_lds
+            if arm == "paired-offset32":
+                paired_lds = metadata_contract((folder / "paired-read128.notes").read_text())["kernel"]["group_segment_fixed_size"]
+                assert artifact["lds_bytes"] == paired_lds
+                assert re.search(r"^\s*global_load_dwordx2\s+v\[\d+:\d+\],\s*v\d+,\s*s\[", asm, re.M)
+                assert re.search(r"^\s*global_load_dwordx2\s+v\[\d+:\d+\],\s*v\[\d+:\d+\],\s*off", asm, re.M)
 assert arms == set(expected_arms)
 print(f"artifact_verified\t{tile}\t{lto}")
 PY

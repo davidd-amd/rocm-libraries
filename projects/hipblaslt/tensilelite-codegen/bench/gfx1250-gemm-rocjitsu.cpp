@@ -493,12 +493,17 @@ void upload_output(const auto& upload, std::span<const float> values, std::uint6
     upload(std::as_bytes(std::span(packed)), address);
 }
 
+std::uint16_t read_narrow_output_bits(const auto& read, std::uint64_t address)
+{
+    const auto word = std::bit_cast<std::uint32_t>(read(address & ~std::uint64_t{3}));
+    return static_cast<std::uint16_t>(word >> (8 * (address & 3)));
+}
+
 float read_output(const auto& read, std::uint64_t address, matrix_storage format)
 {
     if (format == matrix_storage::f32)
         return read(address);
-    const auto word = std::bit_cast<std::uint32_t>(read(address & ~std::uint64_t{3}));
-    return decode_narrow(static_cast<std::uint16_t>(word >> (8 * (address & 3))), format);
+    return decode_narrow(read_narrow_output_bits(read, address), format);
 }
 
 float decode_fp8_fnuz(std::uint8_t value) {
@@ -3143,6 +3148,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                         || std::bit_cast<std::uint32_t>(read(end + word * sizeof(guard[0]))) != guard[word])
                         throw std::runtime_error("K1 D allocation guard changed");
             }
+            const bool exact_half = options.verify_output_bytes && options.output == matrix_storage::f16;
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
                 if (unsupported_split || unsupported_ordinary)
@@ -3161,10 +3167,13 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                         expected = k0_bench::unwritten;
                 }
                 const auto slot_address = address(i, 3) + slot * storage_bytes(options.output);
-                const float observed = read_output(read, slot_address, options.output);
+                const auto half_bits = exact_half ? read_narrow_output_bits(read, slot_address) : std::uint16_t{0};
+                const float observed = exact_half ? decode_narrow(half_bits, options.output)
+                                                  : read_output(read, slot_address, options.output);
                 const bool is_padding = expected == k0_bench::unwritten;
                 expected = rounded_output(expected, options.output);
-                const bool differs = options.verify_output_bytes
+                const bool differs = exact_half ? half_bits != encode_narrow(expected, options.output)
+                    : options.verify_output_bytes
                     ? std::bit_cast<std::uint32_t>(observed) != std::bit_cast<std::uint32_t>(expected)
                     : observed != expected;
                 if (differs) {
@@ -4514,20 +4523,23 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
-        if (command == "--gfx1250-gridbased-throughput" && (argc == 6 || argc == 7 || argc == 8)) {
+        const bool half_throughput = command == "--gfx1250-gridbased-hhs-throughput";
+        if ((command == "--gfx1250-gridbased-throughput" || half_throughput) && (argc == 6 || argc == 7 || argc == 8)) {
             const std::string_view route_name(argv[5]);
             const std::string_view variant(argc >= 7 ? argv[6] : "");
             const bool double_bank = variant == "tensor-pair-double";
             const bool panels = variant == "tensor-pair" || double_bank;
             const bool b_contiguous_k = variant == "b-k" || (argc == 8 && std::string_view(argv[7]) == "b-k");
             if ((route_name != "packed" && route_name != "external") ||
-                (argc == 7 && !panels && !b_contiguous_k) || (argc == 8 && (!panels || !b_contiguous_k)))
+                (argc == 7 && !panels && !b_contiguous_k) || (argc == 8 && (!panels || !b_contiguous_k)) ||
+                (half_throughput && double_bank))
                 throw std::invalid_argument("expected packed or external grouped arguments");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             constexpr auto profile = k1_bench::gfx1250_gridbased_throughput.kernel;
             check_grouped(argv[1], argv[2], argv[3], k1_bench::gfx1250_gridbased_throughput_workloads, route, {
                 .collect_metrics = true, .tile = profile.tile,
                 .operands = parse_operand_layout(b_contiguous_k ? "b-k" : "default"),
+                .output = half_throughput ? matrix_storage::f16 : matrix_storage::f32,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true, .operand_padding = profile.writer_slack,
                 .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
@@ -4584,7 +4596,9 @@ int main(int argc, char** argv)
             const bool double_bank = variant == "tensor-pair-double" || variant == "tensor-pair-double-high"
                 || variant == "tensor-pair-double-device";
             const bool tensor_pair = variant == "tensor-pair" || variant == "tensor-pair-high"
-                || variant == "tensor-pair-device" || double_bank;
+                || variant == "tensor-pair-device" || variant == "tensor-pair-mixed" || double_bank;
+            const bool tensor_mixed = variant == "tensor-pair-mixed" || variant == "tensor-pair-native-mixed";
+            const bool hhs_device_mixed = variant == "hhs-device-mixed" && output == matrix_storage::f16;
             const bool tensor_pair_fixture = variant.starts_with("tensor-pair");
             const bool tensor_depth = variant == "tensor-depth" || variant == "tensor-high-depth" ||
                 variant == "tensor-pair-b" || tensor_pair;
@@ -4592,7 +4606,7 @@ int main(int argc, char** argv)
                 variant == "tensor-pair-high" || variant == "tensor-pair-double-high";
             const bool tensor_exact = variant == "tensor-b" || tensor_depth || tensor_high;
             const bool tensor_native = variant == "tensor-native" || variant == "tensor-pair-native"
-                || variant == "tensor-pair-native-device";
+                || variant == "tensor-pair-native-device" || variant == "tensor-pair-native-mixed";
             const bool tensor = tensor_exact || tensor_native || variant == "tensor-control" || variant == "tensor-pair-control";
             const std::array tensor_fixtures{
                 k0_bench::workload{"multiple M/N/K origins", 64, 64, 512, 1, tensor_pair_fixture ? 8u : 0u, 8, 0, 0, 0.25f, 0.5f},
@@ -4609,16 +4623,21 @@ int main(int argc, char** argv)
             const bool profile_deep = variant == "profile-deep", profile_edge = variant == "profile-edge";
             const bool rejected = variant == "reject" || variant == "profile-reject";
             if (variant != "exact" && variant != "extended" && !rejected && variant != "device" &&
-                variant != "mixed" && !profile_deep && !profile_edge && !tensor)
+                variant != "mixed" && !profile_deep && !profile_edge && !tensor && !hhs_device_mixed)
                 throw std::invalid_argument("unknown gfx1250 GridBased grouped fixture");
             const std::string_view layout(argv[5]);
-            if (tensor && (output != matrix_storage::f32 || (layout != "default" &&
-                !(layout == "b-k" && (tensor_pair || tensor_native)))))
-                throw std::invalid_argument("Tensor DMA fixture requires K/N HSS or paired K/K HSS");
+            const bool hhs_pair = output == matrix_storage::f16 && (variant == "tensor-pair"
+                || variant == "tensor-pair-high" || variant == "tensor-pair-mixed"
+                || variant == "tensor-pair-native" || variant == "tensor-pair-native-mixed");
+            if (tensor && ((output != matrix_storage::f32 && !hhs_pair) ||
+                (layout != "default" && !(layout == "b-k" && (tensor_pair || tensor_native)))))
+                throw std::invalid_argument("Tensor DMA fixture requires a supported K/N or K/K grouped layout");
             std::span<const k0_bench::workload> fixture;
             if (tensor)
                 fixture = tensor_pair_fixture ? std::span<const k0_bench::workload>{tensor_fixtures}
                                               : std::span<const k0_bench::workload>{tensor_fixtures}.first(8);
+            else if (hhs_device_mixed)
+                fixture = k1_bench::gfx1250_gridbased_hhs_mixed;
             else if (profile_deep)
                 fixture = k1_bench::gfx1250_gridbased_deep;
             else if (profile_edge)
@@ -4627,11 +4646,14 @@ int main(int argc, char** argv)
                 fixture = k1_bench::gfx1250_gridbased_exact;
             else
                 fixture = extended;
+            std::mt19937 fractional(1673);
             check_grouped(argv[1], argv[2], argv[3], fixture, route, {
                 .mode = rejected ? grouped_case::unsupported_split :
-                    variant == "mixed" ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                    variant == "mixed" || tensor_mixed || hhs_device_mixed
+                        ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .fractional_rng = tensor_mixed ? &fractional : nullptr,
                 .high_addresses = tensor_high,
-                .collect_metrics = profile_deep || profile_edge || variant == "profile-reject" || tensor,
+                .collect_metrics = profile_deep || profile_edge || variant == "profile-reject" || tensor || hhs_device_mixed,
                 .tile = profile.tile, .operands = parse_operand_layout(argv[5]), .output = output,
                 .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
                 .verify_record_workspace = true, .operand_padding = profile.writer_slack,
@@ -5186,14 +5208,25 @@ int main(int argc, char** argv)
             const bool three_by_two = shape == "48x128" && depth == "32" &&
                 (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
                  (format == "bbs" && axes == "kn"));
-            if (!narrow && !wide && !four_fragments && !three_fragments && !three_row_fragments && !three_by_two)
+            const bool three_by_three = shape == "96x96" &&
+                (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk") &&
+                  (depth == "32" || depth == "64")) ||
+                 (format == "bbs" && axes == "kn" && depth == "64"));
+            const bool deep_row_fragments = shape == "96x32" && depth == "64" &&
+                (((format == "hhs" || format == "hss") && (axes == "kn" || axes == "kk")) ||
+                 (format == "bbs" && axes == "kn"));
+            if (!narrow && !wide && !four_fragments && !three_fragments && !three_row_fragments &&
+                !three_by_two && !three_by_three && !deep_row_fragments)
                 throw std::invalid_argument("expected --gfx942-k1-fragmented 16x128 hhs|hss kn|kk 32|64, "
                     "64x32 hhs|bbs kk 128, 16x256|48x256 hhs|hss|bbs kn|kk 32, "
-                    "16x192 hhs|hss|bbs kn|kk 32, 192x16 hhs|hss kn|kk 32, or 48x128 hhs|hss|bbs kn|kk 32");
+                    "16x192 hhs|hss|bbs kn|kk 32, 192x16 hhs|hss kn|kk 32, 48x128 hhs|hss|bbs kn|kk 32, "
+                    "96x96 hhs|hss|bbs kn|kk 32|64, or 96x32 hhs|hss|bbs kn|kk 64");
             const auto tile = narrow ? std::array{16u, 128u}
                 : three_fragments ? std::array{16u, 192u}
                 : three_row_fragments ? std::array{192u, 16u}
                 : three_by_two ? std::array{48u, 128u}
+                : three_by_three ? std::array{96u, 96u}
+                : deep_row_fragments ? std::array{96u, 32u}
                 : four_fragments ? std::array{shape == "16x256" ? 16u : 48u, 256u}
                                  : std::array{64u, 32u};
             const auto storage = format == "hhs" ? matrix_storage::f16
@@ -5204,21 +5237,32 @@ int main(int argc, char** argv)
         }
         if (mode == "--gfx942-k1-grouped-single-split" && (argc == 6 || argc == 7)) {
             const std::string_view axes = argv[5], shape = argc == 7 ? argv[6] : "16x192";
-            if ((axes != "kn" && axes != "kk") || (shape != "16x192" && shape != "192x16"))
-                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16]");
-            const auto tile = shape == "16x192" ? std::array{16u, 192u} : std::array{192u, 16u};
+            struct shape_option {
+                std::string_view name;
+                std::array<unsigned, 2> tile;
+                tensilelite::kernel::fragment_grid fragments;
+                unsigned depth;
+            };
+            constexpr std::array shapes{
+                shape_option{"16x192", {16, 192}, {1, 3}, 32},
+                shape_option{"192x16", {192, 16}, {3, 1}, 32},
+                shape_option{"96x96", {96, 96}, {3, 3}, 32},
+                shape_option{"96x32", {96, 32}, {3, 1}, 64}};
+            const auto geometry = std::ranges::find(shapes, shape, &shape_option::name);
+            if ((axes != "kn" && axes != "kk") || geometry == shapes.end())
+                throw std::invalid_argument("expected --gfx942-k1-grouped-single-split kn|kk [16x192|192x16|96x96|96x32]");
+            const auto tile = geometry->tile;
             constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
             const grouped_replay_options options{.mode = grouped_case::unsupported_ordinary,
                 .high_addresses = true, .tile = tile, .target = ROCJITSU_CODE_TARGET_GFX942,
                 .operands = parse_operand_layout(axes == "kk" ? "b-k" : "default"),
                 .workgroup_word = mapping, .verify_record_workspace = true, .verify_output_bytes = true,
                 .preserve_workgroup_word = true, .threads = 256,
-                .wave_fragments = shape == "16x192" ? tensilelite::kernel::fragment_grid{1, 3}
-                                                   : tensilelite::kernel::fragment_grid{3, 1},
+                .wave_fragments = geometry->fragments,
                 .expect_no_memory = true};
-            const std::array workload{k0_bench::workload{"ordinary route guard", tile[0] + 1, tile[1] + 3, 33, 2, 1, 1}};
+            const std::array workload{k0_bench::workload{"ordinary route guard", tile[0] + 1, tile[1] + 3, geometry->depth + 1, 2, 1, 1}};
             check_grouped(argv[1], argv[2], argv[3], workload, k1_bench::route::packed, options);
-            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 32, options, true);
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], geometry->depth, options, true);
             return 0;
         }
         if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {

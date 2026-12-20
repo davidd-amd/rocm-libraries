@@ -1261,6 +1261,12 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         (127, "0uR2vqc8gBDw", "f16", 48, 128, 32, 0, 0, 29952, 2, 0, "kn", 8, False, 2),
         (1453, "0uR2vqb5p5b4", "f16", 48, 128, 32, 0, 0, 29952, 2, 1, "kn", 8, True, 2),
         (127, "0uR2vqd5IpDZ", "f32", 48, 128, 32, 0, 0, 29952, 2, 0, "kn", 8, False, 2),
+        (109, "0uR2vqwVfGWl", "f16", 96, 96, 32, 0, 0, 30592, 4, 0, "kk", 4, False, 3),
+        (115, "0uR2vqc841mo", "f16", 96, 96, 32, 0, 0, 30592, 4, 0, "kn", 4, False, 3),
+        (239, "0uR2vqwM81Cz", "f16", 96, 32, 64, 0, 0, 50944, 8, 1, "kk", 8, False, 1),
+        (72, "0uR2vqVXSMMr", "bf16", 96, 32, 64, 4, 0, 50944, 2, 1, "kn", 8, True, 1),
+        (251, "0uR2vqc0gesP", "f16", 96, 32, 64, 0, 0, 50944, 8, 1, "kn", 8, False, 1),
+        (516, "0uR2vqbl4mgU", "f16", 96, 32, 64, 4, 0, 50944, 2, 1, "kn", 8, True, 1),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
          lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:
@@ -1270,7 +1276,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         if precision == "f32":
             header = header.replace("DestDataType: 4", "DestDataType: 0").replace(
                 "BetaOnlyUseBias: false", "BetaOnlyUseBias: true")
-        row_fragments = 3 if (rows, columns) in ((48, 128), (48, 256), (192, 16)) else 1
+        row_fragments = 3 if (rows, columns) in ((48, 128), (48, 256), (96, 32), (96, 96), (192, 16)) else 1
         wave_tile = f"[{row_fragments}, {column_fragments}]"
         b_axis = "K" if axes == "kk" else "N"
         b_indices = "[3, 1, 2]" if b_axis == "K" else "[1, 3, 2]"
@@ -1359,9 +1365,10 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
 
 def verify_gfx942_grouped_single_split(args, work, reference):
     expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"}}
-    for tile, lds in (("16x192", 49280), ("192x16", 30720)):
+    profiles = (("16x192", 32, 49280), ("192x16", 32, 30720), ("96x96", 32, 30592), ("96x32", 64, 50944))
+    for tile, depth, lds in profiles:
         for axis_b in ("n", "k"):
-            configuration = f"k1-{tile}-mfma16-hss-k-{axis_b}-depth32-grouped-single-split"
+            configuration = f"k1-{tile}-mfma16-hss-k-{axis_b}-depth{depth}-grouped-single-split"
             command = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
             first = work / f"{configuration}.s"
             repeated = work / f"{configuration}-repeat.s"

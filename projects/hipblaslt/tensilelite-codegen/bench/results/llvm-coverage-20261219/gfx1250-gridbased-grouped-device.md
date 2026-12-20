@@ -138,9 +138,34 @@ RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk --thr
 
 Add `RUN_TIMING=1` to the small-workload command to time its aligned and edge cases. The small comparison also verifies device-supplied alpha with a deliberately different host alpha on both argument routes. The runner checks the layout-specific native and generated code object hashes, the CMake mode, LTO, and both argument routes before publishing any timing receipt. This matters because the K/N and K/K generated ELF symbols share a name. Both K/K fixture sizes passed the CPU-backed HIP mock, including label, image and LTO rejections. Physical-device timing is pending.
 
+## Compare the two HHS rows with FP16 output
+
+Use `TL_LLVM_GFX1250_K1_HHS_TENSOR_DMA=ON` to enable the single-bank A+B DepthU loop for the two pinned HHS rows. The same build with the option off provides the scalar control. Each uses the same 32×32 tile, launch packet and FP16 operand staging as its corresponding HSS row. The HHS epilogue keeps host alpha, applies an optional scale vector and stores FP16 D. Its device check compares actual FP16 bytes, guards and records in packed and external modes, including an active mixed epilogue and a zero-alpha record with null A/B/C pointers. A K/N run uses UID `0uU7R8qEiOva`; a K/K run uses UID `0uU7R9Ct4IdU`.
+
+Build the scalar and single-bank versions with device LTO off and on using ROCm 7.2.4 LLVM 22. Keep scalar software staging, cooperative A off and the same compiler settings. Capture the original with `WRITER_PRECISION=hhs` and the corresponding layout in the following section. Supply the published build directories and native image.
+
+```sh
+component=projects/hipblaslt/tensilelite-codegen
+layout=kn # For K/K, use kk and its native image.
+flags=(--hhs)
+if [[ $layout == kk ]]; then flags=(--kk --hhs); fi
+export ORIGINAL_HSACO=/absolute/reference/hhs-layout/original.hsaco
+printf '%s\t%s\t%s\n' \
+  "$layout-hhs-scalar" off /absolute/build/hhs-scalar-off \
+  "$layout-hhs-scalar" on /absolute/build/hhs-scalar-on \
+  "$layout-hhs-tensor-ab-depth-loop" off /absolute/build/hhs-loop-off \
+  "$layout-hhs-tensor-ab-depth-loop" on /absolute/build/hhs-loop-on > hhs-builds.tsv
+
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${flags[@]}" --staging-matrix hhs-builds.tsv
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${flags[@]}" --throughput --staging-matrix hhs-builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" "${flags[@]}" --throughput --staging-matrix hhs-builds.tsv
+```
+
+The launcher requires the pinned HHS writer and the exact generated image for the chosen layout, option and LTO mode. The throughput run checks the mixed epilogue alongside the 192-workgroup fixture before and after alternating timing samples. On the matched CPU replay the HHS loop uses 32 KiB of LDS and issues 1.05–1.06 million wave instructions for either layout. The scalar LLVM arms issue 9.17–10.29 million, and the pinned writers issue 0.83–0.95 million. The loop reserves 109–110 VGPRs for K/N and 90 for K/K, with 106–107 SGPRs and no private scratch. Physical device correctness and timing are pending.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` selects UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk` for UID `0uU7R9DgDFAo`.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` and `WRITER_PRECISION=hss` select UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk` for the other operand layout and `WRITER_PRECISION=hhs` for FP16 C/D.
 
 ```sh
 set -euo pipefail
@@ -152,20 +177,31 @@ work=${REFERENCE_DIR:-$(mktemp -d)}
 mkdir -p "$work"
 test "$(git -C "$WRITER_TREE" rev-parse HEAD)" = e5f73a02845b4d3458fb4cf7c590de2e0357948c
 writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
-case ${WRITER_LAYOUT:-kn} in
-    kn) operand_b=Bjlk
+precision=${WRITER_PRECISION:-hss}
+case ${WRITER_LAYOUT:-kn}/$precision in
+    kn/hss) operand_b=Bjlk
         uid=0uU7R8r7V1mE
         catalog_hash=1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6
         assembly_hash=a0c130e85d524564463ad448bfcfea8cdd68aca34eb5225ad258ba27ec4a2b71
         image_hash=eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc ;;
-    kk) operand_b=Bljk
+    kk/hss) operand_b=Bljk
         uid=0uU7R9DgDFAo
         catalog_hash=b3f5b97c254791545178540b5870465a592f7fbdd5541fb1dc84b1209853c24a
         assembly_hash=371ddc26d4ab4ff3b101cee4f5f60a1180d848f89f49425da14ae46ea9dc2a28
         image_hash=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf ;;
-    *) printf 'WRITER_LAYOUT must be kn or kk\n' >&2; exit 1 ;;
+    kn/hhs) operand_b=Bjlk
+        uid=0uU7R8qEiOva
+        catalog_hash=f611f8e04c9b688afecdd6bb8334b65ad660cebfc1e8674338f417a199bbba29
+        assembly_hash=511eef64502b0ea847345509fc88c41383566eac3945eb134604d9eb5cfebd5b
+        image_hash=ec803130260771aca13e6465b8b1dd4f8774e7165b6e4c0b38b606ce9f1ce926 ;;
+    kk/hhs) operand_b=Bljk
+        uid=0uU7R9Ct4IdU
+        catalog_hash=f6835e36cede82bd1fea58215455d2854c340716dd82837e09d15df625c5a5d3
+        assembly_hash=4095f6ee229022c616ed2ed37948defcef06c7e899f5e1d51c50e5e54ff3eb37
+        image_hash=6a2dee3c7263f8f139caf7c5fe85c4f16e9437a98b598b4c1ce4ca587c0702d1 ;;
+    *) printf 'WRITER_LAYOUT must be kn or kk and WRITER_PRECISION must be hss or hhs\n' >&2; exit 1 ;;
 esac
-catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_${operand_b}_HSS_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
+catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_${operand_b}_${precision^^}_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
 printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
 printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
 export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"

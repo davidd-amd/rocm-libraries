@@ -581,7 +581,11 @@ def check_gridbased_grouped(args, work):
                                  ('max_flat_workgroup_size', '128'), ('wavefront_size', '32')):
                 if abi['kernel'][field] != value:
                     raise ValueError(f'{name} has unexpected {field}')
-            tensor_mode = {'kn': args.tensor_dma, 'kk': args.kk_tensor_dma}.get(axes, 'off') if precision == 'hss' else 'off'
+            tensor_mode = 'off'
+            if precision == 'hss':
+                tensor_mode = {'kn': args.tensor_dma, 'kk': args.kk_tensor_dma}.get(axes, 'off')
+            elif args.hhs_tensor_dma and axes in ('kn', 'kk'):
+                tensor_mode = 'ab-depth-loop'
             tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', first.read_text(), re.M)
             if tensor_mode == 'off':
                 if tensor:
@@ -633,11 +637,14 @@ def check_gridbased_grouped(args, work):
                         if tensor_mode == 'ab-depth-loop':
                             subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair'],
                                            check=True)
-                    if axes == 'kk' and tensor_mode == 'ab-depth-loop':
+                    if precision == 'hss' and axes == 'kk' and tensor_mode == 'ab-depth-loop':
                         for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-device'):
                             subprocess.run([*command, route, fixture], check=True)
                         subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair', 'b-k'],
                                        check=True)
+                    if precision == 'hhs' and tensor_mode == 'ab-depth-loop':
+                        for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-mixed', 'hhs-device-mixed'):
+                            subprocess.run([*command, route, fixture], check=True)
 
 
 def main():
@@ -648,6 +655,7 @@ def main():
     parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop', 'ab-depth-overlap'),
                         default='off')
     parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
+    parser.add_argument('--hhs-tensor-dma', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)

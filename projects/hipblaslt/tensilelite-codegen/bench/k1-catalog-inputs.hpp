@@ -142,6 +142,7 @@ struct register128_case {
     bool time = false;
     unsigned launched_prefix_records = 0;
     bool device_alpha = false;
+    bool mixed_epilogue = false;
 };
 
 constexpr auto make_register128_cases(
@@ -237,6 +238,31 @@ inline constexpr auto gfx1250_gridbased_kk_throughput = [] {
     experiment.cases = gfx1250_gridbased_throughput_cases;
     return experiment;
 }();
+inline constexpr std::array gfx1250_gridbased_hhs_mixed{
+    gfx1250_gridbased_exact[0],
+    gfx1250_gridbased_edge[0],
+    k0_bench::workload{"null-operands-and-c", 32, 32, 256, 1, 0, 0, 0, 0, 0.0f, 0.0f},
+};
+inline constexpr register128_case gfx1250_gridbased_hhs_mixed_case{
+    .name = "mixed-epilogue", .workloads = gfx1250_gridbased_hhs_mixed, .mixed_epilogue = true,
+};
+inline constexpr std::array gfx1250_gridbased_hhs_cases{
+    gfx1250_gridbased_cases[0], gfx1250_gridbased_cases[1], gfx1250_gridbased_cases[2],
+    gfx1250_gridbased_hhs_mixed_case,
+};
+inline constexpr std::array gfx1250_gridbased_hhs_throughput_cases{
+    gfx1250_gridbased_throughput_cases[0], gfx1250_gridbased_hhs_mixed_case,
+};
+constexpr auto gfx1250_gridbased_hhs(bool b_contiguous_k, bool throughput) {
+    auto experiment = gfx1250_gridbased_grouped;
+    if (b_contiguous_k)
+        experiment.kernel.operands.b = tensilelite::kernel::contiguous_axis::reduction;
+    experiment.kernel.half_cd = true;
+    experiment.cases = throughput ? std::span<const register128_case>(gfx1250_gridbased_hhs_throughput_cases)
+                                  : std::span<const register128_case>(gfx1250_gridbased_hhs_cases);
+    experiment.profile_label = "gfx1250-hhs-profile";
+    return experiment;
+}
 static_assert([] {
     const auto [m, n] = gfx1250_gridbased_throughput.kernel.tile;
     unsigned workgroups = 0;
