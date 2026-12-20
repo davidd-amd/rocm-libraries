@@ -22,13 +22,17 @@ inline constexpr kernel::request k1_request{
     kernel::target::gfx950,0,k1_configuration,kernel::configuration_id::k1};
 
 constexpr kernel::configuration k1_matrix_configuration(std::array<unsigned, 2> tile,
-                                                        std::array<unsigned, 3> matrix) {
+                                                        std::array<unsigned, 3> matrix,
+                                                        kernel::fragment_grid fragments = {}) {
     auto config = k1_configuration;
     config.macro_tile = tile;
     config.mfma = matrix;
-    const auto waves = (tile[0] / matrix[0]) * (tile[1] / matrix[1]);
+    config.wave_fragments = fragments;
+    const auto waves = (tile[0] / (matrix[0] * fragments.rows)) *
+                       (tile[1] / (matrix[1] * fragments.columns));
     config.max_workgroup_size *= waves;
-    config.workgroup = {tile[0], config.max_workgroup_size / tile[0], 1};
+    const auto workgroup_x = tile[0] / fragments.rows;
+    config.workgroup = {workgroup_x, config.max_workgroup_size / workgroup_x, 1};
     return config;
 }
 
@@ -141,6 +145,14 @@ inline constexpr auto k1_gfx90a_depth128_configuration = [] {
     return config;
 }();
 
+constexpr kernel::configuration k1_gfx90a_fragmented_configuration(std::array<unsigned, 2> tile,
+    kernel::fragment_grid fragments, unsigned depth) {
+    auto config = k1_matrix_configuration(tile, {16, 16, 16}, fragments);
+    config.depth_u = depth;
+    config.operands.b = kernel::contiguous_axis::reduction;
+    return config;
+}
+
 inline constexpr std::array k1_gfx90a_grouped_requests{
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k", 76, 32, kernel::cd_format::f16, true),
     k1_gfx90a_16x64_profile("k1-16x64-mfma16-hhs-compact-k-k-depth64", 77, 64, kernel::cd_format::f16, true),
@@ -198,6 +210,38 @@ inline constexpr std::array k1_gfx90a_grouped_requests{
         kernel::cd_format::f16, true),
     make_k1_gfx90a_grouped_request("k1-16x16-mfma16-k-k-depth128-compact", 107, k1_gfx90a_depth128_configuration,
         kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact", 108,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 32), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-compact", 109,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 32), kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs", 110,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 32), kernel::cd_format::f16, false),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k", 111,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 32), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-compact-depth64", 112,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 64), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-compact-depth64", 113,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 64), kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-hhs-depth64", 114,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 64), kernel::cd_format::f16, false),
+    make_k1_gfx90a_grouped_request("k1-128x16-mfma16-k-k-depth64", 115,
+        k1_gfx90a_fragmented_configuration({128, 16}, {2, 1}, 64), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact", 116,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 32), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-compact", 117,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 32), kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs", 118,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 32), kernel::cd_format::f16, false),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k", 119,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 32), kernel::cd_format::f32, false),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-compact-depth64", 120,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f16, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-compact-depth64", 121,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f32, true),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-hhs-depth64", 122,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f16, false),
+    make_k1_gfx90a_grouped_request("k1-16x128-mfma16-k-k-depth64", 123,
+        k1_gfx90a_fragmented_configuration({16, 128}, {1, 2}, 64), kernel::cd_format::f32, false),
 };
 
 constexpr const named_k1_request* k1_gfx90a_grouped_request(unsigned index) {

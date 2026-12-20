@@ -1,0 +1,13 @@
+lto	route	staging	wave_instructions	wmma	vmem	lds	barriers	load_waits	lds_waits	xcnt_waits	kmcnt_waits	total_waits
+OFF	packed	cooperative B	17708	256	896	768	512	400	512	360	36	1308
+OFF	packed	A then B	18412	256	640	1536	512	640	512	424	36	1612
+OFF	packed	B then A	18156	256	640	1536	512	384	512	424	36	1356
+OFF	external	cooperative B	17708	256	896	768	512	400	512	360	36	1308
+OFF	external	A then B	18412	256	640	1536	512	640	512	424	36	1612
+OFF	external	B then A	18156	256	640	1536	512	384	512	424	36	1356
+ON	packed	cooperative B	18992	256	896	768	512	400	512	416	44	1372
+ON	packed	A then B	19504	256	640	1536	512	640	512	400	44	1596
+ON	packed	B then A	19264	256	640	1536	512	400	512	400	44	1356
+ON	external	cooperative B	19040	256	896	768	512	400	512	416	44	1372
+ON	external	A then B	19552	256	640	1536	512	640	512	400	44	1596
+ON	external	B then A	19312	256	640	1536	512	400	512	400	44	1356

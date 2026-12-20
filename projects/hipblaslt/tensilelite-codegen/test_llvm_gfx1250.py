@@ -511,7 +511,7 @@ def check_gridbased_grouped(args, work):
                     for fixture in fixtures:
                         subprocess.run([*command, route, fixture], check=True)
                     if axes == 'kn' and precision == 'hss':
-                        for holdout in ('k-tail', 'unaligned-a', 'unaligned-b'):
+                        for holdout in ('k-tail', 'unaligned-a', 'unaligned-b', 'far-tiles'):
                             subprocess.run([*command[:4], '--gfx1250-gridbased-depth-holdouts', route, holdout], check=True)
 
 

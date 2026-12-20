@@ -226,12 +226,12 @@ fewer instructions with LTO off and on, respectively. Device timing is pending.
 
 ## gfx90a grouped 16×64
 
-The pinned MI210 grouped catalog now admits 56 rows. Twenty-four 16×64
+The pinned MI210 grouped catalog now admits 72 rows. Twenty-four 16×64
 rows reuse the MFMA16, staging and grouped output builders for K/K,
 M/K and M/N layouts, two reduction depths and both launch packets.
 CPU replay matches the native launch metadata and outputs on packed
 and external routes for both LTO settings.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [128×16 and 16×128](gfx90a-k1-128x16-and-16x128.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
 
 ## gfx1250 grouped GridBased
 
@@ -241,7 +241,7 @@ packed and external launches. The K/K HSS kernel also accepts per-record
 device-scalar alpha. The paired K/N HSS device recipe uses the pinned original
 and checks both routes before timing. Its CPU counts identify scalar operand
 loads as the main cost in the current LLVM code.
-[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging and device comparisons](gfx1250-gridbased-grouped-complete-depth.md)
+[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Scalar device comparison](gfx1250-gridbased-grouped-device.md) · [Complete-depth staging](gfx1250-gridbased-grouped-complete-depth.md) · [Cooperative A and B](gfx1250-gridbased-grouped-cooperative-a.md)
 
 ## Grouped operand staging on gfx942
 

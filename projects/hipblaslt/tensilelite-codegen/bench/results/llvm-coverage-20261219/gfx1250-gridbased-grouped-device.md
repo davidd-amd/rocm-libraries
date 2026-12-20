@@ -33,6 +33,41 @@ The first command completes only correctness. In the second command both LTO bui
 
 The strict HIP host build passed locally. A mock exercised the actual packed and external record bytes, alternating order, and all 16 samples in two rounds. Injected output, argument-record, boundary, wrong-device, during-timing and post-timing failures emitted no samples. A physical GPU run is still needed for hardware correctness and timing.
 
+## Compare all four LLVM staging profiles
+
+Use the same pinned writer image as the single-pair run. Supply two existing CMake builds per profile, one with device LTO `OFF` and one with `ON`. Build each profile from the code with the complete-depth and cooperative-A changes applied.
+
+| Profile | `TL_LLVM_GFX1250_K1_STAGING` | `TL_LLVM_GFX1250_K1_COOPERATIVE_A` |
+|---|---|---|
+| `scalar` | `scalar` | `OFF` |
+| `direct` | `wide-transpose` | `OFF` |
+| `b-only` | `wide-lds-transpose` | `OFF` |
+| `a-plus-b` | `wide-lds-transpose` | `ON` |
+
+Keep the LLVM ordinary build, LDS pilot, LLVM SDK, host compiler and backend optimization level consistent across the builds. The manifest takes CMake build directories containing `CMakeCache.txt` and `generator-llvm-ordinary`.
+
+```sh
+component=projects/hipblaslt/tensilelite-codegen
+export ORIGINAL_HSACO=/absolute/path/to/original.hsaco
+printf '%s\t%s\t%s\n' \
+  profile lto build \
+  scalar off /absolute/build/scalar-off \
+  scalar on /absolute/build/scalar-on \
+  direct off /absolute/build/direct-off \
+  direct on /absolute/build/direct-on \
+  b-only off /absolute/build/b-only-off \
+  b-only on /absolute/build/b-only-on \
+  a-plus-b off /absolute/build/a-plus-b-off \
+  a-plus-b on /absolute/build/a-plus-b-on > builds.tsv
+
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --staging-matrix builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --staging-matrix builds.tsv
+```
+
+The script records the CMake settings and hashes, host compiler, AMD device compiler, assembler, linker, runner, generator and code objects. It checks the build modes, repeat output, fixed LDS size and direct-transpose instruction. All eight native/LLVM pairs must pass both packed and external verification before timing begins. Each timed invocation uses the same prepared files, alternates which arm launches first, and checks output and guards. Timed files appear together under `timing/<profile>/<lto>/time.tsv` after the last pair passes. Compare each candidate to its own native samples within the same LTO, fixture and argument route.
+
+Local testing used the real device artifacts with the HIP mock. Verification-only mode ran eight checks and zero timings. The full mock published eight timing receipts after all verification. A guard fault in the last verification, a duplicate verification row, and a post-timing fault in the last pair each prevented timing publication. A mislabeled CMake build and a scalar binary supplied as direct transpose failed before the runner was invoked. Hardware measurements are pending.
+
 ## Prepare the pinned writer image
 
 Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The source solution UID is `0uU7R8r7V1mE`.

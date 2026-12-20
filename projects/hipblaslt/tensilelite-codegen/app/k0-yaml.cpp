@@ -2278,6 +2278,22 @@ const named_k1_request* find_gfx90a_fixed_grouped_row(const k0_yaml_library& lib
         source_row{236, "0uTnqGnTfKr3", 101},
         source_row{236, "0uTnqGnNTUu6", 106},
         source_row{236, "0uTnqGosWf8g", 107},
+        source_row{0, "0uTnqGlsplrY", 110},
+        source_row{123, "0uTnqGlvyGfn", 114},
+        source_row{0, "0uTnqGnHmuur", 108},
+        source_row{123, "0uTnqGnL8KbM", 112},
+        source_row{0, "0uTnqGnPPa5K", 111},
+        source_row{123, "0uTnqGnRZigP", 115},
+        source_row{0, "0uTnqGonqgvD", 109},
+        source_row{123, "0uTnqGopdZaG", 113},
+        source_row{45, "0uTnqGlu6UIc", 118},
+        source_row{170, "0uTnqGlwOAOP", 122},
+        source_row{45, "0uTnqGnIxDvv", 116},
+        source_row{170, "0uTnqGnLjDXw", 120},
+        source_row{45, "0uTnqGnPJtNG", 119},
+        source_row{170, "0uTnqGnTEW98", 123},
+        source_row{45, "0uTnqGop9vgP", 117},
+        source_row{170, "0uTnqGorkzTb", 121},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& entry) {
         return entry.index == selected.index && entry.uid == selected.uid;
@@ -2390,8 +2406,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
                               "GlobalReadVectorWidthB", name) != width ||
             required_geometry(selected.global_write_width, defaults.global_write_width,
                               "GlobalWriteVectorWidth", name) != 1 ||
-            (deep && required_geometry(selected.store_width, defaults.store_width, "StoreVectorWidth", name) !=
-                (compact_grouped ? 4 : 1)) ||
+            ((deep || expected.wave_fragments.size() > 1) &&
+             required_geometry(selected.store_width, defaults.store_width, "StoreVectorWidth", name) !=
+                 (deep && compact_grouped ? 4 : 1)) ||
             selected.mi_arch_vgpr.value_or(defaults.mi_arch_vgpr.value_or(false)) ||
             selected.non_temporal_a.value_or(defaults.non_temporal_a.value_or(0)) != cache_tuning ||
             selected.non_temporal_b.value_or(defaults.non_temporal_b.value_or(0)) != cache_tuning ||

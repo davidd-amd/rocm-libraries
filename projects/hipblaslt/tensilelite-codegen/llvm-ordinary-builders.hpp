@@ -141,13 +141,17 @@ struct operands {
 
 enum class b_tile_read { scalar, lds_transpose, global_transpose };
 
-struct wmma_b_tile {
+struct wmma_tile {
     llvm::Value* storage = nullptr;
     unsigned columns = 0;
     unsigned elements_per_thread = 0;
+};
+
+struct wmma_b_tile {
+    wmma_tile panel;
     b_tile_read read = b_tile_read::scalar;
 
-    bool active() const { return storage || read == b_tile_read::global_transpose; }
+    bool active() const { return panel.storage || read == b_tile_read::global_transpose; }
 };
 
 struct wmma_staging {
@@ -159,6 +163,7 @@ struct wmma_staging {
 };
 
 wmma_b_tile create_wmma_b_tile(ir_builder& ir, unsigned columns, unsigned threads, b_tile_read read = b_tile_read::scalar);
+wmma_tile create_wmma_a_tile(ir_builder& ir, unsigned rows, unsigned threads);
 enum class workgroup_memory { all, lds };
 void emit_workgroup_barrier(ir_builder& ir, workgroup_memory memory = workgroup_memory::all);
 llvm::Value* emit_mfma(ir_builder& ir, matrix_instruction instruction, kernel::ab_format format,
@@ -173,7 +178,7 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const traversal& lane, const matrix_view& a,
                                            const matrix_view& b, const split_plan& split,
                                            wmma_staging staging, kernel::global_read_prefetch prefetch,
-                                           bool full_block_addressing, bool full_depth_only);
+                                           bool full_block_addressing, bool full_depth_only, wmma_tile a_panel);
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,

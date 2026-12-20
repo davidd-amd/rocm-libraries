@@ -1462,21 +1462,55 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
         (12, "0uTnqGbuu3Bl", 32, "f32", False, "k1-16x64-mfma16-a-m-b-n", "M", "N"),
         (95, "0uTnqGbxFc3y", 64, "f32", False, "k1-16x64-mfma16-a-m-b-n-depth64", "M", "N"),
     )
-    cases = tuple((*case, (16, 64, 16, 16)) for case in cases) + (
-        (236, "0uTnqGlxIVJ5", 128, "f16", False, "k1-16x16-mfma16-k-k-depth128-hhs", "K", "K", (16, 16, 16, 16)),
-        (236, "0uTnqGnTfKr3", 128, "f32", False, "k1-16x16-mfma16-k-k-depth128", "K", "K", (16, 16, 16, 16)),
-        (0, "0uTnqGkXUjiu", 32, "f16", True, "k1-64x64-mfma-32x32x8-hhs-compact", "K", "N", (64, 64, 32, 8)),
-        (0, "0uTnqGkYsT9T", 32, "f32", True, "k1-64x64-mfma-32x32x8-compact", "K", "N", (64, 64, 32, 8)),
-        (0, "0uTnqGkWnKxx", 32, "f16", False, "k1-64x64-mfma-32x32x8-hhs", "K", "N", (64, 64, 32, 8)),
-        (0, "0uTnqGkWxYyG", 32, "f32", False, "k1-64x64-mfma-32x32x8", "K", "N", (64, 64, 32, 8)),
-        (236, "0uTnqGnNTUu6", 128, "f16", True, "k1-16x16-mfma16-k-k-depth128-hhs-compact", "K", "K", (16, 16, 16, 16)),
-        (236, "0uTnqGosWf8g", 128, "f32", True, "k1-16x16-mfma16-k-k-depth128-compact", "K", "K", (16, 16, 16, 16)),
+    cases = tuple((*case, (16, 64, 16, 16, 1, 1)) for case in cases) + (
+        (236, "0uTnqGlxIVJ5", 128, "f16", False, "k1-16x16-mfma16-k-k-depth128-hhs", "K", "K", (16, 16, 16, 16, 1, 1)),
+        (236, "0uTnqGnTfKr3", 128, "f32", False, "k1-16x16-mfma16-k-k-depth128", "K", "K", (16, 16, 16, 16, 1, 1)),
+        (0, "0uTnqGkXUjiu", 32, "f16", True, "k1-64x64-mfma-32x32x8-hhs-compact", "K", "N", (64, 64, 32, 8, 1, 1)),
+        (0, "0uTnqGkYsT9T", 32, "f32", True, "k1-64x64-mfma-32x32x8-compact", "K", "N", (64, 64, 32, 8, 1, 1)),
+        (0, "0uTnqGkWnKxx", 32, "f16", False, "k1-64x64-mfma-32x32x8-hhs", "K", "N", (64, 64, 32, 8, 1, 1)),
+        (0, "0uTnqGkWxYyG", 32, "f32", False, "k1-64x64-mfma-32x32x8", "K", "N", (64, 64, 32, 8, 1, 1)),
+        (236, "0uTnqGnNTUu6", 128, "f16", True, "k1-16x16-mfma16-k-k-depth128-hhs-compact", "K", "K", (16, 16, 16, 16, 1, 1)),
+        (236, "0uTnqGosWf8g", 128, "f32", True, "k1-16x16-mfma16-k-k-depth128-compact", "K", "K", (16, 16, 16, 16, 1, 1)),
+        (0, "0uTnqGnHmuur", 32, "f16", True, "k1-128x16-mfma16-k-k-hhs-compact",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (0, "0uTnqGonqgvD", 32, "f32", True, "k1-128x16-mfma16-k-k-compact",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (0, "0uTnqGlsplrY", 32, "f16", False, "k1-128x16-mfma16-k-k-hhs",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (0, "0uTnqGnPPa5K", 32, "f32", False, "k1-128x16-mfma16-k-k",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (123, "0uTnqGnL8KbM", 64, "f16", True, "k1-128x16-mfma16-k-k-hhs-compact-depth64",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (123, "0uTnqGopdZaG", 64, "f32", True, "k1-128x16-mfma16-k-k-compact-depth64",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (123, "0uTnqGlvyGfn", 64, "f16", False, "k1-128x16-mfma16-k-k-hhs-depth64",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (123, "0uTnqGnRZigP", 64, "f32", False, "k1-128x16-mfma16-k-k-depth64",
+         "K", "K", (128, 16, 16, 16, 2, 1)),
+        (45, "0uTnqGnIxDvv", 32, "f16", True, "k1-16x128-mfma16-k-k-hhs-compact",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (45, "0uTnqGop9vgP", 32, "f32", True, "k1-16x128-mfma16-k-k-compact",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (45, "0uTnqGlu6UIc", 32, "f16", False, "k1-16x128-mfma16-k-k-hhs",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (45, "0uTnqGnPJtNG", 32, "f32", False, "k1-16x128-mfma16-k-k",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (170, "0uTnqGnLjDXw", 64, "f16", True, "k1-16x128-mfma16-k-k-hhs-compact-depth64",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (170, "0uTnqGorkzTb", 64, "f32", True, "k1-16x128-mfma16-k-k-compact-depth64",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (170, "0uTnqGlwOAOP", 64, "f16", False, "k1-16x128-mfma16-k-k-hhs-depth64",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
+        (170, "0uTnqGnTEW98", 64, "f32", False, "k1-16x128-mfma16-k-k-depth64",
+         "K", "K", (16, 128, 16, 16, 1, 2)),
     )
     for index, uid, depth, cd, compact, name, a_axis, b_axis, geometry in cases:
-        m, n, matrix_extent, matrix_k = geometry
+        m, n, matrix_extent, matrix_k, fragments_m, fragments_n = geometry
         wide = matrix_extent == 32
-        threads = (m // matrix_extent) * (n // matrix_extent) * 64
-        workgroup = f"[{m}, {threads // m}, 1]"
+        waves_m, waves_n = m // (matrix_extent * fragments_m), n // (matrix_extent * fragments_n)
+        threads = waves_m * waves_n * 64
+        workgroup_x = m // fragments_m
+        workgroup = f"[{workgroup_x}, {threads // workgroup_x}, 1]"
         m_multiple = 8 if depth == 128 else 1
         cache = 3 if depth == 128 else 0
         store_width = 4 if depth == 128 and compact else 1
@@ -1484,7 +1518,8 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
         typed = (base.replace("DepthU: 32", f"DepthU: {depth}")
                  .replace("MatrixInstruction: [16, 16, 16, 1]",
                           f"MatrixInstruction: [{matrix_extent}, {matrix_extent}, {matrix_k}, 1]")
-                 .replace("AssertFree0ElementMultiple: 1", f"AssertFree0ElementMultiple: {m_multiple}"))
+                 .replace("AssertFree0ElementMultiple: 1", f"AssertFree0ElementMultiple: {m_multiple}")
+                 .replace("MIWaveTile: [1, 1]", f"MIWaveTile: [{fragments_m}, {fragments_n}]"))
         if a_axis == "M":
             typed = (typed.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
                      .replace("TransposeA: true", "TransposeA: false"))
@@ -1508,7 +1543,7 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
   MacroTile1: {n}
   WorkGroup: {workgroup}
   NumThreads: {threads}
-  MIWaveGroup: [{m // matrix_extent}, {n // matrix_extent}]
+  MIWaveGroup: [{waves_m}, {waves_n}]
   PackedC0IndicesX: [0]
   PackedC1IndicesX: [1]
   SourceSwap: {source_swap}
@@ -1539,14 +1574,21 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
                                          "kernarg_segment_size": str(size)}, "args": [
             {**field, "value_type": cd} if field["name"] in ("C", "D") else field
             for field in reference["args"] if int(field["offset"]) < size]}
-        lds = 25856 if wide or depth == 128 else 14464 if depth == 32 else 28800
+        if m == 128:
+            lds = 26368 if depth == 32 else 52736
+        elif n == 128:
+            lds = 27776 if depth == 32 else 55424
+        elif wide or depth == 128:
+            lds = 25856
+        else:
+            lds = 14464 if depth == 32 else 28800
         opcode = rb"v_mfma_f32_32x32x8_?f16 " if wide else None
         verify_cdna_pair(args, source, named, packet, size, lds, target="gfx90a", matrix_opcode=opcode)
         if args.rocjitsu_runner:
             packet_mode = "compact" if compact else "full"
             replay = ("--gfx90a-k1-16x64", cd, str(depth), packet_mode, a_axis + b_axis)
-            if wide or depth == 128:
-                replay = ("--gfx90a-k1-next", cd, str(depth), packet_mode, "64x64" if wide else "16x16")
+            if fragments_m * fragments_n > 1 or wide or depth == 128:
+                replay = ("--gfx90a-k1-next", cd, str(depth), packet_mode, f"{m}x{n}")
             replay_gfx90a(args, source.with_suffix(".o"), packet, *replay)
         for command in ([*emit, rejected, "--launch-abi", other, *index_arg],
                         [*request, rejected, "--operand-layout", "a-free-b-k" if a_axis == "K" else "b-k"],
@@ -1559,6 +1601,9 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
             ("TransposeA: true", "TransposeA: false") if a_axis == "K" else ("TransposeA: false", "TransposeA: true"),
             ("TransposeB: true", "TransposeB: false") if b_axis == "N" else ("TransposeB: false", "TransposeB: true"),
             (f"WorkGroup: {workgroup}", "WorkGroup: [32, 8, 1]"),
+            (f"MIWaveTile: [{fragments_m}, {fragments_n}]",
+             f"MIWaveTile: [{fragments_n}, {fragments_m}]" if fragments_m != fragments_n else "MIWaveTile: [3, 2]"),
+            (f"MIWaveGroup: [{waves_m}, {waves_n}]", "MIWaveGroup: [3, 2]"),
             (f"AssertFree0ElementMultiple: {m_multiple}",
              f"AssertFree0ElementMultiple: {1 if m_multiple == 8 else 8}"),
             (f"SourceSwap: {source_swap}", f"SourceSwap: {str(source_swap == 'false').lower()}"),
@@ -1569,9 +1614,9 @@ def verify_gfx90a_fixed_grouped_catalog(args, work):
             (f"NonTemporalB: {cache}", "NonTemporalB: 4"),
             (f"ActivationFuncCall: {str(not compact).lower()}", f"ActivationFuncCall: {str(compact).lower()}"),
         )
-        if depth == 128:
+        if depth == 128 or fragments_m * fragments_n > 1:
             mutations += ((f"StoreVectorWidth: {store_width}",
-                           f"StoreVectorWidth: {1 if compact else 4}"),)
+                           f"StoreVectorWidth: {1 if store_width == 4 else 4}"),)
         if wide and compact:
             mutations += (("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]"),)
         for old, change in mutations:

@@ -1222,8 +1222,13 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
 #endif
         const bool full_depth_only = config.launch == kernel::launch_restriction::grouped_single_split
             && config.depth_u > split.matrix_k;
+        wmma_tile a_panel;
+#ifdef TL_LLVM_GFX1250_K1_COOPERATIVE_A
+        if (is_k1 && full_depth_only && wave32_staging.b.read == b_tile_read::lds_transpose)
+            a_panel = create_wmma_a_tile(ir, config.macro_tile[0], config.max_workgroup_size);
+#endif
         acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging,
-                                             prefetch, full_block_addressing, full_depth_only);
+                                             prefetch, full_block_addressing, full_depth_only, a_panel);
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {

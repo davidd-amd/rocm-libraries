@@ -2712,6 +2712,7 @@ struct grouped_replay_options {
     std::optional<unsigned> threads;
     bool device_scalar_alpha = false;
     unsigned matrix_extent = 16;
+    tensilelite::kernel::fragment_grid wave_fragments{};
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2722,7 +2723,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
 {
     const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
     const auto record_base = 0x900000 + address_offset;
-    const std::size_t allocation_size = options.matrix_extent == 32 ? 0x40000 : 0x20000;
+    const bool large_allocations = options.matrix_extent == 32 || options.wave_fragments.columns > 1;
+    const std::size_t allocation_size = large_allocations ? 0x40000 : 0x20000;
     const std::size_t record_stride = allocation_size * 8;
     const auto address = [&](std::size_t record, unsigned matrix) {
         const auto& workload = workloads[record];
@@ -2833,7 +2835,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const bool wave32 = options.target == ROCJITSU_CODE_TARGET_GFX1250 ||
         options.target == ROCJITSU_CODE_TARGET_GFX1100 || options.target == ROCJITSU_CODE_TARGET_GFX1200 ||
         options.target == ROCJITSU_CODE_TARGET_GFX1201;
-    const auto waves = (options.tile[0] / options.matrix_extent) * (options.tile[1] / options.matrix_extent);
+    const auto waves = (options.tile[0] / (options.matrix_extent * options.wave_fragments.rows)) *
+                       (options.tile[1] / (options.matrix_extent * options.wave_fragments.columns));
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
     const auto kernarg = std::as_bytes(std::span(&packet, 1)).first(k1_bench::packet_bytes(options.packet));
@@ -4191,7 +4194,7 @@ int main(int argc, char** argv)
         if (command == "--gfx1250-gridbased-depth-holdouts" && argc == 7) {
             const std::string_view route_name(argv[5]), fixture(argv[6]);
             if ((route_name != "packed" && route_name != "external") ||
-                (fixture != "k-tail" && fixture != "unaligned-a" && fixture != "unaligned-b"))
+                (fixture != "k-tail" && fixture != "unaligned-a" && fixture != "unaligned-b" && fixture != "far-tiles"))
                 throw std::invalid_argument("expected a grouped route and a depth-block holdout");
             const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
             constexpr std::array tail{
@@ -4204,7 +4207,11 @@ int main(int argc, char** argv)
             constexpr std::array odd_b{
                 k0_bench::workload{"odd-B-stride-full-depth", 32, 32, 1024, 1, 0, 1, 0, 0, 0.5f, 0.25f},
             };
-            const auto workloads = fixture == "k-tail" ? std::span<const k0_bench::workload>(tail) :
+            constexpr std::array far_tiles{
+                k0_bench::workload{"two-by-two-full-tiles", 64, 64, 512, 1, 0, 0, 0, 0, 0.5f, 0.25f},
+            };
+            const auto workloads = fixture == "far-tiles" ? std::span<const k0_bench::workload>(far_tiles) :
+                fixture == "k-tail" ? std::span<const k0_bench::workload>(tail) :
                 fixture == "unaligned-a" ? std::span<const k0_bench::workload>(odd_a) :
                                            std::span<const k0_bench::workload>(odd_b);
             constexpr auto profile = k1_bench::gfx1250_gridbased_grouped.kernel;
@@ -4818,22 +4825,27 @@ int main(int argc, char** argv)
             const std::string_view packet_option = argv[7];
             const std::string_view shape = argv[8];
             const bool wide = shape == "64x64";
+            const bool tall = shape == "128x16";
+            const bool long_n = shape == "16x128";
+            const bool paired = tall || long_n;
             const bool compact = packet_option == "compact";
-            if ((cd != "f16" && cd != "f32") || (depth_option != "32" && depth_option != "128") ||
-                (packet_option != "full" && !compact) || (shape != "16x16" && !wide))
-                throw std::invalid_argument("expected --gfx90a-k1-next f16|f32 32|128 full|compact 16x16|64x64");
-            const unsigned depth = depth_option == "128" ? 128u : 32u;
-            const unsigned extent = wide ? 64 : 16;
-            const std::array tile{extent, extent};
-            const unsigned edge_m = wide ? extent + 3 : 24;
+            const bool valid_depth = depth_option == "32" || (paired ? depth_option == "64" : depth_option == "128");
+            if ((cd != "f16" && cd != "f32") || (packet_option != "full" && !compact) ||
+                (shape != "16x16" && !wide && !paired) || !valid_depth)
+                throw std::invalid_argument("expected --gfx90a-k1-next f16|f32 DEPTH full|compact 16x16|64x64|128x16|16x128");
+            const unsigned depth = depth_option == "128" ? 128u : depth_option == "64" ? 64u : 32u;
+            const unsigned m = tall ? 128 : wide ? 64 : 16;
+            const unsigned n = long_n ? 128 : wide ? 64 : 16;
+            const std::array tile{m, n};
+            const unsigned edge_m = paired ? m + 1 : wide ? m + 3 : 24;
             constexpr auto workgroup_word = 8u | (1u << 16) | (110u << 22);
             static_assert(workgroup_word == 0x1b810008);
             const std::array workloads{
-                k0_bench::workload{"asymmetric WGM8 full and remainder stripe", edge_m, 9 * extent + 5, depth + 1,
+                k0_bench::workload{"asymmetric WGM8 full and remainder stripe", edge_m, 9 * n + 5, depth + 1,
                     1, 1, 3, 0, 0, -0.5f, 0.5f},
-                k0_bench::workload{"longer reduction and tail", wide ? extent + 1 : 24, extent - 3, 3 * depth + 3,
+                k0_bench::workload{"longer reduction and tail", paired || wide ? m + 1 : 24, n - 3, 3 * depth + 3,
                     1, 5, 2, 0, 0, 0.25f, -0.5f},
-                k0_bench::workload{"asymmetric batch stride", wide ? extent - 1 : 8, extent + 7, depth - 1,
+                k0_bench::workload{"asymmetric batch stride", paired || wide ? m - 1 : 8, n + 7, depth - 1,
                     2, 2, 5, 0, 0, 0.5f, 0.25f},
             };
             const grouped_replay_options options{
@@ -4844,6 +4856,7 @@ int main(int argc, char** argv)
                 .verify_output_bytes = true,
                 .packet = compact ? k1_bench::argument_packet::compact : k1_bench::argument_packet::full,
                 .matrix_extent = wide ? 32u : 16u,
+                .wave_fragments = {tall ? 2u : 1u, long_n ? 2u : 1u},
             };
             for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
                 check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
@@ -4853,7 +4866,7 @@ int main(int argc, char** argv)
                 auto fault = options;
                 fault.mode = grouped_case::wrong_second_a;
                 auto shifted_a_controls = std::array{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
-                if (!wide)
+                if (!wide && !paired)
                     shifted_a_controls[1].m = 24;
                 check_grouped(argv[1], argv[2], argv[3], shifted_a_controls, route, fault);
                 if (!compact) {
