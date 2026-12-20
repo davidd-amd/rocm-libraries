@@ -19,6 +19,29 @@ and 163 with it on, plus all 16 benchmark Python unit tests. The two
 gfx1100 runtime-generation tests require device LTO off. A separate
 legacy build with LLVM code generation disabled passed all 82 CTests.
 
+## Coverage queue
+
+Start each cycle with the [shared branch workflow](../../../AGENTS.md).
+The last reviewed fork revision is `4af53395123`. Its new MI350X
+receipt measured only a small change from adding two-bank prefetch to
+128-bit staging on row 162. Keep that combination experimental while
+the next catalog batches add independently verified cases.
+[MI350X receipt](../k0-k1-gpu-shortlists-20261218/README.md#combined-profile-results-on-mi350x)
+
+| Order | Catalog batch | Evidence and next check |
+| --- | --- | --- |
+| 1 | gfx950 Origami HSS T/T rows 31 and 111 | The named 160×32 Stream-K builders matched the pinned writer in CPU replay with LTO off and on. Verify exact YAML selection for two and three partials on row 31 and three partials on row 111. |
+| 2 | gfx90a grouped HSS and HHS rows 86 and 90 | The four original kernels share the existing 144-byte argument layout. Reuse the K1 reduction and A-contiguous-along-M loaders at DepthU64 and replay packed and external launches. |
+| 3 | gfx942 split-K HHS row 119 | The original uses row 327's 96×128 tile and two workspace planes, with the existing compact 136-byte launch layout. Verify both workspace planes and final FP16 D through the original alpha/beta-only converter. |
+| 4 | gfx950 Origami HSS T/T rows 170 and 181 | The original 96×32 and 32×32 kernels passed the scalar four-part workspace check. Add the tile requests and prove the LLVM output with the same edge, tail and cancellation fixtures. |
+
+Track catalog selection, CPU replay, and hardware correctness with timing
+as separate results. Record the target, launch route, operand layout and
+types, tile and reduction depth, workspace schedule, and output operations.
+LTO and tuning variants are useful timing comparisons for the same row.
+
+## Shared builders
+
 | Capability | Reuse and scope | Correctness proof |
 | --- | --- | --- |
 | Grouped K1 on gfx942 | The existing wave64 launch, routing, MFMA and output builders target gfx942. | The 144-byte ABI, both grouped routes, sparse records, mapped partial grids and injected pointer and bias faults passed in rocJitsu with device LTO on and off. |
