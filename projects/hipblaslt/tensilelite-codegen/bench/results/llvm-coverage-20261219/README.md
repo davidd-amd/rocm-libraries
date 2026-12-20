@@ -214,6 +214,16 @@ with LTO on and off.
 [Typed K/K configurations](gfx942-k1-kk-cohort.md) · [K/K aliases](gfx942-k1-kk-aliases.md) · [K/K WGM8 host words](gfx942-k1-kk-wgm8.md)
 [First A-M/B-K cohort](gfx942-k1-am-bk-16x16.md) · [Remaining screened A-M/B-K rows](gfx942-k1-am-bk-deep.md)
 
+## gfx1250 one-wave device alpha and full-block addressing
+
+The one-wave GridBased K/K row reuses the WMMA builder. Its named device-alpha
+request reads scalar alpha from the existing argument field when the host sets
+bit 11. Both alpha sources match the original's CPU results and launch ABI.
+The aligned wave32 K0 option supplies a full-block address in the portion of
+the loop that consumes only full K blocks. CPU replay issued 2.10% and 1.86%
+fewer instructions with LTO off and on, respectively. Device timing is pending.
+[Device-scalar correctness](gfx1250-gridbased-kk.md) · [Addressing proof](gfx1250-k0-full-block-address.md) · [Paired GPU commands](gfx1250-k0-full-block-address-device.md)
+
 ## gfx90a grouped 16×64
 
 The pinned MI210 grouped catalog now admits 48 rows. Twenty-four 16×64

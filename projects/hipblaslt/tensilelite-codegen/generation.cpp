@@ -198,6 +198,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx1250) {
         if (selection.solution_index == app::k0_16x16_depth64_wmma32_request.solution_index)
             wide_tile = &app::k0_16x16_depth64_wmma32_configuration;
+        else if (selection.solution_index == app::k0_16x16_kk_device_alpha_request.solution_index)
+            wide_tile = &app::k0_16x16_kk_device_alpha_configuration;
         else if (selection.solution_index == app::k0_64x32_wmma32_request.solution_index)
             wide_tile = &app::k0_64x32_wmma32_configuration;
         else if (selection.solution_index == app::k0_32x64_wmma32_request.solution_index)
@@ -425,7 +427,10 @@ result<const configuration*> resolve_configuration(const request& selection) {
             || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
             "Origami tiles with more than four fragments on one axis require ordinary scalar LDS staging"};
-    if (expected == &app::k0_16x16_depth64_wmma32_configuration &&
+    const bool device_alpha_variant = expected == &app::k0_16x16_kk_device_alpha_configuration;
+    if (device_alpha_variant && config.operands != expected->operands)
+        return diagnostic{error_code::invalid_configuration, "gfx1250 device alpha requires K/K operands"};
+    if ((expected == &app::k0_16x16_depth64_wmma32_configuration || device_alpha_variant) &&
         (config.prefetch_global_read != global_read_prefetch::two_blocks_ahead ||
          config.ab != ab_format::f16 || config.cd != cd_format::f32 || config.enable_bf16_bias))
         return diagnostic{error_code::invalid_configuration,

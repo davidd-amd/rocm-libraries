@@ -1,0 +1,86 @@
+{
+  "catalog": "gfx1250/GridBased/gfx1250_Cijk_Alik_Bljk_HSS_BH_Bias_HA_S_SAV_UserArgs.yaml",
+  "row": 1,
+  "catalog_sha256": "3b554ac319ae7bd3dcdb7ea3af2ab693d43e0326fa22233858b5a72ce722430e",
+  "writer_sha256": "692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c",
+  "symbol": "Cijk_Alik_Bljk_HSS_BH_Bias_HA_S_SAV_UserArgs_MT15QBJmrP1TUvETkXQVQd0YNtX2wdKrye7ldBXnNSprgk=",
+  "parameters": {
+    "MacroTile0": 16,
+    "MacroTile1": 16,
+    "DepthU": 64,
+    "WorkGroup": [
+      16,
+      2,
+      1
+    ],
+    "MIWaveTile": [
+      1,
+      1
+    ],
+    "MIWaveGroup": [
+      1,
+      1
+    ],
+    "MatrixInstruction": [
+      16,
+      16,
+      32,
+      1
+    ],
+    "NumThreads": 32,
+    "WavefrontSize": 32,
+    "GlobalSplitU": 1,
+    "TileProcessingStrategy": "None",
+    "WorkAssignment": "StaticGrid",
+    "InternalSupportParams": {
+      "PersistentLoopArgsVersion": 0,
+      "KernArgsVersion": 3,
+      "SupportUserGSU": true,
+      "SupportCustomWGM": true,
+      "SupportCustomStaggerU": true,
+      "SupportStreamKPerTileExtraIters": false,
+      "SupportStreamKArrivalFixup": false,
+      "SupportStreamKDynamicUnevenParts": false,
+      "SupportOccupancyProbe": false,
+      "UseUniversalArgs": true,
+      "UseSFC": false
+    },
+    "PrefetchGlobalRead": 2,
+    "ActivationFused": true,
+    "GlobalWriteVectorWidth": 1,
+    "StaggerU": 32,
+    "StaggerUMapping": 0,
+    "StaggerUStride": 256,
+    "_staggerStrideShift": 1,
+    "WorkGroupMapping": 8,
+    "WorkGroupMappingXCC": 1,
+    "WorkGroupMappingXCCGroup": -1
+  },
+  "uid": "0uU7R9E4dYP8",
+  "ScaleAlphaVec": 5,
+  "descriptor": {
+    "lds": 8192,
+    "scratch": 0,
+    "arguments": 0,
+    "accum_offset": 132,
+    "vgpr_capacity": 40,
+    "sgpr_capacity": 8,
+    "user_sgprs": 28,
+    "workgroup_x": 1,
+    "workgroup_y": 1,
+    "workgroup_z": 1,
+    "workitem_id": 0,
+    "kernarg_pointer": 1,
+    "wave32": 1,
+    "preload_length": 26,
+    "preload_offset": 0
+  },
+  "kernarg_bytes": "176",
+  "argument_fields": 33,
+  "version": 3,
+  "sha256": {
+    ".s": "2eb85368bce5a8249ae654d7e3e8abd00512d54ec060247c05a83cb48b7df2f5",
+    ".o": "ddda9028d664ed1723f509c4ab45e97e6684a74c5c06f4d05e9748ef098b39c1",
+    ".hsaco": "62e3c031aad63e231144e397252eb4696bd2389d51ad83c202d7d502c36e2fc3"
+  }
+}

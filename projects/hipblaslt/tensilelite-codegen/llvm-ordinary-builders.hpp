@@ -172,7 +172,8 @@ llvm::Value* emit_reduction(ir_builder& ir, const extents& size, const traversal
 llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const traversal& lane, const matrix_view& a,
                                            const matrix_view& b, const split_plan& split,
-                                           wmma_staging staging, kernel::global_read_prefetch prefetch);
+                                           wmma_staging staging, kernel::global_read_prefetch prefetch,
+                                           bool full_block_addressing);
 
 void emit_output(ir_builder& ir, const extents& size, const traversal& lane,
                  const matrix_view& c, const matrix_view& d,

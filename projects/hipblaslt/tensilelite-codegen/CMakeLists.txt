@@ -135,11 +135,19 @@ if(TL_LLVM_GFX1250_K0_TRANSPOSE_B AND NOT
 endif()
 option(TL_LLVM_K1_64BIT_TILE_ROUNDING
     "Round grouped K1 extents by adding in 64 bits before dividing by tile size" OFF)
+option(TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING
+    "Use full K-block addresses in gfx1250 K0's aligned wide prefetch-2 loop" OFF)
 option(TL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B "Read gfx1250 K0 B fragments with transposing LDS loads" OFF)
 if(TL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B AND NOT
         (TL_ENABLE_LLVM_K0_WIDE_STAGING AND TL_LLVM_K0_WIDE_OPERAND STREQUAL "both" AND
          NOT TL_LLVM_GFX1250_K0_TRANSPOSE_B))
     message(FATAL_ERROR "gfx1250 K0 LDS transposing reads require both-wide staging and LDS publication")
+endif()
+if(TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING AND NOT
+        (TL_ENABLE_LLVM_ORDINARY AND TL_ENABLE_LLVM_LDS_PILOT AND TL_ENABLE_LLVM_K0_WIDE_STAGING
+         AND TL_LLVM_K0_WIDE_OPERAND STREQUAL "both" AND NOT TL_LLVM_GFX1250_K0_TRANSPOSE_B
+         AND NOT TL_LLVM_GFX1250_K0_LDS_TRANSPOSE_B))
+    message(FATAL_ERROR "gfx1250 full-block addressing requires the ordinary LLVM LDS pilot with both-wide staging and scalar LDS reads")
 endif()
 set(TL_LLVM_GFX1250_K1_STAGING scalar CACHE STRING "Operand staging for gfx1250 K1 with prefetch enabled")
 set_property(CACHE TL_LLVM_GFX1250_K1_STAGING PROPERTY STRINGS scalar wide-a wide-b wide wide-transpose wide-lds-transpose)
@@ -293,6 +301,9 @@ if(TL_ENABLE_LLVM_ORDINARY)
         endif()
         if(TL_LLVM_GFX1250_MASKED_A)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_GFX1250_MASKED_A)
+        endif()
+        if(TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING)
+            target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING)
         endif()
         if(TL_LLVM_GFX1250_K0_TRANSPOSE_B)
             target_compile_definitions(llvm-ordinary PRIVATE TL_LLVM_GFX1250_K0_TRANSPOSE_B)

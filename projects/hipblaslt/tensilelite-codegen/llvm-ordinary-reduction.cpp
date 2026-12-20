@@ -431,13 +431,12 @@ llvm::Value* emit_wave32_wmma([[maybe_unused]] ir_builder& ir,
 
 }
 
-reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm::Value* step)
+namespace {
+
+llvm::Value* emit_full_reduction_k_tile(ir_builder& ir, const split_plan& split, llvm::Value* step,
+                                       llvm::Value* steps_per_block, llvm::Value* full_blocks)
 {
     auto* word = ir.getInt64Ty();
-    auto* steps_per_block = ir.getInt64(split.depth_u / split.matrix_k);
-    auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
-    auto* full_steps = ir.CreateMul(full_blocks, steps_per_block);
-    auto* is_full = ir.CreateICmpULT(step, full_steps);
     auto* block = ir.CreateUDiv(step, steps_per_block);
     auto* inner_step = ir.CreateSub(step, ir.CreateMul(block, steps_per_block));
 
@@ -447,8 +446,20 @@ reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm
     auto* local_block = ir.CreateSelect(ir.CreateICmpUGE(shifted, full_blocks), wrapped, shifted);
     auto* global_block = ir.CreateAdd(ir.CreateZExt(split.first_block, word),
         ir.CreateMul(local_block, ir.CreateZExt(split.block_stride, word)));
-    auto* full_k = ir.CreateAdd(ir.CreateMul(global_block, ir.getInt64(split.depth_u)),
-                                ir.CreateMul(inner_step, ir.getInt64(split.matrix_k)));
+    return ir.CreateAdd(ir.CreateMul(global_block, ir.getInt64(split.depth_u)),
+                        ir.CreateMul(inner_step, ir.getInt64(split.matrix_k)));
+}
+
+}
+
+reduction_step emit_reduction_step(ir_builder& ir, const split_plan& split, llvm::Value* step)
+{
+    auto* word = ir.getInt64Ty();
+    auto* steps_per_block = ir.getInt64(split.depth_u / split.matrix_k);
+    auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
+    auto* full_steps = ir.CreateMul(full_blocks, steps_per_block);
+    auto* is_full = ir.CreateICmpULT(step, full_steps);
+    auto* full_k = emit_full_reduction_k_tile(ir, split, step, steps_per_block, full_blocks);
     auto* tail_offset = ir.CreateMul(ir.CreateSub(step, full_steps), ir.getInt64(split.matrix_k));
     auto* tail_k = ir.CreateAdd(ir.CreateZExt(split.tail_start, word), tail_offset);
     auto* tail_count = ir.CreateAdd(ir.CreateZExt(split.tail_elements, word), ir.getInt64(split.matrix_k - 1));
@@ -718,7 +729,8 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
                                        const matrix_view& a, const matrix_view& b,
                                        const split_plan& split, wmma_staging staging,
                                        kernel::global_read_prefetch prefetch,
-                                       const aligned_wmma_operands& aligned)
+                                       const aligned_wmma_operands& aligned,
+                                       bool full_block_addressing)
 {
     const unsigned group_size = 1 + static_cast<unsigned>(prefetch);
     auto* entry = ir.GetInsertBlock();
@@ -734,8 +746,15 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
     auto* masked = block("wmma.aligned.masked");
     auto* done = block("wmma.aligned.done");
     auto* word = ir.getInt64Ty();
-    auto* steps = ir.CreateMul(ir.CreateZExt(split.full_blocks, word),
-                               ir.getInt64(split.depth_u / split.matrix_k));
+    auto* full_blocks = ir.CreateZExt(split.full_blocks, word);
+    auto* steps_per_block = ir.getInt64(split.depth_u / split.matrix_k);
+    auto* steps = ir.CreateMul(full_blocks, steps_per_block);
+    const auto full_k_tile = [&](llvm::Value* step) {
+        // The full-group and drain branches already cover only full K steps.
+        if (full_block_addressing)
+            return emit_full_reduction_k_tile(ir, split, step, steps_per_block, full_blocks);
+        return emit_reduction_step(ir, split, step).k_tile;
+    };
     auto* k_lane = ir.CreateZExt(lane.k_lane, word);
     auto* acc_type = llvm::FixedVectorType::get(
         ir.getFloatTy(), wmma_accumulator_elements * lane.wave_fragments.size());
@@ -778,8 +797,7 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
         ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
     };
     for (unsigned i = 0; i < group_size; ++i) {
-        const auto step = emit_reduction_step(ir, split, ir.CreateAdd(index, ir.getInt64(i)));
-        pending[i] = load(step.k_tile);
+        pending[i] = load(full_k_tile(ir.CreateAdd(index, ir.getInt64(i))));
         // LLVM can then wait for the oldest load group while leaving younger groups in flight.
         schedule_boundary();
     }
@@ -803,8 +821,7 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
 
     // Full blocks left after the last group use the same aligned loads.
     ir.SetInsertPoint(remaining);
-    const auto full_step = emit_reduction_step(ir, split, tail_index);
-    auto* full_result = consume(load(full_step.k_tile), tail_acc);
+    auto* full_result = consume(load(full_k_tile(tail_index)), tail_acc);
     auto* tail_next = ir.CreateAdd(tail_index, ir.getInt64(1));
     ir.CreateBr(drain);
     tail_index->addIncoming(tail_next, remaining);
@@ -832,7 +849,8 @@ llvm::Value* emit_aligned_wmma_pipeline(ir_builder& ir, const extents& size, con
 llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
                                            const traversal& lane, const matrix_view& a,
                                            const matrix_view& b, const split_plan& split,
-                                           wmma_staging staging, kernel::global_read_prefetch prefetch)
+                                           wmma_staging staging, kernel::global_read_prefetch prefetch,
+                                           bool full_block_addressing)
 {
     if (!staging.wide_a || !staging.b.active() || split.depth_u != split.matrix_k)
         return emit_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch);
@@ -864,7 +882,8 @@ llvm::Value* emit_wmma_prefetched_reduction(ir_builder& ir, const extents& size,
         ir.CreateZExt(lane.operand_column, word),
         ir.CreateZExt(staging.workitem, word),
     };
-    auto* wide_result = emit_aligned_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch, aligned);
+    auto* wide_result = emit_aligned_wmma_pipeline(ir, size, lane, a, b, split, staging, prefetch, aligned,
+                                                   full_block_addressing);
     auto* wide_end = ir.GetInsertBlock();
     ir.CreateBr(done);
 

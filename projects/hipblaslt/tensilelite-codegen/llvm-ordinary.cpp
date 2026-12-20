@@ -893,11 +893,43 @@ gemm_launch emit_stream_k_whole_tile(ir_builder& ir, const kernel::configuration
 
 }
 
+void use_device_alpha(ir_builder& ir, output_parameters& params, llvm::Value* device_alpha, llvm::BasicBlock* done) {
+    auto* begin = ir.GetInsertBlock();
+    auto* check = region(ir, "alpha.device.check");
+    auto* load = region(ir, "alpha.device.load");
+    auto* join = region(ir, "alpha.join");
+    ir.CreateCondBr(device_alpha, check, join);
+    ir.SetInsertPoint(check);
+    ir.CreateCondBr(ir.CreateIsNotNull(params.scale), load, done);
+    ir.SetInsertPoint(load);
+    auto* scalar = ir.CreateAlignedLoad(ir.getFloatTy(), params.scale, llvm::Align(4), "alpha.device");
+    ir.CreateBr(join);
+    ir.SetInsertPoint(join);
+    auto* alpha = ir.CreatePHI(ir.getFloatTy(), 2);
+    alpha->addIncoming(params.alpha, begin);
+    alpha->addIncoming(scalar, load);
+    auto* vector_scale = ir.CreatePHI(params.scale->getType(), 2);
+    vector_scale->addIncoming(params.scale, begin);
+    vector_scale->addIncoming(llvm::Constant::getNullValue(params.scale->getType()), load);
+    params.alpha = alpha;
+    params.scale = vector_scale;
+}
+
 gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                         llvm::Value* packed_wgm, llvm::Value* num_workgroups,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
-                        llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction) {
+                        llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction,
+                        llvm::Value* device_alpha) {
+    if (device_alpha) {
+        auto* supported = region(ir, "launch.device.alpha.supported");
+        auto* launch_type = ir.CreateLShr(header, ir.getInt32(launch_route_shift));
+        auto* ordinary = ir.CreateICmpEQ(launch_type, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
+        auto* count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        auto* ordinary_single = ir.CreateAnd(ordinary, ir.CreateICmpEQ(count, ir.getInt32(1)));
+        ir.CreateCondBr(ir.CreateOr(ir.CreateNot(device_alpha), ordinary_single), supported, done);
+        ir.SetInsertPoint(supported);
+    }
     if (config.cd != kernel::cd_format::f32) {
         auto* single_split = region(ir, "launch.cd.direct");
         auto* split_count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
@@ -934,6 +966,8 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
     auto* gemm = region(ir, "gemm");
     ir.CreateCondBr(ir.CreateICmpULT(lane.batch, args.size.batches), gemm, done);
     ir.SetInsertPoint(gemm);
+    if (device_alpha)
+        use_device_alpha(ir, args.output, device_alpha, done);
     args.size.k = emit_effective_k(ir, args.size.k, args.output.alpha);
     return {route, lane};
 }
@@ -1013,6 +1047,12 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     ir.CreateCondBr(ir.CreateICmpEQ(ir.CreateOr(group_y, group_z), ir.getInt32(0)), flattened, done);
     ir.SetInsertPoint(flattened);
     llvm::Value* packed_gsu = entry->getArg(1);
+    llvm::Value* device_alpha = nullptr;
+    if (config.epilogue == kernel::epilogue_fields::device_alpha) {
+        constexpr unsigned device_alpha_bit = 1u << 11;
+        device_alpha = ir.CreateICmpNE(ir.CreateAnd(packed_gsu, ir.getInt32(device_alpha_bit)), ir.getInt32(0));
+        packed_gsu = ir.CreateAnd(packed_gsu, ir.getInt32(~device_alpha_bit));
+    }
     const bool stream_k_launch = config.schedule != kernel::tile_schedule::ordinary;
     const bool static_parallel = config.schedule == kernel::tile_schedule::stream_k_static_parallel;
     const bool static_partials = config.schedule == kernel::tile_schedule::stream_k_tree_pair ||
@@ -1049,7 +1089,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
         ? emit_stream_k_whole_tile(ir, config, kernarg, entry, workgroup, workitem, done, tile_count, instruction, persistent_tiles)
         : emit_launch(ir, config, kernarg, entry->getArg(0), packed_gsu,
                                     entry->getArg(2), entry->getArg(3), workgroup, workitem, done,
-                                    tile_count, routes, instruction);
+                                    tile_count, routes, instruction, device_alpha);
     const auto& size = launch.route.values.size;
     const auto [a, b] = emit_launch_operands(ir, launch, config.operands);
     auto* stagger = ir.CreateLShr(packed_gsu, ir.getInt32(16), "launch.stagger");
@@ -1162,7 +1202,16 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     }
     llvm::Value* acc;
     if (wave32_prefetch) {
-        acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging, prefetch);
+#ifdef TL_LLVM_GFX1250_FULL_BLOCK_ADDRESSING
+        const bool full_block_addressing = processor == kernel::target::gfx1250
+            && id == kernel::configuration_id::k0 && config.schedule == kernel::tile_schedule::ordinary
+            && config.macro_tile == std::array{32u, 32u}
+            && prefetch == kernel::global_read_prefetch::two_blocks_ahead;
+#else
+        constexpr bool full_block_addressing = false;
+#endif
+        acc = emit_wmma_prefetched_reduction(ir, size, launch.lane, a, b, split, wave32_staging,
+                                             prefetch, full_block_addressing);
     } else if (wave32) {
         acc = emit_reduction(ir, size, launch.lane, a, b, &split, wave32_staging);
     } else {

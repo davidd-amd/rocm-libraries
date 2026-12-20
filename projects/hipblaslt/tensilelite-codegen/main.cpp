@@ -368,6 +368,7 @@ int main(int argc,char** argv) {
         }();
         const auto wmma_request = [&]() -> std::optional<tensilelite::kernel::request> {
             if (config == "k0-16x16-depth64-wmma32") return app::k0_16x16_depth64_wmma32_request;
+            if (config == "k0-16x16-depth64-wmma32-kk-device-alpha") return app::k0_16x16_kk_device_alpha_request;
             if (config == "k0-64x32-wmma32") return app::k0_64x32_wmma32_request;
             if (config == "k0-32x64-wmma32") return app::k0_32x64_wmma32_request;
             if (config == "k0-64x64-wmma32") return app::k0_64x64_wmma32_request;

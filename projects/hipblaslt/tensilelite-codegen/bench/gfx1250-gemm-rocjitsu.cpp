@@ -1536,12 +1536,92 @@ void check_gfx1250_catalog_row1(const char* profile, const char* image, const ch
         {"zero beta and null C", 19, 17, 32, 2, 4, 4, 0, 0, 0},
         {"zero alpha and null inputs", 17, 19, 65, 1, 4, 4, 0, 0, 2, 0},
     };
+    constexpr k0_bench::workload exact{"pinned GridBased exact 1x1x1 and compact pitches", 1, 1, 1};
+    auto compact = k0_bench::problem(exact);
+    compact.args.wgm = launch.workgroup_word;
+    compact.args.stride_a = compact.args.stride_b = compact.args.stride_c = compact.args.stride_d = 1;
+    compact.args.batch_a = compact.args.batch_b = compact.args.batch_c = compact.args.batch_d = 1;
+    check_gemm(profile, image, symbol, exact, compact,
+               {.stagger = launch.stagger_word, .gfx1250_geometry = launch.geometry});
     for (const auto& workload : workloads) {
         auto data = k0_bench::problem(workload);
         pack_operands(data, workload, launch.operands);
         data.args.wgm = launch.workgroup_word;
         check_gemm(profile, image, symbol, workload, data,
                    {.stagger = launch.stagger_word, .gfx1250_geometry = launch.geometry});
+    }
+}
+
+void check_gfx1250_grid_kk_device_alpha(const char* profile, const char* image, const char* symbol,
+                                       bool reject) {
+    const auto geometry = gfx1250_grid_row1(parse_operand_layout("b-k"));
+    constexpr std::uint64_t scalar_alpha_address = 0x800000;
+    constexpr unsigned device_scalar_alpha_bit = 1u << 11;
+    for (const auto scalar : {0.5f, -0.0f}) {
+        const k0_bench::workload workload{
+            .name = "GridBased K/K DSA", .m = 19, .n = 17, .k = 7, .batches = 2,
+            .extra_stride_a = 1, .extra_stride_b = 1, .beta = 0.125f, .alpha = scalar,
+        };
+        auto data = k0_bench::problem(workload);
+        pack_operands(data, workload, geometry.operands);
+        auto packet = data.args;
+        // Deliberately disagree with the value pointed to by the alpha argument.
+        packet.alpha = 2;
+        const auto [rows, cols, threads] = geometry.geometry;
+        packet.groups = ((packet.m + rows - 1) / rows) * ((packet.n + cols - 1) / cols) * packet.batches;
+        packet.wgm = geometry.workgroup_word;
+        packet.gsu |= device_scalar_alpha_bit | (geometry.stagger_word << 16);
+        packet.a = a_base;
+        packet.b = b_base;
+        packet.c = c_base;
+        packet.d = d_base;
+        k0_bench::epilogue_arguments epilogue{};
+        epilogue.scale = scalar_alpha_address;
+        k0_bench::store_epilogue(packet, epilogue);
+        const std::vector<float> pristine(data.expected.size(), k0_bench::unwritten);
+        if (reject) {
+            auto null_scalar = packet;
+            k0_bench::store_epilogue(null_scalar, {});
+            auto unsupported_split = packet;
+            ++unsupported_split.gsu;
+            auto packed = packet, external = packet, pointer_array = packet;
+            packed.header = 1u << 30;
+            external.header = 2u << 30;
+            pointer_array.header = 3u << 30;
+            auto no_rows = packet;
+            no_rows.m = 0;
+            simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
+                upload(std::as_bytes(std::span(pristine)), d_base);
+                for (const auto& malformed : {null_scalar, unsupported_split, packed, external, pointer_array, no_rows}) {
+                    dispatch({image, symbol, packet.groups, threads, std::as_bytes(std::span(&malformed, 1))});
+                    for (std::size_t i = 0; i < pristine.size(); ++i)
+                        if (read(d_base + i * sizeof(float)) != pristine[i])
+                            throw std::runtime_error("invalid device alpha packet changed D or padding");
+                }
+            }, ROCJITSU_CODE_TARGET_GFX1250, false, 4000000);
+            std::cout << "GridBased K/K rejected six illegal scalar-alpha packets before reading unmapped inputs\n";
+            return;
+        }
+        auto output = pristine;
+        replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), packet.groups,
+               threads, [&](const auto& upload) {
+            upload(std::as_bytes(std::span(data.a)), a_base);
+            upload(std::as_bytes(std::span(data.b)), b_base);
+            upload(std::as_bytes(std::span(data.c)), c_base);
+            upload(std::as_bytes(std::span(pristine)), d_base);
+            upload(std::as_bytes(std::span(&scalar, 1)), scalar_alpha_address);
+        }, [&](const auto& read) {
+            for (std::size_t i = 0; i < output.size(); ++i)
+                output[i] = read(d_base + i * sizeof(float));
+        });
+        const auto mismatch = std::ranges::mismatch(output, data.expected);
+        if (mismatch.in1 != output.end())
+            throw std::runtime_error("GridBased K/K DSA mismatch at slot "
+                + std::to_string(mismatch.in1 - output.begin()) + ": expected "
+                + std::to_string(*mismatch.in2) + ", observed " + std::to_string(*mismatch.in1));
+        const auto cells = workload.m * workload.n * workload.batches;
+        std::cout << "GridBased K/K bit11 replaced inline alpha with " << scalar
+                  << ", matched " << cells << " D cells, and preserved " << output.size() - cells << " padding slots\n";
     }
 }
 
@@ -4900,6 +4980,11 @@ int main(int argc, char** argv)
             if (!k0_bench::valid_gfx950_geometry(geometry))
                 throw std::invalid_argument("unsupported gfx950 split tile");
             check_fragment_split(argv[1], argv[2], argv[3], geometry, argv[8], ROCJITSU_CODE_TARGET_GFX950);
+            return 0;
+        }
+        if (argc == 5 && (mode == "--gfx1250-grid-kk-device-alpha" ||
+                          mode == "--gfx1250-grid-kk-device-alpha-reject")) {
+            check_gfx1250_grid_kk_device_alpha(argv[1], argv[2], argv[3], mode.ends_with("-reject"));
             return 0;
         }
         if (argc == 6 && mode == "--gfx1250-catalog-row1") {

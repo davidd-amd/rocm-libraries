@@ -589,6 +589,15 @@ inline constexpr auto k0_16x16_depth64_wmma32_configuration = [] {
 inline constexpr kernel::request k0_16x16_depth64_wmma32_request{
     kernel::target::gfx1250, 17, k0_16x16_depth64_wmma32_configuration};
 
+inline constexpr auto k0_16x16_kk_device_alpha_configuration = [] {
+    auto config = k0_16x16_depth64_wmma32_configuration;
+    config.operands = {kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
+    config.epilogue = kernel::epilogue_fields::device_alpha;
+    return config;
+}();
+inline constexpr kernel::request k0_16x16_kk_device_alpha_request{
+    kernel::target::gfx1250, 49, k0_16x16_kk_device_alpha_configuration};
+
 inline constexpr auto k0_64x32_wmma32_configuration = [] {
     auto config = k0_configuration;
     config.macro_tile = {64, 32};

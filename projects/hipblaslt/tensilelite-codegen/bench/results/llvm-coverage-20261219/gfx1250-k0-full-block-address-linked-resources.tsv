@@ -1,0 +1,5 @@
+lto	arm	elf_text_bytes	arg_count	sgpr	vgpr	lds_bytes	scratch_bytes	sgpr_spill	vgpr_spill	s_delay_alu	alu_comparisons	linked_sha256
+OFF	control	18688	33	76	88	2048	0	0	0	4960	3584	b3b4c8a1ababa815ed6fed59d8be5cf4c763e9333391ba44fd2a98a741ed2b92
+OFF	full-k	18688	33	76	88	2048	0	0	0	4800	3392	8010b2a06d20fe25a7a0ba4781ea96afc27a43dda6bd8a64fbfa614c2fd77096
+ON	control	18688	33	76	88	2048	0	0	0	5216	3616	efef43182837dbec49d5b91efa803eab87474333e8b6ae0ca2a6aedf63558f02
+ON	full-k	18560	33	76	88	2048	0	0	0	5184	3424	728f4a3f181bf6407a40125c8e35302637558b58899d128182a29f6b2aacc3d3

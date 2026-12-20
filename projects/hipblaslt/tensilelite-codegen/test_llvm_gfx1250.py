@@ -291,7 +291,7 @@ def verify_staging(instructions, staging, prefetch=0, kernel='k0', *, a_fragment
 
 
 def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_fragments=1, b_fragments=1,
-                extra_options=(), one_wave=False, operand_layout='default'):
+                extra_options=(), one_wave=False, operand_layout='default', device_alpha=False):
     kernel = args.kernel
     kernarg_bytes, workgroup_size = {'k0': (176, 128), 'k1': (144, 32)}[kernel]
     if one_wave:
@@ -302,6 +302,8 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
     config = kernel
     if one_wave:
         config = 'k0-16x16-depth64-wmma32'
+        if device_alpha:
+            config += '-kk-device-alpha'
     elif a_fragments * b_fragments > 1:
         tile = 16 if kernel == 'k1' else 32
         config = f'{kernel}-{tile * a_fragments}x{tile * b_fragments}-wmma32'
@@ -354,6 +356,9 @@ def check_image(args, work, expected, prefetch, yaml=None, explicit=False, *, a_
         elif args.conversion_image:
             command.extend(['--conversion-image', args.conversion_image])
         subprocess.run(command, check=True)
+        if device_alpha:
+            for suffix in ('', '-reject'):
+                subprocess.run([*command[:4], '--gfx1250-grid-kk-device-alpha' + suffix], check=True)
     return output.read_bytes()
 
 
@@ -413,10 +418,14 @@ def check(args, work):
         else:
             outputs.add(assembly)
     if args.kernel == 'k0':
-        for layout in ('default', 'a-free', 'a-free-b-k'):
+        for layout in ('default', 'a-free', 'a-free-b-k', 'b-k'):
             case = work / f'16x16-depth64-{layout}'
             case.mkdir()
             check_image(args, case, expected, 2, explicit=True, one_wave=True, operand_layout=layout)
+        device_alpha = work / '16x16-depth64-kk-device-alpha'
+        device_alpha.mkdir()
+        check_image(args, device_alpha, expected, 2, explicit=True, one_wave=True, operand_layout='b-k',
+                    device_alpha=True)
         invalid_one_wave = work / '16x16-depth64-rejected.s'
         for flags in (('--prefetch', '1'), ('--cd-format', 'f16'), ('--cd-format', 'bf16')):
             result = subprocess.run([args.program, '--emit-config', 'k0-16x16-depth64-wmma32', '--target', 'gfx1250',

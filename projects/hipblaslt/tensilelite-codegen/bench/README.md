@@ -2990,6 +2990,9 @@ directory, and `--time-hipblaslt --rounds 31 --warmups 5`. For K1, use a
 new output directory and add `--rounds 31 --warmups 5`. Both runners
 check outputs again before timing.
 
+The [full-block addressing comparison](results/llvm-coverage-20261219/gfx1250-k0-full-block-address-device.md)
+builds matched stock and candidate wide PGR2 images for each device LTO setting.
+
 The staging report lists the LDS and register costs, rocJitsu results and
 commands to replay the extended CPU checks.
 [gfx1250 LLVM staging and correctness](results/gfx1250-llvm-staging-20261217/README.md)
