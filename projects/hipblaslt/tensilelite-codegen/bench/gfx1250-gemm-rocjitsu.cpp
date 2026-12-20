@@ -1,7 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "k0-inputs.hpp"
+#include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 #include "k1-inputs.hpp"
 #include "../activation-kind.hpp"
@@ -1371,28 +1371,7 @@ k0_bench::problem fractional_problem(const k0_bench::workload& workload, std::mt
 using tensilelite::kernel::contiguous_axis;
 using tensilelite::kernel::operand_layout;
 
-void pack_operands(k0_bench::problem& data, const k0_bench::workload& workload, operand_layout layout)
-{
-    auto& args = data.args;
-    const auto transpose_storage = [&](auto& values, unsigned& stride, unsigned& batch_stride,
-                                       unsigned outer, unsigned inner, unsigned padding) {
-        const auto new_stride = ((outer + 3) / 4) * 4 + padding;
-        const auto new_batch = new_stride * inner + 16;
-        std::vector<std::uint16_t> packed(new_batch * args.batches, k0_bench::half_bits(5));
-        for (unsigned batch = 0; batch < args.batches; ++batch)
-            for (unsigned i = 0; i < outer; ++i)
-                for (unsigned j = 0; j < inner; ++j)
-                    packed[batch * new_batch + j * new_stride + i] =
-                        values[batch * batch_stride + i * stride + j];
-        values = std::move(packed);
-        stride = new_stride;
-        batch_stride = new_batch;
-    };
-    if (layout.a == contiguous_axis::free)
-        transpose_storage(data.a, args.stride_a, args.batch_a, args.m, args.k, workload.extra_stride_a);
-    if (layout.b == contiguous_axis::reduction)
-        transpose_storage(data.b, args.stride_b, args.batch_b, args.k, args.n, workload.extra_stride_b);
-}
+using k0_bench::pack_operands;
 
 operand_layout parse_operand_layout(std::string_view name)
 {
@@ -1976,11 +1955,7 @@ bool check_split_workspace(const char* profile, const char* image, const char* s
     if (conversion.half_bias.has_value())
         epilogue.emplace(data, Activation::Relu, *conversion.half_bias, 0x800000, 0x810000);
 
-    std::array<std::byte, tensilelite::app::k0_hhs_alpha_beta_layout.segment_bytes> compact_packet{};
-    static_assert(offsetof(k0_bench::launch_args, optional) == 104);
-    static_assert(tensilelite::app::k0_hhs_alpha_beta_layout.find("batchOffsetD").offset == 104);
-    if (input.compact)
-        std::memcpy(compact_packet.data(), &packet, offsetof(k0_bench::launch_args, optional));
+    const auto compact_packet = k0_bench::split_k::compact_packet(packet);
     const std::span<const std::byte> gemm_packet = input.compact
         ? std::span<const std::byte>(compact_packet) : std::as_bytes(std::span(&packet, 1));
     simulate(profile, [&](const auto& upload, const auto& read, const auto& dispatch) {
@@ -2119,15 +2094,13 @@ void check_fragment_split(const char* profile, const char* image, const char* sy
         throw std::runtime_error("shifted wave-fragment workspace was not rejected");
 }
 
-constexpr k0_bench::launch_geometry gfx942_hhs_split_geometry{96, 128, 256};
+constexpr auto gfx942_hhs_split_geometry = k0_bench::split_k::gfx942_hhs_geometry;
 
 constexpr split_input_format gfx942_hhs_split_input(bool compact)
 {
-    // Both catalogs use WGM=1, 32 XCC stripes, stagger=4, shift=2 and Y mapping.
-    constexpr std::uint32_t workgroup_word = 1 | (32u << 16);
-    constexpr std::uint32_t stagger_word = 4 | (2u << 8) | (1u << 13);
-    constexpr auto k = tensilelite::kernel::contiguous_axis::reduction;
-    return {{k, k}, false, 64, matrix_storage::f16, workgroup_word, stagger_word, compact};
+    namespace split_k = k0_bench::split_k;
+    return {split_k::gfx942_hhs_operands, false, split_k::gfx942_hhs_depth, matrix_storage::f16,
+            split_k::gfx942_hhs_workgroup_word, split_k::gfx942_hhs_stagger_word, compact};
 }
 
 void check_gfx942_row327_split(const char* profile, const char* image, const char* symbol,
@@ -2170,21 +2143,15 @@ void check_gfx942_row119_split(const char* profile, const char* image, const cha
     constexpr auto geometry = gfx942_hhs_split_geometry;
     constexpr auto target = ROCJITSU_CODE_TARGET_GFX942;
     constexpr auto input = gfx942_hhs_split_input(true);
-    constexpr k0_bench::workload workloads[]{
-        {"gfx942-row119-vw1-batched-edge-tail", 97, 129, 225, 2, 4, 4, 0, 0, -0.5f, 0.25f},
-        {"gfx942-row119-vw2-even-not-multiple-of-four", 98, 129, 129, 2, 4, 4, 0, 0, -0.5f, 0.25f},
-        {"gfx942-row119-vw4-aligned-beta-zero", 96, 128, 256, 1, 0, 0, 0, 0, 0, 0.25f},
-        {"gfx942-row119-empty-split", 95, 129, 17, 2, 4, 4, 0, 0, 2, 0.5f},
-        {"gfx942-row119-multiblock-stagger", 96, 256, 1089, 1, 4, 4, 0, 0, 2, 0.5f},
-    };
-    constexpr std::array widths{1u, 2u, 4u, 1u, 4u};
-    for (unsigned i = 0; i < std::size(workloads); ++i)
-        check_split_workspace(profile, image, symbol, workloads[i], false, converter, geometry, target,
-                              input, {.width = widths[i]});
-    if (!check_split_workspace(profile, image, symbol, workloads[0], true, nullptr, geometry, target, input))
+    constexpr auto& cases = k0_bench::split_k::row119_cases;
+    for (const auto& test : cases)
+        check_split_workspace(profile, image, symbol, test.dimensions, false, converter, geometry, target,
+                              input, {.width = test.conversion_width});
+    const auto& edge = cases.front().dimensions;
+    if (!check_split_workspace(profile, image, symbol, edge, true, nullptr, geometry, target, input))
         throw std::runtime_error("gfx942 row 119 shifted GEMM workspace escaped the split-plane oracle");
     std::cout << "gfx942 row 119 shifted GEMM workspace detected\n";
-    if (!check_split_workspace(profile, image, symbol, workloads[0], false, converter, geometry, target,
+    if (!check_split_workspace(profile, image, symbol, edge, false, converter, geometry, target,
                                input, {.width = 1, .shifted_workspace = true}))
         throw std::runtime_error("gfx942 row 119 shifted converter workspace escaped the final D oracle");
     std::cout << "gfx942 row 119 shifted converter workspace detected\n";

@@ -9,6 +9,11 @@ compares rows 31, 111, 166, 170, 175, and 181 with their pinned original
 hipBLASLt writer images on a gfx950 device. The same fixtures passed CPU
 replay for the writer and both LLVM LTO builds. The device results are pending.
 
+The [gfx942 row 119 device check](../llvm-coverage-20261219/gfx942-k0-split-row119.md#verify-on-a-gfx942-device)
+compares both FP32 workspace planes and final FP16 D using the original
+PostGSU2 converter. The same five workloads passed CPU replay with both
+device LTO settings. Hardware results are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

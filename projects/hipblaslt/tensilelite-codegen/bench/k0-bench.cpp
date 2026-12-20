@@ -1,6 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
+#include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 
 #include <hip/hip_runtime.h>
@@ -83,7 +84,7 @@ struct matrix_batches {
         }
     }
 
-    void download(void* destination) const {
+    void download(void* destination, std::string_view name = "pointer-array") const {
         auto* bytes = static_cast<std::byte*>(destination);
         for (std::size_t batch = 0; batch < allocations.size(); ++batch) {
             const auto base = addresses[batch];
@@ -91,13 +92,13 @@ struct matrix_batches {
             check(hipMemcpy(observed.data(), reinterpret_cast<const void*>(base), offset,
                             hipMemcpyDeviceToHost), "download batch prefix guard");
             if (observed != guard)
-                throw std::runtime_error("K0 modified the pointer-array prefix guard");
+                throw std::runtime_error("K0 modified the " + std::string(name) + " prefix guard");
             check(hipMemcpy(bytes + batch * payload_bytes, reinterpret_cast<const void*>(base + offset),
                             payload_bytes, hipMemcpyDeviceToHost), "download batch matrix");
             check(hipMemcpy(observed.data(), reinterpret_cast<const void*>(base + offset + payload_bytes),
                             guard.size(), hipMemcpyDeviceToHost), "download batch suffix guard");
             if (observed != guard)
-                throw std::runtime_error("K0 modified the pointer-array suffix guard");
+                throw std::runtime_error("K0 modified the " + std::string(name) + " suffix guard");
         }
     }
 };
@@ -631,8 +632,127 @@ int run_stream_k_catalog(int argc, char** argv) {
     return 0;
 }
 
+void verify_gfx942_row119_case(launch_context& hip, const std::array<kernel, 2>& arms,
+                               hipModule_t converter, const k0_bench::split_k::row119_case& test) {
+    namespace split_k = k0_bench::split_k;
+    namespace codegen = tensilelite::codegen;
+    constexpr auto geometry = split_k::gfx942_hhs_geometry;
+    k0_bench::problem data(test.dimensions);
+    k0_bench::pack_operands(data, test.dimensions, split_k::gfx942_hhs_operands);
+    auto& args = data.args;
+    args.groups = ((args.m + geometry.rows - 1) / geometry.rows)
+        * ((args.n + geometry.columns - 1) / geometry.columns) * args.batches;
+    args.wgm = split_k::gfx942_hhs_workgroup_word;
+    const auto fp16 = [](float value) { return std::bit_cast<std::uint16_t>(static_cast<_Float16>(value)); };
+    std::vector<std::uint16_t> narrow_c(data.c.size()), expected_d(data.expected.size());
+    std::ranges::transform(data.c, narrow_c.begin(), fp16);
+    std::ranges::transform(data.expected, expected_d.begin(), fp16);
+
+    const k0_bench::split_workspace_reference reference(args, false, split_k::gfx942_hhs_depth);
+    const std::vector<float> pristine_workspace(reference.values.size(), k0_bench::unwritten);
+    const std::vector<std::uint16_t> pristine_d(expected_d.size(), fp16(k0_bench::unwritten));
+    std::vector<float> observed_workspace(reference.values.size());
+    std::vector<std::uint16_t> observed_d(expected_d.size());
+    buffer a(data.a.size() * sizeof(data.a[0])), b(data.b.size() * sizeof(data.b[0]));
+    buffer c(narrow_c.size() * sizeof(narrow_c[0]));
+    matrix_batches d(1, pristine_d.size() * sizeof(pristine_d[0]), 16);
+    matrix_batches workspace(1, pristine_workspace.size() * sizeof(pristine_workspace[0]), 16);
+    args.a = reinterpret_cast<std::uint64_t>(a.address);
+    args.b = reinterpret_cast<std::uint64_t>(b.address);
+    args.c = reinterpret_cast<std::uint64_t>(c.address);
+    args.d = d.addresses[0] + d.offset;
+    const auto workspace_base = workspace.addresses[0] + workspace.offset;
+    check(hipMemcpy(a.address, data.a.data(), data.a.size() * sizeof(data.a[0]), hipMemcpyHostToDevice), "upload row119 A");
+    check(hipMemcpy(b.address, data.b.data(), data.b.size() * sizeof(data.b[0]), hipMemcpyHostToDevice), "upload row119 B");
+    check(hipMemcpy(c.address, narrow_c.data(), narrow_c.size() * sizeof(narrow_c[0]), hipMemcpyHostToDevice), "upload row119 C");
+
+    auto gemm = k0_bench::split_workspace_packet(args, workspace_base, false);
+    gemm.gsu |= split_k::gfx942_hhs_stagger_word << 16;
+    auto gemm_packet = split_k::compact_packet(gemm);
+    auto conversion = codegen::describe_k0_compact_output_conversion(
+        k0_bench::split_workspace_output_request(args, workspace_base, codegen::k0_output_format::f16));
+    const auto elements_per_group = conversion.work_group_size * test.conversion_width;
+    if (conversion.symbol.back() != static_cast<char>('0' + test.conversion_width)
+        || conversion.work_groups != (reference.plane + elements_per_group - 1) / elements_per_group)
+        throw std::runtime_error("row119 conversion width or grid disagrees with the pinned host policy");
+    hipFunction_t convert{};
+    check(hipModuleGetFunction(&convert, converter, conversion.symbol.data()), "look up row119 PostGSU2 symbol");
+
+    const auto launch = [&](hipFunction_t function, void* packet, std::size_t bytes, unsigned groups,
+                            unsigned threads, const char* operation) {
+        void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, packet, HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes,
+                      HIP_LAUNCH_PARAM_END};
+        check(hipModuleLaunchKernel(function, groups, 1, 1, threads, 1, 1, 0, hip.stream, nullptr, extra),
+              operation);
+        check(hipStreamSynchronize(hip.stream), "synchronize gfx942 row119");
+    };
+    const auto require_match = [&](const auto& observed, const auto& expected,
+                                   std::string_view arm, std::string_view check_name) {
+        const auto diff = std::ranges::mismatch(observed, expected);
+        if (diff.in1 != observed.end())
+            throw std::runtime_error(std::string(test.dimensions.name) + " " + std::string(arm) + " "
+                + std::string(check_name) + " at slot " + std::to_string(diff.in1 - observed.begin()));
+    };
+    for (const auto& arm : arms) {
+        workspace.upload(pristine_workspace.data());
+        d.upload(pristine_d.data());
+        launch(arm.function, gemm_packet.data(), gemm_packet.size(), gemm.groups, geometry.threads,
+               "launch gfx942 row119 GEMM");
+        workspace.download(observed_workspace.data(), "row119 workspace");
+        require_match(observed_workspace, reference.values, arm.label, "FP32 workspace differs from CPU");
+        d.download(observed_d.data(), "row119 D");
+        require_match(observed_d, pristine_d, arm.label, "GEMM modified final D");
+
+        launch(convert, &conversion.arguments, sizeof(conversion.arguments), conversion.work_groups,
+               conversion.work_group_size, "launch gfx942 row119 PostGSU2");
+        d.download(observed_d.data(), "row119 D");
+        require_match(observed_d, expected_d, arm.label, "FP16 output or padding differs from CPU");
+        workspace.download(observed_workspace.data(), "row119 workspace");
+        require_match(observed_workspace, reference.values, arm.label, "conversion modified the workspace");
+        std::cout << "row119_verified\t" << test.dimensions.name << '\t' << arm.label << '\t'
+                  << conversion.symbol << '\t' << reference.values.size() << '\t' << observed_d.size() << '\n';
+    }
+}
+
+int run_gfx942_row119(int argc, char** argv) {
+    if (argc != 8 || std::string_view(argv[2]) != "verify")
+        throw std::invalid_argument("expected --gfx942-row119 verify ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL CONVERTER");
+    if (std::string_view(argv[4]).empty() || std::string_view(argv[6]).empty())
+        throw std::invalid_argument("gfx942 row119 verification requires both GEMM symbols");
+
+    check(hipSetDevice(0), "select gfx942 row119 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0), "read gfx942 row119 device properties");
+    const std::string_view arch(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx942")
+        throw std::runtime_error("row119 verification requires gfx942");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
+              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create row119 stream");
+    const auto load = [&](const char* image) {
+        hipModule_t module{};
+        check(hipModuleLoad(&module, image), "load row119 code object");
+        hip.modules.push_back(module);
+        return module;
+    };
+    std::array<kernel, 2> arms{kernel{"original"}, kernel{"llvm"}};
+    check(hipModuleGetFunction(&arms[0].function, load(argv[3]), argv[4]), "look up original row119 symbol");
+    check(hipModuleGetFunction(&arms[1].function, load(argv[5]), argv[6]), "look up LLVM row119 symbol");
+    const auto converter = load(argv[7]);
+    for (const auto& test : k0_bench::split_k::row119_cases)
+        verify_gfx942_row119_case(hip, arms, converter, test);
+    return 0;
+}
+
 int run(int argc, char** argv) {
     using clock = std::chrono::steady_clock;
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx942-row119")
+        return run_gfx942_row119(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-catalog")
         return run_stream_k_catalog(argc, argv);
     if (argc > 1 && std::string_view(argv[1]) == "--stream-k-row162")

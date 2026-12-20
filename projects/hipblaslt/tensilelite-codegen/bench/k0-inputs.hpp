@@ -13,6 +13,7 @@
 #include <cstring>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace k0_bench {
@@ -243,6 +244,30 @@ struct problem {
         }
     }
 };
+
+inline void pack_operands(problem& data, const workload& workload, tensilelite::kernel::operand_layout layout)
+{
+    using tensilelite::kernel::contiguous_axis;
+    auto& args = data.args;
+    const auto transpose_storage = [&](auto& values, unsigned& stride, unsigned& batch_stride,
+                                       unsigned outer, unsigned inner, unsigned padding) {
+        const auto new_stride = ((outer + 3) / 4) * 4 + padding;
+        const auto new_batch = new_stride * inner + 16;
+        std::vector<std::uint16_t> packed(new_batch * args.batches, half_bits(5));
+        for (unsigned batch = 0; batch < args.batches; ++batch)
+            for (unsigned i = 0; i < outer; ++i)
+                for (unsigned j = 0; j < inner; ++j)
+                    packed[batch * new_batch + j * new_stride + i] =
+                        values[batch * batch_stride + i * stride + j];
+        values = std::move(packed);
+        stride = new_stride;
+        batch_stride = new_batch;
+    };
+    if (layout.a == contiguous_axis::free)
+        transpose_storage(data.a, args.stride_a, args.batch_a, args.m, args.k, workload.extra_stride_a);
+    if (layout.b == contiguous_axis::reduction)
+        transpose_storage(data.b, args.stride_b, args.batch_b, args.k, args.n, workload.extra_stride_b);
+}
 
 inline auto split_workspace_output_request(const launch_args& packet, std::uint64_t workspace,
                                            tensilelite::codegen::k0_output_format output) {
