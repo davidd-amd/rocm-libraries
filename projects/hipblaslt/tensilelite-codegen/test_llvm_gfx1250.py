@@ -503,7 +503,8 @@ def tensor_overlap_faults(assembly):
     yield 'overwrite-consumer-bank', changed, 'lds-race'
 
 
-def check_tensor_overlap(args, work, asm, image, symbol):
+def check_tensor_overlap(args, work, asm, image, symbol, operand_layout):
+    work.mkdir()
     profile = json.loads(args.rocjitsu_config.read_text())
     profile.update(wait_checking='on', require_all_plugins=True, plugins={'race': {}})
     env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS='1')
@@ -540,10 +541,15 @@ def check_tensor_overlap(args, work, asm, image, symbol):
         faults.append((name, replay_image, failure))
     for route in ('packed', 'external'):
         throughput = ['--gfx1250-gridbased-throughput', route, 'tensor-pair-double']
+        fixtures = ['tensor-pair-double', 'tensor-pair-double-high']
+        if operand_layout == 'b-k':
+            throughput.append(operand_layout)
+            fixtures.append('tensor-pair-double-device')
         replay(image, route, 'throughput', throughput)
-        for fixture in ('tensor-pair-double', 'tensor-pair-double-high'):
-            replay(image, route, fixture, ['--gfx1250-gridbased-grouped', 'default', 'f32', route, fixture])
-        replay(image, route, 'k-tail', ['--gfx1250-gridbased-depth-holdouts', route, 'k-tail'])
+        for fixture in fixtures:
+            replay(image, route, fixture, ['--gfx1250-gridbased-grouped', operand_layout, 'f32', route, fixture])
+        if operand_layout == 'default':
+            replay(image, route, 'k-tail', ['--gfx1250-gridbased-depth-holdouts', route, 'k-tail'])
         for name, replay_image, failure in faults:
             replay(replay_image, route, name, throughput, failure=failure)
 
@@ -575,7 +581,7 @@ def check_gridbased_grouped(args, work):
                                  ('max_flat_workgroup_size', '128'), ('wavefront_size', '32')):
                 if abi['kernel'][field] != value:
                     raise ValueError(f'{name} has unexpected {field}')
-            tensor_mode = args.tensor_dma if axes == 'kn' and precision == 'hss' else 'off'
+            tensor_mode = {'kn': args.tensor_dma, 'kk': args.kk_tensor_dma}.get(axes, 'off') if precision == 'hss' else 'off'
             tensor = re.findall(r'^\s*(tensor_load_to_lds|s_wait_tensorcnt)\s', first.read_text(), re.M)
             if tensor_mode == 'off':
                 if tensor:
@@ -589,6 +595,8 @@ def check_gridbased_grouped(args, work):
                 group = ['tensor_load_to_lds'] * (2 if paired else 1) + ['s_wait_tensorcnt']
                 if not tensor or tensor != group * (len(tensor) // len(group)):
                     raise ValueError(f'{name} {tensor_mode} did not wait for the complete panel publication')
+                if axes == 'kk' and 'ds_load_tr16_b128' in first.read_text():
+                    raise ValueError(f'{name} requires the direct K-contiguous LDS reader')
             rejected = work / f'{name}-invalid.s'
             result = subprocess.run([*command, rejected, '--prefetch', '1'], capture_output=True)
             if result.returncode == 0 or rejected.exists() or b'requires' not in result.stderr:
@@ -600,7 +608,7 @@ def check_gridbased_grouped(args, work):
                     repeat_image = repeat_obj.with_suffix('.hsaco')
                     subprocess.run([args.ld_lld, '-shared', '--no-undefined', repeat_obj, '-o', repeat_image], check=True)
                     require_equal_bytes(img.read_bytes(), repeat_image.read_bytes(), f'{name} linked repeatability')
-                    check_tensor_overlap(args, work, first, img, abi['kernel']['name'])
+                    check_tensor_overlap(args, work / f'{axes}-overlap', first, img, abi['kernel']['name'], operand_layout)
                 command = [args.rocjitsu_runner, args.rocjitsu_config, img, abi['kernel']['name'],
                            '--gfx1250-gridbased-grouped', operand_layout, output_type]
                 fixtures = ['extended', 'mixed', 'reject']
@@ -625,6 +633,11 @@ def check_gridbased_grouped(args, work):
                         if tensor_mode == 'ab-depth-loop':
                             subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair'],
                                            check=True)
+                    if axes == 'kk' and tensor_mode == 'ab-depth-loop':
+                        for fixture in ('tensor-pair', 'tensor-pair-high', 'tensor-pair-device'):
+                            subprocess.run([*command, route, fixture], check=True)
+                        subprocess.run([*command[:4], '--gfx1250-gridbased-throughput', route, 'tensor-pair', 'b-k'],
+                                       check=True)
 
 
 def main():
@@ -634,6 +647,7 @@ def main():
     parser.add_argument('--gridbased-grouped', action='store_true')
     parser.add_argument('--tensor-dma', choices=('off', 'b-step', 'b-depth', 'ab-depth', 'ab-depth-loop', 'ab-depth-overlap'),
                         default='off')
+    parser.add_argument('--kk-tensor-dma', choices=('off', 'ab-depth-loop', 'ab-depth-overlap'), default='off')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
@@ -649,7 +663,7 @@ def main():
         parser.error('gfx1100 requires scalar staging and the standalone ABI check')
     if args.gridbased_grouped and (args.target != 'gfx1250' or args.kernel != 'k1'):
         parser.error('GridBased grouped check requires gfx1250 K1')
-    if args.tensor_dma != 'off' and (not args.gridbased_grouped or args.staging != 'scalar'):
+    if (args.tensor_dma != 'off' or args.kk_tensor_dma != 'off') and (not args.gridbased_grouped or args.staging != 'scalar'):
         parser.error('Tensor DMA checking requires the grouped K1 profile with scalar staging')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
         check_profile = check_gridbased_grouped if args.gridbased_grouped else check

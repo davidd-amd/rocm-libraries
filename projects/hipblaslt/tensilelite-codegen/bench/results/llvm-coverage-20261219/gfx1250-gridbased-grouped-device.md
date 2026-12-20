@@ -117,9 +117,30 @@ The second bank allows wave 0 to issue the next A+B transfers before the current
 
 The optional rocJitsu CTest uses the race plugin and buffer bounds on both argument routes. It checks exact panel addresses, per-wave publication, producer-only waits, mixed and high-address cases, and K tails. Mutations for missing waits, missing publication and early bank reuse must report LDS races. An independently shifted tensor source must fail the numerical or address check.
 
+## Compare the K/K HSS row
+
+The K/K comparison uses the same 32×32 tile and 128-thread grouped launch with B stored K-contiguously. It targets source UID `0uU7R9DgDFAo` and uses the K/K writer image from the capture instructions below. K/K has a separate CMake option, `TL_LLVM_GFX1250_K1_KK_TENSOR_DMA`, with `off`, `ab-depth-loop` and `ab-depth-overlap`. Build each arm with device LTO off and on under the pinned SDK and scalar software staging. The existing `TL_LLVM_GFX1250_K1_TENSOR_DMA` setting continues to control K/N.
+
+```sh
+printf '%s\t%s\t%s\n' \
+  kk-scalar off /absolute/build/kk-scalar-off \
+  kk-scalar on /absolute/build/kk-scalar-on \
+  kk-tensor-ab-depth-loop off /absolute/build/kk-ab-depth-loop-off \
+  kk-tensor-ab-depth-loop on /absolute/build/kk-ab-depth-loop-on \
+  kk-tensor-ab-depth-overlap off /absolute/build/kk-ab-depth-overlap-off \
+  kk-tensor-ab-depth-overlap on /absolute/build/kk-ab-depth-overlap-on > builds-kk.tsv
+
+export ORIGINAL_HSACO=/absolute/reference/kk/original.hsaco
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk --staging-matrix builds-kk.tsv
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk --throughput --staging-matrix builds-kk.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --kk --throughput --staging-matrix builds-kk.tsv
+```
+
+Add `RUN_TIMING=1` to the small-workload command to time its aligned and edge cases. The small comparison also verifies device-supplied alpha with a deliberately different host alpha on both argument routes. The runner checks the layout-specific native and generated code object hashes, the CMake mode, LTO, and both argument routes before publishing any timing receipt. This matters because the K/N and K/K generated ELF symbols share a name. Both K/K fixture sizes passed the CPU-backed HIP mock, including label, image and LTO rejections. Physical-device timing is pending.
+
 ## Prepare the pinned writer image
 
-Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The source solution UID is `0uU7R8r7V1mE`.
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The default `WRITER_LAYOUT=kn` selects UID `0uU7R8r7V1mE`. Set `WRITER_LAYOUT=kk` for UID `0uU7R9DgDFAo`.
 
 ```sh
 set -euo pipefail
@@ -131,12 +152,25 @@ work=${REFERENCE_DIR:-$(mktemp -d)}
 mkdir -p "$work"
 test "$(git -C "$WRITER_TREE" rev-parse HEAD)" = e5f73a02845b4d3458fb4cf7c590de2e0357948c
 writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
-catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
-printf '1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6  %s\n' "$catalog" | sha256sum --check
+case ${WRITER_LAYOUT:-kn} in
+    kn) operand_b=Bjlk
+        uid=0uU7R8r7V1mE
+        catalog_hash=1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6
+        assembly_hash=a0c130e85d524564463ad448bfcfea8cdd68aca34eb5225ad258ba27ec4a2b71
+        image_hash=eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc ;;
+    kk) operand_b=Bljk
+        uid=0uU7R9DgDFAo
+        catalog_hash=b3f5b97c254791545178540b5870465a592f7fbdd5541fb1dc84b1209853c24a
+        assembly_hash=371ddc26d4ab4ff3b101cee4f5f60a1180d848f89f49425da14ae46ea9dc2a28
+        image_hash=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf ;;
+    *) printf 'WRITER_LAYOUT must be kn or kk\n' >&2; exit 1 ;;
+esac
+catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_${operand_b}_HSS_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
+printf '%s  %s\n' "$catalog_hash" "$catalog" | sha256sum --check
 printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
 export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"
 export PATH="$rocm/bin:$llvm:$PATH" ROCM_PATH="$rocm" PYTHONHASHSEED=0
-"$python" -B - "$catalog" "$work" <<'PY'
+"$python" -B - "$catalog" "$work" "$uid" <<'PY'
 from pathlib import Path
 import re
 import sys
@@ -148,12 +182,12 @@ from tensilelite.Common.Types import DebugConfig
 from tensilelite.create_library.run import generateKernelObjectsFromSolutions
 from tensilelite.KernelWriterAssembly import KernelWriterAssembly
 
-catalog, work = map(Path, sys.argv[1:])
+catalog, work = map(Path, sys.argv[1:3])
 with harness._isolated_globals():
     solution, = (item for item in harness._solutions_from_logic_unguarded(catalog)
                  if item['SolutionIndex'] == 1)
     kernel, = generateKernelObjectsFromSolutions([solution])
-    assert kernel['SolutionUID'] == '0uU7R8r7V1mE'
+    assert kernel['SolutionUID'] == sys.argv[3]
     printer = KernelWriterAssembly(harness.get_assembler(), DebugConfig())
     _, assembly, error = harness.emit_one_kernel(printer, kernel, canonical=False)
     assert assembly and not error
@@ -162,8 +196,8 @@ normalized, count = re.subn(r'^(v_cvt_f32_f16 +v\d+, +v\d+)\.l(?=\s)', r'\1', as
 assert count == 2
 (work / 'normalized.s').write_text(normalized)
 PY
-printf 'a0c130e85d524564463ad448bfcfea8cdd68aca34eb5225ad258ba27ec4a2b71  %s\n' "$work/original.s" | sha256sum --check
+printf '%s  %s\n' "$assembly_hash" "$work/original.s" | sha256sum --check
 "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$work/normalized.s" -o "$work/original.o"
 "$llvm/ld.lld" -shared --no-undefined "$work/original.o" -o "$work/original.hsaco"
-printf 'eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc  %s\n' "$work/original.hsaco" | sha256sum --check
+printf '%s  %s\n' "$image_hash" "$work/original.hsaco" | sha256sum --check
 ```

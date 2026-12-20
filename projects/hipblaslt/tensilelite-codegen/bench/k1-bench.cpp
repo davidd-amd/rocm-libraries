@@ -252,7 +252,8 @@ struct catalog_record {
     std::vector<std::byte> expected, pristine, observed;
     buffer a, b, c, d, scale, bias;
 
-    catalog_record(const k0_bench::workload& workload, const k1_bench::catalog_profile& selection, bool writer, unsigned index)
+    catalog_record(const k0_bench::workload& workload, const k1_bench::catalog_profile& selection,
+                   bool writer, unsigned index, bool device_alpha = false)
         : problem([&] {
             k0_bench::problem data(workload);
             k0_bench::pack_operands(data, workload, selection.operands);
@@ -274,7 +275,7 @@ struct catalog_record {
           b(problem.b.size() * sizeof(problem.b[0]) + offset_b + (writer ? selection.writer_slack.suffix : 0)),
           c(problem.c.size() * (selection.half_cd ? sizeof(_Float16) : sizeof(float))),
           d(expected.size()),
-          scale(output ? output->scale.size() * sizeof(output->scale[0]) : 0),
+          scale(device_alpha ? sizeof(float) : output ? output->scale.size() * sizeof(output->scale[0]) : 0),
           bias(!output ? 0 : output->args.bias_type == 4 ? output->half_bias.size() * sizeof(output->half_bias[0])
                                                         : output->bias.size() * sizeof(output->bias[0])) {
         upload_operand(a, problem.a, offset_a);
@@ -286,7 +287,14 @@ struct catalog_record {
         args.b = reads_operands ? reinterpret_cast<std::uintptr_t>(b.address) + offset_b : 0;
         args.c = args.beta != 0 ? reinterpret_cast<std::uintptr_t>(c.address) : 0;
         args.d = reinterpret_cast<std::uintptr_t>(d.address) + catalog_d_guard_bytes;
-        if (output) {
+        if (device_alpha) {
+            scale.upload(&args.alpha);
+            auto epilogue = k0_bench::read_epilogue(args);
+            epilogue.scale = reinterpret_cast<std::uintptr_t>(scale.address);
+            k0_bench::store_epilogue(args, epilogue);
+            // A correct launch uses the uploaded scalar even when the host alpha differs.
+            args.alpha = 55.0f;
+        } else if (output) {
             if (scale.address)
                 scale.upload(output->scale.data());
             if (output->args.bias_type == 4)
@@ -467,11 +475,13 @@ struct register128_launch {
 
     register128_launch(std::span<const k0_bench::launch_args> inputs, k1_bench::route route,
                        const k1_bench::catalog_profile& profile, std::uint32_t workgroup_word,
-                       unsigned prefix_groups)
+                       unsigned prefix_groups, bool device_alpha)
         : layout(inputs, route, profile.tile, profile.packet),
           dispatch(layout, prefix_groups) {
         dispatch.args.mapping = workgroup_word;
         dispatch.args.gsu |= profile.stagger_word << 16;
+        if (device_alpha)
+            dispatch.args.gsu |= 1u << 11;
     }
 
     std::string_view route() const {
@@ -490,10 +500,10 @@ struct register128_trial {
         std::vector<k0_bench::launch_args> inputs;
         for (const auto& workload : fixture.workloads)
             inputs.push_back(records.emplace_back(workload, profile, true,
-                                                  static_cast<unsigned>(records.size())).args);
+                                                  static_cast<unsigned>(records.size()), fixture.device_alpha).args);
         const auto prefix_groups = k1_bench::register128_prefix_groups(fixture, inputs, profile);
         for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
-            launches.emplace_back(inputs, route, profile, workgroup_word, prefix_groups);
+            launches.emplace_back(inputs, route, profile, workgroup_word, prefix_groups, fixture.device_alpha);
     }
 };
 
@@ -566,6 +576,15 @@ constexpr auto mi210_lds_k_major_b_comparison = [] {
     auto comparison = mi210_lds_write64_comparison;
     comparison.arms = mi210_lds_k_major_b_names;
     comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL WIDE_A WIDE_A_SYMBOL K_MAJOR_B K_MAJOR_B_SYMBOL";
+    return comparison;
+}();
+
+constexpr std::array mi210_lds_paired_read128_names{"native", "default", "k-major-b", "paired-read128"};
+constexpr auto mi210_lds_paired_read128_comparison = [] {
+    auto comparison = mi210_lds_k_major_b_comparison;
+    comparison.arms = mi210_lds_paired_read128_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL K_MAJOR_B K_MAJOR_B_SYMBOL"
+                           " PAIRED_READ128 PAIRED_READ128_SYMBOL";
     return comparison;
 }();
 
@@ -708,6 +727,10 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-read128-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_paired_read128_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-paired-read128-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_k_major_b_16x128, mi210_lds_paired_read128_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-k-major-b-128x16")
         return run_register128(argc, argv, k1_bench::mi210_k_major_b_128x16, mi210_lds_k_major_b_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-k-major-b-16x128")
@@ -728,6 +751,10 @@ int run(int argc, char** argv) {
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_grouped, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-throughput")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_throughput, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kk-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_grouped, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-kk-throughput")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_kk_throughput, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-rotation")

@@ -93,7 +93,19 @@ K_MAJOR_B=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
   bash "$component/bench/mi210-k1-single-bank-lds.sh" time
 ```
 
-Use one of `WRITE64=1`, `WIDE_A=1` and `K_MAJOR_B=1` per invocation. The [K-contiguous B report](gfx90a-k1-k-major-b.md) explains the address layout and the difference between the 64-bit LLVM and 128-bit native LDS reads.
+Choose one comparison option per invocation. The [K-contiguous B report](gfx90a-k1-k-major-b.md) explains the address layout and the difference between the 64-bit LLVM and 128-bit native LDS reads.
+
+## Compare paired 128-bit LDS reads
+
+Use `PAIRED_READ128=1` to compare native, default two-bank LLVM, K-contiguous B and the paired 128-bit LDS reader. It shares the K128, K256 and B+8-byte verification fixtures with `K_MAJOR_B=1`.
+
+```bash
+PAIRED_READ128=1 bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+PAIRED_READ128=1 ROUNDS=12 WARMUPS=6 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+See the [paired LDS report](gfx90a-k1-paired-read128.md) for both LTO wave counts, LDS padding and the descriptor and note register values.
 
 ## Local evidence
 

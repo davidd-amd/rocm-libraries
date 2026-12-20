@@ -56,8 +56,19 @@ namespace {
 
 using prefetched_tile = std::array<std::vector<llvm::Value*>, 2>;
 
+bool paired_lds_reads(const kernel::configuration& config) {
+    return config.operand_copy == kernel::lds_operand_copy::wide_ab_paired_lds;
+}
+
 bool b_k_major_lds(const kernel::configuration& config) {
-    return config.operand_copy == kernel::lds_operand_copy::wide_ab_k_major_b;
+    return config.operand_copy == kernel::lds_operand_copy::wide_ab_k_major_b || paired_lds_reads(config);
+}
+
+llvm::Value* paired_lds_index(ir_builder& ir, llvm::Value* index) {
+    // Interleave the original first and second K16 four-half groups within each K32 pair.
+    auto* lane_group = ir.CreateShl(ir.CreateAnd(index, ir.getInt32(12)), 1);
+    auto* second_step = ir.CreateLShr(ir.CreateAnd(index, ir.getInt32(16)), 2);
+    return ir.CreateOr(ir.CreateAnd(index, ir.getInt32(~28u)), ir.CreateOr(lane_group, second_step));
 }
 
 bool groups_b_by_k(const kernel::configuration& config) {
@@ -360,6 +371,8 @@ void publish_lds(ir_builder& ir, const kernel::configuration& config,
                                           llvm::Align(ordinary_element_bytes));
                 }
             } else {
+                if (paired_lds_reads(config))
+                    index = paired_lds_index(ir, index);
                 ir.CreateAlignedStore(tile[side][i], lds_element(ir, layout, bank, side, index), alignment);
             }
             end_staged_group(ir, group);
@@ -520,16 +533,40 @@ llvm::Value* next_lds_b(ir_builder& ir, const kernel::configuration& config,
 }
 
 wave_fragments read_all_fragments(ir_builder& ir, const kernel::configuration& config,
-                                  const OrdinaryLdsLayout& layout, const traversal& lane, llvm::Value* bank) {
-    const auto first = read_lds(ir, config, layout, lane, ir.getInt32(0), bank,
-                                llvm::Align(ordinary_lds_alignment));
+                                  const OrdinaryLdsLayout& layout, const traversal& lane, llvm::Value* bank,
+                                  std::optional<unsigned> k_pair = std::nullopt) {
+    auto* k_base = lane.k_lane;
+    const auto first = [&] {
+        if (!k_pair)
+            return read_lds(ir, config, layout, lane, ir.getInt32(0), bank,
+                            llvm::Align(ordinary_lds_alignment));
+        k_base = ir.CreateAdd(ir.CreateShl(lane.k_lane, 1), ir.getInt32(*k_pair));
+        auto* pair = llvm::FixedVectorType::get(ir.getHalfTy(), 8);
+        return operands{next_lds_a(ir, config, layout, lane, bank, k_base, pair, 0),
+                        next_lds_b(ir, config, layout, lane, bank, k_base, pair, 0)};
+    }();
     auto* type = llvm::cast<llvm::FixedVectorType>(first.a->getType());
     wave_fragments values{{first.a}, {first.b}};
     for (unsigned m = 1; m < lane.wave_fragments.rows; ++m)
-        values.a[m] = next_lds_a(ir, config, layout, lane, bank, lane.k_lane, type, m);
+        values.a[m] = next_lds_a(ir, config, layout, lane, bank, k_base, type, m);
     for (unsigned n = 1; n < lane.wave_fragments.columns; ++n)
-        values.b[n] = next_lds_b(ir, config, layout, lane, bank, lane.k_lane, type, n);
+        values.b[n] = next_lds_b(ir, config, layout, lane, bank, k_base, type, n);
     return values;
+}
+
+std::array<wave_fragments, 2> split_lds_pairs(ir_builder& ir, const wave_fragments& pairs,
+                                              const kernel::fragment_grid& grid) {
+    std::array<wave_fragments, 2> fragments{};
+    const auto split = [&](const auto& source, auto& low, auto& high, unsigned count) {
+        for (unsigned i = 0; i < count; ++i) {
+            auto* poison = llvm::PoisonValue::get(source[i]->getType());
+            low[i] = ir.CreateShuffleVector(source[i], poison, std::array{0, 1, 2, 3});
+            high[i] = ir.CreateShuffleVector(source[i], poison, std::array{4, 5, 6, 7});
+        }
+    };
+    split(pairs.a, fragments[0].a, fragments[1].a, grid.rows);
+    split(pairs.b, fragments[0].b, fragments[1].b, grid.columns);
+    return fragments;
 }
 
 struct lds_a_immediates {
@@ -816,8 +853,19 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateBr(compute);
         ir.SetInsertPoint(compute);
     }
-    auto* after_first = compute_lds_fragment(ir, config, layout, lane, bank, 0, accumulator,
-                                             operands ? &*operands : nullptr, a_addresses);
+    std::array<wave_fragments, 2> paired{};
+    const auto compute_step = [&](unsigned step, llvm::Value* value) {
+        const auto inner = step * split.matrix_k;
+        const auto* ready = step == 0 && operands ? &*operands : nullptr;
+        if (paired_lds_reads(config)) {
+            if (step % 2 == 0)
+                paired = split_lds_pairs(ir, read_all_fragments(ir, config, layout, lane, bank, inner),
+                                         lane.wave_fragments);
+            ready = &paired[step % 2];
+        }
+        return compute_lds_fragment(ir, config, layout, lane, bank, inner, value, ready, a_addresses);
+    };
+    auto* after_first = compute_step(0, accumulator);
     llvm::Value* result = after_first;
     if (second) {
         llvm::SmallVector<std::pair<llvm::Value*, llvm::BasicBlock*>, 4> completed;
@@ -827,8 +875,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             auto* next_step = ir.CreateAdd(first_step, ir.getInt64(step));
             ir.CreateCondBr(emit_reduction_step(ir, split, next_step).active, step_block, release);
             ir.SetInsertPoint(step_block);
-            result = compute_lds_fragment(ir, config, layout, lane, bank, step * split.matrix_k, result,
-                                          nullptr, a_addresses);
+            result = compute_step(step, result);
             if (step + 1 < steps_per_block)
                 step_block = block("lds.next.mfma");
         }
@@ -1003,6 +1050,13 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
                 || !std::ranges::all_of(layout.padding_intervals, aligned)
                 || !std::ranges::all_of(layout.padding_bytes, aligned))
                 throw std::invalid_argument("64-bit LDS stores require aligned FP16 K/K single-bank DepthU64 staging");
+            if (paired_lds_reads(config)) {
+                const auto pair_aligned = [](unsigned bytes) { return bytes % (2 * wide_staging_bytes) == 0; };
+                if (!pair_aligned(layout.tensor_stride_bytes)
+                    || !std::ranges::all_of(layout.padding_intervals, pair_aligned)
+                    || !std::ranges::all_of(layout.padding_bytes, pair_aligned))
+                    throw std::invalid_argument("Paired LDS reads require 16-byte operand alignment");
+            }
             widths = {wide_staging_elements, wide_staging_elements};
         }
         return emit_reduction_loop(ir, config, layout, size, lane, a, b, split, workitem,

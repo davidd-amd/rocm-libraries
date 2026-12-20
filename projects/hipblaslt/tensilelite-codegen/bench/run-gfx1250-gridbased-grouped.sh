@@ -8,13 +8,29 @@ fail() {
     exit 1
 }
 
-benchmark=--gfx1250-gridbased-grouped
-throughput=0
-if [[ ${1-} == --throughput ]]; then
-    benchmark=--gfx1250-gridbased-throughput
-    throughput=1
+layout=kn
+benchmark=--gfx1250-gridbased
+if [[ ${1-} == --kk ]]; then
+    layout=kk
+    benchmark+=-kk
     shift
 fi
+throughput=0
+if [[ ${1-} == --throughput ]]; then
+    benchmark+=-throughput
+    throughput=1
+    shift
+else
+    benchmark+=-grouped
+fi
+declare -Ar kk_images=(
+    [kk-scalar/off]=a994d8d31e8243558229e5ed67a1f22f5921f393c51f66b4ec629f70508c3e25
+    [kk-scalar/on]=d2a726ca848f0ff2b0dd251c218376b353d386dd5470e3fcd9747450e41bfd7f
+    [kk-tensor-ab-depth-loop/off]=7a27e53738cd2875c8e0c8512f5205ecee883b4d03fef7bfb0209a2b23593dab
+    [kk-tensor-ab-depth-loop/on]=f9e9f46ccbc3f34a0c75c7f3d0d5d8645ee7dad063cde58992ec153025b3bc0d
+    [kk-tensor-ab-depth-overlap/off]=93c256930d27ea6597d73380f27fd9c4916bebc01abb249a86ff245e04d8f862
+    [kk-tensor-ab-depth-overlap/on]=9dc58360246596db5955bbcf9dc62be7891f257961f7107b0af37819a439483e
+)
 
 cache_value() {
     awk -v key="$2" -v fallback="${3-}" '
@@ -36,20 +52,32 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         [scalar]=scalar [direct]=wide-transpose [b-only]=wide-lds-transpose [a-plus-b]=wide-lds-transpose
         [tensor-b-step]=scalar [tensor-b-depth]=scalar [tensor-ab-depth]=scalar [tensor-ab-depth-loop]=scalar
         [tensor-ab-depth-overlap]=scalar
+        [kk-scalar]=scalar [kk-tensor-ab-depth-loop]=scalar [kk-tensor-ab-depth-overlap]=scalar
     )
     while IFS=$'\t' read -r arm mode build || [[ -n "$arm$mode$build" ]]; do
         [[ $arm == profile && $mode == lto && $build == build ]] && continue
-        case $arm in
-            scalar|direct|b-only|a-plus-b|tensor-b-step|tensor-b-depth|tensor-ab-depth|tensor-ab-depth-loop|tensor-ab-depth-overlap) ;;
-            *) fail "Unknown staging profile: $arm" ;;
+        case $layout/$arm in
+            kn/scalar|kn/direct|kn/b-only|kn/a-plus-b|kn/tensor-b-step|kn/tensor-b-depth|kn/tensor-ab-depth|\
+            kn/tensor-ab-depth-loop|kn/tensor-ab-depth-overlap|kk/kk-scalar|kk/kk-tensor-ab-depth-loop|kk/kk-tensor-ab-depth-overlap) ;;
+            *) fail "Unknown staging profile: $arm for $layout" ;;
         esac
         [[ $mode == off || $mode == on ]] || fail "Unknown LTO mode for $arm: $mode"
         key=$arm/$mode
         [[ -n $build && -z ${builds[$key]-} ]] || fail "Missing or duplicate build for $key"
         builds[$key]=$(realpath -e "$build")
     done < "$matrix"
-    arms=(scalar direct b-only a-plus-b)
-    for arm in tensor-b-step tensor-b-depth tensor-ab-depth tensor-ab-depth-loop tensor-ab-depth-overlap; do
+    if [[ $layout == kk ]]; then
+        arms=(kk-scalar)
+        optional_arms=(kk-tensor-ab-depth-loop kk-tensor-ab-depth-overlap)
+        tensor_option=TL_LLVM_GFX1250_K1_KK_TENSOR_DMA
+        tensor_prefix=kk-tensor-
+    else
+        arms=(scalar direct b-only a-plus-b)
+        optional_arms=(tensor-b-step tensor-b-depth tensor-ab-depth tensor-ab-depth-loop tensor-ab-depth-overlap)
+        tensor_option=TL_LLVM_GFX1250_K1_TENSOR_DMA
+        tensor_prefix=tensor-
+    fi
+    for arm in "${optional_arms[@]}"; do
         if [[ -n ${builds[$arm/off]-} || -n ${builds[$arm/on]-} ]]; then arms+=("$arm"); fi
     done
     backend_opt=
@@ -69,9 +97,8 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
             [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_COOPERATIVE_A OFF) == "$cooperative" ]] ||
                 fail "$key has the wrong TL_LLVM_GFX1250_K1_COOPERATIVE_A"
             tensor=off
-            if [[ $arm == tensor-* ]]; then tensor=${arm#tensor-}; fi
-            [[ $(cache_value "$cache" TL_LLVM_GFX1250_K1_TENSOR_DMA off) == "$tensor" ]] ||
-                fail "$key has the wrong TL_LLVM_GFX1250_K1_TENSOR_DMA"
+            if [[ $arm == "$tensor_prefix"* ]]; then tensor=${arm#"$tensor_prefix"}; fi
+            [[ $(cache_value "$cache" "$tensor_option" off) == "$tensor" ]] || fail "$key has the wrong $tensor_option"
             opt=$(cache_value "$cache" TL_LLVM_BACKEND_OPT_LEVEL) ||
                 fail "$key has no TL_LLVM_BACKEND_OPT_LEVEL"
             if [[ -z $backend_opt ]]; then backend_opt=$opt; fi
@@ -81,18 +108,19 @@ if [[ $# == 2 && $1 == --staging-matrix ]]; then
         done
     done
 elif [[ $# == 0 ]]; then
+    [[ $layout == kn ]] || fail "The K/K comparison requires --staging-matrix with labeled LTO builds"
     : "${GENERATOR_LTO_OFF:?Set GENERATOR_LTO_OFF to the LTO-off generator-llvm-ordinary}"
     : "${GENERATOR_LTO_ON:?Set GENERATOR_LTO_ON to the LTO-on generator-llvm-ordinary}"
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--throughput] [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--kk] [--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
 done
 
-: "${ORIGINAL_HSACO:?Set ORIGINAL_HSACO to the pinned gfx1250 K/N HSS row 1 image}"
+: "${ORIGINAL_HSACO:?Set ORIGINAL_HSACO to the pinned gfx1250 HSS row 1 image for the selected layout}"
 bench_dir=$(cd "$(dirname "$0")" && pwd)
 rocm=${ROCM_PATH:-/opt/rocm-7.2.4}
 llvm=${LLVM_BIN:-$rocm/lib/llvm/bin}
@@ -109,8 +137,10 @@ if [[ -n $matrix ]]; then
     "$llvm/llvm-mc" --version > "$out/assembler.txt"
     "$llvm/ld.lld" --version > "$out/linker.txt"
 fi
-printf 'eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc  %s\n' "$original" > "$out/expected-native.sha256"
-sha256sum --check "$out/expected-native.sha256"
+native_digest=eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc
+if [[ $layout == kk ]]; then native_digest=04d008dbaa2a95d5c8b2dc6cfcf0118e20ceeb36224769221202763d9ddc99bf; fi
+printf '%s  %s\n' "$native_digest" "$original" > "$out/expected-native.sha256"
+sha256sum --check "$out/expected-native.sha256" || fail "Original image is not the pinned $layout HSS row 1"
 "$host" --version > "$out/host-compiler.txt"
 "$llvm/clang++" --version > "$out/device-compiler.txt"
 git -C "$bench_dir" rev-parse HEAD > "$out/component-commit.txt"
@@ -142,7 +172,7 @@ for key in "${runs[@]}"; do
     fi
     for name in first repeat; do
         product="$directory/$name"
-        "$generator" --emit-config k1-gfx1250-gridbased-kn-hss --target gfx1250 --output "$product.s"
+        "$generator" --emit-config "k1-gfx1250-gridbased-$layout-hss" --target gfx1250 --output "$product.s"
         "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$product.s" -o "$product.o"
         "$llvm/ld.lld" -shared --no-undefined "$product.o" -o "$product.hsaco"
     done
@@ -150,6 +180,14 @@ for key in "${runs[@]}"; do
     mv "$directory/first.hsaco" "$directory/llvm.hsaco"
     "$llvm/llvm-readobj" --notes "$directory/llvm.hsaco" > "$directory/llvm.notes"
     sha256sum "$generator" "$directory/llvm.hsaco" > "$directory/images.sha256"
+    read -r image_digest _ < <(sha256sum "$directory/llvm.hsaco")
+    if [[ $layout == kk ]]; then
+        [[ $image_digest == "${kk_images[$key]}" ]] || fail "$key does not match the verified K/K image"
+    else
+        for kk_digest in "${kk_images[@]}"; do
+            [[ $image_digest != "$kk_digest" ]] || fail "$key generated a K/K image for the K/N campaign"
+        done
+    fi
     if [[ -n $matrix ]]; then
         fixed_lds=0
         case ${key%/*} in
@@ -157,8 +195,8 @@ for key in "${runs[@]}"; do
             a-plus-b) fixed_lds=4096 ;;
             tensor-b-step) fixed_lds=2048 ;;
             tensor-b-depth) fixed_lds=16384 ;;
-            tensor-ab-depth|tensor-ab-depth-loop) fixed_lds=32768 ;;
-            tensor-ab-depth-overlap) fixed_lds=65536 ;;
+            tensor-ab-depth|tensor-ab-depth-loop|kk-tensor-ab-depth-loop) fixed_lds=32768 ;;
+            tensor-ab-depth-overlap|kk-tensor-ab-depth-overlap) fixed_lds=65536 ;;
         esac
         grep -Eq "^[[:space:]]*\\.group_segment_fixed_size:[[:space:]]+$fixed_lds$" "$directory/llvm.notes" ||
             fail "$key generated an unexpected fixed LDS size"
@@ -166,11 +204,11 @@ for key in "${runs[@]}"; do
             grep -Eq '^[[:space:]]*global_load_tr16_b128[[:space:]]' "$directory/first.s" ||
                 fail "$key generated without the direct B transposing load"
         fi
-        if [[ $key == tensor-*/* ]]; then
+        if [[ $key == tensor-*/* || $key == kk-tensor-*/* ]]; then
             copies=$(grep -Ec '^[[:space:]]*tensor_load_to_lds[[:space:]]' "$directory/first.s" || true)
             waits=$(grep -Ec '^[[:space:]]*s_wait_tensorcnt[[:space:]]' "$directory/first.s" || true)
             expected_copies=1
-            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-overlap/*) expected_copies=2 ;; esac
+            case $key in tensor-ab-depth/*|tensor-ab-depth-loop/*|tensor-ab-depth-overlap/*|kk-tensor-*/*) expected_copies=2 ;; esac
             (( waits > 0 && copies == waits * expected_copies )) ||
                 fail "$key generated without the expected Tensor DMA copies and waits"
         fi
@@ -178,7 +216,7 @@ for key in "${runs[@]}"; do
 done
 
 verify_rows() {
-    awk -F '\t' -v phase="$2" -v throughput="$throughput" '
+    awk -F '\t' -v phase="$2" -v throughput="$throughput" -v layout="$layout" '
         $1 == phase {
             if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
@@ -186,11 +224,14 @@ verify_rows() {
             if (throughput) {
                 if ($2 != "throughput-k1024-192-wg" || $5 != 2 || $6 != 192 || $7 != 196608)
                     bad=1
+            } else if ($2 == "device-alpha-k256") {
+                if (layout != "kk" || $5 != 2 || $6 != 2 || $7 != 2048)
+                    bad=1
             } else if ($2 !~ /^(exact-k256|aligned-k1024|strided-edge-k513)$/)
                 bad=1
             ++n
         }
-        END { if (bad || n != (throughput ? 4 : 12)) exit 1 }
+        END { if (bad || n != (throughput ? 4 : layout == "kk" ? 16 : 12)) exit 1 }
     ' "$1"
 }
 

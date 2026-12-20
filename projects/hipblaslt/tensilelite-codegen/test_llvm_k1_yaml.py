@@ -1252,6 +1252,15 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         (1007, "0uR2vqUrZtE8", "bf16", 16, 192, 32, 0, 0, 49280, 2, 1, "kn", 8, True, 3),
         (158, "0uR2vqc5uvS7", "f16", 16, 192, 32, 0, 0, 49280, 2, 0, "kn", 8, False, 3),
         (1451, "0uR2vqb5haNg", "f16", 16, 192, 32, 0, 0, 49280, 2, 1, "kn", 8, True, 3),
+        (73, "0uR2vqwZuRdV", "f16", 192, 16, 32, 0, 0, 30720, 4, 0, "kk", 2, False, 1),
+        (75, "0uR2vqcBmAqh", "f16", 192, 16, 32, 0, 0, 30720, 4, 0, "kn", 2, False, 1),
+        (76, "0uR2vqcAlwSS", "f16", 192, 16, 32, 0, 0, 30720, 4, 0, "kn", 1, False, 1),
+        (121, "0uR2vqwV8rB2", "f16", 48, 128, 32, 0, 0, 29952, 2, 0, "kk", 4, False, 2),
+        (121, "0uR2vqy8ZmTM", "f32", 48, 128, 32, 0, 0, 29952, 2, 0, "kk", 4, False, 2),
+        (1009, "0uR2vqUrXLdn", "bf16", 48, 128, 32, 0, 0, 29952, 2, 1, "kn", 8, True, 2),
+        (127, "0uR2vqc8gBDw", "f16", 48, 128, 32, 0, 0, 29952, 2, 0, "kn", 8, False, 2),
+        (1453, "0uR2vqb5p5b4", "f16", 48, 128, 32, 0, 0, 29952, 2, 1, "kn", 8, True, 2),
+        (127, "0uR2vqd5IpDZ", "f32", 48, 128, 32, 0, 0, 29952, 2, 0, "kn", 8, False, 2),
     )
     for (index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b,
          lds, read_a, single_lds, axes, read_b, multiple_buffer, column_fragments) in cases:
@@ -1261,7 +1270,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
         if precision == "f32":
             header = header.replace("DestDataType: 4", "DestDataType: 0").replace(
                 "BetaOnlyUseBias: false", "BetaOnlyUseBias: true")
-        row_fragments = 3 if (rows, columns) == (48, 256) else 1
+        row_fragments = 3 if (rows, columns) in ((48, 128), (48, 256), (192, 16)) else 1
         wave_tile = f"[{row_fragments}, {column_fragments}]"
         b_axis = "K" if axes == "kk" else "N"
         b_indices = "[3, 1, 2]" if b_axis == "K" else "[1, 3, 2]"
@@ -1317,7 +1326,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
                              for field in reference["args"]]}
         verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942", ab_type="bf16" if bf16 else "f16",
                          matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None,
-                         require_spill_free=column_fragments >= 3)
+                         require_spill_free=max(row_fragments, column_fragments) >= 3)
         for bad_abi in ("standalone-v3-104", "universal-v2"):
             failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
             if failed.returncode == 0 or refused.exists():
@@ -1333,7 +1342,7 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
                               (f"NonTemporalA: {non_temporal_a}", "NonTemporalA: 2"),
                               (f"NonTemporalB: {non_temporal_b}", "NonTemporalB: 2"),
                               (f"GlobalReadVectorWidthA: {read_a}", "GlobalReadVectorWidthA: 1"),
-                              (f"GlobalReadVectorWidthB: {read_b}", "GlobalReadVectorWidthB: 1"),
+                              (f"GlobalReadVectorWidthB: {read_b}", f"GlobalReadVectorWidthB: {2 if read_b == 1 else 1}"),
                               (f"MIArchVgpr: {arch_vgpr}", f"MIArchVgpr: {str(not multiple_buffer).lower()}"),
                               (f"_GlobalAccumulation: {accumulation}", "_GlobalAccumulation: SingleBuffer"))
         if single_lds is not None:
@@ -1350,14 +1359,15 @@ def verify_gfx942_fragmented_catalog(args, work, full, reference):
 
 def verify_gfx942_grouped_single_split(args, work, reference):
     expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"}}
-    for axis_b in ("n", "k"):
-        configuration = f"k1-16x192-mfma16-hss-k-{axis_b}-depth32-grouped-single-split"
-        command = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
-        first = work / f"{configuration}.s"
-        repeated = work / f"{configuration}-repeat.s"
-        for output in (first, repeated):
-            subprocess.run([*command, output], check=True)
-        verify_cdna_pair(args, first, repeated, expected, 144, 49280, target="gfx942", require_spill_free=True)
+    for tile, lds in (("16x192", 49280), ("192x16", 30720)):
+        for axis_b in ("n", "k"):
+            configuration = f"k1-{tile}-mfma16-hss-k-{axis_b}-depth32-grouped-single-split"
+            command = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
+            first = work / f"{configuration}.s"
+            repeated = work / f"{configuration}-repeat.s"
+            for output in (first, repeated):
+                subprocess.run([*command, output], check=True)
+            verify_cdna_pair(args, first, repeated, expected, 144, lds, target="gfx942", require_spill_free=True)
 
 
 def verify_gfx942_kn_source_swap(args, work, full, reference):

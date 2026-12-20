@@ -1213,25 +1213,31 @@ static void build_kernel(llvm::Module& module, std::string_view symbol,
         }
     }
     if (tensor_dma != grouped_tensor_dma::off) {
+        constexpr auto reduction = kernel::contiguous_axis::reduction;
+        const bool b_contiguous_k = config.operands == kernel::operand_layout{reduction, reduction};
+        const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
+        const bool depth_loop = overlap || tensor_dma == grouped_tensor_dma::ab_depth_loop;
+        const bool kn_hss = config.operands == kernel::operand_layout{}
+            && config.epilogue == kernel::epilogue_fields::scale_bias_activation;
+        const bool kk_hss = depth_loop && b_contiguous_k && config.epilogue == kernel::epilogue_fields::device_alpha;
         if (processor != kernel::target::gfx1250 || !is_k1 || !wave32_prefetch
             || prefetch != kernel::global_read_prefetch::two_blocks_ahead
             || config.launch != kernel::launch_restriction::grouped_single_split
             || config.depth_u != 256 || config.macro_tile != std::array{32u, 32u}
-            || config.max_workgroup_size != 128 || config.operands != kernel::operand_layout{}
+            || config.max_workgroup_size != 128 || (!kn_hss && !kk_hss)
             || config.ab != kernel::ab_format::f16 || config.cd != kernel::cd_format::f32
-            || config.epilogue != kernel::epilogue_fields::scale_bias_activation
             || wave32_staging.wide_a || wave32_staging.b.active())
-            throw std::invalid_argument("Tensor DMA requires the scalar-staging gfx1250 K/N HSS grouped request");
+            throw std::invalid_argument("Tensor DMA requires a supported scalar-staging gfx1250 grouped HSS request");
 
         const auto panel_k = tensor_dma == grouped_tensor_dma::b_step ? reduction_width(instruction) : config.depth_u;
-        const bool overlap = tensor_dma == grouped_tensor_dma::ab_depth_overlap;
-        const bool depth_loop = overlap || tensor_dma == grouped_tensor_dma::ab_depth_loop;
         const bool pair = depth_loop || tensor_dma == grouped_tensor_dma::ab_depth;
         const unsigned bank_count = overlap ? 2 : 1;
         const unsigned panel_count = bank_count * (pair ? 2 : 1);
+        const auto b_read = b_contiguous_k ? b_tile_read::scalar : b_tile_read::lds_transpose;
         wave32_staging.b = create_wmma_b_tile(ir, config.macro_tile[1], config.max_workgroup_size,
-                                             b_tile_read::lds_transpose, panel_k, panel_count);
+                                             b_read, panel_k, panel_count);
         wave32_staging.workitem = workitem;
+        wave32_staging.a_rows = config.macro_tile[0];
         wave32_staging.tensor_b_depth = config.depth_u;
         wave32_staging.tensor_b_panel_k = panel_k;
         if (depth_loop)

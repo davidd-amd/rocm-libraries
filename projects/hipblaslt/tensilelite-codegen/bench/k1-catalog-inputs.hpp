@@ -141,6 +141,7 @@ struct register128_case {
     std::span<const k0_bench::workload> workloads;
     bool time = false;
     unsigned launched_prefix_records = 0;
+    bool device_alpha = false;
 };
 
 constexpr auto make_register128_cases(
@@ -218,6 +219,21 @@ inline constexpr std::array gfx1250_gridbased_throughput_cases{
 };
 inline constexpr auto gfx1250_gridbased_throughput = [] {
     auto experiment = gfx1250_gridbased_grouped;
+    experiment.cases = gfx1250_gridbased_throughput_cases;
+    return experiment;
+}();
+inline constexpr std::array gfx1250_gridbased_kk_cases{
+    gfx1250_gridbased_cases[0], gfx1250_gridbased_cases[1], gfx1250_gridbased_cases[2],
+    register128_case{.name = "device-alpha-k256", .workloads = gfx1250_gridbased_exact, .device_alpha = true},
+};
+inline constexpr auto gfx1250_gridbased_kk_grouped = [] {
+    auto experiment = gfx1250_gridbased_grouped;
+    experiment.kernel.operands.b = tensilelite::kernel::contiguous_axis::reduction;
+    experiment.cases = gfx1250_gridbased_kk_cases;
+    return experiment;
+}();
+inline constexpr auto gfx1250_gridbased_kk_throughput = [] {
+    auto experiment = gfx1250_gridbased_kk_grouped;
     experiment.cases = gfx1250_gridbased_throughput_cases;
     return experiment;
 }();
