@@ -1,7 +1,7 @@
 // Copyright Advanced Micro Devices, Inc., or its affiliates.
 // SPDX-License-Identifier: MIT
 
-#include "k1-inputs.hpp"
+#include "k1-catalog-inputs.hpp"
 
 #include <hip/hip_ext.h>
 #include <hip/hip_runtime.h>
@@ -9,6 +9,8 @@
 #include <hipblaslt/hipblaslt.h>
 
 #include <algorithm>
+#include <bit>
+#include <cstring>
 #include <cmath>
 #include <deque>
 #include <iomanip>
@@ -192,12 +194,13 @@ struct grouped_kernel {
         records.upload(launch.records.data());
     }
 
-    void launch(hipStream_t stream, hipFunction_t function, unsigned threads) {
+    void launch(hipStream_t stream, hipFunction_t function, unsigned threads,
+                const char* operation = "launch LLVM K1") {
         std::size_t bytes = sizeof(args);
         void* extra[]{HIP_LAUNCH_PARAM_BUFFER_POINTER, &args,
                       HIP_LAUNCH_PARAM_BUFFER_SIZE, &bytes, HIP_LAUNCH_PARAM_END};
         check(hipExtModuleLaunchKernel(function, args.workgroups * threads, 1, 1, threads, 1, 1,
-                                       0, stream, nullptr, extra, nullptr, nullptr, 0), "launch LLVM K1");
+                                       0, stream, nullptr, extra, nullptr, nullptr, 0), operation);
     }
 };
 
@@ -218,7 +221,176 @@ std::size_t sample_index(std::size_t round, std::size_t position, std::size_t co
     return (round + offset) % count;
 }
 
+using k1_bench::free64_d_guard_bytes;
+constexpr std::byte free64_d_guard{0xa5};
+
+std::vector<std::byte> free64_output_values(std::span<const float> values, bool half) {
+    if (!half) {
+        const auto bytes = std::as_bytes(values);
+        return {bytes.begin(), bytes.end()};
+    }
+
+    std::vector<std::byte> bytes(values.size() * sizeof(_Float16));
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const auto value = static_cast<_Float16>(values[i]);
+        std::memcpy(bytes.data() + i * sizeof(value), &value, sizeof(value));
+    }
+    return bytes;
+}
+
+struct free64_record {
+    k0_bench::problem problem;
+    k0_bench::epilogue_fixture output;
+    k0_bench::launch_args args;
+    const std::size_t offset_a, offset_b;
+    std::vector<std::byte> expected, pristine, observed;
+    buffer a, b, c, d, scale, bias;
+
+    free64_record(const k0_bench::workload& workload, k1_bench::free64_profile selection, bool writer, unsigned index)
+        : problem([&] {
+            k0_bench::problem data(workload);
+            k0_bench::pack_operands(data, workload, selection.operands);
+            return data;
+          }()),
+          output(problem, k1_bench::grouped_activations[index % k1_bench::grouped_activations.size()],
+                 index % 2 != 0, 0, 0, index),
+          args(problem.args),
+          offset_a(operand_offset(workload.shift_a, writer)),
+          offset_b(operand_offset(workload.shift_b, writer)),
+          expected(guard_output(output.expected, selection.half_cd)),
+          pristine(guard_output(std::vector<float>(output.expected.size(), k0_bench::unwritten), selection.half_cd)),
+          observed(expected.size()),
+          a(problem.a.size() * sizeof(problem.a[0]) + offset_a),
+          b(problem.b.size() * sizeof(problem.b[0]) + offset_b),
+          c(problem.c.size() * (selection.half_cd ? sizeof(_Float16) : sizeof(float))),
+          d(expected.size()),
+          scale(output.scale.size() * sizeof(output.scale[0])),
+          bias(output.args.bias_type == 4 ? output.half_bias.size() * sizeof(output.half_bias[0])
+                                         : output.bias.size() * sizeof(output.bias[0])) {
+        upload_operand(a, problem.a, offset_a);
+        upload_operand(b, problem.b, offset_b);
+        const auto narrow_c = free64_output_values(problem.c, selection.half_cd);
+        c.upload(narrow_c.data());
+        if (scale.address)
+            scale.upload(output.scale.data());
+        if (output.args.bias_type == 4)
+            bias.upload(output.half_bias.data());
+        else
+            bias.upload(output.bias.data());
+
+        const bool reads_operands = args.k && args.alpha != 0;
+        args.a = reads_operands ? reinterpret_cast<std::uintptr_t>(a.address) + offset_a : 0;
+        args.b = reads_operands ? reinterpret_cast<std::uintptr_t>(b.address) + offset_b : 0;
+        args.c = args.beta != 0 ? reinterpret_cast<std::uintptr_t>(c.address) : 0;
+        args.d = reinterpret_cast<std::uintptr_t>(d.address) + free64_d_guard_bytes;
+        output.args.scale = reinterpret_cast<std::uintptr_t>(scale.address);
+        output.args.bias = reinterpret_cast<std::uintptr_t>(bias.address);
+        k0_bench::store_epilogue(args, output.args);
+    }
+
+    static std::size_t operand_offset(unsigned shift, bool writer) {
+        return shift * sizeof(std::uint16_t) + (writer ? k1_bench::writer_operand_prefix_bytes : 0);
+    }
+
+    static void upload_operand(const buffer& device, std::span<const std::uint16_t> values, std::size_t offset) {
+        if (offset == 0) {
+            device.upload(values.data());
+            return;
+        }
+        std::vector<std::byte> storage(device.bytes);
+        std::ranges::copy(std::as_bytes(values), storage.begin() + offset);
+        device.upload(storage.data());
+    }
+
+    static std::vector<std::byte> guard_output(std::span<const float> values, bool half) {
+        const auto payload = free64_output_values(values, half);
+        std::vector<std::byte> bytes(payload.size() + 2 * free64_d_guard_bytes, free64_d_guard);
+        std::ranges::copy(payload, bytes.begin() + free64_d_guard_bytes);
+        return bytes;
+    }
+};
+
+void verify_free64_cases(hipStream_t stream, hipFunction_t function, k1_bench::free64_profile selection,
+                         bool writer) {
+    const std::string_view arm = writer ? "original" : "llvm";
+    for (const auto workloads : k1_bench::free64_cases) {
+        std::deque<free64_record> records;
+        std::vector<k0_bench::launch_args> inputs;
+        for (const auto& workload : workloads) {
+            const auto& record = records.emplace_back(workload, selection, writer,
+                                                      static_cast<unsigned>(records.size()));
+            inputs.push_back(record.args);
+        }
+        for (const auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+            const std::string_view route_name = route == k1_bench::route::packed ? "packed" : "external";
+            const k1_bench::grouped_launch layout(inputs, route, k1_bench::free64_tile);
+            grouped_kernel dispatch(layout);
+            for (const auto& record : records)
+                record.d.upload(record.pristine.data());
+            dispatch.launch(stream, function, k1_bench::free64_threads, "launch grouped DepthU64 GEMM");
+            check(hipStreamSynchronize(stream), "synchronize grouped DepthU64 GEMM");
+            std::vector<std::byte> records_after(layout.records.size());
+            dispatch.records.download(records_after.data());
+            if (records_after != layout.records)
+                throw std::runtime_error("grouped DepthU64 GEMM modified its argument records");
+            std::size_t cells = 0;
+            for (std::size_t index = 0; index < records.size(); ++index) {
+                auto& record = records[index];
+                record.d.download(record.observed.data());
+                const auto diff = std::ranges::mismatch(record.observed, record.expected);
+                if (diff.in1 != record.observed.end())
+                    throw std::runtime_error(std::string(arm) + " " + std::string(route_name) +
+                        " DepthU64 D or allocation guard mismatch at record " +
+                        std::to_string(index) + ", byte " +
+                        std::to_string(diff.in1 - record.observed.begin()));
+                cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
+            }
+            std::cout << "free64_verified\t" << arm << '\t' << route_name << '\t'
+                      << records.size() << '\t' << dispatch.args.workgroups << '\t' << cells << '\n';
+        }
+    }
+}
+
+int run_free64(int argc, char** argv) {
+    if (argc != 9 || std::string_view(argv[2]) != "verify")
+        throw std::invalid_argument(
+            "expected --gfx90a-free64 verify 86|90 f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
+    const auto selection = k1_bench::find_free64_profile(argv[3], argv[4]);
+    if (!selection)
+        throw std::invalid_argument("gfx90a-free64 requires row 86 or 90 and C/D f16 or f32");
+    if (std::string_view(argv[6]).empty() || std::string_view(argv[8]).empty())
+        throw std::invalid_argument("gfx90a-free64 requires both kernel symbols");
+
+    check(hipSetDevice(0), "select grouped DepthU64 device");
+    hipDeviceProp_t properties{};
+    check(hipGetDeviceProperties(&properties, 0), "read grouped DepthU64 device");
+    const auto arch = std::string_view(properties.gcnArchName);
+    if (arch.substr(0, arch.find(':')) != "gfx90a")
+        throw std::runtime_error("grouped DepthU64 verification requires gfx90a");
+    int driver{}, runtime{};
+    check(hipDriverGetVersion(&driver), "read HIP driver version");
+    check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
+    std::cout << "device\t" << properties.name << '\t' << arch << '\t'
+              << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
+    std::cout << "free64_profile\t" << argv[3] << '\t' << argv[4] << '\n';
+
+    launch_context hip;
+    check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped DepthU64 stream");
+    const auto verify = [&](const char* image, const char* symbol, bool writer) {
+        auto& module = hip.modules.emplace_back();
+        check(hipModuleLoad(&module, image), "load grouped DepthU64 code object");
+        hipFunction_t function{};
+        check(hipModuleGetFunction(&function, module, symbol), "look up grouped DepthU64 symbol");
+        verify_free64_cases(hip.stream, function, *selection, writer);
+    };
+    verify(argv[5], argv[6], true);
+    verify(argv[7], argv[8], false);
+    return 0;
+}
+
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-free64")
+        return run_free64(argc, argv);
     std::string_view target = "gfx90a";
     if (argc >= 3 && std::string_view(argv[1]) == "--target") {
         target = argv[2];

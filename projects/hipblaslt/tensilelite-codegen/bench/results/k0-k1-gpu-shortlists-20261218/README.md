@@ -14,6 +14,11 @@ compares both FP32 workspace planes and final FP16 D using the original
 PostGSU2 converter. The same five workloads passed CPU replay with both
 device LTO settings. Hardware results are pending.
 
+The [MI210 grouped A-free DepthU64 check](../llvm-coverage-20261219/gfx90a-k1-a-free-depth64.md#verify-on-a-gfx90a-device)
+covers HSS and HHS rows 86 and 90 using packed and external arguments.
+The exact writer and both LLVM LTO modes passed CPU replay. Hardware
+results for these four rows are pending.
+
 | Device | Images | Status | Next device run |
 | --- | ---: | --- | --- |
 | MI210 · gfx90a | 20 K0 + 4 K1 | Correctness and timing complete for the original shortlist | Repeat K0 tail and grouped K1 skewed cases with the focused controls. [Verify the new variants](#verify-the-new-mi210-variants-before-timing) · [Time the verified variants](#time-the-verified-mi210-variants) |

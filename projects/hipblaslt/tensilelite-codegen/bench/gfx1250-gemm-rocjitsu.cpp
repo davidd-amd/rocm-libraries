@@ -4,7 +4,7 @@
 #include "split-k-inputs.hpp"
 #include "stream-k-inputs.hpp"
 #include "k1-inputs.hpp"
-#include "../activation-kind.hpp"
+#include "k1-catalog-inputs.hpp"
 
 #include "gfx90a-scratch-queue.hpp"
 #include "embedded_schema.h"
@@ -1836,66 +1836,9 @@ static_assert(offsetof(compact_conversion_packet, global_offset) == 136);
 static_assert(offsetof(compact_conversion_packet, grid_dimensions) == 160);
 static_assert(sizeof(compact_conversion_packet) == 352);
 
+using k0_bench::epilogue_fixture;
+using k0_bench::reference_activation;
 using tensilelite::codegen::Activation;
-
-float reference_activation(Activation activation, float input)
-{
-    switch (activation) {
-    case Activation::None: return input;
-    case Activation::Relu: return std::max(0.0f, input);
-    case Activation::Clamp: return std::clamp(input, -1.0f, 2.0f);
-    case Activation::Gelu:
-        return static_cast<float>(0.5 * input *
-            (1 + std::tanh(0.7978845608028654 * input * (1 + 0.044715 * input * input))));
-    case Activation::Sigmoid: return static_cast<float>(1 / (1 + std::exp(-double(input))));
-    case Activation::Silu: return static_cast<float>(input / (1 + std::exp(-double(input))));
-    }
-    throw std::invalid_argument("unknown activation");
-}
-
-struct epilogue_fixture
-{
-    k0_bench::epilogue_arguments args;
-    std::vector<float> scale, bias, expected;
-    std::vector<std::uint16_t> half_bias;
-
-    epilogue_fixture(const k0_bench::problem& data, Activation activation, bool use_half,
-                     std::uint64_t scale_address, std::uint64_t bias_address, unsigned seed = 0)
-        : args{scale_address, bias_address, use_half ? 4u : 0u, data.args.m + 5,
-               -1.0f, 2.0f, static_cast<unsigned>(activation)},
-          scale(data.args.m), bias(args.bias_stride * data.args.batches, 5),
-          expected(data.expected), half_bias(bias.size(), k0_bench::half_bits(5))
-    {
-        const auto& packet = data.args;
-        for (unsigned row = 0; row < packet.m; ++row) {
-            scale[row] = (row + seed) % 2 ? 0.5f : 2.0f;
-            for (unsigned batch = 0; batch < packet.batches; ++batch) {
-                const int value = static_cast<int>((row + 2 * batch + seed) % 5) - 2;
-                const auto slot = batch * args.bias_stride + row;
-                bias[slot] = static_cast<float>(value);
-                half_bias[slot] = k0_bench::half_bits(value);
-            }
-        }
-        for (unsigned batch = 0; batch < packet.batches; ++batch)
-            for (unsigned col = 0; col < packet.n; ++col)
-                for (unsigned row = 0; row < packet.m; ++row) {
-                    const auto d = batch * packet.batch_d + col * packet.stride_d + row;
-                    const auto c = batch * packet.batch_c + col * packet.stride_c + row;
-                    const auto addend = packet.beta * data.c[c];
-                    const auto product = data.expected[d] - addend;
-                    const auto preactivation = product * scale[row] + addend +
-                        bias[batch * args.bias_stride + row];
-                    expected[d] = reference_activation(activation, preactivation);
-                }
-    }
-
-    void upload_to(const auto& upload) const
-    {
-        upload(std::as_bytes(std::span(scale)), args.scale);
-        upload(args.bias_type == 4 ? std::as_bytes(std::span(half_bias))
-                                   : std::as_bytes(std::span(bias)), args.bias);
-    }
-};
 
 struct split_input_format {
     operand_layout operands{};
@@ -2526,6 +2469,8 @@ struct grouped_replay_options {
     matrix_storage output = matrix_storage::f32;
     bool bf16_inputs = false;
     bool verify_record_workspace = false;
+    bool pad_writer_operands = false;
+    bool verify_output_bytes = false;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2547,7 +2492,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const bool wrong_second_a = mode == grouped_case::wrong_second_a;
     const bool wrong_second_bias = mode == grouped_case::wrong_second_bias;
     const bool mixed_epilogues = mode == grouped_case::mixed_epilogues || wrong_second_bias;
-    constexpr std::array activations{Activation::Relu, Activation::Clamp, Activation::None};
+    constexpr auto& activations = k1_bench::grouped_activations;
     std::vector<epilogue_fixture> outputs;
     std::vector<k0_bench::problem> data;
     std::vector<k0_bench::launch_args> inputs;
@@ -2635,7 +2580,15 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 const auto bytes = std::as_bytes(std::span(buffer));
                 if (bytes.size() > allocation_size)
                     throw std::runtime_error("grouped fixture exceeds matrix allocation");
-                upload(bytes, address(i, matrix));
+                const auto base = address(i, matrix);
+                if (options.pad_writer_operands) {
+                    // The original writer may access the immediately preceding vector on an edge.
+                    std::vector<std::byte> padded(k1_bench::writer_operand_prefix_bytes + bytes.size());
+                    std::ranges::copy(bytes, padded.begin() + k1_bench::writer_operand_prefix_bytes);
+                    upload(std::span(padded), base - k1_bench::writer_operand_prefix_bytes);
+                } else {
+                    upload(bytes, base);
+                }
             };
             put(data[i].a, 0);
             put(data[i].b, 1);
@@ -2647,6 +2600,12 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             put_output(data[i].c, 2);
             const std::vector<float> pristine(data[i].expected.size(), k0_bench::unwritten);
             put_output(pristine, 3);
+            if (options.verify_output_bytes) {
+                const auto guard = std::as_bytes(std::span(k1_bench::free64_d_guard));
+                const auto end = address(i, 3) + pristine.size() * storage_bytes(options.output);
+                upload(guard, address(i, 3) - guard.size());
+                upload(guard, end);
+            }
             if (mixed_epilogues)
                 outputs[i].upload_to(upload);
         }
@@ -2654,7 +2613,16 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         for (std::size_t i = 0; i < guarded_records.size(); ++i)
             if (std::bit_cast<std::uint32_t>(read(workspace_address + i * sizeof(std::uint32_t))) != guarded_records[i])
                 throw std::runtime_error("grouped argument workspace changed at word " + std::to_string(i));
-        for (std::size_t i = 0; i < workloads.size(); ++i)
+        for (std::size_t i = 0; i < workloads.size(); ++i) {
+            if (options.verify_output_bytes) {
+                const auto& guard = k1_bench::free64_d_guard;
+                const auto begin = address(i, 3) - k1_bench::free64_d_guard_bytes;
+                const auto end = address(i, 3) + data[i].expected.size() * storage_bytes(options.output);
+                for (std::size_t word = 0; word < guard.size(); ++word)
+                    if (std::bit_cast<std::uint32_t>(read(begin + word * sizeof(guard[0]))) != guard[word]
+                        || std::bit_cast<std::uint32_t>(read(end + word * sizeof(guard[0]))) != guard[word])
+                        throw std::runtime_error("K1 D allocation guard changed");
+            }
             for (std::size_t slot = 0; slot < data[i].expected.size(); ++slot) {
                 float expected = mixed_epilogues ? outputs[i].expected[slot] : data[i].expected[slot];
                 if (options.mapping && expected != k0_bench::unwritten) {
@@ -2674,7 +2642,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 const float observed = read_output(read, slot_address, options.output);
                 const bool is_padding = expected == k0_bench::unwritten;
                 expected = rounded_output(expected, options.output);
-                if (observed != expected) {
+                const bool differs = options.verify_output_bytes
+                    ? std::bit_cast<std::uint32_t>(observed) != std::bit_cast<std::uint32_t>(expected)
+                    : observed != expected;
+                if (differs) {
                     if ((!wrong_second_a && !wrong_second_bias) || i != 1 || is_padding)
                         throw std::runtime_error(std::string(workloads[i].name) +
                             " grouped GEMM or padding mismatch at record " + std::to_string(i) +
@@ -2684,6 +2655,7 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 }
                 is_padding ? ++padding : ++cells;
             }
+        }
     }, options.target, options.collect_metrics);
     if (wrong_second_a || wrong_second_bias) {
         const char* mutated = wrong_second_a ? "shifted K1 A address" : "missing K1 bias";
@@ -2703,12 +2675,7 @@ void check_grouped_bundle_fixtures(const char* profile, const char* image, const
                                    std::array<unsigned, 2> tile, rj_code_target_id_t target,
                                    operand_layout layout = {}, replay_precision precision = {})
 {
-    std::array<k0_bench::workload, 129> sparse;
-    sparse.fill({"empty", 0, 16, 32});
-    sparse[31] = {"aligned-long", 16, 16, 512};
-    sparse[63] = {"odd-batched-tail", 17, 19, 513, 2, 1, 1, 0, 0, -0.5f};
-    sparse[127] = {"zero-alpha", 16, 17, 33, 1, 0, 0, 0, 0, 1, 0};
-    sparse[128] = {"shifted-operand", 17, 16, 513, 1, 0, 0, 1, 0, 1};
+    constexpr auto& sparse = k1_bench::sparse_workloads;
     const std::array controls{sparse[31], sparse[63]};
     for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
         for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::workloads),
@@ -2736,6 +2703,28 @@ void check_grouped_bundle_fixtures(const char* profile, const char* image, const
                       {.mode = grouped_case::wrong_second_bias, .fractional_rng = &random,
                        .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
                            .output = precision.output, .bf16_inputs = precision.bf16_inputs});
+    }
+}
+
+void check_gfx90a_free64(const char* profile, const char* image, const char* symbol,
+                         k1_bench::free64_profile selection, bool writer)
+{
+    const grouped_replay_options options{
+        .mode = grouped_case::mixed_epilogues, .high_addresses = true,
+        .tile = k1_bench::free64_tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
+        .operands = selection.operands,
+        .output = selection.half_cd ? matrix_storage::f16 : matrix_storage::f32,
+        .verify_record_workspace = true, .pad_writer_operands = writer, .verify_output_bytes = true,
+    };
+    constexpr std::array controls{k1_bench::skewed_workloads[0], k1_bench::skewed_workloads[1]};
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        for (auto workloads : k1_bench::free64_cases)
+            check_grouped(profile, image, symbol, workloads, route, options);
+        auto control = options;
+        control.mode = grouped_case::wrong_second_a;
+        check_grouped(profile, image, symbol, controls, route, control);
+        control.mode = grouped_case::wrong_second_bias;
+        check_grouped(profile, image, symbol, controls, route, control);
     }
 }
 
@@ -3218,6 +3207,14 @@ int main(int argc, char** argv)
                                     parse_operand_layout(argv[9]), precision);
             return 0;
         }
+        if (argc == 8 && mode == "--gfx90a-free64") {
+            const auto selection = k1_bench::find_free64_profile(argv[5], argv[6]);
+            const std::string_view arm = argv[7];
+            if (!selection || (arm != "original" && arm != "llvm"))
+                throw std::invalid_argument("expected --gfx90a-free64 86|90 f16|f32 original|llvm");
+            check_gfx90a_free64(argv[1], argv[2], argv[3], *selection, arm == "original");
+            return 0;
+        }
         if ((argc == 7 || argc == 8 || argc == 10) && mode == "--k1-operand-layout") {
             const auto target = operand_replay_target(argv[5]);
             const auto tile = argc >= 8 ? k1_tile(argv[7]) : k1_bench::config.macro_tile;
@@ -3607,7 +3604,7 @@ int main(int argc, char** argv)
                 "--gfx950-k0-long-pointer-array THREADS TILE_ROWS TILE_COLUMNS | --gfx1250-k0-long-pointer-array SHAPE | "
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
-                "--k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
+                "--gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
                 "--gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "

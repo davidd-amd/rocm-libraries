@@ -49,6 +49,16 @@ inline constexpr auto late_workloads = [] {
     return records;
 }();
 
+inline constexpr auto sparse_workloads = [] {
+    std::array<k0_bench::workload, 129> sparse;
+    sparse.fill({"empty", 0, 16, 32});
+    sparse[31] = {"aligned-long", 16, 16, 512};
+    sparse[63] = {"odd-batched-tail", 17, 19, 513, 2, 1, 1, 0, 0, -0.5f};
+    sparse[127] = {"zero-alpha", 16, 17, 33, 1, 0, 0, 0, 0, 1, 0};
+    sparse[128] = {"shifted-operand", 17, 16, 513, 1, 0, 0, 1, 0, 1};
+    return sparse;
+}();
+
 inline constexpr auto layout = tensilelite::app::k1_launch_argument_layout;
 inline constexpr auto config = tensilelite::app::k1_configuration;
 inline constexpr auto gfx1250_wide_tile = tensilelite::app::k1_32x16_wmma32_configuration.macro_tile;
