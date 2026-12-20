@@ -541,6 +541,14 @@ inline constexpr auto k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration =
 inline constexpr kernel::request k0_stream_k_split4_pad_lds_a32_pgr2_rotate_request{
     kernel::target::gfx950,119,k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration};
 
+inline constexpr auto k0_stream_k_split4_bounded_global_a_configuration = [] {
+    auto config = k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration;
+    config.bounded_global_a = true;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_bounded_global_a_request{
+    kernel::target::gfx950,120,k0_stream_k_split4_bounded_global_a_configuration};
+
 inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.lds_staging->banks = 2;

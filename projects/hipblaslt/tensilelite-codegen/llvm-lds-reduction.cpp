@@ -61,6 +61,7 @@ bool groups_b_by_k(const kernel::configuration& config) {
         kernel::explicit_register_128_b_copy(config.operand_copy);
 }
 using staging_widths = std::array<unsigned, 2>;
+using staging_global_bases = std::array<llvm::Value*, 2>;
 constexpr staging_widths scalar_widths{1, 1};
 struct lds_copy_destination {
     const OrdinaryLdsLayout& layout;
@@ -125,7 +126,7 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                              const traversal& lane, const matrix_view& a, const matrix_view& b,
                              llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
                              bool partial_k = false, const lds_copy_destination* direct = nullptr,
-                             llvm::Value* b_global_base = nullptr) {
+                             staging_global_bases global_bases = {}) {
     const auto [rows, columns] = config.macro_tile;
     const auto depth = config.depth_u;
     auto* row_base = ir.CreateMul(lane.tile_x, ir.getInt32(rows));
@@ -161,9 +162,9 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
             const auto contiguous = side ? config.operands.b : config.operands.a;
             const bool free_contiguous = contiguous == kernel::contiguous_axis::free;
             const auto order = side ? config.operands.b_order : config.operands.a_order;
-            const bool narrow_b_address = side == 1 && b_global_base;
+            auto* narrow_base = global_bases[side];
             const auto address = [&]() -> llvm::Value* {
-                if (narrow_b_address)
+                if (narrow_base)
                     return nullptr;
                 if (order == kernel::storage_order::col16_4r8)
                     return preshuffled_offset(ir, free64, k, ir.CreateZExt(size.k, wide));
@@ -172,15 +173,19 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
                                     free_contiguous ? free64 : k);
             }();
             llvm::Value* fragment = nullptr;
-            if (narrow_b_address) {
+            if (narrow_base) {
                 // Wide eligibility bounds the entire matrix view and makes every vector complete.
                 auto* k32 = ir.CreateTrunc(k, ir.getInt32Ty());
-                auto* offset = ir.CreateMul(ir.CreateAdd(ir.CreateMul(k32, matrix.stride), free),
-                                            ir.getInt32(ordinary_element_bytes), "b.global.offset");
+                auto* major_index = free_contiguous ? k32 : free;
+                auto* minor_index = free_contiguous ? free : k32;
+                auto* offset = ir.CreateMul(ir.CreateAdd(ir.CreateMul(major_index, matrix.stride), minor_index),
+                                            ir.getInt32(ordinary_element_bytes),
+                                            side ? "b.global.offset" : "a.global.offset");
                 auto* group = llvm::FixedVectorType::get(ir.getHalfTy(), elements_per_load);
-                auto* pointer = ir.CreateGEP(ir.getInt8Ty(), b_global_base, ir.CreateZExt(offset, wide));
+                auto* pointer = ir.CreateGEP(ir.getInt8Ty(), narrow_base, ir.CreateZExt(offset, wide));
                 fragment = ir.CreateAlignedLoad(group, pointer,
-                    llvm::Align(elements_per_load * ordinary_element_bytes), "b.global.fragment");
+                    llvm::Align(elements_per_load * ordinary_element_bytes),
+                    side ? "b.global.fragment" : "a.global.fragment");
             } else if (direct) {
                 // The instruction's LDS address is the base of a wave's contiguous range.
                 auto* wave_base = ir.CreateAnd(index, ir.getInt32(~(mfma_wave_size * elements_per_load - 1)));
@@ -220,10 +225,10 @@ prefetched_tile load_lds_operands(ir_builder& ir, const kernel::configuration& c
 prefetched_tile prefetch_lds(ir_builder& ir, const kernel::configuration& config, const extents& size,
                              const traversal& lane, const matrix_view& a, const matrix_view& b,
                              llvm::Value* workitem, llvm::Value* start_k, const staging_widths& widths,
-                             bool wide_k_tail = false, llvm::Value* b_global_base = nullptr) {
+                             bool wide_k_tail = false, staging_global_bases global_bases = {}) {
     if (!wide_k_tail)
         return load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths,
-                                false, nullptr, b_global_base);
+                                false, nullptr, global_bases);
 
     auto* function = ir.GetInsertBlock()->getParent();
     auto* full = llvm::BasicBlock::Create(ir.getContext(), "lds.full.k", function);
@@ -295,13 +300,13 @@ void stage_tile(ir_builder& ir, const kernel::configuration& config,
                 const OrdinaryLdsLayout& layout, const extents& size,
                 const traversal& lane, const matrix_view& a, const matrix_view& b,
                 llvm::Value* workitem, llvm::Value* start_k, llvm::Value* bank,
-                const staging_widths& widths, bool wide_k_tail = false, llvm::Value* b_global_base = nullptr) {
+                const staging_widths& widths, bool wide_k_tail = false, staging_global_bases global_bases = {}) {
     if (kernel::direct_lds_copy(config.operand_copy) && widths != scalar_widths) {
         const lds_copy_destination destination{layout, bank};
         load_lds_operands(ir, config, size, lane, a, b, workitem, start_k, widths, false, &destination);
         return;
     }
-    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, widths, wide_k_tail, b_global_base);
+    auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, start_k, widths, wide_k_tail, global_bases);
     publish_lds(ir, config, layout, tile, workitem, bank, widths);
 }
 
@@ -493,7 +498,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                                  kernel::global_read_prefetch mode, const staging_widths& widths,
                                  lds_publication publication = lds_publication::normal,
                                  bool wide_k_tail = false,
-                                 llvm::Value* b_global_base = nullptr) {
+                                 staging_global_bases global_bases = {}) {
     const auto steps_per_block = split.depth_u / split.matrix_k;
     const bool early_publish = publication != lds_publication::normal;
     const bool double_buffer = early_publish && (widths == scalar_widths || split.matrix_k == 32);
@@ -552,7 +557,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         auto* skipped = ir.GetInsertBlock();
         ir.CreateCondBr(step.active, issue, ready);
         ir.SetInsertPoint(issue);
-        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths, wide_k_tail, b_global_base);
+        auto tile = prefetch_lds(ir, config, size, lane, a, b, workitem, step.k_tile, widths, wide_k_tail, global_bases);
         if (older)
             publish_lds(ir, config, layout, *older, workitem, destination, widths);
         return join_prefetch(std::move(tile), skipped, ready);
@@ -562,7 +567,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
 
     ir.SetInsertPoint(initial);
     if (!early_publish)
-        stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths, wide_k_tail, b_global_base);
+        stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths, wide_k_tail, global_bases);
     prefetched_tile carried;
     if (prefetch_to_lds) {
         emit_workgroup_barrier(ir);
@@ -573,7 +578,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             ir.CreateCondBr(next.active, issue, ready);
             ir.SetInsertPoint(issue);
             auto* next_bank = lds_bank(ir, layout, storage, ir.getInt64(1));
-            stage_tile(ir, config, layout, size, lane, a, b, workitem, next.k_tile, next_bank, widths, false, b_global_base);
+            stage_tile(ir, config, layout, size, lane, a, b, workitem, next.k_tile, next_bank, widths, false, global_bases);
             ir.CreateBr(ready);
             ir.SetInsertPoint(ready);
         }
@@ -586,17 +591,17 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
             auto* single = block("lds.initial.single");
             ir.CreateCondBr(next.active, issue, single);
             ir.SetInsertPoint(single);
-            stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths, false, b_global_base);
+            stage_tile(ir, config, layout, size, lane, a, b, workitem, first.k_tile, storage, widths, false, global_bases);
             auto* single_staged = ir.GetInsertBlock();
             ir.CreateBr(ready);
 
             ir.SetInsertPoint(issue);
-            auto first_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, first.k_tile, widths, false, b_global_base);
+            auto first_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, first.k_tile, widths, false, global_bases);
             // Keep the VMEM groups ordered and the first LDS writes on this path.
             // The single-thread fences constrain IR motion, not workgroup memory.
             ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
             ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
-            auto next_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, next.k_tile, widths, false, b_global_base);
+            auto next_tile = prefetch_lds(ir, config, size, lane, a, b, workitem, next.k_tile, widths, false, global_bases);
             ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
             publish_lds(ir, config, layout, first_tile, workitem, storage, widths);
             ir.CreateFence(llvm::AtomicOrdering::SequentiallyConsistent, llvm::SyncScope::SingleThread);
@@ -652,7 +657,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
         ir.CreateCondBr(ahead.active, prefetch, compute);
         ir.SetInsertPoint(prefetch);
         auto* ready_bank = lds_bank(ir, layout, storage, ir.CreateAdd(index, ir.getInt64(distance)));
-        stage_tile(ir, config, layout, size, lane, a, b, workitem, ahead.k_tile, ready_bank, widths, false, b_global_base);
+        stage_tile(ir, config, layout, size, lane, a, b, workitem, ahead.k_tile, ready_bank, widths, false, global_bases);
         if (interleaved)
             ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_sched_barrier, {}, {ir.getInt32(0)});
         ir.CreateBr(compute);
@@ -742,7 +747,7 @@ llvm::Value* emit_reduction_loop(ir_builder& ir, const kernel::configuration& co
                         workitem, next_bank, widths);
         else
             stage_tile(ir, config, layout, size, lane, a, b, workitem, upcoming.k_tile,
-                       next_bank, widths, false, b_global_base);
+                       next_bank, widths, false, global_bases);
     }
     auto* published = ir.GetInsertBlock();
     if (config.fragment_accumulator_phis) {
@@ -893,38 +898,52 @@ llvm::Value* emit_lds_reduction(ir_builder& ir, const kernel::configuration& con
     auto* join = llvm::BasicBlock::Create(context, "staging.done", function);
     auto* use_wide = wide_staging_eligible(ir, config, size, lane, a, b, wide_widths,
                                          guarded_tail || separate_tail);
+    const auto bound_wide_offsets = [&](llvm::Value* major_extent, llvm::Value* minor_extent,
+                                        llvm::Value* stride, llvm::StringRef name) {
+        auto* i64 = ir.getInt64Ty();
+        auto* last_major = ir.CreateZExt(ir.CreateSub(major_extent, ir.getInt32(1)), i64);
+        auto* last_row = ir.CreateMul(last_major, ir.CreateZExt(stride, i64));
+        auto* extent_elements = ir.CreateAdd(last_row, ir.CreateZExt(minor_extent, i64));
+        // Bound all 16 bytes of each load before forming the 32-bit byte offset.
+        auto* fits_offset = ir.CreateICmpULE(extent_elements, ir.getInt64(UINT32_MAX / ordinary_element_bytes));
+        auto* nonempty = ir.CreateICmpNE(major_extent, ir.getInt32(0));
+        use_wide = ir.CreateAnd(use_wide, ir.CreateAnd(nonempty, fits_offset), name);
+    };
     if (config.bounded_global_b) {
         if (!wide_stream_k_panel || config.operands.b != kernel::contiguous_axis::free ||
             config.operands.b_order != kernel::storage_order::strided ||
             config.ab != kernel::ab_format::f16)
             throw std::invalid_argument("Narrow B offsets require aligned FP16 row-major B with a wide Stream-K panel");
-        auto* i64 = ir.getInt64Ty();
-        auto* last_k = ir.CreateZExt(ir.CreateSub(size.k, ir.getInt32(1)), i64);
-        auto* last_row = ir.CreateMul(last_k, ir.CreateZExt(b.stride, i64));
-        auto* extent_elements = ir.CreateAdd(last_row, ir.CreateZExt(size.n, i64));
-        // Bound all 16 bytes of each load before forming the 32-bit byte offset.
-        auto* fits_offset = ir.CreateICmpULE(extent_elements, ir.getInt64(UINT32_MAX / ordinary_element_bytes));
-        auto* nonempty_k = ir.CreateICmpNE(size.k, ir.getInt32(0));
-        use_wide = ir.CreateAnd(use_wide, ir.CreateAnd(nonempty_k, fits_offset), "staging.global.b.eligible");
+        bound_wide_offsets(size.k, size.n, b.stride, "staging.global.b.eligible");
+    }
+    if (config.bounded_global_a) {
+        if (!config.bounded_global_b || config.operands.a != kernel::contiguous_axis::reduction ||
+            config.operands.a_order != kernel::storage_order::strided)
+            throw std::invalid_argument("Narrow A offsets require aligned FP16 A with a contiguous K axis and narrow B offsets");
+        bound_wide_offsets(size.m, size.k, a.stride, "staging.global.a.eligible");
     }
     ir.CreateCondBr(use_wide, wide, scalar);
 
     ir.SetInsertPoint(wide);
-    llvm::Value* b_global_base = nullptr;
-    if (config.bounded_global_b) {
+    const auto uniform_base = [&](const matrix_view& matrix, bool bounded) -> llvm::Value* {
+        if (!bounded)
+            return nullptr;
         // The existing workgroup ticket broadcast makes the batch address uniform.
         auto* i64 = ir.getInt64Ty();
-        auto* address = ir.CreatePtrToInt(b.base, i64);
+        auto* address = ir.CreatePtrToInt(matrix.base, i64);
         auto* base = ir.CreateIntrinsic(llvm::Intrinsic::amdgcn_readfirstlane, {i64}, {address});
-        b_global_base = ir.CreateIntToPtr(base, b.base->getType());
-    }
+        return ir.CreateIntToPtr(base, matrix.base->getType());
+    };
+    const staging_global_bases global_bases{
+        uniform_base(a, config.bounded_global_a), uniform_base(b, config.bounded_global_b),
+    };
     auto full = split;
     // The main queue carries only full K blocks. The owner of the tail stages it after the queue drains.
     if (separate_tail)
         full.tail_elements = ir.getInt32(0);
     auto* wide_accumulator = emit_reduction_loop(
         ir, config, layout, size, lane, a, b, full, workitem, storage, mode, wide_widths,
-        publication, guarded_tail, b_global_base);
+        publication, guarded_tail, global_bases);
     if (separate_tail) {
         auto* full_end = ir.GetInsertBlock();
         auto* tail = llvm::BasicBlock::Create(context, "staging.wide.tail", function);

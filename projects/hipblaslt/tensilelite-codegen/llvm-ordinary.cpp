@@ -921,7 +921,17 @@ gemm_launch emit_launch(ir_builder& ir, const kernel::configuration& config,
                         llvm::Value* workgroup, llvm::Value* workitem, llvm::BasicBlock* done,
                         llvm::Function* tile_count, const launch_routes& routes, matrix_instruction instruction,
                         llvm::Value* device_alpha) {
-    if (device_alpha) {
+    if (config.launch == kernel::launch_restriction::grouped_single_split) {
+        auto* supported = region(ir, "launch.grouped.single.split");
+        auto* launch_type = ir.CreateLShr(header, ir.getInt32(launch_route_shift));
+        auto* packed = ir.CreateICmpEQ(launch_type, ir.getInt32(static_cast<unsigned>(launch_route::packed)));
+        auto* external = ir.CreateICmpEQ(launch_type, ir.getInt32(static_cast<unsigned>(launch_route::external)));
+        auto* count = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        auto* supported_split = ir.CreateICmpEQ(count, ir.getInt32(1));
+        ir.CreateCondBr(ir.CreateAnd(ir.CreateOr(packed, external), supported_split), supported, done);
+        ir.SetInsertPoint(supported);
+    }
+    if (device_alpha && config.launch != kernel::launch_restriction::grouped_single_split) {
         auto* supported = region(ir, "launch.device.alpha.supported");
         auto* launch_type = ir.CreateLShr(header, ir.getInt32(launch_route_shift));
         auto* ordinary = ir.CreateICmpEQ(launch_type, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));

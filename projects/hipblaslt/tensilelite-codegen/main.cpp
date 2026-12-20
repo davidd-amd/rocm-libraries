@@ -346,7 +346,7 @@ int main(int argc,char** argv) {
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
             if (output->processor == tensilelite::kernel::target::gfx90a)
-                for (const auto& profile : app::k1_gfx90a_16x64_requests)
+                for (const auto& profile : app::k1_gfx90a_grouped_requests)
                     if (config == profile.name) return profile.request;
             if (output->processor == tensilelite::kernel::target::gfx942) {
                 for (const auto& profile : app::k1_gfx942_bbs_requests)
@@ -375,6 +375,10 @@ int main(int argc,char** argv) {
             if (config == "k1-32x16-wmma32") return app::k1_32x16_wmma32_request;
             if (config == "k1-16x32-wmma32") return app::k1_16x32_wmma32_request;
             if (config == "k1-32x32-wmma32") return app::k1_32x32_wmma32_request;
+            if (output->processor == tensilelite::kernel::target::gfx1250) {
+                for (const auto& profile : app::k1_gfx1250_grid_requests)
+                    if (config == profile.name) return profile.request;
+            }
             return std::nullopt;
         }();
         const bool has_prefetch = argc == output_args + 2 && std::string_view(argv[output_args]) == "--prefetch";
@@ -460,6 +464,8 @@ int main(int argc,char** argv) {
             return emit(app::k0_stream_k_split4_pad_lds_a32_pgr1_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate")
             return emit(app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_request);
+        if(config=="k0-160x32-sk5-split4-depth128-wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate-bounded-a")
+            return emit(app::k0_stream_k_split4_bounded_global_a_request);
         if(config=="k0-160x32-sk5-split4-depth128-prefetch2") return emit(app::k0_stream_k_split4_prefetch2_request);
         if(config=="k0-160x32-sk5-split4-depth128-wide128-prefetch2") return emit(app::k0_stream_k_split4_wide128_prefetch2_request);
         for (const auto cd_format : {tensilelite::kernel::cd_format::f32, tensilelite::kernel::cd_format::f16}) {
@@ -588,7 +594,7 @@ int main(int argc,char** argv) {
         const auto output = parse_output_arguments(output_argc, argv);
         if (!output) {
             if (grouped)
-                std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx90a|gfx942]"
+                std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx90a|gfx942|gfx1250]"
                              " --output PATH --launch-abi standalone-v3|standalone-v3-104 [--solution-index INDEX]\n";
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
@@ -612,8 +618,9 @@ int main(int argc,char** argv) {
         }
         if (grouped && override_target &&
             output->processor != tensilelite::kernel::target::gfx90a &&
-            output->processor != tensilelite::kernel::target::gfx942) {
-            std::cerr << "K1 YAML emission requires output target gfx90a or gfx942.\n";
+            output->processor != tensilelite::kernel::target::gfx942 &&
+            output->processor != tensilelite::kernel::target::gfx1250) {
+            std::cerr << "K1 YAML emission requires output target gfx90a, gfx942 or gfx1250.\n";
             return 2;
         }
         if (narrow_split && (!tuning_option.empty() ||

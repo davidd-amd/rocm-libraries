@@ -134,7 +134,9 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
-    rotate_operand_registers = experiment == "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate"
+    rotation_prefix = "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate"
+    bounded_a_address = experiment == rotation_prefix + "-bounded-a"
+    rotate_operand_registers = experiment == rotation_prefix or bounded_a_address
     pad_a32 = rotate_operand_registers or experiment in ("wide128-panel64-fragment-phi-transpose-global-b-pad-a32",
                                                         "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr1")
     narrow_b_address = experiment == "wide128-panel64-fragment-phi-transpose-global-b" or pad_a32
@@ -157,8 +159,12 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         expected_counts = (tile_rows // 32 * (2 if wide else 1),)
     if wide and not re.search(r"^\s*global_load_(?:dwordx4|b128) ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
-    if narrow_b_address and not re.search(r"^\s*global_load_dwordx4 v\[\d+:\d+\], v\d+, s\[\d+:\d+\]", assembly, re.M):
+    scalar_base_load = r"^\s*global_load_dwordx4 v\[\d+:\d+\], v\d+, s\[\d+:\d+\]"
+    scalar_base_loads = len(re.findall(scalar_base_load, assembly, re.M))
+    if narrow_b_address and not scalar_base_loads:
         raise ValueError(f"{configuration} omitted the scalar-base B global loads")
+    if bounded_a_address and scalar_base_loads != len(re.findall(r"^\s*global_load_dwordx4 ", assembly, re.M)):
+        raise ValueError(f"{configuration} emitted a full-width vector address for A or B")
     if pad_a32 and not re.search(r"^\s*ds_read_b128 ", assembly, re.M):
         raise ValueError(f"{configuration} omitted the aligned 128-bit A LDS reads")
     if transposed and not re.search(r"^\s*ds_read_b64_tr_b16 ", assembly, re.M):
@@ -818,7 +824,8 @@ def main():
                            "wide128-panel64-fragment-phi-transpose-global-b",
                            "wide128-panel64-fragment-phi-transpose-global-b-pad-a32",
                            "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr1",
-                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate"):
+                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate",
+                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32-pgr2-rotate-bounded-a"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)

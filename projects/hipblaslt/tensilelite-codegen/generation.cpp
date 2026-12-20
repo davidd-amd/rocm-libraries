@@ -41,8 +41,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
         ? app::k1_gfx942_typed_config(selection.solution_index) : nullptr;
     const auto* gfx942_bbs = selection.processor == target::gfx942 && selection.id == configuration_id::k1
         ? app::k1_gfx942_bbs_config(selection.solution_index) : nullptr;
-    const auto* gfx90a_16x64 = selection.processor == target::gfx90a && selection.id == configuration_id::k1
-        ? app::k1_gfx90a_16x64_request(selection.solution_index) : nullptr;
+    const auto* gfx90a_fixed_grouped = selection.processor == target::gfx90a && selection.id == configuration_id::k1
+        ? app::k1_gfx90a_grouped_request(selection.solution_index) : nullptr;
     if (selection.id == configuration_id::k1 && cdna) {
         if (selection.solution_index == app::k1_32x32_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x32_mfma16_request.options;
@@ -50,8 +50,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k1_16x32_mfma16_request.options;
         else if (selection.solution_index == app::k1_32x16_mfma16_request.solution_index)
             wide_tile = &*app::k1_32x16_mfma16_request.options;
-        else if (gfx90a_16x64)
-            wide_tile = &*gfx90a_16x64->request.options;
+        else if (gfx90a_fixed_grouped)
+            wide_tile = &*gfx90a_fixed_grouped->request.options;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_request.solution_index)
             wide_tile = &app::k1_gfx90a_hhs_configuration;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hss_compact_request.solution_index)
@@ -158,6 +158,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr1_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_pad_lds_a32_pgr2_rotate_configuration;
+        else if (selection.solution_index == app::k0_stream_k_split4_bounded_global_a_request.solution_index)
+            wide_tile = &app::k0_stream_k_split4_bounded_global_a_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_prefetch2_request.solution_index)
             wide_tile = &app::k0_stream_k_split4_prefetch2_configuration;
         else if (selection.solution_index == app::k0_stream_k_split4_wide128_prefetch2_request.solution_index)
@@ -224,6 +226,20 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &app::k1_16x32_wmma32_configuration;
         else if (selection.solution_index == app::k1_32x32_wmma32_request.solution_index)
             wide_tile = &app::k1_32x32_wmma32_configuration;
+        else {
+            for (const auto& profile : app::k1_gfx1250_grid_requests) {
+                if (selection.solution_index == profile.request.solution_index) {
+                    wide_tile = &*profile.request.options;
+                    if (selection.options && (selection.options->operands != wide_tile->operands ||
+                        selection.options->cd != wide_tile->cd || selection.options->ab != wide_tile->ab ||
+                        selection.options->epilogue != wide_tile->epilogue || selection.options->enable_bf16_bias ||
+                        selection.options->prefetch_global_read != wide_tile->prefetch_global_read))
+                        return diagnostic{error_code::invalid_configuration,
+                            "gfx1250 GridBased K1 requires the named operand layout, precision and prefetch 2"};
+                    break;
+                }
+            }
+        }
         wmma_variant = wide_tile != nullptr;
     }
 #endif
@@ -259,13 +275,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
             return diagnostic{error_code::invalid_configuration,
                               "Compact K1 requires FP16 A/B, the named C/D format, supported operands and prefetch 2"};
     }
-    if (gfx90a_16x64 &&
+    if (gfx90a_fixed_grouped &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.enable_bf16_bias || config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch ||
          config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx90a K1 16x64 requires the selected C/D type, operand layout, prefetch 2 and scalar staging"};
+                          "gfx90a K1 requires the selected C/D type, operand layout, prefetch 2 and scalar staging"};
     if (expected == &app::k1_gfx90a_hhs_configuration &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
          (config.operands.a != contiguous_axis::free && config.operands != expected->operands) ||

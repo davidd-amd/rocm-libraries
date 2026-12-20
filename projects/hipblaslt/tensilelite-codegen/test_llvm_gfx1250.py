@@ -468,10 +468,55 @@ def check(args, work):
         raise ValueError(f'gfx1250 {args.kernel.upper()} must reject prefetch 3 without publishing assembly')
 
 
+def check_gridbased_grouped(args, work):
+    expected = metadata_contract(assemble(args, args.reference, work / 'original.o'))
+    layouts = {'kn': 'default', 'kk': 'b-k', 'mk': 'a-free-b-k', 'mn': 'a-free'}
+    for axes, operand_layout in layouts.items():
+        for precision, output_type in (('hss', 'f32'), ('hhs', 'f16')):
+            name = f'k1-gfx1250-gridbased-{axes}-{precision}'
+            command = [args.program, '--emit-config', name, '--target', 'gfx1250', '--output']
+            first, second = (work / f'{name}{suffix}.s' for suffix in ('', '-repeat'))
+            for target in (first, second):
+                subprocess.run([*command, target], check=True)
+            require_equal_bytes(first.read_bytes(), second.read_bytes(), f'{name} assembly repeatability')
+            if not re.search(r'^\s*v_wmma_f32_16x16x32_f16\s', first.read_text(), re.M):
+                raise ValueError(f'{name} does not emit wave32 FP16 WMMA')
+            obj = first.with_suffix('.o')
+            notes = assemble(args, first, obj, target='gfx1250')
+            repeat_obj = second.with_suffix('.o')
+            assemble(args, second, repeat_obj, target='gfx1250')
+            require_equal_bytes(obj.read_bytes(), repeat_obj.read_bytes(), f'{name} object repeatability')
+            abi = metadata_contract(notes)
+            expected_args = [dict(field, value_type=output_type) if field['name'] in ('D', 'C') else field
+                             for field in expected['args']]
+            if abi['args'] != expected_args or abi['version'] != expected['version']:
+                raise ValueError(f'{name} did not preserve the 29-field grouped v3 packet')
+            for field, value in (('kernarg_segment_size', '144'), ('kernarg_segment_align', '8'),
+                                 ('max_flat_workgroup_size', '128'), ('wavefront_size', '32')):
+                if abi['kernel'][field] != value:
+                    raise ValueError(f'{name} has unexpected {field}')
+            rejected = work / f'{name}-invalid.s'
+            result = subprocess.run([*command, rejected, '--prefetch', '1'], capture_output=True)
+            if result.returncode == 0 or rejected.exists() or b'requires' not in result.stderr:
+                raise ValueError(f'{name} accepted a request for prefetch 1')
+            if args.rocjitsu_runner:
+                img = first.with_suffix('.hsaco')
+                subprocess.run([args.ld_lld, '-shared', '--no-undefined', obj, '-o', img], check=True)
+                command = [args.rocjitsu_runner, args.rocjitsu_config, img, abi['kernel']['name'],
+                           '--gfx1250-gridbased-grouped', operand_layout, output_type]
+                fixtures = ['extended', 'mixed', 'reject']
+                if axes == 'kk' and precision == 'hss':
+                    fixtures.append('device')
+                for route in ('packed', 'external'):
+                    for fixture in fixtures:
+                        subprocess.run([*command, route, fixture], check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', choices=('gfx1100', 'gfx1250'), default='gfx1250')
     parser.add_argument('--kernel', choices=('k0', 'k1'), required=True)
+    parser.add_argument('--gridbased-grouped', action='store_true')
     parser.add_argument('--staging', choices=('scalar', 'wide-a', 'wide-b', 'wide', 'wide-transpose', 'wide-lds-transpose'), default='scalar')
     for name in ('program', 'reference', 'llvm-mc', 'llvm-readobj'):
         parser.add_argument('--' + name, required=True, type=Path)
@@ -485,8 +530,11 @@ def main():
         parser.error('a conversion image requires a K0 replay')
     if args.target == 'gfx1100' and (args.staging != 'scalar' or args.rocjitsu_runner):
         parser.error('gfx1100 requires scalar staging and the standalone ABI check')
+    if args.gridbased_grouped and (args.target != 'gfx1250' or args.kernel != 'k1'):
+        parser.error('GridBased grouped check requires gfx1250 K1')
     with TemporaryDirectory(prefix=f'tensilelite-{args.target}-') as scratch:
-        check(args, Path(scratch))
+        check_profile = check_gridbased_grouped if args.gridbased_grouped else check
+        check_profile(args, Path(scratch))
 
 
 if __name__ == '__main__':

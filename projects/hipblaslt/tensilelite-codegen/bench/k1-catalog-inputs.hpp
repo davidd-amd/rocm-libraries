@@ -45,6 +45,7 @@ struct catalog_profile {
     unsigned threads = catalog_threads;
     unsigned wgm = 0, xcc = 0;
     bool use_epilogue = true;
+    unsigned stagger_word = 0;
 
     constexpr std::uint32_t workgroup_word(unsigned compute_units) const {
         return wgm | (xcc << 16) | ((xcc ? compute_units : 0) << 22);
@@ -68,6 +69,23 @@ constexpr std::optional<catalog_profile> find_compact_profile(std::string_view c
     constexpr auto k = tensilelite::kernel::contiguous_axis::reduction;
     return catalog_profile{{k, k}, cd == "f16", argument_packet::compact, {}, compact_device_cases};
 }
+
+inline constexpr std::array gfx90a_16x64_hhs_workloads{
+    k0_bench::workload{"16x64 asymmetric WGM8 full and remainder stripe", 35, 581, 65,
+                      1, 1, 3, 0, 0, -0.5f, 0.5f},
+    k0_bench::workload{"16x64 longer reduction and tail", 17, 61, 195,
+                      1, 5, 2, 0, 0, 0.25f, -0.5f},
+    k0_bench::workload{"16x64 asymmetric batch stride", 15, 71, 63,
+                      2, 2, 5, 0, 0, 0.5f, 0.25f},
+};
+inline constexpr std::array gfx90a_16x64_hhs_cases{
+    std::span<const k0_bench::workload>(gfx90a_16x64_hhs_workloads),
+};
+inline constexpr catalog_profile gfx90a_16x64_hhs_compact{
+    {tensilelite::kernel::contiguous_axis::reduction, tensilelite::kernel::contiguous_axis::reduction},
+    true, argument_packet::compact, {}, gfx90a_16x64_hhs_cases,
+    tensilelite::kernel::target::gfx90a, {16, 64}, 256, 8, 1,
+};
 
 constexpr std::optional<catalog_profile> find_gfx942_compact_profile(
     std::string_view row, std::string_view cd)
@@ -142,6 +160,32 @@ struct register128_experiment {
     std::span<const register128_case> cases;
     unsigned replay_compute_units;
 };
+
+inline constexpr unsigned gfx1250_gridbased_compute_units = 96;
+inline constexpr unsigned gfx1250_gridbased_stagger_word = 32;
+inline constexpr std::array gfx1250_gridbased_exact{
+    k0_bench::workload{"exact-1", 32, 32, 256, 1, 0, 0, 0, 0, 0.5f, 0.25f},
+    k0_bench::workload{"exact-2", 32, 32, 256, 1, 0, 0, 0, 0, -0.5f, -0.25f},
+};
+inline constexpr std::array gfx1250_gridbased_deep{
+    k0_bench::workload{"deep-1", 32, 32, 1024, 1, 0, 0, 0, 0, 0.5f, 0.25f},
+    k0_bench::workload{"deep-2", 32, 32, 1024, 1, 0, 0, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_edge{
+    k0_bench::workload{"both-edges-and-batches", 31, 29, 513, 2, 3, 5, 0, 0, 0.25f, -0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_cases{
+    register128_case{"exact-k256", gfx1250_gridbased_exact},
+    register128_case{"aligned-k1024", gfx1250_gridbased_deep, true},
+    register128_case{"strided-edge-k513", gfx1250_gridbased_edge, true},
+};
+inline constexpr register128_experiment gfx1250_gridbased_grouped{
+    "gfx1250", 1, {{}, false, argument_packet::full, {1024, 1024}, {},
+        tensilelite::kernel::target::gfx1250, {32, 32}, 128, 8, 8, false,
+        gfx1250_gridbased_stagger_word},
+    gfx1250_gridbased_cases, gfx1250_gridbased_compute_units,
+};
+static_assert(gfx1250_gridbased_grouped.kernel.workgroup_word(gfx1250_gridbased_compute_units) == 0x18080008);
 
 inline constexpr unsigned gfx942_mi300x_compute_units = 304;
 inline constexpr auto gfx942_register128_singles = make_register128_single_cases(16, "mixed-batch-alignment-k64");

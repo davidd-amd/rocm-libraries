@@ -226,12 +226,22 @@ fewer instructions with LTO off and on, respectively. Device timing is pending.
 
 ## gfx90a grouped 16×64
 
-The pinned MI210 grouped catalog now admits 48 rows. Twenty-four 16×64
+The pinned MI210 grouped catalog now admits 56 rows. Twenty-four 16×64
 rows reuse the MFMA16, staging and grouped output builders for K/K,
 M/K and M/N layouts, two reduction depths and both launch packets.
 CPU replay matches the native launch metadata and outputs on packed
 and external routes for both LTO settings.
-[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md)
+[K/K proof](gfx90a-k1-16x64.md) · [M/K and M/N proof](gfx90a-k1-16x64-afree.md) · [64×64 and DepthU128](gfx90a-k1-next.md) · [MI210 row 138 device check](gfx90a-k1-16x64-row138-device.md)
+
+## gfx1250 grouped GridBased
+
+Eight pinned four-wave 32×32 rows reuse grouped routing, WMMA and output.
+Both C/D formats and all four operand layouts passed CPU comparison on
+packed and external launches. The K/K HSS kernel also accepts per-record
+device-scalar alpha. The paired K/N HSS device recipe uses the pinned original
+and checks both routes before timing. Its CPU counts identify scalar operand
+loads as the main cost in the current LLVM code.
+[Catalog and correctness](gfx1250-gridbased-grouped.md) · [Device comparison](gfx1250-gridbased-grouped-device.md)
 
 ## Grouped operand staging on gfx942
 
@@ -255,7 +265,7 @@ all 33 argument records and the complete numerical replay logs.
 The optional row 162 wide-load panel of 64 K elements uses the same
 workspace and output protocol. On the dense CPU trace it issues fewer
 instructions and uses more registers than the 32-element control.
-[Instruction counts and four-arm timing commands](gfx950-stream-k-row162-panel64.md) · [Fragment accumulators and five-arm timing commands](gfx950-stream-k-row162-fragment-phi.md) · [Transposed B reads and three-arm timing](gfx950-stream-k-row162-transpose.md) · [Dense global B offset arm](gfx950-stream-k-row162-narrow-global-b.md) · [A LDS padding and the three-arm timing commands](gfx950-stream-k-row162-a-lds-padding.md) · [One versus two prefetched panels](gfx950-stream-k-row162-prefetch-depth.md) · [Rotate the two operand register sets](gfx950-stream-k-row162-register-rotation.md)
+[Instruction counts and four-arm timing commands](gfx950-stream-k-row162-panel64.md) · [Fragment accumulators and five-arm timing commands](gfx950-stream-k-row162-fragment-phi.md) · [Transposed B reads and three-arm timing](gfx950-stream-k-row162-transpose.md) · [Dense global B offset arm](gfx950-stream-k-row162-narrow-global-b.md) · [A LDS padding and the three-arm timing commands](gfx950-stream-k-row162-a-lds-padding.md) · [One versus two prefetched panels](gfx950-stream-k-row162-prefetch-depth.md) · [Rotate the two operand register sets](gfx950-stream-k-row162-register-rotation.md) · [Bound both operand offsets and compare with rotation](gfx950-stream-k-row162-bounded-a.md)
 
 The A padding arm replaces two 64-bit LDS reads with a 128-bit read
 where the old padding left a fragment eight-byte aligned. It uses

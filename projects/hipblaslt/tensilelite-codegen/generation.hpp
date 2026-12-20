@@ -145,6 +145,8 @@ struct static_stream_k_extent {
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };
 
+enum class launch_restriction : unsigned char { unrestricted, grouped_single_split };
+
 struct configuration {
     std::array<unsigned,2> macro_tile;
     unsigned depth_u;
@@ -168,12 +170,14 @@ struct configuration {
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
     bool fragment_accumulator_phis = false;
     bool bounded_global_b = false;
+    bool bounded_global_a = false;
     std::optional<unsigned> lds_a_padding_bytes = std::nullopt;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
     stream_k_workspace_memory workspace_memory = stream_k_workspace_memory::scalar;
     bool alternate_operand_registers = false;
+    launch_restriction launch = launch_restriction::unrestricted;
 };
 
 struct request {
@@ -203,9 +207,11 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
     if(actual.bounded_global_b!=expected.bounded_global_b) return "bounded_global_b";
+    if(actual.bounded_global_a!=expected.bounded_global_a) return "bounded_global_a";
     if(actual.lds_a_padding_bytes!=expected.lds_a_padding_bytes) return "lds_a_padding_bytes";
     if(actual.alternate_operand_registers!=expected.alternate_operand_registers) return "alternate_operand_registers";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
+    if(actual.launch!=expected.launch) return "launch_restriction";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {
         return left.offset==right.offset && left.argument.name==right.argument.name

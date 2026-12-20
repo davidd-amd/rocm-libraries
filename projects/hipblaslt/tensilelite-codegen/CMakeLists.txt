@@ -876,6 +876,17 @@ if(BUILD_TESTING)
                         add_test(NAME llvm-${kernel}-gfx1250-kernel COMMAND ${gfx1250_command})
                         set_tests_properties(llvm-${kernel}-gfx1250-kernel
                             PROPERTIES LABELS "integration;cpu-assembly")
+                        if(kernel STREQUAL "k1")
+                            add_test(NAME llvm-k1-gfx1250-gridbased COMMAND ${gfx1250_command} --gridbased-grouped)
+                            set_tests_properties(llvm-k1-gfx1250-gridbased PROPERTIES LABELS "integration;cpu-assembly")
+                            if(TL_ROCJITSU_GFX1250_RUNNER)
+                                add_test(NAME llvm-k1-gfx1250-gridbased-rocjitsu COMMAND ${gfx1250_command}
+                                    --gridbased-grouped --rocjitsu-runner "${TL_ROCJITSU_GFX1250_RUNNER}"
+                                    --rocjitsu-config "${TL_ROCJITSU_GFX1250_CONFIG}" --ld-lld "${TL_LLVM_GFX1250_LLD}")
+                                set_tests_properties(llvm-k1-gfx1250-gridbased-rocjitsu
+                                    PROPERTIES LABELS "integration;cpu;rocjitsu")
+                            endif()
+                        endif()
                         if(TL_ROCJITSU_GFX1250_RUNNER)
                             set(conversion_args)
                             if(kernel STREQUAL "k0" AND TL_ROCJITSU_GFX1250_CONVERTER)

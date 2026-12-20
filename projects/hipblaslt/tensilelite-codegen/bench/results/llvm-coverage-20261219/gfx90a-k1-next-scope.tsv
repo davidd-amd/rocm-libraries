@@ -1,0 +1,9 @@
+catalog	row	uid	tile	depth_u	precision	axes	packet	read_a	read_b	source_swap	raw_accumulation	arch_vgpr	non_temporal_a	non_temporal_b	matrix_instruction	workgroup	num_threads	wave_group	wave_tile	scope	m_multiple	store_width	bias_enabled	bias_types
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bjlk_HHS_BH_Bias_GG_HAH_SAV.yaml	0	0uTnqGkWnKxx	64x64	32	HHS	KN	full	1	1	True	null	False	0	0	[32, 32, 8, 1]	[64, 4, 1]	256	[2, 2]	[1, 1]	gfx90a next grouped	1	1	1	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bjlk_HHS_BH_GG.yaml	0	0uTnqGkXUjiu	64x64	32	HHS	KN	compact	1	1	True	null	False	0	0	[32, 32, 8, 1]	[64, 4, 1]	256	[2, 2]	[1, 1]	gfx90a next grouped	1	1	0	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HAH_SAV.yaml	0	0uTnqGkWxYyG	64x64	32	HSS	KN	full	1	1	True	null	False	0	0	[32, 32, 8, 1]	[64, 4, 1]	256	[2, 2]	[1, 1]	gfx90a next grouped	1	1	1	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bjlk_HSS_BH_GG.yaml	0	0uTnqGkYsT9T	64x64	32	HSS	KN	compact	1	1	True	null	False	0	0	[32, 32, 8, 1]	[64, 4, 1]	256	[2, 2]	[1, 1]	gfx90a next grouped	1	1	0	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_Bias_GG_HAH_SAV.yaml	236	0uTnqGlxIVJ5	16x16	128	HHS	KK	full	8	8	True	null	False	3	3	[16, 16, 16, 1]	[16, 4, 1]	64	[1, 1]	[1, 1]	gfx90a next grouped	8	1	1	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_GG.yaml	236	0uTnqGnNTUu6	16x16	128	HHS	KK	compact	8	8	False	null	False	3	3	[16, 16, 16, 1]	[16, 4, 1]	64	[1, 1]	[1, 1]	gfx90a next grouped	8	4	0	[]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_Bias_GG_HAH_SAV.yaml	236	0uTnqGnTfKr3	16x16	128	HSS	KK	full	8	8	True	null	False	3	3	[16, 16, 16, 1]	[16, 4, 1]	64	[1, 1]	[1, 1]	gfx90a next grouped	8	1	1	[0, 4]
+aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HSS_BH_GG.yaml	236	0uTnqGosWf8g	16x16	128	HSS	KK	compact	8	8	False	null	False	3	3	[16, 16, 16, 1]	[16, 4, 1]	64	[1, 1]	[1, 1]	gfx90a next grouped	8	4	0	[]

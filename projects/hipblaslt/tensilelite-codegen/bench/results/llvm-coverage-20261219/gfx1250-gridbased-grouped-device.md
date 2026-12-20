@@ -1,0 +1,85 @@
+# gfx1250 GridBased grouped GEMM device comparison
+
+The LLVM image removes 64 KiB of fixed LDS and reduces the linked VGPR count from 141 to 103. CPU replay shows that it also issues far more vector-memory instructions. The paired HIP command checks the native and LLVM outputs before timing either image. Hardware timing is pending.
+
+Both images use the pinned K/N HSS row 1 contract. A is contiguous along K, B is contiguous along N, and C/D are FP32. The 32×32 tile uses four wave32 waves, 128 threads, DepthU256 and prefetch 2. The 144-byte version 3 launch segment carries either packed or external records. Both images receive the same operands, strides, alpha and beta, and the same workgroup mapping and stagger words.
+
+| CPU replay case | Arm | WMMA | Vector memory | LDS | Total wave instructions |
+|---|---|---:|---:|---:|---:|
+| Aligned, two K1024 records | Pinned writer | 256 | 56 | 1,072 | 9,492–9,532 |
+| Aligned, two K1024 records | LLVM, LTO on and off | 256 | 8,320 | 0 | 106,160–106,516 |
+| Batched M31 N29 K513, strided edges | Pinned writer | 192 | 152 | 912 | 9,912–9,952 |
+| Batched M31 N29 K513, strided edges | LLVM, LTO on and off | 136 | 4,240 | 0 | 59,392–59,512 |
+
+Ranges cover both argument routes and both LLVM builds where applicable. The malformed LLVM GSU2 control issues eight scalar header loads, zero vector-memory, WMMA or LDS instructions, and preserves all 2,544 output slots in each route. Both images use zero fixed scratch. Their SGPR counts are 72 native, 84 with LTO off, and 66 with LTO on. These are instruction and resource measurements. [Full CPU receipts](gfx1250-gridbased-grouped-instructions.tsv)
+
+The deeper CPU fixture uses positive dyadic alpha and beta. An initial negative-coefficient variant gave `+0` in both kernels where the scalar host formula gave `-0`. The final fixture retains byte comparison and uses a second distinct coefficient pair to avoid a signed-zero-only failure.
+
+## Run on gfx1250
+
+Build `generator-llvm-ordinary` twice from the same revision with ROCm 7.2.4 LLVM 22 and `TL_ENABLE_LLVM_LTO` `OFF` and `ON`. Keep the LLVM ordinary path and LDS pilot enabled, AMDGPU backend optimization at `2`, and `TL_LLVM_GFX1250_K1_STAGING=scalar`. Use host Clang 20.1.2 for the benchmark executable. The script records its host and device compiler versions and verifies the two repeated assembly, object and code object outputs within each LTO build.
+
+Set `ORIGINAL_HSACO` to the pinned row-1 image prepared below. The environment's selected visible device must report `gfx1250`.
+
+```sh
+export ORIGINAL_HSACO=/absolute/path/to/original.hsaco
+export GENERATOR_LTO_OFF=/absolute/path/to/build-off/generator-llvm-ordinary
+export GENERATOR_LTO_ON=/absolute/path/to/build-on/generator-llvm-ordinary
+bash projects/hipblaslt/tensilelite-codegen/bench/run-gfx1250-gridbased-grouped.sh
+RUN_TIMING=1 bash projects/hipblaslt/tensilelite-codegen/bench/run-gfx1250-gridbased-grouped.sh
+```
+
+The first command completes only correctness. In the second command both LTO builds must pass before the first timing run. The runner alternates original-first and LLVM-first across matched rounds. It resets D before each event interval, then checks the actual timed results against CPU GEMM, including D padding, allocation guards and unchanged grouped arguments. The runner publishes samples only after final verification. The timed workloads each launch two workgroups. The receipt measures these small launches and gives no full-device throughput result.
+
+The strict HIP host build passed locally. A mock exercised the actual packed and external record bytes, alternating order, and all 16 samples in two rounds. Injected output, argument-record, boundary, wrong-device, during-timing and post-timing failures emitted no samples. A physical GPU run is still needed for hardware correctness and timing.
+
+## Prepare the pinned writer image
+
+Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The source solution UID is `0uU7R8r7V1mE`.
+
+```sh
+set -euo pipefail
+: "${WRITER_TREE:?Set WRITER_TREE to the pinned rocm-libraries checkout}"
+rocm=${ROCM_PATH:-/opt/rocm-7.2.4}
+llvm=${LLVM_BIN:-$rocm/lib/llvm/bin}
+python=${WRITER_PYTHON:-python3}
+work=${REFERENCE_DIR:-$(mktemp -d)}
+mkdir -p "$work"
+test "$(git -C "$WRITER_TREE" rev-parse HEAD)" = e5f73a02845b4d3458fb4cf7c590de2e0357948c
+writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
+catalog="$WRITER_TREE/projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/gfx1250/gfx1250/GridBased/gfx1250_Cijk_Alik_Bjlk_HSS_BH_Bias_GG_HA_S_SAV_UserArgs.yaml"
+printf '1c6b5e0a7870ba990052aad6b049beb3907083f1047c4a615ef7052ad3b02df6  %s\n' "$catalog" | sha256sum --check
+printf '692309d307e753395390d40dc021fda6ce61e59d0a32656e5ebe57c1482b2f9c  %s\n' "$writer/tensilelite/KernelWriterAssembly.py" | sha256sum --check
+export PYTHONPATH="$writer:$writer/tensilelite/Tests:$writer/tensilelite/Tests/unit/characterization/_codegen${PYTHONPATH:+:$PYTHONPATH}"
+export PATH="$rocm/bin:$llvm:$PATH" ROCM_PATH="$rocm" PYTHONHASHSEED=0
+"$python" -B - "$catalog" "$work" <<'PY'
+from pathlib import Path
+import re
+import sys
+from tensilelite.Common import Architectures
+
+Architectures.SUPPORTED_ISA = [(12, 5, 0)]
+import codegen_harness as harness
+from tensilelite.Common.Types import DebugConfig
+from tensilelite.create_library.run import generateKernelObjectsFromSolutions
+from tensilelite.KernelWriterAssembly import KernelWriterAssembly
+
+catalog, work = map(Path, sys.argv[1:])
+with harness._isolated_globals():
+    solution, = (item for item in harness._solutions_from_logic_unguarded(catalog)
+                 if item['SolutionIndex'] == 1)
+    kernel, = generateKernelObjectsFromSolutions([solution])
+    assert kernel['SolutionUID'] == '0uU7R8r7V1mE'
+    printer = KernelWriterAssembly(harness.get_assembler(), DebugConfig())
+    _, assembly, error = harness.emit_one_kernel(printer, kernel, canonical=False)
+    assert assembly and not error
+(work / 'original.s').write_text(assembly)
+normalized, count = re.subn(r'^(v_cvt_f32_f16 +v\d+, +v\d+)\.l(?=\s)', r'\1', assembly, flags=re.M)
+assert count == 2
+(work / 'normalized.s').write_text(normalized)
+PY
+printf 'a0c130e85d524564463ad448bfcfea8cdd68aca34eb5225ad258ba27ec4a2b71  %s\n' "$work/original.s" | sha256sum --check
+"$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx1250 -filetype=obj "$work/normalized.s" -o "$work/original.o"
+"$llvm/ld.lld" -shared --no-undefined "$work/original.o" -o "$work/original.hsaco"
+printf 'eafdb804d742e278f67f9c91801b2646e1e5ed2d345c74f6b0807c971c4a80cc  %s\n' "$work/original.hsaco" | sha256sum --check
+```

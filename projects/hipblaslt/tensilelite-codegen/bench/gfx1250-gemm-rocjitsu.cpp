@@ -2709,6 +2709,9 @@ struct grouped_replay_options {
     matrix_storage narrow_bias = matrix_storage::f16;
     std::uint32_t stagger_word = 0;
     bool preserve_workgroup_word = false;
+    std::optional<unsigned> threads;
+    bool device_scalar_alpha = false;
+    unsigned matrix_extent = 16;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2719,11 +2722,12 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
 {
     const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
     const auto record_base = 0x900000 + address_offset;
-    constexpr std::size_t allocation_size = 0x20000;
+    const std::size_t allocation_size = options.matrix_extent == 32 ? 0x40000 : 0x20000;
+    const std::size_t record_stride = allocation_size * 8;
     const auto address = [&](std::size_t record, unsigned matrix) {
         const auto& workload = workloads[record];
         const auto shift = matrix == 0 ? workload.shift_a : matrix == 1 ? workload.shift_b : 0;
-        return address_offset + 0x1000000 + record * 0x100000 + matrix * allocation_size
+        return address_offset + 0x1000000 + record * record_stride + matrix * allocation_size
             + shift * sizeof(std::uint16_t);
     };
     const auto mode = options.mode;
@@ -2768,6 +2772,12 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             unused_output.bias = address(i, 5);
             k0_bench::store_epilogue(packet, unused_output);
         }
+        if (options.device_scalar_alpha) {
+            auto arguments = k0_bench::read_epilogue(packet);
+            arguments.scale = address(i, 4);
+            k0_bench::store_epilogue(packet, arguments);
+            packet.alpha = 55.0f;
+        }
         inputs.push_back(packet);
     }
     const auto record_packet = mode == grouped_case::wrong_packed_stride
@@ -2789,6 +2799,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
         packet.gsu = 2;
     packet.mapping = options.workgroup_word;
     packet.gsu |= options.stagger_word << 16;
+    if (options.device_scalar_alpha)
+        packet.gsu |= 1u << 11;
     auto physical_groups = grouped.groups;
     std::vector<std::vector<bool>> active_tiles;
     if (options.mapping) {
@@ -2821,12 +2833,12 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const bool wave32 = options.target == ROCJITSU_CODE_TARGET_GFX1250 ||
         options.target == ROCJITSU_CODE_TARGET_GFX1100 || options.target == ROCJITSU_CODE_TARGET_GFX1200 ||
         options.target == ROCJITSU_CODE_TARGET_GFX1201;
-    const auto waves = (options.tile[0] / 16) * (options.tile[1] / 16);
+    const auto waves = (options.tile[0] / options.matrix_extent) * (options.tile[1] / options.matrix_extent);
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
     const auto kernarg = std::as_bytes(std::span(&packet, 1)).first(k1_bench::packet_bytes(options.packet));
     replay(profile, image, symbol, kernarg, physical_groups,
-           threads, [&](const auto& upload) {
+           options.threads.value_or(threads), [&](const auto& upload) {
         if (guarded_records.empty())
             upload(std::span(grouped.records), record_base);
         else
@@ -2849,6 +2861,10 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
             };
             put(data[i].a, 0);
             put(data[i].b, 1);
+            if (options.device_scalar_alpha) {
+                const std::array<float, 3> scalars{data[i].args.alpha, 37.0f, -14.0f};
+                put(scalars, 4);
+            }
             const auto put_output = [&](std::span<const float> values, unsigned matrix) {
                 if (values.size() * storage_bytes(options.output) > allocation_size)
                     throw std::runtime_error("grouped output fixture exceeds matrix allocation");
@@ -4172,6 +4188,44 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (command == "--gfx1250-gridbased-grouped" && (argc == 8 || argc == 9)) {
+            const std::string_view format(argv[6]), route_name(argv[7]);
+            if ((format != "f16" && format != "f32") || (route_name != "external" && route_name != "packed"))
+                throw std::invalid_argument("expected f16 or f32 and packed or external grouped arguments");
+            const auto output = format == "f16" ? matrix_storage::f16 : matrix_storage::f32;
+            const auto route = route_name == "external" ? k1_bench::route::external : k1_bench::route::packed;
+            const auto& profile = k1_bench::gfx1250_gridbased_grouped.kernel;
+            const std::array extended{
+                k1_bench::gfx1250_gridbased_exact[0], k1_bench::gfx1250_gridbased_exact[1],
+                k1_bench::gfx1250_gridbased_edge[0],
+            };
+            const std::string_view variant(argc == 9 ? argv[8] : "exact");
+            const bool profile_deep = variant == "profile-deep", profile_edge = variant == "profile-edge";
+            const bool rejected = variant == "reject" || variant == "profile-reject";
+            if (variant != "exact" && variant != "extended" && !rejected && variant != "device" &&
+                variant != "mixed" && !profile_deep && !profile_edge)
+                throw std::invalid_argument("unknown gfx1250 GridBased grouped fixture");
+            std::span<const k0_bench::workload> fixture;
+            if (profile_deep)
+                fixture = k1_bench::gfx1250_gridbased_deep;
+            else if (profile_edge)
+                fixture = k1_bench::gfx1250_gridbased_edge;
+            else if (rejected || variant == "exact")
+                fixture = k1_bench::gfx1250_gridbased_exact;
+            else
+                fixture = extended;
+            check_grouped(argv[1], argv[2], argv[3], fixture, route, {
+                .mode = rejected ? grouped_case::unsupported_split :
+                    variant == "mixed" ? grouped_case::mixed_epilogues : grouped_case::gemm,
+                .collect_metrics = profile_deep || profile_edge || variant == "profile-reject",
+                .tile = profile.tile, .operands = parse_operand_layout(argv[5]), .output = output,
+                .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
+                .verify_record_workspace = true, .operand_padding = profile.writer_slack,
+                .verify_output_bytes = true, .stagger_word = profile.stagger_word,
+                .threads = profile.threads, .device_scalar_alpha = variant == "device",
+            });
+            return 0;
+        }
         if ((command == "--row641" || command == "--row641-reject") && argc >= 8) {
             const std::string_view pitch_a(argv[6]), pitch_b(argv[7]);
             const auto tree = std::string_view(argv[5]) == "tree";
@@ -4722,6 +4776,57 @@ int main(int argc, char** argv)
                 auto fault = options;
                 fault.mode = grouped_case::wrong_second_a;
                 constexpr std::array shifted_a_controls{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
+                check_grouped(argv[1], argv[2], argv[3], shifted_a_controls, route, fault);
+                if (!compact) {
+                    fault.mode = grouped_case::wrong_second_bias;
+                    check_grouped(argv[1], argv[2], argv[3], std::span{workloads}.first(2), route, fault);
+                }
+            }
+            return 0;
+        }
+        if (mode == "--gfx90a-k1-next" && argc == 9) {
+            const std::string_view cd = argv[5];
+            const std::string_view depth_option = argv[6];
+            const std::string_view packet_option = argv[7];
+            const std::string_view shape = argv[8];
+            const bool wide = shape == "64x64";
+            const bool compact = packet_option == "compact";
+            if ((cd != "f16" && cd != "f32") || (depth_option != "32" && depth_option != "128") ||
+                (packet_option != "full" && !compact) || (shape != "16x16" && !wide))
+                throw std::invalid_argument("expected --gfx90a-k1-next f16|f32 32|128 full|compact 16x16|64x64");
+            const unsigned depth = depth_option == "128" ? 128u : 32u;
+            const unsigned extent = wide ? 64 : 16;
+            const std::array tile{extent, extent};
+            const unsigned edge_m = wide ? extent + 3 : 24;
+            constexpr auto workgroup_word = 8u | (1u << 16) | (110u << 22);
+            static_assert(workgroup_word == 0x1b810008);
+            const std::array workloads{
+                k0_bench::workload{"asymmetric WGM8 full and remainder stripe", edge_m, 9 * extent + 5, depth + 1,
+                    1, 1, 3, 0, 0, -0.5f, 0.5f},
+                k0_bench::workload{"longer reduction and tail", wide ? extent + 1 : 24, extent - 3, 3 * depth + 3,
+                    1, 5, 2, 0, 0, 0.25f, -0.5f},
+                k0_bench::workload{"asymmetric batch stride", wide ? extent - 1 : 8, extent + 7, depth - 1,
+                    2, 2, 5, 0, 0, 0.5f, 0.25f},
+            };
+            const grouped_replay_options options{
+                .mode = compact ? grouped_case::gemm : grouped_case::mixed_epilogues,
+                .high_addresses = true, .tile = tile, .target = ROCJITSU_CODE_TARGET_GFX90A,
+                .operands = wide ? operand_layout{} : parse_operand_layout("b-k"), .output = parse_precision("f16", cd).output,
+                .workgroup_word = workgroup_word, .verify_record_workspace = true,
+                .verify_output_bytes = true,
+                .packet = compact ? k1_bench::argument_packet::compact : k1_bench::argument_packet::full,
+                .matrix_extent = wide ? 32u : 16u,
+            };
+            for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, options);
+                auto prefix = options;
+                prefix.mapping = grouped_mapping{7, 8, {1, 0}};
+                check_grouped(argv[1], argv[2], argv[3], workloads, route, prefix);
+                auto fault = options;
+                fault.mode = grouped_case::wrong_second_a;
+                auto shifted_a_controls = std::array{k1_bench::sparse_workloads[31], k1_bench::sparse_workloads[63]};
+                if (!wide)
+                    shifted_a_controls[1].m = 24;
                 check_grouped(argv[1], argv[2], argv[3], shifted_a_controls, route, fault);
                 if (!compact) {
                     fault.mode = grouped_case::wrong_second_bias;

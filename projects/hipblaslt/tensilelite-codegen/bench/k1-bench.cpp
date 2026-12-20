@@ -18,6 +18,7 @@
 #include <iostream>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -314,14 +315,14 @@ struct catalog_record {
     }
 };
 
-std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, unsigned threads,
-                                  std::string_view arm, std::string_view route_name,
-                                  std::deque<catalog_record>& records,
-                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
+void reset_catalog_output(std::deque<catalog_record>& records) {
     for (auto& record : records)
         record.d.upload(record.pristine.data());
-    dispatch.launch(stream, function, threads, "launch catalog GEMM");
-    check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
+}
+
+std::size_t verify_catalog_output(std::string_view arm, std::string_view route_name,
+                                  std::deque<catalog_record>& records,
+                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
     std::vector<std::byte> records_after(layout.records.size());
     dispatch.records.download(records_after.data());
     if (records_after != layout.records)
@@ -339,6 +340,16 @@ std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, un
         cells += std::size_t{record.args.m} * record.args.n * record.args.batches;
     }
     return cells;
+}
+
+std::size_t verify_catalog_launch(hipStream_t stream, hipFunction_t function, unsigned threads,
+                                  std::string_view arm, std::string_view route_name,
+                                  std::deque<catalog_record>& records,
+                                  const k1_bench::grouped_launch& layout, grouped_kernel& dispatch) {
+    reset_catalog_output(records);
+    dispatch.launch(stream, function, threads, "launch catalog GEMM");
+    check(hipStreamSynchronize(stream), "synchronize catalog GEMM");
+    return verify_catalog_output(arm, route_name, records, layout, dispatch);
 }
 
 void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_bench::catalog_profile& selection,
@@ -367,14 +378,18 @@ void verify_catalog_cases(hipStream_t stream, hipFunction_t function, const k1_b
     }
 }
 
-enum class catalog_mode { gfx90a_full, gfx90a_compact, gfx942_compact };
+enum class catalog_mode { gfx90a_full, gfx90a_compact, gfx90a_16x64_hhs_compact, gfx942_compact };
 
 int run_catalog(int argc, char** argv, catalog_mode mode) {
     const bool compact = mode != catalog_mode::gfx90a_full;
     const bool gfx942 = mode == catalog_mode::gfx942_compact;
+    const bool mi210_16x64 = mode == catalog_mode::gfx90a_16x64_hhs_compact;
     const auto cd_index = mode == catalog_mode::gfx90a_compact ? 3 : 4;
-    const auto first_image = cd_index + 1;
+    const auto first_image = mi210_16x64 ? 3 : cd_index + 1;
     if (argc != first_image + 4 || std::string_view(argv[2]) != "verify") {
+        if (mi210_16x64)
+            throw std::invalid_argument(
+                "expected --gfx90a-16x64-hhs-compact verify ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
         if (gfx942)
             throw std::invalid_argument(
                 "expected --gfx942-compact verify 4 f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
@@ -384,8 +399,9 @@ int run_catalog(int argc, char** argv, catalog_mode mode) {
         throw std::invalid_argument(
             "expected --gfx90a-free64 verify 86|90 f16|f32 ORIGINAL ORIGINAL_SYMBOL LLVM LLVM_SYMBOL");
     }
-    const std::string_view cd = argv[cd_index];
-    const auto selection = gfx942 ? k1_bench::find_gfx942_compact_profile(argv[3], cd)
+    const std::string_view cd = mi210_16x64 ? "f16" : argv[cd_index];
+    const auto selection = mi210_16x64 ? std::optional{k1_bench::gfx90a_16x64_hhs_compact}
+        : gfx942 ? k1_bench::find_gfx942_compact_profile(argv[3], cd)
         : compact ? k1_bench::find_compact_profile(cd) : k1_bench::find_free64_profile(argv[3], cd);
     if (!selection) {
         if (gfx942)
@@ -394,6 +410,8 @@ int run_catalog(int argc, char** argv, catalog_mode mode) {
                                             : "gfx90a-free64 requires row 86 or 90 and C/D f16 or f32");
     }
     if (std::string_view(argv[first_image + 1]).empty() || std::string_view(argv[first_image + 3]).empty()) {
+        if (mi210_16x64)
+            throw std::invalid_argument("gfx90a-16x64-hhs-compact requires both kernel symbols");
         if (gfx942)
             throw std::invalid_argument("gfx942-compact requires both kernel symbols");
         throw std::invalid_argument(compact ? "gfx90a-compact requires both kernel symbols"
@@ -413,7 +431,9 @@ int run_catalog(int argc, char** argv, catalog_mode mode) {
     check(hipRuntimeGetVersion(&runtime), "read HIP runtime version");
     std::cout << "device\t" << properties.name << '\t' << arch << '\t'
               << properties.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
-    if (gfx942)
+    if (mi210_16x64)
+        std::cout << "gfx90a_16x64_profile\t138\tf16\tcompact\t" << workgroup_word << '\n';
+    else if (gfx942)
         std::cout << "compact_profile\t" << argv[3] << '\t' << cd << '\t' << workgroup_word << '\n';
     else if (compact)
         std::cout << "compact_profile\t2\t" << cd << '\n';
@@ -443,6 +463,7 @@ struct register128_launch {
         : layout(inputs, route, profile.tile, profile.packet),
           dispatch(layout) {
         dispatch.args.mapping = workgroup_word;
+        dispatch.args.gsu |= profile.stagger_word << 16;
     }
 
     std::string_view route() const {
@@ -476,6 +497,13 @@ struct register128_comparison {
     std::size_t order_cycle;
     std::size_t default_rounds;
     std::size_t (*arm_at)(std::size_t round, std::size_t position);
+    bool verify_timed_samples = false;
+};
+
+constexpr std::array gridbased_names{"native", "llvm"};
+constexpr register128_comparison gridbased_comparison{
+    gridbased_names, " NATIVE NATIVE_SYMBOL LLVM LLVM_SYMBOL", "two", "two",
+    "alternating-native-llvm", 2, 20, nullptr, true,
 };
 
 constexpr std::array register128_three_names{"original", "scalar", "wide"};
@@ -588,6 +616,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
     };
     std::cout << "sample-order\t" << comparison.sample_order
               << "\nlaunches-per-sample\t" << launches_per_sample << '\n';
+    std::ostringstream pending_samples;
+    auto& sample_log = comparison.verify_timed_samples ? static_cast<std::ostream&>(pending_samples) : std::cout;
     timing_events events;
     check(hipEventCreate(&events.start), "create grouped start event");
     check(hipEventCreate(&events.stop), "create grouped stop event");
@@ -605,6 +635,8 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
             for (unsigned round = 0; round < rounds; ++round)
                 for (std::size_t position = 0; position < arms.size(); ++position) {
                     const auto arm = sample_arm(round, position);
+                    if (comparison.verify_timed_samples)
+                        reset_catalog_output(trial.records);
                     check(hipEventRecord(events.start, hip.stream), "record grouped start event");
                     for (unsigned replay = 0; replay < launches_per_sample; ++replay)
                         dispatch(arm);
@@ -614,7 +646,9 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
                     check(hipEventElapsedTime(&ms, events.start, events.stop), "read grouped elapsed time");
                     if (!std::isfinite(ms) || ms <= 0)
                         throw std::runtime_error("invalid grouped GEMM wall time");
-                    std::cout << "sample\t" << trial.fixture.name << '\t' << launch.route() << '\t' << round
+                    if (comparison.verify_timed_samples)
+                        verify_catalog_output(arms[arm], launch.route(), trial.records, launch.layout, launch.dispatch);
+                    sample_log << "sample\t" << trial.fixture.name << '\t' << launch.route() << '\t' << round
                               << '\t' << position << '\t' << arms[arm] << '\t'
                               << std::setprecision(9) << 1000.0 * ms / launches_per_sample << '\n';
                 }
@@ -622,10 +656,14 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
     }
     verify("postverified");
     std::cout << "postverification_complete\n";
+    if (comparison.verify_timed_samples)
+        std::cout << pending_samples.str();
     return 0;
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-grouped")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_grouped, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-rotation")
@@ -642,6 +680,8 @@ int run(int argc, char** argv) {
         return run_catalog(argc, argv, catalog_mode::gfx90a_full);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-compact")
         return run_catalog(argc, argv, catalog_mode::gfx90a_compact);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-16x64-hhs-compact")
+        return run_catalog(argc, argv, catalog_mode::gfx90a_16x64_hhs_compact);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-compact")
         return run_catalog(argc, argv, catalog_mode::gfx942_compact);
     std::string_view target = "gfx90a";
