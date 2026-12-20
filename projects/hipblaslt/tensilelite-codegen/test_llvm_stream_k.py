@@ -58,7 +58,7 @@ def expected_argument(name, offset, encoding):
 
 
 def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_bank,
-                           tile_rows=160, input_encoding="f16", output_encoding="f32", panel_depth=32):
+                           tile_rows=160, input_encoding="f16", output_encoding="f32", panel_depth=32, pad_a32=False):
     dump = subprocess.check_output(
         [args.llvm_readobj, "--file-headers", "--sections", "--symbols", "--notes",
          "--relocations", "--hex-dump=.rodata", obj], text=True)
@@ -89,6 +89,9 @@ def verify_stream_k_object(args, obj, symbol, *, relocatable, depth128, double_b
         expected_lds = compact_lds if args.compact_lds else padded_lds
         # Only the operand panels grow. The persistent mailbox still occupies four bytes.
         expected_lds = 4 + (expected_lds - 4) * (panel_depth // 32)
+        if pad_a32:
+            previous_padding = 0 if args.compact_lds else 8
+            expected_lds += (tile_rows * panel_depth * 2 // 128) * (32 - previous_padding)
         if double_bank:
             expected_lds += 16384
         if (descriptor["lds"], descriptor["scratch"]) != (expected_lds, 0):
@@ -130,13 +133,14 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
     require_equal_bytes(obj.read_bytes(), second.with_suffix(".o").read_bytes(), f"{configuration} repeat ELF")
     depth128 = profile.endswith("-depth128")
     double_bank = experiment in ("prefetch2", "wide128-prefetch2")
-    narrow_b_address = experiment == "wide128-panel64-fragment-phi-transpose-global-b"
+    pad_a32 = experiment == "wide128-panel64-fragment-phi-transpose-global-b-pad-a32"
+    narrow_b_address = experiment == "wide128-panel64-fragment-phi-transpose-global-b" or pad_a32
     transposed = experiment == "wide128-panel64-fragment-phi-transpose" or narrow_b_address
     large_panel = experiment in ("wide128-panel64", "wide128-panel64-fragment-phi") or transposed
     panel_depth = 64 if large_panel else 32
     verify_stream_k_object(args, obj, symbol, relocatable=True, depth128=depth128,
                            double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding,
-                           output_encoding=output_encoding, panel_depth=panel_depth)
+                           output_encoding=output_encoding, panel_depth=panel_depth, pad_a32=pad_a32)
     assembly = first.read_text()
     mfma_count = len(re.findall(rf"^\s*v_mfma_f32_16x16x32_{input_encoding} ", assembly, re.M))
     expected_counts = (5, 10) if profile in ("dynamic-pair", "split2", "mixed-split2", "split3") else (5,)
@@ -149,6 +153,8 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         raise ValueError(f"{configuration} omitted the 128-bit operand loads")
     if narrow_b_address and not re.search(r"^\s*global_load_dwordx4 v\[\d+:\d+\], v\d+, s\[\d+:\d+\]", assembly, re.M):
         raise ValueError(f"{configuration} omitted the scalar-base B global loads")
+    if pad_a32 and not re.search(r"^\s*ds_read_b128 ", assembly, re.M):
+        raise ValueError(f"{configuration} omitted the aligned 128-bit A LDS reads")
     if transposed and not re.search(r"^\s*ds_read_b64_tr_b16 ", assembly, re.M):
         raise ValueError(f"{configuration} omitted transposing LDS reads")
     quad_workspace = experiment in ("workspace-quad", "wide128-workspace-quad")
@@ -189,7 +195,7 @@ def verify_named_profile(args, work, profile, experiment=None, *, tile_rows=160,
         subprocess.run([args.ld_lld, "-shared", obj, "-o", image], check=True)
         verify_stream_k_object(args, image, symbol, relocatable=False, depth128=depth128,
                                double_bank=double_bank, tile_rows=tile_rows, input_encoding=input_encoding,
-                               output_encoding=output_encoding, panel_depth=panel_depth)
+                               output_encoding=output_encoding, panel_depth=panel_depth, pad_a32=pad_a32)
         runner = [args.rocjitsu_runner, args.rocjitsu_config, image, symbol]
         env = dict(os.environ, TL_ROCJITSU_CHECK_BUFFERS="1")
         geometry = [] if tile_rows == 160 else [str(tile_rows)]
@@ -638,7 +644,8 @@ def main():
             verify_named_profile(args, work, profile)
         for experiment in ("wide128", "prefetch2", "wide128-prefetch2", "wide128-panel64",
                            "wide128-panel64-fragment-phi", "wide128-panel64-fragment-phi-transpose",
-                           "wide128-panel64-fragment-phi-transpose-global-b"):
+                           "wide128-panel64-fragment-phi-transpose-global-b",
+                           "wide128-panel64-fragment-phi-transpose-global-b-pad-a32"):
             verify_named_profile(args, work, "split4-depth128", experiment)
         for tile_rows in (128, 96, 64, 32):
             verify_named_profile(args, work, "split4-depth128", tile_rows=tile_rows)

@@ -353,7 +353,7 @@ struct stream_k_pair {
 
 enum class stream_k_comparison {
     part_counts, four_part_variants, combined_variants, workspace_vectors, workspace_quad, workspace_compound,
-    workspace_bss, panel_variants, panel_fragment_variants, transpose_variants, global_b_variants,
+    workspace_bss, panel_variants, panel_fragment_variants, transpose_variants, global_b_variants, pad_a_variants,
 };
 
 using stream_k_kernels = std::array<hipFunction_t, 5>;
@@ -439,6 +439,9 @@ constexpr std::array row162_campaigns{
     row162_campaign{stream_k_comparison::global_b_variants, "--stream-k-row162-global-b",
         "row162_global_b_sample", "FRAGMENT_PHI TRANSPOSE_B GLOBAL_B",
         {"original", "fragment-phi", "transpose-b", "global-b"}, 4},
+    row162_campaign{stream_k_comparison::pad_a_variants, "--stream-k-row162-pad-a32",
+        "row162_pad_a_sample", "GLOBAL_B PAD_A32",
+        {"original", "global-b", "pad-a32"}, 3},
 };
 
 const row162_campaign* find_row162_campaign(stream_k_comparison comparison) {

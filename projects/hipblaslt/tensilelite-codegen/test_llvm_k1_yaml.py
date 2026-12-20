@@ -667,43 +667,63 @@ def verify_gfx942_full_deep_catalog(args, work):
 def verify_gfx942_am_bn_catalog(args, work, full, reference):
     common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
-        (16, "f32", "k1-16x16-mfma16-a-m-b-n", (
+        ((16, 16), "f32", "k1-16x16-mfma16-a-m-b-n", (
             (32, 0, 6528, ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
             (64, 32, 12928, ("0uR2vq6yxxZ4", "0uR2vq6z0CF0", "0uR2vq6yT57m", "0uR2vq6yPVvK")),
             (128, 61, 25856, ("0uR2vq6xg6aV", "0uR2vq6y8VFR", "0uR2vq6xnj5i", "0uR2vq6xSjyk")),
         )),
-        (16, "f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
+        ((16, 16), "f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
             (32, 0, 6528, ("0uR2vq5tGqLF", "0uR2vq5tFwgP", "0uR2vq5swAbP", "0uR2vq5sw7of")),
             (64, 32, 12928, ("0uR2vq5s2XKI", "0uR2vq5rEhzt", "0uR2vq5s2MFB", "0uR2vq5rSz6T")),
             (128, 61, 25856, ("0uR2vq5pTBz9", "0uR2vq5oz5jG", "0uR2vq5prYrM", "0uR2vq5oqzPR")),
         )),
-        (32, "f32", "k1-32x16-mfma16-a-m-b-n", (
+        ((16, 64), "f32", "k1-16x64-mfma16-a-m-b-n", (
+            (32, 12, 14464, ("0uR2vq6zlqOQ", "0uR2vq6zVVTJ",)),
+            (64, 44, 28800, ("0uR2vq6yM5n0", "0uR2vq6zGvjd",)),
+            (128, 71, 57600, ("0uR2vq6xazwO", "0uR2vq6xDyTX",)),
+        )),
+        ((16, 64), "f16", "k1-16x64-mfma16-hhs-a-m-b-n", (
+            (32, 12, 14464, ("0uR2vq5t9ozo", "0uR2vq5sI7H4",)),
+            (64, 44, 28800, ("0uR2vq5qQKqe", "0uR2vq5qAQHj",)),
+            (128, 71, 57600, ("0uR2vq5pNVgj", "0uR2vq5oTpFt",)),
+        )),
+        ((32, 16), "f32", "k1-32x16-mfma16-a-m-b-n", (
             (32, 4, 7552, ("0uR2vq70O1zI", "0uR2vq70FRSw")),
             (64, 36, 15104, ("0uR2vq6z3rbH", "0uR2vq6zALyw")),
             (128, 65, 30208, ("0uR2vq6xb9uV", "0uR2vq6xhDtp")),
         )),
-        (32, "f16", "k1-32x16-mfma16-hhs-a-m-b-n", (
+        ((32, 16), "f16", "k1-32x16-mfma16-hhs-a-m-b-n", (
             (32, 4, 7552, ("0uR2vq5t5Asb", "0uR2vq5sSoyk")),
             (64, 36, 15104, ("0uR2vq5qwxBs", "0uR2vq5pyzxh")),
             (128, 65, 30208, ("0uR2vq5oxaK4", "0uR2vq5pcD3I")),
         )),
-        (64, "f32", "k1-64x16-mfma16-a-m-b-n", (
+        ((64, 16), "f32", "k1-64x16-mfma16-a-m-b-n", (
             (32, 6, 13824, ("0uR2vq70QJ30", "0uR2vq6zo7bl")),
             (64, 38, 27648, ("0uR2vq6zQnQc", "0uR2vq6zOcOs")),
             (128, 67, 55296, ("0uR2vq6xuU39", "0uR2vq6xMfia")),
         )),
-        (64, "f16", "k1-64x16-mfma16-hhs-a-m-b-n", (
+        ((64, 16), "f16", "k1-64x16-mfma16-hhs-a-m-b-n", (
             (32, 6, 13824, ("0uR2vq5sc1Xt", "0uR2vq5t6K2O")),
             (64, 38, 27648, ("0uR2vq5qxloo", "0uR2vq5qvZr3")),
             (128, 67, 55296, ("0uR2vq5ph5LD", "0uR2vq5p8skl")),
+        )),
+        ((32, 32), "f32", "k1-32x32-mfma16-a-m-b-n", (
+            (32, 8, 12928, ("0uR2vq6zlrOn",)),
+            (64, 40, 25856, ("0uR2vq6zRdYd",)),
+            (128, 69, 51712, ("0uR2vq6xmScQ",)),
+        )),
+        ((32, 32), "f16", "k1-32x32-mfma16-hhs-a-m-b-n", (
+            (32, 8, 12928, ("0uR2vq5sDvcf",)),
+            (64, 40, 25856, ("0uR2vq5qw04e",)),
+            (128, 69, 51712, ("0uR2vq5p9Hh6",)),
         )),
     )
     path = work / "gfx942-k1-am-bn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
     reject = work / "gfx942-k1-am-bn-rejected.s"
-    for m, cd, config, cohorts in rows:
-        threads = m * 4
+    for (m, n), cd, config, cohorts in rows:
+        threads = m * n // 4
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4").replace(
             "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
         expected = {
@@ -712,7 +732,12 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
                      for field in reference["args"]],
         }
         for depth, first_index, lds, uids in cohorts:
-            if m == 16:
+            if n == 64:
+                widths = ((depth // 16, 8), (1, 8))
+            elif n == 32:
+                width = 4 if depth == 32 else 8
+                widths = ((width, width),)
+            elif m == 16:
                 widths = ((8, 8), (1, 8), (8, 1), (1, 1))
             else:
                 read_b = min(8, depth // (m // 4))
@@ -722,10 +747,10 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
 - SolutionIndex: {index}
   SolutionUID: {uid}
   MacroTile0: {m}
-  MacroTile1: 16
-  WorkGroup: [{m}, 4, 1]
+  MacroTile1: {n}
+  WorkGroup: [{m}, {threads // m}, 1]
   NumThreads: {threads}
-  MIWaveGroup: [{m // 16}, 1]
+  MIWaveGroup: [{m // 16}, {n // 16}]
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
 """
@@ -749,7 +774,7 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
             (f"MacroTile0: {m}", "MacroTile0: 128"),
             ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
-            ("GlobalReadVectorWidthB: 1", "GlobalReadVectorWidthB: 2"),
+            (f"GlobalReadVectorWidthB: {read_b}", "GlobalReadVectorWidthB: 16"),
             ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),
             ("SourceSwap: false", "SourceSwap: true"),
         ):

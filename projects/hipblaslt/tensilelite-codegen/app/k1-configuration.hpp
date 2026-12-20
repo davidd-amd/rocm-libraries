@@ -161,10 +161,14 @@ constexpr named_k1_request k1_gfx942_am_bn_request(std::string_view name, unsign
 inline constexpr std::array k1_gfx942_am_bn_requests{
     k1_gfx942_am_bn_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
     k1_gfx942_am_bn_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
+    k1_gfx942_am_bn_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),
+    k1_gfx942_am_bn_request("k1-16x64-mfma16-hhs-a-m-b-n", 41, {16, 64}, kernel::cd_format::f16),
     k1_gfx942_am_bn_request("k1-32x16-mfma16-a-m-b-n", 36, {32, 16}, kernel::cd_format::f32),
     k1_gfx942_am_bn_request("k1-32x16-mfma16-hhs-a-m-b-n", 37, {32, 16}, kernel::cd_format::f16),
     k1_gfx942_am_bn_request("k1-64x16-mfma16-a-m-b-n", 38, {64, 16}, kernel::cd_format::f32),
     k1_gfx942_am_bn_request("k1-64x16-mfma16-hhs-a-m-b-n", 39, {64, 16}, kernel::cd_format::f16),
+    k1_gfx942_am_bn_request("k1-32x32-mfma16-a-m-b-n", 42, {32, 32}, kernel::cd_format::f32),
+    k1_gfx942_am_bn_request("k1-32x32-mfma16-hhs-a-m-b-n", 43, {32, 32}, kernel::cd_format::f16),
 };
 
 constexpr const kernel::configuration* k1_gfx942_am_bn_config(unsigned index) {

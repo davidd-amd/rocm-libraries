@@ -517,6 +517,14 @@ inline constexpr auto k0_stream_k_split4_bounded_global_b_configuration = [] {
 inline constexpr kernel::request k0_stream_k_split4_bounded_global_b_request{
     kernel::target::gfx950,115,k0_stream_k_split4_bounded_global_b_configuration};
 
+inline constexpr auto k0_stream_k_split4_pad_lds_a32_configuration = [] {
+    auto config = k0_stream_k_split4_bounded_global_b_configuration;
+    config.lds_a_padding_bytes = 32;
+    return config;
+}();
+inline constexpr kernel::request k0_stream_k_split4_pad_lds_a32_request{
+    kernel::target::gfx950,117,k0_stream_k_split4_pad_lds_a32_configuration};
+
 inline constexpr auto k0_stream_k_split4_prefetch2_configuration = [] {
     auto config = k0_stream_k_dynamic_split4_depth128_configuration;
     config.lds_staging->banks = 2;

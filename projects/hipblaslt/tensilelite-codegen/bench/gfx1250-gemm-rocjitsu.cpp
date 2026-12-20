@@ -4402,8 +4402,9 @@ int main(int argc, char** argv)
             const std::string_view tile_option = positional == 8 ? argv[7] : "16x16";
             if ((output != "f16" && output != "f32") || positional < 6 || positional > 8 ||
                 (depth_option != "32" && depth_option != "64" && depth_option != "128") ||
-                (tile_option != "16x16" && tile_option != "32x16" && tile_option != "64x16"))
-                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16] [writer-slack]");
+                (tile_option != "16x16" && tile_option != "32x16" && tile_option != "64x16" &&
+                 tile_option != "16x64" && tile_option != "32x32"))
+                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack]");
             const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
             const auto tile = k1_replay_tile(tile_option, true);
             const auto slack = writer_slack ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
@@ -4839,7 +4840,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

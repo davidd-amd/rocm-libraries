@@ -1061,6 +1061,8 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     if (id == kernel::configuration_id::k0)
         padding = {0, 0};
 #endif
+    if (config.lds_a_padding_bytes)
+        padding[0] = *config.lds_a_padding_bytes;
     if (config.lds_b_padding_bytes)
         padding[1] = *config.lds_b_padding_bytes;
     const bool stream_k_split4 = config.schedule == kernel::tile_schedule::stream_k_dynamic_split

@@ -166,6 +166,7 @@ struct configuration {
     std::optional<lds_staging_geometry> lds_staging = std::nullopt;
     bool fragment_accumulator_phis = false;
     bool bounded_global_b = false;
+    std::optional<unsigned> lds_a_padding_bytes = std::nullopt;
     std::optional<stream_k_part_count> stream_k_parts = std::nullopt;
     stream_k_workspace_packing workspace_packing = stream_k_workspace_packing::scalar;
     static_stream_k_extent static_stream_k{};
@@ -199,6 +200,7 @@ constexpr std::string_view invalid_configuration_field(const configuration& actu
     if(actual.lds_staging!=expected.lds_staging) return "lds_staging";
     if(actual.fragment_accumulator_phis!=expected.fragment_accumulator_phis) return "fragment_accumulator_phis";
     if(actual.bounded_global_b!=expected.bounded_global_b) return "bounded_global_b";
+    if(actual.lds_a_padding_bytes!=expected.lds_a_padding_bytes) return "lds_a_padding_bytes";
     if(actual.static_stream_k!=expected.static_stream_k) return "static_stream_k";
     const auto layout=actual.launch_layout, expected_layout=expected.launch_layout;
     const auto same_slot=[](const codegen::Slot& left,const codegen::Slot& right) {

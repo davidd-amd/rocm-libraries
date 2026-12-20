@@ -2935,8 +2935,8 @@ round counts apply separately to each stride pair. A K4097 timing run publishes
 these records after all four pairs pass. Compare native and LLVM samples
 within the same stride pair and round.
 
-The strict HIP build passed. CPU replay covers all four K4097 stride pairs with
-device LTO on and off. Device execution and timing await a gfx1250 GPU.
+The strict HIP build and CPU replay passed for all four profiles with device LTO
+on and off. Device execution and timing await a gfx1250 GPU.
 
 ### Prepare gfx1250 images for a hardware comparison
 
