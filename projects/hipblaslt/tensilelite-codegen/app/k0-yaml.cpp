@@ -1158,6 +1158,7 @@ struct gfx942_am_bn_source_row {
     unsigned index;
     std::string_view uid;
     kernel::cd_format cd;
+    int depth;
     int read_a;
     int read_b;
 };
@@ -1169,14 +1170,30 @@ const gfx942_am_bn_source_row* find_gfx942_am_bn_row(const k0_yaml_library& libr
         return nullptr;
     using kernel::cd_format;
     static constexpr std::array rows{
-        gfx942_am_bn_source_row{0, "0uR2vq702kOO", cd_format::f32, 8, 8},
-        gfx942_am_bn_source_row{1, "0uR2vq70CZS3", cd_format::f32, 1, 8},
-        gfx942_am_bn_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 8, 1},
-        gfx942_am_bn_source_row{3, "0uR2vq6zrri3", cd_format::f32, 1, 1},
-        gfx942_am_bn_source_row{0, "0uR2vq5tGqLF", cd_format::f16, 8, 8},
-        gfx942_am_bn_source_row{1, "0uR2vq5tFwgP", cd_format::f16, 1, 8},
-        gfx942_am_bn_source_row{2, "0uR2vq5swAbP", cd_format::f16, 8, 1},
-        gfx942_am_bn_source_row{3, "0uR2vq5sw7of", cd_format::f16, 1, 1},
+        gfx942_am_bn_source_row{0, "0uR2vq702kOO", cd_format::f32, 32, 8, 8},
+        gfx942_am_bn_source_row{1, "0uR2vq70CZS3", cd_format::f32, 32, 1, 8},
+        gfx942_am_bn_source_row{2, "0uR2vq6zhjKI", cd_format::f32, 32, 8, 1},
+        gfx942_am_bn_source_row{3, "0uR2vq6zrri3", cd_format::f32, 32, 1, 1},
+        gfx942_am_bn_source_row{0, "0uR2vq5tGqLF", cd_format::f16, 32, 8, 8},
+        gfx942_am_bn_source_row{1, "0uR2vq5tFwgP", cd_format::f16, 32, 1, 8},
+        gfx942_am_bn_source_row{2, "0uR2vq5swAbP", cd_format::f16, 32, 8, 1},
+        gfx942_am_bn_source_row{3, "0uR2vq5sw7of", cd_format::f16, 32, 1, 1},
+        gfx942_am_bn_source_row{32, "0uR2vq5s2XKI", cd_format::f16, 64, 8, 8},
+        gfx942_am_bn_source_row{33, "0uR2vq5rEhzt", cd_format::f16, 64, 1, 8},
+        gfx942_am_bn_source_row{34, "0uR2vq5s2MFB", cd_format::f16, 64, 8, 1},
+        gfx942_am_bn_source_row{35, "0uR2vq5rSz6T", cd_format::f16, 64, 1, 1},
+        gfx942_am_bn_source_row{61, "0uR2vq5pTBz9", cd_format::f16, 128, 8, 8},
+        gfx942_am_bn_source_row{62, "0uR2vq5oz5jG", cd_format::f16, 128, 1, 8},
+        gfx942_am_bn_source_row{63, "0uR2vq5prYrM", cd_format::f16, 128, 8, 1},
+        gfx942_am_bn_source_row{64, "0uR2vq5oqzPR", cd_format::f16, 128, 1, 1},
+        gfx942_am_bn_source_row{32, "0uR2vq6yxxZ4", cd_format::f32, 64, 8, 8},
+        gfx942_am_bn_source_row{33, "0uR2vq6z0CF0", cd_format::f32, 64, 1, 8},
+        gfx942_am_bn_source_row{34, "0uR2vq6yT57m", cd_format::f32, 64, 8, 1},
+        gfx942_am_bn_source_row{35, "0uR2vq6yPVvK", cd_format::f32, 64, 1, 1},
+        gfx942_am_bn_source_row{61, "0uR2vq6xg6aV", cd_format::f32, 128, 8, 8},
+        gfx942_am_bn_source_row{62, "0uR2vq6y8VFR", cd_format::f32, 128, 1, 8},
+        gfx942_am_bn_source_row{63, "0uR2vq6xnj5i", cd_format::f32, 128, 8, 1},
+        gfx942_am_bn_source_row{64, "0uR2vq6xSjyk", cd_format::f32, 128, 1, 1},
     };
     const auto row = std::ranges::find_if(rows, [&](const auto& candidate) {
         return candidate.index == selected.index && candidate.uid == selected.uid;
@@ -1263,9 +1280,9 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
          required_geometry(selected.global_read_width_b, library.defaults.global_read_width_b,
                            "GlobalReadVectorWidthB", name) != 8))
         throw std::runtime_error("gfx942 BBS K1 source row requires A/B read widths 8/8");
-    if (gfx942_am_bn && (tile_m != 16 || tile_n != 16 || depth != 32 || compact_grouped ||
-        contract->cd != gfx942_am_bn->cd))
-        throw std::runtime_error("gfx942 K1 A-M/B-N source requires 16x16 DepthU32 and its full typed packet");
+    if (gfx942_am_bn && (tile_m != 16 || tile_n != 16 || depth != gfx942_am_bn->depth ||
+        compact_grouped || contract->cd != gfx942_am_bn->cd))
+        throw std::runtime_error("gfx942 K1 A-M/B-N source requires 16x16, its pinned DepthU and its full typed packet");
     if (gfx942_am_bn &&
         (required_geometry(selected.global_read_width_a, library.defaults.global_read_width_a,
                            "GlobalReadVectorWidthA", name) != gfx942_am_bn->read_a ||
@@ -1366,6 +1383,7 @@ catalog_request map_solution(const k0_yaml_library& library, const k0_yaml_field
     } else if (gfx942_am_bn) {
         const auto& profile = k1_gfx942_am_bn_requests[gfx942_am_bn->cd == kernel::cd_format::f32 ? 0 : 1];
         mapped = {std::string(profile.name), profile.request};
+        mapped.request.options->depth_u = static_cast<unsigned>(gfx942_am_bn->depth);
     } else if (gfx942_compact) {
         const auto tile = mapped.request.options->macro_tile;
         const auto depth = mapped.request.options->depth_u;

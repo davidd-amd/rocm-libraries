@@ -249,12 +249,13 @@ result<const configuration*> resolve_configuration(const request& selection) {
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
     if (gfx942_am_bn &&
-        (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
+        ((config.depth_u != 32 && config.depth_u != 64 && config.depth_u != 128) ||
+         config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
          config.operand_copy != lds_operand_copy::ordinary || config.tail_staging != lds_tail_staging::scalar ||
          config.transpose_lds_b || config.lds_b_xor_shift || config.lds_b_padding_bytes))
         return diagnostic{error_code::invalid_configuration,
-                          "gfx942 K1 A-M/B-N requires FP16 A/B, the named C/D format, prefetch 2 and scalar staging"};
+                          "gfx942 K1 A-M/B-N requires DepthU 32, 64 or 128, FP16 A/B, the named C/D format, prefetch 2 and scalar staging"};
     if (expected == &app::k1_gfx942_bbs_configuration &&
         (config.ab != expected->ab || config.cd != expected->cd || config.operands != expected->operands ||
          !config.enable_bf16_bias || config.prefetch_global_read != expected->prefetch_global_read ||
@@ -278,6 +279,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (gfx942_am_bn)
+        supported_geometry.depth_u = config.depth_u;
     const bool gfx942_compact = selection.processor == target::gfx942 && expected->epilogue == epilogue_fields::alpha_beta;
     const bool gfx90a_depth64 = selection.processor == target::gfx90a && app::supports_k1_gfx90a_depth64(selection.solution_index);
     const bool gfx942_rectangular = selection.processor == target::gfx942 && selection.id == configuration_id::k1 &&

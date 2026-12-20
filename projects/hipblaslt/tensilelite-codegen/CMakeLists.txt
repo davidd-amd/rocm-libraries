@@ -738,7 +738,7 @@ if(BUILD_TESTING)
                         find_program(TL_LLVM_GFX1250_LLD NAMES ld.lld HINTS "${llvm_tool_dir}"
                             NO_DEFAULT_PATH REQUIRED)
                     endif()
-                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel12-kk parallel16-kk parallel64-kk parallel96-kk parallel-converter parallel16-converter parallel64-converter parallel96-converter)
+                    foreach(static_profile pair three cross-tile cross-tile-tails mixed-whole pair-kk cross-tile-kk cross-tile-tails-kk mixed-whole-kk mixed-batched-kk whole-batched-kk grid96-batched-kk grid4096-batched-kk parallel-kk parallel12-kk parallel16-kk parallel64-kk parallel96-kk parallel63-kk parallel-converter parallel16-converter parallel64-converter parallel96-converter parallel63-converter)
                         set(gfx1250_static_test "${Python3_EXECUTABLE}" -B
                             "${CMAKE_CURRENT_SOURCE_DIR}/test_llvm_stream_k.py" --gfx1250-static-${static_profile}
                             --program "$<TARGET_FILE:generator-llvm-ordinary>"

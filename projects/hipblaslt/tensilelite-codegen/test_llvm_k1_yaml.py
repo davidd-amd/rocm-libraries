@@ -665,26 +665,33 @@ def verify_gfx942_full_deep_catalog(args, work):
 
 
 def verify_gfx942_am_bn_catalog(args, work, full, reference):
-    common = (full.split("Solutions:", 1)[0]
-              .replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
-              .replace("DepthU: 64", "DepthU: 32"))
+    common = full.split("Solutions:", 1)[0].replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
     rows = (
-        ("f32", "k1-16x16-mfma16-a-m-b-n", ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
-        ("f16", "k1-16x16-mfma16-hhs-a-m-b-n", ("0uR2vq5tGqLF", "0uR2vq5tFwgP", "0uR2vq5swAbP", "0uR2vq5sw7of")),
+        ("f32", "k1-16x16-mfma16-a-m-b-n", (
+            (32, 0, 6528, ("0uR2vq702kOO", "0uR2vq70CZS3", "0uR2vq6zhjKI", "0uR2vq6zrri3")),
+            (64, 32, 12928, ("0uR2vq6yxxZ4", "0uR2vq6z0CF0", "0uR2vq6yT57m", "0uR2vq6yPVvK")),
+            (128, 61, 25856, ("0uR2vq6xg6aV", "0uR2vq6y8VFR", "0uR2vq6xnj5i", "0uR2vq6xSjyk")),
+        )),
+        ("f16", "k1-16x16-mfma16-hhs-a-m-b-n", (
+            (32, 0, 6528, ("0uR2vq5tGqLF", "0uR2vq5tFwgP", "0uR2vq5swAbP", "0uR2vq5sw7of")),
+            (64, 32, 12928, ("0uR2vq5s2XKI", "0uR2vq5rEhzt", "0uR2vq5s2MFB", "0uR2vq5rSz6T")),
+            (128, 61, 25856, ("0uR2vq5pTBz9", "0uR2vq5oz5jG", "0uR2vq5prYrM", "0uR2vq5oqzPR")),
+        )),
     )
     widths = ((8, 8), (1, 8), (8, 1), (1, 1))
     path = work / "gfx942-k1-am-bn.yaml"
     emit = [args.program, "--emit-k1-yaml", path, "--output"]
     abi = ["--launch-abi", "standalone-v3"]
     reject = work / "gfx942-k1-am-bn-rejected.s"
-    for cd, config, uids in rows:
+    for cd, config, cohorts in rows:
         typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4").replace(
             "BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
         expected = {**reference, "args": [
             {**field, "value_type": cd} if field["name"] in ("C", "D") else field
             for field in reference["args"]]}
-        for index, (uid, (read_a, read_b)) in enumerate(zip(uids, widths, strict=True)):
-            fixture = typed + f"""Solutions:
+        for depth, first_index, lds, uids in cohorts:
+            for index, (uid, (read_a, read_b)) in enumerate(zip(uids, widths, strict=True), start=first_index):
+                fixture = typed.replace("DepthU: 64", f"DepthU: {depth}") + f"""Solutions:
 - SolutionIndex: {index}
   SolutionUID: {uid}
   MacroTile0: 16
@@ -695,21 +702,24 @@ def verify_gfx942_am_bn_catalog(args, work, full, reference):
   GlobalReadVectorWidthA: {read_a}
   GlobalReadVectorWidthB: {read_b}
 """
-            path.write_text(fixture)
-            row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
-            if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
-                    row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
-                    "accepted", config, cd, "M", "N", 32, 64):
-                raise ValueError(f"gfx942 A-M/B-N row {index} selected the wrong contract: {row!r}")
-            selected, named = (work / f"gfx942-k1-am-bn-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
-            index_option = ["--solution-index", str(index)]
-            subprocess.run([*emit, selected, *abi, *index_option], check=True)
-            subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named],
-                           check=True)
-            verify_cdna_pair(args, selected, named, expected, 144, 6528, target="gfx942")
+                path.write_text(fixture)
+                row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+                if (row.get("status"), row.get("configuration"), row.get("cd_format"), row.get("a_contiguous_axis"),
+                        row.get("b_contiguous_axis"), row.get("depth_u"), row.get("workgroup_size")) != (
+                        "accepted", config, cd, "M", "N", depth, 64):
+                    raise ValueError(f"gfx942 A-M/B-N row {index} selected the wrong contract: {row!r}")
+                selected, named = (work / f"gfx942-k1-am-bn-{cd}-{index}-{kind}.s" for kind in ("catalog", "named"))
+                index_option = ["--solution-index", str(index)]
+                subprocess.run([*emit, selected, *abi, *index_option], check=True)
+                depth_option = ["--depth-u", str(depth)] if depth != 32 else []
+                subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
+                                *depth_option], check=True)
+                verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942")
         for before, after in (
             (f"SolutionUID: {uid}", "SolutionUID: unsupported"),
-            ("DepthU: 32", "DepthU: 64"),
+            ("DepthU: 128", "DepthU: 64"),
+            ("DepthU: 128", "DepthU: 256"),
+            ("PrefetchGlobalRead: 2", "PrefetchGlobalRead: 1"),
             ("GlobalSplitU: 1", "GlobalSplitU: 2"),
             ("GlobalReadVectorWidthB: 1", "GlobalReadVectorWidthB: 2"),
             ("IndexAssignmentsB: [1, 3, 2]", "IndexAssignmentsB: [3, 1, 2]"),

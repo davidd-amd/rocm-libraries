@@ -343,6 +343,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     const auto rows = parallel ? extent.tile_rows() : batched ? 1u : tiles;
     const auto total_rows = rows * config.macro_tile[0];
     const auto total_columns = (parallel ? extent.tile_columns : 1) * config.macro_tile[1];
+    const auto parallel_matrix = parallel ? extent.parallel_matrix(config.macro_tile) : config.macro_tile;
     const auto full_k = config.depth_u * blocks;
     const auto load_slot = [&](const codegen::Slot& slot, llvm::Type* type) {
         auto* address = ir.CreateGEP(ir.getInt8Ty(), kernarg, ir.getInt32(slot.offset));
@@ -376,8 +377,10 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
     for (auto* condition : {
              match(entry->getArg(0), one), match(entry->getArg(1), zero),
              match(entry->getArg(2), mapping), match(entry->getArg(3), workers),
-             matches_extent(args.size.m, total_rows, config.static_stream_k.edge_rows),
-             matches_extent(args.size.n, total_columns, config.static_stream_k.tail_columns),
+             parallel ? match(args.size.m, ir.getInt32(parallel_matrix[0]))
+                 : matches_extent(args.size.m, total_rows, extent.edge_rows),
+             parallel ? match(args.size.n, ir.getInt32(parallel_matrix[1]))
+                 : matches_extent(args.size.n, total_columns, extent.tail_columns),
              matches_extent(args.size.k, full_k, config.static_stream_k.tail_k),
              match(args.size.batches, ir.getInt32(extent.strided_batches)),
              match(word(app::stream_k_word::iterations), ir.getInt32(blocks)),
@@ -405,8 +408,7 @@ gemm_launch emit_stream_k_static_partials(ir_builder& ir, const kernel::configur
              })
             valid = ir.CreateAnd(valid, condition);
         if (batched || parallel) {
-            const auto m = parallel ? total_rows : config.macro_tile[0];
-            const auto n = parallel ? total_columns : config.macro_tile[1];
+            const auto [m, n] = parallel_matrix;
             for (auto* condition : {
                      match(args.a.batch_stride, ir.getInt32(m * full_k)),
                      match(args.b.batch_stride, ir.getInt32(n * full_k)),
@@ -1329,10 +1331,10 @@ kernel::generated generate(kernel::target processor, kernel::configuration_id id
         }
         case kernel::tile_schedule::stream_k_static_parallel:
             symbol = "tensilelite_stream_k_static_wmma_parallel";
-            if (config.static_stream_k.tiles > 1)
-                symbol += "_" + std::to_string(config.macro_tile[0] * config.static_stream_k.tile_rows())
-                    + "x" + std::to_string(config.macro_tile[1] * config.static_stream_k.tile_columns);
-            else if (config.static_stream_k.splits_per_tile() != 8)
+            if (config.static_stream_k.tiles > 1) {
+                const auto [m, n] = config.static_stream_k.parallel_matrix(config.macro_tile);
+                symbol += "_" + std::to_string(m) + "x" + std::to_string(n);
+            } else if (config.static_stream_k.splits_per_tile() != 8)
                 symbol += std::to_string(config.static_stream_k.splits_per_tile());
             symbol += "_kk";
             break;

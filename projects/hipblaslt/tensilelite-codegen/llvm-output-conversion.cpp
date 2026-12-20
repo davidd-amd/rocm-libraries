@@ -179,8 +179,7 @@ std::string generate_static_parallel_converter(const kernel::configuration& conf
     if (config.schedule != kernel::tile_schedule::stream_k_static_parallel || config.cd != kernel::cd_format::f16 ||
         !extent.tiles || !extent.tile_columns || extent.tiles % extent.tile_columns || extent.workgroups % extent.tiles)
         throw std::invalid_argument("invalid static parallel converter grid");
-    const auto rows = config.macro_tile[0] * extent.tile_rows();
-    const auto cols = config.macro_tile[1] * extent.tile_columns;
+    const auto [rows, cols] = extent.parallel_matrix(config.macro_tile);
     const auto splits = extent.splits_per_tile();
     if (!k0_static_parallel_output(rows, cols, splits))
         throw std::invalid_argument("unsupported static parallel converter geometry");

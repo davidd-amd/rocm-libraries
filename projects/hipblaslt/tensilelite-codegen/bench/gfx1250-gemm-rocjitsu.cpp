@@ -3751,8 +3751,8 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
     const auto plane = rows * columns;
     const auto active_groups = test.active_groups ? test.active_groups : schedule.workgroups;
     const auto zero_alpha = test.alpha == 0.0f;
+    constexpr unsigned tile_width = 32;
     const auto rank = [&](unsigned slot) {
-        constexpr unsigned tile_width = 32;
         const auto row = slot % rows, column = (slot % plane) / rows;
         const auto tile = row / tile_width + rows / tile_width * (column / tile_width);
         return tile * parts + slot / plane;
@@ -3793,6 +3793,13 @@ void check_gfx1250_row246_parallel(const char* profile, const char* image, const
             auto wrong_n = packet;
             wrong_n.n = columns - 1;
             run_gemm(wrong_n, schedule, 0);
+            if (columns % tile_width) {
+                auto padded = packet;
+                padded.n = (columns / tile_width + 1) * tile_width;
+                padded.batch_b = padded.n * k_elements;
+                padded.batch_c = padded.batch_d = padded.n * rows;
+                run_gemm(padded, schedule, 0);
+            }
             for (unsigned i = 0; i < initial_workspace.size(); ++i)
                 if (read(allocation + sizeof(float) * i) != row246::poison)
                     throw std::runtime_error("row246 parallel rejection changed the workspace");
@@ -4341,12 +4348,17 @@ int main(int argc, char** argv)
                  .bf16_inputs = true, .narrow_bias = matrix_storage::bf16}, argc == 6);
             return 0;
         }
-        if (mode == "--gfx942-k1-am-bn" && (argc == 6 || (argc == 7 && std::string_view(argv[6]) == "writer-slack"))) {
+        if (mode == "--gfx942-k1-am-bn" && argc >= 6 && argc <= 8) {
             const std::string_view output = argv[5];
-            if (output != "f16" && output != "f32")
-                throw std::invalid_argument("A-M/B-N grouped replay requires f16 or f32 C/D");
-            const auto slack = argc == 7 ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
-            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 32,
+            const bool writer_slack = std::string_view(argv[argc - 1]) == "writer-slack";
+            const int positional = argc - (writer_slack ? 1 : 0);
+            const std::string_view depth_option = positional == 7 ? argv[6] : "32";
+            if ((output != "f16" && output != "f32") || positional < 6 || positional > 7 ||
+                (depth_option != "32" && depth_option != "64" && depth_option != "128"))
+                throw std::invalid_argument("expected --gfx942-k1-am-bn f16|f32 [32|64|128] [writer-slack]");
+            const unsigned depth = depth_option == "64" ? 64 : depth_option == "128" ? 128 : 32;
+            const auto slack = writer_slack ? k1_bench::operand_slack{32, 32} : k1_bench::operand_slack{};
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], depth,
                 {.tile = {16, 16}, .operands = parse_operand_layout("a-free"),
                  .output = parse_precision("f16", output).output, .operand_padding = slack});
             return 0;
@@ -4778,7 +4790,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn f16|f32 [32|64|128] [writer-slack] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "
                 "--k1-cdna gfx90a|gfx950 | --gfx950-k1-tail-grid | "
                 "--k1-instruction-profile packed|external aligned|holdout|late-records [TILE] | "

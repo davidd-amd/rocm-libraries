@@ -136,6 +136,10 @@ struct static_stream_k_extent {
 
     constexpr unsigned tile_rows() const { return tiles / tile_columns; }
     constexpr unsigned splits_per_tile() const { return workgroups / tiles; }
+    constexpr std::array<unsigned, 2> parallel_matrix(std::array<unsigned, 2> macro_tile) const {
+        return {edge_rows.value_or(tile_rows() * macro_tile[0]),
+                tail_columns.value_or(tile_columns * macro_tile[1])};
+    }
     constexpr bool operator==(const static_stream_k_extent&) const = default;
 };
 
