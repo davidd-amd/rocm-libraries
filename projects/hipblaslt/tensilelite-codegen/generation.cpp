@@ -291,9 +291,11 @@ result<const configuration*> resolve_configuration(const request& selection) {
          config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch))
         return diagnostic{error_code::invalid_configuration,
                           "gfx90a K1 HHS requires FP16 A/B/C/D, prefetch 2 and either K/K or A-free operands"};
-    if (gfx942_typed && selection.solution_index == app::k1_gfx942_16x32_hhs_request.request.solution_index &&
-        config.depth_u != expected->depth_u)
-        return diagnostic{error_code::invalid_configuration, "gfx942 K1 16x32 HHS requires DepthU 128"};
+    const bool fixed_depth = expected->depth_u != app::k1_configuration.depth_u ||
+        expected->wave_fragments.size() > 1;
+    if (gfx942_typed && fixed_depth && config.depth_u != expected->depth_u)
+        return diagnostic{error_code::invalid_configuration,
+                          "Fixed gfx942 K1 profile requires DepthU " + std::to_string(expected->depth_u)};
     const bool typed_depth = config.depth_u == 32 || config.depth_u == 64 || config.depth_u == 128;
     if (gfx942_typed &&
         (!typed_depth ||

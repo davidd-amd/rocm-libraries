@@ -8,6 +8,14 @@ fail() {
     exit 1
 }
 
+benchmark=--gfx1250-gridbased-grouped
+throughput=0
+if [[ ${1-} == --throughput ]]; then
+    benchmark=--gfx1250-gridbased-throughput
+    throughput=1
+    shift
+fi
+
 cache_value() {
     awk -v key="$2" -v fallback="${3-}" '
         index($0, key ":") == 1 { sub(/^[^=]*=/, ""); value=$0; ++n }
@@ -77,7 +85,7 @@ elif [[ $# == 0 ]]; then
     runs=(off on)
     generators=([off]="$GENERATOR_LTO_OFF" [on]="$GENERATOR_LTO_ON")
 else
-    fail "Usage: $0 [--staging-matrix BUILDS.tsv]"
+    fail "Usage: $0 [--throughput] [--staging-matrix BUILDS.tsv]"
 fi
 for key in "${runs[@]}"; do
     [[ -x ${generators[$key]} ]] || fail "$key has no executable generator: ${generators[$key]}"
@@ -168,30 +176,71 @@ for key in "${runs[@]}"; do
 done
 
 verify_rows() {
-    awk -F '\t' -v phase="$2" '
+    awk -F '\t' -v phase="$2" -v throughput="$throughput" '
         $1 == phase {
-            if (NF != 7 || $2 !~ /^(exact-k256|aligned-k1024|strided-edge-k513)$/ ||
+            if (NF != 7 ||
                 $3 !~ /^(packed|external)$/ || $4 !~ /^(native|llvm)$/ || seen[$2,$3,$4]++)
+                bad=1
+            if (throughput) {
+                if ($2 != "throughput-k1024-192-wg" || $5 != 2 || $6 != 192 || $7 != 196608)
+                    bad=1
+            } else if ($2 !~ /^(exact-k256|aligned-k1024|strided-edge-k513)$/)
                 bad=1
             ++n
         }
-        END { if (bad || n != 12) exit 1 }
+        END { if (bad || n != (throughput ? 4 : 12)) exit 1 }
     ' "$1"
+}
+
+verify_throughput_samples() {
+    LC_ALL=C awk -F '\t' -v rounds="$2" '
+        $1 == "sample" {
+            if (NF != 7 || $2 != "throughput-k1024-192-wg" ||
+                $3 !~ /^(packed|external)$/ || $4 !~ /^(0|[1-9][0-9]*)$/ || $4 >= rounds ||
+                $5 !~ /^[01]$/ || $6 != (($4+$5)%2 ? "llvm" : "native") || seen[$3,$4,$5]++ ||
+                $7 !~ /^([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$/ || $7 <= 0)
+                bad=1
+            ++n
+        }
+        END { if (bad || rounds < 2 || rounds % 2 || n != 4 * rounds) exit 1 }
+    ' "$1"
+}
+
+summarize_throughput() {
+    awk -F '\t' '$1 == "sample" { print $3, $6, $7 }' "$1" |
+        LC_ALL=C sort -k1,1 -k2,2 -k3,3g |
+        LC_ALL=C awk '
+            function emit( middle, median) {
+                if (!n) return
+                middle = int(n / 2)
+                median = n % 2 ? elapsed[middle+1] : (elapsed[middle] + elapsed[middle+1]) / 2
+                printf "%s\t%s\t%.9g\t%.9g\n", route, arm, median, (2 * 196608 * 1024) / (1e6 * median)
+            }
+            BEGIN { print "route\tarm\tmedian_us\tmedian_tflops" }
+            $1 != route || $2 != arm { emit(); route = $1; arm = $2; n = 0 }
+            { elapsed[++n] = $3 }
+            END { emit() }
+        '
 }
 
 compare() {
     local key=$1 phase=$2 summary=$3 llvm_symbol
     shift 3
     llvm_symbol=$(symbol "$out/$key/llvm.notes")
-    "$K1_BENCH" --gfx1250-gridbased-grouped "$phase" "$original" "$native_symbol" \
+    "$K1_BENCH" "$benchmark" "$phase" "$original" "$native_symbol" \
         "$out/$key/llvm.hsaco" "$llvm_symbol" "$@" > "$summary.partial"
     grep -Fqx verification_complete "$summary.partial" && verify_rows "$summary.partial" verified ||
         fail "$key has an incomplete verification receipt"
     if [[ $phase == time ]]; then
         grep -Fqx postverification_complete "$summary.partial" && verify_rows "$summary.partial" postverified ||
             fail "$key has an incomplete postverification receipt"
-        [[ $(grep -c $'^sample\t' "$summary.partial") == $((8 * 10#$2)) ]] ||
-            fail "$key has an incomplete timing receipt"
+        if (( throughput )); then
+            verify_throughput_samples "$summary.partial" "$((10#$2))" ||
+                fail "$key has an incomplete or unbalanced throughput timing receipt"
+        else
+            [[ $(grep -c $'^sample\t' "$summary.partial") == $((8 * 10#$2)) ]] ||
+                fail "$key has an incomplete timing receipt"
+        fi
     fi
     mv "$summary.partial" "$summary"
 }
@@ -202,7 +251,7 @@ fi
 if [[ ${RUN_TIMING:-0} == 1 ]]; then
     rounds=${ROUNDS:-20}
     [[ $rounds =~ ^[0-9]+$ ]] || fail "ROUNDS must be an integer"
-    if [[ -n $matrix ]]; then
+    if [[ -n $matrix ]] || (( throughput )); then
         pending=$(mktemp -d "$out/.pending-timing.XXXXXX")
         trap 'rm -rf -- "$pending"' EXIT
         timing_root="$pending"
@@ -212,8 +261,11 @@ if [[ ${RUN_TIMING:-0} == 1 ]]; then
     for key in "${runs[@]}"; do
         mkdir -p "$timing_root/$key"
         compare "$key" time "$timing_root/$key/time.tsv" "${WARMUPS:-6}" "$rounds" "${LAUNCHES_PER_SAMPLE:-20}"
+        if (( throughput )); then
+            summarize_throughput "$timing_root/$key/time.tsv" > "$timing_root/$key/throughput.tsv"
+        fi
     done
-    if [[ -n $matrix ]]; then
+    if [[ -n $matrix ]] || (( throughput )); then
         mv "$pending" "$out/timing"
         trap - EXIT
     fi

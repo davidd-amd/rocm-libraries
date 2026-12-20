@@ -968,6 +968,14 @@ and a middle half spanning zero with LTO on. Keep the combined
 profile experimental. Assemblies and raw receipts are in the private
 run archive.
 
+## Prepared comparisons awaiting GPU results
+
+| Board | Comparison | Run instructions |
+| --- | --- | --- |
+| MI210 | Pinned writer, two-bank LLVM and one-bank LLVM for the 128×16 and 16×128 grouped kernels | [Check both launch routes and time the three arms](../llvm-coverage-20261219/gfx90a-k1-single-bank-lds-device.md) |
+| gfx1250 | Pinned writer versus direct, cooperative and Tensor DMA staging for grouped K1 | [Run the small-launch checks and the 192-workgroup throughput comparison](../llvm-coverage-20261219/gfx1250-gridbased-grouped-device.md) |
+| MI350X | Pinned writer versus gfx950 row 162 LDS-offset, bounded-address and rotated variants | [Check workspace and final D, then time the matched four-part arms](../llvm-coverage-20261219/gfx950-stream-k-row162-lds-a-offsets.md) |
+
 ## Share a completed run
 
 Add each completed comparison to the run log. Publish the image hashes,

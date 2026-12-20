@@ -36,8 +36,9 @@ constexpr kernel::configuration k1_matrix_configuration(std::array<unsigned, 2> 
     return config;
 }
 
-constexpr kernel::configuration k1_mfma16_configuration(std::array<unsigned, 2> tile) {
-    return k1_matrix_configuration(tile, k1_configuration.mfma);
+constexpr kernel::configuration k1_mfma16_configuration(std::array<unsigned, 2> tile,
+                                                           kernel::fragment_grid fragments = {}) {
+    return k1_matrix_configuration(tile, k1_configuration.mfma, fragments);
 }
 
 inline constexpr kernel::request k1_32x32_mfma16_request{
@@ -328,8 +329,8 @@ inline constexpr auto k1_bbs_launch_argument_layout = [] {
 static_assert(same_gemm_packet_shape(k1_launch_argument_layout, k1_bbs_launch_argument_layout));
 
 constexpr kernel::configuration make_k1_gfx942_bbs_configuration(std::array<unsigned, 2> tile, unsigned depth,
-    kernel::contiguous_axis b = kernel::contiguous_axis::reduction) {
-    auto config = k1_mfma16_configuration(tile);
+    kernel::contiguous_axis b = kernel::contiguous_axis::reduction, kernel::fragment_grid fragments = {}) {
+    auto config = k1_mfma16_configuration(tile, fragments);
     config.depth_u = depth;
     config.operands.b = b;
     config.ab = kernel::ab_format::bf16;
@@ -344,17 +345,32 @@ inline constexpr named_k1_request k1_gfx942_bbs_request{"k1-32x16-mfma16-bbs",
     {kernel::target::gfx942, 33, k1_gfx942_bbs_configuration, kernel::configuration_id::k1}};
 
 constexpr named_k1_request k1_gfx942_bbs_profile(std::string_view name, unsigned index,
-    std::array<unsigned, 2> tile, unsigned depth, kernel::contiguous_axis b = kernel::contiguous_axis::reduction) {
-    return {name, {kernel::target::gfx942, index, make_k1_gfx942_bbs_configuration(tile, depth, b),
+    std::array<unsigned, 2> tile, unsigned depth, kernel::contiguous_axis b = kernel::contiguous_axis::reduction,
+    kernel::fragment_grid fragments = {}) {
+    return {name, {kernel::target::gfx942, index, make_k1_gfx942_bbs_configuration(tile, depth, b, fragments),
                   kernel::configuration_id::k1}};
 }
 
 inline constexpr auto k1_gfx942_16x32_bbs_request =
     k1_gfx942_bbs_profile("k1-16x32-mfma16-bbs", 125, {16, 32}, 128);
 
+inline constexpr auto k1_gfx942_64x32_bbs_request =
+    k1_gfx942_bbs_profile("k1-64x32-mfma16-bbs-k-n-depth64", 127, {64, 32}, 64,
+                           kernel::contiguous_axis::free, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_bbs_depth32_request =
+    k1_gfx942_bbs_profile("k1-16x128-mfma16-bbs-k-n-depth32", 130, {16, 128}, 32,
+                           kernel::contiguous_axis::free, {1, 2});
+inline constexpr auto k1_gfx942_16x128_bbs_depth64_request =
+    k1_gfx942_bbs_profile("k1-16x128-mfma16-bbs-k-n-depth64", 131, {16, 128}, 64,
+                           kernel::contiguous_axis::free, {1, 2});
+
 inline constexpr std::array k1_gfx942_bbs_requests{
     k1_gfx942_bbs_request,
     k1_gfx942_16x32_bbs_request,
+    k1_gfx942_64x32_bbs_request,
+    k1_gfx942_16x128_bbs_depth32_request,
+    k1_gfx942_16x128_bbs_depth64_request,
     k1_gfx942_bbs_profile("k1-16x16-mfma16-bbs-depth64", 65, {16, 16}, 64),
     k1_gfx942_bbs_profile("k1-32x16-mfma16-bbs-depth64", 66, {32, 16}, 64),
     k1_gfx942_bbs_profile("k1-64x16-mfma16-bbs-depth64", 67, {64, 16}, 64),
@@ -376,8 +392,10 @@ constexpr const kernel::configuration* k1_gfx942_bbs_config(unsigned index) {
 }
 
 constexpr named_k1_request k1_gfx942_typed_request(std::string_view name, unsigned index,
-    std::array<unsigned, 2> tile, kernel::cd_format cd, kernel::operand_layout operands) {
-    auto config = k1_mfma16_configuration(tile);
+    std::array<unsigned, 2> tile, kernel::cd_format cd, kernel::operand_layout operands,
+    unsigned depth = k1_configuration.depth_u, kernel::fragment_grid fragments = {}) {
+    auto config = k1_mfma16_configuration(tile, fragments);
+    config.depth_u = depth;
     config.operands = operands;
     config.cd = cd;
     config.launch_layout = k1_full_launch_layout(cd);
@@ -394,15 +412,26 @@ constexpr named_k1_request k1_gfx942_a_free_request(std::string_view name, unsig
 inline constexpr kernel::operand_layout k1_k_k_operands{
     kernel::contiguous_axis::reduction, kernel::contiguous_axis::reduction};
 
-inline constexpr auto k1_gfx942_16x32_hhs_request = [] {
-    auto profile = k1_gfx942_typed_request("k1-16x32-mfma16-hhs-k-k", 124, {16, 32},
-                                          kernel::cd_format::f16, k1_k_k_operands);
-    profile.request.options->depth_u = 128;
-    return profile;
-}();
+inline constexpr auto k1_gfx942_16x32_hhs_request =
+    k1_gfx942_typed_request("k1-16x32-mfma16-hhs-k-k", 124, {16, 32},
+                            kernel::cd_format::f16, k1_k_k_operands, 128);
+
+inline constexpr auto k1_gfx942_64x32_hhs_request =
+    k1_gfx942_typed_request("k1-64x32-mfma16-hhs-k-n-depth64", 126, {64, 32},
+                            kernel::cd_format::f16, {}, 64, {1, 2});
+
+inline constexpr auto k1_gfx942_16x128_hhs_depth32_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-n-depth32", 128, {16, 128},
+                            kernel::cd_format::f16, {}, 32, {1, 2});
+inline constexpr auto k1_gfx942_16x128_hhs_depth64_request =
+    k1_gfx942_typed_request("k1-16x128-mfma16-hhs-k-n-depth64", 129, {16, 128},
+                            kernel::cd_format::f16, {}, 64, {1, 2});
 
 inline constexpr std::array k1_gfx942_typed_requests{
     k1_gfx942_16x32_hhs_request,
+    k1_gfx942_64x32_hhs_request,
+    k1_gfx942_16x128_hhs_depth32_request,
+    k1_gfx942_16x128_hhs_depth64_request,
     k1_gfx942_a_free_request("k1-16x16-mfma16-a-m-b-n", 34, {16, 16}, kernel::cd_format::f32),
     k1_gfx942_a_free_request("k1-16x16-mfma16-hhs-a-m-b-n", 35, {16, 16}, kernel::cd_format::f16),
     k1_gfx942_a_free_request("k1-16x64-mfma16-a-m-b-n", 40, {16, 64}, kernel::cd_format::f32),

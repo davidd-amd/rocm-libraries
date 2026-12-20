@@ -670,6 +670,7 @@ def verify_gfx942_full_deep_catalog(args, work):
     verify_gfx942_kk_native_aliases(args, work, common, reference)
     verify_gfx942_kk_gridbased_aliases(args, work, common, reference)
     verify_gfx942_kn_source_swap(args, work, common, reference)
+    verify_gfx942_fragmented_kn(args, work, common, reference)
 
 
 def verify_gfx942_typed_catalog(args, work, full, reference, *, b_reduction=False,
@@ -1186,6 +1187,97 @@ def verify_gfx942_kk_gridbased_aliases(args, work, full, reference):
             failure = subprocess.run([*emit, refused, *abi], capture_output=True)
             if failure.returncode == 0 or refused.exists():
                 raise ValueError(f"gfx942 GridBased K/K alias admitted {after!r}")
+
+
+def verify_gfx942_fragmented_kn(args, work, full, reference):
+    base = (full.split("Solutions:", 1)[0].replace("DestDataType: 0", "DestDataType: 4")
+            .replace("BetaOnlyUseBias: true", "BetaOnlyUseBias: false")
+            .replace("GlobalReadVectorWidthA: 8", "GlobalReadVectorWidthA: 2")
+            .replace("MIWaveTile: [1, 1]", "MIWaveTile: [1, 2]"))
+    path = work / "gfx942-k1-fragmented-kn.yaml"
+    emit = [args.program, "--emit-k1-yaml", path, "--output"]
+    cases = (
+        (515, "0uR2vqblQmDX", "f16", 64, 32, 64, 0, 0, 30208),
+        (517, "0uR2vqblQ7jT", "f16", 64, 32, 64, 4, 0, 30208),
+        (71, "0uR2vqVXSXUQ", "bf16", 64, 32, 64, 0, 0, 30208),
+        (73, "0uR2vqVXOtLP", "bf16", 64, 32, 64, 4, 0, 30208),
+        (1444, "0uR2vqb4ziYS", "f16", 16, 128, 64, 0, 0, 55424),
+        (1450, "0uR2vqb5jFvf", "f16", 16, 128, 64, 0, 0, 55424),
+        (1561, "0uR2vqb0Pi7P", "f16", 16, 128, 64, 0, 4, 55424),
+        (1658, "0uR2vqaz7zpm", "f16", 16, 128, 32, 0, 0, 27776),
+        (1000, "0uR2vqUrdPWg", "bf16", 16, 128, 64, 0, 0, 55424),
+        (1006, "0uR2vqUruoSX", "bf16", 16, 128, 64, 0, 0, 55424),
+        (1117, "0uR2vqUoA0Vy", "bf16", 16, 128, 64, 0, 4, 55424),
+        (1214, "0uR2vqUkQPhD", "bf16", 16, 128, 32, 0, 0, 27776),
+    )
+    for index, uid, precision, rows, columns, depth, non_temporal_a, non_temporal_b, lds in cases:
+        bf16 = precision == "bf16"
+        header = (base.replace("DataType: 4", "DataType: 7").replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: [0, 7]")
+                  if bf16 else base)
+        header = header.replace("DepthU: 64", f"DepthU: {depth}")
+        workgroup_y = 256 // rows
+        wave_group = f"[{rows // 16}, {columns // 32}]"
+        fixture = header + f"""Solutions:
+- SolutionIndex: {index}
+  SolutionUID: {uid}
+  MacroTile0: {rows}
+  MacroTile1: {columns}
+  WorkGroup: [{rows}, {workgroup_y}, 1]
+  NumThreads: 256
+  MIWaveGroup: {wave_group}
+  SourceSwap: true
+  MIArchVgpr: true
+  NonTemporalA: {non_temporal_a}
+  NonTemporalB: {non_temporal_b}
+  StoreVectorWidth: 1
+  ActivationFuncCall: true
+  _GlobalAccumulation: MultipleBuffer
+  InternalSupportParams:
+    SupportCustomStaggerU: true
+    SupportCustomWGM: true
+    SupportUserGSU: true
+    UseUniversalArgs: true
+"""
+        kind = "bbs" if bf16 else "hhs"
+        configuration = f"k1-{rows}x{columns}-mfma16-{kind}-k-n-depth{depth}"
+        path.write_text(fixture)
+        row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", path]))["solutions"]
+        if (row.get("status"), row.get("configuration"), row.get("a_contiguous_axis"), row.get("b_contiguous_axis"),
+                row.get("workgroup_size"), row.get("depth_u")) != ("accepted", configuration, "K", "N", 256, depth):
+            raise ValueError(f"gfx942 fragmented K/N row {index} selected the wrong contract: {row!r}")
+        selected, named, refused = (work / f"gfx942-kn-fragmented-{index}-{arm}.s"
+                                    for arm in ("catalog", "named", "refused"))
+        abi = ["--launch-abi", "standalone-v3", "--solution-index", str(index)]
+        subprocess.run([*emit, selected, *abi], check=True)
+        request = [args.program, "--emit-config", configuration, "--target", "gfx942", "--output"]
+        subprocess.run([*request, named], check=True)
+        fields = ("A", "B", "C", "D") if bf16 else ("C", "D")
+        expected = {**reference, "kernel": {**reference["kernel"], "max_flat_workgroup_size": "256"},
+                    "args": [{**field, "value_type": precision} if field["name"] in fields else field
+                             for field in reference["args"]]}
+        verify_cdna_pair(args, selected, named, expected, 144, lds, target="gfx942", ab_type="bf16" if bf16 else "f16",
+                         matrix_opcode=rb"v_mfma_f32_16x16x16_bf16 " if bf16 else None)
+        for bad_abi in ("standalone-v3-104", "universal-v2"):
+            failed = subprocess.run([*emit, refused, "--launch-abi", bad_abi, *abi[2:]], capture_output=True)
+            if failed.returncode == 0 or refused.exists():
+                raise ValueError(f"gfx942 fragmented K/N row {index} admitted {bad_abi}")
+        different_depth = 32 if depth == 64 else 64
+        for before, after in ((uid, "unsupported"),
+                              (f"WorkGroup: [{rows}, {workgroup_y}, 1]", f"WorkGroup: [{rows}, {2 * workgroup_y}, 1]"),
+                              ("MIWaveTile: [1, 2]", "MIWaveTile: [1, 1]"),
+                              (f"MIWaveGroup: {wave_group}", "MIWaveGroup: [2, 2]"), ("NumThreads: 256", "NumThreads: 512"),
+                              ("WorkGroupMapping: 1", "WorkGroupMapping: 8"), ("WorkGroupMappingXCC: 1", "WorkGroupMappingXCC: 8"),
+                              (f"DepthU: {depth}", f"DepthU: {different_depth}"),
+                              ("StoreVectorWidth: 1", "StoreVectorWidth: 4"),
+                              (f"NonTemporalA: {non_temporal_a}", "NonTemporalA: 2"),
+                              (f"NonTemporalB: {non_temporal_b}", "NonTemporalB: 2")):
+            path.write_text(fixture.replace(before, after))
+            failed = subprocess.run([*emit, refused, *abi], capture_output=True)
+            if failed.returncode == 0 or refused.exists():
+                raise ValueError(f"gfx942 fragmented K/N row {index} admitted {after!r}")
+        denied = subprocess.run([*request, refused, "--depth-u", str(different_depth)], capture_output=True)
+        if denied.returncode == 0 or refused.exists():
+            raise ValueError(f"gfx942 fragmented K/N name {configuration} admitted DepthU {different_depth}")
 
 
 def verify_gfx942_kn_source_swap(args, work, full, reference):

@@ -1,0 +1,64 @@
+# MI210 single-bank LDS comparison
+
+The LLVM single-bank variants save 32,768 bytes of LDS per workgroup for two DepthU64 grouped kernels. This experiment measures the effect on the MI210 using the pinned native kernel, the current two-bank LLVM kernel and the opt-in one-bank LLVM kernel. GPU measurements are pending.
+
+| Pinned HHS compact kernel | Source row | Native LDS | LLVM default LDS | LLVM single-bank LDS |
+| --- | ---: | ---: | ---: | ---: |
+| 128×16 | 123 | 23,040 B | 52,736 B | 19,968 B |
+| 16×128 | 170 | 23,040 B | 55,424 B | 22,656 B |
+
+HHS uses FP16 A, B, C and D with FP32 accumulation. Both comparisons use K-contiguous A and B, MFMA16, DepthU64, WGM8, XCC1, scalar alpha/beta, one split and a 256-thread workgroup. The runner takes the XCC chunk size from the HIP device's reported compute-unit count. For the 104-CU MI210 it places `0x1a010008` at bytes 8–11 of the 104-byte kernarg. Packed records are 88 bytes after their workgroup-start table. External records have a 196-byte stride.
+
+## Build and verify on MI210
+
+Use host Clang 20.1.2 and ROCm 7.2.4 AMD Clang 22.0.0git at `f58b06dce1f9c15707c5f808fd002e18c2accf7e`. Install the corresponding HIP and hipBLASLt development packages. Set `HIPBLASLT_ROOT` if hipBLASLt is installed outside the HIP runtime prefix.
+
+Rebuild the two native code objects from the writer at ROCm Libraries commit `e5f73a02845b4d3458fb4cf7c590de2e0357948c`. A writer worktree at that revision and its Python 3.11 rocIsa installation are required for this step. If you already have the pinned images, set the two `ORIGINAL_*` variables and go to the verification command.
+
+```bash
+repo=$(git rev-parse --show-toplevel)
+component="$repo/projects/hipblaslt/tensilelite-codegen"
+pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
+logic=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full
+source=aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_GG.yaml
+stage=$(mktemp -d)
+git -C "$repo" show "$pin:$logic/$source" >"$stage/catalog.yaml"
+
+export LLVM_SDK=/opt/rocm-7.2.4
+export ROCM_PATH=/opt/rocm
+export CXX=/usr/bin/clang++-20
+export HIP_DEVICE=0
+llvm="$LLVM_SDK/lib/llvm/bin"
+writer="$WRITER_TREE/projects/hipblaslt/tensilelite"
+helper="$component/bench/rebuild-mi210-row138-native.py"
+(
+  cd "$stage"
+  export HIP_PATH="$LLVM_SDK" ROCM_PATH="$LLVM_SDK"
+  export PATH="$LLVM_SDK/bin:$llvm:$PATH"
+  export PYTHONPATH="$writer:$writer/Tensile/Tests/unit/characterization/_codegen:$ROCISA_SITE"
+  export PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0
+  python3.11 "$helper" "$stage/catalog.yaml" "$llvm" "$stage/128x16" --row 123
+  python3.11 "$helper" "$stage/catalog.yaml" "$llvm" "$stage/16x128" --row 170
+)
+export ORIGINAL_128X16="$stage/128x16/original.hsaco"
+export ORIGINAL_16X128="$stage/16x128/original.hsaco"
+export PINNED_CATALOG="$stage/catalog.yaml"
+bash "$component/bench/mi210-k1-single-bank-lds.sh" verify
+```
+
+The recipe checks the pinned catalog and original images, then builds the generator with device LTO off and on. It generates and independently regenerates both LLVM arms, compares their assembly, assembler object and linked code object, and checks the original's launch metadata against each LLVM image. `PREPARE_ONLY=1` stops after that CPU preparation. `GENERATOR_OFF` and `GENERATOR_ON` can supply prior builds with the same toolchain and build flags. The recipe records their hashes and the benchmark executable hash.
+
+Each cohort verifies both routes for all three images against a CPU GEMM. The small fixture has three asymmetric records with M/N edges, K=63/65/195, odd strides, nonzero beta and a batched record. The aligned timing fixture puts eight records of K=128 in one launch, 32 workgroups per record and 256 workgroups total. The output and its padding and guards must agree, and input records must remain unchanged.
+
+## Run timing once correctness passes
+
+```bash
+WARMUPS=6 ROUNDS=18 LAUNCHES=20 \
+  bash "$component/bench/mi210-k1-single-bank-lds.sh" time
+```
+
+The timing recipe verifies all four shape/LTO cohorts before it creates any timing samples. Each cohort independently repeats verification, rotates through all six arm orders, verifies each timed sample and runs a final postcheck before it publishes samples. Only the aligned case is timed. The output directory contains input, executable and code-object identities, the actual device and driver, and per-arm GPU event durations in microseconds per launch for each route. Keep each tile shape, LTO setting and argument route separate when comparing paired samples. This direct module comparison uses the specified native image. Installed hipBLASLt heuristic selection is a separate comparison.
+
+## Local evidence
+
+The strict HIP host build used real ROCm headers and libraries. Freshly rebuilt native code objects matched the pinned hashes. Both LLVM arms repeated exactly through assembly and link for each shape and LTO mode. Bounds-checked rocJitsu replay ran both freshly rebuilt native images and all eight LLVM images with the same logical fixtures, 104-CU workgroup word and both launch routes. It checked 26,740 and 25,844 asymmetric outputs for the two shapes, plus 524,288 aligned outputs per image and route. All results and padding matched the independent CPU GEMM. The HIP mock asserted launch packet bytes, record sizes, workgroup indices and FP16 output bytes. In six-round mock runs all arms appeared twice in each position and all six directed inside-round predecessor pairs appeared twice. Injecting a wrong output in preflight, during a sample or during postflight prevented any samples from being published. Mock event times only exercise the host control flow.

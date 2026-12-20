@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Copyright Advanced Micro Devices, Inc., or its affiliates.
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+mode=${1:-verify}
+if [[ $# -gt 1 || ($mode != verify && $mode != time) ]]; then
+  printf 'Usage: %s [verify|time]\n' "$0" >&2
+  exit 2
+fi
+: "${ORIGINAL_128X16:?Set ORIGINAL_128X16 to the pinned compact HHS row-123 image}"
+: "${ORIGINAL_16X128:?Set ORIGINAL_16X128 to the pinned compact HHS row-170 image}"
+original_128=$(realpath "$ORIGINAL_128X16")
+original_16=$(realpath "$ORIGINAL_16X128")
+component=$(realpath "${COMPONENT:-$(dirname "$0")/..}")
+sdk=${LLVM_SDK:-/opt/rocm-7.2.4}
+runtime=${ROCM_PATH:-/opt/rocm}
+hipblaslt=${HIPBLASLT_ROOT:-"$runtime"}
+llvm=${LLVM_BIN:-"$sdk/lib/llvm/bin"}
+llvm_config=${LLVM_CONFIG:-"$llvm/llvm-config"}
+host_cxx=${CXX:-/usr/bin/clang++-20}
+export LD_LIBRARY_PATH="$runtime/lib:$runtime/lib64:$hipblaslt/lib:$hipblaslt/lib64:$sdk/lib:$sdk/lib/llvm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+out=$(mktemp -d "${RUN_ROOT:-${TMPDIR:-/tmp}}/mi210-k1-single-bank-lds.XXXXXX")
+pin=e5f73a02845b4d3458fb4cf7c590de2e0357948c
+source_path=projects/hipblaslt/library/src/amd_detail/rocblaslt/src/Tensile/Logic/asm_full/aldebaran/110CU/GridBased/aldebaran_Cijk_Alik_Bljk_HHS_BH_GG.yaml
+catalog="$out/catalog.yaml"
+if [[ -n ${PINNED_CATALOG:-} ]]; then
+  cp "$PINNED_CATALOG" "$catalog"
+else
+  git -C "$component" show "$pin:$source_path" >"$catalog"
+fi
+printf 'output\t%s\n' "$out"
+printf 'source\t%s\t%s\n128x16\t123\t0uTnqGnL8KbM\n16x128\t170\t0uTnqGnLjDXw\n' \
+  "$pin" "$source_path" >"$out/source.tsv"
+printf '%s  %s\n' \
+  b49221e0a3533d871d3a3ab9b564681b960ca6ebf3083c63c64a0dc72d233666 "$catalog" \
+  5f9f52e23104493945794763cfbe1dfe1e95833fb6fec4b0218d3a42a9280c56 "$original_128" \
+  ec701eb128d836f2c9a5d28bf1e0d60fe09104d265d6f3e686bd6cdef9807f30 "$original_16" >"$out/inputs.sha256"
+sha256sum --check "$out/inputs.sha256"
+sha256sum "$component"/{main.cpp,generation.cpp,app/k0-yaml.cpp,app/k1-configuration.hpp,bench/k1-bench.cpp,bench/k1-catalog-inputs.hpp,bench/mi210-k1-single-bank-lds.tsv} \
+  >"$out/component-files.sha256"
+"$host_cxx" --version | tee "$out/host-clang.txt"
+grep -Eq 'clang version 20\.1\.2' "$out/host-clang.txt"
+"$llvm/clang++" --version | tee "$out/device-clang.txt"
+grep -F 'f58b06dce1f9c15707c5f808fd002e18c2accf7e' "$out/device-clang.txt"
+"$llvm_config" --version >"$out/llvm-config.txt"
+
+assemble() {
+  local stem=$1
+  "$llvm/llvm-mc" -triple=amdgcn-amd-amdhsa -mcpu=gfx90a -filetype=obj "$stem.s" -o "$stem.o"
+  "$llvm/ld.lld" -shared --no-undefined "$stem.o" -o "$stem.hsaco"
+}
+kernel_symbol() {
+  awk '/^    \.name:/ && !seen++ { print $2 }' "$1"
+}
+declare -A native=([128x16]="$original_128" [16x128]="$original_16")
+declare -A rows=([128x16]=123 [16x128]=170)
+for tile in "${!native[@]}"; do
+  "$llvm/llvm-readobj" --notes "${native[$tile]}" >"$out/$tile-native.notes"
+done
+
+for lto in OFF ON; do
+  variable="GENERATOR_$lto"
+  generator=${!variable:-}
+  if [[ -z $generator ]]; then
+    build="$out/build-$lto"
+    cmake -S "$component" -B "$build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_COMPILER="$host_cxx" -DTL_LLVM_CONFIG="$llvm_config" \
+      -DTL_LLVM_DEVICE_CLANG="$llvm/clang++" -DTL_ENABLE_LLVM_ORDINARY=ON \
+      -DTL_ENABLE_LLVM_LDS_PILOT=ON -DTL_ENABLE_LLVM_K0_WIDE_STAGING=ON \
+      -DTL_LLVM_BACKEND_OPT_LEVEL=2 -DTL_LLVM_K1_64BIT_TILE_ROUNDING=OFF -DTL_ENABLE_LLVM_LTO="$lto"
+    cmake --build "$build" --target generator-llvm-ordinary --parallel "${BUILD_JOBS:-2}"
+    generator="$build/generator-llvm-ordinary"
+  fi
+  test -x "$generator"
+  sha256sum "$generator" >"$out/generator-$lto.sha256"
+  "$generator" --inspect-k1-yaml "$catalog" >"$out/inspection-$lto.json"
+  for tile in 128x16 16x128; do
+    row=${rows[$tile]}
+    folder="$out/$tile-$lto"
+    mkdir "$folder"
+    configuration="k1-$tile-mfma16-k-k-hhs-compact-depth64"
+    "$generator" --emit-k1-yaml "$catalog" --output "$folder/default.s" --launch-abi standalone-v3-104 --solution-index "$row"
+    "$generator" --emit-config "$configuration" --target gfx90a --output "$folder/default-repeat.s"
+    "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank.s"
+    "$generator" --emit-config "$configuration-lds1" --target gfx90a --output "$folder/single-bank-repeat.s"
+    for arm in default single-bank; do
+      assemble "$folder/$arm"
+      assemble "$folder/$arm-repeat"
+      for suffix in s o hsaco; do
+        cmp "$folder/$arm.$suffix" "$folder/$arm-repeat.$suffix"
+      done
+      "$llvm/llvm-readobj" --notes "$folder/$arm.hsaco" >"$folder/$arm.notes"
+    done
+    PYTHONPATH="$component${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1 \
+    python3 - "$component/bench/mi210-k1-single-bank-lds.tsv" "$folder" "$out/$tile-native.notes" \
+      "$out/inspection-$lto.json" "$row" "$configuration" "$tile" "$lto" <<'PY'
+import csv
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+from test_k0_composition import metadata_contract
+
+manifest, folder, native, inspection, row, config, tile, lto = sys.argv[1:]
+folder = Path(folder)
+selected, = [s for s in json.loads(Path(inspection).read_text())["solutions"] if s["solution_index"] == int(row)]
+assert (selected["status"], selected["configuration"], selected["launch_abi"]) == (
+    "accepted", config, "standalone-v3-104"), selected
+native = metadata_contract(Path(native).read_text())
+fields = ("kernarg_segment_size", "kernarg_segment_align", "max_flat_workgroup_size", "wavefront_size")
+
+def layout(note):
+    return note["version"], note["args"], tuple(note["kernel"][name] for name in fields)
+
+assert layout(native)[2] == ("104", "8", "256", "64") and len(native["args"]) == 22
+assert native["version"] == 3 and native["kernel"]["group_segment_fixed_size"] == "23040"
+arms = set()
+with Path(manifest).open() as records:
+    for artifact in csv.DictReader(records, delimiter="\t"):
+        if (artifact["tile"], artifact["lto"]) != (tile, lto):
+            continue
+        arm = artifact["arm"]
+        arms.add(arm)
+        for suffix, column in (("s", "assembly"), ("o", "object"), ("hsaco", "hsaco")):
+            path = folder / f"{arm}.{suffix}"
+            assert sha256(path.read_bytes()).hexdigest() == artifact[f"{column}_sha256"], path
+        candidate = metadata_contract((folder / f"{arm}.notes").read_text())
+        assert layout(native) == layout(candidate), (tile, lto, arm, candidate)
+        assert candidate["kernel"]["group_segment_fixed_size"] == artifact["lds_bytes"]
+assert arms == {"default", "single-bank"}
+print(f"artifact_verified\t{tile}\t{lto}")
+PY
+  done
+done
+
+if [[ ${PREPARE_ONLY:-0} == 1 ]]; then
+  printf 'preparation_complete\t%s\n' "$out"
+  exit 0
+fi
+if [[ -n ${K1_BENCH:-} ]]; then
+  bench=$(realpath "$K1_BENCH")
+else
+  libs=()
+  for library in amdhip64 hipblaslt; do
+    prefix="$runtime"
+    [[ $library != hipblaslt ]] || prefix="$hipblaslt"
+    libdir="$prefix/lib"
+    [[ -f "$libdir/lib$library.so" ]] || libdir="$prefix/lib64"
+    test -f "$libdir/lib$library.so"
+    libs+=("-L$libdir" "-Wl,-rpath,$libdir")
+  done
+  bench="$out/k1-bench"
+  "$host_cxx" -std=c++20 -O2 -Wall -Wextra -Werror -D__HIP_PLATFORM_AMD__ \
+    -isystem "$runtime/include" -isystem "$hipblaslt/include" "$component/bench/k1-bench.cpp" \
+    "${libs[@]}" -lhipblaslt -lamdhip64 -o "$bench"
+fi
+sha256sum "$bench" >"$out/bench.sha256"
+export HIP_VISIBLE_DEVICES=${HIP_DEVICE:-0}
+
+compare() {
+  local action=$1 tile=$2 lto=$3 native_symbol default_symbol one_symbol folder
+  shift 3
+  folder="$out/$tile-$lto"
+  native_symbol=$(kernel_symbol "$out/$tile-native.notes")
+  default_symbol=$(kernel_symbol "$folder/default.notes")
+  one_symbol=$(kernel_symbol "$folder/single-bank.notes")
+  test -n "$native_symbol" && test -n "$default_symbol" && test -n "$one_symbol"
+  printf 'cohort\t%s\t%s\t%s\n' "$tile" "$lto" "$action"
+  "$bench" "--gfx90a-single-bank-lds-$tile" "$action" "${native[$tile]}" "$native_symbol" \
+    "$folder/default.hsaco" "$default_symbol" "$folder/single-bank.hsaco" "$one_symbol" "$@" \
+    | tee "$folder/$action.tsv"
+  grep -Fx verification_complete "$folder/$action.tsv" >/dev/null
+  if [[ $action == time ]]; then
+    grep -Fx postverification_complete "$folder/time.tsv" >/dev/null
+  fi
+}
+for tile in 128x16 16x128; do
+  for lto in OFF ON; do
+    compare verify "$tile" "$lto"
+  done
+done
+if [[ $mode == time ]]; then
+  for tile in 128x16 16x128; do
+    for lto in OFF ON; do
+      compare time "$tile" "$lto" "${WARMUPS:-6}" "${ROUNDS:-18}" "${LAUNCHES:-20}"
+    done
+  done
+fi
+printf 'comparison_complete\t%s\n' "$out"

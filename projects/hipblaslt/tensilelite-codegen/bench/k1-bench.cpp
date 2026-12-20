@@ -515,6 +515,14 @@ constexpr register128_comparison register128_three{
     register128_three_names, " ORIGINAL ORIGINAL_SYMBOL SCALAR SCALAR_SYMBOL WIDE WIDE_SYMBOL",
     "three", "six", "all-six-permutations", 6, 18, nullptr,
 };
+constexpr std::array mi210_lds_names{"native", "default", "single-bank"};
+constexpr auto mi210_lds_comparison = [] {
+    auto comparison = register128_three;
+    comparison.arms = mi210_lds_names;
+    comparison.arguments = " NATIVE NATIVE_SYMBOL DEFAULT DEFAULT_SYMBOL SINGLE_BANK SINGLE_BANK_SYMBOL";
+    comparison.verify_timed_samples = true;
+    return comparison;
+}();
 constexpr std::array register128_rotation_names{"native", "pgr2-ab", "pgr2-ab-rotate"};
 constexpr auto register128_rotation = [] {
     auto comparison = register128_three;
@@ -580,7 +588,11 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
               << props.multiProcessorCount << '\t' << driver << '\t' << runtime << '\n';
     const auto& profile = experiment.kernel;
     const auto mapping = profile.workgroup_word(static_cast<unsigned>(props.multiProcessorCount));
-    std::cout << "register128-profile\t" << experiment.source_row << '\t' << mapping << "\t144\t124\t196\n";
+    const auto packed_bytes = profile.packet == k1_bench::argument_packet::compact
+        ? k1_bench::compact_packed_bytes : k1_bench::packed_layout.size;
+    std::cout << experiment.profile_label << '\t' << experiment.source_row << '\t' << mapping
+              << '\t' << k1_bench::packet_bytes(profile.packet) << '\t' << packed_bytes
+              << '\t' << k1_bench::external_layout.stride << '\n';
 
     launch_context hip;
     check(hipStreamCreateWithFlags(&hip.stream, hipStreamNonBlocking), "create grouped experiment stream");
@@ -662,8 +674,14 @@ int run_register128(int argc, char** argv, const k1_bench::register128_experimen
 }
 
 int run(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-128x16")
+        return run_register128(argc, argv, k1_bench::mi210_lds_128x16, mi210_lds_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx90a-single-bank-lds-16x128")
+        return run_register128(argc, argv, k1_bench::mi210_lds_16x128, mi210_lds_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-grouped")
         return run_register128(argc, argv, k1_bench::gfx1250_gridbased_grouped, gridbased_comparison);
+    if (argc > 1 && std::string_view(argv[1]) == "--gfx1250-gridbased-throughput")
+        return run_register128(argc, argv, k1_bench::gfx1250_gridbased_throughput, gridbased_comparison);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128")
         return run_register128(argc, argv, k1_bench::gfx942_register128);
     if (argc > 1 && std::string_view(argv[1]) == "--gfx942-register128-rotation")

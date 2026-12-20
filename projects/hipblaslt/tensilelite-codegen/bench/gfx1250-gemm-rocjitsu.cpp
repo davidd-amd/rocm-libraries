@@ -2835,6 +2835,7 @@ struct grouped_replay_options {
     unsigned tensor_panel_rows = 32;
     bool tensor_pair = false;
     tensilelite::kernel::fragment_grid wave_fragments{};
+    std::size_t matrix_allocation_bytes = 0;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2846,7 +2847,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const std::uint64_t address_offset = options.high_addresses ? 0x100000000 : 0;
     const auto record_base = 0x900000 + address_offset;
     const bool large_allocations = options.matrix_extent == 32 || options.wave_fragments.columns > 1;
-    const std::size_t allocation_size = large_allocations ? 0x40000 : 0x20000;
+    const std::size_t regular_allocation = large_allocations ? 0x40000 : 0x20000;
+    const std::size_t allocation_size = options.matrix_allocation_bytes ? options.matrix_allocation_bytes : regular_allocation;
     const std::size_t record_stride = allocation_size * 8;
     const auto address = [&](std::size_t record, unsigned matrix) {
         const auto& workload = workloads[record];
@@ -3277,7 +3279,8 @@ void check_gfx942_k1_catalog(const char* profile, const char* image, const char*
     };
     configuration.high_addresses = true;
     configuration.target = ROCJITSU_CODE_TARGET_GFX942;
-    configuration.workgroup_word = 1u | (1u << 16);
+    if (!configuration.preserve_workgroup_word)
+        configuration.workgroup_word = 1u | (1u << 16);
     configuration.verify_record_workspace = true;
     configuration.verify_output_bytes = true;
 
@@ -4389,6 +4392,21 @@ int main(int argc, char** argv)
 {
     try {
         const std::string_view command(argc >= 5 ? argv[4] : "");
+        if (command == "--gfx1250-gridbased-throughput" && argc == 6) {
+            const std::string_view route_name(argv[5]);
+            if (route_name != "packed" && route_name != "external")
+                throw std::invalid_argument("expected packed or external grouped arguments");
+            const auto route = route_name == "packed" ? k1_bench::route::packed : k1_bench::route::external;
+            constexpr auto profile = k1_bench::gfx1250_gridbased_throughput.kernel;
+            check_grouped(argv[1], argv[2], argv[3], k1_bench::gfx1250_gridbased_throughput_workloads, route, {
+                .collect_metrics = true, .tile = profile.tile,
+                .workgroup_word = profile.workgroup_word(k1_bench::gfx1250_gridbased_compute_units),
+                .verify_record_workspace = true, .operand_padding = profile.writer_slack,
+                .verify_output_bytes = true, .stagger_word = profile.stagger_word, .threads = profile.threads,
+                .matrix_allocation_bytes = 0x100000,
+            });
+            return 0;
+        }
         if (command == "--gfx1250-gridbased-depth-holdouts" && argc == 7) {
             const std::string_view route_name(argv[5]), fixture(argv[6]);
             if ((route_name != "packed" && route_name != "external") ||
@@ -4996,6 +5014,22 @@ int main(int argc, char** argv)
             check_compact_device(argv[1], argv[2], argv[3], *selection, arm == "original");
             return 0;
         }
+        if ((mode == "--gfx942-k1-k-n-64x32" && argc == 6) || (mode == "--gfx942-k1-k-n-16x128" && argc == 7)) {
+            const std::string_view format = argv[5];
+            const bool narrow_tile = mode == "--gfx942-k1-k-n-16x128";
+            const std::string_view depth = narrow_tile ? argv[6] : "64";
+            if ((format != "hhs" && format != "bbs") || (depth != "32" && depth != "64"))
+                throw std::invalid_argument("expected --gfx942-k1-k-n-64x32 hhs|bbs or --gfx942-k1-k-n-16x128 hhs|bbs 32|64");
+            const bool bf16 = format == "bbs";
+            constexpr auto mapping = 1u | (1u << 16) | (k1_bench::gfx942_mi300x_compute_units << 22);
+            static_assert(mapping == 0x4c010001u);
+            const auto storage = bf16 ? matrix_storage::bf16 : matrix_storage::f16;
+            const auto tile = narrow_tile ? std::array{16u, 128u} : std::array{64u, 32u};
+            check_gfx942_k1_catalog(argv[1], argv[2], argv[3], depth == "32" ? 32u : 64u,
+                {.tile = tile, .output = storage, .bf16_inputs = bf16, .workgroup_word = mapping,
+                 .narrow_bias = storage, .preserve_workgroup_word = true, .threads = 256});
+            return 0;
+        }
         if (mode == "--gfx942-k1-bbs-row1958" && (argc == 5 || (argc == 6 && std::string_view(argv[5]) == "gsu2"))) {
             check_gfx942_k1_catalog(argv[1], argv[2], argv[3], 128,
                 {.tile = {32, 16}, .operands = parse_operand_layout("b-k"), .output = matrix_storage::bf16,
@@ -5080,6 +5114,29 @@ int main(int argc, char** argv)
             check_gfx90a_grouped_launches(argv[1], argv[2], argv[3], workloads, options, aligned_m);
             return 0;
         }
+        if (mode == "--gfx90a-k1-single-bank-lds" && argc == 6) {
+            const std::string_view shape = argv[5];
+            if (shape != "128x16" && shape != "16x128")
+                throw std::invalid_argument("expected --gfx90a-k1-single-bank-lds 128x16|16x128");
+            const auto& experiment = shape == "128x16" ? k1_bench::mi210_lds_128x16 : k1_bench::mi210_lds_16x128;
+            const auto& kernel = experiment.kernel;
+            const grouped_replay_options options{
+                .mode = grouped_case::gemm, .high_addresses = true, .tile = kernel.tile,
+                .target = ROCJITSU_CODE_TARGET_GFX90A, .operands = parse_operand_layout("b-k"),
+                .output = parse_precision("f16", "f16").output,
+                .workgroup_word = kernel.workgroup_word(experiment.replay_compute_units),
+                .verify_record_workspace = true, .verify_output_bytes = true,
+                .packet = kernel.packet, .matrix_extent = 16,
+                .wave_fragments = shape == "128x16" ? tensilelite::kernel::fragment_grid{2, 1} : tensilelite::kernel::fragment_grid{1, 2},
+                .matrix_allocation_bytes = 0x80000,
+            };
+            for (const auto& fixture : experiment.cases) {
+                std::cout << "single-bank-fixture\t" << fixture.name << '\n';
+                for (const auto route : {k1_bench::route::packed, k1_bench::route::external})
+                    check_grouped(argv[1], argv[2], argv[3], fixture.workloads, route, options);
+            }
+            return 0;
+        }
         if (mode == "--gfx90a-k1-next" && argc == 9) {
             const std::string_view cd = argv[5];
             const std::string_view depth_option = argv[6];
@@ -5101,12 +5158,12 @@ int main(int argc, char** argv)
             const unsigned edge_m = paired ? m + 1 : wide ? m + 3 : 24;
             constexpr auto workgroup_word = 8u | (1u << 16) | (110u << 22);
             static_assert(workgroup_word == 0x1b810008);
-            const std::array workloads{
+            const auto workloads = paired ? k1_bench::make_gfx90a_paired_workloads(tile, depth) : std::array{
                 k0_bench::workload{"asymmetric WGM8 full and remainder stripe", edge_m, 9 * n + 5, depth + 1,
                     1, 1, 3, 0, 0, -0.5f, 0.5f},
-                k0_bench::workload{"longer reduction and tail", paired || wide ? m + 1 : 24, n - 3, 3 * depth + 3,
+                k0_bench::workload{"longer reduction and tail", wide ? m + 1 : 24, n - 3, 3 * depth + 3,
                     1, 5, 2, 0, 0, 0.25f, -0.5f},
-                k0_bench::workload{"asymmetric batch stride", paired || wide ? m - 1 : 8, n + 7, depth - 1,
+                k0_bench::workload{"asymmetric batch stride", wide ? m - 1 : 8, n + 7, depth - 1,
                     2, 2, 5, 0, 0, 0.5f, 0.25f},
             };
             const grouped_replay_options options{
@@ -5681,7 +5738,7 @@ int main(int argc, char** argv)
                 "--k0-operand-layout TARGET THREADS TILE_ROWS TILE_COLUMNS LAYOUT [AB CD] | "
                 "--gfx942-preshuffled-a | "
                 "--gfx942-compact-device ROW CD original|llvm | --gfx90a-compact-device CD | --gfx90a-free64 ROW CD original|llvm | --k1-operand-layout TARGET LAYOUT [TILE [AB CD]] | "
-                "--gfx942-k1-bbs-row1958 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
+                "--gfx942-k1-bbs-row1958 | --gfx942-k1-k-n-64x32 hhs|bbs | --gfx942-k1-k-n-16x128 hhs|bbs 32|64 | --gfx942-k1-am-bn|--gfx942-k1-am-bk f16|f32 [32|64|128] [16x16|32x16|64x16|16x64|32x32] [writer-slack] | "
                 "--gfx942-k1-source-swap|--gfx942-k1-source-swap-wgm8|--gfx942-k1-source-swap-stagger8|--gfx942-k1-k-k CD DEPTH TILE [writer-slack] | --gfx942-k1-k-k CD 32 16x16 grid-based | "
                 "--gfx942-k1-k-k-wgm8 TILE [bf16] | --gfx942-k1-bundle-fixtures | --gfx950-k1-bundle-fixtures | "
                 "--gfx1100-k1-bundle-fixtures | --gfx1250-k1-bundle-fixtures TILE | "

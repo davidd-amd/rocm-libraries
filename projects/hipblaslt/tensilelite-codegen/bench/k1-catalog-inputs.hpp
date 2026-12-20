@@ -159,6 +159,7 @@ struct register128_experiment {
     catalog_profile kernel;
     std::span<const register128_case> cases;
     unsigned replay_compute_units;
+    std::string_view profile_label = "register128-profile";
 };
 
 inline constexpr unsigned gfx1250_gridbased_compute_units = 96;
@@ -186,6 +187,29 @@ inline constexpr register128_experiment gfx1250_gridbased_grouped{
     gfx1250_gridbased_cases, gfx1250_gridbased_compute_units,
 };
 static_assert(gfx1250_gridbased_grouped.kernel.workgroup_word(gfx1250_gridbased_compute_units) == 0x18080008);
+
+inline constexpr std::array gfx1250_gridbased_throughput_workloads{
+    k0_bench::workload{"throughput-256x384", 256, 384, 1024, 1, 8, 8, 0, 0, 0.5f, 0.25f},
+    k0_bench::workload{"throughput-384x256", 384, 256, 1024, 1, 16, 16, 0, 0, 0.25f, 0.5f},
+};
+inline constexpr std::array gfx1250_gridbased_throughput_cases{
+    register128_case{"throughput-k1024-192-wg", gfx1250_gridbased_throughput_workloads, true},
+};
+inline constexpr auto gfx1250_gridbased_throughput = [] {
+    auto experiment = gfx1250_gridbased_grouped;
+    experiment.cases = gfx1250_gridbased_throughput_cases;
+    return experiment;
+}();
+static_assert([] {
+    const auto [m, n] = gfx1250_gridbased_throughput.kernel.tile;
+    unsigned workgroups = 0;
+    for (const auto& record : gfx1250_gridbased_throughput_workloads) {
+        if (record.m % m || record.n % n || record.k != 1024)
+            return false;
+        workgroups += (record.m / m) * (record.n / n) * record.batches;
+    }
+    return workgroups == 2 * gfx1250_gridbased_compute_units;
+}());
 
 inline constexpr unsigned gfx942_mi300x_compute_units = 304;
 inline constexpr auto gfx942_register128_singles = make_register128_single_cases(16, "mixed-batch-alignment-k64");
@@ -228,6 +252,50 @@ inline constexpr register128_experiment gfx942_register128_rotation{
 };
 
 inline constexpr unsigned gfx90a_mi210_compute_units = 104;
+constexpr auto make_gfx90a_paired_workloads(std::array<unsigned, 2> tile, unsigned depth) {
+    const auto [m, n] = tile;
+    return std::array{
+        k0_bench::workload{"asymmetric WGM8 full and remainder stripe", m + 1, 9 * n + 5, depth + 1,
+            1, 1, 3, 0, 0, -0.5f, 0.5f},
+        k0_bench::workload{"longer reduction and tail", m + 1, n - 3, 3 * depth + 3,
+            1, 5, 2, 0, 0, 0.25f, -0.5f},
+        k0_bench::workload{"asymmetric batch stride", m - 1, n + 7, depth - 1,
+            2, 2, 5, 0, 0, 0.5f, 0.25f},
+    };
+}
+
+constexpr auto make_gfx90a_lds_timing(std::array<unsigned, 2> tile) {
+    const auto [m, n] = tile;
+    std::array<k0_bench::workload, 8> workloads{};
+    workloads.fill({"aligned-k128", 4 * m, 8 * n, 128, 1, 0, 0, 0, 0, 0.5f, 0.25f});
+    return workloads;
+}
+
+constexpr std::array<register128_case, 2> make_gfx90a_lds_cases(
+    std::span<const k0_bench::workload> asymmetric, std::span<const k0_bench::workload> timing) {
+    return {register128_case{"asymmetric-edge-and-tail", asymmetric},
+            register128_case{"aligned-k128-256-workgroups", timing, true}};
+}
+
+inline constexpr auto mi210_lds_128x16_correctness = make_gfx90a_paired_workloads({128, 16}, 64);
+inline constexpr auto mi210_lds_16x128_correctness = make_gfx90a_paired_workloads({16, 128}, 64);
+inline constexpr auto mi210_lds_128x16_timing = make_gfx90a_lds_timing({128, 16});
+inline constexpr auto mi210_lds_16x128_timing = make_gfx90a_lds_timing({16, 128});
+inline constexpr auto mi210_lds_128x16_cases = make_gfx90a_lds_cases(mi210_lds_128x16_correctness, mi210_lds_128x16_timing);
+inline constexpr auto mi210_lds_16x128_cases = make_gfx90a_lds_cases(mi210_lds_16x128_correctness, mi210_lds_16x128_timing);
+
+constexpr register128_experiment make_mi210_lds_experiment(unsigned row, std::array<unsigned, 2> tile,
+                                                           std::span<const register128_case> cases) {
+    constexpr auto k = tensilelite::kernel::contiguous_axis::reduction;
+    constexpr auto gfx90a = tensilelite::kernel::target::gfx90a;
+    return {"gfx90a", row, {{k, k}, true, argument_packet::compact, {}, {}, gfx90a, tile, 256, 8, 1},
+            cases, gfx90a_mi210_compute_units, "single-bank-profile"};
+}
+
+inline constexpr auto mi210_lds_128x16 = make_mi210_lds_experiment(123, {128, 16}, mi210_lds_128x16_cases);
+inline constexpr auto mi210_lds_16x128 = make_mi210_lds_experiment(170, {16, 128}, mi210_lds_16x128_cases);
+static_assert(mi210_lds_128x16.kernel.workgroup_word(gfx90a_mi210_compute_units) == 0x1a010008);
+
 inline constexpr auto gfx90a_register128_singles = make_register128_single_cases(32, "aligned-two-batches-k64");
 inline constexpr auto gfx90a_register128_timing = make_register128_timing_cases(32, true);
 inline constexpr auto gfx90a_register128_cases =

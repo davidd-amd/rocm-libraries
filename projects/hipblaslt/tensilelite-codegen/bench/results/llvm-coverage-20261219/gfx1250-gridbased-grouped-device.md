@@ -76,6 +76,17 @@ Append the optional tensor profile rows to the manifest using the same `profile<
 
 Local testing used the real device artifacts with the HIP mock. Verification-only mode ran eight checks and zero timings. The full mock published eight timing receipts after all verification. A guard fault in the last verification, a duplicate verification row, and a post-timing fault in the last pair each prevented timing publication. A mislabeled CMake build and a scalar binary supplied as direct transpose failed before the runner was invoked. Hardware measurements are pending.
 
+## Measure a larger launch
+
+Use `--throughput` to run two grouped records at K1024. The records are 256×384 and 384×256. Each uses 96 complete 32×32 tiles, giving 192 workgroups per launch on the 96-CU target. Both records have aligned, padded A/B strides and nonzero beta. A dispatch computes 196,608 FP32 outputs and 402,653,184 GEMM FLOPs using the conventional `2*M*N*K` count.
+
+```sh
+bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --throughput --staging-matrix builds.tsv
+RUN_TIMING=1 bash "$component/bench/run-gfx1250-gridbased-grouped.sh" --throughput --staging-matrix builds.tsv
+```
+
+Omit `--staging-matrix builds.tsv` to use the two existing `GENERATOR_LTO_OFF` and `GENERATOR_LTO_ON` binaries. Omit `--throughput` to run the original two-workgroup cases. The throughput receipt requires the CPU expected values, output guards and packed or external argument records to match for both the pinned writer and every compiled arm before any timing starts. It verifies both arms again during sampling and after the timed run. For each profile, LTO setting and argument route, `throughput.tsv` reports the median launch time and effective TFLOP/s. All results appear under `timing/` only after the entire selected cohort passes.
+
 ## Prepare the pinned writer image
 
 Use a separate writer checkout at `e5f73a02845b4d3458fb4cf7c590de2e0357948c` and its Python environment with the pinned rocisa extension. This requires the same writer dependencies and ROCm SDK used to build the other pinned reference images. Set `WRITER_TREE` and optionally `WRITER_PYTHON`, `LLVM_BIN`, `ROCM_PATH` and `REFERENCE_DIR`. The source solution UID is `0uU7R8r7V1mE`.
