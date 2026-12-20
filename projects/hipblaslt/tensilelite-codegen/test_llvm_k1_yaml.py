@@ -381,6 +381,147 @@ def verify_gfx90a_hhs_catalog(args, work):
             if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
                 raise ValueError(f"gfx90a A-free {cd} accepted unverified catalog field {new!r}")
 
+    verify_gfx90a_compact_catalog(args, work, fixture, expected)
+
+
+def verify_gfx90a_compact_catalog(args, work, fixture, expected):
+    compact = (fixture.replace("UseBias: 1", "UseBias: 0")
+               .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
+               .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0")
+               .replace("Activation: true", "Activation: false")
+               .replace("ActivationType: hipblaslt_all", "ActivationType: none")
+               .replace("SourceSwap: true", "SourceSwap: true\n  GlobalWriteVectorWidth: 1"))
+    catalog = work / "gfx90a-compact.yaml"
+    emit = [args.program, "--emit-k1-yaml", catalog, "--output"]
+    index = ["--solution-index", "2"]
+    abi = ["--launch-abi", "standalone-v3-104"]
+    for cd in ("f32", "f16"):
+        typed = compact if cd == "f16" else compact.replace("DestDataType: 4", "DestDataType: 0")
+        config = "k1-32x32-mfma16" + ("-hhs" if cd == "f16" else "") + "-compact"
+        metadata = {**expected, "kernel": {**expected["kernel"], "kernarg_segment_size": "104"}, "args": [
+            {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+            for field in expected["args"] if int(field["offset"]) < 104]}
+        for layout, a_axis, b_axis in (("b-k", "K", "K"), ("a-free-b-k", "M", "K"), ("a-free", "M", "N")):
+            selection = typed
+            if a_axis == "M":
+                selection = selection.replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]").replace(
+                    "TransposeA: true", "TransposeA: false")
+            if b_axis == "N":
+                selection = selection.replace("IndexAssignmentsB: [3, 1, 2]", "IndexAssignmentsB: [1, 3, 2]").replace(
+                    "TransposeB: false", "TransposeB: true")
+            deep_index = {"b-k": 126, "a-free-b-k": 86, "a-free": 90}[layout]
+            for depth, lds in ((32, 12928), (64, 25856)):
+                index_value = 2 if depth == 32 else deep_index
+                catalog.write_text(selection.replace("SolutionIndex: 2", f"SolutionIndex: {index_value}")
+                                   .replace("DepthU: 32", f"DepthU: {depth}"))
+                source, named = (work / f"compact-{cd}-{layout}-{depth}-{kind}.s" for kind in ("catalog", "named"))
+                subprocess.run([*emit, source, *abi, "--solution-index", str(index_value)], check=True)
+                depth_option = ["--depth-u", "64"] if depth == 64 else []
+                subprocess.run([args.program, "--emit-config", config, "--target", "gfx90a", "--output", named,
+                                "--operand-layout", layout, *depth_option], check=True)
+                verify_cdna_pair(args, source, named, metadata, 104, lds)
+                if args.rocjitsu_runner:
+                    replay_gfx90a(args, source.with_suffix(".o"), metadata, "--gfx90a-k1-compact", cd, layout)
+                row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", catalog]))["solutions"]
+                if (row["status"], row["configuration"], row["launch_abi"], row["kernarg_bytes"], row["argument_fields"],
+                    row["cd_format"], row["a_contiguous_axis"], row["b_contiguous_axis"], row["depth_u"]) != (
+                        "accepted", config, "standalone-v3-104", 104, 22, cd, a_axis, b_axis, depth):
+                    raise ValueError("gfx90a compact K1 inspector returned the wrong launch contract")
+    rejected = work / "compact-rejected.s"
+    for content, packet, reason in (
+        (compact, "standalone-v3", b"requires --launch-abi standalone-v3-104"),
+        (fixture, "standalone-v3-104", b"requires --launch-abi standalone-v3"),
+        (compact.replace("DepthU: 32", "DepthU: 128"), "standalone-v3-104", b"Unsupported K1 depth_u"),
+    ):
+        catalog.write_text(content)
+        run = subprocess.run([*emit, rejected, "--launch-abi", packet, *index], capture_output=True)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx90a compact K1 accepted an unsupported source or packet: {run.stderr!r}")
+
+
+def verify_gfx942_compact_catalog(args, work):
+    common = (GFX90A_CATALOG.replace("ArchitectureName: gfx90a", "ArchitectureName: gfx942\nLibraryType: FreeSize")
+              .replace("ISA: [9, 0, 10]", "ISA: [9, 4, 2]")
+              .replace("IndexAssignmentsA: [3, 0, 2]", "IndexAssignmentsA: [0, 3, 2]")
+              .replace("TransposeA: true", "TransposeA: false")
+              .replace("UseBias: 1", "UseBias: 0")
+              .replace("BiasDataTypeList: [0, 4]", "BiasDataTypeList: []")
+              .replace("UseScaleAlphaVec: 1", "UseScaleAlphaVec: 0")
+              .replace("Activation: true", "Activation: false")
+              .replace("ActivationType: hipblaslt_all", "ActivationType: none")
+              .replace("WorkGroupMapping: 8", "WorkGroupMapping: 1")
+              .replace("GlobalSplitU: 1", """GlobalSplitU: 1
+  GlobalSplitUAlgorithm: MultipleBuffer
+  GlobalSplitUCoalesced: false
+  GlobalSplitUWorkGroupMappingRoundRobin: false
+  StaggerU: 0
+  StaggerUStride: 0
+  StaggerUMapping: 1""")
+              .replace("NumThreads: 256", "NumThreads: 256\n  SourceSwap: false\n  GlobalWriteVectorWidth: 1")
+              .replace("SolutionIndex: 2", "SolutionIndex: 4"))
+    catalog = work / "gfx942-compact.yaml"
+    emit = [args.program, "--emit-k1-yaml", catalog, "--output"]
+    idx = ["--solution-index", "4"]
+    abi = ["--launch-abi", "standalone-v3-104"]
+    expected = metadata_contract(assemble(args, args.reference, work / "gfx942-compact-reference.o"))
+    for cd in ("f32", "f16"):
+        typed = common if cd == "f32" else common.replace("DestDataType: 0", "DestDataType: 4")
+        for index, m, n, threads, depth, lds, read_a, read_b in (
+                (0, 16, 16, 64, 32, 6528, 1, 4), (2, 32, 16, 128, 32, 7552, 8, 4),
+                (4, 32, 32, 256, 32, 12928, 4, 4), (33, 16, 16, 64, 64, 12928, 1, 8),
+                (35, 32, 16, 128, 64, 15104, 8, 8), (37, 32, 32, 256, 64, 25856, 8, 8)):
+            shape = f"{m}x{n}"
+            selection = (typed.replace("SolutionIndex: 4", f"SolutionIndex: {index}")
+                         .replace("MacroTile0: 32", f"MacroTile0: {m}")
+                         .replace("MacroTile1: 32", f"MacroTile1: {n}")
+                         .replace("DepthU: 32", f"DepthU: {depth}")
+                         .replace("NumThreads: 256", f"NumThreads: {threads}")
+                         .replace("WorkGroup: [32, 8, 1]", f"WorkGroup: [{m}, {threads // m}, 1]")
+                         .replace("MIWaveGroup: [2, 2]", f"MIWaveGroup: [{m // 16}, {n // 16}]")
+                         .replace("SourceSwap: false", f"SourceSwap: false\n  GlobalReadVectorWidthA: {read_a}"
+                                  f"\n  GlobalReadVectorWidthB: {read_b}"))
+            catalog.write_text(selection)
+            config = f"k1-{shape}-mfma16" + ("-hhs" if cd == "f16" else "") + "-compact"
+            source, named = (work / f"gfx942-compact-{shape}-{depth}-{cd}-{suffix}.s" for suffix in ("catalog", "named"))
+            subprocess.run([*emit, source, *abi, "--solution-index", str(index)], check=True)
+            depth_option = ["--depth-u", "64"] if depth == 64 else []
+            subprocess.run([args.program, "--emit-config", config, "--target", "gfx942", "--output", named,
+                            *depth_option], check=True)
+            metadata = {**expected, "kernel": {**expected["kernel"], "kernarg_segment_size": "104",
+                                               "max_flat_workgroup_size": str(threads)}, "args": [
+                {**field, "value_type": cd} if field["name"] in ("C", "D") else field
+                for field in expected["args"] if int(field["offset"]) < 104]}
+            verify_cdna_pair(args, source, named, metadata, 104, lds, target="gfx942")
+            row, = json.loads(subprocess.check_output([args.program, "--inspect-k1-yaml", catalog]))["solutions"]
+            if (row["status"], row["configuration"], row["launch_abi"], row["kernarg_bytes"], row["argument_fields"],
+                row["a_contiguous_axis"], row["b_contiguous_axis"], row["depth_u"], row["workgroup_size"]) != (
+                    "accepted", config, "standalone-v3-104", 104, 22, "M", "K", depth, threads):
+                raise ValueError("gfx942 compact selector returned an unexpected launch contract")
+            if index in (0, 33, 37):
+                if index == 37:
+                    variant = selection.replace("GlobalReadVectorWidthB: 8", "GlobalReadVectorWidthB: 4")
+                    reason = b"requires B read width 8"
+                else:
+                    variant = selection.replace("GlobalReadVectorWidthA: 1", "GlobalReadVectorWidthA: 8")
+                    reason = b"verified A read width"
+                rejected_width = work / "gfx942-compact-wrong-width.s"
+                catalog.write_text(variant)
+                run = subprocess.run([*emit, rejected_width, *abi, "--solution-index", str(index)], capture_output=True)
+                if run.returncode == 0 or rejected_width.exists() or reason not in run.stderr:
+                    raise ValueError("gfx942 compact selector admitted an unverified source vector width")
+    rejected = work / "gfx942-compact-rejected.s"
+    for old, new, reason in (
+        ("WorkGroupMapping: 1", "WorkGroupMapping: 8", b"FreeSize schedule"),
+        ("SourceSwap: false", "SourceSwap: true", b"non-coalesced single-split"),
+        ("IndexAssignmentsA: [0, 3, 2]", "IndexAssignmentsA: [3, 0, 2]", b"A contiguous along M"),
+        ("DepthU: 32", "DepthU: 128", b"Unsupported K1 depth_u"),
+        ("GlobalWriteVectorWidth: 1", "GlobalWriteVectorWidth: 2", b"scalar output stores"),
+    ):
+        catalog.write_text(common.replace(old, new))
+        run = subprocess.run([*emit, rejected, *abi, *idx], capture_output=True)
+        if run.returncode == 0 or rejected.exists() or reason not in run.stderr:
+            raise ValueError(f"gfx942 compact selector admitted {new!r}: {run.stderr!r}")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -396,6 +537,7 @@ def main():
             verify_gfx90a_hhs_catalog(args, Path(work))
         else:
             verify_catalog(args, Path(work))
+            verify_gfx942_compact_catalog(args, Path(work))
 
 
 if __name__ == "__main__":

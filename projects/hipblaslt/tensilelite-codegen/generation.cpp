@@ -45,6 +45,17 @@ result<const configuration*> resolve_configuration(const request& selection) {
             wide_tile = &*app::k1_32x16_mfma16_request.options;
         else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_request.solution_index)
             wide_tile = &app::k1_gfx90a_hhs_configuration;
+        else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hss_compact_request.solution_index)
+            wide_tile = &app::k1_gfx90a_hss_compact_configuration;
+        else if (selection.processor == target::gfx90a && selection.solution_index == app::k1_gfx90a_hhs_compact_request.solution_index)
+            wide_tile = &app::k1_gfx90a_hhs_compact_configuration;
+        else if (selection.processor == target::gfx942) {
+            const auto profile = std::ranges::find_if(app::k1_gfx942_compact_requests, [&](const auto& entry) {
+                return entry.request.solution_index == selection.solution_index;
+            });
+            if (profile != app::k1_gfx942_compact_requests.end())
+                wide_tile = &*profile->request.options;
+        }
     }
     if (selection.id == configuration_id::k0 && selection.processor == target::gfx90a) {
         wide_tile = app::gfx90a_mfma_32x32x8_config(selection.solution_index);
@@ -168,6 +179,15 @@ result<const configuration*> resolve_configuration(const request& selection) {
     }
     const auto& config=selection.options?*selection.options:*expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
+    if (selection.id == configuration_id::k1 && expected->epilogue == epilogue_fields::alpha_beta) {
+        const bool supported_operands = config.operands == expected->operands ||
+            (selection.processor == target::gfx90a && config.operands.a == contiguous_axis::free);
+        if (config.ab != ab_format::f16 || config.cd != expected->cd || !supported_operands ||
+            config.enable_bf16_bias ||
+            config.prefetch_global_read.value_or(app::k1_prefetch) != app::k1_prefetch)
+            return diagnostic{error_code::invalid_configuration,
+                              "Compact K1 requires FP16 A/B, the named C/D format, supported operands and prefetch 2"};
+    }
     if (expected == &app::k1_gfx90a_hhs_configuration &&
         (config.ab != ab_format::f16 || config.cd != cd_format::f16 ||
          (config.operands.a != contiguous_axis::free && config.operands != expected->operands) ||
@@ -191,8 +211,9 @@ result<const configuration*> resolve_configuration(const request& selection) {
 #endif
     auto supported_geometry = *expected;
 #if defined(TL_ENABLE_LLVM_ORDINARY) && defined(TL_ENABLE_LLVM_LDS_PILOT)
-    if (selection.processor == target::gfx90a && selection.id == configuration_id::k1 &&
-        config.depth_u == 64 && app::supports_k1_gfx90a_depth64(selection.solution_index)) {
+    const bool gfx942_compact = selection.processor == target::gfx942 && expected->epilogue == epilogue_fields::alpha_beta;
+    const bool gfx90a_depth64 = selection.processor == target::gfx90a && app::supports_k1_gfx90a_depth64(selection.solution_index);
+    if (selection.id == configuration_id::k1 && config.depth_u == 64 && (gfx90a_depth64 || gfx942_compact)) {
         const bool supported_layout = config.operands.a == contiguous_axis::free ||
             (config.operands.a == contiguous_axis::reduction && config.operands.b == contiguous_axis::reduction);
         if (config.ab != ab_format::f16 || config.cd != expected->cd || config.enable_bf16_bias ||
@@ -200,7 +221,8 @@ result<const configuration*> resolve_configuration(const request& selection) {
             config.operand_copy != lds_operand_copy::ordinary ||
             config.tail_staging != lds_tail_staging::scalar)
             return diagnostic{error_code::invalid_configuration,
-                "gfx90a K1 DepthU64 requires K/K or A-free HSS or HHS operands and prefetch 2"};
+                gfx942_compact ? "gfx942 compact K1 DepthU64 requires A-free/B-K operands and scalar staging"
+                               : "gfx90a K1 DepthU64 requires K/K or A-free HSS or HHS operands and prefetch 2"};
         supported_geometry.depth_u = 64;
     }
     if ((selection.processor == target::gfx950 ||

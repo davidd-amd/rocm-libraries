@@ -113,6 +113,15 @@ inline auto ordered_skewed_workloads(std::string_view order) {
 }
 
 enum class route : std::uint32_t { packed = 1, external = 2 };
+enum class argument_packet { full, compact };
+
+inline constexpr auto compact_layout = tensilelite::app::k1_hss_compact_layout;
+inline constexpr auto compact_packed_bytes = compact_layout.payload_bytes - launch_header_bytes;
+static_assert(compact_packed_bytes == 88);
+
+constexpr auto packet_bytes(argument_packet packet) {
+    return packet == argument_packet::compact ? compact_layout.segment_bytes : layout.segment_bytes;
+}
 
 struct alignas(8) launch_args {
     std::uint32_t header, gsu, mapping, workgroups;
@@ -130,12 +139,14 @@ struct grouped_launch {
     route argument_route;
 
     grouped_launch(std::span<const k0_bench::launch_args> inputs, route argument_route,
-                   std::array<unsigned, 2> tile = config.macro_tile)
+                   std::array<unsigned, 2> tile = config.macro_tile,
+                   argument_packet packet = argument_packet::full)
         : count(static_cast<std::uint32_t>(inputs.size())), argument_route(argument_route) {
         using field = tensilelite::codegen::ExternalField;
         const bool packed = argument_route == route::packed;
         const auto prefix = packed ? inputs.size() * packed_layout.table_entry_bytes : 0;
-        const auto stride = packed ? packed_layout.size : external_layout.stride;
+        const auto packed_stride = packet == argument_packet::compact ? compact_packed_bytes : packed_layout.size;
+        const auto stride = packed ? packed_stride : external_layout.stride;
         records.resize(prefix + stride * inputs.size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             auto& input = inputs[i];
@@ -147,7 +158,7 @@ struct grouped_launch {
                 const auto start = record_groups == 0 ? 0u : groups;
                 std::memcpy(records.data() + i * packed_layout.table_entry_bytes, &start, sizeof(start));
                 const auto* payload = reinterpret_cast<const std::byte*>(&input) + launch_header_bytes;
-                std::memcpy(record, payload, packed_layout.size);
+                std::memcpy(record, payload, packed_stride);
             } else {
                 auto put = [&](field name, const auto& value) {
                     std::memcpy(record + external_layout.field(name).offset, &value, sizeof(value));

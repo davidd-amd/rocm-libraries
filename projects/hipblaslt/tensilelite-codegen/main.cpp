@@ -128,6 +128,8 @@ int main(int argc,char** argv) {
                      <<"       Append -scaled to a gfx942 FP8 configuration to use the scalar-scale launch packet\n"
                      <<"       generator --emit-config k1-32x32-mfma16|k1-16x32-mfma16|k1-32x16-mfma16 --target gfx90a|gfx942|gfx950 --output PATH [--prefetch 0|1|2]\n"
                      <<"       generator --emit-config k1-32x32-mfma16-hhs --target gfx90a --output PATH\n"
+                     <<"       generator --emit-config k1-TILE-mfma16-compact|k1-TILE-mfma16-hhs-compact --target gfx90a|gfx942 --output PATH\n"
+                     <<"       Compact tiles use 32x32, with additional 16x16 and 32x16 tiles for gfx942.\n"
                      <<"       generator --emit-config k1-32x16-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       generator --emit-config k0-64x32-wmma32|k0-32x64-wmma32|k0-64x64-wmma32 --target gfx1250 --output PATH --prefetch 1|2\n"
                      <<"       Optional suffix: [--operand-layout a-free|b-k|a-free-b-k] [--bias-format bf16] [--cd-format f16|bf16] [--ab-format bf16] [--depth-u 64]\n"
@@ -283,6 +285,12 @@ int main(int argc,char** argv) {
             }
             if (config == "k1-32x32-mfma16") return app::k1_32x32_mfma16_request;
             if (config == "k1-32x32-mfma16-hhs") return app::k1_gfx90a_hhs_request;
+            if (output->processor == tensilelite::kernel::target::gfx942) {
+                for (const auto& profile : app::k1_gfx942_compact_requests)
+                    if (config == profile.name) return profile.request;
+            }
+            if (config == "k1-32x32-mfma16-compact") return app::k1_gfx90a_hss_compact_request;
+            if (config == "k1-32x32-mfma16-hhs-compact") return app::k1_gfx90a_hhs_compact_request;
             if (config == "k1-16x32-mfma16") return app::k1_16x32_mfma16_request;
             if (config == "k1-32x16-mfma16") return app::k1_32x16_mfma16_request;
             return std::nullopt;
@@ -458,7 +466,7 @@ int main(int argc,char** argv) {
         if (!output) {
             if (grouped)
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k1-yaml INPUT [--target gfx90a|gfx942]"
-                             " --output PATH --launch-abi standalone-v3 [--solution-index INDEX]\n";
+                             " --output PATH --launch-abi standalone-v3|standalone-v3-104 [--solution-index INDEX]\n";
             else
                 std::cerr << "Usage: generator-llvm-ordinary --emit-k0-yaml INPUT [--target gfx950|gfx90a|gfx942|gfx1100|gfx1200|gfx1201|gfx1250]"
                          " --output PATH [--solution-index INDEX] [--scheduler default|max-ilp|iterative-minreg | --lds-copy register32|direct32"
@@ -473,8 +481,8 @@ int main(int argc,char** argv) {
             return 2;
         }
         const bool override_target = std::string_view(argv[3]) == "--target";
-        if (grouped && launch_abi != app::k1_yaml_launch_abi) {
-            std::cerr << "K1 YAML emission requires --launch-abi standalone-v3.\n";
+        if (grouped && launch_abi != app::k1_yaml_launch_abi && launch_abi != app::k1_compact_yaml_launch_abi) {
+            std::cerr << "K1 YAML emission requires --launch-abi standalone-v3 or standalone-v3-104.\n";
             return 2;
         }
         if (grouped && override_target &&
@@ -528,7 +536,7 @@ int main(int argc,char** argv) {
             using tensilelite::kernel::llvm_scheduler;
             const auto index = solution_index.value_or(0);
             const auto mode = stream_k.value_or(narrow_split.value_or(k0_yaml_output::ordinary));
-            auto request = grouped ? app::load_k1_yaml(argv[2], index) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
+            auto request = grouped ? app::load_k1_yaml(argv[2], index, *launch_abi) : app::load_k0_yaml(argv[2], index, mode, catalog_abi);
             if (grouped && override_target && request.processor != output->processor)
                 throw std::invalid_argument("K1 catalog output target must match ArchitectureName");
             if (!grouped && (launch_abi || narrow_split) && override_target && request.processor != output->processor)

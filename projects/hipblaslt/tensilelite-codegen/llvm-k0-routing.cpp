@@ -81,6 +81,10 @@ constexpr auto external_record_slots(const ExternalRecordLayout& layout) {
 constexpr layout_view packed_record{
     packed_slots, k0::grouped_layout.size, k0::grouped_layout.size, grouped_alignment
 };
+constexpr auto compact_slots = std::span(packed_slots).first(app::gemm_base_launch_fields.size() - launch_header_fields);
+constexpr auto compact_stride = compact_slots.back().offset + bytes(compact_slots.back().argument.type);
+static_assert(compact_stride == 88);
+constexpr layout_view compact_packed_record{compact_slots, compact_stride, compact_stride, grouped_alignment};
 
 struct selection {
     llvm::Value* payload;
@@ -99,8 +103,8 @@ selection select_grouped_record(ir_builder& ir, const kernel::configuration& con
     // Packed records follow one dword per group. External records begin at the pointer.
     auto* start = ir.CreateSelect(external, ir.getInt32(0),
                                   ir.CreateMul(count, ir.getInt32(k0::grouped_layout.table_entry_bytes)));
-    auto* stride = ir.CreateSelect(external, ir.getInt32(routes.external.stride),
-                                   ir.getInt32(k0::grouped_layout.size));
+    const auto packed_stride = routes.compact_grouped ? compact_packed_record.segment_bytes : packed_record.segment_bytes;
+    auto* stride = ir.CreateSelect(external, ir.getInt32(routes.external.stride), ir.getInt32(packed_stride));
     auto* valid = ir.CreateAnd(ir.CreateIsNotNull(records), ir.CreateICmpNE(count, ir.getInt32(0)));
     valid = ir.CreateAnd(valid, ir.CreateICmpNE(split, ir.getInt32(0)));
     ir.CreateCondBr(valid, search, done);
@@ -161,7 +165,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
                                  llvm::Value* kernarg, llvm::Value* header, llvm::Value* packed_gsu,
                                  llvm::Value* flat_workgroup, llvm::BasicBlock* done,
                                  const launch_routes& routes) {
-    if (config.epilogue != kernel::epilogue_fields::scale_bias_activation) {
+    if (config.epilogue != kernel::epilogue_fields::scale_bias_activation && !routes.compact_grouped) {
         auto* direct = block(ir, done, "route.inline");
         auto* route = ir.CreateLShr(header, launch_route_shift, "route.type");
         auto* ordinary = ir.CreateICmpEQ(route, ir.getInt32(static_cast<unsigned>(launch_route::ordinary)));
@@ -177,6 +181,12 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
         ir.SetInsertPoint(direct);
         return {load_arguments(ir, config.launch_layout, kernarg, header, packed_gsu, 8, config.epilogue),
                 flat_workgroup, {}, nullptr};
+    }
+    if (routes.compact_grouped) {
+        auto* valid = block(ir, done, "route.single.split");
+        auto* split = ir.CreateAnd(packed_gsu, ir.getInt32(k0_gsu_encoding.count_mask));
+        ir.CreateCondBr(ir.CreateICmpEQ(split, ir.getInt32(1)), valid, done);
+        ir.SetInsertPoint(valid);
     }
     auto* inline_record = block(ir, done, "route.inline");
     auto* pointer_record = routes.pointer_array ? block(ir, done, "route.pointer.array") : nullptr;
@@ -211,7 +221,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     }
 
     ir.SetInsertPoint(inline_record);
-    auto inline_values = load_arguments(ir, config.launch_layout, kernarg, header, packed_gsu);
+    auto inline_values = load_arguments(ir, config.launch_layout, kernarg, header, packed_gsu, 8, config.epilogue);
     constexpr std::array matrix_order{batch_field::a, batch_field::b, batch_field::c, batch_field::d};
     std::array<llvm::Value*, matrix_order.size()> byte_offsets{};
     if (routes.pointer_array) {
@@ -243,8 +253,8 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     ir.CreateCondBr(is_external, external, packed);
 
     ir.SetInsertPoint(packed);
-    auto packed_values = load_arguments(ir, packed_record, selection.payload, header,
-                                        packed_gsu, grouped_alignment);
+    auto packed_values = load_arguments(ir, routes.compact_grouped ? compact_packed_record : packed_record,
+                                        selection.payload, header, packed_gsu, grouped_alignment, config.epilogue);
     ir.CreateBr(joined);
 
     ir.SetInsertPoint(external);
@@ -252,7 +262,7 @@ routed_arguments route_arguments(ir_builder& ir, const kernel::configuration& co
     const layout_view external_record{external_slots, routes.external.stride,
                                       routes.external.stride, grouped_alignment};
     auto external_values = load_arguments(ir, external_record, selection.payload, header,
-                                          packed_gsu, grouped_alignment);
+                                          packed_gsu, grouped_alignment, config.epilogue);
     ir.CreateBr(joined);
 
     ir.SetInsertPoint(joined);

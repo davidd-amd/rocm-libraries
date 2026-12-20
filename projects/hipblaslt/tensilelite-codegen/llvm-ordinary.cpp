@@ -712,6 +712,7 @@ void build_kernel(llvm::Module& module, std::string_view symbol,
     const bool wave32 = uses_wave32(instruction);
     const bool is_k1 = id == kernel::configuration_id::k1;
     auto routes = is_k1 ? k1_routes : k0_routes;
+    routes.compact_grouped = is_k1 && config.epilogue == kernel::epilogue_fields::alpha_beta;
 #ifdef TL_LLVM_K1_64BIT_TILE_ROUNDING
     routes.round_extents_in_64_bits = is_k1;
 #endif

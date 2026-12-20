@@ -2448,7 +2448,7 @@ void check_gfx942_depth128_hhs(const char* profile, const char* image, const cha
               << expected.size() - cells << " D slots, digest " << digest << "\n";
 }
 
-enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias };
+enum class grouped_case { gemm, wrong_second_a, mixed_epilogues, wrong_second_bias, wrong_packed_stride };
 
 struct grouped_mapping {
     unsigned prefix;
@@ -2471,6 +2471,7 @@ struct grouped_replay_options {
     bool verify_record_workspace = false;
     bool pad_writer_operands = false;
     bool verify_output_bytes = false;
+    k1_bench::argument_packet packet = k1_bench::argument_packet::full;
 };
 
 struct grouped_counts { std::size_t cells, padding; };
@@ -2521,9 +2522,18 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
                 options.bias = 0;
             k0_bench::store_epilogue(packet, options);
         }
+        if (options.packet == k1_bench::argument_packet::compact && route == k1_bench::route::external) {
+            // A compact kernel must ignore optional pointers in the unchanged external record.
+            auto unused_output = k0_bench::read_epilogue(packet);
+            unused_output.scale = address(i, 4);
+            unused_output.bias = address(i, 5);
+            k0_bench::store_epilogue(packet, unused_output);
+        }
         inputs.push_back(packet);
     }
-    const k1_bench::grouped_launch grouped(inputs, route, options.tile);
+    const auto record_packet = mode == grouped_case::wrong_packed_stride
+        ? k1_bench::argument_packet::full : options.packet;
+    const k1_bench::grouped_launch grouped(inputs, route, options.tile, record_packet);
     constexpr std::size_t record_guard_words = 4;
     constexpr std::size_t record_guard_bytes = record_guard_words * sizeof(std::uint32_t);
     const auto workspace_address = record_base - record_guard_bytes;
@@ -2569,7 +2579,8 @@ grouped_counts check_grouped(const char* profile, const char* image, const char*
     const auto waves = (options.tile[0] / 16) * (options.tile[1] / 16);
     const auto threads = wave32 ? k1_bench::config.max_workgroup_size / 2
                                 : k1_bench::config.max_workgroup_size * waves;
-    replay(profile, image, symbol, std::as_bytes(std::span(&packet, 1)), physical_groups,
+    const auto kernarg = std::as_bytes(std::span(&packet, 1)).first(k1_bench::packet_bytes(options.packet));
+    replay(profile, image, symbol, kernarg, physical_groups,
            threads, [&](const auto& upload) {
         if (guarded_records.empty())
             upload(std::span(grouped.records), record_base);
@@ -2704,6 +2715,49 @@ void check_grouped_bundle_fixtures(const char* profile, const char* image, const
                        .high_addresses = true, .collect_metrics = true, .tile = tile, .target = target, .operands = layout,
                            .output = precision.output, .bf16_inputs = precision.bf16_inputs});
     }
+}
+
+void check_compact_k1(const char* profile, const char* image, const char* symbol,
+                      matrix_storage cd, operand_layout layout, rj_code_target_id_t target,
+                      std::array<unsigned, 2> tile)
+{
+    grouped_replay_options options{.high_addresses = true, .tile = tile, .target = target,
+        .operands = layout, .output = cd, .verify_record_workspace = true,
+        .packet = k1_bench::argument_packet::compact};
+    std::array<k0_bench::workload, 129> sparse;
+    sparse.fill({"empty", 0, 16, 32});
+    sparse[31] = {"aligned-long", 16, 16, 512};
+    sparse[63] = {"odd-batched-tail", 17, 19, 513, 2, 1, 1, 0, 0, -0.5f};
+    sparse[127] = {"zero-alpha", 16, 17, 33, 1, 0, 0, 0, 0, 1, 0};
+    sparse[128] = {"shifted-operand", 17, 16, 513, 1, 0, 0, 1, 0, 1};
+    const std::array control{sparse[31], sparse[63]};
+    for (auto route : {k1_bench::route::packed, k1_bench::route::external}) {
+        for (auto fixture : {std::span<const k0_bench::workload>(k1_bench::workloads),
+                             std::span<const k0_bench::workload>(k1_bench::aligned_workloads),
+                             std::span<const k0_bench::workload>(k1_bench::skewed_workloads),
+                             std::span<const k0_bench::workload>(sparse)})
+            check_grouped(profile, image, symbol, fixture, route, options);
+        auto mapped = options;
+        mapped.mapping = target == ROCJITSU_CODE_TARGET_GFX942
+            ? grouped_mapping{7, 1, {1, 0}} : grouped_mapping{7, 8, {1, 110}};
+        check_grouped(profile, image, symbol, k1_bench::skewed_workloads, route, mapped);
+        auto shifted = options;
+        shifted.mode = grouped_case::wrong_second_a;
+        check_grouped(profile, image, symbol, control, route, shifted);
+    }
+    auto wrong_stride = options;
+    wrong_stride.mode = grouped_case::wrong_packed_stride;
+    try {
+        check_grouped(profile, image, symbol, control, k1_bench::route::packed, wrong_stride);
+    } catch (const std::runtime_error& error) {
+        const std::string_view reason(error.what());
+        if (reason.find("grouped GEMM or padding mismatch") == reason.npos &&
+            reason.find("outside uploaded buffers") == reason.npos)
+            throw;
+        std::cout << "124-byte records failed the 88-byte packed launch check\n";
+        return;
+    }
+    throw std::runtime_error("124-byte records unexpectedly passed the 88-byte packed launch check");
 }
 
 void check_gfx90a_free64(const char* profile, const char* image, const char* symbol,
@@ -2934,6 +2988,26 @@ void check_late_grouped_mapping(const char* profile, const char* image, const ch
 int main(int argc, char** argv)
 {
     try {
+        const std::string_view command(argc >= 5 ? argv[4] : "");
+        if ((argc == 6 || argc == 7 || argc == 8) &&
+            (command == "--gfx90a-k1-compact" || command == "--gfx942-k1-compact")) {
+            const bool gfx942 = command == "--gfx942-k1-compact";
+            const std::string_view cd(argv[5]);
+            if (cd != "f16" && cd != "f32")
+                throw std::invalid_argument("Compact K1 expects f16 or f32 C/D");
+            const std::string_view layout = argc >= 7 ? argv[6] : gfx942 ? "a-free-b-k" : "b-k";
+            const std::string_view shape = argc == 8 ? argv[7] : "32x32";
+            if ((shape != "32x32" && shape != "32x16" && shape != "16x16") || (!gfx942 && shape != "32x32"))
+                throw std::invalid_argument("Unsupported compact K1 macro tile for target");
+            const auto tile = k1_bench::gfx1250_tiles[k1_bench::gfx1250_tile_index(shape)];
+            if ((gfx942 && layout != "a-free-b-k") ||
+                (layout != "b-k" && layout != "a-free" && layout != "a-free-b-k"))
+                throw std::invalid_argument("Unsupported compact K1 operand layout for target");
+            check_compact_k1(argv[1], argv[2], argv[3], parse_precision("f16", cd).output,
+                             parse_operand_layout(layout), gfx942 ? ROCJITSU_CODE_TARGET_GFX942 : ROCJITSU_CODE_TARGET_GFX90A,
+                             tile);
+            return 0;
+        }
         if (argc == 5 && std::string_view(argv[4]) == "--gfx90a-k1-hhs-workspace") {
             check_gfx90a_k1_hhs_workspace(argv[1], argv[2], argv[3]);
             return 0;

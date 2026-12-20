@@ -55,9 +55,62 @@ inline constexpr auto k1_gfx90a_hhs_configuration = [] {
 inline constexpr kernel::request k1_gfx90a_hhs_request{
     kernel::target::gfx90a, 20, k1_gfx90a_hhs_configuration, kernel::configuration_id::k1};
 
+constexpr auto k1_compact_launch_layout(codegen::Value cd) {
+    auto fields = gemm_base_launch_fields;
+    fields[static_cast<std::size_t>(matrix_launch_field::d)].type = cd;
+    fields[static_cast<std::size_t>(matrix_launch_field::c)].type = cd;
+    return codegen::make_packed_launch_argument_layout(fields);
+}
+inline constexpr auto k1_hss_compact_layout = k1_compact_launch_layout(codegen::Value::F32Pointer);
+inline constexpr auto k1_hhs_compact_layout = k1_compact_launch_layout(codegen::Value::F16Pointer);
+static_assert(k1_hss_compact_layout.segment_bytes == 104);
+static_assert(same_gemm_packet_shape(k1_hss_compact_layout, k1_hhs_compact_layout));
+static_assert(k1_hss_compact_layout.slots.size() == 22);
+
+constexpr auto k1_gfx90a_compact_configuration(kernel::cd_format cd, codegen::layout_view layout) {
+    auto config = k1_gfx90a_hhs_configuration;
+    config.cd = cd;
+    config.launch_layout = layout;
+    config.epilogue = kernel::epilogue_fields::alpha_beta;
+    return config;
+}
+inline constexpr auto k1_gfx90a_hss_compact_configuration =
+    k1_gfx90a_compact_configuration(kernel::cd_format::f32, k1_hss_compact_layout);
+inline constexpr auto k1_gfx90a_hhs_compact_configuration =
+    k1_gfx90a_compact_configuration(kernel::cd_format::f16, k1_hhs_compact_layout);
+inline constexpr kernel::request k1_gfx90a_hss_compact_request{
+    kernel::target::gfx90a, 21, k1_gfx90a_hss_compact_configuration, kernel::configuration_id::k1};
+inline constexpr kernel::request k1_gfx90a_hhs_compact_request{
+    kernel::target::gfx90a, 22, k1_gfx90a_hhs_compact_configuration, kernel::configuration_id::k1};
+
+struct compact_k1_request {
+    std::string_view name;
+    kernel::request request;
+};
+
+constexpr compact_k1_request k1_gfx942_compact_request(std::string_view name, unsigned index,
+                                                       std::array<unsigned, 2> tile, kernel::cd_format cd) {
+    auto config = k1_mfma16_configuration(tile);
+    config.operands = {kernel::contiguous_axis::free, kernel::contiguous_axis::reduction};
+    config.cd = cd;
+    config.launch_layout = cd == kernel::cd_format::f16 ? k1_hhs_compact_layout : k1_hss_compact_layout;
+    config.epilogue = kernel::epilogue_fields::alpha_beta;
+    return {name, {kernel::target::gfx942, index, config, kernel::configuration_id::k1}};
+}
+inline constexpr std::array k1_gfx942_compact_requests{
+    k1_gfx942_compact_request("k1-32x32-mfma16-compact", 21, {32, 32}, kernel::cd_format::f32),
+    k1_gfx942_compact_request("k1-32x32-mfma16-hhs-compact", 22, {32, 32}, kernel::cd_format::f16),
+    k1_gfx942_compact_request("k1-16x16-mfma16-compact", 23, {16, 16}, kernel::cd_format::f32),
+    k1_gfx942_compact_request("k1-16x16-mfma16-hhs-compact", 24, {16, 16}, kernel::cd_format::f16),
+    k1_gfx942_compact_request("k1-32x16-mfma16-compact", 25, {32, 16}, kernel::cd_format::f32),
+    k1_gfx942_compact_request("k1-32x16-mfma16-hhs-compact", 26, {32, 16}, kernel::cd_format::f16),
+};
+
 constexpr bool supports_k1_gfx90a_depth64(unsigned solution_index) {
     return solution_index == k1_32x32_mfma16_request.solution_index ||
-           solution_index == k1_gfx90a_hhs_request.solution_index;
+           solution_index == k1_gfx90a_hhs_request.solution_index ||
+           solution_index == k1_gfx90a_hss_compact_request.solution_index ||
+           solution_index == k1_gfx90a_hhs_compact_request.solution_index;
 }
 
 inline constexpr auto k1_32x16_wmma32_configuration = [] {

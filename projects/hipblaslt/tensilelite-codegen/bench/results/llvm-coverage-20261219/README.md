@@ -7,7 +7,8 @@ targets. The results measure functional correctness in CPU replay.
 | --- | ---: |
 | Distinct linked binaries passing replay in the baseline sweep | 1,498 |
 | Ordinary source rows accepted in the pinned sample | 192 of 5,749 |
-| gfx90a grouped source rows accepted in the pinned sample | 12 of 2,200 |
+| gfx90a grouped source rows accepted in the pinned sample | 24 of 2,200 |
+| gfx942 compact grouped rows accepted in the pinned sample | 12 of 920 |
 | Explicit gfx950 Stream-K launch profiles | 19 |
 
 Binary counts deduplicate by linked HSACO hash. Distinct build modes,
@@ -24,6 +25,7 @@ legacy build with LLVM code generation disabled passed all 82 CTests.
 | Capability | Reuse and scope | Correctness proof |
 | --- | --- | --- |
 | Grouped K1 on gfx942 | The existing wave64 launch, routing, MFMA and output builders target gfx942. | The 144-byte ABI, both grouped routes, sparse records, mapped partial grids and injected pointer and bias faults passed in rocJitsu with device LTO on and off. |
+| Compact grouped K1 on gfx90a and gfx942 | Both targets share a 104-byte launch packet and alpha/beta-only output. Packed records use 88 bytes. External records use 196 bytes. | Both LTO modes match the original writer on packed and external routes. [gfx90a DepthU32 K/K](gfx90a-k1-compact.md) · [gfx90a DepthU32 A-free](gfx90a-k1-compact-a-free.md) · [gfx90a DepthU64](gfx90a-k1-compact-depth64.md) · [gfx942 32×32](gfx942-k1-compact.md) · [gfx942 smaller tiles](gfx942-k1-compact-small.md) · [gfx942 DepthU64](gfx942-k1-compact-depth64.md) |
 | Grouped K1 on gfx1100 | The same grouped routing feeds the scalar wave32 WMMA16 path. The target uses prefetch 0 and device LTO off. | Both backend optimization levels passed grouped replay and the injected faults. The ABI uses 32 threads, a 144-byte launch packet and zero LDS. |
 | Alternate A/B layouts | The configuration states which axis is contiguous for each operand. The scalar loaders use those axes while matrix multiplication and output stay shared. | Repeat builds match assembly, object and linked bytes. CPU replay checks non-square shapes, padding, odd strides, shifted addresses and pointer-array or grouped launches. |
 | BF16 bias | Bias selector 7 converts BF16 to FP32 before the existing epilogue. | ABI, repeatability and linked CPU execution tested for K0 and K1 on gfx90a and gfx950 with LTO on and off. |
